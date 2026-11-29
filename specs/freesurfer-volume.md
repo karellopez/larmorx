@@ -3129,7 +3129,11 @@ assigns its geometries as geometries assign (the cached matrices: section 1).
   and from REGISTER_DAT, FSL and coronal RAS, at the end of this bullet, by its relay 14): nothing at all
   when the array has the type (no check; its inverses not filled either: **(observed)** with invalid geometries).
   Otherwise, whatever the array's type and the target, first for each transform in order its source then its
-  destination must be valid: the first that is not ends the program (status 252) with the error `LTAchangeType: src
+  destination must be valid, which means only a `valid` other than 0 (2 and -1 pass as 1 does, and the change goes on
+  with the geometry as it is: **(observed)**, `vltaxf`'s physical-voxel arrays whose first destination geometry has
+  `valid` 2, its lines 43, 102, 180 and 183 counted from 0, and the spec finisher's relay 24 by hand: one array's
+  change to RAS-to-RAS gives the same matrix with a `valid` of 1, 2 or -1 in its source or destination): the first
+  geometry of `valid` 0 ends the program (status 252) with the error `LTAchangeType: src
   geometry must be valid` + `\n` (`dst` for the destination) before anything changes (**(observed)**: `vltapv`,
   `vrules10`: a later transform's destination; before a target the type does not support; for an array of another
   type). Writing `V(g)` for a geometry's scanner voxel-to-RAS matrix (`vg_i_to_r`, §4: always made, no message),
@@ -3851,8 +3855,8 @@ exist, **(observed)**). Matrices are printed with `%13.8f` (C's `printf`) where 
   `validation/investigations/freesurfer-make-uchar-errno/`; `mri_make_uchar`'s per-voxel errors print it).
 - **`LTAtransformInterp(src, dst, lta, interp)`** and **`LTAtransform(src, dst, lta)`** (trilinear, `interp` 1):
   1. A `REGISTER_DAT` array: `warning: changing input transform type from REGISTER_DAT to VOX_TO_VOX` on standard
-     output, the array changed to `LINEAR_VOX_TO_VOX` (section 54: its geometries must be valid, else its error and
-     status 252).
+     output, the array changed to `LINEAR_VOX_TO_VOX` (section 54: a geometry of `valid` 0 ends the program with its
+     error and status 252).
   2. One transform. Without a destination: when the transform's destination geometry has `valid` exactly 1, a volume of
      that extent with the source's type and frames, the source's header (`MRIcopyHeader`), then that geometry
      (`useVolGeomToMRI`: `ras_good_flag` 1, extent, sizes, cosines, centre, name, cached matrices recomputed), with
@@ -3915,9 +3919,27 @@ exist, **(observed)**). Matrices are printed with `%13.8f` (C's `printf`) where 
   (`MRI_CORONAL_SLICE_DIRECTORY`: an empty folder fails with the COR reader's error, `corRead(): can't open file
   <sd>/<subject>/mri/orig/COR-.info`, `specs/freesurfer-io.md` §104); each name tried is printed `Trying <name>` on
   standard output under `DIAG_SHOW` and `DIAG_VERBOSE` (both bits) before its test; a file that opens but does not
-  read (a damaged `orig.mgz`) goes on to the next name, its reader's messages and ends included (**(observed)**: a
-  file that is not gzip ends the program in the MGH reader's allocation, status 254); none read: `ERROR: could not
-  read header for <sd>/<subject>/mri/orig`, `NULL`. Reading the header passes FreeSurfer's licence check (the probe's
+  read (a damaged `orig.mgz`) goes on to the next name, its reader's messages and ends included; none read: `ERROR:
+  could not read header for <sd>/<subject>/mri/orig`, `NULL`. The header is fs.io's "header alone"
+  (`specs/freesurfer-io.md` §43: the version, the sizes, the type, the degrees of freedom, the RAS flag and its fifteen
+  floats; a volume without voxels; the data skipped; then, as there, the scan parameters and the tags after the data
+  are read, their messages and ends included, although only the geometry is used here; a header cut after the type:
+  the cut numbers as fs.io §43 and §100 give them, 0 by default and with `reproduce` the earlier number's bytes where
+  §100 says so, FS-167 noted) with the frame `-1` in its messages; a slice folder `orig` that holds `COR-.info` gives
+  the COR volume's header (fs.io §104's reader without its slices). Probed here: the files that end in the header's
+  sizes (below) and well-formed headers; the scan parameters' and tags' ends and the COR header are fs.io's to probe
+  (its parts 6 and 19). A damaged `orig.mgz` of the 8
+  bytes `not gzip` (**(observed)**: `vrules25` line 86, counted from 0) is read as it is (a plain file opened
+  compressed, fs.io §1): the version `not `, the width `gzip` (1,736,075,632), and the file ends there, inside the
+  header's 20 bytes of sizes and type. By default (fs.io §43, FS-167 by rule B) that is the reader's error
+  `mghRead(<sd>/<subject>/mri/orig.mgz, -1): read error` with FS-167's notice, no header, and the next names are tried
+  (`orig.mgh`, then the folder `orig`; none there: the `ERROR: could not read header ...` line and `NULL`). With
+  `reproduce` the header's later numbers keep the width's bytes (fs.io §100: the six sizes are read one right after
+  another), so the height, depth, frames, type and degrees of freedom are all 1,736,075,632, the unknown type goes on
+  (fs.mri §4 step 3, FS-55 noted), and the frames' allocation ends the program (status 254) with `Cannot allocate
+  memory` then `MRIalloc: could not allocate 1736075632 frame` (fs.mri §4 step 4: a count of frames whose 1,288-byte
+  records pass 16 GiB, more than 13,338,407, ends so in both modes, FS-760 noted; FreeSurfer's own end there depends on
+  the machine's memory, here its 2.2 TB of records could not be had). Reading the header passes FreeSurfer's licence check (the probe's
   lines set FreeSurfer's `SURFER_SIDEDOOR`, which makes the check return at once, before any file is read; LARMORX
   makes no check, `specs/freesurfer-core.md` §19). Without `XFM`: `<sd>/<subject>/mri/transforms/<xfmname>`
   (`talairach.xfm` without a name) must open (`ERROR: could not open <path> for reading ` with a space before the
@@ -3999,8 +4021,10 @@ allocated: FS-890 (an error in both modes).
   `max_vox` never set (0 for a new list: FS-892); the type and spline arrays of a given list are kept, a new list has
   type 0 and none. In order, each voxel's column, row, slice, frame and value (`xi`, `yi`, `zi`, `fi`, `vsrc` as
   `float`); `xd`, `yd`, `zd` and `vdst` are not written (zeros in new arrays, the old values in kept ones,
-  **(observed)**). `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE`, before
-  the arrays; `voxel (<x>, <y>, <z>) = <v %2.1f> added to voxlist at <i>` for the debugging voxel `Gx Gy Gz` as it is
+  **(observed)**). `allocating <n> voxel indices...` (`n` the count) on standard output under `DIAG_SHOW` and
+  `DIAG_VERBOSE`, once the count is known and whether or not new arrays are made (a given list whose arrays are kept
+  prints it too: **(observed)**, `vlst` lines 27 and 69 counted from 0, a given list of 20 with a count of 0 and one
+  of 1 with a count of 1); `voxel (<x>, <y>, <z>) = <v %2.1f> added to voxlist at <i>` for the debugging voxel `Gx Gy Gz` as it is
   added. The list's volume is `mri`. With `border`, FreeSurfer counts the interior voxels (all six face neighbours in
   the range) instead of the border ones, then stores the border voxels (FS-888; the default counts the border voxels):
   a 3 x 3 x 3 cube of ones gives `nvox` 1 with its 26 border voxels written into a given list of 30 (**(observed)**),
@@ -4014,7 +4038,8 @@ allocated: FS-890 (an error in both modes).
   widened to `double`) in `[low, hi]` (the bounds widened too) sizes the list, without the border test: no list given,
   or a given list whose `max_vox` is below the count, gets nine new arrays of the count (zeros; an empty count gives
   empty arrays), else the given arrays are kept; `nvox` the count; a new list's `max_vox` stays 0 (as `VLSTcreate`'s,
-  FS-892); `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE`. Then, for every
+  FS-892); `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE` once the count
+  is known, whether or not new arrays are made (as `VLSTcreate`'s). Then, for every
   frame (frames outermost, then the box's columns, rows, slices), each voxel in the range, and with `border` only one
   with at least one face neighbour whose frame-0 value rounds (`nint`) to the frame's number (section 28's
   `MRIneighbors` with the frame number as the value), is appended: its column, row, slice, frame and value (`vsrc`, the
@@ -4127,8 +4152,8 @@ FS-53, FS-323), counted and not compared; FS-504 and FS-890 may differ in both m
        information missing!`, `      We assume that the src volume passed is the`, `      same as the src for the
        transform.`), the source volume's (`extract_r_to_i`); the destination's lines first (**(observed)**:
        `vrules26`, each geometry missing, both and neither; an inverse as a new array leaves it); then as RAS-to-RAS;
-     - `LINEAR_PHYSVOX_TO_PHYSVOX`: the array changed to `LINEAR_RAS_TO_RAS` first (section 54: its geometries must be
-       valid, else its error, `LTAchangeType: src geometry must be valid` or the destination's, and status 252,
+     - `LINEAR_PHYSVOX_TO_PHYSVOX`: the array changed to `LINEAR_RAS_TO_RAS` first (section 54: a geometry of `valid` 0
+       ends the program with its error, `LTAchangeType: src geometry must be valid` or the destination's, and status 252,
        **(observed)**; the change fills the inverse transforms again from the changed matrices, so a given inverse is
        replaced), then as RAS-to-RAS with the new first inverse's matrix;
      - any other type (`REGISTER_DAT` 14 included, and 3, 12, 15, 21, ...): after the destination step above (its line

@@ -729,3 +729,9 @@ cached matrices as allocated, recomputed or dropped.
   cache; the probe as its own candidate: no unexplained difference in either mode; every model as before (logs
   `oracles/logs/fs-volume-probe-r23-final-2026-11-25.log` and, for `vrules26` grown by four cases,
   `fs-volume-probe-r23-vrules26-2026-11-25.log`). Every section of the volume spec is now in the open probe's groups.
+- Relay 24 (2026-11-29): the fs.volume clean room's items 146 and 147 (§54's check of a geometry's `valid`, §65's
+  allocation line) and §54's `LTAcreate`, on the prebuilt probe rebuilt from `ced4af38` (the command `ltacre`; the
+  build from `ca062ad1` archived): every earlier group's cases byte for byte (`compare.py list`) and hash unchanged
+  (83); the new groups `vltacre` (120 calls) and `vrules27` (30, their fixed cases) the same cold, warm and twice
+  without the cache; the probe as its own candidate identical in every line in both modes; every model as before (log
+  `oracles/logs/fs-volume-probe-r24-final-2026-11-29.log`).

@@ -23,7 +23,8 @@ with the clean room's questions on part 10a), part 10c (§52-53) by its relay 20
 questions on part 10b), part 11a (§59-61) by its relay 21 (2026-11-24, with the clean room's questions on part 10c and
 probe commands for §64's and §65's functions of `mri_cc`), part 11b (§62-66) by its relay 22 (2026-11-24, with FS-1233
 in §59 and the open model `models.py bright`), part 11c (§67-68) by its relay 23 (2026-11-25, with the clean room's
-questions on part 11a)**:
+questions on part 11a), §54's `LTAcreate` by its relay 24 (2026-11-29, with the clean room's questions on parts 11b
+and 11c: §54's validity check, §63's damaged `orig.mgz` and the header alone, §65's allocation line)**:
 the black-box validation plan (§69) with its open probe, a read-through as a clean-room reader, the
 defects' texts in `larmorx_core::defects` checked. Every section, §1 to §68, is now read through that way: each
 validation plan names the open probe's groups, none the replica's closed probe. What black-box runs confirmed is marked
@@ -3299,6 +3300,26 @@ assigns its geometries as geometries assign (the cached matrices: section 1).
   smaller than 4 x 4 in either direction, or absent: FreeSurfer reads outside it (**(observed)**: a 3 x 4 matrix
   crashes); in both modes the lines up to that transform's `1 4 4` are written, then the program ends as above
   (`LTAprint: a transform without a 4 x 4 matrix`).
+- **`LTAcreate(src, dst, T, type)`** (`mri_coreg`'s output registration, `specs/mri_coreg.md` §7; made ready for the
+  clean room by the spec finisher's relay 24: §69.2's groups `vltacre` and `vrules27`): a new array of one transform as
+  `LTAalloc(1, NULL)` makes it (fs.mri §20: the array's `fscale` 0 and an empty subject; the transform's centre 0,
+  spread 10000, zero derivative matrices, label 0; its inverse transform exactly as made there: the identity, type -1,
+  both geometries a new array's, not filled from the transform), then:
+  1. the transform's source geometry from `src` and its destination geometry from `dst`, as fs.mri's
+     `MRIcopyVolGeomFromMRI` copies a volume's (§6 there: the voxel sizes, the direction cosines, the centre, the
+     extent, the volume's name, and `valid` from the volume's `ras_good_flag`, so a volume of `ras_good_flag` 0 gives a
+     geometry of `valid` 0); the geometry's other fields stay a new array's: its own `ras_good_flag` 0 and no cached
+     matrices (**(observed)**), and no shear (a volume's shear is not copied; the probe's volumes have none);
+  2. the transform's matrix a new copy of `T` (`specs/freesurfer-maths.md` §2.4: `T`'s size and type, any size, so a
+     3 x 3 or 4 x 1 matrix is kept as it is; `T` itself is never the array's matrix); without `T` the transform has no
+     matrix (**(observed)**);
+  3. `type` as the transform's type and the array's (any number, not checked: -1, 3, 21 and 1000 are stored as they
+     are, **(observed)**); for `REGISTER_DAT` (14) the line `  ... using LTAcreate() with REGISTER_DAT, make sure matrix
+     points in the right direction` on standard output. Nothing else is printed; the array is returned.
+
+  The two volumes are part of the interface (FreeSurfer's callers always pass both and a 4 x 4 matrix): without one
+  FreeSurfer reads through the missing volume and crashes (**(observed)**: `CRASH 11` for either, `vrules27`; the loop
+  allows any finished result there). The same volume as source and destination gives the same geometry twice.
 
 ## 55. Segmentations onto another grid; SPM warps (3.1-37)
 (Made ready for the clean room by the spec finisher's relay 15: §69.2's groups `vaseg` and `vrules15`; and by its
@@ -3555,7 +3576,10 @@ prefixes `+env=FSLOUTPUTTYPE=...` and `+gdiagno=1`; and `bslta`, `specs/freesurf
 `reproduce` but where FreeSurfer crashes or reads memory it does not own (FS-504, FS-508, FS-198's copies), lines the
 loop allows; the default differs only with a notice (FS-505, FS-506, FS-507); `models.py physvox` and `ltatypes` check
 the six changes' products bit for bit. FS-504's and FS-508's errors are larmorx's own (the loop lets those lines
-differ): the implementations' own tests, against §54's text.
+differ): the implementations' own tests, against §54's text. `LTAcreate` (the spec finisher's relay 24): §69's groups
+`vltacre` and `vrules27` (the open probe's `ltacre`), identical in both modes but the two lines without a volume
+(FreeSurfer crashes; the loop allows any finished result there); `vrules27` also holds `LTAchangeType`'s validity
+check with geometries of `valid` 2 and -1.
 
 §55 to §57 (made ready by the spec finisher's relays 15 and 16): §69's groups `vaseg` (§55), `vsegs` (§56), `vcrops`
 (§57), `vrules15` and `vrules16` (their fixed cases), and for `MRIaseg2volMU`'s upsampling and `MRIvol2VolTkRegVSM`
@@ -4364,7 +4388,9 @@ for `vresamp` after its sources were given a good RAS in most cases, `fs-volume-
 | `vltacv` | 67 | 240 | 13 | 2 | 0 | `36d1e3145ca19c0415ba9539e35c5503aaa99418261da1b4621077a6974cf0b5` |
 | `vltacmp` | 67 | 200 | 18 | 6 | 0 | `3b6829fde4ef0f0c990545aec8fe2c7c4cbf2a112fa3cb6bbc412c6d45900c6a` |
 | `vrules26` | 67 | 77 | 4 | 13 | 0 | `f52bc524f0317343acb0f539947d9a7fa7ddf6d4b788cdc31fae9095d710c860` |
-| all | | 23,831 | 1,854 | 1,086 | 23 | |
+| `vltacre` | 54 | 120 | 0 | 0 | 0 | `1f0eff89107919285d66c6320ec8c1869ac402101031a1fcd525067822b4b1af` |
+| `vrules27` | 54, 65 | 30 | 2 | 3 | 0 | `3e706a26eec5c3dc05c5cd6f31e062fc281caec3a49c4bf625f0812c8418bae9` |
+| all | | 23,981 | 1,856 | 1,089 | 23 | |
 
 The probe's groups `vbspline` and `vbsrules` are fs.bspline's (`specs/freesurfer-bspline.md` §9).
 
@@ -4847,6 +4873,19 @@ source or destination of no transforms: a crash, or a write FreeSurfer does not 
 hashes unchanged, and every earlier group's cases byte for byte (`compare.py list`) (**(observed)**, logs
 `oracles/logs/fs-volume-probe-r23-final-2026-11-25.log` and, for `vrules26` grown by its last four cases,
 `fs-volume-probe-r23-vrules26-2026-11-25.log`).
+
+Relay 24 (the prebuilt probe rebuilt from ced4af38 with the command `ltacre`): `vltacre` (§54: 120 `LTAcreate`
+calls with source and destination volumes of six extents and geometries, some of `ras_good_flag` 0, of bytes, ints,
+floats and shorts and 1 or 2 frames; matrices affine, near a scaling, special (the identity, singular, NaN, other
+sizes) and none; the voxel, RAS, physical-voxel and tkregister types and -1, 3, 12, 21, 1000) and `vrules27` (fixed
+cases: `LTAcreate` with each type, tkregister's reminder line, a 3 x 3 and a 4 x 1 matrix, none, a destination of
+`ras_good_flag` 0, the same volume twice, no source and no destination (crashes, its two memory-or-crash lines);
+`LTAchangeType` of a physical-voxel array to RAS-to-RAS with source or destination geometries of `valid` 1, 2, -1
+and 0 and a second transform's destination of `valid` 2 and 0 (the clean room's item 146: only 0 ends the program,
+the three exits); `VLSTcreateInRegion`'s allocation line with no list, a list too small and two large enough (item
+147)); every group the same cold, warm and twice without the cache, every earlier group's hash unchanged with the
+rebuilt probe and its cases byte for byte (`compare.py list`), the probe as its own candidate identical in every line
+in both modes, the models as before (**(observed)**, log `oracles/logs/fs-volume-probe-r24-final-2026-11-29.log`).
 
 `vrules` (relay 7, 2026-11-17: the prebuilt probe unchanged; log
 `oracles/logs/fs-volume-probe-r7-refs-2026-11-17.log`, the same hash from the cache and without it,

@@ -279,6 +279,7 @@ newline and a blank, then `\n\n---------------------------------\n`.
 `LTAcreate(src, dst, T, type)`: one transform with the volumes' geometries, a copy of `T`, the
 transform's and the array's type; for `REGISTER_DAT` it prints `  ... using LTAcreate() with
 REGISTER_DAT, make sure matrix points in the right direction` (no caller of this program passes it).
+Its full behaviour, with its validation plan, is `specs/freesurfer-volume.md` §54 (`LTAcreate`).
 
 The output registration: `inverse(V2V)` (FS-1325 when singular) from the moving volume to the
 reference as voxel to voxel (`--ras2ras`: RAS to RAS), the subject `--s`'s or `unknown` (1,023

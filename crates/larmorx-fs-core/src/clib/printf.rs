@@ -38,7 +38,12 @@ fn body_g(v: f64, prec: usize, alt: bool) -> String {
     // `#`: the trailing zeros and the point are kept.
     let p = prec.max(1);
     if v == 0.0 {
-        return format!("{:.*}", p - 1, 0.0);
+        // the point kept with no digit after it too (`%#.1g` of 0 is `0.`)
+        return if p == 1 {
+            "0.".to_owned()
+        } else {
+            format!("{:.*}", p - 1, 0.0)
+        };
     }
     let sci = format!("{:.*e}", p - 1, v);
     let x: i32 = sci

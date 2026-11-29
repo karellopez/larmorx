@@ -1,0 +1,17 @@
+[package]
+name = "fs-io-candidate"
+description = "larmorx's clean room of FreeSurfer's file helpers (larmorx-fs-core's io, part 1) behind the commands of the black-box probe fs_io_probe, for comparing them (specs/freesurfer-io.md §9)"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: a validation tool, never part of larmorx's build.
+[workspace]
+
+[dependencies]
+larmorx-core = { path = "../../../../crates/larmorx-core" }
+larmorx-fs-core = { path = "../../../../crates/larmorx-fs-core" }
+
+[profile.release]
+debug = false

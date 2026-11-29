@@ -17,7 +17,10 @@
 //! linear transforms, the CMA labels and the segmentation functions, resolution, planes, fills,
 //! resampling by whole factors and changes of type, the frame-range samplers, the trilinear kernel
 //! and splatting, derivatives, gradients and neighbour counts, linear transforms of a volume,
-//! resampling onto a template's grid and replacing a value).
+//! resampling onto a template's grid and replacing a value), and its file helpers (`io`,
+//! `specs/freesurfer-io.md` part 1: C streams and znz files, the readers and writers of one
+//! number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
+//! zeroed allocation).
 //!
 //! No global state: a program run owns one [`Process`], which holds what FreeSurfer keeps
 //! process-wide (§1) and the environment table it reads (porting guide §9.1: the library never
@@ -37,6 +40,7 @@ pub mod diag;
 pub mod env;
 pub mod files;
 pub mod fsenv;
+pub mod io;
 pub mod logic;
 pub mod maths;
 pub mod messages;

@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A C stream (`FILE *`) as ISO C 7.21 and §1 describe it: `fread` of a member the file cannot
+//! complete returns 0 for it but keeps the bytes it got in the caller's memory; the end-of-file
+//! flag is set by a read that finds no more bytes (a read that ends exactly at the end does not
+//! set it); a directory opens for reading (on every platform here) and its reads fail with
+//! `EISDIR`, setting the error flag; a write to a stream opened for reading (or a read of one
+//! opened for writing) fails with `EBADF`, setting the error flag.
+
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+
+use super::errno::{EBADF, EINVAL, EISDIR};
+use super::errno_of;
+use crate::files::path_of;
+
+/// The size of a stream's buffers (glibc's for a regular file).
+const BUFFER: usize = 8192;
+
+/// What the stream reads from or writes to.
+enum Kind {
+    /// A file: the read buffer (`buf[start..end]` not yet read) and the bytes written but not
+    /// yet passed to the file.
+    File {
+        file: File,
+        buf: Vec<u8>,
+        start: usize,
+        end: usize,
+        wbuf: Vec<u8>,
+        readable: bool,
+        writable: bool,
+    },
+    /// A directory opened for reading: every read fails with `EISDIR`.
+    Dir,
+}
+
+/// A C stream ([`CFile::open`]).
+pub struct CFile {
+    kind: Kind,
+    eof: bool,
+    error: bool,
+    pos: u64,
+}
+
+/// The file's access a `fopen` mode string asks for.
+struct Mode {
+    read: bool,
+    write: bool,
+    truncate: bool,
+    append: bool,
+}
+
+fn parse_mode(mode: &[u8]) -> Option<Mode> {
+    let plus = mode.contains(&b'+');
+    let (read, write, truncate, append) = match mode.first() {
+        Some(b'r') => (true, plus, false, false),
+        Some(b'w') => (plus, true, true, false),
+        Some(b'a') => (plus, true, false, true),
+        _ => return None,
+    };
+    Some(Mode {
+        read,
+        write,
+        truncate,
+        append,
+    })
+}
+
+impl CFile {
+    /// `fopen(name, mode)`: the stream, or the failure's `errno` (Linux's numbers: 2 for a missing
+    /// file, 13 for a refused one, 20 for a file used as a directory, 36 for a name too long; 22
+    /// for a mode that is none of `r`, `w`, `a`).
+    pub fn open(name: &[u8], mode: &[u8]) -> Result<CFile, i32> {
+        let m = parse_mode(mode).ok_or(EINVAL)?;
+        let path = path_of(name);
+        let file = if m.write {
+            let mut o = OpenOptions::new();
+            o.read(m.read)
+                .write(true)
+                .create(true)
+                .truncate(m.truncate)
+                .append(m.append);
+            o.open(&path).map_err(|e| errno_of(&e))?
+        } else {
+            #[cfg(not(unix))]
+            if std::fs::metadata(&path).is_ok_and(|md| md.is_dir()) {
+                return Ok(CFile::with(Kind::Dir));
+            }
+            let f = File::open(&path).map_err(|e| errno_of(&e))?;
+            if f.metadata().is_ok_and(|md| md.is_dir()) {
+                return Ok(CFile::with(Kind::Dir));
+            }
+            f
+        };
+        Ok(CFile::with(Kind::File {
+            file,
+            buf: Vec::new(),
+            start: 0,
+            end: 0,
+            wbuf: Vec::new(),
+            readable: m.read,
+            writable: m.write,
+        }))
+    }
+
+    fn with(kind: Kind) -> CFile {
+        CFile {
+            kind,
+            eof: false,
+            error: false,
+            pos: 0,
+        }
+    }
+
+    /// `feof`.
+    pub fn feof(&self) -> bool {
+        self.eof
+    }
+
+    /// `ferror`.
+    pub fn ferror(&self) -> bool {
+        self.error
+    }
+
+    /// `ftell`: the bytes read or written so far (0 for a directory).
+    pub fn ftell(&self) -> i64 {
+        self.pos as i64
+    }
+
+    /// Whether the stream is a directory opened for reading.
+    pub fn is_dir(&self) -> bool {
+        matches!(self.kind, Kind::Dir)
+    }
+
+    /// The bytes written but not yet passed to the file, passed.
+    fn flush_writes(&mut self) -> Result<(), i32> {
+        if let Kind::File { file, wbuf, .. } = &mut self.kind
+            && !wbuf.is_empty()
+        {
+            file.write_all(wbuf).map_err(|e| errno_of(&e))?;
+            wbuf.clear();
+        }
+        Ok(())
+    }
+
+    /// The buffered bytes not yet read, refilling an empty buffer: their count (0 at the end).
+    fn fill(&mut self) -> Result<usize, i32> {
+        self.flush_writes()?;
+        match &mut self.kind {
+            Kind::File {
+                file,
+                buf,
+                start,
+                end,
+                readable,
+                ..
+            } => {
+                if !*readable {
+                    return Err(EBADF);
+                }
+                if *start < *end {
+                    return Ok(*end - *start);
+                }
+                if buf.is_empty() {
+                    buf.resize(BUFFER, 0);
+                }
+                loop {
+                    match file.read(buf) {
+                        Ok(n) => {
+                            *start = 0;
+                            *end = n;
+                            return Ok(n);
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(e) => return Err(errno_of(&e)),
+                    }
+                }
+            }
+            Kind::Dir => Err(EISDIR),
+        }
+    }
+
+    /// Reads up to `out.len()` bytes: the bytes got, and the failure's `errno` when a read
+    /// failed. The end of the file sets the end-of-file flag, a failure the error flag.
+    pub fn read_bytes(&mut self, out: &mut [u8]) -> (usize, Option<i32>) {
+        let mut got = 0;
+        while got < out.len() {
+            match self.fill() {
+                Ok(0) => {
+                    self.eof = true;
+                    break;
+                }
+                Ok(_) => {
+                    let Kind::File {
+                        buf, start, end, ..
+                    } = &mut self.kind
+                    else {
+                        unreachable!("only a file fills");
+                    };
+                    let n = (*end - *start).min(out.len() - got);
+                    out[got..got + n].copy_from_slice(&buf[*start..*start + n]);
+                    *start += n;
+                    got += n;
+                }
+                Err(e) => {
+                    self.error = true;
+                    self.pos += got as u64;
+                    return (got, Some(e));
+                }
+            }
+        }
+        self.pos += got as u64;
+        (got, None)
+    }
+
+    /// `fread(out, size, nmemb, fp)` into the first `size x nmemb` bytes of `out` (fewer when
+    /// `out` is shorter): the count of complete members, and the failure's `errno`. The bytes of
+    /// an incomplete member stay in `out`.
+    pub fn fread(&mut self, out: &mut [u8], size: usize, nmemb: usize) -> (usize, Option<i32>) {
+        let Some(total) = size.checked_mul(nmemb) else {
+            return (0, Some(EINVAL));
+        };
+        if total == 0 {
+            return (0, None);
+        }
+        let n = total.min(out.len());
+        let (got, e) = self.read_bytes(&mut out[..n]);
+        (got / size, e)
+    }
+
+    /// The next byte without reading it (`getc` then `ungetc`): `Ok(None)` at the end of the file
+    /// (the end-of-file flag set), `Err` with the failure's `errno` (the error flag set).
+    pub fn peek(&mut self) -> Result<Option<u8>, i32> {
+        match self.fill() {
+            Ok(0) => {
+                self.eof = true;
+                Ok(None)
+            }
+            Ok(_) => {
+                let Kind::File { buf, start, .. } = &self.kind else {
+                    unreachable!("only a file fills");
+                };
+                Ok(Some(buf[*start]))
+            }
+            Err(e) => {
+                self.error = true;
+                Err(e)
+            }
+        }
+    }
+
+    /// The byte [`CFile::peek`] saw, read.
+    pub fn advance(&mut self) {
+        if let Kind::File { start, end, .. } = &mut self.kind
+            && *start < *end
+        {
+            *start += 1;
+            self.pos += 1;
+        }
+    }
+
+    /// `fgets(s, n, fp)`: at most `n - 1` bytes, through the first newline; `Ok(None)` when the
+    /// file holds no byte at all (`NULL`), `Err` when a read failed before any byte.
+    pub fn fgets(&mut self, n: usize) -> Result<Option<Vec<u8>>, i32> {
+        let mut out = Vec::new();
+        if n < 2 {
+            return Ok(None);
+        }
+        while out.len() < n - 1 {
+            match self.peek() {
+                Ok(Some(c)) => {
+                    self.advance();
+                    out.push(c);
+                    if c == b'\n' {
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    if out.is_empty() {
+                        return Err(e);
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(if out.is_empty() { None } else { Some(out) })
+    }
+
+    /// Writes `bytes`: the bytes written, and the failure's `errno` (`EBADF` for a stream not
+    /// opened for writing; the error flag set).
+    pub fn write_bytes(&mut self, bytes: &[u8]) -> (usize, Option<i32>) {
+        let r = match &mut self.kind {
+            Kind::File {
+                file,
+                start,
+                end,
+                wbuf,
+                writable,
+                ..
+            } => {
+                if !*writable {
+                    Err(EBADF)
+                } else {
+                    // the read buffer's unread bytes given back to the file first
+                    let back = (*end - *start) as i64;
+                    let moved = if back > 0 {
+                        file.seek(SeekFrom::Current(-back)).map(|_| ())
+                    } else {
+                        Ok(())
+                    };
+                    *start = 0;
+                    *end = 0;
+                    match moved {
+                        Err(e) => Err(errno_of(&e)),
+                        Ok(()) => {
+                            wbuf.extend_from_slice(bytes);
+                            if wbuf.len() >= BUFFER {
+                                let r = file.write_all(wbuf).map_err(|e| errno_of(&e));
+                                wbuf.clear();
+                                r
+                            } else {
+                                Ok(())
+                            }
+                        }
+                    }
+                }
+            }
+            Kind::Dir => Err(EBADF),
+        };
+        match r {
+            Ok(()) => {
+                self.pos += bytes.len() as u64;
+                (bytes.len(), None)
+            }
+            Err(e) => {
+                self.error = true;
+                (0, Some(e))
+            }
+        }
+    }
+
+    /// `fwrite(bytes, size, nmemb, fp)` of the first `size x nmemb` bytes: the count of members
+    /// written, and the failure's `errno`.
+    pub fn fwrite(&mut self, bytes: &[u8], size: usize, nmemb: usize) -> (usize, Option<i32>) {
+        let total = size.saturating_mul(nmemb).min(bytes.len());
+        if total == 0 || size == 0 {
+            return (0, None);
+        }
+        let (n, e) = self.write_bytes(&bytes[..total]);
+        (n / size, e)
+    }
+
+    /// `fflush`: the bytes written passed to the file.
+    pub fn fflush(&mut self) -> Result<(), i32> {
+        let r = self.flush_writes();
+        if r.is_err() {
+            self.error = true;
+        }
+        r
+    }
+
+    /// `fclose`: the bytes written passed to the file; the failure's `errno`.
+    pub fn close(mut self) -> Result<(), i32> {
+        self.flush_writes()
+    }
+}
+
+impl Drop for CFile {
+    fn drop(&mut self) {
+        let _ = self.flush_writes();
+    }
+}

@@ -4,8 +4,32 @@ Written by the replica author of queue items 3.1-25 onwards as their spec writer
 (`docs/porting-guide.md` §1): behaviour, maths, conventions, messages and the validation plan, from
 FreeSurfer 8.2.0's source and the official build's outputs, never code or routines. A clean-room
 implementer writes the clean room (`fs.io`'s, queue C3.1-05 onwards) from this file, black-box runs
-of the official programs (and of the probe `validation/probes/fs-io/`, a black-box run of
-FreeSurfer's code) and the cited standards.
+of the official programs and of the open probe (part 1's §9), and the cited standards.
+
+**Made ready for the clean room part by part** by the spec finisher (FreeSurfer's foundations, track E): **part 1
+(§1-9) by its relay 24 (2026-11-29)**: the black-box validation plan (§9) with its open probe, a read-through as a
+clean-room reader (the gaps filled as behaviour), the defects' texts in `larmorx_core::defects` checked. Only the
+parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
+are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
+colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
+of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
+
+**Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
+the installed package's scripts, Python and libraries), the replica crates (`crates-freesurfer/`, among them
+`larmorx-freesurfer-io`), the documents written from FreeSurfer's source (`docs/freesurfer/`,
+`docs/findings/freesurfer-*.md`), the replica's probes and checks (`validation/probes/fs-*`, among them
+`validation/probes/fs-io/`), the unit oracle's build tree and tools (`<workspace>/oracles/freesurfer-8.2.0-unit/`
+except running the prebuilt probes in its `probes/` folder and loading `probes/guard_malloc.so` beside them;
+`validation/investigations/freesurfer-unit-oracle/`), the replay tool's and the unit oracle's Python
+(`validation/src/larmorx_validation/freesurfer/`, `freesurfer_unit.py`: run, never read), `docs/parts/` and the
+scratch folders of FreeSurfer's parts. **It may read** this spec's ready parts, the other FreeSurfer specs they cite
+(`specs/freesurfer-core.md` for the messages and the error lines), the standards cited (IEEE 754-2008, C11, POSIX,
+RFC 1950 to 1952 for zlib's formats), the main package's open code and documentation (for example
+`larmorx_core::cscan`, `larmorx_core::cfmt`, `larmorx_core::defects`, `larmorx_io`'s zlib readers), the open probe
+folders `validation/investigations/freesurfer-io-probe/` and `freesurfer-maths-probe/` (its guard allocator; calls
+only: their READMEs say how to run them), and run as black boxes the prebuilt probe
+`<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe` (with the guard allocator beside it), the official
+FreeSurfer 8.2.0 programs, the C library and zlib.
 
 Status: **part 1** (§1-9, queue item 3.1-25's first piece): the binary readers and writers of one
 number, the file-name helpers and file tests, the tab-separated tables, the byte swaps of a buffer,
@@ -56,9 +80,23 @@ moved through a transform; **part 42** (§164-165): GE ROI series read.
 - A **znz file** is FreeSurfer's own copy of znzlib (an older form than nifticlib 2.0.0's): a plain
   file is read and written with `fread` and `fwrite`; a compressed one with one zlib 1.2.11 `gzread`
   (or `gzwrite`) of `size x nmemb` bytes, the count returned being the bytes over `size` (complete
-  members only; -1 when zlib reports an error; no warning is printed); `znzeof` is `feof` or zlib's
-  `gzeof` (true once a read asked for bytes past the end). Opening a plain file "compressed" reads it
-  as it is (zlib's transparent mode).
+  members only; no warning is printed); `znzeof` is `feof` or zlib's `gzeof` (true once a read asked
+  for bytes past the end). Opening a plain file "compressed" reads it as it is (zlib's transparent
+  mode). **zlib's errors:** `gzread`'s -1 is taken as an unsigned 64-bit number (2^64 - 1) and divided by
+  `size`, and the readers of §3 keep the quotient's low 32 bits as their `int` count: -1 for the sizes 1, 2,
+  4 and 8, but 1,431,655,765 for `znzread3`'s 3 (**(observed)**). zlib 1.2.11 (its own source and
+  documentation are open) reports an error for damaged compressed data: a deflate block it cannot decode, or
+  a trailer whose CRC-32 or length does not match. A read of fewer than 8,192 bytes (every reader of part 1)
+  is served from a buffer of 16,384 bytes of decoded output, refilled when it is empty: the read that needs
+  the buffered piece in which (or at whose end) the damage is found returns -1 and none of that piece's bytes
+  (longer reads decode straight into the caller's memory, as zlib's source says), and every later read of the
+  file returns -1 too (**(observed)**: a 7-byte
+  file whose trailer's last byte is changed: the very first read of one byte returns -1, the variable of an
+  `Ex` reader keeps its own bytes, byte-reversed as at the end of a file). A file cut short (its deflate data
+  or its trailer missing at the end) is no error: the bytes that decode are delivered, then the reads find
+  no more (count 0; **(observed)**: a file whose trailer's last 4 bytes are cut gives all its bytes).
+  Opening a folder compressed succeeds, and its reads return -1 with `errno` 21 (`EISDIR`) (**(observed)**);
+  opened plain, its reads fail as §1's C streams say.
 - Messages: "an error" is FreeSurfer's error line (`error: <message>`, with the NUL byte before the
   newline of FS-01 in `reproduce`, `specs/freesurfer-core.md`); "prints" means standard output.
   `Gdiag_no` is FreeSurfer's diagnostic index (-1 unless a program sets it).
@@ -111,7 +149,7 @@ As §2, through FreeSurfer's znz reading (§1), with these messages and results:
 | `znzreadFloat(fp)` | 4 | float | an error `freadFloat: fread failed` (these words) |
 | `znzreadIntEx(&i, fp)`, `znzreadFloatEx(&f, fp)` | 4 | into the caller's variable, as `freadIntEx`; return the count | none |
 | `znzreadDoubleEx(&d, fp)`, `znzreadShortEx(&s, fp)` | 8, 2 | the same | none |
-| `znzread2(&v, fp)`, `znzread3(&v, fp)`, `znzread4(&f, fp)` | 2, 3, 4 | as `fread2`, `fread3`, `fread4`; return the count (-1 for zlib's error) | none |
+| `znzread2(&v, fp)`, `znzread3(&v, fp)`, `znzread4(&f, fp)` | 2, 3, 4 | as `fread2`, `fread3`, `fread4`; return the count (for zlib's error -1, but 1,431,655,765 for `znzread3`: §1) | none |
 
 The messages of `znzreadShort`, `znzreadInt`, `znzreadLong` and `znzreadDouble` appear only when the
 read returned another count than 1, the file is **not** at its end (`znzeof` false after the read),
@@ -193,7 +231,10 @@ A table holds column names (byte strings), rows of doubles, and a `debug` flag.
    glibc's rules for the number's characters as `specs/freesurfer-core.md`'s `%f`, rounded to double;
    `errno` `ERANGE` on overflow or a tiny inexact result, 0 when the end of the file comes before a
    number). With `debug`: the row's number `n ` first, each number as `%g ` after it is read, and a
-   newline. The end of the file before the row's first number ends the table (the row is not kept).
+   newline; the attempt that finds the end of the file prints its number and the newline too (`1 header a`,
+   `1 1 `, `2 `, `rows = 1 cols = 1` for the table `a`, `1`, **(observed)**), and a row cut short its number
+   and the numbers before its error line, without the newline. The end of the file before the row's first
+   number ends the table (the row is not kept).
    Before another: prints `ERROR: TSV.read(): <f> truncated at row=<r>, col=<c>\n` (`r` from 1, `c`
    from 0) and returns 1, keeping the rows read.
 5. With `debug`: `rows = <rows> cols = <cols>\n`. Returns 0.
@@ -213,47 +254,128 @@ prints it (a format without a conversion prints its text). FS-173: a format with
 `L`, `*` or more than one conversion prints register or memory contents or crashes in FreeSurfer, and
 one of more than 998 bytes aborts it (`*** buffer overflow detected ***`); a clean room refuses such a
 format in both modes, printing `ERROR: TSV.print(): the format <fmt> does not print one number\n` and
-returning 1 (`%a` too, which C defines but larmorx does not print). Returns 0.
+returning 1 (`%a` too, which C defines but larmorx does not print), before anything is printed (no names either).
+The format is used only for numbers: a table without a name or without a row prints its names (if any) whatever the
+format, and nothing is refused. The test is the format followed by the separator (a tab or a newline) as one C format
+of one double. Returns 0. Every row holds as many numbers as there are names (as `TSV::read` makes them; the probe's
+tables too).
 
-**`TSV::write(f, fmt)`** creates `f` and prints into it; failing to create it: prints
-`ERROR: TSV.read(): cannot open <f> for writing\n` (these words), returns 1.
+**`TSV::write(f, fmt)`** creates `f` (truncating a file there) and prints into it; failing to create it: prints
+`ERROR: TSV.read(): cannot open <f> for writing\n` (these words), returns 1 (`errno` the failure's: 13 for `ro/t.tsv`,
+21 for a folder, 2 for a missing folder or an empty name, **(observed)**). A refused format (FS-173) leaves the file
+created and empty and returns 1.
 
 ## 8. Byte swaps of a buffer and the zeroed allocation
 
 - `byteswapbufshort(buf, n)`, `byteswapbuffloat(buf, n)`, `byteswapbufdouble(buf, n)`: for each
   offset 0, 2 (4, 8), ... below `n`, the 2 (4, 8) bytes there are reversed; returns 0. A group may
-  end past `n` (FreeSurfer's float reader passes `n` = 1 for a 4-byte buffer). FS-175: when the last
-  group reaches past the buffer itself, FreeSurfer reverses memory it does not own; a clean room
-  leaves that group as it is in both modes and notes it.
+  end past `n`: `byteswapbuffloat(buf, 1)` reverses the 4 bytes at offset 0 (**(observed)**), and a count of 0 or
+  below reverses nothing. FS-175: when the last group reaches past the buffer itself, FreeSurfer reverses memory it
+  does not own; a clean room leaves that group as it is in both modes and notes it (the buffer's own bytes of that
+  group too: the group is not reversed at all).
 - `lcalloc(nmemb, size)`: `nmemb x size` zeroed bytes. When they cannot be had (the product overflows,
   exceeds the largest object, or the system refuses), prints `Cannot calloc()\n` and ends the
   program: FS-174, FreeSurfer ends it with status 0, as if it had succeeded; by default status 1,
   `reproduce` 0.
 
-## 9. Validation plan (part 1)
+## 9. Validation plan (part 1, black box)
 
-- The probe `validation/probes/fs-io/` runs FreeSurfer's own functions (the unit oracle's build)
-  case by case in a child process each (in a fixture directory with a file, a directory, an
-  unreadable file, a read-only directory and links), and compares every result and every byte of
-  the messages with a clean room's: random files of 0 to `count x size + 2` bytes for each reader
-  (several reads in a row; `Gdiag_no` -1 and 0; plain, compressed and plain-read-as-compressed znz
-  files), writers' bytes (decompressed for znz), names of `a`, `b`, `/`, `.`, `x`, `é` and `mgz`
-  pieces with and without `ext`, the file tests on the fixture's names (and names of 1,960 to 4,100
-  bytes), tables with odd names, line ends, number spellings (hexadecimal, `inf`, `nan`, `1e`,
-  overflow, underflow, entries that are not numbers) and formats, byte swaps with every count around
-  the buffer's length, allocations that succeed, overflow and exceed memory.
-- Bytes from memory contents (FS-49, FS-167) are compared as wildcards; FS-168 and FS-170 results are
-  compared and counted apart; FS-169, FS-172 where the clean room refuses, FS-173 and FS-175 are
-  counted, not compared.
-- The readers' and writers' siblings of §2-4 that the surface files use (`fread4`, `fwrite4`, and the
-  rest of the family: relay 12) are in the same commands: the portable seed-1 run with them
-  (2026-11-13, 2,200 cases): `reproduce` identical on 1,935 of 1,935 comparable lines (76 with memory
-  digits), 265 not compared.
-- Measured on the replica (2026-11-13): seed 1, 1,100 cases, `reproduce` identical on 1,000 of 1,000
-  comparable lines (98 with memory digits), 12 varying lines identical, 88 not comparable; seed 7,
-  22,000 cases: identical on 20,279 of 20,279 comparable lines (2,150 with memory digits), 268
-  varying lines identical, 1,453 not comparable. `fix` differs only with a notice (FS-01, FS-49,
-  FS-167, FS-171, FS-172, FS-174, FS-176).
+Made ready for the clean room by the spec finisher's relay 24 (2026-11-29). The replica's own checks are not part
+of this plan.
+
+### 9.1 The probe
+
+The open probe folder `validation/investigations/freesurfer-io-probe/` holds the probe's source (calls of the
+functions of §2 to §8 by name, and of the C library's and zlib's) and the comparison loop; its README lists every
+command, its arguments and what it prints, the encodings (strings as their bytes in hex, every float and double as
+its bits) and the **fixture** the probe makes before the first call in the folder `fx` of its working folder (`f`, a
+file of 16 bytes; `d` holding `i`; `nr`, unreadable; `ro`, a folder that cannot be written, holding `x`; the links
+`ln` to `f`, `dln` to `d`, `bad` to nothing). The implementer runs the prebuilt probe
+`<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe` (FreeSurfer 8.2.0's library as the official build
+compiles it: the unit oracle, GCC 8.4.0 and FreeSurfer's flags) with the fs.maths probe's `guard_malloc.so` beside it,
+and never builds them. Each call runs in a child process of its own with an alarm, at most 1 GiB of address space and
+files of at most 64 MiB: its line is the printed result, or `EXIT <status>` where the call ended the program (status 0
+too), `CRASH <signal>`, `TIMEOUT`; then its standard output and standard error (a text of more than 1 MiB as `bigtext<bytes>`).
+A candidate is a program that takes the same commands, makes the same fixture and prints the same lines. No command
+reaches FreeSurfer's licence check (the probe's binary does not contain it).
+
+### 9.2 The groups and their reference hashes
+
+`compare.py refs` (seed 7) runs each group's batch on the probe four times (plainly, plainly again with the stack below
+each call zeroed, and in the two guard runs: an inaccessible page right after each allocation, fill byte 90, then right
+before it, fill byte 165). A line whose four results are not the same depends on memory FreeSurfer does not own or
+never wrote (a **memory** line). The hash is the SHA-256 of the group's plain lines, each memory line and each line
+where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64, zlib
+1.2.11), through the oracle-output cache, from it and twice without it (2026-11-29, the prebuilt probe from commit
+8a914867, log `oracles/logs/fs-io-probe-r24-final-2026-11-29.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `iread` | 2 | 400 | 163 | 0 | 0 | `4fdecfe2e2a97b1fed6eb03aa4b8412d62d4f888b456c339fe0513a1a96e5d9a` |
+| `izread` | 1, 3 | 400 | 182 | 0 | 0 | `7ebe88fc8bcc76a23a96700e351c42b7ac26d159fdcd06110ad0a67ae32d2255` |
+| `iwrite` | 4 | 300 | 0 | 0 | 0 | `1bd0ad1e17134a357d6fd568d4ee443599553b064d741177c868c3f289818f69` |
+| `inames` | 5 | 300 | 0 | 0 | 0 | `c7d2935c74350eb8b64a6a63effc7d9f8883b335dc9d4295e07d87c850f2f961` |
+| `ifiles` | 6 | 150 | 19 | 0 | 0 | `c1d2897dce5b12e68ec69adacafc19a035228fb5354347517e8ece32c03bd5f7` |
+| `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
+| `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
+| `irules1` | 2 to 8 | 496 | 101 | 5 | 0 | `7aebf693cfda1dcf92638b0efcc6a4596794c1e4b127914d860b24c7074b3eea` |
+| all | | 2,536 | 542 | 5 | 0 | |
+
+With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
+`40edd4b4...` (163 memory or crash), `izread` `a011a079...` (179), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
+`itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles` and `irules1` as above (**(observed)**). The five exits
+are `lcalloc`'s allocations that cannot be had (FS-174: status 0 after `Cannot calloc()`).
+
+The groups (README.md says what each case is): `iread` (§2), `izread` (§1, §3), `iwrite` (§4), `inames` (§5),
+`ifiles` (§6), `itsv` (§7), `iswap` (§8) and the fixed cases of `irules1` (every reader at the end of a file, after a
+cut and on a folder; every znz reader on plain, compressed, damaged and cut files with `Gdiag_no` -1 and 0; FS-176's
+values both ways; FS-168's one-character names; FS-170 and FS-171 and the debug lines; first lines of 4,997 to 5,004
+bytes; rows cut short; FS-172's words, two of them after a number; writers into names that cannot be made; FS-174's
+allocations; the swaps' counts around the buffer; FS-173's formats in a batch of their own). The memory and crash
+lines are FS-49 and FS-167 (a number cut by the end of the file), FS-170 (an empty table, a folder read as a table),
+FS-172 (a word that is no number: FreeSurfer reads until its memory runs out, or stores memory it never wrote), FS-173
+(`%n`, `%s` and long formats), FS-175 (a swap past the buffer: the guard runs crash) and FS-169 (the 19 aborts of
+`ifiles`).
+
+### 9.3 The comparison
+
+`compare.py compare` runs the candidate on the same batches with `LARMORX_UPSTREAM_DEFECTS` set to the mode; each
+defect it notes on a line is a line `upstream defect <ID> ...` of its standard error, taken out before the comparison.
+A difference is allowed on a line where FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a
+memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line of `iread`,
+`izread` or `irules1` where it noted FS-49 or FS-167 (the bytes a cut number takes from memory are, in the probe, what
+its own earlier calls left at that place: an artefact of the probe's code, so such a line is compared in neither
+mode), and on a line of `irules1`'s batch of FS-173's formats where it noted FS-173. Every other line must be
+identical in both modes: the results, the counts, `errno`, the end-of-file and error flags, the files' bytes, every
+message byte for byte. The probe as its own candidate: no unexplained difference in either mode, 2,093 lines identical
+and 443 different only on memory lines (`iread` 163, `izread` 182, `iswap` 12, `irules1` 86: the memory FreeSurfer
+never wrote differs from run to run) (**(observed)**, the same log).
+
+### 9.4 The defects of part 1 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the error lines' NUL byte (`specs/freesurfer-core.md` §2) | none | the NUL | compared |
+| FS-49, FS-167 | a number cut by the end of the file (§2, §3) | 0 for the missing bytes | 0 (the earlier number's bytes only in §100's cases, later parts) | allowed in both modes |
+| FS-168 | `fio_dirname` of one character (§5) | `.` | `.` | compared (FreeSurfer gives `.` in the probe's runs) |
+| FS-169 | `fio_DirIsWritable` of a name of 2,000 bytes or more (§6) | the whole name | the whole name | FreeSurfer aborts: crash lines |
+| FS-170 | `TSV::read` of an empty file (§7) | the error `no data found` | the same | memory lines |
+| FS-171 | a first line that is a bare newline (§7) | one empty name | the same | compared |
+| FS-172 | an entry that is no number (§7) | the error `has an entry that is not a number`, 1 | FreeSurfer's number where it moves on, the error where it never returns | crash and memory lines; compared after a number (`irules1`) |
+| FS-173 | a format that does not print one number (§7) | refused, 1 | refused, 1 | allowed in both modes |
+| FS-174 | `lcalloc` that fails (§8) | status 1 | status 0 | compared |
+| FS-175 | a swap past the buffer (§8) | the group left | the group left | memory and crash lines |
+| FS-176 | the 64-bit numbers (§4) | exact | rounded to 53 bits | compared |
+
+### 9.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: the clean room's own
+ends of FS-169, FS-172 and FS-175 (FreeSurfer aborts, reads for ever or reaches past its buffer there), allocations that
+the probe's 1 GiB limit refuses but a machine would grant, the compressed writers' bytes (the loop compares what
+decompresses; the compressed bytes are zlib's and not fs.io's part), reads of 8,192 bytes or more of a damaged
+compressed file (later parts' readers), C streams that fail other than at the end of the file or on a folder, and other
+platforms' `errno` values (Linux's numbers are the reference: a clean room maps its platform's to them). Golden cases
+for the other platforms are the clean room's own (CLAUDE.md rule 10).
 
 ## 10. Conventions of part 2
 

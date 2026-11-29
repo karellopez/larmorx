@@ -15,7 +15,7 @@ Later parts of the spec add their commands to the same probe.
 |---|---|
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9: 7 groups of seeded cases and 1 of fixed cases (`irules1`; 2,532 calls), run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9: 7 groups of seeded cases and 1 of fixed cases (`irules1`; 2,536 calls), run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -34,9 +34,10 @@ Each line of the file is one call: `[@<seconds>] [+gdiagno=<n>] [+gdiag=<hex>] [
 <command> <arguments>`. Before the first call the probe makes the **fixture** (below) in the folder `fx`
 of its working folder (an old `fx` is removed first) and works inside it; after the last call it removes `fx`
 again (the working folder is left as it was found: the oracle-output cache stores nothing of it). Each call runs in a child
-process of its own with an alarm of 2 seconds (`@` sets another) and at most 1 GiB of address space (a
-call that reads for ever ends when its memory runs out); its line is `<result> | <standard output>
-<standard error>` (both as strings), the result being what the command prints, or `EXIT <status>`
+process of its own with an alarm of 2 seconds (`@` sets another), at most 1 GiB of address space (a
+call that reads for ever ends when its memory runs out) and files of at most 64 MiB (a call that prints for
+ever ends with signal 25); its line is `<result> | <standard output> <standard error>` (both as strings; a
+text of more than 1 MiB as `bigtext<bytes>`), the result being what the command prints, or `EXIT <status>`
 where the call ended the program (status 0 too: every finished call prints a result), `CRASH
 <signal>`, `TIMEOUT`. `errno` is 0 before each call. `+gdiagno=<n>` sets FreeSurfer's diagnostic index
 `Gdiag_no` to n and points its diagnostic stream at standard output (as a program's diagnostic set-up
@@ -137,10 +138,16 @@ of `irules1` 3 (`@3`). The groups:
   spellings, rows cut short, entries that are no number; with and without `debug`), printed and written with
   formats of every flag, width, precision and conversion.
 - `iswap` (150, §8): the three swaps on buffers of 0 to 17 bytes with counts from -2 to the length + 9.
-- `irules1` (492, fixed): every reader at the end of a file, after a cut and on a folder; every znz reader on
+- `irules1` (496, fixed): every reader at the end of a file, after a cut and on a folder; every znz reader on
   plain, compressed, damaged and cut files with `Gdiag_no` -1 and 0; FS-176's values both ways; FS-168's
   one-character names; FS-170 and FS-171 (empty files and lines) and the debug lines; first lines of 4,997 to
-  5,004 bytes; truncated rows; FS-172's words; writers into names that cannot be made; FS-174's allocations; the
-  swaps' counts around the buffer; FS-173's formats (their own batch).
+  5,004 bytes; truncated rows; FS-172's words (two of them after a number, which FreeSurfer stores again);
+  writers into names that cannot be made; FS-174's allocations; the swaps' counts around the buffer; FS-173's
+  formats (their own batch).
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
+
+- Relay 24 of the spec finisher (2026-11-29), the prebuilt probe from `3118ece0`: `refs` (seed 7) the hashes of the
+  spec's §9.2, the same through the oracle-output cache cold, warm and twice without it; seed 13 without the cache
+  (the hashes in §9.2); the probe as its own candidate: no unexplained difference in either mode (2,093 lines identical,
+  443 different on memory lines only) (log `oracles/logs/fs-io-probe-r24-final-2026-11-29.log`).

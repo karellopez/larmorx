@@ -268,7 +268,11 @@ impl Process {
     ) -> Result<Lta, Stop> {
         let mut lta = self.lta_alloc(1, None)?;
         let (Some(s), Some(d)) = (src, dst) else {
-            let which = if src.is_none() { "source" } else { "destination" };
+            let which = if src.is_none() {
+                "source"
+            } else {
+                "destination"
+            };
             self.error_exit(
                 codes::BAD_PARM,
                 format!(

@@ -453,7 +453,10 @@ fn fs760_fs1342_the_filled_memory_bound_both_modes() {
     assert!(!frame_records_pass_bound(-5));
     // §4 step 7: the records first, then each table (extent + 1000 entries of 4 bytes), compared
     // after each table is added
-    assert_eq!(index_table_failure([2_147_000_000, 2_147_000_000, 1], 0), None);
+    assert_eq!(
+        index_table_failure([2_147_000_000, 2_147_000_000, 1], 0),
+        None
+    );
     assert_eq!(
         index_table_failure([2_147_000_000, 2_147_000_000, 0], 2998),
         Some((1, Ok(2_147_001_000)))

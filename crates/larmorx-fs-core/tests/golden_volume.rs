@@ -333,6 +333,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "part11b-writers.reproduce",
         "90703dedecc99d56842b2c71df9168ded74438cf8c2836cdb998229f957fd4c6",
     ),
+    (
+        "ltacre.fix",
+        "da7607d41ebc5f5a5f3bf2e9c5509f11f3f69f24568c763ca882951975a67ab5",
+    ),
+    (
+        "ltacre.reproduce",
+        "6a0e93200ffd7b9fd601570310116a7ee30479cf15db39a3efb39eb87f128799",
+    ),
 ];
 
 fn check(name: &str, bytes: &[u8]) {
@@ -4957,6 +4965,47 @@ const PART11C: &[(&str, Make)] = &[
 #[test]
 fn part11c_inverse_move_conversions_and_composition() {
     group("part11c", PART11C, 6);
+}
+
+/// §54's `LTAcreate` (relay 24): two pool volumes (sometimes of `ras_good_flag` 0, rarely none),
+/// a matrix (affine, 3 x 3, 4 x 1 or none) and a type (REGISTER_DAT's reminder included).
+const LTACRE: &[(&str, Make)] = &[("ltacre", |g| {
+    let pool = lta_pool(g);
+    // M: none (1 in 16), a pool volume of `ras_good_flag` 0 (1 in 4) or a pool volume
+    let m_of = |g: &mut G, k: usize| match g.below(16) {
+        0 => "null".to_owned(),
+        1..=4 => {
+            let w = pool_w(&pool, k);
+            let mut t: Vec<&str> = w.split(' ').collect();
+            t[10] = "0";
+            format!("{} 0", t.join(" "))
+        }
+        _ => format!("{} 0", pool_w(&pool, k)),
+    };
+    let s = g.int(0, 2) as usize;
+    let d = g.int(0, 2) as usize;
+    let a = m_of(g, s);
+    let b = m_of(g, d);
+    let m = match g.below(5) {
+        0 => "null".to_owned(),
+        1 => format!(
+            "3 3 {}",
+            (0..9).map(|_| g.f(false)).collect::<Vec<_>>().join(" ")
+        ),
+        2 => format!(
+            "4 1 {}",
+            (0..4).map(|_| g.f(false)).collect::<Vec<_>>().join(" ")
+        ),
+        3 => g.mat4(),
+        _ => pool_mat(g),
+    };
+    let ty = g.pick(&["0", "1", "2", "14", "-1", "21", "1000"]);
+    format!("{a} {b} {m} {ty}")
+})];
+
+#[test]
+fn ltacreate() {
+    group("ltacre", LTACRE, 12);
 }
 
 /// The bytes as `x<hex>`.

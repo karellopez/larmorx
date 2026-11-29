@@ -14,7 +14,9 @@ filled as behaviour (§0, §3, §4, §6, §9, §11, §14), one new defect (FS-26
 on the probe and the spec writer checked there: the shear's 4 x 4 product (§3), `RASFromSurfaceRAS_`
 given a larger matrix (FS-331, the clean room's defect, §9), `surfaceRASFromRAS_` (§9), the
 registrations' running results and FS-165's place (§9), the shape messages' counts (§9), the order of
-the float-to-byte copy (§13); two new fixed batches (`matrices-shear`, `tkreg-given`). What black-box
+the float-to-byte copy (§13); two new fixed batches (`matrices-shear`, `tkreg-given`). Amended by its
+relay 24 (2026-11-29) with the allocation's bounds that the replica's relays 36 and 59 decided (FS-760, FS-1342:
+§4 steps 4 and 7; behaviour, not probed). What black-box
 runs confirmed is marked **(observed)**, with the comparison group behind it.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`,
@@ -171,7 +173,15 @@ type, `ptype` (2) and the voxel counts. Types: 0 uchar, 1 int, 2 long (8 bytes),
   3. FS-55: a type without a size is refused by default (an error `unsupported MRI data type:
      <type>`, status 1); with `reproduce` allocation goes on with the size -1 (and wrapped counts).
   4. A negative `nframes` ends with the error lines of `Cannot allocate memory` then `MRIalloc:
-     could not allocate <n> frame` (FreeSurfer's C-style message, FS-01), status 254. Each frame
+     could not allocate <n> frame` (FreeSurfer's C-style message, FS-01), status 254. So does, in
+     both modes, a count whose frame records pass 16 GiB (2^34 bytes; a record is 1,288 bytes, so
+     more than 13,338,407 frames), with FS-760's notice: FreeSurfer keeps and fills each frame's
+     record (its 4 x 4 matrix included) before any voxel is read, so its own outcome depends on the
+     machine's memory (past it the allocation fails at once, as here; below it the records fill the
+     memory); the 16 GiB bound answers as a machine without that memory. A count at or below the
+     bound is made. Not probed (the bound's records cannot be made in a memory box): the
+     reference is the error line FreeSurfer prints for a count far past any machine's memory
+     (fs.volume §63's damaged `orig.mgz`, 1,736,075,632 frames, **(observed)**). Each frame
      starts zero with a 4 x 4 zero `m_ras2vox`. The cache is computed from the default geometry.
   5. Without voxels the volume ends here (no index tables; reading or writing its voxels: FS-58).
   6. With voxels: `ras_good_flag = 1`; the buffer of the computed bytes, zero (it fails beyond about
@@ -182,7 +192,19 @@ type, `ptype` (2) and the voxel counts. Types: 0 uchar, 1 int, 2 long (8 bytes),
      memory", which the next C-style error message prints first.
   7. Index tables for columns, rows and slices: entries from -500 to extent + 499; at or below 0 the
      value 0, at or beyond the extent `extent - 1`, else the index. A table of negative length ends
-     with `Cannot allocate memory` then `could not allocate <n> elt index array` (status 254).
+     with `Cannot allocate memory` then `could not allocate <n> elt index array` (status 254; `n` the
+     table's length, extent + 1000 in 32-bit `int` arithmetic, wrapping). So does, in both modes, the
+     first table (in the order columns, rows, slices) with which the memory FreeSurfer fills before
+     reading a voxel passes 16 GiB (2^34 bytes): the frame records of step 4 (1,288 bytes a frame,
+     none for a negative count) plus each table so far, 4 bytes an entry (extent + 1000 entries),
+     with FS-1342's notice. The voxel buffer of step 6 does not count (it is not filled before a
+     voxel is read): extents of hundreds of millions with a depth or frame count of 0 make no
+     buffer and still reach the bound (an extent of 2,147,000,000 gives a table of 2,147,001,000
+     entries, 8,588,004,000 bytes; the sum is compared after each table is added, the records
+     first). FreeSurfer's own outcome depends on the machine's memory
+     (past it the allocation fails at once with that line, below it the tables fill the memory);
+     the bound answers as a machine without that memory. Not probed (8 GiB tables cannot be made
+     in a memory box).
 - A volume made from a geometry takes its extent, then `ras_good_flag = 1`, its voxel sizes,
   cosines, centre and file name (not `valid`, not the shears), and recomputes the cache.
   `MRIallocFromVolGeom` does the same through `useVolGeomToMRI` (which also copies the extent).
@@ -729,3 +751,5 @@ bounding box and an array's copy. Later: the replays of the first programs that 
 | FS-252 | the header copy from a source without its cached voxel-to-RAS matrix (§6) | crash | none copied (both modes) | none copied |
 | FS-264 | the 4 x 4 helpers given a matrix with fewer than 4 rows or columns | B | the error (both modes) | the error |
 | FS-331 | tkregister RAS to scanner RAS into a given matrix larger than 4 x 4 (§9) | A | the result in its top-left 4 x 4 | FreeSurfer's: the inverse laid out, its check, the product |
+| FS-760 | frame records past 16 GiB (more than 13,338,407 frames, §4 step 4): FreeSurfer's outcome depends on the machine | the machine's answer | the frames' error (both modes) | the frames' error |
+| FS-1342 | the frame records and index tables past 16 GiB before a voxel is read (§4 step 7): the same | the machine's answer | the table's error (both modes) | the table's error |

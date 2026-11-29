@@ -8130,6 +8130,105 @@ class Gen22(Gen21):
         return [Batch("vrules26", "vrules26", L, both="FS-504")]
 
 
+class Gen23(Gen22):
+    """Relay 24: §54's LTAcreate; the fixed cases of the fs.volume clean room's items 146 (the
+    validity check of LTAchangeType) and 147 (the voxel lists' allocation line)."""
+
+    def vltacre(self) -> list[Batch]:
+        """§54: LTAcreate: source and destination volumes of the pool's extents and geometries
+        (some of ras_good_flag 0), of bytes, ints, floats and shorts and 1 or 2 frames; matrices
+        affine, near a scaling, special (the identity, singular, NaN, other sizes), none; types
+        of the voxel, RAS, physical-voxel and tkregister kinds and others."""
+        r = self.rng("vltacre")
+        pool = self.pool(r)
+        L = []
+
+        def vol() -> str:
+            dims, f = pool[r.randrange(len(pool))]
+            f = list(f)
+            if r.random() < 0.2:
+                f[3] = "0"
+            nv = dims[0] * dims[1] * dims[2]
+            nf = r.choice([1, 1, 1, 2])
+            t = r.choice([0, 0, 1, 3, 4])
+            return self.pk((dims, f), [r.randint(0, 9) for _ in range(nv * nf)], t=t, nf=nf) + " 0"
+
+        for _ in range(120):
+            k = r.random()
+            if k < 0.55:
+                m = self.affine(r, special=0.03)
+            elif k < 0.75:
+                m = self.near(r)
+            elif k < 0.95:
+                m = self.xmat(r)
+            else:
+                m = "null"
+            ty = (
+                r.choice([0, 1, 1, 2, 14]) if r.random() < 0.85 else r.choice([-1, 3, 12, 21, 1000])
+            )
+            L.append(f"ltacre {vol()} {vol()} {m} {ty}")
+        return [Batch("vltacre", "vltacre", L)]
+
+    def vrules27(self) -> list[Batch]:
+        """The fixed cases of relay 24: LTAcreate's edges; LTAchangeType's validity check with
+        geometries of valid 2 and -1; the allocation line of VLSTcreateInRegion with a given list
+        kept and replaced."""
+        L = []
+        P = self.plain
+        z0 = f32(0.0)
+        ga = P((3, 2, 2))
+        gb = P((2, 3, 2), sizes=(2.0, 1.0, 1.0), c=(5.0, -3.0, 1.0))
+        va = self.lab(ga, [1] * 12, t=0) + " 0"
+        vb = self.lab(gb, [2.0] * 24, t=3, nf=2) + " 0"
+        gb0 = list(gb[1])
+        gb0[3] = "0"
+        vb0 = self.lab((gb[0], gb0), [2] * 12, t=1) + " 0"
+        m = "4 4 " + " ".join(
+            f32(x) for x in [1, 0, 0, 2.5, 0, 0, -1, 1, 0, 1, 0, -0.5, 0, 0, 0, 1]
+        )
+        m33 = "3 3 " + " ".join(f32(1.0 if i % 4 == 0 else 0.0) for i in range(9))
+        m41 = "4 1 " + " ".join(f32(x) for x in (1.0, 2.0, 3.0, 1.0))
+        # LTAcreate: each transform type of the three kinds, tkregister (its reminder line), other
+        # numbers; a matrix of another size and none; a destination of ras_good_flag 0; the same
+        # volume twice; no volume (FreeSurfer reads through it: crash lines)
+        for ty in (0, 1, 2, 14, -1, 3, 21):
+            L.append(f"ltacre {va} {vb} {m} {ty}")
+        L.append(f"ltacre {va} {vb} {m33} 1")
+        L.append(f"ltacre {va} {vb} {m41} 0")
+        L.append(f"ltacre {va} {vb} null 1")
+        L.append(f"ltacre {va} {vb} null 14")
+        L.append(f"ltacre {va} {vb0} {m} 1")
+        L.append(f"ltacre {vb0} {va} {IDENT} 2")
+        L.append(f"ltacre {va} {va} {m} 1")
+        L.append(f"ltacre null {vb} {m} 1")
+        L.append(f"ltacre {va} null {m} 1")
+        # LTAchangeType (§54): one physical-voxel transform changed to RAS-to-RAS, its source or
+        # destination geometry of valid 1, 2, -1 and 0 (only 0 ends the program)
+        gav, gbv = self.gnamed(ga, "a.mgz"), self.gnamed(gb, "b.mgz")
+        for vs, vd in ((1, 1), (1, 2), (2, 1), (1, -1), (-1, 1), (2, 2), (0, 1), (1, 0)):
+            src, dst = self.gnamed(ga, "a.mgz", vs), self.gnamed(gb, "b.mgz", vd)
+            arr = self.arrn(2, [(m, src, dst, [z0] * 3, 1.0)])
+            L.append(f"ltachg {arr} 1")
+        # the same with two transforms, the second's destination of valid 2 and 0
+        for vd in (2, 0):
+            arr = self.arrn(
+                2,
+                [
+                    (m, gav, gbv, [z0] * 3, 1.0),
+                    (m, gav, self.gnamed(gb, "b.mgz", vd), [z0] * 3, 1.0),
+                ],
+            )
+            L.append(f"ltachg {arr} 1")
+        # VLSTcreateInRegion's allocation line (DIAG_SHOW and DIAG_VERBOSE): no list, a given list
+        # too small (new arrays) and one large enough (kept)
+        vv = self.lab(P((3, 2, 1)), [0.0, 1.0, 1.0, 2.0, 1.0, 0.0], t=3)
+        one = f32(1.0)
+        dg = f"+gdiag={DIAG_SHOW | DIAG_VERBOSE:x}"
+        for vl in ("null", "2 2", "9 2", "3 0"):
+            L.append(f"{dg} vlcir {vv} 0 {one} {one} {vl} 0 0 0 0 0 3 2 1")
+        return [Batch("vrules27", "vrules27", L)]
+
+
 GROUPS = [
     "vgblock",
     "vgcopy",
@@ -8214,6 +8313,8 @@ GROUPS = [
     "vltacv",
     "vltacmp",
     "vrules26",
+    "vltacre",
+    "vrules27",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -8371,7 +8472,7 @@ def licence_guard(b: Batch) -> None:
 
 
 def all_batches(gen: Gen, groups: list[str]) -> list[Batch]:
-    gen = gen if isinstance(gen, Gen22) else Gen22(gen.seed)
+    gen = gen if isinstance(gen, Gen23) else Gen23(gen.seed)
     out = []
     for g in groups:
         out += getattr(gen, g)()

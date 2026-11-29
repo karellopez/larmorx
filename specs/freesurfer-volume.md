@@ -23,7 +23,8 @@ with the clean room's questions on part 10a), part 10c (§52-53) by its relay 20
 questions on part 10b), part 11a (§59-61) by its relay 21 (2026-11-24, with the clean room's questions on part 10c and
 probe commands for §64's and §65's functions of `mri_cc`), part 11b (§62-66) by its relay 22 (2026-11-24, with FS-1233
 in §59 and the open model `models.py bright`), part 11c (§67-68) by its relay 23 (2026-11-25, with the clean room's
-questions on part 11a)**:
+questions on part 11a), §54's `LTAcreate` by its relay 24 (2026-11-29, with the clean room's questions on parts 11b
+and 11c: §54's validity check, §63's damaged `orig.mgz` and the header alone, §65's allocation line)**:
 the black-box validation plan (§69) with its open probe, a read-through as a clean-room reader, the
 defects' texts in `larmorx_core::defects` checked. Every section, §1 to §68, is now read through that way: each
 validation plan names the open probe's groups, none the replica's closed probe. What black-box runs confirmed is marked
@@ -3129,7 +3130,11 @@ assigns its geometries as geometries assign (the cached matrices: section 1).
   and from REGISTER_DAT, FSL and coronal RAS, at the end of this bullet, by its relay 14): nothing at all
   when the array has the type (no check; its inverses not filled either: **(observed)** with invalid geometries).
   Otherwise, whatever the array's type and the target, first for each transform in order its source then its
-  destination must be valid: the first that is not ends the program (status 252) with the error `LTAchangeType: src
+  destination must be valid, which means only a `valid` other than 0 (2 and -1 pass as 1 does, and the change goes on
+  with the geometry as it is: **(observed)**, `vltaxf`'s physical-voxel arrays whose first destination geometry has
+  `valid` 2, its lines 43, 102, 180 and 183 counted from 0, and the spec finisher's relay 24 by hand: one array's
+  change to RAS-to-RAS gives the same matrix with a `valid` of 1, 2 or -1 in its source or destination): the first
+  geometry of `valid` 0 ends the program (status 252) with the error `LTAchangeType: src
   geometry must be valid` + `\n` (`dst` for the destination) before anything changes (**(observed)**: `vltapv`,
   `vrules10`: a later transform's destination; before a target the type does not support; for an array of another
   type). Writing `V(g)` for a geometry's scanner voxel-to-RAS matrix (`vg_i_to_r`, §4: always made, no message),
@@ -3295,6 +3300,26 @@ assigns its geometries as geometries assign (the cached matrices: section 1).
   smaller than 4 x 4 in either direction, or absent: FreeSurfer reads outside it (**(observed)**: a 3 x 4 matrix
   crashes); in both modes the lines up to that transform's `1 4 4` are written, then the program ends as above
   (`LTAprint: a transform without a 4 x 4 matrix`).
+- **`LTAcreate(src, dst, T, type)`** (`mri_coreg`'s output registration, `specs/mri_coreg.md` §7; made ready for the
+  clean room by the spec finisher's relay 24: §69.2's groups `vltacre` and `vrules27`): a new array of one transform as
+  `LTAalloc(1, NULL)` makes it (fs.mri §20: the array's `fscale` 0 and an empty subject; the transform's centre 0,
+  spread 10000, zero derivative matrices, label 0; its inverse transform exactly as made there: the identity, type -1,
+  both geometries a new array's, not filled from the transform), then:
+  1. the transform's source geometry from `src` and its destination geometry from `dst`, as fs.mri's
+     `MRIcopyVolGeomFromMRI` copies a volume's (§6 there: the voxel sizes, the direction cosines, the centre, the
+     extent, the volume's name, and `valid` from the volume's `ras_good_flag`, so a volume of `ras_good_flag` 0 gives a
+     geometry of `valid` 0); the geometry's other fields stay a new array's: its own `ras_good_flag` 0 and no cached
+     matrices (**(observed)**), and no shear (a volume's shear is not copied; the probe's volumes have none);
+  2. the transform's matrix a new copy of `T` (`specs/freesurfer-maths.md` §2.4: `T`'s size and type, any size, so a
+     3 x 3 or 4 x 1 matrix is kept as it is; `T` itself is never the array's matrix); without `T` the transform has no
+     matrix (**(observed)**);
+  3. `type` as the transform's type and the array's (any number, not checked: -1, 3, 21 and 1000 are stored as they
+     are, **(observed)**); for `REGISTER_DAT` (14) the line `  ... using LTAcreate() with REGISTER_DAT, make sure matrix
+     points in the right direction` on standard output. Nothing else is printed; the array is returned.
+
+  The two volumes are part of the interface (FreeSurfer's callers always pass both and a 4 x 4 matrix): without one
+  FreeSurfer reads through the missing volume and crashes (**(observed)**: `CRASH 11` for either, `vrules27`; the loop
+  allows any finished result there). The same volume as source and destination gives the same geometry twice.
 
 ## 55. Segmentations onto another grid; SPM warps (3.1-37)
 (Made ready for the clean room by the spec finisher's relay 15: §69.2's groups `vaseg` and `vrules15`; and by its
@@ -3551,7 +3576,10 @@ prefixes `+env=FSLOUTPUTTYPE=...` and `+gdiagno=1`; and `bslta`, `specs/freesurf
 `reproduce` but where FreeSurfer crashes or reads memory it does not own (FS-504, FS-508, FS-198's copies), lines the
 loop allows; the default differs only with a notice (FS-505, FS-506, FS-507); `models.py physvox` and `ltatypes` check
 the six changes' products bit for bit. FS-504's and FS-508's errors are larmorx's own (the loop lets those lines
-differ): the implementations' own tests, against §54's text.
+differ): the implementations' own tests, against §54's text. `LTAcreate` (the spec finisher's relay 24): §69's groups
+`vltacre` and `vrules27` (the open probe's `ltacre`), identical in both modes but the two lines without a volume
+(FreeSurfer crashes; the loop allows any finished result there); `vrules27` also holds `LTAchangeType`'s validity
+check with geometries of `valid` 2 and -1.
 
 §55 to §57 (made ready by the spec finisher's relays 15 and 16): §69's groups `vaseg` (§55), `vsegs` (§56), `vcrops`
 (§57), `vrules15` and `vrules16` (their fixed cases), and for `MRIaseg2volMU`'s upsampling and `MRIvol2VolTkRegVSM`
@@ -3851,8 +3879,8 @@ exist, **(observed)**). Matrices are printed with `%13.8f` (C's `printf`) where 
   `validation/investigations/freesurfer-make-uchar-errno/`; `mri_make_uchar`'s per-voxel errors print it).
 - **`LTAtransformInterp(src, dst, lta, interp)`** and **`LTAtransform(src, dst, lta)`** (trilinear, `interp` 1):
   1. A `REGISTER_DAT` array: `warning: changing input transform type from REGISTER_DAT to VOX_TO_VOX` on standard
-     output, the array changed to `LINEAR_VOX_TO_VOX` (section 54: its geometries must be valid, else its error and
-     status 252).
+     output, the array changed to `LINEAR_VOX_TO_VOX` (section 54: a geometry of `valid` 0 ends the program with its
+     error and status 252).
   2. One transform. Without a destination: when the transform's destination geometry has `valid` exactly 1, a volume of
      that extent with the source's type and frames, the source's header (`MRIcopyHeader`), then that geometry
      (`useVolGeomToMRI`: `ras_good_flag` 1, extent, sizes, cosines, centre, name, cached matrices recomputed), with
@@ -3915,9 +3943,27 @@ exist, **(observed)**). Matrices are printed with `%13.8f` (C's `printf`) where 
   (`MRI_CORONAL_SLICE_DIRECTORY`: an empty folder fails with the COR reader's error, `corRead(): can't open file
   <sd>/<subject>/mri/orig/COR-.info`, `specs/freesurfer-io.md` §104); each name tried is printed `Trying <name>` on
   standard output under `DIAG_SHOW` and `DIAG_VERBOSE` (both bits) before its test; a file that opens but does not
-  read (a damaged `orig.mgz`) goes on to the next name, its reader's messages and ends included (**(observed)**: a
-  file that is not gzip ends the program in the MGH reader's allocation, status 254); none read: `ERROR: could not
-  read header for <sd>/<subject>/mri/orig`, `NULL`. Reading the header passes FreeSurfer's licence check (the probe's
+  read (a damaged `orig.mgz`) goes on to the next name, its reader's messages and ends included; none read: `ERROR:
+  could not read header for <sd>/<subject>/mri/orig`, `NULL`. The header is fs.io's "header alone"
+  (`specs/freesurfer-io.md` §43: the version, the sizes, the type, the degrees of freedom, the RAS flag and its fifteen
+  floats; a volume without voxels; the data skipped; then, as there, the scan parameters and the tags after the data
+  are read, their messages and ends included, although only the geometry is used here; a header cut after the type:
+  the cut numbers as fs.io §43 and §100 give them, 0 by default and with `reproduce` the earlier number's bytes where
+  §100 says so, FS-167 noted) with the frame `-1` in its messages; a slice folder `orig` that holds `COR-.info` gives
+  the COR volume's header (fs.io §104's reader without its slices). Probed here: the files that end in the header's
+  sizes (below) and well-formed headers; the scan parameters' and tags' ends and the COR header are fs.io's to probe
+  (its parts 6 and 19). A damaged `orig.mgz` of the 8
+  bytes `not gzip` (**(observed)**: `vrules25` line 86, counted from 0) is read as it is (a plain file opened
+  compressed, fs.io §1): the version `not `, the width `gzip` (1,736,075,632), and the file ends there, inside the
+  header's 20 bytes of sizes and type. By default (fs.io §43, FS-167 by rule B) that is the reader's error
+  `mghRead(<sd>/<subject>/mri/orig.mgz, -1): read error` with FS-167's notice, no header, and the next names are tried
+  (`orig.mgh`, then the folder `orig`; none there: the `ERROR: could not read header ...` line and `NULL`). With
+  `reproduce` the header's later numbers keep the width's bytes (fs.io §100: the six sizes are read one right after
+  another), so the height, depth, frames, type and degrees of freedom are all 1,736,075,632, the unknown type goes on
+  (fs.mri §4 step 3, FS-55 noted), and the frames' allocation ends the program (status 254) with `Cannot allocate
+  memory` then `MRIalloc: could not allocate 1736075632 frame` (fs.mri §4 step 4: a count of frames whose 1,288-byte
+  records pass 16 GiB, more than 13,338,407, ends so in both modes, FS-760 noted; FreeSurfer's own end there depends on
+  the machine's memory, here its 2.2 TB of records could not be had). Reading the header passes FreeSurfer's licence check (the probe's
   lines set FreeSurfer's `SURFER_SIDEDOOR`, which makes the check return at once, before any file is read; LARMORX
   makes no check, `specs/freesurfer-core.md` §19). Without `XFM`: `<sd>/<subject>/mri/transforms/<xfmname>`
   (`talairach.xfm` without a name) must open (`ERROR: could not open <path> for reading ` with a space before the
@@ -3999,8 +4045,10 @@ allocated: FS-890 (an error in both modes).
   `max_vox` never set (0 for a new list: FS-892); the type and spline arrays of a given list are kept, a new list has
   type 0 and none. In order, each voxel's column, row, slice, frame and value (`xi`, `yi`, `zi`, `fi`, `vsrc` as
   `float`); `xd`, `yd`, `zd` and `vdst` are not written (zeros in new arrays, the old values in kept ones,
-  **(observed)**). `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE`, before
-  the arrays; `voxel (<x>, <y>, <z>) = <v %2.1f> added to voxlist at <i>` for the debugging voxel `Gx Gy Gz` as it is
+  **(observed)**). `allocating <n> voxel indices...` (`n` the count) on standard output under `DIAG_SHOW` and
+  `DIAG_VERBOSE`, once the count is known and whether or not new arrays are made (a given list whose arrays are kept
+  prints it too: **(observed)**, `vlst` lines 27 and 69 counted from 0, a given list of 20 with a count of 0 and one
+  of 1 with a count of 1); `voxel (<x>, <y>, <z>) = <v %2.1f> added to voxlist at <i>` for the debugging voxel `Gx Gy Gz` as it is
   added. The list's volume is `mri`. With `border`, FreeSurfer counts the interior voxels (all six face neighbours in
   the range) instead of the border ones, then stores the border voxels (FS-888; the default counts the border voxels):
   a 3 x 3 x 3 cube of ones gives `nvox` 1 with its 26 border voxels written into a given list of 30 (**(observed)**),
@@ -4014,7 +4062,8 @@ allocated: FS-890 (an error in both modes).
   widened to `double`) in `[low, hi]` (the bounds widened too) sizes the list, without the border test: no list given,
   or a given list whose `max_vox` is below the count, gets nine new arrays of the count (zeros; an empty count gives
   empty arrays), else the given arrays are kept; `nvox` the count; a new list's `max_vox` stays 0 (as `VLSTcreate`'s,
-  FS-892); `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE`. Then, for every
+  FS-892); `allocating <n> voxel indices...` on standard output under `DIAG_SHOW` and `DIAG_VERBOSE` once the count
+  is known, whether or not new arrays are made (as `VLSTcreate`'s). Then, for every
   frame (frames outermost, then the box's columns, rows, slices), each voxel in the range, and with `border` only one
   with at least one face neighbour whose frame-0 value rounds (`nint`) to the frame's number (section 28's
   `MRIneighbors` with the frame number as the value), is appended: its column, row, slice, frame and value (`vsrc`, the
@@ -4127,8 +4176,8 @@ FS-53, FS-323), counted and not compared; FS-504 and FS-890 may differ in both m
        information missing!`, `      We assume that the src volume passed is the`, `      same as the src for the
        transform.`), the source volume's (`extract_r_to_i`); the destination's lines first (**(observed)**:
        `vrules26`, each geometry missing, both and neither; an inverse as a new array leaves it); then as RAS-to-RAS;
-     - `LINEAR_PHYSVOX_TO_PHYSVOX`: the array changed to `LINEAR_RAS_TO_RAS` first (section 54: its geometries must be
-       valid, else its error, `LTAchangeType: src geometry must be valid` or the destination's, and status 252,
+     - `LINEAR_PHYSVOX_TO_PHYSVOX`: the array changed to `LINEAR_RAS_TO_RAS` first (section 54: a geometry of `valid` 0
+       ends the program with its error, `LTAchangeType: src geometry must be valid` or the destination's, and status 252,
        **(observed)**; the change fills the inverse transforms again from the changed matrices, so a given inverse is
        replaced), then as RAS-to-RAS with the new first inverse's matrix;
      - any other type (`REGISTER_DAT` 14 included, and 3, 12, 15, 21, ...): after the destination step above (its line
@@ -4339,7 +4388,9 @@ for `vresamp` after its sources were given a good RAS in most cases, `fs-volume-
 | `vltacv` | 67 | 240 | 13 | 2 | 0 | `36d1e3145ca19c0415ba9539e35c5503aaa99418261da1b4621077a6974cf0b5` |
 | `vltacmp` | 67 | 200 | 18 | 6 | 0 | `3b6829fde4ef0f0c990545aec8fe2c7c4cbf2a112fa3cb6bbc412c6d45900c6a` |
 | `vrules26` | 67 | 77 | 4 | 13 | 0 | `f52bc524f0317343acb0f539947d9a7fa7ddf6d4b788cdc31fae9095d710c860` |
-| all | | 23,831 | 1,854 | 1,086 | 23 | |
+| `vltacre` | 54 | 120 | 0 | 0 | 0 | `1f0eff89107919285d66c6320ec8c1869ac402101031a1fcd525067822b4b1af` |
+| `vrules27` | 54, 65 | 30 | 2 | 3 | 0 | `3e706a26eec5c3dc05c5cd6f31e062fc281caec3a49c4bf625f0812c8418bae9` |
+| all | | 23,981 | 1,856 | 1,089 | 23 | |
 
 The probe's groups `vbspline` and `vbsrules` are fs.bspline's (`specs/freesurfer-bspline.md` §9).
 
@@ -4822,6 +4873,19 @@ source or destination of no transforms: a crash, or a write FreeSurfer does not 
 hashes unchanged, and every earlier group's cases byte for byte (`compare.py list`) (**(observed)**, logs
 `oracles/logs/fs-volume-probe-r23-final-2026-11-25.log` and, for `vrules26` grown by its last four cases,
 `fs-volume-probe-r23-vrules26-2026-11-25.log`).
+
+Relay 24 (the prebuilt probe rebuilt from ced4af38 with the command `ltacre`): `vltacre` (§54: 120 `LTAcreate`
+calls with source and destination volumes of six extents and geometries, some of `ras_good_flag` 0, of bytes, ints,
+floats and shorts and 1 or 2 frames; matrices affine, near a scaling, special (the identity, singular, NaN, other
+sizes) and none; the voxel, RAS, physical-voxel and tkregister types and -1, 3, 12, 21, 1000) and `vrules27` (fixed
+cases: `LTAcreate` with each type, tkregister's reminder line, a 3 x 3 and a 4 x 1 matrix, none, a destination of
+`ras_good_flag` 0, the same volume twice, no source and no destination (crashes, its two memory-or-crash lines);
+`LTAchangeType` of a physical-voxel array to RAS-to-RAS with source or destination geometries of `valid` 1, 2, -1
+and 0 and a second transform's destination of `valid` 2 and 0 (the clean room's item 146: only 0 ends the program,
+the three exits); `VLSTcreateInRegion`'s allocation line with no list, a list too small and two large enough (item
+147)); every group the same cold, warm and twice without the cache, every earlier group's hash unchanged with the
+rebuilt probe and its cases byte for byte (`compare.py list`), the probe as its own candidate identical in every line
+in both modes, the models as before (**(observed)**, log `oracles/logs/fs-volume-probe-r24-final-2026-11-29.log`).
 
 `vrules` (relay 7, 2026-11-17: the prebuilt probe unchanged; log
 `oracles/logs/fs-volume-probe-r7-refs-2026-11-17.log`, the same hash from the cache and without it,

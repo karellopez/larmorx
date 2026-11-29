@@ -3953,6 +3953,18 @@ static void call(const std::string &c)
     if (k == 1 && r != d) putlta(d);
     if (r != l) putlta(l);
   }
+  // relay 24 (§54): a new array of one transform from two volumes and a matrix
+  else if (c == "ltacre") {
+    MRI *s = getwn(), *d = getwn();
+    MATRIX *t = getm();
+    int type = geti();
+    fflush(stdout);
+    LTA *r = LTAcreate(s, d, t, type);
+    fflush(stdout);
+    // whether the array's matrix is the given matrix itself, then the array
+    out(r == NULL ? "null" : t != NULL && r->xforms[0].m_L == t ? "same" : "other");
+    putlta(r);
+  }
   else
     bad("unknown command");
   if (P != T.size()) bad("extra arguments");

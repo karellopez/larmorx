@@ -25,7 +25,7 @@ build tree, which is closed to FreeSurfer's clean-room implementers, so they nev
 | `fs_volume_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
 | `licence_reach.py` | which of a prebuilt probe's commands can reach FreeSurfer's licence check ("The licence check" below): `licence_reach.py <probe> <source.cpp> [--expect a,b]` (the same step after each build, not the implementer's: it reads the probe binary) |
-| `compare.py` | the comparison loop of the volume spec's §69 and the B-spline spec's §9: 58 groups of seeded cases and 25 of fixed cases (`vrules`, `vrules4` to `vrules26`, `vbsrules`; 24,312 calls), run on the probe (four times: plainly, plainly again in another process and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the volume spec's §69 and the B-spline spec's §9: 59 groups of seeded cases and 26 of fixed cases (`vrules`, `vrules4` to `vrules27`, `vbsrules`; 24,462 calls), run on the probe (four times: plainly, plainly again in another process and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `models.py` | statements of the spec checked as models of the probe's printed results (`region`, `cov` and `bright` also a candidate's, in both modes): `fs291` (§9's byte walk of FS-291 under `reproduce`, a tensor volume's rows all at its first voxel: every `invc` and `sam` line of `vscale`, `vtwo` and `vrules`), `skull` (§20's walks: every `vskull` line), `cma` (§23's label tables: every `cmalab` line of `vcma`), `view` (§34's `MRItoImageView`: the `toimgv` lines of `vimage` and `vrules9` without a given image), `smooth` (§35's `MRIsmoothParcellation`: every `smpar` line on shorts), `nearest` (§35's `MRIfindNearestNonzeroLocation`: every `nearnz` line of `vnbhd`), `physvox` (§54's change from physical-voxel to RAS-to-RAS under `reproduce`: 60 seeded arrays, with the probe's own `vgi2r` and `vgr2i`), `ltatypes` (§54's six changes between the voxel, RAS-to-RAS and physical-voxel types, their validity checks and ends: every `ltachg` line of `vltapv` and `vrules10` and 180 seeded arrays, with the probe's own `vgi2r` and `vgr2i`), `region` (§43's boxes, FS-269 as decided: every `rgbb` line of `vregion`, `vrules17`, `vrules18` and `vrules20`, on the probe and, with `--candidate`, a candidate's lines in both modes), `cov` (§42's `MRIcovarianceMatrix`, FS-483's count as decided: every `cov` line of `vcov` and `vrules19` whose mask has the volume's extent), `bright` (§59's FS-1233: every `fbnwm` line of `vbright` and `vrules24`, the default's result from the probe's own `fbnwm` of the byte volumes §59 names and its `clone` of the T1) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_volume_probe`; its guard
@@ -341,6 +341,7 @@ The spec's sections in brackets.
 | `ltaixf W P (new\|W) LTA i` | `LTAinverseTransformInterp` [§67] | the result, then the array |
 | `ltav2r LTA M M`, `ltar2v LTA M M` | `LTAvoxelToRasXform`, `LTArasToVoxelXform` (the source and destination volumes or `null`) [§67] | its value, the array |
 | `ltacmp LTA m m k [LTA]` | `LTAcompose` (the left and right matrices or `null`; the destination: k 0 none, 1 the array given after, 2 the source itself) [§67] | `new`, `self`, `given` or `null`, the result, then a given destination when it is not the result, then the source when it is not |
+| `ltacre M M m i` | `LTAcreate` (the source and destination volumes or `null`, the matrix or `null`, the type) [§54] (from the build of relay 24) | `same` when the array's matrix is the given matrix itself, else `other` (`null` for no array), then the array |
 
 ## The models
 
@@ -728,3 +729,9 @@ cached matrices as allocated, recomputed or dropped.
   cache; the probe as its own candidate: no unexplained difference in either mode; every model as before (logs
   `oracles/logs/fs-volume-probe-r23-final-2026-11-25.log` and, for `vrules26` grown by four cases,
   `fs-volume-probe-r23-vrules26-2026-11-25.log`). Every section of the volume spec is now in the open probe's groups.
+- Relay 24 (2026-11-29): the fs.volume clean room's items 146 and 147 (§54's check of a geometry's `valid`, §65's
+  allocation line) and §54's `LTAcreate`, on the prebuilt probe rebuilt from `ced4af38` (the command `ltacre`; the
+  build from `ca062ad1` archived): every earlier group's cases byte for byte (`compare.py list`) and hash unchanged
+  (83); the new groups `vltacre` (120 calls) and `vrules27` (30, their fixed cases) the same cold, warm and twice
+  without the cache; the probe as its own candidate identical in every line in both modes; every model as before (log
+  `oracles/logs/fs-volume-probe-r24-final-2026-11-29.log`).

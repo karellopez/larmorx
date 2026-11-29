@@ -32,7 +32,8 @@ fs_io_probe batch <file>      # or - for standard input
 
 Each line of the file is one call: `[@<seconds>] [+gdiagno=<n>] [+gdiag=<hex>] [+env=<NAME>=<value>]
 <command> <arguments>`. Before the first call the probe makes the **fixture** (below) in the folder `fx`
-of its working folder (an old `fx` is removed first) and works inside it. Each call runs in a child
+of its working folder (an old `fx` is removed first) and works inside it; after the last call it removes `fx`
+again (the working folder is left as it was found: the oracle-output cache stores nothing of it). Each call runs in a child
 process of its own with an alarm of 2 seconds (`@` sets another) and at most 1 GiB of address space (a
 call that reads for ever ends when its memory runs out); its line is `<result> | <standard output>
 <standard error>` (both as strings), the result being what the command prints, or `EXIT <status>`

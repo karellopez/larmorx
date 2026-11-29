@@ -835,5 +835,10 @@ int main(int argc, char **argv)
     printf("%s\n", run_line(t).c_str());
     fflush(stdout);
   }
+  // the fixture removed after the last call (its unreadable file and read-only folder included): the
+  // working folder is left as it was found
+  if (chdir("..") != 0) bad("cannot leave fx");
+  chmod("fx/ro", 0700);
+  nftw("fx", rm_entry, 16, FTW_DEPTH | FTW_PHYS);
   return 0;
 }

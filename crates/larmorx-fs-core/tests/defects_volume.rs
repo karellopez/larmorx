@@ -2457,6 +2457,36 @@ const CASES_11B: &[(&str, bool, &str)] = &[
     ),
 ];
 
+/// Item 148 (§63, fs.mri §4 step 4): the 8-byte `orig.mgz` that is not gzip ends inside the
+/// header's sizes and type. By default the reader's error (FS-167) and the next names, none there;
+/// with `reproduce` the width's bytes repeat, the unknown type goes on (FS-55) and the frames'
+/// records pass 16 GiB (FS-760: status 254).
+#[test]
+fn item148_an_mgz_cut_inside_its_sizes_and_type() {
+    let line = CASES_11B[1].2;
+    let (r, ids) = run(line, UpstreamDefects::Fix);
+    assert!(!r.starts_with("EXIT"), "{r}");
+    assert!(ids.iter().any(|i| i == "FS-167"), "{ids:?}");
+    assert!(!ids.iter().any(|i| i == "FS-760"), "{ids:?}");
+    assert!(
+        err_of(&r).contains("subjects/bert/mri/orig.mgz, -1): read error"),
+        "{r}"
+    );
+    assert!(
+        out_of(&r).contains("ERROR: could not read header for subjects/bert/mri/orig\n"),
+        "{r}"
+    );
+    let (r, ids) = run(line, UpstreamDefects::Reproduce);
+    assert!(r.starts_with("EXIT 254 |"), "{r}");
+    for id in ["FS-167", "FS-55", "FS-760"] {
+        assert!(ids.iter().any(|i| i == id), "{id}: {ids:?}");
+    }
+    assert!(
+        err_of(&r).contains("MRIalloc: could not allocate 1736075632 frame"),
+        "{r}"
+    );
+}
+
 #[test]
 fn part11b_each_defect_is_noted_in_both_modes() {
     let failed: Vec<&str> = CASES_11B

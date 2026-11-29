@@ -4,7 +4,7 @@
 //! `MRIsetVox2RASFromMatrix`, `MRIp0ToCRAS`), §6's pulse parameters and geometry copies, §11's
 //! shear removal.
 
-use larmorx_core::defects::{FS_55, FS_264};
+use larmorx_core::defects::{FS_55, FS_264, FS_760, FS_1342};
 
 use super::ctab::ColorTable;
 use super::geom::{VolGeom, fixed_name};
@@ -17,6 +17,38 @@ use crate::sse;
 
 /// The C library's `errno` for "Cannot allocate memory".
 pub const ENOMEM: i32 = 12;
+
+/// The memory FreeSurfer fills before it reads a voxel, past which the allocation answers as a
+/// machine without that memory (§4 steps 4 and 7, FS-760 and FS-1342): 16 GiB.
+pub const FILLED_BOUND: i64 = 1 << 34;
+
+/// The bytes of one frame's record (§4 step 4).
+pub const FRAME_RECORD_BYTES: i64 = 1288;
+
+/// Whether `nframes` frame records pass [`FILLED_BOUND`] (more than 13,338,407 frames; §4 step 4,
+/// FS-760). A negative count has none.
+pub fn frame_records_pass_bound(nframes: i32) -> bool {
+    i64::from(nframes.max(0)) * FRAME_RECORD_BYTES > FILLED_BOUND
+}
+
+/// The first index table (0 columns, 1 rows, 2 slices) whose length is negative (`Err`) or with
+/// which the filled memory (the frame records, then each table's 4 bytes an entry) passes
+/// [`FILLED_BOUND`] (`Ok`), with its length (`extent + 1000` in 32-bit arithmetic, wrapping);
+/// `None` when every table is made (§4 step 7, FS-1342).
+pub fn index_table_failure(extents: [i32; 3], nframes: i32) -> Option<(usize, Result<i32, i32>)> {
+    let mut sum = i64::from(nframes.max(0)) * FRAME_RECORD_BYTES;
+    for (i, e) in extents.into_iter().enumerate() {
+        let n = e.wrapping_add(1000);
+        if n < 0 {
+            return Some((i, Err(n)));
+        }
+        sum += 4 * i64::from(n);
+        if sum > FILLED_BOUND {
+            return Some((i, Ok(n)));
+        }
+    }
+    None
+}
 
 /// A region (`MRI_REGION`): a corner and extents.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -303,6 +335,19 @@ impl Process {
                 format!("MRIalloc: could not allocate {nframes} frame\n").as_bytes(),
             )?;
         }
+        if frame_records_pass_bound(nframes) {
+            self.note(
+                &FS_760,
+                format!(
+                    "{nframes} frames, whose records pass 16 GiB: the allocation refused (FreeSurfer's outcome depends on the machine's memory)"
+                ),
+            );
+            self.errno = ENOMEM;
+            self.error_exit(
+                codes::NO_MEMORY,
+                format!("MRIalloc: could not allocate {nframes} frame\n").as_bytes(),
+            )?;
+        }
         let frames = vec![Frame::default(); nframes.max(0) as usize];
         self.reinit_cache(&mut geom)?;
         let mut mri = Mri {
@@ -393,14 +438,24 @@ impl Process {
         }
         mri.voxels = Some(buffer.unwrap_or_default());
         // step 7
-        for e in [w, h, d] {
-            if e + 1000 < 0 {
-                self.errno = ENOMEM;
-                self.error_exit(
-                    codes::NO_MEMORY,
-                    format!("could not allocate {} elt index array\n", e + 1000).as_bytes(),
-                )?;
-            }
+        if let Some((_, failure)) = index_table_failure([w, h, d], nframes) {
+            let n = match failure {
+                Err(n) => n,
+                Ok(n) => {
+                    self.note(
+                        &FS_1342,
+                        format!(
+                            "an index table of {n} entries with which the memory filled before a voxel is read passes 16 GiB: the allocation refused (FreeSurfer's outcome depends on the machine's memory)"
+                        ),
+                    );
+                    n
+                }
+            };
+            self.errno = ENOMEM;
+            self.error_exit(
+                codes::NO_MEMORY,
+                format!("could not allocate {n} elt index array\n").as_bytes(),
+            )?;
         }
         mri.index = true;
         Ok(mri)

@@ -500,6 +500,10 @@ class Gen:
         # FS-172: words that are no number; one the conversion moves past
         for text in ("a\n1\nx\n", "a\tb\n1 x\n", "a\n-\n", "a\n1e\n2\n", "a\n0x\n", "a\nnan(\n"):
             L.append(f"@3 tsvread {xs('t.tsv')} {xs(text)} 0")
+        # FS-172 where the conversion moves past the word after a number: that number stored again
+        for text in ("a\n5\n-\n", "a\tb\n1 2\n3 -\n4 5\n"):
+            for d in (0, 1):
+                L.append(f"@3 tsvread {xs('t.tsv')} {xs(text)} {d}")
         # the writers and printers into names that cannot be made
         one = f"1 {xs('a')} 1 {f64(1.5)}"
         for nm in ("ro/t.tsv", "d", "missing/t.tsv", ""):

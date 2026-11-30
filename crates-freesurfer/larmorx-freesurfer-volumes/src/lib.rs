@@ -19,6 +19,7 @@ pub mod mri_normalize;
 
 use larmorx_freesurfer_core::run::Program;
 
+pub mod ants_denoise;
 pub mod ants_n4;
 pub mod csh;
 pub mod fs_temp_file;
@@ -50,6 +51,10 @@ pub mod seg2cc;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
+    Program {
+        name: ants_denoise::main::NAME,
+        run: ants_denoise::main::run,
+    },
     Program {
         name: ants_n4::main::NAME,
         run: ants_n4::main::run,

@@ -3583,6 +3583,10 @@ defects! {
         "AntsN4BiasFieldCorrectionFs takes a negative --iters count as about 4.3 billion iterations, which with its convergence threshold of 0 end only if the bias field stops changing exactly; a clear error by default";
     FS_1332 = "FS-1332", "FreeSurfer", true,
         "AntsN4BiasFieldCorrectionFs --threads-nondetermistic above 1 gives an output that depends on the thread count (the bias field's fit adds its points' contributions per thread); larmorx gives the one-thread output for any thread count, in both modes, noted";
+    FS_1333 = "FS-1333", "FreeSurfer", true,
+        "AntsDenoiseImageFs with an input that cannot be read goes on without it and crashes (status 139) after the reader's message; a clear error by default";
+    FS_1334 = "FS-1334", "FreeSurfer", true,
+        "AntsDenoiseImageFs ends with status 0 when its output cannot be written (only the writer's message tells); by default the writer's status, noted";
 }
 
 /// The register entry with ID `id`.

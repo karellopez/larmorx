@@ -82,6 +82,21 @@ pub struct AdaptiveNlmParameters {
     /// (NaN) and the bias becomes 0 ([`UpstreamDefects::Reproduce`]); the default computes the
     /// factor without the overflow ([`corrected_correction_factor`]).
     pub upstream_defects: UpstreamDefects,
+    /// glibc 2.35's `expf` and `exp` (the weights, the Rician correction factor's Bessel
+    /// functions and the bias's smoothing kernel), as an original program linked with the
+    /// system's C library computes them (FreeSurfer's `AntsDenoiseImageFs` with `reproduce`);
+    /// `false` (the default): the correctly rounded functions of [`larmorx_core::math`].
+    pub glibc_math: bool,
+}
+
+/// `std::exp(float)`: correctly rounded, or glibc's ([`AdaptiveNlmParameters::glibc_math`]).
+#[inline]
+fn expf_of(glibc: bool, x: f32) -> f32 {
+    if glibc {
+        math::expf_glibc(x)
+    } else {
+        math::expf(x)
+    }
 }
 
 impl AdaptiveNlmParameters {
@@ -99,6 +114,7 @@ impl AdaptiveNlmParameters {
             variance_threshold: 0.5,
             smoothing_variance: 2.0,
             upstream_defects: UpstreamDefects::Fix,
+            glibc_math: false,
         }
     }
 }
@@ -461,7 +477,7 @@ impl Context<'_> {
                 let mut any = false;
                 for l in 0..LANES {
                     if candidate[l] {
-                        weight[l] = math::expf(argument[l]);
+                        weight[l] = expf_of(self.p.glibc_math, argument[l]);
                         any |= weight[l] > 0.0;
                     }
                 }
@@ -947,6 +963,7 @@ fn run(
     if rician {
         let mut options = DiscreteGaussianOptions::new(d, f64::from(parameters.smoothing_variance));
         options.upstream_defects = parameters.upstream_defects;
+        options.glibc_math = parameters.glibc_math;
         overflowing = options.overflowing_axes(input.spacing);
         let smoothed = discrete_gaussian(
             VolumeRef::new(&raw_bias, input.size, input.spacing),
@@ -965,7 +982,7 @@ fn run(
         // The smoothed and corrected bias, and whether ITK's factor overflowed (ANTS-43).
         let corrected = |s: f32, m: f32| -> (f32, bool) {
             let snr = m / s.sqrt();
-            let factor = correction_factor(snr);
+            let factor = correction_factor(snr, parameters.glibc_math);
             let mut v = 2.0f32 * s / factor;
             let overflow = factor.is_nan() && (v.is_nan() || v.is_infinite());
             if v.is_nan() || v.is_infinite() {
@@ -1226,12 +1243,12 @@ fn corrected_correction_factor(snr: f32) -> f32 {
 
 /// `CalculateCorrectionFactor`: the Rician bias correction factor for a signal-to-noise
 /// ratio `snr`, in float, with `GaussianOperator`'s modified Bessel functions (double).
-fn correction_factor(snr: f32) -> f32 {
+fn correction_factor(snr: f32, glibc: bool) -> f32 {
     let snr_squared = snr * snr;
     let quarter = 0.25f32 * snr_squared;
-    let i0 = bessel_i0(f64::from(quarter)) as f32;
-    let i1 = bessel_i1(f64::from(quarter)) as f32;
-    let e = math::expf(-0.5f32 * snr_squared);
+    let i0 = bessel_i0(f64::from(quarter), glibc) as f32;
+    let i1 = bessel_i1(f64::from(quarter), glibc) as f32;
+    let e = expf_of(glibc, -0.5f32 * snr_squared);
     let t = (2.0f32 + snr_squared) * i0 + snr_squared * i1;
     let mut value = 2.0f32 + snr_squared - 0.125f32 * (std::f64::consts::PI as f32) * e * (t * t);
     if value < 0.001f32 || value > 10.0f32 {
@@ -1409,7 +1426,7 @@ mod tests {
                 // that took part wrote one.
                 if s[i] > 0.0 && ((fix && written[i]) || mask.is_none_or(|m| m[i] != 0)) {
                     let snr = mean[i] / s[i].sqrt();
-                    let factor = correction_factor(snr);
+                    let factor = correction_factor(snr, false);
                     let mut b = 2.0 * s[i] / factor;
                     if b.is_nan() || b.is_infinite() {
                         b = if fix && factor.is_nan() {
@@ -1639,18 +1656,21 @@ mod tests {
     #[test]
     fn correction_factor_is_bounded() {
         // ξ(0) = 2 − π/2.
-        assert!((correction_factor(0.0) - (2.0 - std::f32::consts::FRAC_PI_2)).abs() < 1e-6);
+        assert!((correction_factor(0.0, false) - (2.0 - std::f32::consts::FRAC_PI_2)).abs() < 1e-6);
         for snr in [0.5f32, 1.0, 2.0, 5.0, 10.0] {
-            let cf = correction_factor(snr);
+            let cf = correction_factor(snr, false);
             assert!((0.001..=10.0).contains(&cf), "{snr}: {cf}");
         }
         // At a high SNR, float(I₀) overflows and expf underflows: 0 · ∞ is NaN, as in ITK
         // (the caller then sets the bias to 0; ANTS-43).
-        assert!(correction_factor(20.0).is_nan());
+        assert!(correction_factor(20.0, false).is_nan());
         // Corrected: the same values where ITK's are finite (to float rounding), and close to
         // 1 above.
         for snr in [0.5f32, 1.0, 2.0, 5.0, 10.0, 12.0, 18.0] {
-            let (a, b) = (correction_factor(snr), corrected_correction_factor(snr));
+            let (a, b) = (
+                correction_factor(snr, false),
+                corrected_correction_factor(snr),
+            );
             assert!(
                 a.is_nan() || (a - b).abs() <= 2e-4 * a.abs().max(1.0),
                 "{snr}: {a} {b}"

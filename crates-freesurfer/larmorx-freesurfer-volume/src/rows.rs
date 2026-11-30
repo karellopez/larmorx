@@ -175,16 +175,22 @@ fn decode(chunk: &[u8], o: usize, ty: i32) -> Num {
 }
 
 /// The bytes of a value stored as type `ty` (C's conversions: an integer kept in the type's low
-/// bits, a float as it is).
-pub(crate) fn encode(v: Num, ty: i32) -> Vec<u8> {
+/// bits, a float as it is): the first `n` of the array (no allocation per voxel: relay 60 of
+/// track A, speed only).
+pub(crate) fn encode(v: Num, ty: i32) -> ([u8; 8], usize) {
+    fn put<const N: usize>(b: [u8; N]) -> ([u8; 8], usize) {
+        let mut a = [0u8; 8];
+        a[..N].copy_from_slice(&b);
+        (a, N)
+    }
     match (ty, v) {
-        (MRI_FLOAT, Num::F(f)) => f.to_le_bytes().to_vec(),
-        (MRI_FLOAT, Num::I(i)) => (i as f32).to_le_bytes().to_vec(),
+        (MRI_FLOAT, Num::F(f)) => put(f.to_le_bytes()),
+        (MRI_FLOAT, Num::I(i)) => put((i as f32).to_le_bytes()),
         (_, Num::F(_)) => unreachable!("an integer type stores integers"),
-        (MRI_UCHAR, Num::I(i)) => vec![i as u8],
-        (MRI_SHORT | MRI_USHRT, Num::I(i)) => (i as u16).to_le_bytes().to_vec(),
-        (MRI_INT, Num::I(i)) => (i as i32).to_le_bytes().to_vec(),
-        (_, Num::I(i)) => i.to_le_bytes().to_vec(),
+        (MRI_UCHAR, Num::I(i)) => put([i as u8]),
+        (MRI_SHORT | MRI_USHRT, Num::I(i)) => put((i as u16).to_le_bytes()),
+        (MRI_INT, Num::I(i)) => put((i as i32).to_le_bytes()),
+        (_, Num::I(i)) => put(i.to_le_bytes()),
     }
 }
 
@@ -260,8 +266,8 @@ pub(crate) fn write(
             return;
         }
     };
-    let b = encode(v, ty);
-    m.chunk.as_mut().expect("voxels")[o..o + b.len()].copy_from_slice(&b);
+    let (b, n) = encode(v, ty);
+    m.chunk.as_mut().expect("voxels")[o..o + n].copy_from_slice(&b[..n]);
 }
 
 /// A volume without voxels walked through its row pointers: FreeSurfer crashes (FS-58); an error

@@ -48,7 +48,9 @@ use larmorx_core::defects::{FS_298, FS_326, FS_327, FS_328};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, mul_rows4, rows4x4,
+};
 use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::sse::{add64, div, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
@@ -57,7 +59,7 @@ use larmorx_freesurfer_mri::mri::{
     mri_copy_header, mri_copy_pulse_parameters,
 };
 use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{FrameReader, mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::{Pair, mri_replace_values};
 use crate::bspline::{MriBspline, mri_sample_bspline, mri_to_bspline};
@@ -126,7 +128,20 @@ pub fn mri_resample_fill(
     let nframes_target = src.nframes.min(template.nframes);
     let (tw, th, td) = (template.vg.width, template.vg.height, template.vg.depth);
     let mut dest = mri_alloc_sequence(g, out, err, tw, th, td, src.mtype, nframes_target)?;
-    mri_replace_values(g, out, err, Pair::Same(&mut dest), 0.0, fill_val)?;
+    // speed only (relay 60 of track A): a fill value of +0 replaces the fresh volume's zeros by
+    // zeros, which changes nothing for the five plain types (a byte volume of several frames still
+    // goes through it for FS-461's notice)
+    let plain_type = matches!(
+        dest.mtype,
+        MRI_UCHAR | MRI_SHORT | MRI_USHRT | MRI_INT | MRI_FLOAT
+    );
+    let noop = fill_val.to_bits() == 0
+        && plain_type
+        && !(dest.mtype == MRI_UCHAR && dest.nframes > 1)
+        && dest.chunk.is_some();
+    if !noop {
+        mri_replace_values(g, out, err, Pair::Same(&mut dest), 0.0, fill_val)?;
+    }
     mri_copy_header(g, out, err, template, Some(&mut dest))?;
     mri_copy_pulse_parameters(src, &mut dest);
     let mut sp = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
@@ -217,17 +232,34 @@ fn sample_all(
     // FreeSurfer's `double pval`: the samplers leave it as it was when they fail (a source type
     // they refuse, whose destination nothing is stored into)
     let mut pval = 0.0f64;
+    // speed only (relay 60 of track A, the same values): the matrix's rows taken once for the
+    // product of each voxel (fs.core's `mul_rows4`: `MatrixMultiply`'s float sums), and the
+    // corners read through fs.mri's `FrameReader` where the source's rows are its plain layout
+    let rows = rows4x4(m);
+    let plain = plain_layout(src);
+    let plain_dest = plain_layout(dest);
     for nframe in 0..nframes_target {
+        let reader = if plain {
+            src.frame_reader(nframe)
+        } else {
+            None
+        };
         for di in 0..tw {
             for dj in 0..th {
                 for dk in 0..td {
-                    dp.set_relt(1, 1, di as f32);
-                    dp.set_relt(2, 1, dj as f32);
-                    dp.set_relt(3, 1, dk as f32);
-                    matrix_multiply(g, out, err, Some(m), Some(&*dp), Some(&mut *sp))?;
-                    let si_ff = sp.relt(1, 1);
-                    let sj_ff = sp.relt(2, 1);
-                    let sk_ff = sp.relt(3, 1);
+                    let (si_ff, sj_ff, sk_ff) = match &rows {
+                        Some(r) => {
+                            let p = mul_rows4(r, [di as f32, dj as f32, dk as f32, 1.0]);
+                            (p[0], p[1], p[2])
+                        }
+                        None => {
+                            dp.set_relt(1, 1, di as f32);
+                            dp.set_relt(2, 1, dj as f32);
+                            dp.set_relt(3, 1, dk as f32);
+                            matrix_multiply(g, out, err, Some(m), Some(&*dp), Some(&mut *sp))?;
+                            (sp.relt(1, 1), sp.relt(2, 1), sp.relt(3, 1))
+                        }
+                    };
                     let (si, sj, sk) = (ifloor(si_ff), ifloor(sj_ff), ifloor(sk_ff));
                     let si_f = sub(si_ff, si as f32);
                     let sj_f = sub(sj_ff, sj as f32);
@@ -244,7 +276,7 @@ fn sample_all(
                         val = pval as f32;
                     } else {
                         if sampled {
-                            c = corners(g, src, si, sj, sk, nframe, sw, sh, sd);
+                            c = corners(g, src, reader.as_ref(), si, sj, sk, nframe, sw, sh, sd);
                         }
                         if resample_type == SAMPLE_TRILINEAR {
                             val = trilinear(si_f, sj_f, sk_f, &c);
@@ -256,7 +288,7 @@ fn sample_all(
                             val = weighted(si_f, sj_f, sk_f, &c);
                         }
                     }
-                    store(g, dest, di, dj, dk, nframe, val);
+                    store(g, dest, plain_dest, di, dj, dk, nframe, val);
                 }
             }
         }
@@ -264,12 +296,30 @@ fn sample_all(
     Ok(())
 }
 
+/// Whether a source's row pointers walk its voxels as `FrameReader` does: not a 64-bit integer
+/// volume (FS-298's reads), each voxel the type's size, rows of at least the width, the slices and
+/// frames one after the other (a header's extent changed after the allocation, FS-921, is not).
+/// Then a corner within the extent reads the same element either way.
+fn plain_layout(m: &Mri) -> bool {
+    let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
+    let (Ok(w), Ok(h), Ok(d)) = (u64::try_from(w), u64::try_from(h), u64::try_from(d)) else {
+        return false;
+    };
+    m.mtype != MRI_LONG
+        && m.bytes_per_vox == rows::elem_size(m.mtype)
+        && m.vox_per_row >= w
+        && m.vox_per_row.checked_mul(h) == Some(m.vox_per_slice)
+        && m.vox_per_slice.checked_mul(d) == Some(m.vox_per_vol)
+}
+
 /// The eight corners of `(si, sj, sk)` in `frame`, each 0 where its column, row or slice is
-/// outside the source.
+/// outside the source; through `reader` (the frame's, for a source of [`plain_layout`]) the same
+/// values.
 #[allow(clippy::too_many_arguments)]
 fn corners(
     g: &mut Globals,
     src: &Mri,
+    reader: Option<&FrameReader<'_>>,
     si: i32,
     sj: i32,
     sk: i32,
@@ -294,10 +344,16 @@ fn corners(
     for (n, v) in c.iter_mut().enumerate() {
         let (a, b, k) = (n >> 2, (n >> 1) & 1, n & 1);
         if ig[a] && jg[b] && kg[k] {
-            let sl = i64::from(sk) + k as i64 + i64::from(frame) * i64::from(sd);
-            let y = i64::from(sj) + b as i64;
-            let x = i64::from(si) + a as i64;
-            *v = read_vox(g, src, sl, y, x);
+            let fast = reader.and_then(|r| r.get(si + a as i32, sj + b as i32, sk + k as i32));
+            *v = match fast {
+                Some(x) => x,
+                None => {
+                    let sl = i64::from(sk) + k as i64 + i64::from(frame) * i64::from(sd);
+                    let y = i64::from(sj) + b as i64;
+                    let x = i64::from(si) + a as i64;
+                    read_vox(g, src, sl, y, x)
+                }
+            };
         }
     }
     Corners(c)
@@ -374,8 +430,19 @@ fn weighted(si_f: f32, sj_f: f32, sk_f: f32, c: &Corners) -> f32 {
 }
 
 /// `(int) nint(val)` stored in the destination's type after the type's clipping; nothing for a
-/// type the function does not write.
-fn store(g: &mut Globals, dest: &mut Mri, di: i32, dj: i32, dk: i32, frame: i32, val: f32) {
+/// type the function does not write. A destination of [`plain_layout`] is written at the voxel's
+/// offset directly (the element its row pointer reaches; speed only).
+#[allow(clippy::too_many_arguments)]
+fn store(
+    g: &mut Globals,
+    dest: &mut Mri,
+    plain: bool,
+    di: i32,
+    dj: i32,
+    dk: i32,
+    frame: i32,
+    val: f32,
+) {
     let sl = i64::from(dk) + i64::from(frame) * i64::from(dest.vg.depth);
     let (y, x) = (i64::from(dj), i64::from(di));
     let mut v = val;
@@ -424,7 +491,9 @@ fn store(g: &mut Globals, dest: &mut Mri, di: i32, dj: i32, dk: i32, frame: i32,
             }
         }
         MRI_FLOAT => {
-            rows::write(g, WHAT, dest, sl, y, x, MRI_FLOAT, Num::F(v));
+            if !(plain && put_plain(dest, di, dj, dk, frame, MRI_FLOAT, Num::F(v))) {
+                rows::write(g, WHAT, dest, sl, y, x, MRI_FLOAT, Num::F(v));
+            }
             return;
         }
         _ => return,
@@ -443,7 +512,37 @@ fn store(g: &mut Globals, dest: &mut Mri, di: i32, dj: i32, dk: i32, frame: i32,
     } else {
         ty
     };
-    rows::write(g, WHAT, dest, sl, y, x, ety, Num::I(k));
+    if !(plain && put_plain(dest, di, dj, dk, frame, ety, Num::I(k))) {
+        rows::write(g, WHAT, dest, sl, y, x, ety, Num::I(k));
+    }
+}
+
+/// A value of the destination's own type stored at voxel `(x, y, z)` of `frame` of a volume of
+/// [`plain_layout`] (its row pointers' element there, `rows::write`'s bytes); `false`, nothing
+/// written, for another type or an element outside the extent or the buffer.
+fn put_plain(m: &mut Mri, x: i32, y: i32, z: i32, frame: i32, ty: i32, v: Num) -> bool {
+    if ty != m.mtype
+        || !((0..m.vg.width).contains(&x)
+            && (0..m.vg.height).contains(&y)
+            && (0..m.vg.depth).contains(&z)
+            && (0..m.nframes).contains(&frame))
+    {
+        return false;
+    }
+    let idx = (x as u64)
+        + (y as u64) * m.vox_per_row
+        + (z as u64) * m.vox_per_slice
+        + (frame as u64) * m.vox_per_vol;
+    let (b, n) = rows::encode(v, ty);
+    let o = idx as usize * n;
+    let Some(chunk) = m.chunk.as_mut() else {
+        return false;
+    };
+    if o + n > chunk.len() {
+        return false;
+    }
+    chunk[o..o + n].copy_from_slice(&b[..n]);
+    true
 }
 
 /// The vote (`SAMPLE_VOTE`): every source voxel (frames outermost, then x, y, z) votes, with its

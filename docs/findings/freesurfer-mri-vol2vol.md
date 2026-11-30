@@ -113,6 +113,15 @@ case with `DIAG_NO` or `--gdiagno` other than `0` or `-1`.
   1,487 identical, 13 `SKIP`, 0 different. Relay 54 (part 2): the record
   (`docs/validation/freesurfer-mri-vol2vol.md`).
 - The recorded calls: see the record.
+- Speed (relay 60 of track A, one thread, ds000005's v8 volumes, FreeSurfer and the port
+  alternately, two rounds; the outputs' headers and voxels identical): `--regheader --interp
+  nearest` of `aseg.mgz` onto `rawavg.mgz` 0.68-0.72 s against the port's 0.62-0.73 s; trilinear
+  `nu.mgz` onto `rawavg.mgz` 1.50 s against 2.19-2.43 s; `--cubic` 2.90-3.24 s against 3.28-3.51 s;
+  the vsinus prior through an `.lta` 0.89-0.96 s against 1.43-1.50 s. A sampling profile of the
+  trilinear call: half of the port's time is the output's deflate (the zlib port's
+  `longest_match`; FreeSurfer's deflate takes most of its own run too), a quarter the sampler
+  (fs.volume's `MRIsampleSeqVolume` through `rows::read`, about four times FreeSurfer's). Follow-ups:
+  the sampler's reads (as `MRIresampleFill`'s, relay 60) and the zlib port's match search.
 
 ## 6. Part 2 (relay 54)
 

@@ -539,6 +539,8 @@ pub fn compute_vertex_distances_wkr(
     };
     let mut nonzero_x = 0i32;
     let mut errors = 0i32;
+    // one buffer for every vertex's distances (speed, relay 60 of track A: no allocation per vertex)
+    let mut ds: Vec<f32> = Vec::new();
     // the count of distances of a vertex: vtotal, or (check) VERTEXvnum(vt, new_dist_nsize)
     let count = |m: &Mris, vno: usize| -> usize {
         let vt = m.topology(vno);
@@ -570,7 +572,7 @@ pub fn compute_vertex_distances_wkr(
                     nonzero_x += 1;
                 }
                 let total = count(mris, vno);
-                let mut ds = Vec::with_capacity(total);
+                ds.clear();
                 for k in 0..total {
                     let [nx, ny, nz] = pos(mris, nbr(mris, vno, k));
                     let (xd, yd, zd) = (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));
@@ -621,7 +623,7 @@ pub fn compute_vertex_distances_wkr(
                 }
                 let radius = vi.length;
                 let total = count(mris, vno);
-                let mut ds = Vec::with_capacity(total);
+                ds.clear();
                 for k in 0..total {
                     let vi2 = info[nbr(mris, vno, k)];
                     let mut d = 0.0f32;

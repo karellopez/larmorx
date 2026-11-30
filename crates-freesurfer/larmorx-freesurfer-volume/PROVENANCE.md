@@ -97,7 +97,13 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   macros (75-95); the trilinear sum's operand orders, the nearest path's bit copies and the 4-byte long stores from
   the unit oracle's `mri.cpp.o` (`docs/findings/freesurfer-volume.md` §11). Changes: FS-326 (every vote counted),
   FS-328 (64-bit voxels written whole), rule A; FS-327 (an error, both modes); cubic B-spline sampling is a port
-  error until `fs.bspline` (wave 3.2) exists.
+  error until `fs.bspline` (wave 3.2) exists. Relay 60 of track A, speed only (the same bytes, `mri_convert
+  --conform` 3.3 -> 1.65 s): the resample matrix's rows taken once for each voxel's product (fs.core's `mul_rows4`,
+  `MatrixMultiply`'s float sums), the corners read through fs.mri's `FrameReader` and the stores made at the
+  voxel's offset when a volume's rows are its plain layout (`plain_layout`: not FS-298's or FS-328's 64-bit
+  volumes, nor a header changed after the allocation), the fill of +0 into the fresh volume left out for the
+  five plain types (a byte volume of several frames keeps it for FS-461's notice); `src/rows.rs`'s `encode`
+  returns its bytes in an array (no allocation per voxel).
 - `src/arith.rs`, relay 18 (3.1-38): `utils/mriset.cpp` `MRIcheckVolDims` (73-98), `MRIreplaceValues` (2263-2297),
   `MRIreplaceValuesUchar` (2338-2368). Change: FS-461 (every frame replaced), rule A. FreeSurfer's OpenMP loop over
   the slices writes each voxel once: run in order.

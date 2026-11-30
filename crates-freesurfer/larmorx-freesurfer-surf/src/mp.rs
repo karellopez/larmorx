@@ -146,6 +146,22 @@ pub(crate) fn vcorner(mris: &Mris, vno: usize, n: usize) -> usize {
     )
 }
 
+/// A vertex's first `count` neighbours, read in place ([`nbrs`] without the list's copy; speed,
+/// relay 60 of track A).
+pub(crate) fn nbrs_iter(mris: &Mris, vno: usize, count: i32) -> impl Iterator<Item = usize> + '_ {
+    let n = usz(count);
+    let list: &[i32] = if n == 0 {
+        &[]
+    } else {
+        &mris
+            .topology(vno)
+            .v
+            .as_ref()
+            .expect("VERTEX_TOPOLOGY::v is NULL")[..n]
+    };
+    list.iter().map(|&x| vix(x))
+}
+
 /// A vertex's first `count` neighbours.
 pub(crate) fn nbrs(mris: &Mris, vno: usize, count: i32) -> Vec<usize> {
     let n = usz(count);
@@ -958,9 +974,9 @@ pub(crate) fn vertex_normal(
     sg: &SurfGlobals,
     mris: &Mris,
     k: usize,
-    ripped: &dyn Fn(usize) -> bool,
-    face: &dyn Fn(usize) -> [i32; 3],
-    xyz: &dyn Fn(usize) -> [f32; 3],
+    ripped: &impl Fn(usize) -> bool,
+    face: &impl Fn(usize) -> [i32; 3],
+    xyz: &impl Fn(usize) -> [f32; 3],
 ) -> Option<([f32; 3], f32)> {
     let mut snorm = [0.0f32; 3];
     let mut area = 0.0f32;
@@ -1179,6 +1195,8 @@ fn mp_compute_vertex_distances_wkr(
     mp.v_dist_buffer.get_or_insert_with(|| vec![None; nv]);
     let formula = aaa::status_distance_formula(g, io.out, io.err, mp.status)?;
     let mut nonzero_x = 0i32;
+    // one buffer for every vertex's distances (speed, relay 60 of track A)
+    let mut ds: Vec<f32> = Vec::new();
     match formula {
         DistanceFormula::Formula0 => {
             for vno in 0..nv {
@@ -1191,10 +1209,8 @@ fn mp_compute_vertex_distances_wkr(
                     nonzero_x += 1;
                 }
                 let vtotal = i32::from(mris.topology(vno).vtotal);
-                let ds: Vec<f32> = nbrs(mris, vno, vtotal)
-                    .into_iter()
-                    .map(|n| plane_distance(p, mp_xyz(mp, n)))
-                    .collect();
+                ds.clear();
+                ds.extend(nbrs_iter(mris, vno, vtotal).map(|n| plane_distance(p, mp_xyz(mp, n))));
                 store(mp, vno, &ds);
             }
         }
@@ -1212,10 +1228,10 @@ fn mp_compute_vertex_distances_wkr(
                 }
                 make_dist(mp, mris, vno);
                 let vtotal = i32::from(mris.topology(vno).vtotal);
-                let ds: Vec<f32> = nbrs(mris, vno, vtotal)
-                    .into_iter()
-                    .map(|n| sphere_distance(&info[vno], &info[n]))
-                    .collect();
+                ds.clear();
+                ds.extend(
+                    nbrs_iter(mris, vno, vtotal).map(|n| sphere_distance(&info[vno], &info[n])),
+                );
                 store(mp, vno, &ds);
             }
         }
@@ -1336,8 +1352,8 @@ pub(crate) fn vertex_face_area(
     sg: &SurfGlobals,
     mris: &Mris,
     vno: usize,
-    ripped: &dyn Fn(usize) -> bool,
-    area: &dyn Fn(usize) -> f32,
+    ripped: &impl Fn(usize) -> bool,
+    area: &impl Fn(usize) -> f32,
 ) -> f32 {
     let mut a = 0.0f32;
     for n in 0..usize::from(mris.topology(vno).num) {
@@ -1395,8 +1411,8 @@ fn mp_compute_triangle_properties(
 pub(crate) fn avg_dist(
     errno: &mut i32,
     mris: &Mris,
-    ripped: &dyn Fn(usize) -> bool,
-    dist: &dyn Fn(usize, usize) -> f32,
+    ripped: &impl Fn(usize) -> bool,
+    dist: &impl Fn(usize, usize) -> f32,
 ) -> (f64, f64) {
     let (mut s, mut s2, mut c) = (Vec::new(), Vec::new(), Vec::new());
     for (lo, hi) in romp_partials(0, mris.nvertices) {
@@ -1406,7 +1422,7 @@ pub(crate) fn avg_dist(
                 continue;
             }
             let vnum = i32::from(mris.topology(vno).vnum);
-            for (m, vno2) in nbrs(mris, vno, vnum).into_iter().enumerate() {
+            for (m, vno2) in nbrs_iter(mris, vno, vnum).enumerate() {
                 if ripped(vno2) {
                     continue;
                 }

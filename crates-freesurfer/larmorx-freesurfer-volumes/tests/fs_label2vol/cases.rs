@@ -2782,6 +2782,48 @@ pub fn generate(seed: u64, n: usize) -> Vec<String> {
     out
 }
 
+/// Relay 60 of track A (`tests/label2vol_threads.rs`): `--new-aseg2vol` onto templates whose
+/// voxels are billions of millimetres wide along their columns, so that the columns' samples land
+/// at coordinates of their own beyond the `int` range (FS-12, whose first detail is then the first
+/// column's), without and with the tissue types' vote, sampled at the template's size and
+/// upsampled, on 4 and 7 columns (uneven shares for 2, 3 and 5 threads).
+pub fn thread_cases() -> Vec<String> {
+    let mut i = base_inputs();
+    let mut g = Gen::new(0x1abe_1270_0060);
+    for (name, dims, size) in [
+        ("thuge.mgz", [4, 3, 2], [3.0e9f32, 1.0, 1.0]),
+        ("thuge7.mgz", [7, 2, 3], [1.25e9, 2.0, 1.0]),
+    ] {
+        let mut t = build(
+            &mut g,
+            &spec(MRI_UCHAR, [dims[0], dims[1], dims[2], 1], size),
+        );
+        i.files.extend(write_as(&mut t, name));
+    }
+    let mut out = Vec::new();
+    for t in ["thuge.mgz", "thuge7.mgz"] {
+        for extra in [
+            &[][..],
+            &["--ttype"],
+            &["--resmm", "-2"],
+            &["--resmm", "-2", "--ttype"],
+        ] {
+            let mut a = s(&[
+                "--seg",
+                "seg.mgz",
+                "--temp",
+                t,
+                "--regheader",
+                "--new-aseg2vol",
+            ]);
+            a.extend(s(extra));
+            a.extend(s(&["--o", "o.mgz"]));
+            out.push(line(&[], &i, &a));
+        }
+    }
+    out
+}
+
 /// The golden cases (`tests/mri_label2vol_golden.rs`): `defect2seg`'s two calls (the left
 /// hemisphere's defects into the template, then merged), defect numbers with NaN and infinities,
 /// `seg2cc`'s segmentation onto another grid, labels with hits, statistics and NaN coordinates, a
@@ -3176,6 +3218,28 @@ pub fn mask_time(text: &str) -> String {
 /// The port's line for a case line and the defects it noted (`dir`: an empty folder), with the
 /// pseudo-notices `CRASH`, `MEMORY` and `HANG`.
 pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Vec<&'static str>) {
+    let (text, status, notices) = run_threads_in(line, mode, dir, 1);
+    let mut ids: Vec<&'static str> = notices.iter().map(|n| n.defect.id).collect();
+    if matches!(status, 134 | 136 | 139) {
+        ids.push("CRASH");
+    }
+    if ids.iter().any(|x| MEMORY.contains(x)) {
+        ids.push("MEMORY");
+    }
+    if ids.contains(&"FS-1257") {
+        ids.push("HANG");
+    }
+    (text, ids)
+}
+
+/// One case on `threads` threads (relay 60 of track A: `--new-aseg2vol`'s threads): the line as
+/// [`run_line_in`] prints it, the exit status and the run's notices with their details.
+pub fn run_threads_in(
+    line: &str,
+    mode: UpstreamDefects,
+    dir: &Path,
+    threads: usize,
+) -> (String, u8, Vec<larmorx_core::defects::Notice>) {
     let c = parse(line);
     for (name, b) in &c.files {
         let p = dir.join(name);
@@ -3208,7 +3272,7 @@ pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Ve
             err: &mut terr,
             env: environment,
             dir: Some(dir),
-            threads: 1,
+            threads,
         };
         match main(&mut g, &mut r, &c.args) {
             Ok(()) => 0,
@@ -3219,17 +3283,7 @@ pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Ve
     let mask = |b: &[u8]| mask_time(&escape(b).replace(&escape(d.as_bytes()), "<DIR>"));
     let files = written(dir, &c.files, &c.dirs);
     let text = format!("EXIT {status} | {} | {} | {files}", mask(&out), mask(&err));
-    let mut ids: Vec<&'static str> = g.notices.as_slice().iter().map(|n| n.defect.id).collect();
-    if matches!(status, 134 | 136 | 139) {
-        ids.push("CRASH");
-    }
-    if ids.iter().any(|x| MEMORY.contains(x)) {
-        ids.push("MEMORY");
-    }
-    if ids.contains(&"FS-1257") {
-        ids.push("HANG");
-    }
-    (text, ids)
+    (text, status, g.notices.as_slice().to_vec())
 }
 
 /// [`run_line_in`] in a fresh temporary folder.

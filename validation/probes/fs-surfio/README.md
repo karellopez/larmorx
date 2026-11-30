@@ -465,6 +465,18 @@ whole surface passes its stack) and the port grows it in full. Faces found inter
 face table, every face's test and `mrisMarkIntersections`: on ds000005's `lh.white` 0.82, 0.25,
 0.88 and 1.04 s.
 
+Measured 2026-11-30 (relay 60 of track A, the surface reads' speed, the same answers): `real.py
+--mki` at one thread took FreeSurfer 80.1 s and the port 90.1 s (`reproduce`) and 90.7 s (`fix`)
+before, 84.4 s and 85.0 s after (56 of 60 identical in both modes, the 4 FS-901 crashes as
+before). Each case alone (the probe and the port alternately, ds000005's left `pial`): 1.54 s
+against 1.81 s before; most of the gap was `MRISread` (`flr dvs <surface> 0 0`, the read and an
+empty dilation: FreeSurfer 0.43 s, the port 0.75 s). `fs_read_timing <surface> [rounds]` (the
+port's example) prints the median seconds of the triangle file's read, `MRISreadOverAlloc`,
+`MRISread`, and the metric properties, normals and vertex distances once more, with an FNV-1a of
+the surface (the same before and after a change): on ds000005's `lh.pial` `MRISread` 0.61 s
+before, 0.51-0.52 s after (the 3-hop neighbourhoods 0.26 -> 0.16 s; the rest is the memory traffic
+of the vertex and face structures, as FreeSurfer's).
+
 Measured 2026-11-16 (relay 40 of track D, 58 commands): `vls` (`mrisurf_vals.cpp`'s marks,
 settings, rip flags, face tests, averages, medians, Gaussian, mode and soap-bubble filters and the
 long-range sampling: `MRISsampleDistances` and `MRISsampleAtEachDistance` with `FREESURFER_SEED`,

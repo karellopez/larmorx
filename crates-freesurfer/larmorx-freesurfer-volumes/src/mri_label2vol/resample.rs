@@ -9,10 +9,12 @@
 //! They move to fs.volume when a later program needs them (`mri_gtmpvc`, `mri_surf2vol`).
 //!
 //! `MRIseg2SegPVF` keeps its caches in `static` variables and samples the voxels on OpenMP's
-//! threads; a program calls it once, so the caches are always made (their lines printed), and
-//! the port samples on one thread: each voxel's counts are its own and the total of hits is a
-//! sum of integers, so the result and the lines are those of any thread count, which is printed
-//! as FreeSurfer's `omp_get_max_threads()` gives it.
+//! threads; a program calls it once, so the caches are always made (their lines printed). The
+//! port samples on larmorx's thread count too (relay 60 of track A; [`pvf_fill`]): each thread a
+//! run of consecutive columns, each voxel's counts its own and the total of hits a sum of
+//! integers, the threads' messages, notices and first error taken in column order, so the result
+//! and the lines are those of one thread for any count, which is printed as FreeSurfer's
+//! `omp_get_max_threads()` gives it.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-label2vol.md`,
 //! "Part 2"): FS-1263 (a label below 0), FS-1264 (a label not in the colour table), FS-1265 (a
@@ -20,6 +22,8 @@
 //! `int`), FS-1268 (an annotation index no vertex has), FS-1269 (a label point at a vertex the
 //! surface does not have), FS-1270 (a transform whose ends are not the ribbon), FS-1271 (a ribbon
 //! voxel the surface hash finds no vertex for).
+
+use std::io::Write;
 
 use larmorx_core::defects::{
     FS_12, FS_1263, FS_1264, FS_1265, FS_1266, FS_1267, FS_1268, FS_1269, FS_1270, FS_1271,
@@ -43,7 +47,7 @@ use larmorx_freesurfer_mri::mri::{
     mri_copy_pulse_parameters, use_vol_geom_to_mri,
 };
 use larmorx_freesurfer_mri::tkreg::xfm_crs2xyz_tkreg;
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{int_voxel_value, mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::mht::Mht;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::props::find_closest_vertex;
@@ -120,7 +124,7 @@ fn cmin(a: f32, b: f32) -> f32 {
 /// not hold, FS-1265 for one without a tissue type (0 or unassigned).
 fn vox_seg_pvf2seg(
     g: &mut Globals,
-    r: &mut Run,
+    out: &mut dyn Write,
     pvf: &[f32],
     segidlist: &[i32],
     ct: Option<&ColorTable>,
@@ -162,7 +166,7 @@ fn vox_seg_pvf2seg(
                     return Err(Fatal::Exit(139));
                 }
                 let _ = writeln!(
-                    r.out,
+                    out,
                     "ERROR: MRIseg2SegPVF(): the segmentation's label {segid} is not in the colour table"
                 );
                 return Err(Fatal::Exit(1));
@@ -207,6 +211,223 @@ fn vox_seg_pvf2seg(
 /// The frame of label `segid` (`seg2frame[segid]`): its place in the sorted list.
 fn frame_of(segidlist: &[i32], segid: i32) -> Option<usize> {
     segidlist.binary_search(&segid).ok()
+}
+
+/// What `MRIseg2SegPVF`'s voxel loop reads: the segmentation, its labels, the colour table, the
+/// sampling (counts, first offsets and steps along columns, rows and slices), the transform from
+/// the output's voxels to the segmentation's (rows 1 to 3) and the output's rows and slices.
+struct Pvf<'a> {
+    seg: &'a Mri,
+    segidlist: &'a [i32],
+    ct: Option<&'a ColorTable>,
+    do_seg: bool,
+    nd: [i32; 3],
+    start: [f64; 3],
+    step: [f64; 3],
+    m: [f64; 12],
+    npervox: f32,
+    height: i32,
+    depth: i32,
+}
+
+/// The voxel loop of `MRIseg2SegPVF` over the output's columns `c0..c1` (all rows and slices):
+/// each voxel's samples counted per label, then its values written by `put(g, err, c, r, s,
+/// frame, value)` (`MRIsetVoxVal`'s arguments): without a colour table each label's fraction above
+/// 0, with one the voted label ([`vox_seg_pvf2seg`]). Returns the hits (a wrapping `int` sum).
+#[allow(clippy::type_complexity)]
+fn pvf_columns(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    x: &Pvf<'_>,
+    (c0, c1): (i32, i32),
+    put: &mut dyn FnMut(&mut Globals, &mut dyn Write, i32, i32, i32, i32, f32) -> Result<(), Fatal>,
+) -> Result<i32, Fatal> {
+    let [ndc, ndr, nds] = x.nd;
+    let [dcstart, drstart, dsstart] = x.start;
+    let [dc, dr, ds] = x.step;
+    let [m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34] = x.m;
+    let seg = x.seg;
+    let (sw, sh, sd) = (seg.vg.width, seg.vg.height, seg.vg.depth);
+    // the segmentation's voxels read without MRIgetVoxVal's checks (the same values)
+    let seg_reader = seg.frame_reader(0);
+    let mut nperf = vec![0.0f32; x.segidlist.len()];
+    let mut nhits = 0i32;
+    for c in c0..c1 {
+        for rr in 0..x.height {
+            for s in 0..x.depth {
+                nperf.fill(0.0);
+                for i in 0..ndc.max(0) {
+                    let cf = (f64::from(c) + dcstart) + dc * f64::from(i);
+                    let m11cf = m11 * cf + m14;
+                    let m21cf = m21 * cf + m24;
+                    let m31cf = m31 * cf + m34;
+                    for j in 0..ndr.max(0) {
+                        let rf = (f64::from(rr) + drstart) + dr * f64::from(j);
+                        let m12rf = m12 * rf + m11cf;
+                        let m22rf = m22 * rf + m21cf;
+                        let m32rf = m32 * rf + m31cf;
+                        for k in 0..nds.max(0) {
+                            let sf = (f64::from(s) + dsstart) + ds * f64::from(k);
+                            let ca = nint(g, m12rf + m13 * sf);
+                            if ca < 0 || ca >= sw {
+                                continue;
+                            }
+                            let ra = nint(g, m22rf + m23 * sf);
+                            if ra < 0 || ra >= sh {
+                                continue;
+                            }
+                            let sa = nint(g, m32rf + m33 * sf);
+                            if sa < 0 || sa >= sd {
+                                continue;
+                            }
+                            let v = match seg_reader.as_ref().and_then(|rd| rd.get(ca, ra, sa)) {
+                                Some(v) => v,
+                                None => mri_get_vox_val(g, err, seg, ca, ra, sa, 0, 0)?,
+                            };
+                            let segid = to_int(g, f64::from(v), "MRIseg2SegPVF's label");
+                            if segid == 0 {
+                                continue;
+                            }
+                            // every label of the segmentation is in the list (the same conversion)
+                            if let Some(f) = frame_of(x.segidlist, segid) {
+                                nperf[f] += 1.0;
+                            }
+                            nhits = nhits.wrapping_add(1);
+                        }
+                    }
+                }
+                if !x.do_seg {
+                    for (f, &n) in nperf.iter().enumerate() {
+                        if n > 0.0 {
+                            put(g, err, c, rr, s, f as i32, n / x.npervox)?;
+                        }
+                    }
+                } else {
+                    for n in nperf.iter_mut() {
+                        *n /= x.npervox;
+                    }
+                    let segid = vox_seg_pvf2seg(g, out, &nperf, x.segidlist, x.ct)?;
+                    put(g, err, c, rr, s, 0, segid as f32)?;
+                }
+            }
+        }
+    }
+    Ok(nhits)
+}
+
+/// One thread's share of [`pvf_fill`]: its globals (its notices), both streams, the voxels it
+/// stored that are not 0 (column, row, slice, frame, the stored bytes) and its end.
+struct PvfPart {
+    g: Globals,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    puts: Vec<(i32, i32, i32, i32, u32)>,
+    end: Result<i32, Fatal>,
+}
+
+/// `MRIseg2SegPVF`'s voxel loop (OpenMP's over the columns in FreeSurfer) on `nthreads` threads
+/// (relay 60 of track A, speed): each thread takes a run of consecutive columns with a copy of
+/// the globals, its own streams and the voxels' stored values (an `MRI_INT` label rounded as
+/// [`mri_set_vox_val`] rounds it, a fraction's bytes); then, in column order, each thread's
+/// streams are written, its notices added (the first detail of each defect is the first in
+/// column order, as on one thread) and its voxels stored; the first thread that ended with an
+/// error ends the call there, as one thread would at that voxel. So the output, both streams,
+/// the notices and the hits are those of one thread for any thread count. One thread, a
+/// segmentation `MRIgetVoxVal` reads otherwise than [`Mri::frame_reader`] (its errors would touch
+/// the shared standard-error state) or a single column: the loop runs on this thread, writing
+/// through [`mri_set_vox_val`].
+fn pvf_fill(
+    g: &mut Globals,
+    r: &mut Run,
+    x: &Pvf<'_>,
+    out: &mut Mri,
+    nthreads: usize,
+) -> Result<i32, Fatal> {
+    let width = out.vg.width.max(0);
+    let nt = nthreads.min(usize::try_from(width).unwrap_or(0)).max(1);
+    if nt == 1 || x.seg.frame_reader(0).is_none() {
+        return pvf_columns(
+            g,
+            r.out,
+            r.err,
+            x,
+            (0, width),
+            &mut |g, err, c, rr, s, f, v| {
+                mri_set_vox_val(g, err, out, c, rr, s, f, v, 0).map(|_| ())
+            },
+        );
+    }
+    let int_out = out.mtype == MRI_INT;
+    let bounds: Vec<(i32, i32)> = (0..nt)
+        .map(|k| {
+            let at = |k: usize| (k as i64 * i64::from(width) / nt as i64) as i32;
+            (at(k), at(k + 1))
+        })
+        .collect();
+    let parts: Vec<PvfPart> = std::thread::scope(|sc| {
+        let handles: Vec<_> = bounds
+            .iter()
+            .map(|&range| {
+                let mut tg = g.clone();
+                sc.spawn(move || {
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let mut puts = Vec::new();
+                    let end = pvf_columns(
+                        &mut tg,
+                        &mut o,
+                        &mut e,
+                        x,
+                        range,
+                        &mut |g, _err, c, rr, s, f, v| {
+                            let bits = if int_out {
+                                int_voxel_value(g, v) as u32
+                            } else {
+                                v.to_bits()
+                            };
+                            // the new volume is all 0: a 0 stored changes nothing
+                            if bits != 0 {
+                                puts.push((c, rr, s, f, bits));
+                            }
+                            Ok(())
+                        },
+                    );
+                    PvfPart {
+                        g: tg,
+                        out: o,
+                        err: e,
+                        puts,
+                        end,
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+            .collect()
+    });
+    let mut notices = g.notices.clone();
+    let mut nhits = 0i32;
+    for part in parts {
+        let _ = r.out.write_all(&part.out);
+        let _ = r.err.write_all(&part.err);
+        notices.extend(part.g.notices.as_slice().iter().cloned());
+        match part.end {
+            Ok(n) => {
+                nhits = nhits.wrapping_add(n);
+                for (c, rr, s, f, bits) in part.puts {
+                    out.put_voxel_bits(c, rr, s, f, bits);
+                }
+            }
+            Err(f) => {
+                g.notices = notices;
+                return Err(f);
+            }
+        }
+    }
+    g.notices = notices;
+    Ok(nhits)
 }
 
 /// `MRIseg2SegPVF(seg, seg2vol, resmm, segidlist, nsegs, NULL, 0, ct, NULL)`: each output voxel
@@ -382,81 +603,20 @@ pub fn mri_seg2seg_pvf(
         let _ = r.out.flush();
     }
 
-    let (sw, sh, sd) = (seg.vg.width, seg.vg.height, seg.vg.depth);
-    // the segmentation's voxels read without MRIgetVoxVal's checks (the same values)
-    let seg_reader = seg.frame_reader(0);
-    let mut nperf = vec![0.0f32; segidlist.len()];
-    let mut nhits = 0i32;
-    for c in 0..vg.width {
-        for rr in 0..vg.height {
-            for s in 0..vg.depth {
-                nperf.fill(0.0);
-                for i in 0..ndc.max(0) {
-                    let cf = (f64::from(c) + dcstart) + dc * f64::from(i);
-                    let m11cf = m11 * cf + m14;
-                    let m21cf = m21 * cf + m24;
-                    let m31cf = m31 * cf + m34;
-                    for j in 0..ndr.max(0) {
-                        let rf = (f64::from(rr) + drstart) + dr * f64::from(j);
-                        let m12rf = m12 * rf + m11cf;
-                        let m22rf = m22 * rf + m21cf;
-                        let m32rf = m32 * rf + m31cf;
-                        for k in 0..nds.max(0) {
-                            let sf = (f64::from(s) + dsstart) + ds * f64::from(k);
-                            let ca = nint(g, m12rf + m13 * sf);
-                            if ca < 0 || ca >= sw {
-                                continue;
-                            }
-                            let ra = nint(g, m22rf + m23 * sf);
-                            if ra < 0 || ra >= sh {
-                                continue;
-                            }
-                            let sa = nint(g, m32rf + m33 * sf);
-                            if sa < 0 || sa >= sd {
-                                continue;
-                            }
-                            let v = match seg_reader.as_ref().and_then(|rd| rd.get(ca, ra, sa)) {
-                                Some(v) => v,
-                                None => mri_get_vox_val(g, r.err, seg, ca, ra, sa, 0, 0)?,
-                            };
-                            let segid = to_int(g, f64::from(v), "MRIseg2SegPVF's label");
-                            if segid == 0 {
-                                continue;
-                            }
-                            // every label of the segmentation is in the list (the same conversion)
-                            if let Some(f) = frame_of(segidlist, segid) {
-                                nperf[f] += 1.0;
-                            }
-                            nhits = nhits.wrapping_add(1);
-                        }
-                    }
-                }
-                if !do_seg {
-                    for (f, &n) in nperf.iter().enumerate() {
-                        if n > 0.0 {
-                            mri_set_vox_val(
-                                g,
-                                r.err,
-                                &mut out,
-                                c,
-                                rr,
-                                s,
-                                f as i32,
-                                n / npervox,
-                                0,
-                            )?;
-                        }
-                    }
-                } else {
-                    for n in nperf.iter_mut() {
-                        *n /= npervox;
-                    }
-                    let segid = vox_seg_pvf2seg(g, r, &nperf, segidlist, ct)?;
-                    mri_set_vox_val(g, r.err, &mut out, c, rr, s, 0, segid as f32, 0)?;
-                }
-            }
-        }
-    }
+    let x = Pvf {
+        seg,
+        segidlist,
+        ct,
+        do_seg,
+        nd: [ndc, ndr, nds],
+        start: [dcstart, drstart, dsstart],
+        step: [dc, dr, ds],
+        m: [m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34],
+        npervox,
+        height: vg.height,
+        depth: vg.depth,
+    };
+    let nhits = pvf_fill(g, r, &x, &mut out, nthreads)?;
     let _ = writeln!(
         r.out,
         "MRIseg2SegPVF(): done t = {}, nhits={nhits}, nthreads={nthreads}",

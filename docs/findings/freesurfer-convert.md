@@ -246,3 +246,17 @@ each with a notice (FS-949 49, FS-950 37, FS-1033 29, FS-01 2). 264 of the 266 o
 drawn, 251 reach the dump. Seed 3 (1,000) and seed 7 (200): 0 different. The same hash on Linux
 x64, under the AArch64 NaN emulation (`NAN_TRAP_ARM=1`, 66 NaN results changed by it, debug and
 release) and on Windows x64.
+
+## Speed (relay 60 of track A, the same bytes)
+
+recon-all's `mri_convert rawavg.mgz orig.mgz --conform` on ds000005 (classic), one thread,
+FreeSurfer and the port alternately (two rounds; the output's header and voxels identical): 1.15-1.23
+s against the port's 3.26-3.30 s before, 1.65-1.73 s after; `orig.mgz` to NIfTI 0.56-0.64 s on both.
+The conformed volume is `MRIresampleFill`'s (fs.volume, track C's file): per voxel a `MatrixMultiply`
+of the matrix and a 4 x 1 vector (the matrix's rows now taken once, fs.core's `mul_rows4`: the same
+float sums), eight corners read through the row pointers (now fs.mri's `FrameReader` for a volume of
+the plain layout: the same elements) and a store whose bytes came in a fresh `Vec` (now an array);
+the fill of +0 replaced the fresh volume's zeros by zeros (now left out for the five plain types).
+What is left: the output's deflate (the zlib port, a quarter of the run), `MRIchangeType`'s
+voxel-by-voxel float to byte conversion (a tenth) and the sampling itself.
+

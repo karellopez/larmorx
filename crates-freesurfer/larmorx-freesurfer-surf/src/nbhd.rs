@@ -83,9 +83,15 @@ pub fn set_nsize_cur(
     vno: usize,
     nsize: i32,
 ) -> Result<(), Fatal> {
-    let file = topology_cpp();
+    // the file's name made only on the failure paths (speed, relay 60 of track A)
     if nsize > i32::from(mris.topology(vno).nsizeMax) {
-        return Err(assert_at(g, io, &file, 821, "nsize <= vt->nsizeMax"));
+        return Err(assert_at(
+            g,
+            io,
+            &topology_cpp(),
+            821,
+            "nsize <= vt->nsizeMax",
+        ));
     }
     let vt = mris.topology_mut(vno);
     vt.vtotal = match nsize {
@@ -93,7 +99,7 @@ pub fn set_nsize_cur(
         1 => vt.vnum,
         2 => vt.v2num,
         3 => vt.v3num,
-        _ => return Err(assert_at(g, io, &file, 828, "false")),
+        _ => return Err(assert_at(g, io, &topology_cpp(), 828, "false")),
     };
     vt.nsizeCur = nsize as u8;
     Ok(())
@@ -130,7 +136,6 @@ pub fn reset_neighborhood_size(
     mris: &mut Mris,
     nsize: i32,
 ) -> Result<i32, Fatal> {
-    let file = topology_cpp();
     let mut new_mris_nsize = nsize;
     let (mut ntotal, mut vtotal) = (0i32, 0i32);
     for vno in 0..nverts(mris) {
@@ -142,7 +147,7 @@ pub fn reset_neighborhood_size(
             _ => {
                 let max = i32::from(mris.topology(vno).nsizeMax);
                 if max <= 0 {
-                    return Err(assert_at(g, io, &file, 971, "vt->nsizeMax > 0"));
+                    return Err(assert_at(g, io, &topology_cpp(), 971, "vt->nsizeMax > 0"));
                 }
                 set_nsize_cur(g, io, mris, vno, max)?;
                 if new_mris_nsize < 0 {
@@ -151,7 +156,7 @@ pub fn reset_neighborhood_size(
                     return Err(assert_at(
                         g,
                         io,
-                        &file,
+                        &topology_cpp(),
                         974,
                         "new_mris_nsize == vt->nsizeMax",
                     ));
@@ -389,20 +394,21 @@ fn complete_topology_old(
     if verbose_show(g) {
         let _ = write!(io.out, "finding surface neighbors...");
     }
+    // one list for every vertex, its face lists read in place (speed, relay 60 of track A: each
+    // vertex's count starts at 0, so only entries this vertex wrote are read)
+    let mut vtmp = vec![0i32; MAX_NEIGHBORS];
     for k in 0..nverts(mris) {
         clear_vnum(g, sg, io.err, mris, k);
-        let (num, flist, nlist) = {
-            let vt = mris.topology(k);
-            (
-                usize::from(vt.num),
-                vt.f.clone().unwrap_or_default(),
-                vt.n.clone().unwrap_or_default(),
-            )
-        };
-        let mut vtmp = vec![0i32; MAX_NEIGHBORS];
+        let num = usize::from(mris.topology(k).num);
         for m in 0..num {
-            let n = usize::from(nlist[m]);
-            let f = mris.face(flist[m] as usize).v;
+            let (fno, n) = {
+                let vt = mris.topology(k);
+                (
+                    vt.f.as_deref().unwrap_or(&[])[m],
+                    usize::from(vt.n.as_deref().unwrap_or(&[])[m]),
+                )
+            };
+            let f = mris.face(fno as usize).v;
             let n0 = if n == 0 { 2 } else { n - 1 };
             let n1 = if n == 2 { 0 } else { n + 1 };
             for other in [f[n0], f[n1]] {
@@ -476,7 +482,6 @@ pub fn find_neighbors_at_vertex(
     list_capacity: usize,
     lists: &mut NbrLists,
 ) -> Result<i32, Fatal> {
-    let file = topology_cpp();
     if sg.find_nbrs_calls == 0 {
         let mut use_new = io.env.get("MRISfindNeighborsAtVertex_new").is_some();
         let use_old = io.env.get("MRISfindNeighborsAtVertex_old").is_some();
@@ -493,7 +498,16 @@ pub fn find_neighbors_at_vertex(
     } else {
         0
     };
-    let mut tmp = NbrLists::default();
+    // the second search's lists only when both searches run (speed, relay 60 of track A: the
+    // lists are 8 KiB; one search writes into the caller's)
+    let mut tmp = if use_both {
+        NbrLists::default()
+    } else {
+        NbrLists {
+            vlist: Vec::new(),
+            hops: Vec::new(),
+        }
+    };
     let result_new = if use_new {
         if use_both {
             find_new(g, sg, io, mris, vno, nlinks, MAX_NEIGHBORS, &mut tmp)?
@@ -507,6 +521,7 @@ pub fn find_neighbors_at_vertex(
         for i in 0..result_new.max(0) as usize {
             let x = v_at(mris, vno, i);
             if x < 0 || x >= mris.nvertices {
+                let file = topology_cpp();
                 let _ = writeln!(
                     io.out,
                     "{file}:1133 Bad mris->vertices_topology[{vno}].v[{i}]"
@@ -516,6 +531,7 @@ pub fn find_neighbors_at_vertex(
         }
     }
     if use_both {
+        let file = topology_cpp();
         let mut good = true;
         if !sg.find_nbrs_shown_testing {
             sg.find_nbrs_shown_testing = true;
@@ -629,19 +645,18 @@ fn find_new_wkr(
     no_cache: bool,
     debug: bool,
 ) -> Result<u32, Fatal> {
-    let file = topology_cpp();
     let nv = nverts(mris);
     if sg.find_nbrs_status.len() < nv {
         sg.find_nbrs_status = vec![0; nv];
     }
     if mris.vertex(vno).ripflag != 0 {
-        return Err(assert_at(g, io, &file, 1246, "!v->ripflag"));
+        return Err(assert_at(g, io, &topology_cpp(), 1246, "!v->ripflag"));
     }
     if nlinks > MRIS_MAX_NEIGHBORHOOD_LINKS {
         return Err(assert_at(
             g,
             io,
-            &file,
+            &topology_cpp(),
             1250,
             "nlinks <= MRIS_MAX_NEIGHBORHOOD_LINKS",
         ));
@@ -670,7 +685,7 @@ fn find_new_wkr(
     sg.find_nbrs_status[vno] = 1;
     let mut count: u32 = 0;
     if mris.topology(vno).nsizeMax == 0 {
-        return Err(assert_at(g, io, &file, 1271, "vt->nsizeMax > 0"));
+        return Err(assert_at(g, io, &topology_cpp(), 1271, "vt->nsizeMax > 0"));
     }
     let cap = list_capacity;
     let mut ring_links: i32 = 1;
@@ -717,7 +732,7 @@ fn find_new_wkr(
         ring_links += 1;
     }
     if ring_links < 2 {
-        return Err(assert_at(g, io, &file, 1310, "ringLinks >= 2"));
+        return Err(assert_at(g, io, &topology_cpp(), 1310, "ringLinks >= 2"));
     }
     while ring_links <= nlinks {
         let r = ring_links as usize;
@@ -728,8 +743,12 @@ fn find_new_wkr(
                 // only after FS-357's reproduced reading of entries never filled
                 return Err(Fatal::Exit(139));
             }
-            let ring_v = first_ring(mris, vno_ring as usize);
-            for cand in ring_v {
+            // the ring's vertices read in place (speed, relay 60 of track A: no list copied)
+            let ring = mris.topology(vno_ring as usize);
+            let k = i32::from(ring.vnum).max(0) as usize;
+            let list = ring.v.as_deref().unwrap_or(&[]);
+            for j in 0..k {
+                let cand = list.get(j).copied().unwrap_or(0);
                 if mris.vertex(cand as usize).ripflag != 0 {
                     continue;
                 }
@@ -754,7 +773,7 @@ fn find_new_wkr(
         ring_links += 1;
     }
     if nsize == 0 {
-        return Err(assert_at(g, io, &file, 1353, "nsize > 0"));
+        return Err(assert_at(g, io, &topology_cpp(), 1353, "nsize > 0"));
     }
     let nsize = nsize - 1;
     if !no_cache {
@@ -780,7 +799,7 @@ fn find_new_wkr(
                     }
                     2 => mris.topology_mut(vno).v2num = vnums[2] as i16,
                     3 => mris.topology_mut(vno).v3num = vnums[3] as i16,
-                    _ => return Err(assert_at(g, io, &file, 1376, "false")),
+                    _ => return Err(assert_at(g, io, &topology_cpp(), 1376, "false")),
                 }
                 let vt = mris.topology_mut(vno);
                 vt.nsizeMax = npm as u8;
@@ -791,7 +810,7 @@ fn find_new_wkr(
                 return Err(assert_at(
                     g,
                     io,
-                    &file,
+                    &topology_cpp(),
                     1382,
                     "vt->nsizeCur <= vt->nsizeMax",
                 ));

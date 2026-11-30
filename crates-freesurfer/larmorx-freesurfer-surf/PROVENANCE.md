@@ -154,3 +154,10 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   (`reproduce`: the count wraps, an out-of-range write is skipped, a face vertex beyond the room
   ends with status 139). The memory-dependent cases are counted, not compared, by the probe
   (`docs/findings/freesurfer-surfio.md` §18).
+- Speed of `MRISread` (relay 60 of track A, the same answers): the neighbour search makes the
+  topology file's name only on its failure paths, allocates the second search's lists only when
+  both searches run and reads a ring's neighbours in place; `mrisCompleteTopology_old` keeps one
+  neighbour buffer for every vertex and reads the face lists in place; the vertex-distance
+  workers (the surface's and the copy's) fill one buffer for every vertex; the copy's normal, area
+  and mean-distance helpers take their callbacks as generic parameters (`examples/fs_read_timing.rs`
+  measures each part; `validation/probes/fs-surfio/README.md`).

@@ -28,11 +28,16 @@ voxels against the run's recorded ``mri/surface.defects.mgz`` (its colour table,
 the recording, left out).
 
     python -P validation/probes/fs-label2vol/real.py --port <larmorx-freesurfer> [--json out.json]
+
+``--threads N`` (relay 60 of track A: ``--new-aseg2vol``'s loop on the port's threads) runs both
+sides with ``OMP_NUM_THREADS=N`` (the official program's OpenMP, the port's thread count; the
+cache keyed by it), in the work folder ``fs-label2vol-real-t<N>``.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import gzip
 import json
 import re
@@ -128,12 +133,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--runs", nargs="*", help="the runs (default: every -v8 and -classic run)")
     ap.add_argument("--no-seg", action="store_true", help="no segmentation's call")
     ap.add_argument("--no-part2", action="store_true", help="no --new-aseg2vol, --fill-ribbon")
+    ap.add_argument("--threads", type=int, default=1, help="OMP_NUM_THREADS of both sides")
     a = ap.parse_args(argv)
+    global POLICY
+    if a.threads != 1:
+        POLICY = dataclasses.replace(POLICY, threads=a.threads)
     ws = workspace()
     fsh = ws / FS_HOME
     exe = fsh / "bin" / "mri_label2vol"
     env = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
-           "OMP_NUM_THREADS": "1", "FS_DISABLE_LANG": "1", "USER": "probe",
+           "OMP_NUM_THREADS": str(a.threads), "FS_DISABLE_LANG": "1", "USER": "probe",
            "FREESURFER_SEED": "1234", **freesurfer_env()}  # fmt: skip
     runs_dir = ws / "oracles" / "freesurfer-8.2.0" / "runs"
     runs = (
@@ -141,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.runs is not None
         else sorted(p.name for p in runs_dir.iterdir() if p.name.endswith(("-v8", "-classic")))
     )
-    work = ws / "oracles" / "inputs" / "fs-label2vol-real"
+    folder = "fs-label2vol-real" if a.threads == 1 else f"fs-label2vol-real-t{a.threads}"
+    work = ws / "oracles" / "inputs" / folder
     rows = []
     for run in runs:
         subj = next(p for p in (runs_dir / run / "subjects").iterdir() if p.name != "fsaverage")

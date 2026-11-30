@@ -1895,8 +1895,13 @@ class Runner:
     def candidate_run(self, cand: Path, b: Batch, path: Path, mode: str) -> list[bytes]:
         licence_guard(b)
         env = dict(BASE_ENV, **b.env, LARMORX_UPSTREAM_DEFECTS=mode)
+        argv = [str(cand), "batch", str(path)]
+        if b.fixed_layout:
+            # the same layout as the probe's runs (the probe as its own candidate then repeats its
+            # plain run's memory contents)
+            argv = ["setarch", "-R", *argv]
         p = subprocess.run(
-            [str(cand), "batch", str(path)],
+            argv,
             env=env,
             cwd=self.work,
             capture_output=True,

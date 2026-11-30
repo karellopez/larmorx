@@ -561,13 +561,12 @@ FreeSurfer and the port timed alternately on a quiet machine, a gdb sampling pro
   that beats the one carried in, else with that one, whatever the order (`tests/soap_threads.rs`:
   the volume and the passes' stop are one thread's on 2, 3, 5 and 16 threads). Both tests were
   checked to fail on a wrong threaded path.
-- **FreeSurfer's soap bubble race (FS-1303).** `mriSoapBubbleFloat`'s parallel pass updates the
-  shared `max_change` from every thread with no reduction or lock (`if (fabs(...) > max_change)
-  max_change = fabs(...)`): a lost update can make `max_change < min_change` and end the passes
-  early, so the output could depend on the threads and their timing. Reached by `mri_normalize -l`
-  on a float input. Measured (ds000005's `norm.mgz` as float, `-l brainmask.mgz norm.mgz`, `nu.mgz`):
-  three runs at 1 thread and three at 8 identical (provenance aside), and the port's at 1 and 8
-  threads identical to them: the race was not seen. The port has one answer for any count (D13).
+- **FreeSurfer's soap bubble race (FS-584, §12): measured.** `mriSoapBubbleFloat`'s parallel pass
+  updates the shared `max_change` from every thread with no reduction or lock: a lost update can
+  make `max_change < min_change` and end the passes early. Reached by `mri_normalize -l` on a float
+  input. Measured (ds000005's `norm.mgz` as float, `-l brainmask.mgz norm.mgz`, `nu.mgz`): three runs
+  at 1 thread and three at 8 identical (provenance aside), and the port's at 1 and 8 threads
+  identical to them: the race was not seen. The port has one answer for any count (D13).
 - **The frame reductions** (`fmri.rs`). `MRIframeMean` and `fMRIcovariance` visit the voxels
   slices outermost (FreeSurfer: columns outermost, so consecutive reads lie a slice apart, 256 KB
   for 256^3 volumes) where every read and write is within the volumes (the frames through their

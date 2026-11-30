@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plan (part 1, §9): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -136,6 +136,10 @@ C_READS = ["r1", "r2", "r3", "r4", "ri", "rl", "rd", "rf", "rs", "gf", "xi", "xf
 Z_READS = ["z1", "z2", "z3", "z4", "zs", "zi", "zl", "zd", "zf", "zxi", "zxf", "zxd", "zxs"]
 C_WRITES = ["w1", "w2", "w3", "w4", "wi", "wl", "ws", "wf", "pf", "wd"]
 Z_WRITES = ["zw1", "zw2", "zw3", "zw4", "zwi", "zwl", "zws", "zwu", "zwf", "zwd"]
+#: Part 2 (§18.3): the defects whose correction holds in both modes (FreeSurfer's result there is memory
+#: contents, a crash or the machine's memory), and those of a number cut by the end of the file (§17.1)
+BOTH2 = "FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-191"
+SLOT2 = "FS-49,FS-167,FS-192"
 
 
 @dataclass
@@ -154,6 +158,8 @@ class Batch:
     # gave FreeSurfer's bytes by §17.1's rule (the words "as in FreeSurfer"): such a line is
     # compared with --mode reproduce
     slot: str = ""
+    # the probe's runs without address-space randomization (setarch -R; every group since relay 25)
+    fixed_layout: bool = True
 
 
 class Gen:
@@ -949,7 +955,7 @@ class Gen:
                     for _ in range(r.randint(0, 6))
                 ]
                 L.append(f"cmdl {' '.join(args)}")
-        return [Batch("itags", "itags", L, both="FS-178,FS-180,FS-181", slot="FS-49,FS-167")]
+        return [Batch("itags", "itags", L, both=BOTH2, slot=SLOT2)]
 
     # -- §13: the binary colour tables
     def ictab(self) -> list[Batch]:
@@ -988,7 +994,7 @@ class Gen:
             else:
                 L.append(f"{self.diag(r)}ctr 1 {self.zmode(r)} {xs(b)}")
         L += ["ctr 0n", "ctr 1n", "ctr 0 @d", "ctr 1 1 @d", "ctr 0 @missing"]
-        return [Batch("ictab", "ictab", L, both="FS-178,FS-187,FS-191", slot="FS-49,FS-167,FS-192")]
+        return [Batch("ictab", "ictab", L, both=BOTH2, slot=SLOT2)]
 
     # -- §15: a volume geometry's stored form
     def ivgs(self) -> list[Batch]:
@@ -1012,7 +1018,7 @@ class Gen:
             b = self.cut(r, b, 0.3)
             before = self.geom(r)[0]
             L.append(f"vgr {self.zmode(r)} {xs(b)} {nifti} {sl} {before}")
-        return [Batch("ivgs", "ivgs", L, both="FS-178", slot="FS-49,FS-167")]
+        return [Batch("ivgs", "ivgs", L, both=BOTH2, slot=SLOT2)]
 
     # -- §14, §16, §17: FStagsIO
     def fst_write(self, r: random.Random) -> str:
@@ -1226,8 +1232,9 @@ class Gen:
                 "ifst",
                 "ifst",
                 L,
-                both="FS-178,FS-180,FS-181,FS-183,FS-187,FS-191",
-                slot="FS-49,FS-167,FS-192",
+                both=BOTH2,
+                slot=SLOT2,
+                fixed_layout=True,
             )
         ]
 
@@ -1658,8 +1665,9 @@ class Gen:
                 "irules2",
                 "irules2",
                 L,
-                both="FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-191",
-                slot="FS-49,FS-167,FS-192",
+                both=BOTH2,
+                slot=SLOT2,
+                fixed_layout=True,
             )
         ]
 
@@ -1870,6 +1878,12 @@ class Runner:
         licence_guard(b)
         env = dict(BASE_ENV, **b.env)
         argv = [str(self.probe), "batch", str(path)]
+        if b.fixed_layout:
+            # without address-space randomization: each of the four runs then sees the same addresses
+            # every time, so a line whose result depends on an address (memory contents that hold
+            # one) is classified the same way in every session; the runs still differ from one another
+            # (their environments move the stack, the guard allocator moves the heap)
+            argv = ["setarch", "-R", *argv]
         plain = parse(self._run(argv, env, b.never))
         others = [parse(self._run(argv, dict(env, MALLOC_PERTURB_="0"), b.never))]
         for mode, fill in GUARDS if b.guards else ():

@@ -158,16 +158,17 @@ impl Process {
                 }
             }
         }
+        // the allocation line once the count is known, whether or not the arrays are made (§65,
+        // as VLSTcreate's)
+        self.vlst_allocating(count);
         let mut vl = match vl {
             Some(mut l) => {
                 if l.max_vox < count {
-                    self.vlst_allocating(count);
                     l.set_arrays(count.max(0) as usize);
                 }
                 l
             }
             None => {
-                self.vlst_allocating(count);
                 let mut l = VoxelList::default();
                 l.set_arrays(count.max(0) as usize);
                 l

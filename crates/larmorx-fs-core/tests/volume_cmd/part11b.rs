@@ -399,6 +399,19 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
                 }
             }
         }
+        // -- §54's LTAcreate
+        "ltacre" => {
+            let s = getwn(p, l)?;
+            let d = getwn(p, l)?;
+            let t = l.getm(p)?;
+            let kind = l.geti();
+            p.flush();
+            let r = p.lta_create(s.as_ref(), d.as_ref(), t.as_ref(), kind)?;
+            p.flush();
+            // the array's matrix is always a new copy, never the given matrix itself
+            l.out("other");
+            putlta(l, Some(&r));
+        }
         "ltacor" => {
             let mut lta = getlta(p, l)?;
             p.flush();

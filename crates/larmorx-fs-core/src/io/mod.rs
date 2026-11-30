@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+//! FreeSurfer 8.2.0's file helpers (`fs.io`), a clean room of `specs/freesurfer-io.md` part 1
+//! (§1 to §9): C streams and znz files as FreeSurfer reads and writes them (§1), the readers of
+//! one big-endian number (§2, §3) and its writers (§4), the file-name helpers (§5) and file tests
+//! (§6), the tab-separated tables (§7), the byte swaps of a buffer and the zeroed allocation that
+//! ends the program (§8), with the defects §9.4 indexes as D13 switches.
+//!
+//! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
+//! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
+//! [`GzFile`] zlib's `gzFile` (`gzopen`, `gzread`, `gzwrite`, `gzeof`; the deflate data through
+//! `larmorx_core::zlib`, zlib's own compressor and decompressor), [`ZnzFile`] the two behind
+//! FreeSurfer's znz interface. `errno` values are Linux's on every platform ([`errno_of`]).
+
+pub mod cstream;
+pub mod gz;
+pub mod names;
+pub mod numbers;
+pub mod swapbuf;
+pub mod tsv;
+pub mod znz;
+
+pub use cstream::CFile;
+pub use gz::GzFile;
+pub use tsv::Tsv;
+pub use znz::ZnzFile;
+
+/// Linux's `errno` numbers the module uses.
+pub mod errno {
+    pub const ENOENT: i32 = 2;
+    pub const EIO: i32 = 5;
+    pub const EBADF: i32 = 9;
+    pub const ENOMEM: i32 = 12;
+    pub const EACCES: i32 = 13;
+    pub const EEXIST: i32 = 17;
+    pub const ENOTDIR: i32 = 20;
+    pub const EISDIR: i32 = 21;
+    pub const EINVAL: i32 = 22;
+    pub const ENOSPC: i32 = 28;
+    pub const ERANGE: i32 = 34;
+    pub const ENAMETOOLONG: i32 = 36;
+    pub const ELOOP: i32 = 40;
+}
+
+/// A failure's `errno` as Linux numbers it (§1, §9.5): the system's own number on Linux, the
+/// platform's mapped to Linux's elsewhere.
+pub fn errno_of(e: &std::io::Error) -> i32 {
+    #[cfg(target_os = "linux")]
+    if let Some(n) = e.raw_os_error() {
+        return n;
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    if let Some(n) = e.raw_os_error() {
+        // the BSD numbers that differ from Linux's (macOS)
+        return match n {
+            62 => errno::ELOOP,
+            63 => errno::ENAMETOOLONG,
+            n => n,
+        };
+    }
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::NotFound => errno::ENOENT,
+        K::PermissionDenied => errno::EACCES,
+        K::AlreadyExists => errno::EEXIST,
+        K::NotADirectory => errno::ENOTDIR,
+        K::IsADirectory => errno::EISDIR,
+        K::InvalidFilename => errno::ENAMETOOLONG,
+        K::InvalidInput => errno::EINVAL,
+        K::OutOfMemory => errno::ENOMEM,
+        K::StorageFull => errno::ENOSPC,
+        _ => errno::EIO,
+    }
+}

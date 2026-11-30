@@ -31,10 +31,10 @@ The golden cases: `cargo test -p larmorx-fs-core --test golden_volume` (record w
 NAN_TRAP_DIR=<scratch>/nt`, the orchestrator's prebuilt library (a clean room uses it prebuilt and does not
 open its source folder). The defects' own tests: `cargo test -p larmorx-fs-core --test defects_volume`.
 
-## Results (2026-11-25, relay 23, seed 7, every group of the volume spec's §69.2, parts 1 to 11c, and the B-spline spec's §9; the probe's reference hashes are the specs', the probe of commit `ca062ad1`)
+## Results (2026-11-30, relay 24, seed 7, every group of the volume spec's §69.2, parts 1 to 11c with §54's `LTAcreate`, and the B-spline spec's §9; the probe's reference hashes are the specs', the probe of commit `ced4af38`)
 
 `compare.py` per group: calls, identical, FreeSurfer did not finish, memory, defect corrected,
-unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
+unexplained.
 
 | Group | Calls | reproduce | fix |
 |---|---|---|---|
@@ -59,7 +59,7 @@ unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
 | vres | 830 | 718 / 77 / 35 / 0 / **0** | 498 / 77 / 98 / 157 / **0** |
 | vrules6 | 16 | 15 / 1 / 0 / 0 / **0** | 13 / 1 / 0 / 2 / **0** |
 | vframes | 404 | 401 / 3 / 0 / 0 / **0** | 371 / 3 / 0 / 30 / **0** |
-| vderiv | 382 | 356 / 22 / 4 / 0 / **0** | 340 / 22 / 6 / 14 / **0** |
+| vderiv | 382 | 357 / 22 / 3 / 0 / **0** | 341 / 22 / 5 / 14 / **0** |
 | vlinear | 360 | 346 / 12 / 1 / 1 / **0** | 217 / 12 / 4 / 127 / **0** |
 | vresamp | 272 | 253 / 17 / 1 / 1 / **0** | 158 / 17 / 1 / 96 / **0** |
 | vrules7 | 12 | 12 / 0 / 0 / 0 / **0** | 10 / 0 / 0 / 2 / **0** |
@@ -74,8 +74,8 @@ unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
 | vrules9 | 34 | 30 / 1 / 3 / 0 / **0** | 18 / 1 / 4 / 11 / **0** |
 | vrules10 | 65 | 65 / 0 / 0 / 0 / **0** | 27 / 0 / 0 / 38 / **0** |
 | vrules11 | 28 | 28 / 0 / 0 / 0 / **0** | 28 / 0 / 0 / 0 / **0** |
-| vpvlab | 90 | 84 / 1 / 2 / 3 / **0** | 84 / 1 / 2 / 3 / **0** |
-| vfr8 | 490 | 479 / 7 / 4 / 0 / **0** | 394 / 7 / 11 / 78 / **0** |
+| vpvlab | 90 | 83 / 1 / 3 / 3 / **0** | 83 / 1 / 3 / 3 / **0** |
+| vfr8 | 490 | 482 / 7 / 1 / 0 / **0** | 395 / 7 / 10 / 78 / **0** |
 | vmri2 | 390 | 384 / 3 / 3 / 0 / **0** | 321 / 3 / 4 / 62 / **0** |
 | vrules12 | 112 | 105 / 6 / 1 / 0 / **0** | 80 / 6 / 2 / 24 / **0** |
 | vrules13 | 13 | 6 / 7 / 0 / 0 / **0** | 6 / 7 / 0 / 0 / **0** |
@@ -98,7 +98,7 @@ unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
 | vrules20 | 111 | 108 / 3 / 0 / 0 / **0** | 76 / 3 / 1 / 31 / **0** |
 | vrules21 | 71 | 65 / 6 / 0 / 0 / **0** | 56 / 6 / 0 / 9 / **0** |
 | vconf | 71 | 71 / 0 / 0 / 0 / **0** | 46 / 0 / 0 / 25 / **0** |
-| vset | 500 | 494 / 3 / 3 / 0 / **0** | 452 / 3 / 5 / 40 / **0** |
+| vset | 500 | 495 / 3 / 2 / 0 / **0** | 453 / 3 / 4 / 40 / **0** |
 | vmorph | 340 | 340 / 0 / 0 / 0 / **0** | 326 / 0 / 0 / 14 / **0** |
 | vmask | 110 | 108 / 2 / 0 / 0 / **0** | 95 / 2 / 0 / 13 / **0** |
 | vrules22 | 134 | 121 / 11 / 1 / 1 / **0** | 97 / 11 / 3 / 23 / **0** |
@@ -108,7 +108,7 @@ unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
 | vbright | 100 | 100 / 0 / 0 / 0 / **0** | 27 / 0 / 0 / 73 / **0** |
 | vtopo | 380 | 371 / 0 / 9 / 0 / **0** | 354 / 0 / 13 / 13 / **0** |
 | vbin | 340 | 328 / 12 / 0 / 0 / **0** | 321 / 12 / 0 / 7 / **0** |
-| vdem | 355 | 331 / 0 / 24 / 0 / **0** | 298 / 0 / 42 / 15 / **0** |
+| vdem | 355 | 324 / 0 / 31 / 0 / **0** | 297 / 0 / 43 / 15 / **0** |
 | vcc | 200 | 200 / 0 / 0 / 0 / **0** | 199 / 0 / 0 / 1 / **0** |
 | vrules24 | 123 | 116 / 4 / 3 / 0 / **0** | 95 / 4 / 5 / 19 / **0** |
 | vltawr | 180 | 180 / 0 / 0 / 0 / **0** | 149 / 0 / 0 / 31 / **0** |
@@ -116,12 +116,28 @@ unexplained (log `<workspace>/oracles/logs/fs-cleanroom-2-relay23-chain-a.log`).
 | vltamisc | 270 | 270 / 0 / 0 / 0 / **0** | 258 / 0 / 0 / 12 / **0** |
 | vrot | 240 | 240 / 0 / 0 / 0 / **0** | 204 / 0 / 0 / 36 / **0** |
 | vlst | 322 | 310 / 4 / 5 / 3 / **0** | 223 / 4 / 5 / 90 / **0** |
-| vrules25 | 145 | 135 / 6 / 4 / 0 / **0** | 111 / 6 / 4 / 24 / **0** |
+| vrules25 | 145 | 135 / 5 / 5 / 0 / **0** | 111 / 5 / 5 / 24 / **0** |
 | vltaixf | 200 | 197 / 1 / 2 / 0 / **0** | 148 / 1 / 2 / 49 / **0** |
 | vltacv | 240 | 227 / 13 / 0 / 0 / **0** | 184 / 13 / 0 / 43 / **0** |
 | vltacmp | 200 | 178 / 6 / 12 / 4 / **0** | 108 / 6 / 12 / 74 / **0** |
 | vrules26 | 77 | 73 / 3 / 1 / 0 / **0** | 50 / 3 / 1 / 23 / **0** |
-| all | 24,312 | 22,950 / 1,035 / 292 / 35 / **0** | 17,775 / 1,035 / 709 / 4,793 / **0** |
+| vltacre | 120 | 120 / 0 / 0 / 0 / **0** | 120 / 0 / 0 / 0 / **0** |
+| vrules27 | 30 | 28 / 2 / 0 / 0 / **0** | 18 / 2 / 0 / 10 / **0** |
+| all | 24,462 | 23,095 / 1,036 / 296 / 35 / **0** | 17,914 / 1,036 / 709 / 4,803 / **0** |
+
+Relay 24 (85 groups, 24,462 calls, on the probe rebuilt with the command `ltacre`, every earlier group's
+cases and hashes unchanged): `reproduce` 23,095 identical, 1,036 where FreeSurfer did not finish, 296 memory
+lines, the 35 lines §69.3 allows, **none unexplained**; `fix` 17,914 identical (1,036 not finished, 709
+memory, 4,803 corrected by a noted defect), none unexplained. The spec writer's answers to items 146 to 150:
+item 148 (§63) changes the default, a `.mgz` that ends inside the 20 bytes of sizes and type after its
+version is the reader's error `mghRead(<name>, -1): read error` with FS-167 (then the next names), and the
+frames' allocation refuses frame records past 16 GiB in both modes (fs.mri §4 step 4, FS-760; `vrules25`
+line 86 ends there with `reproduce`); item 147 (§65) changes `VLSTcreateInRegion`, whose allocation line is
+printed whether or not arrays are made (`vrules27`'s given lists); items 146 and 150 as before. §54's
+`LTAcreate`: `vltacre` identical in every line in both modes, `vrules27` but the two calls without a volume
+(FreeSurfer crashes; larmorx ends the program with an error). The 16 LTA groups and `vlst`, `vcc` and
+`vrules24` again none unexplained in both modes; `models.py region`, `cov` and `bright` none different;
+fs.mri (16 groups, 9,511 calls) none unexplained in either mode.
 
 Relay 23 (83 groups, 24,312 calls: the whole volume spec, §1 to §68, and fs.bspline): `reproduce` 22,950
 identical, 1,035 where FreeSurfer did not finish, 292 memory lines, the 35 lines §69.3 allows, **none
@@ -251,9 +267,11 @@ run it and what it showed).
   `ltawrmem` and `devxfmmem` (every writer by extension and type, the user and creation-time
   variables, names that do not open; subject folders with `orig.mgz` as a stored gzip stream,
   `orig.mgh`, a slice folder and `not gzip`, MNI and damaged transforms, given matrices), the group
-  `part11b-writers`; part 11c's 4 commands, the group `part11c`), both modes, 78 SHA-256 over 39
-  groups. Identical in debug and release builds and under the AArch64 NaN emulation of both (every
-  test of the crate: 238 in each of the four configurations, relay 23).
+  `part11b-writers`; part 11c's 4 commands, the group `part11c`; §54's `LTAcreate` with volumes of
+  `ras_good_flag` 0, no volume, matrices of 4 x 4, 3 x 3 and 4 x 1 or none, and the types with
+  tkregister's reminder, the group `ltacre`), both modes, 80 SHA-256 over 40 groups. Identical in
+  debug and release builds and under the AArch64 NaN emulation of both (every test of the crate: 241
+  in each of the four configurations, relay 24).
 - `cargo test -p larmorx-fs-core --test defects_volume`: each defect of the spec's §69.4 (FS-265,
   FS-285 to FS-318) and FS-332, FS-258 noted in both modes on a line of the comparison's own batches
   (the shortest), FS-292, FS-296, FS-297, FS-302, FS-305, FS-311 to FS-315 and FS-258 on lines

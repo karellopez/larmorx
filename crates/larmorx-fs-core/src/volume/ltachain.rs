@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The operations on a transform array beyond its type (spec §54): `LTAinvert`, `LTAconcat` and
-//! `LTAconcat2`, `LTAreduce`, `LTAmriIsSource` and `LTAmriIsTarget`, `LTAprint`; FS-504's ends
-//! where FreeSurfer reads a transform an array does not hold.
+//! `LTAconcat2`, `LTAreduce`, `LTAmriIsSource` and `LTAmriIsTarget`, `LTAcreate`, `LTAprint`;
+//! FS-504's ends where FreeSurfer reads a transform an array does not hold.
 
 use super::vgcopy::VG_IS_EQUAL_THRESHOLD;
 use crate::clib::printf::sprintf_f64;
-use crate::maths::Returned;
+use crate::maths::matrix::Matrix;
+use crate::maths::{Output, Returned};
 use crate::mri::lta::lta_type;
 use crate::mri::{LinearTransform, Lta, Mri, VolGeom};
-use crate::process::{Process, Stop};
+use crate::process::{Process, Stop, codes};
 use crate::sse;
 
 /// Where `LTAinvert` puts its result (§54): a new array, another array of the same size (copied
@@ -248,6 +249,54 @@ impl Process {
         };
         let g = self.lta_vol_geom(mri);
         Ok(self.vg_is_equal(&g, &last.dst, VG_IS_EQUAL_THRESHOLD))
+    }
+
+    /// `LTAcreate(src, dst, T, type)` (§54): a new array of one transform as `LTAalloc(1, NULL)`
+    /// makes it, its source and destination geometries copied from the two volumes as
+    /// `MRIcopyVolGeomFromMRI` copies them (`valid` from the volume's `ras_good_flag`; the
+    /// geometry's own `ras_good_flag`, cached matrices and shears those of a new array), its
+    /// matrix a new copy of `T` (any size; none without `T`), `type` as the transform's and the
+    /// array's type (not checked); for `REGISTER_DAT` tkregister's reminder on standard output.
+    /// The inverse transform stays a new array's. A missing volume ends the program (FreeSurfer
+    /// reads through it and crashes).
+    pub fn lta_create(
+        &mut self,
+        src: Option<&Mri>,
+        dst: Option<&Mri>,
+        t: Option<&Matrix>,
+        kind: i32,
+    ) -> Result<Lta, Stop> {
+        let mut lta = self.lta_alloc(1, None)?;
+        let (Some(s), Some(d)) = (src, dst) else {
+            let which = if src.is_none() {
+                "source"
+            } else {
+                "destination"
+            };
+            self.error_exit(
+                codes::BAD_PARM,
+                format!(
+                    "LTAcreate: no {which} volume (FreeSurfer reads through a null volume here)\n"
+                )
+                .as_bytes(),
+            )?;
+            return Ok(lta);
+        };
+        let lt = &mut lta.xforms[0];
+        self.copy_vol_geom_from_mri(s, &mut lt.src);
+        self.copy_vol_geom_from_mri(d, &mut lt.dst);
+        lt.m_l = match self.matrix_copy(t, Output::New)? {
+            Returned::New(m) => Some(m),
+            _ => None,
+        };
+        lt.kind = kind;
+        lta.kind = kind;
+        if kind == lta_type::REGISTER_DAT {
+            self.put_out(
+                b"  ... using LTAcreate() with REGISTER_DAT, make sure matrix points in the right direction\n",
+            );
+        }
+        Ok(lta)
     }
 
     /// `LTAprint(fp, lta)` (§54) to standard output: the type (with its name for the voxel,

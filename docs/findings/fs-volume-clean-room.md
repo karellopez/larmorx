@@ -404,6 +404,27 @@ writes through `MRIsetVoxVal`); `MRIextractInto` refuses a tensor source. 6 line
 - **How we know:** *validated* (`vaseg`, `vsegs`, `vcrops`, `vrules15`, `vrules16`, both modes,
   2026-11-23, relay 17; the defect tests in `tests/defects_volume.rs`).
 
+## §54's `LTAcreate`, and the answers to items 146 to 150 (relay 24)
+
+- **What:** `vltacre` (120 calls: volumes of six extents, some of `ras_good_flag` 0, four types, 1 or 2
+  frames; affine, special, 3 x 3, 4 x 1 and no matrices; eleven types) is identical in every line in both
+  modes; `vrules27` (30) is identical but its two calls without a source or a destination volume, where
+  FreeSurfer crashes (signal 11) and larmorx ends the program with an error (status 252). The array's matrix
+  is always a new copy of the given one (the probe's `same` never appears). Item 147: `VLSTcreateInRegion`
+  prints `allocating <n> voxel indices...` (under `DIAG_SHOW` and `DIAG_VERBOSE`) also for a given list
+  whose arrays are kept (a list of 20 with a count of 0, a list of 1 with a count of 1); the clean room
+  printed it only where it made arrays, two lines of `vrules27`, now identical. Item 148: the 8-byte
+  `orig.mgz` that is not gzip ends inside the header's 20 bytes of sizes and type; by default that is
+  `mghRead(<name>, -1): read error` (FS-167), the next names are tried and none is there; with `reproduce`
+  the width's bytes repeat (1,736,075,632 frames) and the frames' records, 2.2 TB of them, pass the 16 GiB
+  bound (FS-760, status 254, as FreeSurfer on the reference machine). The 16 GiB bounds of fs.mri §4 (frame
+  records past 13,338,407 frames; records plus index tables, `extent + 1000` entries of 4 bytes each, the
+  sum compared after each table) are not probed: the crate's own tests check them (an extent of
+  2,147,000,000 twice with 2,998 frames fails at the rows' table, with 2,997 at the slices' 1,000 entries).
+- **How we know:** *validated* (`vltacre`, `vrules27`, the 16 LTA groups, `vlst`, `vcc`, `vrules24` and then
+  every group, both modes, 2026-11-30, relay 24); *tested* (the bounds, `tests/defects_mri.rs`; item 148 on
+  `vrules25`'s own line, `tests/defects_volume.rs`).
+
 ## Part 11c: the inverse move, the conversions between voxel and RAS arrays, the composition (§67, §68)
 
 - **What:** `vltaixf` (200 calls), `vltacv` (240), `vltacmp` (200) and the fixed group `vrules26` (77) are
@@ -733,11 +754,11 @@ writes through `MRIsetVoxVal`); `MRIextractInto` refuses a tensor source. 6 line
   and the statistics cache's text and reading in memory; part 6a's 11 commands; part 6b's and 6c's
   13, the diagnostic bits' prints included; part 7a's 11, fs.bspline's 10 and the cubic B-spline
   paths; part 7b's 16 commands and §54's changes of type; part 8's 32 commands but `tiv`, which reads files and is in the defect tests; §54's other operations, `lta54`, over pools of three geometries with mostly invertible matrices; §55 to §57's 18 commands, `segs57`, on volumes of labels with ordinary geometries; part 9's 16 commands, `part9`, with §55's upsampling and §56's shift-map resampling; part 10a's 9 commands, `part10`, with `NO_AVERAGE305` and the diagnostic bits; part 10b's 34 commands, `part10b` (conforming's matrix and template only: `MRIconform`'s 256^3 result is beyond rule 10's golden size, `vconf` compares it); part 10c's 9 commands, `part10c`, with given histograms, regions outside, NaN and infinite floats and `MRIhistoSegment`'s diagnostic bits; part 11a's 19 commands, `part11a`; part 11b's 17 commands without files, `part11b`, and its writers and
-  `DevolveXFMWithSubjectsDir` in memory, `part11b-writers`; part 11c's 4 commands, `part11c`; 78 SHA-256
-  over 39 groups), identical in debug and release builds on x86-64 and under the AArch64 NaN emulation of
-  both (the orchestrator's prebuilt library).
-- **How we know:** *measured* (2026-11-23 to 25, relays 10 to 23; relay 23 ran every test of the
-  crate, 238, in the four configurations).
+  `DevolveXFMWithSubjectsDir` in memory, `part11b-writers`; part 11c's 4 commands, `part11c`; §54's
+  `LTAcreate`, `ltacre`; 80 SHA-256 over 40 groups), identical in debug and release builds on x86-64 and
+  under the AArch64 NaN emulation of both (the orchestrator's prebuilt library).
+- **How we know:** *measured* (2026-11-23 to 30, relays 10 to 24; relay 24 ran every test of the
+  crate, 241, in the four configurations).
 
 ## NaN choices made in code, and NaN test inputs made by their bits (relay 19)
 

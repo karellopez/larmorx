@@ -443,3 +443,57 @@ fn fs252_header_copy_without_the_voxel_to_ras_matrix_both_modes() {
         assert!(noted(&p, "FS-252"));
     }
 }
+
+#[test]
+fn fs760_fs1342_the_filled_memory_bound_both_modes() {
+    use larmorx_fs_core::mri::volume::{frame_records_pass_bound, index_table_failure};
+    // §4 step 4: 1,288 bytes a frame record, 16 GiB: 13,338,407 frames are made, one more is not
+    assert!(!frame_records_pass_bound(13_338_407));
+    assert!(frame_records_pass_bound(13_338_408));
+    assert!(!frame_records_pass_bound(-5));
+    // §4 step 7: the records first, then each table (extent + 1000 entries of 4 bytes), compared
+    // after each table is added
+    assert_eq!(
+        index_table_failure([2_147_000_000, 2_147_000_000, 1], 0),
+        None
+    );
+    assert_eq!(
+        index_table_failure([2_147_000_000, 2_147_000_000, 0], 2998),
+        Some((1, Ok(2_147_001_000)))
+    );
+    assert_eq!(
+        index_table_failure([2_147_000_000, 2_147_000_000, 0], 2997),
+        Some((2, Ok(1000)))
+    );
+    assert_eq!(
+        index_table_failure([2_147_000_000; 3], 0),
+        Some((2, Ok(2_147_001_000)))
+    );
+    // a length that wraps in 32-bit arithmetic is a negative table (no FS-1342)
+    assert_eq!(
+        index_table_failure([2_147_483_000, 1, 1], 0),
+        Some((0, Err(-2_147_483_296)))
+    );
+    for mode in [Fix, Reproduce] {
+        let mut p = proc(mode);
+        let r = p.mri_alloc_header(1, 1, 1, types::FLOAT, 13_338_408);
+        assert!(matches!(r, Err(Stop::Exit(254))));
+        assert!(noted(&p, "FS-760"));
+        assert!(!noted(&p, "FS-1342"));
+        let mut p = proc(mode);
+        // no voxel buffer (a depth of 0), the tables still pass the bound
+        let r = p.mri_alloc_sequence(2_147_000_000, 2_147_000_000, 0, types::UCHAR, 2998);
+        assert!(matches!(r, Err(Stop::Exit(254))));
+        assert!(noted(&p, "FS-1342"));
+        assert!(!noted(&p, "FS-760"));
+        // a negative table: the same error without FS-1342
+        let mut p = proc(mode);
+        let r = p.mri_alloc_sequence(2_147_483_000, 1, 0, types::UCHAR, 1);
+        assert!(matches!(r, Err(Stop::Exit(254))));
+        assert!(!noted(&p, "FS-1342"));
+        // below both bounds: made
+        let mut p = proc(mode);
+        assert!(p.mri_alloc_sequence(3, 2, 0, types::UCHAR, 2).is_ok());
+        assert!(p.notices().as_slice().is_empty());
+    }
+}

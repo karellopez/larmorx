@@ -17,15 +17,12 @@ use crate::mri::lta::lta_type;
 use crate::mri::{Mri, types};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
 
-/// `ENOMEM`.
-const ENOMEM: i32 = 12;
-
 /// The longest path FreeSurfer builds without writing past its buffer (bytes, with the NUL).
 const PATH_BUFFER: usize = 2000;
 
-/// A frame count FreeSurfer's frame records cannot be allocated for (black box: 1,736,075,632
-/// frames fail on the reference machine; a clean-room bound well above any volume's).
-const FRAMES_LIMIT: i64 = 1 << 24;
+/// The version and the 20 bytes of sizes and type after it (width, height, depth, frames, type):
+/// a header cut inside them is a read error by default (§63, FS-167 by rule B).
+const SIZES_END: usize = 24;
 
 /// The bytes of a file as zlib's `gzread` gives them: a gzip stream decompressed (its members
 /// one after the other; the bytes before a damaged part), any other file as it is (zlib's
@@ -144,6 +141,17 @@ impl Process {
             return Ok(None);
         }
         h.slot.copy_from_slice(&version);
+        if !reproduce && bytes.len() < SIZES_END {
+            self.note(
+                &FS_167,
+                "an MGH header cut by the end of its file inside its sizes and type: a read error (FreeSurfer reads memory contents there)",
+            );
+            let mut m = b"mghRead(".to_vec();
+            m.extend_from_slice(name);
+            m.extend_from_slice(b", -1): read error");
+            self.error_printf(codes::BAD_FILE, &m);
+            return Ok(None);
+        }
         let w = h.int(reproduce);
         let ht = h.int(reproduce);
         let d = h.int(reproduce);
@@ -173,14 +181,7 @@ impl Process {
         if kind == types::TENSOR {
             nframes = 9;
         }
-        if i64::from(nframes) > FRAMES_LIMIT {
-            self.errno = ENOMEM;
-            self.error_exit(
-                codes::NO_MEMORY,
-                format!("MRIalloc: could not allocate {nframes} frame\n").as_bytes(),
-            )?;
-            return Ok(None);
-        }
+        // frame records past 16 GiB end in the allocation (fs.mri §4 step 4, FS-760)
         let mut m = self.mri_alloc_header(w, ht, d, kind, nframes)?;
         if flag > 0 {
             let g = &mut m.geom;

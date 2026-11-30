@@ -40,9 +40,10 @@ in N4": glibc's `logf` misrounds 0.019 % of floats, `expf` 0.004 %). For FreeSur
 `N4Parameters::glibc_math` takes larmorx-core's translations of glibc's (`logf_glibc`,
 `expf_glibc`, `exp_glibc`, Arm's Optimized Routines); the default stays correctly rounded
 (GLIBC-07, quiet). The FFT's twiddles (`cos`, `sin`) stay correctly rounded in both modes: 200 bins
-pad to 512 points, where glibc's twiddles are all correctly rounded. In the random probe, 10 of 300
-default runs differ from FreeSurfer's in their files' last bits without a defect named (the
-default's correctly rounded functions; the same runs with `reproduce` are identical).
+pad to 512 points, where glibc's twiddles are all correctly rounded. In the random probe (seeds 1
+and 7), 14 of 500 default runs differ from FreeSurfer's in their files' last bits without a defect
+named (the default's correctly rounded functions; the same runs with `reproduce` are identical);
+on the heads, two of six (§7).
 
 ## 3. Threads (FS-1332)
 
@@ -131,14 +132,19 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
 
 - **Byte for byte** (`real.py direct`, one thread): the six heads' `orig.mgz` with `--dtype uchar`
   and with a `float` output, 12 of 12 calls identical with `reproduce` (both streams, every file);
-  the default differs on all 12 by ANTS-40 (§8). The recorded steps (`real.py replay`):
+  the default (ANTS-40 kept, §8; the correctly rounded C library functions) is identical on 8 of
+  12: on ds000005 and ds000228 its `float` outputs differ from FreeSurfer's in every head voxel by
+  at most 1.2e-4 (8e-7 relative) and its `uchar` outputs in 103 and 115 voxels by one level (the
+  last bits of `logf`, `expf`, `exp`: GLIBC-07). The recorded steps (`real.py replay`):
   `mri_nu_correct.mni`'s 18 steps (6 heads, the v8 stream's one call and the classic stream's two:
   `--no-rescale` for `orig_nu.mgz`, then `nu.mgz`) run by FreeSurfer's own script with the port
   standing in for this program: 18 of 18 reproduced with `reproduce` (`nu.mgz`, `orig_nu.mgz`
   identical but their provenance; the script's log differs only in the machine's lines and times);
-  the default: 18 differ (ANTS-40). The random probe (seeds 1 and 7): 500 cases of both programs
-  (365 of N4), 0 different with `reproduce`. The golden cases (19): the official value with
-  `reproduce`. The record: `docs/validation/freesurfer-ants-n4.md` (from 324d7255).
+  the default: 12 of 18 reproduced, the 6 steps of ds000005 and ds000228 differ in those last bits.
+  The random probe (seeds 1 and 7): 500 cases of both programs (365 of N4), 0 different with
+  `reproduce`; the default differs only where a defect it names changes the result, or in the last
+  bits (14 cases of both programs). The golden cases (19): the official value with `reproduce`.
+  The record: `docs/validation/freesurfer-ants-n4.md` (from 1ef72540).
 - **Threads** (`threads.py` on ds000005's `orig.mgz`, a `float` output, fresh runs one at a time):
   FreeSurfer's output with `-e 4` differs from its one-thread output in every one of the 9,729,078
   voxels of the head (largest difference 0.0024), with `-e 8` likewise (0.0031); two runs at the

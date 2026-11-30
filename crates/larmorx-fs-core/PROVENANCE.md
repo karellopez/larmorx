@@ -122,3 +122,19 @@ its transform arrays of type 2). Its inputs:
 | The open probe folder [`validation/investigations/freesurfer-volume-probe/`](../../validation/investigations/freesurfer-volume-probe/README.md) (its README, `compare.py`, `fs_volume_probe.cpp`'s calls and print forms) and black-box runs of the prebuilt probe `fs_volume_probe` | the comparisons of the spec's §9 (`validation/investigations/freesurfer-cleanroom-volume/`, groups `vbspline`, `vbsrules`, `vbsvol`), the behaviours measured beyond the spec's text (`docs/findings/fs-bspline-clean-room.md`) |
 | larmorx's own Apache-2.0 code: `larmorx_core::defects`, `larmorx_core::math` (`log`, `pow` and their `_glibc` versions) | the defect register's entries, the horizons' `log` and the full start's `pow` (correctly rounded by default, glibc 2.35's with `reproduce`) |
 
+## Clean-room implementation from specs/freesurfer-io.md (part 1)
+
+`src/io/` (FreeSurfer 8.2.0's file helpers, `fs.io`, part 1 of queue items C3.1-25 onwards) was written by
+the same clean-room implementers, under the same restrictions as above (the spec's own list included:
+track A's replica `crates-freesurfer/larmorx-freesurfer-io` and its probe `validation/probes/fs-io/`, never
+opened), from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §9 as of commit `7886836d`
+(2026-11-29; part 1 made ready for the clean room), its later parts never built from. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §9 | C streams and znz files (the counts, the end-of-file and error flags, zlib's errors and buffering, folders), the readers of one big-endian number on C streams and znz files and their messages, the writers, `fio_dirname`, `fio_basename`, `fio_extension`, the three file tests, `TSV::read`, `TSV::print` and `TSV::write`, the byte swaps of a buffer, `lcalloc`; the defects FS-49, FS-167 to FS-176 with their corrections and `reproduce` |
+| [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §18.1 (the C library's `%f` and its `errno` at the end of the input), [`specs/freesurfer-core.md`](../../specs/freesurfer-core.md) (the messages) and this crate's clean rooms of them | the tables' `%lf` (rounded to a double), the error lines and FS-01 |
+| ISO C 7.21 (streams, `fread`, `fwrite`, `fgets`, `fscanf`, `printf`), POSIX (`errno` numbers, `open` of a folder), RFC 1950 to 1952 (zlib's and gzip's formats) | the streams' and the gzip header's and trailer's meaning |
+| The open probe folder [`validation/investigations/freesurfer-io-probe/`](../../validation/investigations/freesurfer-io-probe/README.md) (its README, `compare.py`, `fs_io_probe.cpp`'s calls and print forms) and black-box runs of the prebuilt probe `fs_io_probe` (with the fs.maths probe's guard allocator) | the comparisons of the spec's §9 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+| larmorx's own code: `larmorx_core::zlib` (zlib 1.2.11's `inflate` on the raw format and its `deflate`, `crc32`; Apache-2.0 AND Zlib), `larmorx_core::cscan` (`strtod`, `is_c_space`), `larmorx_core::defects` | the deflate data read and written with zlib's own bytes, the gzip trailer's CRC-32, the numbers' correctly rounded values, the defect register's entries |
+

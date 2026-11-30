@@ -3,8 +3,9 @@
 // 2026 Karel Lopez Vilaret.
 //! Volumes combined and compared (`utils/mri.cpp`, 3.1-37's piece c; `utils/mri2.cpp`'s
 //! `MRIdimMismatch`, piece d): `MRIrms`, `MRIcomputeVolumeFractions`,
-//! `MRIcombineDistanceTransforms`, `MRIdiff2Vect`, `MRIapplyDiffVect`, `MRIdimMismatch` and
-//! `MRIestimateTIV`.
+//! `MRIcombineDistanceTransforms`, `MRIdiff2Vect`, `MRIapplyDiffVect`, `MRIdimMismatch`,
+//! `MRIestimateTIV` and `mri2.cpp`'s `MRIrescaleBySeg` (`AntsN4BiasFieldCorrectionFs`'s `--rescale`,
+//! queue item 3.2-18).
 //!
 //! Defects (`larmorx_core::defects`; the findings in `docs/findings/freesurfer-volume.md` §13):
 //! - **FS-475** (memory): the volume fractions count a voxel of label 0 into frame -1 of the
@@ -20,11 +21,13 @@
 //!   (`CTABdeepCopy: ct was NULL`) with `reproduce`; by default it keeps it, noted.
 //! - **FS-479** (crash): the volume estimate from a transform file with no linear transform reads
 //!   the first of none: an error in both modes.
+//! - **FS-1329**: the rescale by a segmentation with a mask gives the voxels outside the mask the
+//!   rescaled value too (with `reproduce`); by default they stay 0, noted.
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_475, FS_476, FS_477, FS_478, FS_479};
+use larmorx_core::defects::{FS_475, FS_476, FS_477, FS_478, FS_479, FS_1329};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply};
@@ -527,4 +530,126 @@ pub fn mri_estimate_tiv(
     let det = f64::from(matrix_determinant(g, err, m));
     let icv = div64(mul64(scale, 1000.0), det);
     Ok((icv, det))
+}
+
+/// `MRIrescaleBySeg(in, seg, ids, targval, mask, NULL)` (`utils/mri2.cpp`): a copy of `in` (its
+/// type, header and pulse parameters) with each frame scaled so that the mean over the voxels
+/// whose label (`(int)` of `seg`'s frame 0, FS-12) is one of `ids`, and where `mask` (frame 0) is
+/// at least 0.5, becomes `targval`; the frames' sums in `double` (x outermost), each voxel's value
+/// `val * scale` in `double`. Messages on `out`: `ERROR: MRIrescaleBySeg() input/seg dimension
+/// mismatch` (`MRIdimMismatch` without frames), `ERROR: MRIrescaleBySeg() no voxels found`,
+/// `MRIrescaleBySeg() nhits=<n>`, `ERROR: MRIrescaleBySeg(): frame <f> has 0 mean` (|sum| below
+/// `10e-10`); `None` after an error. FS-1329: the voxels outside the mask get 0 and keep it by
+/// default; with `reproduce` they then get the scaled value as FreeSurfer gives it.
+#[allow(clippy::too_many_arguments)]
+pub fn mri_rescale_by_seg(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    input: &Mri,
+    seg: &Mri,
+    ids: &[i32],
+    targval: f64,
+    mask: Option<&Mri>,
+) -> Result<Option<Mri>, Fatal> {
+    if mri_dim_mismatch(input, seg, false) != 0 {
+        let _ = writeln!(out, "ERROR: MRIrescaleBySeg() input/seg dimension mismatch");
+        return Ok(None);
+    }
+    let nframes = input.nframes.max(0) as usize;
+    let mut sum = vec![0.0f64; nframes];
+    let mut nhits: i32 = 0;
+    let masked = |g: &mut Globals, err: &mut dyn Write, c: i32, r: i32, s: i32| match mask {
+        Some(m) => mri_get_vox_val(g, err, m, c, r, s, 0, 0).map(|v| f64::from(v) < 0.5),
+        None => Ok(false),
+    };
+    for c in 0..input.vg.width {
+        for r in 0..input.vg.height {
+            for s in 0..input.vg.depth {
+                if masked(g, err, c, r, s)? {
+                    continue;
+                }
+                let v = mri_get_vox_val(g, err, seg, c, r, s, 0, 0)?;
+                let id = int_of(g, "MRIrescaleBySeg", f64::from(v));
+                if ids.contains(&id) {
+                    nhits = nhits.wrapping_add(1);
+                    for (f, acc) in sum.iter_mut().enumerate() {
+                        let val = f64::from(mri_get_vox_val(g, err, input, c, r, s, f as i32, 0)?);
+                        *acc = add64(*acc, val);
+                    }
+                }
+            }
+        }
+    }
+    if nhits == 0 {
+        let _ = writeln!(out, "ERROR: MRIrescaleBySeg() no voxels found");
+        return Ok(None);
+    }
+    let _ = writeln!(out, "MRIrescaleBySeg() nhits={nhits}");
+    for (f, acc) in sum.iter_mut().enumerate() {
+        if acc.abs() < 10e-10 {
+            let _ = writeln!(out, "ERROR: MRIrescaleBySeg(): frame {f} has 0 mean");
+            return Ok(None);
+        }
+        let mn = div64(*acc, f64::from(nhits));
+        *acc = div64(targval, mn);
+    }
+    let mut o = larmorx_freesurfer_mri::mri::mri_alloc_sequence(
+        g,
+        out,
+        err,
+        input.vg.width,
+        input.vg.height,
+        input.vg.depth,
+        input.mtype,
+        input.nframes,
+    )?;
+    larmorx_freesurfer_mri::mri::mri_copy_header(g, out, err, input, Some(&mut o))?;
+    mri_copy_pulse_parameters(input, &mut o);
+    let reproduce = g.notices.reproduce();
+    let mut outside = 0u64;
+    for c in 0..input.vg.width {
+        for r in 0..input.vg.height {
+            for s in 0..input.vg.depth {
+                if masked(g, err, c, r, s)? {
+                    for f in 0..input.nframes {
+                        mri_set_vox_val(g, err, &mut o, c, r, s, f, 0.0, 0)?;
+                    }
+                    let mut nonzero = false;
+                    for f in 0..input.nframes {
+                        let v = mri_get_vox_val(g, err, input, c, r, s, f, 0)?;
+                        nonzero |= v != 0.0;
+                    }
+                    if nonzero {
+                        outside += 1;
+                    }
+                    if !reproduce {
+                        continue;
+                    }
+                }
+                for (f, &scale) in sum.iter().enumerate() {
+                    let val = mul64(
+                        f64::from(mri_get_vox_val(g, err, input, c, r, s, f as i32, 0)?),
+                        scale,
+                    );
+                    mri_set_vox_val(g, err, &mut o, c, r, s, f as i32, val as f32, 0)?;
+                }
+            }
+        }
+    }
+    if outside > 0 {
+        g.notices.add(
+            &FS_1329,
+            if reproduce {
+                format!(
+                    "MRIrescaleBySeg: {outside} voxels outside the mask given the rescaled value, as in FreeSurfer"
+                )
+            } else {
+                format!(
+                    "MRIrescaleBySeg: {outside} voxels outside the mask kept at 0 (FreeSurfer gives them the rescaled value)"
+                )
+            },
+        );
+    }
+    Ok(Some(o))
 }

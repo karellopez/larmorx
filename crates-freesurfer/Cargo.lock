@@ -383,6 +383,7 @@ dependencies = [
  "larmorx-freesurfer-robust",
  "larmorx-freesurfer-surf",
  "larmorx-freesurfer-volume",
+ "larmorx-image",
  "larmorx-io",
  "sha2",
  "tempfile",
@@ -393,6 +394,15 @@ name = "larmorx-hdf5"
 version = "0.1.0-rc.1"
 dependencies = [
  "flate2",
+ "larmorx-core",
+ "rayon",
+ "thiserror",
+]
+
+[[package]]
+name = "larmorx-image"
+version = "0.1.0-rc.1"
+dependencies = [
  "larmorx-core",
  "rayon",
  "thiserror",

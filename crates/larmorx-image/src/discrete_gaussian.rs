@@ -25,8 +25,19 @@ use crate::FilterError;
 use crate::lines::{LineFilter, filter_lines};
 use crate::volume::VolumeRef;
 
-/// `GaussianOperator::ModifiedBesselI0`.
-pub(crate) fn bessel_i0(y: f64) -> f64 {
+/// `exp`: correctly rounded, or glibc 2.35's (`glibc`: an original program's C library, for
+/// `reproduce` only).
+#[inline]
+fn exp_of(glibc: bool, x: f64) -> f64 {
+    if glibc {
+        math::exp_glibc(x)
+    } else {
+        math::exp(x)
+    }
+}
+
+/// `GaussianOperator::ModifiedBesselI0` (`glibc`: glibc's `exp`, see [`exp_of`]).
+pub(crate) fn bessel_i0(y: f64, glibc: bool) -> f64 {
     let d = y.abs();
     if d < 3.75 {
         let mut m = y / 3.75;
@@ -37,7 +48,7 @@ pub(crate) fn bessel_i0(y: f64) -> f64 {
                     + m * (1.2067492 + m * (0.2659732 + m * (0.360768e-1 + m * 0.45813e-2)))))
     } else {
         let m = 3.75 / d;
-        (math::exp(d) / d.sqrt())
+        (exp_of(glibc, d) / d.sqrt())
             * (0.39894228
                 + m * (0.1328592e-1
                     + m * (0.225319e-2
@@ -49,8 +60,8 @@ pub(crate) fn bessel_i0(y: f64) -> f64 {
     }
 }
 
-/// `GaussianOperator::ModifiedBesselI1`.
-pub(crate) fn bessel_i1(y: f64) -> f64 {
+/// `GaussianOperator::ModifiedBesselI1` (`glibc`: glibc's `exp`, see [`exp_of`]).
+pub(crate) fn bessel_i1(y: f64, glibc: bool) -> f64 {
     let d = y.abs();
     let accumulator = if d < 3.75 {
         let mut m = y / 3.75;
@@ -65,13 +76,13 @@ pub(crate) fn bessel_i1(y: f64) -> f64 {
         a = 0.39894228
             + m * (-0.3988024e-1
                 + m * (-0.362018e-2 + m * (0.163801e-2 + m * (-0.1031555e-1 + m * a))));
-        a * (math::exp(d) / d.sqrt())
+        a * (exp_of(glibc, d) / d.sqrt())
     };
     if y < 0.0 { -accumulator } else { accumulator }
 }
 
 /// `GaussianOperator::ModifiedBesselI` for `n ≥ 2` (Miller's downward recurrence).
-fn bessel_i(n: i32, y: f64) -> f64 {
+fn bessel_i(n: i32, y: f64, glibc: bool) -> f64 {
     const ACCURACY: f64 = 40.0;
     if y == 0.0 {
         return 0.0;
@@ -95,7 +106,7 @@ fn bessel_i(n: i32, y: f64) -> f64 {
         }
         j -= 1;
     }
-    accumulator *= bessel_i0(y) / qi;
+    accumulator *= bessel_i0(y, glibc) / qi;
     if y < 0.0 && (n & 1) == 1 {
         -accumulator
     } else {
@@ -107,7 +118,7 @@ fn bessel_i(n: i32, y: f64) -> f64 {
 pub(crate) fn scaled_bessel_i0(y: f64) -> f64 {
     let d = y.abs();
     if d < 3.75 {
-        math::exp(-d) * bessel_i0(y)
+        math::exp(-d) * bessel_i0(y, false)
     } else {
         let m = 3.75 / d;
         (0.39894228
@@ -125,7 +136,7 @@ pub(crate) fn scaled_bessel_i0(y: f64) -> f64 {
 pub(crate) fn scaled_bessel_i1(y: f64) -> f64 {
     let d = y.abs();
     let accumulator = if d < 3.75 {
-        math::exp(-d) * bessel_i1(d)
+        math::exp(-d) * bessel_i1(d, false)
     } else {
         let m = 3.75 / d;
         let mut a = 0.2282967e-1 + m * (-0.2895312e-1 + m * (0.1787654e-1 - m * 0.420059e-2));
@@ -188,11 +199,22 @@ fn bessel_i_ratio(n: i32, y: f64) -> f64 {
 /// Above a variance of about 709 every coefficient is NaN, as in ITK (ANTS-14; see
 /// [`gaussian_kernel_corrected`]).
 pub fn gaussian_kernel(variance: f64, maximum_error: f64, maximum_kernel_width: usize) -> Vec<f64> {
-    let et = math::exp(-variance);
+    gaussian_kernel_with(variance, maximum_error, maximum_kernel_width, false)
+}
+
+/// [`gaussian_kernel`] with glibc 2.35's `exp` where `glibc` is set (an original program's C
+/// library, for `reproduce` only: [`DiscreteGaussianOptions::glibc_math`]).
+pub fn gaussian_kernel_with(
+    variance: f64,
+    maximum_error: f64,
+    maximum_kernel_width: usize,
+    glibc: bool,
+) -> Vec<f64> {
+    let et = exp_of(glibc, -variance);
     kernel_from(maximum_error, maximum_kernel_width, |i| match i {
-        0 => et * bessel_i0(variance),
-        1 => et * bessel_i1(variance),
-        _ => et * bessel_i(i, variance),
+        0 => et * bessel_i0(variance, glibc),
+        1 => et * bessel_i1(variance, glibc),
+        _ => et * bessel_i(i, variance, glibc),
     })
 }
 
@@ -286,6 +308,9 @@ pub struct DiscreteGaussianOptions {
     /// about 709 voxels²; [`UpstreamDefects::Fix`] (the default) computes them without the
     /// overflow ([`gaussian_kernel_corrected`]).
     pub upstream_defects: UpstreamDefects,
+    /// glibc 2.35's `exp` in ITK's kernel (an original program's C library, for `reproduce`
+    /// only; default `false`: the correctly rounded one).
+    pub glibc_math: bool,
 }
 
 impl DiscreteGaussianOptions {
@@ -297,6 +322,7 @@ impl DiscreteGaussianOptions {
             maximum_kernel_width: 32,
             use_image_spacing: true,
             upstream_defects: UpstreamDefects::Fix,
+            glibc_math: false,
         }
     }
 
@@ -313,15 +339,19 @@ impl DiscreteGaussianOptions {
     /// The kernel along `axis` of an image with `spacing` (`GenerateKernel`).
     pub fn kernel(&self, axis: usize, spacing: &[f64]) -> Vec<f64> {
         let variance = self.voxel_variance(axis, spacing);
-        let kernel = match self.upstream_defects {
-            UpstreamDefects::Reproduce => gaussian_kernel,
-            UpstreamDefects::Fix => gaussian_kernel_corrected,
-        };
-        kernel(
-            variance,
-            self.maximum_error[axis],
-            self.maximum_kernel_width,
-        )
+        match self.upstream_defects {
+            UpstreamDefects::Reproduce => gaussian_kernel_with(
+                variance,
+                self.maximum_error[axis],
+                self.maximum_kernel_width,
+                self.glibc_math,
+            ),
+            UpstreamDefects::Fix => gaussian_kernel_corrected(
+                variance,
+                self.maximum_error[axis],
+                self.maximum_kernel_width,
+            ),
+        }
     }
 
     /// The axes whose kernel ITK computes as NaN (ANTS-14: a variance above about 709
@@ -447,11 +477,11 @@ mod tests {
     #[test]
     fn bessel_functions() {
         // I0(1) = 1.2660658777520082, I1(1) = 0.5651591039924851, I2(1) = 0.13574766976703828.
-        assert!((bessel_i0(1.0) - 1.266_065_877_752_008).abs() < 1e-6);
-        assert!((bessel_i1(1.0) - 0.565_159_103_992_485).abs() < 1e-6);
-        assert!((bessel_i(2, 1.0) - 0.135_747_669_767_038).abs() < 1e-6);
-        assert!((bessel_i0(5.0) - 27.239_871_823_604_44).abs() < 1e-4);
-        assert!((bessel_i1(-5.0) + 24.335_642_142_450_52).abs() < 1e-4);
+        assert!((bessel_i0(1.0, false) - 1.266_065_877_752_008).abs() < 1e-6);
+        assert!((bessel_i1(1.0, false) - 0.565_159_103_992_485).abs() < 1e-6);
+        assert!((bessel_i(2, 1.0, false) - 0.135_747_669_767_038).abs() < 1e-6);
+        assert!((bessel_i0(5.0, false) - 27.239_871_823_604_44).abs() < 1e-4);
+        assert!((bessel_i1(-5.0, false) + 24.335_642_142_450_52).abs() < 1e-4);
     }
 
     #[test]

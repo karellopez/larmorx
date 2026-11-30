@@ -61,3 +61,19 @@ Behaviour found while porting: [ants-image-programs.md](../../docs/findings/ants
 [ants-ai.md](../../docs/findings/ants-ai.md#blobs).
 
 `gaussian::gradient_recursive_gaussian` stores each component as ITK's `GradientRecursiveGaussianImageFilter` does through `NthElementImageAdaptor<TOutputImage, float>` (ITK v5.4.5, `Modules/Filtering/ImageGradient/include/itkGradientRecursiveGaussianImageFilter.h/.hxx`): the quotient by the spacing rounded to float.
+
+**ITK 4.13.2 and the C library's bits (track C relay 53 of FreeSurfer's foundations, 2026-11-30).**
+FreeSurfer 8.2.0's `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs` link ITK 4.13.2
+(`InsightToolkit-4.13.2`, Apache-2.0) and FreeSurfer's copy of the AdaptiveDenoising filter; their
+N4, shrink, B-spline, Gaussian kernel and denoiser arithmetic reads the same as 5.4.5's and
+24825c8's (`docs/freesurfer/third-party.md` §10), and these modules give the official programs'
+bits (`docs/findings/freesurfer-ants-n4.md`, `freesurfer-ants-denoise.md`). The only addition: a
+choice of the C library's last bits for an original program linked with glibc 2.35, for its
+`reproduce` mode only (`larmorx_core::math`'s `logf_glibc`, `expf_glibc`, `exp_glibc`, Arm's
+Optimized Routines as glibc ships them): `n4::N4Parameters::glibc_math` (`logf`, `expf`, `exp`),
+`adaptive_denoising::AdaptiveNlmParameters::glibc_math` (`expf` of the weights and the Rician
+factor, `exp` of its Bessel functions), `discrete_gaussian::DiscreteGaussianOptions::glibc_math` and
+`gaussian_kernel_with` (`exp` of `GaussianOperator`'s kernel). The default stays correctly rounded.
+`n4::N4Parameters::keep_nonpositive` lets a caller keep ITK's ANTS-40 apart from its mode (FreeSurfer's
+program, FS-1335; `N4Result::nonpositive` counts the voxels concerned); `None`, the default, follows
+`upstream_defects` as before.

@@ -280,3 +280,6 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   FS-269 (measured: rule A where the box ends before the mask's last voxel, a pad after it of 0 or less, rule C
   otherwise; `REGIONgetBoundingBox` and `REGIONgetBoundingBoxM` share `padded_box`); `src/aseg2vol.rs`
   `MRIaseg2volMU` FS-270 (rule B: the program ends after `LTAconcat`'s refusal in both modes).
+- Relay 53 of track C (`AntsN4BiasFieldCorrectionFs`): `src/combine.rs` `mri_rescale_by_seg`, `utils/mri2.cpp`'s
+  `MRIrescaleBySeg` (250-330) with its mask; FS-1329 (rule A: the voxels outside the mask stay 0 by default;
+  `reproduce` gives them the rescaled value as FreeSurfer does).

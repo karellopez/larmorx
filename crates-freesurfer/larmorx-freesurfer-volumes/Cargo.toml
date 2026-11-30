@@ -18,6 +18,7 @@ larmorx-freesurfer-mri.workspace = true
 larmorx-freesurfer-robust.workspace = true
 larmorx-freesurfer-surf.workspace = true
 larmorx-freesurfer-volume.workspace = true
+larmorx-image.workspace = true
 larmorx-io.workspace = true
 
 [dev-dependencies]

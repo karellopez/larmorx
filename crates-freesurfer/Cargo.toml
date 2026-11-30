@@ -48,6 +48,7 @@ repository = "https://github.com/karellopez/larmorx"
 # Pure-Rust dependencies only (CLAUDE.md rule 5): no C, C++, Fortran or HDF5 libraries.
 [workspace.dependencies]
 larmorx-core = { path = "../crates/larmorx-core", version = "0.1.0-rc.1" }
+larmorx-image = { path = "../crates/larmorx-image", version = "0.1.0-rc.1" }
 larmorx-io = { path = "../crates/larmorx-io", version = "0.1.0-rc.1" }
 larmorx-freesurfer-core = { path = "larmorx-freesurfer-core", version = "0.1.0-rc.1" }
 larmorx-freesurfer-mri = { path = "larmorx-freesurfer-mri", version = "0.1.0-rc.1" }

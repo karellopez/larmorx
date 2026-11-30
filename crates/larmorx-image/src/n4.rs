@@ -87,6 +87,20 @@ pub struct N4Parameters {
     /// peak memory (random testing, 2026-10-25: 1.31 times ANTs' with a cache of 256 bytes
     /// per point in 3D).
     pub factor_budget: Option<usize>,
+    /// The C library's last bits for `logf`, `expf` and `exp`: `false` (the default) the
+    /// correctly rounded functions of [`larmorx_core::math`] (rule 5); `true` glibc 2.35's
+    /// (`logf_glibc`, `expf_glibc`, `exp_glibc`), as an original program linked with the
+    /// system's C library computes them (FreeSurfer's `AntsN4BiasFieldCorrectionFs` with
+    /// `reproduce`: `docs/findings/freesurfer-ants-n4.md`). The FFT's twiddles stay correctly
+    /// rounded: glibc's `cos` and `sin` give the same bits for every twiddle up to 512 points
+    /// (`docs/findings/ants-n4.md`, "glibc's math in N4"), the size 200 to 256 bins pad to.
+    pub glibc_math: bool,
+    /// ANTS-40's own choice, apart from [`N4Parameters::upstream_defects`]: `None` (the
+    /// default) follows it; `Some(true)` keeps ITK's behaviour (the zero and negative voxels
+    /// used stay in the log image) without naming ANTS-40, for a caller that keeps it by a
+    /// decision of its own and names that ([`N4Result::nonpositive`] counts them: FreeSurfer's
+    /// `AntsN4BiasFieldCorrectionFs`, FS-1335); `Some(false)` corrects it, named ANTS-40.
+    pub keep_nonpositive: Option<bool>,
 }
 
 impl N4Parameters {
@@ -105,6 +119,8 @@ impl N4Parameters {
             double_axes: 0,
             upstream_defects: UpstreamDefects::Fix,
             factor_budget: None,
+            glibc_math: false,
+            keep_nonpositive: None,
         }
     }
 }
@@ -129,6 +145,8 @@ pub struct N4Result {
     pub iterations: Vec<N4Iteration>,
     /// The upstream defects that changed this result (or, reproduced, would have).
     pub notices: Vec<Notice>,
+    /// How many of the voxels N4 uses have no logarithm (0, negative, NaN): ANTS-40's reach.
+    pub nonpositive: usize,
 }
 
 /// The voxels N4 uses: mask not 0 and confidence above 0 (ITK's test).
@@ -154,12 +172,42 @@ fn nonpositive(input: &[f32], voxels: &[usize]) -> (usize, usize) {
 
 /// The exponent of the histogram's padded size: ITK's `ceil(logf(bins) / log(2.0)) + 1`
 /// (ANTS-39), or the exact `ceil(log2(bins)) + 1`.
-fn padding_exponent(bins: u32, mode: UpstreamDefects) -> u32 {
+fn padding_exponent(bins: u32, mode: UpstreamDefects, glibc: bool) -> u32 {
     if mode.fix() {
         bins.next_power_of_two().trailing_zeros() + 1
     } else {
         let ln2 = std::f64::consts::LN_2;
-        ((f64::from(math::logf(bins as f32)) / ln2).ceil() + 1.0) as f32 as u32
+        ((f64::from(logf_of(glibc, bins as f32)) / ln2).ceil() + 1.0) as f32 as u32
+    }
+}
+
+/// `std::log(float)`: correctly rounded, or glibc's ([`N4Parameters::glibc_math`]).
+#[inline]
+fn logf_of(glibc: bool, x: f32) -> f32 {
+    if glibc {
+        math::logf_glibc(x)
+    } else {
+        math::logf(x)
+    }
+}
+
+/// `std::exp(float)`: correctly rounded, or glibc's ([`N4Parameters::glibc_math`]).
+#[inline]
+fn expf_of(glibc: bool, x: f32) -> f32 {
+    if glibc {
+        math::expf_glibc(x)
+    } else {
+        math::expf(x)
+    }
+}
+
+/// `std::exp(double)`: correctly rounded, or glibc's ([`N4Parameters::glibc_math`]).
+#[inline]
+fn exp_of(glibc: bool, x: f64) -> f64 {
+    if glibc {
+        math::exp_glibc(x)
+    } else {
+        math::exp(x)
     }
 }
 
@@ -228,8 +276,8 @@ fn sharpen(
     // Zero-pad to a power of 2 (ANTS-39). Both sizes avoid the circular wrap-around; they
     // differ in the FFTs' rounding, so the notice comes only when that changes a voxel's
     // sharpened value.
-    let itk_exponent = padding_exponent(p.bins, UpstreamDefects::Reproduce);
-    let exact_exponent = padding_exponent(p.bins, UpstreamDefects::Fix);
+    let itk_exponent = padding_exponent(p.bins, UpstreamDefects::Reproduce, p.glibc_math);
+    let exact_exponent = padding_exponent(p.bins, UpstreamDefects::Fix, p.glibc_math);
     let (exponent, other) = if notices.fix() {
         (exact_exponent, itk_exponent)
     } else {
@@ -332,14 +380,17 @@ fn conditional_means(
     let half = (0.5 * padded as f64) as usize;
     for n in 1..=half {
         let nf = n as f32;
-        let v = f64::from(scale_factor * math::expf(-(nf * nf) * exp_factor));
+        let v = f64::from(scale_factor * expf_of(p.glibc_math, -(nf * nf) * exp_factor));
         ff[2 * n] = v;
         ff[2 * (padded - n)] = v;
     }
     if padded.is_multiple_of(2) {
         let pf = padded as f32;
         ff[2 * half] = f64::from(scale_factor)
-            * math::exp(0.25 * f64::from(-(pf * pf)) * f64::from(exp_factor));
+            * exp_of(
+                p.glibc_math,
+                0.25 * f64::from(-(pf * pf)) * f64::from(exp_factor),
+            );
     }
     fft.fwd_transform(&mut ff);
 
@@ -397,12 +448,12 @@ fn conditional_means(
 
 /// `CalculateConvergenceMeasurement`: the coefficient of variation of `exp(old − new)` over
 /// the voxels used, with ITK's running mean and variance in float (some steps in double).
-fn convergence(old: &[f32], new: &[f32], voxels: &[usize]) -> f32 {
+fn convergence(old: &[f32], new: &[f32], voxels: &[usize], glibc: bool) -> f32 {
     let mut mu = 0.0f32;
     let mut sigma = 0.0f32;
     let mut n = 0.0f32;
     for &i in voxels {
-        let pixel = math::expf(old[i] - new[i]);
+        let pixel = expf_of(glibc, old[i] - new[i]);
         n = (f64::from(n) + 1.0) as f32;
         if n > 1.0 {
             let d = pixel - mu;
@@ -468,7 +519,10 @@ pub fn n4_bias_field(
     // no part in the histogram, the fit or the convergence measure, as a mask would leave
     // them out.
     let (bad, zeros) = nonpositive(input, &voxels);
-    if bad > 0 {
+    let correct = !p
+        .keep_nonpositive
+        .unwrap_or_else(|| p.upstream_defects.reproduce());
+    if bad > 0 && p.keep_nonpositive != Some(true) {
         let what = format!(
             "{bad} of the {} voxels N4 uses have no logarithm ({zeros} are 0, {} negative or \
              NaN)",
@@ -477,7 +531,7 @@ pub fn n4_bias_field(
         );
         notices.add(
             &defects::ANTS_40,
-            if p.upstream_defects.fix() {
+            if correct {
                 format!(
                     "{what}: they are left out of the histogram and the fit; ITK keeps them in \
                      its log image as they are (0 is the log of 1)"
@@ -486,9 +540,9 @@ pub fn n4_bias_field(
                 format!("{what}: they stay in the log image as they are, as in ITK")
             },
         );
-        if p.upstream_defects.fix() {
-            voxels.retain(|&i| input[i] > 0.0);
-        }
+    }
+    if bad > 0 && correct {
+        voxels.retain(|&i| input[i] > 0.0);
     }
     let weights: Vec<f32> = match confidence {
         Some(c) => voxels.iter().map(|&i| c[i]).collect(),
@@ -499,7 +553,7 @@ pub fn n4_bias_field(
     let mut log_input = input.to_vec();
     for &i in &voxels {
         if log_input[i] > 0.0 {
-            log_input[i] = math::logf(log_input[i]);
+            log_input[i] = logf_of(p.glibc_math, log_input[i]);
         }
     }
 
@@ -582,7 +636,7 @@ pub fn n4_bias_field(
             };
             let new_bias = evaluate(&total, p.spline_order, &grid.size, &grid.spacing, n_threads)?;
             lattice = Some(total);
-            measure = convergence(&log_bias, &new_bias, &voxels);
+            measure = convergence(&log_bias, &new_bias, &voxels, p.glibc_math);
             log_bias = new_bias;
             larmorx_core::parallel::with_threads(n_threads, || {
                 log_uncorrected
@@ -611,6 +665,7 @@ pub fn n4_bias_field(
         lattice: lattice.unwrap_or_else(|| Lattice::zeros(&p.control_points)),
         iterations: log,
         notices: notices.into_vec(),
+        nonpositive: bad,
     })
 }
 
@@ -699,16 +754,16 @@ mod tests {
     #[test]
     fn histogram_padding() {
         // ANTS-39: logf(256) / log(2) is slightly above 8.
-        assert_eq!(padding_exponent(256, UpstreamDefects::Reproduce), 10);
-        assert_eq!(padding_exponent(256, UpstreamDefects::Fix), 9);
+        assert_eq!(padding_exponent(256, UpstreamDefects::Reproduce, false), 10);
+        assert_eq!(padding_exponent(256, UpstreamDefects::Fix, false), 9);
         for bins in [1, 2, 3, 100, 128, 200, 255, 257, 1000] {
-            let k = padding_exponent(bins, UpstreamDefects::Fix);
+            let k = padding_exponent(bins, UpstreamDefects::Fix, false);
             assert!(1u64 << (k - 1) >= u64::from(bins), "{bins}");
             assert!(bins == 1 || 1u64 << (k - 2) < u64::from(bins), "{bins}");
         }
         assert_eq!(
-            padding_exponent(200, UpstreamDefects::Fix),
-            padding_exponent(200, UpstreamDefects::Reproduce)
+            padding_exponent(200, UpstreamDefects::Fix, false),
+            padding_exponent(200, UpstreamDefects::Reproduce, false)
         );
     }
 

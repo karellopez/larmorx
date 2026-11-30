@@ -83,3 +83,10 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
 - `mrinorm.cpp`'s Voronoi diagram and soap bubble work on arrays of the volumes' values and write
   them back; FreeSurfer's byte accesses of wider volumes read their bytes (FS-585); the float soap
   bubble's OpenMP loop runs in one thread's order (FS-584). FS-583 to FS-586.
+- Relay 60 (speed and threads, the same values): the fast marching's queue and alive list hold
+  places, not coordinates, and its initialisation keeps each voxel's "label or not" as a bit;
+  `MRIconvolve1d` of a float source and `mriSoapBubbleFloat`'s passes run on the run's threads
+  (`Globals::threads`; FreeSurfer's OpenMP loops at or above the ROMP level), one thread's answer
+  for any count (the soap bubble's largest change kept per thread and combined: FS-584 never
+  reproduced); `MRIframeMean` and `fMRIcovariance` visit the voxels slices outermost where every
+  access is within the volumes.

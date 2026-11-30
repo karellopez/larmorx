@@ -508,6 +508,8 @@ pub fn n4_bias_field_correction(
                 .product::<usize>()
                 .saturating_mul(2 * size_of::<f32>()),
         ),
+        // larmorx's correctly rounded functions (rule 5; docs/findings/ants-n4.md)
+        glibc_math: false,
     };
     let result = n4_bias_field(
         &small_input,

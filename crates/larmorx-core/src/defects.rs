@@ -3573,6 +3573,16 @@ defects! {
         "mri_coreg --landmarks with a pair file whose first line does not hold every number uses values never written (memory contents); taken as 0, noted";
     FS_1327 = "FS-1327", "FreeSurfer", true,
         "mri_coreg --landmarks with points whose least-squares system is singular (fewer than four points in general position, three for --landmarks-2d) goes on with no matrix: it crashes with RAS coordinates (the output LTA left empty) and ends with an error with VOX and TKR ones; a clear error by default";
+    FS_1328 = "FS-1328", "FreeSurfer", true,
+        "AntsN4BiasFieldCorrectionFs with an input or mask volume that cannot be read goes on without it and crashes (status 139) after the reader's message; with --rescale-only an unreadable mask is not used, without a message; a clear error by default";
+    FS_1329 = "FS-1329", "FreeSurfer", true,
+        "AntsN4BiasFieldCorrectionFs --rescale with --mask: the voxels outside the mask are first set to 0 and then given the rescaled value like the others, so the mask changes only the mean; by default they stay 0, noted";
+    FS_1330 = "FS-1330", "FreeSurfer", true,
+        "AntsN4BiasFieldCorrectionFs and AntsDenoiseImageFs end with an uncaught ITK exception (an abort, status 134, the message naming the official build's source files and an object's address) on inputs ITK refuses: a mask whose shrunk grid lies elsewhere or is smaller, a first fitting level of 0 iterations, an axis the shrink leaves 1 voxel long (a single slice, a shrink factor larger than an axis or negative), a voxel size of 0; a clear error by default";
+    FS_1331 = "FS-1331", "FreeSurfer", true,
+        "AntsN4BiasFieldCorrectionFs takes a negative --iters count as about 4.3 billion iterations, which with its convergence threshold of 0 end only if the bias field stops changing exactly; a clear error by default";
+    FS_1332 = "FS-1332", "FreeSurfer", true,
+        "AntsN4BiasFieldCorrectionFs --threads-nondetermistic above 1 gives an output that depends on the thread count (the bias field's fit adds its points' contributions per thread); larmorx gives the one-thread output for any thread count, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

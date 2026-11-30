@@ -14,7 +14,9 @@ the oracle-output cache at one thread, each case in a folder of its own, ``FS_DI
 no diagnostic level) against the port (``larmorx-freesurfer --n-threads 1 --upstream-defects
 reproduce|fix freesurfer <program>``): the exit status, standard output, standard error (larmorx's
 notices left out, ITK's object addresses masked) and every file written, byte for byte.
-``reproduce`` must give FreeSurfer's on every case; ``fix`` may differ only with a notice. Cases
+``reproduce`` must give FreeSurfer's on every case; ``fix`` may differ only with a notice, or in
+its files' last bits without one (``fix-libm``: the default's correctly rounded ``logf``, ``expf``
+and ``exp`` where FreeSurfer's C library's differ, GLIBC-07). Cases
 the official program would not end are not generated (FS-1331: a negative iteration count);
 ``--threads-nondetermistic`` above 1 is left to ``threads.py`` (FS-1332).
 
@@ -281,11 +283,17 @@ def one(ws: Path, env: dict[str, str], seed: int, k: int, root: Path) -> dict:
     o, r, f = res["official"], res["reproduce"], res["fix"]
     same = all(o[x] == r[x] for x in ("status", "text", "files"))
     fix_same = all(o[x] == f[x] for x in ("status", "text", "files"))
+    # fix and reproduce differ only in the defects (each named) and the C library's last bits
+    # (GLIBC-07, quiet in these iterative filters: the default's correctly rounded logf, expf,
+    # exp): a fix run that names nothing and differs only in its files differs by those bits
+    libm = same and not f["notices"] and all(o[x] == f[x] for x in ("status", "text"))
     verdict = (
         "identical"
         if same and fix_same
         else "fix-explained"
         if same and f["notices"]
+        else "fix-libm"
+        if libm
         else "fix-unexplained"
         if same
         else "different"

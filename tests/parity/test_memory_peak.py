@@ -29,7 +29,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 ``mri_segment`` (``MRI_SEGMENT_CASES``, 2026-11-24), ``mri_edit_wm_with_aseg``
 (``MRI_EDIT_WM_WITH_ASEG_CASES``, 2026-11-24), the tcsh scripts ``seg2cc`` and ``mergeseg``
 (``SCRIPT_CASES``, 2026-11-24), ``mri_pretess`` (``MRI_PRETESS_CASES``, 2026-11-24) and
-``mri_fill`` (``MRI_FILL_CASES``, 2026-11-25), ``mri_coreg`` (``MRI_COREG_CASES``, 2026-11-25).
+``mri_fill`` (``MRI_FILL_CASES``, 2026-11-25), ``mri_coreg`` (``MRI_COREG_CASES``, 2026-11-25),
+``AntsN4BiasFieldCorrectionFs`` (``ANTS_N4_CASES``, 2026-11-30).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4152,3 +4153,77 @@ def test_mri_coreg_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, 
         )
         f = "registration.lta"
         assert (r_dir / f).read_bytes() == (o_dir / f).read_bytes(), f"{name} ({mode}) {f}"
+
+
+#: ``AntsN4BiasFieldCorrectionFs``'s call (track C relay 53): ``mri_nu_correct.mni``'s N4 on
+#: ds000228's ``orig.mgz`` (the FreeSurfer reference run's subject), ``uchar`` output.
+ANTS_N4_CASES = [("nu_correct", ["-i", "{orig}", "-o", "nu0.mgz", "--dtype", "uchar"])]
+
+
+@pytest.mark.parametrize(("name", "args"), ANTS_N4_CASES)
+def test_ants_n4_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, args):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "AntsN4BiasFieldCorrectionFs" if ws else None
+    orig = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000228-sub-pixar008-v8" / "subjects"
+        / "sub-pixar008" / "mri" / "orig.mgz"
+        if ws
+        else None
+    )  # fmt: skip
+    if exe is None or not exe.is_file() or orig is None or not orig.is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000228 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(orig=orig) for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["AntsN4BiasFieldCorrectionFs", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer",
+               "AntsN4BiasFieldCorrectionFs", *words]  # fmt: skip
+        code, mib = _peak(cmd, env, r_dir)
+        assert code == 0
+        print(f"AntsN4BiasFieldCorrectionFs {name} ({mode}): larmorx {mib:.1f} MiB, "
+              f"FreeSurfer {fs_mib:.1f}")  # fmt: skip
+        assert mib <= allowance(fs_mib), (
+            f"AntsN4BiasFieldCorrectionFs {name} ({mode}): larmorx {mib:.0f} MiB, "
+            f"FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            f = "nu0.mgz"
+            assert (r_dir / f).read_bytes() == (o_dir / f).read_bytes(), f"{name} ({mode}) {f}"

@@ -30,7 +30,7 @@ fn inputs(g: &mut Globals, w: i32, h: i32, d: i32, nf: i32, seed: u64) -> (Mri, 
             ((r % 4096) as f32 / 8.0).to_bits()
         };
         v.chunk.as_mut().unwrap()[4 * i..4 * i + 4].copy_from_slice(&bits.to_le_bytes());
-        if i < n && r % 11 == 0 {
+        if i < n && r.is_multiple_of(11) {
             c.chunk.as_mut().unwrap()[i] = CONTROL_MARKED as u8;
         }
     }

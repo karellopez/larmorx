@@ -89,7 +89,7 @@ fn label_of(g: &mut Globals, v: f32) -> i32 {
 /// (exact: below 2^23 the integer part and the rest are exact; above it every `float` is whole).
 #[inline]
 fn round_int(v: f32) -> Option<i32> {
-    if !(v.abs() < 2_147_483_648.0) {
+    if v.is_nan() || v.abs() >= 2_147_483_648.0 {
         return None;
     }
     let t = v as i32;

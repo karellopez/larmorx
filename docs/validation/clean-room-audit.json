@@ -1,5 +1,5 @@
 {
- "dossier": "2026-11-30-freesurfer-batch-133",
+ "dossier": "2026-11-30-freesurfer-batch-134",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 572303,
-  "agents": 604,
+  "accesses": 573377,
+  "agents": 605,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1056,
-  "archived_files": 1056,
+  "archive_checksums_matched": 1058,
+  "archived_files": 1058,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -754,32 +754,36 @@
    "2026-11-30-session-transcripts-freesurfer-batch-133": {
     "files": 3,
     "sha256": "338ad1700099343be329eb081ef3ba0170a8c7d8f2aef8aa4720f62d74d11073"
+   },
+   "2026-11-30-session-transcripts-freesurfer-batch-134": {
+    "files": 4,
+    "sha256": "28697d966cc5dd02643f4a419a293ba4318567954547aa124a00973cea424750"
    }
   },
-  "commits_printed": 6002,
-  "distinct_transcripts": 608,
+  "commits_printed": 6012,
+  "distinct_transcripts": 609,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
-   "agents_without_worktree": 499,
-   "bad_lines": 6,
+   "agents_without_worktree": 500,
+   "bad_lines": 7,
    "calls_without_result": 161,
    "compaction_parent_missing": 9,
    "compactions": 101,
-   "refused_calls": 1766,
+   "refused_calls": 1767,
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 10480
+   "unresolved_paths": 10484
   },
-  "last_record": "2026-11-30 15:16 UTC",
-  "live_files": 608,
-  "live_files_also_archived": 607,
+  "last_record": "2026-11-30 18:55 UTC",
+  "live_files": 609,
+  "live_files_also_archived": 608,
   "sessions": 4,
-  "tool_calls": 160555,
+  "tool_calls": 160895,
   "tool_calls_by_tool": [
    [
     "Agent",
-    606
+    607
    ],
    [
     "Artifact",
@@ -791,7 +795,7 @@
    ],
    [
     "Bash",
-    141438
+    141702
    ],
    [
     "CronCreate",
@@ -807,7 +811,7 @@
    ],
    [
     "Edit",
-    5568
+    5623
    ],
    [
     "EnterWorktree",
@@ -819,7 +823,7 @@
    ],
    [
     "Read",
-    3472
+    3488
    ],
    [
     "ReadNotifications",
@@ -839,7 +843,7 @@
    ],
    [
     "SubagentHandback",
-    637
+    638
    ],
    [
     "TaskOutput",
@@ -851,7 +855,7 @@
    ],
    [
     "ToolSearch",
-    292
+    293
    ],
    [
     "WebFetch",
@@ -863,12 +867,12 @@
    ],
    [
     "Write",
-    7556
+    7558
    ]
   ],
-  "transcript_bytes": 44294255894,
-  "transcript_files": 1664,
-  "unique_paths": 103228
+  "transcript_bytes": 44594140428,
+  "transcript_files": 1667,
+  "unique_paths": 103385
  },
  "levels": [
   [
@@ -949,7 +953,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "1acc42f3"
+  "verdicts_repository": "bc6c5f96"
  },
  "overview": {
   "agents_by_role": [
@@ -979,7 +983,7 @@
    ],
    [
     "spec writer",
-    140
+    141
    ]
   ],
   "attributed_by": [

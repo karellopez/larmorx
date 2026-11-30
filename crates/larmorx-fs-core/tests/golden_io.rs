@@ -102,6 +102,9 @@ fn check(name: &str, bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// A group's lines from the generator.
+type Make = fn(&mut G) -> Vec<String>;
+
 /// splitmix64: the cases' seeded arguments.
 struct G(u64);
 
@@ -118,7 +121,7 @@ impl G {
         lo + (self.next() % (hi - lo + 1) as u64) as i64
     }
     fn one_in(&mut self, n: u64) -> bool {
-        self.next() % n == 0
+        self.next().is_multiple_of(n)
     }
     fn pick<'a>(&mut self, v: &[&'a str]) -> &'a str {
         v[self.int(0, v.len() as i64 - 1) as usize]
@@ -442,7 +445,7 @@ fn io_part1() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, fn(&mut G) -> Vec<String>); 7] = [
+    let groups: [(&str, Make); 7] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),

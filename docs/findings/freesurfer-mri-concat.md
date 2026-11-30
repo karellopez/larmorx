@@ -128,3 +128,12 @@ FreeSurfer's (277 vs 280 MiB, 342 vs 344 MiB, ...), the output identical byte fo
 against 6.5 s: the frame reductions of `larmorx-freesurfer-filter` (`MRIframeMean`,
 `fMRIcovariance`) read and write voxel by voxel through the generic accessors; a speed item for
 that crate (bit for bit).
+
+Relay 60 of track A (measured, not kept): reading those two reductions' voxels through fs.mri's
+`FrameReader` (the same values) left the standard deviation at 10.4-10.5 s and the mean at
+6.0 s (FreeSurfer 6.4 s and 4.4 s): a sampling profile puts the time on the loads themselves. Both
+functions visit the voxels columns outermost and slices innermost, so consecutive reads lie a
+slice apart (256 KB for these volumes): each read a cache and page miss. FreeSurfer's loops have
+the same order. The follow-up: visit the voxels slice-major (each voxel's sum is its own, so the
+values are the same; the order of the notices of a given destination of another type, FS-562,
+to check).

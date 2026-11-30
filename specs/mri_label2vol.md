@@ -267,7 +267,10 @@ apply. Then (`MRIseg2SegPVF`):
    nothing; another label adds 1 (`float`) to its count and 1 to the total of hits (`int`).
    Without `DoSeg`: each label whose count is above 0 gets `count / npervox` (`float`) in its
    frame (the others stay 0). With `DoSeg`: the counts become `count / npervox` (`float`) and the
-   voxel takes the label `VOXsegPVF2Seg` gives (6.1.1).
+   voxel takes the label `VOXsegPVF2Seg` gives (6.1.1). The voxels may be sampled on `T`
+   threads (FreeSurfer's OpenMP loop over the columns): the result must be one thread's for any
+   `T`: the output, the total of hits, the messages and the first error in the columns-rows-slices
+   order above, and each defect's notice with the detail of its first occurrence in that order.
 6. `MRIseg2SegPVF(): done t = <seconds>, nhits=<total>, nthreads=<T>` (the time since its start:
    it varies; the validation masks it).
 

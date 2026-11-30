@@ -303,6 +303,47 @@ fn nint_long(x: f64) -> i64 {
     if v.is_nan() { 0 } else { v as i64 }
 }
 
+/// `MRIsetVoxVal`'s clamp of an `int` volume's value: `INT_MIN` and `INT_MAX` compared and
+/// assigned as floats (-2^31 and 2^31).
+#[allow(clippy::manual_clamp)]
+fn clamp_int(voxval: f32) -> f32 {
+    let mut v = voxval;
+    if v < -2147483648.0 {
+        v = -2147483648.0;
+    }
+    if v > 2147483648.0 {
+        v = 2147483648.0;
+    }
+    v
+}
+
+/// The number [`mri_set_vox_val`] stores in a voxel of an `MRI_INT` volume within its extent:
+/// the value clamped as floats to [-2^31, 2^31], then rounded by `nint` (FS-12 beyond `int`), with
+/// the same notices (relay 60 of track A: `mri_label2vol`'s threads convert as the store does and
+/// leave the store itself, [`Mri::put_voxel_bits`], to the caller).
+pub fn int_voxel_value(g: &mut Globals, voxval: f32) -> i32 {
+    nint(g, f64::from(clamp_int(voxval)))
+}
+
+impl Mri {
+    /// Stores the four bytes `bits` (little-endian) as the voxel (c, r, s, f) of a volume of a
+    /// 4-byte type (`MRI_INT`, `MRI_RGB`, `MRI_FLOAT`) within its extent, as [`mri_set_vox_val`]
+    /// stores a value it has converted (no conversion, no notice); `false` (nothing written)
+    /// for another type, a volume without voxels or a voxel outside the extent.
+    pub fn put_voxel_bits(&mut self, c: i32, r: i32, s: i32, f: i32, bits: u32) -> bool {
+        if self.chunk.is_none() || !matches!(self.mtype, MRI_INT | MRI_RGB | MRI_FLOAT) {
+            return false;
+        }
+        match self.chunk_place(c, r, s, f, 4) {
+            Place::In(o) => {
+                self.put(o, &bits.to_le_bytes());
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 /// `MRIsetVoxVal(mri, c, r, s, f, voxval, mode)`: the value clipped to the type's range (`uchar`
 /// [0, 255], `short` [-32768, 32767], `ushort` [0, 65535], `int` and `long` the `int` range in
 /// `float`), rounded with `nint` (FS-12 beyond `int`) for the integer types, stored; a complex
@@ -386,15 +427,7 @@ pub fn mri_set_vox_val(
                 v = 65535.0;
             }
         }
-        MRI_INT => {
-            // INT_MIN and INT_MAX compared and assigned as floats: -2^31 and 2^31
-            if v < -2147483648.0 {
-                v = -2147483648.0;
-            }
-            if v > 2147483648.0 {
-                v = 2147483648.0;
-            }
-        }
+        MRI_INT => v = clamp_int(v),
         MRI_LONG => {
             // LONG_MIN and LONG_MAX as floats: -2^63 and 2^63
             if v < -9.223372e18 {

@@ -43,10 +43,9 @@ Part 2 (relay 57): `MRIseg2SegPVF` (`resample.cpp` 2041-2343) with `VOXsegPVF2Se
   `calloc(segidmax + 1)` (4 GB of untouched pages for a label of 10^9).
 - `nthreads = omp_get_max_threads()` is printed twice; the loop is `omp parallel for` with
   `reduction(+:nhits)` and per-thread `nperf` arrays: each voxel's counts are its own and the total
-  is a sum of `int`s, so the result does not depend on the threads. The port samples on one
-  thread and prints FreeSurfer's count (`OMP_NUM_THREADS`, else the logical CPUs, at most 128:
-  fs.core's `romp`). Speed: FreeSurfer runs on every CPU by default; the port's single thread is a
-  speed item (the voxels are independent).
+  is a sum of `int`s, so the result does not depend on the threads. The port prints FreeSurfer's
+  count (`OMP_NUM_THREADS`, else the logical CPUs, at most 128: fs.core's `romp`) and, since relay
+  60, samples on that many threads (below, "Threads").
 - `resmm` (the program's `double`): `ASeg->xsize/UpsampleFactor` is a `float` division (the
   `int` factor converted), default factor -1, so by default `resmm = -xsize`: the negative branch
   takes `round(abs(resmm))` as an upsampling factor (`abs` of a `double`: libstdc++'s `std::abs`
@@ -235,7 +234,41 @@ conversion (an inline `as` within the int range instead of a `trunc` call), the 
 `FrameReader`: `MRIgetVoxVal` within the extent without its checks) and `MRIsurf2VolOpt`'s writes of
 0 into its fresh volume for voxels outside the ribbon (each voxel is visited once, so they change
 nothing; left out). `--new-aseg2vol` gained from the same conversion and voxel reads. FreeSurfer's
-`MRIseg2SegPVF` also runs on every CPU by default; the port's loop is still one thread.
+`MRIseg2SegPVF` also runs on every CPU by default; the port's loop was still one thread.
+
+## Threads (relay 60, the same outputs)
+
+`MRIseg2SegPVF`'s voxel loop runs on the program's thread count (larmorx's `--n-threads`, else
+`OMP_NUM_THREADS`, else every logical CPU; FreeSurfer's `omp_get_max_threads()` as it prints it):
+each thread takes a run of consecutive output columns with a copy of the globals, its own two
+streams and the values it stores (an `int` label rounded as `MRIsetVoxVal` rounds it, with its
+notices at that point, or a fraction's bytes; a value of 0 needs no store in the fresh volume);
+then, in column order, each thread's streams are written, its notices added (a defect's first
+detail is the first in column order) and its values stored; the first thread that ended with an
+error ends the call there, as one thread would at that voxel. The output, both streams, the
+notices and `nhits` are one thread's for any count. One thread, a single column, or a segmentation
+`MRIgetVoxVal` would read otherwise than `FrameReader` (its errors touch the process's shared
+standard-error state) keep the loop on the calling thread.
+
+Checked: `tests/label2vol_threads.rs` (every golden and seed-1 probe case that runs the loop, 179
+runs in both modes, against 1 thread on 2, 3, 5 or 8 in turn; eight cases on templates whose
+voxels are billions of millimetres wide, so each column's samples give FS-12 a detail of their own,
+on 2, 3, 5 and 8 threads: a merge in another order fails it); `real.py --threads 8` on the six v8
+heads (both sides at 8 threads, the official program fresh): 30 of 30 identical with `reproduce`,
+the default 24 and 6 with notices, as at one thread.
+
+Time on ds000005's v8 head (`--seg aseg.mgz --temp rawavg.mgz --regheader --new-aseg2vol --ttype
+--resmm 0.5`, three rounds, alternately; `rl60/time-aseg.sh` in the relay's notes):
+
+| threads | FreeSurfer | the port, `reproduce` | the port, default |
+|---|---|---|---|
+| 1 | 2.66-2.67 s | 2.48-2.51 s | 2.46-2.51 s |
+| 8 | 2.55-2.60 s | 0.84-0.85 s | 0.84-0.85 s |
+
+FreeSurfer's loop itself (its `done t =` line) takes about 1.16 s on one thread and 1.13 s on
+eight; the port's 1.92 s on one and 0.26-0.28 s on eight (the rest of each run is the reads and the
+write). On one thread the port's loop is slower than FreeSurfer's (most samples on the
+segmentation's voxel reads: the samples walk the volume across its rows); a follow-up.
 
 ## Memory
 

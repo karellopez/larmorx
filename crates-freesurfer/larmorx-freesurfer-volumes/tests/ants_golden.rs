@@ -16,16 +16,20 @@ use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
 /// Recorded 2026-11-30 by `prog.py --golden` from the official programs on Linux x64 (the port's
-/// `reproduce` gave the same): 19 cases, 32^3 volumes (one slice of 32 x 32, a mask 28 deep).
-const OFFICIAL_SHA256: &str = "d8b2ad684a1a34e6997ebd520c8a6c9b1596cb69825d585ac11787382708ffea";
+/// `reproduce` gave the same): 19 cases, 32^3 volumes (one slice of 32 x 32, a mask 28 deep; the denoiser's
+/// 14 x 12 x 10).
+const OFFICIAL_SHA256: &str = "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439";
 /// The port's default on Linux x64 (`cases_digest(Fix, 1)`): ANTS-40 (the zero voxels left out of
 /// N4's log image), FS-1329 (the rescale's mask), FS-1328 and FS-1330 (clear errors, status 1).
-const FIX_SHA256: &str = "cdf8b26b8ef722b8f6bdf4940dc7842406087fd800e09a3eb5d3615a0a7ceb28";
+const FIX_SHA256: &str = "82533aca208d511cdc5af40beedeaeab4dd505198161bd3fe178642de6f0eff5";
 
-/// One case's hash lines, in its own folder.
-fn case_lines(k: usize, mode: UpstreamDefects, threads: usize) -> String {
+/// One case's hash lines, in its own folder (a copy of the inputs written once in `inputs`).
+fn case_lines(inputs: &std::path::Path, k: usize, mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");
-    common::write_inputs(dir.path());
+    for e in std::fs::read_dir(inputs).expect("the inputs") {
+        let e = e.expect("an input");
+        std::fs::copy(e.path(), dir.path().join(e.file_name())).expect("copied");
+    }
     let (status, text) = common::run_case(dir.path(), k, mode, threads);
     // as prog.py --golden takes the official's text: without its last new lines
     let mut s = format!("case {k} {status}\n{}\n", text.trim_end_matches('\n'));
@@ -39,9 +43,12 @@ fn case_lines(k: usize, mode: UpstreamDefects, threads: usize) -> String {
 }
 
 fn cases_digest(mode: UpstreamDefects, threads: usize) -> String {
+    let inputs = tempfile::tempdir().expect("a folder");
+    common::write_inputs(inputs.path());
+    let at = inputs.path();
     let lines: Vec<String> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..common::CASES.len())
-            .map(|k| sc.spawn(move || case_lines(k, mode, threads)))
+            .map(|k| sc.spawn(move || case_lines(at, k, mode, threads)))
             .collect();
         hs.into_iter().map(|h| h.join().expect("a case")).collect()
     });
@@ -52,20 +59,16 @@ fn cases_digest(mode: UpstreamDefects, threads: usize) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// `reproduce` on 2 threads: the official programs' outputs (their one-thread outputs: the same for
+/// any thread count).
 #[test]
 fn reproduce_gives_the_official_outputs() {
-    assert_eq!(cases_digest(UpstreamDefects::Reproduce, 1), OFFICIAL_SHA256);
+    assert_eq!(cases_digest(UpstreamDefects::Reproduce, 2), OFFICIAL_SHA256);
 }
 
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(cases_digest(UpstreamDefects::Fix, 1), FIX_SHA256);
-}
-
-/// The same outputs on several threads (the one-thread result for any count).
-#[test]
-fn threads_give_the_same_outputs() {
-    assert_eq!(cases_digest(UpstreamDefects::Reproduce, 3), OFFICIAL_SHA256);
 }
 
 /// FS-1331: a negative iteration count is refused by default (FreeSurfer runs about 4.3 billion
@@ -143,8 +146,13 @@ fn threads_option_gives_the_one_thread_output() {
 #[test]
 #[ignore]
 fn print_digests() {
+    let inputs = tempfile::tempdir().expect("a folder");
+    common::write_inputs(inputs.path());
     for k in 0..common::CASES.len() {
-        print!("{}", case_lines(k, UpstreamDefects::Reproduce, 1));
+        print!(
+            "{}",
+            case_lines(inputs.path(), k, UpstreamDefects::Reproduce, 1)
+        );
     }
     println!("reproduce {}", cases_digest(UpstreamDefects::Reproduce, 1));
     println!("fix {}", cases_digest(UpstreamDefects::Fix, 1));

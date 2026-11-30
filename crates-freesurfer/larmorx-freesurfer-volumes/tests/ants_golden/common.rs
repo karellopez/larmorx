@@ -21,6 +21,8 @@ use sha2::{Digest, Sha256};
 
 /// The size of the volumes.
 pub const N: i32 = 32;
+/// The denoiser's smaller volumes (and the two frames'): its patches cost more per voxel.
+pub const DN_DIMS: [i32; 3] = [14, 12, 10];
 
 /// One case: the program, its arguments, the files it writes.
 pub struct Case {
@@ -148,12 +150,12 @@ pub const CASES: &[Case] = &[
     },
     Case {
         program: DN,
-        args: &["-i", "vf.mgz", "-o", "out.mgz"],
+        args: &["-i", "df.mgz", "-o", "out.mgz"],
         outputs: &["out.mgz"],
     },
     Case {
         program: DN,
-        args: &["--rician", "-i", "vu.mgz", "-o", "out.mgz"],
+        args: &["--rician", "-i", "du.mgz", "-o", "out.mgz"],
         outputs: &["out.mgz"],
     },
     Case {
@@ -163,7 +165,7 @@ pub const CASES: &[Case] = &[
     },
     Case {
         program: DN,
-        args: &["-i", "vn.mgz", "-o", "out.mgz"],
+        args: &["-i", "dn.mgz", "-o", "out.mgz"],
         outputs: &["out.mgz"],
     },
 ];
@@ -232,7 +234,8 @@ pub fn intensity(x: i32, y: i32, z: i32) -> f32 {
 /// and cut at 255), `vn.mgz` (`float`, NaNs, infinities and negative values at some voxels),
 /// `mask.mgz` (`uchar`: the head and its border, values 0 to 3), `seg.mgz` (`int` labels 0 to 3),
 /// `msmall.mgz` (a mask 28 voxels deep), `msp.mgz` (a mask of other voxel sizes), `vsl.mgz` (one
-/// slice), `v4d.mgz` (two frames); 2 x 2 x 2.5 mm voxels.
+/// slice), and the denoiser's 14 x 12 x 10 crops of the head: `v4d.mgz` (two frames), `df.mgz`,
+/// `du.mgz`, `dn.mgz` (NaN, infinity and a negative value at some voxels); 2 x 2 x 2.5 mm voxels.
 pub fn write_inputs(dir: &Path) {
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     let env = Environment::default();
@@ -309,10 +312,34 @@ pub fn write_inputs(dir: &Path) {
             "vsl.mgz",
         ),
         (
-            volume(&mut g, d3, 2, MRI_FLOAT, sz, |x, y, z, f| {
+            volume(&mut g, DN_DIMS, 2, MRI_FLOAT, sz, |x, y, z, f| {
+                let (x, y, z) = (x + 9, y + 10, z + 11);
                 (intensity(x, y, z) + (f * ((x + 2 * y + 3 * z) % 7)) as f32).to_bits()
             }),
             "v4d.mgz",
+        ),
+        (
+            volume(&mut g, DN_DIMS, 1, MRI_FLOAT, sz, |x, y, z, _| {
+                intensity(x + 9, y + 10, z + 11).to_bits()
+            }),
+            "df.mgz",
+        ),
+        (
+            volume(&mut g, DN_DIMS, 1, MRI_UCHAR, sz, |x, y, z, _| {
+                intensity(x + 9, y + 10, z + 11).min(255.0) as u32
+            }),
+            "du.mgz",
+        ),
+        (
+            volume(&mut g, DN_DIMS, 1, MRI_FLOAT, sz, |x, y, z, _| {
+                match (x * 5 + y * 3 + z * 11) % 23 {
+                    0 => 0x7fc0_0000,
+                    1 => 0x7f80_0000,
+                    2 => (-30.0f32).to_bits(),
+                    _ => intensity(x + 9, y + 10, z + 11).to_bits(),
+                }
+            }),
+            "dn.mgz",
         ),
     ];
     let (mut o, mut e) = io();

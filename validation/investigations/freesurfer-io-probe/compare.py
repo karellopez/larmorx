@@ -1347,26 +1347,40 @@ class Gen:
             17,
             f64bits(4.5),
         ]
+        fra = [0, *fr0[1:]]
         for nifti in (0, 1):
             body = self.frame_bytes(fr0, bool(nifti))
             ln = len(body) if nifti else 12880
             whole = body.ljust(ln, b"\x00")
-            stops = (
-                sorted(
-                    {
-                        *range(0, 33),
-                        *range(1108, 1130),
-                        *range(2720, 2740),
-                        *range(2740, len(body), 4),
-                        len(body),
-                    }
-                )
+            hd = be32(42) + be64(ln)
+            if not nifti:
+                # the runs of a frame (F prints one run's fields): the type to the label of a frame
+                # of type 0, the threshold and units, the diffusion numbers of a frame of type 1
+                bodya = self.frame_bytes(fra, False)
+                for n in (*range(0, 33), *range(36, 81, 4)):
+                    L.append(f"fsr 0 {xs(hd + bodya[:n])} 0 t 0 F 1 {ln} 0 19")
+                for n in range(2720, 2729):
+                    L.append(f"fsr 0 {xs(hd + bodya[:n])} 0 t 0 F 1 {ln} 23 24")
+                for n in range(2728, len(body) + 1, 2):
+                    L.append(f"fsr 0 {xs(hd + body[:n])} 0 t 0 F 1 {ln} 25 43")
+                # the next frame's type after a frame of type 0 and after one of type 1
+                for first in (bodya, body):
+                    for k in range(0, 5):
+                        L.append(
+                            f"fsr 0 {xs(be32(42) + be64(2 * ln) + first + bodya[:k])} 0 t 0 F 2 {2 * ln} 0 0"
+                        )
+            else:
+                # the extension: the next frame's label after a threshold
+                for k in range(0, 5):
+                    two = be32(42) + be64(2 * ln) + body + body[:k]
+                    L.append(f"fsr 0 {xs(two)} 1 t 0 F 2 {2 * ln} 19 19")
+            for n in (
+                (0, 2, 4, 1104, 1106, 2722, 2730, len(body))
                 if not nifti
-                else sorted({*range(0, 9), *range(1028, 1033)})
-            )
-            for n in stops:
+                else (0, 2, 4, 1028, 1030, len(body))
+            ):
                 if n <= len(whole):
-                    L.append(f"fsr 0 {xs(be32(42) + be64(ln) + whole[:n])} {nifti} t 0 f 1 {ln}")
+                    L.append(f"fsr 0 {xs(hd + whole[:n])} {nifti} t 0 f 1 {ln}")
             L.append(f"+gdiag=10000 fsr 1 {xs(be32(42) + be64(ln) + whole)} {nifti} t 0 f 1 {ln}")
             L.append(
                 f"+gdiag=10000 fsr 1 {xs(be32(42) + be64(ln + 7) + whole + bytes(7))} {nifti} t 0 f 1 {ln + 7}"

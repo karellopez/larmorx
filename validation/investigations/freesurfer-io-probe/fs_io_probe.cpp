@@ -1282,14 +1282,49 @@ static void fsr()
       fflush(stdout);
       putct(ct);
     }
-    else if (op == "f") {
+    else if (op == "f" || op == "F") {
+      // F <n> <len> <first> <last>: only the fields first to last (0 to 43, the frame encoding's
+      // order) of each frame printed, so a line shows one run of numbers
       int n = (int)geti();
       long long len = geti();
+      int first = 0, last = 43;
+      if (op == "F") {
+        first = (int)geti();
+        last = (int)geti();
+      }
       MRI *mri = frames_mri(n);
       int r = io.read_mri_frames(mri, len);
       fflush(stdout);
       puti(r);
-      for (int i = 0; i < n; i++) putframe(&mri->frames[i]);
+      for (int i = 0; i < n; i++) {
+        if (op == "f") {
+          putframe(&mri->frames[i]);
+          continue;
+        }
+        // the frame's fields as putframe prints them, one entry per field
+        std::string save = R;
+        R.clear();
+        putframe(&mri->frames[i]);
+        std::string all = R;
+        R = save;
+        std::vector<std::string> t = splitc(all.substr(0, all.size() - 1), ' ');
+        std::vector<std::string> f;
+        size_t k = 0;
+        for (int j = 0; j < 44 && k < t.size(); j++) {
+          if (j == 22 && t[k] != "null") {
+            // the matrix: rows, columns and its elements
+            long rr = strtol(t[k].c_str(), NULL, 10), cc = strtol(t[k + 1].c_str(), NULL, 10);
+            size_t m = 2 + (size_t)(rr * cc);
+            std::string s;
+            for (size_t q = 0; q < m; q++) s += (q ? " " : "") + t[k + q];
+            f.push_back(s);
+            k += m;
+          }
+          else
+            f.push_back(t[k++]);
+        }
+        for (int j = first; j <= last && j < (int)f.size(); j++) out(f[(size_t)j]);
+      }
     }
     else if (op == "g" || op == "G") {
       // G: both geometries read, the first one printed (the second's fields after a cut are

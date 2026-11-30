@@ -67,6 +67,42 @@ fn sv(
     Ok(())
 }
 
+/// A reader of each frame of `m` (`None` when `MRIgetVoxVal` reads one otherwise: no voxels,
+/// another type).
+fn frame_readers(m: &Mri) -> Option<Vec<larmorx_freesurfer_mri::voxel::FrameReader<'_>>> {
+    (0..m.nframes).map(|f| m.frame_reader(f)).collect()
+}
+
+/// Whether `MRIsetVoxVal` writes every voxel of `src`'s extent into frame 0 of the float volume
+/// `d` as it is (no voxel outside `d`, nothing noted).
+fn float_holds(d: &Mri, src: &Mri) -> bool {
+    let (w, h, dd) = (src.vg.width, src.vg.height, src.vg.depth);
+    d.mtype == MRI_FLOAT
+        && d.vg.width >= w
+        && d.vg.height >= h
+        && d.vg.depth >= dd
+        && d.frame_reader(0).is_some_and(|r| {
+            // the farthest voxel inside the buffer: every other one is
+            w <= 0 || h <= 0 || dd <= 0 || r.get(w - 1, h - 1, dd - 1).is_some()
+        })
+}
+
+/// Whether every direct float write into frame 0 of `d` over `src`'s extent is `In` (none noted).
+fn direct_holds(d: &Mri, src: &Mri) -> bool {
+    let (w, h, dd) = (src.vg.width, src.vg.height, src.vg.depth);
+    d.mtype == MRI_FLOAT
+        && d.vg.width >= w
+        && d.vg.height >= h
+        && d.vg.depth >= dd
+        && (w <= 0
+            || h <= 0
+            || dd <= 0
+            || matches!(
+                mem::at(d, i64::from(dd - 1), i64::from(h - 1), i64::from(w - 1), 4),
+                mem::At::In(_)
+            ))
+}
+
 /// A destination: the caller's, or a new one.
 fn result(fresh: Option<Mri>) -> Ret<Mri> {
     match fresh {
@@ -261,6 +297,52 @@ pub fn fmri_covariance(
         None
     };
     let mut valmean = 0.0f64;
+    // slices outermost where every read and write is within the volumes (relay 60, speed: as in
+    // `mri_frame_mean`; each voxel's sum is its own, in frame order, and nothing is noted)
+    let (w, h, d) = (fmri.vg.width, fmri.vg.height, fmri.vg.depth);
+    let mask_reader = mask.map(|mk| {
+        mk.frame_reader(0)
+            .filter(|_| mk.vg.width >= w && mk.vg.height >= h && mk.vg.depth >= d)
+    });
+    let mean_reader = mean.as_ref().map(|mn| {
+        mn.frame_reader(0)
+            .filter(|_| mn.vg.width >= w && mn.vg.height >= h && mn.vg.depth >= d)
+    });
+    if let Some(frames) = frame_readers(fmri)
+        && !matches!(mask_reader, Some(None))
+        && !matches!(mean_reader, Some(None))
+        && direct_holds(cv, fmri)
+    {
+        let (mr, nr) = (mask_reader.flatten(), mean_reader.flatten());
+        let n = (fmri.nframes - lag) as usize;
+        for s in 0..d {
+            for r in 0..h {
+                for c in 0..w {
+                    if let Some(m) = &mr
+                        && m.get(c, r, s).expect("within the extent") < 0.5
+                    {
+                        put_direct(g, WHAT, cv, c, r, s, 0.0);
+                        continue;
+                    }
+                    if let Some(m) = &nr {
+                        valmean = f64::from(m.get(c, r, s).expect("within the extent"));
+                    }
+                    let mut sum = 0.0f64;
+                    for f in 0..n {
+                        let v1 = f64::from(frames[f].get(c, r, s).expect("within the extent"));
+                        let v2 = f64::from(
+                            frames[f + lag as usize]
+                                .get(c, r, s)
+                                .expect("within the extent"),
+                        );
+                        sum = add64(sum, mul64(sub64(v2, valmean), sub64(v1, valmean)));
+                    }
+                    put_direct(g, WHAT, cv, c, r, s, div64(sum, f64::from(doflag)) as f32);
+                }
+            }
+        }
+        return Ok(result(fresh));
+    }
     for c in 0..fmri.vg.width {
         for r in 0..fmri.vg.height {
             for s in 0..fmri.vg.depth {
@@ -692,6 +774,29 @@ pub fn mri_frame_mean(
     }
     let mut fresh = None;
     let d = frame_dst(g, out, err, vol, volmn, &mut fresh)?;
+    // slices outermost where every read and write is within the volumes (relay 60, speed: each
+    // frame read along its rows; each voxel's sum is its own, in frame order, and nothing is noted)
+    if let Some(frames) = frame_readers(vol)
+        && float_holds(d, vol)
+    {
+        for s in 0..vol.vg.depth {
+            for r in 0..vol.vg.height {
+                for c in 0..vol.vg.width {
+                    let mut v = 0.0f64;
+                    for (f, fr) in frames.iter().enumerate() {
+                        let mut val = f64::from(fr.get(c, r, s).expect("within the extent"));
+                        if !weights.is_empty() {
+                            val = mul64(val, weights[f]);
+                        }
+                        v = add64(v, val);
+                    }
+                    let m = div64(v, f64::from(vol.nframes)) as f32;
+                    d.put_voxel_bits(c, r, s, 0, m.to_bits());
+                }
+            }
+        }
+        return Ok(result(fresh));
+    }
     for c in 0..vol.vg.width {
         for r in 0..vol.vg.height {
             for s in 0..vol.vg.depth {

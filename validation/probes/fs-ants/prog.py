@@ -59,6 +59,9 @@ POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"\(0x[0-9a-f]+\)",)
 )
 FIXED = {"LC_ALL": "C", "LANG": "C", "OMP_NUM_THREADS": "1", "USER": "probe", "TZ": "UTC0"}
+#: Notices of behaviours both modes keep (they explain no difference): FS-1335, ITK's ANTS-40 in
+#: FreeSurfer's N4 (rule C until measured).
+KEPT = ("FS-1335",)
 
 
 def status(code: int) -> int:
@@ -286,12 +289,13 @@ def one(ws: Path, env: dict[str, str], seed: int, k: int, root: Path) -> dict:
     # fix and reproduce differ only in the defects (each named) and the C library's last bits
     # (GLIBC-07, quiet in these iterative filters: the default's correctly rounded logf, expf,
     # exp): a fix run that names nothing and differs only in its files differs by those bits
-    libm = same and not f["notices"] and all(o[x] == f[x] for x in ("status", "text"))
+    explaining = [n for n in f["notices"] if n not in KEPT]
+    libm = same and not explaining and all(o[x] == f[x] for x in ("status", "text"))
     verdict = (
         "identical"
         if same and fix_same
         else "fix-explained"
-        if same and f["notices"]
+        if same and explaining
         else "fix-libm"
         if libm
         else "fix-unexplained"

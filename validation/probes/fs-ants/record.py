@@ -27,6 +27,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 N4 = "AntsN4BiasFieldCorrectionFs"
+#: Notices of behaviours both modes keep (they explain no difference; `prog.py`'s `KEPT`).
+KEPT = ("FS-1335",)
 DN = "AntsDenoiseImageFs"
 
 
@@ -163,11 +165,20 @@ def main(argv: list[str] | None = None) -> int:
                "record's own being served by the oracle-output cache; the quiet timings are under "
                "the thread counts below):", ""]  # fmt: skip
         for r in data["heads"]:
+            why = [n for n in r["fix_notices"] if n not in KEPT]
+            fix_text = (
+                "identical"
+                if r["fix_identical"]
+                else f"different ({', '.join(why)})"
+                if why
+                else "different in the last bits only (the correctly rounded C library functions, "
+                "GLIBC-07)"
+            )
             md.append(
                 f"- {r['head']}, {r['recipe']}: `reproduce` "
                 f"{'identical in every byte' if r['reproduce_identical'] else 'DIFFERENT'}; "
-                f"`fix` {'identical' if r['fix_identical'] else 'different'}"
-                f"{' (' + ', '.join(r['fix_notices']) + ')' if r['fix_notices'] else ''}; "
+                f"`fix` {fix_text}"
+                f"{' (named: ' + ', '.join(r['fix_notices']) + ')' if r['fix_notices'] else ''}; "
                 f"{r['seconds']['reproduce']} s against FreeSurfer's {r['seconds']['official']} s; "
                 f"peak {r['peak_mib']['reproduce']:.1f} MiB against {r['peak_mib']['official']:.1f}."
             )

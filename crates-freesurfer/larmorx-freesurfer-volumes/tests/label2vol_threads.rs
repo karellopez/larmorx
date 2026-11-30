@@ -82,16 +82,15 @@ fn any_thread_count_gives_one_threads_answer() {
             failed += usize::from(status != 0);
             noticed += usize::from(!n1.is_empty());
             let want = (mask_threads(&one), status, notices(&n1));
-            for threads in [[2, 3, 5, 8][ran % 4]] {
-                let dir = tempfile::tempdir().expect("a temporary folder");
-                let (t, st, nt) = cases::run_threads_in(line, mode, dir.path(), threads);
-                assert_eq!(
-                    (mask_threads(&t), st, notices(&nt)),
-                    want,
-                    "{threads} threads, {mode:?}: {}",
-                    &line[line.len().saturating_sub(300)..]
-                );
-            }
+            let threads = [2, 3, 5, 8][ran % 4];
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (t, st, nt) = cases::run_threads_in(line, mode, dir.path(), threads);
+            assert_eq!(
+                (mask_threads(&t), st, notices(&nt)),
+                want,
+                "{threads} threads, {mode:?}: {}",
+                &line[line.len().saturating_sub(300)..]
+            );
         }
     }
     println!("{ran} runs of the loop, {failed} ending with an error, {noticed} with notices");

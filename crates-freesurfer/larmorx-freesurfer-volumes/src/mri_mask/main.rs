@@ -201,6 +201,7 @@ pub struct Run<'a, 'b> {
 /// the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
+    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout = Cout::new(&g);
     let status = {

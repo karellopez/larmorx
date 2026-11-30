@@ -402,7 +402,10 @@ fn dst_rows(
 /// from tap 0, computed for a whole row at once in plain `float` arithmetic (no operation fused or
 /// reordered); a sum that ends as a NaN is computed again one operation at a time for its bits
 /// (the official build multiplies the voxel by the weight and adds the product to the sum).
-/// `rows` is [`dst_rows`]'s answer for `dst`.
+/// `rows` is [`dst_rows`]'s answer for `dst`. `threads` above 1 (a `float` destination only):
+/// the slices shared out among that many threads, each writing its own slices' rows (FreeSurfer's
+/// OpenMP loop over the slices of a `float` source; each sum is its own: the same values for any
+/// count).
 #[allow(clippy::too_many_arguments)]
 fn convolve_rows(
     g: &mut Globals,
@@ -413,6 +416,7 @@ fn convolve_rows(
     dst: &mut Mri,
     rows: (usize, usize, usize),
     ot: OutType,
+    threads: usize,
 ) {
     let (wu, hu, du) = (w as usize, h as usize, d as usize);
     if wu == 0 || hu == 0 || du == 0 {
@@ -420,61 +424,134 @@ fn convolve_rows(
     }
     let (base, dw, dh) = rows;
     let size = mem::elem_size(ot.mri());
-    let halflen = (k.len() / 2) as i32;
-    let mut row = vec![0.0f32; wu];
-    let mut pad = if axis == MRI_WIDTH {
-        vec![0.0f32; wu + k.len().saturating_sub(1)]
-    } else {
-        Vec::new()
-    };
-    let mut line = vec![0.0f32; wu];
-    for z in 0..du {
-        for y in 0..hu {
-            row.fill(0.0);
-            let at = (z * hu + y) * wu;
-            match axis {
-                MRI_WIDTH => {
-                    src.row(at, &mut line);
-                    for (p, v) in pad.iter_mut().enumerate() {
-                        *v = line[clamp_index(p as i32 - halflen, w) as usize];
-                    }
-                    for (i, &ki) in k.iter().enumerate() {
-                        for (t, &v) in row.iter_mut().zip(&pad[i..i + wu]) {
-                            *t += v * ki;
+    let e = (w, h, d);
+    if matches!(ot, OutType::Float) && threads > 1 && du > 1 {
+        let nt = threads.min(du);
+        // slice z's first row starts at byte (base + z dh dw) 4 of the buffer
+        let start = |z: usize| (base + z * dh * dw) * size;
+        let chunk = dst.chunk.as_mut().expect("voxels");
+        let mut rest: &mut [u8] = &mut chunk[start(0)..];
+        let mut parts = Vec::with_capacity(nt);
+        let mut at = start(0);
+        for t in 0..nt {
+            let (z0, z1) = (t * du / nt, (t + 1) * du / nt);
+            let len = if t + 1 < nt {
+                start(z1) - start(z0)
+            } else {
+                rest.len()
+            };
+            let (a, b) = std::mem::take(&mut rest).split_at_mut(len);
+            parts.push((z0..z1, at, a));
+            at += len;
+            rest = b;
+        }
+        std::thread::scope(|sc| {
+            for (zs, at, buf) in parts {
+                sc.spawn(move || {
+                    let mut rb = RowBufs::new(wu, k.len(), axis);
+                    for z in zs {
+                        for y in 0..hu {
+                            let row = rb.sums(src, e, k, axis, z, y);
+                            let o = (base + (z * dh + y) * dw) * size - at;
+                            let (c, _) = buf[o..o + 4 * wu].as_chunks_mut::<4>();
+                            for (b, &v) in c.iter_mut().zip(row.iter()) {
+                                *b = v.to_le_bytes();
+                            }
                         }
                     }
-                }
-                MRI_HEIGHT => {
-                    for (i, &ki) in k.iter().enumerate() {
-                        let yi = clamp_index(y as i32 + i as i32 - halflen, h) as usize;
-                        src.acc(&mut row, (z * hu + yi) * wu, ki);
-                    }
-                }
-                _ => {
-                    for (i, &ki) in k.iter().enumerate() {
-                        let zi = clamp_index(z as i32 + i as i32 - halflen, d) as usize;
-                        src.acc(&mut row, (zi * hu + y) * wu, ki);
-                    }
-                }
+                });
             }
-            for (x, t) in row.iter_mut().enumerate() {
-                if !t.is_nan() {
-                    continue;
-                }
-                let mut total = 0.0f32;
-                for (i, &ki) in k.iter().enumerate() {
-                    let j = i as i32 - halflen;
-                    let idx = match axis {
-                        MRI_WIDTH => at + clamp_index(x as i32 + j, w) as usize,
-                        MRI_HEIGHT => (z * hu + clamp_index(y as i32 + j, h) as usize) * wu + x,
-                        _ => (clamp_index(z as i32 + j, d) as usize * hu + y) * wu + x,
-                    };
-                    total = add(total, mul(src.get(idx), ki));
-                }
-                *t = total;
-            }
-            write_row(g, dst, (base + (z * dh + y) * dw) * size, &row, ot);
+        });
+        return;
+    }
+    let mut rb = RowBufs::new(wu, k.len(), axis);
+    for z in 0..du {
+        for y in 0..hu {
+            let row = rb.sums(src, e, k, axis, z, y);
+            write_row(g, dst, (base + (z * dh + y) * dw) * size, row, ot);
         }
+    }
+}
+
+/// One row's buffers of [`convolve_rows`]: the sums, the source row with its clamped ends (along
+/// the rows), the source row.
+struct RowBufs {
+    row: Vec<f32>,
+    pad: Vec<f32>,
+    line: Vec<f32>,
+}
+
+impl RowBufs {
+    fn new(wu: usize, klen: usize, axis: i32) -> Self {
+        RowBufs {
+            row: vec![0.0f32; wu],
+            pad: if axis == MRI_WIDTH {
+                vec![0.0f32; wu + klen.saturating_sub(1)]
+            } else {
+                Vec::new()
+            },
+            line: vec![0.0f32; wu],
+        }
+    }
+
+    /// The sums of row `y` of slice `z`.
+    #[allow(clippy::too_many_arguments)]
+    fn sums(
+        &mut self,
+        src: &Frame,
+        (w, h, d): (i32, i32, i32),
+        k: &[f32],
+        axis: i32,
+        z: usize,
+        y: usize,
+    ) -> &[f32] {
+        let (wu, hu) = (w as usize, h as usize);
+        let halflen = (k.len() / 2) as i32;
+        let (row, pad, line) = (&mut self.row, &mut self.pad, &mut self.line);
+        row.fill(0.0);
+        let at = (z * hu + y) * wu;
+        match axis {
+            MRI_WIDTH => {
+                src.row(at, line);
+                for (p, v) in pad.iter_mut().enumerate() {
+                    *v = line[clamp_index(p as i32 - halflen, w) as usize];
+                }
+                for (i, &ki) in k.iter().enumerate() {
+                    for (t, &v) in row.iter_mut().zip(&pad[i..i + wu]) {
+                        *t += v * ki;
+                    }
+                }
+            }
+            MRI_HEIGHT => {
+                for (i, &ki) in k.iter().enumerate() {
+                    let yi = clamp_index(y as i32 + i as i32 - halflen, h) as usize;
+                    src.acc(row, (z * hu + yi) * wu, ki);
+                }
+            }
+            _ => {
+                for (i, &ki) in k.iter().enumerate() {
+                    let zi = clamp_index(z as i32 + i as i32 - halflen, d) as usize;
+                    src.acc(row, (zi * hu + y) * wu, ki);
+                }
+            }
+        }
+        for (x, t) in row.iter_mut().enumerate() {
+            if !t.is_nan() {
+                continue;
+            }
+            let mut total = 0.0f32;
+            for (i, &ki) in k.iter().enumerate() {
+                let j = i as i32 - halflen;
+                let idx = match axis {
+                    MRI_WIDTH => at + clamp_index(x as i32 + j, w) as usize,
+                    MRI_HEIGHT => (z * hu + clamp_index(y as i32 + j, h) as usize) * wu + x,
+                    _ => (clamp_index(z as i32 + j, d) as usize * hu + y) * wu + x,
+                };
+                total = add(total, mul(src.get(idx), ki));
+            }
+            *t = total;
+        }
+        row
     }
 }
 
@@ -735,7 +812,9 @@ fn convolve_float(
                 return Ok(true);
             }
         }
-        convolve_rows(g, &fr, e, k, axis, dst, rows, OutType::Float);
+        // FreeSurfer's loops of a `float` source run on OpenMP's threads (`assume_reproducible`)
+        let threads = if src.mtype == MRI_FLOAT { g.threads } else { 1 };
+        convolve_rows(g, &fr, e, k, axis, dst, rows, OutType::Float, threads);
         return Ok(true);
     }
     let vals = if direct {
@@ -933,7 +1012,7 @@ fn convolve_typed(
         Frame::of(src, read_ty, src_frame),
         dst_rows(dst, ot.mri(), dst_frame, e),
     ) {
-        convolve_rows(g, &fr, e, k, axis, dst, rows, ot);
+        convolve_rows(g, &fr, e, k, axis, dst, rows, ot, 1);
         return Ok(true);
     }
     let a = source_plane(g, err, what, src, read_ty, src_frame)?;

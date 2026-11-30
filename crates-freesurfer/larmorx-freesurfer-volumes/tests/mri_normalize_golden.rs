@@ -19,12 +19,12 @@ use sha2::{Digest, Sha256};
 /// (FS-597, memory contents) masked in the text.
 const OFFICIAL_SHA256: &str = "c94b1d57f871763de5acd8cdb4995f56d2925b6879c1aaf62f302c882dc982c2";
 
-fn cases_digest(mode: UpstreamDefects) -> String {
+fn cases_digest(mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");
     common::write_inputs(dir.path());
     let mut h = Sha256::new();
     for k in 0..common::CASES.len() {
-        let (status, text) = common::run_case(dir.path(), k, mode);
+        let (status, text) = common::run_case_threads(dir.path(), k, mode, threads);
         h.update(format!("case {k} {status}\n{text}\n"));
         for name in common::OUTPUTS[k] {
             h.update(format!(
@@ -38,10 +38,17 @@ fn cases_digest(mode: UpstreamDefects) -> String {
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
-    assert_eq!(cases_digest(UpstreamDefects::Reproduce), OFFICIAL_SHA256);
+    assert_eq!(cases_digest(UpstreamDefects::Reproduce, 1), OFFICIAL_SHA256);
 }
 
 #[test]
 fn fix_gives_the_same_outputs() {
-    assert_eq!(cases_digest(UpstreamDefects::Fix), OFFICIAL_SHA256);
+    assert_eq!(cases_digest(UpstreamDefects::Fix, 1), OFFICIAL_SHA256);
+}
+
+/// The smoothings FreeSurfer runs on OpenMP's threads (a `float` volume's `MRIconvolve1d`) on
+/// three threads (relay 60): the same outputs.
+#[test]
+fn three_threads_give_the_same_outputs() {
+    assert_eq!(cases_digest(UpstreamDefects::Reproduce, 3), OFFICIAL_SHA256);
 }

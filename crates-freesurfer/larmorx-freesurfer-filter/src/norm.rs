@@ -806,32 +806,83 @@ fn soap_float(
         }
         for i in 0..niter {
             soap_line(g, err, i, niter);
-            for z in z1..=z2 {
-                for y in y1..=y2 {
-                    for x in x1..=x2 {
-                        if i32::from(cb(x, y, z)) == CONTROL_MARKED {
-                            continue;
-                        }
-                        let mut mean = 0.0f32;
-                        for zk in -1..=1 {
-                            let zi = t.zi(z + zk);
-                            for yk in -1..=1 {
-                                let yi = t.yi(y + yk);
-                                for xk in -1..=1 {
-                                    let xi = t.xi(x + xk);
-                                    mean = add(mean, dvs[f][ed.at(xi, yi, zi)]);
+            // the pass over slices `za..zb` into `out` (the frame's values from place `base`):
+            // its largest change (NaN ignored; below every change when it has none)
+            let dv = &dvs[f];
+            let pass = |za: i32, zb: i32, out: &mut [f32], base: usize| -> f64 {
+                let mut m = f64::NEG_INFINITY;
+                for z in za..zb {
+                    for y in y1..=y2 {
+                        for x in x1..=x2 {
+                            if i32::from(cb(x, y, z)) == CONTROL_MARKED {
+                                continue;
+                            }
+                            let mut mean = 0.0f32;
+                            for zk in -1..=1 {
+                                let zi = t.zi(z + zk);
+                                for yk in -1..=1 {
+                                    let yi = t.yi(y + yk);
+                                    for xk in -1..=1 {
+                                        let xi = t.xi(x + xk);
+                                        mean = add(mean, dv[ed.at(xi, yi, zi)]);
+                                    }
                                 }
                             }
+                            let i = ed.at(x, y, z) - base;
+                            let val = out[i];
+                            let c = sub64(div64(f64::from(mean), 27.0), f64::from(val)).abs();
+                            if c > m {
+                                m = c;
+                            }
+                            out[i] = div(mean, 27.0);
                         }
-                        let i = ed.at(x, y, z);
-                        let val = tvs[f][i];
-                        let c = sub64(div64(f64::from(mean), 27.0), f64::from(val)).abs();
-                        if c > f64::from(max_change) {
-                            max_change = c as f32;
-                        }
-                        tvs[f][i] = div(mean, 27.0);
                     }
                 }
+                m
+            };
+            // FreeSurfer's pass runs on OpenMP's threads (a plain `parallel for` over the slices),
+            // all of them updating one `max_change` unguarded: the port's threads each take a run
+            // of slices and keep their own largest change (relay 60). One thread's answer for any
+            // count: a change replaces the running `float` only when it is larger, so the pass
+            // ends with the largest change (as a `float`) when it beats the one carried in, else
+            // with that one, whatever the order.
+            let nz = (z2 - z1 + 1).max(0) as usize;
+            let nt = g.threads.min(nz).max(1);
+            let plane = ed.w * ed.h;
+            let tv = &mut tvs[f];
+            let big = if nt == 1 || nz == 0 {
+                pass(z1, z2 + 1, tv, 0)
+            } else {
+                let base0 = z1 as usize * plane;
+                let mut rest: &mut [f32] = &mut tv[base0..];
+                let mut parts = Vec::with_capacity(nt);
+                let mut at = base0;
+                for k in 0..nt {
+                    let za = z1 + (k * nz / nt) as i32;
+                    let zb = z1 + ((k + 1) * nz / nt) as i32;
+                    let len = if k + 1 < nt {
+                        (zb - za) as usize * plane
+                    } else {
+                        rest.len()
+                    };
+                    let (a, b) = std::mem::take(&mut rest).split_at_mut(len);
+                    parts.push((za, zb, at, a));
+                    at += len;
+                    rest = b;
+                }
+                let pass = &pass;
+                std::thread::scope(|sc| {
+                    let hs: Vec<_> = parts
+                        .into_iter()
+                        .map(|(za, zb, at, out)| sc.spawn(move || pass(za, zb, out, at)))
+                        .collect();
+                    hs.into_iter()
+                        .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                        .fold(f64::NEG_INFINITY, |m, c| if c > m { c } else { m })
+                })
+            };
+            if big > f64::from(max_change) {
+                max_change = big as f32;
             }
             dvs.clone_from(&tvs);
             x1 = (x1 - 1).max(0);

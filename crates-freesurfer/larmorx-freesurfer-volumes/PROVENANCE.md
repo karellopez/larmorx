@@ -274,3 +274,11 @@ added for `Scale`, BSD-3-Clause (VXL)).
   prints the C library's `*** buffer overflow detected ***: terminated` and ends with status 134,
   the crashes (FS-1179's division by 0: 136; FS-1180, FS-1181: 139) end with their statuses, the
   unflushed standard output FreeSurfer loses there not modelled (the probe counts those cases).
+- Relay 60 of track D (speed and threads, the same outputs): track D's programs store the run's thread
+  count in `Globals::threads` (`romp::run_threads` of `--n-threads`, else `OMP_NUM_THREADS`, else
+  every logical CPU), which fs.filter's loops that FreeSurfer runs on OpenMP's threads use;
+  `mri_normalize`'s outlier loop reads through frame readers (`MRImaxInLabelInRegion`'s cube too,
+  fs.volume's function where a reader is missing) and its brain mask takes the transform's matrix
+  once (fs.gca's `gca_template_point_to_prior`) with each prior node's answer kept; `mri_make_uchar`'s
+  `MatrixMultiply` through fs.core's 4 x 4 product (`mul4x4_vec4`, the same `float` sums) and its
+  input's voxels through the frame reader.

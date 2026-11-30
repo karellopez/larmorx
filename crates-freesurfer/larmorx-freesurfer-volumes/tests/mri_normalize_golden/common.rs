@@ -161,11 +161,21 @@ pub fn digest(path: &Path) -> String {
 /// Runs case `k` in `dir` (the inputs there) with `mode`: the exit status and standard output
 /// (the timing line's numbers masked).
 pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects) -> (u8, String) {
+    run_case_threads(dir, k, mode, 1)
+}
+
+/// [`run_case`] on `threads` threads (larmorx's `--n-threads`).
+pub fn run_case_threads(
+    dir: &Path,
+    k: usize,
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (u8, String) {
     larmorx_freesurfer_volume::image::register_io();
     larmorx_freesurfer_gca::register_io();
     let args: Vec<String> = CASES[k].iter().map(|s| (*s).to_owned()).collect();
     let settings = Settings {
-        threads: 1,
+        threads,
         mode,
         env: Environment::default(),
         dir: Some(dir.to_path_buf()),

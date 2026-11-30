@@ -137,3 +137,9 @@ slice apart (256 KB for these volumes): each read a cache and page miss. FreeSur
 the same order. The follow-up: visit the voxels slice-major (each voxel's sum is its own, so the
 values are the same; the order of the notices of a given destination of another type, FS-562,
 to check).
+
+Relay 60 of track D (kept): both reductions visit the voxels slices outermost where every access
+is within the volumes (`freesurfer-filter.md` §19): `--mean` of three 256^3 volumes 6.0 -> 3.6 s
+(FreeSurfer 4.3 s), `--std` 10.6 -> 4.0 s (FreeSurfer 6.3 s), two runs each at 1 and at 8 threads
+on both sides (FreeSurfer's two reductions have no threads; its reader's `MRIremoveNaNs` does);
+the outputs equal FreeSurfer's (`cmp_outputs.py`).

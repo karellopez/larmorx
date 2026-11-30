@@ -523,3 +523,56 @@ FreeSurfer's order.
   is `MRIconvolveGaussian`'s two `MRIcopyFrame`s (fs.volume's `arith.rs`, `copy_frame`: one
   `MRIgetVoxVal` and one `MRIsetVoxVal` per voxel, 16.7 million each), a follow-up for fs.volume's
   owner (a direct path for a frame copied within one type, bit for bit).
+
+## 19. Speed and threads (relay 60)
+
+The same values bit for bit; every hash test, probe and replay again (the numbers: the program
+findings `freesurfer-mri-normalize.md` §4, `freesurfer-mri-concat.md`; one thread unless said,
+FreeSurfer and the port timed alternately on a quiet machine, a gdb sampling profile of each:
+`validation/probes/fs-speed/`, with `build_symbols.sh` for FreeSurfer's own functions).
+
+- **The fast marching** (`fastmarch.rs`). Its queue and alive list hold each point's place in the
+  volume (`x + w (y + h z)`) instead of its coordinates (found again from the place when a point
+  leaves the queue): the same points in the same order, compared by the same values, the neighbours
+  read at `place +- 1`, `+- w`, `+- w h`. `InitFromMRI`'s labels are read once per voxel (through the
+  frame reader, the rounding without the C library's `roundf`) and kept as one bit per voxel ("the
+  label or not"), which is all its second pass asks (`val1 != val2 && (val1 == label || val2 ==
+  label)` is "exactly one of the two is the label"); the second pass's reads gave the first pass's
+  values and notices again. `MRIdistanceTransform` on `real.py`'s six `-aseg` cases (three heads,
+  `validation/probes/fs-normalize/bench.cpp` against `fs_normalize_bench`): FreeSurfer 46.4 s, the
+  port 46.7 s before and 31.2 s after (ds000005's case alone 10.0 -> 5.2 s). A 32-bit place
+  measured 2 to 4 % faster still: not kept (a volume of 2^32 voxels or more would need a second
+  form).
+- **Threads where FreeSurfer has them.** FreeSurfer 8.2.0's OpenMP loops run on
+  `OMP_NUM_THREADS` threads only when their `if_ROMP` level is at least `romp_level`
+  (`utils/romp_support.cpp`: `assume_reproducible`; `include/romp_support.h`: `ROMP_SUPPORT_ENABLED`
+  off): `experimental`, `serial` and `fast` loops run on one thread (GCC still calls
+  `GOMP_parallel` with one thread, so their `._omp_fn` frames show in a profile), `assume_reproducible`,
+  `shown_reproducible` and plain pragmas on all. In fs.filter's functions: `MRIconvolve1d`'s three
+  loops of a float source (`mrifilter.cpp` 3138, 3169, 3197) and `mriSoapBubbleFloat`'s passes
+  (`mrinorm.cpp` 2456, plain) run on threads; `MRIconvolve1d`'s uchar and other-type loops,
+  `MRImean`, `MRIcomputeClassStatistics` and `fMRIcovariance`/`MRIframeMean` (no pragma) on one.
+  The port: `Globals::threads` (fs.core; `romp::run_threads` of the program's settings, set by
+  track D's programs) and (1) the float convolution's slices shared out among that many threads,
+  each writing its own slices' rows (each sum is its own: the same bytes;
+  `tests/conv_threads.rs`, `mri_normalize_golden`'s three-thread case); (2) the float soap bubble's
+  passes likewise, each thread keeping its own largest change: the running `float` largest change
+  is replaced only by a larger change, so a pass ends with its largest change (as a `float`) when
+  that beats the one carried in, else with that one, whatever the order (`tests/soap_threads.rs`:
+  the volume and the passes' stop are one thread's on 2, 3, 5 and 16 threads). Both tests were
+  checked to fail on a wrong threaded path.
+- **FreeSurfer's soap bubble race (FS-584, §12): measured.** `mriSoapBubbleFloat`'s parallel pass
+  updates the shared `max_change` from every thread with no reduction or lock: a lost update can
+  make `max_change < min_change` and end the passes early. Reached by `mri_normalize -l` on a float
+  input. Measured (ds000005's `norm.mgz` as float, `-l brainmask.mgz norm.mgz`, `nu.mgz`): three runs
+  at 1 thread and three at 8 identical (provenance aside), and the port's at 1 and 8 threads
+  identical to them: the race was not seen. The port has one answer for any count (D13).
+- **The frame reductions** (`fmri.rs`). `MRIframeMean` and `fMRIcovariance` visit the voxels
+  slices outermost (FreeSurfer: columns outermost, so consecutive reads lie a slice apart, 256 KB
+  for 256^3 volumes) where every read and write is within the volumes (the frames through their
+  frame readers; a float destination, its last voxel in its buffer): each voxel's sum is its own,
+  over the frames in order, and nothing is noted; elsewhere the old loop. `mri_concat --mean` of
+  three 256^3 volumes 6.0 -> 3.6 s (FreeSurfer 4.3 s), `--std` 10.6 -> 4.0 s (6.3 s), at 1 and 8
+  threads alike (FreeSurfer's loops have no threads).
+- `MRIconvolveGaussian`'s two `MRIcopyFrame`s per frame stay fs.volume's (§18): 134 of the brain
+  call's 2,204 samples.

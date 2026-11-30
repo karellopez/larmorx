@@ -33,11 +33,14 @@ use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_filter::fastmarch::{DTRANS_MODE_SIGNED, mri_distance_transform};
 use larmorx_freesurfer_filter::norm::{CONTROL_MARKED, CONTROL_NONE};
 use larmorx_freesurfer_filter::sobel::mri_sobel;
-use larmorx_freesurfer_gca::gca::{Gca, gca_source_voxel_to_prior, voxel_to_prior_matrix};
+use larmorx_freesurfer_gca::gca::{
+    Gca, gca_source_voxel_to_prior, gca_template_point_to_prior, voxel_to_prior_matrix,
+};
 use larmorx_freesurfer_gca::transform::Transform;
 use larmorx_freesurfer_io::mriio::mri_write;
 use larmorx_freesurfer_io::streams::Io;
 use larmorx_freesurfer_mri::copy::mri_copy;
+use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_copy_header};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -51,6 +54,7 @@ use larmorx_freesurfer_volume::labels::{mri_labels_in_nbhd, mri_max_in_label_in_
 use larmorx_freesurfer_volume::mrihisto::mri_histogram_label;
 use larmorx_freesurfer_volume::mriset::{mri_copy_label, mri_erode};
 use larmorx_freesurfer_volume::orient::mri_get_voxel_to_voxel_xform;
+use larmorx_freesurfer_volume::talairachex::transform_with_matrix;
 
 /// `FLT_EPSILON`, `FZERO`'s bound.
 const FLT_EPSILON: f32 = f32::EPSILON;
@@ -204,6 +208,68 @@ fn wm_peak(
     Ok(peak_value(g, &hsmooth, b, what))
 }
 
+/// `MRIgetVoxVal(m, x, y, z, 0)`: through the volume's frame reader within its extent (the same
+/// value, relay 60's speed), else [`mri_get_vox_val`].
+#[inline]
+fn get_fast(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    m: &Mri,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Result<f32, Fatal> {
+    match m.frame_reader(0).and_then(|r| r.get(x, y, z)) {
+        Some(v) => Ok(v),
+        None => get(g, err, m, x, y, z),
+    }
+}
+
+/// `(float) MRImaxInLabelInRegion(src, labeled, 1, x0, y0, z0, whalf)` (fs.volume's
+/// [`mri_max_in_label_in_region`]): the largest source voxel (from 0) whose label (`nint` of the
+/// labelled volume) is 1 in the cube of half-width `whalf` within the source's extent, x
+/// outermost. Read through both volumes' frame readers when the source's extent lies in the
+/// labelled volume's (the same values and order; relay 60, speed), else by that function.
+#[allow(clippy::too_many_arguments)]
+fn max_in_label_cube(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    src: &Mri,
+    lab: &Mri,
+    x0: i32,
+    y0: i32,
+    z0: i32,
+    whalf: i32,
+) -> Result<f32, Fatal> {
+    let (w, h, d) = ext(src);
+    let fast = match (src.frame_reader(0), lab.frame_reader(0)) {
+        (Some(sr), Some(lr)) if lab.vg.width >= w && lab.vg.height >= h && lab.vg.depth >= d => {
+            Some((sr, lr))
+        }
+        _ => None,
+    };
+    let Some((sr, lr)) = fast else {
+        return Ok(mri_max_in_label_in_region(g, err, src, lab, 1, x0, y0, z0, whalf)? as f32);
+    };
+    let mut max = 0.0f64;
+    for x in (x0 - whalf).max(0)..=(x0 + whalf).min(w - 1) {
+        for y in (y0 - whalf).max(0)..=(y0 + whalf).min(h - 1) {
+            for z in (z0 - whalf).max(0)..=(z0 + whalf).min(d - 1) {
+                let l = lr
+                    .get(x, y, z)
+                    .expect("within the labelled volume's extent");
+                if nint(g, f64::from(l)) == 1 {
+                    let v = f64::from(sr.get(x, y, z).expect("within the source's extent"));
+                    if v > max {
+                        max = v;
+                    }
+                }
+            }
+        }
+    }
+    Ok(max as f32)
+}
+
 /// The removal loop of both outlier functions: each voxel of `ctrl` whose value rounds to a
 /// number other than 0 (x outermost, z innermost) is removed (set to 0; 128 in the outlier volume)
 /// when `val + intensity_below` is below the largest source value of `labeled`'s label 1 in the
@@ -229,13 +295,13 @@ fn remove_loop(
                 if at_g(g, x, y, z) {
                     diag_break();
                 }
-                let c = get(g, err, ctrl, x, y, z)?;
+                let c = get_fast(g, err, ctrl, x, y, z)?;
                 if nint(g, f64::from(c)) == 0 {
                     continue;
                 }
                 let lab: &Mri = labeled.unwrap_or(&*ctrl);
-                let max = mri_max_in_label_in_region(g, err, src, lab, 1, x, y, z, WHALF)? as f32;
-                let val = get(g, err, src, x, y, z)?;
+                let max = max_in_label_cube(g, err, src, lab, x, y, z, WHALF)?;
+                let val = get_fast(g, err, src, x, y, z)?;
                 total = total.wrapping_add(1);
                 if val + (intensity_below as f32) < max && val < thresh {
                     set(g, err, ctrl, x, y, z, 0.0)?;
@@ -624,23 +690,55 @@ pub fn build_outside_of_brain_mask(
             set(g, err, m, x, y, z, 1.0)
         }
     };
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                let (code, p) =
-                    gca_source_voxel_to_prior(g, out, err, env, gca, &tal, xform, [x, y, z])?;
-                if code != NO_ERROR {
-                    mark(g, err, &mut mask, x, y, z)?;
-                    continue;
+    let brain_at = |p: [i32; 3]| {
+        gca.prior(p[0], p[1], p[2]).is_some_and(|gcap| {
+            gcap.labels
+                .iter()
+                .take(gcap.nlabels.max(0) as usize)
+                .any(|&l| is_brain(i32::from(l)))
+        })
+    };
+    if xform.ttype == LINEAR_VOX_TO_VOX
+        && let Some(m) = xform.lta().xforms.first().and_then(|x| x.m_l.as_ref())
+    {
+        // the transform's type and first matrix taken once (relay 60, speed): each voxel as
+        // `GCAsourceVoxelToPrior` maps it (`TransformWithMatrix`, each coordinate narrowed to
+        // `float`, then the prior grid), the prior node's answer kept for the next voxels in it
+        let (pw, ph, pd) = (gca.prior_width, gca.prior_height, gca.prior_depth);
+        let mut known = vec![0u8; count_voxels(pw, ph, pd)];
+        for x in 0..w {
+            for y in 0..h {
+                for z in 0..d {
+                    let t = transform_with_matrix(m, f64::from(x), f64::from(y), f64::from(z));
+                    let (code, p) = gca_template_point_to_prior(
+                        g,
+                        gca,
+                        &tal,
+                        [t[0] as f32, t[1] as f32, t[2] as f32],
+                    );
+                    let brain = code == NO_ERROR && {
+                        let k = ((p[0] as usize * ph as usize) + p[1] as usize) * pd as usize
+                            + p[2] as usize;
+                        if known[k] == 0 {
+                            known[k] = if brain_at(p) { 1 } else { 2 };
+                        }
+                        known[k] == 1
+                    };
+                    if !brain {
+                        mark(g, err, &mut mask, x, y, z)?;
+                    }
                 }
-                let brain = gca.prior(p[0], p[1], p[2]).is_some_and(|gcap| {
-                    gcap.labels
-                        .iter()
-                        .take(gcap.nlabels.max(0) as usize)
-                        .any(|&l| is_brain(i32::from(l)))
-                });
-                if !brain {
-                    mark(g, err, &mut mask, x, y, z)?;
+            }
+        }
+    } else {
+        for x in 0..w {
+            for y in 0..h {
+                for z in 0..d {
+                    let (code, p) =
+                        gca_source_voxel_to_prior(g, out, err, env, gca, &tal, xform, [x, y, z])?;
+                    if code != NO_ERROR || !brain_at(p) {
+                        mark(g, err, &mut mask, x, y, z)?;
+                    }
                 }
             }
         }

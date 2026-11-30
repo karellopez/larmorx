@@ -23,6 +23,18 @@ pub fn max_threads(n: usize) -> usize {
     n.min(MAX_FS_THREADS)
 }
 
+/// `omp_get_max_threads()` of a run with the settings' thread count `threads` (0: every logical
+/// CPU, as OpenMP without `OMP_NUM_THREADS`), at most 128; what a program stores in
+/// [`Globals::threads`](crate::globals::Globals::threads) (relay 60 of track D).
+pub fn run_threads(threads: usize) -> usize {
+    let n = if threads == 0 {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    } else {
+        threads
+    };
+    max_threads(n)
+}
+
 /// `romp_omp_get_thread_num()` for thread `n`: `n`, or `Freesurfer supports a maximum of 128
 /// threads, set OMP_NUM_THREADS accordingly` on standard error and exit status 1.
 pub fn romp_omp_get_thread_num(err: &mut dyn Write, n: usize) -> Result<usize, Fatal> {

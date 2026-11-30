@@ -55,7 +55,7 @@ use larmorx_freesurfer_core::histo::{
     histo_write_txt,
 };
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, error_exit};
-use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply, mul4x4_vec4};
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::sse::{add64, div, div64, mul64, sub64};
 use larmorx_freesurfer_core::system;
@@ -127,6 +127,7 @@ pub struct Run<'a, 'b> {
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
+    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = system::stderr_read_write();
     let mut buf: Vec<u8> = Vec::new();
@@ -355,6 +356,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     Ok(())
 }
 
+/// `MRIgetVoxVal(m, x, y, z, 0)`: through the volume's frame reader within its extent (the same
+/// value; relay 60, speed), else [`mri_get_vox_val`].
+#[inline]
+fn vox(g: &mut Globals, r: &mut Run, m: &Mri, x: i32, y: i32, z: i32) -> Result<f32, Fatal> {
+    match m.frame_reader(0).and_then(|f| f.get(x, y, z)) {
+        Some(v) => Ok(v),
+        None => mri_get_vox_val(g, r.err, m, x, y, z, 0, 0),
+    }
+}
+
 /// `MRIconvertToUchar(mri_in, tal_xform, NULL)`: the `uchar` volume (see the module's text) and
 /// whether `-v`'s volume and `-h`'s histogram, when asked for, were written.
 pub fn convert_to_uchar(
@@ -415,13 +426,27 @@ pub fn convert_to_uchar(
                 // `LTAtransformPoint(tal_xform, v_X, v_Y)`
                 let (px, py, pz) = (v_x.relt(1, 1), v_x.relt(2, 1), v_x.relt(3, 1));
                 lta_transform_at_point(g, r.out, r.err, tal_xform, px, py, pz, Some(&mut m_l))?;
-                matrix_multiply(g, r.out, r.err, Some(&m_l), Some(&v_x), Some(&mut v_y))?;
-                let xt = f64::from(v_y.relt(1, 1));
-                let yt = f64::from(v_y.relt(2, 1));
-                let zt = f64::from(v_y.relt(3, 1));
+                // `MatrixMultiply(m_L, v_X, v_Y)`: fs.core's 4 x 4 product (the same `float` sums;
+                // relay 60, speed), else the general one
+                let (xt, yt, zt) = match mul4x4_vec4(&m_l, [px, py, pz, v_x.relt(4, 1)]) {
+                    Some(p) if v_x.rows == 4 && v_x.cols == 1 && v_y.rows == 4 && v_y.cols == 1 => {
+                        for (k, &e) in p.iter().enumerate() {
+                            v_y.set_relt(k as i32 + 1, 1, e);
+                        }
+                        (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                    }
+                    _ => {
+                        matrix_multiply(g, r.out, r.err, Some(&m_l), Some(&v_x), Some(&mut v_y))?;
+                        (
+                            f64::from(v_y.relt(1, 1)),
+                            f64::from(v_y.relt(2, 1)),
+                            f64::from(v_y.relt(3, 1)),
+                        )
+                    }
+                };
                 let rad = (xt * xt + yt * yt + zt * zt).sqrt();
                 if rad < o.max_r {
-                    let v = mri_get_vox_val(g, r.err, mri_in, x, y, z, 0, 0)?;
+                    let v = vox(g, r, mri_in, x, y, z)?;
                     mri_set_vox_val(g, r.err, &mut mri_out, x, y, z, 0, v, 0)?;
                 }
             }
@@ -480,7 +505,7 @@ pub fn convert_to_uchar(
     for x in 0..w {
         for y in 0..h {
             for z in 0..d {
-                let mut val = f64::from(mri_get_vox_val(g, r.err, mri_in, x, y, z, 0, 0)?);
+                let mut val = f64::from(vox(g, r, mri_in, x, y, z)?);
                 val = add64(mul64(val, m), b);
                 if val < 0.0 {
                     val = 0.0;

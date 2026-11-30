@@ -78,6 +78,17 @@ the ball's loop 2.2 s: per voxel `MRIvoxelToWorld`, `LTAtransformAtPoint` (about
 fs.core's generic element access; a direct-index variant measured no faster). Bit for bit speed
 work on those library functions is a speed relay's item.
 
+Relay 60 (the same thread count on both sides, `mri_nu_correct.mni`'s call on ds000005 classic's
+stand-in, FreeSurfer and the port alternately, three runs; the output identical, provenance
+included): FreeSurfer 2.69 to 2.74 s, the port 3.74 to 3.76 s before and 3.35 to 3.36 s after
+(the ball's `MatrixMultiply` through fs.core's 4 x 4 product `mul4x4_vec4`, the same `float`
+sums, and the input's voxels through its frame reader); at 8 threads FreeSurfer 2.67 to 2.68 s, the
+port 3.32 to 3.36 s (FreeSurfer's only loop on threads here is the reader's `MRIremoveNaNs`,
+fs.io). The rest of the gap (gdb samplings at one thread, FreeSurfer through
+`validation/probes/fs-speed/build_symbols.sh`): `LTAtransformAtPoint` per voxel (fs.volume's
+`ltaapply.rs`, 43 samples of 203 against 37 of 160 in FreeSurfer, with larmorx-core's `Libm` made
+per call), the MGZ writer's deflate (40 against 36) and `MRIhistogram` (21): track C's.
+
 ## 5. Memory
 
 FreeSurfer's peak is about 550 MiB even for a `uchar` input (599 MiB for a 256^3 `float` one); the

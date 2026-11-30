@@ -181,6 +181,23 @@ opened is skipped silently (`if (fp)`).
   list, the strand's box and the byte volumes' direct reads (fs.filter's `classify.rs` and
   `polv.rs`). Of the rest, fs.volume's `MRIhistoSegment` (two passes, about 20 s: its region
   histograms read through the generic row access) is the largest: a speed item for track C.
+- Speed and threads (relay 60; recon-all's call on ds000005 classic, step 21, FreeSurfer and the
+  port alternately, the same thread count on both sides, the outputs equal FreeSurfer's): FreeSurfer
+  30.2 s at 1 thread, 30.1 at 4, 30.0 at 8; the port 43.0 / 43.2 / 43.4 s. FreeSurfer's loops on
+  OpenMP's threads in this call are `MRIerode`'s (`mriset.cpp` 528, `assume_reproducible`) and the
+  reader's `MRIremoveNaNs` (fs.io); the rest run on one thread in 8.2.0 (`MRIbinarize`,
+  `MRIcomputeClassStatistics`, `MRIhistogramRegionWithThreshold`: below the ROMP level), so its
+  threads gain nothing measurable here. Where the time goes (gdb samplings at one thread; FreeSurfer
+  through `validation/probes/fs-speed/build_symbols.sh`, its output equal to the official one): the
+  port 2,311 samples (43 s), FreeSurfer 1,740 (30 s). `MRIthickenThinWMStrands` 246 against 901,
+  `MRIfillPlanarHoles` 150 against 400, `MRIreclassify` 340 against 374 (fs.filter and this
+  program's own: at or faster than FreeSurfer); the gap is fs.volume's per-voxel row reads
+  (`rows::read`: the tensor check, the place in 128-bit integers, the type's match per voxel):
+  `MRIhistoSegment` 1,010 against 151 (`region_histogram` and `mri_val_range_region`), the
+  trilinear `MRIsampleVolume` inside `MRIcpolvMedianCurveSegment` 272 against 40, and
+  `MRIfindBrightNonWM` 131 against 24: together about 26 s in the port against 4 s in FreeSurfer,
+  more than the whole gap, track C's (a row path for those three, bit for bit). `MRIerode` on
+  threads is fs.volume's too.
 
 ## 5. The heads' cases and seed 2
 

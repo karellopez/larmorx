@@ -142,3 +142,47 @@ runs). The behaviour is `specs/mri_normalize.md` §3.
   one-thread figures are in its `-classic-1thread` recordings.
 - **Memory** (`tests/parity/test_memory_peak.py`, ds000005): `T1.mgz` 566 MiB against
   FreeSurfer's 570; `brain.mgz` 566 MiB against 1,173 (FreeSurfer keeps the leaked copies).
+
+## 4. Speed and threads (relay 60)
+
+Measured on the main machine, FreeSurfer 8.2.0's official program and the port alternately, the
+machine otherwise quiet, wall seconds of one run each (`validation/probes/fs-speed/`); the outputs
+equal FreeSurfer's (provenance aside) in every run. The same thread count on both sides
+(`OMP_NUM_THREADS` and larmorx's `--n-threads`).
+
+| call (ds000005 classic) | threads | FreeSurfer | port before | port after |
+|---|---|---|---|---|
+| `-g 1 -seed 1234 -mprage nu.mgz T1.mgz` (step 10) | 1 | 54.0 | 24.6 | 24.6 |
+| | 4 | 43.6 | (no threads) | 23.8 |
+| | 8 | 41.8 | (no threads) | 23.9 |
+| `-seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz` (step 18) | 1 | 74.3 | 41.9 | 39.1 |
+| | 4 | 61.3 | (no threads) | 38.0 |
+| | 8 | 64.3 | (no threads) | 37.2 |
+| `-seed 1234 -l brainmask.mgz norm.mgz nu.mgz` (a float `norm.mgz`) | 1 | 75 to 79 | | 56.6 |
+| | 8 | 68 to 71 | | 56.0 |
+
+- **Where FreeSurfer has threads**: of `mri_normalize`'s loops only `MRIconvolve1d`'s of a float
+  volume (the smoothings of the 3-D normalisation: 944 of the brain call's 4,268 samples at one
+  thread, about 16 s), `mriSoapBubbleFloat`'s passes (`-l` on a float volume) and the reader's
+  `MRIremoveNaNs` (fs.io) run on OpenMP's threads in 8.2.0; `MRIbinarize`, the Voronoi diagram,
+  the control points and the distance transform run on one (`freesurfer-filter.md` §19). The port
+  runs the first two on its threads since relay 60 (the third is fs.io's: track A). FreeSurfer's
+  outputs are the same at 1, 4 and 8 threads on these calls (the replays and the timed runs).
+- **The stage bench** (`real.py`'s twelve cases, one thread, §2's tools): the stages' sums
+  FreeSurfer 65.0 s, the port 73.6 s before and 55.5 s after; the six masks 3.68 / 6.57 / 5.78 s,
+  the six outlier removals 54.3 / 61.6 / 44.3 s, of which the distance transform 46.4 / 46.7 /
+  31.2 s (`freesurfer-filter.md` §19); every digest equal (36 of 36).
+- **Relay 60's changes in this program's own code** (`helpers.rs`): the outlier loop reads the
+  control and source voxels through their frame readers, and `MRImaxInLabelInRegion`'s cube
+  (label 1, the control volume as the labels) is read the same way where both volumes hold the
+  source's extent (fs.volume's `mri_max_in_label_in_region` otherwise); the mask takes the
+  transform's type and first matrix once (fs.gca's `gca_template_point_to_prior`: the end of
+  `GCAsourceVoxelToPrior`, split out) and keeps each prior node's "brain or not" for the next
+  voxels in it. The voxel order and every notice are FreeSurfer's.
+- **What is left** (the per-voxel generic paths of other tracks' functions): `MRIbinarize` (1.9 s
+  against 0.9 for the six cases), `MRIscalarMul` (1.5 / 0.6), `MRIchangeType` (1.6 / 0.7),
+  `MRIcopyLabel` with `MRIclone` (1.2 / 0.5), `MRInonMaxSuppress` (3.2 / 2.4), `MRIerode` in the
+  mask, `MRIcopyFrame` in every Gaussian smoothing (134 of the brain call's 2,204 samples): fs.volume
+  (track C); `MRIgetVoxVal`/`MRIsetVoxVal`'s place in 128-bit integers (fs.mri's `voxel.rs`,
+  track A). The control points' search (`normalize.rs`) is at FreeSurfer's speed on the T1 call
+  and about 3 s slower on the brain call.

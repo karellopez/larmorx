@@ -114,10 +114,13 @@ A voxel size of 0 in the input or the mask is refused when its image is made (be
 200 histogram bins, Wiener noise 0.01, bias field FWHM 0.15, cubic B-splines, 4 control points per
 axis at the first level, the lattice refined to twice its resolution after every level but the
 last. The voxels used are those where the mask is 1. The filter's arithmetic is ITK 4.13.2's (the
-same as 5.4.5's for these computations), including its defects ANTS-38 (the histogram's range),
-ANTS-39 (the histogram's padding; 200 bins pad to 512 either way) and ANTS-40 (the zero and
-negative voxels used keep their value in the log image), corrected by default as larmorx's ANTs
-port corrects them, reproduced with `reproduce`; the one-thread result whatever `-e` says.
+same as 5.4.5's for these computations), including its defects ANTS-38 (the histogram's range) and
+ANTS-39 (the histogram's padding; 200 bins pad to 512 either way), corrected by default as
+larmorx's ANTs port corrects them, reproduced with `reproduce`; and ITK's handling of the voxels
+used whose value has no logarithm (0, negative, NaN), ANTS-40, which this program keeps in both
+modes (FS-1335): those voxels take part in the histogram, the fit and the convergence measure with
+their value as it is (0, the log of an intensity of 1); the logarithm is taken only of the values
+above 0. The one-thread result whatever `-e` says.
 
 **The full-resolution field.** The final lattice of the log bias field is evaluated as a cubic
 B-spline (ITK's `BSplineControlPointImageFilter`) on the input's full grid (its size and spacing,
@@ -176,7 +179,12 @@ below 0.5 are 0 (FS-1329).
 - **FS-1332** (`-e` above 1): FreeSurfer's output then depends on the thread count (the bias
   field's fit adds its points' contributions per thread). Both modes give the one-thread output,
   noted.
-- ANTS-38, ANTS-39, ANTS-40 (§4).
+- **FS-1335** (ITK's ANTS-40): the zero and negative voxels used stay in N4's log image as they
+  are (§4), in both modes (rule C until its effect on recon-all's later steps is measured), noted
+  whenever such voxels are used; larmorx's own N4 corrects ANTS-40 by default (they are left out of
+  the histogram, the fit and the measure), and the program's Rust interface can ask for that
+  correction with the default mode (never the command line).
+- ANTS-38, ANTS-39 (§4).
 
 ## 7. Validation plan (black box)
 
@@ -186,7 +194,8 @@ below 0.5 are 0 (FS-1329).
   slice, two frames), masks of the same, a larger, a smaller and another grid, every shrink factor
   from -1 to 6, one to three levels of 0 to 6 iterations, the zero replacement and the rescale:
   every byte of the output against the official program with `reproduce` (identical), and with the
-  default (only where a defect named above, or the C library's last bits, change it).
+  default (only where a defect named above, or the C library's last bits, change it; FS-1335 never
+  does).
 - The recorded heads: `-i orig.mgz -o nu0.mgz --dtype uchar` and with a `float` output, every byte
   against the official program; `mri_nu_correct.mni`'s recorded steps with the program standing in.
 - `-e 4` and `-e 8` on a head: the official program's outputs differ from its one-thread output

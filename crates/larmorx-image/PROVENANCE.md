@@ -74,3 +74,6 @@ Optimized Routines as glibc ships them): `n4::N4Parameters::glibc_math` (`logf`,
 `adaptive_denoising::AdaptiveNlmParameters::glibc_math` (`expf` of the weights and the Rician
 factor, `exp` of its Bessel functions), `discrete_gaussian::DiscreteGaussianOptions::glibc_math` and
 `gaussian_kernel_with` (`exp` of `GaussianOperator`'s kernel). The default stays correctly rounded.
+`n4::N4Parameters::keep_nonpositive` lets a caller keep ITK's ANTS-40 apart from its mode (FreeSurfer's
+program, FS-1335; `N4Result::nonpositive` counts the voxels concerned); `None`, the default, follows
+`upstream_defects` as before.

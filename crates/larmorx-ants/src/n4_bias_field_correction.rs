@@ -510,6 +510,8 @@ pub fn n4_bias_field_correction(
         ),
         // larmorx's correctly rounded functions (rule 5; docs/findings/ants-n4.md)
         glibc_math: false,
+        // ANTS-40 by `upstream_defects` (corrected by default)
+        keep_nonpositive: None,
     };
     let result = n4_bias_field(
         &small_input,

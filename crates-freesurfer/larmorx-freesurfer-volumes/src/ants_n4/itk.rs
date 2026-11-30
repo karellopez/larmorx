@@ -14,6 +14,9 @@
 //!   the `double`, as `float`) and `DivideImageFilter` (`FLT_MAX` where the divisor is almost 0).
 //!   larmorx-image's ports of ITK 5.4.5 compute these with ITK 4.13.2's arithmetic
 //!   (`docs/findings/freesurfer-ants-n4.md` §1), on any thread count with the one-thread result.
+//!   The zero and negative voxels N4 uses stay in its log image in both modes (ITK's ANTS-40 kept
+//!   for FreeSurfer, FS-1335: rule C until measured); [`N4Settings::correct_zeros`] asks for the
+//!   correction larmorx's own N4 makes by default.
 //! - [`ItkException`]: what ITK throws on inputs it refuses before or while computing (FS-1330):
 //!   a mask whose shrunk grid is elsewhere (`Inputs do not occupy the same physical space!`) or
 //!   smaller (`Requested region is (at least partially) outside the largest possible region.`), a
@@ -21,7 +24,7 @@
 //!   leaves 1 voxel long or a voxel size of 0 (`A spacing of 0 is not allowed`).
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{FS_1335, UpstreamDefects};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_mri::mri::Mri;
@@ -213,9 +216,14 @@ pub struct N4Settings {
     pub shrink: u32,
     /// The thread count of the port's own work (the result does not depend on it).
     pub threads: usize,
-    /// D13's mode (ANTS-38, ANTS-39, ANTS-40 of larmorx-image's N4) and the C library's bits
-    /// (glibc's with `reproduce`).
+    /// D13's mode (ANTS-38 and ANTS-39 of larmorx-image's N4) and the C library's bits (glibc's
+    /// with `reproduce`).
     pub mode: UpstreamDefects,
+    /// ANTS-40 corrected (the zero and negative voxels left out of N4's log image), with the
+    /// default mode only: an explicit opt-in of the Rust interface. `false` (the program's
+    /// command line, always): FreeSurfer's behaviour in both modes (FS-1335, rule C until
+    /// measured on recon-all's stream).
+    pub correct_zeros: bool,
 }
 
 fn filter_error(e: FilterError) -> Fatal {
@@ -325,6 +333,8 @@ pub fn n4_correct(
     p.convergence_threshold = 0.0;
     p.upstream_defects = s.mode;
     p.glibc_math = s.mode.reproduce();
+    let keep = s.mode.reproduce() || !s.correct_zeros;
+    p.keep_nonpositive = Some(keep);
     let result = n4_bias_field(
         &small,
         &plan.output,
@@ -336,6 +346,16 @@ pub fn n4_correct(
     )
     .map_err(filter_error)?;
     g.notices.extend(result.notices);
+    if keep && result.nonpositive > 0 {
+        g.notices.add(
+            &FS_1335,
+            format!(
+                "AntsN4BiasFieldCorrectionFs: {} of the voxels N4 uses are 0 or negative and stay in \
+                 its log image as in FreeSurfer (ITK's ANTS-40): kept",
+                result.nonpositive
+            ),
+        );
+    }
     drop(small);
     drop(small_mask);
     // the log field on the full grid, then exp and the division in place

@@ -125,6 +125,7 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
   level ends only if the measure is 0 or NaN (a constant image's field gives 0 at once). Default:
   an error; `reproduce` runs them.
 - **FS-1332** (class b): §3.
+- **FS-1335** (class c, rule C until measured): ITK's ANTS-40 kept in both modes (§8).
 
 ## 7. Measurements
 
@@ -151,15 +152,22 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
 - **Memory** (one thread): 152-158 MiB against FreeSurfer's 493-555 MiB on the six heads (a third);
   `tests/parity/test_memory_peak.py::test_ants_n4_replica_needs_no_more_memory_than_freesurfer`.
 
-## 8. ANTS-40 in recon-all's call
+## 8. ANTS-40 in recon-all's call: kept (FS-1335)
 
 FreeSurfer's N4 runs without a mask on the conformed `orig.mgz`, whose zero voxels (outside the
-original field of view, defaced regions) N4 uses with their value 0 in its log image (ANTS-40, the
-defect larmorx's ANTs port corrects by default since 2026-10-23, rule D then A, measured on
-fMRIPrep's N4 calls). With the default the six heads' `nu0.mgz` (`--dtype uchar`) differ from
-FreeSurfer's in 29-59 % of the head's voxels (up to 32-53 intensity levels); before
-`mri_nu_correct.mni` rescales the output to the input's mean, the corrected values' median ratio to
-FreeSurfer's is 0.81-1.06 and their correlation 0.9955-0.9997 (the `float` outputs). The effect on
-recon-all's later steps (the normalisation, the surfaces) is not measured yet: an open question for
-the orchestrator (rule D on FreeSurfer's stream once its surfaces are ported, or rule C for
-FreeSurfer's programs until then).
+original field of view, defaced regions) N4 uses with their value 0 in its log image (ITK's
+ANTS-40, which larmorx's ANTs port corrects by default since 2026-10-23, rule D then A, measured on
+fMRIPrep's N4 calls). Measured with the correction (relay 53's first records, before the decision):
+the six heads' `nu0.mgz` (`--dtype uchar`) differ from FreeSurfer's in 29-59 % of the head's voxels
+(up to 32-53 intensity levels); before `mri_nu_correct.mni` rescales the output to the input's mean,
+the corrected values' median ratio to FreeSurfer's is 0.81-1.06 and their correlation 0.9955-0.9997
+(the `float` outputs). recon-all's later steps (the normalisation, the surfaces) were developed on
+FreeSurfer's output and the correction's gain in that stream is not measured.
+
+**Decided (the orchestrator, 2026-11-30, by rules A-D): rule C until measured.** FreeSurfer's N4
+keeps ANTS-40 in both modes (FS-1335, named whenever such voxels are used); larmorx's own N4
+(`lx.ants`, larmorx-ants' `N4BiasFieldCorrection`) keeps correcting it by default. The program's
+Rust interface asks for the correction with `N4Settings::correct_zeros` (the default mode only;
+the command line never does; `larmorx_image::n4::N4Parameters::keep_nonpositive` underneath). The
+rule D measurement comes once the surfaces are ported, on recon-all's stream, beside FS-1286,
+FS-1294 and FS-1297 (D11: a change this large stays opt-in until then).

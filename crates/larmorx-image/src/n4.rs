@@ -95,6 +95,12 @@ pub struct N4Parameters {
     /// rounded: glibc's `cos` and `sin` give the same bits for every twiddle up to 512 points
     /// (`docs/findings/ants-n4.md`, "glibc's math in N4"), the size 200 to 256 bins pad to.
     pub glibc_math: bool,
+    /// ANTS-40's own choice, apart from [`N4Parameters::upstream_defects`]: `None` (the
+    /// default) follows it; `Some(true)` keeps ITK's behaviour (the zero and negative voxels
+    /// used stay in the log image) without naming ANTS-40, for a caller that keeps it by a
+    /// decision of its own and names that ([`N4Result::nonpositive`] counts them: FreeSurfer's
+    /// `AntsN4BiasFieldCorrectionFs`, FS-1335); `Some(false)` corrects it, named ANTS-40.
+    pub keep_nonpositive: Option<bool>,
 }
 
 impl N4Parameters {
@@ -114,6 +120,7 @@ impl N4Parameters {
             upstream_defects: UpstreamDefects::Fix,
             factor_budget: None,
             glibc_math: false,
+            keep_nonpositive: None,
         }
     }
 }
@@ -138,6 +145,8 @@ pub struct N4Result {
     pub iterations: Vec<N4Iteration>,
     /// The upstream defects that changed this result (or, reproduced, would have).
     pub notices: Vec<Notice>,
+    /// How many of the voxels N4 uses have no logarithm (0, negative, NaN): ANTS-40's reach.
+    pub nonpositive: usize,
 }
 
 /// The voxels N4 uses: mask not 0 and confidence above 0 (ITK's test).
@@ -510,7 +519,10 @@ pub fn n4_bias_field(
     // no part in the histogram, the fit or the convergence measure, as a mask would leave
     // them out.
     let (bad, zeros) = nonpositive(input, &voxels);
-    if bad > 0 {
+    let correct = !p
+        .keep_nonpositive
+        .unwrap_or_else(|| p.upstream_defects.reproduce());
+    if bad > 0 && p.keep_nonpositive != Some(true) {
         let what = format!(
             "{bad} of the {} voxels N4 uses have no logarithm ({zeros} are 0, {} negative or \
              NaN)",
@@ -519,7 +531,7 @@ pub fn n4_bias_field(
         );
         notices.add(
             &defects::ANTS_40,
-            if p.upstream_defects.fix() {
+            if correct {
                 format!(
                     "{what}: they are left out of the histogram and the fit; ITK keeps them in \
                      its log image as they are (0 is the log of 1)"
@@ -528,9 +540,9 @@ pub fn n4_bias_field(
                 format!("{what}: they stay in the log image as they are, as in ITK")
             },
         );
-        if p.upstream_defects.fix() {
-            voxels.retain(|&i| input[i] > 0.0);
-        }
+    }
+    if bad > 0 && correct {
+        voxels.retain(|&i| input[i] > 0.0);
     }
     let weights: Vec<f32> = match confidence {
         Some(c) => voxels.iter().map(|&i| c[i]).collect(),
@@ -653,6 +665,7 @@ pub fn n4_bias_field(
         lattice: lattice.unwrap_or_else(|| Lattice::zeros(&p.control_points)),
         iterations: log,
         notices: notices.into_vec(),
+        nonpositive: bad,
     })
 }
 

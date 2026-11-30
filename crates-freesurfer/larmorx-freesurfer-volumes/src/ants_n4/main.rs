@@ -45,9 +45,12 @@
 //! - **FS-1331**: a negative `-t` count: FreeSurfer runs that many iterations as an unsigned
 //!   number (`reproduce`); by default an error, status 1.
 //! - **FS-1332**: `-e` above 1: the one-thread output in both modes, noted.
-//! - ANTS-38, ANTS-39, ANTS-40 of ITK's N4 (`larmorx_image::n4`): corrected by default as in
-//!   larmorx's ANTs port; ANTS-40 (the voxels at 0 inside N4's log image) changes every
-//!   recon-all call (FreeSurfer's N4 runs without a mask on the conformed head).
+//! - **FS-1335** (ITK's ANTS-40: the zero and negative voxels N4 uses stay in its log image): kept
+//!   in both modes for FreeSurfer's N4, noted (rule C until its effect on recon-all's later steps
+//!   is measured; the correction changed every recorded head's `nu0.mgz`); larmorx's own N4
+//!   corrects it by default, and the Rust interface's `N4Settings::correct_zeros` asks for that.
+//! - ANTS-38, ANTS-39 of ITK's N4 (`larmorx_image::n4`): corrected by default as in larmorx's ANTs
+//!   port.
 
 use std::io::Write;
 use std::path::Path;
@@ -479,6 +482,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         shrink: (shrink as u32).max(1),
         threads: port_threads,
         mode: g.notices.mode(),
+        correct_zeros: false,
     };
     let corrected = match n4_correct(g, &input, mask_image.as_ref(), &settings)? {
         Ok(c) => c,

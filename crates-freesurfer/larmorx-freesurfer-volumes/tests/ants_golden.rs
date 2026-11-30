@@ -19,9 +19,10 @@ use sha2::{Digest, Sha256};
 /// `reproduce` gave the same): 19 cases, 32^3 volumes (one slice of 32 x 32, a mask 28 deep; the denoiser's
 /// 14 x 12 x 10).
 const OFFICIAL_SHA256: &str = "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439";
-/// The port's default on Linux x64 (`cases_digest(Fix, 1)`): ANTS-40 (the zero voxels left out of
-/// N4's log image), FS-1329 (the rescale's mask), FS-1328 and FS-1330 (clear errors, status 1).
-const FIX_SHA256: &str = "82533aca208d511cdc5af40beedeaeab4dd505198161bd3fe178642de6f0eff5";
+/// The port's default on Linux x64 (`cases_digest(Fix, 1)`): FS-1329 (the rescale's mask), FS-1328
+/// and FS-1330 (clear errors, status 1), FS-1334, the correctly rounded C library functions
+/// (ANTS-40 kept in both modes: FS-1335).
+const FIX_SHA256: &str = "4b41a11b49a92c739707abefbffdb5d9621a06d060c2e36036f4d1fa3f186653";
 
 /// One case's hash lines, in its own folder (a copy of the inputs written once in `inputs`).
 fn case_lines(inputs: &std::path::Path, k: usize, mode: UpstreamDefects, threads: usize) -> String {
@@ -138,6 +139,66 @@ fn threads_option_gives_the_one_thread_output() {
     assert_eq!(
         std::fs::read(dir.path().join("one.mgz")).expect("written"),
         std::fs::read(dir.path().join("three.mgz")).expect("written")
+    );
+}
+
+/// FS-1335: FreeSurfer's N4 keeps the zero voxels in its log image in both modes (the command
+/// line); the Rust interface's `correct_zeros` asks for ANTS-40's correction (the default mode only).
+#[test]
+fn the_rust_interface_can_correct_ants_40() {
+    use larmorx_core::defects::{ANTS_40, FS_1335};
+    use larmorx_freesurfer_core::globals::Globals;
+    use larmorx_freesurfer_volumes::ants_n4::itk::{ItkImage, N4Settings, n4_correct};
+    let size = [12usize, 10, 8];
+    let mut data = Vec::new();
+    for z in 0..8 {
+        for y in 0..10 {
+            for x in 0..12 {
+                let v = 50 + (x * 7 + y * 13 + z * 29) % 17 + x;
+                data.push(if x < 3 { 0.0 } else { v as f32 });
+            }
+        }
+    }
+    let identity = vec![
+        vec![1.0, 0.0, 0.0],
+        vec![0.0, 1.0, 0.0],
+        vec![0.0, 0.0, 1.0],
+    ];
+    let image = ItkImage {
+        data,
+        grid: larmorx_image::ItkGrid::new(&size, &[2.0, 2.0, 2.5], &[0.0; 3], &identity),
+    };
+    let run = |mode: UpstreamDefects, correct_zeros: bool| {
+        let mut g = Globals::new(mode);
+        let s = N4Settings {
+            iterations: vec![3, 2],
+            shrink: 2,
+            threads: 1,
+            mode,
+            correct_zeros,
+        };
+        let out = n4_correct(&mut g, &image, None, &s)
+            .expect("ran")
+            .expect("no exception");
+        (
+            out,
+            g.notices.contains(&FS_1335),
+            g.notices.contains(&ANTS_40),
+        )
+    };
+    let (kept, k1335, k40) = run(UpstreamDefects::Fix, false);
+    let (corrected, c1335, c40) = run(UpstreamDefects::Fix, true);
+    let (reproduced, r1335, r40) = run(UpstreamDefects::Reproduce, true);
+    assert!((k1335, k40) == (true, false) && (c1335, c40) == (false, true));
+    assert!((r1335, r40) == (true, false));
+    assert_ne!(kept, corrected);
+    assert_eq!(
+        reproduced.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        run(UpstreamDefects::Reproduce, false)
+            .0
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
     );
 }
 

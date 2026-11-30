@@ -1,0 +1,945 @@
+{
+ "name": "freesurfer-ants-n4",
+ "program": "AntsN4BiasFieldCorrectionFs",
+ "queue_item": "3.2-18",
+ "status": "experimental",
+ "commit": "324d725590a1",
+ "date": "2026-11-30",
+ "golden": {
+  "reproduce_official": "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439",
+  "fix": "82533aca208d511cdc5af40beedeaeab4dd505198161bd3fe178642de6f0eff5"
+ },
+ "random": [
+  {
+   "seed": 1,
+   "cases": 219,
+   "verdicts": {
+    "identical": 88,
+    "fix-explained": 129,
+    "fix-libm": 2
+   },
+   "fix_notices": {
+    "FS-01": 17,
+    "FS-841": 11,
+    "FS-1330": 95,
+    "FS-1328": 6,
+    "ANTS-40": 32,
+    "ANTS-38": 3,
+    "FS-1329": 4
+   }
+  },
+  {
+   "seed": 7,
+   "cases": 146,
+   "verdicts": {
+    "identical": 54,
+    "fix-explained": 91,
+    "fix-libm": 1
+   },
+   "fix_notices": {
+    "FS-1330": 57,
+    "ANTS-40": 28,
+    "FS-01": 14,
+    "FS-841": 8,
+    "FS-1329": 7,
+    "FS-1328": 6
+   }
+  }
+ ],
+ "heads": [
+  {
+   "head": "ds000005-sub-01",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 109.8,
+    "reproduce": 14.1,
+    "fix": 9.0
+   },
+   "peak_mib": {
+    "official": 506.816,
+    "reproduce": 152.0,
+    "fix": 155.8
+   }
+  },
+  {
+   "head": "ds000005-sub-01",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 110.6,
+    "reproduce": 14.7,
+    "fix": 9.4
+   },
+   "peak_mib": {
+    "official": 555.293,
+    "reproduce": 151.3,
+    "fix": 151.0
+   }
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 109.2,
+    "reproduce": 13.7,
+    "fix": 4.0
+   },
+   "peak_mib": {
+    "official": 506.77,
+    "reproduce": 156.0,
+    "fix": 151.0
+   }
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 110.1,
+    "reproduce": 14.1,
+    "fix": 4.5
+   },
+   "peak_mib": {
+    "official": 554.617,
+    "reproduce": 152.3,
+    "fix": 151.4
+   }
+  },
+  {
+   "head": "ds002422-sub-02",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 109.5,
+    "reproduce": 13.9,
+    "fix": 7.3
+   },
+   "peak_mib": {
+    "official": 507.406,
+    "reproduce": 152.6,
+    "fix": 157.9
+   }
+  },
+  {
+   "head": "ds002422-sub-02",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 110.8,
+    "reproduce": 14.7,
+    "fix": 8.1
+   },
+   "peak_mib": {
+    "official": 554.637,
+    "reproduce": 152.7,
+    "fix": 150.9
+   }
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 109.8,
+    "reproduce": 13.9,
+    "fix": 7.6
+   },
+   "peak_mib": {
+    "official": 506.207,
+    "reproduce": 151.8,
+    "fix": 151.3
+   }
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 111.2,
+    "reproduce": 14.8,
+    "fix": 8.4
+   },
+   "peak_mib": {
+    "official": 553.426,
+    "reproduce": 157.9,
+    "fix": 150.5
+   }
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 109.8,
+    "reproduce": 13.9,
+    "fix": 7.8
+   },
+   "peak_mib": {
+    "official": 505.805,
+    "reproduce": 152.6,
+    "fix": 150.3
+   }
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 112.1,
+    "reproduce": 14.9,
+    "fix": 8.7
+   },
+   "peak_mib": {
+    "official": 552.953,
+    "reproduce": 157.2,
+    "fix": 150.2
+   }
+  },
+  {
+   "head": "ds005454-sub-16",
+   "recipe": "n4-uchar",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 110.6,
+    "reproduce": 13.8,
+    "fix": 5.2
+   },
+   "peak_mib": {
+    "official": 492.949,
+    "reproduce": 152.7,
+    "fix": 156.1
+   }
+  },
+  {
+   "head": "ds005454-sub-16",
+   "recipe": "n4-float",
+   "reproduce_identical": true,
+   "fix_identical": false,
+   "fix_notices": [
+    "ANTS-40"
+   ],
+   "seconds": {
+    "official": 113.7,
+    "reproduce": 14.2,
+    "fix": 5.6
+   },
+   "peak_mib": {
+    "official": 540.75,
+    "reproduce": 153.8,
+    "fix": 150.8
+   }
+  }
+ ],
+ "replay": [
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0009-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0005-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "reproduce",
+   "verdict": "reproduced; a log differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0008-mri_nu_correct.mni",
+   "mode": "fix",
+   "verdict": "differs",
+   "counts": {
+    "log": 1,
+    "identical": 1,
+    "differs": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  }
+ ],
+ "threads": {
+  "head": "ds000005-sub-01",
+  "runs": [
+   {
+    "status": 0,
+    "seconds": 107.76,
+    "peak_mib": 542.4,
+    "program": "n4",
+    "side": "official",
+    "threads": 1,
+    "repeat": 0,
+    "output": "n4-official-1-0.mgz",
+    "sha256": "d3023caa34d1eea7e8f3b8ffde2890bb5d0d16c69bb8df30693421d2b5a116b1"
+   },
+   {
+    "status": 0,
+    "seconds": 14.41,
+    "peak_mib": 152.2,
+    "program": "n4",
+    "side": "port",
+    "threads": 1,
+    "repeat": 0,
+    "output": "n4-port-1-0.mgz",
+    "sha256": "d3023caa34d1eea7e8f3b8ffde2890bb5d0d16c69bb8df30693421d2b5a116b1"
+   },
+   {
+    "status": 0,
+    "seconds": 35.65,
+    "peak_mib": 538.3,
+    "program": "n4",
+    "side": "official",
+    "threads": 4,
+    "repeat": 0,
+    "output": "n4-official-4-0.mgz",
+    "sha256": "2a1f59f81d8566cfba5559c2e5d97794c0f37f40822d472f0492c4a6a555ad10"
+   },
+   {
+    "status": 0,
+    "seconds": 35.93,
+    "peak_mib": 538.9,
+    "program": "n4",
+    "side": "official",
+    "threads": 4,
+    "repeat": 1,
+    "output": "n4-official-4-1.mgz",
+    "sha256": "2a1f59f81d8566cfba5559c2e5d97794c0f37f40822d472f0492c4a6a555ad10"
+   },
+   {
+    "status": 0,
+    "seconds": 5.76,
+    "peak_mib": 157.4,
+    "program": "n4",
+    "side": "port",
+    "threads": 4,
+    "repeat": 0,
+    "output": "n4-port-4-0.mgz",
+    "sha256": "d3023caa34d1eea7e8f3b8ffde2890bb5d0d16c69bb8df30693421d2b5a116b1"
+   },
+   {
+    "status": 0,
+    "seconds": 23.5,
+    "peak_mib": 539.5,
+    "program": "n4",
+    "side": "official",
+    "threads": 8,
+    "repeat": 0,
+    "output": "n4-official-8-0.mgz",
+    "sha256": "d3e946ba49521babdd312c119bd53d7b1fb5429f5f541a4d1f65485d711b63fa"
+   },
+   {
+    "status": 0,
+    "seconds": 23.38,
+    "peak_mib": 539.5,
+    "program": "n4",
+    "side": "official",
+    "threads": 8,
+    "repeat": 1,
+    "output": "n4-official-8-1.mgz",
+    "sha256": "d3e946ba49521babdd312c119bd53d7b1fb5429f5f541a4d1f65485d711b63fa"
+   },
+   {
+    "status": 0,
+    "seconds": 4.31,
+    "peak_mib": 158.5,
+    "program": "n4",
+    "side": "port",
+    "threads": 8,
+    "repeat": 0,
+    "output": "n4-port-8-0.mgz",
+    "sha256": "d3023caa34d1eea7e8f3b8ffde2890bb5d0d16c69bb8df30693421d2b5a116b1"
+   }
+  ],
+  "pairs": [
+   {
+    "output": "n4-port-1-0.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 0,
+    "voxels": 16777216,
+    "max_abs_diff": 0.0
+   },
+   {
+    "output": "n4-official-4-0.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 9729078,
+    "voxels": 16777216,
+    "max_abs_diff": 0.002410888671875
+   },
+   {
+    "output": "n4-official-4-1.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 9729078,
+    "voxels": 16777216,
+    "max_abs_diff": 0.002410888671875
+   },
+   {
+    "output": "n4-port-4-0.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 0,
+    "voxels": 16777216,
+    "max_abs_diff": 0.0
+   },
+   {
+    "output": "n4-official-8-0.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 9729078,
+    "voxels": 16777216,
+    "max_abs_diff": 0.003082275390625
+   },
+   {
+    "output": "n4-official-8-1.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 9729078,
+    "voxels": 16777216,
+    "max_abs_diff": 0.003082275390625
+   },
+   {
+    "output": "n4-port-8-0.mgz",
+    "against": "n4-official-1-0.mgz",
+    "voxels_differ": 0,
+    "voxels": 16777216,
+    "max_abs_diff": 0.0
+   }
+  ]
+ },
+ "memory": [
+  "AntsN4BiasFieldCorrectionFs nu_correct (reproduce): larmorx 153.6 MiB, FreeSurfer 495.1",
+  "AntsN4BiasFieldCorrectionFs nu_correct (fix): larmorx 151.3 MiB, FreeSurfer 495.1"
+ ]
+}

@@ -83,10 +83,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument(
+        "--official-times",
+        type=Path,
+        help="a real.py direct summary whose official runs were fresh (the record's are served by "
+        "the oracle-output cache, which keeps no time): FreeSurfer's seconds taken from it",
+    )
     a = ap.parse_args(argv)
     made = a.commit or commit()
     today = datetime.date.today().isoformat()
     direct = json.loads(a.direct.read_text(encoding="utf-8"))
+    if a.official_times:
+        fresh = {
+            (r["head"], r["recipe"]): r["seconds"]["official"]
+            for r in json.loads(a.official_times.read_text(encoding="utf-8"))["rows"]
+            if not r["served"]
+        }
+        for r in direct["rows"]:
+            if r["served"] and (r["head"], r["recipe"]) in fresh:
+                r["seconds"]["official"] = fresh[(r["head"], r["recipe"])]
     replay = json.loads(a.replay.read_text(encoding="utf-8"))
     threads = json.loads(a.threads.read_text(encoding="utf-8"))
     head = f"Generated {today} on {platform.system()} {platform.machine()} from commit `{made}`"
@@ -143,8 +158,10 @@ def main(argv: list[str] | None = None) -> int:
             md.append(f"- seed {p['seed']}: {p['cases']} cases; {verdict_text(p['verdicts'])}"
                       f"; `fix`'s notices {p['fix_notices']}.")  # fmt: skip
         md += ["", "## The recorded heads", "",
-               "`validation/probes/fs-ants/real.py direct` (one thread both sides; times measured "
-               "with three runs side by side, see the thread counts below for quiet ones):", ""]  # fmt: skip
+               "`validation/probes/fs-ants/real.py direct` (one thread both sides; three runs side "
+               "by side, FreeSurfer's times from its fresh runs of the same calls the same day, the "
+               "record's own being served by the oracle-output cache; the quiet timings are under "
+               "the thread counts below):", ""]  # fmt: skip
         for r in data["heads"]:
             md.append(
                 f"- {r['head']}, {r['recipe']}: `reproduce` "
@@ -164,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             counts: dict[str, int] = {}
             for r in rs:
                 counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
-            md.append(f"- `{mode}`: {len(rs)} steps; " + ", ".join(f"{v} {k}" for k, v in
+            md.append(f"- `{mode}`: {len(rs)} steps; " + ", ".join(f"{v} '{k}'" for k, v in
                                                                  sorted(counts.items())) + ".")  # fmt: skip
         md += ["", "## Thread counts and speed", "",
                f"`validation/probes/fs-ants/threads.py` on {threads['head']} (fresh runs, one at a "

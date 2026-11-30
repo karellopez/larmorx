@@ -1,0 +1,487 @@
+{
+ "name": "freesurfer-ants-denoise",
+ "program": "AntsDenoiseImageFs",
+ "queue_item": "3.2-30",
+ "status": "experimental",
+ "commit": "324d725590a1",
+ "date": "2026-11-30",
+ "golden": {
+  "reproduce_official": "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439",
+  "fix": "82533aca208d511cdc5af40beedeaeab4dd505198161bd3fe178642de6f0eff5"
+ },
+ "random": [
+  {
+   "seed": 1,
+   "cases": 81,
+   "verdicts": {
+    "identical": 69,
+    "fix-libm": 8,
+    "fix-explained": 4
+   },
+   "fix_notices": {
+    "FS-01": 4,
+    "FS-841": 4
+   }
+  },
+  {
+   "seed": 7,
+   "cases": 54,
+   "verdicts": {
+    "identical": 50,
+    "fix-explained": 2,
+    "fix-libm": 2
+   },
+   "fix_notices": {
+    "FS-01": 2,
+    "FS-841": 2
+   }
+  }
+ ],
+ "heads": [
+  {
+   "head": "ds000005-sub-01",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 18.2,
+    "reproduce": 4.3,
+    "fix": 4.4
+   },
+   "peak_mib": {
+    "official": 342.25,
+    "reproduce": 587.7,
+    "fix": 587.6
+   }
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 16.5,
+    "reproduce": 4.2,
+    "fix": 4.2
+   },
+   "peak_mib": {
+    "official": 342.5,
+    "reproduce": 588.2,
+    "fix": 587.8
+   }
+  },
+  {
+   "head": "ds002422-sub-02",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 24.4,
+    "reproduce": 4.7,
+    "fix": 4.7
+   },
+   "peak_mib": {
+    "official": 342.25,
+    "reproduce": 587.8,
+    "fix": 588.6
+   }
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 22.5,
+    "reproduce": 4.7,
+    "fix": 4.7
+   },
+   "peak_mib": {
+    "official": 342.5,
+    "reproduce": 588.0,
+    "fix": 587.3
+   }
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 25.2,
+    "reproduce": 4.9,
+    "fix": 4.9
+   },
+   "peak_mib": {
+    "official": 342.25,
+    "reproduce": 587.9,
+    "fix": 587.6
+   }
+  },
+  {
+   "head": "ds005454-sub-16",
+   "recipe": "denoise",
+   "reproduce_identical": true,
+   "fix_identical": true,
+   "fix_notices": [],
+   "seconds": {
+    "official": 16.0,
+    "reproduce": 4.2,
+    "fix": 4.2
+   },
+   "peak_mib": {
+    "official": 342.75,
+    "reproduce": 587.7,
+    "fix": 587.7
+   }
+  }
+ ],
+ "replay": [
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0021-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0020-AntsDenoiseImageFs",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "counts": {
+    "provenance": 1
+   },
+   "exit": [
+    0,
+    0
+   ]
+  }
+ ],
+ "threads": {
+  "head": "ds000005-sub-01",
+  "runs": [
+   {
+    "status": 0,
+    "seconds": 18.18,
+    "peak_mib": 342.8,
+    "program": "denoise",
+    "side": "official",
+    "threads": 1,
+    "repeat": 0,
+    "output": "dn-official.mgz",
+    "sha256": "e72bf7f832178171ab0ebd4999feea0cf1d5f9b184d449c42eecadd3b7e42056"
+   },
+   {
+    "status": 0,
+    "seconds": 4.31,
+    "peak_mib": 588.5,
+    "program": "denoise",
+    "side": "port",
+    "threads": 1,
+    "repeat": 0,
+    "output": "dn-port.mgz",
+    "sha256": "e72bf7f832178171ab0ebd4999feea0cf1d5f9b184d449c42eecadd3b7e42056"
+   }
+  ],
+  "pairs": []
+ },
+ "memory": []
+}

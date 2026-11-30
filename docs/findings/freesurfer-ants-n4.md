@@ -135,8 +135,9 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
   `--no-rescale` for `orig_nu.mgz`, then `nu.mgz`) run by FreeSurfer's own script with the port
   standing in for this program: 18 of 18 reproduced with `reproduce` (`nu.mgz`, `orig_nu.mgz`
   identical but their provenance; the script's log differs only in the machine's lines and times);
-  the default: 18 differ (ANTS-40). The random probe (seed 1): 300 cases of both programs, 0
-  different with `reproduce`. The golden cases (19): the official value with `reproduce`.
+  the default: 18 differ (ANTS-40). The random probe (seeds 1 and 7): 500 cases of both programs
+  (365 of N4), 0 different with `reproduce`. The golden cases (19): the official value with
+  `reproduce`. The record: `docs/validation/freesurfer-ants-n4.md` (from 324d7255).
 - **Threads** (`threads.py` on ds000005's `orig.mgz`, a `float` output, fresh runs one at a time):
   FreeSurfer's output with `-e 4` differs from its one-thread output in every one of the 9,729,078
   voxels of the head (largest difference 0.0024), with `-e 8` likewise (0.0031); two runs at the

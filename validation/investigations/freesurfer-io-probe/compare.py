@@ -28,6 +28,7 @@ import re
 import struct
 import subprocess
 import sys
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -546,8 +547,97 @@ class Gen:
         L2 += [f"tsvwrite {xs('o.tsv')} {one} {xs(f)}" for f in bad[:3]]
         return [batch, Batch("irules1", "irules1-fs173", L2, both="FS-173")]
 
+    # -- fixed cases added to part 1 by the spec finisher's relay 25 (the clean room's items 166-168)
+    def irules1b(self) -> list[Batch]:
+        """§1's gzip wrapper on hand-made files opened compressed (members with every optional
+        header field, a second member, bytes after a member, reserved flags, another method, wrong
+        header CRC, CRC-32 or length, a stored block whose length and complement disagree, files cut
+        inside a header); §7's ERANGE for doubles near 2^-1022 (a table of one number that ends the
+        file, and the same with a newline after it); §7's print of tables without names."""
+        L = []
+        p1, p2 = b"\x01\x02\x03\x04", b"\x05\x06\x07"
+        m1, m2 = gz_member(p1), gz_member(p2)
+        files = [
+            m1,
+            m1 + m2,
+            m1 + b"\x00\x01\x02",
+            m1 + b"\x1f",
+            m1 + b"\x1f\x8b",
+            m1 + b"\x1f\x8b\x08",
+            gz_member(b"") + m1,
+            gz_member(p1, flg=4 | 8 | 16 | 2, extra=b"ab\x02\x00xy", name=b"nm", comment=b"cm"),
+            gz_member(p1, flg=2, hcrc=0x1234),
+            gz_member(p1, flg=1),
+            gz_member(p1, flg=0x20),
+            gz_member(p1, flg=0x80),
+            gz_member(p1, method=7),
+            gz_member(p1, isize=5),
+            gz_member(p1, crc=0),
+            gz_member(p1, body=b"\x01\x04\x00\x00\x00" + p1),
+            m1 + gz_member(p2, crc=0),
+            b"\x1f",
+            b"\x1f\x8b",
+            m1[:6],
+            bytes([0x1F, 0x8B, 8, 4]) + bytes(6) + b"\x09\x00ab",
+            gz_member(p1, body=gz_stored(b"\x01\x02", 0) + gz_stored(b"\x03\x04")),
+        ]
+        for f in files:
+            L.append(f"zread 2 {xs(f)} " + " ".join(["z1"] * 9))
+            L.append(f"+gdiagno=0 zread 2 {xs(f)} zi zs z1 z1")
+        for v in (
+            "4.9e-324",
+            "2.2250738585072011e-308",
+            "0x1p-1074",
+            "2.2250738585072014e-308",
+            "0x1.fffffffffffffcp-1023",
+            "0x1.fffffffffffff4p-1023",
+            "0x1.fffffffffffff8p-1023",
+            "1e-400",
+        ):
+            for end in ("", "\n"):
+                L.append(f"tsvread {xs('t.tsv')} {xs('a' + chr(10) + v + end)} 0")
+        for r in range(4):
+            L.append(f"tsvprint 0 {r} {xs('%g')}")
+        L.append(f"tsvwrite {xs('o.tsv')} 0 2 {xs('%g')}")
+        return [Batch("irules1b", "irules1b", L, both="FS-49,FS-167")]
 
-GROUPS = ["iread", "izread", "iwrite", "inames", "ifiles", "itsv", "iswap", "irules1"]
+
+def gz_stored(p: bytes, final: int = 1) -> bytes:
+    """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
+    return bytes([final]) + struct.pack("<HH", len(p), len(p) ^ 0xFFFF) + p
+
+
+def gz_member(
+    p: bytes,
+    flg: int = 0,
+    extra: bytes = b"",
+    name: bytes = b"",
+    comment: bytes = b"",
+    hcrc: int | None = None,
+    method: int = 8,
+    crc: int | None = None,
+    isize: int | None = None,
+    body: bytes | None = None,
+) -> bytes:
+    """A gzip member (RFC 1952) holding p in one stored block, its fields chosen by flg; the
+    header CRC, CRC-32, length and body may be given wrong."""
+    h = bytes([0x1F, 0x8B, method, flg]) + bytes(4) + b"\x00\x03"
+    if flg & 4:
+        h += struct.pack("<H", len(extra)) + extra
+    if flg & 8:
+        h += name + b"\x00"
+    if flg & 16:
+        h += comment + b"\x00"
+    if flg & 2:
+        h += struct.pack("<H", (zlib.crc32(h) & 0xFFFF) if hcrc is None else hcrc)
+    b = gz_stored(p) if body is None else body
+    t = struct.pack(
+        "<II", zlib.crc32(p) if crc is None else crc, len(p) if isize is None else isize
+    )
+    return h + b + t
+
+
+GROUPS = ["iread", "izread", "iwrite", "inames", "ifiles", "itsv", "iswap", "irules1", "irules1b"]
 
 # ---- running ------------------------------------------------------------------------------------
 

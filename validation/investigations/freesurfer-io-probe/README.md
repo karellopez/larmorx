@@ -15,7 +15,7 @@ Later parts of the spec add their commands to the same probe.
 |---|---|
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9: 7 groups of seeded cases and 1 of fixed cases (`irules1`; 2,536 calls), run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -116,7 +116,7 @@ working folder, making the same fixture) and prints the same lines; it runs with
 error `upstream defect <ID> ...` (taken out before the comparison). A difference is allowed: on a line where
 FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a **memory** line (the probe's four
 runs differ there); in `--mode fix` on a line where the candidate noted a defect; and in both modes on a line
-where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread` and `irules1` (the bytes a number
+where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread`, `irules1` and `irules1b` (the bytes a number
 cut by the end of the file takes from memory: in the probe what its own earlier calls left at the same
 place, an artefact of the probe's code, so they are compared in neither mode) or FS-173 in `irules1`'s
 batch of formats that do not print one number. Every call gets 10 seconds (`@10`), the endless table reads
@@ -144,6 +144,12 @@ of `irules1` 3 (`@3`). The groups:
   5,004 bytes; truncated rows; FS-172's words (two of them after a number, which FreeSurfer stores again);
   writers into names that cannot be made; FS-174's allocations; the swaps' counts around the buffer; FS-173's
   formats (their own batch).
+- `irules1b` (65, fixed; added by the spec finisher's relay 25 with the answers to the clean room's items 166 to
+  168): §1's gzip wrapper on hand-made files read compressed (`zread 2`: members with every optional header field, a
+  second member, bytes after a member, reserved flags, another method, a wrong header CRC, CRC-32 or length, a stored
+  block whose length and complement disagree, files cut inside a header), with `Gdiag_no` -1 and 0; §7's `ERANGE` for
+  doubles near 2^-1022 (a table of one number ending the file, and with a newline after it); §7's print and write of
+  tables without names.
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 

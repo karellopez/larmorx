@@ -97,6 +97,20 @@ moved through a transform; **part 42** (§164-165): GE ROI series read.
   no more (count 0; **(observed)**: a file whose trailer's last 4 bytes are cut gives all its bytes).
   Opening a folder compressed succeeds, and its reads return -1 with `errno` 21 (`EISDIR`) (**(observed)**);
   opened plain, its reads fail as §1's C streams say.
+- **The gzip wrapper** (RFC 1952) as zlib 1.2.11's `gzread` takes it (a clean room may read it itself around a raw
+  `inflate`, as fs.io's clean room does; **(observed)**: `irules1b`, hand-made files opened compressed): a file
+  that does not begin with the two bytes 31, 139 is read as it is (a file of the single byte 31 too); otherwise a
+  member is the header (the method 8; the flag bits 0xe0 clear; FTEXT ignored; FEXTRA's two-byte length and its bytes,
+  FNAME and FCOMMENT up to their NUL, FHCRC's two bytes, which must equal the low 16 bits of the CRC-32 of the
+  header before them), the deflate data (stored, fixed or dynamic blocks, several in a row), and the trailer (the
+  CRC-32 and the length modulo 2^32, both little-endian, both checked). Another method, a reserved flag bit, a wrong
+  header CRC, a damaged block (a stored block whose length and its complement disagree, for one), a wrong CRC-32 or
+  length: an error as above (here every read returns -1, from the first, since the whole member lies in the first
+  buffered piece). After a member, bytes that begin with 31, 139 start another member, whose data follow the first's
+  (an empty member adds nothing); any other bytes after a member (one byte 31 included) are ignored, no error. The end
+  of the file inside a header, its fields or a later member's header is no error either: the bytes decoded before it,
+  then none (a file of just 31, 139 gives no byte). An error in a later member: the earlier members' bytes are
+  delivered first (they form their own pieces), then -1.
 - Messages: "an error" is FreeSurfer's error line (`error: <message>`, with the NUL byte before the
   newline of FS-01 in `reproduce`, `specs/freesurfer-core.md`); "prints" means standard output.
   `Gdiag_no` is FreeSurfer's diagnostic index (-1 unless a program sets it).
@@ -229,8 +243,12 @@ A table holds column names (byte strings), rows of doubles, and a `debug` flag.
 4. Rows: while the stream's end-of-file flag is not set, a row of as many numbers as there are names,
    each read as `fscanf("%lf")` reads (white space skipped, line ends included: rows are not lines;
    glibc's rules for the number's characters as `specs/freesurfer-core.md`'s `%f`, rounded to double;
-   `errno` `ERANGE` on overflow or a tiny inexact result, 0 when the end of the file comes before a
-   number). With `debug`: the row's number `n ` first, each number as `%g ` after it is read, and a
+   `errno` `ERANGE` (34) on overflow (±infinity) and on underflow, 0 when the end of the file comes before a
+   number). Underflow is `specs/freesurfer-maths.md` §18.1's rule for a double: the result inexact and its
+   magnitude, rounded to 53 bits with an unbounded exponent, below 2^-1022 (**(observed)**, `irules1b`, a table of one
+   number ending the file: `4.9e-324`, `2.2250738585072011e-308`, `1e-400` and `0x1.fffffffffffff4p-1023` set it, the
+   last read as 2^-1022 itself; `0x1p-1074`, `2.2250738585072014e-308`, `0x1.fffffffffffffcp-1023` and
+   `0x1.fffffffffffff8p-1023` (a tie, to even: 2^-1022) do not). With `debug`: the row's number `n ` first, each number as `%g ` after it is read, and a
    newline; the attempt that finds the end of the file prints its number and the newline too (`1 header a`,
    `1 1 `, `2 `, `rows = 1 cols = 1` for the table `a`, `1`, **(observed)**), and a row cut short its number
    and the numbers before its error line, without the newline. The end of the file before the row's first
@@ -247,8 +265,10 @@ by default the error `ERROR: TSV.read(): <f> has an entry that is not a number a
 col=<c>\n`, returning 1; `reproduce` stores FreeSurfer's previous number (0 for memory contents)
 where the reading moves on, and gives that error where FreeSurfer would never return.
 
-**`TSV::print(fp, fmt)`** prints the names separated by tabs and ended by a newline, then each row's
-numbers, each with `fmt` followed by a tab (a newline after the last column). `fmt` is a C format for
+**`TSV::print(fp, fmt)`** prints each name followed by a tab, the last one followed by a newline instead, then each
+row's numbers, each with `fmt` followed by a tab (a newline after the last column). A table without names prints
+nothing at all, not even an empty line, and its rows (of no numbers) nothing either (**(observed)**: `itsv` and
+`irules1b`, `tsvprint 0 <r> ...` with r from 0 to 3). `fmt` is a C format for
 one double: text, `%%`, and at most one conversion `%[-+ #0][width][.prec][l](f|F|e|E|g|G)` as glibc
 prints it (a format without a conversion prints its text). FS-173: a format with another conversion,
 `L`, `*` or more than one conversion prints register or memory contents or crashes in FreeSurfer, and
@@ -319,7 +339,13 @@ where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine 
 | `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
 | `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
 | `irules1` | 2 to 8 | 496 | 101 | 5 | 0 | `7aebf693cfda1dcf92638b0efcc6a4596794c1e4b127914d860b24c7074b3eea` |
-| all | | 2,536 | 542 | 5 | 0 | |
+| `irules1b` | 1, 7 | 65 | 11 | 0 | 0 | `f3dc921188af9122394388aff4b7dc509dd48db610ac8f285d351ec50077d555` |
+| all | | 2,601 | 553 | 5 | 0 | |
+
+`irules1b` was added by the spec finisher's relay 25 (2026-11-30), with the answers to the clean room's items 166 to
+168 (§1's gzip wrapper, §7's `ERANGE` for doubles and its print of a table without names); its hash is the one the
+relay's final reference runs gave (part 2's §18, with the rebuilt probe), the eight groups above unchanged by that
+rebuild.
 
 With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
 `40edd4b4...` (163 memory or crash), `izread` `a011a079...` (179), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
@@ -343,7 +369,7 @@ FS-172 (a word that is no number: FreeSurfer reads until its memory runs out, or
 defect it notes on a line is a line `upstream defect <ID> ...` of its standard error, taken out before the comparison.
 A difference is allowed on a line where FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a
 memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line of `iread`,
-`izread` or `irules1` where it noted FS-49 or FS-167 (the bytes a cut number takes from memory are, in the probe, what
+`izread`, `irules1` or `irules1b` where it noted FS-49 or FS-167 (the bytes a cut number takes from memory are, in the probe, what
 its own earlier calls left at that place: an artefact of the probe's code, so such a line is compared in neither
 mode), and on a line of `irules1`'s batch of FS-173's formats where it noted FS-173. Every other line must be
 identical in both modes: the results, the counts, `errno`, the end-of-file and error flags, the files' bytes, every

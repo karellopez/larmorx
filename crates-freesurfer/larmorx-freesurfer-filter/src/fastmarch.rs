@@ -83,23 +83,76 @@ fn label_of(g: &mut Globals, v: f32) -> i32 {
     int_of(g, v.round(), "the distance map's label volume")
 }
 
+/// [`label_of`] of a value whose rounding lies in the `int` range (no notice): `None` for NaN
+/// and values of magnitude 2^31 or more. Without the C library's `roundf` (relay 60, speed): the
+/// value truncated toward zero, then one more away from zero when the rest is at least a half
+/// (exact: below 2^23 the integer part and the rest are exact; above it every `float` is whole).
+#[inline]
+fn round_int(v: f32) -> Option<i32> {
+    if !(v.abs() < 2_147_483_648.0) {
+        return None;
+    }
+    let t = v as i32;
+    let r = v - t as f32;
+    Some(if r >= 0.5 {
+        t + 1
+    } else if r <= -0.5 {
+        t - 1
+    } else {
+        t
+    })
+}
+
 /// One `FastMarching<sign>` object: the distance volume's frame 0 (in its own bytes), the status
 /// volume, the queue of trial points and the list of alive points.
+///
+/// The queue and the alive list hold each point's place in the volume (`x + w (y + h z)`) where
+/// FreeSurfer's hold its coordinates (relay 60 of track D, speed only): the same points in the
+/// same order, compared by the same values; the coordinates are found again from the place.
 struct Fm<'a> {
     /// `sign` is -1.
     neg: bool,
     w: i32,
     h: i32,
     d: i32,
+    /// The volume's width and its slice's voxels (`w h`), for the places.
+    wu: usize,
+    plane: usize,
     /// The distance volume's voxels (`MRIFvox`: its frame 0, rows of `w` floats).
     vals: &'a mut [u8],
     /// The status volume (`MRIvox(status, ...)`).
     status: Vec<u8>,
-    heap: Vec<[i32; 3]>,
-    alive: Vec<[i32; 3]>,
+    heap: Vec<usize>,
+    alive: Vec<usize>,
     limit: f32,
     /// The voxels the constructor set from the limit before it was set (FS-541; with a mask).
     undef: Option<Vec<bool>>,
+}
+
+impl<'a> Fm<'a> {
+    fn new(
+        neg: bool,
+        (w, h, d): (i32, i32, i32),
+        vals: &'a mut [u8],
+        status: Vec<u8>,
+        limit: f32,
+    ) -> Self {
+        let wu = w.max(0) as usize;
+        Fm {
+            neg,
+            w,
+            h,
+            d,
+            wu,
+            plane: wu * h.max(0) as usize,
+            vals,
+            status,
+            heap: Vec::new(),
+            alive: Vec::new(),
+            limit,
+            undef: None,
+        }
+    }
 }
 
 impl Fm<'_> {
@@ -107,10 +160,22 @@ impl Fm<'_> {
         ((z as usize * self.h as usize) + y as usize) * self.w as usize + x as usize
     }
 
-    fn val(&self, i: usize) -> f32 {
-        f32::from_le_bytes(self.vals[4 * i..4 * i + 4].try_into().expect("4 bytes"))
+    /// The coordinates of the place `i`.
+    #[inline]
+    fn coords(&self, i: usize) -> (i32, i32, i32) {
+        let z = i / self.plane;
+        let r = i - z * self.plane;
+        let y = r / self.wu;
+        ((r - y * self.wu) as i32, y as i32, z as i32)
     }
 
+    #[inline]
+    fn val(&self, i: usize) -> f32 {
+        let b: [u8; 4] = self.vals[4 * i..4 * i + 4].try_into().expect("4 bytes");
+        f32::from_le_bytes(b)
+    }
+
+    #[inline]
     fn set(&mut self, i: usize, v: f32) {
         self.vals[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
         if let Some(u) = &mut self.undef {
@@ -118,23 +183,21 @@ impl Fm<'_> {
         }
     }
 
-    fn at(&self, p: [i32; 3]) -> f32 {
-        self.val(self.idx(p[0], p[1], p[2]))
-    }
-
     /// `sign * value`.
+    #[inline]
     fn s(&self, v: f32) -> f32 {
         if self.neg { -v } else { v }
     }
 
     /// `HeapCompare(a, b)`: `sign * value(a) > sign * value(b)`.
-    fn comp(&self, a: [i32; 3], b: [i32; 3]) -> bool {
-        let (va, vb) = (self.at(a), self.at(b));
+    #[inline]
+    fn comp(&self, a: usize, b: usize) -> bool {
+        let (va, vb) = (self.val(a), self.val(b));
         self.s(va) > self.s(vb)
     }
 
     /// libstdc++'s `__push_heap(first, hole, top, value, comp)`.
-    fn push_heap_hole(&mut self, mut hole: usize, top: usize, value: [i32; 3]) {
+    fn push_heap_hole(&mut self, mut hole: usize, top: usize, value: usize) {
         let mut parent = hole.wrapping_sub(1) / 2;
         while hole > top && self.comp(self.heap[parent], value) {
             self.heap[hole] = self.heap[parent];
@@ -145,14 +208,14 @@ impl Fm<'_> {
     }
 
     /// `priority_queue::push`: `push_back`, then `push_heap`.
-    fn push(&mut self, p: [i32; 3]) {
+    fn push(&mut self, p: usize) {
         self.heap.push(p);
         let hole = self.heap.len() - 1;
         self.push_heap_hole(hole, 0, p);
     }
 
     /// libstdc++'s `__adjust_heap(first, hole, len, value, comp)`.
-    fn adjust_heap(&mut self, hole0: usize, len: usize, value: [i32; 3]) {
+    fn adjust_heap(&mut self, hole0: usize, len: usize, value: usize) {
         let top = hole0;
         let mut hole = hole0;
         let mut second = hole0;
@@ -191,10 +254,7 @@ impl Fm<'_> {
     fn get_value(&mut self, g: &mut Globals, x: i32, y: i32, z: i32) -> f32 {
         if x < self.w && y < self.h && z < self.d {
             let i = self.idx(x, y, z);
-            if self.status[i] == FAR {
-                return self.limit;
-            }
-            return self.val(i);
+            return self.get_in(i);
         }
         // only `x == w` (one voxel wide), `y == h` or `z == d` happen
         let n = self.status.len();
@@ -233,27 +293,54 @@ impl Fm<'_> {
         self.val(i)
     }
 
-    /// `_UpdateValue(x, y, z)`: the eikonal update from the smaller neighbour on each axis.
-    fn update_value(&mut self, g: &mut Globals, x: i32, y: i32, z: i32) -> f32 {
-        let (w, h, d) = (self.w, self.h, self.d);
-        let mut axis = |g: &mut Globals, at: i32, size: i32, p: [i32; 3], q: [i32; 3]| {
-            if at == 0 {
-                let v = self.get_value(g, p[0], p[1], p[2]);
-                self.s(v)
-            } else if at == size - 1 {
-                let v = self.get_value(g, q[0], q[1], q[2]);
-                self.s(v)
+    /// `_GetValue` of the place `i` inside the volume.
+    #[inline]
+    fn get_in(&self, i: usize) -> f32 {
+        if self.status[i] == FAR {
+            return self.limit;
+        }
+        self.val(i)
+    }
+
+    /// One axis of `_UpdateValue`: `sign` times the neighbour after the point (`+ step`) at the
+    /// axis' first voxel, the one before it at its last, else the smaller of the two (`MIN(a, b)`,
+    /// the neighbour after first). An axis of one voxel reads the neighbour after it outside the
+    /// volume ([`Fm::get_value`] at `after`).
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn axis(
+        &mut self,
+        g: &mut Globals,
+        i: usize,
+        at: i32,
+        size: i32,
+        step: usize,
+        after: [i32; 3],
+    ) -> f32 {
+        if at == 0 {
+            let v = if size == 1 {
+                self.get_value(g, after[0], after[1], after[2])
             } else {
-                let a = self.get_value(g, p[0], p[1], p[2]);
-                let b = self.get_value(g, q[0], q[1], q[2]);
-                let (a, b) = (self.s(a), self.s(b));
-                // `MIN(a, b)`
-                if a < b { a } else { b }
-            }
-        };
-        let mut a = axis(g, x, w, [x + 1, y, z], [x - 1, y, z]);
-        let mut b = axis(g, y, h, [x, y + 1, z], [x, y - 1, z]);
-        let mut c = axis(g, z, d, [x, y, z + 1], [x, y, z - 1]);
+                self.get_in(i + step)
+            };
+            self.s(v)
+        } else if at == size - 1 {
+            let v = self.get_in(i - step);
+            self.s(v)
+        } else {
+            let a = self.s(self.get_in(i + step));
+            let b = self.s(self.get_in(i - step));
+            if a < b { a } else { b }
+        }
+    }
+
+    /// `_UpdateValue(x, y, z)`: the eikonal update from the smaller neighbour on each axis.
+    fn update_value(&mut self, g: &mut Globals, i: usize, x: i32, y: i32, z: i32) -> f32 {
+        let (w, h, d) = (self.w, self.h, self.d);
+        let (wu, plane) = (self.wu, self.plane);
+        let mut a = self.axis(g, i, x, w, 1, [x + 1, y, z]);
+        let mut b = self.axis(g, i, y, h, wu, [x, y + 1, z]);
+        let mut c = self.axis(g, i, z, d, plane, [x, y, z + 1]);
         if a > b {
             std::mem::swap(&mut a, &mut b);
         }
@@ -304,24 +391,24 @@ impl Fm<'_> {
         let i = self.idx(x, y, z);
         if self.status[i] == FAR {
             self.status[i] = TRIAL;
-            let v = self.update_value(g, x, y, z);
+            let v = self.update_value(g, i, x, y, z);
             self.set(i, v);
-            self.push([x, y, z]);
+            self.push(i);
         }
     }
 
-    /// `_UpdatePoint(x, y, z)`.
-    fn update_point(&mut self, g: &mut Globals, x: i32, y: i32, z: i32) {
-        let i = self.idx(x, y, z);
+    /// `_UpdatePoint(x, y, z)` of the place `i`.
+    #[inline]
+    fn update_point(&mut self, g: &mut Globals, i: usize, x: i32, y: i32, z: i32) {
         match self.status[i] {
             FAR => {
                 self.status[i] = TRIAL;
-                let v = self.update_value(g, x, y, z);
+                let v = self.update_value(g, i, x, y, z);
                 self.set(i, v);
-                self.push([x, y, z]);
+                self.push(i);
             }
             TRIAL => {
-                let v = self.update_value(g, x, y, z);
+                let v = self.update_value(g, i, x, y, z);
                 self.set(i, v);
             }
             _ => {}
@@ -337,7 +424,7 @@ impl Fm<'_> {
             self.set(i, half);
             if self.status[i] == FAR {
                 self.status[i] = ALIVE;
-                self.alive.push([x, y, z]);
+                self.alive.push(i);
             }
         }
     }
@@ -345,7 +432,7 @@ impl Fm<'_> {
     /// `InitTrialFromAlive()`.
     fn init_trial_from_alive(&mut self, g: &mut Globals) {
         for k in 0..self.alive.len() {
-            let [x, y, z] = self.alive[k];
+            let (x, y, z) = self.coords(self.alive[k]);
             if x > 0 {
                 self.add_trial_point(g, x - 1, y, z);
             }
@@ -377,15 +464,30 @@ impl Fm<'_> {
         label: i32,
     ) -> Result<(), Fatal> {
         let (w, h, d) = (src.vg.width, src.vg.height, src.vg.depth);
+        let fr = src.frame_reader(0);
         let mut lab = |g: &mut Globals, x: i32, y: i32, z: i32| -> Result<i32, Fatal> {
-            let v = mri_get_vox_val(g, err, src, x, y, z, 0, 0)?;
-            Ok(label_of(g, v))
+            let v = match fr.as_ref().and_then(|r| r.get(x, y, z)) {
+                Some(v) => v,
+                None => mri_get_vox_val(g, err, src, x, y, z, 0, 0)?,
+            };
+            Ok(match round_int(v) {
+                Some(l) => l,
+                None => label_of(g, v),
+            })
         };
+        // whether each voxel's label is `label`, kept from the first pass (the second asks only
+        // that: `val1 != val2 && (val1 == label || val2 == label)` is "one of the two is the
+        // label"; its reads give the first pass's values and notices again)
+        let n = (w.max(0) as usize) * (h.max(0) as usize) * (d.max(0) as usize);
+        let mut is_label = vec![0u64; n.div_ceil(64)];
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
                     let val = lab(g, x, y, z)?;
                     let i = self.idx(x, y, z);
+                    if val == label {
+                        is_label[i / 64] |= 1 << (i % 64);
+                    }
                     if (val != label) != self.neg {
                         let l = self.limit;
                         self.set(i, l);
@@ -395,17 +497,17 @@ impl Fm<'_> {
                 }
             }
         }
+        let on = |i: usize| is_label[i / 64] >> (i % 64) & 1 == 1;
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
                     let px = if x < self.w - 1 { x + 1 } else { x };
                     let py = if y < self.h - 1 { y + 1 } else { y };
                     let pz = if z < self.d - 1 { z + 1 } else { z };
-                    let val1 = lab(g, x, y, z)?;
+                    let l1 = on(self.idx(x, y, z));
                     let mut add = false;
                     for (qx, qy, qz) in [(px, y, z), (x, py, z), (x, y, pz)] {
-                        let val2 = lab(g, qx, qy, qz)?;
-                        if val1 != val2 && (val1 == label || val2 == label) {
+                        if l1 != on(self.idx(qx, qy, qz)) {
                             add = true;
                             self.add_alive(qx, qy, qz);
                         }
@@ -425,40 +527,39 @@ impl Fm<'_> {
     /// every point still queued is far again, at the limit.
     fn run(&mut self, g: &mut Globals, limit: f32) {
         self.limit = limit;
-        while let Some(&pt) = self.heap.first() {
-            let v = self.at(pt);
+        let (wu, plane) = (self.wu, self.plane);
+        while let Some(&i) = self.heap.first() {
+            let v = self.val(i);
             if self.s(v) >= self.s(limit) {
                 // the order the queue empties in changes nothing: every point ends far, at the limit
                 for k in 0..self.heap.len() {
-                    let [x, y, z] = self.heap[k];
-                    let i = self.idx(x, y, z);
-                    self.status[i] = FAR;
-                    self.set(i, limit);
+                    let j = self.heap[k];
+                    self.status[j] = FAR;
+                    self.set(j, limit);
                 }
                 self.heap.clear();
                 return;
             }
             self.pop();
-            let [x, y, z] = pt;
-            let i = self.idx(x, y, z);
+            let (x, y, z) = self.coords(i);
             self.status[i] = ALIVE;
             if x > 0 {
-                self.update_point(g, x - 1, y, z);
+                self.update_point(g, i - 1, x - 1, y, z);
             }
             if x < self.w - 1 {
-                self.update_point(g, x + 1, y, z);
+                self.update_point(g, i + 1, x + 1, y, z);
             }
             if y > 0 {
-                self.update_point(g, x, y - 1, z);
+                self.update_point(g, i - wu, x, y - 1, z);
             }
             if y < self.h - 1 {
-                self.update_point(g, x, y + 1, z);
+                self.update_point(g, i + wu, x, y + 1, z);
             }
             if z > 0 {
-                self.update_point(g, x, y, z - 1);
+                self.update_point(g, i - plane, x, y, z - 1);
             }
             if z < self.d - 1 {
-                self.update_point(g, x, y, z + 1);
+                self.update_point(g, i + plane, x, y, z + 1);
             }
         }
     }
@@ -498,18 +599,7 @@ fn pass(
     let n = status.len();
     let reproduce = g.notices.reproduce();
     let chunk = dist.chunk.as_mut().expect("voxels");
-    let mut fm = Fm {
-        neg,
-        w,
-        h,
-        d,
-        vals: &mut chunk[..4 * n],
-        status,
-        heap: Vec::new(),
-        alive: Vec::new(),
-        limit,
-        undef: None,
-    };
+    let mut fm = Fm::new(neg, (w, h, d), &mut chunk[..4 * n], status, limit);
     // `Init()`: every point far
     fm.status.fill(FAR);
     if let Some(m) = mask {
@@ -883,18 +973,7 @@ pub fn outside_match(
     let (x0, y0, z0) = (distance.xstart, distance.ystart, distance.zstart);
     let (sx, sy, sz) = (distance.vg.xsize, distance.vg.ysize, distance.vg.zsize);
     let chunk = mri.chunk.as_mut().expect("voxels");
-    let mut fm = Fm {
-        neg: false,
-        w,
-        h,
-        d,
-        vals: &mut chunk[..4 * n],
-        status,
-        heap: Vec::new(),
-        alive: Vec::new(),
-        limit,
-        undef: None,
-    };
+    let mut fm = Fm::new(false, (w, h, d), &mut chunk[..4 * n], status, limit);
     // `Init()`: every point far
     fm.status.fill(FAR);
     // `InitForOutsideMatch`'s segmentation (`mri_seg`, `MRIalloc`: its messages for an empty extent)

@@ -2,7 +2,9 @@
 // A black-box probe of FreeSurfer 8.2.0's file helpers (specs/freesurfer-io.md, part 1: the binary
 // readers and writers of one number on C streams and znz files, the file-name helpers and file
 // tests, the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the
-// program), linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
+// program; part 2: the tags, the matrix tags, the binary colour tables, a volume geometry's stored
+// form, the tags of an .mgz and of FreeSurfer's NIfTI extension and their lengths), linked against
+// the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
 // README.md beside this file; a candidate program takes the same ones.
@@ -33,9 +35,14 @@
 
 #include "MRIio_old.h"
 #include "bfileio.h"
+#include "colortab.h"
 #include "diag.h"
 #include "error.h"
 #include "fio.h"
+#include "fstagsio.h"
+#include "matrix.h"
+#include "mri.h"
+#include "tags.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -523,9 +530,959 @@ static void puttable(TSV *t)
   }
 }
 
+// ---- part 2: structures (README.md, "Encodings of part 2") ------------------------------------
+
+static std::vector<std::string> splitc(const std::string &s, char c)
+{
+  std::vector<std::string> v;
+  size_t a = 0;
+  for (;;) {
+    size_t b = s.find(c, a);
+    v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a));
+    if (b == std::string::npos) break;
+    a = b + 1;
+  }
+  return v;
+}
+static float fbits(const std::string &t)
+{
+  uint32_t u = (uint32_t)strtoul(t.c_str(), NULL, 16);
+  float f;
+  memcpy(&f, &u, 4);
+  return f;
+}
+static double dbits(const std::string &t)
+{
+  uint64_t u = (uint64_t)strtoull(t.c_str(), NULL, 16);
+  double d;
+  memcpy(&d, &u, 8);
+  return d;
+}
+static std::string xstr(const std::string &t)
+{
+  if (t.empty() || t[0] != 'x') bad("a string must start with x");
+  return unhex(t.c_str() + 1);
+}
+static int ival(const std::string &t) { return (int)strtol(t.c_str(), NULL, 10); }
+
+// a matrix: null, or m<rows>/<cols>/<element bits>... (floats, row by row)
+static MATRIX *getmat(const std::string &t)
+{
+  if (t == "null") return NULL;
+  if (t.empty() || t[0] != 'm') bad("a matrix must start with m");
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() < 2) bad("matrix size");
+  int r = ival(p[0]), c = ival(p[1]);
+  if (r < 0 || c < 1 || (long)p.size() != 2 + (long)r * c) bad("matrix elements");
+  MATRIX *m = MatrixAlloc(r, c, MATRIX_REAL);
+  for (int i = 0; i < r; i++)
+    for (int j = 0; j < c; j++) m->rptr[i + 1][j + 1] = fbits(p[2 + (size_t)i * c + j]);
+  return m;
+}
+// a matrix printed: null, or <rows> <cols> and its elements' bits row by row
+static void putmat(MATRIX *m)
+{
+  if (!m) {
+    out("null");
+    return;
+  }
+  puti(m->rows);
+  puti(m->cols);
+  for (int i = 1; i <= m->rows; i++)
+    for (int j = 1; j <= m->cols; j++) putbits(&m->rptr[i][j], 4);
+}
+
+// the bytes of a field of n bytes up to its last byte other than 0 (the rest are zeros)
+static void putfield(const char *f, size_t n)
+{
+  while (n > 0 && f[n - 1] == 0) n--;
+  out(hexbytes(f, n));
+}
+
+// a volume geometry: g<valid>,<width>,<height>,<depth>,<18 float bits: xsize ysize zsize x_r x_a
+// x_s y_r y_a y_s z_r z_a z_s c_r c_a c_s s_r s_a s_s>,<the name field's bytes x-hex (1,024 at
+// most, zeros after them)>
+static void getvg(const std::string &t, VOL_GEOM *v)
+{
+  if (t.empty() || t[0] != 'g') bad("a geometry must start with g");
+  std::vector<std::string> p = splitc(t.substr(1), ',');
+  if (p.size() != 23) bad("a geometry has 23 fields");
+  v->valid = ival(p[0]);
+  v->width = ival(p[1]);
+  v->height = ival(p[2]);
+  v->depth = ival(p[3]);
+  float *f[18] = {&v->xsize, &v->ysize, &v->zsize, &v->x_r, &v->x_a, &v->x_s, &v->y_r, &v->y_a, &v->y_s,
+                  &v->z_r,   &v->z_a,   &v->z_s,   &v->c_r, &v->c_a, &v->c_s, &v->s_r, &v->s_a, &v->s_s};
+  for (int k = 0; k < 18; k++) *f[k] = fbits(p[4 + k]);
+  std::string b = xstr(p[22]);
+  if (b.size() > STRLEN) bad("a name field holds 1024 bytes");
+  memset(v->fname, 0, STRLEN);
+  memcpy(v->fname, b.data(), b.size());
+}
+static void putvg(VOL_GEOM *v)
+{
+  puti(v->valid);
+  puti(v->width);
+  puti(v->height);
+  puti(v->depth);
+  float *f[18] = {&v->xsize, &v->ysize, &v->zsize, &v->x_r, &v->x_a, &v->x_s, &v->y_r, &v->y_a, &v->y_s,
+                  &v->z_r,   &v->z_a,   &v->z_s,   &v->c_r, &v->c_a, &v->c_s, &v->s_r, &v->s_a, &v->s_s};
+  for (int k = 0; k < 18; k++) putbits(f[k], 4);
+  putfield(v->fname, STRLEN);
+}
+
+// a colour table: null, or c<version>,<nentries>,<file name x-hex>[,<index>/<name x-hex>/<ri>/<gi>/
+// <bi>/<ai>]... (the other places empty)
+static COLOR_TABLE *getct(const std::string &t)
+{
+  if (t == "null") return NULL;
+  if (t.empty() || t[0] != 'c') bad("a colour table must start with c");
+  std::vector<std::string> p = splitc(t.substr(1), ',');
+  if (p.size() < 3) bad("a colour table has a version, a count and a name");
+  COLOR_TABLE *ct = (COLOR_TABLE *)calloc(1, sizeof(COLOR_TABLE));
+  ct->version = ival(p[0]);
+  ct->nentries = ival(p[1]);
+  ct->entries = (CTE **)calloc(ct->nentries > 0 ? (size_t)ct->nentries : 1, sizeof(CTE *));
+  std::string fn = xstr(p[2]);
+  if (fn.size() >= STRLEN || fn.find('\0') != std::string::npos) bad("a table name of 1023 bytes at most, no NUL");
+  memcpy(ct->fname, fn.data(), fn.size());
+  for (size_t k = 3; k < p.size(); k++) {
+    std::vector<std::string> q = splitc(p[k], '/');
+    if (q.size() != 6) bad("an entry has 6 fields");
+    int i = ival(q[0]);
+    if (i < 0 || i >= ct->nentries || ct->entries[i]) bad("an entry's index");
+    CTE *e = (CTE *)calloc(1, sizeof(CTE));
+    std::string nm = xstr(q[1]);
+    if (nm.size() >= STRLEN || nm.find('\0') != std::string::npos) bad("an entry name of 1023 bytes at most, no NUL");
+    memcpy(e->name, nm.data(), nm.size());
+    e->ri = ival(q[2]);
+    e->gi = ival(q[3]);
+    e->bi = ival(q[4]);
+    e->ai = ival(q[5]);
+    ct->entries[i] = e;
+  }
+  return ct;
+}
+// a table printed: null, or its version, entry count and file name (to its NUL), then each entry in
+// place order, 64 at most (<index> <name> <ri> <gi> <bi> <ai> and the bits of rf gf bf af), then
+// the count of entries and the FNV-1a 64-bit hash of all their printed forms, each followed by \n
+static void putct(COLOR_TABLE *ct)
+{
+  if (!ct) {
+    out("null");
+    return;
+  }
+  puti(ct->version);
+  puti(ct->nentries);
+  out(hexbytes(ct->fname, strnlen(ct->fname, STRLEN)));
+  uint64_t h = 1469598103934665603ULL;
+  long n = 0;
+  for (int i = 0; i < ct->nentries; i++) {
+    CTE *e = ct->entries[i];
+    if (!e) continue;
+    std::string save = R;
+    R.clear();
+    puti(i);
+    out(hexbytes(e->name, strnlen(e->name, STRLEN)));
+    puti(e->ri);
+    puti(e->gi);
+    puti(e->bi);
+    puti(e->ai);
+    putbits(&e->rf, 4);
+    putbits(&e->gf, 4);
+    putbits(&e->bf, 4);
+    putbits(&e->af, 4);
+    std::string one = R;
+    R = save;
+    if (n < 64) R += one;
+    one.back() = '\n';
+    for (unsigned char ch : one) {
+      h ^= ch;
+      h *= 1099511628211ULL;
+    }
+    n++;
+  }
+  puti(n);
+  char b[17];
+  snprintf(b, sizeof b, "%016" PRIx64, h);
+  out(b);
+}
+
+// a frame: f<type>,<TE>,<TR>,<flip>,<TI>,<TD> (float bits),<TM> (double bits),<sequence type>,
+// <echo spacing>,<echo train length>,<read dir x3>,<pe dir x3>,<slice dir x3> (float bits),<label>,
+// <name field x-hex>,<dof>,<matrix (/-separated, or null)>,<thresh> (float bits),<units>,<DX>,<DY>,
+// <DZ>,<DR>,<DP>,<DS>,<bvalue> (double bits), then four times <ramp>,<flat> (64-bit),<amp> (double
+// bits): 44 fields
+static void getframe(const std::string &t, MRI_FRAME *fr)
+{
+  if (t.empty() || t[0] != 'f') bad("a frame must start with f");
+  std::vector<std::string> p = splitc(t.substr(1), ',');
+  if (p.size() != 44) bad("a frame has 44 fields");
+  size_t k = 0;
+  fr->type = ival(p[k++]);
+  fr->TE = fbits(p[k++]);
+  fr->TR = fbits(p[k++]);
+  fr->flip = fbits(p[k++]);
+  fr->TI = fbits(p[k++]);
+  fr->TD = fbits(p[k++]);
+  fr->TM = dbits(p[k++]);
+  fr->sequence_type = ival(p[k++]);
+  fr->echo_spacing = fbits(p[k++]);
+  fr->echo_train_len = fbits(p[k++]);
+  for (int i = 0; i < 3; i++) fr->read_dir[i] = fbits(p[k++]);
+  for (int i = 0; i < 3; i++) fr->pe_dir[i] = fbits(p[k++]);
+  for (int i = 0; i < 3; i++) fr->slice_dir[i] = fbits(p[k++]);
+  fr->label = ival(p[k++]);
+  std::string nm = xstr(p[k++]);
+  if (nm.size() > STRLEN) bad("a name field holds 1024 bytes");
+  memset(fr->name, 0, STRLEN);
+  memcpy(fr->name, nm.data(), nm.size());
+  fr->dof = ival(p[k++]);
+  if (fr->m_ras2vox) MatrixFree(&fr->m_ras2vox);
+  fr->m_ras2vox = getmat(p[k++]);
+  fr->thresh = fbits(p[k++]);
+  fr->units = ival(p[k++]);
+  double *d[7] = {&fr->DX, &fr->DY, &fr->DZ, &fr->DR, &fr->DP, &fr->DS, &fr->bvalue};
+  for (int i = 0; i < 7; i++) *d[i] = dbits(p[k++]);
+  long *ramp[4] = {&fr->D1_ramp, &fr->D2_ramp, &fr->D3_ramp, &fr->D4_ramp};
+  long *flat[4] = {&fr->D1_flat, &fr->D2_flat, &fr->D3_flat, &fr->D4_flat};
+  double *amp[4] = {&fr->D1_amp, &fr->D2_amp, &fr->D3_amp, &fr->D4_amp};
+  for (int i = 0; i < 4; i++) {
+    *ramp[i] = strtol(p[k++].c_str(), NULL, 10);
+    *flat[i] = strtol(p[k++].c_str(), NULL, 10);
+    *amp[i] = dbits(p[k++]);
+  }
+}
+// a frame printed: the same fields in the same order (the name field to its last byte other than 0,
+// the matrix as putmat prints it)
+static void putframe(MRI_FRAME *fr)
+{
+  puti(fr->type);
+  putbits(&fr->TE, 4);
+  putbits(&fr->TR, 4);
+  putbits(&fr->flip, 4);
+  putbits(&fr->TI, 4);
+  putbits(&fr->TD, 4);
+  putbits(&fr->TM, 8);
+  puti(fr->sequence_type);
+  putbits(&fr->echo_spacing, 4);
+  putbits(&fr->echo_train_len, 4);
+  for (int i = 0; i < 3; i++) putbits(&fr->read_dir[i], 4);
+  for (int i = 0; i < 3; i++) putbits(&fr->pe_dir[i], 4);
+  for (int i = 0; i < 3; i++) putbits(&fr->slice_dir[i], 4);
+  puti(fr->label);
+  putfield(fr->name, STRLEN);
+  puti(fr->dof);
+  putmat(fr->m_ras2vox);
+  putbits(&fr->thresh, 4);
+  puti(fr->units);
+  double *d[7] = {&fr->DX, &fr->DY, &fr->DZ, &fr->DR, &fr->DP, &fr->DS, &fr->bvalue};
+  for (int i = 0; i < 7; i++) putbits(d[i], 8);
+  long *ramp[4] = {&fr->D1_ramp, &fr->D2_ramp, &fr->D3_ramp, &fr->D4_ramp};
+  long *flat[4] = {&fr->D1_flat, &fr->D2_flat, &fr->D3_flat, &fr->D4_flat};
+  double *amp[4] = {&fr->D1_amp, &fr->D2_amp, &fr->D3_amp, &fr->D4_amp};
+  for (int i = 0; i < 4; i++) {
+    puti(*ramp[i]);
+    puti(*flat[i]);
+    putbits(amp[i], 8);
+  }
+}
+
+// labels x * y * z (each an int), z fastest
+static int ***labels(int x, int y, int z, int fill)
+{
+  int ***l = (int ***)calloc(x > 0 ? (size_t)x : 1, sizeof(int **));
+  for (int i = 0; i < x; i++) {
+    l[i] = (int **)calloc(y > 0 ? (size_t)y : 1, sizeof(int *));
+    for (int j = 0; j < y; j++) {
+      l[i][j] = (int *)calloc(z > 0 ? (size_t)z : 1, sizeof(int));
+      for (int k = 0; k < z; k++) l[i][j][k] = fill;
+    }
+  }
+  return l;
+}
+
+// a buffer of max(n, the data's size, 1) bytes: the data, then zeros
+static std::vector<char> padded(const std::string &data, long long n)
+{
+  size_t sz = data.size();
+  if (n > 0 && (size_t)n > sz) sz = (size_t)n;
+  std::vector<char> b(sz ? sz : 1, 0);
+  memcpy(b.data(), data.data(), data.size());
+  return b;
+}
+
+// the data file of a reader: x<hex> written to d.bin, or @<name> a fixture name as it is
+static std::string cdata()
+{
+  const std::string &src = tok();
+  if (!src.empty() && src[0] == '@') return src.substr(1);
+  spit("d.bin", xstr(src));
+  return "d.bin";
+}
+
+// ---- part 2: the commands ----------------------------------------------------------------------
+
+// tagwc op...: the tag writers on a C stream (o.bin created)
+static void tagwc()
+{
+  unlink("o.bin");
+  FILE *fp = fopen("o.bin", "wb");
+  if (!fp) bad("cannot open o.bin");
+  errno = 0;  // the probe's own unlink may have left ENOENT
+  while (more()) {
+    std::string op = tok();
+    out(op);
+    fflush(stdout);
+    if (op == "s") {
+      int tag = (int)geti();
+      long long len = geti(), here = -7777;
+      puti(TAGwriteStart(fp, tag, &here, len));
+      puti(here);
+    }
+    else if (op == "e")
+      puti(TAGwriteEnd(fp, geti()));
+    else if (op == "w") {
+      int tag = (int)geti();
+      long long len = geti();
+      if (len < 0) bad("a writer's length is not negative");
+      std::vector<char> b = padded(xstr(tok()), len);
+      puti(TAGwrite(fp, tag, b.data(), len));
+    }
+    else if (op == "m") {
+      int tag = (int)geti();
+      MATRIX *m = getmat(tok());
+      puti(TAGwriteMatrix(fp, m, tag));
+    }
+    else
+      bad("unknown tag writer");
+    fflush(stdout);
+  }
+  fclose(fp);
+  out("|");
+  std::string b = slurp("o.bin");
+  out(hexbytes(b.data(), b.size()));
+}
+
+// tagwz g op...: the tag writers on a znz file (o.bin, g 1 compressed)
+static void tagwz()
+{
+  int gz = (int)geti();
+  unlink("o.bin");
+  znzFile fp = znzopen("o.bin", "wb", gz);
+  if (znz_isnull(fp)) bad("cannot open o.bin");
+  errno = 0;  // the probe's own unlink may have left ENOENT
+  while (more()) {
+    std::string op = tok();
+    out(op);
+    fflush(stdout);
+    if (op == "s") {
+      int tag = (int)geti();
+      long long len = geti(), here = -7777;
+      puti(znzTAGwriteStart(fp, tag, &here, len));
+      puti(here);
+    }
+    else if (op == "e")
+      puti(znzTAGwriteEnd(fp, geti()));
+    else if (op == "m") {
+      int tag = (int)geti();
+      MATRIX *m = getmat(tok());
+      puti(znzWriteMatrix(fp, m, tag));
+    }
+    else
+      bad("unknown znz tag writer");
+    fflush(stdout);
+  }
+  znzclose(fp);
+  out("|");
+  bool found;
+  std::string b = gzslurp("o.bin", &found);
+  out(found ? hexbytes(b.data(), b.size()) : "nofile");
+}
+
+// tagrc S op...: the tag readers on a C stream
+static void tagrc()
+{
+  std::string name = cdata();
+  struct stat st;
+  long long fsize = stat(name.c_str(), &st) == 0 ? (long long)st.st_size : 0;
+  errno = 0;
+  FILE *fp = fopen(name.c_str(), "rb");
+  if (!fp) {
+    out("nofile");
+    puti(errno);
+    P = T.size();
+    return;
+  }
+  while (more()) {
+    std::string op = tok();
+    out(op);
+    fflush(stdout);
+    if (op == "t") {
+      long long len = -7777;
+      puti(TAGreadStart(fp, &len));
+      puti(len);
+    }
+    else if (op == "k") {
+      int tag = (int)geti();
+      long long len = geti();
+      fflush(stdout);
+      puti(TAGskip(fp, tag, len));
+    }
+    else if (op == "d") {
+      long long len = geti();
+      // room for the length or the whole file, whichever is larger
+      long long n = len >= 0 ? len : fsize;
+      std::vector<char> b((size_t)(n > fsize ? n : fsize) + 16, (char)0xee);
+      puti(TAGread(fp, b.data(), len));
+      out(hexbytes(b.data(), (size_t)n));
+    }
+    else if (op == "m") {
+      errno = 0;
+      MATRIX *m = TAGreadMatrix(fp);
+      int e = errno;
+      putmat(m);
+      puti(e);
+    }
+    else
+      bad("unknown tag reader");
+    fflush(stdout);
+  }
+  out("|");
+  puti(ftell(fp));
+  puti(feof(fp) ? 1 : 0);
+  puti(ferror(fp) ? 1 : 0);
+  puti(errno);
+  fclose(fp);
+}
+
+// tagrz m S op...: the tag readers on a znz file (m and S as zread's)
+static znzFile zdata(long long *fsize)
+{
+  std::string mode = tok();
+  const std::string &src = tok();
+  znzFile fp;
+  if (!src.empty() && src[0] == '@') {
+    errno = 0;
+    fp = znzopen(src.c_str() + 1, "rb", mode != "0");
+    *fsize = 0;
+  }
+  else {
+    std::string d = xstr(src);
+    *fsize = (long long)d.size();
+    fp = znz_data(mode, d);
+  }
+  return fp;
+}
+static void tagrz()
+{
+  long long fsize;
+  znzFile fp = zdata(&fsize);
+  if (znz_isnull(fp)) {
+    out("nofile");
+    puti(errno);
+    P = T.size();
+    return;
+  }
+  while (more()) {
+    std::string op = tok();
+    out(op);
+    fflush(stdout);
+    if (op == "t") {
+      int zl = (int)geti();
+      long long len = -7777;
+      puti(znzTAGreadStart(fp, &len, zl));
+      puti(len);
+    }
+    else if (op == "k") {
+      int tag = (int)geti();
+      long long len = geti();
+      fflush(stdout);
+      puti(znzTAGskip(fp, tag, len));
+    }
+    else if (op == "m") {
+      errno = 0;
+      MATRIX *m = znzReadMatrix(fp);
+      int e = errno;
+      putmat(m);
+      puti(e);
+    }
+    else
+      bad("unknown znz tag reader");
+    fflush(stdout);
+  }
+  out("|");
+  puti(znzeof(fp) ? 1 : 0);
+  puti(znztell(fp));
+  puti(errno);
+  znzclose(fp);
+}
+
+// cmdl S...: TAGmakeCommandLineString of the arguments, into a buffer of 1 MiB
+static void cmdl()
+{
+  std::vector<std::string> a;
+  while (more()) a.push_back(xstr(tok()));
+  std::vector<char *> argv;
+  for (std::string &s : a) argv.push_back(&s[0]);
+  argv.push_back(NULL);
+  static char line[1 << 20];
+  memset(line, 0x7e, sizeof line);
+  puti(TAGmakeCommandLineString((int)a.size(), argv.data(), line));
+  out(hexbytes(line, strnlen(line, sizeof line)));
+}
+
+// ctw s ct: a binary colour table written; s 0 a C stream, 0n none, 1 a plain znz file, 1n none, 2
+// a compressed znz file
+static void ctw()
+{
+  std::string s = tok();
+  COLOR_TABLE *ct = getct(tok());
+  unlink("o.bin");
+  int r;
+  fflush(stdout);
+  if (s == "0" || s == "0n") {
+    FILE *fp = s == "0" ? fopen("o.bin", "wb") : NULL;
+    errno = 0;  // the probe's own unlink may have left ENOENT
+    r = CTABwriteIntoBinary(ct, fp);
+    if (fp) fclose(fp);
+  }
+  else if (s == "1" || s == "2" || s == "1n") {
+    znzFile z = s == "1n" ? NULL : znzopen("o.bin", "wb", s == "2");
+    errno = 0;
+    r = znzCTABwriteIntoBinary(ct, z);
+    if (!znz_isnull(z)) znzclose(z);
+  }
+  else
+    bad("unknown stream");
+  fflush(stdout);
+  puti(r);
+  out("|");
+  bool found;
+  std::string b = gzslurp("o.bin", &found);
+  out(found ? hexbytes(b.data(), b.size()) : "nofile");
+}
+
+// ctr 0 S | ctr 0n | ctr 1 m S: a binary colour table read from a C stream, none, or a znz file
+static void ctr()
+{
+  std::string s = tok();
+  fflush(stdout);
+  if (s == "0n") {
+    putct(CTABreadFromBinary(NULL));
+    return;
+  }
+  if (s == "1n") {
+    putct(znzCTABreadFromBinary(NULL));
+    return;
+  }
+  if (s == "0") {
+    std::string name = cdata();
+    errno = 0;
+    FILE *fp = fopen(name.c_str(), "rb");
+    if (!fp) {
+      out("nofile");
+      puti(errno);
+      return;
+    }
+    COLOR_TABLE *ct = CTABreadFromBinary(fp);
+    fflush(stdout);
+    putct(ct);
+    out("|");
+    puti(ftell(fp));
+    puti(feof(fp) ? 1 : 0);
+    puti(errno);
+    fclose(fp);
+    return;
+  }
+  if (s != "1") bad("unknown stream");
+  long long fsize;
+  znzFile fp = zdata(&fsize);
+  if (znz_isnull(fp)) {
+    out("nofile");
+    puti(errno);
+    return;
+  }
+  COLOR_TABLE *ct = znzCTABreadFromBinary(fp);
+  fflush(stdout);
+  putct(ct);
+  out("|");
+  puti(znzeof(fp) ? 1 : 0);
+  puti(znztell(fp));
+  puti(errno);
+  znzclose(fp);
+}
+
+// vgw g nifti shearless geometry: VOL_GEOM::write
+static void vgw()
+{
+  int gz = (int)geti(), nifti = (int)geti(), shearless = (int)geti();
+  VOL_GEOM v;
+  getvg(tok(), &v);
+  unlink("o.bin");
+  znzFile z = znzopen("o.bin", "wb", gz);
+  if (znz_isnull(z)) bad("cannot open o.bin");
+  errno = 0;  // the probe's own unlink may have left ENOENT
+  v.write(z, nifti != 0, shearless != 0);
+  znzclose(z);
+  bool found;
+  std::string b = gzslurp("o.bin", &found);
+  out(found ? hexbytes(b.data(), b.size()) : "nofile");
+}
+
+// vgr m S nifti shearless geometry: VOL_GEOM::read into the given geometry
+static void vgr()
+{
+  long long fsize;
+  znzFile fp = zdata(&fsize);
+  int nifti = (int)geti(), shearless = (int)geti();
+  VOL_GEOM v;
+  getvg(tok(), &v);
+  if (znz_isnull(fp)) {
+    out("nofile");
+    puti(errno);
+    return;
+  }
+  fflush(stdout);
+  v.read(fp, nifti != 0, shearless != 0);
+  fflush(stdout);
+  putvg(&v);
+  out("|");
+  puti(znzeof(fp) ? 1 : 0);
+  puti(znztell(fp));
+  puti(errno);
+  znzclose(fp);
+}
+
+static MRI *frames_mri(int n) { return MRIallocHeader(1, 1, 1, MRI_UCHAR, n); }
+
+// fsw g nifti writer...: FStagsIO's writers in a row on o.bin
+static void fsw()
+{
+  int gz = (int)geti(), nifti = (int)geti();
+  unlink("o.bin");
+  znzFile z = znzopen("o.bin", "wb", gz);
+  if (znz_isnull(z)) bad("cannot open o.bin");
+  errno = 0;  // the probe's own unlink may have left ENOENT
+  FStagsIO io(z, nifti != 0);
+  while (more()) {
+    std::string w = tok();
+    out(w);
+    fflush(stdout);
+    int r;
+    if (w == "tag") {
+      int tag = (int)geti();
+      long long len = geti();
+      if (len < 0) bad("a writer's length is not negative");
+      std::vector<char> b = padded(xstr(tok()), len);
+      r = io.write_tag(tag, b.data(), len);
+    }
+    else if (w == "mat") {
+      int tag = (int)geti();
+      r = io.write_matrix(getmat(tok()), tag);
+    }
+    else if (w == "ctab")
+      r = io.write_old_colortable(getct(tok()));
+    else if (w == "frames") {
+      int n = (int)geti();
+      MRI *mri = frames_mri(n);
+      for (int i = 0; i < n; i++) getframe(tok(), &mri->frames[i]);
+      r = io.write_mri_frames(mri);
+    }
+    else if (w == "geom") {
+      int sl = (int)geti();
+      VOL_GEOM a, b;
+      getvg(tok(), &a);
+      getvg(tok(), &b);
+      r = io.write_gcamorph_geom(&a, &b, sl != 0);
+    }
+    else if (w == "meta") {
+      int a = (int)geti(), b = (int)geti();
+      r = io.write_gcamorph_meta(a, b, dbits(tok()));
+    }
+    else if (w == "labels") {
+      int x = (int)geti(), y = (int)geti(), zz = (int)geti();
+      int ***l = labels(x, y, zz, 0);
+      for (int i = 0; i < x; i++)
+        for (int j = 0; j < y; j++)
+          for (int k = 0; k < zz; k++) l[i][j][k] = (int)geti();
+      r = io.write_gcamorph_labels(x, y, zz, l);
+    }
+    else if (w == "dof")
+      r = io.write_dof((int)geti());
+    else if (w == "scan") {
+      MRI *mri = frames_mri(1);
+      mri->te = fbits(tok());
+      mri->ti = fbits(tok());
+      mri->flip_angle = dbits(tok());
+      mri->FieldStrength = fbits(tok());
+      std::string pe;
+      mri->pedir = getxn(&pe) ? strdup(pe.c_str()) : NULL;
+      r = io.write_scan_parameters(mri);
+    }
+    else if (w == "ras" || w == "rasx") {
+      VOL_GEOM v;
+      getvg(tok(), &v);
+      r = w == "ras" ? io.write_ras_xform(&v) : io.write_ras_xform_extra(&v);
+    }
+    else if (w == "end")
+      r = io.write_endtag();
+    else
+      bad("unknown FStagsIO writer");
+    fflush(stdout);
+    puti(r);
+  }
+  znzclose(z);
+  out("|");
+  bool found;
+  std::string b = gzslurp("o.bin", &found);
+  out(found ? hexbytes(b.data(), b.size()) : "nofile");
+}
+
+// fsr m S nifti op...: FStagsIO's readers in a row
+static void fsr()
+{
+  long long fsize;
+  znzFile z = zdata(&fsize);
+  int nifti = (int)geti();
+  if (znz_isnull(z)) {
+    out("nofile");
+    puti(errno);
+    P = T.size();
+    return;
+  }
+  FStagsIO io(z, nifti != 0);
+  while (more()) {
+    std::string op = tok();
+    out(op);
+    fflush(stdout);
+    if (op == "t") {
+      int zl = (int)geti();
+      long long len = -7777;
+      puti(io.read_tagid_len(&len, zl));
+      puti(len);
+    }
+    else if (op == "d") {
+      long long len = geti();
+      if (len < 0) bad("a reader's length is not negative here");
+      std::vector<char> b((size_t)(len > fsize ? len : fsize) + 16, (char)0xee);
+      puti(io.read_data(b.data(), len));
+      out(hexbytes(b.data(), (size_t)len));
+    }
+    else if (op == "m") {
+      errno = 0;
+      MATRIX *m = io.read_matrix();
+      int e = errno;
+      fflush(stdout);
+      putmat(m);
+      puti(e);
+    }
+    else if (op == "c") {
+      COLOR_TABLE *ct = io.read_old_colortable();
+      fflush(stdout);
+      putct(ct);
+    }
+    else if (op == "f" || op == "F") {
+      // F <n> <len> <first> <last>: only the fields first to last (0 to 43, the frame encoding's
+      // order) of each frame printed, so a line shows one run of numbers
+      int n = (int)geti();
+      long long len = geti();
+      int first = 0, last = 43;
+      if (op == "F") {
+        first = (int)geti();
+        last = (int)geti();
+      }
+      MRI *mri = frames_mri(n);
+      int r = io.read_mri_frames(mri, len);
+      fflush(stdout);
+      puti(r);
+      for (int i = 0; i < n; i++) {
+        if (op == "f") {
+          putframe(&mri->frames[i]);
+          continue;
+        }
+        // the frame's fields as putframe prints them, one entry per field
+        std::string save = R;
+        R.clear();
+        putframe(&mri->frames[i]);
+        std::string all = R;
+        R = save;
+        std::vector<std::string> t = splitc(all.substr(0, all.size() - 1), ' ');
+        std::vector<std::string> f;
+        size_t k = 0;
+        for (int j = 0; j < 44 && k < t.size(); j++) {
+          if (j == 22 && t[k] != "null") {
+            // the matrix: rows, columns and its elements
+            long rr = strtol(t[k].c_str(), NULL, 10), cc = strtol(t[k + 1].c_str(), NULL, 10);
+            size_t m = 2 + (size_t)(rr * cc);
+            std::string s;
+            for (size_t q = 0; q < m; q++) s += (q ? " " : "") + t[k + q];
+            f.push_back(s);
+            k += m;
+          }
+          else
+            f.push_back(t[k++]);
+        }
+        for (int j = first; j <= last && j < (int)f.size(); j++) out(f[(size_t)j]);
+      }
+    }
+    else if (op == "g" || op == "G") {
+      // G: both geometries read, the first one printed (the second's fields after a cut are
+      // memory contents, which would hide the first's)
+      int sl = (int)geti();
+      VOL_GEOM a, b;
+      getvg(tok(), &a);
+      getvg(tok(), &b);
+      puti(io.read_gcamorph_geom(&a, &b, sl != 0));
+      putvg(&a);
+      if (op == "g") putvg(&b);
+    }
+    else if (op == "e") {
+      int a = -7777, b = -7777;
+      double k = -7777;
+      puti(io.read_gcamorph_meta(&a, &b, &k));
+      puti(a);
+      puti(b);
+      putbits(&k, 8);
+    }
+    else if (op == "l") {
+      int x = (int)geti(), y = (int)geti(), zz = (int)geti();
+      int ***l = labels(x, y, zz, -7777);
+      puti(io.read_gcamorph_labels(x, y, zz, l));
+      for (int i = 0; i < x; i++)
+        for (int j = 0; j < y; j++)
+          for (int k = 0; k < zz; k++) puti(l[i][j][k]);
+    }
+    else if (op == "o") {
+      int d = -7777;
+      puti(io.read_dof(&d));
+      puti(d);
+    }
+    else if (op == "s") {
+      long long dlen = geti();
+      MRI *mri = frames_mri(1);
+      int r = io.read_scan_parameters(mri, dlen);
+      fflush(stdout);
+      puti(r);
+      putbits(&mri->te, 4);
+      putbits(&mri->ti, 4);
+      putbits(&mri->flip_angle, 8);
+      putbits(&mri->FieldStrength, 4);
+      // the direction: its bytes to the first NUL within the dlen - 19 bytes made for it
+      long long room = dlen - 19;
+      if (!mri->pedir)
+        out("null");
+      else
+        out(hexbytes(mri->pedir, room > 0 ? strnlen(mri->pedir, (size_t)room) : 0));
+    }
+    else if (op == "r" || op == "x") {
+      VOL_GEOM v;
+      getvg(tok(), &v);
+      puti(op == "r" ? io.read_ras_xform(&v) : io.read_ras_xform_extra(&v));
+      fflush(stdout);
+      putvg(&v);
+    }
+    else if (op == "k") {
+      int tag = (int)geti();
+      long long len = geti();
+      fflush(stdout);
+      puti(io.skip_tag(tag, len));
+    }
+    else
+      bad("unknown FStagsIO reader");
+    fflush(stdout);
+  }
+  out("|");
+  puti(znzeof(z) ? 1 : 0);
+  puti(znztell(z));
+  puti(errno);
+  znzclose(z);
+}
+
+// fsl what ...: FStagsIO's tag lengths
+static void fsl()
+{
+  std::string w = tok();
+  long long r;
+  if (w == "tag") {
+    int tag = (int)geti();
+    long long len = geti();
+    int n = (int)geti(), a = (int)geti();
+    r = FStagsIO::getlen_tag(tag, len, n != 0, a != 0);
+  }
+  else if (w == "mat") {
+    int n = (int)geti(), a = (int)geti();
+    r = FStagsIO::getlen_matrix(n != 0, a != 0);
+  }
+  else if (w == "ctab") {
+    COLOR_TABLE *ct = getct(tok());
+    int n = (int)geti(), a = (int)geti();
+    r = FStagsIO::getlen_old_colortable(ct, n != 0, a != 0);
+  }
+  else if (w == "frames") {
+    int k = (int)geti(), n = (int)geti(), a = (int)geti();
+    MRI *mri = frames_mri(k);
+    r = FStagsIO::getlen_mri_frames(mri, n != 0, a != 0);
+  }
+  else if (w == "geom") {
+    std::string s = xstr(tok()), t = xstr(tok());
+    int n = (int)geti(), a = (int)geti(), sl = (int)geti();
+    r = FStagsIO::getlen_gcamorph_geom(s.c_str(), t.c_str(), n != 0, a != 0, sl != 0);
+  }
+  else if (w == "meta")
+    r = FStagsIO::getlen_gcamorph_meta(geti() != 0);
+  else if (w == "labels") {
+    int x = (int)geti(), y = (int)geti(), zz = (int)geti(), l = (int)geti(), n = (int)geti(), a = (int)geti();
+    r = FStagsIO::getlen_gcamorph_labels(x, y, zz, l, n != 0, a != 0);
+  }
+  else if (w == "dof") {
+    int d = (int)geti();
+    r = FStagsIO::getlen_dof(d, geti() != 0);
+  }
+  else if (w == "scan") {
+    MRI *mri = frames_mri(1);
+    std::string pe;
+    mri->pedir = getxn(&pe) ? strdup(pe.c_str()) : NULL;
+    r = FStagsIO::getlen_scan_parameters(mri, geti() != 0);
+  }
+  else if (w == "ras" || w == "rasx") {
+    VOL_GEOM v;
+    r = w == "ras" ? FStagsIO::getlen_ras_xform(&v, geti() != 0) : FStagsIO::getlen_ras_xform_extra(&v, geti() != 0);
+  }
+  else if (w == "end")
+    r = FStagsIO::getlen_endtag(geti() != 0);
+  else
+    bad("unknown length");
+  puti(r);
+}
+
 static void call(const std::string &c)
 {
-  if (c == "cread")
+  if (c == "tagwc")
+    tagwc();
+  else if (c == "tagwz")
+    tagwz();
+  else if (c == "tagrc")
+    tagrc();
+  else if (c == "tagrz")
+    tagrz();
+  else if (c == "cmdl")
+    cmdl();
+  else if (c == "ctw")
+    ctw();
+  else if (c == "ctr")
+    ctr();
+  else if (c == "vgw")
+    vgw();
+  else if (c == "vgr")
+    vgr();
+  else if (c == "fsw")
+    fsw();
+  else if (c == "fsr")
+    fsr();
+  else if (c == "fsl")
+    fsl();
+  else if (c == "cread")
     cread();
   else if (c == "zread")
     zread();

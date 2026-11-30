@@ -3319,7 +3319,11 @@ assigns its geometries as geometries assign (the cached matrices: section 1).
 
   The two volumes are part of the interface (FreeSurfer's callers always pass both and a 4 x 4 matrix): without one
   FreeSurfer reads through the missing volume and crashes (**(observed)**: `CRASH 11` for either, `vrules27`; the loop
-  allows any finished result there). The same volume as source and destination gives the same geometry twice.
+  allows any finished result there). The same volume as source and destination gives the same geometry twice. No defect
+  ID covers a missing volume here (the spec finisher's relay 25, answering the clean room's item 159): as for §67's
+  missing source volume, the call is outside the interface (no FreeSurfer program makes it), so a clean room may refuse
+  it as it chooses (an interface that cannot express it, or the end of the program with its own error and status 252),
+  noting no defect; nothing here is compared.
 
 ## 55. Segmentations onto another grid; SPM warps (3.1-37)
 (Made ready for the clean room by the spec finisher's relay 15: §69.2's groups `vaseg` and `vrules15`; and by its

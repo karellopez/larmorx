@@ -8,7 +8,10 @@ of the official programs and of the open probe (part 1's §9), and the cited sta
 
 **Made ready for the clean room part by part** by the spec finisher (FreeSurfer's foundations, track E): **part 1
 (§1-9) by its relay 24 (2026-11-29)**: the black-box validation plan (§9) with its open probe, a read-through as a
-clean-room reader (the gaps filled as behaviour), the defects' texts in `larmorx_core::defects` checked. Only the
+clean-room reader (the gaps filled as behaviour), the defects' texts in `larmorx_core::defects` checked; amended by its
+relay 25 (2026-11-30) with the answers to the clean room's items 166 to 168 (§1's gzip wrapper, §7) and the fixed
+group `irules1b`. **Part 2 (§10-18) by its relay 25 (2026-11-30)**, the same way (§18's plan on the same probe, grown
+by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the file that §100 held). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -97,9 +100,24 @@ moved through a transform; **part 42** (§164-165): GE ROI series read.
   no more (count 0; **(observed)**: a file whose trailer's last 4 bytes are cut gives all its bytes).
   Opening a folder compressed succeeds, and its reads return -1 with `errno` 21 (`EISDIR`) (**(observed)**);
   opened plain, its reads fail as §1's C streams say.
+- **The gzip wrapper** (RFC 1952) as zlib 1.2.11's `gzread` takes it (a clean room may read it itself around a raw
+  `inflate`, as fs.io's clean room does; **(observed)**: `irules1b`, hand-made files opened compressed): a file
+  that does not begin with the two bytes 31, 139 is read as it is (a file of the single byte 31 too); otherwise a
+  member is the header (the method 8; the flag bits 0xe0 clear; FTEXT ignored; FEXTRA's two-byte length and its bytes,
+  FNAME and FCOMMENT up to their NUL, FHCRC's two bytes, which must equal the low 16 bits of the CRC-32 of the
+  header before them), the deflate data (stored, fixed or dynamic blocks, several in a row), and the trailer (the
+  CRC-32 and the length modulo 2^32, both little-endian, both checked). Another method, a reserved flag bit, a wrong
+  header CRC, a damaged block (a stored block whose length and its complement disagree, for one), a wrong CRC-32 or
+  length: an error as above (here every read returns -1, from the first, since the whole member lies in the first
+  buffered piece). After a member, bytes that begin with 31, 139 start another member, whose data follow the first's
+  (an empty member adds nothing); any other bytes after a member (one byte 31 included) are ignored, no error. The end
+  of the file inside a header, its fields or a later member's header is no error either: the bytes decoded before it,
+  then none (a file of just 31, 139 gives no byte). An error in a later member: the earlier members' bytes are
+  delivered first (they form their own pieces), then -1.
 - Messages: "an error" is FreeSurfer's error line (`error: <message>`, with the NUL byte before the
   newline of FS-01 in `reproduce`, `specs/freesurfer-core.md`); "prints" means standard output.
   `Gdiag_no` is FreeSurfer's diagnostic index (-1 unless a program sets it).
+- Threads: nothing in part 1 runs on several threads; FreeSurfer's thread count changes none of its results.
 
 ## 2. Reading one number from a C stream
 
@@ -229,8 +247,12 @@ A table holds column names (byte strings), rows of doubles, and a `debug` flag.
 4. Rows: while the stream's end-of-file flag is not set, a row of as many numbers as there are names,
    each read as `fscanf("%lf")` reads (white space skipped, line ends included: rows are not lines;
    glibc's rules for the number's characters as `specs/freesurfer-core.md`'s `%f`, rounded to double;
-   `errno` `ERANGE` on overflow or a tiny inexact result, 0 when the end of the file comes before a
-   number). With `debug`: the row's number `n ` first, each number as `%g ` after it is read, and a
+   `errno` `ERANGE` (34) on overflow (±infinity) and on underflow, 0 when the end of the file comes before a
+   number). Underflow is `specs/freesurfer-maths.md` §18.1's rule for a double: the result inexact and its
+   magnitude, rounded to 53 bits with an unbounded exponent, below 2^-1022 (**(observed)**, `irules1b`, a table of one
+   number ending the file: `4.9e-324`, `2.2250738585072011e-308`, `1e-400` and `0x1.fffffffffffff4p-1023` set it, the
+   last read as 2^-1022 itself; `0x1p-1074`, `2.2250738585072014e-308`, `0x1.fffffffffffffcp-1023` and
+   `0x1.fffffffffffff8p-1023` (a tie, to even: 2^-1022) do not). With `debug`: the row's number `n ` first, each number as `%g ` after it is read, and a
    newline; the attempt that finds the end of the file prints its number and the newline too (`1 header a`,
    `1 1 `, `2 `, `rows = 1 cols = 1` for the table `a`, `1`, **(observed)**), and a row cut short its number
    and the numbers before its error line, without the newline. The end of the file before the row's first
@@ -247,8 +269,10 @@ by default the error `ERROR: TSV.read(): <f> has an entry that is not a number a
 col=<c>\n`, returning 1; `reproduce` stores FreeSurfer's previous number (0 for memory contents)
 where the reading moves on, and gives that error where FreeSurfer would never return.
 
-**`TSV::print(fp, fmt)`** prints the names separated by tabs and ended by a newline, then each row's
-numbers, each with `fmt` followed by a tab (a newline after the last column). `fmt` is a C format for
+**`TSV::print(fp, fmt)`** prints each name followed by a tab, the last one followed by a newline instead, then each
+row's numbers, each with `fmt` followed by a tab (a newline after the last column). A table without names prints
+nothing at all, not even an empty line, and its rows (of no numbers) nothing either (**(observed)**: `itsv` and
+`irules1b`, `tsvprint 0 <r> ...` with r from 0 to 3). `fmt` is a C format for
 one double: text, `%%`, and at most one conversion `%[-+ #0][width][.prec][l](f|F|e|E|g|G)` as glibc
 prints it (a format without a conversion prints its text). FS-173: a format with another conversion,
 `L`, `*` or more than one conversion prints register or memory contents or crashes in FreeSurfer, and
@@ -304,26 +328,42 @@ reaches FreeSurfer's licence check (the probe's binary does not contain it).
 `compare.py refs` (seed 7) runs each group's batch on the probe four times (plainly, plainly again with the stack below
 each call zeroed, and in the two guard runs: an inaccessible page right after each allocation, fill byte 90, then right
 before it, fill byte 165). A line whose four results are not the same depends on memory FreeSurfer does not own or
-never wrote (a **memory** line). The hash is the SHA-256 of the group's plain lines, each memory line and each line
+never wrote (a **memory** line). Since the spec finisher's relay 25 every run is started without address-space
+randomization (`setarch -R`): with it, a line whose result depends on an address FreeSurfer left in such memory (a crash
+or not, an error or a table) came out the same in all four runs in some sessions only, so the hashes changed from
+session to session; without it the four runs see the same addresses every time and still differ from one another
+(their environments move the stack, the guard allocator moves the heap). The hash is the SHA-256 of the group's plain lines, each memory line and each line
 where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64, zlib
-1.2.11), through the oracle-output cache, from it and twice without it (2026-11-29, the prebuilt probe from commit
-8a914867, log `oracles/logs/fs-io-probe-r24-final-2026-11-29.log`):
+1.2.11), through the oracle-output cache, from it and twice without it (2026-11-30, the prebuilt probe from commit
+0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; relay 24's hashes of 2026-11-29, with the build
+from 8a914867 and randomization, in the note below):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `iread` | 2 | 400 | 163 | 0 | 0 | `4fdecfe2e2a97b1fed6eb03aa4b8412d62d4f888b456c339fe0513a1a96e5d9a` |
-| `izread` | 1, 3 | 400 | 182 | 0 | 0 | `7ebe88fc8bcc76a23a96700e351c42b7ac26d159fdcd06110ad0a67ae32d2255` |
+| `iread` | 2 | 400 | 49 | 0 | 0 | `032c680186be85585ec5f9d0b6d3d54f5b8924bc5eccd715449b75981bf1658e` |
+| `izread` | 1, 3 | 400 | 82 | 0 | 0 | `0769dab37b20bc955932bf6c3426a00148c959b5712f1cbfa174bce6c63bc7fd` |
 | `iwrite` | 4 | 300 | 0 | 0 | 0 | `1bd0ad1e17134a357d6fd568d4ee443599553b064d741177c868c3f289818f69` |
 | `inames` | 5 | 300 | 0 | 0 | 0 | `c7d2935c74350eb8b64a6a63effc7d9f8883b335dc9d4295e07d87c850f2f961` |
 | `ifiles` | 6 | 150 | 19 | 0 | 0 | `c1d2897dce5b12e68ec69adacafc19a035228fb5354347517e8ece32c03bd5f7` |
 | `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
 | `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
-| `irules1` | 2 to 8 | 496 | 101 | 5 | 0 | `7aebf693cfda1dcf92638b0efcc6a4596794c1e4b127914d860b24c7074b3eea` |
-| all | | 2,536 | 542 | 5 | 0 | |
+| `irules1` | 2 to 8 | 496 | 57 | 5 | 0 | `69de5f5e1840fb4bf0a4ddd0f30f62121cfeba7c532b08cc3d97bc540220287f` |
+| `irules1b` | 1, 7 | 65 | 0 | 0 | 0 | `a801ee8bbbfac8d616de688a0907aceadfb11ab3b612a1283af00d6d4b541fc1` |
+| all | | 2,601 | 284 | 5 | 0 | |
+
+**Relay 25's probe and loop** (2026-11-30: the probe rebuilt from commit 0b19bcfd with part 2's commands, the runs
+without address-space randomization; log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`): the cases of the eight
+first groups are unchanged (`compare.py list`, both seeds), and so are five of their hashes (`iwrite`, `inames`,
+`ifiles`, `itsv`, `iswap`); `iread`, `izread` and `irules1` changed (from `4fdecfe2...`, 163, `7ebe88fc...`, 182, and
+`7aebf693...`, 101, before) only on lines where FreeSurfer completes a number cut by the end of the file from memory
+(FS-49, FS-167): the rebuilt probe's own code leaves other bytes there, and without randomization the four runs agree on
+many of those lines, which are then hashed with their values (they are compared in neither mode, §9.3). `irules1b` was
+added by the same relay, with the answers to the clean room's items 166 to 168 (§1's gzip wrapper, §7's `ERANGE` for
+doubles and its print of a table without names).
 
 With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
-`40edd4b4...` (163 memory or crash), `izread` `a011a079...` (179), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
-`itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles` and `irules1` as above (**(observed)**). The five exits
+`dc7e6635...` (63 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
+`itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles`, `irules1` and `irules1b` as above (**(observed)**). The five exits
 are `lcalloc`'s allocations that cannot be had (FS-174: status 0 after `Cannot calloc()`).
 
 The groups (README.md says what each case is): `iread` (§2), `izread` (§1, §3), `iwrite` (§4), `inames` (§5),
@@ -343,13 +383,14 @@ FS-172 (a word that is no number: FreeSurfer reads until its memory runs out, or
 defect it notes on a line is a line `upstream defect <ID> ...` of its standard error, taken out before the comparison.
 A difference is allowed on a line where FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a
 memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line of `iread`,
-`izread` or `irules1` where it noted FS-49 or FS-167 (the bytes a cut number takes from memory are, in the probe, what
+`izread`, `irules1` or `irules1b` where it noted FS-49 or FS-167 (the bytes a cut number takes from memory are, in the probe, what
 its own earlier calls left at that place: an artefact of the probe's code, so such a line is compared in neither
 mode), and on a line of `irules1`'s batch of FS-173's formats where it noted FS-173. Every other line must be
 identical in both modes: the results, the counts, `errno`, the end-of-file and error flags, the files' bytes, every
-message byte for byte. The probe as its own candidate: no unexplained difference in either mode, 2,093 lines identical
-and 443 different only on memory lines (`iread` 163, `izread` 182, `iswap` 12, `irules1` 86: the memory FreeSurfer
-never wrote differs from run to run) (**(observed)**, the same log).
+message byte for byte. The candidate runs with the probe's layout (`setarch -R`, §9.2). The probe as its own
+candidate: no unexplained difference in either mode, 2,546 lines identical and 55 different only on memory lines
+(`iread` 49, `irules1` 6: the memory FreeSurfer never wrote differs from run to run) (**(observed)**, relay 25's log;
+relay 24's, with randomization: 2,093 and 443).
 
 ### 9.4 The defects of part 1 (index)
 
@@ -379,18 +420,50 @@ for the other platforms are the clean room's own (CLAUDE.md rule 10).
 
 ## 10. Conventions of part 2
 
+Made ready for the clean room by the spec finisher's relay 25 (2026-11-30): §18's black-box plan with the open probe's
+part-2 commands, a read-through as a clean-room reader (the gaps filled as behaviour), §17.1 (numbers cut by the end of
+the file) gathered from §100 and checked, the defects' texts in `larmorx_core::defects` checked.
+
+- **The functions.** §11: `TAGreadStart`, `TAGread`, `TAGskip`, `TAGwriteStart`, `TAGwriteEnd`, `TAGwrite`,
+  `TAGmakeCommandLineString`, `znzTAGreadStart`, `znzTAGskip`, `znzTAGwriteStart`, `znzTAGwriteEnd`; §12:
+  `TAGwriteMatrix`, `TAGreadMatrix`, `znzWriteMatrix`, `znzReadMatrix`; §13: `CTABwriteIntoBinary`,
+  `CTABreadFromBinary`, `znzCTABwriteIntoBinary`, `znzCTABreadFromBinary`; §14: `FStagsIO`'s `getlen_*`; §15: a
+  volume geometry's `write` and `read` on znz files; §16 and §17: `FStagsIO`'s writers and readers. Not part of the
+  module (no FreeSurfer program reaches them): `TAGwriteCommandLine`, `TAGwriteAutoAlign`, `znzTAGwrite`,
+  `znzTAGwriteCommandLine`, `znzTAGreadFloat`, `znzWriteAutoAlignMatrix`, `znzReadAutoAlignMatrix`.
+- **Threads.** Nothing in this part runs on several threads; FreeSurfer's thread count (`OMP_NUM_THREADS`,
+  `FS_OMP_NUM_THREADS`) changes none of its results.
 - **Name buffers.** A volume geometry's file name and a frame's name are fields of 1,024 bytes
   (`STRLEN`) holding a C string; the bytes after its NUL are whatever an earlier, longer name stored
   in the same field left there (every such field starts as 1,024 zero bytes). Copying a name into
   a field (C's `strcpy`) writes the name and its NUL and leaves the bytes after them; a copy of a
   whole geometry starts from a zeroed field. These bytes reach the files in §15 and §17 (rule C:
   both modes keep and write them; no result depends on them).
-- A colour table's names and file name are C strings (at most 1,023 bytes kept).
+- **A colour table** holds a version (1 or 2 when read from a binary file), `nentries` places (each empty or an entry),
+  a file name (a 1,024-byte field holding a C string, at most 1,023 bytes kept) and its entries; an **entry** holds a
+  name (the same kind of field), the integers `ri`, `gi`, `bi`, `ai` (red, green, blue and opacity, 0 to 255 in a valid
+  table), the floats `rf`, `gf`, `bf`, `af`, a tissue type and a voxel count.
+- **A volume geometry** holds `valid`, `width`, `height`, `depth` (32-bit integers), the voxel sizes `xsize`, `ysize`,
+  `zsize`, the direction cosines `x_r x_a x_s y_r y_a y_s z_r z_a z_s`, the centre `c_r c_a c_s` and the shears `s_r
+  s_a s_s` (floats) and the name field. Printing (`vgprint`, `geomprint`) and removing shears are
+  `specs/freesurfer-mri.md`'s §11.
+- **A frame** (of a volume's frames, tag 42) holds `type`, `TE`, `TR`, `flip`, `TI`, `TD` (floats), `TM` (a double),
+  `sequence_type`, `echo_spacing`, `echo_train_len`, the read, phase-encoding and slice directions (three floats each),
+  `label`, the name field, `dof`, a matrix (`m_ras2vox`, possibly none), `thresh` (float), `units`, and the diffusion
+  fields `DX DY DZ DR DP DS bvalue` (doubles) and four gradients' `ramp`, `flat` (64-bit integers) and `amp` (double).
 - Numbers in files are big-endian, through §2-4's readers and writers (their messages, `Gdiag_no`
-  rule and FS-49/FS-167 memory contents included). "A float" is IEEE single, "a long" 64 bits.
+  rule and FS-49/FS-167 memory contents included). "A float" is IEEE single, "a long" 64 bits. A double
+  stored as a float is C's conversion (**(observed)**, `irules2`: to nearest, ties to even, subnormal results
+  included; beyond the largest float, infinity; a NaN keeps its sign and the top 23 bits of its 52-bit payload, its
+  quiet bit set: `7ff4000020000001` gives `7fe00001`, `7ff8000000012345` gives `7fc00000`).
+- **Messages.** "An error" is FreeSurfer's C-style error (`specs/freesurfer-core.md` §2: a line for `errno` when it is
+  not 0, then `error: ` + message, FS-01's NUL before the newline in `reproduce`); "ends the program" adds §3 there
+  (status: the code's low 8 bits; `ERROR_NOMEMORY` -2 gives 254). The diagnostic prints go to standard output, under
+  the bits of `Gdiag`: `DIAG_SHOW` (0x40) and `DIAG_INFO` (0x10000).
 - `%10lf` of a number: glibc's `printf` with 6 decimals, right-aligned in 10 characters (`nan`,
   `-nan`, `inf`, `-inf` for those values). Matrix numbers are single-precision values printed as
-  doubles.
+  doubles. Matrices are `specs/freesurfer-maths.md`'s (float elements, rows and columns from 1); `MatrixPrint` is its
+  §8.6 (precision 5).
 
 ## 11. Tags on C streams and znz files
 
@@ -400,57 +473,72 @@ A tag is a 32-bit tag number, usually a 64-bit data length, then the data. Tag n
 14 `GCAMORPH_AFFINE`, 15 `GCAMORPH_GEOM_PLUSSHEAR`, 20 `OLD_SURF_GEOM`, 22 `SURF_DATASPACE`, 23
 `SURF_MATRIXDATA`, 24 `SURF_TRANSFORMEDSPACE`, 30 `OLD_MGH_XFORM`, 31 `MGH_XFORM`, 32
 `GROUP_AVG_SURFACE_AREA`, 33 `AUTO_ALIGN`, 40 `SCALAR_DOUBLE`, 41 `PEDIR`, 42 `MRI_FRAME`, 43
-`FIELDSTRENGTH`, 44 `ORIG_RAS2VOX`, 45 `SCAN_PARAMETERS`, -1 `END_NIIHDREXTENSION`.
+`FIELDSTRENGTH`, 44 `ORIG_RAS2VOX`, 45 `SCAN_PARAMETERS`, -1 `END_NIIHDREXTENSION`. Any other number is read and
+written as a tag with a length (**(observed)**: 0, 5).
 
-- **`TAGreadStart(fp, &len)`** (C stream): reads the tag number; when that read sets the stream's
-  end-of-file flag, returns 0 and leaves `len`. Tag 30: `len` = a 32-bit number - 1; tags 20, 2, 1:
-  `len` = 0 (no length field); any other: `len` = a 64-bit number (§2's `freadLong`, its message at
-  the end of the file). Returns the tag. Tag 30's length cut by the end of the file takes the tag
-  number's bytes for its missing ones (FS-49, §100: at the very end 30, so `len` 29).
-- **`znzTAGreadStart(fp, &len, tagwithzerolen)`** (znz file): returns 0 (leaving `len`) when the
-  file is at its end before the tag number is read, or after it; a `tagwithzerolen` other than 0
-  equal to the tag gives `len` 0; tags 10, 11, 12 also have no length field; otherwise as above.
-- **`TAGskip(fp, tag, len)`, `znzTAGskip`**: reads `len` bytes and drops them; returns the bytes
-  read (an `int`). A length that cannot be allocated (negative, or beyond the largest object) ends
-  the program with the error `TAGskip: tag=<tag>, failed to calloc <n> bytes!` + newline and exit
-  status 254 (`ERROR_NOMEMORY`). FS-177: FreeSurfer's `<n>` is the length's low 32 bits as an
-  unsigned number (-1 shows 4294967295); by default the length itself, `reproduce` the low bits.
-  FS-178: FreeSurfer needs memory for the whole length before reading; beyond the machine's memory
-  it ends so even when the file holds a few bytes. Both modes read what the file holds without
-  holding it all (a note where the file held fewer bytes than the length).
+- **`TAGreadStart(fp, &len)`** (C stream): reads the tag number (§2's `freadInt`); when that read sets the stream's
+  end-of-file flag (the file ends before the tag number or inside it), returns 0 and leaves `len`. Tag 30: `len` = the
+  32-bit number that follows minus 1, in 64-bit arithmetic (-2^31 gives -2,147,483,649); tags 20, 2, 1: `len` = 0 (no
+  length field, nothing more read); any other: `len` = the 64-bit number that follows (§2's `freadLong`, with its error
+  `freadLong: fread failed` whenever the file holds fewer than its 8 bytes). Returns the tag. A length the file cuts:
+  §17.1 (**(observed)**: tag 30 at the very end: `len` 29; tag 30 and `ab cd`: `len` 0xabcd001e - 1).
+- **`znzTAGreadStart(fp, &len, tagwithzerolen)`** (znz file): returns 0 (leaving `len`, reading nothing) when the file
+  is already at its end (`znzeof`); reads the tag number (§3's `znzreadInt`) and returns 0 when the file is then at
+  its end; a `tagwithzerolen` other than 0 equal to the tag gives `len` 0 (nothing more read); tags 1, 2, 10, 11, 12
+  and 20 have no length field (`len` 0); tag 30 as above (§3's `znzreadInt`); any other a 64-bit length (§3's
+  `znzreadLong`, its message only as §3 says). Returns the tag. A tag number that ends exactly at the end of a file is
+  not at its end yet (§1): the length is then cut (§17.1).
+- **`TAGskip(fp, tag, len)`, `znzTAGskip(fp, tag, len)`**: reads `len` bytes and drops them; returns the number of
+  bytes the file gave (C's `int`). FreeSurfer first allocates the whole length; when it cannot (a negative length,
+  taken as C's unsigned size; or more memory than the system grants: the probe's runs grant 1 GiB of address space) it
+  ends the program: the line of `errno` 12 (`error: Cannot allocate memory`), then the error `TAGskip: tag=<tag>,
+  failed to calloc <n> bytes!` + newline (`znzTAGskip: ...` for the znz form; the message's own newline, then FS-01's
+  NUL and newline in `reproduce`), status 254 (`ERROR_NOMEMORY`) (**(observed)**). FS-177: FreeSurfer's `<n>` is the
+  length's low 32 bits as an unsigned number (-1 shows 4294967295, 2^32 + 5 shows 5); by default the length itself,
+  `reproduce` the low bits. FS-178: FreeSurfer needs memory for the whole length before reading, so a length beyond
+  the machine's memory ends it even when the file holds a few bytes. Both modes read what the file holds without
+  holding the whole length (a note where the length was larger than what the file held): only a negative length ends
+  the program in either mode.
 - **`TAGread(fp, buf, len)`**: `len` bytes into the caller's buffer (a negative length, as C's
   unsigned size, reads to the end of the file); a caller's buffer smaller than `len` is its own
   concern (the bytes beyond it are read and dropped here). Returns 0.
 - **`TAGwriteStart(fp, tag, &here, len)`**, **`znzTAGwriteStart`**: writes the tag number, sets
   `here` to the position after it (`ftell`; a compressed file's uncompressed position), writes the
-  64-bit length. **`TAGwriteEnd`, `znzTAGwriteEnd`**: nothing. **`TAGwrite(fp, tag, buf, len)`**:
-  start, `len` bytes of `buf`, end. All return 0.
-- **`TAGmakeCommandLineString(argc, argv, line)`**: `line` = each argument followed by one space.
-  Returns 0. FS-182: the caller's space is not checked (4,096 bytes in `mri_segment`): a longer line
+  64-bit length (§4's writers: FS-176's rounding in `reproduce`). **`TAGwriteEnd(fp, there)`, `znzTAGwriteEnd`**:
+  nothing (`there` unused). **`TAGwrite(fp, tag, buf, len)`**: start, `len` bytes of `buf`, end (the caller's buffer
+  holds them; a negative length is outside the interface: no program passes one). All return 0.
+- **`TAGmakeCommandLineString(argc, argv, line)`**: `line` = each argument followed by one space (no arguments: the
+  empty string). Returns 0. FS-182: the caller's space is not checked (4,096 bytes in `mri_segment`): a longer line
   corrupts FreeSurfer's memory; a clean room keeps the whole line and notes it.
 
 ## 12. Matrix tags
 
-The text of a 4 x 4 matrix is `Matrix` (or `AutoAlign`) followed by the 16 numbers row by row, each
-as one space and `%10lf` (§10).
+The text of a 4 x 4 matrix is `Matrix` followed by its 16 elements row by row, each as one space and `%10lf` (§10):
+the elements of rows 1 to 4 and columns 1 to 4 (a larger matrix: its first four rows' first four elements,
+**(observed)** 5 x 5).
 
-- **`TAGwriteMatrix(fp, M, tag)`** (C stream): the tag with the text's length (no NUL) and the text.
-- **`znzWriteMatrix(fp, M, tag)`**: the tag with length 1,600 and the text followed by zero bytes to
-  1,600.
-- FS-181: a matrix smaller than 4 x 4 makes FreeSurfer's writers print numbers from outside it; a
-  clean room prints 0 there in both modes and notes it.
-- **`TAGreadMatrix(fp)`**: a 4 x 4 matrix of zeros; then one `fscanf(fp, "%s")` (a word, skipped)
-  and 16 separate `fscanf(fp, "%f")` calls, row by row: a conversion that fails leaves its element 0
-  and the next call starts where it stopped (glibc's `%f`: `specs/freesurfer-core.md`; `errno` as
-  each call leaves it). FS-179: a word of 1,600 bytes or more corrupts FreeSurfer's memory; a clean
-  room reads it whole and notes it.
-- **`znzReadMatrix(fp)`**: `znzTAGreadStart` (its length unused), then 1,600 bytes, scanned as one
-  `sscanf(text, "%s %f %f ... %f")` (16 numbers): numbers go into a 4 x 4 matrix of zeros until a
-  conversion fails. The text ends at its first NUL byte. FS-179: a first word of 100 bytes or more
-  (as above). FS-180: when the 1,600 bytes hold no NUL (or the file ends inside them and the bytes
-  it gives hold none), FreeSurfer's scan reads on past them: a number that reaches their end
-  continues with memory contents; a clean room ends the text at the bytes read, in both modes, and
-  notes it where the scan reached their end.
+- **`TAGwriteMatrix(fp, M, tag)`** (C stream): `TAGwriteStart` with the text's length (no NUL), then the text.
+- **`znzWriteMatrix(fp, M, tag)`**: `znzTAGwriteStart` with length 1,600, then 1,600 bytes: the text followed by
+  zero bytes.
+- FS-181: a matrix smaller than 4 x 4 makes FreeSurfer's writers print numbers from outside it (**(observed)**: fewer
+  than four rows crash it; fewer than four columns take the next row's first elements, and the last row's from memory
+  it does not own); a clean room prints 0 for every element outside the matrix in both modes and notes it.
+- **`TAGreadMatrix(fp)`**: a 4 x 4 matrix of zeros; then one `fscanf(fp, "%s")` (white space skipped, then a word up
+  to the next white space, dropped) and 16 separate `fscanf(fp, "%f")` calls, row by row: each skips white space and
+  reads a float as `specs/freesurfer-maths.md` §18.1 says; a conversion that fails leaves its element 0 and the next
+  call starts where it stopped (a character no number takes stops every later one there too: `1,5` gives 1 and then
+  zeros); `errno` as the calls leave it (§18.1 there: `ERANGE` on overflow and underflow, and its rule at the end of
+  the input). Nothing is printed. FS-179: a word of 1,600 bytes or more overflows FreeSurfer's word buffer (**(observed)**:
+  words of 1,598 to 1,600 bytes give the numbers, one of 1,700 bytes ends it with `*** stack smashing detected ***`
+  and an abort); a clean room reads it whole and notes it.
+- **`znzReadMatrix(fp)`**: `znzTAGreadStart(fp, &len, 0)` (its tag and length unused), then a read of 1,600 bytes
+  (fewer at the end of the file), scanned as one `sscanf(text, "%s %f %f ... %f")` (16 numbers): the text ends at
+  its first NUL byte; the numbers go into a 4 x 4 matrix of zeros, row by row, until a conversion fails (the others
+  stay 0). FS-179: a first word of 100 bytes or more (the word buffer holds 100; **(observed)**: 98 to 150 bytes give
+  the numbers). FS-180: when the 1,600 bytes hold no NUL (or the file ends inside them and the bytes it gives hold
+  none), FreeSurfer's scan reads on past them: a number, or the white space before it, that reaches their end continues
+  with memory contents; a clean room ends the text at the bytes read, in both modes, and notes it where the scan
+  reached their end (**(observed)**: a sixteenth number of 9s running to the end is infinity with `errno` 34).
 
 ## 13. Binary colour tables
 
@@ -458,16 +546,17 @@ as one space and `%10lf` (§10).
 length + 1, then that many bytes: the name and its NUL), then for each entry in order its name (the
 same way) and four numbers `r, g, b, 255 - a`. **Version 2:** -2, the entry count (the largest
 structure number + 1, places that may be empty), the file name, the number of entries stored, then
-for each its structure number, name and four numbers. Writers store only non-empty entries;
-`version` (1 or 2) chooses the form; any other version: the error `CTABwriteIntoBinary: unknown
-version` and `ERROR_BADPARM` (-4); a missing table or stream: `CTABwriteIntoBinary: ct was NULL` /
-`... fp was NULL`, `ERROR_BADPARM`. FS-194 (kept, rule C): version 1 counts empty places but does not
-store them, so such a table reads back with its last entries taken from what follows it; FreeSurfer
-writes version 1 only for tables read from version-1 files, which have none.
+for each its structure number, name and four numbers. Writers store only non-empty entries, in place
+order; `version` (1 or 2) chooses the form; the count is the table's `nentries` as it is (negative too). Errors (each
+returns `ERROR_BADPARM`, -4, before anything is written; `0` otherwise): a missing table `CTABwriteIntoBinary: ct was
+NULL`, then a missing stream `CTABwriteIntoBinary: fp was NULL`, then any version but 1 and 2
+`CTABwriteIntoBinary: unknown version` (the znz writers' messages are the same words). FS-194 (kept, rule C): version
+1 counts empty places but does not store them, so such a table reads back with its last entries taken from what
+follows it; FreeSurfer writes version 1 only for tables read from version-1 files, which have none.
 
 Reading (the first number decides: positive is version 1's count, -2 version 2, anything else the
-error `CTABreadFromBinary: unknown version`; a missing stream `CTABreadFromBinary: fp was NULL`),
-the table gets the version read; each entry's floats are `(float)i / 255.0` stored as a float
+error `CTABreadFromBinary: unknown version`; a missing stream `CTABreadFromBinary: fp was NULL`, before anything is
+read), the table gets the version read; each entry's floats are `(float)i / 255.0` stored as a float
 (`r/255`, ..., `a = 255 - t`); its tissue type and voxel count are 0 (memory contents in FreeSurfer,
 which nothing reads for such a table). Errors (each returns no table): version 1 `nentries was <n>`
 (never: the count is positive), `file name length was <n>`, `structure <s> name length was <n>`
@@ -476,14 +565,18 @@ for negative lengths; version 2 `nentries was <n>`, `file name length was <n>`, 
 <n>`; each message starts `CTABreadFromBinaryV1: ` or `CTABreadFromBinaryV2: ` (`ERROR_BADPARM` for
 version 1's count, `ERROR_BADFILE` otherwise). On a C stream every name the file cannot complete
 also gives `CTABreadFromBinaryV1: could not read parameter(s)` (`ERROR_BADFILE`; these words in
-version 2 too); a znz stream gives none. Version 2 on a C stream with `Gdiag` bit `DIAG_SHOW` prints
-`[INFO] CTABreadFromBinaryV2(): ct->nentries=<n>, num_entries_to_read=<k>`; on a znz stream with
-`DIAG_INFO`, `[INFO] znzCTABreadFromBinaryV2(): fname = '<name>' (<min(len,1023)> bytes),
+version 2 too), and reading goes on; a znz stream gives none. Version 2 on a C stream with `Gdiag` bit `DIAG_SHOW` prints
+`[INFO] CTABreadFromBinaryV2(): ct->nentries=<n>, num_entries_to_read=<k>` after reading the count of entries
+stored; on a znz stream with `DIAG_INFO`, `[INFO] znzCTABreadFromBinaryV2(): fname = '<name>' (<min(len,1023)> bytes),
 ct->nentries=<n>, num_entries_to_read=<k>`; the C-stream version 2 writer with `DIAG_SHOW` prints
-`[DEBUG] CTABwriteIntoBinaryV2(): ct->entries=<n>, to_write=<k>`.
+`[DEBUG] CTABwriteIntoBinaryV2(): ct->entries=<n>, to_write=<k>` after writing the count of entries stored (each line
+ended by a newline). A count of entries stored of 0 or less reads no entry.
 
-Names: at most 1,023 bytes, up to the first NUL. Version 1 ends an entry's name after `len` bytes
-too. A compressed (znz) version 2 reads at most 1,023 bytes of each name. Defects:
+Names: on a C stream (both versions) and in version 1 on a znz file, every name (the table's file name and its
+entries') is read whole (the length's bytes) and kept up to its first NUL, at most 1,023 bytes; version 1 then also
+ends an entry's name after `len` bytes. Version 2 on a znz file reads at most 1,023 bytes of each name (the file name
+and the entries') straight into the name field (the table's file name field starts zeroed, an entry's does not).
+Defects:
 
 - FS-187: a name whose bytes in the file hold no NUL (a length of 0 on the C streams and in znz
   version 2's entries; a name the file ends inside; 1,023 bytes or more copied into an entry) has
@@ -500,11 +593,12 @@ too. A compressed (znz) version 2 reads at most 1,023 bytes of each name. Defect
   (version 2) in both modes with `CTABreadFromBinaryV<k>: could not allocate <n> entries`
   (`ERROR_NO_MEMORY`), notes version-1 counts above 65,536 and name lengths above 2^24 the file does
   not hold.
-- FS-192: a file that ends inside the table: FreeSurfer's missing numbers are memory contents, or on
-  a C stream the earlier number's bytes (FS-49, §100). Rule B: by default the error
-  `CTABreadFromBinaryV<k>: the file ends inside the colour table` (`ERROR_BADFILE`) and no table;
-  `reproduce` the table with the missing numbers FreeSurfer's where §100 gives them, else 0 (noted as
-  memory contents).
+- FS-192: a file that ends inside the table: FreeSurfer's missing numbers are memory contents, or the earlier number's
+  bytes (§17.1). Rule B: by default the missing numbers read as 0 and the reading goes on (its errors as they come);
+  a table it reaches the end of is not returned: the error `CTABreadFromBinaryV<k>: the file ends inside the colour
+  table` (`ERROR_BADFILE`), no table; `reproduce` returns the table, with the missing numbers FreeSurfer's where §17.1
+  gives them, else 0 (noted as memory contents). "Ends inside" means the reading met the end of the file (§1: a table
+  that ends exactly at the end of the file does not).
 
 ## 14. Tag lengths (`FStagsIO::getlen_*`)
 
@@ -517,7 +611,8 @@ its binary form (§13, version 2's or else version 1's layout); frames `10 x nfr
 metadata 12; its labels `x x y x z x size`; the degrees of freedom 4; the scan parameters 20 plus the
 phase-encoding direction's length + 1 (7, `UNKNOWN` without NUL, when there is none); the direction
 cosines and centre 48; the shears, extent and voxel sizes 36; the end tag 1.
-FS-184: the labels' product wraps at 2^31 in FreeSurfer (a 32-bit `int`); exact by default.
+FS-184: the labels' product wraps at 2^31 in FreeSurfer (32-bit arithmetic, before the 4 or 12 are added;
+**(observed)**: 1,024 x 1,024 x 512 x 4 gives -2,147,483,648); exact by default.
 FS-193: the extension's geometry length counts the names whole while §15 stores at most 512 bytes
 of each; by default the stored bytes, `reproduce` the whole names.
 
@@ -526,100 +621,230 @@ of each; by default the stored bytes, `reproduce` the whole names.
 **Write** (`.mgz` / extension): `valid`, width, height, depth (32-bit), the voxel sizes, the nine
 direction cosines and the centre (floats), the three shears unless shearless; then in an `.mgz` the
 first 512 bytes of the name field (§10: the bytes after the name included), in the extension the
-name's length (at most 512) and that many bytes (no NUL).
+name's length (at most 512) and that many bytes (no NUL; none for an empty name).
 
-**Read**: the same fields into the geometry (§3's readers, their messages and memory contents). An
-`.mgz`: the name field's first 512 bytes are cleared, then 512 bytes read into them. The extension:
-a length; `min(length, 512)` bytes read into the name field; when the length exceeds 512 the rest is
-read and dropped. FS-186: FreeSurfer does not end the name after the bytes read: an extension name
-over a longer earlier name keeps that name's rest after it, a length of 0 or less leaves the earlier
-name, and an `.mgz` name of 512 bytes or more continues with the field's bytes after 512. Rule A: by
-default a NUL follows the bytes the file gave (where FreeSurfer's name runs on); `reproduce` keeps
+**Read**: the same fields into the geometry (§3's readers, their messages and memory contents: every float the file
+cannot complete prints `freadFloat: fread failed`). An `.mgz`: the name field's first 512 bytes are cleared, then 512
+bytes read into them. The extension: a length `L`; when `L` is above 0, `min(L, 512)` bytes read into the name field
+from its start and, when `L` exceeds 512, the other `L - 512` bytes read and dropped. FS-186: FreeSurfer does not end
+the name after the bytes read: an extension name over a longer earlier name keeps that name's rest after it, a length
+of 0 or less leaves the earlier name, and an `.mgz` name of 512 bytes or more continues with the field's bytes after
+512. Rule A: by default a NUL follows the bytes the file gave (where FreeSurfer's name runs on); `reproduce` keeps
 FreeSurfer's. FS-185: FreeSurfer crashes for an extension name length beyond about 8 MiB (Linux's
-default stack size); both modes skip the rest (noted above 1 MiB).
+default stack size; **(observed)**: 8,000,000 reads on, 9,000,000 crashes); both modes skip the rest (noted above 1
+MiB).
 
 ## 16. The tags of an `.mgz` and of FreeSurfer's NIfTI extension: writers
 
-Each writer starts with the tag number and, where the tag has one (§14), the data length its
-`getlen_*` gives without `addtaglength`, then:
+`FStagsIO(fp, niftiheaderext)` writes and reads one znz file, in the `.mgz` form or the extension's. Each writer
+starts with the tag number and, where the tag has one (§14), the data length its `getlen_*` gives without
+`addtaglength`, then:
 
 - `write_tag(tag, data, dlen)`: `dlen` bytes of data.
-- `write_matrix(M, tag)`: an `.mgz`'s 1,600-byte text (§12); the extension's 16 floats row by row,
+- `write_matrix(M, tag)`: an `.mgz`'s 1,600-byte text (§12) through `write_tag`; the extension's 16 floats row by row,
   with the tag and length only when `tag` > 0.
-- `write_old_colortable(ct)`: the binary table (§13; its result not checked).
+- `write_old_colortable(ct)`: tag 1, in the extension its length, then the binary table (§13's znz writer, its
+  messages; its result not checked). A missing table in the extension form: FreeSurfer reads through it and crashes
+  (outside the interface; the `.mgz` form writes the tag, then §13's error).
 - `write_mri_frames(mri)`: an `.mgz`: per frame its type, TE, TR, flip, TI, TD, the mixing time
-  (stored as a float), sequence type, echo spacing, echo train length, the read, phase and slice
+  (stored as a float, §10), sequence type, echo spacing, echo train length, the read, phase and slice
   directions (3 floats each), label, the 1,024-byte name field (§10), degrees of freedom, the matrix as
-  a tag 0 (tag number 0, length 1,600, the text; a 4 x 4 of zeros when the frame has none or one of
-  no rows), threshold and units; a diffusion frame (type 1) then also DX, DY, DZ, DR, DP, DS, b-value
+  a tag 0 through `write_matrix(m, 0)` (tag number 0, length 1,600, the text; a 4 x 4 of zeros when the frame has none
+  or one of no rows), threshold and units; a diffusion frame (type 1) then also DX, DY, DZ, DR, DP, DS, b-value
   and mixing time (doubles) and four times ramp, flat (longs) and amplitude (double); then zero bytes
-  up to the length. The extension: per frame label, the name field and threshold.
+  up to the length (always fewer bytes than it). The extension: per frame label, the name field and threshold.
 - `write_gcamorph_geom(source, target, shearless)`: tag 10 (no length in an `.mgz`) or, with shears,
   15 (with a length); copies of the two geometries (copies: zeroed name fields, §10), made shearless
-  first when shearless (`specs/freesurfer-mri.md`'s shear removal), each in §15's form.
-- `write_gcamorph_meta(format, spacing, k)`: two 32-bit numbers and `k` as a float.
+  first when shearless (`specs/freesurfer-mri.md`'s shear removal, with its own prints), each in §15's form.
+- `write_gcamorph_meta(format, spacing, k)`: two 32-bit numbers and `k` as a float (§10).
 - `write_gcamorph_labels(x, y, z, labels)`: the labels with `z` fastest.
 - `write_dof(d)`; `write_scan_parameters(mri)`: TE and TI (floats), the flip angle (double), the
   field strength (float), the direction with its NUL (`UNKNOWN`, 7 bytes, without one when there is
   none); `write_ras_xform(vg)`: the nine cosines and the centre; `write_ras_xform_extra(vg)`: the
   shears, the extent (32-bit) and the voxel sizes; `write_endtag()`: tag -1, length 1, `*`.
 - All return 0. With `Gdiag` bit `DIAG_INFO` they print `[DEBUG] FStagsIO::<writer>() TAG = <tag
-  %-4d>, dlen = <bytes written %-6lld> (<start %-6lld> - <end %-6lld>)` (`write_tag` adds ` (<dlen
-  %-6lld>)`; the extension's matrix and frames print as `__write_matrix_niftiheaderext` and
-  `__write_mri_frames_niftiheaderext`); `write_matrix` first prints `[DEBUG] FStagsIO::write_matrix()`
-  and the matrix (`MatrixPrint`), and for an `.mgz` `[DEBUG] FStagsIO::write_matrix() TAG = <tag
-  %-4d>, len = 1600  ` and `[DEBUG] FStagsIO::write_matrix() <text>`; the geometry writer prints
-  both geometries before and after (`vgprint`) around its line; the RAS writers print the geometry
-  (`geomprint` with `[DEBUG] FStagsIO::write_ras_xform() ras xform info:` or `..._extra() ...`).
+  %-4d>, dlen = <bytes written %-6lld> (<start %-6lld> - <end %-6lld>)` + newline (start and end the file's positions
+  before and after the writer, a compressed file's uncompressed ones; `write_tag` adds ` (<dlen %-6lld>)`; the
+  extension's matrix and frames print as `__write_matrix_niftiheaderext` and `__write_mri_frames_niftiheaderext`);
+  `write_matrix` first prints `[DEBUG] FStagsIO::write_matrix()` and the matrix (`MatrixPrint`), and for an `.mgz`
+  `[DEBUG] FStagsIO::write_matrix() TAG = <tag %-4d>, len = 1600  ` and `[DEBUG] FStagsIO::write_matrix() <text>`
+  before `write_tag`'s line; the frames' matrices print so inside `write_mri_frames`, before its own line. The
+  geometry writer prints, after writing, the two given geometries (`vgprint`), its line, then the two copies as written;
+  the RAS writers print the geometry (`geomprint` with `[DEBUG] FStagsIO::write_ras_xform() ras xform info:` or
+  `..._extra() ...`, each followed by a newline) before their line (**(observed)**: `irules2`, every writer in both
+  forms with and without the bits).
 
 ## 17. The same tags: readers
 
 - `read_tagid_len(&len, tagwithzerolen)`: as `znzTAGreadStart` (§11), except that in the extension
-  every tag is followed by its 64-bit length (read before `tagwithzerolen` is considered).
-- `read_data(buf, len)`: `len` bytes into the caller's buffer.
+  every tag is followed by its 64-bit length (read before `tagwithzerolen` is considered: the extension's tags all have
+  one).
+- `read_data(buf, len)`: `len` bytes into the caller's buffer. Returns 0.
 - `read_matrix()`: the extension's 16 floats, or an `.mgz`'s 1,600 bytes of text as `znzReadMatrix`
-  scans them (FS-179, FS-180); with `DIAG_INFO`, `[DEBUG] FStagsIO::read_matrix()` and the matrix.
+  scans them (without the tag start: the caller has read it; FS-179, FS-180); with `DIAG_INFO`, `[DEBUG]
+  FStagsIO::read_matrix()` and the matrix (`MatrixPrint`).
 - `read_old_colortable()`: §13 on the znz file.
 - `read_mri_frames(mri, len)`: the volume's frames in §16's form (each name over the frame's name
   field, the matrix tag through `read_tagid_len` and `read_matrix`, the mixing time as a float and,
   for a diffusion frame, again as a double); then what is left of `len` after the bytes read is
-  skipped (FS-178), with `DIAG_INFO` after `[DEBUG] read_mri_frames() TAG = 42  , bytes_read = <n
-  %-6lld> (<start %-6lld> - <end %-6lld>), skip extra bytes <rest>` (the extension's
-  `__read_mri_frames_niftiheaderext()`); `DIAG_INFO` also prints each frame's matrix tag `[DEBUG]
-  FStagsIO::read_mri_frame() TAG = <tag %-4d>, len = <len %-6lld>` and the matrix.
+  skipped (FS-178: FreeSurfer allocates it first; a length it cannot have crashes it), with `DIAG_INFO` first
+  `[DEBUG] read_mri_frames() TAG = 42  , bytes_read = <n %-6lld> (<start %-6lld> - <end %-6lld>), skip extra bytes
+  <rest>` (the extension's `__read_mri_frames_niftiheaderext()`); `DIAG_INFO` also prints each frame's matrix tag
+  `[DEBUG] FStagsIO::read_mri_frame() TAG = <tag %-4d>, len = <len %-6lld>` and the matrix, after `read_matrix`'s own
+  print. Returns 0.
 - `read_gcamorph_geom(source, target, shearless)`: §15 twice. `read_gcamorph_meta`: two 32-bit
   numbers and a float (as a double). `read_gcamorph_labels(x, y, z, labels)`: `z` fastest.
   `read_dof`. `read_ras_xform(vg)`, `read_ras_xform_extra(vg)`: the writers' fields, with
   `DIAG_INFO` `geomprint` and `[DEBUG] FStagsIO::read_ras_xform(): from FS header extension:` (or
-  `..._extra(): ...`).
+  `..._extra(): ...`) after reading.
 - `read_scan_parameters(mri, dlen)`: TE, TI, flip angle, field strength, then the direction from the
-  `dlen - 20` bytes that follow (a C string), with `DIAG_INFO` `[DEBUG] read_scan_parameters():
-  bytesread=<n>, dlen=<dlen - 20>`. FS-183: `dlen` below 20 (or beyond the machine's memory) crashes
-  FreeSurfer, overwrites its memory or gives no direction; a clean room gives an empty direction
-  (below 20) or the bytes the file holds, in both modes, and notes it.
+  `dlen - 20` bytes that follow (a C string: a new zeroed buffer of `dlen - 19` bytes into which they are read), with
+  `DIAG_INFO` `[DEBUG] read_scan_parameters(): bytesread=<n>, dlen=<dlen - 20>`. FS-183: `dlen` below 20 (or beyond
+  the machine's memory) crashes FreeSurfer, overwrites its memory or gives no direction; a clean room gives an empty
+  direction (below 20) or the bytes the file holds, in both modes, and notes it.
 - `skip_tag(tag, len)`: §11's skip with the message `FStagsIO::skip_tag(): tag=<tag %-4d>, failed to
   calloc <n> bytes!` (FS-177, FS-178).
 - All the readers but `read_matrix`, `read_old_colortable` and `skip_tag` return 0.
 
-## 18. Validation plan (part 2)
+### 17.1 A number cut by the end of the file (FS-49, FS-167, FS-192)
 
-- The probe (`validation/probes/fs-io/`, commands `vgw`, `vgr`, `fsw`, `fsr`, `fsl`, `ctw`, `ctr`,
-  `tw`, `tr`, `ztw`, `ztr`, `cmdl`) runs FreeSurfer's own functions on generated cases: geometries
-  with names copied over earlier names (the bytes after them), every float class, shears or not;
-  every writer in both forms with `Gdiag` 0, `DIAG_INFO`, `DIAG_SHOW`; tag streams built by the
-  formats' rules (matrices with other first words, numbers glibc reads oddly, 1,600 bytes without a
-  NUL; colour tables of both versions with odd lengths, counts, versions, structure numbers; frames
-  with and without diffusion fields, odd lengths; geometries with names of 0 to 20,000,000 bytes;
-  scan parameters with short lengths; skips of negative, exact, longer and huge lengths), on plain,
-  compressed and plain-read-as-compressed files, then cut short, changed or extended at random.
-  Every result and message byte is compared; lines whose FreeSurfer result is memory contents
-  (FS-49, FS-167, FS-180, FS-187, FS-192) are compared and counted apart; FreeSurfer's crashes and
-  machine-dependent results (FS-179, FS-181, FS-183, FS-185, FS-188 beyond the entry, FS-189,
-  FS-191, skips beyond 256 MiB) are counted, not compared.
-- Measured on the replica (2026-11-13): seed 7, 46,000 cases of the 23 commands: `reproduce`
-  identical on 40,710 of 40,710 comparable lines (2,070 with memory digits), 3,003 lines of memory
-  contents compared apart, 2,287 not comparable; `fix` differs only with a notice. Seed 1, 2,200
-  portable cases: 1,927 identical, 273 not comparable.
+A reader of this part that meets the end of the file inside a number (fewer bytes than the number has, possibly none)
+completes it in FreeSurfer from the memory its earlier numbers left. By default the missing bytes are 0 and the
+defect is noted (FS-49 for §2's `freadInt` on a C stream, FS-167 for the other readers; FS-192 for the colour
+tables' end, §13). With `reproduce`, the missing bytes are FreeSurfer's where the rules below give them (the
+defect's notice then ends its text, before larmorx's bracketed hint, with the words `as in FreeSurfer`), 0 elsewhere
+(memory contents, noted as such and without those words; once one number of a run of the program took memory
+contents, the defect's notice says memory contents). The rules
+(**(observed)** on the probe, §18's `irules2`; the replica's measurements in §100 agree):
+
+- **The two memories.** Within one call of one of this part's functions, its numbers are read into two places of 8
+  bytes it keeps. The **shared bytes** take the integers, floats and longs (a C stream: §2's `freadInt` and `freadLong`;
+  a znz file: §3's `znzreadInt`, `znzreadFloat` and `znzreadLong`): a 32-bit integer or a float uses their last 4
+  bytes, a long all 8; after an integer or a long they hold the number's bytes in file order, after a float its 4
+  bytes reversed (least significant first). The **double bytes** take the doubles (§3's `znzreadDouble`): after a
+  double they hold its bytes reversed, and after a long the long's bytes reversed too (its byte swap passes through
+  them); an integer's or a float's read leaves them memory contents. A number the file cuts after `k` of its bytes
+  takes the file's `k` bytes, then the bytes that follow them in its memory as it stands, and is read big-endian (it
+  then leaves that memory as any number of its kind does). So two floats cut at 0 bytes in a row alternate between
+  the two orders, an integer or a float cut leaves the double bytes alone, a long cut after 4 or more bytes ends with
+  the integer before it (**(observed)**: tag 31 and `00 00 00 00 01 02`: `len` 0x000000000102001f), a double cut at 0
+  bytes after a long is that long's bytes reversed (**(observed)**: after a flat of 11, an amplitude of
+  `0b00000000000000`), and a cut short (`znzreadShort`) is always memory contents.
+- **The runs.** A memory holds the earlier number's bytes only when the same call read it, with nothing else
+  between but the readers of the other memory (an allocation, a name or data read, a print or a call of another
+  function of this part between: memory contents, and so is the first number of each call): the tag starts' lengths
+  after the tag number (§11, both streams, and `read_tagid_len`; `znzeof` between them changes nothing); in the
+  binary colour tables (both streams), the version and version 2's entry count, version 2's count of entries stored and
+  its first structure number (unless the diagnostic print comes between: `DIAG_SHOW` on a C stream, `DIAG_INFO` on a
+  znz file), each entry's red, green, blue and transparency, and version 2's next structure number after a
+  transparency; in `read_gcamorph_geom`, each geometry's validity, extent, fifteen floats, three shears (when read) and
+  the extension's name length (the name's read between the two geometries); `read_gcamorph_meta`'s three numbers;
+  every label of `read_gcamorph_labels`; in `read_mri_frames` (`.mgz` form), within a frame the type to the label,
+  the units after the threshold (the threshold follows the matrix tag's reads: memory contents, as the degrees of
+  freedom after the name), the diffusion numbers in their order (DX, the first double, memory contents; the longs
+  keeping the shared bytes of the units and of each other across the doubles between them; each amplitude after its
+  flat's reversed bytes), and the next frame's type after the frame's last integer, float or long (its units, or its
+  fourth flat); in the extension form, the next frame's label after the frame's threshold; the scan parameters' TI
+  after TE and the field strength after TI (the double between leaves the shared bytes); the twelve floats of
+  `read_ras_xform` and the nine numbers of `read_ras_xform_extra`.
+
+The probe can check these rules only where FreeSurfer's whole line is the same in its four runs (§18.3): numbers that
+follow a name read or a new call make the line a memory line, which is why the probe's `G` prints only the first
+geometry and `F` one run of a frame's fields (**(observed)**, `irules2`: every run above but the frames' matrix tags,
+cut at every byte or number).
+
+## 18. Validation plan (part 2, black box)
+
+Made ready for the clean room by the spec finisher's relay 25 (2026-11-30). The replica's own checks are not part of
+this plan.
+
+### 18.1 The probe
+
+The same prebuilt probe as part 1 (§9.1), grown by the commands `tagwc`, `tagwz`, `tagrc`, `tagrz`, `cmdl`, `ctw`,
+`ctr`, `vgw`, `vgr`, `fsw`, `fsr` and `fsl` (README.md beside it: their arguments, what each prints, and the
+encodings of matrices, geometries, colour tables and frames). Before the first FreeSurfer call of a command `errno` is
+0. A candidate takes the same commands and prints the same lines.
+
+### 18.2 The groups and their reference hashes
+
+`compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
+lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
+it (2026-11-30, the prebuilt probe from commit 0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `itags` | 11, 12 | 500 | 75 | 54 | 0 | `f44190d4331e93acc0732ec7924f70a9f282d90954438bc3023ac16398d1e9a4` |
+| `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
+| `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
+| `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
+| `irules2` | 11 to 17 | 1,706 | 363 | 15 | 0 | `778648491fe239f6d2834dd2497b8bc60afed16750025548445effb30af54182` |
+| all | | 3,361 | 519 | 74 | 0 | |
+
+With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, the same day: `itags`
+`3ac23ab7...` (85 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
+`49cb9dce...` (15, 4 exits), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
+or `skip_tag`'s message: negative lengths, and lengths beyond the probe's 1 GiB of address space, FS-178).
+
+The groups (README.md says what each case is): `itags` (§11, §12: tag writers on both streams, tag streams read on
+both streams with skips, data reads and matrices, plain, compressed and plain read as compressed, cut or changed; the
+command line), `ictab` (§13: tables written in both versions and others, on both streams and none; read back as
+written or with a count, length, structure number or version changed, cut), `ivgs` (§15: geometries with every kind of
+name field written in both forms, shears or not, and read back over other geometries, name lengths changed, cut),
+`ifst` (§14, §16, §17: writers in a row in both forms with and without `DIAG_INFO` and `DIAG_SHOW`; readers in a row on
+tag streams in both forms, cut; every length) and the fixed cases of `irules2` (every tag number through the three tag
+starts; §17.1's cuts at every byte of the tag starts, of both versions of a colour table on both streams with and
+without the diagnostic bits, and at every number of whole tags 7, 8, 9, 12, 13, 15, 42 and 45 in both forms; FS-177 and
+FS-178's skips; FS-179's and FS-180's matrix texts; FS-181's matrices in every writer; FS-182's long command line;
+FS-183's scan-parameter lengths; FS-184's label lengths; FS-185's and FS-186's names; FS-187 to FS-192 and FS-194's
+tables; FS-193's lengths; a double stored as a float; every writer with the diagnostic bits).
+
+### 18.3 The comparison
+
+`compare.py compare` as in §9.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode; its notices taken out
+before the comparison). A difference is allowed on a line where FreeSurfer did not finish and the candidate did; on a
+memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line where it noted
+one of the defects whose correction holds in both modes here (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-191:
+FreeSurfer's result there is memory contents, a crash or the machine's memory); and in both modes on a line where it
+noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number it filled
+with 0 for memory contents, §17.1). A line whose notices of those three all hold them is compared with `--mode reproduce`
+like every other line: the results, `errno`, the end-of-file flags and positions, the files' bytes, every message.
+The candidate runs with the probe's layout (`setarch -R`). The probe as its own candidate: no unexplained difference
+in either mode, 3,332 lines identical and 29 different only on memory lines (`itags` 2, `ifst` 3, `irules2` 24)
+(**(observed)**, the same log).
+
+### 18.4 The defects of part 2 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-49, FS-167 | a number cut by the end of the file (§17.1) | 0 for the missing bytes | §17.1's bytes, else 0 | compared where the notice says `as in FreeSurfer`, else allowed |
+| FS-176 | 64-bit lengths written (§11, §4) | exact | rounded to 53 bits | compared |
+| FS-177 | a skip's message (§11) | the length | its low 32 bits | compared |
+| FS-178 | a skip or the frames' rest longer than the machine's memory (§11, §17) | what the file holds | the same | allowed in both modes |
+| FS-179 | a matrix text's first word too long (§12) | read whole | the same | crash lines; compared where FreeSurfer finishes |
+| FS-180 | a matrix text without NUL (§12) | ended at the bytes read | the same | allowed in both modes |
+| FS-181 | a matrix smaller than 4 x 4 written (§12, §16) | 0 outside it | the same | allowed in both modes (memory or crash) |
+| FS-182 | a command line longer than the caller's space (§11) | the whole line | the same | compared (the probe's space is 1 MiB) |
+| FS-183 | the scan parameters' length below 20 or beyond memory (§17) | an empty direction or the file's bytes | the same | allowed in both modes |
+| FS-184 | the labels' length past 2^31 (§14) | exact | wrapped | compared |
+| FS-185 | an extension name length beyond about 8 MiB (§15) | skipped | skipped | crash lines; allowed |
+| FS-186 | a name read not ended (§15) | ended | not ended | compared |
+| FS-187 | a table name without NUL (§13) | ended after the file's bytes | the same | memory lines; allowed |
+| FS-188 | version 1's name length of 1,024 or more (§13) | nothing written past the name | the same | memory or crash lines |
+| FS-189 | version 2's structure number at or past the count (§13) | the error `read entry index` | the same | memory or crash lines |
+| FS-190 | znz version 2's long names (§13) | skipped | read as numbers | compared |
+| FS-191 | counts and lengths beyond memory (§13) | refused above 2^20 / 2^24 | the same | allowed in both modes |
+| FS-192 | a file that ends inside a table (§13, §17.1) | the error `the file ends inside the colour table` | the table | as FS-49 |
+| FS-193 | the extension's geometry length (§14) | the stored bytes | the whole names | compared |
+| FS-194 | version 1 with empty places (§13) | kept | kept | compared |
+| FS-01 | the error lines' NUL byte | none | the NUL | compared |
+
+### 18.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: §17.1's rules where the
+probe's lines are memory lines (the frames' matrix tags, the second geometry), the clean room's own ends of FS-178, FS-183 and
+FS-185 (FreeSurfer needs or crashes for memory the probe's 1 GiB does not grant), a negative length given to a writer
+(outside the interface), streams that fail other than at the end of the file, other platforms' `errno` values (Linux's
+are the reference). Golden cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
 
 ## 19. Conventions of part 3
 
@@ -2871,6 +3096,11 @@ right after another:
   after the name the dof alone, then after the matrix tag the threshold and units, the diffusion
   doubles as above, the longs with the ints; from one frame to the next); the scan parameters' floats
   (tag 45) around their double; the twelve floats of tag 8 and the nine numbers of tag 9.
+- Since the spec finisher's relay 25 (2026-11-30, **(observed)** on the open probe, §17.1, which states the rules of
+  part 2's readers as the clean room takes them): on a C stream `freadLong` reads into the same eight bytes as
+  `freadInt` (`TAGreadStart`'s 64-bit length cut after 4 or more of its bytes keeps the tag number's for its last
+  four, as on znzlib files); and a double read right after a long (a frame's amplitude after its flat) keeps that
+  long's bytes reversed, not memory contents: the long's byte swap passes through the double's bytes.
 
 By default the missing bytes are 0 (noted: FS-49, FS-167, FS-192); with `reproduce` the earlier
 number's bytes where the rule above gives them (the notice ends "as in FreeSurfer"), 0 elsewhere (noted

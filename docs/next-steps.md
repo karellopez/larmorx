@@ -88,6 +88,16 @@ reset on, **one agent at a time**, to save usage:
   `mri_pretess`, `mri_fill` (3.2-34 to 37). Each program complete (every option, message, exit status), validated
   against its recorded steps and the unit oracle; track E and the clean-room chain keep finishing wave 3.1's clean
   rooms on the same rhythm.
+- **Speed relays and threads** (the user, 2026-11-30: replicas run on threads where FreeSurfer does, every speed
+  figure at the same thread count on both sides; decision log): track A's relay 60 (batch 131: the surface reads,
+  `MRIseg2SegPVF` on threads, `MRIresampleFill`) and track D's relay 60 (batch 132: the fast marching 1.5 times
+  FreeSurfer's speed, the float convolution and soap bubble on threads, `mri_normalize`'s outlier loop and mask,
+  `mri_make_uchar`'s ball, `mri_concat`'s frame reductions; `mri_normalize` and `mri_concat` faster than FreeSurfer at
+  equal thread counts). Left (figures in the programs' findings): `mri_segment` (43 s against FreeSurfer's 30 s) and
+  `mri_make_uchar` (3.4 s against 2.7 s), slower in track C's per-voxel row reads and the MGZ writer's deflate; track
+  C's `MRIerode`/`MRIdilate` and track A's `MRIremoveNaNs` on threads; track D's `mri_binarize` and
+  `mri_edit_wm_with_aseg` loops; each track lists its complete programs that FreeSurfer runs on threads and the port
+  does not.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

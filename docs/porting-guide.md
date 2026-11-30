@@ -453,6 +453,18 @@ Optimisations must not change results beyond the original's own variability band
 a faster method changes results more, it is opt-in. Replicas stay faithful first (bit-exact),
 and are optimised only where exactness is kept.
 
+### Threads like the original's, and fair speed comparisons (the user, 2026-11-30)
+
+Where the original runs a step on several threads (OpenMP, a `-threads` option, `OMP_NUM_THREADS`), the replica runs
+that step on larmorx's explicit thread count too, with one answer for any count: fixed pieces whose borders do not
+depend on the thread count, combined (sums, the first error, printed lines) in the one-thread order, so the bits equal
+the original's one-thread result and the recorded calls. A test fails when the threaded path is broken
+(`larmorx-freesurfer-volumes/tests/label2vol_threads.rs`, `larmorx-freesurfer-filter/tests/conv_threads.rs`). Where the
+original's own output changes with its thread count, the replica keeps the one-thread answer and the difference is a
+finding with numbers (D13). Every speed figure, for replicas and clean rooms alike, compares the same thread count on
+both sides (1 against 1; where the original has threads also 4 against 4 and 8 against 8), timed in turns on a quiet
+machine, and names the thread counts.
+
 ## 9. Determinism and platforms
 
 larmorx gives the same bits on all six platforms, independent of the thread count (rule 5,

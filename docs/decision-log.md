@@ -2624,3 +2624,31 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   official `mri_robust_register` built with the correctly rounded functions prints larmorx's digits on all six
   recorded heads, byte for byte; the official build's last two printed digits on one head come from glibc's `hypot`
   (findings `freesurfer-robust-register.md` §3).
+
+## 2026-11-30: threads like the original's and fair speed comparisons; replicas and clean rooms confirmed (the user); the complex logarithm and the pushes (the orchestrator)
+
+- **Threads where the original has them** (the user: "if the original Freesurfer program support threads, we should
+  support it in our replica. The comparison should be fair. If you compare speed in a program using 1 thread and 4 in
+  the original, then it is not fair"): where FreeSurfer 8.2.0 runs a step on several threads (OpenMP), its replica runs
+  that step on larmorx's explicit thread count too, with one answer for any count (rule 5): the same bits as the
+  recorded calls. Where FreeSurfer's own output changes with its thread count, the port gives the one-thread answer and
+  the difference is a finding (D13: nondeterminism is never reproduced; FS-1304 is the first). Every speed figure
+  compares the same thread count on both sides (1 against 1; 4 against 4 and 8 against 8 where the original has
+  threads), in findings, records, reports and the site. Programs already complete get their threads in speed relays
+  (track A's `MRIseg2SegPVF`, batch 131; track D's float convolution and soap bubble, batch 132); a program ported from
+  now on gets them in its own relay. How: [porting-guide.md](porting-guide.md), "Threads like the original's, and fair
+  speed comparisons".
+- **Replicas and clean rooms, both** (the user, asked for the orchestrator's opinion, which had suggested a fast
+  version written with the source instead of a clean room for the permissively licensed upstreams): "Let keep it as it
+  is. Replicas and clean rooms": the decision of 2026-11-06 stands, a replica and a clean room for every program, the
+  permissive upstreams included.
+- **The complex logarithm** (the orchestrator, applying the user's decision of 2026-11-04 as the 2026-11-23 entry does;
+  track C's relay 51): the official `mri_robust_template` imports glibc's `clog`, which is not correctly rounded and
+  matches no simple formula (measured as a black box, 2 x 10^6 arguments per family). FreeSurfer's replicas take a
+  decided complex logarithm in both modes (`larmorx_core::cplx::clog`: the imaginary part the correctly rounded
+  `atan2`; the real part half the correctly rounded `log1p` of `|z|^2 - 1`, computed exactly and rounded once, near
+  the unit circle, else the correctly rounded `log` of the correctly rounded `hypot`), and the probes load the same
+  function into the official program (`validation/probes/fs-robust/clogrt.c`).
+- **Pushes** (the user, 2026-11-29: "can we just make it with gh command line tool?"; "vscode is only for me to see the
+  changes"): the orchestrator pushes with a plain `git push` through the GitHub CLI's credential helper (`gh`, signed
+  in once by the user); `gh` also reads CI. Re-running CI jobs or any other action on GitHub needs the user's word.

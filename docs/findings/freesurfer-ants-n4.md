@@ -53,7 +53,7 @@ ThreadedGenerateDataForFitting`) gives each thread a contiguous share of the poi
 `omega` and `delta` lattices, which `AfterThreadedGenerateData` adds in thread order: the sums'
 order, and so the lattice's last bits and every later iteration, change with the thread count.
 Measured on the 32^3 golden input (`-e 2 -t 3 3`): the output differs from `-e 1`'s; on a head:
-§7. The port's fit (larmorx-image) computes the one-thread sums on any thread count; `-e` above 1
+§7 (every voxel; the same bytes again at the same count). The port's fit (larmorx-image) computes the one-thread sums on any thread count; `-e` above 1
 prints FreeSurfer's warning, runs the port's work on that many threads and gives the one-thread
 output in both modes (nondeterminism is never reproduced), noted.
 
@@ -128,8 +128,27 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
 
 ## 7. Measurements
 
-(Filled in from `validation/probes/fs-ants/real.py` and `threads.py`; times at the same thread
-count on both sides, a quiet machine, one run at a time.)
+- **Byte for byte** (`real.py direct`, one thread): the six heads' `orig.mgz` with `--dtype uchar`
+  and with a `float` output, 12 of 12 calls identical with `reproduce` (both streams, every file);
+  the default differs on all 12 by ANTS-40 (§8). The recorded steps (`real.py replay`):
+  `mri_nu_correct.mni`'s 18 steps (6 heads, the v8 stream's one call and the classic stream's two:
+  `--no-rescale` for `orig_nu.mgz`, then `nu.mgz`) run by FreeSurfer's own script with the port
+  standing in for this program: 18 of 18 reproduced with `reproduce` (`nu.mgz`, `orig_nu.mgz`
+  identical but their provenance; the script's log differs only in the machine's lines and times);
+  the default: 18 differ (ANTS-40). The random probe (seed 1): 300 cases of both programs, 0
+  different with `reproduce`. The golden cases (19): the official value with `reproduce`.
+- **Threads** (`threads.py` on ds000005's `orig.mgz`, a `float` output, fresh runs one at a time):
+  FreeSurfer's output with `-e 4` differs from its one-thread output in every one of the 9,729,078
+  voxels of the head (largest difference 0.0024), with `-e 8` likewise (0.0031); two runs at the
+  same count give the same bytes (the sums depend on the count, not on timing). The port gives the
+  one-thread output byte for byte at 1, 4 and 8 threads.
+- **Speed, the same thread count on both sides** (ds000005, `float` output): 1 thread 14.2 s against
+  FreeSurfer's 107.5 s (7.6 times faster); 4 threads (`-e 4`) 5.6 s against 35.3 s (6.3 times); 8
+  threads (`-e 8`) 4.3 s against 23.3 s (5.4 times). recon-all's call runs FreeSurfer at 1 thread;
+  the port then uses larmorx's thread count (`--n-threads`, else `OMP_NUM_THREADS`), with the same
+  output.
+- **Memory** (one thread): 152-158 MiB against FreeSurfer's 493-555 MiB on the six heads (a third);
+  `tests/parity/test_memory_peak.py::test_ants_n4_replica_needs_no_more_memory_than_freesurfer`.
 
 ## 8. ANTS-40 in recon-all's call
 

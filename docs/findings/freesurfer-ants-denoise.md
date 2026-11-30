@@ -62,5 +62,12 @@ validity folded into the padding. ANTs' `DenoiseImage` uses the same port and ga
 
 ## 5. Speed
 
-At one thread on both sides (FreeSurfer's only setting): 4.0-4.6 s against FreeSurfer's 16.5-24.4 s
-on the six heads (`real.py direct`, fresh official runs).
+At one thread on both sides (FreeSurfer's only setting; `threads.py`, fresh runs one at a time):
+4.2 s against FreeSurfer's 18.6 s on ds000005's `brain.mgz` (4.5 times faster); on the six heads
+(`real.py direct`, three runs side by side) 4.0-4.8 s against 16.0-25.2 s.
+
+## 6. Validation
+
+The six heads' `brain.mgz`: 6 of 6 identical with `reproduce` and with the default (`real.py
+direct`); the recorded steps (`real.py replay`): 12 of 12 reproduced in both modes; the random probe
+(seed 1): every denoiser case identical with `reproduce`; the golden cases (4 of the 19).

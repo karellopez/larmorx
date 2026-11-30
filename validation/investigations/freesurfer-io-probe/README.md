@@ -118,7 +118,7 @@ colour table and a frame by `,` (a frame's matrix keeps its `/`).
 | `vgw g nifti shearless geom` | `VOL_GEOM::write(fp, nifti, shearless)` of the geometry on `o.bin` (`znzopen(..., g)`) [§15] | the file's bytes (decompressed) |
 | `vgr m S nifti shearless geom` | the file as `zread`'s; `VOL_GEOM::read(fp, nifti, shearless)` into the given geometry [§15] | the geometry, then `\|`, `znzeof`, `znztell` and `errno` |
 | `fsw g nifti writer...` | `o.bin` by `znzopen(..., g)` and `FStagsIO(fp, nifti)`; each writer in a row: `tag <tag> <len> <S>` `write_tag` (a buffer as `tagwc`'s), `mat <tag> <matrix>` `write_matrix`, `ctab <ct>` `write_old_colortable`, `frames <n> <frame>...` `write_mri_frames` of a header-only volume of n frames set to the given ones, `geom <shearless> <geom> <geom>` `write_gcamorph_geom`, `meta <format> <spacing> <k double bits>` `write_gcamorph_meta`, `labels <x> <y> <z> <label>...` `write_gcamorph_labels` (z fastest), `dof <d>` `write_dof`, `scan <te> <ti> <flip double> <field strength> <pedir S or null>` `write_scan_parameters` (floats as bits), `ras <geom>` `write_ras_xform`, `rasx <geom>` `write_ras_xform_extra`, `end` `write_endtag` [§16] | per writer its name and result, then `\|` and the file's bytes (decompressed) |
-| `fsr m S nifti op...` | the file as `zread`'s and `FStagsIO(fp, nifti)`; each reader in a row: `t <zl>` `read_tagid_len` (`len` preset to -7777), `d <len>` `read_data` (a buffer as `tagrc`'s, `len` not negative), `m` `read_matrix`, `c` `read_old_colortable`, `f <n> <len>` `read_mri_frames` into a header-only volume of n frames (all fields 0, each matrix a 4 x 4 of zeros), `g <shearless> <geom> <geom>` `read_gcamorph_geom` into the two given geometries, `G` the same with only the first geometry printed, `e` `read_gcamorph_meta` (its three numbers preset to -7777), `l <x> <y> <z>` `read_gcamorph_labels` (preset to -7777), `o` `read_dof` (preset to -7777), `s <dlen>` `read_scan_parameters` into a header-only volume, `r <geom>` `read_ras_xform` and `x <geom>` `read_ras_xform_extra` into the given geometry, `k <tag> <len>` `skip_tag` [§17] | per reader its name and: `t` the tag and `len`; `d` the result and the bytes; `m` the matrix and `errno`; `c` the table; `f` the result and each frame; `g` the result and the geometries; `e` the result and the three numbers (the last as double bits); `l` the result and the labels; `o` the result and the number; `s` the result, the bits of TE, TI (float), flip angle (double), field strength (float) and the direction (`null`, or its bytes to its NUL within the `dlen - 19` bytes made for it); `r`, `x` the result and the geometry; `k` the count; then `\|`, `znzeof`, `znztell` and `errno` |
+| `fsr m S nifti op...` | the file as `zread`'s and `FStagsIO(fp, nifti)`; each reader in a row: `t <zl>` `read_tagid_len` (`len` preset to -7777), `d <len>` `read_data` (a buffer as `tagrc`'s, `len` not negative), `m` `read_matrix`, `c` `read_old_colortable`, `f <n> <len>` `read_mri_frames` into a header-only volume of n frames (all fields 0, each matrix a 4 x 4 of zeros), `F <n> <len> <first> <last>` the same with only the fields `first` to `last` (0 to 43, the frame encoding's order) of each frame printed, `g <shearless> <geom> <geom>` `read_gcamorph_geom` into the two given geometries, `G` the same with only the first geometry printed, `e` `read_gcamorph_meta` (its three numbers preset to -7777), `l <x> <y> <z>` `read_gcamorph_labels` (preset to -7777), `o` `read_dof` (preset to -7777), `s <dlen>` `read_scan_parameters` into a header-only volume, `r <geom>` `read_ras_xform` and `x <geom>` `read_ras_xform_extra` into the given geometry, `k <tag> <len>` `skip_tag` [§17] | per reader its name and: `t` the tag and `len`; `d` the result and the bytes; `m` the matrix and `errno`; `c` the table; `f` the result and each frame; `F` the result and each frame's chosen fields; `g` the result and the geometries; `e` the result and the three numbers (the last as double bits); `l` the result and the labels; `o` the result and the number; `s` the result, the bits of TE, TI (float), flip angle (double), field strength (float) and the direction (`null`, or its bytes to its NUL within the `dlen - 19` bytes made for it); `r`, `x` the result and the geometry; `k` the count; then `\|`, `znzeof`, `znztell` and `errno` |
 | `fsl what ...` | `FStagsIO`'s lengths: `tag <tag> <len> <nifti> <add>`, `mat <nifti> <add>`, `ctab <ct> <nifti> <add>`, `frames <n> <nifti> <add>`, `geom <S> <S> <nifti> <add> <shearless>`, `meta <add>`, `labels <x> <y> <z> <len> <nifti> <add>`, `dof <d> <add>`, `scan <pedir S or null> <add>`, `ras <add>`, `rasx <add>`, `end <add>` [§14] | the length |
 
 `errno` is set to 0 after the probe's own file set-up (the removal of `o.bin`, which may fail) and before the first
@@ -145,17 +145,30 @@ PYTHONPATH=validation/src scripts/orchestration/boxed.sh 8 python -P \
   --candidate <the candidate> --scratch <scratch>/io --mode reproduce   # then --mode fix
 ```
 
+Since relay 25 of the spec finisher the loop starts every probe run without address-space randomization (`setarch
+-R`, util-linux's). With randomization, a few lines whose result depends on an address FreeSurfer left in memory it
+never wrote (a crash or not, an error or a table, as that memory's sign decides) came out the same in all four runs in
+some sessions and not in others, so the hashes changed from session to session. Without it each of the four runs sees
+the same addresses every time, and the runs still differ from one another where it matters (their environments move
+the stack, the guard allocator moves the heap): the hashes are the same in every session. Lines that are therefore no
+longer memory lines are numbers cut by the end of the file (FS-49, FS-167, FS-192), which the rules below allow.
+
 The candidate is a program that takes the probe's commands (`<candidate> batch <file>`, run in the same
 working folder, making the same fixture) and prints the same lines; it runs with
-`LARMORX_UPSTREAM_DEFECTS` set to the mode, and each defect it notes on a line is a line of its standard
+`LARMORX_UPSTREAM_DEFECTS` set to the mode (and, as the probe, without address-space randomization), and each defect it notes on a line is a line of its standard
 error `upstream defect <ID> ...` (taken out before the comparison). A difference is allowed: on a line where
 FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a **memory** line (the probe's four
 runs differ there); in `--mode fix` on a line where the candidate noted a defect; and in both modes on a line
 where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread`, `irules1` and `irules1b` (the bytes a number
 cut by the end of the file takes from memory: in the probe what its own earlier calls left at the same
 place, an artefact of the probe's code, so they are compared in neither mode) or FS-173 in `irules1`'s
-batch of formats that do not print one number. Every call gets 10 seconds (`@10`), the endless table reads
-of `irules1` 3 (`@3`). The groups:
+batch of formats that do not print one number. In part 2's groups a difference is also allowed in both modes on a
+line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187 or FS-191 (FreeSurfer's result there
+is memory contents, a crash or the machine's memory, the spec's §18.3), and on a line where
+it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
+by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
+of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the
+endless table reads of `irules1` 3 (`@3`). The groups:
 
 - `iread` (400 calls, §2): random files of 0 to 20 bytes read by 1 to 6 readers in a row, the Ex readers with
   chosen starting bits; reads of the fixture's names (a folder, an unreadable file, a missing one, links).
@@ -186,9 +199,47 @@ of `irules1` 3 (`@3`). The groups:
   doubles near 2^-1022 (a table of one number ending the file, and with a newline after it); §7's print and write of
   tables without names.
 
+Part 2's groups (relay 25 of the spec finisher):
+
+- `itags` (500, §11, §12): tag writers in a row on C streams (`tagwc`: starts with lengths around 2^31, 2^53 and
+  negative ones, ends, data tags, matrices of special values and rarely of other sizes) and on plain and compressed
+  znz files (`tagwz`); streams of 1 to 3 tags of every number read on C streams (`tagrc`: starts, skips of the data's
+  length, -1, 0 and more, data reads of every length, matrix texts) and on znz files (`tagrz`: plain, compressed, cut,
+  plain read as compressed, with `tagwithzerolen` 0, the tag or 31, the 1,600-byte matrix tags, some without NUL),
+  each stream sometimes cut or with a byte changed, with `Gdiag_no` -1 or 0 and the diagnostic bits; `TAGreadMatrix` on
+  matrix texts alone; command lines of 0 to 6 arguments.
+- `ictab` (405, §13): tables of versions 2, 1, 0, 3 and -2 with 0 to 8 places (some empty), names of 0 to 300 bytes,
+  written on every stream (and none); tables read back in both versions on C streams and znz files (plain, compressed,
+  cut, read as compressed), as written or with a count, a length or a structure number set to -2 to 2^24 + 1, or the
+  version changed, then sometimes cut or with a byte changed; the diagnostic bits; reads of a folder, a missing file and
+  no stream.
+- `ivgs` (300, §15): geometries (validity, extents, voxel sizes and cosines of every float class, shears of 0, near
+  1e-5 and others, name fields with an earlier name's rest after the NUL) written in both forms, shearless or not;
+  read back over other geometries in both forms, with the extension's name length set to 0, -1, 3, 512, 513, 700, 2^20
+  or 2^31 - 1, cut or changed.
+- `ifst` (450, §14, §16, §17): 1 to 3 writers in a row in both forms with and without the diagnostic bits; 1 to 3 tags
+  of every kind read in a row in both forms (matrices, colour tables, frames with lengths around theirs, geometries,
+  metadata, labels, the degrees of freedom, scan parameters with lengths around theirs, RAS tags, skips, data), cut or
+  changed; every length function in both forms with and without the tag's own bytes.
+- `irules2` (fixed): every tag number through the three tag starts; §17.1's numbers cut by the end of the file (the
+  tag starts at every byte, both streams; both versions of a colour table cut at every byte on both streams, with
+  and without the diagnostic bits; tags 7, 8, 9, 12, 13, 15 and 45 at every number; the frames' runs printed alone by
+  `F`; the first geometry of tags 10 and 15 by `G`); the skips of FS-177 and FS-178; the matrix texts of FS-179 and
+  FS-180; FS-181's matrices in every writer; FS-182's long command line; FS-183's scan-parameter lengths; FS-184's
+  label lengths; FS-185's and FS-186's names; the colour tables of FS-187 to FS-192 and FS-194; FS-193's lengths; a
+  double stored as a float; every writer in both forms with `DIAG_INFO`, `DIAG_SHOW` and none.
+
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - Relay 24 of the spec finisher (2026-11-29), the prebuilt probe from `3118ece0`: `refs` (seed 7) the hashes of the
   spec's §9.2, the same through the oracle-output cache cold, warm and twice without it; seed 13 without the cache
   (the hashes in §9.2); the probe as its own candidate: no unexplained difference in either mode (2,093 lines identical,
   443 different on memory lines only) (log `oracles/logs/fs-io-probe-r24-final-2026-11-29.log`).
+- Relay 25 of the spec finisher (2026-11-30), the prebuilt probe from `0b19bcfd` (parts 1 and 2) and the loop without
+  address-space randomization: `refs` (seed 7) the hashes of the spec's §9.2 and §18.2 (5,962 calls: part 1's 2,601 with
+  284 memory or crash lines, part 2's 3,361 with 519), the same through the oracle-output cache cold, warm and twice
+  without it; seed 13 without the cache (the hashes in §9.2 and §18.2); the probe as its own candidate: no unexplained
+  difference in either mode (5,878 lines identical, 84 different on memory lines only) (log
+  `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; the first run of the day, with randomization, in
+  `fs-io-probe-r25-final-randomized-2026-11-30.log`: its hashes of `ictab`, `irules2` and, at seed 13, `irules1`
+  changed between sessions, which is why the loop now runs without it).

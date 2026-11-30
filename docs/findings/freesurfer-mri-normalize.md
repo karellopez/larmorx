@@ -168,6 +168,12 @@ equal FreeSurfer's (provenance aside) in every run. The same thread count on bot
   the control points and the distance transform run on one (`freesurfer-filter.md` §19). The port
   runs the first two on its threads since relay 60 (the third is fs.io's: track A). FreeSurfer's
   outputs are the same at 1, 4 and 8 threads on these calls (the replays and the timed runs).
+- **FS-1304** (the reader of every program, fs.io's): `MRIremoveNaNs` (`mriio.cpp` 12086,
+  `shown_reproducible`) prints `NaN found at voxel (c, r, s, f)` for the first NaN a thread meets
+  (a `static int first`, not synchronised): on one thread the first in column order, on several the
+  one the thread of a later block of columns meets first. A 64^3 volume with NaNs at (31, 5, 7) and
+  (32, 0, 0): `(31, 5, 7, 0)` on one thread, `(32, 0, 0, 0)` on 2, 4 and 8 in 9 of 9 runs
+  (`validation/probes/fs-speed/nan_threads.sh`); the port prints `(31, 5, 7, 0)` on any count.
 - **The stage bench** (`real.py`'s twelve cases, one thread, §2's tools): the stages' sums
   FreeSurfer 65.0 s, the port 73.6 s before and 55.5 s after; the six masks 3.68 / 6.57 / 5.78 s,
   the six outlier removals 54.3 / 61.6 / 44.3 s, of which the distance transform 46.4 / 46.7 /

@@ -149,6 +149,11 @@ class Batch:
     # the defects (comma-separated) whose correction holds in both modes because FreeSurfer's value
     # there is memory it never wrote: a line noting one of them may differ in both modes
     both: str = ""
+    # part 2: the defects of a number cut by the end of the file (FS-49, FS-167, FS-192): a line
+    # noting one of them may differ in both modes, unless every notice of them says the candidate
+    # gave FreeSurfer's bytes by §17.1's rule (the words "as in FreeSurfer"): such a line is
+    # compared with --mode reproduce
+    slot: str = ""
 
 
 class Gen:
@@ -601,6 +606,1049 @@ class Gen:
         L.append(f"tsvwrite {xs('o.tsv')} 0 2 {xs('%g')}")
         return [Batch("irules1b", "irules1b", L, both="FS-49,FS-167")]
 
+    # ---- part 2 (§10 to §17) ---------------------------------------------------------------------
+
+    @staticmethod
+    def fbit(r: random.Random) -> int:
+        """A float's bits: a special value, a small whole number or an ordinary number."""
+        k = r.random()
+        if k < 0.25:
+            return r.choice(FBITS)
+        if k < 0.55:
+            return f32bits(float(r.randint(-10, 10)))
+        return f32bits(r.uniform(-300.0, 300.0))
+
+    def mat(self, r: random.Random, small: float = 0.08) -> tuple[str, list[int]]:
+        """A matrix token and its 16 bits (4 x 4); rarely another size (FS-181)."""
+        if r.random() < small:
+            rows, cols = r.choice([(3, 4), (4, 3), (2, 2), (5, 5), (1, 4), (4, 1)])
+        else:
+            rows, cols = 4, 4
+        bits = [self.fbit(r) for _ in range(rows * cols)]
+        return mtok(rows, cols, bits), bits
+
+    def name_field(self, r: random.Random) -> bytes:
+        """A 1,024-byte name field as C's strcpy leaves it: a name over an earlier, longer one."""
+        names = [b"", b"orig.mgz", b"/a/b/T1.mgz", b"x", "é.mgz".encode(), b"a b"]
+        longs = [b"q" * k for k in (100, 511, 512, 513, 600, 1000, 1023)]
+        nm = r.choice(names + longs) if r.random() < 0.3 else r.choice(names)
+        f = bytearray(1024)
+        if r.random() < 0.4:
+            e = r.choice([*longs, b"/subjects/bert/mri/orig.mgz"])
+            f[: len(e)] = e
+            if len(e) < 1024:
+                f[len(e)] = 0
+        f[: len(nm)] = nm
+        if len(nm) < 1024:
+            f[len(nm)] = 0
+        return bytes(f)
+
+    def geom(self, r: random.Random) -> tuple[str, list[int], list[int], bytes]:
+        """A geometry token and its fields: the four integers, the 18 float bits, the name field."""
+        ints = [
+            r.choice([1, 1, 1, 0, 2, -1]),
+            r.choice([256, 1, 32, 0, -3, 70000]),
+            r.choice([256, 2, 17, 0]),
+            r.choice([256, 3, 1, 9]),
+        ]
+        fl = [self.fbit(r) for _ in range(15)]
+        if r.random() < 0.5:
+            # a plausible geometry: voxel sizes, unit cosines
+            fl[0:3] = [f32bits(v) for v in (1.0, r.choice([1.0, 0.5, 2.5]), 1.0)]
+            fl[3:12] = [f32bits(v) for v in (-1, 0, 0, 0, 0, -1, 0, 1, 0)]
+        sh = r.random()
+        if sh < 0.5:
+            shears = [0, 0, 0]
+        elif sh < 0.7:
+            shears = [f32bits(r.choice([1e-6, 1e-5, 2e-5, 0.01, 0.3])), 0, 0]
+        else:
+            shears = [self.fbit(r) for _ in range(3)]
+        field = self.name_field(r)
+        return gtok(ints, fl + shears, field), ints, fl + shears, field
+
+    def ctab(
+        self, r: random.Random
+    ) -> tuple[str, int, int, bytes, list[tuple[int, bytes, int, int, int, int]]]:
+        """A colour table token and its parts (version, count, file name, entries)."""
+        v = r.choice([2, 2, 2, 1, 1, 0, 3, -2])
+        n = r.choice([0, 1, 2, 3, 5, 8])
+        fn = r.choice([b"", b"lut.txt", b"FreeSurferColorLUT.txt", b"z" * 300])
+        ents = []
+        for i in range(n):
+            if v != 1 and r.random() < 0.35:
+                continue
+            nm = r.choice([b"", b"Left-Cerebral-White-Matter", b"x", b"y" * 200, "é".encode()])
+            ents.append(
+                (
+                    i,
+                    nm,
+                    r.randint(0, 255),
+                    r.randint(0, 255),
+                    r.randint(0, 255),
+                    r.choice([0, 255, 1]),
+                )
+            )
+        return ctok(v, n, fn, ents), v, n, fn, ents
+
+    def frame(self, r: random.Random) -> tuple[str, list]:
+        """A frame token (44 fields) and its values."""
+        ty = r.choice([0, 0, 1, 1, 2, -1])
+        fl = [self.fbit(r) for _ in range(5)]
+        tm = r.choice(DBITS) if r.random() < 0.3 else f64bits(r.uniform(-50, 50))
+        seq = r.choice([0, 1, 3])
+        f2 = [self.fbit(r) for _ in range(2 + 9)]
+        label = r.choice([0, 5, -1])
+        name = self.name_field(r)
+        dof = r.choice([0, 7, -2])
+        k = r.random()
+        if k < 0.2:
+            m = "null"
+        elif k < 0.3:
+            m = "m0/4"
+        else:
+            m = self.mat(r, 0.0)[0]
+        thresh = self.fbit(r)
+        units = r.choice([0, 3])
+        dd = [r.choice(DBITS) if r.random() < 0.3 else f64bits(r.uniform(-9, 9)) for _ in range(7)]
+        grads = []
+        for _ in range(4):
+            grads += [r.choice(LONGS), r.choice([0, 5, -7]), f64bits(r.uniform(-1, 1))]
+        vals = [ty, *fl, tm, seq, *f2, label, name, dof, m, thresh, units, *dd, *grads]
+        return ftok(vals), vals
+
+    # -- the stored forms, as a reader expects them (§13, §15, §16)
+    @staticmethod
+    def ct_bytes(v: int, n: int, fn: bytes, ents: list) -> bytes:
+        if v == 1:
+            b = be32(n) + be32(len(fn) + 1) + fn + b"\x00"
+            for _, nm, ri, gi, bi, ai in ents:
+                b += (
+                    be32(len(nm) + 1)
+                    + nm
+                    + b"\x00"
+                    + be32(ri)
+                    + be32(gi)
+                    + be32(bi)
+                    + be32(255 - ai)
+                )
+            return b
+        b = be32(-2) + be32(n) + be32(len(fn) + 1) + fn + b"\x00" + be32(len(ents))
+        for i, nm, ri, gi, bi, ai in ents:
+            b += be32(i) + be32(len(nm) + 1) + nm + b"\x00" + be32(ri) + be32(gi) + be32(bi)
+            b += be32(255 - ai)
+        return b
+
+    @staticmethod
+    def geom_bytes(
+        ints: list[int], fl: list[int], field: bytes, nifti: bool, shearless: bool
+    ) -> bytes:
+        b = b"".join(be32(i) for i in ints) + b"".join(fb(x) for x in fl[:15])
+        if not shearless:
+            b += b"".join(fb(x) for x in fl[15:18])
+        if not nifti:
+            return b + field[:512]
+        nm = field.split(b"\x00", 1)[0][:512]
+        return b + be32(len(nm)) + nm
+
+    def frame_bytes(self, vals: list, nifti: bool) -> bytes:
+        ty, te, tr, flip, ti, td, tm, seq, es, etl = vals[:10]
+        dirs = vals[10:19]
+        label, name, dof, m, thresh, units = vals[19:25]
+        if nifti:
+            return be32(label) + name + fb(thresh)
+        tmf = to_f32bits(struct.unpack(">d", tm.to_bytes(8, "big"))[0])
+        b = be32(ty) + b"".join(fb(x) for x in (te, tr, flip, ti, td)) + fb(tmf) + be32(seq)
+        b += fb(es) + fb(etl) + b"".join(fb(x) for x in dirs) + be32(label) + name + be32(dof)
+        bits = [int(x, 16) for x in m.split("/")[2:]] if m.startswith("m4/4/") else [0] * 16
+        b += be32(0) + be64(1600) + matrix_text(bits).ljust(1600, b"\x00")[:1600]
+        b += fb(thresh) + be32(units)
+        if ty == 1:
+            dd = vals[25:32]
+            b += b"".join(x.to_bytes(8, "big") for x in dd[:6]) + dd[6].to_bytes(8, "big")
+            b += tm.to_bytes(8, "big")
+            g = vals[32:44]
+            for i in range(4):
+                b += be64(g[3 * i]) + be64(g[3 * i + 1]) + g[3 * i + 2].to_bytes(8, "big")
+        return b
+
+    @staticmethod
+    def cut(r: random.Random, b: bytes, p: float = 0.3) -> bytes:
+        """The bytes, sometimes cut short or with one byte changed."""
+        k = r.random()
+        if k < p and b:
+            return b[: r.randint(0, len(b) - 1)]
+        if k < p + 0.08 and b:
+            i = r.randrange(len(b))
+            return b[:i] + bytes([r.randrange(256)]) + b[i + 1 :]
+        return b
+
+    @staticmethod
+    def zmode(r: random.Random) -> str:
+        k = r.random()
+        if k < 0.45:
+            return "0"
+        if k < 0.85:
+            return "1"
+        if k < 0.92:
+            return f"1c{r.randint(1, 12)}"
+        return "2"
+
+    @staticmethod
+    def diag(r: random.Random) -> str:
+        k = r.random()
+        pre = ""
+        if k < 0.15:
+            pre += "+gdiag=10000 "
+        elif k < 0.25:
+            pre += "+gdiag=40 "
+        elif k < 0.3:
+            pre += "+gdiag=10040 "
+        if r.random() < 0.3:
+            pre += "+gdiagno=0 "
+        return pre
+
+    # -- §11, §12: tags and matrix tags
+    def matrix_texts(self, r: random.Random) -> bytes:
+        """A matrix tag's text: the writer's own, other spellings of the numbers, other first
+        words, missing numbers."""
+        bits = [self.fbit(r) for _ in range(16)]
+        k = r.random()
+        if k < 0.5:
+            return matrix_text(bits, r.choice([b"Matrix", b"AutoAlign"]))
+        nums = [
+            r.choice(
+                [
+                    "1",
+                    "-0",
+                    "1e3",
+                    "0x1p2",
+                    "inf",
+                    "nan",
+                    "1e40",
+                    ".5",
+                    "5.",
+                    "+2",
+                    "x",
+                    "1,5",
+                    "--1",
+                ]
+            )
+            for _ in range(r.randint(10, 17))
+        ]
+        sep = r.choice([" ", "\n", "\t", "  "])
+        word = r.choice([b"Matrix", b"", b"M", b"q" * 99, b"q" * 98])
+        return word + b" " + sep.join(nums).encode()
+
+    def itags(self) -> list[Batch]:
+        """The tag readers and writers on C streams and znz files (§11), the matrix tags (§12) and
+        the command line (§11)."""
+        r = self.rng("itags")
+        L = []
+        tags = [1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 22, 30, 31, 33, 42, 45, -1, 0, 99]
+        lens = [0, 1, 5, 12, -1, -5, 1600, 2**31, 2**32 + 7, -(2**40), 2**53 + 1]
+        for i in range(500):
+            k = i % 10
+            if k == 0:
+                ops = []
+                for _ in range(r.randint(1, 4)):
+                    w = r.choice(["s", "e", "w", "m"])
+                    if w == "s":
+                        ops.append(f"s {r.choice(tags)} {r.choice(lens)}")
+                    elif w == "e":
+                        ops.append(f"e {r.choice([0, 4, -1])}")
+                    elif w == "w":
+                        n = r.randint(0, 12)
+                        ops.append(f"w {r.choice(tags)} {n} {self.data(r, r.randint(0, n))}")
+                    else:
+                        ops.append(f"m {r.choice(tags)} {self.mat(r)[0]}")
+                L.append(f"tagwc {' '.join(ops)}")
+            elif k == 1:
+                ops = []
+                for _ in range(r.randint(1, 3)):
+                    w = r.choice(["s", "e", "m", "m"])
+                    if w == "s":
+                        ops.append(f"s {r.choice(tags)} {r.choice(lens)}")
+                    elif w == "e":
+                        ops.append(f"e {r.choice([0, 4])}")
+                    else:
+                        ops.append(f"m {r.choice(tags)} {self.mat(r)[0]}")
+                L.append(f"tagwz {r.choice([0, 1])} {' '.join(ops)}")
+            elif k in (2, 3, 4):
+                # a stream of tags read by the C stream's readers
+                b, ops = b"", []
+                for _ in range(r.randint(1, 3)):
+                    t = r.choice(tags)
+                    b += be32(t)
+                    if t == 30:
+                        ln = r.choice([0, 1, 4, 9])
+                        b += be32(ln)
+                        body = bytes(r.randrange(256) for _ in range(max(ln - 1, 0)))
+                    elif t in (1, 2, 20):
+                        body = bytes(r.randrange(256) for _ in range(r.randint(0, 6)))
+                        ln = len(body)
+                    elif r.random() < 0.3:
+                        body = self.matrix_texts(r)
+                        b += be64(len(body))
+                        ops += ["t", "m"]
+                        b += body
+                        continue
+                    else:
+                        body = bytes(r.randrange(256) for _ in range(r.randint(0, 8)))
+                        b += be64(len(body))
+                        ln = len(body)
+                    b += body
+                    w = r.random()
+                    if w < 0.4:
+                        ops += ["t", f"k {t} {r.choice([len(body), len(body), -1, 0, 3])}"]
+                    else:
+                        ops += ["t", f"d {r.choice([len(body), len(body), -1, 0, len(body) + 3])}"]
+                ops.append("t")
+                L.append(f"{self.diag(r)}tagrc {xs(self.cut(r, b))} {' '.join(ops)}")
+            elif k in (5, 6, 7):
+                # the same on znz files, with tags of no length, and the 1,600-byte matrix tags
+                b, ops = b"", []
+                for _ in range(r.randint(1, 3)):
+                    t = r.choice(tags)
+                    zl = r.choice([0, 0, 0, t, 31])
+                    if r.random() < 0.35:
+                        txt = self.matrix_texts(r)
+                        body = txt[:1600].ljust(1600, b"\x00")
+                        if r.random() < 0.2:
+                            body = (txt * 200)[:1600]
+                        b += be32(31) + be64(1600) + body
+                        ops.append("m")
+                        continue
+                    b += be32(t)
+                    if zl and zl == t:
+                        body = bytes(r.randrange(256) for _ in range(r.randint(0, 6)))
+                    elif t == 30:
+                        ln = r.choice([0, 1, 4])
+                        b += be32(ln)
+                        body = bytes(max(ln - 1, 0))
+                    elif t in (1, 2, 10, 11, 12, 20):
+                        body = bytes(r.randrange(256) for _ in range(r.randint(0, 6)))
+                    else:
+                        body = bytes(r.randrange(256) for _ in range(r.randint(0, 8)))
+                        b += be64(len(body))
+                    b += body
+                    ops += [f"t {zl}", f"k {t} {r.choice([len(body), -1, 0, len(body) + 2])}"]
+                ops.append("t 0")
+                L.append(
+                    f"{self.diag(r)}tagrz {self.zmode(r)} {xs(self.cut(r, b))} {' '.join(ops)}"
+                )
+            elif k == 8:
+                # TAGreadMatrix on a C stream: the text alone
+                L.append(f"{self.diag(r)}tagrc {xs(self.cut(r, self.matrix_texts(r), 0.15))} m m")
+            else:
+                args = [
+                    xs(
+                        r.choice(
+                            ["mri_segment", "-a", "", "x y", "é", "--wm", "q" * r.randint(1, 300)]
+                        )
+                    )
+                    for _ in range(r.randint(0, 6))
+                ]
+                L.append(f"cmdl {' '.join(args)}")
+        return [Batch("itags", "itags", L, both="FS-178,FS-180,FS-181", slot="FS-49,FS-167")]
+
+    # -- §13: the binary colour tables
+    def ictab(self) -> list[Batch]:
+        """Binary colour tables written (both versions, others, none; C streams and znz files) and
+        read back, as written or changed: counts, lengths, structure numbers, versions, cuts."""
+        r = self.rng("ictab")
+        L = []
+        for i in range(400):
+            tok, v, n, fn, ents = self.ctab(r)
+            if i % 4 == 0:
+                s = r.choice(["0", "0", "1", "2", "0n", "1n"])
+                L.append(f"{self.diag(r)}ctw {s} {tok if r.random() > 0.03 else 'null'}")
+                continue
+            vv = v if v in (1, 2) else r.choice([1, 2])
+            if vv == 1 and n == 0:
+                n = 1
+                ents = [(0, b"a", 1, 2, 3, 4)]
+            if vv == 1:
+                ents = [
+                    (j, *ents[j][1:]) if j < len(ents) else (j, b"e", 0, 0, 0, 0) for j in range(n)
+                ]
+            b = self.ct_bytes(vv, n, fn, ents)
+            k = r.random()
+            if k < 0.15:
+                # a count, a length or a structure number changed
+                pos = r.choice(range(0, max(len(b) - 3, 1), 4))
+                val = r.choice(
+                    [-1, -2, 0, 1023, 1024, 1030, 2000, 7, n, n + 1, 2**20 + 1, 2**24 + 1, 70000]
+                )
+                b = b[:pos] + be32(val) + b[pos + 4 :]
+            elif k < 0.2:
+                b = be32(r.choice([-1, -3, 0, -2])) + b[4:]
+            b = self.cut(r, b, 0.25)
+            if r.random() < 0.5:
+                L.append(f"{self.diag(r)}ctr 0 {xs(b)}")
+            else:
+                L.append(f"{self.diag(r)}ctr 1 {self.zmode(r)} {xs(b)}")
+        L += ["ctr 0n", "ctr 1n", "ctr 0 @d", "ctr 1 1 @d", "ctr 0 @missing"]
+        return [Batch("ictab", "ictab", L, both="FS-178,FS-187,FS-191", slot="FS-49,FS-167,FS-192")]
+
+    # -- §15: a volume geometry's stored form
+    def ivgs(self) -> list[Batch]:
+        """Geometries written in both forms (shears or not) and read back over other geometries,
+        as written or changed: name lengths, cuts."""
+        r = self.rng("ivgs")
+        L = []
+        for i in range(300):
+            tok, ints, fl, field = self.geom(r)
+            nifti, sl = r.choice([0, 1]), r.choice([0, 1])
+            if i % 3 == 0:
+                L.append(f"vgw {r.choice([0, 1])} {nifti} {sl} {tok}")
+                continue
+            b = self.geom_bytes(ints, fl, field, bool(nifti), bool(sl))
+            if nifti and r.random() < 0.3:
+                at = 64 - 12 * sl
+                ln = r.choice([0, -1, 3, 512, 513, 700, 1 << 20, 2**31 - 1])
+                b = b[:at] + be32(ln) + b[at + 4 :]
+                if 0 < ln < 4096:
+                    b += bytes(r.randrange(256) for _ in range(ln))
+            b = self.cut(r, b, 0.3)
+            before = self.geom(r)[0]
+            L.append(f"vgr {self.zmode(r)} {xs(b)} {nifti} {sl} {before}")
+        return [Batch("ivgs", "ivgs", L, both="FS-178", slot="FS-49,FS-167")]
+
+    # -- §14, §16, §17: FStagsIO
+    def fst_write(self, r: random.Random) -> str:
+        w = r.choice(
+            [
+                "tag",
+                "mat",
+                "ctab",
+                "frames",
+                "geom",
+                "meta",
+                "labels",
+                "dof",
+                "scan",
+                "ras",
+                "rasx",
+                "end",
+            ]
+        )
+        if w == "tag":
+            n = r.randint(0, 10)
+            return (
+                f"tag {r.choice([1, 3, 10, 11, 12, 31, 40, 0])} {n} {self.data(r, r.randint(0, n))}"
+            )
+        if w == "mat":
+            return f"mat {r.choice([31, 44, 0, -1, 1])} {self.mat(r)[0]}"
+        if w == "ctab":
+            return f"ctab {self.ctab(r)[0]}"
+        if w == "frames":
+            n = r.choice([1, 1, 2, 0])
+            return f"frames {n} " + " ".join(self.frame(r)[0] for _ in range(n))
+        if w == "geom":
+            return f"geom {r.choice([0, 1])} {self.geom(r)[0]} {self.geom(r)[0]}"
+        if w == "meta":
+            return f"meta {r.choice([0, 1, -1])} {r.choice([1, 2, 0])} {r.choice(DBITS) if r.random() < 0.3 else f64bits(r.uniform(-5, 5)):016x}"
+        if w == "labels":
+            x, y, z = r.randint(0, 2), r.randint(0, 2), r.randint(0, 3)
+            return f"labels {x} {y} {z} " + " ".join(
+                str(r.choice([0, 1, -1, 2**31 - 1, 41])) for _ in range(x * y * z)
+            )
+        if w == "dof":
+            return f"dof {r.choice([0, 9, -1, 2**31 - 1])}"
+        if w == "scan":
+            pe = r.choice(["null", xs("ROW"), xs("COL"), xs(""), xs("j-"), xs("q" * 40)])
+            return f"scan {self.fbit(r):08x} {self.fbit(r):08x} {r.choice(DBITS):016x} {self.fbit(r):08x} {pe}"
+        if w in ("ras", "rasx"):
+            return f"{w} {self.geom(r)[0]}"
+        return "end"
+
+    def fst_read(self, r: random.Random, nifti: bool) -> tuple[bytes, list[str]]:
+        """One tag's stored form and the reader operations that take it."""
+        w = r.choice(
+            [
+                "mat",
+                "ctab",
+                "frames",
+                "geom",
+                "meta",
+                "labels",
+                "dof",
+                "scan",
+                "ras",
+                "rasx",
+                "skip",
+                "data",
+            ]
+        )
+
+        def hdr(t: int, n: int) -> bytes:
+            return be32(t) + be64(n)
+
+        if w == "mat":
+            bits = [self.fbit(r) for _ in range(16)]
+            if nifti:
+                body = b"".join(fb(x) for x in bits)
+            else:
+                body = self.matrix_texts(r)[:1600].ljust(1600, b"\x00")
+            return hdr(31, len(body)) + body, ["t 0", "m"]
+        if w == "ctab":
+            _, v, n, fn, ents = self.ctab(r)
+            vv = 1 if v == 1 else 2
+            if vv == 1:
+                ents = [(j, b"e", 1, 2, 3, 4) for j in range(n)]
+            body = self.ct_bytes(vv, n, fn, ents)
+            return (hdr(1, len(body)) if nifti else be32(1)) + body, ["t 0", "c"]
+        if w == "frames":
+            n = r.choice([1, 2])
+            vals = [self.frame(r)[1] for _ in range(n)]
+            body = b"".join(self.frame_bytes(v, nifti) for v in vals)
+            ln = len(body) if nifti else 10 * n * 1288
+            ln = r.choice([ln, ln, len(body), ln + 9, ln - 5])
+            body = body.ljust(max(ln, 0), b"\x00")
+            return hdr(42, ln) + body, ["t 0", f"f {n} {ln}"]
+        if w == "geom":
+            sl = r.choice([0, 1])
+            parts = []
+            for _ in range(2):
+                _, ints, fl, field = self.geom(r)
+                parts.append(self.geom_bytes(ints, fl, field, nifti, bool(sl)))
+            body = b"".join(parts)
+            tag = 10 if sl else 15
+            head = hdr(tag, len(body)) if (nifti or not sl) else be32(tag)
+            return head + body, ["t 0", f"g {sl} {self.geom(r)[0]} {self.geom(r)[0]}"]
+        if w == "meta":
+            body = be32(r.choice([0, 1])) + be32(r.choice([1, 2])) + fb(self.fbit(r))
+            return hdr(13, 12) + body, ["t 0", "e"]
+        if w == "labels":
+            x, y, z = r.randint(1, 2), r.randint(1, 2), r.randint(1, 3)
+            body = b"".join(be32(r.choice([0, 1, -1, 41])) for _ in range(x * y * z))
+            return (hdr(12, len(body)) if nifti else be32(12)) + body, ["t 0", f"l {x} {y} {z}"]
+        if w == "dof":
+            return hdr(7, 4) + be32(r.choice([0, 9, -1])), ["t 0", "o"]
+        if w == "scan":
+            pe = r.choice([b"ROW\x00", b"COL\x00", b"UNKNOWN", b"j-\x00", b"", b"\x00\x00"])
+            body = (
+                fb(self.fbit(r))
+                + fb(self.fbit(r))
+                + r.choice(DBITS).to_bytes(8, "big")
+                + fb(self.fbit(r))
+                + pe
+            )
+            dl = r.choice([len(body), len(body), 20, len(body) + 4, 21])
+            return hdr(45, dl) + body, ["t 0", f"s {dl}"]
+        if w in ("ras", "rasx"):
+            _, ints, fl, _ = self.geom(r)
+            if w == "ras":
+                body = b"".join(fb(x) for x in fl[3:15])
+            else:
+                body = b"".join(fb(x) for x in fl[15:18]) + b"".join(be32(x) for x in ints[1:4])
+                body += b"".join(fb(x) for x in fl[0:3])
+            return hdr(8 if w == "ras" else 9, len(body)) + body, [
+                "t 0",
+                f"{'r' if w == 'ras' else 'x'} {self.geom(r)[0]}",
+            ]
+        if w == "skip":
+            body = bytes(r.randrange(256) for _ in range(r.randint(0, 9)))
+            return hdr(40, len(body)) + body, [
+                "t 0",
+                f"k 40 {r.choice([len(body), -1, len(body) + 4, 0])}",
+            ]
+        body = bytes(r.randrange(256) for _ in range(r.randint(0, 9)))
+        return hdr(41, len(body)) + body, ["t 0", f"d {r.choice([len(body), 0, len(body) + 3])}"]
+
+    def ifst(self) -> list[Batch]:
+        """FStagsIO: writers in a row in both forms with and without the diagnostic bits; readers
+        on tag streams in both forms, as written or cut; every tag length."""
+        r = self.rng("ifst")
+        L = []
+        for i in range(450):
+            k = i % 3
+            if k == 0:
+                ws = " ".join(self.fst_write(r) for _ in range(r.randint(1, 3)))
+                L.append(f"{self.diag(r)}fsw {r.choice([0, 1])} {r.choice([0, 1])} {ws}")
+            elif k == 1:
+                nifti = r.random() < 0.4
+                b, ops = b"", []
+                for _ in range(r.randint(1, 3)):
+                    bb, oo = self.fst_read(r, nifti)
+                    b += bb
+                    ops += oo
+                ops.append("t 0")
+                L.append(
+                    f"{self.diag(r)}fsr {self.zmode(r)} {xs(self.cut(r, b, 0.25))} {int(nifti)} {' '.join(ops)}"
+                )
+            else:
+                w = r.choice(
+                    [
+                        "tag",
+                        "mat",
+                        "ctab",
+                        "frames",
+                        "geom",
+                        "meta",
+                        "labels",
+                        "dof",
+                        "scan",
+                        "ras",
+                        "rasx",
+                        "end",
+                    ]
+                )
+                n, a = r.choice([0, 1]), r.choice([0, 1])
+                if w == "tag":
+                    L.append(
+                        f"fsl tag {r.choice([1, 10, 11, 12, 3, 31, -1])} {r.choice([0, 7, -3, 2**40])} {n} {a}"
+                    )
+                elif w == "mat":
+                    L.append(f"fsl mat {n} {a}")
+                elif w == "ctab":
+                    L.append(f"fsl ctab {self.ctab(r)[0]} {n} {a}")
+                elif w == "frames":
+                    L.append(f"fsl frames {r.choice([0, 1, 3])} {n} {a}")
+                elif w == "geom":
+                    nm = [
+                        xs(r.choice([b"", b"a", b"q" * 511, b"q" * 512, b"q" * 600]))
+                        for _ in range(2)
+                    ]
+                    L.append(f"fsl geom {nm[0]} {nm[1]} {n} {a} {r.choice([0, 1])}")
+                elif w == "labels":
+                    L.append(
+                        f"fsl labels {r.choice([1, 256, 0])} {r.choice([2, 256])} {r.choice([3, 256])} {r.choice([4, 1])} {n} {a}"
+                    )
+                elif w == "dof":
+                    L.append(f"fsl dof {r.choice([0, 5])} {a}")
+                elif w == "scan":
+                    L.append(f"fsl scan {r.choice(['null', xs('ROW'), xs('')])} {a}")
+                else:
+                    L.append(f"fsl {w} {a}")
+        return [
+            Batch(
+                "ifst",
+                "ifst",
+                L,
+                both="FS-178,FS-180,FS-181,FS-183,FS-187,FS-191",
+                slot="FS-49,FS-167,FS-192",
+            )
+        ]
+
+    # -- part 2's fixed cases
+    def irules2(self) -> list[Batch]:
+        """§17.1's numbers cut by the end of the file at every place of the tag starts, the binary
+        colour tables and FStagsIO's readers; the defects' edges (FS-177 to FS-194); every writer
+        and reader with the diagnostic bits; every tag number through the tag starts."""
+        g0 = gtok(
+            [1, 3, 4, 5],
+            [f32bits(v) for v in (1, 2, 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 10, 20, 30, 0, 0, 0)],
+            b"orig.mgz",
+        )
+        gs = gtok(
+            [1, 3, 4, 5],
+            [f32bits(v) for v in (1, 2, 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 10, 20, 30, 0.25, 0, 0)],
+            b"sheared.mgz",
+        )
+        gl = gtok([0, 7, 7, 7], [f32bits(v) for v in (4,) * 18], b"q" * 900)
+        m44 = mtok(4, 4, [f32bits(v) for v in (1, 0, 0, 5, 0, 1, 0, -6, 0, 0, 1, 7.5, 0, 0, 0, 1)])
+        L = []
+        # --- the tag starts: every tag number, both readers, the length-less tags, tagwithzerolen
+        for t in (
+            1,
+            2,
+            3,
+            4,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            20,
+            22,
+            23,
+            24,
+            30,
+            31,
+            32,
+            33,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            -1,
+            0,
+            5,
+        ):
+            b = be32(t) + (be32(9) if t == 30 else be64(9)) + bytes(range(1, 10))
+            L.append(f"tagrc {xs(b)} t d 4")
+            for zl in (0, t, 31):
+                L.append(f"tagrz 0 {xs(b)} t {zl}")
+            for nifti in (0, 1):
+                for zl in (0, t):
+                    L.append(f"fsr 1 {xs(b)} {nifti} t {zl} t 0")
+        # --- §17.1: a number cut by the end of the file
+        for b in (
+            b"\x00\x00\x00\x1e",
+            b"\x00\x00\x00\x1e\xab\xcd",
+            b"\x00\x00\x00\x1e\x01",
+            b"\x00\x00\x00\x1f",
+            b"\x00\x00\x00\x1f\x00\x00\x00\x00",
+            b"\x00\x00\x00\x1f\x00\x00\x00\x00\x01\x02",
+            b"\x00\x00\x00\x1f\x00\x00",
+            b"\x00\x00\x00",
+            b"",
+            b"\xff\xff\xff\xff\x00\x00\x00",
+        ):
+            for pre in ("", "+gdiagno=0 "):
+                L.append(f"{pre}tagrc {xs(b)} t t")
+                for mode in ("0", "1", "2"):
+                    L.append(f"{pre}tagrz {mode} {xs(b)} t 0 t 0")
+                    for nifti in (0, 1):
+                        L.append(f"{pre}fsr {mode} {xs(b)} {nifti} t 0 t 0")
+        # the binary colour tables cut at every byte (version 2, version 1), with and without DIAG_SHOW
+        v2 = self.ct_bytes(2, 3, b"lut", [(0, b"a", 10, 20, 30, 0), (2, b"b", 1, 2, 3, 255)])
+        v1 = self.ct_bytes(1, 2, b"lut", [(0, b"a", 10, 20, 30, 0), (1, b"b", 1, 2, 3, 255)])
+        for b in (v2, v1):
+            for n in range(len(b) + 1):
+                L.append(f"ctr 0 {xs(b[:n])}")
+                L.append(f"ctr 1 0 {xs(b[:n])}")
+            for n in (12, 16, 20, 24, 28, 34):
+                L.append(f"+gdiag=40 ctr 0 {xs(b[:n])}")
+                L.append(f"+gdiag=10000 ctr 1 0 {xs(b[:n])}")
+        # FStagsIO's readers cut at every number of a whole tag, both forms
+        fr0 = [
+            1,
+            *[f32bits(v) for v in (2, 3, 4, 5, 6)],
+            f64bits(7.5),
+            2,
+            f32bits(8),
+            f32bits(9),
+            *[f32bits(v) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1)],
+            4,
+            b"frame".ljust(1024, b"\x00"),
+            3,
+            m44,
+            f32bits(0.5),
+            1,
+            *[f64bits(v) for v in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 1000)],
+            10,
+            11,
+            f64bits(1.5),
+            12,
+            13,
+            f64bits(2.5),
+            14,
+            15,
+            f64bits(3.5),
+            16,
+            17,
+            f64bits(4.5),
+        ]
+        for nifti in (0, 1):
+            body = self.frame_bytes(fr0, bool(nifti))
+            ln = len(body) if nifti else 12880
+            whole = body.ljust(ln, b"\x00")
+            stops = (
+                sorted(
+                    {
+                        *range(0, 33),
+                        *range(1108, 1130),
+                        *range(2720, 2740),
+                        *range(2740, len(body), 4),
+                        len(body),
+                    }
+                )
+                if not nifti
+                else sorted({*range(0, 9), *range(1028, 1033)})
+            )
+            for n in stops:
+                if n <= len(whole):
+                    L.append(f"fsr 0 {xs(be32(42) + be64(ln) + whole[:n])} {nifti} t 0 f 1 {ln}")
+            L.append(f"+gdiag=10000 fsr 1 {xs(be32(42) + be64(ln) + whole)} {nifti} t 0 f 1 {ln}")
+            L.append(
+                f"+gdiag=10000 fsr 1 {xs(be32(42) + be64(ln + 7) + whole + bytes(7))} {nifti} t 0 f 1 {ln + 7}"
+            )
+            # two frames in a row
+            two = (body + self.frame_bytes([0, *fr0[1:]], bool(nifti))).ljust(2 * ln, b"\x00")
+            L.append(f"fsr 1 {xs(be32(42) + be64(2 * ln) + two)} {nifti} t 0 f 2 {2 * ln}")
+            # the geometries of tags 10 and 15, cut at every number
+            for sl in (1, 0):
+                gb = b""
+                src_fl = (1, 2, 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 10, 20, 30, 0.25, 0.5, 0.75)
+                for ints, fl, nm in (
+                    ([1, 3, 4, 5], [f32bits(v) for v in src_fl], b"src.mgz"),
+                    (
+                        [1, 6, 7, 8],
+                        [
+                            f32bits(v)
+                            for v in (2, 2, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, -1, -2, -3, 0, 0, 0)
+                        ],
+                        b"trg.mgz",
+                    ),
+                ):
+                    gb += self.geom_bytes(ints, fl, nm.ljust(1024, b"\x00"), bool(nifti), bool(sl))
+                tag = 10 if sl else 15
+                head = be32(tag) + be64(len(gb)) if (nifti or not sl) else be32(tag)
+                for n in sorted(
+                    {
+                        *range(0, 80, 4),
+                        *range(1, 12),
+                        len(gb) // 2 - 3,
+                        len(gb) // 2 + 2,
+                        len(gb) // 2 + 30,
+                        len(gb),
+                    }
+                ):
+                    L.append(f"fsr 0 {xs(head + gb[:n])} {nifti} t 0 G {sl} {gl} {gl}")
+            # tag 13, 12, 45, 8, 9 and 7 cut at every byte
+            for tag, data, op in (
+                (13, be32(1) + be32(2) + fb(f32bits(0.5)), "e"),
+                (12, b"".join(be32(v) for v in (1, -1, 41, 7)), "l 1 2 2"),
+                (
+                    45,
+                    fb(f32bits(2.5))
+                    + fb(f32bits(900))
+                    + f64bits(0.25).to_bytes(8, "big")
+                    + fb(f32bits(3))
+                    + b"ROW\x00",
+                    "s 24",
+                ),
+                (
+                    8,
+                    b"".join(fb(f32bits(v)) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7)),
+                    f"r {g0}",
+                ),
+                (
+                    9,
+                    b"".join(fb(f32bits(v)) for v in (0, 0.5, 0))
+                    + be32(9)
+                    + be32(8)
+                    + be32(7)
+                    + b"".join(fb(f32bits(v)) for v in (1, 2, 3)),
+                    f"x {g0}",
+                ),
+                (7, be32(77), "o"),
+            ):
+                head = be32(tag) + (be64(len(data)) if (nifti or tag != 12) else b"")
+                for n in range(len(data) + 1):
+                    L.append(f"fsr 0 {xs(head + data[:n])} {nifti} t 0 {op}")
+                    if n % 4 == 0:
+                        L.append(f"fsr 1 {xs(head + data[:n])} {nifti} t 0 {op}")
+        # --- FS-177, FS-178: skips of lengths that cannot be had, longer than the file
+        for ln in (-1, -3, 2**32 + 5, 2**40, -(2**33), 600 << 20, 7, 0):
+            L.append(f"tagrc {xs(be32(40) + be64(ln) + b'abc')} t k 40 {ln} t")
+            L.append(f"tagrz 1 {xs(be32(40) + be64(ln) + b'abc')} t 0 k 40 {ln} t 0")
+            L.append(f"fsr 1 {xs(be32(40) + be64(ln) + b'abc')} 0 t 0 k 40 {ln} t 0")
+        for ln in (2**40, 600 << 20, -5):
+            body = self.frame_bytes(fr0, False)
+            L.append(f"fsr 0 {xs(be32(42) + be64(ln) + body)} 0 t 0 f 1 {ln}")
+        # --- FS-179, FS-180: matrix texts
+        for w in (1598, 1599, 1600, 1700):
+            L.append(f"tagrc {xs(b'q' * w + b' 1 2 3')} m")
+        for w in (98, 99, 100, 150):
+            t = (b"q" * w + b" " + b" 2" * 16).ljust(1600, b"\x00")[:1600]
+            L.append(f"tagrz 0 {xs(be32(31) + be64(1600) + t)} m")
+            L.append(f"fsr 0 {xs(be32(31) + be64(1600) + t)} 0 t 0 m")
+        nonul = (matrix_text([f32bits(1.0)] * 16) + b" ").ljust(1600, b"7")[:1600]
+        # FS-180: the sixteenth number runs to the end of the 1,600 bytes (digits, a sign, an
+        # exponent's marker), or the white space before it does
+        fifteen = matrix_text([f32bits(2.0)] * 15)
+        ends = [
+            (fifteen + b" ").ljust(1600, b"9"),
+            (fifteen + b" ").ljust(1599, b"0") + b"e",
+            (fifteen + b" ").ljust(1599, b" ") + b"-",
+            (fifteen + b" 1.").ljust(1600, b"5"),
+            fifteen.ljust(1600, b" "),
+            fifteen.ljust(1600, b"\n"),
+        ]
+        for t in (
+            nonul,
+            b" ".join([b"Matrix"] + [b"1.5"] * 16).ljust(1600, b" "),
+            nonul[:900],
+            b"Matrix 1 2 3",
+            *ends,
+            ends[0][:1300],
+        ):
+            L.append(f"tagrz 0 {xs(be32(31) + be64(1600) + t)} m")
+            L.append(f"fsr 0 {xs(be32(31) + be64(1600) + t)} 0 t 0 m")
+        L.append(f"tagrc {xs(b'Matrix')} m")
+        L.append(f"tagrc {xs(b'')} m")
+        # --- FS-181: matrices of other sizes in every writer
+        for rows, cols in ((3, 4), (4, 3), (2, 2), (5, 5), (4, 1), (1, 4)):
+            mt = mtok(rows, cols, [f32bits(float(i + 1)) for i in range(rows * cols)])
+            L.append(f"tagwc m 31 {mt}")
+            L.append(f"tagwz 1 m 31 {mt}")
+            L.append(f"fsw 1 0 mat 31 {mt}")
+            L.append(f"fsw 1 1 mat 31 {mt}")
+            L.append(f"fsw 1 1 mat 0 {mt}")
+        # --- FS-182: a command line longer than mri_segment's 4,096 bytes
+        L.append("cmdl " + " ".join(xs("a" * 1000) for _ in range(5)))
+        L.append("cmdl")
+        # --- FS-183: the scan parameters' lengths
+        sp = fb(f32bits(2.5)) + fb(f32bits(900)) + f64bits(0.25).to_bytes(8, "big") + fb(f32bits(3))
+        for dl in (0, 4, 19, 20, 21, 24, 27, 2**40, -1):
+            L.append(f"fsr 0 {xs(be32(45) + be64(dl) + sp + b'COL' + b'xyz')} 1 t 0 s {dl}")
+        # --- FS-184: the labels' length past 2^31
+        for x, y, z, n in (
+            (1024, 1024, 512, 4),
+            (2048, 1024, 1024, 1),
+            (65536, 32768, 1, 1),
+            (1024, 1024, 511, 4),
+        ):
+            for nifti, add in ((0, 1), (1, 0), (1, 1)):
+                L.append(f"fsl labels {x} {y} {z} {n} {nifti} {add}")
+        # --- FS-185, FS-186: names in the extension and in an .mgz over longer names
+        base = self.geom_bytes(
+            [1, 3, 4, 5],
+            [f32bits(v) for v in (1, 2, 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 10, 20, 30, 0, 0, 0)],
+            b"".ljust(1024, b"\x00"),
+            True,
+            True,
+        )[:-4]
+        for ln, tail in (
+            (0, b""),
+            (-1, b""),
+            (3, b"abc"),
+            (512, b"n" * 512),
+            (513, b"n" * 513),
+            (600, b"n" * 600),
+            (3, b""),
+            (9_000_000, b"ab"),
+            (8_000_000, b""),
+            (2**31 - 1, b"x"),
+        ):
+            L.append(f"vgr 0 {xs(base + be32(ln) + tail)} 1 1 {gl}")
+        mg = self.geom_bytes(
+            [1, 3, 4, 5], [f32bits(1.0)] * 15, b"".ljust(1024, b"\x00"), False, True
+        )[:-512]
+        for nm in (b"short\x00", b"m" * 512, b"m" * 511 + b"\x00", b""):
+            L.append(f"vgr 0 {xs(mg + nm)} 0 1 {gl}")
+            L.append(f"vgr 1 {xs(mg + nm)} 0 1 {g0}")
+
+        # --- FS-187 to FS-192, FS-194: the colour tables' edges
+        def v2(n: int, fnl: int, fn: bytes, k: int, ents: bytes) -> bytes:
+            return be32(-2) + be32(n) + be32(fnl) + fn + be32(k) + ents
+
+        def ent(s: int, nl: int, nm: bytes) -> bytes:
+            return be32(s) + be32(nl) + nm + be32(1) + be32(2) + be32(3) + be32(4)
+
+        cases = [
+            v2(3, 0, b"", 1, ent(0, 2, b"a\x00")),
+            v2(3, 4, b"lut\x00", 1, ent(0, 0, b"")),
+            v2(3, 4, b"lut\x00", 1, ent(0, 3, b"abc")),
+            v2(3, 4, b"lut\x00", 1, ent(0, 1023, b"n" * 1023)),
+            v2(3, 4, b"lut\x00", 1, ent(0, 1024, b"n" * 1024)),
+            v2(3, 4, b"lut\x00", 1, ent(0, 1100, b"n" * 1100)),
+            v2(3, 1100, b"f" * 1100, 1, ent(1, 2, b"a\x00")),
+            v2(3, 4, b"lut\x00", 2, ent(0, 2, b"a\x00") + ent(0, 2, b"b\x00")),
+            v2(3, 4, b"lut\x00", 1, ent(3, 2, b"a\x00")),
+            v2(3, 4, b"lut\x00", 1, ent(8, 2, b"a\x00")),
+            v2(3, 4, b"lut\x00", 1, ent(-1, 2, b"a\x00")),
+            v2(3, -1, b"", 0, b""),
+            v2(3, 4, b"lut\x00", 1, ent(0, -1, b"")),
+            v2(-1, 4, b"lut\x00", 0, b""),
+            v2(0, 4, b"lut\x00", -3, b""),
+            v2(2**24 + 1, 4, b"lut\x00", 0, b""),
+            v2(70000, 4, b"lut\x00", 0, b""),
+            v2(3, 2**25, b"lut", 0, b""),
+            be32(-3) + be32(1),
+            be32(0),
+            be32(-1),
+        ]
+        for n, nl in (
+            (1, 1024),
+            (1, 1030),
+            (1, 1063),
+            (1, 1064),
+            (1, 1100),
+            (1, 0),
+            (70000, 2),
+            (2**20 + 1, 2),
+            (2, 2),
+        ):
+            cases.append(
+                be32(n)
+                + be32(4)
+                + b"lut\x00"
+                + be32(nl)
+                + b"n" * min(nl, 1100)
+                + be32(1)
+                + be32(2)
+                + be32(3)
+                + be32(4)
+            )
+        cases.append(be32(1) + be32(-5))
+        cases.append(be32(2) + be32(0) + be32(-7))
+        for b in cases:
+            L.append(f"ctr 0 {xs(b)}")
+            L.append(f"ctr 1 0 {xs(b)}")
+            L.append(f"ctr 1 1 {xs(b)}")
+        # FS-194: a first-version table with empty places, written and read back
+        L.append("ctw 0 " + ctok(1, 4, b"lut", [(0, b"a", 1, 2, 3, 0), (2, b"c", 4, 5, 6, 7)]))
+        L.append(
+            f"ctr 0 {xs(be32(4) + be32(4) + b'lut' + bytes(1) + be32(2) + b'a' + bytes(1) + be32(1) + be32(2) + be32(3) + be32(255) + be32(2) + b'c' + bytes(1) + be32(4) + be32(5) + be32(6) + be32(248))}"
+        )
+        for v in (0, 3, -2, 1, 2):
+            tok = ctok(v, 2, b"lut", [(1, b"b", 1, 2, 3, 4)])
+            for s in ("0", "1", "2", "0n", "1n"):
+                L.append(f"+gdiag=40 ctw {s} {tok}")
+        L.append("ctw 0 null")
+        L.append("ctw 1 null")
+        # --- FS-193: the extension's geometry lengths and names past 512 bytes
+        for a, b in ((b"q" * 600, b"r" * 513), (b"q" * 512, b""), (b"", b"")):
+            for sl in (0, 1):
+                L.append(f"fsl geom {xs(a)} {xs(b)} 1 1 {sl}")
+                L.append(f"fsl geom {xs(a)} {xs(b)} 1 0 {sl}")
+                L.append(f"fsl geom {xs(a)} {xs(b)} 0 1 {sl}")
+        L.append(f"fsw 0 1 geom 0 {gtok([1, 1, 1, 1], [f32bits(1.0)] * 18, b'q' * 600)} {g0}")
+        L.append(f"fsw 0 1 geom 1 {gs} {gl}")
+        L.append(f"fsw 0 0 geom 1 {gs} {gl}")
+        L.append(f"fsw 0 0 geom 0 {gs} {gl}")
+        # --- every writer and reader with the diagnostic bits; the colour table writer without a table
+        frt = ftok(fr0)
+        for gd in ("+gdiag=10000 ", "+gdiag=40 ", ""):
+            for nifti in (0, 1):
+                L.append(
+                    f"{gd}fsw 1 {nifti} tag 3 4 {xs(b'abcd')} tag 1 2 {xs(b'xy')} mat 31 {m44} ctab "
+                    f"{ctok(2, 3, b'lut', [(1, b'b', 1, 2, 3, 4)])} frames 1 {frt} geom 1 {gs} {g0} meta 1 2 "
+                    f"{f64bits(0.5):016x} labels 1 2 2 1 2 3 4 dof 9 scan 40000000 41000000 "
+                    f"{f64bits(0.25):016x} 40400000 {xs('ROW')} scan 0 0 0 0 null ras {gs} rasx {gs} end"
+                )
+        # a double stored as a float (the frames' TM, the morph's exp_k): rounding, overflow, NaNs
+        for tm in (
+            0x7FF8000000012345,
+            0x7FF0000000000001,
+            0xFFF8000000000000,
+            0x7FF4000020000001,
+            0x47EFFFFFEFFFFFFF,
+            0x47EFFFFFF0000000,
+            0x3FF0000010000000,
+            0x3FF0000030000000,
+            0xC7F0000000000000,
+            0x36A0000000000000,
+            0x8000000000000000,
+        ):
+            L.append(f"fsw 0 0 frames 1 {ftok([*fr0[:6], tm, *fr0[7:]])} meta 0 0 {tm:016x}")
+        L.append("fsw 1 1 ctab null")
+        L.append("fsw 1 0 ctab null")
+        L.append(f"fsw 1 0 frames 1 {ftok([*fr0[:22], 'm0/4', *fr0[23:]])}")
+        L.append(f"fsw 1 0 frames 1 {ftok([*fr0[:22], 'null', *fr0[23:]])}")
+        for vv in (0, 1):
+            L.append(f"vgw 1 {vv} 0 {gl}")
+            L.append(f"vgw 1 {vv} 1 {gs}")
+        return [
+            Batch(
+                "irules2",
+                "irules2",
+                L,
+                both="FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-191",
+                slot="FS-49,FS-167,FS-192",
+            )
+        ]
+
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
     """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
@@ -637,7 +1685,95 @@ def gz_member(
     return h + b + t
 
 
-GROUPS = ["iread", "izread", "iwrite", "inames", "ifiles", "itsv", "iswap", "irules1", "irules1b"]
+# ---- part 2's encodings (README.md, "Encodings of part 2") --------------------------------------
+
+
+def be32(v: int) -> bytes:
+    return (v % 2**32).to_bytes(4, "big")
+
+
+def be64(v: int) -> bytes:
+    return (v % 2**64).to_bytes(8, "big")
+
+
+def fb(bits: int) -> bytes:
+    """A float's bits as a file holds them (big-endian)."""
+    return bits.to_bytes(4, "big")
+
+
+def f32bits(x: float) -> int:
+    return struct.unpack(">I", struct.pack(">f", x))[0]
+
+
+def to_f32bits(x: float) -> int:
+    """A double rounded to float (a NaN as the default quiet NaN, out of range as infinity)."""
+    if x != x:
+        return 0x7FC00000
+    try:
+        return f32bits(x)
+    except OverflowError:
+        return 0x7F800000 if x > 0 else 0xFF800000
+
+
+def f64bits(x: float) -> int:
+    return struct.unpack(">Q", struct.pack(">d", x))[0]
+
+
+def mtok(rows: int, cols: int, bits: list[int]) -> str:
+    return f"m{rows}/{cols}" + "".join(f"/{b:08x}" for b in bits)
+
+
+def gtok(ints: list[int], fl: list[int], field: bytes) -> str:
+    return (
+        "g"
+        + ",".join(str(i) for i in ints)
+        + ","
+        + ",".join(f"{x:08x}" for x in fl)
+        + ","
+        + xs(field.rstrip(b"\x00"))
+    )
+
+
+def ctok(v: int, n: int, fn: bytes, ents: list) -> str:
+    s = f"c{v},{n},{xs(fn)}"
+    for i, nm, ri, gi, bi, ai in ents:
+        s += f",{i}/{xs(nm)}/{ri}/{gi}/{bi}/{ai}"
+    return s
+
+
+def ftok(v: list) -> str:
+    f = [str(v[0])] + [f"{x:08x}" for x in v[1:6]] + [f"{v[6]:016x}", str(v[7])]
+    f += [f"{x:08x}" for x in v[8:19]] + [str(v[19]), xs(v[20].rstrip(b"\x00")), str(v[21]), v[22]]
+    f += [f"{v[23]:08x}", str(v[24])] + [f"{x:016x}" for x in v[25:32]]
+    for i in range(4):
+        f += [str(v[32 + 3 * i]), str(v[33 + 3 * i]), f"{v[34 + 3 * i]:016x}"]
+    return "f" + ",".join(f)
+
+
+def matrix_text(bits: list[int], word: bytes = b"Matrix") -> bytes:
+    """A matrix tag's text as FreeSurfer's writers make it (the input of the readers here)."""
+    t = word
+    for b in bits:
+        t += f" {struct.unpack('>f', b.to_bytes(4, 'big'))[0]:10f}".encode()
+    return t
+
+
+GROUPS = [
+    "iread",
+    "izread",
+    "iwrite",
+    "inames",
+    "ifiles",
+    "itsv",
+    "iswap",
+    "irules1",
+    "irules1b",
+    "itags",
+    "ictab",
+    "ivgs",
+    "ifst",
+    "irules2",
+]
 
 # ---- running ------------------------------------------------------------------------------------
 
@@ -844,7 +1980,8 @@ def main() -> int:
         for src, p, q, mem in zip(b.lines, plain, cand, memory, strict=True):
             t["calls"] += 1
             res, o, e = decode(q)
-            ids = sorted({m.decode() for m in re.findall(rb"^upstream defect (\S+) ", e, re.M)})
+            notes = re.findall(rb"^upstream defect (\S+) (.*)$", e, re.M)
+            ids = sorted({i.decode() for i, _ in notes})
             e = NOTICE.sub(b"", e)
             pres, po, pe = decode(p)
             if pres == res and po == o and pe == e:
@@ -865,6 +2002,14 @@ def main() -> int:
                 noted.update(ids)
                 continue
             if b.both and any(d in ids for d in b.both.split(",")):
+                t["defect corrected"] += 1
+                noted.update(ids)
+                continue
+            # §17.1: a number cut by the end of the file, filled with 0 for memory contents (any
+            # notice without "as in FreeSurfer") may differ in both modes
+            slot = b.slot.split(",") if b.slot else []
+            sn = [rest for i, rest in notes if i.decode() in slot]
+            if any(b"as in FreeSurfer" not in rest for rest in sn):
                 t["defect corrected"] += 1
                 noted.update(ids)
                 continue

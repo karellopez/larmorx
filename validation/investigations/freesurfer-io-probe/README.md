@@ -1,9 +1,12 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io part 1)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 and 2)
 
-The probe behind the **(observed)** marks and the validation plan (§9) of
+The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
 readers and writers of one number on C streams and znz files, the file-name helpers and file tests,
-the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the program).
+the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the program)
+and its part 2 (§10 to §18: the tags on C streams and znz files, the matrix tags, the binary colour
+tables, a volume geometry's stored form, the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
+their lengths).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -15,7 +18,7 @@ Later parts of the spec add their commands to the same probe.
 |---|---|
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9 and §18: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -88,6 +91,38 @@ The spec's sections in brackets.
 | `tsvwrite S n S... r D... F` | the same table, `TSV::write(S, F)` (a file `S` already there removed first) [§7] | its result, `errno`, then the file's bytes (`nofile` when there is no such file) |
 | `bswap k n S` | `byteswapbufshort` (k 2), `byteswapbuffloat` (4) or `byteswapbufdouble` (8) of a buffer of exactly the string's bytes (one byte for an empty string), the count n [§8] | its result, then the buffer's bytes (the string's length) |
 | `lcalloc a b` | `lcalloc(a, b)` (two unsigned 64-bit integers) [§8] | `ok` and 1 when the first 64 MiB at most of the result are zero (0 otherwise); a call that ends the program: `EXIT <status>` |
+
+### Encodings of part 2
+
+Each is one token (no blank inside); the parts of a matrix are separated by `/`, those of a geometry, a
+colour table and a frame by `,` (a frame's matrix keeps its `/`).
+
+| Kind | Form |
+|---|---|
+| matrix | `null` (none), or `m<rows>/<cols>/<bits>/...`: a matrix of that size (`m0/4` has no rows) and its elements' float bits row by row; printed as `<rows> <cols>` and the elements' bits row by row, or `null` |
+| geometry | `g<valid>,<width>,<height>,<depth>,<18 float bits>,<name field>`: the 18 floats are `xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a z_s c_r c_a c_s s_r s_a s_s`; the name field is `x` and the hex of its first bytes (at most 1,024: the field's bytes after them are zeros), so a name with an earlier, longer name's rest after its NUL is written as those bytes. Printed the same way, as separate tokens: `<valid> <width> <height> <depth>`, the 18 bits, and the name field's bytes up to its last byte other than 0 |
+| colour table | `null`, or `c<version>,<nentries>,<file name>[,<index>/<name>/<ri>/<gi>/<bi>/<ai>]...` (names as strings, 1,023 bytes at most, no NUL; the places not given are empty); printed as `<version> <nentries> <file name to its NUL>`, then each entry in place order, 64 at most, as `<index> <name to its NUL> <ri> <gi> <bi> <ai>` and the bits of `rf gf bf af`, then the count of entries and the FNV-1a 64-bit hash (offset 14695981039346656037, prime 1099511628211, 16 hex digits) of all the entries' printed forms, each as its tokens joined by single blanks and followed by a newline; `null` for no table |
+| frame | `f` and 44 fields: `type`, `TE TR flip TI TD` (float bits), `TM` (double bits), `sequence_type`, `echo_spacing echo_train_len`, the read, phase and slice directions (9 float bits), `label`, the 1,024-byte name field (as a geometry's), `dof`, the matrix (`null` for none), `thresh` (float bits), `units`, `DX DY DZ DR DP DS bvalue` (double bits), then four times `<ramp> <flat>` (64-bit integers) and `<amp>` (double bits); printed as its 44 fields in the same order, separate tokens, the matrix as above |
+
+### Commands of part 2
+
+| Command | Calls | Prints |
+|---|---|---|
+| `tagwc op...` | `o.bin` created; each operation on the C stream: `s <tag> <len>` `TAGwriteStart` (its `here` preset to -7777), `e <there>` `TAGwriteEnd`, `w <tag> <len> <S>` `TAGwrite` with a buffer of `len` bytes or more (the string, then zeros; `len` not negative), `m <tag> <matrix>` `TAGwriteMatrix` [§11, §12] | per operation its name, its result (`s` also `here`), then `\|` and the file's bytes |
+| `tagwz g op...` | `o.bin` created by `znzopen(..., g)` (g 1 compressed); `s`, `e` as above (`znzTAGwriteStart`, `znzTAGwriteEnd`), `m <tag> <matrix>` `znzWriteMatrix` [§11, §12] | as `tagwc`'s; the file's bytes as zlib's `gzread` gives them |
+| `tagrc S op...` | `S` as `cread`'s; the stream opened (failing: `nofile` and `errno`); `t` `TAGreadStart` (`len` preset to -7777), `k <tag> <len>` `TAGskip`, `d <len>` `TAGread` into a buffer of 0xee bytes at least as long as the length and the file, `m` `TAGreadMatrix` [§11, §12] | per operation its name and: `t` the tag and `len`; `k` the count; `d` the result and the buffer's first `len` bytes (the file's size for a negative `len`); `m` the matrix and `errno` after it; then `\|`, `ftell`, the end-of-file and error flags and `errno` |
+| `tagrz m S op...` | `m` and `S` as `zread`'s; `t <zl>` `znzTAGreadStart(fp, &len, zl)`, `k <tag> <len>` `znzTAGskip`, `m` `znzReadMatrix` [§11, §12] | as `tagrc`'s; at the end `\|`, `znzeof`, `znztell` and `errno` |
+| `cmdl S...` | `TAGmakeCommandLineString` of the strings (a buffer of 1 MiB) [§11] | its result and the line |
+| `ctw s ct` | the table written to `o.bin`: `s` 0 `CTABwriteIntoBinary` on a C stream, `0n` the same with no stream, 1 `znzCTABwriteIntoBinary` on a plain znz file, 2 on a compressed one, `1n` with no file [§13] | its result, `\|` and the file's bytes (decompressed; `nofile` when none was made) |
+| `ctr 0 S`, `ctr 1 m S`, `ctr 0n`, `ctr 1n` | `CTABreadFromBinary` on a C stream of `S` (as `cread`'s), `znzCTABreadFromBinary` on a znz file (`m`, `S` as `zread`'s), or with no stream [§13] | the table, then `\|` and `ftell`, the end-of-file flag and `errno` (C stream) or `znzeof`, `znztell` and `errno` |
+| `vgw g nifti shearless geom` | `VOL_GEOM::write(fp, nifti, shearless)` of the geometry on `o.bin` (`znzopen(..., g)`) [§15] | the file's bytes (decompressed) |
+| `vgr m S nifti shearless geom` | the file as `zread`'s; `VOL_GEOM::read(fp, nifti, shearless)` into the given geometry [§15] | the geometry, then `\|`, `znzeof`, `znztell` and `errno` |
+| `fsw g nifti writer...` | `o.bin` by `znzopen(..., g)` and `FStagsIO(fp, nifti)`; each writer in a row: `tag <tag> <len> <S>` `write_tag` (a buffer as `tagwc`'s), `mat <tag> <matrix>` `write_matrix`, `ctab <ct>` `write_old_colortable`, `frames <n> <frame>...` `write_mri_frames` of a header-only volume of n frames set to the given ones, `geom <shearless> <geom> <geom>` `write_gcamorph_geom`, `meta <format> <spacing> <k double bits>` `write_gcamorph_meta`, `labels <x> <y> <z> <label>...` `write_gcamorph_labels` (z fastest), `dof <d>` `write_dof`, `scan <te> <ti> <flip double> <field strength> <pedir S or null>` `write_scan_parameters` (floats as bits), `ras <geom>` `write_ras_xform`, `rasx <geom>` `write_ras_xform_extra`, `end` `write_endtag` [§16] | per writer its name and result, then `\|` and the file's bytes (decompressed) |
+| `fsr m S nifti op...` | the file as `zread`'s and `FStagsIO(fp, nifti)`; each reader in a row: `t <zl>` `read_tagid_len` (`len` preset to -7777), `d <len>` `read_data` (a buffer as `tagrc`'s, `len` not negative), `m` `read_matrix`, `c` `read_old_colortable`, `f <n> <len>` `read_mri_frames` into a header-only volume of n frames (all fields 0, each matrix a 4 x 4 of zeros), `g <shearless> <geom> <geom>` `read_gcamorph_geom` into the two given geometries, `G` the same with only the first geometry printed, `e` `read_gcamorph_meta` (its three numbers preset to -7777), `l <x> <y> <z>` `read_gcamorph_labels` (preset to -7777), `o` `read_dof` (preset to -7777), `s <dlen>` `read_scan_parameters` into a header-only volume, `r <geom>` `read_ras_xform` and `x <geom>` `read_ras_xform_extra` into the given geometry, `k <tag> <len>` `skip_tag` [§17] | per reader its name and: `t` the tag and `len`; `d` the result and the bytes; `m` the matrix and `errno`; `c` the table; `f` the result and each frame; `g` the result and the geometries; `e` the result and the three numbers (the last as double bits); `l` the result and the labels; `o` the result and the number; `s` the result, the bits of TE, TI (float), flip angle (double), field strength (float) and the direction (`null`, or its bytes to its NUL within the `dlen - 19` bytes made for it); `r`, `x` the result and the geometry; `k` the count; then `\|`, `znzeof`, `znztell` and `errno` |
+| `fsl what ...` | `FStagsIO`'s lengths: `tag <tag> <len> <nifti> <add>`, `mat <nifti> <add>`, `ctab <ct> <nifti> <add>`, `frames <n> <nifti> <add>`, `geom <S> <S> <nifti> <add> <shearless>`, `meta <add>`, `labels <x> <y> <z> <len> <nifti> <add>`, `dof <d> <add>`, `scan <pedir S or null> <add>`, `ras <add>`, `rasx <add>`, `end <add>` [§14] | the length |
+
+`errno` is set to 0 after the probe's own file set-up (the removal of `o.bin`, which may fail) and before the first
+FreeSurfer call of a command; within a command it is what the calls leave.
 
 ## The licence check
 

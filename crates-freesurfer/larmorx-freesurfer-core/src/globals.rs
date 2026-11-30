@@ -138,6 +138,10 @@ pub struct Globals {
     /// The standard error stream's state that the C library's `perror` depends on
     /// ([`StderrState`]).
     pub stderr: StderrState,
+    /// The threads the replica's loops that FreeSurfer runs on OpenMP's threads use
+    /// (`omp_get_max_threads()` of the run; relay 60 of track D): 1 unless the program sets it
+    /// from its settings. The results never depend on it.
+    pub threads: usize,
     /// D13's choice and the notices of the defects that changed this run's results.
     pub notices: Notices,
 }
@@ -247,6 +251,7 @@ impl Globals {
             gcam_metric_width_reported: false,
             fs_tiff_debug: false,
             stderr: StderrState::default(),
+            threads: 1,
             notices: Notices::new(mode),
         }
     }

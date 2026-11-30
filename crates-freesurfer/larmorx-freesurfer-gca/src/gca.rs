@@ -609,8 +609,22 @@ pub fn gca_source_voxel_to_prior(
         )?;
         (p[0], p[1], p[2])
     };
+    Ok(gca_template_point_to_prior(g, gca, tal, [xt, yt, zt]))
+}
+
+/// The end of [`gca_source_voxel_to_prior`]: a point of the atlas's template volume to the prior
+/// grid (`AffineMV` by `tal`, each coordinate rounded by `nint`), with `ERROR_BADPARM` when it
+/// falls outside the grid and the point clamped into it (a caller that takes the transform's
+/// matrix once: `mri_normalize`'s `build_outside_of_brain_mask`, relay 60 of track D).
+#[inline]
+pub fn gca_template_point_to_prior(
+    g: &mut Globals,
+    gca: &Gca,
+    tal: &AffineMatrix,
+    t: [f32; 3],
+) -> (i32, [i32; 3]) {
     let mut vv = AffineVector::default();
-    set_affine_vector(&mut vv, xt, yt, zt);
+    set_affine_vector(&mut vv, t[0], t[1], t[2]);
     let pv = affine_mv(tal, &vv);
     let (x, y, z) = get_affine_vector(&pv);
     let mut p = [
@@ -633,7 +647,7 @@ pub fn gca_source_voxel_to_prior(
             p[k] = dims[k] - 1;
         }
     }
-    Ok((code, p))
+    (code, p)
 }
 
 /// The end of `GCAsourceVoxelToPriorReal(gca, mri, transform, xv, yv, zv, ..)` (`utils/gca.cpp`

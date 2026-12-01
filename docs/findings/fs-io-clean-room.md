@@ -1,8 +1,8 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, part 1 (`crates/larmorx-fs-core/src/io/`, queue item
-C3.1-25's first piece) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §9, the
-specs it cites, the C and POSIX standards and RFC 1950 to 1952, and checked only against black boxes: the
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 and 2 (`crates/larmorx-fs-core/src/io/`, queue item
+C3.1-25's first two pieces) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §18,
+the specs they cite, the C and POSIX standards and RFC 1950 to 1952, and checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
 through the open folder
 [`validation/investigations/freesurfer-io-probe/`](../../validation/investigations/freesurfer-io-probe/README.md).
@@ -90,3 +90,75 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   folder gives `ENOENT` on Windows, not `ENOTDIR`; file modes, links and long names are the comparison's, on
   Linux). `errno` values are Linux's numbers on every platform (`io::errno_of`).
 - **How we know:** *measured* (2026-11-30, relay 24).
+
+## Part 2: the comparison (§18)
+
+- **What:** the spec's §18.2 groups (3,361 calls: `itags` 500, `ictab` 405, `ivgs` 300, `ifst` 450, `irules2`
+  1,706) with seed 7 and with seed 13, in both modes; part 1's 9 groups again on the rebuilt probe (with the
+  spec writer's `irules1b`, 65 calls), none unexplained in either mode with either seed.
+  - `reproduce`, seed 7 (identical, FreeSurfer did not finish, memory, allowed): `itags` 447 / 5 / 12 / 36,
+    `ictab` 357 / 30 / 18 / 0, `ivgs` 291 / 7 / 2 / 0, `ifst` 419 / 2 / 11 / 18, `irules2` 1,228 / 154 / 178 /
+    143, and **3 unexplained** in `irules2` (FS-189, below); seed 13 the same picture (`itags` 445 / 2 / 11 /
+    42, `ictab` 349 / 39 / 17 / 0, `ivgs` 283 / 16 / 1 / 0, `ifst` 430 / 7 / 4 / 9, `irules2` as seed 7).
+    The allowed lines are those of §18.3: a number cut by the end of the file that FreeSurfer completes from
+    memory contents (the clean room's notice then says so), and the defects corrected in both modes (FS-178,
+    FS-180, FS-181, FS-183, FS-185, FS-187, FS-191).
+  - `fix`: none unexplained with either seed (`irules2` 376 identical, 970 corrected by a noted defect).
+  - Where §17.1 gives FreeSurfer's bytes, `reproduce` gives them and every such line is compared and identical:
+    the tag starts' lengths after the tag number (tag 31 and `00 00 00 00 01 02`: `len` 0x000000000102001f), the
+    colour tables' numbers cut at every byte, the frames' runs, the first geometry of tags 10 and 15, the
+    morph's metadata and labels, the scan parameters, the RAS tags; FS-176's rounding applies to a long so
+    completed (the extension's tag start `01 02 03 04` and `05 .. 09`: `0x0506070809020300`).
+- **How we know:** *validated* (2026-12-01, relay 25 of the second FreeSurfer clean room; logs in the clean
+  room's notes).
+
+## Part 2: what the probe showed beyond the spec's text
+
+- **What:**
+  - In FreeSurfer's NIfTI extension, `read_tagid_len` keeps the 64-bit length whatever `tagwithzerolen` is (a
+    tag equal to it still gives its length: `irules2`, every tag number).
+  - `getlen_gcamorph_geom` with `addtaglength` counts tag 10's own bytes in an `.mgz` (4) even with shears, when
+    the writer uses tag 15 and writes its length (1,204 for `.mgz`, shears, two geometries; `ifst`).
+  - `read_mri_frames`' diagnostic line comes only with bytes to skip (none for an extension of exactly its
+    frames, the line for 7 bytes more; `irules2`).
+  - A second-version colour table's count of 0 is no error (a table of no places); only a negative count is
+    `nentries was <n>`.
+  - The probe's own header-only volume of 0 frames prints `MRI::Shape::Shape(): volume size must be greater
+    than 0 in every dimension` (`MRIallocHeader`, fs.mri §4): the candidate makes the same volume.
+  - The probe prints a colour table's entries with an FNV-1a hash whose starting value is its source's
+    constant, 1469598103934665603 (not the README's 14695981039346656037): the candidate uses the source's.
+- **How we know:** *validated* (the groups above).
+
+## Part 2: FS-189 at the table's count (open for the spec writer)
+
+- **What:** a second-version table whose structure number equals its count (`irules2`'s table of 3 places
+  with structure 3, on a C stream and on plain and compressed znz files) gives `CTABreadFromBinaryV2: Duplicate
+  structure 3` in all four of the probe's runs (FreeSurfer reads the place just past its list of entries,
+  which none of the runs found empty), so the line is not a memory line and is compared in `reproduce`. The
+  spec's FS-189 gives `read entry index 3` in both modes, which the clean room follows: these 3 lines are
+  unexplained in `reproduce` (both seeds) until the spec writer decides (FS-189 in §18.3's both-modes list, or
+  `reproduce`'s own result there).
+- **How we know:** *validated* (`irules2`, both seeds).
+
+## Part 2: speed
+
+- **What:** one large call each, the probe and the candidate at one thread each in the same memory box, the
+  best of three runs (whole calls; the result lines identical): a second-version binary colour table of 50,000
+  entries read on a C stream 0.078 s against FreeSurfer's 0.144 s (1.9x), the same on a compressed file 0.218 s
+  against 0.274 s (1.3x); 20,000 tags written (`write_dof`, `.mgz`, compressed) 0.025 s against 0.031 s
+  (1.2x); 20,000 tags read back (`read_tagid_len`, `read_dof`) 0.016 s against 0.020 s (1.2x); the labels of a
+  64 x 64 x 64 morph read 0.026 s against 0.041 s (1.6x). Part 1's batches again: 0.159 s against 0.211 s,
+  0.180 s against 0.287 s, 0.025 s against 0.036 s, 0.032 s against 0.044 s.
+- **How we know:** *measured* (2026-12-01, `validation/investigations/freesurfer-cleanroom-io/speed/`).
+
+## Part 2: golden cases and the clean room's own tests
+
+- **What:** `tests/golden_io.rs` grows by 8 SHA-256 over 4 groups (tags and matrix tags written and read back on
+  both streams, the command line; colour tables written on every stream and read back, cut at their numbers,
+  with odd counts and lengths; geometries written in both forms and read back, extension names of odd lengths;
+  `FStagsIO`'s writers in both forms with and without the diagnostic bits and their readers on what they wrote,
+  the lengths, tags cut at every third byte); part 1's 14 hashes unchanged. `tests/defects_io2.rs` (12 tests):
+  §18.4's defects in both modes and §18.5's cases (§17.1 in the frames' matrix tags and the second geometry,
+  FS-178's, FS-183's and FS-185's own ends, a negative length given to a writer, streams that fail other than
+  at their end, every writer read back).
+- **How we know:** *measured* (2026-12-01, relay 25).

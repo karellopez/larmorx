@@ -350,6 +350,37 @@ impl CFile {
         (n / size, e)
     }
 
+    /// The bytes from the position to the end of the file, read (the end-of-file flag set), and
+    /// the failure's `errno` when a read failed (the bytes before it kept).
+    pub fn read_rest(&mut self) -> (Vec<u8>, Option<i32>) {
+        let mut out = Vec::new();
+        let mut chunk = vec![0u8; BUFFER];
+        loop {
+            let (got, e) = self.read_bytes(&mut chunk);
+            out.extend_from_slice(&chunk[..got]);
+            if e.is_some() || got < chunk.len() {
+                return (out, e);
+            }
+        }
+    }
+
+    /// Moves a file's stream to `pos` (its buffers dropped; the end-of-file flag as given): what
+    /// a reader that looked ahead leaves (`ungetc`'s place).
+    pub fn reposition(&mut self, pos: u64, eof: bool) -> Result<(), i32> {
+        self.flush_writes()?;
+        if let Kind::File {
+            file, start, end, ..
+        } = &mut self.kind
+        {
+            file.seek(SeekFrom::Start(pos)).map_err(|e| errno_of(&e))?;
+            *start = 0;
+            *end = 0;
+            self.pos = pos;
+        }
+        self.eof = eof;
+        Ok(())
+    }
+
     /// `fflush`: the bytes written passed to the file.
     pub fn fflush(&mut self) -> Result<(), i32> {
         let r = self.flush_writes();

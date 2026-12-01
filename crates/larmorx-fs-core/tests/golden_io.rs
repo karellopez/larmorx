@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Golden cases of fs.io's clean room, part 1 (`specs/freesurfer-io.md` §9.5, CLAUDE.md rule 10):
-//! the open probe's commands (`tests/io_cmd/`, the comparison's candidate commands) on seeded
-//! arguments, in both defect modes, one SHA-256 per group over every result line (the printed
-//! values, both streams and the notices), recorded on Linux x86-64 and checked on every platform.
+//! Golden cases of fs.io's clean room, parts 1 and 2 (`specs/freesurfer-io.md` §9.5 and §18.5,
+//! CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's candidate
+//! commands) on seeded arguments, in both defect modes, one SHA-256 per group over every result
+//! line (the printed values, both streams and the notices), recorded on Linux x86-64 and checked
+//! on every platform. Part 2's groups write tags, tables and geometries and read them back from
+//! the file just written (`@o.bin`), and read streams cut at their numbers (§17.1).
 //! The commands read and write their files in a temporary folder of their own, which holds the
 //! file `f` and the folder `d` (no file modes, no links: those cases are the probe comparison's,
 //! on Linux); the arguments come from a seeded generator and plain arithmetic (special values
@@ -75,6 +77,38 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "swap.reproduce",
         "a31f1fd084c98e6cddffedffb0e1b701763737a84f06f44c0953fcd901719f34",
+    ),
+    (
+        "tags.fix",
+        "dbc25d31f7a1b189d23628e72a89dd41649a57079d5906ae488667023a728604",
+    ),
+    (
+        "tags.reproduce",
+        "684c57b1b93e86252a6fffc255f27a21a03da63d0e850b9e43df672182ec7330",
+    ),
+    (
+        "ctab.fix",
+        "7492c894dcf868a4e573709f5f52e3facd4e63d61d248fb90ecce8b1dfa6d4e6",
+    ),
+    (
+        "ctab.reproduce",
+        "72b780073cf2a65154c2b789d328a393004893c73ea233760ba5e6854771d41b",
+    ),
+    (
+        "vgs.fix",
+        "6da5ffc0de8ec8a99647d289c2a50109b0fd1ad2a4c53a6af75dab6f2ffc0d40",
+    ),
+    (
+        "vgs.reproduce",
+        "b078a129dea62bc14f61aa39aebe5e63b8b8caa87addfe8830a444f0a96a69ca",
+    ),
+    (
+        "fst.fix",
+        "fdd2a6678230b3c690325518d40a3ec65c5a3d3ce38b5ed539993343cab15bc7",
+    ),
+    (
+        "fst.reproduce",
+        "0052da330009b590c40ef161f50c659ab26e82ae89946ee21139b60e9784c0e5",
     ),
 ];
 
@@ -435,8 +469,523 @@ fn swap(g: &mut G) -> Vec<String> {
     v
 }
 
+// ---- part 2 (§10 to §18) -----------------------------------------------------------------------
+
+fn be32(v: i32) -> String {
+    format!("{:08x}", v as u32)
+}
+
+fn be64(v: i64) -> String {
+    format!("{:016x}", v as u64)
+}
+
+/// A float's bits from the special ones or a small number.
+fn fbit(g: &mut G) -> u32 {
+    if g.one_in(4) {
+        FBITS[g.int(0, 7) as usize]
+    } else {
+        (g.int(-300, 300) as f32 * 0.25).to_bits()
+    }
+}
+
+/// A matrix token: 4 x 4 mostly, rarely another size (FS-181).
+fn mtok(g: &mut G) -> String {
+    let (r, c) = if g.one_in(8) {
+        [(3, 4), (4, 3), (2, 2), (5, 5)][g.int(0, 3) as usize]
+    } else {
+        (4, 4)
+    };
+    let bits: Vec<String> = (0..r * c).map(|_| format!("{:08x}", fbit(g))).collect();
+    format!("m{r}/{c}/{}", bits.join("/"))
+}
+
+/// A name field token: a name, sometimes over an earlier, longer one.
+fn field(g: &mut G) -> String {
+    let names: [&[u8]; 4] = [b"", b"orig.mgz", b"/a/b/T1.mgz", b"a b"];
+    let mut f = vec![0u8; 0];
+    if g.one_in(3) {
+        f = vec![b'q'; [100usize, 511, 512, 600][g.int(0, 3) as usize]];
+        f.push(0);
+    }
+    let n = names[g.int(0, 3) as usize];
+    if f.len() < n.len() + 1 {
+        f.resize(n.len() + 1, 0);
+    }
+    f[..n.len()].copy_from_slice(n);
+    f[n.len()] = 0;
+    while f.last() == Some(&0) {
+        f.pop();
+    }
+    io_cmd::hexbytes(&f)
+}
+
+/// A geometry token.
+fn gtok(g: &mut G) -> String {
+    let ints = [
+        [1, 1, 0, -1][g.int(0, 3) as usize],
+        [256, 1, 32, 0][g.int(0, 3) as usize],
+        [256, 2, 17][g.int(0, 2) as usize],
+        [256, 3, 1][g.int(0, 2) as usize],
+    ];
+    let mut fl: Vec<u32> = (0..15).map(|_| fbit(g)).collect();
+    if g.one_in(2) {
+        let unit = [
+            1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0,
+        ];
+        for (k, v) in unit.iter().enumerate() {
+            fl[k] = v.to_bits();
+        }
+    }
+    let sh: Vec<u32> = match g.int(0, 2) {
+        0 => vec![0; 3],
+        1 => vec![0.3f32.to_bits(), 0, 0],
+        _ => (0..3).map(|_| fbit(g)).collect(),
+    };
+    let f: Vec<String> = fl.iter().chain(&sh).map(|b| format!("{b:08x}")).collect();
+    format!(
+        "g{},{},{},{},{},{}",
+        ints[0],
+        ints[1],
+        ints[2],
+        ints[3],
+        f.join(","),
+        field(g)
+    )
+}
+
+/// A colour table token of `version` (1, 2 or another), with `n` places.
+fn ctok(g: &mut G, version: i32, n: i64) -> String {
+    let fname = ["lut.txt", "", "FreeSurferColorLUT.txt"][g.int(0, 2) as usize];
+    let mut t = format!("c{version},{n},{}", io_cmd::hexbytes(fname.as_bytes()));
+    for i in 0..n {
+        if version != 1 && g.one_in(3) {
+            continue;
+        }
+        let nm = ["", "Left-Cerebral-White-Matter", "x", "\u{e9}"][g.int(0, 3) as usize];
+        t.push_str(&format!(
+            ",{i}/{}/{}/{}/{}/{}",
+            io_cmd::hexbytes(nm.as_bytes()),
+            g.int(0, 255),
+            g.int(0, 255),
+            g.int(0, 255),
+            [0, 255, 1][g.int(0, 2) as usize]
+        ));
+    }
+    t
+}
+
+/// A frame token (44 fields): its type 0 or 1.
+fn frtok(g: &mut G) -> String {
+    let mut v = vec![g.int(0, 1).to_string()];
+    for _ in 0..5 {
+        v.push(format!("{:08x}", fbit(g)));
+    }
+    v.push(format!("{:016x}", (g.int(-50, 50) as f64 * 0.5).to_bits()));
+    v.push(g.int(0, 3).to_string());
+    for _ in 0..11 {
+        v.push(format!("{:08x}", fbit(g)));
+    }
+    v.push(["0", "5", "-1"][g.int(0, 2) as usize].to_owned());
+    v.push(field(g));
+    v.push(g.int(0, 7).to_string());
+    v.push(match g.int(0, 4) {
+        0 => "null".to_owned(),
+        1 => "m0/4".to_owned(),
+        _ => mtok(g),
+    });
+    v.push(format!("{:08x}", fbit(g)));
+    v.push(g.int(0, 3).to_string());
+    for _ in 0..7 {
+        v.push(format!("{:016x}", DBITS[g.int(0, 7) as usize]));
+    }
+    for _ in 0..4 {
+        v.push(LONGS[g.int(0, 9) as usize].to_string());
+        v.push(g.int(-7, 5).to_string());
+        v.push(format!("{:016x}", (g.int(-8, 8) as f64 * 0.125).to_bits()));
+    }
+    format!("f{}", v.join(","))
+}
+
+/// The text of a matrix tag: `Matrix` and numbers in plain spellings, sometimes fewer or odd.
+fn mtext(g: &mut G) -> String {
+    let nums: Vec<&str> = (0..g.int(10, 17))
+        .map(|_| {
+            g.pick(&[
+                "1", "-0", "1e3", "0x1p2", "inf", "nan", "1e40", ".5", "x", "1,5",
+            ])
+        })
+        .collect();
+    let word = g.pick(&["Matrix", "AutoAlign", "", "M"]);
+    let sep = g.pick(&[" ", "\n", "\t"]);
+    format!("{word} {}", nums.join(sep))
+}
+
+fn cut(g: &mut G, hex: String) -> String {
+    // `x` and two digits per byte: cut at a byte
+    let n = (hex.len() - 1) / 2;
+    if n > 0 && g.one_in(3) {
+        let k = g.int(0, n as i64 - 1) as usize;
+        hex[..1 + 2 * k].to_owned()
+    } else {
+        hex
+    }
+}
+
+fn tags(g: &mut G) -> Vec<String> {
+    let tagn = [1, 2, 3, 7, 10, 12, 20, 30, 31, 42, 45, -1, 0, 99];
+    let mut v = Vec::new();
+    for i in 0..36 {
+        match i % 6 {
+            0 => {
+                let mut ops = Vec::new();
+                for _ in 0..g.int(1, 4) {
+                    match g.int(0, 3) {
+                        0 => ops.push(format!(
+                            "s {} {}",
+                            tagn[g.int(0, 13) as usize],
+                            [0i64, 5, -1, 1 << 31, (1 << 53) + 1][g.int(0, 4) as usize]
+                        )),
+                        1 => ops.push("e 0".to_owned()),
+                        2 => {
+                            let n = g.int(0, 8);
+                            let k = g.int(0, n) as usize;
+                            ops.push(format!(
+                                "w {} {n} {}",
+                                tagn[g.int(0, 13) as usize],
+                                g.data(k)
+                            ));
+                        }
+                        _ => ops.push(format!("m {} {}", tagn[g.int(0, 13) as usize], mtok(g))),
+                    }
+                }
+                v.push(format!("tagwc {}", ops.join(" ")));
+            }
+            1 => v.push(format!(
+                "tagwz {} m 31 {} s 7 3 m 0 {}",
+                g.int(0, 1),
+                mtok(g),
+                mtok(g)
+            )),
+            2 => {
+                // the last file read back on a znz file (as written: plain or compressed)
+                let gz = v.last().is_some_and(|l: &String| l.starts_with("tagwz 1"));
+                v.push(format!(
+                    "tagrz {} @o.bin t 0 m t 0 k 7 3 t 0 m t 0",
+                    i64::from(gz)
+                ));
+            }
+            3 => {
+                // a stream of tags read on a C stream: starts, skips, data, matrix texts
+                let mut b = String::from("x");
+                let mut ops = Vec::new();
+                for _ in 0..g.int(1, 3) {
+                    let t = tagn[g.int(0, 13) as usize];
+                    b.push_str(&be32(t));
+                    if t == 30 {
+                        b.push_str(&be32(3));
+                        b.push_str(&g.data(2)[1..]);
+                        ops.push("t".to_owned());
+                        ops.push("k 30 2".to_owned());
+                    } else if matches!(t, 1 | 2 | 20) {
+                        ops.push("t".to_owned());
+                    } else if g.one_in(3) {
+                        let text = mtext(g);
+                        b.push_str(&be64(text.len() as i64));
+                        b.push_str(&io_cmd::hexbytes(text.as_bytes())[1..]);
+                        ops.push("t".to_owned());
+                        ops.push("m".to_owned());
+                    } else {
+                        let n = g.int(0, 6);
+                        b.push_str(&be64(n));
+                        b.push_str(&g.data(n as usize)[1..]);
+                        ops.push("t".to_owned());
+                        ops.push(format!("{} {n}", g.pick(&["k 40", "d"])));
+                    }
+                }
+                ops.push("t".to_owned());
+                let pre = if g.one_in(3) { "+gdiagno=0 " } else { "" };
+                v.push(format!("{pre}tagrc {} {}", cut(g, b), ops.join(" ")));
+            }
+            4 => {
+                // a stream on a znz file: length-less tags, tag 30, tagwithzerolen, cut
+                let mut b = String::from("x");
+                let mut ops = Vec::new();
+                for _ in 0..g.int(1, 3) {
+                    let t = tagn[g.int(0, 13) as usize];
+                    b.push_str(&be32(t));
+                    if t == 30 {
+                        b.push_str(&be32(1));
+                    } else if !matches!(t, 1 | 2 | 10 | 12 | 20) {
+                        b.push_str(&be64(2));
+                        b.push_str("abcd");
+                    }
+                    ops.push(format!("t {}", g.pick(&["0", "0", "31"])));
+                }
+                ops.push("t 0".to_owned());
+                let mode = g.pick(&["0", "1", "1c3", "2"]);
+                let pre = if g.one_in(2) { "+gdiagno=0 " } else { "" };
+                v.push(format!("{pre}tagrz {mode} {} {}", cut(g, b), ops.join(" ")));
+            }
+            _ => {
+                let args: Vec<String> = (0..g.int(0, 4))
+                    .map(|_| io_cmd::hexbytes(g.pick(&["mri_segment", "-a", "", "x y"]).as_bytes()))
+                    .collect();
+                v.push(format!("cmdl {}", args.join(" ")));
+            }
+        }
+    }
+    // FS-177: a skip of a negative length ends the program
+    v.push(format!("tagrc x{}{}61 t k 40 -1", be32(40), be64(-1)));
+    v
+}
+
+fn ctab(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for i in 0..30 {
+        let version = [1, 2, 2, 0][g.int(0, 3) as usize];
+        let n = g.int(1, 5);
+        let s = ["0", "1", "2", "0n", "1n"][g.int(0, 4) as usize];
+        let diag = ["", "+gdiag=40 ", "+gdiag=10000 "][g.int(0, 2) as usize];
+        v.push(format!("{diag}ctw {s} {}", ctok(g, version, n)));
+        if i % 2 == 0 {
+            // the table written read back on the stream it was written to
+            v.push(match s {
+                "0" => format!("{diag}ctr 0 @o.bin"),
+                "1" => format!("{diag}ctr 1 0 @o.bin"),
+                "2" => format!("{diag}ctr 1 1 @o.bin"),
+                _ => "ctr 0n".to_owned(),
+            });
+        }
+    }
+    // tables cut at their numbers (FS-192) and with odd counts and lengths (FS-187 to FS-191)
+    let v2 = format!(
+        "x{}{}{}6c757400{}{}{}6100{}{}{}{}",
+        be32(-2),
+        be32(3),
+        be32(4),
+        be32(1),
+        be32(2),
+        be32(2),
+        be32(10),
+        be32(20),
+        be32(30),
+        be32(0)
+    );
+    for k in [0usize, 5, 12, 20, 29, 37, 45, 50] {
+        let c = &v2[..(1 + 2 * k).min(v2.len())];
+        v.push(format!("ctr 0 {c}"));
+        v.push(format!("ctr 1 0 {c}"));
+    }
+    for (n, nl) in [(1, 0), (1, 1100), ((1 << 20) + 1, 2), (2, -1)] {
+        let b = format!(
+            "x{}{}6c757400{}{}",
+            be32(n),
+            be32(4),
+            be32(nl),
+            "6e".repeat(nl.clamp(0, 1100) as usize)
+        );
+        v.push(format!("ctr 0 {b}"));
+        v.push(format!("ctr 1 0 {b}"));
+    }
+    v.push(format!(
+        "ctr 1 0 x{}{}{}6c757400{}{}{}",
+        be32(-2),
+        be32(3),
+        be32(4),
+        be32(1),
+        be32(3),
+        be32(2)
+    ));
+    v.push("ctr 0n".to_owned());
+    v.push("ctw 1 null".to_owned());
+    v
+}
+
+fn vgs(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..24 {
+        let gz = g.int(0, 1);
+        let nifti = g.int(0, 1);
+        let sl = g.int(0, 1);
+        v.push(format!("vgw {gz} {nifti} {sl} {}", gtok(g)));
+        v.push(format!("vgr {gz} @o.bin {nifti} {sl} {}", gtok(g)));
+    }
+    // extension names of odd lengths over a longer name (FS-185, FS-186)
+    let base = format!(
+        "x{}{}{}{}{}",
+        be32(1),
+        be32(3),
+        be32(4),
+        be32(5),
+        "00".repeat(60)
+    );
+    let over = format!(
+        "g0,7,7,7,{},x{}",
+        vec!["40800000"; 18].join(","),
+        "71".repeat(900)
+    );
+    for (ln, tail) in [
+        (0, String::new()),
+        (3, "616263".to_owned()),
+        (600, "6e".repeat(600)),
+        (9_000_000, "6162".to_owned()),
+    ] {
+        v.push(format!("vgr 0 {base}{}{tail} 1 1 {over}", be32(ln)));
+    }
+    v
+}
+
+/// One FStagsIO writer and the reader operations that take back what it wrote (`nifti`: the
+/// extension's form).
+fn fst_pair(g: &mut G, nifti: bool) -> (String, String) {
+    match g.int(0, 11) {
+        0 => {
+            let n = g.int(0, 6);
+            let k = g.int(0, n) as usize;
+            let t = [3, 31, 40][g.int(0, 2) as usize];
+            (format!("tag {t} {n} {}", g.data(k)), format!("t 0 d {n}"))
+        }
+        1 => (format!("mat 31 {}", mtok(g)), "t 0 m".to_owned()),
+        2 => {
+            let vv = [1, 2][g.int(0, 1) as usize];
+            let n = g.int(1, 3);
+            (format!("ctab {}", ctok(g, vv, n)), "t 0 c".to_owned())
+        }
+        3 => {
+            let n = g.int(1, 2);
+            let frames: Vec<String> = (0..n).map(|_| frtok(g)).collect();
+            let len = if nifti { 1032 * n } else { 12_880 * n };
+            (
+                format!("frames {n} {}", frames.join(" ")),
+                format!("t 0 f {n} {len}"),
+            )
+        }
+        4 => {
+            let sl = g.int(0, 1);
+            (
+                format!("geom {sl} {} {}", gtok(g), gtok(g)),
+                format!("t 0 g {sl} {} {}", gtok(g), gtok(g)),
+            )
+        }
+        5 => (
+            format!(
+                "meta {} {} {:016x}",
+                g.int(0, 1),
+                g.int(1, 2),
+                DBITS[g.int(0, 7) as usize]
+            ),
+            "t 0 e".to_owned(),
+        ),
+        6 => {
+            let (x, y, z) = (g.int(1, 2), g.int(1, 2), g.int(1, 3));
+            let l: Vec<String> = (0..x * y * z).map(|_| g.int(-1, 41).to_string()).collect();
+            (
+                format!("labels {x} {y} {z} {}", l.join(" ")),
+                format!("t 0 l {x} {y} {z}"),
+            )
+        }
+        7 => (format!("dof {}", g.int(-1, 9)), "t 0 o".to_owned()),
+        8 => {
+            let pe = g.pick(&["null", "x524f57", "x"]);
+            let dlen = match pe {
+                "null" => 27,
+                "x" => 21,
+                _ => 24,
+            };
+            (
+                format!(
+                    "scan {:08x} {:08x} {:016x} {:08x} {pe}",
+                    fbit(g),
+                    fbit(g),
+                    DBITS[g.int(0, 7) as usize],
+                    fbit(g)
+                ),
+                format!("t 0 s {dlen}"),
+            )
+        }
+        9 => (format!("ras {}", gtok(g)), format!("t 0 r {}", gtok(g))),
+        10 => (format!("rasx {}", gtok(g)), format!("t 0 x {}", gtok(g))),
+        _ => ("end".to_owned(), "t 0 d 1".to_owned()),
+    }
+}
+
+fn fst(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for i in 0..30 {
+        let gz = g.int(0, 1);
+        let nifti = g.int(0, 1);
+        let pairs: Vec<(String, String)> =
+            (0..g.int(1, 3)).map(|_| fst_pair(g, nifti == 1)).collect();
+        let diag = ["", "+gdiag=10000 ", "+gdiag=40 "][g.int(0, 2) as usize];
+        let ws: Vec<&str> = pairs.iter().map(|p| p.0.as_str()).collect();
+        let rs: Vec<&str> = pairs.iter().map(|p| p.1.as_str()).collect();
+        v.push(format!("{diag}fsw {gz} {nifti} {}", ws.join(" ")));
+        v.push(format!(
+            "{diag}fsr {gz} @o.bin {nifti} {} t 0",
+            rs.join(" ")
+        ));
+        if i % 3 == 0 {
+            v.push(format!(
+                "fsl tag {} {} {nifti} {}",
+                [1, 10, 12, 3][g.int(0, 3) as usize],
+                g.int(0, 9),
+                g.int(0, 1)
+            ));
+            v.push(format!("fsl frames {} {nifti} 1", g.int(0, 3)));
+            v.push(format!(
+                "fsl geom x61 x{} {nifti} 1 {}",
+                "71".repeat(g.int(0, 600) as usize),
+                g.int(0, 1)
+            ));
+            v.push(format!("fsl labels 1024 1024 512 4 {nifti} 1"));
+            v.push(format!("fsl scan {} 1", g.pick(&["null", "x524f57"])));
+            v.push(format!("fsl ctab {} {nifti} 1", ctok(g, 2, 3)));
+        }
+    }
+    // §17.1: tags cut at their numbers (the shared bytes and the double bytes)
+    let scan = format!(
+        "{}{}{}{}524f5700",
+        be32(0x4020_0000),
+        be32(0x4100_0000),
+        be64(0x3fd0_0000_0000_0000),
+        be32(0x4040_0000)
+    );
+    for (t, body, op) in [
+        (
+            13,
+            format!("{}{}{}", be32(1), be32(2), be32(0x3f00_0000)),
+            "e",
+        ),
+        (
+            12,
+            format!("{}{}{}{}", be32(1), be32(-1), be32(41), be32(7)),
+            "l 1 2 2",
+        ),
+        (45, scan, "s 24"),
+        (7, be32(77), "o"),
+    ] {
+        let n = body.len() / 2;
+        for k in (0..=n).step_by(3) {
+            for nifti in [0, 1] {
+                let head = if nifti == 0 && t == 12 {
+                    be32(t)
+                } else {
+                    format!("{}{}", be32(t), be64(n as i64))
+                };
+                v.push(format!("fsr 0 x{head}{} {nifti} t 0 {op}", &body[..2 * k]));
+            }
+        }
+    }
+    v.push(format!(
+        "fsr 1 x{}{}616263 0 t 0 k 40 -3",
+        be32(40),
+        be64(-3)
+    ));
+    v
+}
+
 #[test]
-fn io_part1() {
+fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("d")).expect("the test's folder");
@@ -445,7 +994,7 @@ fn io_part1() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 7] = [
+    let groups: [(&str, Make); 11] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -453,6 +1002,10 @@ fn io_part1() {
         ("files", files),
         ("tsv", tsv),
         ("swap", swap),
+        ("tags", tags),
+        ("ctab", ctab),
+        ("vgs", vgs),
+        ("fst", fst),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

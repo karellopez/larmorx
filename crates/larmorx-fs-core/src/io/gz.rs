@@ -573,6 +573,8 @@ enum Inner {
 /// A zlib `gzFile` ([`GzFile::open`]).
 pub struct GzFile {
     inner: Inner,
+    /// `gztell`: the uncompressed bytes delivered (reading) or taken (writing).
+    pos: u64,
 }
 
 /// A `gzopen` mode's level and strategy (`wb6`, `wb9f`, ...).
@@ -630,6 +632,7 @@ impl GzFile {
                     member: Member::new(),
                     errno: None,
                 })),
+                pos: 0,
             });
         }
         if !mode.contains(&b'w') && !mode.contains(&b'a') {
@@ -654,7 +657,14 @@ impl GzFile {
                 err: Err::Ok,
                 errno: None,
             })),
+            pos: 0,
         })
+    }
+
+    /// `gztell`: the uncompressed position (the bytes delivered by the reads, those taken by
+    /// the writes).
+    pub fn gztell(&self) -> i64 {
+        self.pos as i64
     }
 
     /// `gzread(file, buf, len)`: the bytes read, or -1 for an error (a damaged file, a failed
@@ -680,6 +690,7 @@ impl GzFile {
         }
         let mut copied = 0;
         let res = r.read(buf, &mut copied);
+        self.pos += copied as u64;
         match res {
             Ok(n) if n == 0 && r.err.serious() => (-1, copied),
             Ok(n) => (n as i32, copied),
@@ -703,6 +714,7 @@ impl GzFile {
             return 0;
         }
         w.pending.extend_from_slice(buf);
+        self.pos += buf.len() as u64;
         if w.pending.len() >= WANT {
             let input = std::mem::take(&mut w.pending);
             if w.comp(&input, Z_NO_FLUSH).is_err() {

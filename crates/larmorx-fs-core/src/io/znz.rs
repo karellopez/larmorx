@@ -81,6 +81,14 @@ impl ZnzFile {
         }
     }
 
+    /// `znztell`: `ftell`, or a compressed file's uncompressed position (`gztell`).
+    pub fn tell(&self) -> i64 {
+        match self {
+            ZnzFile::Plain(f) => f.ftell(),
+            ZnzFile::Compressed(g) => g.gztell(),
+        }
+    }
+
     /// `znzeof`.
     pub fn eof(&self) -> bool {
         match self {

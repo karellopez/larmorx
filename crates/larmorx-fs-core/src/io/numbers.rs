@@ -7,9 +7,10 @@
 //! FreeSurfer, 0 here in both modes with FS-49 (`freadInt`, `freadDouble`) or FS-167 noted.
 //! FS-176: the 64-bit numbers exact by default, rounded to 53 bits with `reproduce`.
 
-use larmorx_core::defects::{FS_49, FS_167, FS_176};
+use larmorx_core::defects::{Defect, FS_49, FS_167, FS_176, Notices};
 
 use super::cstream::CFile;
+use super::slots::{Filled, Kind, Slots};
 use super::znz::ZnzFile;
 use crate::process::{Process, codes};
 
@@ -347,6 +348,122 @@ impl Process {
         let (b, n) = self.number_ex(From::Znz(fp), s.to_le_bytes());
         *s = i16::from_le_bytes(b);
         n
+    }
+
+    // ---- part 2: the readers with §17.1's memory -------------------------------------------------
+
+    /// A number of `kind` read into `s` (§17.1): its bytes and the count; where the file cut it,
+    /// `defect` noted (`as in FreeSurfer` when every missing byte is FreeSurfer's).
+    fn slot_number<const N: usize>(
+        &mut self,
+        fp: From<'_>,
+        kind: Kind,
+        s: &mut Slots,
+        name: &str,
+        defect: &'static Defect,
+    ) -> ([u8; N], i32) {
+        let mut b = [0u8; N];
+        let (count, got) = self.take_number(fp, &mut b);
+        let reproduce = self.mode().reproduce();
+        if let Some(filled) = s.complete(kind, &mut b, got, reproduce) {
+            self.note_cut(defect, name, got, N, filled);
+        }
+        (b, count)
+    }
+
+    /// The notice of a number the file cut (§17.1): once one number took memory contents, the
+    /// notice says memory contents.
+    pub(crate) fn note_cut(
+        &mut self,
+        defect: &'static Defect,
+        name: &str,
+        got: usize,
+        n: usize,
+        filled: Filled,
+    ) {
+        let head = format!("{name}: the file ended {got} bytes into the number's {n}");
+        match (filled, self.mode().reproduce()) {
+            (Filled::Known, true) => self.note(
+                defect,
+                format!("{head}: its missing bytes are the earlier number's, as in FreeSurfer"),
+            ),
+            (Filled::Known, false) => self.note(
+                defect,
+                format!("{head}: its missing bytes read as 0 (FreeSurfer's are the earlier number's)"),
+            ),
+            (Filled::Memory, _) => self.note_over(
+                defect,
+                format!("{head}: its missing bytes read as 0 (FreeSurfer's are memory contents)"),
+            ),
+        }
+    }
+
+    /// Notes `defect` with `detail`, replacing an earlier notice of it in its place.
+    pub(crate) fn note_over(&mut self, defect: &'static Defect, detail: String) {
+        if !self.notices.contains(defect) {
+            self.note(defect, detail);
+            return;
+        }
+        let mode = self.mode();
+        let old = std::mem::replace(&mut self.notices, Notices::new(mode));
+        for mut n in old.into_vec() {
+            if n.defect.id == defect.id {
+                n.detail = detail.clone();
+            }
+            self.notices.extend([n]);
+        }
+    }
+
+    /// `freadInt` with §17.1's memory (no message, ever).
+    pub fn fread_int_in(&mut self, fp: &mut CFile, s: &mut Slots, d: &'static Defect) -> i32 {
+        let (b, _) = self.slot_number::<4>(From::C(fp), Kind::Int, s, "freadInt", d);
+        i32::from_be_bytes(b)
+    }
+
+    /// `freadLong` with §17.1's memory: `freadLong: fread failed` when the file does not hold it
+    /// (FS-176).
+    pub fn fread_long_in(&mut self, fp: &mut CFile, s: &mut Slots, d: &'static Defect) -> i64 {
+        let (b, n) = self.slot_number::<8>(From::C(fp), Kind::Long, s, "freadLong", d);
+        if n != 1 {
+            self.read_failed("freadLong: fread failed");
+        }
+        self.long_read(i64::from_be_bytes(b), "freadLong")
+    }
+
+    /// `znzreadInt` with §17.1's memory (§3's message rule).
+    pub fn znzread_int_in(&mut self, fp: &mut ZnzFile, s: &mut Slots, d: &'static Defect) -> i32 {
+        let (b, n) = self.slot_number::<4>(From::Znz(&mut *fp), Kind::Int, s, "znzreadInt", d);
+        self.znz_failed(n, fp, "znzreadInt: znzread failed");
+        i32::from_be_bytes(b)
+    }
+
+    /// `znzreadLong` with §17.1's memory (§3's message rule, FS-176).
+    pub fn znzread_long_in(&mut self, fp: &mut ZnzFile, s: &mut Slots, d: &'static Defect) -> i64 {
+        let (b, n) = self.slot_number::<8>(From::Znz(&mut *fp), Kind::Long, s, "znzreadLong", d);
+        self.znz_failed(n, fp, "znzreadLong: znzread failed");
+        self.long_read(i64::from_be_bytes(b), "znzreadLong")
+    }
+
+    /// `znzreadDouble` with §17.1's memory (§3's message rule).
+    pub fn znzread_double_in(
+        &mut self,
+        fp: &mut ZnzFile,
+        s: &mut Slots,
+        d: &'static Defect,
+    ) -> f64 {
+        let (b, n) =
+            self.slot_number::<8>(From::Znz(&mut *fp), Kind::Double, s, "znzreadDouble", d);
+        self.znz_failed(n, fp, "znzreadDouble: znzread failed");
+        f64::from_bits(u64::from_be_bytes(b))
+    }
+
+    /// `znzreadFloat` with §17.1's memory: `freadFloat: fread failed` whenever the read fails.
+    pub fn znzread_float_in(&mut self, fp: &mut ZnzFile, s: &mut Slots, d: &'static Defect) -> f32 {
+        let (b, n) = self.slot_number::<4>(From::Znz(fp), Kind::Float, s, "znzreadFloat", d);
+        if n != 1 {
+            self.read_failed("freadFloat: fread failed");
+        }
+        f32::from_bits(u32::from_be_bytes(b))
     }
 
     // ---- §4: the writers ----------------------------------------------------------------------

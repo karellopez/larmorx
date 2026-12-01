@@ -3,7 +3,11 @@
 //! (§1 to §9): C streams and znz files as FreeSurfer reads and writes them (§1), the readers of
 //! one big-endian number (§2, §3) and its writers (§4), the file-name helpers (§5) and file tests
 //! (§6), the tab-separated tables (§7), the byte swaps of a buffer and the zeroed allocation that
-//! ends the program (§8), with the defects §9.4 indexes as D13 switches.
+//! ends the program (§8), with the defects §9.4 indexes as D13 switches; and part 2 (§10 to §18):
+//! the tags on C streams and znz files and the matrix tags ([`tags`]), the binary colour tables
+//! ([`ctabbin`]), the tags of an `.mgz` and of FreeSurfer's NIfTI extension with a volume
+//! geometry's stored form ([`fstags`]), and §17.1's numbers cut by the end of the file
+//! ([`slots`]), with the defects §18.4 indexes.
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
@@ -12,15 +16,21 @@
 //! FreeSurfer's znz interface. `errno` values are Linux's on every platform ([`errno_of`]).
 
 pub mod cstream;
+pub mod ctabbin;
+pub mod fstags;
 pub mod gz;
 pub mod names;
 pub mod numbers;
+pub mod slots;
 pub mod swapbuf;
+pub mod tags;
 pub mod tsv;
 pub mod znz;
 
 pub use cstream::CFile;
+pub use fstags::{FsTags, NameField, ScanParams, StoredFrame, StoredGeom};
 pub use gz::GzFile;
+pub use slots::Slots;
 pub use tsv::Tsv;
 pub use znz::ZnzFile;
 

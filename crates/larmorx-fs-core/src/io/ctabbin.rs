@@ -364,7 +364,7 @@ impl Process {
     /// Version 2 after its -2.
     fn ct_read_v2(&mut self, r: &mut Stream<'_>, s: &mut Slots) -> Option<ColorTable> {
         let n = self.ct_read_int(r, s);
-        if n <= 0 {
+        if n < 0 {
             self.error_printf(
                 codes::BAD_FILE,
                 format!("CTABreadFromBinaryV2: nentries was {n}").as_bytes(),

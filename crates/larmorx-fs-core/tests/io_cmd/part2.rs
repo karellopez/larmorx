@@ -192,7 +192,8 @@ fn putct(l: &mut Line, ct: Option<&ColorTable>) {
     l.puti(i64::from(ct.version));
     l.puti(ct.entries.len() as i64);
     l.out(&hexbytes(cstr(&ct.fname)));
-    let mut h: u64 = 14_695_981_039_346_656_037;
+    // the probe's own starting value (its source's constant: 1469598103934665603)
+    let mut h: u64 = 1_469_598_103_934_665_603;
     let mut n = 0;
     for (i, e) in ct.entries.iter().enumerate() {
         let Some(e) = e else { continue };
@@ -309,6 +310,12 @@ fn frame_fields(f: &StoredFrame) -> Vec<String> {
         o.push(db(f.amp[k]));
     }
     o
+}
+
+/// The probe's header-only volume of `n` frames (`MRIallocHeader(1, 1, 1, MRI_UCHAR, n)`): its
+/// messages (none of its fields are used).
+fn frames_mri(p: &mut Process, n: i64) -> Result<(), Stop> {
+    p.mri_alloc_header(1, 1, 1, 0, n as i32).map(|_| ())
 }
 
 /// A buffer of max(n, the data's size, 1) bytes: the data, then zeros.
@@ -733,6 +740,7 @@ fn fsw(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
                 }
                 "frames" => {
                     let n = l.geti(p)?;
+                    frames_mri(p, n)?;
                     let mut frames = Vec::new();
                     for _ in 0..n {
                         let tk = l.tok(p)?;
@@ -853,6 +861,7 @@ fn fsr(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
                     } else {
                         (0, 43)
                     };
+                    frames_mri(p, n)?;
                     let mut frames = vec![StoredFrame::default(); n.max(0) as usize];
                     let r = p.fst_read_mri_frames(&mut io, &mut frames, len);
                     l.puti(i64::from(r));
@@ -976,6 +985,7 @@ fn fsl(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             let k = l.geti(p)? as i32;
             let n = l.geti(p)? as i32 != 0;
             let a = l.geti(p)? as i32 != 0;
+            frames_mri(p, i64::from(k))?;
             p.getlen_mri_frames(k, n, a)
         }
         "geom" => {

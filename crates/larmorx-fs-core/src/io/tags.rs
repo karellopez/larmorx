@@ -110,12 +110,8 @@ impl Process {
             return 0;
         }
         if all_long {
-            let l = self.znzread_long_in(fp, s, &FS_167);
-            *len = if tagwithzerolen != 0 && tagwithzerolen == t {
-                0
-            } else {
-                l
-            };
+            // the extension's tags all have their length: `tagwithzerolen` changes nothing
+            *len = self.znzread_long_in(fp, s, &FS_167);
             return t;
         }
         if tagwithzerolen != 0 && tagwithzerolen == t {

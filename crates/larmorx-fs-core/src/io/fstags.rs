@@ -314,11 +314,9 @@ impl Process {
         add: bool,
         shearless: bool,
     ) -> i64 {
-        let t = if shearless {
-            tag::GCAMORPH_GEOM
-        } else {
-            tag::GCAMORPH_GEOM_PLUSSHEAR
-        };
+        // the tag's own bytes counted as tag 10's (no length in an `.mgz`), shears or not
+        // (observed: 1,204 with `addtaglength` and shears in an `.mgz`)
+        let t = tag::GCAMORPH_GEOM;
         let sh = if shearless { 0 } else { 24 };
         let d = if nifti {
             let whole = |b: &[u8]| b.iter().position(|&x| x == 0).unwrap_or(b.len()) as i64;
@@ -966,7 +964,8 @@ impl Process {
         let end = io.fp.tell();
         let read = end - start;
         let rest = len - read;
-        if self.gdiag & DIAG_INFO != 0 {
+        // the line comes with a skip only (observed: none for an extension of exactly its frames)
+        if rest > 0 && self.gdiag & DIAG_INFO != 0 {
             let name = if io.nifti {
                 "__read_mri_frames_niftiheaderext()"
             } else {

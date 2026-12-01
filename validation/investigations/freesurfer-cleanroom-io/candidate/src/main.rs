@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The candidate of `specs/freesurfer-io.md` §9: larmorx's clean room of FreeSurfer's file
-//! helpers (`larmorx-fs-core`'s `io`, part 1) behind the commands and print forms of the
+//! helpers (`larmorx-fs-core`'s `io`, parts 1 and 2) behind the commands and print forms of the
 //! black-box probe `fs_io_probe` (`validation/investigations/freesurfer-io-probe/README.md`),
 //! so that `compare.py compare` runs both under the same commands.
 //!

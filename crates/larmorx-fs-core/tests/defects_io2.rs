@@ -39,7 +39,12 @@ impl Buf {
 /// A process whose two streams are kept.
 fn proc(mode: UpstreamDefects) -> (Process, Buf, Buf) {
     let (o, e) = (Buf::default(), Buf::default());
-    let p = Process::new(Environment::new(), mode, Box::new(o.clone()), Box::new(e.clone()));
+    let p = Process::new(
+        Environment::new(),
+        mode,
+        Box::new(o.clone()),
+        Box::new(e.clone()),
+    );
     (p, o, e)
 }
 
@@ -60,7 +65,8 @@ struct Dir(std::path::PathBuf);
 
 impl Dir {
     fn new(tag: &str) -> Dir {
-        let d = std::env::temp_dir().join(format!("larmorx-defects-io2-{tag}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("larmorx-defects-io2-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).expect("the test's folder");
         Dir(d)
@@ -126,13 +132,23 @@ fn a_number_cut_by_the_end_of_the_file_in_the_tag_starts() {
         let mut len = -7777;
         assert_eq!(p.znz_tag_read_start(&mut z, &mut len, 0), 0);
         let n = detail(&p, "FS-167").expect("noted");
-        assert!(n.contains("memory contents") && !n.contains("as in FreeSurfer"), "{n}");
+        assert!(
+            n.contains("memory contents") && !n.contains("as in FreeSurfer"),
+            "{n}"
+        );
     }
 }
 
 /// An `.mgz` frame of type 0 (its stored form, §16) with the matrix tag's text.
 fn frame0() -> Vec<u8> {
-    let mut b = cat(&[&be32(0), &[0u8; 24], &be32(2), &[0u8; 8], &[0u8; 36], &be32(4)]);
+    let mut b = cat(&[
+        &be32(0),
+        &[0u8; 24],
+        &be32(2),
+        &[0u8; 8],
+        &[0u8; 36],
+        &be32(4),
+    ]);
     b.extend_from_slice(&NameField::of(b"frame").0);
     b.extend_from_slice(&be32(3));
     b
@@ -150,7 +166,10 @@ fn the_frames_matrix_tags_and_the_second_geometry() {
         let (mut p, out, _) = proc(mode);
         p.gdiag = 0x1_0000;
         let mut z = ZnzFile::open(&f, b"rb", false).expect("opens");
-        let mut io = FsTags { fp: &mut z, nifti: false };
+        let mut io = FsTags {
+            fp: &mut z,
+            nifti: false,
+        };
         let mut len = 0;
         assert_eq!(p.fst_read_tagid_len(&mut io, &mut len, 0), 42);
         let mut frames = vec![StoredFrame::default()];
@@ -177,7 +196,10 @@ fn the_frames_matrix_tags_and_the_second_geometry() {
     for mode in [Fix, Reproduce] {
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&f, b"rb", false).expect("opens");
-        let mut io = FsTags { fp: &mut z, nifti: true };
+        let mut io = FsTags {
+            fp: &mut z,
+            nifti: true,
+        };
         let (mut a, mut b) = (StoredGeom::default(), StoredGeom::default());
         assert_eq!(p.fst_read_gcamorph_geom(&mut io, &mut a, &mut b, true), 0);
         assert_eq!((a.valid, a.width, a.height, a.depth), (1, 3, 4, 5));
@@ -203,7 +225,9 @@ fn fs177_fs178_skips() {
         assert!(e.starts_with("error: Cannot allocate memory\n"), "{e}");
         let shown = if mode.reproduce() { "4294967295" } else { "-1" };
         assert!(
-            e.contains(&format!("TAGskip: tag=40, failed to calloc {shown} bytes!\n")),
+            e.contains(&format!(
+                "TAGskip: tag=40, failed to calloc {shown} bytes!\n"
+            )),
             "{e}"
         );
         assert!(noted(&p, "FS-177"));
@@ -218,15 +242,24 @@ fn fs177_fs178_skips() {
         assert!(noted(&p, "FS-178"));
         let (mut p, _, err) = proc(mode);
         let mut z = ZnzFile::open(&f, b"rb", false).expect("opens");
-        let mut io = FsTags { fp: &mut z, nifti: false };
+        let mut io = FsTags {
+            fp: &mut z,
+            nifti: false,
+        };
         assert_eq!(p.fst_skip_tag(&mut io, 40, -3), Err(Stop::Exit(254)));
         let e = String::from_utf8_lossy(&err.text()).into_owned();
-        assert!(e.contains("FStagsIO::skip_tag(): tag=40  , failed to calloc"), "{e}");
+        assert!(
+            e.contains("FStagsIO::skip_tag(): tag=40  , failed to calloc"),
+            "{e}"
+        );
         // the frames' rest beyond the machine's memory
         let g = d.file("f.bin", &frame0());
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&g, b"rb", false).expect("opens");
-        let mut io = FsTags { fp: &mut z, nifti: false };
+        let mut io = FsTags {
+            fp: &mut z,
+            nifti: false,
+        };
         let mut frames = vec![StoredFrame::default()];
         assert_eq!(p.fst_read_mri_frames(&mut io, &mut frames, 1 << 40), 0);
         assert!(noted(&p, "FS-178"));
@@ -244,7 +277,10 @@ fn fs179_fs180_fs181_matrix_texts() {
         let (mut p, _, _) = proc(mode);
         let mut fp = CFile::open(&f, b"rb").expect("opens");
         let m = p.tag_read_matrix(&mut fp);
-        assert_eq!((m.at(1, 1), m.at(1, 2), m.at(1, 3), m.at(1, 4)), (1.0, 2.0, 3.0, 0.0));
+        assert_eq!(
+            (m.at(1, 1), m.at(1, 2), m.at(1, 3), m.at(1, 4)),
+            (1.0, 2.0, 3.0, 0.0)
+        );
         assert!(noted(&p, "FS-179"));
         assert!(fp.feof());
         assert_eq!(fp.ftell(), t.len() as i64);
@@ -268,10 +304,12 @@ fn fs179_fs180_fs181_matrix_texts() {
         let text = p.matrix_tag_text(&small);
         let want = format!(
             "Matrix{}",
-            [1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-                .iter()
-                .map(|v| format!(" {v:10.6}"))
-                .collect::<String>()
+            [
+                1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            ]
+            .iter()
+            .map(|v| format!(" {v:10.6}"))
+            .collect::<String>()
         );
         assert_eq!(String::from_utf8_lossy(&text), want);
         assert!(noted(&p, "FS-181"));
@@ -288,11 +326,25 @@ fn fs182_fs184_fs193_lengths_and_the_command_line() {
         assert!(noted(&p, "FS-182"));
         let (mut p, _, _) = proc(mode);
         let l = p.getlen_gcamorph_labels(1024, 1024, 512, 4, true, true);
-        assert_eq!(l, if mode.reproduce() { -2_147_483_648 + 12 } else { 2_147_483_660 });
+        assert_eq!(
+            l,
+            if mode.reproduce() {
+                -2_147_483_648 + 12
+            } else {
+                2_147_483_660
+            }
+        );
         assert!(noted(&p, "FS-184"));
         let (mut p, _, _) = proc(mode);
         let g = p.getlen_gcamorph_geom(&[b'q'; 600], &[b'r'; 513], true, false, true);
-        assert_eq!(g, if mode.reproduce() { 160 + 1113 } else { 160 + 1024 });
+        assert_eq!(
+            g,
+            if mode.reproduce() {
+                160 + 1113
+            } else {
+                160 + 1024
+            }
+        );
         assert!(noted(&p, "FS-193"));
         // the other lengths (§14)
         let (mut p, _, _) = proc(mode);
@@ -327,10 +379,16 @@ fn fs183_scan_parameter_lengths() {
         ] {
             let (mut p, _, _) = proc(mode);
             let mut z = ZnzFile::open(&f, b"rb", false).expect("opens");
-            let mut io = FsTags { fp: &mut z, nifti: false };
+            let mut io = FsTags {
+                fp: &mut z,
+                nifti: false,
+            };
             let mut s = ScanParams::default();
             assert_eq!(p.fst_read_scan_parameters(&mut io, &mut s, dlen), 0);
-            assert_eq!((s.te, s.ti, s.flip_angle, s.field_strength), (2.5, 900.0, 0.25, 3.0));
+            assert_eq!(
+                (s.te, s.ti, s.flip_angle, s.field_strength),
+                (2.5, 900.0, 0.25, 3.0)
+            );
             assert_eq!(s.pedir.as_deref(), Some(want), "{dlen}");
             assert_eq!(noted(&p, "FS-183"), defect, "{dlen}");
         }
@@ -339,14 +397,24 @@ fn fs183_scan_parameter_lengths() {
 
 /// An extension geometry without shears whose name length is `len`, followed by `tail`.
 fn ext_geom(len: i32, tail: &[u8]) -> Vec<u8> {
-    cat(&[&be32(1), &be32(3), &be32(4), &be32(5), &[0u8; 60], &be32(len), tail])
+    cat(&[
+        &be32(1),
+        &be32(3),
+        &be32(4),
+        &be32(5),
+        &[0u8; 60],
+        &be32(len),
+        tail,
+    ])
 }
 
 #[test]
 fn fs185_fs186_names() {
     let d = Dir::new("names");
-    let mut earlier = StoredGeom::default();
-    earlier.name = NameField::of(&[b'q'; 900]);
+    let earlier = StoredGeom {
+        name: NameField::of(&[b'q'; 900]),
+        ..StoredGeom::default()
+    };
     for mode in [Fix, Reproduce] {
         for (len, tail, want_fix, want_rep) in [
             (3, &b"abc"[..], 3usize, 900usize),
@@ -360,7 +428,11 @@ fn fs185_fs186_names() {
             let mut g = earlier.clone();
             p.vg_read(&mut z, &mut g, true, true);
             let n = g.name.cstr().len();
-            assert_eq!(n, if mode.reproduce() { want_rep } else { want_fix }, "{len}");
+            assert_eq!(
+                n,
+                if mode.reproduce() { want_rep } else { want_fix },
+                "{len}"
+            );
             assert!(noted(&p, "FS-186"), "{len}");
         }
         // FS-185: a name length of 9,000,000 skipped (the file ends long before)
@@ -379,13 +451,22 @@ fn fs185_fs186_names() {
         let mut z = ZnzFile::open(&f, b"rb", false).expect("opens");
         let mut g = earlier.clone();
         p.vg_read(&mut z, &mut g, false, true);
-        assert_eq!(g.name.cstr().len(), if mode.reproduce() { 900 } else { 512 });
+        assert_eq!(
+            g.name.cstr().len(),
+            if mode.reproduce() { 900 } else { 512 }
+        );
     }
 }
 
 /// A second-version table's bytes.
 fn v2(n: i32, fname: &[u8], ents: &[(i32, &[u8], [i32; 4])]) -> Vec<u8> {
-    let mut b = cat(&[&be32(-2), &be32(n), &be32(fname.len() as i32 + 1), fname, &[0]]);
+    let mut b = cat(&[
+        &be32(-2),
+        &be32(n),
+        &be32(fname.len() as i32 + 1),
+        fname,
+        &[0],
+    ]);
     b.extend_from_slice(&be32(ents.len() as i32));
     for (s, nm, c) in ents {
         b.extend_from_slice(&cat(&[&be32(*s), &be32(nm.len() as i32 + 1), nm, &[0]]));
@@ -459,7 +540,15 @@ fn fs187_to_fs192_fs194_colour_tables() {
             assert_eq!((e.name.len(), e.rgbai), (1023, [1, 2, 3, 251]));
             assert!(noted(&p, "FS-188"));
             // FS-187: a name length of 0 on a C stream or in a znz second version's entry
-            let mut b = cat(&[&be32(-2), &be32(3), &be32(4), b"lut\0", &be32(1), &be32(0), &be32(0)]);
+            let mut b = cat(&[
+                &be32(-2),
+                &be32(3),
+                &be32(4),
+                b"lut\0",
+                &be32(1),
+                &be32(0),
+                &be32(0),
+            ]);
             for v in [1, 2, 3, 4] {
                 b.extend_from_slice(&be32(v));
             }
@@ -470,7 +559,15 @@ fn fs187_to_fs192_fs194_colour_tables() {
             assert!(noted(&p, "FS-187"));
         }
         // FS-190: a znz second version's name of 1,100 bytes
-        let mut b = cat(&[&be32(-2), &be32(3), &be32(4), b"lut\0", &be32(1), &be32(0), &be32(1100)]);
+        let mut b = cat(&[
+            &be32(-2),
+            &be32(3),
+            &be32(4),
+            b"lut\0",
+            &be32(1),
+            &be32(0),
+            &be32(1100),
+        ]);
         b.extend_from_slice(&[0x01; 1100]);
         for v in [1, 2, 3, 4] {
             b.extend_from_slice(&be32(v));
@@ -502,7 +599,10 @@ fn fs187_to_fs192_fs194_colour_tables() {
         let o = d.name("o.bin");
         let (mut p, _, _) = proc(mode);
         let mut fp = CFile::open(&o, b"wb").expect("opens");
-        assert_eq!(p.ctab_write_into_binary(Some(&ct), Some(Stream::C(&mut fp))), 0);
+        assert_eq!(
+            p.ctab_write_into_binary(Some(&ct), Some(Stream::C(&mut fp))),
+            0
+        );
         fp.close().expect("closes");
         let b = std::fs::read(&*String::from_utf8_lossy(&o)).expect("written");
         assert_eq!(&b[..4], &be32(2));
@@ -558,7 +658,10 @@ fn streams_that_fail_other_than_at_their_end() {
         assert_eq!(p.errno, 21);
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&dn, b"rb", true).expect("a folder opens compressed");
-        let mut io = FsTags { fp: &mut z, nifti: false };
+        let mut io = FsTags {
+            fp: &mut z,
+            nifti: false,
+        };
         let mut g = StoredGeom::default();
         p.fst_read_ras_xform(&mut io, &mut g);
         assert_eq!(p.errno, 21);
@@ -627,10 +730,16 @@ fn every_writer_read_back() {
                 let mut io = FsTags { fp: &mut z, nifti };
                 assert_eq!(p.fst_write_matrix(&mut io, &m, 31), 0);
                 assert_eq!(p.fst_write_old_colortable(&mut io, Some(&ct)), 0);
-                assert_eq!(p.fst_write_mri_frames(&mut io, std::slice::from_ref(&fr)), 0);
+                assert_eq!(
+                    p.fst_write_mri_frames(&mut io, std::slice::from_ref(&fr)),
+                    0
+                );
                 assert_eq!(p.fst_write_gcamorph_geom(&mut io, &g, &g, false), Ok(0));
                 assert_eq!(p.fst_write_gcamorph_meta(&mut io, 1, 2, 0.5), 0);
-                assert_eq!(p.fst_write_gcamorph_labels(&mut io, 1, 2, 2, &[1, -1, 41, 7]), 0);
+                assert_eq!(
+                    p.fst_write_gcamorph_labels(&mut io, 1, 2, 2, &[1, -1, 41, 7]),
+                    0
+                );
                 assert_eq!(p.fst_write_dof(&mut io, 9), 0);
                 assert_eq!(p.fst_write_scan_parameters(&mut io, &sp), 0);
                 assert_eq!(p.fst_write_ras_xform(&mut io, &g), 0);
@@ -645,7 +754,10 @@ fn every_writer_read_back() {
             assert_eq!(p.fst_read_matrix(&mut io), m);
             assert_eq!(p.fst_read_tagid_len(&mut io, &mut len, 0), 1);
             let back = p.fst_read_old_colortable(&mut io).expect("a table");
-            assert_eq!(back.entries[1].as_ref().expect("entry").rgbai, [10, 20, 30, 255]);
+            assert_eq!(
+                back.entries[1].as_ref().expect("entry").rgbai,
+                [10, 20, 30, 255]
+            );
             assert_eq!(p.fst_read_tagid_len(&mut io, &mut len, 0), 42);
             let mut frames = vec![StoredFrame::default()];
             p.fst_read_mri_frames(&mut io, &mut frames, len);

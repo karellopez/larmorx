@@ -50,7 +50,11 @@ impl NameField {
     /// C's `strcpy` into the field: the name (to its NUL, at most 1,023 bytes) and its NUL; the
     /// bytes after them left.
     pub fn strcpy(&mut self, name: &[u8]) {
-        let end = name.iter().position(|&b| b == 0).unwrap_or(name.len()).min(STRLEN - 1);
+        let end = name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(name.len())
+            .min(STRLEN - 1);
         self.0[..end].copy_from_slice(&name[..end]);
         self.0[end] = 0;
     }
@@ -292,14 +296,23 @@ impl Process {
     }
 
     /// `getlen_old_colortable`: the binary form (§13).
-    pub fn getlen_old_colortable(&mut self, ct: Option<&ColorTable>, nifti: bool, add: bool) -> i64 {
+    pub fn getlen_old_colortable(
+        &mut self,
+        ct: Option<&ColorTable>,
+        nifti: bool,
+        add: bool,
+    ) -> i64 {
         ct.map_or(0, colortable_len) + add_len(tag::OLD_COLORTABLE, nifti, add)
     }
 
     /// `getlen_mri_frames`: `10 x nframes x 1,288` (`.mgz`) or `1,032 x nframes`.
     pub fn getlen_mri_frames(&mut self, nframes: i32, nifti: bool, add: bool) -> i64 {
         let n = i64::from(nframes);
-        let d = if nifti { 1032 * n } else { 10 * n * FRAME_STRUCT_BYTES };
+        let d = if nifti {
+            1032 * n
+        } else {
+            10 * n * FRAME_STRUCT_BYTES
+        };
         d + add_len(tag::MRI_FRAME, nifti, add)
     }
 
@@ -517,7 +530,9 @@ impl Process {
             if self.mode().reproduce() {
                 self.note(
                     &FS_186,
-                    format!("a name of {got} bytes read not ended: the earlier name's rest after it"),
+                    format!(
+                        "a name of {got} bytes read not ended: the earlier name's rest after it"
+                    ),
                 );
             } else {
                 self.note(
@@ -578,8 +593,11 @@ impl Process {
             let b = self.matrix_tag_bytes(m);
             if self.gdiag & DIAG_INFO != 0 {
                 self.put_out(
-                    format!("[DEBUG] FStagsIO::write_matrix() TAG = {t:<4}, len = {:<6}\n", 1600)
-                        .as_bytes(),
+                    format!(
+                        "[DEBUG] FStagsIO::write_matrix() TAG = {t:<4}, len = {:<6}\n",
+                        1600
+                    )
+                    .as_bytes(),
                 );
                 let mut l = b"[DEBUG] FStagsIO::write_matrix() ".to_vec();
                 l.extend_from_slice(&b[..b.iter().position(|&x| x == 0).unwrap_or(b.len())]);
@@ -617,13 +635,23 @@ impl Process {
 
     /// `write_old_colortable(ct)`: tag 1 (its length in the extension), the binary table (§13's
     /// znz writer; its result not checked); 0.
-    pub fn fst_write_old_colortable(&mut self, io: &mut FsTags<'_>, ct: Option<&ColorTable>) -> i32 {
+    pub fn fst_write_old_colortable(
+        &mut self,
+        io: &mut FsTags<'_>,
+        ct: Option<&ColorTable>,
+    ) -> i32 {
         let start = io.fp.tell();
         let len = self.getlen_old_colortable(ct, io.nifti, false);
         self.fst_head(io, tag::OLD_COLORTABLE, len);
         self.ctab_write_into_binary(ct, Some(Stream::Znz(io.fp)));
         let end = io.fp.tell();
-        self.fst_line("write_old_colortable", tag::OLD_COLORTABLE, start, end, None);
+        self.fst_line(
+            "write_old_colortable",
+            tag::OLD_COLORTABLE,
+            start,
+            end,
+            None,
+        );
         0
     }
 
@@ -704,7 +732,8 @@ impl Process {
         } else {
             tag::GCAMORPH_GEOM_PLUSSHEAR
         };
-        let len = self.getlen_gcamorph_geom(src.name.cstr(), trg.name.cstr(), io.nifti, false, shearless);
+        let len =
+            self.getlen_gcamorph_geom(src.name.cstr(), trg.name.cstr(), io.nifti, false, shearless);
         self.fst_head(io, t, len);
         let mut copies = Vec::with_capacity(2);
         for g in [src, trg] {
@@ -732,7 +761,13 @@ impl Process {
     }
 
     /// `write_gcamorph_meta(format, spacing, k)`: two 32-bit numbers and `k` as a float; 0.
-    pub fn fst_write_gcamorph_meta(&mut self, io: &mut FsTags<'_>, format: i32, spacing: i32, k: f64) -> i32 {
+    pub fn fst_write_gcamorph_meta(
+        &mut self,
+        io: &mut FsTags<'_>,
+        format: i32,
+        spacing: i32,
+        k: f64,
+    ) -> i32 {
         let start = io.fp.tell();
         let len = self.getlen_gcamorph_meta(false);
         self.fst_head(io, tag::GCAMORPH_META, len);
@@ -760,7 +795,13 @@ impl Process {
             self.znzwrite_int(l, io.fp);
         }
         let end = io.fp.tell();
-        self.fst_line("write_gcamorph_labels", tag::GCAMORPH_LABELS, start, end, None);
+        self.fst_line(
+            "write_gcamorph_labels",
+            tag::GCAMORPH_LABELS,
+            start,
+            end,
+            None,
+        );
         0
     }
 
@@ -795,14 +836,23 @@ impl Process {
             None => self.zput_bytes(io.fp, b"UNKNOWN"),
         }
         let end = io.fp.tell();
-        self.fst_line("write_scan_parameters", tag::SCAN_PARAMETERS, start, end, None);
+        self.fst_line(
+            "write_scan_parameters",
+            tag::SCAN_PARAMETERS,
+            start,
+            end,
+            None,
+        );
         0
     }
 
     /// `write_ras_xform(vg)`: the nine cosines and the centre; 0.
     pub fn fst_write_ras_xform(&mut self, io: &mut FsTags<'_>, g: &StoredGeom) -> i32 {
         if self.gdiag & DIAG_INFO != 0 {
-            self.geom_print(&g.to_vol_geom(), Some(b"[DEBUG] FStagsIO::write_ras_xform() ras xform info:\n"));
+            self.geom_print(
+                &g.to_vol_geom(),
+                Some(b"[DEBUG] FStagsIO::write_ras_xform() ras xform info:\n"),
+            );
         }
         let start = io.fp.tell();
         let len = self.getlen_ras_xform(false);
@@ -836,7 +886,13 @@ impl Process {
             self.znzwrite_float(v, io.fp);
         }
         let end = io.fp.tell();
-        self.fst_line("write_ras_xform_extra", tag::RAS_XFORM_EXTRA, start, end, None);
+        self.fst_line(
+            "write_ras_xform_extra",
+            tag::RAS_XFORM_EXTRA,
+            start,
+            end,
+            None,
+        );
         0
     }
 
@@ -855,7 +911,12 @@ impl Process {
 
     /// `read_tagid_len(&len, tagwithzerolen)`: as `znzTAGreadStart`; in the extension every tag
     /// has its 64-bit length.
-    pub fn fst_read_tagid_len(&mut self, io: &mut FsTags<'_>, len: &mut i64, tagwithzerolen: i32) -> i32 {
+    pub fn fst_read_tagid_len(
+        &mut self,
+        io: &mut FsTags<'_>,
+        len: &mut i64,
+        tagwithzerolen: i32,
+    ) -> i32 {
         let mut s = Slots::new();
         self.znz_tag_read_start_in(io.fp, len, tagwithzerolen, io.nifti, &mut s)
     }
@@ -901,7 +962,12 @@ impl Process {
 
     /// `read_mri_frames(mri, len)`: the frames in §16's form, then the rest of `len` skipped
     /// (FS-178: in pieces, never allocated); 0.
-    pub fn fst_read_mri_frames(&mut self, io: &mut FsTags<'_>, frames: &mut [StoredFrame], len: i64) -> i32 {
+    pub fn fst_read_mri_frames(
+        &mut self,
+        io: &mut FsTags<'_>,
+        frames: &mut [StoredFrame],
+        len: i64,
+    ) -> i32 {
         let start = io.fp.tell();
         let mut s = Slots::new();
         for f in frames.iter_mut() {
@@ -1039,7 +1105,12 @@ impl Process {
     /// `read_scan_parameters(mri, dlen)`: TE, TI, the flip angle, the field strength, the
     /// direction from the `dlen - 20` bytes that follow (a C string). FS-183: below 20 an empty
     /// direction, beyond what the file holds its bytes (both noted).
-    pub fn fst_read_scan_parameters(&mut self, io: &mut FsTags<'_>, p: &mut ScanParams, dlen: i64) -> i32 {
+    pub fn fst_read_scan_parameters(
+        &mut self,
+        io: &mut FsTags<'_>,
+        p: &mut ScanParams,
+        dlen: i64,
+    ) -> i32 {
         let mut s = Slots::new();
         p.te = self.znzread_float_in(io.fp, &mut s, &FS_167);
         p.ti = self.znzread_float_in(io.fp, &mut s, &FS_167);
@@ -1053,7 +1124,10 @@ impl Process {
             );
             p.pedir = Some(Vec::new());
             if self.gdiag & DIAG_INFO != 0 {
-                self.put_out(format!("[DEBUG] read_scan_parameters(): bytesread=0, dlen={want}\n").as_bytes());
+                self.put_out(
+                    format!("[DEBUG] read_scan_parameters(): bytesread=0, dlen={want}\n")
+                        .as_bytes(),
+                );
             }
             return 0;
         }
@@ -1073,7 +1147,10 @@ impl Process {
         }
         b.truncate(got);
         if self.gdiag & DIAG_INFO != 0 {
-            self.put_out(format!("[DEBUG] read_scan_parameters(): bytesread={read}, dlen={want}\n").as_bytes());
+            self.put_out(
+                format!("[DEBUG] read_scan_parameters(): bytesread={read}, dlen={want}\n")
+                    .as_bytes(),
+            );
         }
         let end = b.iter().position(|&x| x == 0).unwrap_or(b.len());
         b.truncate(end);
@@ -1124,6 +1201,11 @@ impl Process {
 
     /// `skip_tag(tag, len)`: §11's skip with `FStagsIO::skip_tag()`'s message; the count.
     pub fn fst_skip_tag(&mut self, io: &mut FsTags<'_>, t: i32, len: i64) -> Result<i32, Stop> {
-        self.skip_len(Src::Znz(io.fp), "FStagsIO::skip_tag()", &format!("{t:<4}"), len)
+        self.skip_len(
+            Src::Znz(io.fp),
+            "FStagsIO::skip_tag()",
+            &format!("{t:<4}"),
+            len,
+        )
     }
 }

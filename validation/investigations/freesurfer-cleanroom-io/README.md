@@ -1,9 +1,11 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (part 1)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 and 2)
 
 larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §9 alone: C streams and znz files, the readers
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §18 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
-zeroed allocation) compared with the prebuilt probe of the open folder
+zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
+tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
+`FStagsIO` (part 2)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -53,7 +55,38 @@ the runs found: a table without names prints nothing (seed 7, `itsv`), and `%#.1
 (seed 13, `itsv`; the shared printer, `clib::printf`, also fs.maths'). The findings:
 [`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
 
+## Results (2026-12-01, relay 25: part 1 again on the rebuilt probe, and part 2's groups of the spec's §18.2, seeds 7 and 13)
+
+Part 1's 9 groups (the spec writer's `irules1b` with them, 65 calls: §1's gzip wrapper, §7's `ERANGE` for doubles,
+tables without names) on the probe rebuilt from commit `0b19bcfd` and run without address-space randomization:
+none unexplained in either mode with either seed (`irules1b` 54 identical and 11 allowed in `reproduce`, 53 and
+12 in `fix`; the other groups' memory counts changed with the rebuild as the spec's §9.2 says).
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| itags | 500 | 447 / 5 / 12 / 36 / **0** | 348 / 5 / 70 / 77 / **0** | 445 / 2 / 11 / 42 / **0** | 331 / 2 / 83 / 84 / **0** |
+| ictab | 405 | 357 / 30 / 18 / 0 / **0** | 263 / 30 / 24 / 88 / **0** | 349 / 39 / 17 / 0 / **0** | 239 / 39 / 22 / 105 / **0** |
+| ivgs | 300 | 291 / 7 / 2 / 0 / **0** | 225 / 7 / 2 / 66 / **0** | 283 / 16 / 1 / 0 / **0** | 216 / 16 / 1 / 67 / **0** |
+| ifst | 450 | 419 / 2 / 11 / 18 / **0** | 374 / 2 / 16 / 58 / **0** | 430 / 7 / 4 / 9 / **0** | 377 / 7 / 8 / 58 / **0** |
+| irules2 | 1,706 | 1,228 / 154 / 178 / 143 / **3** | 376 / 154 / 206 / 970 / **0** | 1,228 / 154 / 178 / 143 / **3** | 376 / 154 / 206 / 970 / **0** |
+| all | 3,361 | 2,742 / 198 / 221 / 197 / **3** | 1,586 / 198 / 318 / 1,259 / **0** | 2,735 / 218 / 211 / 194 / **3** | 1,539 / 218 / 320 / 1,284 / **0** |
+
+The allowed lines in `reproduce` are §18.3's: a number cut by the end of the file that FreeSurfer completes from
+memory contents, and the defects corrected in both modes (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187,
+FS-191); where §17.1 gives FreeSurfer's bytes, the line is compared and identical. The 3 unexplained lines are
+FS-189 at a structure number equal to the count (`irules2`'s fixed table, one per stream: FreeSurfer's
+`Duplicate structure 3` in all four runs, the spec's `read entry index 3`), open for the spec writer. The
+findings: [`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
+
 ## Golden cases, defect tests, speed
+
+- Part 2 (relay 25): `golden_io` grows by 8 SHA-256 over 4 groups (`tags`, `ctab`, `vgs`, `fst`: the writers and
+  their readers on what they wrote, cut streams, odd lengths and names, the diagnostic bits); `cargo test -p
+  larmorx-fs-core --test defects_io2`: §18.4's defects in both modes and §18.5's cases (12 tests); `speed/`'s
+  batches b5 to b9 at one thread on both sides: a binary colour table of 50,000 entries read 0.078 s against
+  FreeSurfer's 0.144 s (C stream) and 0.218 s against 0.274 s (compressed), 20,000 tags written 0.025 s
+  against 0.031 s and read back 0.016 s against 0.020 s, a morph's 262,144 labels read 0.026 s against
+  0.041 s.
 
 - `cargo test -p larmorx-fs-core --test golden_io`: the probe's commands on seeded arguments in a temporary
   folder holding `f` and `d` (the C-stream readers on data, on a file, a folder and a missing name; the znz

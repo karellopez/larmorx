@@ -529,7 +529,9 @@ fn gtok(g: &mut G) -> String {
     ];
     let mut fl: Vec<u32> = (0..15).map(|_| fbit(g)).collect();
     if g.one_in(2) {
-        let unit = [1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0];
+        let unit = [
+            1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0,
+        ];
         for (k, v) in unit.iter().enumerate() {
             fl[k] = v.to_bits();
         }
@@ -607,7 +609,11 @@ fn frtok(g: &mut G) -> String {
 /// The text of a matrix tag: `Matrix` and numbers in plain spellings, sometimes fewer or odd.
 fn mtext(g: &mut G) -> String {
     let nums: Vec<&str> = (0..g.int(10, 17))
-        .map(|_| g.pick(&["1", "-0", "1e3", "0x1p2", "inf", "nan", "1e40", ".5", "x", "1,5"]))
+        .map(|_| {
+            g.pick(&[
+                "1", "-0", "1e3", "0x1p2", "inf", "nan", "1e40", ".5", "x", "1,5",
+            ])
+        })
         .collect();
     let word = g.pick(&["Matrix", "AutoAlign", "", "M"]);
     let sep = g.pick(&[" ", "\n", "\t"]);
@@ -643,7 +649,11 @@ fn tags(g: &mut G) -> Vec<String> {
                         2 => {
                             let n = g.int(0, 8);
                             let k = g.int(0, n) as usize;
-                            ops.push(format!("w {} {n} {}", tagn[g.int(0, 13) as usize], g.data(k)));
+                            ops.push(format!(
+                                "w {} {n} {}",
+                                tagn[g.int(0, 13) as usize],
+                                g.data(k)
+                            ));
                         }
                         _ => ops.push(format!("m {} {}", tagn[g.int(0, 13) as usize], mtok(g))),
                     }
@@ -658,9 +668,7 @@ fn tags(g: &mut G) -> Vec<String> {
             )),
             2 => {
                 // the last file read back on a znz file (as written: plain or compressed)
-                let gz = v
-                    .last()
-                    .is_some_and(|l: &String| l.starts_with("tagwz 1"));
+                let gz = v.last().is_some_and(|l: &String| l.starts_with("tagwz 1"));
                 v.push(format!(
                     "tagrz {} @o.bin t 0 m t 0 k 7 3 t 0 m t 0",
                     i64::from(gz)
@@ -769,11 +777,25 @@ fn ctab(g: &mut G) -> Vec<String> {
         v.push(format!("ctr 1 0 {c}"));
     }
     for (n, nl) in [(1, 0), (1, 1100), ((1 << 20) + 1, 2), (2, -1)] {
-        let b = format!("x{}{}6c757400{}{}", be32(n), be32(4), be32(nl), "6e".repeat(nl.clamp(0, 1100) as usize));
+        let b = format!(
+            "x{}{}6c757400{}{}",
+            be32(n),
+            be32(4),
+            be32(nl),
+            "6e".repeat(nl.clamp(0, 1100) as usize)
+        );
         v.push(format!("ctr 0 {b}"));
         v.push(format!("ctr 1 0 {b}"));
     }
-    v.push(format!("ctr 1 0 x{}{}{}6c757400{}{}{}", be32(-2), be32(3), be32(4), be32(1), be32(3), be32(2)));
+    v.push(format!(
+        "ctr 1 0 x{}{}{}6c757400{}{}{}",
+        be32(-2),
+        be32(3),
+        be32(4),
+        be32(1),
+        be32(3),
+        be32(2)
+    ));
     v.push("ctr 0n".to_owned());
     v.push("ctw 1 null".to_owned());
     v
@@ -789,9 +811,25 @@ fn vgs(g: &mut G) -> Vec<String> {
         v.push(format!("vgr {gz} @o.bin {nifti} {sl} {}", gtok(g)));
     }
     // extension names of odd lengths over a longer name (FS-185, FS-186)
-    let base = format!("x{}{}{}{}{}", be32(1), be32(3), be32(4), be32(5), "00".repeat(60));
-    let over = format!("g0,7,7,7,{},x{}", vec!["40800000"; 18].join(","), "71".repeat(900));
-    for (ln, tail) in [(0, String::new()), (3, "616263".to_owned()), (600, "6e".repeat(600)), (9_000_000, "6162".to_owned())] {
+    let base = format!(
+        "x{}{}{}{}{}",
+        be32(1),
+        be32(3),
+        be32(4),
+        be32(5),
+        "00".repeat(60)
+    );
+    let over = format!(
+        "g0,7,7,7,{},x{}",
+        vec!["40800000"; 18].join(","),
+        "71".repeat(900)
+    );
+    for (ln, tail) in [
+        (0, String::new()),
+        (3, "616263".to_owned()),
+        (600, "6e".repeat(600)),
+        (9_000_000, "6162".to_owned()),
+    ] {
         v.push(format!("vgr 0 {base}{}{tail} 1 1 {over}", be32(ln)));
     }
     v
@@ -817,7 +855,10 @@ fn fst_pair(g: &mut G, nifti: bool) -> (String, String) {
             let n = g.int(1, 2);
             let frames: Vec<String> = (0..n).map(|_| frtok(g)).collect();
             let len = if nifti { 1032 * n } else { 12_880 * n };
-            (format!("frames {n} {}", frames.join(" ")), format!("t 0 f {n} {len}"))
+            (
+                format!("frames {n} {}", frames.join(" ")),
+                format!("t 0 f {n} {len}"),
+            )
         }
         4 => {
             let sl = g.int(0, 1);
@@ -827,13 +868,21 @@ fn fst_pair(g: &mut G, nifti: bool) -> (String, String) {
             )
         }
         5 => (
-            format!("meta {} {} {:016x}", g.int(0, 1), g.int(1, 2), DBITS[g.int(0, 7) as usize]),
+            format!(
+                "meta {} {} {:016x}",
+                g.int(0, 1),
+                g.int(1, 2),
+                DBITS[g.int(0, 7) as usize]
+            ),
             "t 0 e".to_owned(),
         ),
         6 => {
             let (x, y, z) = (g.int(1, 2), g.int(1, 2), g.int(1, 3));
             let l: Vec<String> = (0..x * y * z).map(|_| g.int(-1, 41).to_string()).collect();
-            (format!("labels {x} {y} {z} {}", l.join(" ")), format!("t 0 l {x} {y} {z}"))
+            (
+                format!("labels {x} {y} {z} {}", l.join(" ")),
+                format!("t 0 l {x} {y} {z}"),
+            )
         }
         7 => (format!("dof {}", g.int(-1, 9)), "t 0 o".to_owned()),
         8 => {
@@ -844,7 +893,13 @@ fn fst_pair(g: &mut G, nifti: bool) -> (String, String) {
                 _ => 24,
             };
             (
-                format!("scan {:08x} {:08x} {:016x} {:08x} {pe}", fbit(g), fbit(g), DBITS[g.int(0, 7) as usize], fbit(g)),
+                format!(
+                    "scan {:08x} {:08x} {:016x} {:08x} {pe}",
+                    fbit(g),
+                    fbit(g),
+                    DBITS[g.int(0, 7) as usize],
+                    fbit(g)
+                ),
                 format!("t 0 s {dlen}"),
             )
         }
@@ -859,38 +914,73 @@ fn fst(g: &mut G) -> Vec<String> {
     for i in 0..30 {
         let gz = g.int(0, 1);
         let nifti = g.int(0, 1);
-        let pairs: Vec<(String, String)> = (0..g.int(1, 3)).map(|_| fst_pair(g, nifti == 1)).collect();
+        let pairs: Vec<(String, String)> =
+            (0..g.int(1, 3)).map(|_| fst_pair(g, nifti == 1)).collect();
         let diag = ["", "+gdiag=10000 ", "+gdiag=40 "][g.int(0, 2) as usize];
         let ws: Vec<&str> = pairs.iter().map(|p| p.0.as_str()).collect();
         let rs: Vec<&str> = pairs.iter().map(|p| p.1.as_str()).collect();
         v.push(format!("{diag}fsw {gz} {nifti} {}", ws.join(" ")));
-        v.push(format!("{diag}fsr {gz} @o.bin {nifti} {} t 0", rs.join(" ")));
+        v.push(format!(
+            "{diag}fsr {gz} @o.bin {nifti} {} t 0",
+            rs.join(" ")
+        ));
         if i % 3 == 0 {
-            v.push(format!("fsl tag {} {} {nifti} {}", [1, 10, 12, 3][g.int(0, 3) as usize], g.int(0, 9), g.int(0, 1)));
+            v.push(format!(
+                "fsl tag {} {} {nifti} {}",
+                [1, 10, 12, 3][g.int(0, 3) as usize],
+                g.int(0, 9),
+                g.int(0, 1)
+            ));
             v.push(format!("fsl frames {} {nifti} 1", g.int(0, 3)));
-            v.push(format!("fsl geom x61 x{} {nifti} 1 {}", "71".repeat(g.int(0, 600) as usize), g.int(0, 1)));
+            v.push(format!(
+                "fsl geom x61 x{} {nifti} 1 {}",
+                "71".repeat(g.int(0, 600) as usize),
+                g.int(0, 1)
+            ));
             v.push(format!("fsl labels 1024 1024 512 4 {nifti} 1"));
             v.push(format!("fsl scan {} 1", g.pick(&["null", "x524f57"])));
             v.push(format!("fsl ctab {} {nifti} 1", ctok(g, 2, 3)));
         }
     }
     // §17.1: tags cut at their numbers (the shared bytes and the double bytes)
-    let scan = format!("{}{}{}{}524f5700", be32(0x4020_0000), be32(0x4100_0000), be64(0x3fd0_0000_0000_0000), be32(0x4040_0000));
+    let scan = format!(
+        "{}{}{}{}524f5700",
+        be32(0x4020_0000),
+        be32(0x4100_0000),
+        be64(0x3fd0_0000_0000_0000),
+        be32(0x4040_0000)
+    );
     for (t, body, op) in [
-        (13, format!("{}{}{}", be32(1), be32(2), be32(0x3f00_0000)), "e"),
-        (12, format!("{}{}{}{}", be32(1), be32(-1), be32(41), be32(7)), "l 1 2 2"),
+        (
+            13,
+            format!("{}{}{}", be32(1), be32(2), be32(0x3f00_0000)),
+            "e",
+        ),
+        (
+            12,
+            format!("{}{}{}{}", be32(1), be32(-1), be32(41), be32(7)),
+            "l 1 2 2",
+        ),
         (45, scan, "s 24"),
         (7, be32(77), "o"),
     ] {
         let n = body.len() / 2;
         for k in (0..=n).step_by(3) {
             for nifti in [0, 1] {
-                let head = if nifti == 0 && t == 12 { be32(t) } else { format!("{}{}", be32(t), be64(n as i64)) };
+                let head = if nifti == 0 && t == 12 {
+                    be32(t)
+                } else {
+                    format!("{}{}", be32(t), be64(n as i64))
+                };
                 v.push(format!("fsr 0 x{head}{} {nifti} t 0 {op}", &body[..2 * k]));
             }
         }
     }
-    v.push(format!("fsr 1 x{}{}616263 0 t 0 k 40 -3", be32(40), be64(-3)));
+    v.push(format!(
+        "fsr 1 x{}{}616263 0 t 0 k 40 -3",
+        be32(40),
+        be64(-3)
+    ));
     v
 }
 

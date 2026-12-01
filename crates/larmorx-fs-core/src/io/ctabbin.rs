@@ -92,7 +92,11 @@ impl Process {
     /// the file name, the number stored, each non-empty entry with its structure number);
     /// `ERROR_BADPARM` (-4) before anything is written for a missing table or stream or another
     /// version; 0.
-    pub fn ctab_write_into_binary(&mut self, ct: Option<&ColorTable>, w: Option<Stream<'_>>) -> i32 {
+    pub fn ctab_write_into_binary(
+        &mut self,
+        ct: Option<&ColorTable>,
+        w: Option<Stream<'_>>,
+    ) -> i32 {
         let Some(ct) = ct else {
             self.error_printf(codes::BAD_PARM, b"CTABwriteIntoBinary: ct was NULL");
             return codes::BAD_PARM;
@@ -229,7 +233,8 @@ impl Process {
                 );
                 self.error_printf(
                     codes::BAD_FILE,
-                    format!("CTABreadFromBinaryV{k}: the file ends inside the colour table").as_bytes(),
+                    format!("CTABreadFromBinaryV{k}: the file ends inside the colour table")
+                        .as_bytes(),
                 );
                 return None;
             }
@@ -247,7 +252,9 @@ impl Process {
             // FreeSurfer allocates the whole length first (FS-191's other half)
             self.note(
                 &FS_191,
-                format!("a name length of {len} read as the bytes the file holds, without allocating it"),
+                format!(
+                    "a name length of {len} read as the bytes the file holds, without allocating it"
+                ),
             );
         }
         let want = if znz2 { ulen.min(1023) } else { ulen };
@@ -294,7 +301,12 @@ impl Process {
     }
 
     /// The four colour numbers of an entry (one run of §17.1).
-    fn ct_read_colours(&mut self, r: &mut Stream<'_>, s: &mut Slots, name: Vec<u8>) -> ColorTableEntry {
+    fn ct_read_colours(
+        &mut self,
+        r: &mut Stream<'_>,
+        s: &mut Slots,
+        name: Vec<u8>,
+    ) -> ColorTableEntry {
         s.forget();
         let ri = self.ct_read_int(r, s);
         let gi = self.ct_read_int(r, s);
@@ -396,8 +408,10 @@ impl Process {
         let k = self.ct_read_int(r, s);
         let line = if r.is_c() {
             (self.gdiag & DIAG_SHOW != 0).then(|| {
-                format!("[INFO] CTABreadFromBinaryV2(): ct->nentries={n}, num_entries_to_read={k}\n")
-                    .into_bytes()
+                format!(
+                    "[INFO] CTABreadFromBinaryV2(): ct->nentries={n}, num_entries_to_read={k}\n"
+                )
+                .into_bytes()
             })
         } else {
             (self.gdiag & DIAG_INFO != 0).then(|| {
@@ -451,7 +465,8 @@ impl Process {
             if nl < 0 {
                 self.error_printf(
                     codes::BAD_FILE,
-                    format!("CTABreadFromBinaryV2: structure {idx} name length was {nl}").as_bytes(),
+                    format!("CTABreadFromBinaryV2: structure {idx} name length was {nl}")
+                        .as_bytes(),
                 );
                 return None;
             }

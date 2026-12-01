@@ -138,3 +138,21 @@ opened), from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §
 | The open probe folder [`validation/investigations/freesurfer-io-probe/`](../../validation/investigations/freesurfer-io-probe/README.md) (its README, `compare.py`, `fs_io_probe.cpp`'s calls and print forms) and black-box runs of the prebuilt probe `fs_io_probe` (with the fs.maths probe's guard allocator) | the comparisons of the spec's §9 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 | larmorx's own code: `larmorx_core::zlib` (zlib 1.2.11's `inflate` on the raw format and its `deflate`, `crc32`; Apache-2.0 AND Zlib), `larmorx_core::cscan` (`strtod`, `is_c_space`), `larmorx_core::defects` | the deflate data read and written with zlib's own bytes, the gzip trailer's CRC-32, the numbers' correctly rounded values, the defect register's entries |
 
+Part 1 was checked again against the spec as of commit `ba9f71a3` (2026-11-30: the spec writer's answers to the
+clean room's items 166 to 168, §1's gzip wrapper and §7, and the fixed group `irules1b`), which stated what the
+clean room had built: no change.
+
+## Clean-room implementation from specs/freesurfer-io.md (part 2)
+
+`src/io/slots.rs`, `tags.rs`, `ctabbin.rs` and `fstags.rs`, and the part-2 readers of `src/io/numbers.rs`
+(FreeSurfer 8.2.0's tags, matrix tags, binary colour tables and `FStagsIO`, part 2 of queue items C3.1-25 onwards)
+were written by the same clean-room implementers, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §10 to §18 as of commit `725cada8` (2026-11-30; part 2
+made ready for the clean room), its later parts never built from. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §10 to §18 | the tag starts, skips, data reads and writers on C streams and znz files, the command line, the matrix tags' texts and readers, the binary colour tables of both versions, the tag lengths, a volume geometry's stored form, `FStagsIO`'s writers and readers with their diagnostic prints, §17.1's numbers cut by the end of the file (the two memories and their runs); the defects FS-177 to FS-194 with their corrections and `reproduce` |
+| [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §18.1 and §8.6, [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4 and §11 and this crate's clean rooms of them | the matrix texts' `%s` and `%f` (`maths::mfiles`), `MatrixPrint`, the header-only volume's messages, `vgprint`, `geomprint` and the shear removal |
+| The open probe folder (its README's part-2 commands and encodings, `compare.py`, `fs_io_probe.cpp`'s calls and print forms) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §18 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+

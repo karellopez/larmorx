@@ -62,7 +62,13 @@ impl Slots {
     /// The bytes of a number the file gave `got` of: `b[..got]` holds them; the others are taken
     /// from the number's place where known and `reproduce`, else 0. Returns how they were filled
     /// (`None` when the number was whole) and leaves the places as such a number does.
-    pub fn complete(&mut self, kind: Kind, b: &mut [u8], got: usize, reproduce: bool) -> Option<Filled> {
+    pub fn complete(
+        &mut self,
+        kind: Kind,
+        b: &mut [u8],
+        got: usize,
+        reproduce: bool,
+    ) -> Option<Filled> {
         let n = b.len();
         let mut known = vec![true; n];
         let mut filled = None;
@@ -131,7 +137,10 @@ mod tests {
         let mut f = 11i64.to_be_bytes();
         s.complete(Kind::Long, &mut f, 8, true);
         let mut d = [0u8; 8];
-        assert_eq!(s.complete(Kind::Double, &mut d, 0, true), Some(Filled::Known));
+        assert_eq!(
+            s.complete(Kind::Double, &mut d, 0, true),
+            Some(Filled::Known)
+        );
         assert_eq!(u64::from_be_bytes(d), 0x0b00_0000_0000_0000);
         // two floats cut at 0 bytes alternate between the two orders
         let mut s = Slots::new();

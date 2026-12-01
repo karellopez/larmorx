@@ -87,7 +87,12 @@ impl Process {
     /// the file; the tag number (0 when the file is then at its end); `len` 0 for the tag
     /// `tagwithzerolen` (other than 0) and the tags 1, 2, 10, 11, 12 and 20; tag 30 as
     /// [`Process::tag_read_start`]; any other the 64-bit length.
-    pub fn znz_tag_read_start(&mut self, fp: &mut ZnzFile, len: &mut i64, tagwithzerolen: i32) -> i32 {
+    pub fn znz_tag_read_start(
+        &mut self,
+        fp: &mut ZnzFile,
+        len: &mut i64,
+        tagwithzerolen: i32,
+    ) -> i32 {
         let mut s = Slots::new();
         self.znz_tag_read_start_in(fp, len, tagwithzerolen, false, &mut s)
     }
@@ -184,7 +189,9 @@ impl Process {
         } else {
             self.note(
                 &FS_177,
-                format!("{who}'s message shows the length {len} (FreeSurfer: its low 32 bits, {low})"),
+                format!(
+                    "{who}'s message shows the length {len} (FreeSurfer: its low 32 bits, {low})"
+                ),
             );
             len.to_string()
         };
@@ -275,7 +282,13 @@ impl Process {
 
     /// `znzTAGwriteStart(fp, tag, &here, len)`: as [`Process::tag_write_start`] (`here` a
     /// compressed file's uncompressed position); 0.
-    pub fn znz_tag_write_start(&mut self, fp: &mut ZnzFile, t: i32, here: &mut i64, len: i64) -> i32 {
+    pub fn znz_tag_write_start(
+        &mut self,
+        fp: &mut ZnzFile,
+        t: i32,
+        here: &mut i64,
+        len: i64,
+    ) -> i32 {
         self.znzwrite_int(t, fp);
         *here = fp.tell();
         self.znzwrite_long(len, fp);
@@ -289,7 +302,11 @@ impl Process {
 
     /// `TAGmakeCommandLineString(argc, argv, line)`: each argument followed by one space; 0.
     /// FS-182 noted when the line and its NUL pass the caller's `space` (kept whole).
-    pub fn tag_make_command_line_string(&mut self, args: &[Vec<u8>], space: usize) -> (i32, Vec<u8>) {
+    pub fn tag_make_command_line_string(
+        &mut self,
+        args: &[Vec<u8>],
+        space: usize,
+    ) -> (i32, Vec<u8>) {
         let mut line = Vec::new();
         for a in args {
             let end = a.iter().position(|&b| b == 0).unwrap_or(a.len());
@@ -299,7 +316,10 @@ impl Process {
         if line.len() + 1 > space {
             self.note(
                 &FS_182,
-                format!("the command line of {} bytes kept whole (the caller has {space})", line.len()),
+                format!(
+                    "the command line of {} bytes kept whole (the caller has {space})",
+                    line.len()
+                ),
             );
         }
         (0, line)

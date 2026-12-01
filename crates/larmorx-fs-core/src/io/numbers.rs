@@ -389,7 +389,9 @@ impl Process {
             ),
             (Filled::Known, false) => self.note(
                 defect,
-                format!("{head}: its missing bytes read as 0 (FreeSurfer's are the earlier number's)"),
+                format!(
+                    "{head}: its missing bytes read as 0 (FreeSurfer's are the earlier number's)"
+                ),
             ),
             (Filled::Memory, _) => self.note_over(
                 defect,

@@ -45,20 +45,32 @@ six heads; in the random probe a few default runs differ in last bits (GLIBC-07,
 - ANTS-43 (`--rician` at a high signal-to-noise ratio): larmorx-image's handling, corrected by
   default.
 
-## 4. Memory: a gap (relay 54's first item)
+## 4. Memory (relay 54: within the rule)
 
-On the six heads' `brain.mgz` (256^3, `uchar`) at one thread, FreeSurfer's peak is 342 MiB and the
-port's 588 MiB (1.7 times; the rule allows 10 % above plus 8 MiB). The official filter holds the
-input image, the local mean, the variance, the output and the contribution count (five `float`
-images). larmorx-image's port holds, besides the program's own `float` copy of the frame: four
-padded `float` images (the input, the mean, the variance and the patch distances, each about 7 %
-above the image), a padded validity byte per voxel, the `float` estimates and a mark byte per voxel,
-then at the end the unpadded mean beside the padded images. The cuts, for a memory relay of
-`larmorx_image::adaptive_denoising` (the same bits): an entry that takes the frame by value and
-frees it once padded (−64 MiB here); the padded images freed before the unpadded mean is made (only
-the Rician model needs it); the patch distances computed per neighbour rather than kept, or the
-validity folded into the padding. ANTs' `DenoiseImage` uses the same port and gains the same.
-`tests/parity/test_memory_peak.py` has no entry for the denoiser until then.
+On the six heads' `brain.mgz` (256^3, `uchar`) at one thread, FreeSurfer's peak is 342 MiB. The
+official filter holds the input image, the local mean, the variance, the output and the contribution
+count (five `float` images). The port first held 588 MiB (1.7 times; the rule allows 10 % above plus
+8 MiB): besides the program's own `float` copy of the frame, four padded `float` images (the input,
+the mean, the variance and the patch distances, each about 7 % above the image) and a padded
+validity byte for the whole image, the unpadded mean and variance made before them, the `float`
+estimates and a mark byte per voxel, then at the end the unpadded mean beside the padded images; the
+patch distances were first made row by row into 65,536 small vectors that the allocator kept after
+they were freed (about 64 MiB more of the peak).
+
+Since relay 54 (2026-12-06) `larmorx_image::adaptive_denoising` holds its padded images for a slab of
+planes along the last axis only: the planes the centres of the current block reach (their own plane
+and the search and patch radii on both sides, about 8 planes of 270 x 262 voxels here), made as the
+centres advance in raster order. A voxel's local mean and variance depend on that voxel alone and its
+patch distance on the voxels around it, so every value is the one the whole image gave; the mean and
+variance are computed in one pass over the same neighbours (the same sums). The local mean on the
+image's grid, which only the Rician model needs, is made again after the slab is gone, and the output
+takes the estimates' place. Peak now **208 MiB against FreeSurfer's 343** on ds000228's `brain.mgz`
+(`tests/parity/test_memory_peak.py`'s `ANTS_DENOISE_CASES`, both modes, the output identical to
+FreeSurfer's); about 211 MiB at 8 threads. ANTs' `DenoiseImage` shares the port: its memory entry
+went from 44 to 33 MiB (ANTs 39) with the same outputs (`ants-denoise.md`, "Memory against ANTs").
+The bits are checked by the unit tests' single-thread loops, hashes of 1- to 4-dimensional images
+recorded before the change (`every_dimension_keeps_its_recorded_output`), the golden cases of both
+programs and ANTs' parity suite.
 
 ## 5. Speed
 

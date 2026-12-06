@@ -28,11 +28,21 @@ const FIX_SHA256: &str = "53f7bac3ae742382542327bbfa018bbe0ce7c935b5f5c131a11bed
 
 /// The cases run side by side (each in its own folder, with its own state), hashed in order.
 fn cases_digest(mode: UpstreamDefects) -> String {
+    cases_digest_on(mode, None)
+}
+
+/// [`cases_digest`] with the port on `threads` threads (`None`: the case's own count, 1).
+fn cases_digest_on(mode: UpstreamDefects, threads: Option<usize>) -> String {
     let lines = cases::golden_cases();
     let outs: Vec<String> = std::thread::scope(|sc| {
         let hs: Vec<_> = lines
             .iter()
-            .map(|line| sc.spawn(move || cases::run_line(line, mode).0))
+            .map(|line| {
+                sc.spawn(move || match threads {
+                    Some(n) => cases::run_line_threads(line, mode, n).0,
+                    None => cases::run_line(line, mode).0,
+                })
+            })
             .collect();
         hs.into_iter().map(|h| h.join().expect("a case")).collect()
     });
@@ -52,6 +62,16 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(cases_digest(UpstreamDefects::Fix), FIX_SHA256);
+}
+
+/// FreeSurfer's OpenMP loops on three threads (the user's rule of 2026-11-30, track C relay 54):
+/// the same outputs as on one.
+#[test]
+fn three_threads_give_the_official_outputs() {
+    assert_eq!(
+        cases_digest_on(UpstreamDefects::Reproduce, Some(3)),
+        OFFICIAL_SHA256
+    );
 }
 
 /// Prints the values (run on Linux x64 to record them: `cargo test --test

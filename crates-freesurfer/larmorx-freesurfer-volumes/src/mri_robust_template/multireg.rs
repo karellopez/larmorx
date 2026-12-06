@@ -64,7 +64,7 @@ use larmorx_freesurfer_mri::mri::{
     mri_copy_header, mri_copy_pulse_parameters, mri_free,
 };
 use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i, reinit_cache};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{FrameReader, mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_robust::costs::centroid;
 use larmorx_freesurfer_robust::debug::print_fixed4;
 use larmorx_freesurfer_robust::matrixlog::geometric_mean3;
@@ -75,7 +75,7 @@ use larmorx_freesurfer_robust::mymatrix::{
 use larmorx_freesurfer_robust::mymri::{mri_linear_transform, mri_valscale};
 use larmorx_freesurfer_robust::registration::{Io, RegRobust, identity4, inv4, mul4};
 use larmorx_freesurfer_robust::regression::Regression;
-use larmorx_freesurfer_robust::robust_gauss::median_i;
+use larmorx_freesurfer_robust::robust_gauss::{median_i, median_i_of};
 use larmorx_freesurfer_volume::arith::{
     Pair, mri_average, mri_clone, mri_copy_frame, mri_linear_scale,
 };
@@ -2249,6 +2249,90 @@ fn affine_trans_dist_sq_matrix(
 /// (`vnl_matrix<float>`, 4 `n v^2` bytes: 64 GiB for two images of 64^3): FreeSurfer runs out of
 /// memory for any image of a useful size. Both modes refuse an image of more than 2,048 voxels
 /// (FreeSurfer's matrix then passes 32 MiB), noted.
+/// `averageSet`'s median (method 1) on [`Globals::threads`] threads into `m`: every voxel's
+/// median of the set's frame 0 (`RobustGaussian<float>::medianI`), the slices of a batch side by
+/// side, then written with `MRIsetVoxVal` in FreeSurfer's order. `false` (nothing done) when a
+/// volume cannot be read without `MRIgetVoxVal`'s checks (the caller's loop then runs).
+fn median_on_threads(
+    g: &mut Globals,
+    r: &mut Run,
+    set: &[&Mri],
+    m: &mut Mri,
+) -> Result<bool, Fatal> {
+    let s0 = set[0];
+    let (w, h, d) = (s0.vg.width, s0.vg.height, s0.vg.depth);
+    let readers: Option<Vec<FrameReader<'_>>> = set
+        .iter()
+        .map(|s| {
+            let same = (s.vg.width, s.vg.height, s.vg.depth) == (w, h, d);
+            if same { s.frame_reader(0) } else { None }
+        })
+        .collect();
+    let Some(readers) = readers else {
+        return Ok(false);
+    };
+    if w <= 0 || h <= 0 || d <= 0 {
+        return Ok(false);
+    }
+    let threads = g.threads.max(1);
+    let slice = (w as usize) * (h as usize);
+    let batch = (4 * threads).min(d as usize);
+    let mut vals = vec![0f32; batch * slice];
+    let readers = &readers;
+    let work = move |z: i32, out: &mut [f32]| {
+        let mut dd = vec![0.0f32; readers.len()];
+        let mut k = 0;
+        for y in 0..h {
+            for x in 0..w {
+                for (i, rd) in readers.iter().enumerate() {
+                    dd[i] = rd.get(x, y, z).expect("a voxel of the extent");
+                }
+                out[k] = median_i_of(&mut dd).0;
+                k += 1;
+            }
+        }
+    };
+    let mut z0 = 0i32;
+    while z0 < d {
+        let z1 = (z0 + batch as i32).min(d);
+        let count = (z1 - z0) as usize;
+        let parts: Vec<&mut [f32]> = vals[..count * slice].chunks_mut(slice).collect();
+        let nt = threads.min(count);
+        if nt <= 1 {
+            for (j, out) in parts.into_iter().enumerate() {
+                work(z0 + j as i32, out);
+            }
+        } else {
+            let mut parts = parts.into_iter().enumerate();
+            std::thread::scope(|sc| {
+                for t in 0..nt {
+                    let take = (t + 1) * count / nt - t * count / nt;
+                    let mine: Vec<(usize, &mut [f32])> = parts.by_ref().take(take).collect();
+                    sc.spawn(move || {
+                        for (j, out) in mine {
+                            work(z0 + j as i32, out);
+                        }
+                    });
+                }
+            });
+        }
+        let mut k = 0;
+        for z in z0..z1 {
+            for y in 0..h {
+                for x in 0..w {
+                    let v = vals[k];
+                    k += 1;
+                    if !(m.mtype == MRI_FLOAT && m.put_voxel_bits(x, y, z, 0, v.to_bits())) {
+                        mri_set_vox_val(g, r.err, m, x, y, z, 0, v, 0)?;
+                    }
+                }
+            }
+        }
+        z0 = z1;
+    }
+    Ok(true)
+}
+
 pub fn average_set(
     g: &mut Globals,
     r: &mut Run,
@@ -2287,29 +2371,34 @@ pub fn average_set(
                     .into_new()
                     .expect("MRIclone's new volume"),
             };
-            let mut dd = vec![0.0f32; set.len()];
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        for (i, s) in set.iter().enumerate() {
-                            dd[i] = mri_get_vox_val(g, r.err, s, x, y, z, 0, 0)?;
+            // the median of every voxel on the run's threads (FreeSurfer's OpenMP loop over the
+            // slices; each voxel alone: the same values for any count)
+            let done = method == 1 && median_on_threads(g, r, set, &mut m)?;
+            if !done {
+                let mut dd = vec![0.0f32; set.len()];
+                for z in 0..d {
+                    for y in 0..h {
+                        for x in 0..w {
+                            for (i, s) in set.iter().enumerate() {
+                                dd[i] = mri_get_vox_val(g, r.err, s, x, y, z, 0, 0)?;
+                            }
+                            let v = if method == 1 {
+                                let mut t = dd.clone();
+                                median_i(g, &mut t).0
+                            } else {
+                                let mut b = dd.clone();
+                                let mut reg = Regression::<f32>::new_b(&mut b);
+                                let p = reg.get_robust_est(
+                                    g,
+                                    r.out,
+                                    r.err,
+                                    sat,
+                                    larmorx_freesurfer_robust::regression::SIG,
+                                )?;
+                                p[0]
+                            };
+                            mri_set_vox_val(g, r.err, &mut m, x, y, z, 0, v, 0)?;
                         }
-                        let v = if method == 1 {
-                            let mut t = dd.clone();
-                            median_i(g, &mut t).0
-                        } else {
-                            let mut b = dd.clone();
-                            let mut reg = Regression::<f32>::new_b(&mut b);
-                            let p = reg.get_robust_est(
-                                g,
-                                r.out,
-                                r.err,
-                                sat,
-                                larmorx_freesurfer_robust::regression::SIG,
-                            )?;
-                            p[0]
-                        };
-                        mri_set_vox_val(g, r.err, &mut m, x, y, z, 0, v, 0)?;
                     }
                 }
             }

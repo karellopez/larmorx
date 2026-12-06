@@ -138,9 +138,6 @@ const STRLEN: usize = 1024;
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.stderr.read_write = system::stderr_read_write();
-    // FreeSurfer's OpenMP loops (`MRIconvolve1d` of the pyramids and gradients, the entropy
-    // images, the Powell costs' slices) run on the run's threads, one answer for any count
-    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let status = {
@@ -165,6 +162,8 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
 
 /// `main(argc, argv)` on the arguments after the program's name. `Ok` is status 0.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
+    // FreeSurfer's OpenMP loops (`MRIconvolve1d` of the pyramids and gradients, the entropy images) run on the run's threads, one answer for any count
+    g.threads = larmorx_freesurfer_core::romp::run_threads(r.threads);
     let _ = write!(r.out, "{}\n\n", get_version());
     let _ = r.out.flush();
     let argv: Vec<String> = std::iter::once(NAME.to_owned())

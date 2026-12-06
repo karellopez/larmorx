@@ -69,9 +69,7 @@ pub const NAME: &str = "mri_robust_template";
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.stderr.read_write = system::stderr_read_write();
-    // FreeSurfer's OpenMP loops run on the run's threads (`--threads` changes them), one answer
-    // for any count
-    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
+
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
         let mut r = Run {
@@ -140,6 +138,8 @@ fn outdir(g: &mut Globals, mean: &str, debug: bool) -> String {
 
 /// `main(argc, argv)` on the arguments after the program's name. `Ok` is status 0.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
+    // FreeSurfer's OpenMP loops (`MRIconvolve1d` of the pyramids and gradients, the median of the inputs; `--threads` changes them) run on the run's threads, one answer for any count
+    g.threads = larmorx_freesurfer_core::romp::run_threads(r.threads);
     let _ = write!(r.out, "{}\n\n", get_version());
     let _ = r.out.flush();
     let argv: Vec<String> = std::iter::once(NAME.to_owned())

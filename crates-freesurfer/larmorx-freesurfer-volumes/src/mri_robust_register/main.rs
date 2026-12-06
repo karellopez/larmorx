@@ -84,7 +84,7 @@
 use std::io::Write;
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1079};
+use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1079, FS_1336};
 use larmorx_core::vnl_fixed;
 use larmorx_core::vnl_matrix::{VnlMatrix, matlab_print_long, matlab_print_long_diag};
 use larmorx_freesurfer_core::globals::Globals;
@@ -183,6 +183,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     } else {
         // the images may change type inside the registration (RegPowell makes them bytes)
         p.floattype = true;
+        if g.threads > 1 {
+            // FS-1336: FreeSurfer's costs are OpenMP reductions over the slices
+            g.notices.add(
+                &FS_1336,
+                format!(
+                    "{NAME} on {} threads: the Powell registration's one-thread result (FreeSurfer's cost sums, and at times its transform, depend on the run)",
+                    g.threads
+                ),
+            );
+        }
         RegRobust::new_powell()
     };
     let (mov, dst) = init_registration(g, r, &mut reg, &mut p)?;

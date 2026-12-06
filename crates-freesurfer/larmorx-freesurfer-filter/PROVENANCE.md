@@ -67,7 +67,9 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
 - FS-539 to FS-544 (`larmorx_core::defects`): the default corrects them; `reproduce` gives
   FreeSurfer's results, with FS-540's and FS-541's memory contents filled with the pass's limit.
 - `mrifilter.cpp`'s OpenMP loops run in one thread's order (`MRIgaussianSmoothNI`'s kernel sum
-  included); `exec_progress_callback` and `global_progress_range` (no output) are not kept, nor
+  included); `MRIconvolve1d`'s loops of a `float` source (track D relay 60) and `MRIgaussianSmoothNI`'s
+  three line loops (track C relay 54: `smooth_lines`, each line's sums `MatrixMultiply`'s own,
+  `tests/smooth_ni_threads.rs`) run on `Globals::threads` with the one-thread bytes; `exec_progress_callback` and `global_progress_range` (no output) are not kept, nor
   `MRIcomputeClassStatistics`' diagnostic `border.mgz` and Gaussian fit under `DIAG_SHOW` and
   `DIAG_VERBOSE`.
 - The integer outputs and conversions go through `larmorx_freesurfer_core::utils::nint` (FS-12) and

@@ -398,3 +398,40 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
   On a real head (`real.py --heads ds000228-sub-pixar008 --extra '--cost MI --powelltol 0.1'
   --preload`, one thread): 42.9 s against relay 49's 46.0 s, every byte identical with `reproduce`
   (log `oracles/logs/fs-found-c-r52-mi-real.log`).
+
+## 11. Threads (relay 54, the user's rule of 2026-11-30)
+
+- **What FreeSurfer runs on threads** (`OMP_NUM_THREADS`, else every logical CPU): on the robust
+  cost's path only `MRIconvolve1d`'s loops of the Gaussian pyramid, the blur and the gradients (fs.filter)
+  and the reader's `MRIremoveNaNs` (fs.io); the entropy images (`--cost ROBENT`, §5); the Powell
+  costs' loops over the slices, whose sums are OpenMP reductions (§6). `MyMRI`'s other OpenMP functions
+  (`nlsdImage`, `getNormalizedImage`, `meanFilter`, `medianFilter`) are reached by no option of the
+  program; the B-spline resampling's loops are `if_ROMP(experimental)`, which run on one thread in the
+  official build (ROMP's level is `assume_reproducible`).
+- **The port**: `MRIconvolve1d` on `Globals::threads` (set from the run's thread count in `main`), the
+  entropy images on the run's threads, the Powell costs' sums in the one-thread order on one thread.
+  The golden cases on three threads give the official value (`tests/mri_robust_register_golden.rs`,
+  `three_threads_give_the_official_outputs`; the entropy images' printed thread count aside).
+- **FS-1336** (class b, nondeterminism): the Powell costs' partial sums meet in the order the threads
+  finish. On fMRIPrep's call with `--cost LS --powelltol 0.1` (ds000228-sub-pixar008): FreeSurfer's
+  printed costs differ from the one-thread run's in every run at 4 and 8 threads (and between two runs at
+  the same count), and one of the two runs at 8 threads wrote another transform (`reg.lta`). The port
+  gives the one-thread result for any thread count, in both modes, and names FS-1336 when its count is
+  above 1 (nondeterminism is never reproduced).
+- **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
+  thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
+
+  | call | threads | FreeSurfer | the port |
+  |---|---|---|---|
+  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.6 s |
+  | | 4 | 16.0, 16.0 s | 39.3 s |
+  | | 8 | 15.7, 15.7 s | 39.2 s |
+  | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s |
+  | | 4 | 9.6, 9.5 s | 26.8 s |
+  | | 8 | 7.7, 7.6 s | 27.0 s |
+
+  fMRIPrep's call: every file and standard output of both sides identical to FreeSurfer's one-thread
+  run at every count (FreeSurfer's own too). The port's gap there is the registration step at one
+  thread (its open speed item); the Powell costs' gap at 4 and 8 threads is FreeSurfer's threads, which
+  the port can match bit for bit by computing each voxel's terms on the threads and adding them in the
+  one-thread order (relay 55).

@@ -94,10 +94,33 @@ lines' `fflush(stdout)`, `COREGpreproc`'s two, `COREGcostPowell`'s, `COREGMinPow
 The replica keeps standard output in `mri_mask`'s `Cout` and, at a crash's status with `reproduce`,
 writes only what FreeSurfer's buffer had written out.
 
-## 4. Speed and memory (relay 52, one thread)
+## 4. Speed and memory (relay 52, one thread; relay 54: threads)
 
-On the recorded heads (fMRIPrep's call): the replica 50-59 s against FreeSurfer's 31-39 s (about
-1.5 times), peaks 344-365 MiB against 413-433 MiB. Where the time goes has not been measured yet
-(no profiler here): candidates are the smoothing of the 256^3 reference (`MRIgaussianSmoothNI`,
-fs.filter), the sampling (`COREGsamp`'s eight corners with checked indices) and the percentiles'
-sort of 16.7 million values; a speed relay, bit for bit, later.
+On the recorded heads (fMRIPrep's call): relay 52's replica took 50-59 s against FreeSurfer's 31-39 s
+(about 1.5 times, one thread both), peaks 344-365 MiB against 413-433 MiB. Most of the difference was
+`MRIgaussianSmoothNI` (fs.filter): each line of the 256^3 volume multiplied by the 256 x 256 Gaussian
+matrix through the general `MatrixMultiply`, which copied the matrix's row and the line into new
+vectors for every one of the 256 sums of every line (about 100 million allocations a call).
+
+Relay 54 (the user's rule of 2026-11-30): `MRIgaussianSmoothNI`'s three line loops, which FreeSurfer
+runs on OpenMP's threads (`#pragma omp parallel for` over the rows, then the columns twice), run on the
+run's threads: the matrix's rows taken once, each line read through fs.mri's `FrameReader`, each sum
+`MatrixMultiply`'s own (`dot_float`, the same `float` operations in the same order), the new values of a
+batch of rows or columns written back with `MRIsetVoxVal`; every line touches only its own voxels, so
+the values do not depend on the threads (`larmorx-freesurfer-filter/tests/smooth_ni_threads.rs`: the
+bytes of the one-thread loop for 1, 2, 3, 7 and 32 threads, NaNs and infinities, two frames, a `uchar`
+volume, the second Gaussian's mixture). The histogram's 32 chunks already ran on the run's threads; the
+thread count now follows `--threads` too, as FreeSurfer's `omp_set_num_threads` does. On fMRIPrep's
+call on ds000228-sub-pixar008 (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a
+time, the same thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
+
+| threads | FreeSurfer | the port |
+|---|---|---|
+| 1 | 29.9 s | 27.5 s |
+| 4 | 17.0 s | 10.5 s |
+| 8 | 14.1 s | 7.7 s |
+
+Every file and standard output (the times and the printed thread count masked) identical to FreeSurfer's
+one-thread run at every count, FreeSurfer's own at 4 and 8 (twice each) too: neither side's output
+depends on its thread count. Peak 345 MiB against FreeSurfer's 413-414 MiB.
+

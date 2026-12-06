@@ -1653,6 +1653,137 @@ mod tests {
         assert!(out.notices.iter().all(|n| n.defect.id != "ANTS-14"));
     }
 
+    /// An image of any dimension: a background of 0 in places, a bright blob, a gradient,
+    /// noise (plain arithmetic of a seeded generator).
+    fn phantom_nd(size: &[usize], seed: u64) -> Vec<f32> {
+        let mut s = seed;
+        let mut next = move || {
+            s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = s;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let n: usize = size.iter().product();
+        let mut out = Vec::with_capacity(n);
+        for lin in 0..n {
+            let mut rest = lin;
+            let mut r2 = 0.0f32;
+            let mut first = 0usize;
+            for (k, &len) in size.iter().enumerate() {
+                let c = rest % len;
+                rest /= len;
+                if k == 0 {
+                    first = c;
+                }
+                let d = c as f32 - len as f32 / 2.0;
+                r2 += d * d * (1.0 + k as f32 * 0.5);
+            }
+            let base = if r2 < 12.0 {
+                300.0 + 4.0 * first as f32
+            } else {
+                20.0
+            };
+            let v = base + 40.0 * (next() - 0.3);
+            out.push(if first == 0 && lin % 3 == 0 {
+                0.0
+            } else {
+                v.max(0.0)
+            });
+        }
+        out
+    }
+
+    fn fnv(h: &mut u64, bits: u32) {
+        for b in bits.to_le_bytes() {
+            *h ^= u64::from(b);
+            *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+
+    /// The outputs of images of 1 to 4 dimensions, axis-dependent radii, masks, both noise
+    /// models, several thread counts and block sizes, as hashes recorded from the layout that
+    /// held the whole padded image (2026-12-06, before the images were held in slabs).
+    #[test]
+    fn every_dimension_keeps_its_recorded_output() {
+        type Case = (&'static [usize], &'static [usize], &'static [usize], u64);
+        let cases: [Case; 7] = [
+            (&[40], &[1], &[2], 1),
+            (&[23, 17], &[1, 1], &[2, 2], 2),
+            (&[19, 6], &[2, 0], &[1, 3], 3),
+            (&[13, 11, 9], &[1, 1, 1], &[2, 2, 2], 4),
+            (&[30, 9, 8], &[1, 0, 2], &[2, 1, 1], 5),
+            (&[9, 7, 6, 5], &[1, 1, 1, 1], &[1, 1, 1, 2], 6),
+            (&[11, 5, 4, 3], &[1, 1, 0, 1], &[2, 1, 1, 1], 7),
+        ];
+        let mut table = Vec::new();
+        for (size, patch, search, seed) in cases {
+            let d = size.len();
+            let mut data = phantom_nd(size, seed);
+            let n = data.len();
+            data[n / 3] = f32::from_bits(0x7fc0_0001);
+            data[n / 2 + 1] = f32::INFINITY;
+            let spacing: Vec<f64> = (0..d).map(|k| 1.0 + 0.1 * k as f64).collect();
+            let mask: Vec<u8> = (0..n).map(|i| u8::from(i % 5 != 2)).collect();
+            for rician in [false, true] {
+                for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+                    for masked in [false, true] {
+                        let mut p = AdaptiveNlmParameters::denoise_image(d, rician);
+                        p.upstream_defects = mode;
+                        p.patch_radius = patch.to_vec();
+                        p.search_radius = search.to_vec();
+                        let v = VolumeRef::new(&data, size, &spacing);
+                        let m = masked.then_some(MaskRef {
+                            data: &mask,
+                            size,
+                        });
+                        let mut first: Option<u64> = None;
+                        for (threads, block) in [(1usize, None), (3, None), (2, Some(1usize)), (4, Some(9)), (1, Some(50))] {
+                            let out = match block {
+                                None => adaptive_non_local_means(v, m, &p, threads),
+                                Some(b) => run(v, m, &p, threads, b),
+                            }
+                            .unwrap();
+                            let mut h = 0xcbf2_9ce4_8422_2325u64;
+                            for x in out.denoised.iter().chain(&out.rician_bias) {
+                                fnv(&mut h, x.to_bits());
+                            }
+                            for notice in &out.notices {
+                                for b in notice.defect.id.bytes() {
+                                    fnv(&mut h, u32::from(b));
+                                }
+                            }
+                            match first {
+                                None => first = Some(h),
+                                Some(f) => assert_eq!(f, h, "{size:?} {threads} {block:?}"),
+                            }
+                        }
+                        table.push(first.unwrap());
+                    }
+                }
+            }
+        }
+        assert_eq!(table, RECORDED.to_vec());
+    }
+
+    #[rustfmt::skip]
+    const RECORDED: [u64; 56] = [
+        0x9fd25f8668da7cc1, 0xa97ee183dca30097, 0x9fd25f8668da7cc1, 0xa97ee183dca30097,
+        0x22b8f428fe9a0598, 0x36e0c24a06082315, 0x6a62548aef1529c0, 0xb64a35bb44fb787a,
+        0x90769392a476ea92, 0x69033d45860a81a7, 0x90769392a476ea92, 0x69033d45860a81a7,
+        0x02d204083e2443f5, 0x85c66e173dac8894, 0x02d204083e2443f5, 0x4787ad6a82be7467,
+        0xc7ea97e06868cfaa, 0xa40e1168f1a36bff, 0xc7ea97e06868cfaa, 0xa40e1168f1a36bff,
+        0x83f0ec228cdf75dd, 0x31dc2d4e9424debb, 0x83f0ec228cdf75dd, 0xb05aa5be04d91d61,
+        0x0c8bade949d63b44, 0x8ac8ad993dac05eb, 0x0c8bade949d63b44, 0x8ac8ad993dac05eb,
+        0xf64ea4882750877e, 0xe365be4762fc605e, 0x1ef8f286db21e8af, 0xec5621eda97728a9,
+        0xe7f3e28ab08be83e, 0x0b1efd269d729258, 0xe7f3e28ab08be83e, 0x0b1efd269d729258,
+        0x4918789a5dabc574, 0x49cbb64c6c1acd35, 0x4918789a5dabc574, 0x976da2c713ac5eab,
+        0xb614a4cf968f618f, 0x5c66c8110000d0d1, 0xb614a4cf968f618f, 0x5c66c8110000d0d1,
+        0x1c54d4d620b1dcd2, 0xaf9c3adf79f3b896, 0x1c54d4d620b1dcd2, 0x8accd25919d54943,
+        0x410e455ec2390d32, 0x0ac2c51a4a34ac2e, 0x410e455ec2390d32, 0x0ac2c51a4a34ac2e,
+        0x15f8722fc099b823, 0x3044ccd018b1992f, 0x15f8722fc099b823, 0xf2b718de8087366f,
+    ];
+
     #[test]
     fn correction_factor_is_bounded() {
         // ξ(0) = 2 − π/2.

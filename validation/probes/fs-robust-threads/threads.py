@@ -19,6 +19,8 @@ official runs), so the port's one-thread output can be compared with them byte f
 
 - ``register``: fMRIPrep's ``mri_robust_register --mov T1.mgz --dst rawavg.mgz --lta reg.lta
   --satit --iscale`` on ds000228-sub-pixar008's classic recording;
+- ``register-ls``: the same with ``--cost LS --powelltol 0.1`` (the Powell registration, whose
+  costs FreeSurfer sums as OpenMP reductions);
 - ``template``: sMRIPrep's ``--longitudinal`` ``mri_robust_template`` on ds004173-sub-603309's three
   N4-corrected T1w images (no ``--fixtp``, no ``--noit``: the two initial registrations side by
   side in FreeSurfer, then the global iterations);
@@ -73,11 +75,13 @@ MASKS = (
     (re.compile(rb"mri_coreg RunTimeSec +[0-9.]+ sec"), b"mri_coreg RunTimeSec <T> sec"),
     (re.compile(rb"(?m)^nthreads \d+$"), b"nthreads <N>"),
 )
-PROGRAMS = ("register", "template", "template2", "coreg")
+PROGRAMS = ("register", "register-ls", "template", "template2", "coreg")
 #: each program's call, as the record names it
 CALLS = {
     "register": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta "
     "reg.lta --satit --iscale`) on ds000228-sub-pixar008",
+    "register-ls": "`mri_robust_register`: the same call with the Powell registration's least "
+    "squares (`--cost LS --powelltol 0.1`; its costs' sums are OpenMP reductions)",
     "template": "`mri_robust_template`: sMRIPrep's `--longitudinal` call on ds004173-sub-603309's "
     "three T1w images (two initial registrations, then the global iterations)",
     "template2": "`mri_robust_template`: fMRIPrep's call (`--satit --fixtp --noit --iscale "
@@ -179,6 +183,9 @@ def call(ws: Path, program: str) -> tuple[str, list[str], dict[str, str], bool]:
         args = ["--mov", str(mri / "T1.mgz"), "--dst", str(mri / "rawavg.mgz"), "--lta",
                 "reg.lta", "--satit", "--iscale"]  # fmt: skip
         return "mri_robust_register", args, {}, True
+    if program == "register-ls":
+        _, args, extra, decided = call(ws, "register")
+        return "mri_robust_register", [*args, "--cost", "LS", "--powelltol", "0.1"], extra, decided
     if program == "template":
         mov = template_inputs(ws, "ds004173-sub-603309", "sub_603309", 3)
         ltas = [f"tp{i + 1}.lta" for i in range(3)]

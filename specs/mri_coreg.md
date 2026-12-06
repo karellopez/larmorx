@@ -346,7 +346,11 @@ values: a scale not optimised prints 0.0000), `Final opt parameters ` with the s
 FreeSurfer's crashes as §10 says. The official build runs the histogram's 32 chunks and
 `MRIgaussianSmoothNI` on OpenMP threads; the chunks are summed in their order (no result depends on
 the threads), and the smoothing's `long double` kernel sum is the one-thread order (variation.md
-measured the same transforms at 1, 2 and 4 threads).
+measured the same transforms at 1, 2 and 4 threads; on fMRIPrep's call on a recorded head every file
+and standard output is the same at 1, 4 and 8 threads, measured 2026-12-06, the printed `nthreads`
+aside). The replica and the clean room give these results for any thread count; they may run the
+chunks and the smoothing's lines (each line on its own) on larmorx's thread count, `--threads`'s when
+given.
 
 **Standard output at a crash** (`reproduce`): FreeSurfer's standard output is the C library's
 buffer (4,096 bytes when redirected); a crash keeps only what was written out: everything up to the

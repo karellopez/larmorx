@@ -26,7 +26,9 @@ use larmorx_core::x87::F80;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply,
+};
 use larmorx_freesurfer_core::matrix_ops::{gaussian_matrix, gaussian_matrix2, matrix_identity};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
@@ -38,7 +40,7 @@ use larmorx_freesurfer_mri::mri::{
     mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
 use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, reinit_cache};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{FrameReader, mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_copy_frame};
 use larmorx_freesurfer_volume::orient::mri_set_voxel_to_ras_xform;
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
@@ -1420,37 +1422,13 @@ fn smooth_ni(
         let Ret::New(gm) = gm else {
             return Ok(false);
         };
-        let mut v = matrix_alloc(g, out, err, n, 1, MATRIX_REAL)?.expect("a column");
-        let mut vg = matrix_alloc(g, out, err, n, 1, MATRIX_REAL)?.expect("a column");
-        // the lines: columns along x for each row, rows along y and slices along z for each column
-        let outer = if ax == 0 { h } else { w };
-        for o in 0..outer {
-            if show {
-                let _ = write!(out, "{o} ");
-                if o % 10 == 9 {
-                    let _ = writeln!(out);
-                }
-            }
-            let (inner, other) = if ax == 2 { (h, d) } else { (d, n) };
-            for s in 0..inner {
-                for f in 0..nf {
-                    let place = |i: i32| match ax {
-                        0 => (i, o, s),
-                        1 => (o, i, s),
-                        _ => (o, s, i),
-                    };
-                    for i in 0..other {
-                        let (x, y, z) = place(i);
-                        let val = mri_get_vox_val(g, err, targ, x, y, z, f, 0)?;
-                        v.set_relt(i + 1, 1, val);
-                    }
-                    matrix_multiply(g, out, err, Some(&gm), Some(&v), Some(&mut vg))?;
-                    for i in 0..other {
-                        let (x, y, z) = place(i);
-                        mri_set_vox_val(g, err, targ, x, y, z, f, vg.relt(i + 1, 1), 0)?;
-                    }
-                }
-            }
+        // without the diagnostic lines, the lines on the run's threads (the same values)
+        let fast =
+            !show && gm.mtype == MATRIX_REAL && (0..nf).all(|f| targ.frame_reader(f).is_some());
+        if fast {
+            smooth_lines(g, err, targ, ax, &gm, n)?;
+        } else {
+            smooth_lines_one_thread(g, out, err, targ, ax, &gm, n, show)?;
         }
         if show {
             let _ = writeln!(out);
@@ -1508,6 +1486,161 @@ fn smooth_ni(
         }
     }
     Ok(true)
+}
+
+/// One axis of `MRIgaussianSmoothNI` line by line on one thread, with the diagnostic lines
+/// (`show`: the outer index before its lines).
+#[allow(clippy::too_many_arguments)]
+fn smooth_lines_one_thread(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    targ: &mut Mri,
+    ax: usize,
+    gm: &Matrix,
+    n: i32,
+    show: bool,
+) -> Result<(), Fatal> {
+    let (w, h, d) = ext(targ);
+    let nf = targ.nframes;
+    let mut v = matrix_alloc(g, out, err, n, 1, MATRIX_REAL)?.expect("a column");
+    let mut vg = matrix_alloc(g, out, err, n, 1, MATRIX_REAL)?.expect("a column");
+    // the lines: columns along x for each row, rows along y and slices along z for each column
+    let outer = if ax == 0 { h } else { w };
+    for o in 0..outer {
+        if show {
+            let _ = write!(out, "{o} ");
+            if o % 10 == 9 {
+                let _ = writeln!(out);
+            }
+        }
+        let (inner, other) = if ax == 2 { (h, d) } else { (d, n) };
+        for s in 0..inner {
+            for f in 0..nf {
+                let place = |i: i32| match ax {
+                    0 => (i, o, s),
+                    1 => (o, i, s),
+                    _ => (o, s, i),
+                };
+                for i in 0..other {
+                    let (x, y, z) = place(i);
+                    let val = mri_get_vox_val(g, err, targ, x, y, z, f, 0)?;
+                    v.set_relt(i + 1, 1, val);
+                }
+                matrix_multiply(g, out, err, Some(gm), Some(&v), Some(&mut vg))?;
+                for i in 0..other {
+                    let (x, y, z) = place(i);
+                    mri_set_vox_val(g, err, targ, x, y, z, f, vg.relt(i + 1, 1), 0)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One axis of `MRIgaussianSmoothNI` (`ax`: 0 the columns, 1 the rows, 2 the slices) on the run's
+/// threads ([`Globals::threads`]): each line of voxels times the `n` x `n` matrix `gm` as
+/// `MatrixMultiply` computes it (the same `float` sums, [`dot_float`]), written back with
+/// `MRIsetVoxVal`. FreeSurfer's OpenMP loop shares out the outer index (a row for the columns, a
+/// column for the rows and the slices); every line touches only its own voxels, so the values do
+/// not depend on the threads. The new values of a batch of outer indices are kept until written
+/// back (a few MiB).
+fn smooth_lines(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    targ: &mut Mri,
+    ax: usize,
+    gm: &Matrix,
+    n: i32,
+) -> Result<(), Fatal> {
+    let (w, h, d) = ext(targ);
+    let nf = targ.nframes;
+    let outer = if ax == 0 { h } else { w };
+    let inner = if ax == 2 { h } else { d };
+    if outer <= 0 || inner <= 0 || nf <= 0 || n <= 0 {
+        return Ok(());
+    }
+    let nu = n as usize;
+    let rows: Vec<f32> = (1..=n)
+        .flat_map(|r| (1..=n).map(move |c| gm.relt(r, c)))
+        .collect();
+    let place = move |o: i32, s: i32, i: i32| match ax {
+        0 => (i, o, s),
+        1 => (o, i, s),
+        _ => (o, s, i),
+    };
+    let per_outer = inner as usize * nf as usize * nu;
+    let threads = g.threads.max(1);
+    let batch = (8 * threads).min(outer as usize);
+    let mut vals = vec![0f32; batch * per_outer];
+    let mut o0 = 0i32;
+    while o0 < outer {
+        let o1 = (o0 + batch as i32).min(outer);
+        let count = (o1 - o0) as usize;
+        {
+            let t: &Mri = targ;
+            let readers: Vec<FrameReader<'_>> = (0..nf)
+                .map(|f| t.frame_reader(f).expect("a frame"))
+                .collect();
+            let (rows, readers) = (&rows, &readers);
+            let work = move |o: i32, res: &mut [f32]| {
+                let mut v = vec![0f32; nu];
+                let mut k = 0;
+                for s in 0..inner {
+                    for reader in readers {
+                        for i in 0..n {
+                            let (x, y, z) = place(o, s, i);
+                            v[i as usize] = reader.get(x, y, z).expect("a voxel of the extent");
+                        }
+                        for row in rows.chunks_exact(nu) {
+                            res[k] = dot_float(row, &v);
+                            k += 1;
+                        }
+                    }
+                }
+            };
+            let parts: Vec<&mut [f32]> = vals[..count * per_outer].chunks_mut(per_outer).collect();
+            let nt = threads.min(count);
+            if nt <= 1 {
+                for (j, res) in parts.into_iter().enumerate() {
+                    work(o0 + j as i32, res);
+                }
+            } else {
+                let mut parts = parts.into_iter().enumerate();
+                std::thread::scope(|sc| {
+                    for t in 0..nt {
+                        let take = (t + 1) * count / nt - t * count / nt;
+                        let mine: Vec<(usize, &mut [f32])> = parts.by_ref().take(take).collect();
+                        sc.spawn(move || {
+                            for (j, res) in mine {
+                                work(o0 + j as i32, res);
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        // written back as FreeSurfer's loop writes them (`MRIsetVoxVal`)
+        let mut k = 0;
+        for o in o0..o1 {
+            for s in 0..inner {
+                for f in 0..nf {
+                    for i in 0..n {
+                        let (x, y, z) = place(o, s, i);
+                        let val = vals[k];
+                        k += 1;
+                        if !(targ.mtype == MRI_FLOAT
+                            && targ.put_voxel_bits(x, y, z, f, val.to_bits()))
+                        {
+                            mri_set_vox_val(g, err, targ, x, y, z, f, val, 0)?;
+                        }
+                    }
+                }
+            }
+        }
+        o0 = o1;
+    }
+    Ok(())
 }
 
 /// `MRIgaussianSmooth(src, std, norm, targ)`: `MRIgaussianSmoothNI` with `std` on the three axes;

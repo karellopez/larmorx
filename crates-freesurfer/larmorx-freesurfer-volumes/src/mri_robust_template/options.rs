@@ -478,8 +478,11 @@ fn parse_next_command(
             );
         }
         "THREADS" => {
-            // omp_set_num_threads(atoi(argv[1])): the port's timepoints run one after the other
-            i(g, r)?;
+            // omp_set_num_threads(atoi(argv[1])): the threads of the loops FreeSurfer runs on
+            // OpenMP's (a count below 1 as 1); the results never depend on them
+            let n = i(g, r)?;
+            r.threads = usize::try_from(n).unwrap_or(0).max(1);
+            g.threads = larmorx_freesurfer_core::romp::run_threads(r.threads);
             nargs = 1;
         }
         _ => {

@@ -177,11 +177,17 @@ pub fn median<T: Real>(g: &mut Globals, t: &mut [T]) -> T {
 /// with positions: for an even count the mean of the two positions, `0.5 * (i + i2)` of their
 /// integer sum). Reorders `t`. An empty list: NaN and NaN (FS-1064).
 pub fn median_i<T: Real>(g: &mut Globals, t: &mut [T]) -> (T, T) {
-    let n = t.len();
-    if n == 0 {
+    if t.is_empty() {
         empty_notice(g, "median");
         return (T::narrow(f64::NAN), T::narrow(f64::NAN));
     }
+    median_i_of(t)
+}
+
+/// [`median_i`] of a list that is not empty (no notice to give: for loops on several threads).
+pub fn median_i_of<T: Real>(t: &mut [T]) -> (T, T) {
+    let n = t.len();
+    assert!(n > 0, "median_i_of of an empty list");
     if n % 2 == 1 {
         let (v, p) = kth_smallest_i(t, n.div_ceil(2));
         return (v, T::narrow(f64::from(p)));

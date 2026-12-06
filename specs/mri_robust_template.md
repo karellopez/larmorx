@@ -335,7 +335,12 @@ writing template to <name>`).
 0; 1 (the checks, the voxel sizes' and frames' errors, the rotation threshold, an unknown average);
 255, 251, 250 (`ErrorExit`); with the defects' switches below. The official build runs the
 registrations of §4.2 and §4.3 on OpenMP threads (`--threads`, `OMP_NUM_THREADS`; FS-1081): the replica
-and the clean room give the one-thread results.
+and the clean room give the one-thread results. Measured 2026-12-06 at 1, 4 and 8 threads on sMRIPrep's
+calls (two and three inputs): FreeSurfer's files the same at every count, its standard output with three
+inputs different from run to run at 4 and 8 threads (the registrations' lines interleave). The replica
+and the clean room may run the registrations of §4.2 side by side and the median of each voxel on
+larmorx's thread count (`--threads`'s when given), each registration's lines given whole and in the
+one-thread order.
 
 ## 8. The defects (`larmorx_core::defects`)
 FS-1080 (a missing argument: a crash; error by default), FS-1081 (threads: the one-thread order), FS-1082

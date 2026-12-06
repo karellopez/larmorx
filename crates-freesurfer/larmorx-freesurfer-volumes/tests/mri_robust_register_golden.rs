@@ -36,10 +36,24 @@ const FIX_SHA256: &str = "fb1a7c0ecfc70a70837198a58343391dcd0ea7490d501cedc16706
 /// The lines' outputs run side by side (each case in its own folder, with its own state), hashed
 /// in order.
 fn digest(lines: &[String], mode: UpstreamDefects) -> String {
+    digest_on(lines, mode, None)
+}
+
+/// [`digest`] with the port on `threads` threads (`None`: the case's own count, 1).
+fn digest_on(lines: &[String], mode: UpstreamDefects, threads: Option<usize>) -> String {
     let outs: Vec<String> = std::thread::scope(|sc| {
         let hs: Vec<_> = lines
             .iter()
-            .map(|line| sc.spawn(move || cases::run_line(line, mode).0))
+            .map(|line| {
+                sc.spawn(move || match threads {
+                    // the thread count FreeSurfer prints (the entropy images' `(threads=<n>)`)
+                    // is the one difference a count makes
+                    Some(n) => cases::run_line_threads(line, mode, n)
+                        .0
+                        .replace(&format!("(threads={n})"), "(threads=1)"),
+                    None => cases::run_line(line, mode).0,
+                })
+            })
             .collect();
         hs.into_iter().map(|h| h.join().expect("a case")).collect()
     });
@@ -63,6 +77,16 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(cases_digest(UpstreamDefects::Fix), FIX_SHA256);
+}
+
+/// FreeSurfer's OpenMP loops on three threads (the user's rule of 2026-11-30, track C relay 54):
+/// the same outputs as on one.
+#[test]
+fn three_threads_give_the_official_outputs() {
+    assert_eq!(
+        digest_on(&cases::golden_cases(), UpstreamDefects::Reproduce, Some(3)),
+        OFFICIAL_SHA256
+    );
 }
 
 /// The Powell registration's half-way outputs (relay 48, `cases::golden_halfway_cases`): FreeSurfer

@@ -56,7 +56,9 @@ use crate::discrete_gaussian::{
     scaled_bessel_i1,
 };
 use crate::itk_math::almost_equal_f32;
-use crate::neighborhood::{BoxNeighborhood, mean_filter, variance_filter};
+#[cfg(test)]
+use crate::neighborhood::variance_filter;
+use crate::neighborhood::{BoxNeighborhood, BoxRows, mean_and_variance_of, mean_filter};
 use crate::volume::{VolumeRef, strides};
 
 /// The parameters of [`adaptive_non_local_means`].
@@ -183,6 +185,13 @@ impl Offsets {
 /// (and [`LANES`] more voxels at the end of the first axis), where `valid` is 0 and the values
 /// are 0. A centre then never needs coordinates: ITK's "is this voxel inside the image" tests
 /// become reads of `valid`, and groups of [`LANES`] centres can run past the end of a row.
+///
+/// They are held only for a **slab** of planes along the last axis (the whole image in 1D):
+/// the planes the centres being computed reach, made as the centres advance in raster order
+/// ([`Context::hold`]). Element 0 of each array is padded index `base`. The local mean and
+/// variance of a voxel depend on that voxel alone, so a plane made late has the bits of the
+/// whole image's (memory: AntsDenoiseImageFs held 588 MiB where FreeSurfer holds 343 MiB on a
+/// 256³ head; 2026-12-06).
 struct Context<'a> {
     d: usize,
     /// The image's size and strides.
@@ -192,6 +201,10 @@ struct Context<'a> {
     /// The padded image's size and strides.
     psize: [usize; MAXD],
     pstrides: [usize; MAXD],
+    /// The unpadded input, and its local means and variances row by row.
+    image: VolumeRef<'a, f32>,
+    local: BoxRows<'a>,
+    slab: Slab,
     valid: Vec<u8>,
     input: Vec<f32>,
     mean: Vec<f32>,
@@ -209,6 +222,23 @@ struct Context<'a> {
     image_patch: Offsets,
     /// The search offset of the centre itself (`static_cast<unsigned>(0.5 · size)`).
     search_centre: usize,
+    /// The padded index of element 0 of the slab's arrays.
+    base: usize,
+}
+
+/// The planes of the slab ([`Context::hold`]) along the last axis (one plane in 1D).
+#[derive(Clone, Copy)]
+struct Slab {
+    /// The plane at element 0, and the end of the planes made.
+    first: usize,
+    hi: usize,
+    /// The end of the planes whose patch distances are made.
+    pd_hi: usize,
+    /// The voxels of a padded plane, and the most planes held at once.
+    plane_len: usize,
+    capacity: usize,
+    /// The patch radius along the last axis (0 in 1D).
+    patch_radius: usize,
 }
 
 /// The [`LANES`] values of `data` from `at`.
@@ -284,27 +314,152 @@ impl Context<'_> {
         at
     }
 
-    /// `src` (in the padded layout) on the image's grid.
-    fn unpadded<T: Copy>(&self, src: &[T]) -> Vec<T> {
-        let nx = self.size[0];
-        let rows: usize = self.size[1..].iter().product();
-        let mut out = Vec::with_capacity(nx * rows);
-        for row in 0..rows {
-            let at = self.padded_row(row);
-            out.extend_from_slice(&src[at..at + nx]);
+    /// The image row of global padded row `g` (`g · psize[0]` is its first voxel), if it is
+    /// one.
+    fn image_row(&self, g: usize) -> Option<usize> {
+        let mut rest = g;
+        let mut row = 0usize;
+        let mut step = 1usize;
+        for k in 1..self.d {
+            let c = rest % self.psize[k];
+            rest /= self.psize[k];
+            let c = c.checked_sub(self.pad[k])?;
+            if c >= self.size[k] {
+                return None;
+            }
+            row += c * step;
+            step *= self.size[k];
         }
-        out
+        Some(row)
     }
 
-    /// `src` (on the image's grid) in the padded layout, 0 in the padding.
-    fn padded<T: Copy + Default>(&self, src: &[T]) -> Vec<T> {
-        let mut out = vec![T::default(); self.psize.iter().product()];
-        let nx = self.size[0];
-        for (row, line) in src.chunks(nx).enumerate() {
-            let at = self.padded_row(row);
-            out[at..at + nx].copy_from_slice(line);
+    /// Makes the slab hold the padded planes `[lo, hi)` (the patch distances of every plane
+    /// below `hi − ` the patch radius along the last axis): planes below `lo` may go, new
+    /// planes are made once, in order.
+    fn hold(&mut self, lo: usize, hi: usize) {
+        let sl = self.slab;
+        let pl = sl.plane_len;
+        if lo >= sl.hi {
+            // Nothing held is needed (not met: blocks follow each other).
+            for a in [
+                &mut self.input,
+                &mut self.mean,
+                &mut self.variance,
+                &mut self.patch_distance,
+            ] {
+                a.clear();
+            }
+            self.valid.clear();
+            self.slab.first = lo;
+            self.slab.hi = lo;
+            self.slab.pd_hi = lo;
+        } else if hi - self.slab.first > sl.capacity {
+            // Compact: the planes below `lo` go (each plane is moved about once).
+            let drop = (lo - sl.first) * pl;
+            for a in [
+                &mut self.input,
+                &mut self.mean,
+                &mut self.variance,
+                &mut self.patch_distance,
+            ] {
+                a.drain(..drop);
+            }
+            self.valid.drain(..drop);
+            self.slab.first = lo;
         }
-        out
+        let first = self.slab.first;
+        self.base = first * pl;
+        if hi > self.slab.hi {
+            let old = (self.slab.hi - first) * pl;
+            let new = (hi - first) * pl;
+            for a in [
+                &mut self.input,
+                &mut self.mean,
+                &mut self.variance,
+                &mut self.patch_distance,
+            ] {
+                a.resize(new, 0.0);
+            }
+            self.valid.resize(new, 0);
+            // The new planes' image rows: the input, its validity, the local mean and variance.
+            let p0 = self.psize[0];
+            let (nx, pad0, g0) = (self.size[0], self.pad[0], (self.base + old) / p0);
+            let n = self.local.count() as f64;
+            let image = self.image.data;
+            let rows: Vec<Option<usize>> = (0..(new - old) / p0)
+                .map(|j| self.image_row(g0 + j))
+                .collect();
+            let local = &self.local;
+            let (input, valid, mean, variance) = (
+                &mut self.input[old..],
+                &mut self.valid[old..],
+                &mut self.mean[old..],
+                &mut self.variance[old..],
+            );
+            input
+                .par_chunks_mut(p0)
+                .zip(valid.par_chunks_mut(p0))
+                .zip(mean.par_chunks_mut(p0))
+                .zip(variance.par_chunks_mut(p0))
+                .zip(rows.par_iter())
+                .for_each(|((((x, v), m), var), &row)| {
+                    let Some(row) = row else { return };
+                    x[pad0..pad0 + nx].copy_from_slice(&image[row * nx..(row + 1) * nx]);
+                    v[pad0..pad0 + nx].fill(1);
+                    let (m, var) = (&mut m[pad0..pad0 + nx], &mut var[pad0..pad0 + nx]);
+                    local.for_each(row, |x, values| {
+                        (m[x], var[x]) = mean_and_variance_of(values, n);
+                    });
+                });
+            self.slab.hi = hi;
+        }
+        // The patch distances of the planes whose patches are now held.
+        let pd_hi = hi.saturating_sub(sl.patch_radius).max(self.slab.pd_hi);
+        if pd_hi > self.slab.pd_hi {
+            let from = (self.slab.pd_hi.max(first) - first) * pl;
+            let to = (pd_hi - first) * pl;
+            let p0 = self.psize[0];
+            let (nx, pad0, g0) = (self.size[0], self.pad[0], (self.base + from) / p0);
+            let rows: Vec<Option<usize>> = (0..(to - from) / p0)
+                .map(|j| self.image_row(g0 + j))
+                .collect();
+            let (valid, input, mean, patch) =
+                (&self.valid, &self.input, &self.mean, &self.patch.linear);
+            self.patch_distance[from..to]
+                .par_chunks_mut(p0)
+                .zip(rows.par_iter())
+                .enumerate()
+                .for_each(|(j, (line, &row))| {
+                    if row.is_none() {
+                        return;
+                    }
+                    let at = from + j * p0 + pad0;
+                    for (x, out) in line[pad0..pad0 + nx].iter_mut().enumerate() {
+                        let v = at + x;
+                        let mut sum = 0.0f32;
+                        let mut count = 0.0f32;
+                        for &o in patch {
+                            let u = (v as isize + o) as usize;
+                            if valid[u] != 0 {
+                                let t = input[u] - mean[u];
+                                sum += t * t;
+                                count += 1.0;
+                            }
+                        }
+                        *out = sum / count;
+                    }
+                });
+            self.slab.pd_hi = pd_hi;
+        }
+    }
+
+    /// Lets the slab go.
+    fn release(&mut self) {
+        self.valid = Vec::new();
+        self.input = Vec::new();
+        self.mean = Vec::new();
+        self.variance = Vec::new();
+        self.patch_distance = Vec::new();
     }
 
     fn mask_allows(&self, row_coords: &[usize; MAXD], x: usize) -> bool {
@@ -633,7 +788,7 @@ impl Context<'_> {
             *c = rest % n;
             rest /= n;
         }
-        let at = self.padded_row(row);
+        let at = self.padded_row(row) - self.base;
         // The groups whose search boxes and patches are all inside the image.
         let r0 = self.search.radius[0] + self.patch.radius[0];
         let row_interior = (1..self.d).all(|k| {
@@ -652,43 +807,6 @@ impl Context<'_> {
             }
         }
     }
-}
-
-/// The mean of `(input − mean)²` over each voxel's patch, the patch clipped to the image (in
-/// the padded layout; 0 in the padding).
-fn patch_distances(ctx: &Context<'_>, n_threads: usize) -> Result<Vec<f32>, FilterError> {
-    let nx = ctx.size[0];
-    let rows: usize = ctx.size[1..].iter().product();
-    let lines: Vec<Vec<f32>> = larmorx_core::parallel::with_threads(n_threads, || {
-        (0..rows)
-            .into_par_iter()
-            .map(|row| {
-                let at = ctx.padded_row(row);
-                (0..nx)
-                    .map(|x| {
-                        let v = at + x;
-                        let mut sum = 0.0f32;
-                        let mut count = 0.0f32;
-                        for &o in &ctx.patch.linear {
-                            let u = (v as isize + o) as usize;
-                            if ctx.valid[u] != 0 {
-                                let t = ctx.input[u] - ctx.mean[u];
-                                sum += t * t;
-                                count += 1.0;
-                            }
-                        }
-                        sum / count
-                    })
-                    .collect()
-            })
-            .collect()
-    })?;
-    let mut out = vec![0.0f32; ctx.valid.len()];
-    for (row, line) in lines.iter().enumerate() {
-        let at = ctx.padded_row(row);
-        out[at..at + nx].copy_from_slice(line);
-    }
-    Ok(out)
 }
 
 /// The coordinates of image voxel `lin`.
@@ -783,8 +901,6 @@ fn run(
             notices: Vec::new(),
         });
     }
-    let mean = mean_filter(input, &parameters.local_radius, n_threads)?;
-    let variance = variance_filter(input, &parameters.local_radius, n_threads)?;
     // StatisticsImageFilter's maximum: std::max from -FLT_MAX (NaN never wins).
     let mut maximum = -f32::MAX;
     for &v in input.data {
@@ -810,12 +926,42 @@ fn run(
     let search = Offsets::new(&parameters.search_radius, &psize[..d]);
     let patch = Offsets::new(&parameters.patch_radius, &psize[..d]);
     let search_centre = (0.5 * search.len() as f64) as usize;
+    // The slab's planes along the last axis (the whole image in 1D), and how many a block of
+    // rows reaches: its own and the search and patch radii on both sides.
+    let nx = size[0];
+    let rows = len / nx;
+    let block_rows = (block_voxels / nx).clamp(1, rows);
+    let (n_planes, plane_len, pad_last, patch_last, rows_per_plane) = if d >= 2 {
+        let o = d - 1;
+        (
+            psize[o],
+            pstrides[o],
+            pad[o],
+            parameters.patch_radius[o],
+            size[1..o].iter().product::<usize>(),
+        )
+    } else {
+        (1, psize[0], 0, 0, 1)
+    };
+    let reached = block_rows / rows_per_plane + 2 + 2 * pad_last;
+    let slab = Slab {
+        first: 0,
+        hi: 0,
+        pd_hi: 0,
+        plane_len,
+        capacity: (2 * reached).min(n_planes),
+        patch_radius: patch_last,
+    };
+    let held = slab.capacity * plane_len;
     let mut ctx = Context {
         d,
         size,
         pad,
         psize,
         pstrides,
+        image: input,
+        local: BoxRows::new(input, &parameters.local_radius)?,
+        slab,
         valid: Vec::new(),
         input: Vec::new(),
         mean: Vec::new(),
@@ -835,21 +981,22 @@ fn run(
         patch,
         image_patch: Offsets::new(&parameters.patch_radius, input.size),
         search_centre,
+        base: 0,
     };
-    ctx.valid = ctx.padded(&vec![1u8; len]);
-    ctx.input = ctx.padded(input.data);
-    ctx.mean = ctx.padded(&mean);
-    // The mean on the image's grid is made again from the padded one at the end.
-    drop(mean);
-    ctx.variance = ctx.padded(&variance);
-    drop(variance);
-    ctx.patch_distance = patch_distances(&ctx, n_threads)?;
+    // Reserved once: [`Context::hold`] compacts the slab before it would grow past this.
+    ctx.valid.reserve_exact(held);
+    for a in [
+        &mut ctx.input,
+        &mut ctx.mean,
+        &mut ctx.variance,
+        &mut ctx.patch_distance,
+    ] {
+        a.reserve_exact(held);
+    }
 
     // The centres, block by block in raster order; each output voxel is summed once every
     // centre whose patch reaches it is known.
     let np = ctx.patch.len();
-    let nx = ctx.size[0];
-    let rows = len / nx;
     let reach = ctx
         .image_patch
         .linear
@@ -858,7 +1005,6 @@ fn run(
         .max()
         .unwrap_or(0)
         .max(0) as usize;
-    let block_rows = (block_voxels / nx).clamp(1, rows);
     // Per output voxel: the sum of its contributions over their count (the sum itself where
     // the count is almost 0), the last noise estimate written there, and its marks: `WRITTEN`
     // (a centre that took part wrote a noise estimate at the voxel, its patch reached it:
@@ -886,6 +1032,10 @@ fn run(
     larmorx_core::parallel::with_threads(n_threads, || {
         while row < rows {
             let block_end_row = (row + block_rows).min(rows);
+            ctx.hold(
+                row / rows_per_plane,
+                (block_end_row - 1) / rows_per_plane + 2 * pad_last + 1,
+            );
             let block_start = row * nx;
             let block_len = (block_end_row - row) * nx;
             let old = window.flags.len();
@@ -940,14 +1090,8 @@ fn run(
         }
     })?;
     drop(window);
-    // The padded images are no longer needed: the mean on the image's grid is made from the
-    // padded one, and they are freed before the bias is smoothed.
-    let mean = ctx.unpadded(&ctx.mean);
-    ctx.valid = Vec::new();
-    ctx.input = Vec::new();
-    ctx.mean = Vec::new();
-    ctx.variance = Vec::new();
-    ctx.patch_distance = Vec::new();
+    // The slab is no longer needed.
+    ctx.release();
     let ctx = ctx;
 
     // AfterThreadedGenerateData.
@@ -970,6 +1114,9 @@ fn run(
             &options,
             n_threads,
         )?;
+        // The local mean on the image's grid, made again now that the slab is gone (each
+        // voxel's depends on that voxel alone: the slab's bits).
+        let mean = mean_filter(input, &parameters.local_radius, n_threads)?;
         // `ItS.Get() > 0`: false for NaN too.
         let positive = |s: f32| s.partial_cmp(&0.0) == Some(std::cmp::Ordering::Greater);
         let outside_mask = |lin: usize| -> bool {
@@ -1048,8 +1195,6 @@ fn run(
                 });
         })?;
     }
-    // The bias is corrected: the mean is not needed again (nor, above, the smoothed bias).
-    drop(mean);
     let mut notices = Notices::new(parameters.upstream_defects);
     if !overflowing.is_empty() {
         let axes = overflowing
@@ -1091,10 +1236,10 @@ fn run(
             },
         );
     }
-    let estimate = |lin: usize, bias: f32| -> f32 {
-        // The sum over the count, or the sum where the count is almost 0 (`gather`).
-        let mut estimate = estimates[lin];
-        if marks[lin] & UNCOUNTED != 0 {
+    // The output from a voxel's estimate (the sum over the count, or the sum where the count
+    // is almost 0: `gather`), its marks and its bias.
+    let finish = |mut estimate: f32, mark: u8, bias: f32| -> f32 {
+        if mark & UNCOUNTED != 0 {
             return estimate;
         }
         if rician {
@@ -1106,17 +1251,26 @@ fn run(
         }
         estimate
     };
-    let denoised: Vec<f32> = larmorx_core::parallel::with_threads(n_threads, || {
-        (0..len)
-            .into_par_iter()
-            .with_min_len(1 << 14)
-            .map(|lin| estimate(lin, if rician { bias_image[lin] } else { 0.0 }))
-            .collect()
-    })?;
     let changed = other_bias
         .iter()
-        .filter(|&&(lin, other)| estimate(lin, other).to_bits() != denoised[lin].to_bits())
+        .filter(|&&(lin, other)| {
+            finish(estimates[lin], marks[lin], other).to_bits()
+                != finish(estimates[lin], marks[lin], bias_image[lin]).to_bits()
+        })
         .count();
+    // The output in place of the estimates.
+    let mut denoised = estimates;
+    larmorx_core::parallel::with_threads(n_threads, || {
+        denoised
+            .par_iter_mut()
+            .zip(marks.par_iter())
+            .enumerate()
+            .with_min_len(1 << 14)
+            .for_each(|(lin, (e, &mark))| {
+                *e = finish(*e, mark, if rician { bias_image[lin] } else { 0.0 });
+            });
+    })?;
+    drop(marks);
     if changed > 0 {
         let reached = other_bias.len();
         notices.add(
@@ -1652,6 +1806,140 @@ mod tests {
         let out = adaptive_non_local_means(mm, None, &p, 1).unwrap();
         assert!(out.notices.iter().all(|n| n.defect.id != "ANTS-14"));
     }
+
+    /// An image of any dimension: a background of 0 in places, a bright blob, a gradient,
+    /// noise (plain arithmetic of a seeded generator).
+    fn phantom_nd(size: &[usize], seed: u64) -> Vec<f32> {
+        let mut s = seed;
+        let mut next = move || {
+            s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = s;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let n: usize = size.iter().product();
+        let mut out = Vec::with_capacity(n);
+        for lin in 0..n {
+            let mut rest = lin;
+            let mut r2 = 0.0f32;
+            let mut first = 0usize;
+            for (k, &len) in size.iter().enumerate() {
+                let c = rest % len;
+                rest /= len;
+                if k == 0 {
+                    first = c;
+                }
+                let d = c as f32 - len as f32 / 2.0;
+                r2 += d * d * (1.0 + k as f32 * 0.5);
+            }
+            let base = if r2 < 12.0 {
+                300.0 + 4.0 * first as f32
+            } else {
+                20.0
+            };
+            let v = base + 40.0 * (next() - 0.3);
+            out.push(if first == 0 && lin % 3 == 0 {
+                0.0
+            } else {
+                v.max(0.0)
+            });
+        }
+        out
+    }
+
+    fn fnv(h: &mut u64, bits: u32) {
+        for b in bits.to_le_bytes() {
+            *h ^= u64::from(b);
+            *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+
+    /// The outputs of images of 1 to 4 dimensions, axis-dependent radii, masks, both noise
+    /// models, several thread counts and block sizes, as hashes recorded from the layout that
+    /// held the whole padded image (2026-12-06, before the images were held in slabs).
+    #[test]
+    fn every_dimension_keeps_its_recorded_output() {
+        type Case = (&'static [usize], &'static [usize], &'static [usize], u64);
+        let cases: [Case; 7] = [
+            (&[40], &[1], &[2], 1),
+            (&[23, 17], &[1, 1], &[2, 2], 2),
+            (&[19, 6], &[2, 0], &[1, 3], 3),
+            (&[13, 11, 9], &[1, 1, 1], &[2, 2, 2], 4),
+            (&[30, 9, 8], &[1, 0, 2], &[2, 1, 1], 5),
+            (&[9, 7, 6, 5], &[1, 1, 1, 1], &[1, 1, 1, 2], 6),
+            (&[11, 5, 4, 3], &[1, 1, 0, 1], &[2, 1, 1, 1], 7),
+        ];
+        let mut table = Vec::new();
+        for (size, patch, search, seed) in cases {
+            let d = size.len();
+            let mut data = phantom_nd(size, seed);
+            let n = data.len();
+            data[n / 3] = f32::from_bits(0x7fc0_0001);
+            data[n / 2 + 1] = f32::INFINITY;
+            let spacing: Vec<f64> = (0..d).map(|k| 1.0 + 0.1 * k as f64).collect();
+            let mask: Vec<u8> = (0..n).map(|i| u8::from(i % 5 != 2)).collect();
+            for rician in [false, true] {
+                for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+                    for masked in [false, true] {
+                        let mut p = AdaptiveNlmParameters::denoise_image(d, rician);
+                        p.upstream_defects = mode;
+                        p.patch_radius = patch.to_vec();
+                        p.search_radius = search.to_vec();
+                        let v = VolumeRef::new(&data, size, &spacing);
+                        let m = masked.then_some(MaskRef { data: &mask, size });
+                        let mut first: Option<u64> = None;
+                        for (threads, block) in [
+                            (1usize, None),
+                            (3, None),
+                            (2, Some(1usize)),
+                            (4, Some(9)),
+                            (1, Some(50)),
+                        ] {
+                            let out = match block {
+                                None => adaptive_non_local_means(v, m, &p, threads),
+                                Some(b) => run(v, m, &p, threads, b),
+                            }
+                            .unwrap();
+                            let mut h = 0xcbf2_9ce4_8422_2325u64;
+                            for x in out.denoised.iter().chain(&out.rician_bias) {
+                                fnv(&mut h, x.to_bits());
+                            }
+                            for notice in &out.notices {
+                                for b in notice.defect.id.bytes() {
+                                    fnv(&mut h, u32::from(b));
+                                }
+                            }
+                            match first {
+                                None => first = Some(h),
+                                Some(f) => assert_eq!(f, h, "{size:?} {threads} {block:?}"),
+                            }
+                        }
+                        table.push(first.unwrap());
+                    }
+                }
+            }
+        }
+        assert_eq!(table, RECORDED.to_vec());
+    }
+
+    #[rustfmt::skip]
+    const RECORDED: [u64; 56] = [
+        0x9fd25f8668da7cc1, 0xa97ee183dca30097, 0x9fd25f8668da7cc1, 0xa97ee183dca30097,
+        0x22b8f428fe9a0598, 0x36e0c24a06082315, 0x6a62548aef1529c0, 0xb64a35bb44fb787a,
+        0x90769392a476ea92, 0x69033d45860a81a7, 0x90769392a476ea92, 0x69033d45860a81a7,
+        0x02d204083e2443f5, 0x85c66e173dac8894, 0x02d204083e2443f5, 0x4787ad6a82be7467,
+        0xc7ea97e06868cfaa, 0xa40e1168f1a36bff, 0xc7ea97e06868cfaa, 0xa40e1168f1a36bff,
+        0x83f0ec228cdf75dd, 0x31dc2d4e9424debb, 0x83f0ec228cdf75dd, 0xb05aa5be04d91d61,
+        0x0c8bade949d63b44, 0x8ac8ad993dac05eb, 0x0c8bade949d63b44, 0x8ac8ad993dac05eb,
+        0xf64ea4882750877e, 0xe365be4762fc605e, 0x1ef8f286db21e8af, 0xec5621eda97728a9,
+        0xe7f3e28ab08be83e, 0x0b1efd269d729258, 0xe7f3e28ab08be83e, 0x0b1efd269d729258,
+        0x4918789a5dabc574, 0x49cbb64c6c1acd35, 0x4918789a5dabc574, 0x976da2c713ac5eab,
+        0xb614a4cf968f618f, 0x5c66c8110000d0d1, 0xb614a4cf968f618f, 0x5c66c8110000d0d1,
+        0x1c54d4d620b1dcd2, 0xaf9c3adf79f3b896, 0x1c54d4d620b1dcd2, 0x8accd25919d54943,
+        0x410e455ec2390d32, 0x0ac2c51a4a34ac2e, 0x410e455ec2390d32, 0x0ac2c51a4a34ac2e,
+        0x15f8722fc099b823, 0x3044ccd018b1992f, 0x15f8722fc099b823, 0xf2b718de8087366f,
+    ];
 
     #[test]
     fn correction_factor_is_bounded() {

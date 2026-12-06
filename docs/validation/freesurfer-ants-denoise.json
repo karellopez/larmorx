@@ -3,8 +3,8 @@
  "program": "AntsDenoiseImageFs",
  "queue_item": "3.2-30",
  "status": "experimental",
- "commit": "1ef7254099c6",
- "date": "2026-11-30",
+ "commit": "ac1f354bebbc",
+ "date": "2026-12-06",
  "golden": {
   "reproduce_official": "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439",
   "fix": "4b41a11b49a92c739707abefbffdb5d9621a06d060c2e36036f4d1fa3f186653"
@@ -46,13 +46,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 18.2,
-    "reproduce": 4.5,
-    "fix": 4.4
+    "reproduce": 3.7,
+    "fix": 3.7
    },
    "peak_mib": {
     "official": 342.25,
-    "reproduce": 588.1,
-    "fix": 587.8
+    "reproduce": 207.8,
+    "fix": 207.8
    }
   },
   {
@@ -63,13 +63,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 16.5,
-    "reproduce": 4.2,
-    "fix": 4.2
+    "reproduce": 3.5,
+    "fix": 3.6
    },
    "peak_mib": {
     "official": 342.5,
-    "reproduce": 587.8,
-    "fix": 587.6
+    "reproduce": 207.2,
+    "fix": 208.0
    }
   },
   {
@@ -80,13 +80,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 24.4,
-    "reproduce": 4.8,
-    "fix": 4.8
+    "reproduce": 4.1,
+    "fix": 4.0
    },
    "peak_mib": {
     "official": 342.25,
-    "reproduce": 588.6,
-    "fix": 588.1
+    "reproduce": 207.8,
+    "fix": 207.8
    }
   },
   {
@@ -97,13 +97,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 22.5,
-    "reproduce": 4.7,
-    "fix": 4.7
+    "reproduce": 4.0,
+    "fix": 4.0
    },
    "peak_mib": {
     "official": 342.5,
-    "reproduce": 586.6,
-    "fix": 588.4
+    "reproduce": 207.8,
+    "fix": 207.2
    }
   },
   {
@@ -114,13 +114,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 25.2,
-    "reproduce": 5.0,
-    "fix": 5.0
+    "reproduce": 4.2,
+    "fix": 4.2
    },
    "peak_mib": {
     "official": 342.25,
-    "reproduce": 587.8,
-    "fix": 587.5
+    "reproduce": 207.8,
+    "fix": 207.0
    }
   },
   {
@@ -131,13 +131,13 @@
    "fix_notices": [],
    "seconds": {
     "official": 16.0,
-    "reproduce": 4.3,
-    "fix": 4.3
+    "reproduce": 3.6,
+    "fix": 3.6
    },
    "peak_mib": {
     "official": 342.75,
-    "reproduce": 587.1,
-    "fix": 589.0
+    "reproduce": 207.8,
+    "fix": 207.2
    }
   }
  ],
@@ -460,8 +460,8 @@
   "runs": [
    {
     "status": 0,
-    "seconds": 18.08,
-    "peak_mib": 342.5,
+    "seconds": 17.9,
+    "peak_mib": 342.2,
     "program": "denoise",
     "side": "official",
     "threads": 1,
@@ -471,8 +471,8 @@
    },
    {
     "status": 0,
-    "seconds": 4.27,
-    "peak_mib": 587.9,
+    "seconds": 3.5,
+    "peak_mib": 207.5,
     "program": "denoise",
     "side": "port",
     "threads": 1,
@@ -483,5 +483,7 @@
   ],
   "pairs": []
  },
- "memory": []
+ "memory": [
+  "AntsDenoiseImageFs recon_all (fix): larmorx 207.2 MiB, FreeSurfer 342.5"
+ ]
 }

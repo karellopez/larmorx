@@ -551,6 +551,7 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | FS-1333 | FreeSurfer 8.2.0 `AntsDenoiseImageFs` with an input that cannot be read | goes on without it and crashes after the reader's message (status 139) | a (crash) | none | a clear error by default (status 1); `reproduce` status 139 | – |
 | FS-1334 | FreeSurfer 8.2.0 `AntsDenoiseImageFs` whose output cannot be written | ends with status 0 (only the writer's message tells) | c | none | corrected by default (the writer's status), named (rule A); `reproduce` status 0 | – |
 | FS-1335 | FreeSurfer 8.2.0 `AntsN4BiasFieldCorrectionFs` (ITK 4.13.2's N4: ANTS-40) | the zero and negative voxels N4 uses stay in its log image as they are: without a mask, the conformed head's zero voxels take part in the bias field's histogram and fit as an intensity of 1 | c | every recon-all call (`mri_nu_correct.mni --ants-n4`, no mask): with the correction `nu0.mgz` differs in 29-59 % of the head's voxels on the six recorded heads | kept in both modes, named (rule C until measured on recon-all's stream once the surfaces are ported, beside FS-1286, FS-1294 and FS-1297; the orchestrator, 2026-11-30); larmorx's own N4 corrects ANTS-40 by default; the program's Rust interface can ask for the correction (`N4Settings::correct_zeros`), never its command line | the rule D measurement |
+| FS-1336 | FreeSurfer 8.2.0 `mri_robust_register`'s Powell registration (every `--cost` but `ROB` and `ROBENT`) on more than one thread | the cost's partial sums from OpenMP's threads meet in the order the threads finish, so the printed costs and at times the transform change from run to run (measured on fMRIPrep's call with `--cost LS --powelltol 0.1` on ds000228-sub-pixar008: at 4 and 8 threads every run's printed costs differ from the one-thread run's and from each other; one of two runs at 8 threads wrote another transform) | b | none (fMRIPrep's and recon-all's calls use the robust cost, whose output is the same at 1, 4 and 8 threads) | the one-thread result for any thread count in both modes, named when the count is above 1 | the run-to-run dependence not reproduced |
 | HDF-01 | HDF5 1.12 `H5T__conv_f_f` | non-native floats converted with state carried from one element to the next | c | none (fMRIPrep's are native floats) | corrected by default (`upstream_defects`, 2026-10-16) | – |
 | PIPE-01 | nipype, niworkflows | `shrink_factor=2` dropped: the BOLD reference's N4 shrinks by 4 | c | every run | not a tool defect | later (decided 2026-10-23: when larmorprepx is built) |
 | PIPE-02 | fMRIPrep `ResampleSeries`, OpenBLAS | volumes corrupted when OpenBLAS runs threads | b | outside fMRIPrep's image | thread-independent | – |
@@ -4917,6 +4918,12 @@ by behaviour, are in `docs/findings/minc-xfm.md` and `nifti-znz.md`. The check:
   call (the zero voxels of the conformed head inside N4's log image) and is kept there in both
   modes: FS-1335, rule C until measured on recon-all's stream (the orchestrator, 2026-11-30;
   `docs/findings/freesurfer-ants-n4.md` §8). Found 2026-11-30.
+- **FS-1336** (relay 54 of track C, the user's rule of 2026-11-30 on threads): `mri_robust_register`'s
+  Powell costs are OpenMP reductions whose partial sums meet in the order the threads finish; above one
+  thread its printed costs, and at times its transform, change from run to run (the fs-robust-threads
+  probe on a recorded head). fMRIPrep's and recon-all's calls of `mri_robust_register`,
+  `mri_robust_template` and `mri_coreg` give the same files at 1, 4 and 8 threads (FreeSurfer's
+  standard output with three template inputs aside: FS-1081, its lines interleave). Found 2026-12-06.
 
 ### FS-809 to FS-812 zlib 1.2.11 (Ubuntu 22.04's build): deflatePrime with bytes waiting, the stored window's hash count, the dictionary past the window — (a, memory and out of bounds; rules A and B)
 - **What:** `deflatePrime` called while compressed bytes wait behind some already handed out writes its bits at the

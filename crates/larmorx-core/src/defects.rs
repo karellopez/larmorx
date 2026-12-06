@@ -3589,6 +3589,8 @@ defects! {
         "AntsDenoiseImageFs ends with status 0 when its output cannot be written (only the writer's message tells); by default the writer's status, noted";
     FS_1335 = "FS-1335", "FreeSurfer", false,
         "AntsN4BiasFieldCorrectionFs keeps the zero and negative voxels it uses in N4's log image as they are (ITK's ANTS-40: without a mask, the zero voxels of the conformed head take part in the bias field's histogram and fit as an intensity of 1); kept in both modes (rule C until its effect on recon-all's later steps is measured), noted; larmorx's own N4 corrects ANTS-40 by default, and the program's Rust interface can ask for that correction";
+    FS_1336 = "FS-1336", "FreeSurfer", true,
+        "mri_robust_register's Powell registration (every --cost but ROB and ROBENT) adds its cost's partial sums from OpenMP's threads in the order the threads finish: with more than one thread its printed costs, and at times its transform, change from run to run; larmorx gives the one-thread result for any thread count, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

@@ -84,7 +84,7 @@
 use std::io::Write;
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1079};
+use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1079, FS_1336};
 use larmorx_core::vnl_fixed;
 use larmorx_core::vnl_matrix::{VnlMatrix, matlab_print_long, matlab_print_long_diag};
 use larmorx_freesurfer_core::globals::Globals;
@@ -162,6 +162,8 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
 
 /// `main(argc, argv)` on the arguments after the program's name. `Ok` is status 0.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
+    // FreeSurfer's OpenMP loops (`MRIconvolve1d` of the pyramids and gradients, the entropy images) run on the run's threads, one answer for any count
+    g.threads = larmorx_freesurfer_core::romp::run_threads(r.threads);
     let _ = write!(r.out, "{}\n\n", get_version());
     let _ = r.out.flush();
     let argv: Vec<String> = std::iter::once(NAME.to_owned())
@@ -181,6 +183,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     } else {
         // the images may change type inside the registration (RegPowell makes them bytes)
         p.floattype = true;
+        if g.threads > 1 {
+            // FS-1336: FreeSurfer's costs are OpenMP reductions over the slices
+            g.notices.add(
+                &FS_1336,
+                format!(
+                    "{NAME} on {} threads: the Powell registration's one-thread result (FreeSurfer's cost sums, and at times its transform, depend on the run)",
+                    g.threads
+                ),
+            );
+        }
         RegRobust::new_powell()
     };
     let (mov, dst) = init_registration(g, r, &mut reg, &mut p)?;

@@ -799,8 +799,10 @@ impl Acc {
 /// for 4 or more terms GCC 8.4.0 adds them in blocks of four, `val + p0`, `p1 + val`, `p2 + val`,
 /// `val + p3`, and the rest (or all of fewer than 4) as `val + p` (the disassembly of the unit
 /// oracle's `matrix.cpp.o`: `mulps`, `addss` after `shufps` and `unpckhps`).
+/// Public for the loops that multiply many vectors by one matrix (`MRIgaussianSmoothNI`'s lines,
+/// track C relay 54): the same sum as [`matrix_multiply`] of `m1`'s row `a` and `m2`'s column `b`.
 #[inline]
-fn dot_float(a: &[f32], b: &[f32]) -> f32 {
+pub fn dot_float(a: &[f32], b: &[f32]) -> f32 {
     let n = a.len();
     let blocks = if n >= 4 { n / 4 } else { 0 };
     let mut val = 0.0f32;

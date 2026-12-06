@@ -1416,12 +1416,15 @@ pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Ve
             err: &mut terr,
             env: &environment,
             dir: Some(dir),
-            // the official side's OMP_NUM_THREADS (the probe's environment: 1)
-            threads: environment
-                .get("OMP_NUM_THREADS")
-                .and_then(|v| v.to_str())
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0),
+            // the official side's OMP_NUM_THREADS (the probe's environment: 1), or the golden
+            // tests' count
+            threads: THREADS.with(|t| t.get()).unwrap_or_else(|| {
+                environment
+                    .get("OMP_NUM_THREADS")
+                    .and_then(|v| v.to_str())
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0)
+            }),
             input: None,
         };
         match main(&mut g, &mut r, &args) {
@@ -1443,6 +1446,24 @@ pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Ve
     let text = format!("{end} | {} | {} | {files}", mask(&out), mask(&err));
     let ids = g.notices.as_slice().iter().map(|n| n.defect.id).collect();
     (text, ids)
+}
+
+thread_local! {
+    /// The thread count [`run_line_threads`] gives the port instead of the case's
+    /// `OMP_NUM_THREADS` (the golden tests' runs on several threads: the same lines).
+    static THREADS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// [`run_line`] with the port on `threads` threads.
+pub fn run_line_threads(
+    line: &str,
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (String, Vec<&'static str>) {
+    THREADS.with(|t| t.set(Some(threads)));
+    let r = run_line(line, mode);
+    THREADS.with(|t| t.set(None));
+    r
 }
 
 /// [`run_line_in`] in a fresh temporary folder.

@@ -345,3 +345,16 @@ bit (`tests/parity/test_memory_peak.py`, against ANTs with CORE-MATH preloaded).
 - **Copies and lifetimes.** The shrink with factor 1 copied the image; the unpadded mean lived
   through the centres (it is made again from the padded one); the padded images lived through
   the bias smoothing; the filter's bias image lived until the end.
+
+**The padded images in slabs (2026-12-06, FreeSurfer's `AntsDenoiseImageFs`).** On a 256³ head
+the denoiser still held, beside the input, four padded `float` images (the input, the local mean,
+the variance, the patch distances) and a padded validity byte for the whole image, plus the
+unpadded mean and variance made first: FreeSurfer's copy of the filter peaked at 343 MiB, the port
+at 588 (`freesurfer-ants-denoise.md` §4). Each voxel's local mean and variance depends on that voxel
+alone and each patch distance on the voxels around it, so they are now made for a slab of planes
+along the last axis only (the planes the centres of the current block reach: their own and the
+search and patch radii on both sides, about 8 planes), as the centres advance in raster order; the
+local mean is made again on the image's grid where the Rician correction needs it, after the slab
+is gone, and the output takes the estimates' place. The same bits (the unit tests' single-thread
+loops, recorded hashes of 1- to 4-dimensional images, the golden cases, the parity suite); here
+**33 MiB** (ANTs 39), and `AntsDenoiseImageFs` 208 MiB against FreeSurfer's 343.

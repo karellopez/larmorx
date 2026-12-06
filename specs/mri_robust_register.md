@@ -449,6 +449,15 @@ FS-1076 by default, FS-1077, §6.5's unsupported type); 251, 252, 255 (`ErrorExi
 library's: the registration's own, `specs/freesurfer-robust.md` §16); 134 (FS-1070, FS-1071 and
 FS-1074 with `reproduce`); FS-1074 by default 1; 139 (FS-1079 with `reproduce`).
 
+**Threads.** FreeSurfer runs some loops on OpenMP's threads (`OMP_NUM_THREADS`, else every logical
+CPU): the Gaussian convolutions of the image pyramid, the blur and the gradients, the entropy images, and
+the Powell costs' sums over the slices. On fMRIPrep's call (the robust cost) every file and standard output
+is the same at 1, 4 and 8 threads (measured 2026-12-06). With a Powell cost the sums meet in the order the
+threads finish: the printed costs and at times the transform change from run to run above one thread
+(FS-1336). The replica and the clean room give the one-thread results for any thread count, in both
+modes, and may run those loops on larmorx's thread count (FS-1336 is named when it is above 1 with a
+Powell cost).
+
 ## 5. The defects (`larmorx_core::defects`)
 
 - **FS-1070** (crash): an option that takes an argument given last: FreeSurfer aborts (a name:

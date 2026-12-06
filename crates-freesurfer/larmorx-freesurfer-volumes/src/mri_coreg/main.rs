@@ -277,6 +277,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if c.checkoptsonly {
         return Ok(());
     }
+    // `omp_set_num_threads(nthreads)` of `--threads`: the threads of the histogram's chunks and of
+    // `MRIgaussianSmoothNI` (the results never depend on them)
+    g.threads = omp_threads(&c, r);
     let info = RunInfo {
         cwd,
         cmdline,
@@ -481,11 +484,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         optschema: c.optschema,
         debug: c.debug,
         seed: c.seed,
-        threads: if r.threads == 0 {
-            std::thread::available_parallelism().map_or(1, |n| n.get())
-        } else {
-            r.threads
-        },
+        threads: g.threads,
         initcost: -1.0,
         mincost: -1.0,
         ppmin: [0.0; 100],

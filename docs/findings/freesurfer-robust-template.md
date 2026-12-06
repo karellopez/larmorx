@@ -45,8 +45,9 @@ RotationMean`, the LTA conversions (`VOXmatrix2LTA`, `RASmatrix2LTA`, `LTA2VOXma
   median loop over slices `schedule(guided)` (each voxel alone: independent of threads). With more than
   one thread and more than one registration the lines interleave and the centroid's sum takes the order
   the threads finish (FS-1081); `maxchange`'s update is outside any `critical` (a race, but a maximum:
-  the same value). The port runs the registrations one after the other (one thread's order). `--threads
-  <n>` calls `omp_set_num_threads` (no line).
+  the same value). `computeTemplate`'s registration itself is inside a `critical` section (only the
+  images' pyramids and `--satit`'s saturation run side by side there). `--threads <n>` calls
+  `omp_set_num_threads` (no line). The port's threads: §7.
 - **The command line's crashes** (FS-1080): a list option given last reads `argv[argc]` (NULL) in its
   `option[0] != '-'` test: SIGSEGV; `--template` last: `std::string(NULL)` (libstdc++'s `logic_error`,
   abort); `--conform` last: `P.conform = argv[1]` (the assignment's `strlen(NULL)`: SIGSEGV, measured);
@@ -194,3 +195,37 @@ official programs are, with `fsrobust-pade` the reference of FS-1311's cases; lo
 different NaN bits only (expm and geomean of an infinite or NaN entry: the double SVD's NaN bits,
 `SVDNAN`, an open item since relay 42), 8 not ported; seed 13 x 6,000: 5,958 identical, 19 NaN bits
 only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311, FS-1312, FS-969).
+
+## 7. Threads (relay 54, the user's rule of 2026-11-30)
+
+- **What FreeSurfer runs on threads** (`OMP_NUM_THREADS`, `--threads`): `initialXforms`' registrations
+  of the inputs to the initial target, side by side (`schedule(static, 1)`); in `computeTemplate`'s
+  global iterations each input's pyramid and saturation side by side, its registration one at a time
+  (`critical`); `averageSet`'s median, a slice per thread; `MRIconvolve1d` of the pyramids and gradients
+  (fs.filter). The B-spline resampling (`if_ROMP(experimental)`) runs on one thread in the official
+  build (ROMP's level is `assume_reproducible`).
+- **The port** (`multireg.rs`): `initialXforms`' registrations side by side on the run's threads (each
+  with its own copy of the run's state and its own lines and notices, given afterwards in the
+  one-thread order; the registrations' own loops on one thread, as OpenMP does not nest), the median on
+  the run's threads (each voxel alone), `MRIconvolve1d` on `Globals::threads`; `--threads <n>` sets the
+  count. `computeTemplate`'s pyramids and saturations still run one input after the other (relay 55).
+  The golden cases on three threads give the official value
+  (`tests/mri_robust_template_golden.rs`, `three_threads_give_the_official_outputs`).
+- **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
+  thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
+
+  | call | threads | FreeSurfer | the port |
+  |---|---|---|---|
+  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s |
+  | | 4 | 191.1, 190.9 s | 374.0 s |
+  | | 8 | 189.7, 190.8 s | 373.1 s |
+  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s |
+  | | 4 | 47.7, 47.7 s | 86.5 s |
+  | | 8 | 48.1, 47.4 s | 86.1 s |
+
+  FreeSurfer's files are the same at every count (with two registrations the centroid's two terms add
+  in either order to the same sum); its standard output at 4 and 8 threads differs from run to run (the
+  two registrations' lines interleave: FS-1081, measured). The port's files and standard output are
+  FreeSurfer's one-thread ones at every count. Peaks: FreeSurfer 1,997 MiB at one thread and about
+  3,400 MiB at 4 and 8 (two registrations at once); the port 1,777 and 2,748 MiB. The port's remaining
+  gap is the registration step itself (`docs/findings/freesurfer-robust-register.md` §11).

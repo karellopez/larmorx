@@ -29,13 +29,19 @@ official runs), so the port's one-thread output can be compared with them byte f
 
     python -P validation/probes/fs-robust-threads/threads.py [--programs register,coreg]
         [--counts 1,4,8] [--sides official,port] [--json out.json]
+
+``--record a.json [b.json ...] [--commit <c>]`` writes the record
+``docs/validation/freesurfer-robust-threads.{json,md}`` from such summaries (runs of one clean
+commit's binary: the commit it names; a record stamped ``-dirty`` is redone).
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
+import platform
 import re
 import shutil
 import subprocess
@@ -68,6 +74,86 @@ MASKS = (
     (re.compile(rb"(?m)^nthreads \d+$"), b"nthreads <N>"),
 )
 PROGRAMS = ("register", "template", "template2", "coreg")
+#: each program's call, as the record names it
+CALLS = {
+    "register": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta "
+    "reg.lta --satit --iscale`) on ds000228-sub-pixar008",
+    "template": "`mri_robust_template`: sMRIPrep's `--longitudinal` call on ds004173-sub-603309's "
+    "three T1w images (two initial registrations, then the global iterations)",
+    "template2": "`mri_robust_template`: fMRIPrep's call (`--satit --fixtp --noit --iscale "
+    "--subsample 200`) on ds005454-sub-16's two T1w images",
+    "coreg": "`mri_coreg`: fMRIPrep's call (`--dof 6 --sep 4 --ftol 1e-4 --linmintol 1e-2`) of "
+    "ds000228-sub-pixar008's BOLD reference to its subject",
+}
+
+
+def commit_of() -> str:
+    def git(*a: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(REPO), *a], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    dirty = git("status", "--porcelain", "--untracked-files=no")
+    return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
+
+
+def record(paths: list[Path], made: str) -> None:
+    """The record of the runs in ``paths`` (each a ``--json`` summary)."""
+    runs = [r for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["runs"]]
+    today = datetime.date.today().isoformat()
+    data = {"name": "freesurfer-robust-threads", "status": "experimental", "commit": made,
+            "date": today, "programs": {}}  # fmt: skip
+    md = ["# Validation: the thread counts of FreeSurfer's robust registration programs and "
+          "`mri_coreg` (replicas)", "",
+          f"Status `experimental`. Generated {today} on {platform.system()} {platform.machine()} "
+          f"from commit `{made}` with `validation/probes/fs-robust-threads/threads.py` (track C "
+          "relay 54: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
+          "FreeSurfer runs OpenMP's threads, one answer for any count, the same thread count on "
+          "both sides for every speed figure).", "",
+          "Every run fresh and alone on the machine (no oracle-output cache); FreeSurfer 8.2.0's "
+          "official program with `OMP_NUM_THREADS` 1, 4 (twice) and 8 (twice), the robust programs "
+          "with the project's decided `acos`, `cabs`, `csqrt` and `clog` preloaded (as their records' "
+          "official runs); the port with `--n-threads` 1, 4 and 8 and `--upstream-defects "
+          "reproduce`. Each run's files and standard output (the times, the run's folder and "
+          "`mri_coreg`'s printed thread count masked) against the official one-thread run's.",
+          ""]  # fmt: skip
+    for program in PROGRAMS:
+        rs = [r for r in runs if r["program"] == program]
+        if not rs:
+            continue
+        base = next((r for r in rs if r["side"] == "official" and r["threads"] == 1), None)
+        rows = []
+        for r in rs:
+            same_files = base is not None and r["files"] == base["files"]
+            same_out = base is not None and r["stdout"] == base["stdout"]
+            rows.append({k: r[k] for k in ("side", "threads", "repeat", "status", "seconds",
+                                           "peak_mib")} | {"files_identical": same_files,
+                                                           "stdout_identical": same_out})  # fmt: skip
+        data["programs"][program] = {"call": CALLS[program], "runs": rows}
+        md += [f"## {program}", "", CALLS[program] + ":", ""]
+        for side in ("official", "port"):
+            for n in sorted({x["threads"] for x in rows if x["side"] == side}):
+                xs = [x for x in rows if x["side"] == side and x["threads"] == n]
+                secs = ", ".join(f"{x['seconds']:.1f}" for x in xs)
+                ident = all(x["files_identical"] and x["stdout_identical"] for x in xs)
+                verdict = (
+                    "the reference run" if side == "official" and n == 1 else
+                    "every file and standard output identical to the official one-thread run's"
+                    if ident else "DIFFERENT from the official one-thread run's"
+                )  # fmt: skip
+                peak = max((x["peak_mib"] or 0) for x in xs)
+                md.append(f"- {'FreeSurfer' if side == 'official' else 'the port'}, {n} "
+                          f"thread{'s' if n > 1 else ''}: {secs} s, peak {peak:.0f} MiB; "
+                          f"{verdict}.")  # fmt: skip
+        md.append("")
+    md += ["## Findings", "",
+           "`docs/findings/freesurfer-robust-register.md`, `freesurfer-robust-template.md`, "
+           "`freesurfer-coreg.md` (\"Threads\").", ""]  # fmt: skip
+    v = REPO / "docs" / "validation"
+    (v / "freesurfer-robust-threads.json").write_text(json.dumps(data, indent=1) + "\n",
+                                                      encoding="utf-8")  # fmt: skip
+    (v / "freesurfer-robust-threads.md").write_text("\n".join(md), encoding="utf-8")
+    print(f"wrote docs/validation/freesurfer-robust-threads.{{json,md}} ({made})")
 
 
 def template_inputs(ws: Path, run: str, sub: str, k: int) -> list[str]:
@@ -159,7 +245,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sides", default="official,port")
     ap.add_argument("--repeats", type=int, default=2, help="official runs per count above 1")
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--record", type=Path, nargs="+", help="write the record from these summaries")
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     a = ap.parse_args(argv)
+    if a.record:
+        record(a.record, a.commit or commit_of())
+        return 0
     ws = workspace()
     if ws is None:
         raise SystemExit("no workspace with oracles/")
@@ -180,7 +271,8 @@ def main(argv: list[str] | None = None) -> int:
             off_env["LD_PRELOAD"] = str(preload)
         if any(k.startswith("DIAG") for k in off_env) or any("diag" in x.lower() for x in args):
             raise SystemExit("a diagnostic setting would print the licence file")
-        port_env = {"PATH": "/usr/bin:/bin", **FIXED}
+        # the port reads FreeSurfer's colour table from FREESURFER_HOME as the official does
+        port_env = {"PATH": "/usr/bin:/bin", **FIXED, "FREESURFER_HOME": str(ws / FS_HOME)}
         for n in counts:
             for side in sides:
                 reps = a.repeats if (side == "official" and n > 1) else 1

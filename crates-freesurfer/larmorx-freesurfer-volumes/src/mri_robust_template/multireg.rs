@@ -141,6 +141,16 @@ impl Default for MultiRegistration {
     }
 }
 
+/// One of `initialXforms`' registrations run on its own thread: its lines, its notices and its
+/// result (the transform, the intensity scale, whether it converged, its part of the centroid's
+/// sum).
+struct Registered {
+    out: Vec<u8>,
+    err: Vec<u8>,
+    notices: Vec<larmorx_core::defects::Notice>,
+    result: Result<(Mat4, f64, bool, [f64; 4]), Fatal>,
+}
+
 /// The library's streams from the program's.
 fn io<'a>(r: &'a mut Run) -> Io<'a> {
     Io {
@@ -1049,6 +1059,123 @@ impl MultiRegistration {
         }
     }
 
+    /// `initialXforms`' registrations of the inputs `index[1..]` to `tpi` side by side on
+    /// [`Globals::threads`] threads (`schedule(static, 1)`: thread `t` takes the `t`-th, then every
+    /// `n`-th): each with a copy of the run's state, its own notices and its lines kept, the
+    /// registrations' own loops on one thread (OpenMP does not nest). Entry `i` (from 1): its lines,
+    /// notices and result (the transform, the intensity scale, whether it converged, and its part
+    /// of the centroid's sum), the same as the one-thread loop gives.
+    #[allow(clippy::too_many_arguments)]
+    fn initial_registrations(
+        &self,
+        g: &Globals,
+        r: &Run,
+        index: &[usize],
+        tpi: usize,
+        maxres: i32,
+        iterate: i32,
+        epsit: f64,
+    ) -> Vec<Option<Registered>> {
+        let nin = index.len();
+        let nt = g.threads.min(nin - 1);
+        let (env, dir) = (r.env, r.dir);
+        // each registration's copy of the state, made here (it moves to its thread)
+        let mut lists: Vec<Vec<(usize, Globals)>> = (0..nt).map(|_| Vec::new()).collect();
+        for i in 1..nin {
+            let mut gi = g.clone();
+            gi.notices = larmorx_core::defects::Notices::new(g.mode());
+            gi.threads = 1;
+            lists[(i - 1) % nt].push((i, gi));
+        }
+        let one = |i: usize, mut gi: Globals| -> Registered {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let result = (|| -> Result<(Mat4, f64, bool, [f64; 4]), Fatal> {
+                let j = index[i];
+                let _ = write!(
+                    out,
+                    "\n[init] ========================= TP {} to TP {} ==============================\n",
+                    j + 1,
+                    tpi + 1
+                );
+                let _ = writeln!(out, "         Register TP {} ( {} )", j + 1, self.mov[j]);
+                let _ = write!(
+                    out,
+                    "          to      TP {} ( {} )\n\n",
+                    tpi + 1,
+                    self.mov[tpi]
+                );
+                let name = format!("{}tp{}_to_tp{tpi}", self.outdir, j + 1);
+                let mut reg = RegRobust::new();
+                self.init_registration(&mut reg);
+                reg.set_verbose(0);
+                {
+                    let mut io = Io {
+                        out: &mut out,
+                        err: &mut err,
+                        env,
+                        dir,
+                        input: None,
+                    };
+                    reg.set_source_and_target(
+                        &mut gi,
+                        &mut io,
+                        &self.mri_mov[j],
+                        &self.mri_mov[tpi],
+                        self.keeptype,
+                    )?;
+                    reg.set_name(&name);
+                    if self.satit {
+                        reg.find_saturation(&mut gi, &mut io)?;
+                    }
+                    if self.nomulti {
+                        reg.compute_iterative_registration(&mut gi, &mut io, iterate, epsit)?;
+                    } else {
+                        reg.compute_multires_registration(
+                            &mut gi, &mut io, maxres, iterate, epsit,
+                        )?;
+                    }
+                }
+                let m = reg.get_final_vox2vox(&mut out);
+                let iscale = reg.get_final_iscale();
+                let conv = reg.get_converged();
+                let mut temp = reg.get_centroid_s_in_t(&mut out);
+                if i == 1 {
+                    let ct = reg.get_centroid_t();
+                    for k in 0..4 {
+                        temp[k] = add64(temp[k], ct[k]);
+                    }
+                }
+                Ok((m, iscale, conv, temp))
+            })();
+            Registered {
+                out,
+                err,
+                notices: gi.notices.into_vec(),
+                result,
+            }
+        };
+        let one = &one;
+        let mut done: Vec<Option<Registered>> = (0..nin).map(|_| None).collect();
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = lists
+                .into_iter()
+                .map(|list| {
+                    sc.spawn(move || {
+                        list.into_iter()
+                            .map(|(i, gi)| (i, one(i, gi)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            for h in hs {
+                for (i, d) in h.join().expect("a registration") {
+                    done[i] = Some(d);
+                }
+            }
+        });
+        done
+    }
+
     /// `initialXforms(tpi, fixtp, maxres, iterate, epsit)`: see the module's notes; `tpi` from 1.
     /// FS-1092: a `tpi` past the inputs (FreeSurfer's index is then out of its vector: memory
     /// contents): an error in both modes.
@@ -1099,63 +1226,82 @@ impl MultiRegistration {
         let mut converged = vec![true; nin];
         let mut md: Vec<(Mat4, f64)> = vec![(identity4(), 1.0); nin];
         let mut centroid = [0.0f64; 4];
-        for i in 1..nin {
-            let j = index[i];
-            let _ = write!(
-                r.out,
-                "\n[init] ========================= TP {} to TP {} ==============================\n",
-                j + 1,
-                tpi + 1
-            );
-            let _ = writeln!(r.out, "         Register TP {} ( {} )", j + 1, self.mov[j]);
-            let _ = write!(
-                r.out,
-                "          to      TP {} ( {} )\n\n",
-                tpi + 1,
-                self.mov[tpi]
-            );
-            let name = format!("{}tp{}_to_tp{tpi}", self.outdir, j + 1);
-            let mut reg = RegRobust::new();
-            self.init_registration(&mut reg);
-            reg.set_verbose(if self.debug != 0 { 1 } else { 0 });
-            {
-                let mut io = io(r);
-                reg.set_source_and_target(
-                    g,
-                    &mut io,
-                    &self.mri_mov[j],
-                    &self.mri_mov[tpi],
-                    self.keeptype,
-                )?;
-                reg.set_name(&name);
-                if self.satit {
-                    reg.find_saturation(g, &mut io)?;
-                }
-                if self.nomulti {
-                    reg.compute_iterative_registration(g, &mut io, iterate, epsit)?;
-                } else {
-                    reg.compute_multires_registration(g, &mut io, maxres, iterate, epsit)?;
+        // FreeSurfer's loop runs the registrations side by side on OpenMP's threads (schedule
+        // static, 1): here too, each with its own lines and notices, given in its order
+        let side_by_side = g.threads.min(nin - 1);
+        if side_by_side > 1 && self.debug == 0 {
+            let done = self.initial_registrations(g, r, &index, tpi, maxres, iterate, epsit);
+            for (i, one) in done.into_iter().enumerate().skip(1) {
+                let one = one.expect("a registration");
+                let _ = r.out.write_all(&one.out);
+                let _ = r.err.write_all(&one.err);
+                g.notices.extend(one.notices);
+                let (m, iscale, conv, temp) = one.result?;
+                md[i] = (m, iscale);
+                converged[i] = conv;
+                for k in 0..4 {
+                    centroid[k] = add64(centroid[k], temp[k]);
                 }
             }
-            md[i].0 = reg.get_final_vox2vox(r.out);
-            md[i].1 = reg.get_final_iscale();
-            converged[i] = reg.get_converged();
-            let mut temp = reg.get_centroid_s_in_t(r.out);
-            if i == 1 {
-                let ct = reg.get_centroid_t();
-                for k in 0..4 {
-                    temp[k] = add64(temp[k], ct[k]);
+        } else {
+            for i in 1..nin {
+                let j = index[i];
+                let _ = write!(
+                    r.out,
+                    "\n[init] ========================= TP {} to TP {} ==============================\n",
+                    j + 1,
+                    tpi + 1
+                );
+                let _ = writeln!(r.out, "         Register TP {} ( {} )", j + 1, self.mov[j]);
+                let _ = write!(
+                    r.out,
+                    "          to      TP {} ( {} )\n\n",
+                    tpi + 1,
+                    self.mov[tpi]
+                );
+                let name = format!("{}tp{}_to_tp{tpi}", self.outdir, j + 1);
+                let mut reg = RegRobust::new();
+                self.init_registration(&mut reg);
+                reg.set_verbose(if self.debug != 0 { 1 } else { 0 });
+                {
+                    let mut io = io(r);
+                    reg.set_source_and_target(
+                        g,
+                        &mut io,
+                        &self.mri_mov[j],
+                        &self.mri_mov[tpi],
+                        self.keeptype,
+                    )?;
+                    reg.set_name(&name);
+                    if self.satit {
+                        reg.find_saturation(g, &mut io)?;
+                    }
+                    if self.nomulti {
+                        reg.compute_iterative_registration(g, &mut io, iterate, epsit)?;
+                    } else {
+                        reg.compute_multires_registration(g, &mut io, maxres, iterate, epsit)?;
+                    }
+                }
+                md[i].0 = reg.get_final_vox2vox(r.out);
+                md[i].1 = reg.get_final_iscale();
+                converged[i] = reg.get_converged();
+                let mut temp = reg.get_centroid_s_in_t(r.out);
+                if i == 1 {
+                    let ct = reg.get_centroid_t();
+                    for k in 0..4 {
+                        temp[k] = add64(temp[k], ct[k]);
+                    }
+                    if self.debug != 0 {
+                        let _ = writeln!(r.out, "{}", matlab_print_long_vector(&ct, "CentroidT"));
+                    }
                 }
                 if self.debug != 0 {
-                    let _ = writeln!(r.out, "{}", matlab_print_long_vector(&ct, "CentroidT"));
+                    let cst = reg.get_centroid_s_in_t(r.out);
+                    let _ = writeln!(r.out, "{}", matlab_print_long_vector(&cst, "CentroidSinT"));
                 }
-            }
-            if self.debug != 0 {
-                let cst = reg.get_centroid_s_in_t(r.out);
-                let _ = writeln!(r.out, "{}", matlab_print_long_vector(&cst, "CentroidSinT"));
-            }
-            for k in 0..4 {
-                centroid[k] = add64(centroid[k], temp[k]);
+                for k in 0..4 {
+                    centroid[k] = add64(centroid[k], temp[k]);
+                }
             }
         }
         let f = div64(1.0, nin as f64);

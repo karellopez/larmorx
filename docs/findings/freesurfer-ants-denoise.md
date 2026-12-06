@@ -74,9 +74,12 @@ programs and ANTs' parity suite.
 
 ## 5. Speed
 
-At one thread on both sides (FreeSurfer's only setting; `threads.py`, fresh runs one at a time):
-4.2 s against FreeSurfer's 18.6 s on ds000005's `brain.mgz` (4.5 times faster); on the six heads
-(`real.py direct`, three runs side by side) 4.0-4.8 s against 16.0-25.2 s.
+At one thread on both sides (FreeSurfer's only setting: it sets ITK's threads to 1; `threads.py`,
+fresh runs one at a time): 3.5 s against FreeSurfer's 17.9 s on ds000005's `brain.mgz` (5.1 times
+faster; 4.2 s before relay 54's slabs, which also compute the local mean and variance in one pass);
+on the six heads (`real.py direct`, three runs side by side) 3.5-4.2 s against 16.0-25.2 s. The port
+also runs on more threads (the same output): 1.0 s at 8 threads on ds000228, where FreeSurfer has
+no setting to compare with.
 
 ## 6. Validation
 
@@ -84,4 +87,4 @@ The six heads' `brain.mgz`: 6 of 6 identical with `reproduce` and with the defau
 direct`); the recorded steps (`real.py replay`): 12 of 12 reproduced in both modes; the random probe
 (seeds 1 and 7): 135 denoiser cases, every one identical with `reproduce` (the default: 10 differ in
 last bits, GLIBC-07, 6 with a reader's notice); the golden cases (4 of the 19). The record:
-`docs/validation/freesurfer-ants-denoise.md` (from 1ef72540).
+`docs/validation/freesurfer-ants-denoise.md` (from ac1f354b, relay 54: the slabs).

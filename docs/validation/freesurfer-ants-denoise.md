@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `AntsDenoiseImageFs` (replica)
 
-Status `experimental`. Generated 2026-11-30 on Linux x86_64 from commit `1ef7254099c6` with `validation/probes/fs-ants/record.py` (queue item 3.2-30: the whole program).
+Status `experimental`. Generated 2026-12-06 on Linux x86_64 from commit `ac1f354bebbc` with `validation/probes/fs-ants/record.py` (queue item 3.2-30: the whole program).
 
 ## Random cases against the official program
 
@@ -13,12 +13,12 @@ Status `experimental`. Generated 2026-11-30 on Linux x86_64 from commit `1ef7254
 
 `validation/probes/fs-ants/real.py direct` (one thread both sides; three runs side by side, FreeSurfer's times from its fresh runs of the same calls the same day, the record's own being served by the oracle-output cache; the quiet timings are under the thread counts below):
 
-- ds000005-sub-01, denoise: `reproduce` identical in every byte; `fix` identical; 4.5 s against FreeSurfer's 18.2 s; peak 588.1 MiB against 342.2.
-- ds000228-sub-pixar008, denoise: `reproduce` identical in every byte; `fix` identical; 4.2 s against FreeSurfer's 16.5 s; peak 587.8 MiB against 342.5.
-- ds002422-sub-02, denoise: `reproduce` identical in every byte; `fix` identical; 4.8 s against FreeSurfer's 24.4 s; peak 588.6 MiB against 342.2.
-- ds004173-sub-603309, denoise: `reproduce` identical in every byte; `fix` identical; 4.7 s against FreeSurfer's 22.5 s; peak 586.6 MiB against 342.5.
-- ds005003-sub-RS001, denoise: `reproduce` identical in every byte; `fix` identical; 5.0 s against FreeSurfer's 25.2 s; peak 587.8 MiB against 342.2.
-- ds005454-sub-16, denoise: `reproduce` identical in every byte; `fix` identical; 4.3 s against FreeSurfer's 16.0 s; peak 587.1 MiB against 342.8.
+- ds000005-sub-01, denoise: `reproduce` identical in every byte; `fix` identical; 3.7 s against FreeSurfer's 18.2 s; peak 207.8 MiB against 342.2.
+- ds000228-sub-pixar008, denoise: `reproduce` identical in every byte; `fix` identical; 3.5 s against FreeSurfer's 16.5 s; peak 207.2 MiB against 342.5.
+- ds002422-sub-02, denoise: `reproduce` identical in every byte; `fix` identical; 4.1 s against FreeSurfer's 24.4 s; peak 207.8 MiB against 342.2.
+- ds004173-sub-603309, denoise: `reproduce` identical in every byte; `fix` identical; 4.0 s against FreeSurfer's 22.5 s; peak 207.8 MiB against 342.5.
+- ds005003-sub-RS001, denoise: `reproduce` identical in every byte; `fix` identical; 4.2 s against FreeSurfer's 25.2 s; peak 207.8 MiB against 342.2.
+- ds005454-sub-16, denoise: `reproduce` identical in every byte; `fix` identical; 3.6 s against FreeSurfer's 16.0 s; peak 207.8 MiB against 342.8.
 
 ## The recorded steps
 
@@ -31,8 +31,8 @@ Status `experimental`. Generated 2026-11-30 on Linux x86_64 from commit `1ef7254
 
 `validation/probes/fs-ants/threads.py` on ds000005-sub-01 (fresh runs, one at a time; the same thread count on both sides):
 
-- official, 1 thread: 18.08 s, peak 342.5 MiB, output `e72bf7f832178171`.
-- port, 1 thread: 4.27 s, peak 587.9 MiB, output `e72bf7f832178171`.
+- official, 1 thread: 17.9 s, peak 342.2 MiB, output `e72bf7f832178171`.
+- port, 1 thread: 3.5 s, peak 207.5 MiB, output `e72bf7f832178171`.
 
 ## Golden cases
 
@@ -40,7 +40,9 @@ Status `experimental`. Generated 2026-11-30 on Linux x86_64 from commit `1ef7254
 
 ## Memory
 
-Not yet within the rule: `docs/findings/freesurfer-ants-denoise.md` §4 (the peaks above).
+`tests/parity/test_memory_peak.py` (one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
+
+- AntsDenoiseImageFs recon_all (fix): larmorx 207.2 MiB, FreeSurfer 342.5
 
 ## Defects
 

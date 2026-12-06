@@ -3,8 +3,8 @@
  "program": "AntsN4BiasFieldCorrectionFs",
  "queue_item": "3.2-18",
  "status": "experimental",
- "commit": "1ef7254099c6",
- "date": "2026-11-30",
+ "commit": "ac1f354bebbc",
+ "date": "2026-12-06",
  "golden": {
   "reproduce_official": "53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439",
   "fix": "4b41a11b49a92c739707abefbffdb5d9621a06d060c2e36036f4d1fa3f186653"
@@ -58,13 +58,13 @@
    ],
    "seconds": {
     "official": 109.8,
-    "reproduce": 14.1,
-    "fix": 14.3
+    "reproduce": 14.0,
+    "fix": 14.0
    },
    "peak_mib": {
     "official": 506.816,
-    "reproduce": 151.8,
-    "fix": 156.2
+    "reproduce": 151.3,
+    "fix": 156.0
    }
   },
   {
@@ -77,13 +77,13 @@
    ],
    "seconds": {
     "official": 110.6,
-    "reproduce": 14.8,
-    "fix": 14.9
+    "reproduce": 14.6,
+    "fix": 14.6
    },
    "peak_mib": {
     "official": 555.293,
     "reproduce": 151.9,
-    "fix": 151.4
+    "fix": 152.1
    }
   },
   {
@@ -96,13 +96,13 @@
    ],
    "seconds": {
     "official": 109.2,
-    "reproduce": 13.6,
-    "fix": 13.6
+    "reproduce": 13.5,
+    "fix": 13.4
    },
    "peak_mib": {
     "official": 506.77,
     "reproduce": 160.8,
-    "fix": 152.9
+    "fix": 152.8
    }
   },
   {
@@ -120,8 +120,8 @@
    },
    "peak_mib": {
     "official": 554.617,
-    "reproduce": 153.1,
-    "fix": 153.3
+    "reproduce": 152.7,
+    "fix": 152.7
    }
   },
   {
@@ -135,12 +135,12 @@
    "seconds": {
     "official": 109.5,
     "reproduce": 13.8,
-    "fix": 14.4
+    "fix": 13.9
    },
    "peak_mib": {
     "official": 507.406,
-    "reproduce": 153.0,
-    "fix": 156.7
+    "reproduce": 153.3,
+    "fix": 156.1
    }
   },
   {
@@ -153,13 +153,13 @@
    ],
    "seconds": {
     "official": 110.8,
-    "reproduce": 14.7,
-    "fix": 14.8
+    "reproduce": 14.6,
+    "fix": 14.7
    },
    "peak_mib": {
     "official": 554.637,
-    "reproduce": 152.8,
-    "fix": 153.3
+    "reproduce": 152.6,
+    "fix": 152.8
    }
   },
   {
@@ -172,13 +172,13 @@
    ],
    "seconds": {
     "official": 109.8,
-    "reproduce": 13.9,
-    "fix": 14.0
+    "reproduce": 13.8,
+    "fix": 13.9
    },
    "peak_mib": {
     "official": 506.207,
-    "reproduce": 151.2,
-    "fix": 151.6
+    "reproduce": 151.7,
+    "fix": 152.6
    }
   },
   {
@@ -191,13 +191,13 @@
    ],
    "seconds": {
     "official": 111.2,
-    "reproduce": 14.8,
-    "fix": 14.7
+    "reproduce": 14.5,
+    "fix": 14.6
    },
    "peak_mib": {
     "official": 553.426,
-    "reproduce": 158.7,
-    "fix": 151.2
+    "reproduce": 158.1,
+    "fix": 152.2
    }
   },
   {
@@ -211,12 +211,12 @@
    "seconds": {
     "official": 109.8,
     "reproduce": 13.9,
-    "fix": 14.0
+    "fix": 13.8
    },
    "peak_mib": {
     "official": 505.805,
-    "reproduce": 151.5,
-    "fix": 152.3
+    "reproduce": 152.0,
+    "fix": 151.8
    }
   },
   {
@@ -229,13 +229,13 @@
    ],
    "seconds": {
     "official": 112.1,
-    "reproduce": 14.9,
-    "fix": 14.9
+    "reproduce": 14.8,
+    "fix": 14.7
    },
    "peak_mib": {
     "official": 552.953,
-    "reproduce": 157.5,
-    "fix": 151.3
+    "reproduce": 157.7,
+    "fix": 151.7
    }
   },
   {
@@ -248,13 +248,13 @@
    ],
    "seconds": {
     "official": 110.6,
-    "reproduce": 13.8,
-    "fix": 13.9
+    "reproduce": 13.5,
+    "fix": 13.6
    },
    "peak_mib": {
     "official": 492.949,
     "reproduce": 152.8,
-    "fix": 156.9
+    "fix": 156.1
    }
   },
   {
@@ -267,13 +267,13 @@
    ],
    "seconds": {
     "official": 113.7,
-    "reproduce": 14.3,
-    "fix": 14.2
+    "reproduce": 14.1,
+    "fix": 14.0
    },
    "peak_mib": {
     "official": 540.75,
-    "reproduce": 153.5,
-    "fix": 153.2
+    "reproduce": 153.3,
+    "fix": 152.3
    }
   }
  ],
@@ -800,8 +800,8 @@
   "runs": [
    {
     "status": 0,
-    "seconds": 107.92,
-    "peak_mib": 542.4,
+    "seconds": 107.29,
+    "peak_mib": 542.2,
     "program": "n4",
     "side": "official",
     "threads": 1,
@@ -811,8 +811,8 @@
    },
    {
     "status": 0,
-    "seconds": 14.4,
-    "peak_mib": 152.0,
+    "seconds": 14.16,
+    "peak_mib": 152.4,
     "program": "n4",
     "side": "port",
     "threads": 1,
@@ -822,8 +822,8 @@
    },
    {
     "status": 0,
-    "seconds": 35.68,
-    "peak_mib": 538.0,
+    "seconds": 35.34,
+    "peak_mib": 538.3,
     "program": "n4",
     "side": "official",
     "threads": 4,
@@ -833,8 +833,8 @@
    },
    {
     "status": 0,
-    "seconds": 35.7,
-    "peak_mib": 538.3,
+    "seconds": 35.4,
+    "peak_mib": 539.1,
     "program": "n4",
     "side": "official",
     "threads": 4,
@@ -844,8 +844,8 @@
    },
    {
     "status": 0,
-    "seconds": 5.72,
-    "peak_mib": 156.9,
+    "seconds": 5.65,
+    "peak_mib": 158.0,
     "program": "n4",
     "side": "port",
     "threads": 4,
@@ -855,8 +855,8 @@
    },
    {
     "status": 0,
-    "seconds": 23.32,
-    "peak_mib": 539.8,
+    "seconds": 23.29,
+    "peak_mib": 539.5,
     "program": "n4",
     "side": "official",
     "threads": 8,
@@ -866,8 +866,8 @@
    },
    {
     "status": 0,
-    "seconds": 23.56,
-    "peak_mib": 539.0,
+    "seconds": 23.29,
+    "peak_mib": 539.5,
     "program": "n4",
     "side": "official",
     "threads": 8,
@@ -877,8 +877,8 @@
    },
    {
     "status": 0,
-    "seconds": 4.46,
-    "peak_mib": 158.1,
+    "seconds": 4.16,
+    "peak_mib": 157.3,
     "program": "n4",
     "side": "port",
     "threads": 8,
@@ -940,7 +940,7 @@
   ]
  },
  "memory": [
-  "AntsN4BiasFieldCorrectionFs nu_correct (reproduce): larmorx 152.5 MiB, FreeSurfer 495.1",
-  "AntsN4BiasFieldCorrectionFs nu_correct (fix): larmorx 153.3 MiB, FreeSurfer 495.1"
+  "AntsN4BiasFieldCorrectionFs nu_correct (reproduce): larmorx 153.5 MiB, FreeSurfer 495.1",
+  "AntsN4BiasFieldCorrectionFs nu_correct (fix): larmorx 154.1 MiB, FreeSurfer 495.1"
  ]
 }

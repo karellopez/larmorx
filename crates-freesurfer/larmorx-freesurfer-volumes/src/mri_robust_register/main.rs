@@ -138,6 +138,9 @@ const STRLEN: usize = 1024;
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.stderr.read_write = system::stderr_read_write();
+    // FreeSurfer's OpenMP loops (`MRIconvolve1d` of the pyramids and gradients, the entropy
+    // images, the Powell costs' slices) run on the run's threads, one answer for any count
+    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let status = {

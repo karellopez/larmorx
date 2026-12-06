@@ -69,6 +69,9 @@ pub const NAME: &str = "mri_robust_template";
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.stderr.read_write = system::stderr_read_write();
+    // FreeSurfer's OpenMP loops run on the run's threads (`--threads` changes them), one answer
+    // for any count
+    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
         let mut r = Run {

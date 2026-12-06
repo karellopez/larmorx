@@ -216,12 +216,12 @@ only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311,
 
   | call | threads | FreeSurfer | the port |
   |---|---|---|---|
-  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 426.6 s |
-  | | 4 | 191.1, 190.9 s | 374.6 s |
-  | | 8 | 189.7, 190.9 s | 374.4 s |
-  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.2 s |
-  | | 4 | 47.7, 47.7 s | 86.0 s |
-  | | 8 | 48.1, 47.4 s | 85.8 s |
+  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s |
+  | | 4 | 191.1, 190.9 s | 374.0 s |
+  | | 8 | 189.7, 190.8 s | 373.1 s |
+  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s |
+  | | 4 | 47.7, 47.7 s | 86.5 s |
+  | | 8 | 48.1, 47.4 s | 86.1 s |
 
   FreeSurfer's files are the same at every count (with two registrations the centroid's two terms add
   in either order to the same sum); its standard output at 4 and 8 threads differs from run to run (the

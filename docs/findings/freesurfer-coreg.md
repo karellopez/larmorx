@@ -116,9 +116,9 @@ time, the same thread count on both sides; the record `docs/validation/freesurfe
 
 | threads | FreeSurfer | the port |
 |---|---|---|
-| 1 | 29.9 s | 27.5 s |
+| 1 | 29.9 s | 26.6 s |
 | 4 | 17.0 s | 10.5 s |
-| 8 | 14.1 s | 7.7 s |
+| 8 | 14.1 s | 7.8 s |
 
 Every file and standard output (the times and the printed thread count masked) identical to FreeSurfer's
 one-thread run at every count, FreeSurfer's own at 4 and 8 (twice each) too: neither side's output

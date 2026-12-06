@@ -423,12 +423,12 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
 
   | call | threads | FreeSurfer | the port |
   |---|---|---|---|
-  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.6 s |
-  | | 4 | 16.0, 16.0 s | 39.3 s |
-  | | 8 | 15.7, 15.7 s | 39.2 s |
+  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.3 s |
+  | | 4 | 16.0, 16.0 s | 39.2 s |
+  | | 8 | 15.7, 15.7 s | 39.0 s |
   | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s |
-  | | 4 | 9.6, 9.5 s | 26.8 s |
-  | | 8 | 7.7, 7.6 s | 27.0 s |
+  | | 4 | 9.6, 9.5 s | 26.9 s |
+  | | 8 | 7.7, 7.6 s | 26.9 s |
 
   fMRIPrep's call: every file and standard output of both sides identical to FreeSurfer's one-thread
   run at every count (FreeSurfer's own too). The port's gap there is the registration step at one

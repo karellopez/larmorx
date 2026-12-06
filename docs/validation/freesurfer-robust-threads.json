@@ -1,0 +1,433 @@
+{
+ "name": "freesurfer-robust-threads",
+ "status": "experimental",
+ "commit": "92fa21d085fe",
+ "date": "2026-12-06",
+ "programs": {
+  "register": {
+   "call": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta reg.lta --satit --iscale`) on ds000228-sub-pixar008",
+   "runs": [
+    {
+     "side": "official",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 18.09,
+     "peak_mib": 1101.4,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 16.01,
+     "peak_mib": 1094.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 16.04,
+     "peak_mib": 1095.0,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 15.66,
+     "peak_mib": 1093.0,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 15.66,
+     "peak_mib": 1094.1,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 40.34,
+     "peak_mib": 1108.0,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 39.2,
+     "peak_mib": 1105.9,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 39.0,
+     "peak_mib": 1111.2,
+     "files_identical": true,
+     "stdout_identical": true
+    }
+   ]
+  },
+  "register-ls": {
+   "call": "`mri_robust_register`: the same call with the Powell registration's least squares (`--cost LS --powelltol 0.1`; its costs' sums are OpenMP reductions)",
+   "runs": [
+    {
+     "side": "official",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 24.08,
+     "peak_mib": 466.4,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 9.62,
+     "peak_mib": 458.0,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 9.53,
+     "peak_mib": 458.4,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 7.71,
+     "peak_mib": 458.3,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 7.56,
+     "peak_mib": 457.9,
+     "files_identical": false,
+     "stdout_identical": false
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 26.91,
+     "peak_mib": 464.8,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 26.9,
+     "peak_mib": 463.5,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 26.88,
+     "peak_mib": 464.4,
+     "files_identical": true,
+     "stdout_identical": true
+    }
+   ]
+  },
+  "template": {
+   "call": "`mri_robust_template`: sMRIPrep's `--longitudinal` call on ds004173-sub-603309's three T1w images (two initial registrations, then the global iterations)",
+   "runs": [
+    {
+     "side": "official",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 245.64,
+     "peak_mib": 1997.1,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 191.07,
+     "peak_mib": 3453.3,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 190.92,
+     "peak_mib": 3408.3,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 189.66,
+     "peak_mib": 3396.1,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 190.85,
+     "peak_mib": 3418.9,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 427.23,
+     "peak_mib": 1776.9,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 373.96,
+     "peak_mib": 2748.4,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 373.13,
+     "peak_mib": 2748.2,
+     "files_identical": true,
+     "stdout_identical": true
+    }
+   ]
+  },
+  "template2": {
+   "call": "`mri_robust_template`: fMRIPrep's call (`--satit --fixtp --noit --iscale --subsample 200`) on ds005454-sub-16's two T1w images",
+   "runs": [
+    {
+     "side": "official",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 48.21,
+     "peak_mib": 1397.8,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 47.71,
+     "peak_mib": 1397.3,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 47.66,
+     "peak_mib": 1397.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 48.13,
+     "peak_mib": 1398.0,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 47.4,
+     "peak_mib": 1397.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 88.38,
+     "peak_mib": 1389.2,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 86.55,
+     "peak_mib": 1375.8,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 86.09,
+     "peak_mib": 1376.9,
+     "files_identical": true,
+     "stdout_identical": true
+    }
+   ]
+  },
+  "coreg": {
+   "call": "`mri_coreg`: fMRIPrep's call (`--dof 6 --sep 4 --ftol 1e-4 --linmintol 1e-2`) of ds000228-sub-pixar008's BOLD reference to its subject",
+   "runs": [
+    {
+     "side": "official",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 29.87,
+     "peak_mib": 413.5,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 16.97,
+     "peak_mib": 413.0,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 16.72,
+     "peak_mib": 413.2,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 14.13,
+     "peak_mib": 413.5,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 14.14,
+     "peak_mib": 413.8,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 26.61,
+     "peak_mib": 345.3,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 10.54,
+     "peak_mib": 345.2,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 7.75,
+     "peak_mib": 345.0,
+     "files_identical": true,
+     "stdout_identical": true
+    }
+   ]
+  }
+ }
+}

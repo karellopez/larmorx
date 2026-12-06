@@ -139,12 +139,27 @@ def record(paths: list[Path], made: str) -> None:
             for n in sorted({x["threads"] for x in rows if x["side"] == side}):
                 xs = [x for x in rows if x["side"] == side and x["threads"] == n]
                 secs = ", ".join(f"{x['seconds']:.1f}" for x in xs)
-                ident = all(x["files_identical"] and x["stdout_identical"] for x in xs)
-                verdict = (
-                    "the reference run" if side == "official" and n == 1 else
-                    "every file and standard output identical to the official one-thread run's"
-                    if ident else "DIFFERENT from the official one-thread run's"
-                )  # fmt: skip
+                nf = sum(x["files_identical"] for x in xs)
+                no = sum(x["stdout_identical"] for x in xs)
+                k = len(xs)
+                if side == "official" and n == 1:
+                    verdict = "the reference run"
+                elif nf == k and no == k:
+                    verdict = (
+                        "every file and standard output identical to the official one-thread run's"
+                    )
+                else:
+                    files = (
+                        "every file identical"
+                        if nf == k
+                        else f"a file different in {k - nf} of {k} runs"
+                    )
+                    out = (
+                        "standard output identical"
+                        if no == k
+                        else f"standard output different in {k - no} of {k} runs"
+                    )
+                    verdict = f"{files}, {out} (against the official one-thread run's)"
                 peak = max((x["peak_mib"] or 0) for x in xs)
                 md.append(f"- {'FreeSurfer' if side == 'official' else 'the port'}, {n} "
                           f"thread{'s' if n > 1 else ''}: {secs} s, peak {peak:.0f} MiB; "

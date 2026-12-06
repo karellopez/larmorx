@@ -57,6 +57,76 @@ impl BoxNeighborhood {
     }
 }
 
+/// The box neighbourhoods of an image's voxels, row by row: the neighbours of each voxel in
+/// neighbourhood order, the box clamped to the image (`ZeroFluxNeumannBoundaryCondition`).
+pub(crate) struct BoxRows<'a> {
+    input: VolumeRef<'a, f32>,
+    radius: &'a [usize],
+    nb: BoxNeighborhood,
+    strides: Vec<usize>,
+}
+
+impl<'a> BoxRows<'a> {
+    pub fn new(input: VolumeRef<'a, f32>, radius: &'a [usize]) -> Result<Self, FilterError> {
+        let d = input.dim();
+        if radius.len() != d {
+            return Err(FilterError::invalid(format!(
+                "a radius of {} values for a {d}-dimensional image",
+                radius.len()
+            )));
+        }
+        Ok(BoxRows {
+            input,
+            radius,
+            nb: BoxNeighborhood::new(radius, input.size),
+            strides: strides(input.size),
+        })
+    }
+
+    /// The number of neighbours of a voxel.
+    pub fn count(&self) -> usize {
+        self.nb.len()
+    }
+
+    /// Calls `each(x, neighbours)` for every voxel `x` of image row `row` (every axis but the
+    /// first), in order.
+    pub fn for_each(&self, row: usize, mut each: impl FnMut(usize, &[f32])) {
+        let d = self.input.dim();
+        let size = self.input.size;
+        let radius = self.radius;
+        let nx = size[0];
+        let data = self.input.data;
+        let mut coords = vec![0usize; d];
+        let mut rest = row;
+        for k in 1..d {
+            coords[k] = rest % size[k];
+            rest /= size[k];
+        }
+        let row_inside = (1..d).all(|k| coords[k] >= radius[k] && coords[k] + radius[k] < size[k]);
+        let base = row * nx;
+        let mut values = vec![0.0f32; self.nb.len()];
+        for x in 0..nx {
+            coords[0] = x;
+            if row_inside && x >= radius[0] && x + radius[0] < nx {
+                let centre = (base + x) as isize;
+                for (v, &l) in values.iter_mut().zip(&self.nb.linear) {
+                    *v = data[(centre + l) as usize];
+                }
+            } else {
+                for (v, off) in values.iter_mut().zip(&self.nb.offsets) {
+                    let mut index = 0usize;
+                    for k in 0..d {
+                        let c = (coords[k] as isize + off[k]).clamp(0, size[k] as isize - 1);
+                        index += c as usize * self.strides[k];
+                    }
+                    *v = data[index];
+                }
+            }
+            each(x, &values);
+        }
+    }
+}
+
 /// `reduce` of the neighbours of every voxel (in neighbourhood order), row by row in
 /// parallel, with the neighbours of the box clamped to the image
 /// (`ZeroFluxNeumannBoundaryCondition`).
@@ -66,57 +136,52 @@ fn box_filter(
     n_threads: usize,
     reduce: impl Fn(&[f32]) -> f32 + Sync,
 ) -> Result<Vec<f32>, FilterError> {
-    let d = input.dim();
-    if radius.len() != d {
-        return Err(FilterError::invalid(format!(
-            "a radius of {} values for a {d}-dimensional image",
-            radius.len()
-        )));
-    }
-    let size = input.size;
+    let rows = BoxRows::new(input, radius)?;
     let len = input.len();
     let mut out = vec![0.0f32; len];
     if len == 0 {
         return Ok(out);
     }
-    let nb = BoxNeighborhood::new(radius, size);
-    let st = strides(size);
-    let nx = size[0];
-    let data = input.data;
+    let nx = input.size[0];
     larmorx_core::parallel::with_threads(n_threads, || {
         out.par_chunks_mut(nx).enumerate().for_each(|(row, line)| {
-            let mut coords = vec![0usize; d];
-            let mut rest = row;
-            for k in 1..d {
-                coords[k] = rest % size[k];
-                rest /= size[k];
-            }
-            let row_inside =
-                (1..d).all(|k| coords[k] >= radius[k] && coords[k] + radius[k] < size[k]);
-            let base = row * nx;
-            let mut values = vec![0.0f32; nb.len()];
-            for (x, o) in line.iter_mut().enumerate() {
-                coords[0] = x;
-                if row_inside && x >= radius[0] && x + radius[0] < nx {
-                    let centre = (base + x) as isize;
-                    for (v, &l) in values.iter_mut().zip(&nb.linear) {
-                        *v = data[(centre + l) as usize];
-                    }
-                } else {
-                    for (v, off) in values.iter_mut().zip(&nb.offsets) {
-                        let mut index = 0usize;
-                        for k in 0..d {
-                            let c = (coords[k] as isize + off[k]).clamp(0, size[k] as isize - 1);
-                            index += c as usize * st[k];
-                        }
-                        *v = data[index];
-                    }
-                }
-                *o = reduce(&values);
-            }
+            rows.for_each(row, |x, values| line[x] = reduce(values));
         });
     })?;
     Ok(out)
+}
+
+/// The mean of `values` in double, rounded to float (`MeanImageFilter`), `n` their number.
+#[inline]
+pub(crate) fn mean_of(values: &[f32], n: f64) -> f32 {
+    let mut sum = 0.0f64;
+    for &v in values {
+        sum += f64::from(v);
+    }
+    (sum / n) as f32
+}
+
+/// The sample variance of `values`, `(Σ v² − (Σ v)² / n) / (n − 1)` in double, rounded to
+/// float (`VarianceImageFilter`), `n` their number.
+#[inline]
+pub(crate) fn variance_of(values: &[f32], n: f64) -> f32 {
+    mean_and_variance_of(values, n).1
+}
+
+/// [`mean_of`] and [`variance_of`] in one pass (the same sums, so the same bits).
+#[inline]
+pub(crate) fn mean_and_variance_of(values: &[f32], n: f64) -> (f32, f32) {
+    let mut sum = 0.0f64;
+    let mut sum_of_squares = 0.0f64;
+    for &v in values {
+        let v = f64::from(v);
+        sum += v;
+        sum_of_squares += v * v;
+    }
+    (
+        (sum / n) as f32,
+        ((sum_of_squares - sum * sum / n) / (n - 1.0)) as f32,
+    )
 }
 
 /// ITK's `MeanImageFilter<float, float>` with a box of `radius`: the mean of the neighbours in
@@ -127,13 +192,7 @@ pub fn mean_filter(
     n_threads: usize,
 ) -> Result<Vec<f32>, FilterError> {
     let n = radius.iter().map(|&r| 2 * r + 1).product::<usize>() as f64;
-    box_filter(input, radius, n_threads, |values| {
-        let mut sum = 0.0f64;
-        for &v in values {
-            sum += f64::from(v);
-        }
-        (sum / n) as f32
-    })
+    box_filter(input, radius, n_threads, |values| mean_of(values, n))
 }
 
 /// AdaptiveDenoising's `VarianceImageFilter<float, float>` with a box of `radius`: the sample
@@ -144,16 +203,7 @@ pub fn variance_filter(
     n_threads: usize,
 ) -> Result<Vec<f32>, FilterError> {
     let n = radius.iter().map(|&r| 2 * r + 1).product::<usize>() as f64;
-    box_filter(input, radius, n_threads, |values| {
-        let mut sum = 0.0f64;
-        let mut sum_of_squares = 0.0f64;
-        for &v in values {
-            let v = f64::from(v);
-            sum += v;
-            sum_of_squares += v * v;
-        }
-        ((sum_of_squares - sum * sum / n) / (n - 1.0)) as f32
-    })
+    box_filter(input, radius, n_threads, |values| variance_of(values, n))
 }
 
 #[cfg(test)]

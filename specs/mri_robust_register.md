@@ -456,7 +456,8 @@ is the same at 1, 4 and 8 threads (measured 2026-12-06). With a Powell cost the 
 threads finish: the printed costs and at times the transform change from run to run above one thread
 (FS-1336). The replica and the clean room give the one-thread results for any thread count, in both
 modes, and may run those loops on larmorx's thread count (FS-1336 is named when it is above 1 with a
-Powell cost).
+Powell cost): a Powell cost's terms may be computed on several threads as long as they are added in the
+one-thread order (the slices, rows and columns in order), which gives the one-thread sum bit for bit.
 
 ## 5. The defects (`larmorx_core::defects`)
 

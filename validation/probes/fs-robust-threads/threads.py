@@ -101,8 +101,9 @@ def commit_of() -> str:
     return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
 
 
-def record(paths: list[Path], made: str) -> None:
-    """The record of the runs in ``paths`` (each a ``--json`` summary)."""
+def record(paths: list[Path], made: str, official_from: str | None = None) -> None:
+    """The record of the runs in ``paths`` (each a ``--json`` summary); ``official_from`` names
+    where FreeSurfer's runs come from when they were made before the port's."""
     runs = [r for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["runs"]]
     today = datetime.date.today().isoformat()
     data = {"name": "freesurfer-robust-threads", "status": "experimental", "commit": made,
@@ -111,7 +112,7 @@ def record(paths: list[Path], made: str) -> None:
           "`mri_coreg` (replicas)", "",
           f"Status `experimental`. Generated {today} on {platform.system()} {platform.machine()} "
           f"from commit `{made}` with `validation/probes/fs-robust-threads/threads.py` (track C "
-          "relay 54: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
+          "relays 54 and 55: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
           "FreeSurfer runs OpenMP's threads, one answer for any count, the same thread count on "
           "both sides for every speed figure).", "",
           "Every run fresh and alone on the machine (no oracle-output cache); FreeSurfer 8.2.0's "
@@ -121,6 +122,8 @@ def record(paths: list[Path], made: str) -> None:
           "reproduce`. Each run's files and standard output (the times, the run's folder and "
           "`mri_coreg`'s printed thread count masked) against the official one-thread run's.",
           ""]  # fmt: skip
+    if official_from:
+        md += [f"FreeSurfer's runs: {official_from}; the port's: from the commit above.", ""]
     for program in PROGRAMS:
         rs = [r for r in runs if r["program"] == program]
         if not rs:
@@ -269,9 +272,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path)
     ap.add_argument("--record", type=Path, nargs="+", help="write the record from these summaries")
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument(
+        "--official-from",
+        help="where FreeSurfer's runs come from, when made before the port's (said in the record)",
+    )
     a = ap.parse_args(argv)
     if a.record:
-        record(a.record, a.commit or commit_of())
+        record(a.record, a.commit or commit_of(), a.official_from)
         return 0
     ws = workspace()
     if ws is None:

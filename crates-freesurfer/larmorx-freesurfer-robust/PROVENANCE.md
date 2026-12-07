@@ -206,3 +206,9 @@ Not yet: the `debug > 0` paths (with `mri_robust_register`, 3.2-13); not reached
   written straight where every voxel lies inside them (`costs::Floats`); any other image through the
   general functions.
 
+- Threads (relay 55, the user's rule of 2026-11-30): the Powell costs' loops that FreeSurfer runs on
+  OpenMP's threads (`leastSquares`, `absDiff`, `tukeyBiweight` and its sum, `localNCC`'s block centres,
+  `mapMRI`) on `Globals::threads`: each term computed on a thread, a round of slices at a time, the terms
+  added in the one-thread order (FS-1336: FreeSurfer's partial sums meet in the order its threads finish);
+  `mean` and `NCC`'s sums on one thread (their terms cost no more than the additions). The joint
+  histogram (`JointHisto::create`) has no OpenMP loop in FreeSurfer: one thread. `tests/cost_threads.rs`.

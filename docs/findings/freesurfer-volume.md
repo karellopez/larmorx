@@ -1261,3 +1261,39 @@ Track E's R16.5 (its spec relay 16, `specs/freesurfer-volume.md` §43, §55, §5
   `oracles/logs/fs-found-c-r45-volume-crops.log`): `reproduce` 0 different (seed 7: 457 identical, 43 not comparable;
   seed 13: 470 and 30); `fix` different only with notices (FS-268 15 and 9 times, FS-269 105 and 112). Seed 1's
   5,720 cases: the hash and its counts unchanged.
+
+## 33. Speed of the resampling, the voxelwise arithmetic, frame copies and B-splines (relay 55 of track C, bit for bit)
+
+The robust registration (`mri_robust_register`, `mri_robust_template`) spends most of its time in fs.volume's
+general functions, each of which read and wrote every voxel through `MRIgetVoxVal`/`MRIsetVoxVal` or the row
+readers. Measured on fMRIPrep's `mri_robust_register` call (ds000228-sub-pixar008's classic recording, one
+thread, an instrumented build): each robust iteration at 256^3 took 8.1-8.3 s against FreeSurfer's 3.2-3.4 s,
+of which `MRIlinearTransformInterp` 2.4 s per image (two per iteration), `MRIadd` with `MRIscalarMul` 0.66 s,
+`MRIsubtract` with the blur 1.05 s; each Gaussian pyramid level 0.61 s of convolution (of which 0.5 s two
+`MRIcopyFrame`s) and 1.25 s of `MRIdownsample2BSpline`.
+
+The changes keep every operation and its order (the porting guide's bit-for-bit rule):
+- `sample.rs` `FrameSampler`: `MRIsampleVolumeFrameType`'s trilinear sample of a byte or `float` volume (the
+  nearest voxel at whole coordinates, else the eight corners with SSE's NaN rules) read straight from the
+  buffer; `None` (the general function) for a frame the volume lacks or a coordinate that is not finite or of
+  magnitude 1e9 or more. Test `the_frame_sampler_gives_the_general_samplers_bits` (4,000 seeded points on six
+  volumes of both types, `float` voxels with NaNs of several payloads from their bits, infinities and large
+  values; both modes; the value's bits, no message, no notice).
+- `xform.rs` `MRIlinearTransformInterp` (`SAMPLE_TRILINEAR`): the product by fs.core's `mul_rows4` (the same
+  `float` sums as `MatrixMultiply`), the samples through `FrameSampler`, a `float` destination's stores
+  straight; the diagnostic `nint` calls only where they could note an undefined conversion.
+- `arith.rs`: `MRIadd`, `MRIsubtract`, `MRIscalarMul` of `float` volumes and `MRIcopyFrame` of `float` and
+  byte frames over their buffers when every volume has the plain layout (`plain_voxels`); any other volume
+  through the voxel loops.
+- `bspline.rs`: the reduce filter's interior eight samples at a time, each its own sum in the same order, in
+  plain arithmetic on a line whose samples are finite and below 1e300 in magnitude (no NaN or infinity can
+  arise, so the plain operations are SSE's), else with SSE's NaN rules (test
+  `the_reduce_filter_gives_the_one_sample_loops_bits`: lines of 1 to 300 samples, finite and with NaNs,
+  infinities and huge values); the B-spline transforms' product by `mul_rows4`, the coefficients' layout found
+  once per transform, an index inside its axis kept without the mirror's division.
+
+The official cases (`tests/fs_volume_official.rs`) reach every new path (24 transforms, 27 voxelwise calls,
+18 frame copies) and keep their recorded hashes in both modes. After (the same call): each iteration at
+256^3 3.3 s (the two transforms 0.78 s each, `constructAb` 1.05 s); a pyramid level's convolution 0.11 s and
+halving 0.45 s; the whole call 40.6 s -> 18.9 s against FreeSurfer's 18.1 s (one thread both). The
+numbers per program: `docs/findings/freesurfer-robust-register.md` §12, `freesurfer-robust-template.md` §7.

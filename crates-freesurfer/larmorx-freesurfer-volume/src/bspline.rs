@@ -63,7 +63,7 @@ use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{
-    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, mul_rows4, rows4x4,
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply, rows4x4,
 };
 use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
 use larmorx_freesurfer_core::ret::Ret;
@@ -1228,8 +1228,10 @@ pub fn mri_linear_transform_bspline(
             for y1 in 0..w {
                 let (x1, x2, x3) = match &rows {
                     Some(rows) => {
-                        let p = mul_rows4(rows, [y1 as f32, y2 as f32, y3 as f32, 1.0]);
-                        (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                        // the product's first three rows (the fourth unused)
+                        let v = [y1 as f32, y2 as f32, y3 as f32, 1.0];
+                        let p = |r: usize| f64::from(dot_float(&rows[r], &v));
+                        (p(0), p(1), p(2))
                     }
                     None => {
                         vy.set_relt(1, 1, y1 as f32);

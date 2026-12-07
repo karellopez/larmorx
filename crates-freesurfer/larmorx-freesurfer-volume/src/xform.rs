@@ -28,7 +28,7 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{
-    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, mul_rows4, rows4x4,
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply, rows4x4,
 };
 use larmorx_freesurfer_core::matrix_ops::{matrix_determinant, matrix_inverse, matrix_print};
 use larmorx_freesurfer_core::ret::Ret;
@@ -196,8 +196,10 @@ pub fn mri_linear_transform_interp(
         for y3 in 0..dd {
             for y2 in 0..h {
                 for y1 in 0..w {
-                    let p = mul_rows4(&rows, [y1 as f32, y2 as f32, y3 as f32, 1.0]);
-                    let (x1, x2, x3) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+                    // the product's first three rows (`MatrixMultiply`'s sums; the fourth unused)
+                    let v = [y1 as f32, y2 as f32, y3 as f32, 1.0];
+                    let p = |r: usize| f64::from(dot_float(&rows[r], &v));
+                    let (x1, x2, x3) = (p(0), p(1), p(2));
                     let safe = |v: f64| v.abs() < 1.0e9;
                     if !(safe(x1) && safe(x2) && safe(x3))
                         && nint(g, x1) == g.gx

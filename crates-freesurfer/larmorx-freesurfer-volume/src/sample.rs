@@ -1156,14 +1156,14 @@ mod byte_sampler_tests {
                 ];
                 let c = m.chunk.as_mut().expect("voxels");
                 if ty == MRI_FLOAT {
-                    for v in c.chunks_exact_mut(4) {
+                    for v in c.as_chunks_mut::<4>().0 {
                         let r = next();
                         let val = if r % 9 == 0 {
                             floats[(r / 9 % floats.len() as u64) as usize]
                         } else {
                             ((r >> 8) % 20_000) as f32 / 7.0 - 1000.0
                         };
-                        v.copy_from_slice(&val.to_le_bytes());
+                        *v = val.to_le_bytes();
                     }
                 } else {
                     for b in c.iter_mut() {

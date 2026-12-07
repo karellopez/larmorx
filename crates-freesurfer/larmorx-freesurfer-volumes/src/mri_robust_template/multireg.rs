@@ -160,6 +160,16 @@ struct Prepared {
     result: Result<RegRobust, Fatal>,
 }
 
+/// `computeTemplate`'s mapping of one input to the template, run beside the next registration
+/// (relay 55): its lines, its notices, its transform back, and the warp and weights or the error.
+struct Mapped {
+    out: Vec<u8>,
+    err: Vec<u8>,
+    notices: Vec<larmorx_core::defects::Notice>,
+    lta: Lta,
+    result: Result<(Mri, Option<Mri>), Fatal>,
+}
+
 /// The library's streams from the program's.
 fn io<'a>(r: &'a mut Run) -> Io<'a> {
     Io {
@@ -169,6 +179,34 @@ fn io<'a>(r: &'a mut Run) -> Io<'a> {
         dir: r.dir,
         input: None,
     }
+}
+
+/// The mapping of the input before (`template_inputs_overlapped`): joined, its lines and notices
+/// given, its transform, warp and (`keep`) weights stored; or its error.
+#[allow(clippy::type_complexity)]
+fn finish_mapping(
+    g: &mut Globals,
+    r: &mut Run,
+    pending: &mut Option<(usize, std::thread::ScopedJoinHandle<'_, Mapped>)>,
+    ltas: &mut [Option<Lta>],
+    warps: &mut [Option<Mri>],
+    weights: &mut [Option<Mri>],
+    keep: bool,
+) -> Result<(), Fatal> {
+    let Some((j, h)) = pending.take() else {
+        return Ok(());
+    };
+    let m = h.join().expect("a mapping");
+    let _ = r.out.write_all(&m.out);
+    let _ = r.err.write_all(&m.err);
+    g.notices.extend(m.notices);
+    ltas[j] = Some(m.lta);
+    let (w, kept) = m.result?;
+    warps[j] = Some(w);
+    if keep {
+        weights[j] = kept;
+    }
+    Ok(())
 }
 
 /// `strncpy(buf, s, STRLEN - 1)`: at most 1,023 bytes of `s` (to its first NUL), the rest of those
@@ -1865,6 +1903,235 @@ impl MultiRegistration {
         done
     }
 
+    /// One global iteration's registrations of every input to the template when their
+    /// preparations ran side by side ([`Self::prepare_side_by_side`]): the registrations one at a
+    /// time on this thread (FreeSurfer's critical section), each input's mapping to the template
+    /// (the warp, its intensity scale and its weights' copy, which FreeSurfer runs outside the
+    /// critical section) on a thread of its own beside the next registration. The lines and
+    /// notices of each part are kept and given in the one-thread loop's order (the mapping of
+    /// input `i` before `Working on TP <i + 2>`), an error after the parts before it.
+    #[allow(clippy::too_many_arguments)]
+    fn template_inputs_overlapped(
+        &mut self,
+        g: &mut Globals,
+        r: &mut Run,
+        prepared: &mut [Option<Prepared>],
+        transforms: &mut [Mat4],
+        dists: &mut [f64],
+        maxchange: &mut f64,
+        (maxres, iterate, epsit): (i32, i32, f64),
+    ) -> Result<(), Fatal> {
+        let nin = self.mri_mov.len();
+        let (env, dir, rthreads) = (r.env, r.dir, r.threads);
+        let threads = g.threads;
+        let (nomulti, iscaleonly, sampletype) = (self.nomulti, self.iscaleonly, self.sampletype);
+        let (backupweights, nweights) = (self.backupweights, self.mri_weights.len());
+        let movs = &self.mri_mov;
+        let bsplines = &self.mri_bsplines;
+        let mean = self.mri_mean.as_ref().expect("the mean");
+        let ltas = &mut self.ltas;
+        let intensities = &mut self.intensities;
+        let warps = &mut self.mri_warps;
+        let weights = &mut self.mri_weights;
+        // the mapping of input `i` (its transform `lta`, the template's clone `dst`) on `gc`
+        let map_one = |i: usize,
+                       mut gc: Globals,
+                       mut lta: Lta,
+                       dst: Mri,
+                       md1: f64,
+                       iscale: bool,
+                       wsrc: Option<Mri>,
+                       prev: Option<Mri>|
+         -> Mapped {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let result = (|| -> Result<(Mri, Option<Mri>), Fatal> {
+                if sampletype == SAMPLE_CUBIC_BSPLINE {
+                    let _ = writeln!(
+                        out,
+                        " - mapping tp {} to template (cubic bspline) ...",
+                        i + 1
+                    );
+                } else {
+                    let _ = writeln!(out, " - mapping tp {} to template...", i + 1);
+                }
+                let mut dst = Some(dst);
+                let got = if sampletype == SAMPLE_CUBIC_BSPLINE {
+                    let bs = bsplines[i].as_ref().expect("the coefficients");
+                    lta_transform_bspline(
+                        &mut gc,
+                        &mut out,
+                        &mut err,
+                        env,
+                        bs,
+                        dst.as_mut(),
+                        &mut lta,
+                    )?
+                } else {
+                    lta_transform_interp(
+                        &mut gc,
+                        &mut out,
+                        &mut err,
+                        env,
+                        &movs[i],
+                        dst.as_mut(),
+                        &mut lta,
+                        sampletype,
+                    )?
+                };
+                let mut w = match got {
+                    Ret::New(m) => m,
+                    _ => dst.expect("the given destination"),
+                };
+                mri_copy_pulse_parameters(&movs[i], &mut w);
+                if iscale && md1 > 0.0 {
+                    let _ = writeln!(
+                        out,
+                        " - adjusting intensity of mapped tp {} by {}",
+                        i + 1,
+                        ostream(md1)
+                    );
+                    mri_valscale(&mut gc, &mut out, &mut err, Pair::Same(&mut w), md1, 0.0)?;
+                }
+                let mut kept = prev;
+                if backupweights {
+                    let _ = writeln!(out, " - backup weights tp {} ...", i + 1);
+                    if nweights != nin {
+                        gc.notices.add(
+                            &FS_1094,
+                            "--weights with --leastsquares: FreeSurfer keeps the weights past the end of a list it never sized (heap memory)",
+                        );
+                    } else if let Some(wsrc) = wsrc.as_ref() {
+                        kept = Some(match kept {
+                            Some(mut p) => {
+                                mri_copy(&mut gc, &mut out, &mut err, wsrc, Some(&mut p))?;
+                                p
+                            }
+                            None => mri_copy(&mut gc, &mut out, &mut err, wsrc, None)?
+                                .into_new()
+                                .expect("MRIcopy's new volume"),
+                        });
+                    }
+                }
+                let _ = write!(out, "\nFinished TP : {}\n\n", i + 1);
+                let _ = writeln!(out, "=====================================================");
+                Ok((w, kept))
+            })();
+            Mapped {
+                out,
+                err,
+                notices: gc.notices.into_vec(),
+                lta,
+                result,
+            }
+        };
+        let map_one = &map_one;
+        std::thread::scope(|sc| -> Result<(), Fatal> {
+            let mut pending: Option<(usize, std::thread::ScopedJoinHandle<'_, Mapped>)> = None;
+            for i in 0..nin {
+                let p = prepared[i].take().expect("a preparation");
+                // the registration (and what follows it up to the mapping) into its own lines and
+                // notices, on the run's threads less the mapping's
+                let (mut bout, mut berr) = (Vec::new(), Vec::new());
+                let mode = g.mode();
+                let saved =
+                    std::mem::replace(&mut g.notices, larmorx_core::defects::Notices::new(mode));
+                g.threads = if pending.is_some() {
+                    threads.saturating_sub(1).max(1)
+                } else {
+                    threads
+                };
+                let mut rb = Run {
+                    out: &mut bout,
+                    err: &mut berr,
+                    env,
+                    dir,
+                    threads: rthreads,
+                    input: None,
+                };
+                let b = (|| -> Result<_, Fatal> {
+                    let mut reg = match p.result {
+                        Ok(reg) => reg,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    {
+                        let mut io = io(&mut rb);
+                        if nomulti || iscaleonly {
+                            let _ = writeln!(
+                                io.out,
+                                " - running high-res registration on TP {}...",
+                                i + 1
+                            );
+                            reg.compute_iterative_registration(g, &mut io, iterate, epsit)?;
+                        } else {
+                            let _ = writeln!(
+                                io.out,
+                                " - running multi-resolutional registration on TP {}...",
+                                i + 1
+                            );
+                            reg.compute_multires_registration(g, &mut io, maxres, iterate, epsit)?;
+                        }
+                    }
+                    let md0 = reg.get_final_vox2vox(rb.out);
+                    let md1 = reg.get_final_iscale();
+                    if !reg.get_converged() {
+                        let _ = writeln!(
+                            rb.out,
+                            "   *** WARNING: TP {} to template did not converge ***",
+                            i + 1
+                        );
+                    }
+                    transforms[i] = md0;
+                    intensities[i] = md1;
+                    let lastlta = ltas[i].take();
+                    let mut lta = vox_matrix2lta(g, rb.out, rb.err, &md0, &movs[i], mean)?;
+                    if let Some(mut last) = lastlta {
+                        lta_change_type(g, rb.out, rb.err, env, &mut last, LINEAR_RAS_TO_RAS)?;
+                        lta_change_type(g, rb.out, rb.err, env, &mut lta, LINEAR_RAS_TO_RAS)?;
+                        let d2 =
+                            affine_trans_dist_sq_matrix(g, &mut rb, m_l(&last), m_l(&lta), 100.0)?;
+                        dists[i] = larmorx_freesurfer_core::sse::sqrt64(d2);
+                        if dists[i] > *maxchange {
+                            *maxchange = dists[i];
+                        }
+                        let _ = writeln!(rb.out, "   tp {} distance: {}", i + 1, ostream(dists[i]));
+                    }
+                    warps[i] = None;
+                    let clone = mri_clone(g, rb.out, rb.err, mean, None)?
+                        .into_new()
+                        .expect("MRIclone's new volume");
+                    Ok(Ok((lta, clone, md1, reg.iscale, reg.mri_weights.take())))
+                })();
+                g.threads = threads;
+                let bnotices = std::mem::replace(&mut g.notices, saved).into_vec();
+                // the mapping before, then this input's lines up to its mapping
+                let keep = backupweights && nweights == nin;
+                finish_mapping(g, r, &mut pending, ltas, warps, weights, keep)?;
+                let _ = write!(r.out, "\nWorking on TP {}\n\n", i + 1);
+                let _ = r.out.write_all(&p.out);
+                let _ = r.err.write_all(&p.err);
+                g.notices.extend(p.notices);
+                let _ = r.out.write_all(&bout);
+                let _ = r.err.write_all(&berr);
+                g.notices.extend(bnotices);
+                let (lta, clone, md1, iscale, wsrc) = b??;
+                let mut gc = g.clone();
+                gc.notices = larmorx_core::defects::Notices::new(g.mode());
+                gc.threads = 1;
+                let prev = if backupweights && nweights == nin {
+                    weights[i].take()
+                } else {
+                    None
+                };
+                pending = Some((
+                    i,
+                    sc.spawn(move || map_one(i, gc, lta, clone, md1, iscale, wsrc, prev)),
+                ));
+            }
+            let keep = backupweights && nweights == nin;
+            finish_mapping(g, r, &mut pending, ltas, warps, weights, keep)
+        })
+    }
+
     /// `computeTemplate(itmax, eps, iterate, epsit)`: see the module's notes.
     pub fn compute_template(
         &mut self,
@@ -1963,7 +2230,22 @@ impl MultiRegistration {
             } else {
                 (0..nin).map(|_| None).collect()
             };
+            let overlapped = prepared.iter().all(Option::is_some);
+            if overlapped {
+                self.template_inputs_overlapped(
+                    g,
+                    r,
+                    &mut prepared,
+                    &mut transforms,
+                    &mut dists,
+                    &mut maxchange,
+                    (maxres, iterate, epsit),
+                )?;
+            }
             for i in 0..nin {
+                if overlapped {
+                    break;
+                }
                 let _ = write!(r.out, "\nWorking on TP {}\n\n", i + 1);
                 let name = format!("{}tp{}_to_template-it{itcount}", self.outdir, i + 1);
                 let mut reg = match prepared[i].take() {

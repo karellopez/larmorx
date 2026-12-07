@@ -62,7 +62,9 @@ use larmorx_core::defects::{FS_962, FS_963, FS_964};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, mul_rows4, rows4x4,
+};
 use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
@@ -880,6 +882,10 @@ fn axis_weights(
     let n2 = n.wrapping_mul(2).wrapping_sub(2);
     for k in 0..=degree.max(-1) {
         let v = &mut index[k as usize];
+        // an index inside an axis of two voxels or more stays (relay 55: no division)
+        if n > 1 && (0..n).contains(v) {
+            continue;
+        }
         *v = if n == 1 {
             0
         } else if *v < 0 {
@@ -988,7 +994,24 @@ fn window_sum(
     win: &Window,
     f: i32,
 ) -> Result<f64, Fatal> {
-    let flat = Flat::of(c).filter(|_| c.mtype == MRI_FLOAT);
+    window_sum_flat(g, err, b, c, win, f, coeff_flat(c))
+}
+
+/// [`Flat::of`] the coefficients when they are `float`s (the window's direct reads).
+fn coeff_flat(c: &Mri) -> Option<Flat> {
+    Flat::of(c).filter(|_| c.mtype == MRI_FLOAT)
+}
+
+/// [`window_sum`] with the coefficients' [`coeff_flat`] given (relay 55: once per transform).
+fn window_sum_flat(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    b: &MriBspline,
+    c: &Mri,
+    win: &Window,
+    f: i32,
+    flat: Option<Flat>,
+) -> Result<f64, Fatal> {
     // the window inside the extent (the mirrored indices always are) of a flat float volume:
     // direct reads in the same order
     if let Some(fl) = flat.filter(|fl| (f as u32) < fl.ext[3] as u32) {
@@ -1075,6 +1098,32 @@ pub fn mri_sample_bspline(
     }
     let win = window(g, out, err, bspline, c, (x, y, z), "MRIsampleBSpline")?;
     *pval = window_sum(g, err, bspline, c, &win, frame)?;
+    Ok(NO_ERROR)
+}
+
+/// [`mri_sample_bspline`] with the coefficients' [`coeff_flat`] given (the transforms' loops).
+#[allow(clippy::too_many_arguments)]
+fn sample_bspline_flat(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    bspline: &MriBspline,
+    flat: Option<Flat>,
+    (x, y, z): (f64, f64, f64),
+    frame: i32,
+    pval: &mut f64,
+) -> Result<i32, Fatal> {
+    let c = bspline.coeff.as_ref().expect("the B-spline's coefficients");
+    if frame >= c.nframes || frame < 0 {
+        *pval = c.outside_val;
+        return Ok(NO_ERROR);
+    }
+    if index_not_in_volume(c, x, y, z) == 1 {
+        *pval = c.outside_val;
+        return Ok(NO_ERROR);
+    }
+    let win = window(g, out, err, bspline, c, (x, y, z), "MRIsampleBSpline")?;
+    *pval = window_sum_flat(g, err, bspline, c, &win, frame, flat)?;
     Ok(NO_ERROR)
 }
 
@@ -1166,6 +1215,9 @@ pub fn mri_linear_transform_bspline(
     };
     let (w, h, dd) = (d.vg.width, d.vg.height, d.vg.depth);
     let dflat = Flat::of(d);
+    let cflat = coeff_flat(c);
+    // the product's `float` sums straight for a real 4 x 4 inverse (relay 55)
+    let rows = rows4x4(&ainv);
     let mut vx = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
     let mut vy = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
     vy.set_relt(4, 1, 1.0);
@@ -1174,14 +1226,33 @@ pub fn mri_linear_transform_bspline(
         for y2 in 0..h {
             vy.set_relt(2, 1, y2 as f32);
             for y1 in 0..w {
-                vy.set_relt(1, 1, y1 as f32);
-                matrix_multiply(g, out, err, Some(&ainv), Some(&vy), Some(&mut vx))?;
-                let x1 = f64::from(vx.relt(1, 1));
-                let x2 = f64::from(vx.relt(2, 1));
-                let x3 = f64::from(vx.relt(3, 1));
+                let (x1, x2, x3) = match &rows {
+                    Some(rows) => {
+                        let p = mul_rows4(rows, [y1 as f32, y2 as f32, y3 as f32, 1.0]);
+                        (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+                    }
+                    None => {
+                        vy.set_relt(1, 1, y1 as f32);
+                        matrix_multiply(g, out, err, Some(&ainv), Some(&vy), Some(&mut vx))?;
+                        (
+                            f64::from(vx.relt(1, 1)),
+                            f64::from(vx.relt(2, 1)),
+                            f64::from(vx.relt(3, 1)),
+                        )
+                    }
+                };
                 for frame in 0..c.nframes {
                     let mut val = 0.0f64;
-                    mri_sample_bspline(g, out, err, bspline, x1, x2, x3, frame, &mut val)?;
+                    sample_bspline_flat(
+                        g,
+                        out,
+                        err,
+                        bspline,
+                        cflat,
+                        (x1, x2, x3),
+                        frame,
+                        &mut val,
+                    )?;
                     set(g, err, d, dflat, y1, y2, y3, frame, val as f32)?;
                 }
             }

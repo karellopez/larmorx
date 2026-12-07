@@ -81,21 +81,30 @@ fn main() {
                 println!("{k}\t{out}\t{}", ids.join(","));
             }
         }
-        Some("run") if args.len() == 4 => {
+        Some("run") if args.len() == 4 || args.len() == 5 => {
             let mode = match args[3].as_str() {
                 "fix" => UpstreamDefects::Fix,
                 "reproduce" => UpstreamDefects::Reproduce,
                 m => panic!("mode {m}"),
             };
+            // relay 55: the port on <threads> threads against the official one-thread lines (the
+            // thread count the entropy images print is the one difference a count makes)
+            let threads: Option<usize> = args.get(4).map(|t| t.parse().expect("threads"));
             let text = std::fs::read_to_string(&args[2]).expect("cases");
             for line in text.lines().filter(|l| !l.trim().is_empty()) {
-                let (out, ids) = cases::run_line(line, mode);
+                let (out, ids) = match threads {
+                    Some(n) => {
+                        let (o, i) = cases::run_line_threads(line, mode, n);
+                        (o.replace(&format!("(threads={n})"), "(threads=1)"), i)
+                    }
+                    None => cases::run_line(line, mode),
+                };
                 println!("{out}\t{}", ids.join(","));
             }
         }
         _ => {
             eprintln!(
-                "usage: fs_robreg_probe cases <seed> <n> | powell-cases | histo-cases | halfway-cases | test-cases | debug-cases | golden-cases | golden-halfway-cases | run <cases> fix|reproduce | run-seed <seed> <n> fix|reproduce"
+                "usage: fs_robreg_probe cases <seed> <n> | powell-cases | histo-cases | halfway-cases | test-cases | debug-cases | golden-cases | golden-halfway-cases | run <cases> fix|reproduce [threads] | run-seed <seed> <n> fix|reproduce"
             );
             std::process::exit(2);
         }

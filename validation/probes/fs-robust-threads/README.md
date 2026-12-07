@@ -32,3 +32,12 @@ Measured 2026-12-06 (the record): FreeSurfer's files the same at 1, 4 and 8 thre
 the Powell least squares (one of two runs at 8 threads wrote another transform: FS-1336), its standard
 output different from run to run at 4 and 8 threads with the Powell cost and with three template inputs
 (FS-1081); the port's files and standard output FreeSurfer's one-thread ones at every count.
+
+Relay 55 (2026-12-07): `threads.py --record <relay 54's official runs> <relay 55's port runs> --official-from
+"..."` writes the record with FreeSurfer's earlier runs (said in the record). The port's runs from the clean
+commit 235668de (the Powell costs' loops and `computeTemplate`'s preparations and mappings on the run's threads,
+the robust registration step's speed at one thread): every file and standard output FreeSurfer's one-thread ones
+at every count; `mri_robust_register` 17.6 / 16.4 / 16.2 s against 18.1 / 16.0 / 15.7 s (1 / 4 / 8 threads), with
+`--cost LS` 23.6 / 12.1 / 9.3 s against 24.1 / 9.6 / 7.6 s; `mri_robust_template` (three inputs) 254.3 / 196.8 /
+196.1 s against 245.6 / 191.0 / 190.3 s, (two inputs) 51.1 / 48.6 / 48.3 s against 48.2 / 47.7 / 47.4 s;
+`mri_coreg` 26.6 / 10.5 / 7.8 s against 29.9 / 17.0 / 14.1 s.

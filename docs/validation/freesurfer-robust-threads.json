@@ -1,8 +1,8 @@
 {
  "name": "freesurfer-robust-threads",
  "status": "experimental",
- "commit": "92fa21d085fe",
- "date": "2026-12-06",
+ "commit": "235668de",
+ "date": "2026-12-07",
  "programs": {
   "register": {
    "call": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta reg.lta --satit --iscale`) on ds000228-sub-pixar008",
@@ -62,8 +62,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 40.34,
-     "peak_mib": 1108.0,
+     "seconds": 17.63,
+     "peak_mib": 1107.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -72,8 +72,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 39.2,
-     "peak_mib": 1105.9,
+     "seconds": 16.42,
+     "peak_mib": 1106.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -82,8 +82,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 39.0,
-     "peak_mib": 1111.2,
+     "seconds": 16.23,
+     "peak_mib": 1105.1,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -147,8 +147,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 26.91,
-     "peak_mib": 464.8,
+     "seconds": 23.6,
+     "peak_mib": 464.6,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -157,8 +157,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 26.9,
-     "peak_mib": 463.5,
+     "seconds": 12.13,
+     "peak_mib": 463.4,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -167,8 +167,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 26.88,
-     "peak_mib": 464.4,
+     "seconds": 9.33,
+     "peak_mib": 464.0,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -232,8 +232,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 427.23,
-     "peak_mib": 1776.9,
+     "seconds": 254.27,
+     "peak_mib": 1777.0,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -242,8 +242,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 373.96,
-     "peak_mib": 2748.4,
+     "seconds": 196.77,
+     "peak_mib": 2930.1,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -252,8 +252,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 373.13,
-     "peak_mib": 2748.2,
+     "seconds": 196.06,
+     "peak_mib": 2920.3,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -317,8 +317,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 88.38,
-     "peak_mib": 1389.2,
+     "seconds": 51.13,
+     "peak_mib": 1388.8,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -327,8 +327,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 86.55,
-     "peak_mib": 1375.8,
+     "seconds": 48.59,
+     "peak_mib": 1376.8,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -337,8 +337,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 86.09,
-     "peak_mib": 1376.9,
+     "seconds": 48.27,
+     "peak_mib": 1376.7,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -402,8 +402,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 26.61,
-     "peak_mib": 345.3,
+     "seconds": 26.6,
+     "peak_mib": 344.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -412,8 +412,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 10.54,
-     "peak_mib": 345.2,
+     "seconds": 10.49,
+     "peak_mib": 345.8,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -422,8 +422,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 7.75,
-     "peak_mib": 345.0,
+     "seconds": 7.76,
+     "peak_mib": 345.8,
      "files_identical": true,
      "stdout_identical": true
     }

@@ -92,3 +92,51 @@ fn powell_reproduce_gives_the_official_outputs_and_fix_differs_only_with_a_notic
         (SKIPPED, NOT_PORTED, OFFICIAL_SHA256)
     );
 }
+
+/// The Powell costs on three threads (track C relay 55, the user's rule of 2026-11-30: FreeSurfer
+/// runs their loops on OpenMP's threads): `reproduce` gives the official one-thread lines.
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "about 7 minutes in a debug build: run with --release, or --ignored"
+)]
+fn powell_on_three_threads_gives_the_official_outputs() {
+    let cases = cases::powell_cases();
+    let chunks: Vec<&[String]> = cases.chunks(cases.len().div_ceil(4)).collect();
+    let outs: Vec<(String, Vec<&'static str>)> = std::thread::scope(|s| {
+        let handles: Vec<_> = chunks
+            .iter()
+            .map(|chunk| {
+                s.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|line| cases::run_line_threads(line, UpstreamDefects::Reproduce, 3))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a chunk of cases"))
+            .collect()
+    });
+    let mut h = Sha256::new();
+    let (mut skipped, mut not_ported) = (0, 0);
+    for (out, ids) in outs {
+        if out.contains("not ported yet") {
+            not_ported += 1;
+            h.update(b"NOTPORTED\n");
+        } else if ids.iter().any(|x| SKIP.contains(x)) {
+            skipped += 1;
+            h.update(b"SKIP\n");
+        } else {
+            h.update(out.as_bytes());
+            h.update(b"\n");
+        }
+    }
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(
+        (skipped, not_ported, hex.as_str()),
+        (SKIPPED, NOT_PORTED, OFFICIAL_SHA256)
+    );
+}

@@ -340,7 +340,11 @@ calls (two and three inputs): FreeSurfer's files the same at every count, its st
 inputs different from run to run at 4 and 8 threads (the registrations' lines interleave). The replica
 and the clean room may run the registrations of §4.2 side by side and the median of each voxel on
 larmorx's thread count (`--threads`'s when given), each registration's lines given whole and in the
-one-thread order.
+one-thread order; in §4.3's global iterations, as the official build does, each input's preparation (its
+images' pyramids and, with `--satit`, its saturation search) side by side and each input's mapping to the
+template (its warp, intensity scale and weights) beside the next input's registration, the registrations
+themselves one at a time; every part's lines given in the one-thread order (`Working on TP <i>`, the
+preparation's lines, the registration's, the mapping's, `Finished TP : <i>`).
 
 ## 8. The defects (`larmorx_core::defects`)
 FS-1080 (a missing argument: a crash; error by default), FS-1081 (threads: the one-thread order), FS-1082

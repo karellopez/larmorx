@@ -409,7 +409,14 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
   program; the B-spline resampling's loops are `if_ROMP(experimental)`, which run on one thread in the
   official build (ROMP's level is `assume_reproducible`).
 - **The port**: `MRIconvolve1d` on `Globals::threads` (set from the run's thread count in `main`), the
-  entropy images on the run's threads, the Powell costs' sums in the one-thread order on one thread.
+  entropy images on the run's threads, and (relay 55) the Powell costs' loops that FreeSurfer runs on
+  OpenMP's threads (`leastSquares`, `absDiff`, `tukeyBiweight` and its sum, `localNCC`'s block centres,
+  `mapMRI`): each term computed on a thread, a round of slices at a time, the terms added in the one-thread
+  order, so every count gives the one-thread sum bit for bit (`tests/cost_threads.rs` at 2, 3 and 8 threads;
+  the Powell family's official lines at three threads, `fs_robreg_powell_official.rs`; `check.py --family
+  powell --port-threads 8` and `--seed 1 --n 120 --port-threads 8` against FreeSurfer's one-thread lines: none
+  different). `mean` and `NCC`'s sums stay on one thread (their terms cost no more than the additions);
+  `JointHisto::create` has no OpenMP loop in FreeSurfer.
   The golden cases on three threads give the official value (`tests/mri_robust_register_golden.rs`,
   `three_threads_give_the_official_outputs`; the entropy images' printed thread count aside).
 - **FS-1336** (class b, nondeterminism): the Powell costs' partial sums meet in the order the threads
@@ -421,17 +428,41 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
 - **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
   thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
 
-  | call | threads | FreeSurfer | the port |
-  |---|---|---|---|
-  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.3 s |
-  | | 4 | 16.0, 16.0 s | 39.2 s |
-  | | 8 | 15.7, 15.7 s | 39.0 s |
-  | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s |
-  | | 4 | 9.6, 9.5 s | 26.9 s |
-  | | 8 | 7.7, 7.6 s | 26.9 s |
+  | call | threads | FreeSurfer | the port, relay 54 | the port, relay 55 |
+  |---|---|---|---|---|
+  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.3 s | 17.6 s |
+  | | 4 | 16.0, 16.0 s | 39.2 s | 16.4 s |
+  | | 8 | 15.7, 15.7 s | 39.0 s | 16.2 s |
+  | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s | 23.6 s |
+  | | 4 | 9.6, 9.5 s | 26.9 s | 12.1 s |
+  | | 8 | 7.7, 7.6 s | 26.9 s | 9.3 s |
 
+  FreeSurfer's runs are relay 54's (2026-12-06); relay 55's port runs from the clean commit 235668de.
   fMRIPrep's call: every file and standard output of both sides identical to FreeSurfer's one-thread
-  run at every count (FreeSurfer's own too). The port's gap there is the registration step at one
-  thread (its open speed item); the Powell costs' gap at 4 and 8 threads is FreeSurfer's threads, which
-  the port can match bit for bit by computing each voxel's terms on the threads and adding them in the
-  one-thread order (relay 55).
+  run at every count (FreeSurfer's own too). Peaks: the port 1,105-1,108 MiB against FreeSurfer's
+  1,093-1,101 MiB (fMRIPrep's call), 463-465 MiB against 458-466 MiB (`--cost LS`). The robust cost's
+  speed at one thread is §12's work. With `--cost LS` at 4 and 8 threads the port is still 1.2-1.3 times
+  FreeSurfer's: what stays on one thread (the terms' additions, `mean`, `NCC`'s sums, reading and
+  conforming the images, Powell's own steps) is relay 56's to measure.
+
+## 12. The robust registration step's speed at one thread (relay 55, bit for bit)
+
+- **Where the time went** (an instrumented scratch build on fMRIPrep's call, ds000228-sub-pixar008, one
+  thread; FreeSurfer's lines from `timeline.py --official`): each robust iteration at 256^3 took the port
+  8.1-8.3 s against FreeSurfer's 3.2-3.4 s: `mapToNewSpace`'s two `MRIlinearTransform`s 2.4 s each (the
+  general `MatrixMultiply`, sampler and `MRIsetVoxVal` for every voxel), `constructAb` 2.6 s (`MRIadd` and
+  `MRIscalarMul` 0.66 s and `MRIsubtract` with the blur 1.05 s through the general voxel functions; the
+  gradients 0.38 s; the counting and filling of `A` 0.4 s), the robust regression 0.5-0.7 s. Each Gaussian
+  pyramid took 2.2 s against 1.1 s: per level 0.61 s of convolution (0.5 s of it two `MRIcopyFrame`s) and
+  1.25 s of `MRIdownsample2BSpline`'s reduce filter.
+- **The changes** are fs.volume's (`docs/findings/freesurfer-volume.md` §33): the trilinear resampling read
+  straight from the buffers (`FrameSampler`), the voxelwise `float` arithmetic and frame copies over the
+  buffers, the B-spline reduce filter eight samples at a time, the B-spline transforms' loop; every
+  operation and its order kept.
+- **After** (`timeline.py`, one thread both): each 256^3 iteration 3.1-3.4 s against 3.2-3.3 s, each
+  pyramid 0.7 s against 1.1 s, the 128^3 iterations the same (0.4-0.6 s), reading 2.7 s against 2.4 s; the
+  whole call 17.6 s against 18.1 s (the threads record). Every output identical with `reproduce`: the
+  official tests (`fs_robreg_official.rs`, the Powell family's, the golden cases at one and three threads)
+  and fMRIPrep's call on the six recorded heads (`real.py --preload`, 2026-12-07: every head identical in
+  every byte in both modes, the port's peaks 1,091-1,603 MiB against FreeSurfer's 1,100-1,799 MiB).
+

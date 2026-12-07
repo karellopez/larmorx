@@ -283,3 +283,15 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
 - Relay 53 of track C (`AntsN4BiasFieldCorrectionFs`): `src/combine.rs` `mri_rescale_by_seg`, `utils/mri2.cpp`'s
   `MRIrescaleBySeg` (250-330) with its mask; FS-1329 (rule A: the voxels outside the mask stay 0 by default;
   `reproduce` gives them the rescaled value as FreeSurfer does).
+- Relay 55 of track C (speed, bit for bit; `docs/findings/freesurfer-robust-register.md` §12): `src/sample.rs`
+  `FrameSampler` (`MRIsampleVolumeFrameType`'s trilinear sample of a byte or `float` volume read straight from its
+  buffer, SSE's NaN rules kept; `None` where the general function decides) and `ByteSampler::try_sample`;
+  `src/xform.rs` `MRIlinearTransformInterp`'s trilinear loop through it (the product's `float` sums by fs.core's
+  `mul_rows4`, a `float` destination's stores straight, the general calls wherever they could print, note or
+  clip); `src/arith.rs` `MRIadd`, `MRIsubtract`, `MRIscalarMul` of `float` volumes and `MRIcopyFrame` of `float`
+  and byte frames straight from their buffers (`plain_voxels`); `src/bspline.rs` the reduce filter's interior
+  eight samples at a time (plain arithmetic on a line of finite samples, which makes no NaN or infinity), the
+  B-spline transforms' product by `mul_rows4`, the coefficients' layout once per transform, no division for an
+  index inside its axis. Tests: `the_frame_sampler_gives_the_general_samplers_bits`,
+  `the_reduce_filter_gives_the_one_sample_loops_bits`; the official cases (`tests/fs_volume_official.rs`) reach
+  every new path.

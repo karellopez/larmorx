@@ -284,3 +284,9 @@ added for `Scale`, BSD-3-Clause (VXL)).
   once (fs.gca's `gca_template_point_to_prior`) with each prior node's answer kept; `mri_make_uchar`'s
   `MatrixMultiply` through fs.core's 4 x 4 product (`mul4x4_vec4`, the same `float` sums) and its
   input's voxels through the frame reader.
+- Relay 55 of track C (threads, the user's rule of 2026-11-30): `mri_robust_template`'s `computeTemplate`
+  (`MultiRegistration.cpp` 601-840) runs each input's preparation (`setSourceAndTarget`'s pyramids and
+  `--satit`'s `findSaturation`) side by side on the run's threads and each input's mapping to the template
+  (the warp, its intensity scale, the weights' copy) on a thread beside the next registration, the
+  registrations one at a time as FreeSurfer's critical section; each part's lines and notices kept and
+  given in the one-thread order (`multireg.rs` `prepare_side_by_side`, `template_inputs_overlapped`).

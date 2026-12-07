@@ -62,7 +62,9 @@ use larmorx_core::defects::{FS_962, FS_963, FS_964};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply, rows4x4,
+};
 use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
@@ -880,6 +882,10 @@ fn axis_weights(
     let n2 = n.wrapping_mul(2).wrapping_sub(2);
     for k in 0..=degree.max(-1) {
         let v = &mut index[k as usize];
+        // an index inside an axis of two voxels or more stays (relay 55: no division)
+        if n > 1 && (0..n).contains(v) {
+            continue;
+        }
         *v = if n == 1 {
             0
         } else if *v < 0 {
@@ -988,7 +994,24 @@ fn window_sum(
     win: &Window,
     f: i32,
 ) -> Result<f64, Fatal> {
-    let flat = Flat::of(c).filter(|_| c.mtype == MRI_FLOAT);
+    window_sum_flat(g, err, b, c, win, f, coeff_flat(c))
+}
+
+/// [`Flat::of`] the coefficients when they are `float`s (the window's direct reads).
+fn coeff_flat(c: &Mri) -> Option<Flat> {
+    Flat::of(c).filter(|_| c.mtype == MRI_FLOAT)
+}
+
+/// [`window_sum`] with the coefficients' [`coeff_flat`] given (relay 55: once per transform).
+fn window_sum_flat(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    b: &MriBspline,
+    c: &Mri,
+    win: &Window,
+    f: i32,
+    flat: Option<Flat>,
+) -> Result<f64, Fatal> {
     // the window inside the extent (the mirrored indices always are) of a flat float volume:
     // direct reads in the same order
     if let Some(fl) = flat.filter(|fl| (f as u32) < fl.ext[3] as u32) {
@@ -1075,6 +1098,32 @@ pub fn mri_sample_bspline(
     }
     let win = window(g, out, err, bspline, c, (x, y, z), "MRIsampleBSpline")?;
     *pval = window_sum(g, err, bspline, c, &win, frame)?;
+    Ok(NO_ERROR)
+}
+
+/// [`mri_sample_bspline`] with the coefficients' [`coeff_flat`] given (the transforms' loops).
+#[allow(clippy::too_many_arguments)]
+fn sample_bspline_flat(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    bspline: &MriBspline,
+    flat: Option<Flat>,
+    (x, y, z): (f64, f64, f64),
+    frame: i32,
+    pval: &mut f64,
+) -> Result<i32, Fatal> {
+    let c = bspline.coeff.as_ref().expect("the B-spline's coefficients");
+    if frame >= c.nframes || frame < 0 {
+        *pval = c.outside_val;
+        return Ok(NO_ERROR);
+    }
+    if index_not_in_volume(c, x, y, z) == 1 {
+        *pval = c.outside_val;
+        return Ok(NO_ERROR);
+    }
+    let win = window(g, out, err, bspline, c, (x, y, z), "MRIsampleBSpline")?;
+    *pval = window_sum_flat(g, err, bspline, c, &win, frame, flat)?;
     Ok(NO_ERROR)
 }
 
@@ -1166,6 +1215,9 @@ pub fn mri_linear_transform_bspline(
     };
     let (w, h, dd) = (d.vg.width, d.vg.height, d.vg.depth);
     let dflat = Flat::of(d);
+    let cflat = coeff_flat(c);
+    // the product's `float` sums straight for a real 4 x 4 inverse (relay 55)
+    let rows = rows4x4(&ainv);
     let mut vx = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
     let mut vy = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
     vy.set_relt(4, 1, 1.0);
@@ -1174,14 +1226,35 @@ pub fn mri_linear_transform_bspline(
         for y2 in 0..h {
             vy.set_relt(2, 1, y2 as f32);
             for y1 in 0..w {
-                vy.set_relt(1, 1, y1 as f32);
-                matrix_multiply(g, out, err, Some(&ainv), Some(&vy), Some(&mut vx))?;
-                let x1 = f64::from(vx.relt(1, 1));
-                let x2 = f64::from(vx.relt(2, 1));
-                let x3 = f64::from(vx.relt(3, 1));
+                let (x1, x2, x3) = match &rows {
+                    Some(rows) => {
+                        // the product's first three rows (the fourth unused)
+                        let v = [y1 as f32, y2 as f32, y3 as f32, 1.0];
+                        let p = |r: usize| f64::from(dot_float(&rows[r], &v));
+                        (p(0), p(1), p(2))
+                    }
+                    None => {
+                        vy.set_relt(1, 1, y1 as f32);
+                        matrix_multiply(g, out, err, Some(&ainv), Some(&vy), Some(&mut vx))?;
+                        (
+                            f64::from(vx.relt(1, 1)),
+                            f64::from(vx.relt(2, 1)),
+                            f64::from(vx.relt(3, 1)),
+                        )
+                    }
+                };
                 for frame in 0..c.nframes {
                     let mut val = 0.0f64;
-                    mri_sample_bspline(g, out, err, bspline, x1, x2, x3, frame, &mut val)?;
+                    sample_bspline_flat(
+                        g,
+                        out,
+                        err,
+                        bspline,
+                        cflat,
+                        (x1, x2, x3),
+                        frame,
+                        &mut val,
+                    )?;
                     set(g, err, d, dflat, y1, y2, y3, frame, val as f32)?;
                 }
             }
@@ -1403,7 +1476,47 @@ fn reduce_centered(input: &[f64], output: &mut [f64], g: &[f64]) {
     let n = nred * 2;
     let kn = 2 * n;
     let mut y = vec![0.0f64; n as usize];
+    // the samples whose taps all lie inside the line (no mirrored index), eight at a time: each
+    // its own sum in the same order (relay 55 of track C: the robust registration's pyramids),
+    // the same bits. A line of finite samples (a `float` image's, the weights below 1) makes no
+    // NaN and no infinity, so plain arithmetic is SSE's there.
+    let reach = g.len() as i64 - 1;
+    let (lo, hi) = (reach, n - reach);
+    let finite = input.iter().all(|x| x.is_finite() && x.abs() < 1e300);
+    let mut k = lo.max(0);
+    const L: usize = 8;
+    while k + L as i64 <= hi {
+        let ku = k as usize;
+        let mut v = [0.0f64; L];
+        if finite {
+            for (j, vj) in v.iter_mut().enumerate() {
+                *vj = input[ku + j] * g[0];
+            }
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                let (a, b) = (&input[ku - i..ku - i + L], &input[ku + i..ku + i + L]);
+                for j in 0..L {
+                    v[j] += (a[j] + b[j]) * gi;
+                }
+            }
+        } else {
+            for (j, vj) in v.iter_mut().enumerate() {
+                *vj = mul64(input[ku + j], g[0]);
+            }
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                for (j, vj) in v.iter_mut().enumerate() {
+                    let (i1, i2) = (ku + j - i, ku + j + i);
+                    *vj = add64(*vj, mul64(add64(input[i1], input[i2]), gi));
+                }
+            }
+        }
+        y[ku..ku + L].copy_from_slice(&v);
+        k += L as i64;
+    }
+    let done = lo.max(0)..k;
     for k in 0..n {
+        if done.contains(&k) {
+            continue;
+        }
         let mut v = mul64(input[k as usize], g[0]);
         for (i, &gi) in g.iter().enumerate().skip(1) {
             let i = i as i64;
@@ -1901,6 +2014,86 @@ mod tests {
                 axis_weights(&mut sink, degree, 50, x + 10.0, &mut idx, &mut wt).unwrap();
                 let s: f64 = wt[..=degree as usize].iter().sum();
                 assert!((s - 1.0).abs() < 1e-12, "degree {degree} x {x}: {s}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod reduce_tests {
+    use super::*;
+
+    /// `ReduceCentered_1D` one sample at a time (the loop before relay 55's eight-sample one).
+    fn reduce_reference(input: &[f64], output: &mut [f64], g: &[f64]) {
+        let nred = (input.len() / 2) as i64;
+        let n = nred * 2;
+        let kn = 2 * n;
+        let mut y = vec![0.0f64; n as usize];
+        for k in 0..n {
+            let mut v = mul64(input[k as usize], g[0]);
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                let i = i as i64;
+                let (mut i1, mut i2) = (k - i, k + i);
+                if i1 < 0 {
+                    i1 = (2 * n - 1 - i1) % kn;
+                    if i1 >= n {
+                        i1 = kn - i1 - 1;
+                    }
+                }
+                if i2 > n - 1 {
+                    i2 %= kn;
+                    if i2 >= n {
+                        i2 = kn - i2 - 1;
+                    }
+                }
+                v = add64(v, mul64(add64(input[i1 as usize], input[i2 as usize]), gi));
+            }
+            y[k as usize] = v;
+        }
+        for kk in 0..nred as usize {
+            output[kk] = mul64(add64(y[2 * kk + 1], y[2 * kk]), 0.5);
+        }
+    }
+
+    /// The reduce filter gives the one-sample loop's bits for lines of 1 to 300 samples: finite
+    /// ones, and ones with NaNs of several payloads (built from their bits), infinities and huge
+    /// values (relay 55 of track C).
+    #[test]
+    fn the_reduce_filter_gives_the_one_sample_loops_bits() {
+        let mut x: u64 = 0x2ed0_ce00;
+        let mut next = || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            x >> 11
+        };
+        let specials = [
+            f64::from_bits(0x7ff8_0000_0000_0123),
+            f64::from_bits(0xfff8_0000_0000_0042),
+            f64::from_bits(0x7ff0_0000_0000_0001),
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            1e308,
+            -1e301,
+        ];
+        for n in 1..=300usize {
+            for kind in 0..3 {
+                let input: Vec<f64> = (0..n)
+                    .map(|_| {
+                        let r = next();
+                        if kind > 0 && r % (20 * kind as u64) == 0 {
+                            specials[(r / 20 % specials.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % 1_000_000) as f64 / 3.0 - 150_000.0
+                        }
+                    })
+                    .collect();
+                let mut a = vec![0.0f64; n / 2];
+                let mut b = vec![0.0f64; n / 2];
+                reduce_centered(&input, &mut a, &CENTERED3_G);
+                reduce_reference(&input, &mut b, &CENTERED3_G);
+                let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                assert_eq!(bits(&a), bits(&b), "a line of {n}, kind {kind}");
             }
         }
     }

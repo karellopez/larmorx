@@ -345,29 +345,41 @@ impl<'a> ByteSampler<'a> {
         frame: i32,
         pval: &mut f64,
     ) -> i32 {
+        match self.try_sample(mri, x, y, z, frame) {
+            Some(v) => {
+                *pval = v;
+                NO_ERROR
+            }
+            None => sample_volume_frame(g, err, mri, x, y, z, frame, pval),
+        }
+    }
+
+    /// [`ByteSampler::sample`] where it reads the buffer straight (`Some(value)`, the same bits),
+    /// `None` where it would go through [`sample_volume_frame`] (a frame the volume does not have,
+    /// a coordinate of magnitude 1e9 or more): no state touched, so the samples of a cost can be
+    /// taken on several threads and a chunk that meets a `None` taken again in order.
+    #[inline]
+    pub fn try_sample(&self, mri: &Mri, x: f64, y: f64, z: f64, frame: i32) -> Option<f64> {
         let lim = 1.0e9;
         if !(0..self.nframes).contains(&frame) || !(x.abs() < lim && y.abs() < lim && z.abs() < lim)
         {
-            return sample_volume_frame(g, err, mri, x, y, z, frame, pval);
+            return None;
         }
         let (w, h, d) = (self.w, self.h, self.d);
         if whole(x) && whole(y) && whole(z) {
             // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
             if index_not_in_volume(mri, x, y, z) == 1 {
-                *pval = self.outside;
-                return NO_ERROR;
+                return Some(self.outside);
             }
             let near = |v: f64, n: i32| {
                 let v = (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32;
                 v.clamp(0, n - 1)
             };
             let (xv, yv, zv) = (near(x, w), near(y, h), near(z, d));
-            *pval = self.at(zv + frame * d, yv, xv);
-            return NO_ERROR;
+            return Some(self.at(zv + frame * d, yv, xv));
         }
         if index_not_in_volume(mri, x, y, z) == 1 {
-            *pval = self.outside;
-            return NO_ERROR;
+            return Some(self.outside);
         }
         let clampf = |v: f64, n: i32| {
             let v = if v >= f64::from(n) {
@@ -414,8 +426,148 @@ impl<'a> ByteSampler<'a> {
         s += t6;
         s += t7;
         s += t8;
-        *pval = s;
-        NO_ERROR
+        Some(s)
+    }
+}
+
+/// [`sample_volume_frame_type`] with `SAMPLE_TRILINEAR` of a volume of bytes or `float`s, faster
+/// (the robust registration resamples its images at every step: `MRIlinearTransform`): the same
+/// operations in the same order (the nearest voxel for whole coordinates, else the trilinear
+/// sample with SSE's NaN rules), the voxels read straight from the volume's buffer. Made by
+/// [`FrameSampler::new`] for a volume whose rows are laid out as its row pointers step them
+/// (`None` otherwise); [`FrameSampler::try_sample`] answers `None` where the general function
+/// must decide (a frame the volume does not have, a coordinate that is not finite or of magnitude
+/// 1e9 or more).
+pub struct FrameSampler<'a> {
+    data: &'a [u8],
+    w: i32,
+    h: i32,
+    d: i32,
+    nframes: i32,
+    /// the voxels from one row to the next (`vox_per_row`)
+    row: usize,
+    /// 4 for `float`s, 1 for bytes
+    size: usize,
+    outside: f64,
+}
+
+impl<'a> FrameSampler<'a> {
+    /// The sampler of `mri` when it is a volume of bytes or `float`s with its voxels.
+    pub fn new(mri: &'a Mri) -> Option<FrameSampler<'a>> {
+        let data = mri.chunk.as_deref()?;
+        let (w, h, d, nf) = (mri.vg.width, mri.vg.height, mri.vg.depth, mri.nframes);
+        let size = match (mri.mtype, mri.bytes_per_vox) {
+            (MRI_UCHAR, 1) => 1usize,
+            (MRI_FLOAT, 4) => 4usize,
+            _ => return None,
+        };
+        // the row pointers as the header's extent lays them out
+        let sh = &mri.shape;
+        if w < 1
+            || h < 1
+            || d < 1
+            || nf < 1
+            || (sh.height, sh.depth, sh.nframes) != (i64::from(h), i64::from(d), i64::from(nf))
+        {
+            return None;
+        }
+        let row = usize::try_from(mri.vox_per_row).ok()?;
+        let rows = (d as usize)
+            .checked_mul(nf as usize)?
+            .checked_mul(h as usize)?;
+        let need = rows.checked_mul(row)?.checked_mul(size)?;
+        if row < w as usize || (need as u64) > mri.bytes_total || need > data.len() {
+            return None;
+        }
+        Some(FrameSampler {
+            data,
+            w,
+            h,
+            d,
+            nframes: nf,
+            row,
+            size,
+            outside: mri.outside_val,
+        })
+    }
+
+    #[inline(always)]
+    fn at(&self, sl: i32, y: i32, x: i32) -> f64 {
+        let o = ((sl as usize * self.h as usize + y as usize) * self.row + x as usize) * self.size;
+        if self.size == 4 {
+            f64::from(f32::from_le_bytes([
+                self.data[o],
+                self.data[o + 1],
+                self.data[o + 2],
+                self.data[o + 3],
+            ]))
+        } else {
+            f64::from(self.data[o])
+        }
+    }
+
+    /// `MRIsampleVolumeFrameType(mri, x, y, z, frame, SAMPLE_TRILINEAR, &v)` (`mri` the sampler's
+    /// volume), or `None` (see [`FrameSampler`]).
+    #[inline]
+    pub fn try_sample(&self, mri: &Mri, x: f64, y: f64, z: f64, frame: i32) -> Option<f64> {
+        let lim = 1.0e9;
+        if !(0..self.nframes).contains(&frame) || !(x.abs() < lim && y.abs() < lim && z.abs() < lim)
+        {
+            return None;
+        }
+        let (w, h, d) = (self.w, self.h, self.d);
+        if index_not_in_volume(mri, x, y, z) == 1 {
+            return Some(self.outside);
+        }
+        if whole(x) && whole(y) && whole(z) {
+            // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
+            let near = |v: f64, n: i32| {
+                let v = (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32;
+                v.clamp(0, n - 1)
+            };
+            let (xv, yv, zv) = (near(x, w), near(y, h), near(z, d));
+            // a float voxel as `float`, then `double`
+            return Some(self.at(zv + frame * d, yv, xv));
+        }
+        let clampf = |v: f64, n: i32| {
+            let v = if v >= f64::from(n) {
+                f64::from(n) - 1.0
+            } else {
+                v
+            };
+            if v < 0.0 { 0.0 } else { v }
+        };
+        let (x, y, z) = (clampf(x, w), clampf(y, h), clampf(z, d));
+        let lo = |v: f64| cvtt(v).max(0);
+        let (xm, ym, zm) = (lo(x), lo(y), lo(z));
+        let (xp, yp, zp) = (
+            (xm + 1).min(w - 1),
+            (ym + 1).min(h - 1),
+            (zm + 1).min(d - 1),
+        );
+        let xmd = x - f64::from(xm as f32);
+        let ymd = y - f64::from(ym as f32);
+        let zmd = z - f64::from(zm as f32);
+        let (xpd, ypd, zpd) = (1.0 - xmd, 1.0 - ymd, 1.0 - zmd);
+        let base = frame * d;
+        let v = |xi: i32, yi: i32, zi: i32| self.at(base + zi, yi, xi);
+        // [`trilinear`]'s corners and additions
+        let t1 = mul64(xpd * ypd * zpd, v(xm, ym, zm));
+        let t2 = mul64(xpd * ypd * zmd, v(xm, ym, zp));
+        let t3 = mul64(xpd * ymd * zpd, v(xm, yp, zm));
+        let t4 = mul64(xpd * ymd * zmd, v(xm, yp, zp));
+        let t5 = mul64(xmd * ypd * zpd, v(xp, ym, zm));
+        let t6 = mul64(xmd * ypd * zmd, v(xp, ym, zp));
+        let t7 = mul64(xmd * ymd * zpd, v(xp, yp, zm));
+        let t8 = mul64(xmd * ymd * zmd, v(xp, yp, zp));
+        let mut s = add64(t1, t2);
+        s = add64(s, t3);
+        s = add64(t4, s);
+        s = add64(s, t5);
+        s = add64(t6, s);
+        s = add64(t7, s);
+        s = add64(s, t8);
+        Some(s)
     }
 }
 
@@ -959,6 +1111,124 @@ mod byte_sampler_tests {
                         "({px}, {py}, {pz}) frame {f} of {w} x {h} x {d} x {nf}"
                     );
                 }
+            }
+        }
+    }
+
+    /// [`FrameSampler::try_sample`] gives [`sample_volume_frame_type`]'s trilinear value bits,
+    /// without status, message or notice, wherever it answers (relay 55 of track C): byte and
+    /// `float` volumes (`float` voxels with NaNs of several payloads, built from their bits,
+    /// infinities and large values), points inside, on the edges, outside, at whole coordinates,
+    /// at NaN, at huge values and at frames the volume does not have, in both modes; and it
+    /// answers for every finite point below 1e9 of a frame the volume has.
+    #[test]
+    fn the_frame_sampler_gives_the_general_samplers_bits() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for &(w, h, d, nf, outside, ty) in &[
+                (7, 5, 4, 1, 0.0, MRI_FLOAT),
+                (6, 9, 3, 3, -1.0, MRI_FLOAT),
+                (1, 4, 2, 2, 7.0, MRI_FLOAT),
+                (5, 1, 1, 1, 0.0, MRI_FLOAT),
+                (7, 5, 4, 2, 0.0, MRI_UCHAR),
+                (1, 4, 2, 1, 3.0, MRI_UCHAR),
+            ] {
+                let mut g = Globals::new(mode);
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let mut m = mri_alloc_sequence(&mut g, &mut out, &mut err, w, h, d, ty, nf)
+                    .expect("a volume");
+                m.outside_val = outside;
+                let mut x: u64 = 0xf5a3_0000 + (w * 100 + h * 10 + d) as u64;
+                let mut next = || {
+                    x = x
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    x >> 11
+                };
+                let floats = [
+                    f32::from_bits(0x7fc0_0123),
+                    f32::from_bits(0xffc0_0042),
+                    f32::from_bits(0x7f80_0001),
+                    f32::INFINITY,
+                    f32::NEG_INFINITY,
+                    3.0e38,
+                    -2.5e38,
+                    -0.0,
+                ];
+                let c = m.chunk.as_mut().expect("voxels");
+                if ty == MRI_FLOAT {
+                    for v in c.as_chunks_mut::<4>().0 {
+                        let r = next();
+                        let val = if r % 9 == 0 {
+                            floats[(r / 9 % floats.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % 20_000) as f32 / 7.0 - 1000.0
+                        };
+                        *v = val.to_le_bytes();
+                    }
+                } else {
+                    for b in c.iter_mut() {
+                        *b = (next() & 0xff) as u8;
+                    }
+                }
+                let s = FrameSampler::new(&m).expect("a frame sampler");
+                let nan = f64::from_bits(0x7ff8_0000_0000_0123);
+                let specials = [
+                    0.0,
+                    -0.0,
+                    0.5,
+                    -0.5,
+                    -0.49,
+                    -0.51,
+                    1.0,
+                    2.0,
+                    3.25,
+                    1e9,
+                    -1e9,
+                    2.5e9,
+                    nan,
+                    f64::INFINITY,
+                    4.000_000_1,
+                    3.999_999_9,
+                ];
+                let mut coord = |n: i32, k: u64| -> f64 {
+                    match k % 5 {
+                        0 => specials[(next() % specials.len() as u64) as usize],
+                        1 => f64::from((next() % (n as u64 + 4)) as i32 - 2),
+                        _ => (next() % 100_000) as f64 / 100_000.0 * f64::from(n + 2) - 1.0,
+                    }
+                };
+                let mut answered = 0;
+                for k in 0..4000u64 {
+                    let (px, py, pz) = (coord(w, k), coord(h, k / 5), coord(d, k / 25));
+                    let f = ((k / 7) % (nf as u64 + 2)) as i32 - (k % 13 == 0) as i32;
+                    let fast = s.try_sample(&m, px, py, pz, f);
+                    let ok = |v: f64| v.is_finite() && v.abs() < 1e9;
+                    if ok(px) && ok(py) && ok(pz) && (0..nf).contains(&f) {
+                        assert!(fast.is_some(), "({px}, {py}, {pz}) frame {f}");
+                    }
+                    let Some(fv) = fast else { continue };
+                    answered += 1;
+                    let mut g1 = Globals::new(mode);
+                    let mut e1 = Vec::new();
+                    let mut v1 = 12.5;
+                    let r1 = sample_volume_frame_type(
+                        &mut g1,
+                        &mut e1,
+                        &m,
+                        px,
+                        py,
+                        pz,
+                        f,
+                        SAMPLE_TRILINEAR,
+                        &mut v1,
+                    );
+                    assert_eq!(
+                        (r1, v1.to_bits(), e1.len(), g1.notices.as_slice().len()),
+                        (NO_ERROR, fv.to_bits(), 0, 0),
+                        "({px}, {py}, {pz}) frame {f} of {w} x {h} x {d} x {nf}, type {ty}"
+                    );
+                }
+                assert!(answered > 1000);
             }
         }
     }

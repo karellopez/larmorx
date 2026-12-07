@@ -2,7 +2,7 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! The Powell registration's costs timed on one byte image pair (relay 49 of track C, the costs'
-//! speed): `costs_bench <n> <evals>` makes two `n`^3 byte images of seeded noise (integer
+//! speed): `costs_bench <n> <evals> [threads]` makes two `n`^3 byte images of seeded noise (integer
 //! arithmetic), and times `<evals>` evaluations of the least-squares, normalised-correlation and
 //! byte-sampling paths with a small rotation, printing nanoseconds per voxel and a checksum.
 
@@ -19,6 +19,8 @@ fn main() {
     let n: i32 = a.get(1).and_then(|v| v.parse().ok()).unwrap_or(128);
     let evals: usize = a.get(2).and_then(|v| v.parse().ok()).unwrap_or(5);
     let mut g = Globals::new(UpstreamDefects::Fix);
+    // the run's threads (relay 55: the costs' loops on them)
+    g.threads = a.get(3).and_then(|v| v.parse().ok()).unwrap_or(1);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut s = mri_alloc(&mut g, &mut out, &mut err, n, n, n, MRI_UCHAR).expect("s");
     let mut t = mri_alloc(&mut g, &mut out, &mut err, n, n, n, MRI_UCHAR).expect("t");

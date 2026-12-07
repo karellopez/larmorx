@@ -245,6 +245,75 @@ pub(crate) fn setv(
     mri_set_vox_val(g, err, v.d(), x, y, z, f, val, 0).map(|_| ())
 }
 
+/// The bytes of the first `nf` frames of a `float` volume of extent `w h d` whose voxels lie in
+/// one buffer as its row pointers step them (relay 55 of track C: the voxelwise functions'
+/// `float` fast paths); `None` for any other volume.
+fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+    plain_voxels(m, MRI_FLOAT, w, h, d, nf)
+}
+
+/// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT` or `MRI_UCHAR`).
+fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+    let size = match ty {
+        MRI_FLOAT => 4usize,
+        MRI_UCHAR => 1usize,
+        _ => return None,
+    };
+    let c = m.chunk.as_deref()?;
+    if m.mtype != ty
+        || m.bytes_per_vox != size
+        || (m.vg.width, m.vg.height, m.vg.depth) != (w, h, d)
+        || w < 1
+        || h < 1
+        || d < 1
+        || nf < 1
+        || m.nframes < nf
+    {
+        return None;
+    }
+    let sh = &m.shape;
+    if (sh.height, sh.depth, sh.nframes) != (i64::from(h), i64::from(d), i64::from(m.nframes)) {
+        return None;
+    }
+    let (wu, hu, du) = (w as usize, h as usize, d as usize);
+    let wh = wu.checked_mul(hu)?;
+    let whd = wh.checked_mul(du)?;
+    let need = whd.checked_mul(nf as usize)?.checked_mul(size)?;
+    let ok = m.vox_per_row == wu as u64
+        && m.vox_per_slice == wh as u64
+        && m.vox_per_vol == whd as u64
+        && c.len() >= need
+        && need as u64 <= m.bytes_total;
+    ok.then_some(need)
+}
+
+/// Every `float` voxel of the first `bytes / 4` of the destination set to `op(a, b)` (`a`, `b` the
+/// sources' voxels at the same place, a source that is the destination read before the write;
+/// without a second source `b` is 0): the voxel loops' values where every volume has
+/// [`plain_floats`] layout.
+fn float_voxels(v: &mut Vols, bytes: usize, second: bool, op: impl Fn(f32, f32) -> f32) {
+    let (sa, sb, dm) = v.split();
+    let dc = dm.chunk.as_mut().expect("the destination's voxels");
+    let ca = sa.map(|m| m.chunk.as_deref().expect("the source's voxels"));
+    let cb = sb.map(|m| m.chunk.as_deref().expect("the source's voxels"));
+    let get = |c: &[u8], o: usize| f32::from_le_bytes([c[o], c[o + 1], c[o + 2], c[o + 3]]);
+    for o in (0..bytes).step_by(4) {
+        let x = match ca {
+            Some(c) => get(c, o),
+            None => get(dc, o),
+        };
+        let y = if second {
+            match cb {
+                Some(c) => get(c, o),
+                None => get(dc, o),
+            }
+        } else {
+            0.0
+        };
+        dc[o..o + 4].copy_from_slice(&op(x, y).to_le_bytes());
+    }
+}
+
 /// `MRIclone(mri_src, NULL)`'s allocation when `v` has no destination: `MRIallocSequence` of the
 /// source's extent, type and frames, then (as `MRIclone` does on any destination) the colour
 /// table's deep copy and `MRIcopyHeader`.
@@ -461,6 +530,29 @@ fn copy_frame(
         );
         return Ok(false);
     }
+    // a frame of `float`s or bytes into a volume of that type and layout: its bytes (a voxel read
+    // as `float` and stored back unchanged)
+    let ty = v.a().mtype;
+    if (0..v.a().nframes).contains(&src_frame)
+        && dst_frame >= 0
+        && let (Some(sn), Some(_)) = (
+            plain_voxels(v.a(), ty, w, h, d, src_frame + 1),
+            plain_voxels(v.dref(), ty, w, h, d, dst_frame + 1),
+        )
+    {
+        let len = sn / (src_frame as usize + 1);
+        let (so, dof) = (src_frame as usize * len, dst_frame as usize * len);
+        let (sa, _, dm) = v.split();
+        let dc = dm.chunk.as_mut().expect("the destination's voxels");
+        match sa {
+            Some(m) => {
+                let sc = m.chunk.as_deref().expect("the source's voxels");
+                dc[dof..dof + len].copy_from_slice(&sc[so..so + len]);
+            }
+            None => dc.copy_within(so..so + len, dof),
+        }
+        return Ok(true);
+    }
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
@@ -579,7 +671,20 @@ pub fn mri_scalar_mul(
     p: Pair,
     scalar: f32,
 ) -> Result<Ret<Mri>, Fatal> {
-    voxelwise(g, out, err, p, true, |_, val| mul(val, scalar))
+    let (mut v, _) = Vols::of_pair(p);
+    clone_into(g, out, err, &mut v)?;
+    let a = v.a();
+    let (w, h, d, nf) = (a.vg.width, a.vg.height, a.vg.depth, a.nframes);
+    // a `float` volume into a `float` destination of its layout: the voxels straight
+    if let (Some(n), Some(_)) = (
+        plain_floats(v.a(), w, h, d, nf),
+        plain_floats(v.dref(), w, h, d, nf),
+    ) {
+        float_voxels(&mut v, n, false, |x, _| mul(x, scalar));
+        return Ok(v.done());
+    }
+    voxelwise_into(g, err, &mut v, true, |_, val| mul(val, scalar))?;
+    Ok(v.done())
 }
 
 /// The functions that map each voxel of each frame (frames outermost when `frames_first`, else
@@ -1337,6 +1442,15 @@ pub fn mri_subtract(
         }
         return Ok(v.done());
     }
+    // three `float` volumes of one layout: the voxels straight
+    if let (Some(n), Some(_), Some(_)) = (
+        plain_floats(v.a(), w, h, d, nframes),
+        plain_floats(v.b(), w, h, d, nframes),
+        plain_floats(v.dref(), w, h, d, nframes),
+    ) {
+        float_voxels(&mut v, n, true, sub);
+        return Ok(v.done());
+    }
     const WHAT: &str = "MRIsubtract";
     let mut val = 0.0f32;
     let mut s: i64 = 0;
@@ -1421,6 +1535,15 @@ pub fn mri_add(
                 }
             }
         }
+        return Ok(v.done());
+    }
+    // three `float` volumes of one layout: the voxels straight (`add_cast`'s `float` sum)
+    if let (Some(n), Some(_), Some(_)) = (
+        plain_floats(v.a(), w, h, d, nframes),
+        plain_floats(v.b(), w, h, d, nframes),
+        plain_floats(v.dref(), w, h, d, nframes),
+    ) {
+        float_voxels(&mut v, n, true, add);
         return Ok(v.done());
     }
     const WHAT: &str = "MRIadd";

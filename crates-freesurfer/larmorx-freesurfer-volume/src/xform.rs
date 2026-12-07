@@ -27,11 +27,13 @@ use larmorx_core::defects::FS_325;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply, rows4x4,
+};
 use larmorx_freesurfer_core::matrix_ops::{matrix_determinant, matrix_inverse, matrix_print};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::utils::nint;
-use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri};
 use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
@@ -40,11 +42,52 @@ use crate::bspline::{mri_sample_bspline, mri_to_bspline};
 use crate::coords::get_slice_direction;
 use crate::resize::{MRI_CORONAL, MRI_HORIZONTAL, MRI_SAGITTAL};
 use crate::sample::{
-    SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_TRILINEAR, sample_volume_frame_type,
+    FrameSampler, SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_TRILINEAR, sample_volume_frame_type,
 };
 
 /// An unused bit pattern (a signalling NaN no arithmetic makes) marking a sample not written.
 const UNWRITTEN: u64 = 0x7ff4_dead_beef_0002;
+
+/// A `float` volume whose voxels lie in one buffer as its row pointers step them: a voxel inside
+/// its extent stored straight, as `MRIsetVoxVal` stores a `float` (no clipping).
+struct FloatVoxels {
+    w: usize,
+    h: usize,
+    d: usize,
+    nf: i32,
+}
+
+impl FloatVoxels {
+    fn of(m: &Mri) -> Option<FloatVoxels> {
+        let c = m.chunk.as_deref()?;
+        let (w, h, d, nf) = (m.vg.width, m.vg.height, m.vg.depth, m.nframes);
+        if m.mtype != MRI_FLOAT || m.bytes_per_vox != 4 || w < 1 || h < 1 || d < 1 || nf < 1 {
+            return None;
+        }
+        let (wu, hu, du) = (w as usize, h as usize, d as usize);
+        let wh = wu.checked_mul(hu)?;
+        let whd = wh.checked_mul(du)?;
+        let need = whd.checked_mul(nf as usize)?.checked_mul(4)?;
+        let sh = &m.shape;
+        let ok = (sh.height, sh.depth, sh.nframes) == (i64::from(h), i64::from(d), i64::from(nf))
+            && m.vox_per_row == wu as u64
+            && m.vox_per_slice == wh as u64
+            && m.vox_per_vol == whd as u64
+            && c.len() >= need
+            && need as u64 <= m.bytes_total;
+        ok.then_some(FloatVoxels {
+            w: wu,
+            h: hu,
+            d: du,
+            nf,
+        })
+    }
+
+    #[inline(always)]
+    fn at(&self, x: i32, y: i32, z: i32, f: i32) -> usize {
+        4 * (((f as usize * self.d + z as usize) * self.h + y as usize) * self.w + x as usize)
+    }
+}
 
 /// `MRIsetValues(mri, val)`: every voxel of every frame set to `val` with `MRIsetVoxVal`
 /// (frames outermost, then x, y, z).
@@ -143,6 +186,69 @@ pub fn mri_linear_transform_interp(
     let mut vy = matrix_alloc(g, out, err, 4, 1, MATRIX_REAL)?.expect("a 4 x 1 vector");
     vy.set_relt(4, 1, 1.0);
     let (mut val, mut written) = (0.0f64, false);
+    if interp == SAMPLE_TRILINEAR
+        && let (Some(rows), Some(fs)) = (rows4x4(&ainv), FrameSampler::new(src))
+    {
+        // the same voxels faster (relay 55 of track C: the robust registration's resampling): the
+        // product's `float` sums, the samples and a `float` destination's stores straight, the
+        // general calls wherever they could print, note or clip
+        let fw = FloatVoxels::of(d);
+        for y3 in 0..dd {
+            for y2 in 0..h {
+                for y1 in 0..w {
+                    // the product's first three rows (`MatrixMultiply`'s sums; the fourth unused)
+                    let v = [y1 as f32, y2 as f32, y3 as f32, 1.0];
+                    let p = |r: usize| f64::from(dot_float(&rows[r], &v));
+                    let (x1, x2, x3) = (p(0), p(1), p(2));
+                    let safe = |v: f64| v.abs() < 1.0e9;
+                    if !(safe(x1) && safe(x2) && safe(x3))
+                        && nint(g, x1) == g.gx
+                        && nint(g, x2) == g.gy
+                    {
+                        nint(g, x3);
+                    }
+                    for frame in 0..src.nframes {
+                        match fs.try_sample(src, x1, x2, x3, frame) {
+                            Some(v) => {
+                                val = v;
+                                written = true;
+                            }
+                            None => {
+                                let mut v = f64::from_bits(UNWRITTEN);
+                                sample_volume_frame_type(
+                                    g, err, src, x1, x2, x3, frame, interp, &mut v,
+                                );
+                                if v.to_bits() != UNWRITTEN {
+                                    val = v;
+                                    written = true;
+                                } else if !written {
+                                    g.notices.add(
+                                        &FS_325,
+                                        "MRIlinearTransformInterp stores a sample value never written",
+                                    );
+                                }
+                            }
+                        }
+                        match &fw {
+                            Some(fw) if frame < fw.nf => {
+                                let o = fw.at(y1, y2, y3, frame);
+                                d.chunk.as_mut().expect("the voxels")[o..o + 4]
+                                    .copy_from_slice(&(val as f32).to_le_bytes());
+                            }
+                            _ => {
+                                mri_set_vox_val(g, err, d, y1, y2, y3, frame, val as f32, 0)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        d.vg.ras_good_flag = 1;
+        return Ok(match fresh {
+            Some(m) => Ret::New(m),
+            None => Ret::Given,
+        });
+    }
     for y3 in 0..dd {
         vy.set_relt(3, 1, y3 as f32);
         for y2 in 0..h {

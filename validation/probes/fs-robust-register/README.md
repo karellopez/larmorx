@@ -88,6 +88,11 @@ plan is in `specs/mri_robust_register.md` §7.
   13 identical, 0 different, the same `OFFICIAL_SHA256` (`7d92cb63...`) with the decided `cabs` and
   `csqrt` alone (`fs-complex-decided`) as with the template's preload (`fs-template-decided`,
   `acos` and `clog` too). Log `oracles/logs/fs-found-c-r52-golden-record.log`.
+- `check.py --port-threads <n>` (relay 55): the port on `<n>` threads against FreeSurfer's one-thread lines
+  (the Powell costs' loops on the run's threads, their sums in the one-thread order). Measured 2026-12-07
+  with `--preload` and 8 threads (logs `oracles/logs/fs-found-c-r55-chk-{powell8,seed8}.log`): `--family powell` 36
+  identical, 0 different, 4 not compared (FS-1063) of 40; `--seed 1 --n 120` 112 identical, 0 different, 8
+  not compared.
 - `timeline.py` (relay 49): every line of a run's standard output with the seconds since the start
   and since the line before, the port's program or (`--official`, `--preload`) FreeSurfer's: where
   the time goes (the Powell costs' speed: `docs/findings/freesurfer-robust-register.md` §10).

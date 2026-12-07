@@ -122,5 +122,7 @@ time, the same thread count on both sides; the record `docs/validation/freesurfe
 
 Every file and standard output (the times and the printed thread count masked) identical to FreeSurfer's
 one-thread run at every count, FreeSurfer's own at 4 and 8 (twice each) too: neither side's output
-depends on its thread count. Peak 345 MiB against FreeSurfer's 413-414 MiB.
+depends on its thread count. Peak 345 MiB against FreeSurfer's 413-414 MiB. Relay 55's record (the
+port from the clean commit 235668de, FreeSurfer's runs relay 54's): the same 26.6, 10.5 and 7.8 s, every
+file and standard output identical to FreeSurfer's one-thread run.
 

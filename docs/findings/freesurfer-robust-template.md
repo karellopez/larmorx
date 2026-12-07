@@ -208,24 +208,39 @@ only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311,
   with its own copy of the run's state and its own lines and notices, given afterwards in the
   one-thread order; the registrations' own loops on one thread, as OpenMP does not nest), the median on
   the run's threads (each voxel alone), `MRIconvolve1d` on `Globals::threads`; `--threads <n>` sets the
-  count. `computeTemplate`'s pyramids and saturations still run one input after the other (relay 55).
+  count. Relay 55: `computeTemplate`'s global iterations as FreeSurfer's loop runs them: each input's
+  preparation (`setSourceAndTarget`'s pyramids and `--satit`'s `findSaturation`) side by side
+  (`prepare_side_by_side`, each with a copy of the run's state and its share of the threads), the
+  registrations one at a time on the run's thread (FreeSurfer's critical section), each input's mapping to
+  the template (`LTAtransformBSpline`, its intensity scale, the weights' copy: outside FreeSurfer's critical
+  section) on a thread of its own beside the next input's registration (`template_inputs_overlapped`); every
+  part's lines and notices kept and given in the one-thread order, an error after the parts before it. Not
+  with `--debug` (its files are written in the loop) or one thread.
   The golden cases on three threads give the official value
   (`tests/mri_robust_template_golden.rs`, `three_threads_give_the_official_outputs`).
 - **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
   thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
 
-  | call | threads | FreeSurfer | the port |
-  |---|---|---|---|
-  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s |
-  | | 4 | 191.1, 190.9 s | 374.0 s |
-  | | 8 | 189.7, 190.8 s | 373.1 s |
-  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s |
-  | | 4 | 47.7, 47.7 s | 86.5 s |
-  | | 8 | 48.1, 47.4 s | 86.1 s |
+  | call | threads | FreeSurfer | the port, relay 54 | the port, relay 55 |
+  |---|---|---|---|---|
+  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s | 254.3 s |
+  | | 4 | 191.1, 190.9 s | 374.0 s | 196.8 s |
+  | | 8 | 189.7, 190.8 s | 373.1 s | 196.1 s |
+  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s | 51.1 s |
+  | | 4 | 47.7, 47.7 s | 86.5 s | 48.6 s |
+  | | 8 | 48.1, 47.4 s | 86.1 s | 48.3 s |
 
+  FreeSurfer's runs are relay 54's (2026-12-06); relay 55's port runs from the clean commit 235668de.
   FreeSurfer's files are the same at every count (with two registrations the centroid's two terms add
   in either order to the same sum); its standard output at 4 and 8 threads differs from run to run (the
   two registrations' lines interleave: FS-1081, measured). The port's files and standard output are
   FreeSurfer's one-thread ones at every count. Peaks: FreeSurfer 1,997 MiB at one thread and about
-  3,400 MiB at 4 and 8 (two registrations at once); the port 1,777 and 2,748 MiB. The port's remaining
-  gap is the registration step itself (`docs/findings/freesurfer-robust-register.md` §11).
+  3,400 MiB at 4 and 8 (two registrations at once); the port (relay 55) 1,777 MiB at one thread and
+  2,920-2,930 MiB at 4 and 8; fMRIPrep's call 1,377-1,389 MiB against 1,397-1,398 MiB. Relay 55's gain is
+  mostly the registration step's speed at one thread (fs.volume's resampling, voxelwise arithmetic,
+  frame copies and B-splines: `docs/findings/freesurfer-robust-register.md` §12,
+  `freesurfer-volume.md` §33): on the three-input call each registration to the template took 24-31 s
+  before and 14-18 s after (one thread), each input's preparation 4.8 s before and 2.1-2.3 s after, which
+  side by side on 4 threads take 5 s per iteration together. What remains at one thread (254 s against
+  246 s) is relay 56's to measure: each mapping to the template (`LTAtransformBSpline` of a 256^3 image,
+  about 2.8 s) and the initial registrations.

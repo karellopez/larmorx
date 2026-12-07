@@ -265,6 +265,11 @@ def main(argv: list[str] | None = None) -> int:
         help="a library for the official program's LD_PRELOAD (decided_complex.sh's: the decided "
         "cabs and csqrt); its case folders apart (cases-<seed>-<n>-preload.d)",
     )
+    ap.add_argument(
+        "--port-threads",
+        type=int,
+        help="the port on this many threads (relay 55: the official side stays at one thread)",
+    )
     ap.add_argument("--show", type=int, default=5, help="differing cases to print")
     ap.add_argument(
         "--golden", action="store_true", help="the golden cases: their official SHA-256 only"
@@ -318,8 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({len(official)} cases)")
 
     def port_lines(mode: str) -> list[tuple[str, list[str]]]:
+        extra = [str(a.port_threads)] if a.port_threads else []
         out = subprocess.run(
-            [EXAMPLE, "run", cases_path, mode], check=True, capture_output=True, text=True
+            [EXAMPLE, "run", cases_path, mode, *extra], check=True, capture_output=True, text=True
         ).stdout
         rows = []
         for line in out.splitlines():

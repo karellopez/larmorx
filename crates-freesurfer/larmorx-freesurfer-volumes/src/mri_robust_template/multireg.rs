@@ -151,6 +151,15 @@ struct Registered {
     result: Result<(Mat4, f64, bool, [f64; 4]), Fatal>,
 }
 
+/// One of `computeTemplate`'s registrations prepared on its own thread (its images' pyramids and,
+/// with `--satit`, its saturation): its lines, its notices and the registration (relay 55).
+struct Prepared {
+    out: Vec<u8>,
+    err: Vec<u8>,
+    notices: Vec<larmorx_core::defects::Notice>,
+    result: Result<RegRobust, Fatal>,
+}
+
 /// The library's streams from the program's.
 fn io<'a>(r: &'a mut Run) -> Io<'a> {
     Io {
@@ -1762,6 +1771,100 @@ impl MultiRegistration {
         self.map_and_average_mov(g, r, 0)
     }
 
+    /// `computeTemplate`'s registration of input `i` to the template up to the registration
+    /// itself: `RegRobust` with the run's settings, `setSourceAndTarget` (the images' pyramids), its
+    /// name, subsampling, initial intensity scale and transform, and with `--satit`
+    /// `findSaturation`.
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_one(
+        &self,
+        g: &mut Globals,
+        io: &mut Io,
+        i: usize,
+        mean: &Mri,
+        name: &str,
+        subsamp: i32,
+        transform: &Mat4,
+    ) -> Result<RegRobust, Fatal> {
+        let mut reg = RegRobust::new();
+        reg.set_verbose(0);
+        self.init_registration(&mut reg);
+        reg.set_source_and_target(g, io, &self.mri_mov[i], mean, self.keeptype)?;
+        reg.set_name(name);
+        reg.subsamplesize = subsamp;
+        reg.iscaleinit = self.intensities[i];
+        reg.minit = Some(VnlMatrix::from_4x4(transform));
+        if self.satit {
+            reg.find_saturation(g, io)?;
+        }
+        Ok(reg)
+    }
+
+    /// [`Self::prepare_one`] of every input side by side on [`Globals::threads`] threads (thread
+    /// `t` takes the `t`-th input, then every `n`-th, as `schedule(static, 1)`), each with a copy
+    /// of the run's state and its share of the threads, its own notices and its lines kept: entry
+    /// `i` the same as the one-thread loop's preparation of input `i` gives.
+    fn prepare_side_by_side(
+        &self,
+        g: &Globals,
+        r: &Run,
+        transforms: &[Mat4],
+        subsamp: i32,
+        itcount: i32,
+    ) -> Vec<Option<Prepared>> {
+        let nin = self.mri_mov.len();
+        let nt = g.threads.min(nin);
+        let (env, dir) = (r.env, r.dir);
+        let mean = self.mri_mean.as_ref().expect("the mean");
+        let mut lists: Vec<Vec<(usize, Globals)>> = (0..nt).map(|_| Vec::new()).collect();
+        for i in 0..nin {
+            let mut gi = g.clone();
+            gi.notices = larmorx_core::defects::Notices::new(g.mode());
+            gi.threads = (g.threads / nin).max(1);
+            lists[i % nt].push((i, gi));
+        }
+        let one = |i: usize, mut gi: Globals| -> Prepared {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let name = format!("{}tp{}_to_template-it{itcount}", self.outdir, i + 1);
+            let result = {
+                let mut io = Io {
+                    out: &mut out,
+                    err: &mut err,
+                    env,
+                    dir,
+                    input: None,
+                };
+                self.prepare_one(&mut gi, &mut io, i, mean, &name, subsamp, &transforms[i])
+            };
+            Prepared {
+                out,
+                err,
+                notices: gi.notices.into_vec(),
+                result,
+            }
+        };
+        let one = &one;
+        let mut done: Vec<Option<Prepared>> = (0..nin).map(|_| None).collect();
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = lists
+                .into_iter()
+                .map(|list| {
+                    sc.spawn(move || {
+                        list.into_iter()
+                            .map(|(i, gi)| (i, one(i, gi)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            for h in hs {
+                for (i, p) in h.join().expect("a preparation") {
+                    done[i] = Some(p);
+                }
+            }
+        });
+        done
+    }
+
     /// `computeTemplate(itmax, eps, iterate, epsit)`: see the module's notes.
     pub fn compute_template(
         &mut self,
@@ -1837,38 +1940,46 @@ impl MultiRegistration {
             }
             self.threads_notice(g, r, nin);
             let mut dists = vec![1000.0f64; nin];
+            let mut maxres = 0;
+            let mut subsamp = self.subsamplesize;
+            if !self.iscaleonly
+                && !havexforms
+                && itcount <= 4
+                && noxformits[(itcount - 1) as usize] > 0
+            {
+                match itcount {
+                    1 => maxres = 3,
+                    2 => maxres = 2,
+                    3 => maxres = 1,
+                    4 => subsamp = 180,
+                    _ => {}
+                }
+            }
+            // FreeSurfer's loop runs on OpenMP's threads (schedule static, 1) with the
+            // registrations themselves one at a time (a critical section): each input's pyramids
+            // and saturation side by side here too, their lines and notices given in its order
+            let mut prepared = if g.threads > 1 && nin > 1 && self.debug == 0 {
+                self.prepare_side_by_side(g, r, &transforms, subsamp, itcount)
+            } else {
+                (0..nin).map(|_| None).collect()
+            };
             for i in 0..nin {
                 let _ = write!(r.out, "\nWorking on TP {}\n\n", i + 1);
-                let mut reg = RegRobust::new();
-                reg.set_verbose(0);
-                self.init_registration(&mut reg);
                 let name = format!("{}tp{}_to_template-it{itcount}", self.outdir, i + 1);
-                let mut maxres = 0;
-                let mut subsamp = self.subsamplesize;
-                if !self.iscaleonly
-                    && !havexforms
-                    && itcount <= 4
-                    && noxformits[(itcount - 1) as usize] > 0
-                {
-                    match itcount {
-                        1 => maxres = 3,
-                        2 => maxres = 2,
-                        3 => maxres = 1,
-                        4 => subsamp = 180,
-                        _ => {}
+                let mut reg = match prepared[i].take() {
+                    Some(p) => {
+                        let _ = r.out.write_all(&p.out);
+                        let _ = r.err.write_all(&p.err);
+                        g.notices.extend(p.notices);
+                        p.result?
                     }
-                }
+                    None => {
+                        let mean = self.mri_mean.as_ref().expect("the mean");
+                        self.prepare_one(g, &mut io(r), i, mean, &name, subsamp, &transforms[i])?
+                    }
+                };
                 {
-                    let mean = self.mri_mean.as_ref().expect("the mean");
                     let mut io = io(r);
-                    reg.set_source_and_target(g, &mut io, &self.mri_mov[i], mean, self.keeptype)?;
-                    reg.set_name(&name);
-                    reg.subsamplesize = subsamp;
-                    reg.iscaleinit = self.intensities[i];
-                    reg.minit = Some(VnlMatrix::from_4x4(&transforms[i]));
-                    if self.satit {
-                        reg.find_saturation(g, &mut io)?;
-                    }
                     if self.nomulti || self.iscaleonly {
                         let _ = writeln!(
                             io.out,

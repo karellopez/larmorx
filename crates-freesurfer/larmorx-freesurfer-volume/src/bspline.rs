@@ -1403,7 +1403,47 @@ fn reduce_centered(input: &[f64], output: &mut [f64], g: &[f64]) {
     let n = nred * 2;
     let kn = 2 * n;
     let mut y = vec![0.0f64; n as usize];
+    // the samples whose taps all lie inside the line (no mirrored index), eight at a time: each
+    // its own sum in the same order (relay 55 of track C: the robust registration's pyramids),
+    // the same bits. A line of finite samples (a `float` image's, the weights below 1) makes no
+    // NaN and no infinity, so plain arithmetic is SSE's there.
+    let reach = g.len() as i64 - 1;
+    let (lo, hi) = (reach, n - reach);
+    let finite = input.iter().all(|x| x.is_finite() && x.abs() < 1e300);
+    let mut k = lo.max(0);
+    const L: usize = 8;
+    while k + L as i64 <= hi {
+        let ku = k as usize;
+        let mut v = [0.0f64; L];
+        if finite {
+            for (j, vj) in v.iter_mut().enumerate() {
+                *vj = input[ku + j] * g[0];
+            }
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                let (a, b) = (&input[ku - i..ku - i + L], &input[ku + i..ku + i + L]);
+                for j in 0..L {
+                    v[j] += (a[j] + b[j]) * gi;
+                }
+            }
+        } else {
+            for (j, vj) in v.iter_mut().enumerate() {
+                *vj = mul64(input[ku + j], g[0]);
+            }
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                for (j, vj) in v.iter_mut().enumerate() {
+                    let (i1, i2) = (ku + j - i, ku + j + i);
+                    *vj = add64(*vj, mul64(add64(input[i1], input[i2]), gi));
+                }
+            }
+        }
+        y[ku..ku + L].copy_from_slice(&v);
+        k += L as i64;
+    }
+    let done = lo.max(0)..k;
     for k in 0..n {
+        if done.contains(&k) {
+            continue;
+        }
         let mut v = mul64(input[k as usize], g[0]);
         for (i, &gi) in g.iter().enumerate().skip(1) {
             let i = i as i64;
@@ -1901,6 +1941,86 @@ mod tests {
                 axis_weights(&mut sink, degree, 50, x + 10.0, &mut idx, &mut wt).unwrap();
                 let s: f64 = wt[..=degree as usize].iter().sum();
                 assert!((s - 1.0).abs() < 1e-12, "degree {degree} x {x}: {s}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod reduce_tests {
+    use super::*;
+
+    /// `ReduceCentered_1D` one sample at a time (the loop before relay 55's eight-sample one).
+    fn reduce_reference(input: &[f64], output: &mut [f64], g: &[f64]) {
+        let nred = (input.len() / 2) as i64;
+        let n = nred * 2;
+        let kn = 2 * n;
+        let mut y = vec![0.0f64; n as usize];
+        for k in 0..n {
+            let mut v = mul64(input[k as usize], g[0]);
+            for (i, &gi) in g.iter().enumerate().skip(1) {
+                let i = i as i64;
+                let (mut i1, mut i2) = (k - i, k + i);
+                if i1 < 0 {
+                    i1 = (2 * n - 1 - i1) % kn;
+                    if i1 >= n {
+                        i1 = kn - i1 - 1;
+                    }
+                }
+                if i2 > n - 1 {
+                    i2 %= kn;
+                    if i2 >= n {
+                        i2 = kn - i2 - 1;
+                    }
+                }
+                v = add64(v, mul64(add64(input[i1 as usize], input[i2 as usize]), gi));
+            }
+            y[k as usize] = v;
+        }
+        for kk in 0..nred as usize {
+            output[kk] = mul64(add64(y[2 * kk + 1], y[2 * kk]), 0.5);
+        }
+    }
+
+    /// The reduce filter gives the one-sample loop's bits for lines of 1 to 300 samples: finite
+    /// ones, and ones with NaNs of several payloads (built from their bits), infinities and huge
+    /// values (relay 55 of track C).
+    #[test]
+    fn the_reduce_filter_gives_the_one_sample_loops_bits() {
+        let mut x: u64 = 0x2ed0_ce00;
+        let mut next = || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            x >> 11
+        };
+        let specials = [
+            f64::from_bits(0x7ff8_0000_0000_0123),
+            f64::from_bits(0xfff8_0000_0000_0042),
+            f64::from_bits(0x7ff0_0000_0000_0001),
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            1e308,
+            -1e301,
+        ];
+        for n in 1..=300usize {
+            for kind in 0..3 {
+                let input: Vec<f64> = (0..n)
+                    .map(|_| {
+                        let r = next();
+                        if kind > 0 && r % (20 * kind as u64) == 0 {
+                            specials[(r / 20 % specials.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % 1_000_000) as f64 / 3.0 - 150_000.0
+                        }
+                    })
+                    .collect();
+                let mut a = vec![0.0f64; n / 2];
+                let mut b = vec![0.0f64; n / 2];
+                reduce_centered(&input, &mut a, &CENTERED3_G);
+                reduce_reference(&input, &mut b, &CENTERED3_G);
+                let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                assert_eq!(bits(&a), bits(&b), "a line of {n}, kind {kind}");
             }
         }
     }

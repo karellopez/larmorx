@@ -249,9 +249,19 @@ pub(crate) fn setv(
 /// one buffer as its row pointers step them (relay 55 of track C: the voxelwise functions'
 /// `float` fast paths); `None` for any other volume.
 fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+    plain_voxels(m, MRI_FLOAT, w, h, d, nf)
+}
+
+/// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT` or `MRI_UCHAR`).
+fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+    let size = match ty {
+        MRI_FLOAT => 4usize,
+        MRI_UCHAR => 1usize,
+        _ => return None,
+    };
     let c = m.chunk.as_deref()?;
-    if m.mtype != MRI_FLOAT
-        || m.bytes_per_vox != 4
+    if m.mtype != ty
+        || m.bytes_per_vox != size
         || (m.vg.width, m.vg.height, m.vg.depth) != (w, h, d)
         || w < 1
         || h < 1
@@ -268,7 +278,7 @@ fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
     let (wu, hu, du) = (w as usize, h as usize, d as usize);
     let wh = wu.checked_mul(hu)?;
     let whd = wh.checked_mul(du)?;
-    let need = whd.checked_mul(nf as usize)?.checked_mul(4)?;
+    let need = whd.checked_mul(nf as usize)?.checked_mul(size)?;
     let ok = m.vox_per_row == wu as u64
         && m.vox_per_slice == wh as u64
         && m.vox_per_vol == whd as u64
@@ -519,6 +529,29 @@ fn copy_frame(
             &format!("MRIcopyFrame: dst frame #{dst_frame} out of range (nframes={nf})\n"),
         );
         return Ok(false);
+    }
+    // a frame of `float`s or bytes into a volume of that type and layout: its bytes (a voxel read
+    // as `float` and stored back unchanged)
+    let ty = v.a().mtype;
+    if (0..v.a().nframes).contains(&src_frame)
+        && dst_frame >= 0
+        && let (Some(sn), Some(_)) = (
+            plain_voxels(v.a(), ty, w, h, d, src_frame + 1),
+            plain_voxels(v.dref(), ty, w, h, d, dst_frame + 1),
+        )
+    {
+        let len = sn / (src_frame as usize + 1);
+        let (so, dof) = (src_frame as usize * len, dst_frame as usize * len);
+        let (sa, _, dm) = v.split();
+        let dc = dm.chunk.as_mut().expect("the destination's voxels");
+        match sa {
+            Some(m) => {
+                let sc = m.chunk.as_deref().expect("the source's voxels");
+                dc[dof..dof + len].copy_from_slice(&sc[so..so + len]);
+            }
+            None => dc.copy_within(so..so + len, dof),
+        }
+        return Ok(true);
     }
     for z in 0..d {
         for y in 0..h {

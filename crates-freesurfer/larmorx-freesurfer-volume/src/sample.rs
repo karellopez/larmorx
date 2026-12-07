@@ -1115,6 +1115,124 @@ mod byte_sampler_tests {
         }
     }
 
+    /// [`FrameSampler::try_sample`] gives [`sample_volume_frame_type`]'s trilinear value bits,
+    /// without status, message or notice, wherever it answers (relay 55 of track C): byte and
+    /// `float` volumes (`float` voxels with NaNs of several payloads, built from their bits,
+    /// infinities and large values), points inside, on the edges, outside, at whole coordinates,
+    /// at NaN, at huge values and at frames the volume does not have, in both modes; and it
+    /// answers for every finite point below 1e9 of a frame the volume has.
+    #[test]
+    fn the_frame_sampler_gives_the_general_samplers_bits() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for &(w, h, d, nf, outside, ty) in &[
+                (7, 5, 4, 1, 0.0, MRI_FLOAT),
+                (6, 9, 3, 3, -1.0, MRI_FLOAT),
+                (1, 4, 2, 2, 7.0, MRI_FLOAT),
+                (5, 1, 1, 1, 0.0, MRI_FLOAT),
+                (7, 5, 4, 2, 0.0, MRI_UCHAR),
+                (1, 4, 2, 1, 3.0, MRI_UCHAR),
+            ] {
+                let mut g = Globals::new(mode);
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let mut m = mri_alloc_sequence(&mut g, &mut out, &mut err, w, h, d, ty, nf)
+                    .expect("a volume");
+                m.outside_val = outside;
+                let mut x: u64 = 0xf5a3_0000 + (w * 100 + h * 10 + d) as u64;
+                let mut next = || {
+                    x = x
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    x >> 11
+                };
+                let floats = [
+                    f32::from_bits(0x7fc0_0123),
+                    f32::from_bits(0xffc0_0042),
+                    f32::from_bits(0x7f80_0001),
+                    f32::INFINITY,
+                    f32::NEG_INFINITY,
+                    3.0e38,
+                    -2.5e38,
+                    -0.0,
+                ];
+                let c = m.chunk.as_mut().expect("voxels");
+                if ty == MRI_FLOAT {
+                    for v in c.chunks_exact_mut(4) {
+                        let r = next();
+                        let val = if r % 9 == 0 {
+                            floats[(r / 9 % floats.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % 20_000) as f32 / 7.0 - 1000.0
+                        };
+                        v.copy_from_slice(&val.to_le_bytes());
+                    }
+                } else {
+                    for b in c.iter_mut() {
+                        *b = (next() & 0xff) as u8;
+                    }
+                }
+                let s = FrameSampler::new(&m).expect("a frame sampler");
+                let nan = f64::from_bits(0x7ff8_0000_0000_0123);
+                let specials = [
+                    0.0,
+                    -0.0,
+                    0.5,
+                    -0.5,
+                    -0.49,
+                    -0.51,
+                    1.0,
+                    2.0,
+                    3.25,
+                    1e9,
+                    -1e9,
+                    2.5e9,
+                    nan,
+                    f64::INFINITY,
+                    4.000_000_1,
+                    3.999_999_9,
+                ];
+                let mut coord = |n: i32, k: u64| -> f64 {
+                    match k % 5 {
+                        0 => specials[(next() % specials.len() as u64) as usize],
+                        1 => f64::from((next() % (n as u64 + 4)) as i32 - 2),
+                        _ => (next() % 100_000) as f64 / 100_000.0 * f64::from(n + 2) - 1.0,
+                    }
+                };
+                let mut answered = 0;
+                for k in 0..4000u64 {
+                    let (px, py, pz) = (coord(w, k), coord(h, k / 5), coord(d, k / 25));
+                    let f = ((k / 7) % (nf as u64 + 2)) as i32 - (k % 13 == 0) as i32;
+                    let fast = s.try_sample(&m, px, py, pz, f);
+                    let ok = |v: f64| v.is_finite() && v.abs() < 1e9;
+                    if ok(px) && ok(py) && ok(pz) && (0..nf).contains(&f) {
+                        assert!(fast.is_some(), "({px}, {py}, {pz}) frame {f}");
+                    }
+                    let Some(fv) = fast else { continue };
+                    answered += 1;
+                    let mut g1 = Globals::new(mode);
+                    let mut e1 = Vec::new();
+                    let mut v1 = 12.5;
+                    let r1 = sample_volume_frame_type(
+                        &mut g1,
+                        &mut e1,
+                        &m,
+                        px,
+                        py,
+                        pz,
+                        f,
+                        SAMPLE_TRILINEAR,
+                        &mut v1,
+                    );
+                    assert_eq!(
+                        (r1, v1.to_bits(), e1.len(), g1.notices.as_slice().len()),
+                        (NO_ERROR, fv.to_bits(), 0, 0),
+                        "({px}, {py}, {pz}) frame {f} of {w} x {h} x {d} x {nf}, type {ty}"
+                    );
+                }
+                assert!(answered > 1000);
+            }
+        }
+    }
+
     /// No sampler for a volume of another type or without voxels.
     #[test]
     fn only_byte_volumes_with_voxels_get_a_byte_sampler() {

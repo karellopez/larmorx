@@ -199,7 +199,9 @@ pub fn mri_linear_transform_interp(
                     let p = mul_rows4(&rows, [y1 as f32, y2 as f32, y3 as f32, 1.0]);
                     let (x1, x2, x3) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
                     let safe = |v: f64| v.abs() < 1.0e9;
-                    if !(safe(x1) && safe(x2) && safe(x3)) && nint(g, x1) == g.gx && nint(g, x2) == g.gy
+                    if !(safe(x1) && safe(x2) && safe(x3))
+                        && nint(g, x1) == g.gx
+                        && nint(g, x2) == g.gy
                     {
                         nint(g, x3);
                     }

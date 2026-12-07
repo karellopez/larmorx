@@ -463,5 +463,6 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
   pyramid 0.7 s against 1.1 s, the 128^3 iterations the same (0.4-0.6 s), reading 2.7 s against 2.4 s; the
   whole call 17.6 s against 18.1 s (the threads record). Every output identical with `reproduce`: the
   official tests (`fs_robreg_official.rs`, the Powell family's, the golden cases at one and three threads)
-  and the six recorded heads' calls through the record above.
+  and fMRIPrep's call on the six recorded heads (`real.py --preload`, 2026-12-07: every head identical in
+  every byte in both modes, the port's peaks 1,091-1,603 MiB against FreeSurfer's 1,100-1,799 MiB).
 

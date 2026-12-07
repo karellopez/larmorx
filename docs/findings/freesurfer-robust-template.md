@@ -234,7 +234,9 @@ only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311,
   FreeSurfer's files are the same at every count (with two registrations the centroid's two terms add
   in either order to the same sum); its standard output at 4 and 8 threads differs from run to run (the
   two registrations' lines interleave: FS-1081, measured). The port's files and standard output are
-  FreeSurfer's one-thread ones at every count. Peaks: FreeSurfer 1,997 MiB at one thread and about
+  FreeSurfer's one-thread ones at every count; the six recorded calls (`real.py --preload`, 2026-12-07:
+  fMRIPrep's, recon-all's and sMRIPrep's longitudinal on ds004173 and ds005454) identical in every byte in
+  both modes. Peaks: FreeSurfer 1,997 MiB at one thread and about
   3,400 MiB at 4 and 8 (two registrations at once); the port (relay 55) 1,777 MiB at one thread and
   2,920-2,930 MiB at 4 and 8; fMRIPrep's call 1,377-1,389 MiB against 1,397-1,398 MiB. Relay 55's gain is
   mostly the registration step's speed at one thread (fs.volume's resampling, voxelwise arithmetic,

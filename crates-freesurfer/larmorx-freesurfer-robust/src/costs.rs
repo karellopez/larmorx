@@ -13,7 +13,13 @@
 //! the target at `Mti * (x, y, z)` (trilinear, `MRIsampleVolumeFrame`) over the target's grid,
 //! every `d`-th voxel, with both images' outside value set to -1 (a sample of -1 is skipped). The
 //! sums run in FreeSurfer's order at one thread (its OpenMP reductions add the threads' partial
-//! sums in the order the threads finish: one thread is the order defined by the source).
+//! sums in the order the threads finish, FS-1336: one thread is the order defined by the source).
+//! Where FreeSurfer runs a loop on OpenMP's threads (the half-way samples of `LS`, `SAD` and `TB`,
+//! `TB`'s sum, the block centres of `LNCC`, [`map_mri`]), the port runs it on the run's threads
+//! ([`Globals::threads`]): each term computed on a thread, a round of slices at a time, and the
+//! terms added in the one-thread order, so every thread count gives the one-thread answer bit for
+//! bit (relay 55; `tests/cost_threads.rs`). [`mean`] and `NCC`'s sums, whose terms cost no more
+//! than their additions, stay on one thread.
 //! FreeSurfer's other statistics in the file (`var`, `median`, `mad`, `moment`, ...) have no live
 //! caller in either program; `SBCost` and the joint-histogram costs come later.
 //!
@@ -324,11 +330,155 @@ fn lane_plain(m: &Mat4, a: usize, v: f64, base: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|k| m[k][a] * v + base[k])
 }
 
-/// The sampling loop the half-way costs share: the target's grid from 0 below `extent - d + 1`
-/// in steps of `d` (slices, rows, columns), each frame; `term(z, vs, vt)` (`z` the slice) for every
-/// pair of samples neither of which is -1.
+/// The fewest grid points (samples, voxels or blocks) a cost spreads over its threads: below it,
+/// starting the threads costs more than they save. The answer is the same either way.
+const PAR_MIN: usize = 4096;
+
+/// Up to this many units of work (slices, blocks of terms) per thread in one round of a cost's
+/// threads: the terms of one round are kept, then added in order before the next round.
+const PER_THREAD: usize = 4;
+
+/// `work(i, &mut outs[i])` for every `i`, on up to `threads` threads (each a contiguous run of
+/// indices); whether every call returned `true`.
+fn par_for<T: Send>(
+    threads: usize,
+    outs: &mut [T],
+    work: impl Fn(usize, &mut T) -> bool + Sync,
+) -> bool {
+    let n = outs.len();
+    let nt = threads.min(n).max(1);
+    if nt == 1 {
+        return outs.iter_mut().enumerate().all(|(i, o)| work(i, o));
+    }
+    let per = n.div_ceil(nt);
+    let work = &work;
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = outs
+            .chunks_mut(per)
+            .enumerate()
+            .map(|(k, part)| {
+                sc.spawn(move || {
+                    part.iter_mut()
+                        .enumerate()
+                        .all(|(j, o)| work(k * per + j, o))
+                })
+            })
+            .collect();
+        // every thread joined before the answer
+        let done: Vec<bool> = hs
+            .into_iter()
+            .map(|h| h.join().expect("a thread of a cost"))
+            .collect();
+        done.into_iter().all(|ok| ok)
+    })
+}
+
+/// The half-way grid's bounds: `extent - d + 1` per axis and the frames.
+fn half_way_bounds(t: &Mri, d: [i32; 3]) -> [i32; 4] {
+    [
+        t.vg.width - d[0] + 1,
+        t.vg.height - d[1] + 1,
+        t.vg.depth - d[2] + 1,
+        t.nframes,
+    ]
+}
+
+/// One slice `z` of the half-way sampling loop: the rows and columns from 0 below the bounds in
+/// steps of `d`, each frame; `samp(source?, x, y, z, f)` samples the source (`true`) or the target,
+/// the target only when the source's sample is not -1; `term(vs, vt)` for every pair neither of
+/// which is -1. `false` (the slice abandoned) when `samp` gives `None`.
 #[allow(clippy::too_many_arguments)]
-fn half_way_samples(
+#[inline(always)]
+fn half_way_slice(
+    msi: &Mat4,
+    mti: &Mat4,
+    d: [i32; 3],
+    dt: [i32; 4],
+    z: i32,
+    mut samp: impl FnMut(bool, f64, f64, f64, i32) -> Option<f64>,
+    mut term: impl FnMut(f64, f64),
+) -> bool {
+    let col3 = |m: &Mat4| [m[0][3], m[1][3], m[2][3]];
+    let tz = lane_plain(mti, 2, f64::from(z), col3(mti));
+    let sz = lane_plain(msi, 2, f64::from(z), col3(msi));
+    let mut y = 0;
+    while y < dt[1] {
+        let ty = lane_plain(mti, 1, f64::from(y), tz);
+        let sy = lane_plain(msi, 1, f64::from(y), sz);
+        let mut x = 0;
+        while x < dt[0] {
+            let pt = lane_plain(mti, 0, f64::from(x), ty);
+            let ps = lane_plain(msi, 0, f64::from(x), sy);
+            for f in 0..dt[3] {
+                let Some(vs) = samp(true, ps[0], ps[1], ps[2], f) else {
+                    return false;
+                };
+                if vs == -1.0 {
+                    continue;
+                }
+                let Some(vt) = samp(false, pt[0], pt[1], pt[2], f) else {
+                    return false;
+                };
+                if vt == -1.0 {
+                    continue;
+                }
+                term(vs, vt);
+            }
+            x += d[0];
+        }
+        y += d[1];
+    }
+    true
+}
+
+/// [`half_way_slice`] of slice `z` through the samplers that take every point (the byte sampler,
+/// else the general one).
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn half_way_serial<T>(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    s: &Mri,
+    t: &Mri,
+    bs: &Option<ByteSampler>,
+    bt: &Option<ByteSampler>,
+    msi: &Mat4,
+    mti: &Mat4,
+    d: [i32; 3],
+    dt: [i32; 4],
+    z: i32,
+    term: &impl Fn(f64, f64) -> T,
+    add: &mut impl FnMut(i32, T),
+) {
+    half_way_slice(
+        msi,
+        mti,
+        d,
+        dt,
+        z,
+        |src, x, y, zz, f| {
+            let mut v = 0.0;
+            if src {
+                sample(bs, g, err, s, x, y, zz, f, &mut v);
+            } else {
+                sample(bt, g, err, t, x, y, zz, f, &mut v);
+            }
+            Some(v)
+        },
+        |vs, vt| add(z, term(vs, vt)),
+    );
+}
+
+/// The sampling loop the half-way costs share: the target's grid from 0 below `extent - d + 1`
+/// in steps of `d` (slices, rows, columns), each frame; `add(z, term(vs, vt))` (`z` the slice) for
+/// every pair of samples neither of which is -1, in that order. On the run's threads
+/// ([`Globals::threads`], FreeSurfer's OpenMP loop over the slices) when both images have byte
+/// samplers: each slice's terms computed on a thread, a round of slices at a time, then added in
+/// the slices' order, so the sums are the one-thread sums for any thread count; a round with a
+/// sample the byte samplers do not take (a frame an image lacks, a coordinate of magnitude 1e9 or
+/// more) is taken again on this thread through the general sampler.
+#[allow(clippy::too_many_arguments)]
+fn half_way_samples<T: Send>(
     g: &mut Globals,
     err: &mut dyn Write,
     s: &Mri,
@@ -336,46 +486,70 @@ fn half_way_samples(
     msi: &Mat4,
     mti: &Mat4,
     d: [i32; 3],
-    mut term: impl FnMut(i32, f64, f64),
+    term: impl Fn(f64, f64) -> T + Sync,
+    mut add: impl FnMut(i32, T),
 ) {
-    let dt = [
-        t.vg.width - d[0] + 1,
-        t.vg.height - d[1] + 1,
-        t.vg.depth - d[2] + 1,
-        t.nframes,
-    ];
-    let col3 = |m: &Mat4| [m[0][3], m[1][3], m[2][3]];
+    let dt = half_way_bounds(t, d);
     let (bs, bt) = (ByteSampler::new(s), ByteSampler::new(t));
-    let mut z = 0;
-    while z < dt[2] {
-        let tz = lane_plain(mti, 2, f64::from(z), col3(mti));
-        let sz = lane_plain(msi, 2, f64::from(z), col3(msi));
-        let mut y = 0;
-        while y < dt[1] {
-            let ty = lane_plain(mti, 1, f64::from(y), tz);
-            let sy = lane_plain(msi, 1, f64::from(y), sz);
-            let mut x = 0;
-            while x < dt[0] {
-                let pt = lane_plain(mti, 0, f64::from(x), ty);
-                let ps = lane_plain(msi, 0, f64::from(x), sy);
-                for f in 0..dt[3] {
-                    let mut vs = 0.0;
-                    sample(&bs, g, err, s, ps[0], ps[1], ps[2], f, &mut vs);
-                    if vs == -1.0 {
-                        continue;
-                    }
-                    let mut vt = 0.0;
-                    sample(&bt, g, err, t, pt[0], pt[1], pt[2], f, &mut vt);
-                    if vt == -1.0 {
-                        continue;
-                    }
-                    term(z, vs, vt);
-                }
-                x += d[0];
-            }
-            y += d[1];
+    let steps = |n: i32, k: i32| {
+        if n > 0 && k > 0 {
+            ((n - 1) / k + 1) as usize
+        } else {
+            0
         }
-        z += d[2];
+    };
+    let points =
+        steps(dt[0], d[0]) * steps(dt[1], d[1]) * steps(dt[2], d[2]) * dt[3].max(0) as usize;
+    let threads = g.threads.max(1);
+    let (Some(bsv), Some(btv)) = (&bs, &bt) else {
+        let mut z = 0;
+        while z < dt[2] {
+            half_way_serial(g, err, s, t, &bs, &bt, msi, mti, d, dt, z, &term, &mut add);
+            z += d[2];
+        }
+        return;
+    };
+    if threads == 1 || d.iter().any(|&k| k < 1) || points < PAR_MIN {
+        let mut z = 0;
+        while z < dt[2] {
+            half_way_serial(g, err, s, t, &bs, &bt, msi, mti, d, dt, z, &term, &mut add);
+            z += d[2];
+        }
+        return;
+    }
+    let zs: Vec<i32> = (0..dt[2]).step_by(d[2] as usize).collect();
+    let round = (PER_THREAD * threads).min(zs.len());
+    let mut bufs: Vec<Vec<T>> = (0..round).map(|_| Vec::new()).collect();
+    for chunk in zs.chunks(round) {
+        let ok = par_for(threads, &mut bufs[..chunk.len()], |i, buf| {
+            buf.clear();
+            half_way_slice(
+                msi,
+                mti,
+                d,
+                dt,
+                chunk[i],
+                |src, x, y, zz, f| {
+                    if src {
+                        bsv.try_sample(s, x, y, zz, f)
+                    } else {
+                        btv.try_sample(t, x, y, zz, f)
+                    }
+                },
+                |vs, vt| buf.push(term(vs, vt)),
+            )
+        });
+        if ok {
+            for (buf, &z) in bufs.iter_mut().zip(chunk) {
+                for v in buf.drain(..) {
+                    add(z, v);
+                }
+            }
+        } else {
+            for &z in chunk {
+                half_way_serial(g, err, s, t, &bs, &bt, msi, mti, d, dt, z, &term, &mut add);
+            }
+        }
     }
 }
 
@@ -397,10 +571,20 @@ pub fn least_squares(
     s.outside_val = -1.0;
     t.outside_val = -1.0;
     let mut sum = 0.0f64;
-    half_way_samples(g, err, s, t, msi, mti, d, |_, vs, vt| {
-        let dd = sub64(mul64(s1, vs), mul64(s2, vt));
-        sum = add64(sum, mul64(dd, dd));
-    });
+    half_way_samples(
+        g,
+        err,
+        s,
+        t,
+        msi,
+        mti,
+        d,
+        |vs, vt| {
+            let dd = sub64(mul64(s1, vs), mul64(s2, vt));
+            mul64(dd, dd)
+        },
+        |_, v| sum = add64(sum, v),
+    );
     s.outside_val = sout;
     t.outside_val = tout;
     // OpenMP's reduction: the shared 0 plus the one thread's sum
@@ -424,10 +608,17 @@ pub fn abs_diff(
     s.outside_val = -1.0;
     t.outside_val = -1.0;
     let mut sum = 0.0f64;
-    half_way_samples(g, err, s, t, msi, mti, d, |_, vs, vt| {
-        let dd = sub64(mul64(s1, vs), mul64(s2, vt));
-        sum = add64(sum, dd.abs());
-    });
+    half_way_samples(
+        g,
+        err,
+        s,
+        t,
+        msi,
+        mti,
+        d,
+        |vs, vt| sub64(mul64(s1, vs), mul64(s2, vt)).abs(),
+        |_, v| sum = add64(sum, v),
+    );
     add64(0.0, sum)
 }
 
@@ -470,18 +661,49 @@ pub fn tukey_biweight(
     let n = pn.wrapping_mul(q(t.vg.depth, d[2]));
     let mut diff = vec![0.0f32; n as usize];
     let (mut slice, mut count) = (-1i32, 0usize);
-    half_way_samples(g, err, s, t, msi, mti, d, |z, vs, vt| {
-        if z != slice {
-            slice = z;
-            count = 0;
-        }
-        let zpos = ((z / d[2]) as u32).wrapping_mul(pn) as usize;
-        diff[zpos + count] = sub64(vs, vt) as f32;
-        count += 1;
-    });
+    half_way_samples(
+        g,
+        err,
+        s,
+        t,
+        msi,
+        mti,
+        d,
+        |vs, vt| sub64(vs, vt) as f32,
+        |z, v| {
+            if z != slice {
+                slice = z;
+                count = 0;
+            }
+            let zpos = ((z / d[2]) as u32).wrapping_mul(pn) as usize;
+            diff[zpos + count] = v;
+            count += 1;
+        },
+    );
+    // the terms on the run's threads (FreeSurfer's second OpenMP loop), added in order
     let mut sum = 0.0f64;
-    for &v in &diff {
-        sum = add64(sum, rho_tukey_biweight(f64::from(v), sat));
+    let threads = g.threads.max(1);
+    if threads == 1 || diff.len() < PAR_MIN {
+        for &v in &diff {
+            sum = add64(sum, rho_tukey_biweight(f64::from(v), sat));
+        }
+    } else {
+        const BLOCK: usize = 1 << 14;
+        let round = BLOCK * PER_THREAD * threads;
+        let mut rho = vec![0.0f64; round.min(diff.len())];
+        for part in diff.chunks(round) {
+            let r = &mut rho[..part.len()];
+            let mut blocks: Vec<&mut [f64]> = r.chunks_mut(BLOCK).collect();
+            par_for(threads, &mut blocks, |i, b| {
+                for (o, &v) in b.iter_mut().zip(&part[i * BLOCK..]) {
+                    *o = rho_tukey_biweight(f64::from(v), sat);
+                }
+                true
+            });
+            for &v in r.iter() {
+                sum = add64(sum, v);
+            }
+        }
     }
     add64(0.0, sum)
 }
@@ -505,6 +727,44 @@ pub fn map_mri(
     let col3 = [mi[0][3], mi[1][3], mi[2][3]];
     let b = ByteSampler::new(mri);
     let l = Floats::of(&nmri);
+    // on the run's threads (FreeSurfer's OpenMP loop over the slices): every voxel its own sample
+    let voxels = (width as usize) * (height as usize) * (depth as usize) * (mri.nframes as usize);
+    if let (Some(bv), Some(lv), Some(c)) = (&b, &l, nmri.chunk.as_mut()) {
+        let threads = g.threads.max(1);
+        if threads > 1 && depth > 1 && voxels >= PAR_MIN {
+            let plane = 4 * lv.w * lv.h;
+            let du = depth as usize;
+            // the planes (frame-major, as the buffer holds them) of each slice
+            let mut slices: Vec<Vec<&mut [u8]>> = (0..du).map(|_| Vec::new()).collect();
+            for (p, pl) in c[..plane * du * mri.nframes as usize]
+                .chunks_mut(plane)
+                .enumerate()
+            {
+                slices[p % du].push(pl);
+            }
+            let ok = par_for(threads, &mut slices, |iz, planes| {
+                let iz = iz as i32;
+                let tz = lane(mi, 2, f64::from(iz * d[2]), col3);
+                for iy in 0..height {
+                    let ty = lane(mi, 1, f64::from(iy * d[1]), tz);
+                    for ix in 0..width {
+                        let p = lane(mi, 0, f64::from(ix * d[0]), ty);
+                        for (f, pl) in planes.iter_mut().enumerate() {
+                            let Some(v) = bv.try_sample(mri, p[0], p[1], p[2], f as i32) else {
+                                return false;
+                            };
+                            let o = 4 * (iy as usize * lv.w + ix as usize);
+                            pl[o..o + 4].copy_from_slice(&(v as f32).to_le_bytes());
+                        }
+                    }
+                }
+                true
+            });
+            if ok {
+                return Ok(nmri);
+            }
+        }
+    }
     for iz in 0..depth {
         let tz = lane(mi, 2, f64::from(iz * d[2]), col3);
         for iy in 0..height {
@@ -618,6 +878,89 @@ pub fn ncc(
     Ok(div64(dsum, mul64(sig_s, sig_t)).abs())
 }
 
+/// One slice `z` of [`local_ncc`]'s block centres: the rows and columns from 2 below the bounds
+/// `dt` in steps of `d`, each frame: the 5^3 block's means (`get(source?, x, y, z, f)` reads a
+/// mapped voxel, the target's only when the source's is not -1), then `emit(|sum ds dt| /
+/// (sqrt(sum dt^2) sqrt(sum ds^2)), sum ds dt, sqrt(sum dt^2), sqrt(sum ds^2))`; a block holding
+/// a -1 ends that centre (its remaining frames too), one of no variance in either image emits
+/// nothing.
+fn lncc_slice(
+    z: i32,
+    d: [i32; 3],
+    dt: [i32; 4],
+    mut get: impl FnMut(bool, i32, i32, i32, i32) -> Result<f64, Fatal>,
+    mut emit: impl FnMut(f64, f64, f64, f64) -> Result<(), Fatal>,
+) -> Result<(), Fatal> {
+    const R: i32 = 2;
+    const BW: i32 = 2 * R + 1;
+    let (nz, nzm) = (z - R, z - R + BW);
+    let mut y = R;
+    while y < dt[1] {
+        let (ny, nym) = (y - R, y - R + BW);
+        let mut x = R;
+        'coord: while x < dt[0] {
+            let (nx, nxm) = (x - R, x - R + BW);
+            for f in 0..dt[3] {
+                let (mut smean, mut tmean) = (0.0f64, 0.0f64);
+                let mut counter = 0i32;
+                for i in nz..nzm {
+                    for j in ny..nym {
+                        for k in nx..nxm {
+                            let vs = get(true, k, j, i, f)?;
+                            if vs == -1.0 {
+                                x += d[0];
+                                continue 'coord;
+                            }
+                            let vt = get(false, k, j, i, f)?;
+                            if vt == -1.0 {
+                                x += d[0];
+                                continue 'coord;
+                            }
+                            tmean = add64(tmean, vt);
+                            smean = add64(smean, vs);
+                            counter += 1;
+                        }
+                    }
+                }
+                tmean = div64(tmean, f64::from(counter));
+                smean = div64(smean, f64::from(counter));
+                let (mut dd, mut svar, mut tvar) = (0.0f64, 0.0f64, 0.0f64);
+                for i in nz..nzm {
+                    for j in ny..nym {
+                        for k in nx..nxm {
+                            let vs = get(true, k, j, i, f)?;
+                            if vs == -1.0 {
+                                x += d[0];
+                                continue 'coord;
+                            }
+                            let vt = get(false, k, j, i, f)?;
+                            if vt == -1.0 {
+                                x += d[0];
+                                continue 'coord;
+                            }
+                            let tdd = sub64(vt, tmean);
+                            let sdd = sub64(vs, smean);
+                            dd = add64(dd, mul64(tdd, sdd));
+                            svar = add64(svar, mul64(tdd, tdd));
+                            tvar = add64(tvar, mul64(sdd, sdd));
+                        }
+                    }
+                }
+                if svar == 0.0 || tvar == 0.0 {
+                    x += d[0];
+                    continue 'coord;
+                }
+                let svar = sqrt64(svar);
+                let tvar = sqrt64(tvar);
+                emit(div64(dd, mul64(svar, tvar)).abs(), dd, svar, tvar)?;
+            }
+            x += d[0];
+        }
+        y += d[1];
+    }
+    Ok(())
+}
+
 /// `CostFunctions::localNCC(mriS, mriT, Msi, Mti, d1, d2, d3)` (`RegPowell` passes 5, 5, 5): both
 /// images mapped at every voxel, then for the block centres from 2 below `extent - d - 2` in steps
 /// of `d`, each frame: the 5^3 block's means, then `|sum ds dt| / (sqrt(sum dt^2) sqrt(sum ds^2))`
@@ -638,7 +981,6 @@ pub fn local_ncc(
     cout: Cout,
 ) -> Result<f64, Fatal> {
     const R: i32 = 2;
-    const BW: i32 = 2 * R + 1;
     s.outside_val = -1.0;
     t.outside_val = -1.0;
     let ns = map_mri(g, out, err, s, msi, [1, 1, 1])?;
@@ -662,86 +1004,97 @@ pub fn local_ncc(
         })
     };
     let (ls, lt) = (inside(&ns, ls), inside(&nt, lt));
-    let mut z = R;
-    while z < dt[2] {
-        let (nz, nzm) = (z - R, z - R + BW);
-        let mut y = R;
-        while y < dt[1] {
-            let (ny, nym) = (y - R, y - R + BW);
-            let mut x = R;
-            'coord: while x < dt[0] {
-                let (nx, nxm) = (x - R, x - R + BW);
-                for f in 0..dt[3] {
-                    let (mut smean, mut tmean) = (0.0f64, 0.0f64);
-                    let mut counter = 0i32;
-                    for i in nz..nzm {
-                        for j in ny..nym {
-                            for k in nx..nxm {
-                                let vs = wide(fget(&ls, g, err, &ns, k, j, i, f)?);
-                                if vs == -1.0 {
-                                    x += d[0];
-                                    continue 'coord;
-                                }
-                                let vt = wide(fget(&lt, g, err, &nt, k, j, i, f)?);
-                                if vt == -1.0 {
-                                    x += d[0];
-                                    continue 'coord;
-                                }
-                                tmean = add64(tmean, vt);
-                                smean = add64(smean, vs);
-                                counter += 1;
-                            }
-                        }
-                    }
-                    tmean = div64(tmean, f64::from(counter));
-                    smean = div64(smean, f64::from(counter));
-                    let (mut dd, mut svar, mut tvar) = (0.0f64, 0.0f64, 0.0f64);
-                    for i in nz..nzm {
-                        for j in ny..nym {
-                            for k in nx..nxm {
-                                let vs = wide(fget(&ls, g, err, &ns, k, j, i, f)?);
-                                if vs == -1.0 {
-                                    x += d[0];
-                                    continue 'coord;
-                                }
-                                let vt = wide(fget(&lt, g, err, &nt, k, j, i, f)?);
-                                if vt == -1.0 {
-                                    x += d[0];
-                                    continue 'coord;
-                                }
-                                let tdd = sub64(vt, tmean);
-                                let sdd = sub64(vs, smean);
-                                dd = add64(dd, mul64(tdd, sdd));
-                                svar = add64(svar, mul64(tdd, tdd));
-                                tvar = add64(tvar, mul64(sdd, sdd));
-                            }
-                        }
-                    }
-                    if svar == 0.0 || tvar == 0.0 {
-                        x += d[0];
-                        continue 'coord;
-                    }
-                    let svar = sqrt64(svar);
-                    let tvar = sqrt64(tvar);
-                    total = add64(total, div64(dd, mul64(svar, tvar)).abs());
-                    if total.is_nan() {
-                        let _ = out.flush();
-                        let _ = writeln!(
-                            out,
-                            "d is nan {} {} {}",
-                            cout.os(dd),
-                            cout.os(svar),
-                            cout.os(tvar)
-                        );
-                        return Err(Fatal::Exit(1));
-                    }
-                    dcount = dcount.wrapping_add(1);
-                }
-                x += d[0];
-            }
-            y += d[1];
+    let mut emit = |v: f64, dd: f64, svar: f64, tvar: f64| -> Result<(), Fatal> {
+        total = add64(total, v);
+        if total.is_nan() {
+            let _ = out.flush();
+            let _ = writeln!(
+                out,
+                "d is nan {} {} {}",
+                cout.os(dd),
+                cout.os(svar),
+                cout.os(tvar)
+            );
+            return Err(Fatal::Exit(1));
         }
-        z += d[2];
+        dcount = dcount.wrapping_add(1);
+        Ok(())
+    };
+    let zs: Vec<i32> = if d[2] >= 1 {
+        (R..dt[2].max(R)).step_by(d[2] as usize).collect()
+    } else {
+        Vec::new()
+    };
+    let steps = |n: i32, k: i32| {
+        if n > R && k > 0 {
+            ((n - R - 1) / k + 1) as usize
+        } else {
+            0
+        }
+    };
+    let blocks = zs.len() * steps(dt[1], d[1]) * steps(dt[0], d[0]) * dt[3].max(0) as usize;
+    let threads = g.threads.max(1);
+    if let (Some(lsv), Some(ltv), true) = (ls, lt, threads > 1 && blocks >= PAR_MIN / 256) {
+        // on the run's threads (FreeSurfer's OpenMP loop over the block centres' slices): each
+        // slice's blocks computed on a thread, a round at a time, then added in the slices' order
+        let (cs, ct) = (
+            ns.chunk.as_deref().expect("the mapped voxels"),
+            nt.chunk.as_deref().expect("the mapped voxels"),
+        );
+        let read = |c: &[u8], l: &Floats, k: i32, j: i32, i: i32, f: i32| -> Result<f64, Fatal> {
+            let o = l.at(k, j, i, f);
+            Ok(wide(f32::from_le_bytes([
+                c[o],
+                c[o + 1],
+                c[o + 2],
+                c[o + 3],
+            ])))
+        };
+        let round = (PER_THREAD * threads).min(zs.len());
+        let mut bufs: Vec<Vec<[f64; 4]>> = (0..round).map(|_| Vec::new()).collect();
+        for chunk in zs.chunks(round) {
+            par_for(threads, &mut bufs[..chunk.len()], |i, buf| {
+                buf.clear();
+                let _ = lncc_slice(
+                    chunk[i],
+                    d,
+                    dt,
+                    |src, k, j, ii, f| {
+                        if src {
+                            read(cs, &lsv, k, j, ii, f)
+                        } else {
+                            read(ct, &ltv, k, j, ii, f)
+                        }
+                    },
+                    |v, dd, sv, tv| {
+                        buf.push([v, dd, sv, tv]);
+                        Ok(())
+                    },
+                );
+                true
+            });
+            for buf in &bufs[..chunk.len()] {
+                for &[v, dd, sv, tv] in buf {
+                    emit(v, dd, sv, tv)?;
+                }
+            }
+        }
+    } else {
+        for &z in &zs {
+            lncc_slice(
+                z,
+                d,
+                dt,
+                |src, k, j, i, f| {
+                    if src {
+                        Ok(wide(fget(&ls, g, err, &ns, k, j, i, f)?))
+                    } else {
+                        Ok(wide(fget(&lt, g, err, &nt, k, j, i, f)?))
+                    }
+                },
+                &mut emit,
+            )?;
+        }
     }
     Ok(div64(add64(0.0, total), f64::from(dcount)))
 }

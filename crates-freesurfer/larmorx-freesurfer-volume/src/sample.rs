@@ -345,29 +345,41 @@ impl<'a> ByteSampler<'a> {
         frame: i32,
         pval: &mut f64,
     ) -> i32 {
+        match self.try_sample(mri, x, y, z, frame) {
+            Some(v) => {
+                *pval = v;
+                NO_ERROR
+            }
+            None => sample_volume_frame(g, err, mri, x, y, z, frame, pval),
+        }
+    }
+
+    /// [`ByteSampler::sample`] where it reads the buffer straight (`Some(value)`, the same bits),
+    /// `None` where it would go through [`sample_volume_frame`] (a frame the volume does not have,
+    /// a coordinate of magnitude 1e9 or more): no state touched, so the samples of a cost can be
+    /// taken on several threads and a chunk that meets a `None` taken again in order.
+    #[inline]
+    pub fn try_sample(&self, mri: &Mri, x: f64, y: f64, z: f64, frame: i32) -> Option<f64> {
         let lim = 1.0e9;
         if !(0..self.nframes).contains(&frame) || !(x.abs() < lim && y.abs() < lim && z.abs() < lim)
         {
-            return sample_volume_frame(g, err, mri, x, y, z, frame, pval);
+            return None;
         }
         let (w, h, d) = (self.w, self.h, self.d);
         if whole(x) && whole(y) && whole(z) {
             // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
             if index_not_in_volume(mri, x, y, z) == 1 {
-                *pval = self.outside;
-                return NO_ERROR;
+                return Some(self.outside);
             }
             let near = |v: f64, n: i32| {
                 let v = (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32;
                 v.clamp(0, n - 1)
             };
             let (xv, yv, zv) = (near(x, w), near(y, h), near(z, d));
-            *pval = self.at(zv + frame * d, yv, xv);
-            return NO_ERROR;
+            return Some(self.at(zv + frame * d, yv, xv));
         }
         if index_not_in_volume(mri, x, y, z) == 1 {
-            *pval = self.outside;
-            return NO_ERROR;
+            return Some(self.outside);
         }
         let clampf = |v: f64, n: i32| {
             let v = if v >= f64::from(n) {
@@ -414,8 +426,7 @@ impl<'a> ByteSampler<'a> {
         s += t6;
         s += t7;
         s += t8;
-        *pval = s;
-        NO_ERROR
+        Some(s)
     }
 }
 

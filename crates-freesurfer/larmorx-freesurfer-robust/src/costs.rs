@@ -375,6 +375,17 @@ fn backoff(spins: &mut u32) {
     *spins = spins.saturating_add(1);
 }
 
+/// Sets its flag when it goes, at the end of the handing over or when this thread unwinds (a
+/// panic in a unit's work or in `take`): the other threads then start no unit and end, so the
+/// scope that waits for them ends and passes the panic on.
+struct Stop<'a>(&'a AtomicBool);
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// Sets its flag when the thread holding it unwinds (a panic in a unit's work), so the thread
 /// that hands the units over stops waiting for that unit.
 struct Lost<'a>(&'a AtomicBool);
@@ -493,6 +504,7 @@ fn ordered<T: Send + 'static>(
         for me in 1..nt {
             sc.spawn(move || worker(me));
         }
+        let _stop = Stop(&ctl.stop);
         let mut taken = 0usize;
         let mut spins = 0u32;
         while taken < n {
@@ -512,7 +524,6 @@ fn ordered<T: Send + 'static>(
                 continue;
             }
             if ctl.lost.load(Ordering::Acquire) {
-                ctl.stop.store(true, Ordering::Release);
                 panic!("a thread of a cost stopped");
             }
             match claim() {
@@ -523,7 +534,6 @@ fn ordered<T: Send + 'static>(
                 _ => backoff(&mut spins),
             }
         }
-        ctl.stop.store(true, Ordering::Release);
     });
     let Units {
         slots, back, spare, ..
@@ -924,22 +934,24 @@ pub fn tukey_biweight(
             sum = add64(sum, rho_tukey_biweight(f64::from(v), sat));
         }
     } else {
+        // blocks of terms on the threads, added in order while the next ones are computed
         const BLOCK: usize = 1 << 14;
-        let round = BLOCK * PER_THREAD * threads;
-        let mut rho = vec![0.0f64; round.min(diff.len())];
-        for part in diff.chunks(round) {
-            let r = &mut rho[..part.len()];
-            let mut blocks: Vec<&mut [f64]> = r.chunks_mut(BLOCK).collect();
-            par_for(threads, &mut blocks, |i, b| {
-                for (o, &v) in b.iter_mut().zip(&part[i * BLOCK..]) {
-                    *o = rho_tukey_biweight(f64::from(v), sat);
+        let dr = &diff[..];
+        ordered(
+            threads,
+            diff.len().div_ceil(BLOCK),
+            move |i, buf: &mut Vec<f64>| {
+                let part = &dr[i * BLOCK..dr.len().min((i + 1) * BLOCK)];
+                buf.extend(part.iter().map(|&v| rho_tukey_biweight(f64::from(v), sat)));
+                true
+            },
+            |_, buf| {
+                for &v in buf.map(|b| &b[..]).unwrap_or(&[]) {
+                    sum = add64(sum, v);
                 }
                 true
-            });
-            for &v in r.iter() {
-                sum = add64(sum, v);
-            }
-        }
+            },
+        );
     }
     add64(0.0, sum)
 }
@@ -1286,13 +1298,14 @@ pub fn local_ncc(
                 c[o + 3],
             ])))
         };
-        let round = (PER_THREAD * threads).min(zs.len());
-        let mut bufs: Vec<Vec<[f64; 4]>> = (0..round).map(|_| Vec::new()).collect();
-        for chunk in zs.chunks(round) {
-            par_for(threads, &mut bufs[..chunk.len()], |i, buf| {
-                buf.clear();
+        let zr = &zs[..];
+        let mut failed = None;
+        ordered(
+            threads,
+            zs.len(),
+            move |i, buf: &mut Vec<[f64; 4]>| {
                 let _ = lncc_slice(
-                    chunk[i],
+                    zr[i],
                     d,
                     dt,
                     |src, k, j, ii, f| {
@@ -1308,12 +1321,19 @@ pub fn local_ncc(
                     },
                 );
                 true
-            });
-            for buf in &bufs[..chunk.len()] {
-                for &[v, dd, sv, tv] in buf {
-                    emit(v, dd, sv, tv)?;
+            },
+            |_, buf| {
+                for &[v, dd, sv, tv] in buf.map(|b| &b[..]).unwrap_or(&[]) {
+                    if let Err(e) = emit(v, dd, sv, tv) {
+                        failed = Some(e);
+                        return false;
+                    }
                 }
-            }
+                true
+            },
+        );
+        if let Some(e) = failed {
+            return Err(e);
         }
     } else {
         for &z in &zs {
@@ -1426,4 +1446,113 @@ pub fn sb_cost(
         }
     }
     Ok(mul64(-mm, nd))
+}
+
+#[cfg(test)]
+mod ordered_tests {
+    use super::*;
+
+    /// Unit `i`'s terms: a seeded run of numbers (its length varies), or a failed unit.
+    fn terms(i: usize) -> Option<Vec<f64>> {
+        let mut x = 0x0bad_5eed_u64 ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut next = || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            x >> 11
+        };
+        if next() % 17 == 0 {
+            return None;
+        }
+        let n = (next() % 300) as usize;
+        Some(
+            (0..n)
+                .map(|_| (next() % 100_000) as f64 * 1.0e-3 - 31.7)
+                .collect(),
+        )
+    }
+
+    /// [`ordered`] hands every unit over once, in order, with its own terms (`None` for a failed
+    /// unit), on any number of threads; the sum it builds is the one-thread sum bit for bit; a
+    /// `take` that stops ends the call (later units are not handed over).
+    #[test]
+    fn units_are_handed_over_in_order() {
+        let n = 777;
+        let mut one = 0.0f64;
+        for i in 0..n {
+            for v in terms(i).unwrap_or_else(|| vec![0.5; i % 5]) {
+                one = add64(one, v);
+            }
+        }
+        for threads in [1, 2, 3, 5, 8, 16, 1000] {
+            let mut seen = Vec::new();
+            let mut sum = 0.0f64;
+            ordered(
+                threads,
+                n,
+                |i, buf: &mut Vec<f64>| match terms(i) {
+                    Some(t) => {
+                        buf.extend(t);
+                        true
+                    }
+                    None => false,
+                },
+                |i, buf| {
+                    seen.push(i);
+                    // a failed unit is redone here: its terms then, in order
+                    let redo = vec![0.5; i % 5];
+                    let vals = match buf {
+                        Some(b) => {
+                            assert_eq!(Some(b.clone()), terms(i));
+                            b.clone()
+                        }
+                        None => {
+                            assert_eq!(terms(i), None);
+                            redo
+                        }
+                    };
+                    for v in vals {
+                        sum = add64(sum, v);
+                    }
+                    true
+                },
+            );
+            assert_eq!(seen, (0..n).collect::<Vec<_>>(), "{threads} threads");
+            assert_eq!(sum.to_bits(), one.to_bits(), "{threads} threads");
+            let mut last = None;
+            ordered(
+                threads,
+                n,
+                |i, buf: &mut Vec<f64>| {
+                    buf.push(i as f64);
+                    true
+                },
+                |i, _| {
+                    last = Some(i);
+                    i < 100
+                },
+            );
+            assert_eq!(last, Some(100), "{threads} threads");
+        }
+    }
+
+    /// A unit's work that panics on another thread ends the call with a panic (no wait for it).
+    #[test]
+    fn a_panic_on_a_thread_is_passed_on() {
+        for threads in [2, 4] {
+            let r = std::panic::catch_unwind(|| {
+                ordered(
+                    threads,
+                    64,
+                    |i, buf: &mut Vec<f64>| {
+                        assert!(i != 9, "a unit's work failed");
+                        buf.push(1.0);
+                        true
+                    },
+                    |_, _| true,
+                )
+            });
+            assert!(r.is_err());
+        }
+    }
 }

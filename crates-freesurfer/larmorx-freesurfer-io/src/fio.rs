@@ -189,6 +189,16 @@ impl Slot49 {
         self.memory
     }
 
+    /// The bytes `other` holds, reversed (least significant first where `other` holds a number in
+    /// file order): a long's byte swap passing through another slot's bytes (relay 61 of track A,
+    /// from the spec finisher's R25.6: a `.mgz` frame's amplitude read right after its flat).
+    pub fn set_reversed_of(&mut self, other: &Slot49) {
+        self.b = other.b;
+        self.b.reverse();
+        self.known = other.known;
+        self.known.reverse();
+    }
+
     /// `freadInt`'s `fread` gave `got` (the bytes `b[..got]`): the slot's bytes 4 to 7 after it.
     fn put_int(&mut self, b: &[u8; 4], got: usize) {
         self.b[4..4 + got].copy_from_slice(&b[..got]);
@@ -301,14 +311,33 @@ pub fn fread_int_raw(fp: &mut CFile, slot: &mut Slot49) -> ([u8; 4], usize) {
 /// `freadLong(fp)`: a big-endian `long long`; `freadLong: fread failed` when the file does not
 /// hold it (FS-167; FS-176: FreeSurfer rounds it through a `double`).
 pub fn fread_long(g: &mut Globals, err: &mut dyn Write, fp: &mut CFile) -> i64 {
+    fread_long_in(g, err, fp, &mut Slot49::new())
+}
+
+/// [`fread_long`] into the caller's model of FreeSurfer's memory: `freadLong` reads into the
+/// slot's eight bytes (as `freadDouble`; `freadInt`'s four are the last four of them) and leaves
+/// them in file order, so a long the file cuts after 4 or more bytes ends with the integer read
+/// before it (relay 61 of track A, from the spec finisher's R25.6: `TAGreadStart`'s length after
+/// the tag number, as `znzreadLong` on a znz file).
+pub fn fread_long_in(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    fp: &mut CFile,
+    slot: &mut Slot49,
+) -> i64 {
     let (ret, b, got) = fread_n(fp, [0u8; 8]);
+    slot.b[..got].copy_from_slice(&b[..got]);
+    slot.known[..got].fill(true);
+    let (v, unknown) = slot.take(g, 0, 8, got);
     if got < 8 {
-        memory(g, &FS_167, "freadLong", got, 8);
+        note_slot(g, &FS_167, "freadLong", got, 8, unknown);
     }
     if ret != 1 {
         log::error_printf(g, err, ERROR_BADFILE, "freadLong: fread failed");
     }
-    machine::swap_long64(g, i64::from_le_bytes(b))
+    let mut le = [0u8; 8];
+    le.copy_from_slice(&v);
+    machine::swap_long64(g, i64::from_le_bytes(le))
 }
 
 /// `freadIntEx(&i, fp)`: reads into the caller's `int`, then reverses its bytes, also when the
@@ -1284,6 +1313,57 @@ mod tests {
                         "{hex}"
                     );
                 }
+            }
+        }
+    }
+
+    /// R25.6 (the spec finisher's relay 25, observed on the open fs.io probe's `irules2`):
+    /// `TAGreadStart`'s 64-bit length cut by the end of the file keeps the tag number's bytes for
+    /// its last four (`tagrc x0000001f000000000102`: 16,908,319; `x0000001f00000000`: 31); cut
+    /// before its fifth byte it takes memory FreeSurfer never wrote (`x0000001f0000`). By default
+    /// the missing bytes are 0.
+    #[test]
+    fn fread_long_after_the_tag_keeps_its_bytes() {
+        use crate::tags::tag_read_start;
+        for (hex, reproduce, fix, memory) in [
+            (
+                "0000001f000000000102",
+                0x0102_001f_i64,
+                0x0102_0000_i64,
+                false,
+            ),
+            ("0000001f00000000", 31, 0, false),
+            ("0000001f0000", 31, 0, true),
+        ] {
+            for (mode, want) in [
+                (UpstreamDefects::Reproduce, reproduce),
+                (UpstreamDefects::Fix, fix),
+            ] {
+                let mut gl = g(mode);
+                let mut e = Vec::new();
+                let mut f = CFile::from_bytes(unhex(hex));
+                let mut len = -7;
+                assert_eq!(tag_read_start(&mut gl, &mut e, &mut f, &mut len), 31);
+                assert_eq!(len, want, "{hex} {mode:?}");
+                let n = gl
+                    .notices
+                    .as_slice()
+                    .iter()
+                    .find(|n| n.defect.id == "FS-167")
+                    .unwrap();
+                assert_eq!(
+                    n.detail.ends_with("as in FreeSurfer"),
+                    mode == UpstreamDefects::Reproduce && !memory,
+                    "{hex} {mode:?}: {}",
+                    n.detail
+                );
+                // FreeSurfer's message ends with a NUL byte before the newline (corrected by default)
+                let msg: &[u8] = if mode == UpstreamDefects::Reproduce {
+                    b"error: freadLong: fread failed\0\n"
+                } else {
+                    b"error: freadLong: fread failed\n"
+                };
+                assert_eq!(e, msg, "{hex} {mode:?}");
             }
         }
     }

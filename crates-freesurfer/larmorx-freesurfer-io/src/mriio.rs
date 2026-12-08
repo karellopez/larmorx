@@ -378,6 +378,15 @@ fn mri_read_ex_frames(
 /// with several, the voxel the line names (and how many lines are printed) depends on their
 /// timing when the non-finite voxels lie in more than one column of x (FS-841, noted; the port
 /// prints the serial order's first, as FreeSurfer with one thread).
+///
+/// The port's loop runs on [`Globals::threads`] threads (relay 61 of track A, the user's thread
+/// rule): the voxels are visited in memory order, the volume's planes (a slice of a frame) shared
+/// out in consecutive runs; each run counts its non-finite voxels, zeroes them, keeps its least
+/// voxel in the order x, y, z, frame and the columns of x it met. The count is a sum of integers,
+/// the first voxel the least of the runs' and the columns their union, so the volume, the lines
+/// and the notice are those of one thread in FreeSurfer's order for any thread count. A volume
+/// whose rows, slices and frames do not follow each other without gaps (none that `MRIalloc`
+/// makes) takes FreeSurfer's order on this thread.
 pub fn mri_remove_nans(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -389,65 +398,228 @@ pub fn mri_remove_nans(
         return;
     }
     let leave = env.get("FS_LEAVE_NANS").is_some();
-    let (w, h, d, nf) = (m.width, m.height, m.depth, m.nframes);
-    let (row, slice, vol) = (
-        m.vox_per_row as usize,
-        m.vox_per_slice as usize,
-        m.vox_per_vol as usize,
-    );
-    let mut nans = 0i32;
-    let mut first: Option<(i32, i32, i32, i32)> = None;
-    let mut columns = 0u32;
-    if let Some(chunk) = m.chunk.as_mut() {
-        for x in 0..w.max(0) {
-            let mut in_column = false;
-            for y in 0..h.max(0) {
-                for z in 0..d.max(0) {
-                    for f in 0..nf.max(0) {
-                        let o =
-                            (f as usize * vol + z as usize * slice + y as usize * row + x as usize)
-                                * 4;
-                        let Some(b) = chunk.get_mut(o..o + 4) else {
-                            continue;
-                        };
-                        let v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-                        if v.is_finite() {
-                            continue;
-                        }
-                        nans = nans.wrapping_add(1);
-                        in_column = true;
-                        if !leave {
-                            b.copy_from_slice(&0f32.to_le_bytes());
-                        }
-                        if first.is_none() {
-                            first = Some((x, y, z, f));
-                        }
-                    }
-                }
-            }
-            columns += u32::from(in_column);
-        }
-    }
-    if let Some((x, y, z, f)) = first
+    let scan = nan_scan(m, leave, g.threads);
+    if let Some((x, y, z, f)) = scan.first
         && !g.remove_nans_shown
     {
         g.remove_nans_shown = true;
         let _ = writeln!(out, "NaN found at voxel ({x}, {y}, {z}, {f})");
     }
-    if columns > 1 {
+    if scan.columns > 1 {
         g.notices.add(
             &FS_841,
             format!(
-                "MRIremoveNaNs: non-finite voxels in {columns} columns of x: with several threads FreeSurfer's NaN line may name another voxel or be printed more than once"
+                "MRIremoveNaNs: non-finite voxels in {} columns of x: with several threads FreeSurfer's NaN line may name another voxel or be printed more than once",
+                scan.columns
             ),
         );
     }
-    if nans > 0 {
-        let mut msg = format!("WARNING: {nans} NaNs found in volume ").into_bytes();
+    if scan.nans > 0 {
+        let mut msg = format!("WARNING: {} NaNs found in volume ", scan.nans).into_bytes();
         msg.extend_from_slice(m.vg.fname.c_bytes());
         msg.extend_from_slice(b"...\n");
         log::error_printf_bytes(g, err, ERROR_BADPARM, &msg);
     }
+}
+
+/// What [`mri_remove_nans`]' loop found: the non-finite voxels' count (a 32-bit `int`, wrapping
+/// as FreeSurfer's), the least of them in the order x, y, z, frame, and how many columns of x
+/// held any.
+struct NanScan {
+    nans: i32,
+    first: Option<(i32, i32, i32, i32)>,
+    columns: u32,
+}
+
+/// [`mri_remove_nans`]' loop on `threads` threads (see there); zeroes the non-finite voxels
+/// unless `leave`.
+fn nan_scan(m: &mut Mri, leave: bool, threads: usize) -> NanScan {
+    let (w, h, d, nf) = (m.width, m.height, m.depth, m.nframes);
+    let (row, slice, vol) = (m.vox_per_row, m.vox_per_slice, m.vox_per_vol);
+    let Some(chunk) = m.chunk.as_mut() else {
+        return NanScan {
+            nans: 0,
+            first: None,
+            columns: 0,
+        };
+    };
+    let (wu, hu, du, nfu) = (
+        w.max(0) as u64,
+        h.max(0) as u64,
+        d.max(0) as u64,
+        nf.max(0) as u64,
+    );
+    // the planes follow each other without gaps and the chunk holds them all
+    let plane_bytes = wu.checked_mul(hu).and_then(|v| v.checked_mul(4));
+    let all = plane_bytes
+        .and_then(|p| p.checked_mul(du))
+        .and_then(|v| v.checked_mul(nfu));
+    let contiguous = row == wu
+        && Some(slice) == wu.checked_mul(hu)
+        && Some(vol) == slice.checked_mul(du)
+        && all.is_some_and(|a| a <= chunk.len() as u64);
+    if !contiguous {
+        return nan_scan_serial(chunk, (w, h, d, nf), (row, slice, vol), leave);
+    }
+    let (Some(plane_bytes), Some(all)) = (plane_bytes, all) else {
+        unreachable!("checked above")
+    };
+    let planes = du * nfu;
+    if plane_bytes == 0 || planes == 0 {
+        return NanScan {
+            nans: 0,
+            first: None,
+            columns: 0,
+        };
+    }
+    let (wz, hz, dz) = (wu as usize, hu as usize, du as usize);
+    let body = &mut chunk[..all as usize];
+    let pb = plane_bytes as usize;
+    let nt = threads.max(1).min(planes as usize);
+    let parts: Vec<NanPart> = if nt == 1 {
+        vec![nan_planes(body, 0, (wz, hz, dz), leave)]
+    } else {
+        let planes = planes as usize;
+        std::thread::scope(|sc| {
+            let mut rest = body;
+            let mut handles = Vec::with_capacity(nt);
+            let mut at = 0usize;
+            for k in 0..nt {
+                let end = (k + 1) * planes / nt;
+                let (mine, tail) = rest.split_at_mut((end - at) * pb);
+                rest = tail;
+                let first_plane = at;
+                at = end;
+                handles.push(sc.spawn(move || nan_planes(mine, first_plane, (wz, hz, dz), leave)));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                .collect()
+        })
+    };
+    let mut scan = NanScan {
+        nans: 0,
+        first: None,
+        columns: 0,
+    };
+    let mut cols: Vec<u64> = Vec::new();
+    for part in parts {
+        scan.nans = scan.nans.wrapping_add(part.nans);
+        scan.first = match (scan.first, part.first) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        if cols.len() < part.cols.len() {
+            cols.resize(part.cols.len(), 0);
+        }
+        for (c, p) in cols.iter_mut().zip(&part.cols) {
+            *c |= p;
+        }
+    }
+    scan.columns = cols.iter().map(|c| c.count_ones()).sum();
+    scan
+}
+
+/// One run of planes' share of [`nan_scan`]: the non-finite voxels' count, the least in the
+/// order x, y, z, frame, and a bit per column of x met (empty when none).
+struct NanPart {
+    nans: i32,
+    first: Option<(i32, i32, i32, i32)>,
+    cols: Vec<u64>,
+}
+
+/// [`nan_scan`]'s work on the planes `body` holds, the first being plane `first_plane` (plane
+/// `f * depth + z`), each `w * h` float voxels in rows of `w`.
+fn nan_planes(
+    body: &mut [u8],
+    first_plane: usize,
+    (w, h, d): (usize, usize, usize),
+    leave: bool,
+) -> NanPart {
+    let mut part = NanPart {
+        nans: 0,
+        first: None,
+        cols: Vec::new(),
+    };
+    for (k, plane) in body.chunks_exact_mut(w * h * 4).enumerate() {
+        let p = first_plane + k;
+        let (f, z) = ((p / d) as i32, (p % d) as i32);
+        for (y, row) in plane.chunks_exact_mut(w * 4).enumerate() {
+            // most rows hold none: test the exponents' bits of the whole row first
+            let any = row.as_chunks::<4>().0.iter().fold(false, |acc, b| {
+                acc | (u32::from_le_bytes(*b) & 0x7f80_0000 == 0x7f80_0000)
+            });
+            if !any {
+                continue;
+            }
+            for (x, b) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                if u32::from_le_bytes(*b) & 0x7f80_0000 != 0x7f80_0000 {
+                    continue;
+                }
+                part.nans = part.nans.wrapping_add(1);
+                if !leave {
+                    *b = 0f32.to_le_bytes();
+                }
+                let at = (x as i32, y as i32, z, f);
+                part.first = Some(part.first.map_or(at, |a| a.min(at)));
+                if part.cols.is_empty() {
+                    part.cols = vec![0; w.div_ceil(64)];
+                }
+                part.cols[x / 64] |= 1 << (x % 64);
+            }
+        }
+    }
+    part
+}
+
+/// [`nan_scan`] in FreeSurfer's order (x, y, z, frame) with the volume's own steps, voxels past
+/// the chunk skipped: for a layout [`nan_scan`]'s planes do not describe.
+fn nan_scan_serial(
+    chunk: &mut [u8],
+    (w, h, d, nf): (i32, i32, i32, i32),
+    (row, slice, vol): (u64, u64, u64),
+    leave: bool,
+) -> NanScan {
+    let (row, slice, vol) = (row as usize, slice as usize, vol as usize);
+    let mut scan = NanScan {
+        nans: 0,
+        first: None,
+        columns: 0,
+    };
+    for x in 0..w.max(0) {
+        let mut in_column = false;
+        for y in 0..h.max(0) {
+            for z in 0..d.max(0) {
+                for f in 0..nf.max(0) {
+                    // the steps' arithmetic wraps as FreeSurfer's `size_t` (and the port's before)
+                    let o = (f as usize)
+                        .wrapping_mul(vol)
+                        .wrapping_add((z as usize).wrapping_mul(slice))
+                        .wrapping_add((y as usize).wrapping_mul(row))
+                        .wrapping_add(x as usize)
+                        .wrapping_mul(4);
+                    let Some(b) = o.checked_add(4).and_then(|e| chunk.get_mut(o..e)) else {
+                        continue;
+                    };
+                    let v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                    if v.is_finite() {
+                        continue;
+                    }
+                    scan.nans = scan.nans.wrapping_add(1);
+                    in_column = true;
+                    if !leave {
+                        b.copy_from_slice(&0f32.to_le_bytes());
+                    }
+                    if scan.first.is_none() {
+                        scan.first = Some((x, y, z, f));
+                    }
+                }
+            }
+        }
+        scan.columns += u32::from(in_column);
+    }
+    scan
 }
 
 /// `mriio_command_line(argc, argv)` (`mri_convert` calls it first; relay 44, the item of its program
@@ -2006,5 +2178,104 @@ mod tests {
         assert_eq!(strtol_whole(b"x"), (0, false));
         assert_eq!(strtol_whole(b" -3"), (-3, true));
         assert_eq!(strtol_whole(b"-"), (0, false));
+    }
+
+    /// `MRIremoveNaNs`' loop on 1 to 9 threads against FreeSurfer's serial order (x, y, z, frame,
+    /// [`nan_scan_serial`]): the same voxels, count, first voxel, columns and lines, with and
+    /// without `FS_LEAVE_NANS` (relay 61 of track A). The non-finite values are built from their
+    /// bits (quiet and signalling NaNs of both signs, infinities); a seeded generator places them.
+    #[test]
+    fn remove_nans_threads_match_the_serial_order() {
+        use larmorx_core::defects::UpstreamDefects;
+        let specials: [u32; 6] = [
+            0x7fc0_0000,
+            0xffc0_0001,
+            0x7f80_0001,
+            0xff80_1234,
+            0x7f80_0000,
+            0xff80_0000,
+        ];
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for &(w, h, d, nf, n) in &[
+            (7, 5, 3, 2, 9),
+            (64, 3, 11, 1, 40),
+            (1, 1, 1, 1, 1),
+            (5, 4, 6, 3, 0),
+            (130, 2, 2, 4, 25),
+        ] {
+            for leave in [false, true] {
+                // a fresh volume holding `voxels` (`Mri` has no `Clone`)
+                let make = |voxels: &[u8]| {
+                    let mut g = Globals::new(UpstreamDefects::Fix);
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let mut m =
+                        mri::mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_FLOAT, nf)
+                            .unwrap();
+                    if !voxels.is_empty() {
+                        m.chunk = Some(voxels.to_vec());
+                    }
+                    m
+                };
+                let mut voxels = make(&[]).chunk.unwrap();
+                for b in voxels.as_chunks_mut::<4>().0 {
+                    // ordinary finite values: small integers' bits
+                    *b = ((next() % 1000) as f32).to_le_bytes();
+                }
+                let nvox = voxels.len() / 4;
+                for _ in 0..n {
+                    let at = (next() % nvox as u64) as usize;
+                    let bits = specials[(next() % 6) as usize];
+                    voxels[at * 4..at * 4 + 4].copy_from_slice(&bits.to_le_bytes());
+                }
+                let mut serial_m = make(&voxels);
+                let steps = (
+                    serial_m.vox_per_row,
+                    serial_m.vox_per_slice,
+                    serial_m.vox_per_vol,
+                );
+                let serial = nan_scan_serial(
+                    serial_m.chunk.as_mut().unwrap(),
+                    (w, h, d, nf),
+                    steps,
+                    leave,
+                );
+                for threads in 1..=9 {
+                    let mut tm = make(&voxels);
+                    let got = nan_scan(&mut tm, leave, threads);
+                    assert_eq!(
+                        (got.nans, got.first, got.columns),
+                        (serial.nans, serial.first, serial.columns),
+                        "{w}x{h}x{d}x{nf}, {threads} threads"
+                    );
+                    assert_eq!(
+                        tm.chunk, serial_m.chunk,
+                        "{w}x{h}x{d}x{nf}, {threads} threads"
+                    );
+                    // the whole call: its lines and notice
+                    let env = if leave {
+                        Environment::from_pairs([("FS_LEAVE_NANS", "1")])
+                    } else {
+                        Environment::default()
+                    };
+                    let mut lines = Vec::new();
+                    for t in [1, threads] {
+                        let mut g = Globals::new(UpstreamDefects::Fix);
+                        g.threads = t;
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut cm = make(&voxels);
+                        mri_remove_nans(&mut g, &mut o, &mut e, &env, &mut cm);
+                        let notices = format!("{:?}", g.notices.as_slice());
+                        lines.push((o, e, notices, cm.chunk.take()));
+                    }
+                    assert_eq!(lines[0], lines[1], "{w}x{h}x{d}x{nf}, {threads} threads");
+                }
+            }
+        }
     }
 }

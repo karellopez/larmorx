@@ -575,16 +575,27 @@ pub fn compute_vertex_distances_wkr(
                 ds.clear();
                 for k in 0..total {
                     let [nx, ny, nz] = pos(mris, nbr(mris, vno, k));
-                    let (xd, yd, zd) = (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));
                     // `xd*xd + yd*yd + zd*zd` as the official build sums it: `zd² + (yd² + xd²)`
-                    // where it stores, `zd² + (xd² + yd²)` where it checks; `sqrtss`
-                    let (x2, y2, z2) = (sse::mul(xd, xd), sse::mul(yd, yd), sse::mul(zd, zd));
-                    let d = if check {
-                        sse::add(z2, sse::add(x2, y2))
-                    } else {
-                        sse::add(z2, sse::add(y2, x2))
-                    };
-                    ds.push(sse::sqrt(d));
+                    // where it stores, `zd² + (xd² + yd²)` where it checks; `sqrtss`. In plain
+                    // arithmetic first (the same operations in the same order: the same bits),
+                    // again with SSE's NaN rules when a NaN came out (every value flows into the
+                    // root: relay 61 of track A, speed)
+                    let (xd, yd, zd) = (vx - nx, vy - ny, vz - nz);
+                    let (x2, y2, z2) = (xd * xd, yd * yd, zd * zd);
+                    // the two orders differ only in which NaN they give: the same sum otherwise
+                    let d = z2 + (x2 + y2);
+                    let mut r = d.sqrt();
+                    if r.is_nan() {
+                        let (xd, yd, zd) = (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));
+                        let (x2, y2, z2) = (sse::mul(xd, xd), sse::mul(yd, yd), sse::mul(zd, zd));
+                        let d = if check {
+                            sse::add(z2, sse::add(x2, y2))
+                        } else {
+                            sse::add(z2, sse::add(y2, x2))
+                        };
+                        r = sse::sqrt(d);
+                    }
+                    ds.push(r);
                 }
                 store_or_check(mris, vno, orig, check, &ds, &mut errors);
             }

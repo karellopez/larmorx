@@ -57,5 +57,21 @@ Relay 60 of track D (the timings and profiles behind `docs/findings/freesurfer-m
 - `nan_threads.sh <larmorx-freesurfer> <work>`: FS-1304, the reader's `NaN found at voxel` line at
   1, 2, 4 and 8 OpenMP threads (FreeSurfer) and at 1 and 8 (the port).
 
+Relay 61 of track A (the user's rule of 2026-11-30: every figure at the same thread count on both
+sides; `docs/findings/freesurfer-io.md` Part 43, `freesurfer-convert.md` "At equal thread counts",
+`freesurfer-mri-label2vol.md` "Threads", `validation/probes/fs-surfio/README.md` "Measured
+2026-12-08"):
+
+- `time_steps.py --bin <larmorx-freesurfer> --steps <step>... [--runs <run>...] [--threads 1 4 8]
+  [--rounds 2] [--mode reproduce] --work <work> --json <file>`: recorded recon-all steps (the replay
+  tool's step names, `mri_convert mri_convert:2`), each subject directory rebuilt once at the thread
+  count, then FreeSurfer's program (its launcher, uncached) and the port alternately; the faster round
+  of each and the totals per thread count. mri_convert's 24 steps: FreeSurfer 35.1 / 34.4 / 34.3 s, the
+  port 39.2 / 39.0 / 39.0 s at 1 / 4 / 8 threads.
+- `sample.sh` waits `SAMPLE_START` seconds (default 0.6) before its first interrupt: GDB 12.1 ended
+  with an internal error when the first came at 0.2 s.
+
+    scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-speed/time_steps.py --bin crates-freesurfer/target/release/larmorx-freesurfer --steps mri_convert mri_convert:2 --work <work> --json <work>/times.json
+
     validation/probes/fs-speed/build_symbols.sh <workspace> mri_segment/mri_segment.cpp mri_convert/mri_make_uchar.cpp mri_concat/mri_concat.cpp
     scripts/orchestration/boxed.sh 4 validation/probes/fs-speed/nan_threads.sh crates-freesurfer/target/release/larmorx-freesurfer <work>

@@ -11,7 +11,8 @@ sizes, the short, the fifteen geometry floats), the morph metadata tag (13), the
 geometry of tag 10, the morph labels (tag 12) and a frame of the frame tag (42), read by the
 probe's ``mgf`` (``mghRead`` header only, every frame's fields printed). A number the file cuts
 keeps the earlier number's bytes there (a float's reversed: ``znzreadFloat`` swaps them in place),
-the first number of a run memory contents. Runs ``fsio`` through the oracle-output cache and the
+the first number of a run memory contents; a double right after a long its bytes reversed (relay 61:
+the long's byte swap passes through the doubles' bytes). Runs ``fsio`` through the oracle-output cache and the
 port's example ``fs_io_probe`` in both modes and prints each case: ``SAME`` when ``reproduce`` gives
 FreeSurfer's line, ``MARKED`` when the port marks it ``SKIP``/``VARY`` (a number of memory
 contents read later in the case), ``PASS`` at the end when every line is one of the two; with
@@ -132,12 +133,26 @@ CASES = [
     (case(FRAMES, FR_UNITS - 2), "tag 42: thresh cut (the first after the matrix: memory)"),
     (case(FRAMES, len(volume()) + 12 + 4 + 8), "tag 42: TR cut at 0 bytes (then the dof: memory)"),
     (case(DIFF, len(DIFF)), "tag 42: a whole diffusion frame"),
-    (case(DIFF, len(DIFF) - 30), "tag 42: a diffusion frame cut in D4_ramp (D4_amp: memory)"),
+    (
+        case(DIFF, len(DIFF) - 30),
+        "tag 42: a diffusion frame cut in D4_ramp (D4_amp: D4_flat's bytes reversed)",
+    ),
     (
         case(DIFF, DIFF_DX + 8 + 3),
         "tag 42: DY cut at 3 bytes: the doubles to TM from it as FreeSurfer (the longs: memory)",
     ),
     (case(DIFF, DIFF_DX + 56 + 5), "tag 42: TM cut at 5 bytes (then the longs' memory)"),
+    # relay 61 (the spec finisher's R25.6): a long's byte swap passes through the doubles' bytes
+    (
+        case(DIFF, DIFF_DX + 64 + 16),
+        "tag 42: D1_amp cut at 0 bytes: D1_flat's bytes reversed, then the longs and amplitudes "
+        "from each other",
+    ),
+    (case(DIFF, DIFF_DX + 64 + 16 + 2), "tag 42: D1_amp cut at 2 bytes (D1_flat's after them)"),
+    (
+        case(DIFF, DIFF_DX + 64 + 48 + 16 + 5),
+        "tag 42: D3_amp cut at 5 bytes (D3_flat's after them)",
+    ),
 ]
 
 

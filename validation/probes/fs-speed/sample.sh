@@ -14,7 +14,9 @@ rm -rf "$D"; mkdir -p "$D"
   for _ in $(seq 3000); do echo "bt 16"; echo "continue"; done; } > "$D/cmds.gdb"
 gdb -batch -x "$D/cmds.gdb" "$P" > "$D/gdb.out" 2>&1 &
 GP=$!
-sleep 0.2
+# the first interrupt after SAMPLE_START seconds (default 0.6: GDB 12.1 crashed here, an internal error, when the
+# first came at 0.2 s, during the program's start; relay 61)
+sleep "${SAMPLE_START:-0.6}"
 for _ in $(seq 30000); do
   sleep 0.01
   kill -0 $GP 2>/dev/null || break

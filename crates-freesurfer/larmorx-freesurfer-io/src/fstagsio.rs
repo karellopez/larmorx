@@ -288,7 +288,8 @@ pub fn vol_geom_write(fp: &mut ZnzFile, vg: &VolGeom, niftiheaderext: bool, shea
 /// leaves them from one read to the next (FS-167; relay 42, measured in `fstagsio.cpp.o`,
 /// `fio.cpp.o` and `znzlib.c.o`): `ints` the four bytes `znzreadInt` and `znzreadFloat` share and
 /// the eight `znzreadLong` reads (a [`fio::Slot49`]), which a double's read does not reach;
-/// `doubles` the eight bytes `znzreadDouble` reads, which every other reader's call overwrites.
+/// `doubles` the eight bytes `znzreadDouble` reads, which an integer's or a float's read overwrites
+/// and a long's leaves holding that long's bytes reversed (its byte swap passes through them).
 #[derive(Default)]
 struct FrameSlots {
     ints: fio::Slot49,
@@ -305,8 +306,11 @@ impl FrameSlots {
         fio::znz_read_float_in(g, err, fp, &mut self.ints)
     }
     fn long(&mut self, g: &mut Globals, err: &mut dyn Write, fp: &mut ZnzFile) -> i64 {
-        self.doubles.clobber();
-        fio::znz_read_long_in(g, err, fp, &mut self.ints)
+        let v = fio::znz_read_long_in(g, err, fp, &mut self.ints);
+        // the long's byte swap passes through the double's bytes: they hold its bytes reversed
+        // (relay 61 of track A, from the spec finisher's R25.6: each amplitude after its flat)
+        self.doubles.set_reversed_of(&self.ints);
+        v
     }
     fn double(&mut self, g: &mut Globals, err: &mut dyn Write, fp: &mut ZnzFile) -> f64 {
         fio::znz_read_double_in(g, err, fp, &mut self.doubles)

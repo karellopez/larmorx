@@ -81,6 +81,9 @@ pub const NAME: &str = "mri_info";
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
+    // the threads of the loops FreeSurfer runs on OpenMP's (the reader's MRIremoveNaNs, ...;
+    // relay 61 of track A): the results never depend on them
+    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = system::stderr_read_write();
     let status = {

@@ -3016,3 +3016,59 @@ own buffer `calloc(width * height * bytes_per_vox, 1)`, the extents' product in 
    the port's own size checks then overflowed 64 bits in a debug build (an autoencoder window's cube, fs.gca's
    `SAEalloc`; the GE ROI volume's size): both now in 128 bits (release builds wrapped, the outcomes the same: the
    sizes were refused either way). The debug-heavy cases moved too (`HEAVY_SEED1`: 1824, 2793, 3076).
+
+## Part 43: threads of the reader and of track A's programs; R25.6's two memories (relay 61 of track A)
+
+Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.h` 94-104 and 163-223, `utils/romp_support.cpp`
+53-55 and 117-120 (`romp_level`, `ROMP_if_parallel1`), `utils/fio.cpp` 169-205, `utils/tags.cpp` 60-75; every
+`#pragma omp parallel` of `utils/` (a list of 201 made with the relay's notes, `rl61/omp_loops.txt`).
+
+1. **Which loops run on several threads.** The official build compiles `ROMP_SUPPORT_ENABLED` out, so `if_ROMP(level)`
+   is `if (level >= romp_level)` with `romp_level` fixed at `ROMP_level_assume_reproducible`: a loop marked
+   `assume_reproducible` or `shown_reproducible`, or one without the clause, runs on OpenMP's threads
+   (`OMP_NUM_THREADS`, else every logical CPU, at most 128); one marked `experimental` or `fast` runs on one thread
+   whatever the count. So `MRIseg2SegPVF`'s loop (`resample.cpp` 2249, `experimental`) is serial in FreeSurfer, which
+   the timings show (its own `done t =` line 1.08-1.12 s at 1 and at 8 threads); `mri.cpp`'s linear resamplings and
+   `mriBSpline.cpp`'s loops (`experimental`) too.
+2. **Track A's completed programs** (the user's thread rule of 2026-11-30): the loops FreeSurfer runs on several
+   threads on their paths, and the port's state.
+
+   | Program and path | FreeSurfer's loop (level) | The port |
+   |---|---|---|
+   | every program reading a volume (`MRIread`, `MRIreadEx`): `mri_convert`, `mri_info`'s voxel options, `mri_add_xform_to_header`, `mri_vol2vol`, `mri_concat`, `mri_label2vol` | `MRIremoveNaNs` (`shown_reproducible`) | on the run's threads since this relay (fs.io) |
+   | `mri_convert --antialias`, `--fwhm` | `MRIgaussianSmoothNI`'s three line loops (no clause) | on the run's threads (fs.filter, track D's relay 60), reached since this relay (the program sets `Globals::threads`; `--nthreads` as `omp_set_num_threads`) |
+   | `mri_convert -at <morph>`, `mri_vol2vol --morph`, `--m3z`, `--gcam` | `GCAMmorphToAtlas` (no clause) | one thread (fs.gca, track A): relay 62 |
+   | `mri_convert` of a TIFF of several frames | `TiffReadImage`'s frames (no clause; `FS_IMAGEREAD_NTHREADS` threads) | one thread (fs.io, track A): later; no recorded call |
+   | `mri_convert --left-right-swap-label` | `MRIlrswapSeg` (no clause) | one thread (fs.volume, track C) |
+   | `mri_vol2vol`'s resampling (the default; not `--new`) | `MRIvol2Vol` (`assume_reproducible`) | one thread (fs.volume, track C): FreeSurfer gives each thread its own values vector (zeros at first), which a voxel whose sampler writes no value keeps from the previous voxel of that thread, so a port on threads must start each thread from the serial order's vector |
+   | `mri_concat` with a frame list | `fMRIextractFrames` (no clause) | one thread (fs.filter, track D) |
+   | `mri_label2vol --defects`, `--fill-ribbon`, surface labels | `MRISread`'s face normals (`mrisurf_metricProperties.cpp` 7829, 7848, `assume_reproducible`) | one thread (fs.surf, track D) |
+   | `mri_label2vol --new-aseg2vol` | `MRIseg2SegPVF` (`experimental`: one thread) | on the run's threads since relay 60 (faster than FreeSurfer's serial loop, the same output) |
+   | `lta_convert`, `fs_temp_file`, `getfullpath`; `seg2cc`, `mergeseg`, `fscalc` | none of their own (the scripts' programs set their own threads) | |
+
+3. **`MRIremoveNaNs` on threads.** FreeSurfer runs the loop over the columns of x on its threads; its count is a
+   reduction, each voxel's zero its own, and the `NaN found at voxel` line belongs to whichever thread meets a NaN
+   first (FS-841, FS-1304: `(31, 5, 7, 0)` on one thread, `(32, 0, 0, 0)` on 2, 4 and 8 in 9 of 9 runs,
+   `validation/probes/fs-speed/nan_threads.sh`). The port visits the voxels in memory order, the volume's planes (a
+   slice of a frame) shared out among `Globals::threads` threads in consecutive runs; each run counts and zeroes its
+   non-finite voxels and keeps its least voxel in the order x, y, z, frame and a bit per column of x met; the count is
+   their sum, the first voxel the least, the columns the union. The volume, the line (one thread's: `(31, 5, 7, 0)` at
+   1 and 8 threads) and FS-841's notice are FreeSurfer's one-thread ones for any count. A volume whose rows, slices and
+   frames do not follow each other without gaps (none that `MRIalloc` makes) keeps FreeSurfer's serial order. Checked:
+   `mriio.rs`'s test `remove_nans_threads_match_the_serial_order` (five shapes, quiet and signalling NaNs of both signs
+   and infinities from their bits, with and without `FS_LEAVE_NANS`, 1 to 9 threads against the serial order).
+4. **R25.6: `freadLong` and the doubles after a long** (from the spec writer's relay 25, observed on the open probe
+   `irules2`). `freadLong` (C stream) reads its 8 bytes where `freadDouble` reads its own, `freadInt`'s 4 the last four
+   of them (Part 18's measurement), and leaves them in file order: `TAGreadStart`'s 64-bit length cut after 4 or more
+   bytes ends with the tag number's bytes (`tagrc x0000001f000000000102`: 16,908,319 = 0x0102001f; `x0000001f00000000`:
+   31), and cut before its fifth byte takes memory never written (`x0000001f0000`: 119,112,328,019,999 in that run).
+   `fio::fread_long_in` takes the caller's `Slot49` (`tag_read_start` passes the tag's), the notice "as in FreeSurfer"
+   where the bytes are known. In an `.mgz`'s frames (`read_mri_frames`), the long's byte swap (`swapLong64`, a call
+   below the reader's frame) leaves the doubles' 8 bytes (`C-48`) holding the long's bytes reversed (observed; the
+   object code's detail not traced), so a double right after a long, cut by the end of the file, takes them (an amplitude after its flat of 11 cut at 0 bytes: `0b00000000000000`; after 2
+   bytes `3f f8`: `3ff8000000000000`): relay 42's "memory contents, marked VARY" for those amplitudes is now FreeSurfer's
+   deterministic value (`FrameSlots::long` sets the doubles' slot, `Slot49::set_reversed_of`). Both are `reproduce`-only
+   (by default the missing bytes are 0, FS-167). Checked: `fio.rs`'s test `fread_long_after_the_tag_keeps_its_bytes`
+   (the three `irules2` lines, both modes, the notices' words) and `validation/probes/fs-io/mgh_slot_cases.py` (24
+   cases against the official code: PASS; the three new cases, D1's amplitude cut at 0 and 2 bytes and D3's at 5,
+   and the case cut in D4's ramp are now compared and the same with `reproduce`).

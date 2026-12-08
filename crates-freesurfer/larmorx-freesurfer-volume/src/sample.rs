@@ -471,6 +471,9 @@ pub struct FrameSampler<'a> {
     /// 4 for `float`s, 1 for bytes
     size: usize,
     outside: f64,
+    /// every voxel a number of magnitude below 1e30 (bytes always): a sample's products and sums
+    /// then meet no NaN, and plain arithmetic gives `mul64`'s and `add64`'s bits (relay 56)
+    numbers: bool,
 }
 
 impl<'a> FrameSampler<'a> {
@@ -501,6 +504,10 @@ impl<'a> FrameSampler<'a> {
         if row < w as usize || (need as u64) > mri.bytes_total || need > data.len() {
             return None;
         }
+        let numbers = size == 1
+            || data[..need]
+                .chunks_exact(4)
+                .all(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]).abs() < 1.0e30);
         Some(FrameSampler {
             data,
             w,
@@ -511,6 +518,7 @@ impl<'a> FrameSampler<'a> {
             row,
             size,
             outside: mri.outside_val,
+            numbers,
         })
     }
 
@@ -518,12 +526,9 @@ impl<'a> FrameSampler<'a> {
     fn at(&self, sl: i32, y: i32, x: i32) -> f64 {
         let o = ((sl as usize * self.h as usize + y as usize) * self.row + x as usize) * self.size;
         if self.size == 4 {
-            f64::from(f32::from_le_bytes([
-                self.data[o],
-                self.data[o + 1],
-                self.data[o + 2],
-                self.data[o + 3],
-            ]))
+            // one range check for the four bytes
+            let b: [u8; 4] = self.data[o..o + 4].try_into().expect("four bytes");
+            f64::from(f32::from_le_bytes(b))
         } else {
             f64::from(self.data[o])
         }
@@ -583,6 +588,18 @@ impl<'a> FrameSampler<'a> {
         let base = frame * d;
         let v = |xi: i32, yi: i32, zi: i32| self.at(base + zi, yi, xi);
         // [`trilinear`]'s corners and additions
+        if self.numbers {
+            // weights in [0, 1] and voxels below 1e30: no product or sum is NaN or infinite
+            let t1 = xpd * ypd * zpd * v(xm, ym, zm);
+            let t2 = xpd * ypd * zmd * v(xm, ym, zp);
+            let t3 = xpd * ymd * zpd * v(xm, yp, zm);
+            let t4 = xpd * ymd * zmd * v(xm, yp, zp);
+            let t5 = xmd * ypd * zpd * v(xp, ym, zm);
+            let t6 = xmd * ypd * zmd * v(xp, ym, zp);
+            let t7 = xmd * ymd * zpd * v(xp, yp, zm);
+            let t8 = xmd * ymd * zmd * v(xp, yp, zp);
+            return Some(((((((t1 + t2) + t3) + t4) + t5) + t6) + t7) + t8);
+        }
         let t1 = mul64(xpd * ypd * zpd, v(xm, ym, zm));
         let t2 = mul64(xpd * ypd * zmd, v(xm, ym, zp));
         let t3 = mul64(xpd * ymd * zpd, v(xm, yp, zm));
@@ -1155,13 +1172,19 @@ mod byte_sampler_tests {
     #[test]
     fn the_frame_sampler_gives_the_general_samplers_bits() {
         for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
-            for &(w, h, d, nf, outside, ty) in &[
-                (7, 5, 4, 1, 0.0, MRI_FLOAT),
-                (6, 9, 3, 3, -1.0, MRI_FLOAT),
-                (1, 4, 2, 2, 7.0, MRI_FLOAT),
-                (5, 1, 1, 1, 0.0, MRI_FLOAT),
-                (7, 5, 4, 2, 0.0, MRI_UCHAR),
-                (1, 4, 2, 1, 3.0, MRI_UCHAR),
+            // kind 0: specials among the voxels; 1: numbers only (relay 56's plain sums); 2:
+            // numbers up to just below 1e30 in magnitude, one voxel at 1e30 when `nf` is 2
+            for &(w, h, d, nf, outside, ty, kind) in &[
+                (7, 5, 4, 1, 0.0, MRI_FLOAT, 0),
+                (6, 9, 3, 3, -1.0, MRI_FLOAT, 0),
+                (1, 4, 2, 2, 7.0, MRI_FLOAT, 0),
+                (5, 1, 1, 1, 0.0, MRI_FLOAT, 0),
+                (7, 5, 4, 1, 0.0, MRI_FLOAT, 1),
+                (6, 9, 3, 3, -1.0, MRI_FLOAT, 1),
+                (4, 3, 5, 1, 0.0, MRI_FLOAT, 2),
+                (4, 3, 5, 2, 0.0, MRI_FLOAT, 2),
+                (7, 5, 4, 2, 0.0, MRI_UCHAR, 0),
+                (1, 4, 2, 1, 3.0, MRI_UCHAR, 0),
             ] {
                 let mut g = Globals::new(mode);
                 let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -1189,12 +1212,19 @@ mod byte_sampler_tests {
                 if ty == MRI_FLOAT {
                     for v in c.as_chunks_mut::<4>().0 {
                         let r = next();
-                        let val = if r % 9 == 0 {
+                        let val = if kind == 0 && r % 9 == 0 {
                             floats[(r / 9 % floats.len() as u64) as usize]
+                        } else if kind == 2 {
+                            ((r >> 8) % 20_000) as f32 / 20_001.0
+                                * 9.99e29
+                                * if r % 2 == 0 { 1.0 } else { -1.0 }
                         } else {
                             ((r >> 8) % 20_000) as f32 / 7.0 - 1000.0
                         };
                         *v = val.to_le_bytes();
+                    }
+                    if kind == 2 && nf == 2 {
+                        c[8..12].copy_from_slice(&1.0e30f32.to_le_bytes());
                     }
                 } else {
                     for b in c.iter_mut() {
@@ -1202,6 +1232,22 @@ mod byte_sampler_tests {
                     }
                 }
                 let s = FrameSampler::new(&m).expect("a frame sampler");
+                // the plain sums apply exactly to the volumes of numbers below 1e30 (kinds 1 and 2
+                // with one frame among them)
+                let numbers = ty == MRI_UCHAR
+                    || m.chunk
+                        .as_ref()
+                        .expect("voxels")
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|b| f32::from_le_bytes(*b).abs() < 1.0e30);
+                assert_eq!(s.numbers, numbers, "kind {kind} nf {nf}");
+                assert!(numbers || kind == 0 || nf == 2, "kind {kind} nf {nf}");
+                assert!(
+                    !numbers || ty == MRI_UCHAR || kind != 2 || nf == 1,
+                    "kind {kind} nf {nf}"
+                );
                 let nan = f64::from_bits(0x7ff8_0000_0000_0123);
                 let specials = [
                     0.0,

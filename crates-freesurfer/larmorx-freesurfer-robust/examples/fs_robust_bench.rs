@@ -5,7 +5,7 @@
 //! same operations, their seconds and the FNV-1a of their outputs' voxels.
 //!
 //!     fs_robust_bench <op> <n>    op: partials | subsample | valscale | blur | centroid | sqrtm |
-//!                                 rstep | rstepa | qr | all (sqrtm: n square roots of 4 x 4
+//!                                 rstep | rstepa | qr | ltrans | all (sqrtm: n square roots of 4 x 4
 //!                                 transforms; rstep, rstepa: one robust registration step,
 //!                                 rigid, then affine with the intensity scale)
 
@@ -135,6 +135,20 @@ fn main() {
             .unwrap()
             .unwrap_new();
         fnv(&s, BASIS)
+    });
+    // relay 56: bench.cpp's `ltrans`
+    run("ltrans", &mut |g, src| {
+        let (c, sn) = (0.999, 0.044_710_177_812_216_3);
+        let m = [
+            [c, -sn, 0.0, 1.3],
+            [sn, c, 0.0, -0.7],
+            [0.0, 0.0, 1.0, 0.25],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let t = mymri::mri_linear_transform(g, &mut o2, &mut e2, src, None, &m)
+            .unwrap()
+            .unwrap_new();
+        fnv(&t, BASIS)
     });
     run("centroid", &mut |g, src| {
         let c = costs::centroid(g, &mut e2, src).unwrap();

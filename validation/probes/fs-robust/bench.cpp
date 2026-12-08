@@ -3,7 +3,7 @@
 // CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it names FreeSurfer's functions).
 //
 //     bench <op> <n>     op: partials | subsample | valscale | blur | centroid | sqrtm | rstep |
-//                        rstepa | rparts | qr | all; one n^3
+//                        rstepa | rparts | qr | ltrans | all; one n^3
 //                        float volume of a fixed pattern (sqrtm: n 4 x 4 square roots); prints each op's seconds and the FNV-1a of its
 //                        outputs' voxels (the port's example fs_robust_bench prints the same hashes)
 //     bench costs <n> <evals>   (relay 56) the Powell registration's least squares and NCC on two n^3
@@ -160,6 +160,17 @@ int main(int argc, char **argv)
     MRI *s = MyMRI::getBlur(src, NULL);
     uint64_t h = fnv(s);
     MRIfree(&s);
+    return h;
+  });
+  // relay 56: MyMRI::MRIlinearTransform of the pattern by a small rotation about z and a shift
+  run("ltrans", [&] {
+    vnl_matrix_fixed<double, 4, 4> m;
+    m.set_identity();
+    m[0][0] = 0.999; m[0][1] = -0.0447101778122163; m[1][0] = 0.0447101778122163; m[1][1] = 0.999;
+    m[0][3] = 1.3; m[1][3] = -0.7; m[2][3] = 0.25;
+    MRI *t = MyMRI::MRIlinearTransform(src, NULL, m);
+    uint64_t h = fnv(t);
+    MRIfree(&t);
     return h;
   });
   run("centroid", [&] {

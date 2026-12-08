@@ -456,3 +456,12 @@ is NaN), the FS-58 refusal and their notices are larmorx's own.
 | FreeSurfer file (lines) | Functions | Here |
 |---|---|---|
 | `utils/imageio.cpp` 59-81, 147-169, 459-470, 762-1325, 1397-1494; `utils/mriio.cpp` 785-794 | `TiffDirectoryInfo`, `FS_TIFF_DEBUG`, `ImageFWrite`'s and `ImageRead`'s TIFF branches, `TiffReadImage`, `TiffReadImageDirectory`, `TiffReadStrippedImage`, `TiffReadDirectoryInfo`, `TiffReadTiledImage`, `TiffWriteImage` over track C's `larmorx_io::tiff` (libtiff 3.6.1), `mri_read`'s image branch with its frames (FS-863 to FS-874) | `imageio_tiff.rs`, `imageio.rs`, `mriio.rs` |
+
+## Relay 61 of track A (threads; R25.6)
+
+- `utils/mriio.cpp` 12086-12130 `MRIremoveNaNs` (`mriio.rs`): its loop on `Globals::threads` threads (FreeSurfer's
+  OpenMP loop over the columns): the voxels in memory order, the planes shared out in runs, the count, the first
+  voxel in the order x, y, z, frame and the columns merged: FreeSurfer's one-thread answer for any count.
+- `utils/fio.cpp` 194-205 `freadLong` as `fio::fread_long_in` (the caller's memory model, `Slot49`; `TAGreadStart`,
+  `utils/tags.cpp` 51-75, passes the tag's), and `FStagsIO::read_mri_frames`' doubles after a long holding its bytes
+  reversed (`fstagsio.rs`'s `FrameSlots`): the spec writer's R25.6 (`docs/findings/freesurfer-io.md` Part 43).

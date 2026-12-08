@@ -161,3 +161,8 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   workers (the surface's and the copy's) fill one buffer for every vertex; the copy's normal, area
   and mean-distance helpers take their callbacks as generic parameters (`examples/fs_read_timing.rs`
   measures each part; `validation/probes/fs-surfio/README.md`).
+- Speed of `MRISread` (relay 61 of track A, the same answers): a vertex's normal and area
+  (`vertex_normal`, the surface's and the copy's) and the vertex distances of the first formula are
+  computed in plain arithmetic first and again with SSE's NaN rules when a NaN came out (without a
+  NaN the operations and their order are the same); `MRISread` 0.494 -> 0.436 s on ds000005's
+  `lh.pial`.

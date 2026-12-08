@@ -260,3 +260,23 @@ the fill of +0 replaced the fresh volume's zeros by zeros (now left out for the 
 What is left: the output's deflate (the zlib port, a quarter of the run), `MRIchangeType`'s
 voxel-by-voxel float to byte conversion (a tenth) and the sampling itself.
 
+
+### At equal thread counts (relay 61 of track A, the user's rule of 2026-11-30)
+
+recon-all's 24 recorded `mri_convert` steps (the 12 runs' input image to `orig/001.mgz` and `rawavg.mgz` to `orig.mgz
+--conform`), each rebuilt once by the replay tool at the thread count and then run by FreeSurfer's program (uncached)
+and the port (`reproduce`) alternately, two rounds, the faster of each (`validation/probes/fs-speed/time_steps.py`;
+every exit status the recorded one; FreeSurfer's `OMP_NUM_THREADS` and the port's `--n-threads` the same):
+
+| threads | FreeSurfer | the port | of which `001.mgz` (FreeSurfer, port) | of which `--conform` |
+|---|---|---|---|---|
+| 1 | 35.1 s | 39.2 s | 19.8, 21.0 s | 15.3, 18.2 s |
+| 4 | 34.4 s | 39.0 s | 19.4, 20.8 s | 15.0, 18.2 s |
+| 8 | 34.3 s | 39.0 s | 19.4, 20.8 s | 14.9, 18.2 s |
+
+The only loop of these steps FreeSurfer runs on several threads is the reader's `MRIremoveNaNs` (the port's on the
+same count since this relay; `freesurfer-io.md` Part 43), so neither side gains from threads here. The record's "70 s
+(46 s recorded, FreeSurfer at four threads)" set the port's replays at one thread (relay 48, before relay 60's speed
+changes) beside the recording's own times (FreeSurfer at four threads inside recon-all, another session): not a fair
+figure; the table above is. What is left of the gap: the output's deflate (the zlib port)
+and the conformed volume's sampling and type change (fs.volume): track C's.

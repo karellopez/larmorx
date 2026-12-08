@@ -270,6 +270,32 @@ eight; the port's 1.92 s on one and 0.26-0.28 s on eight (the rest of each run i
 write). On one thread the port's loop is slower than FreeSurfer's (most samples on the
 segmentation's voxel reads: the samples walk the volume across its rows); a follow-up.
 
+FreeSurfer's loop is marked `if_ROMP(experimental)`, below the official build's fixed level
+`assume_reproducible`: it runs on one thread whatever `OMP_NUM_THREADS` says (`freesurfer-io.md`
+Part 43), hence its equal times; its `nthreads=` line still prints OpenMP's count. The port's
+threads are a speed-up of its own, with the same output.
+
+**Relay 61 (one thread, the same bytes).** Each voxel's values depend on that voxel alone and the
+hits are a sum of integers, so the loop first visits the voxels in the order that reads the
+segmentation along its rows (innermost the output axis whose step moves furthest along the
+segmentation's columns, then the one moving furthest across its rows; ds000005: rows, slices,
+columns), with a copy of the globals and buffers for both streams; when that pass printed nothing,
+noted nothing new and ended without an error it stands, otherwise the loop runs again in
+FreeSurfer's order on the real globals and streams (so the notices' first details, the messages and
+the first error stay FreeSurfer's order's). Also: the label-to-frame lookup a table for the labels
+0 to the largest (as FreeSurfer's `seg2frame`, filled from the sorted list's own search), the
+segmentation's rows read straight from the buffer when it has the plain layout, and a voxel with no
+sample counted not voted (its fractions all +0 over a positive count: `VOXsegPVF2Seg` gives 0, the
+new volume already holds it). ds000005 (two rounds, alternately; `rl61/tm-aseg-d`):
+
+| threads | FreeSurfer (loop) | the port (loop), before | the port (loop), after |
+|---|---|---|---|
+| 1 | 2.55-2.56 s (1.08-1.09 s) | 2.32-2.35 s (1.77 s) | 1.61-1.62 s (1.05 s) |
+| 8 | 2.46-2.50 s (1.08-1.12 s) | 0.80-0.82 s (0.24-0.26 s) | 0.71-0.73 s (0.15-0.16 s) |
+
+The outputs' voxels and both streams (the times aside) the same as before at 1 and 8 threads in both
+modes; `label2vol_threads.rs`, the golden and the official cases pass.
+
 ## Memory
 
 The first program in the memory test that reads a surface: `MRISread` of `lh.orig.nofix`

@@ -477,6 +477,14 @@ the surface (the same before and after a change): on ds000005's `lh.pial` `MRISr
 before, 0.51-0.52 s after (the 3-hop neighbourhoods 0.26 -> 0.16 s; the rest is the memory traffic
 of the vertex and face structures, as FreeSurfer's).
 
+Measured 2026-12-08 (relay 61 of track A, one thread, the same answers): the vertex normals
+(`vertex_normal`) and the vertex distances (`compute_vertex_distances_wkr`'s first formula) first in
+plain arithmetic, again with SSE's NaN rules when a NaN came out (without a NaN the operations and
+their order are the same, so the bits are). `fs_read_timing` on ds000005's v8 `lh.pial` (7 rounds,
+medians; the digests `5b9eb12a459b1141` and `2fdad0189bd6eb85` unchanged): `MRISread` 0.494 ->
+0.436 s, `MRISreadOverAlloc` 0.320 -> 0.279 s, the normals 0.069 -> 0.045 s, the distances 0.0085
+-> 0.0065 s.
+
 Measured 2026-11-16 (relay 40 of track D, 58 commands): `vls` (`mrisurf_vals.cpp`'s marks,
 settings, rip flags, face tests, averages, medians, Gaussian, mode and soap-bubble filters and the
 long-range sampling: `MRISsampleDistances` and `MRISsampleAtEachDistance` with `FREESURFER_SEED`,

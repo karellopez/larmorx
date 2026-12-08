@@ -22,7 +22,11 @@ not use them). One exception found (track A relay 56): on x86-64 without SSE4.1 
 and an `f64::round` of a widened `float` the optimiser narrows, call the C library's `roundf`, and
 MinGW's rounds 0.49999997 up to 1 (glibc's, Microsoft's and Apple's do not): a difference only this
 tool shows is worth checking for that before blaming the port (fs.volume's `aseg2vol.rs` rounds by
-the integer part since then).
+the integer part since then). Likewise, larmorx-core's own maths and matrix-product tests are not
+meaningful on this target: 7 of its lib tests (`math::exp`'s database, `exp_glibc`'s values, the two
+`fma_copies` tests, `sinf`'s stride, `numpy::gemm` twice) fail on `x86_64-pc-windows-gnu` at main
+(7336c449) too, with the port unchanged (track C's relay 56), while CI's Windows jobs (MSVC) pass
+them: do not run larmorx-core's lib tests through this tool.
 
     validation/investigations/windows-cross-check/setup.sh <dir>
     # build: cargo's arguments after the workspace folder (run it in a memory box)

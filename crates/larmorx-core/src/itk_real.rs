@@ -116,6 +116,59 @@ pub trait ItkReal:
 
     /// `vnl_inverse` of a 4 x 4 `vnl_matrix_fixed<T>` ([`ItkReal::vnl_inverse2`]).
     fn vnl_inverse4(m: &[[Self; 4]; 4], det: Self) -> [[Self; 4]; 4];
+
+    /// `y[i] = (a·x[i]) + y[i]` for every `i`, each with x86-64's NaN ([`ItkReal::sse_mul`],
+    /// [`ItkReal::sse_add`]), for an `a` that is not NaN: then `a·x[i]` and `x[i]·a` give the same
+    /// bits, NaN included. Written as selects, so the compiler can vectorize it (BLAS's `axpy`).
+    fn axpy_not_nan(a: Self, x: &[Self], y: &mut [Self]);
+
+    /// `x[i] = x[i]·a` for every `i` with x86-64's NaN, for an `a` that is not NaN (as
+    /// [`ItkReal::axpy_not_nan`]; BLAS's `scal`).
+    fn scal_not_nan(a: Self, x: &mut [Self]);
+}
+
+/// [`ItkReal::axpy_not_nan`] and [`ItkReal::scal_not_nan`] for one type: SSE's NaN rules as
+/// selects (a NaN result takes the first NaN operand's bits quieted, else the default NaN; `a`
+/// is never NaN here, so a product's NaN is `x`'s or the default).
+macro_rules! not_nan_kernels {
+    ($t:ty, $q:expr, $dflt:expr) => {
+        fn axpy_not_nan(a: $t, x: &[$t], y: &mut [$t]) {
+            debug_assert!(!a.is_nan());
+            for (yi, &xi) in y.iter_mut().zip(x) {
+                let p0 = a * xi;
+                let px = if xi.is_nan() {
+                    <$t>::from_bits(xi.to_bits() | $q)
+                } else {
+                    $dflt
+                };
+                let p = if p0.is_nan() { px } else { p0 };
+                let v = *yi;
+                let r0 = p + v;
+                let rv = if p.is_nan() {
+                    p
+                } else if v.is_nan() {
+                    <$t>::from_bits(v.to_bits() | $q)
+                } else {
+                    $dflt
+                };
+                *yi = if r0.is_nan() { rv } else { r0 };
+            }
+        }
+
+        fn scal_not_nan(a: $t, x: &mut [$t]) {
+            debug_assert!(!a.is_nan());
+            for xi in x.iter_mut() {
+                let v = *xi;
+                let p0 = v * a;
+                let pv = if v.is_nan() {
+                    <$t>::from_bits(v.to_bits() | $q)
+                } else {
+                    $dflt
+                };
+                *xi = if p0.is_nan() { pv } else { p0 };
+            }
+        }
+    };
 }
 
 /// x86-64's `cvtsd2si` / `cvtss2si` with a 64-bit destination: round to nearest (ties to
@@ -221,6 +274,12 @@ impl ItkReal for f64 {
         vnl_fixed::sse::inverse2_f64(m, det)
     }
 
+    not_nan_kernels!(
+        f64,
+        0x0008_0000_0000_0000u64,
+        f64::from_bits(0xfff8_0000_0000_0000)
+    );
+
     fn vnl_inverse4(m: &[[f64; 4]; 4], det: f64) -> [[f64; 4]; 4] {
         vnl_fixed::sse::inverse4_f64(m, det)
     }
@@ -292,6 +351,8 @@ impl ItkReal for f32 {
     fn vnl_inverse2(m: &[[f32; 2]; 2], det: f32) -> [[f32; 2]; 2] {
         vnl_fixed::sse::inverse2_f32(m, det)
     }
+
+    not_nan_kernels!(f32, 0x0040_0000u32, f32::from_bits(0xffc0_0000));
 
     fn vnl_inverse4(m: &[[f32; 4]; 4], det: f32) -> [[f32; 4]; 4] {
         vnl_fixed::sse::inverse4_f32(m, det)

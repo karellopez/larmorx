@@ -320,6 +320,21 @@ pub fn nrm2_t<T: ItkReal>(x: &[T]) -> T {
 /// to right, each operation in the official build's operand order (the tables above).
 #[doc(hidden)]
 pub fn dot_t<T: ItkReal>(x: &[T], y: &[T]) -> T {
+    // the sums in index order with plain operations first (relay 56 of track C): only a NaN
+    // depends on the operand orders (a NaN absorbs every later sum, so a result that is not NaN
+    // never met one, and then each product and sum has the same bits in either order)
+    let mut t = T::ZERO;
+    for (&a, &b) in x.iter().zip(y) {
+        t = t + a * b;
+    }
+    if t == t {
+        return t;
+    }
+    dot_ordered(x, y)
+}
+
+/// [`dot_t`] in the official build's operand orders (the tables above), for a NaN result.
+fn dot_ordered<T: ItkReal>(x: &[T], y: &[T]) -> T {
     let n = x.len();
     let m = n % 5;
     let mut t = T::ZERO;
@@ -366,12 +381,49 @@ pub fn dot_t<T: ItkReal>(x: &[T], y: &[T]) -> T {
     t
 }
 
+/// [`dot_t`] of the vector `first` followed by `rest` (a column whose first entry LINPACK swaps
+/// for another number), without building it.
+fn dot_first<T: ItkReal>(first: T, rest: &[T], y: &[T]) -> T {
+    let mut t = T::ZERO + first * y[0];
+    for (&a, &b) in rest.iter().zip(&y[1..]) {
+        t = t + a * b;
+    }
+    if t == t {
+        return t;
+    }
+    let mut v = Vec::with_capacity(rest.len() + 1);
+    v.push(first);
+    v.extend_from_slice(rest);
+    dot_ordered(&v, y)
+}
+
+/// [`axpy_t`] of the vector `first` followed by `rest` ([`dot_first`]).
+fn axpy_first<T: ItkReal>(a: T, first: T, rest: &[T], y: &mut [T]) {
+    if a == T::ZERO {
+        return;
+    }
+    if a == a {
+        y[0] = a.sse_mul(first).sse_add(y[0]);
+        T::axpy_not_nan(a, rest, &mut y[1..]);
+        return;
+    }
+    let mut v = Vec::with_capacity(rest.len() + 1);
+    v.push(first);
+    v.extend_from_slice(rest);
+    axpy_t(a, &v, y);
+}
+
 /// `saxpy`/`daxpy`: `y += a·x`, nothing when `a == 0`. The official build adds `a·x + y`, and
 /// multiplies `x·a` for the second and third elements of the remainder loop (`n % 4`), `a·x`
 /// elsewhere.
 #[doc(hidden)]
 pub fn axpy_t<T: ItkReal>(a: T, x: &[T], y: &mut [T]) {
     if a == T::ZERO {
+        return;
+    }
+    // an `a` that is not NaN: both product orders give the same bits (relay 56: as selects)
+    if a == a {
+        T::axpy_not_nan(a, x, y);
         return;
     }
     let m = y.len() % 4;
@@ -389,6 +441,10 @@ pub fn axpy_t<T: ItkReal>(a: T, x: &[T], y: &mut [T]) {
 /// four (`n % 5 == 4`): `a·x` there in `sscal`, for its last two elements in `dscal`.
 #[doc(hidden)]
 pub fn scal_t<T: ItkReal>(a: T, x: &mut [T]) {
+    if a == a {
+        T::scal_not_nan(a, x);
+        return;
+    }
     let m = x.len() % 5;
     let from = if m != 4 {
         usize::MAX
@@ -560,7 +616,9 @@ impl<T: ItkReal> Qr<T> {
         let (n, k) = (self.n, self.p);
         assert_eq!(y.len(), n, "a right-hand side of the matrix's rows");
         let at = |i: usize, j: usize| (i - 1) + (j - 1) * n;
-        let mut x = self.x.clone();
+        // LINPACK swaps `qraux(j)` into `x(j, j)` for each reflection and back; read here as the
+        // first entry of the column instead (relay 56: no copy of the factorization)
+        let x = &self.x;
         let qraux = &self.qraux;
         let mut info = 0usize;
         let ju = k.min(n - 1);
@@ -583,12 +641,12 @@ impl<T: ItkReal> Qr<T> {
                 continue;
             }
             let jj = at(j, j);
-            let temp = x[jj];
-            x[jj] = qraux[j - 1];
             let len = n - j + 1;
-            let t = (-dot_t(&x[jj..jj + len], &qty[j - 1..j - 1 + len])).sse_div(x[jj]);
-            axpy_t(t, &x[jj..jj + len], &mut qty[j - 1..j - 1 + len]);
-            x[jj] = temp;
+            let first = qraux[j - 1];
+            let rest = &x[jj + 1..jj + len];
+            let y = &mut qty[j - 1..j - 1 + len];
+            let t = (-dot_first(first, rest, y)).sse_div(first);
+            axpy_first(t, first, rest, y);
         }
         if solve {
             assert!(

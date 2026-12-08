@@ -463,6 +463,8 @@ pub struct FrameSampler<'a> {
     w: i32,
     h: i32,
     d: i32,
+    /// `w - 1`, `h - 1`, `d - 1` as [`index_not_in_volume`] compares them
+    last: [f64; 3],
     nframes: i32,
     /// the voxels from one row to the next (`vox_per_row`)
     row: usize,
@@ -504,6 +506,7 @@ impl<'a> FrameSampler<'a> {
             w,
             h,
             d,
+            last: [f64::from(w - 1), f64::from(h - 1), f64::from(d - 1)],
             nframes: nf,
             row,
             size,
@@ -536,10 +539,14 @@ impl<'a> FrameSampler<'a> {
             return None;
         }
         let (w, h, d) = (self.w, self.h, self.d);
-        if index_not_in_volume(mri, x, y, z) == 1 {
+        // a point inside the volume's extent: `MRIindexNotInVolume` 0 and no clamping (relay 56:
+        // tested here, with the extent's limits kept, before the general test)
+        let [lw, lh, ld] = self.last;
+        let inside = x >= 0.0 && x <= lw && y >= 0.0 && y <= lh && z >= 0.0 && z <= ld;
+        if !inside && index_not_in_volume(mri, x, y, z) == 1 {
             return Some(self.outside);
         }
-        if whole(x) && whole(y) && whole(z) {
+        if whole_in_range(x) && whole_in_range(y) && whole_in_range(z) {
             // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
             let near = |v: f64, n: i32| {
                 let v = (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32;
@@ -549,17 +556,21 @@ impl<'a> FrameSampler<'a> {
             // a float voxel as `float`, then `double`
             return Some(self.at(zv + frame * d, yv, xv));
         }
-        let clampf = |v: f64, n: i32| {
-            let v = if v >= f64::from(n) {
-                f64::from(n) - 1.0
-            } else {
-                v
+        let (x, y, z) = if inside {
+            (x, y, z)
+        } else {
+            let clampf = |v: f64, n: i32| {
+                let v = if v >= f64::from(n) {
+                    f64::from(n) - 1.0
+                } else {
+                    v
+                };
+                if v < 0.0 { 0.0 } else { v }
             };
-            if v < 0.0 { 0.0 } else { v }
+            (clampf(x, w), clampf(y, h), clampf(z, d))
         };
-        let (x, y, z) = (clampf(x, w), clampf(y, h), clampf(z, d));
-        let lo = |v: f64| cvtt(v).max(0);
-        let (xm, ym, zm) = (lo(x), lo(y), lo(z));
+        // each coordinate a number in [0, extent): `cvtt`'s truncation, never below 0
+        let (xm, ym, zm) = (x as i32, y as i32, z as i32);
         let (xp, yp, zp) = (
             (xm + 1).min(w - 1),
             (ym + 1).min(h - 1),

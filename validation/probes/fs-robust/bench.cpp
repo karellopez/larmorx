@@ -3,7 +3,7 @@
 // CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it names FreeSurfer's functions).
 //
 //     bench <op> <n>     op: partials | subsample | valscale | blur | centroid | sqrtm | rstep |
-//                        rstepa | all; one n^3
+//                        rstepa | rparts | qr | all; one n^3
 //                        float volume of a fixed pattern (sqrtm: n 4 x 4 square roots); prints each op's seconds and the FNV-1a of its
 //                        outputs' voxels (the port's example fs_robust_bench prints the same hashes)
 //     bench costs <n> <evals>   (relay 56) the Powell registration's least squares and NCC on two n^3
@@ -106,6 +106,29 @@ int main(int argc, char **argv)
   if (argc != 3) { fprintf(stderr, "usage: bench <op> <n>\n"); return 2; }
   std::string op = argv[1];
   int n = atoi(argv[2]);
+  // relay 56: vnl_qr<float> of an n x 13 matrix of seeded small numbers (the robust estimate's
+  // weighted system), then one solve: the factorization's and the solve's seconds on stderr
+  if (op == "qr") {
+    int rows = n, cols = 13;
+    vnl_matrix<float> A(rows, cols);
+    vnl_vector<float> b(rows);
+    uint64_t x = 0x9e3779b97f4a7c15ull;
+    auto next = [&]() { x = x * 6364136223846793005ull + 1442695040888963407ull; return (int)(x >> 40) % 2001 - 1000; };
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) A(r, c) = next() / 64.0f;
+      b[r] = next() / 32.0f;
+    }
+    auto t0 = std::chrono::steady_clock::now();
+    vnl_qr<float> qr(A);
+    auto t1 = std::chrono::steady_clock::now();
+    vnl_vector<float> p = qr.solve(b);
+    auto t2 = std::chrono::steady_clock::now();
+    uint64_t h = 0;
+    for (unsigned i = 0; i < p.size(); i++) { uint32_t u; memcpy(&u, &p[i], 4); h = h * 31 + u; }
+    printf("qr factor %.3f solve %.3f %016" PRIx64 "\n", std::chrono::duration<double>(t1 - t0).count(),
+           std::chrono::duration<double>(t2 - t1).count(), h);
+    return 0;
+  }
   MRI *src = op == "sqrtm" ? NULL : pattern(n);  // sqrtm: n is a count, no volume
   auto run = [&](const char *name, std::function<uint64_t()> f) {
     if (op != "all" && op != name) return;
@@ -181,5 +204,32 @@ int main(int argc, char **argv)
   };
   run("rstep", [&] { return step(11, false); });
   run("rstepa", [&] { return step(7, true); });
+  // relay 56: rstepa's two parts timed apart (constructAb, then the robust estimate), on stderr
+  run("rparts", [&] {
+    MRI *t = pattern(n, 1);
+    RegRobust R;
+    R.iscale = true;
+    R.trans = (Transformation *)new Transform3dAffine;
+    R.verbose = 0;
+    RegistrationStep<float> S(R);
+    S.setFloatSVD(true);
+    vnl_matrix<float> A;
+    vnl_vector<float> b;
+    auto t0 = std::chrono::steady_clock::now();
+    S.constructAb(src, t, A, b);
+    auto t1 = std::chrono::steady_clock::now();
+    Regression<float> Rg(A, b);
+    Rg.setVerbose(0);
+    Rg.setFloatSvd(true);
+    vnl_vector<float> w;
+    vnl_vector<float> p = S.sat < 0 ? Rg.getRobustEstW(w) : Rg.getRobustEstW(w, S.sat);
+    auto t2 = std::chrono::steady_clock::now();
+    fprintf(stderr, "rparts rows %u constructAb %.3f robust %.3f\n", A.rows(),
+            std::chrono::duration<double>(t1 - t0).count(), std::chrono::duration<double>(t2 - t1).count());
+    uint64_t h = 0;
+    for (unsigned i = 0; i < p.size(); i++) { uint32_t u; memcpy(&u, &p[i], 4); h = h * 31 + u; }
+    MRIfree(&t);
+    return h;
+  });
   return 0;
 }

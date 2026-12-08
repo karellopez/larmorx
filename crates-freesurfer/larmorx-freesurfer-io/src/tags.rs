@@ -249,8 +249,9 @@ pub fn tag_skip(
 /// others.
 pub fn tag_read_start(g: &mut Globals, err: &mut dyn Write, fp: &mut CFile, plen: &mut i64) -> i32 {
     // freadInt's four bytes; at the end of the file the number is not used (nothing to note).
-    // Both freadInt calls use the same memory in FreeSurfer (FS-49: a length the file cuts keeps
-    // the tag's bytes; the end-of-file test between them leaves that memory alone).
+    // The length's freadInt or freadLong uses the same memory in FreeSurfer (FS-49, FS-167: a
+    // length the file cuts keeps the tag's bytes; the end-of-file test between them leaves that
+    // memory alone).
     let mut slot = fio::Slot49::new();
     let (b, got) = fio::fread_int_raw(fp, &mut slot);
     if fp.feof() {
@@ -263,7 +264,8 @@ pub fn tag_read_start(g: &mut Globals, err: &mut dyn Write, fp: &mut CFile, plen
     match tag {
         TAG_OLD_MGH_XFORM => *plen = i64::from(fio::fread_int_in(g, fp, &mut slot)) - 1,
         TAG_OLD_SURF_GEOM | TAG_OLD_USEREALRAS | TAG_OLD_COLORTABLE => *plen = 0,
-        _ => *plen = fio::fread_long(g, err, fp),
+        // the same memory again: a length cut after 4 or more bytes ends with the tag's bytes
+        _ => *plen = fio::fread_long_in(g, err, fp, &mut slot),
     }
     tag
 }

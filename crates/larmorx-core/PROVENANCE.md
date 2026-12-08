@@ -530,7 +530,14 @@ Nocedal's L-BFGS from netlib as VXL distributes them, f2c-translated; every file
   at scale 1 and 260,340,238 at scale 20 (kernel NaN orders for every length to 300, QRs of 1 to 12 rows and columns with
   special entries, `vnl_determinant` of 5 to 12 rows), also with the port computing as on AArch64;
   `vnl_qr::tests::nan_bits_are_x86_64s` under `NAN_TRAP_ARM=1`, debug and release (F-VNLN-5);
-- `src/vnl_fixed.rs` (for `float`, and `determinant_balanced`): `core/vnl/vnl_det.hxx`
+  since 2026-12-08 (relay 56 of track C, speed only) `sdot`/`ddot` add their products in index order
+  with plain operations and take the operand-order tables only for a NaN result (a NaN absorbs every
+  later sum, so a result that is not NaN met none, and each operation then has the same bits in either
+  order); `saxpy`/`daxpy` and `sscal`/`dscal` of an `a` that is not NaN as selects of SSE's NaN rules
+  (`ItkReal::axpy_not_nan`, `scal_not_nan`; both product orders give the same bits then), which the
+  compiler vectorizes; `sqrsl`/`dqrsl` read `qraux(j)` as the first entry of column `j` instead of
+  swapping it into a copy of the factorization. `fs-vnl` `qrnan` at scale 20 after the change: 260,340,238
+  values, 0 differ; `linalg` at scale 20 and `svdnan` at scale 2: `VERIFY-PASS`;: `core/vnl/vnl_det.hxx`
   (`833ae550ccfb…`), `core/vnl/vnl_inverse.h` (`bd0d7dc0ab2f…`), `core/vnl/algo/vnl_determinant.hxx`
   (`1140fe95da6f…`), `core/vnl/vnl_c_vector.hxx` (`rms_norm`);
 - `src/vnl_eigen.rs` (`real_eigensystem`, `symmetric_eigensystem_f32`):

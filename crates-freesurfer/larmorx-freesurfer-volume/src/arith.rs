@@ -253,7 +253,7 @@ fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
 }
 
 /// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT` or `MRI_UCHAR`).
-fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+pub(crate) fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
     let size = match ty {
         MRI_FLOAT => 4usize,
         MRI_UCHAR => 1usize,
@@ -1041,8 +1041,25 @@ pub fn mri_val_range_region(
             // each row's pointer is taken before its voxels (`&MRIFvox(mri, x0, y, z)`)
             need_voxels(g, err, "MRIvalRangeRegion", mri)?;
             rows::touch(g, "MRIvalRangeRegion", mri, i64::from(z), i64::from(y));
+            // the row's voxels straight from the buffer where every one is inside (relay 56)
+            let direct = mri.mtype == MRI_FLOAT || mri.mtype == MRI_UCHAR;
+            let size = rows::elem_size(mri.mtype);
+            let run = if direct {
+                rows::row_run(
+                    mri,
+                    i64::from(z),
+                    i64::from(y),
+                    i64::from(x0),
+                    i64::from(width),
+                    size,
+                )
+            } else {
+                None
+            };
             for x in x0..width {
-                let val = if mri.mtype == MRI_FLOAT || mri.mtype == MRI_UCHAR {
+                let val = if let (Some(o), Some(c)) = (run, mri.chunk.as_deref()) {
+                    rows::decode(c, o + (x - x0) as usize * size, mri.mtype).f()
+                } else if direct {
                     rows::read(
                         g,
                         "MRIvalRangeRegion",

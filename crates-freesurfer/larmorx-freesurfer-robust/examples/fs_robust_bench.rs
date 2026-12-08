@@ -5,7 +5,7 @@
 //! same operations, their seconds and the FNV-1a of their outputs' voxels.
 //!
 //!     fs_robust_bench <op> <n>    op: partials | subsample | valscale | blur | centroid | sqrtm |
-//!                                 rstep | rstepa | all (sqrtm: n square roots of 4 x 4
+//!                                 rstep | rstepa | qr | ltrans | all (sqrtm: n square roots of 4 x 4
 //!                                 transforms; rstep, rstepa: one robust registration step,
 //!                                 rigid, then affine with the intensity scale)
 
@@ -64,6 +64,40 @@ fn main() {
     assert!(args.len() == 3, "usage: fs_robust_bench <op> <n>");
     let op = args[1].as_str();
     let n: i32 = args[2].parse().expect("n");
+    if op == "qr" {
+        // bench.cpp's `qr`: vnl_qr<float> of an n x 13 matrix of seeded numbers, then a solve
+        let (rows, cols) = (n as usize, 13usize);
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((x >> 40) as i32) % 2001 - 1000
+        };
+        let mut a = vec![0.0f32; rows * cols];
+        let mut b = vec![0.0f32; rows];
+        for r in 0..rows {
+            for c in 0..cols {
+                a[r + rows * c] = next() as f32 / 64.0;
+            }
+            b[r] = next() as f32 / 32.0;
+        }
+        let t0 = Instant::now();
+        let qr = larmorx_core::vnl_qr::Qr::<f32>::from_column_major(a, rows, cols);
+        let t1 = Instant::now();
+        let (p, _) = qr.solve(&b);
+        let t2 = Instant::now();
+        let mut h = 0u64;
+        for v in p {
+            h = h.wrapping_mul(31).wrapping_add(u64::from(v.to_bits()));
+        }
+        println!(
+            "qr factor {:.3} solve {:.3} {h:016x}",
+            (t1 - t0).as_secs_f64(),
+            (t2 - t1).as_secs_f64()
+        );
+        return;
+    }
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     // sqrtm: n is a count, no volume
     let side = if op == "sqrtm" { 1 } else { n };
@@ -101,6 +135,20 @@ fn main() {
             .unwrap()
             .unwrap_new();
         fnv(&s, BASIS)
+    });
+    // relay 56: bench.cpp's `ltrans`
+    run("ltrans", &mut |g, src| {
+        let (c, sn) = (0.999, 0.044_710_177_812_216_3);
+        let m = [
+            [c, -sn, 0.0, 1.3],
+            [sn, c, 0.0, -0.7],
+            [0.0, 0.0, 1.0, 0.25],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let t = mymri::mri_linear_transform(g, &mut o2, &mut e2, src, None, &m)
+            .unwrap()
+            .unwrap_new();
+        fnv(&t, BASIS)
     });
     run("centroid", &mut |g, src| {
         let c = costs::centroid(g, &mut e2, src).unwrap();

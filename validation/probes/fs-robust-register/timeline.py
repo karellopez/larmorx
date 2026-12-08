@@ -5,7 +5,7 @@ with the seconds since the start and since the line before (relay 49, the Powell
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica).
 
 Runs ``crates-freesurfer/target/release/larmorx-freesurfer freesurfer mri_robust_register <args>``
-(built beforehand: ``real.py`` builds it) in ``--dir`` at one thread, and prints the lines whose gap
+(built beforehand: ``real.py`` builds it) in ``--dir`` at one thread (``--threads N``: N, both sides), and prints the lines whose gap
 is at least ``--min`` seconds, then the total; ``--official`` runs FreeSurfer 8.2.0's program instead
 (``$FREESURFER_HOME/bin``, ``FS_DISABLE_LANG=1``, no diagnostic level; ``--preload`` its
 ``LD_PRELOAD``). Run it in a memory box:
@@ -34,12 +34,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min", type=float, default=0.5)
     ap.add_argument("--official", action="store_true")
     ap.add_argument("--preload", type=Path)
+    ap.add_argument("--threads", type=int, default=1, help="OMP_NUM_THREADS / --n-threads")
     ap.add_argument("args", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     args = a.args[1:] if a.args[:1] == ["--"] else a.args
     a.dir.mkdir(parents=True, exist_ok=True)
-    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_NUM_THREADS": "1"}
-    argv = [str(CLI), "freesurfer", "mri_robust_register", *args]
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_NUM_THREADS": str(a.threads)}
+    argv = [str(CLI), "--n-threads", str(a.threads), "freesurfer", "mri_robust_register", *args]
     if a.official:
         from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
         from larmorx_validation.oracle_cache.store import workspace

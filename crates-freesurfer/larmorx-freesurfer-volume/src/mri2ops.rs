@@ -1197,13 +1197,28 @@ fn bright_non_wm(
         return Ok(None);
     };
     let (w, h, d) = (t1.vg.width, t1.vg.height, t1.vg.depth);
+    // relay 56: the T1 of bytes or floats laid out in one buffer read straight (`MRIgetVoxVal`'s
+    // value inside the extent), and a row of the white matter's bytes where each is inside it
+    let t1_plain = matches!(t1.mtype, MRI_UCHAR | MRI_FLOAT)
+        && crate::arith::plain_voxels(t1, t1.mtype, w, h, d, 1).is_some();
+    let t1_size = rows::elem_size(t1.mtype);
     for z in 0..d {
         for y in 0..h {
             // pwm = &MRIvox(mri_wm, 0, y, z): the row pointer is read
             rows::touch(g, WHAT, wm, i64::from(z), i64::from(y));
+            let wrun = rows::row_run(wm, i64::from(z), i64::from(y), 0, i64::from(w), 1);
+            let t1_row = ((z as usize * h as usize) + y as usize) * w as usize;
             for x in 0..w {
-                let v = mri_get_vox_val(g, err, t1, x, y, z, 0, 0)?;
-                let wmb = vox_byte(g, WHAT, wm, x, y, z);
+                let v = match (t1_plain, t1.chunk.as_deref()) {
+                    (true, Some(c)) => {
+                        rows::decode(c, (t1_row + x as usize) * t1_size, t1.mtype).f()
+                    }
+                    _ => mri_get_vox_val(g, err, t1, x, y, z, 0, 0)?,
+                };
+                let wmb = match (wrun, wm.chunk.as_deref()) {
+                    (Some(o), Some(c)) => c[o + x as usize],
+                    _ => vox_byte(g, WHAT, wm, x, y, z),
+                };
                 if i32::from(wmb) >= WM_MIN_VAL {
                     continue;
                 }

@@ -41,3 +41,13 @@ at every count; `mri_robust_register` 17.6 / 16.4 / 16.2 s against 18.1 / 16.0 /
 `--cost LS` 23.6 / 12.1 / 9.3 s against 24.1 / 9.6 / 7.6 s; `mri_robust_template` (three inputs) 254.3 / 196.8 /
 196.1 s against 245.6 / 191.0 / 190.3 s, (two inputs) 51.1 / 48.6 / 48.3 s against 48.2 / 47.7 / 47.4 s;
 `mri_coreg` 26.6 / 10.5 / 7.8 s against 29.9 / 17.0 / 14.1 s.
+
+Relay 56 (2026-12-08): both sides run again, alternately per count (`threads.py --sides official,port`,
+FreeSurfer's runs fresh), the port from the clean commit 8f4d737f (the Powell costs' terms added while the
+threads compute, the byte and frame samplers' inside path, `MRIchangeType`'s buffer order, larmorx-core's QR
+kernels): every port run's files and standard output FreeSurfer's one-thread ones at every count;
+`mri_robust_register` 15.8 / 14.7 / 14.6 s against 18.0 / 15.6-15.8 / 15.4 s (1 / 4 / 8 threads), with `--cost
+LS` 17.8 / 8.8 / 6.8 s against 20.1 / 9.5 / 7.9 s; `mri_robust_template` (three inputs) 223.3 / 169.5 / 168.7 s
+against 242.2 / 189.8-192.0 / 189.0-190.6 s, (two inputs) 46.9 / 44.3 / 44.0 s against 51.4 / 47.7-48.2 /
+47.0-47.8 s; `mri_coreg` 26.4 / 10.6 / 7.8 s against 29.7 / 16.7-16.8 / 13.9-14.0 s. FreeSurfer's `--cost LS`
+took 20.1 s at one thread here against 24.1 s in relay 54's runs: speed figures are each record's own day.

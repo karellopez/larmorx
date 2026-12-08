@@ -23,6 +23,13 @@ is a black-box run of FreeSurfer's code).
 - `bench.cpp` → `.../fs-robust/bench` (built by `build.sh`): `bench <op> <n>` times one operation on an
   `n^3` float volume and prints the FNV-1a of its outputs; the port's
   `examples/fs_robust_bench.rs` prints the same (run both under `/usr/bin/time -f %M` in a box).
+  Relay 56 added: `ltrans` (`MyMRI::MRIlinearTransform` of the pattern by a small rotation and shift),
+  `rparts` (`rstepa`'s `constructAb` and robust estimate timed apart, on standard error; FreeSurfer's
+  side only), `bench qr <rows>` (`vnl_qr<float>` of a `rows x 13` matrix of seeded numbers and one
+  solve, the robust estimate's system; `fs_robust_bench qr <rows>` the port's) and `bench costs <n>
+  <evals>` (the Powell registration's least squares and NCC on two `n^3` byte images of seeded noise,
+  on `OMP_NUM_THREADS` threads; the port's `examples/costs_bench.rs <n> <evals> <threads>` makes the same
+  images and prints the same lines; the sums agree at one thread).
 
 Commands (queue 3.2-02, `fs.robust` 1 of 2; volumes are fs-volume's `get_vol` with painted voxels):
 `vscale` (`MRIvalscale`, new or in place), `prefilter`, `derfilter`, `rand` (`getRand`), `subsample`,

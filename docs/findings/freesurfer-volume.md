@@ -1297,3 +1297,43 @@ The official cases (`tests/fs_volume_official.rs`) reach every new path (24 tran
 256^3 3.3 s (the two transforms 0.78 s each, `constructAb` 1.05 s); a pyramid level's convolution 0.11 s and
 halving 0.45 s; the whole call 40.6 s -> 18.9 s against FreeSurfer's 18.1 s (one thread both). The
 numbers per program: `docs/findings/freesurfer-robust-register.md` §12, `freesurfer-robust-template.md` §7.
+
+## 34. Speed of the samplers, `MRIchangeType` and the region walks (relay 56 of track C, bit for bit)
+
+Every change keeps the operations and their order, and leaves a call to the general function wherever a
+notice, a message or an operand order could show:
+- `sample.rs` `ByteSampler` and `FrameSampler`: a point inside the extent (each coordinate from 0 to the
+  extent minus 1, compared with the limits kept in the sampler) skips `MRIindexNotInVolume` (it is 0 there)
+  and the clamping (nothing to clamp); the whole-coordinate test and the corners' truncations without
+  `cvtt`'s checks (a coordinate below 1e9 in magnitude, tested first, is a number in the `int` range). A
+  `float` corner is read with one range check. `FrameSampler` adds the eight products in plain arithmetic
+  when every voxel of the volume is a number below 1e30 in magnitude (found once per sampler): weights in
+  [0, 1] then give no NaN and no infinity, and the plain operations have `mul64`'s and `add64`'s bits;
+  any other volume keeps SSE's NaN rules. The tests `the_byte_sampler_gives_the_general_samplers_bits` and
+  `the_frame_sampler_gives_the_general_samplers_bits` (now also on volumes of numbers only, and of numbers
+  up to 9.99e29 with one voxel at 1e30) compare the bits, messages and notices with the general functions'.
+  The Powell costs' byte samples: `costs_bench` 33.4 -> 25.6 ns per grid point (least squares, 128^3, one
+  thread; FreeSurfer's `bench costs` 26.4); `MyMRI::MRIlinearTransform` of the 225^3 pattern 0.48 -> 0.38 s
+  (FreeSurfer 0.42 s; both benches hash the output, about 0.15 s of each).
+- `resize.rs` `MRIchangeType` of a `float` volume in one buffer: the limits, the 1,000-bin histogram and the
+  scaled copy into bytes read the buffer in its order instead of FreeSurfer's column order (x outermost, z
+  innermost: a stride of a whole slice per voxel). Counts do not depend on the order; the limits do only
+  where a NaN is met or the volume holds both zeros at an extreme (the first one met stays), and a
+  histogram bin or a byte only where a value is NaN or its bin passes the `int` range (FS-317's and
+  `nint`'s notices name the first one in FreeSurfer's order): those volumes take the loops (test
+  `the_buffer_order_gives_the_loops_volume`: seeded volumes with both zeros at an extreme, NaNs from their
+  bits, infinities, a bin past the `int` range, one and several frames, every destination type, both modes).
+  The Powell registration's conversion of its 256^3 images to bytes (with `MRInorm255`): 0.81 s -> 0.18 s
+  each (FreeSurfer 1.2 s for the two, its writes timed under `strace`).
+- `rows.rs` `row_run`, used by `mriHistogramRegion` (`mrihisto.rs`), `MRIvalRangeRegion` (`arith.rs`) and
+  `MRIfindBrightNonWM` (`mri2ops.rs`): a row's run of elements read straight when every one is `In` the
+  volume (not a tensor volume; the same values `rows::read` gives, which notes nothing there); a region
+  histogram's `nint` and count without the general calls where they cannot note (a NaN or a bin outside the
+  histogram takes them). The generic trilinear (`MRIsampleVolume`, `MRIsampleVolumeFrame`) reads its corners
+  straight when the frame's rows lie in the buffer as the row pointers step them (bytes, shorts, unsigned
+  shorts, ints and floats; `MRI_LONG`'s two reads, FS-298, keep `vox`). `MRIfindBrightNonWM` reads a T1 of
+  bytes or floats in one buffer straight (`MRIgetVoxVal`'s value inside the extent). Measured on recon-all's
+  `mri_segment` call (ds000005-sub-01's classic recording, one thread, the same machine minutes apart; the
+  output's header and voxels equal FreeSurfer's): 43.0 s (track D's relay 60) -> 30.2 s against FreeSurfer's
+  30.3 s; a sampling profile before the change (`validation/probes/fs-speed/sample.sh`) gave
+  `MRIhistoSegment` 602 of 2,070 samples (FreeSurfer 151 of 1,740 in track D's relay 60).

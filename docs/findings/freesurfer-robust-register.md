@@ -428,22 +428,24 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
 - **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
   thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
 
-  | call | threads | FreeSurfer | the port, relay 54 | the port, relay 55 |
-  |---|---|---|---|---|
-  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.3 s | 17.6 s |
-  | | 4 | 16.0, 16.0 s | 39.2 s | 16.4 s |
-  | | 8 | 15.7, 15.7 s | 39.0 s | 16.2 s |
-  | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s | 23.6 s |
-  | | 4 | 9.6, 9.5 s | 26.9 s | 12.1 s |
-  | | 8 | 7.7, 7.6 s | 26.9 s | 9.3 s |
+  | call | threads | FreeSurfer, relay 54 | the port, relay 54 | the port, relay 55 | FreeSurfer, relay 56 | the port, relay 56 |
+  |---|---|---|---|---|---|---|
+  | fMRIPrep's (`--satit --iscale`), ds000228-sub-pixar008 | 1 | 18.1 s | 40.3 s | 17.6 s | 18.0 s | 15.8 s |
+  | | 4 | 16.0, 16.0 s | 39.2 s | 16.4 s | 15.6, 15.8 s | 14.7 s |
+  | | 8 | 15.7, 15.7 s | 39.0 s | 16.2 s | 15.4, 15.4 s | 14.6 s |
+  | the same with `--cost LS --powelltol 0.1` | 1 | 24.1 s | 26.9 s | 23.6 s | 20.1 s | 17.8 s |
+  | | 4 | 9.6, 9.5 s | 26.9 s | 12.1 s | 9.5, 9.5 s | 8.8 s |
+  | | 8 | 7.7, 7.6 s | 26.9 s | 9.3 s | 7.9, 7.9 s | 6.8 s |
 
-  FreeSurfer's runs are relay 54's (2026-12-06); relay 55's port runs from the clean commit 235668de.
+  FreeSurfer's runs of relay 54 (2026-12-06) served relay 55's record; relay 56 ran both sides again
+  (2026-12-08, the two alternately per count, the port from the clean commit 8f4d737f: the record now).
+  FreeSurfer's `--cost LS` at one thread took 20.1 s in these runs against 24.1 s in relay 54's.
   fMRIPrep's call: every file and standard output of both sides identical to FreeSurfer's one-thread
   run at every count (FreeSurfer's own too). Peaks: the port 1,105-1,108 MiB against FreeSurfer's
   1,093-1,101 MiB (fMRIPrep's call), 463-465 MiB against 458-466 MiB (`--cost LS`). The robust cost's
-  speed at one thread is §12's work. With `--cost LS` at 4 and 8 threads the port is still 1.2-1.3 times
-  FreeSurfer's: what stays on one thread (the terms' additions, `mean`, `NCC`'s sums, reading and
-  conforming the images, Powell's own steps) is relay 56's to measure.
+  speed at one thread is §12's work. With `--cost LS` at 4 and 8 threads the port was still 1.2-1.3 times
+  FreeSurfer's after relay 55: §13 (relay 56) says why and what changed; it is now below FreeSurfer's at
+  1, 4 and 8 threads, as fMRIPrep's call is.
 
 ## 12. The robust registration step's speed at one thread (relay 55, bit for bit)
 
@@ -466,3 +468,34 @@ took <s> seconds.`) and the target, with the mask passed in (no `MRImask` then).
   and fMRIPrep's call on the six recorded heads (`real.py --preload`, 2026-12-07: every head identical in
   every byte in both modes, the port's peaks 1,091-1,603 MiB against FreeSurfer's 1,100-1,799 MiB).
 
+## 13. The Powell costs at 4 and 8 threads, and the robust step's last part (relay 56, bit for bit)
+
+- **Where the time went** (`--cost LS --powelltol 0.1` on fMRIPrep's call, ds000228-sub-pixar008; FreeSurfer's
+  lines timed with `strace -f -tt -e trace=write`, the port's parts with timers in a scratch build): at 8 threads
+  each 128^3 evaluation took the port 13.8 ms against FreeSurfer's 7.8 ms (117 evaluations at that level, 119 at
+  256^3 every second voxel), and the conversion of the two 256^3 images to bytes (`MRISeqchangeType`,
+  `MRInorm255`) 1.62 s against 1.21 s; at one thread an evaluation took 69.8 ms against 55 ms. The same
+  evaluation on two 128^3 byte images of seeded noise (`validation/probes/fs-robust/bench.cpp` `costs`
+  against the port's `examples/costs_bench.rs`, the same images, transforms and sums): FreeSurfer 55.4 / 14.5 /
+  7.4 ms at 1 / 4 / 8 threads, the port 70.1 / 22.5 / 13.1 ms.
+- **The changes**: (1) fs.volume's byte sampler skips `MRIindexNotInVolume` and the clamping for a point inside
+  the extent, and `cvtt`'s checks for a coordinate already known to be below 1e9 (`freesurfer-volume.md` §34):
+  70.1 -> 53 ms at one thread. (2) The terms are added while the next ones are computed (`costs::ordered`): the
+  slices go to the first free thread, this one included, each into a buffer of its own, and this thread adds
+  them in the slices' order (at most four slices per thread ahead). Two traps on the way: a worker that read
+  the cost's numbers (`s1`, `s2`, the matrices, the samplers) from this thread's stack shared a cache line
+  with the sum it changes at every term, and the slots' `Vec` headers sat side by side: each slice then took
+  three times as long on a worker; each thread now works on its own copy of the work and fills a buffer of its
+  own. Measured: 52.5 / 16.9 / 8.7 ms (the same images). `TB`'s sum and `LNCC`'s blocks use the same helper.
+  (3) `MRIchangeType` of a `float` volume reads its buffer in order where the order cannot show
+  (`freesurfer-volume.md` §34). (4) The robust estimate's QR (larmorx-core, `docs/findings/vnl-netlib.md`):
+  a 3,148,016 x 13 factorization 0.34 s against FreeSurfer's 0.49 s, the solve 0.046 against 0.042 s; one
+  affine robust step on the 225^3 pattern (`bench rstepa`) 5.72 -> 4.79 s against FreeSurfer's 4.75 s
+  (`rstep`, rigid: 3.00 -> 2.70 s against 2.78).
+- **After** (the record `docs/validation/freesurfer-robust-threads.md`, both sides fresh, alternately, the same
+  thread count; every port run's files and standard output FreeSurfer's one-thread ones): `--cost LS` 20.1 /
+  9.5 / 7.9 s against the port's 17.8 / 8.8 / 6.8 s at 1 / 4 / 8 threads; fMRIPrep's call 18.0 / 15.6-15.8 /
+  15.4 s against 15.8 / 14.7 / 14.6 s. At 8 threads the port's `--cost LS` run (timers in a scratch build):
+  reading and reslicing 2.4 s, the two pyramids 1.3 s, the four levels' conversions to bytes 0.4 s, the
+  evaluations about 2.2 s. Peaks: 464 MiB against 458-467 MiB (`--cost LS`), 1,105-1,112 MiB against
+  1,094-1,102 MiB (fMRIPrep's call; the rule's allowance 1,220 MiB).

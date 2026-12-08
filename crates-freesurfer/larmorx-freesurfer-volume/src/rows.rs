@@ -87,6 +87,33 @@ fn at_rows(m: &Mri, sl: i64, y: i64, x: i64, size: usize, first: bool) -> At {
     }
 }
 
+/// The byte offset of element `x0` of row `y` of slice `sl` when every element `x0..x1` of `size`
+/// bytes there is [`At::In`] (a volume that is not a tensor: no notice either), so a caller can
+/// [`decode`] the run straight from the buffer, element `x` at the offset plus `(x - x0) size`;
+/// `None` otherwise (the caller then reads each through [`read`]). Relay 56 of track C: the
+/// region walks' rows, the same values as [`read`]'s.
+pub(crate) fn row_run(m: &Mri, sl: i64, y: i64, x0: i64, x1: i64, size: usize) -> Option<usize> {
+    let nsl = i64::from(m.vg.depth) * i64::from(m.nframes);
+    if m.mtype == MRI_TENSOR
+        || m.chunk.is_none()
+        || size == 0
+        || x0 < 0
+        || x0 >= x1
+        || x1 > i64::from(m.vg.width)
+        || !(0..nsl).contains(&sl)
+        || !(0..i64::from(m.vg.height)).contains(&y)
+    {
+        return None;
+    }
+    let row_bytes = i128::from(m.vox_per_row) * m.bytes_per_vox as i128;
+    if i128::from(x1) * size as i128 > row_bytes {
+        return None;
+    }
+    let base = (i128::from(sl) * i128::from(m.vg.height) + i128::from(y)) * row_bytes;
+    (base + i128::from(x1) * size as i128 <= i128::from(m.bytes_total))
+        .then_some((base + i128::from(x0) * size as i128) as usize)
+}
+
 /// Whether the volume has the row pointer `slices[sl][y]` (FreeSurfer reads it even when it then
 /// moves no voxel); FS-290 noted when it does not (FreeSurfer reads past its arrays: a crash or a
 /// wild pointer).
@@ -162,7 +189,7 @@ impl Num {
     }
 }
 
-fn decode(chunk: &[u8], o: usize, ty: i32) -> Num {
+pub(crate) fn decode(chunk: &[u8], o: usize, ty: i32) -> Num {
     let b = |n: usize| &chunk[o..o + n];
     match ty {
         MRI_UCHAR => Num::I(i64::from(chunk[o])),

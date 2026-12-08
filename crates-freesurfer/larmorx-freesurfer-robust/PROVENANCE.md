@@ -212,3 +212,11 @@ Not yet: the `debug > 0` paths (with `mri_robust_register`, 3.2-13); not reached
   added in the one-thread order (FS-1336: FreeSurfer's partial sums meet in the order its threads finish);
   `mean` and `NCC`'s sums on one thread (their terms cost no more than the additions). The joint
   histogram (`JointHisto::create`) has no OpenMP loop in FreeSurfer: one thread. `tests/cost_threads.rs`.
+
+- Threads (relay 56): the Powell costs' terms handed over in order while the threads compute
+  (`costs::ordered`: units claimed by the first free thread, this one among them, each into a buffer of its
+  own, at most four units per thread ahead of the one being added; each thread works on its own copy of the
+  cost's numbers, so no cache line it reads is one the adding thread writes; a failed unit redone in order
+  on this thread; a panic on a thread passed on), for `half_way_samples` (`LS`, `SAD`, `TB`'s differences),
+  `TB`'s sum and `localNCC`'s block centres. Tests `costs::ordered_tests` (order, failed units, an early
+  stop, a panic) and `tests/cost_threads.rs`.

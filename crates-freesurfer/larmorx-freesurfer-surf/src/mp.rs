@@ -978,6 +978,9 @@ pub(crate) fn vertex_normal(
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
 ) -> Option<([f32; 3], f32)> {
+    if let Some(r) = vertex_normal_plain(sg, mris, k, ripped, face, xyz) {
+        return r;
+    }
     let mut snorm = [0.0f32; 3];
     let mut area = 0.0f32;
     let mut count = 0;
@@ -1000,6 +1003,84 @@ pub(crate) fn vertex_normal(
     } else {
         None
     }
+}
+
+/// [`vertex_normal`] in plain IEEE arithmetic (relay 61 of track A, speed): `None` when a NaN
+/// arose anywhere, the caller then computes it again with SSE's NaN rules ([`add`], [`mul`], ...).
+/// Without a NaN both give the same bits: each operation is the same correctly rounded one in the
+/// same order (no fused multiply-add), and SSE's rules differ only in which NaN a NaN operand
+/// gives. Every value computed flows into the face's normal or area or the vertex's sums (a NaN
+/// operand gives a NaN result; a branch on a NaN length leaves the vector, NaN included, as it
+/// is), so testing those and the final length finds any NaN.
+fn vertex_normal_plain(
+    sg: &SurfGlobals,
+    mris: &Mris,
+    k: usize,
+    ripped: &impl Fn(usize) -> bool,
+    face: &impl Fn(usize) -> [i32; 3],
+    xyz: &impl Fn(usize) -> [f32; 3],
+) -> Option<Option<([f32; 3], f32)>> {
+    fn normalize(v: &mut [f32; 3]) -> f32 {
+        let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        if d > 0.0 {
+            v[0] /= d;
+            v[1] /= d;
+            v[2] /= d;
+        }
+        d
+    }
+    fn diff(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+    fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+        [
+            a[1] * b[2] - b[1] * a[2],
+            b[0] * a[2] - a[0] * b[2],
+            a[0] * b[1] - b[0] * a[1],
+        ]
+    }
+    let mut snorm = [0.0f32; 3];
+    let mut area = 0.0f32;
+    let mut count = 0;
+    let mut nan = false;
+    for n in 0..usize::from(mris.topology(k).num) {
+        let fno = vface(mris, k, n);
+        if ripped(fno) {
+            continue;
+        }
+        count += 1;
+        let (a, b, c) = corners(&face(fno), vcorner(mris, k, n));
+        let (p0, p1, p2) = (xyz(a), xyz(b), xyz(c));
+        // normal_face
+        let mut ea = diff(p2, p0);
+        let mut eb = diff(p1, p2);
+        nan |= normalize(&mut ea).is_nan() | normalize(&mut eb).is_nan();
+        let mut norm = cross(ea, eb);
+        if sg.unitize_normal_face != 0 {
+            nan |= normalize(&mut norm).is_nan();
+        }
+        // triangle_area
+        let d = cross(diff(p2, p0), diff(p1, p2));
+        let tri = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() / 2.0;
+        nan |= norm.iter().any(|x| x.is_nan()) | tri.is_nan();
+        snorm[0] += norm[0];
+        snorm[1] += norm[1];
+        snorm[2] += norm[2];
+        area += tri;
+    }
+    nan |= snorm.iter().any(|x| x.is_nan()) | area.is_nan();
+    if nan {
+        return None;
+    }
+    let d = if count == 0 {
+        1.0
+    } else {
+        normalize(&mut snorm)
+    };
+    if d.is_nan() || snorm.iter().any(|x| x.is_nan()) {
+        return None;
+    }
+    Some((count == 0 || f64::from(d) > 0.0).then_some((snorm, area)))
 }
 
 /// `MRISMP_computeNormals(mp, false)`: each ripped face makes its vertices border vertices; each

@@ -221,14 +221,14 @@ only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311,
 - **Measured** (`validation/probes/fs-robust-threads/threads.py`, fresh runs one at a time, the same
   thread count on both sides; the record `docs/validation/freesurfer-robust-threads.md`):
 
-  | call | threads | FreeSurfer | the port, relay 54 | the port, relay 55 |
-  |---|---|---|---|---|
-  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s | 254.3 s |
-  | | 4 | 191.1, 190.9 s | 374.0 s | 196.8 s |
-  | | 8 | 189.7, 190.8 s | 373.1 s | 196.1 s |
-  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s | 51.1 s |
-  | | 4 | 47.7, 47.7 s | 86.5 s | 48.6 s |
-  | | 8 | 48.1, 47.4 s | 86.1 s | 48.3 s |
+  | call | threads | FreeSurfer, relay 54 | the port, relay 54 | the port, relay 55 | FreeSurfer, relay 56 | the port, relay 56 |
+  |---|---|---|---|---|---|---|
+  | sMRIPrep's `--longitudinal`, ds004173's three T1w | 1 | 245.6 s | 427.2 s | 254.3 s | 242.2 s | 223.3 s |
+  | | 4 | 191.1, 190.9 s | 374.0 s | 196.8 s | 189.8, 192.0 s | 169.5 s |
+  | | 8 | 189.7, 190.8 s | 373.1 s | 196.1 s | 189.0, 190.6 s | 168.7 s |
+  | fMRIPrep's, ds005454's two T1w | 1 | 48.2 s | 88.4 s | 51.1 s | 51.4 s | 46.9 s |
+  | | 4 | 47.7, 47.7 s | 86.5 s | 48.6 s | 47.7, 48.2 s | 44.3 s |
+  | | 8 | 48.1, 47.4 s | 86.1 s | 48.3 s | 47.0, 47.8 s | 44.0 s |
 
   FreeSurfer's runs are relay 54's (2026-12-06); relay 55's port runs from the clean commit 235668de.
   FreeSurfer's files are the same at every count (with two registrations the centroid's two terms add
@@ -246,3 +246,15 @@ only, 23 not ported. `fix` differs only with notices (FS-1099, FS-1100, FS-1311,
   side by side on 4 threads take 5 s per iteration together. What remains at one thread (254 s against
   246 s) is relay 56's to measure: each mapping to the template (`LTAtransformBSpline` of a 256^3 image,
   about 2.8 s) and the initial registrations.
+  Relay 56 (2026-12-08; both sides fresh, alternately, the same thread count, the port from the clean commit
+  8f4d737f; the record `docs/validation/freesurfer-robust-threads.md`): the port is below FreeSurfer at 1, 4
+  and 8 threads on both calls (the table). Where it came from, on fMRIPrep's two-image call at one thread
+  (the registration's parts timed in a scratch build): the robust estimate 14.5 -> 11.6 s of the
+  registration's 30.5 -> 27.6 s (FreeSurfer 28.0 s between the same lines): larmorx-core's QR (the 3.1 million
+  x 13 `float` system six times a step: the factorization 0.34 s against FreeSurfer's 0.49 s, the solve 0.046
+  s against 0.042 s; `docs/findings/vnl-netlib.md`); the resampling to the half-way space
+  (`MRIlinearTransform`, `docs/findings/freesurfer-volume.md` §34: the 225^3 pattern 0.48 -> 0.38 s against
+  FreeSurfer's 0.42 s). The mapping to the template stays about 6.0 s against FreeSurfer's 5.7 s on that call
+  (two `LTAtransformBSpline`s, the intensity scale, the median: relay 57's to look at). Peaks: 1,546 MiB
+  against 1,997 MiB at one thread, 2,500-2,570 MiB against 3,383-3,454 MiB at 4 and 8; the two-image call
+  1,377-1,389 MiB against 1,398 MiB.

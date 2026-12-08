@@ -112,7 +112,7 @@ def record(paths: list[Path], made: str, official_from: str | None = None) -> No
           "`mri_coreg` (replicas)", "",
           f"Status `experimental`. Generated {today} on {platform.system()} {platform.machine()} "
           f"from commit `{made}` with `validation/probes/fs-robust-threads/threads.py` (track C "
-          "relays 54 and 55: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
+          "relays 54 to 56: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
           "FreeSurfer runs OpenMP's threads, one answer for any count, the same thread count on "
           "both sides for every speed figure).", "",
           "Every run fresh and alone on the machine (no oracle-output cache); FreeSurfer 8.2.0's "

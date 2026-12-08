@@ -1,8 +1,8 @@
 {
  "name": "freesurfer-robust-threads",
  "status": "experimental",
- "commit": "235668de",
- "date": "2026-12-07",
+ "commit": "8f4d737f",
+ "date": "2026-12-08",
  "programs": {
   "register": {
    "call": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta reg.lta --satit --iscale`) on ds000228-sub-pixar008",
@@ -12,48 +12,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 18.09,
-     "peak_mib": 1101.4,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 16.01,
-     "peak_mib": 1094.7,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 16.04,
-     "peak_mib": 1095.0,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 15.66,
-     "peak_mib": 1093.0,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 15.66,
-     "peak_mib": 1094.1,
+     "seconds": 18.03,
+     "peak_mib": 1102.0,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -62,8 +22,28 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 17.63,
-     "peak_mib": 1107.5,
+     "seconds": 15.8,
+     "peak_mib": 1106.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 15.59,
+     "peak_mib": 1094.9,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 15.77,
+     "peak_mib": 1095.3,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -72,8 +52,28 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 16.42,
-     "peak_mib": 1106.2,
+     "seconds": 14.66,
+     "peak_mib": 1111.6,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 15.4,
+     "peak_mib": 1093.8,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 15.37,
+     "peak_mib": 1093.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -82,8 +82,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 16.23,
-     "peak_mib": 1105.1,
+     "seconds": 14.58,
+     "peak_mib": 1105.2,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -97,78 +97,78 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 24.08,
-     "peak_mib": 466.4,
+     "seconds": 20.11,
+     "peak_mib": 466.8,
      "files_identical": true,
      "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 9.62,
-     "peak_mib": 458.0,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 9.53,
-     "peak_mib": 458.4,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 7.71,
-     "peak_mib": 458.3,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 7.56,
-     "peak_mib": 457.9,
-     "files_identical": false,
-     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 23.6,
-     "peak_mib": 464.6,
+     "seconds": 17.78,
+     "peak_mib": 463.9,
      "files_identical": true,
      "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 9.5,
+     "peak_mib": 458.4,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 9.5,
+     "peak_mib": 458.4,
+     "files_identical": true,
+     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 12.13,
-     "peak_mib": 463.4,
+     "seconds": 8.77,
+     "peak_mib": 463.8,
      "files_identical": true,
      "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 7.87,
+     "peak_mib": 458.2,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 7.86,
+     "peak_mib": 457.9,
+     "files_identical": true,
+     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 9.33,
-     "peak_mib": 464.0,
+     "seconds": 6.77,
+     "peak_mib": 463.6,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -182,78 +182,78 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 245.64,
+     "seconds": 242.21,
      "peak_mib": 1997.1,
      "files_identical": true,
      "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 191.07,
-     "peak_mib": 3453.3,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 190.92,
-     "peak_mib": 3408.3,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 189.66,
-     "peak_mib": 3396.1,
-     "files_identical": true,
-     "stdout_identical": false
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 190.85,
-     "peak_mib": 3418.9,
-     "files_identical": true,
-     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 254.27,
-     "peak_mib": 1777.0,
+     "seconds": 223.33,
+     "peak_mib": 1546.3,
      "files_identical": true,
      "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 189.82,
+     "peak_mib": 3383.4,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 191.96,
+     "peak_mib": 3453.8,
+     "files_identical": true,
+     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 196.77,
-     "peak_mib": 2930.1,
+     "seconds": 169.5,
+     "peak_mib": 2570.2,
      "files_identical": true,
      "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 188.96,
+     "peak_mib": 3453.8,
+     "files_identical": true,
+     "stdout_identical": false
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 190.55,
+     "peak_mib": 3383.7,
+     "files_identical": true,
+     "stdout_identical": false
     },
     {
      "side": "port",
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 196.06,
-     "peak_mib": 2920.3,
+     "seconds": 168.72,
+     "peak_mib": 2500.2,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -267,48 +267,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 48.21,
-     "peak_mib": 1397.8,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 47.71,
-     "peak_mib": 1397.3,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 4,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 47.66,
-     "peak_mib": 1397.7,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 48.13,
+     "seconds": 51.43,
      "peak_mib": 1398.0,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "official",
-     "threads": 8,
-     "repeat": 1,
-     "status": 0,
-     "seconds": 47.4,
-     "peak_mib": 1397.7,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -317,8 +277,28 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 51.13,
-     "peak_mib": 1388.8,
+     "seconds": 46.88,
+     "peak_mib": 1389.3,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 47.68,
+     "peak_mib": 1397.5,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 4,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 48.23,
+     "peak_mib": 1397.8,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -327,8 +307,28 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 48.59,
-     "peak_mib": 1376.8,
+     "seconds": 44.32,
+     "peak_mib": 1377.3,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 46.99,
+     "peak_mib": 1397.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "official",
+     "threads": 8,
+     "repeat": 1,
+     "status": 0,
+     "seconds": 47.83,
+     "peak_mib": 1397.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -337,7 +337,7 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 48.27,
+     "seconds": 43.96,
      "peak_mib": 1376.7,
      "files_identical": true,
      "stdout_identical": true
@@ -352,8 +352,18 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 29.87,
+     "seconds": 29.72,
      "peak_mib": 413.5,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
+     "side": "port",
+     "threads": 1,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 26.4,
+     "peak_mib": 345.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -362,8 +372,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 16.97,
-     "peak_mib": 413.0,
+     "seconds": 16.78,
+     "peak_mib": 413.4,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -378,12 +388,22 @@
      "stdout_identical": true
     },
     {
+     "side": "port",
+     "threads": 4,
+     "repeat": 0,
+     "status": 0,
+     "seconds": 10.56,
+     "peak_mib": 345.7,
+     "files_identical": true,
+     "stdout_identical": true
+    },
+    {
      "side": "official",
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 14.13,
-     "peak_mib": 413.5,
+     "seconds": 13.95,
+     "peak_mib": 413.3,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -392,28 +412,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 14.14,
-     "peak_mib": 413.8,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "port",
-     "threads": 1,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 26.6,
-     "peak_mib": 344.9,
-     "files_identical": true,
-     "stdout_identical": true
-    },
-    {
-     "side": "port",
-     "threads": 4,
-     "repeat": 0,
-     "status": 0,
-     "seconds": 10.49,
-     "peak_mib": 345.8,
+     "seconds": 13.97,
+     "peak_mib": 413.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -422,8 +422,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 7.76,
-     "peak_mib": 345.8,
+     "seconds": 7.78,
+     "peak_mib": 345.2,
      "files_identical": true,
      "stdout_identical": true
     }

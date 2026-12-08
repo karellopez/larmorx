@@ -342,13 +342,29 @@ pub fn region_histogram(
         );
         return Ok(Ret::Null);
     }
+    let size = rows::elem_size(ty);
     for z in z0..z1 {
         for y in y0..y1 {
             rows::touch(g, WHAT, mri, i64::from(z), i64::from(y));
-            for x in x0..x1 {
-                let v = rows::read(g, WHAT, mri, i64::from(z), i64::from(y), i64::from(x), ty);
-                let q = div(sub(v.f(), fmin), h.bin_size);
-                let mut bin = nint(g, widen(q));
+            // the row's voxels straight from the buffer where every one is inside, a bin's
+            // `nint` and count without the general calls where they cannot note (relay 56)
+            let run = rows::row_run(
+                mri,
+                i64::from(z),
+                i64::from(y),
+                i64::from(x0),
+                i64::from(x1),
+                size,
+            );
+            let mut tally = |g: &mut Globals, v: f32| {
+                let q = widen(div(sub(v, fmin), h.bin_size));
+                let r = if q < 0.0 { q - 0.5 } else { q + 0.5 };
+                // `nint` in the int range (a NaN fails both tests: the general call notes it)
+                let mut bin = if r > -2147483649.0 && r < 2147483648.0 {
+                    r as i32
+                } else {
+                    nint(g, q)
+                };
                 if ty == MRI_UCHAR {
                     if bin >= nbins {
                         bin = nbins - 1;
@@ -361,7 +377,29 @@ pub fn region_histogram(
                         bin = h.nbins - 1;
                     }
                 }
-                count(g, h, bin, WHAT);
+                match usize::try_from(bin) {
+                    Ok(i) if bin < h.nbins && i < h.counts.len() => h.counts[i] += 1.0,
+                    _ => count(g, h, bin, WHAT),
+                }
+            };
+            match (run, mri.chunk.as_deref()) {
+                (Some(o), Some(c)) if ty == MRI_UCHAR => {
+                    for &b in &c[o..o + (x1 - x0) as usize] {
+                        tally(g, f32::from(b));
+                    }
+                }
+                (Some(o), Some(c)) => {
+                    for k in 0..(x1 - x0) as usize {
+                        tally(g, rows::decode(c, o + k * size, ty).f());
+                    }
+                }
+                _ => {
+                    for x in x0..x1 {
+                        let v =
+                            rows::read(g, WHAT, mri, i64::from(z), i64::from(y), i64::from(x), ty);
+                        tally(g, v.f());
+                    }
+                }
             }
         }
     }

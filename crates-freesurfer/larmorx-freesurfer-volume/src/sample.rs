@@ -669,15 +669,24 @@ fn trilinear(
         return ERROR_UNSUPPORTED;
     }
     let base = i64::from(frame) * i64::from(d);
-    let v = |g: &mut Globals, xi: i32, yi: i32, zi: i32| {
-        vox(
+    // relay 56: the corners straight from the buffer when every row of the frame lies in it as
+    // the row pointers step them and the type reads as itself (not MRI_LONG's two reads, FS-298):
+    // each corner is then `In` its row, the value [`vox`] reads
+    let plain = plain_rows(mri, frame);
+    let v = |g: &mut Globals, xi: i32, yi: i32, zi: i32| match plain {
+        Some((c, row, size)) => {
+            let sl = (base + i64::from(zi)) as usize;
+            let o = ((sl * h as usize + yi as usize) * row + xi as usize) * size;
+            rows::decode(c, o, mri.mtype).f64()
+        }
+        None => vox(
             g,
             what,
             mri,
             base + i64::from(zi),
             i64::from(yi),
             i64::from(xi),
-        )
+        ),
     };
     // the corners in the source's order; the weights are finite (only a voxel can be NaN)
     let t1 = mul64(xpd * ypd * zpd, v(g, xm, ym, zm));
@@ -698,6 +707,30 @@ fn trilinear(
     s = add64(s, t8);
     *pval = s;
     NO_ERROR
+}
+
+/// The buffer, the elements per row and the element size of a volume of bytes, shorts, unsigned
+/// shorts, ints or floats whose rows (every slice of every frame) lie in its buffer as its row
+/// pointers step them, for `frame` one it has: [`trilinear`]'s direct corners (relay 56).
+fn plain_rows(m: &Mri, frame: i32) -> Option<(&[u8], usize, usize)> {
+    let size = match m.mtype {
+        MRI_UCHAR => 1,
+        MRI_SHORT | MRI_USHRT => 2,
+        MRI_INT | MRI_FLOAT => 4,
+        _ => return None,
+    };
+    let c = m.chunk.as_deref()?;
+    let (w, h, d, nf) = (m.vg.width, m.vg.height, m.vg.depth, m.nframes);
+    if m.bytes_per_vox != size || w < 1 || h < 1 || d < 1 || !(0..nf).contains(&frame) {
+        return None;
+    }
+    let row = usize::try_from(m.vox_per_row).ok()?;
+    let need = (d as usize)
+        .checked_mul(nf as usize)?
+        .checked_mul(h as usize)?
+        .checked_mul(row)?
+        .checked_mul(size)?;
+    (row >= w as usize && need as u64 <= m.bytes_total && need <= c.len()).then_some((c, row, size))
 }
 
 /// `MRIcubicCoeff(x, iter)`: the cubic weights `((2 - x) x - 1) x`, `(3 x - 5) x x + 2`, `((4 - 3

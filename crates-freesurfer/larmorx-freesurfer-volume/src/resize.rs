@@ -48,7 +48,7 @@ use larmorx_freesurfer_mri::vol_geom::{
 };
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
-use crate::arith::{Pair, mri_clear, mri_clone, mri_extract_into};
+use crate::arith::{Pair, mri_clear, mri_clone, mri_extract_into, plain_voxels};
 use crate::coords::sample_volume_nearest;
 use crate::rows::{self, Num, need_voxels};
 use crate::sample::sample_volume_frame_nearest;
@@ -1069,11 +1069,46 @@ pub fn mri_change_type(
     f_high: f32,
     no_scale_option_flag: i32,
 ) -> Result<Option<Mri>, Fatal> {
+    change_type(
+        g,
+        out,
+        err,
+        env,
+        src,
+        dest_type,
+        f_low,
+        f_high,
+        no_scale_option_flag,
+        true,
+    )
+}
+
+/// [`mri_change_type`]; `fast` false keeps FreeSurfer's loops everywhere (the tests compare).
+#[allow(clippy::too_many_arguments)]
+fn change_type(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    src: &Mri,
+    dest_type: i32,
+    f_low: f32,
+    f_high: f32,
+    no_scale_option_flag: i32,
+    fast: bool,
+) -> Result<Option<Mri>, Fatal> {
     if src.mtype == dest_type {
         return Ok(mri_copy(g, out, err, src, None)?.into_new());
     }
     let st = src.mtype;
     let to = |ts: &[i32]| ts.contains(&dest_type);
+    // a `float` volume whose voxels lie in one buffer (relay 56: the limits, the histogram and
+    // the scaled copy read them in the buffer's order where no result depends on the order)
+    let (w0, h0, d0, nf0) = (src.vg.width, src.vg.height, src.vg.depth, src.nframes);
+    let nvox = plain_voxels(src, MRI_FLOAT, w0, h0, d0, nf0)
+        .filter(|_| fast)
+        .map_or(0, |b| b / 4);
+    let plain = (nvox > 0).then(|| &src.chunk.as_deref().expect("the voxels")[..4 * nvox]);
     let mut no_scale = false;
     let (mut src_min, mut src_max) = (0.0f32, 0.0f32);
     if (st == MRI_UCHAR && to(&[MRI_SHORT, MRI_INT, MRI_LONG, MRI_FLOAT]))
@@ -1083,7 +1118,12 @@ pub fn mri_change_type(
     {
         no_scale = true;
     } else {
-        mri_limits(g, err, src, &mut src_min, &mut src_max)?;
+        match plain.and_then(float_limits) {
+            Some((lo, hi)) => (src_min, src_max) = (lo, hi),
+            None => {
+                mri_limits(g, err, src, &mut src_min, &mut src_max)?;
+            }
+        }
         if no_scale_option_flag > 1 {
             no_scale = true;
         } else if no_scale_option_flag == 1 {
@@ -1172,7 +1212,12 @@ pub fn mri_change_type(
         }
     }
     let mut hist = vec![0i32; N_HIST_BINS as usize];
-    for frame in 0..nf {
+    let quick = plain.and_then(|c| float_histogram(c, src_min, bin_size));
+    let loop_frames = if quick.is_some() { 0 } else { nf };
+    if let Some((h, nz)) = quick {
+        (hist, nonzero) = (h, nz);
+    }
+    for frame in 0..loop_frames {
         for i in 0..w {
             for j in 0..h {
                 for k in 0..d {
@@ -1252,6 +1297,13 @@ pub fn mri_change_type(
     let mut dest = mri_alloc_sequence(g, out, err, w, h, d, dest_type, nf)?;
     mri_copy_header(g, out, err, src, Some(&mut dest))?;
     dest.mtype = dest_type;
+    if let (Some(c), true) = (plain, dest_type == MRI_UCHAR) {
+        if plain_voxels(&dest, MRI_UCHAR, w, h, d, nf) == Some(nvox)
+            && scaled_bytes(c, dest.chunk.as_mut().expect("the voxels"), src_min, scale)
+        {
+            return Ok(Some(dest));
+        }
+    }
     for frame in 0..nf {
         for i in 0..w {
             for j in 0..h {
@@ -1264,6 +1316,84 @@ pub fn mri_change_type(
         }
     }
     Ok(Some(dest))
+}
+
+/// The `float`s of a voxel buffer.
+fn floats(c: &[u8]) -> impl Iterator<Item = f32> + '_ {
+    c.chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// `MRIlimits` of a `float` volume from its voxels in the buffer's order (`c`, `n` voxels): the
+/// same numbers as FreeSurfer's loop (the first voxel, then frames, columns, rows, slices; a voxel
+/// replaces the minimum when below it, the maximum when above it) wherever the order cannot show:
+/// no NaN, and no extreme of 0 when the volume holds both zeros (the first one met would stay).
+/// `None` otherwise (the loop decides). `c` holds the volume's voxels, frame 0 first.
+fn float_limits(c: &[u8]) -> Option<(f32, f32)> {
+    let first = floats(c).next()?;
+    let (mut lo, mut hi) = (first, first);
+    let (mut nan, mut pos0, mut neg0) = (false, false, false);
+    for v in floats(c) {
+        if v < lo {
+            lo = v;
+        }
+        if v > hi {
+            hi = v;
+        }
+        nan |= v.is_nan();
+        if v == 0.0 {
+            if v.is_sign_negative() {
+                neg0 = true;
+            } else {
+                pos0 = true;
+            }
+        }
+    }
+    let both0 = pos0 && neg0;
+    (!nan && !(both0 && (lo == 0.0 || hi == 0.0))).then_some((lo, hi))
+}
+
+/// `MRIchangeType`'s histogram of a `float` volume (its 1,000 bins and the count of voxels not 0)
+/// from its voxels in the buffer's order: counts do not depend on the order. `None` when a voxel's
+/// bin would be NaN or beyond the `int` range (FS-317's notice names the first such voxel in
+/// FreeSurfer's order: the loop decides).
+fn float_histogram(c: &[u8], src_min: f32, bin_size: f32) -> Option<(Vec<i32>, i64)> {
+    let mut hist = vec![0i32; N_HIST_BINS as usize];
+    let mut nonzero = 0i64;
+    for val in floats(c) {
+        if f64::from(val).abs() >= 1e-15 {
+            nonzero += 1;
+        }
+        let x = f64::from(div(sub(val, src_min), bin_size));
+        if x.is_nan() || x >= 2147483648.0 || x <= -2147483649.0 {
+            return None;
+        }
+        let bin = (x.trunc() as i32).clamp(0, N_HIST_BINS - 1);
+        hist[bin as usize] = hist[bin as usize].wrapping_add(1);
+    }
+    Some((hist, nonzero))
+}
+
+/// `MRIchangeType`'s scaled copy into a byte volume (`dest`, the same layout), in the buffer's
+/// order: `(val - src_min) scale + 0` in `float`, then `MRIsetVoxVal`'s byte (clamped to 0..255,
+/// `nint`). False when a value is NaN (its notice is the loop's; the bytes written here are
+/// written again with the same values).
+fn scaled_bytes(c: &[u8], dest: &mut [u8], src_min: f32, scale: f32) -> bool {
+    for (o, val) in dest.iter_mut().zip(floats(c)) {
+        let mut v = add(mul(sub(val, src_min), scale), 0.0);
+        if v.is_nan() {
+            return false;
+        }
+        if f64::from(v) < 0.0 {
+            v = 0.0;
+        }
+        if v > 255.0 {
+            v = 255.0;
+        }
+        // `nint` of a number in 0..255
+        *o = (f64::from(v) + 0.5).trunc() as u8;
+    }
+    true
 }
 
 /// `MRISeqchangeType(vol, dest_type, f_low, f_high, no_scale_option_flag)`: [`mri_change_type`] of
@@ -1389,4 +1519,115 @@ pub fn mri_extract_region_and_pad(
     let m_dst = matrix_multiply(g, out, err, Some(&m_src), Some(&m_trans), None)?.unwrap_new();
     set_vox2ras_from_matrix(g, out, err, &mut dst.vg, &m_dst)?;
     Ok(dst)
+}
+
+#[cfg(test)]
+mod change_type_tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+
+    /// [`mri_change_type`]'s buffer-order paths (relay 56: the limits, the histogram and the
+    /// scaled bytes) give FreeSurfer's loops' volume, messages, status and notices: seeded `float`
+    /// volumes with both zeros at an extreme, NaN and infinities (from their bits), a value whose
+    /// bin passes the `int` range, one and several frames, every destination type, both modes.
+    #[test]
+    fn the_buffer_order_gives_the_loops_volume() {
+        let nan = f32::from_bits(0x7fc0_1234);
+        let neg_nan = f32::from_bits(0xffc0_0042);
+        let mut checked = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for (case, &(w, h, d, nf)) in [(5, 4, 3, 1), (3, 2, 4, 2), (1, 1, 7, 1), (6, 5, 2, 3)]
+                .iter()
+                .enumerate()
+            {
+                for kind in 0..8u64 {
+                    let mut x: u64 = 0x0c4a_0000 + kind * 977 + case as u64;
+                    let mut next = || {
+                        x = x
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
+                        x >> 11
+                    };
+                    let mut g0 = Globals::new(mode);
+                    let (mut o0, mut e0) = (Vec::new(), Vec::new());
+                    let mut m =
+                        mri_alloc_sequence(&mut g0, &mut o0, &mut e0, w, h, d, MRI_FLOAT, nf)
+                            .expect("a volume");
+                    let n = (w * h * d * nf) as usize;
+                    let vals: Vec<f32> = (0..n)
+                        .map(|i| {
+                            let r = next();
+                            let v = (r % 2000) as f32 / 8.0 - 20.0;
+                            match (kind, r % 11) {
+                                (1, 0) => 0.0,
+                                (1, 1) => -0.0,
+                                (2, 0) => nan,
+                                (3, 0) => f32::INFINITY,
+                                (3, 1) => f32::NEG_INFINITY,
+                                (4, _) if i == n / 2 => 3.0e38,
+                                (5, _) => {
+                                    if r % 2 == 0 {
+                                        -0.0
+                                    } else {
+                                        v.abs() + 1.0
+                                    }
+                                }
+                                (6, _) => -v.abs() - if r % 3 == 0 { 0.0 } else { 1.0 },
+                                (7, 0) => neg_nan,
+                                _ => v,
+                            }
+                        })
+                        .map(|v| if kind == 6 && v == 0.0 { 0.0 } else { v })
+                        .collect();
+                    let mut vals = vals;
+                    if kind == 6 {
+                        // the largest value 0 with both zeros present: the first met decides
+                        vals[1] = -0.0;
+                        vals[n - 1] = 0.0;
+                    }
+                    if kind == 1 {
+                        vals[0] = 3.5;
+                    }
+                    let c = m.chunk.as_mut().expect("voxels");
+                    for (b, v) in c.chunks_exact_mut(4).zip(&vals) {
+                        b.copy_from_slice(&v.to_le_bytes());
+                    }
+                    // the buffer-order paths apply to this volume
+                    assert!(plain_voxels(&m, MRI_FLOAT, w, h, d, nf).is_some());
+                    for &dest in &[MRI_UCHAR, MRI_SHORT, MRI_INT, MRI_FLOAT] {
+                        for &(lo, hi, ns) in
+                            &[(0.0f32, 0.999f32, 0), (0.1, 0.9, 0), (0.0, 0.999, 1)]
+                        {
+                            let run = |fast: bool| {
+                                let mut g = Globals::new(mode);
+                                let (mut out, mut err) = (Vec::new(), Vec::new());
+                                let r = change_type(
+                                    &mut g,
+                                    &mut out,
+                                    &mut err,
+                                    &Environment::default(),
+                                    &m,
+                                    dest,
+                                    lo,
+                                    hi,
+                                    ns,
+                                    fast,
+                                )
+                                .expect("no fatal end");
+                                let vox = r.map(|v| (v.mtype, v.chunk.clone()));
+                                (vox, out, err, g.notices.as_slice().to_vec())
+                            };
+                            assert_eq!(
+                                run(true),
+                                run(false),
+                                "case {case} kind {kind} dest {dest}"
+                            );
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 2 * 4 * 8 * 4 * 3);
+    }
 }

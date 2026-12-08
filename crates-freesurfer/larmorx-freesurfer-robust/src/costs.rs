@@ -38,6 +38,8 @@
 //!   (the same error where it hangs or leaves them unwritten).
 
 use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_966, FS_967, ITK_115};
@@ -338,6 +340,234 @@ const PAR_MIN: usize = 4096;
 /// threads: the terms of one round are kept, then added in order before the next round.
 const PER_THREAD: usize = 4;
 
+/// The counters the threads of [`ordered`] share, on cache lines of their own (nothing else
+/// written beside them while the threads work).
+#[repr(align(128))]
+struct Control {
+    /// the next unit to start
+    next: AtomicUsize,
+    /// units below it may start (the unit handed over next plus the window)
+    limit: AtomicUsize,
+    /// no unit starts any more
+    stop: AtomicBool,
+    /// a thread unwound
+    lost: AtomicBool,
+}
+
+/// What a thread of [`ordered`] does next.
+enum Claim {
+    /// compute this unit
+    Unit(usize),
+    /// every unit it may start is taken: wait for the one ahead to be handed over
+    Wait,
+    /// no unit left (or the work stopped)
+    Done,
+}
+
+/// A short wait of a thread of [`ordered`]: spinning first, then giving up the processor.
+#[inline]
+fn backoff(spins: &mut u32) {
+    if *spins < 64 {
+        std::hint::spin_loop();
+    } else {
+        std::thread::yield_now();
+    }
+    *spins = spins.saturating_add(1);
+}
+
+/// Sets its flag when the thread holding it unwinds (a panic in a unit's work), so the thread
+/// that hands the units over stops waiting for that unit.
+struct Lost<'a>(&'a AtomicBool);
+
+impl Drop for Lost<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+}
+
+/// The units' buffers of [`ordered`]: unit `i`'s results (and the thread that made them) in slot
+/// `i % window` until handed over; each thread's emptied buffers go back to it, so the memory it
+/// writes next is already in its own cache.
+struct Units<T> {
+    window: usize,
+    slots: Vec<Mutex<(Vec<T>, usize)>>,
+    /// slot k holds unit i's results at 2 (i + 1), its failed work at 2 (i + 1) + 1
+    state: Vec<AtomicUsize>,
+    back: Vec<Mutex<Vec<Vec<T>>>>,
+    spare: Mutex<Vec<Vec<T>>>,
+}
+
+/// A lock that a thread's panic does not leave unusable (the panic itself is passed on by
+/// [`ordered`]).
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl<T> Units<T> {
+    /// Unit `i` computed by thread `me` into a buffer of its own, then left in its slot.
+    fn fill(&self, me: usize, i: usize, work: &impl Fn(usize, &mut Vec<T>) -> bool) {
+        let k = i % self.window;
+        let mine = locked(&self.back[me]).pop();
+        let mut buf = mine
+            .or_else(|| locked(&self.spare).pop())
+            .unwrap_or_default();
+        buf.clear();
+        let ok = work(i, &mut buf);
+        *locked(&self.slots[k]) = (buf, me);
+        self.state[k].store(2 * (i + 1) + usize::from(!ok), Ordering::Release);
+    }
+}
+
+/// Units `0..n` (slices, blocks of terms) computed on up to `threads` threads, this one among
+/// them, each into a buffer of its own, and handed to `take` on this thread in their order:
+/// `take(i, ..)` gets unit `i`'s results only after every unit before it, so what it adds up is
+/// the one-thread sum, while the other threads already compute the units after it (relay 56: the
+/// additions overlap the work, as FreeSurfer's OpenMP reductions run on every thread). A unit
+/// goes to the first free thread (this one too, while the unit it waits for is not ready); at
+/// most [`PER_THREAD`] units per thread are kept ahead of the one handed over (their buffers'
+/// memory). `work(i, buf)` false hands `take` a `None` (the unit is then redone there, in
+/// order); `take` false stops the units not yet started. Each thread works on its own copy of
+/// `work` (the numbers it reads at every point on no cache line the adding thread writes).
+fn ordered<T: Send + 'static>(
+    threads: usize,
+    n: usize,
+    work: impl Fn(usize, &mut Vec<T>) -> bool + Sync + Clone,
+    mut take: impl FnMut(usize, Option<&mut Vec<T>>) -> bool,
+) {
+    if n == 0 {
+        return;
+    }
+    let nt = threads.clamp(1, n);
+    let window = (PER_THREAD * nt).min(n);
+    let units = Units {
+        window,
+        slots: (0..window).map(|_| Mutex::new((Vec::new(), 0))).collect(),
+        state: (0..window).map(|_| AtomicUsize::new(0)).collect(),
+        back: (0..nt).map(|_| Mutex::new(Vec::new())).collect(),
+        spare: Mutex::new(pool_take::<T>()),
+    };
+    let ctl = Control {
+        next: AtomicUsize::new(0),
+        limit: AtomicUsize::new(window),
+        stop: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
+    };
+    let claim = || loop {
+        if ctl.stop.load(Ordering::Acquire) {
+            return Claim::Done;
+        }
+        let c = ctl.next.load(Ordering::Relaxed);
+        if c >= n {
+            return Claim::Done;
+        }
+        if c >= ctl.limit.load(Ordering::Acquire) {
+            return Claim::Wait;
+        }
+        if ctl
+            .next
+            .compare_exchange_weak(c, c + 1, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            return Claim::Unit(c);
+        }
+    };
+    let worker = |me: usize| {
+        let _lost = Lost(&ctl.lost);
+        let work = work.clone();
+        let mut spins = 0u32;
+        loop {
+            match claim() {
+                Claim::Done => break,
+                Claim::Wait => backoff(&mut spins),
+                Claim::Unit(i) => {
+                    spins = 0;
+                    units.fill(me, i, &work);
+                }
+            }
+        }
+    };
+    std::thread::scope(|sc| {
+        let worker = &worker;
+        for me in 1..nt {
+            sc.spawn(move || worker(me));
+        }
+        let mut taken = 0usize;
+        let mut spins = 0u32;
+        while taken < n {
+            let k = taken % window;
+            let st = units.state[k].load(Ordering::Acquire);
+            if st >> 1 == taken + 1 {
+                let (mut buf, owner) = std::mem::take(&mut *locked(&units.slots[k]));
+                let go = take(taken, (st & 1 == 0).then_some(&mut buf));
+                buf.clear();
+                locked(&units.back[owner]).push(buf);
+                taken += 1;
+                ctl.limit.store(taken + window, Ordering::Release);
+                if !go {
+                    break;
+                }
+                spins = 0;
+                continue;
+            }
+            if ctl.lost.load(Ordering::Acquire) {
+                ctl.stop.store(true, Ordering::Release);
+                panic!("a thread of a cost stopped");
+            }
+            match claim() {
+                Claim::Unit(i) => {
+                    spins = 0;
+                    units.fill(0, i, &work);
+                }
+                _ => backoff(&mut spins),
+            }
+        }
+        ctl.stop.store(true, Ordering::Release);
+    });
+    let Units {
+        slots, back, spare, ..
+    } = units;
+    let mut kept = spare.into_inner().unwrap_or_else(|e| e.into_inner());
+    kept.extend(
+        slots
+            .into_iter()
+            .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).0),
+    );
+    for b in back {
+        kept.extend(b.into_inner().unwrap_or_else(|e| e.into_inner()));
+    }
+    pool_keep(kept);
+}
+
+thread_local! {
+    /// The buffers of [`ordered`]'s last call on this thread, by their element type: the next
+    /// call fills them again instead of new memory (a cost is evaluated a few hundred times).
+    static POOL: std::cell::RefCell<Vec<Box<dyn std::any::Any>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The kept buffers of element type `T` (none at first).
+fn pool_take<T: 'static>() -> Vec<Vec<T>> {
+    POOL.with(|p| {
+        let mut p = p.borrow_mut();
+        match p.iter().position(|b| b.is::<Vec<Vec<T>>>()) {
+            Some(k) => *p
+                .swap_remove(k)
+                .downcast::<Vec<Vec<T>>>()
+                .expect("the type checked"),
+            None => Vec::new(),
+        }
+    })
+}
+
+/// Keeps `bufs` (emptied) for the next [`ordered`] call on this thread.
+fn pool_keep<T: 'static>(mut bufs: Vec<Vec<T>>) {
+    for b in &mut bufs {
+        b.clear();
+    }
+    POOL.with(|p| p.borrow_mut().push(Box::new(bufs)));
+}
+
 /// `work(i, &mut outs[i])` for every `i`, on up to `threads` threads (each a contiguous run of
 /// indices); whether every call returned `true`.
 fn par_for<T: Send>(
@@ -478,7 +708,7 @@ fn half_way_serial<T>(
 /// sample the byte samplers do not take (a frame an image lacks, a coordinate of magnitude 1e9 or
 /// more) is taken again on this thread through the general sampler.
 #[allow(clippy::too_many_arguments)]
-fn half_way_samples<T: Send>(
+fn half_way_samples<T: Send + 'static>(
     g: &mut Globals,
     err: &mut dyn Write,
     s: &Mri,
@@ -486,7 +716,7 @@ fn half_way_samples<T: Send>(
     msi: &Mat4,
     mti: &Mat4,
     d: [i32; 3],
-    term: impl Fn(f64, f64) -> T + Sync,
+    term: impl Fn(f64, f64) -> T + Sync + Clone,
     mut add: impl FnMut(i32, T),
 ) {
     let dt = half_way_bounds(t, d);
@@ -518,39 +748,44 @@ fn half_way_samples<T: Send>(
         return;
     }
     let zs: Vec<i32> = (0..dt[2]).step_by(d[2] as usize).collect();
-    let round = (PER_THREAD * threads).min(zs.len());
-    let mut bufs: Vec<Vec<T>> = (0..round).map(|_| Vec::new()).collect();
-    for chunk in zs.chunks(round) {
-        let ok = par_for(threads, &mut bufs[..chunk.len()], |i, buf| {
-            buf.clear();
+    // what the threads read at every point, copied into the work (see [`ordered`])
+    let (zr, msiv, mtiv, bsc, btc, tc) = (&zs[..], *msi, *mti, *bsv, *btv, term.clone());
+    ordered(
+        threads,
+        zs.len(),
+        move |i, buf| {
             half_way_slice(
-                msi,
-                mti,
+                &msiv,
+                &mtiv,
                 d,
                 dt,
-                chunk[i],
+                zr[i],
                 |src, x, y, zz, f| {
                     if src {
-                        bsv.try_sample(s, x, y, zz, f)
+                        bsc.try_sample(s, x, y, zz, f)
                     } else {
-                        btv.try_sample(t, x, y, zz, f)
+                        btc.try_sample(t, x, y, zz, f)
                     }
                 },
-                |vs, vt| buf.push(term(vs, vt)),
+                |vs, vt| buf.push(tc(vs, vt)),
             )
-        });
-        if ok {
-            for (buf, &z) in bufs.iter_mut().zip(chunk) {
-                for v in buf.drain(..) {
-                    add(z, v);
+        },
+        |i, buf| {
+            let z = zs[i];
+            match buf {
+                Some(buf) => {
+                    for v in buf.drain(..) {
+                        add(z, v);
+                    }
+                }
+                // a slice with a sample the byte samplers do not take: again on this thread
+                None => {
+                    half_way_serial(g, err, s, t, &bs, &bt, msi, mti, d, dt, z, &term, &mut add)
                 }
             }
-        } else {
-            for &z in chunk {
-                half_way_serial(g, err, s, t, &bs, &bt, msi, mti, d, dt, z, &term, &mut add);
-            }
-        }
-    }
+            true
+        },
+    );
 }
 
 /// `CostFunctions::leastSquares(mriS, mriT, Msi, Mti, d1, d2, d3, s1, s2)`: the sum of `((s1 vs)
@@ -579,7 +814,8 @@ pub fn least_squares(
         msi,
         mti,
         d,
-        |vs, vt| {
+        // the factors copied into the term (the threads read them at every point)
+        move |vs, vt| {
             let dd = sub64(mul64(s1, vs), mul64(s2, vt));
             mul64(dd, dd)
         },
@@ -616,7 +852,7 @@ pub fn abs_diff(
         msi,
         mti,
         d,
-        |vs, vt| sub64(mul64(s1, vs), mul64(s2, vt)).abs(),
+        move |vs, vt| sub64(mul64(s1, vs), mul64(s2, vt)).abs(),
         |_, v| sum = add64(sum, v),
     );
     add64(0.0, sum)

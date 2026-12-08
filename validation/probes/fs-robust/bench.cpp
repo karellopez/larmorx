@@ -6,6 +6,10 @@
 //                        rstepa | all; one n^3
 //                        float volume of a fixed pattern (sqrtm: n 4 x 4 square roots); prints each op's seconds and the FNV-1a of its
 //                        outputs' voxels (the port's example fs_robust_bench prints the same hashes)
+//     bench costs <n> <evals>   (relay 56) the Powell registration's least squares and NCC on two n^3
+//                        byte images of seeded noise, timed over <evals> evaluations on OpenMP's threads
+//                        (OMP_NUM_THREADS): the port's example costs_bench makes the same images and calls
+//                        and prints the same lines (the sums agree at one thread)
 #include <chrono>
 #include <cinttypes>
 #include <cstdio>
@@ -68,6 +72,37 @@ static MRI *pattern(int n, int sx = 0)
 
 int main(int argc, char **argv)
 {
+  if (argc == 4 && std::string(argv[1]) == "costs") {
+    // the images and the transforms of the port's examples/costs_bench.rs
+    int n = atoi(argv[2]), evals = atoi(argv[3]);
+    MRI *s = MRIalloc(n, n, n, MRI_UCHAR), *t = MRIalloc(n, n, n, MRI_UCHAR);
+    uint64_t x = 0x12345678ull;
+    for (MRI *m : {s, t})
+      for (int z = 0; z < n; z++)
+        for (int y = 0; y < n; y++)
+          for (int w = 0; w < n; w++) {
+            x = x * 6364136223846793005ull + 1442695040888963407ull;
+            MRIvox(m, w, y, z) = (unsigned char)(x >> 56);
+          }
+    double c = 0.999, sn = 0.0447101778122163;
+    vnl_matrix_fixed<double, 4, 4> msi, mti;
+    double a[16] = {c, -sn, 0, 1.3, sn, c, 0, -0.7, 0, 0, 1, 0.25, 0, 0, 0, 1};
+    double b[16] = {c, sn, 0, -1.1, -sn, c, 0, 0.6, 0, 0, 1, -0.35, 0, 0, 0, 1};
+    for (int i = 0; i < 4; i++)
+      for (int j = 0; j < 4; j++) { msi[i][j] = a[4 * i + j]; mti[i][j] = b[4 * i + j]; }
+    double vox = (double)n * n * n;
+    auto t0 = std::chrono::steady_clock::now();
+    double sum = 0.0;
+    for (int e = 0; e < evals; e++) sum += CostFunctions::leastSquares(s, t, msi, mti, 1, 1, 1, 1.0, 1.0);
+    double ls = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / evals;
+    printf("least squares %.1f ns/voxel (%.1f ms/eval) sum %.17g\n", ls * 1e9 / vox, ls * 1e3, sum);
+    t0 = std::chrono::steady_clock::now();
+    sum = 0.0;
+    for (int e = 0; e < evals; e++) sum += CostFunctions::NCC(s, t, msi, mti, 1, 1, 1);
+    double nc = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / evals;
+    printf("ncc %.1f ns/voxel (%.1f ms/eval) sum %.17g\n", nc * 1e9 / vox, nc * 1e3, sum);
+    return 0;
+  }
   if (argc != 3) { fprintf(stderr, "usage: bench <op> <n>\n"); return 2; }
   std::string op = argv[1];
   int n = atoi(argv[2]);

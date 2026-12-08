@@ -75,6 +75,13 @@ fn whole(x: f64) -> bool {
     (f64::from(cvtt(x)) - x).abs() < f64::from(f32::EPSILON)
 }
 
+/// [`whole`] of a coordinate of magnitude below 1e9 (a number in the `int` range, so the truncation
+/// is `cvtt`'s without its checks): the samplers' fast paths, which test the magnitude first.
+#[inline(always)]
+fn whole_in_range(x: f64) -> bool {
+    (f64::from(x as i32) - x).abs() < f64::from(f32::EPSILON)
+}
+
 /// The voxel `x` of row `y` of slice `sl` (`z + frame depth`) as the samplers read it, in
 /// `double`: the volume's type's element; for `MRI_LONG` FreeSurfer's `long32` (FS-298).
 pub(crate) fn vox(g: &mut Globals, what: &str, m: &Mri, sl: i64, y: i64, x: i64) -> f64 {
@@ -286,12 +293,16 @@ pub fn sample_volume_frame(
 /// voxels read straight from the volume's buffer where every corner lies inside it; any other
 /// call (a frame the volume does not have, a coordinate past the `int` range) goes through
 /// [`sample_volume_frame`] itself. Made by [`ByteSampler::new`] for a byte volume whose rows are
-/// laid out as its row pointers step them (`None` otherwise).
+/// laid out as its row pointers step them (`None` otherwise). A copy is cheap (the threads of a
+/// cost each read their own).
+#[derive(Clone, Copy)]
 pub struct ByteSampler<'a> {
     data: &'a [u8],
     w: i32,
     h: i32,
     d: i32,
+    /// `w - 1`, `h - 1`, `d - 1` as [`index_not_in_volume`] compares them
+    last: [f64; 3],
     nframes: i32,
     /// the bytes from one row to the next (`vox_per_row`)
     row: usize,
@@ -319,6 +330,7 @@ impl<'a> ByteSampler<'a> {
             w,
             h,
             d,
+            last: [f64::from(w - 1), f64::from(h - 1), f64::from(d - 1)],
             nframes: nf,
             row,
             outside: mri.outside_val,
@@ -366,7 +378,7 @@ impl<'a> ByteSampler<'a> {
             return None;
         }
         let (w, h, d) = (self.w, self.h, self.d);
-        if whole(x) && whole(y) && whole(z) {
+        if whole_in_range(x) && whole_in_range(y) && whole_in_range(z) {
             // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
             if index_not_in_volume(mri, x, y, z) == 1 {
                 return Some(self.outside);
@@ -378,20 +390,28 @@ impl<'a> ByteSampler<'a> {
             let (xv, yv, zv) = (near(x, w), near(y, h), near(z, d));
             return Some(self.at(zv + frame * d, yv, xv));
         }
-        if index_not_in_volume(mri, x, y, z) == 1 {
-            return Some(self.outside);
-        }
-        let clampf = |v: f64, n: i32| {
-            let v = if v >= f64::from(n) {
-                f64::from(n) - 1.0
-            } else {
-                v
+        // a point inside the volume's extent: `MRIindexNotInVolume` 0 and no clamping (relay 56:
+        // tested here, with the extent's limits kept, before the general test)
+        let [lw, lh, ld] = self.last;
+        let inside = x >= 0.0 && x <= lw && y >= 0.0 && y <= lh && z >= 0.0 && z <= ld;
+        let (x, y, z) = if inside {
+            (x, y, z)
+        } else {
+            if index_not_in_volume(mri, x, y, z) == 1 {
+                return Some(self.outside);
+            }
+            let clampf = |v: f64, n: i32| {
+                let v = if v >= f64::from(n) {
+                    f64::from(n) - 1.0
+                } else {
+                    v
+                };
+                if v < 0.0 { 0.0 } else { v }
             };
-            if v < 0.0 { 0.0 } else { v }
+            (clampf(x, w), clampf(y, h), clampf(z, d))
         };
-        let (x, y, z) = (clampf(x, w), clampf(y, h), clampf(z, d));
-        let lo = |v: f64| cvtt(v).max(0);
-        let (xm, ym, zm) = (lo(x), lo(y), lo(z));
+        // each coordinate a number in [0, extent): `cvtt`'s truncation, never below 0
+        let (xm, ym, zm) = (x as i32, y as i32, z as i32);
         let (xp, yp, zp) = (
             (xm + 1).min(w - 1),
             (ym + 1).min(h - 1),

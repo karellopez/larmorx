@@ -253,7 +253,7 @@ fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
 }
 
 /// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT` or `MRI_UCHAR`).
-fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
+pub(crate) fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
     let size = match ty {
         MRI_FLOAT => 4usize,
         MRI_UCHAR => 1usize,

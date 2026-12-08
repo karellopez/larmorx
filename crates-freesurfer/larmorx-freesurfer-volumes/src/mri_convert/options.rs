@@ -1097,6 +1097,11 @@ pub fn parse_options(g: &mut Globals, r: &mut Run, argv: &[String]) -> Result<Op
             "--nthreads" | "--threads" => {
                 o.nthreads = args.int(g, r, &mut i)?;
                 let _ = write!(r.out, "\nSet OPEN MP NUM threads to {}\n", o.nthreads);
+                // `omp_set_num_threads(n)`: the later loops' threads (OpenMP takes 1 for n <= 0);
+                // the port's at most 128, its results never depend on them (relay 61 of track A)
+                g.threads = usize::try_from(o.nthreads)
+                    .unwrap_or(1)
+                    .clamp(1, larmorx_freesurfer_core::romp::MAX_FS_THREADS);
             }
             "--fwhm" => {
                 o.fwhm = args.float(g, r, &mut i)?;

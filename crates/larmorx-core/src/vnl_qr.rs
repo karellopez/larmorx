@@ -327,7 +327,7 @@ pub fn dot_t<T: ItkReal>(x: &[T], y: &[T]) -> T {
     for (&a, &b) in x.iter().zip(y) {
         t = t + a * b;
     }
-    if t == t {
+    if !t.to_f64().is_nan() {
         return t;
     }
     dot_ordered(x, y)
@@ -388,7 +388,7 @@ fn dot_first<T: ItkReal>(first: T, rest: &[T], y: &[T]) -> T {
     for (&a, &b) in rest.iter().zip(&y[1..]) {
         t = t + a * b;
     }
-    if t == t {
+    if !t.to_f64().is_nan() {
         return t;
     }
     let mut v = Vec::with_capacity(rest.len() + 1);
@@ -402,7 +402,7 @@ fn axpy_first<T: ItkReal>(a: T, first: T, rest: &[T], y: &mut [T]) {
     if a == T::ZERO {
         return;
     }
-    if a == a {
+    if !a.to_f64().is_nan() {
         y[0] = a.sse_mul(first).sse_add(y[0]);
         T::axpy_not_nan(a, rest, &mut y[1..]);
         return;
@@ -422,7 +422,7 @@ pub fn axpy_t<T: ItkReal>(a: T, x: &[T], y: &mut [T]) {
         return;
     }
     // an `a` that is not NaN: both product orders give the same bits (relay 56: as selects)
-    if a == a {
+    if !a.to_f64().is_nan() {
         T::axpy_not_nan(a, x, y);
         return;
     }
@@ -441,7 +441,7 @@ pub fn axpy_t<T: ItkReal>(a: T, x: &[T], y: &mut [T]) {
 /// four (`n % 5 == 4`): `a·x` there in `sscal`, for its last two elements in `dscal`.
 #[doc(hidden)]
 pub fn scal_t<T: ItkReal>(a: T, x: &mut [T]) {
-    if a == a {
+    if !a.to_f64().is_nan() {
         T::scal_not_nan(a, x);
         return;
     }

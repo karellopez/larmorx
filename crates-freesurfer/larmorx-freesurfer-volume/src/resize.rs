@@ -1297,12 +1297,11 @@ fn change_type(
     let mut dest = mri_alloc_sequence(g, out, err, w, h, d, dest_type, nf)?;
     mri_copy_header(g, out, err, src, Some(&mut dest))?;
     dest.mtype = dest_type;
-    if let (Some(c), true) = (plain, dest_type == MRI_UCHAR) {
-        if plain_voxels(&dest, MRI_UCHAR, w, h, d, nf) == Some(nvox)
-            && scaled_bytes(c, dest.chunk.as_mut().expect("the voxels"), src_min, scale)
-        {
-            return Ok(Some(dest));
-        }
+    if let (Some(c), true) = (plain, dest_type == MRI_UCHAR)
+        && plain_voxels(&dest, MRI_UCHAR, w, h, d, nf) == Some(nvox)
+        && scaled_bytes(c, dest.chunk.as_mut().expect("the voxels"), src_min, scale)
+    {
+        return Ok(Some(dest));
     }
     for frame in 0..nf {
         for i in 0..w {
@@ -1320,8 +1319,7 @@ fn change_type(
 
 /// The `float`s of a voxel buffer.
 fn floats(c: &[u8]) -> impl Iterator<Item = f32> + '_ {
-    c.chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    c.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b))
 }
 
 /// `MRIlimits` of a `float` volume from its voxels in the buffer's order (`c`, `n` voxels): the
@@ -1589,7 +1587,7 @@ mod change_type_tests {
                         vals[0] = 3.5;
                     }
                     let c = m.chunk.as_mut().expect("voxels");
-                    for (b, v) in c.chunks_exact_mut(4).zip(&vals) {
+                    for (b, v) in c.as_chunks_mut::<4>().0.iter_mut().zip(&vals) {
                         b.copy_from_slice(&v.to_le_bytes());
                     }
                     // the buffer-order paths apply to this volume

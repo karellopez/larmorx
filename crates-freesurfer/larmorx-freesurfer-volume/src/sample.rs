@@ -506,8 +506,10 @@ impl<'a> FrameSampler<'a> {
         }
         let numbers = size == 1
             || data[..need]
-                .chunks_exact(4)
-                .all(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]).abs() < 1.0e30);
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|b| f32::from_le_bytes(*b).abs() < 1.0e30);
         Some(FrameSampler {
             data,
             w,

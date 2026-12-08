@@ -16,9 +16,9 @@
 //! sums in the order the threads finish, FS-1336: one thread is the order defined by the source).
 //! Where FreeSurfer runs a loop on OpenMP's threads (the half-way samples of `LS`, `SAD` and `TB`,
 //! `TB`'s sum, the block centres of `LNCC`, [`map_mri`]), the port runs it on the run's threads
-//! ([`Globals::threads`]): each term computed on a thread, a round of slices at a time, and the
-//! terms added in the one-thread order, so every thread count gives the one-thread answer bit for
-//! bit (relay 55; `tests/cost_threads.rs`). [`mean`] and `NCC`'s sums, whose terms cost no more
+//! ([`Globals::threads`]): each term computed on a thread and the terms added in the one-thread
+//! order while the next ones are computed ([`ordered`], relay 56), so every thread count gives the
+//! one-thread answer bit for bit (relay 55; `tests/cost_threads.rs`). [`mean`] and `NCC`'s sums, whose terms cost no more
 //! than their additions, stay on one thread.
 //! FreeSurfer's other statistics in the file (`var`, `median`, `mad`, `moment`, ...) have no live
 //! caller in either program; `SBCost` and the joint-histogram costs come later.
@@ -336,8 +336,8 @@ fn lane_plain(m: &Mat4, a: usize, v: f64, base: [f64; 3]) -> [f64; 3] {
 /// starting the threads costs more than they save. The answer is the same either way.
 const PAR_MIN: usize = 4096;
 
-/// Up to this many units of work (slices, blocks of terms) per thread in one round of a cost's
-/// threads: the terms of one round are kept, then added in order before the next round.
+/// Up to this many units of work (slices, blocks of terms) per thread kept ahead of the unit whose
+/// terms are being added ([`ordered`]).
 const PER_THREAD: usize = 4;
 
 /// The counters the threads of [`ordered`] share, on cache lines of their own (nothing else
@@ -713,10 +713,10 @@ fn half_way_serial<T>(
 /// in steps of `d` (slices, rows, columns), each frame; `add(z, term(vs, vt))` (`z` the slice) for
 /// every pair of samples neither of which is -1, in that order. On the run's threads
 /// ([`Globals::threads`], FreeSurfer's OpenMP loop over the slices) when both images have byte
-/// samplers: each slice's terms computed on a thread, a round of slices at a time, then added in
-/// the slices' order, so the sums are the one-thread sums for any thread count; a round with a
-/// sample the byte samplers do not take (a frame an image lacks, a coordinate of magnitude 1e9 or
-/// more) is taken again on this thread through the general sampler.
+/// samplers: each slice's terms computed on a thread, then added in the slices' order
+/// ([`ordered`]), so the sums are the one-thread sums for any thread count; a slice with a sample
+/// the byte samplers do not take (a frame an image lacks, a coordinate of magnitude 1e9 or more)
+/// is taken again, in its turn, on this thread through the general sampler.
 #[allow(clippy::too_many_arguments)]
 fn half_way_samples<T: Send + 'static>(
     g: &mut Globals,
@@ -1284,7 +1284,7 @@ pub fn local_ncc(
     let threads = g.threads.max(1);
     if let (Some(lsv), Some(ltv), true) = (ls, lt, threads > 1 && blocks >= PAR_MIN / 256) {
         // on the run's threads (FreeSurfer's OpenMP loop over the block centres' slices): each
-        // slice's blocks computed on a thread, a round at a time, then added in the slices' order
+        // slice's blocks computed on a thread, then added in the slices' order ([`ordered`])
         let (cs, ct) = (
             ns.chunk.as_deref().expect("the mapped voxels"),
             nt.chunk.as_deref().expect("the mapped voxels"),

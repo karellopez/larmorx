@@ -295,3 +295,14 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   index inside its axis. Tests: `the_frame_sampler_gives_the_general_samplers_bits`,
   `the_reduce_filter_gives_the_one_sample_loops_bits`; the official cases (`tests/fs_volume_official.rs`) reach
   every new path.
+- Relay 56 of track C (speed, bit for bit; `docs/findings/freesurfer-volume.md` §34): `src/sample.rs` the
+  samplers' inside path (`MRIindexNotInVolume`'s 0 and no clamping for a point inside the extent; the
+  truncations of a coordinate below 1e9 without `cvtt`'s checks), a `float` corner read with one range
+  check, `FrameSampler`'s plain sums on a volume of numbers below 1e30, the generic trilinear's corners
+  straight from the buffer (`plain_rows`); `src/resize.rs` `MRIchangeType`'s limits, histogram and byte
+  copy of a `float` volume in the buffer's order where the order cannot show (`float_limits`,
+  `float_histogram`, `scaled_bytes`; else FreeSurfer's loops); `src/rows.rs` `row_run`, used by
+  `src/mrihisto.rs` `mriHistogramRegion` (with its `nint` and count inline), `src/arith.rs`
+  `MRIvalRangeRegion` and `src/mri2ops.rs` `MRIfindBrightNonWM` (its T1 of bytes or floats straight too).
+  Tests: `the_byte_sampler_gives_the_general_samplers_bits`, `the_frame_sampler_gives_the_general_samplers_bits`
+  (volumes of numbers only added), `change_type_tests::the_buffer_order_gives_the_loops_volume`.

@@ -218,6 +218,18 @@ eigensystems, 16,790 identical bit for bit (with the source's order: 15,818 of 1
 512 differ in NaNs' signs or payloads only (no number differs); the sites behind them are not read
 yet. ITK-117: a NaN imaginary part on the last eigenvalue makes VNL read and write past its arrays.
 
+**Where the order cannot show** (2026-12-08, track C's relay 56, speed only): the operand order of a
+sum or product decides only a NaN's bits. `sdot`/`ddot` therefore add their products in index order with
+plain operations and use the tables only when the result is NaN (a NaN absorbs every later sum, so a result
+that is not NaN met none); `saxpy`/`daxpy` and `sscal`/`dscal` with an `a` that is not NaN (both product
+orders then give the same bits, a NaN of `x` or `y` included) are written as selects of SSE's NaN rules,
+which the compiler vectorizes; `sqrsl`/`dqrsl` read `qraux(j)` in place of `x(j, j)` instead of swapping it
+into a copy of the factorization. `qrnan` at scale 20 after the change: 0 of 260,340,238 values differ.
+FreeSurfer's robust registration solves a 3,148,016 x 13 `float` system six times a step: the factorization
+0.34 s against FreeSurfer's 0.49 s, the solve 0.046 s against 0.042 s (`validation/probes/fs-robust/bench.cpp`
+`qr`, `fs_robust_bench qr`, one thread; before the change about 0.40 s and 0.14 s in an instrumented
+robust step of the same size).
+
 ## F-VNLN-6. Values VNL never writes (ITK-107, ITK-108, ITK-110, ITK-111, ITK-113, *read*)
 
 VNL allocates `vnl_matrix`, `vnl_vector` and `vnl_matrix_fixed` of `double` and `float`

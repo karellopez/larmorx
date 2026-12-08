@@ -95,7 +95,10 @@ plan is in `specs/mri_robust_register.md` §7.
   not compared.
 - `timeline.py` (relay 49): every line of a run's standard output with the seconds since the start
   and since the line before, the port's program or (`--official`, `--preload`) FreeSurfer's: where
-  the time goes (the Powell costs' speed: `docs/findings/freesurfer-robust-register.md` §10).
+  the time goes (the Powell costs' speed: `docs/findings/freesurfer-robust-register.md` §10);
+  `--threads N` (relay 56) runs both sides on `N` threads. The port's standard output reaches the pipe
+  in blocks (Powell's lines are kept until its end), so its gaps are coarse; FreeSurfer's `printf` lines
+  wait for the next `endl`. Relay 56 timed FreeSurfer's lines with `strace -f -tt -e trace=write` instead.
 - `record.py`: the validation record `docs/validation/freesurfer-mri-robust-register.{json,md}`
   from the summaries above (from a clean commit).
 

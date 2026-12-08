@@ -547,19 +547,19 @@ fn nan_planes(
         let (f, z) = ((p / d) as i32, (p % d) as i32);
         for (y, row) in plane.chunks_exact_mut(w * 4).enumerate() {
             // most rows hold none: test the exponents' bits of the whole row first
-            let any = row.chunks_exact(4).fold(false, |acc, b| {
-                acc | (u32::from_le_bytes([b[0], b[1], b[2], b[3]]) & 0x7f80_0000 == 0x7f80_0000)
+            let any = row.as_chunks::<4>().0.iter().fold(false, |acc, b| {
+                acc | (u32::from_le_bytes(*b) & 0x7f80_0000 == 0x7f80_0000)
             });
             if !any {
                 continue;
             }
-            for (x, b) in row.chunks_exact_mut(4).enumerate() {
-                if u32::from_le_bytes([b[0], b[1], b[2], b[3]]) & 0x7f80_0000 != 0x7f80_0000 {
+            for (x, b) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                if u32::from_le_bytes(*b) & 0x7f80_0000 != 0x7f80_0000 {
                     continue;
                 }
                 part.nans = part.nans.wrapping_add(1);
                 if !leave {
-                    b.copy_from_slice(&0f32.to_le_bytes());
+                    *b = 0f32.to_le_bytes();
                 }
                 let at = (x as i32, y as i32, z, f);
                 part.first = Some(part.first.map_or(at, |a| a.min(at)));
@@ -2223,9 +2223,9 @@ mod tests {
                     m
                 };
                 let mut voxels = make(&[]).chunk.unwrap();
-                for b in voxels.chunks_exact_mut(4) {
+                for b in voxels.as_chunks_mut::<4>().0 {
                     // ordinary finite values: small integers' bits
-                    b.copy_from_slice(&((next() % 1000) as f32).to_le_bytes());
+                    *b = ((next() % 1000) as f32).to_le_bytes();
                 }
                 let nvox = voxels.len() / 4;
                 for _ in 0..n {

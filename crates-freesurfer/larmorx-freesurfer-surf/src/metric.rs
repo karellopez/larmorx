@@ -582,11 +582,8 @@ pub fn compute_vertex_distances_wkr(
                     // root: relay 61 of track A, speed)
                     let (xd, yd, zd) = (vx - nx, vy - ny, vz - nz);
                     let (x2, y2, z2) = (xd * xd, yd * yd, zd * zd);
-                    let d = if check {
-                        z2 + (x2 + y2)
-                    } else {
-                        z2 + (y2 + x2)
-                    };
+                    // the two orders differ only in which NaN they give: the same sum otherwise
+                    let d = z2 + (x2 + y2);
                     let mut r = d.sqrt();
                     if r.is_nan() {
                         let (xd, yd, zd) = (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));

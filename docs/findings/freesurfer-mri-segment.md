@@ -204,7 +204,8 @@ opened is skipped silently (`if (fp)`).
   figure, recon-all's call at one thread: the port 43.0 -> 30.2 s against FreeSurfer's 30.3 s, the
   output the same. Measured again here (ds000005 classic, step 21, `validation/probes/fs-speed/
   time_steps.py`, FreeSurfer and the port alternately, one round, the same thread count on both
-  sides): SEGMENT-PLACEHOLDER
+  sides): FreeSurfer 29.9 / 29.5 / 29.6 s at 1 / 4 / 8 threads, the port 29.4 / 29.4 / 29.3 s, the
+  exit status FreeSurfer's (the outputs are the replays': 12/12 in both modes, relay 60).
 
 ## 5. The heads' cases and seed 2
 

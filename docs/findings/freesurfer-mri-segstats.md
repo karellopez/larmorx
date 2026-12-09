@@ -41,12 +41,20 @@ the partial-volume case without `--pv`, and a `float` segmentation with a NaN an
 `int` among its labels, whose FS-12 notices every id's statistics give, in both modes, each on 2,
 3, 5 or 8 threads against one: status, both streams with the notices and their details, every
 file; made to fail first by swapping two ids' results) and the open probe's cases (seed 1) with the
-port on 1, 2, 3, 5 and 8 threads: SEGSTATS-PROBE-PLACEHOLDER
+port on 1, 2, 3, 5 and 8 threads (`validation/probes/fs-speed/probe_threads.py`): 145 cases, 138
+identical and 7 counted on every count, the port's rows the same on every count (the counted cases'
+official runs read memory they do not own, FS-469, FS-1103, FS-1116, and changed from run to run:
+those rows are compared on the port's exit status and notices).
 
 ## 3. Speed and memory
 
 Measured on ds000005 sub-01's v8 `wmparc.stats` call (boxed, this machine): FreeSurfer 80.9 s at
-one thread (60.5 s recorded at 4), 240 MB; the port 149 s at one thread, 26 s at 10, 214 MB. The
+one thread (60.5 s recorded at 4), 240 MB; the port 149 s at one thread, 26 s at 10, 214 MB.
+Relay 61, at equal thread counts (the user's rule of 2026-11-30; `validation/probes/fs-speed/
+time_steps.py`, step 104 rebuilt by the replay tool, FreeSurfer and the port alternately, one
+round): FreeSurfer 83.3 / 43.2 / 39.0 s at 1 / 4 / 8 threads, the port 164.2 / 47.4 / 27.6 s, the
+exit status the recorded one. The port is slower up to 4 threads and faster at 8: its ids' loop
+scales with the threads, the partial-volume windows below stay track C's item. The
 time is the partial-volume correction (`--pv`: 140 s of the port's first 175 s): for each id
 `MRIvoxelsInLabelWithPartialVolumeEffects` takes, at every border voxel, the label counts and
 sums of a 3x3x3 and a 15x15x15 window, which fs.volume's `label_window` keeps in a `BTreeMap` per

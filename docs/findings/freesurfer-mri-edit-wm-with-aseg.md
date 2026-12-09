@@ -124,4 +124,16 @@ voxels of FS-1237 (§3).
   every count (97 identical, 2 counted, 1 differing on every count and in the build before: the
   cached `--all-info` run's kernel release).
 - **Timings** (the same thread count on both sides; FreeSurfer and the port alternately, the best of
-  two rounds): TIMING-PLACEHOLDER
+  two rounds; `validation/probes/fs-speed/time_steps.py` for the recorded steps, `time_threads.py`
+  for `-keep-hailvcp`; every exit status FreeSurfer's):
+
+  | call (ds000005) | FreeSurfer 1 / 4 / 8 threads | port 1 / 4 / 8 threads |
+  |---|---|---|
+  | recon-all's classic step 22 (`-keep-in`) | 13.0 / 12.7 / 12.7 s | 8.8 / 8.8 / 8.8 s |
+  | recon-all's v8 step 23 (`-keep-in -fix-ento-wm ... -fix-acj ... -fill-seg-wm -fix-scm-ha 1`) | 21.8 / 15.5 / 15.2 s | 22.6 / 22.5 / 22.6 s |
+  | the classic call with `-keep-hailvcp -no-fill-seg-wm -no-fill-seg-wm` (`reproduce`) | 13.4 / 12.9 / 13.2 s | 8.9 / 8.85 / 8.8 s |
+
+  `KeepHAILVCP` itself is a few milliseconds of a call. The v8 step's gap at 4 and 8 threads is
+  fs.volume's `MRIdilate` (and `MRIerode`), which FreeSurfer runs on its threads (`mriset.cpp`,
+  `assume_reproducible`) and the port on one, each neighbour through the generic sampler (§4: about
+  16 s of relay 57's 27 s at one thread): track C's item (threads and a row path, bit for bit).

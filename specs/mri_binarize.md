@@ -192,7 +192,8 @@ voxels made 0); unread: its message, status 1.
     so the result is one thread's on any count, and an implementation may run them on its own
     thread count with the same result (larmorx's replica does, relay 61). FS-1018: with more than
     one thread FreeSurfer's matching loop shares its counter of match values between threads
-    (matches can be missed or made at random; MEASURE-PLACEHOLDER); larmorx matches each voxel as one thread does
+    (matches can be missed or made at random; not seen in 10 runs at 8 threads with 43 match values on a
+    recorded head's segmentation, observed); larmorx matches each voxel as one thread does
     (`OMP_NUM_THREADS=1` gives FreeSurfer's), and notes FS-1018 when FreeSurfer would use more.
 11. Replacements: with replace only and transitive replacement, `Replacing <n> and propagating
     source list`, the output a copy of the input, then for each pair in order `%2d:  %4d %4d`

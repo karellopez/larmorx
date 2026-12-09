@@ -17,6 +17,10 @@ comparison is the open probe `validation/investigations/freesurfer-mri-binarize-
   files (3 heads, both streams), both programs, every file compared.
 - `record.py`: `docs/validation/freesurfer-mri-binarize.{json,md}` from `prog.py`'s, `real.py`'s
   and the memory test's results (from a clean commit).
+- `race.sh <runs> <work> [<mri folder>]` (relay 61 of track D): FS-1018 measured, the official
+  program's `--match` of 43 labels on a recorded head's `aseg.mgz`, `<runs>` times at 1 and at 8
+  OpenMP threads: the count and the voxels' digest per run (2026-12-09, ten runs each: all twenty
+  the same, 1,098,725 voxels in range).
 
     source scripts/orchestration/env.sh
     scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-binarize/prog.py --seed 1 --json p1.json

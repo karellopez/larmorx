@@ -163,8 +163,19 @@ too). Memory: 2 to 4 % below FreeSurfer's peak on the four measured calls.
   the same row for every case on every count (124 identical, 8 counted, 1 differing on every count
   and in the build before this relay: `--all-info`'s `PlatformVersion`, the kernel's release in a
   cached official run of 2026-11-23, the oracle cache's known follow-up).
-- **FS-1018, measured** (`validation/probes/fs-binarize/race.sh`): RACE-PLACEHOLDER
+- **FS-1018, measured** (`validation/probes/fs-binarize/race.sh`): the official program with
+  `--match` of 43 labels on ds000005 classic's `aseg.mgz` (1,098,725 voxels in range), ten runs at
+  `OMP_NUM_THREADS=1` and ten at 8: the same count and the same voxels in all twenty. The shared
+  counter's race is not seen there (GCC may keep the counter in a register inside the outlined
+  loop; not traced in the object code); the register row can say "not seen in 10 runs at 8
+  threads". The port matches every voxel as one thread does in both modes and keeps the notice.
 - **Timings** (`validation/probes/fs-speed/time_threads.py`, `real.py`'s nine calls of recon-all,
   `mri_nu_correct.mni`, `mri_mcadura_seg`, `mri_vsinus_seg` and `seg2cc` on ds000005 classic,
   FreeSurfer and the port alternately, the best of three rounds, the same thread count on both
-  sides): TIMING-PLACEHOLDER
+  sides; every exit status FreeSurfer's): the nine calls together, FreeSurfer 8.34 / 5.60 / 5.51 s
+  at 1 / 4 / 8 threads, the port 4.09 / 2.99 / 2.80 s; the port before this relay (no threads: the
+  same at every count) 7.36 s at one thread against FreeSurfer's 8.21 s in the same rounds. Per
+  call at one thread FreeSurfer 0.80 to 1.12 s, the port 0.29 to 0.52 s (before 0.64 to 0.93 s), at
+  8 threads FreeSurfer 0.50 to 0.79 s, the port 0.15 to 0.38 s. Most of the one-thread gain is the
+  loops' reads and stores through the frame readers and the buffers (no `MRIgetVoxVal` and
+  `MRIsetVoxVal` per voxel); the threads take the rest.

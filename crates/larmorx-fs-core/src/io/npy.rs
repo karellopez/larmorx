@@ -10,8 +10,8 @@
 //! length of up to 4 GiB in a short file costs no memory beyond the file's bytes.
 
 use larmorx_core::defects::{
-    FS_199, FS_200, FS_201, FS_202, FS_203, FS_204, FS_205, FS_206, FS_207, FS_208, FS_209,
-    FS_210, FS_211, FS_212, FS_213,
+    FS_199, FS_200, FS_201, FS_202, FS_203, FS_204, FS_205, FS_206, FS_207, FS_208, FS_209, FS_210,
+    FS_211, FS_212, FS_213,
 };
 
 use super::CFile;
@@ -209,7 +209,11 @@ pub fn c_pointer(offset: u64) -> String {
 /// bits), 0 when it is not positive.
 pub fn npy_slice_bytes(size: i32, width: i32, height: i32) -> u64 {
     let n = i128::from(size) * i128::from(width) * i128::from(height);
-    if n <= 0 { 0 } else { u64::try_from(n).unwrap_or(u64::MAX) }
+    if n <= 0 {
+        0
+    } else {
+        u64::try_from(n).unwrap_or(u64::MAX)
+    }
 }
 
 /// Reverses each `size`-byte item of `buf` (2 and 4; 8 whole, or in 4-byte halves with
@@ -766,8 +770,9 @@ impl Process {
                                         "fortran_order {shown_value:?} refused (FreeSurfer takes it as Fortran order)"
                                     ),
                                 );
-                                let mut m = format!("Error {shown}: npy header's fortran_order is ")
-                                    .into_bytes();
+                                let mut m =
+                                    format!("Error {shown}: npy header's fortran_order is ")
+                                        .into_bytes();
                                 m.extend_from_slice(&value);
                                 m.extend_from_slice(b", not True or False\n");
                                 self.put_out(&m);
@@ -787,7 +792,8 @@ impl Process {
                             return Ok(false);
                         };
                         let close = t.at(sep) == Some(b')');
-                        let digit = (from..sep).find(|&i| t.at(i).is_some_and(|b| b.is_ascii_digit()));
+                        let digit =
+                            (from..sep).find(|&i| t.at(i).is_some_and(|b| b.is_ascii_digit()));
                         match digit {
                             Some(dg) => {
                                 let (v, _) = t.digits(dg);

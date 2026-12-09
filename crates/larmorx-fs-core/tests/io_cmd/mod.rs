@@ -48,7 +48,7 @@ pub fn hexbytes(b: &[u8]) -> String {
     s
 }
 
-fn unhex(t: &str) -> Vec<u8> {
+pub fn unhex(t: &str) -> Vec<u8> {
     let b = t.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;

@@ -83,7 +83,9 @@ fn gda(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     let mut im = (n != 0).then(GiftiImage::default);
     let mut last: Option<DataArray> = None;
     for _ in 0..k {
-        let da = p.gifti_alloc_and_add_darray(&g, im.as_mut()).map(|d| d.clone());
+        let da = p
+            .gifti_alloc_and_add_darray(&g, im.as_mut())
+            .map(|d| d.clone());
         let got = da.is_some();
         l.puti(i64::from(got));
         if let Some(im) = &im {

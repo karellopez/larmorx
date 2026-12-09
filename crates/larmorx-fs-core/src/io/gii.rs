@@ -123,13 +123,19 @@ impl Process {
             }
             2 => da.dims[1],
             n => {
-                return fail(self, format!("** gifti_get_DA_value_2D, array dim is {n}\n"));
+                return fail(
+                    self,
+                    format!("** gifti_get_DA_value_2D, array dim is {n}\n"),
+                );
             }
         };
         if da.ind_ord != 1 && da.ind_ord != 2 {
             return fail(
                 self,
-                format!("** gifti_get_DA_value_2D, unknown ind_ord: {}\n", da.ind_ord),
+                format!(
+                    "** gifti_get_DA_value_2D, unknown ind_ord: {}\n",
+                    da.ind_ord
+                ),
             );
         }
         if row < 0 || row >= dim0 || col < 0 || col >= dim1 {

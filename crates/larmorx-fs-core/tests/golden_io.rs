@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Golden cases of fs.io's clean room, parts 1 and 2 (`specs/freesurfer-io.md` §9.5 and §18.5,
-//! CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's candidate
-//! commands) on seeded arguments, in both defect modes, one SHA-256 per group over every result
-//! line (the printed values, both streams and the notices), recorded on Linux x86-64 and checked
-//! on every platform. Part 2's groups write tags, tables and geometries and read them back from
-//! the file just written (`@o.bin`), and read streams cut at their numbers (§17.1).
+//! Golden cases of fs.io's clean room, parts 1 to 3 (`specs/freesurfer-io.md` §9.5, §18.5 and
+//! §24.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
+//! candidate commands) on seeded arguments, in both defect modes, one SHA-256 per group over every
+//! result line (the printed values, both streams and the notices), recorded on Linux x86-64 and
+//! checked on every platform. Part 2's groups write tags, tables and geometries and read them back
+//! from the file just written (`@o.bin`), and read streams cut at their numbers (§17.1). Part 3's
+//! groups read `.npy` files (NumPy's form, changed), use the two GIFTI helpers and write, parse and
+//! move diffusion gradients (NaN and infinite floats given as their bits).
 //! The commands read and write their files in a temporary folder of their own, which holds the
 //! file `f` and the folder `d` (no file modes, no links: those cases are the probe comparison's,
 //! on Linux); the arguments come from a seeded generator and plain arithmetic (special values
@@ -109,6 +111,30 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "fst.reproduce",
         "0052da330009b590c40ef161f50c659ab26e82ae89946ee21139b60e9784c0e5",
+    ),
+    (
+        "npy.fix",
+        "3276d12df05b0761d415ba615f61a0e0f5b5d83a786d4847cbc7885ee7abaebb",
+    ),
+    (
+        "npy.reproduce",
+        "b59d7890d85bf14d3bf836c0a926b0a726eefb69b6cb286754932da413f30a74",
+    ),
+    (
+        "gii.fix",
+        "421def88b9eda9a184cdcccdb998696e0370dfc39262fbec6c25820533b05800",
+    ),
+    (
+        "gii.reproduce",
+        "5eee51dc027c5a797745c65ab4fad0c7bde9bdc604d564e52ecf1b4f1ff6662a",
+    ),
+    (
+        "dti.fix",
+        "84314c04296fe7a6032fbd588b9d50052a712ecee301ea09bf233c15571c59d2",
+    ),
+    (
+        "dti.reproduce",
+        "337b5d937e36d74ee24308f5df5d02ab26b9bd01d9bfb2752e609e384021e9bb",
     ),
 ];
 
@@ -984,6 +1010,254 @@ fn fst(g: &mut G) -> Vec<String> {
     v
 }
 
+// ---- part 3 (§19 to §24) -----------------------------------------------------------------------
+
+/// The type strings of `.npy` files: every one read, in both byte orders, and others.
+const NPY_DESCR: [(&str, usize); 16] = [
+    ("<f4", 4),
+    (">f4", 4),
+    ("|u1", 1),
+    ("<i2", 2),
+    (">i2", 2),
+    ("<i4", 4),
+    ("<i8", 8),
+    (">i8", 8),
+    ("<u2", 2),
+    ("|u2", 2),
+    ("=f4", 4),
+    ("<f8", 8),
+    ("|b1", 1),
+    ("<c8", 8),
+    ("<f", 4),
+    ("<i4294967300", 4),
+];
+
+/// A `.npy` file as NumPy writes it (its dictionary, padding, a newline, the data), sometimes
+/// changed: other versions and alignments, a key missing or repeated, an odd order value, a
+/// shape of NumPy's one-dimensional form or with extents of 1, the file cut or longer.
+fn npy_file(g: &mut G) -> String {
+    let ndim = g.int(0, 5) as usize;
+    let mut shape: Vec<i64> = (0..ndim)
+        .map(|_| if g.one_in(5) { 1 } else { g.int(1, 3) })
+        .collect();
+    if g.one_in(12) && !shape.is_empty() {
+        let i = g.int(0, shape.len() as i64 - 1) as usize;
+        shape[i] = 0;
+    }
+    let (descr, size) = NPY_DESCR[g.int(0, NPY_DESCR.len() as i64 - 1) as usize];
+    let fo = if g.one_in(10) {
+        g.pick(&["0", "Tru", "False "])
+    } else if g.one_in(3) {
+        "True"
+    } else {
+        "False"
+    };
+    let parts: Vec<String> = shape.iter().map(|v| v.to_string()).collect();
+    let shape_text = match parts.len() {
+        0 => "()".to_owned(),
+        1 => format!("({},)", parts[0]),
+        _ => format!("({})", parts.join(", ")),
+    };
+    let mut items = vec![
+        format!("'descr': '{descr}'"),
+        format!("'fortran_order': {fo}"),
+        format!("'shape': {shape_text}"),
+    ];
+    match g.int(0, 9) {
+        0 => {
+            let i = g.int(0, 2) as usize;
+            items.remove(i);
+        }
+        1 => items.swap(0, 2),
+        2 => items.insert(1, "'foo': 7".to_owned()),
+        _ => {}
+    }
+    let dict = format!("{{{}, }}", items.join(", "));
+    let (major, minor) = match g.int(0, 19) {
+        0 => (3u8, 0u8),
+        1 => (3, 1),
+        2 => (4, 0),
+        3 | 4 => (2, 0),
+        _ => (1, 0),
+    };
+    let lb = if major == 1 { 2 } else { 4 };
+    let align = [64usize, 64, 16, 1, 7][g.int(0, 4) as usize];
+    let mut body = dict.into_bytes();
+    let base = 6 + 2 + lb + body.len() + 1;
+    body.extend(std::iter::repeat_n(b' ', (align - base % align) % align));
+    body.push(b'\n');
+    let mut f = b"\x93NUMPY".to_vec();
+    f.extend_from_slice(&[major, minor]);
+    f.extend_from_slice(&(body.len() as u64).to_le_bytes()[..lb]);
+    f.extend_from_slice(&body);
+    let n: i64 = shape.iter().product();
+    let data = g.data(n.max(0) as usize * size);
+    f.extend_from_slice(&io_cmd::unhex(&data[1..]));
+    match g.int(0, 9) {
+        0 => {
+            let k = g.int(0, f.len() as i64) as usize;
+            f.truncate(k);
+        }
+        1 => {
+            let k = g.int(1, 9) as usize;
+            f.truncate(f.len().saturating_sub(k));
+        }
+        2 => f.extend_from_slice(&[0xab; 5]),
+        _ => {}
+    }
+    io_cmd::hexbytes(&f)
+}
+
+fn npy(g: &mut G) -> Vec<String> {
+    let mut v: Vec<String> = ["@missing", "@d", "@f"]
+        .iter()
+        .map(|n| format!("npy {n} 1"))
+        .collect();
+    for _ in 0..60 {
+        let verbose = i32::from(g.one_in(4));
+        v.push(format!("npy {} {verbose}", npy_file(g)));
+    }
+    v
+}
+
+fn gii(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..12 {
+        v.push(format!(
+            "gda {} {} {}",
+            g.int(0, 7),
+            i32::from(!g.one_in(6)),
+            g.int(1, 3)
+        ));
+    }
+    const TYPES: [(i64, usize); 14] = [
+        (2, 1),
+        (4, 2),
+        (8, 4),
+        (16, 4),
+        (64, 8),
+        (256, 1),
+        (512, 2),
+        (768, 4),
+        (32, 8),
+        (128, 3),
+        (1024, 8),
+        (0, 4),
+        (7, 4),
+        (-1, 4),
+    ];
+    for _ in 0..80 {
+        let a = if g.one_in(15) {
+            0
+        } else if g.one_in(12) {
+            1
+        } else {
+            2
+        };
+        let ord = [1, 1, 1, 1, 2, 2, 2, 2, 0, 3][g.int(0, 9) as usize];
+        let ndim = [1, 1, 1, 2, 2, 2, 2, 2, 0, 3][g.int(0, 9) as usize];
+        let (d0, d1) = if g.one_in(8) {
+            (g.int(0, 4), g.int(0, 4))
+        } else {
+            (g.int(1, 4), g.int(1, 4))
+        };
+        let (t, size) = if g.one_in(3) {
+            TYPES[g.int(0, TYPES.len() as i64 - 1) as usize]
+        } else {
+            TYPES[g.int(0, 7) as usize]
+        };
+        let row = if g.one_in(6) {
+            g.int(-1, d0)
+        } else {
+            g.int(0, (d0 - 1).max(0))
+        };
+        let col = match (ndim, g.one_in(6)) {
+            (2, false) => g.int(0, (d1 - 1).max(0)),
+            (_, false) => 0,
+            (_, true) => g.int(-1, d1),
+        };
+        let n = d0 as usize * if ndim == 2 { d1 as usize } else { 1 } * size;
+        let data = if g.one_in(3) {
+            // floats and doubles of every class as their bits
+            let b: Vec<u8> = (0..n.div_ceil(4))
+                .flat_map(|_| fbit(g).to_le_bytes())
+                .take(n)
+                .collect();
+            io_cmd::hexbytes(&b)
+        } else {
+            g.data(n)
+        };
+        v.push(format!(
+            "gdv {a} {ord} {ndim} {d0} {d1} {t} {row} {col} {data}"
+        ));
+    }
+    v
+}
+
+/// A part-3 matrix token (`null` or rows by columns of float bits, columns 0 allowed).
+fn mtok3(g: &mut G, rows: i64, cols: i64) -> String {
+    if rows < 0 {
+        return "null".to_owned();
+    }
+    let bits: Vec<String> = (0..rows * cols)
+        .map(|_| format!("{:08x}", fbit(g)))
+        .collect();
+    let mut s = format!("m{rows}/{cols}");
+    for b in bits {
+        s.push('/');
+        s.push_str(&b);
+    }
+    s
+}
+
+fn dti(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..30 {
+        let w = g.pick(&["v", "g"]);
+        let rows = if g.one_in(12) { -1 } else { g.int(0, 3) };
+        let cols = g.int(0, 4);
+        let name = g.pick(&["o.txt", "o.txt", "o.txt", "d", "nowhere/x"]);
+        v.push(format!(
+            "bvw {w} {} {}",
+            mtok3(g, rows, cols),
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    for _ in 0..30 {
+        let head = g.pick(&["ep_b", "ep_b", "xx_y", "ep_", ""]);
+        let b = g.pick(&["1000", "5.5", "", "x", "1e400", "-nan", "0x1p3", " 7"]);
+        let hash = if g.one_in(8) { "" } else { "#" };
+        let n = g.pick(&["3", "-2", "99999999999", "", "12abc", "+5"]);
+        let mut s = format!("{head}{b}{hash}{n}");
+        if g.one_in(10) {
+            s.insert_str(s.len().min(4), &"5".repeat(g.int(98, 120) as usize));
+        }
+        v.push(format!("psn {}", io_cmd::hexbytes(s.as_bytes())));
+    }
+    for _ in 0..40 {
+        let pre = g.pick(&["", "", "+gdiagno=1 "]);
+        let cur = g.int(-1, 3);
+        let des = g.int(-1, 3);
+        let cos: Vec<String> = (0..9)
+            .map(|_| {
+                if g.one_in(10) {
+                    format!("{:08x}", fbit(g))
+                } else {
+                    format!("{:08x}", (g.int(-8, 8) as f32 * 0.25).to_bits())
+                }
+            })
+            .collect();
+        let rows = if g.one_in(10) { -1 } else { g.int(0, 3) };
+        let cols = [3, 3, 3, 1, 2, 4, 0][g.int(0, 6) as usize];
+        v.push(format!(
+            "{pre}bcs {cur} {des} {} {}",
+            cos.join(" "),
+            mtok3(g, rows, cols)
+        ));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -994,7 +1268,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 11] = [
+    let groups: [(&str, Make); 14] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1006,6 +1280,9 @@ fn io_cases() {
         ("ctab", ctab),
         ("vgs", vgs),
         ("fst", fst),
+        ("npy", npy),
+        ("gii", gii),
+        ("dti", dti),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

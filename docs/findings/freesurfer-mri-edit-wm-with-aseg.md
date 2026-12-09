@@ -96,3 +96,44 @@ voxels of FS-1237 (§3).
   `MRIdilate` on `int` and `float` volumes (each neighbour through `MRIsampleVolumeFrameType`) takes
   about 16 s of it, in `remove_paths_to_cortex`'s region and in `FixSubCortMassHA` (a speed item for
   track C, bit for bit).
+
+## 5. Threads (relay 61; the user's rule of 2026-11-30)
+
+- **FreeSurfer's threads.** Of the program's own loops only `KeepHAILVCP`'s (`mri_edit_wm_with_aseg.cpp`
+  3240-3257, a plain `#pragma omp parallel for` over the columns: on OpenMP's threads in the official
+  build) runs on several threads; it is reached only by `-keep-hailvcp`, which no recorded step
+  gives, and in FreeSurfer only with values that do not read (FS-1238 leaves them among the
+  arguments: `-keep-hailvcp -lh -rh` keeps the structures at 0). The library loops the recorded
+  calls reach on threads are fs.volume's `MRIerode`/`MRIdilate` (track C) and the reader's
+  `MRIremoveNaNs` (track A, on threads since its relay 61).
+- **The port** (`local.rs`'s `keep_hailvcp`): runs of whole slices on `Globals::threads` threads,
+  each label from the segmentation's values at the same place, the left and right bytes converted
+  once as `MRIsetVoxVal` converts them, when the segmentation and the white matter share their
+  extent (one contiguous byte buffer) and nothing is noted; otherwise (a value or a label that notes
+  a defect, FS-12 or FS-17, or a segmentation of another extent, FS-52/FS-53) on one thread in
+  FreeSurfer's order. Each voxel is its own, so the white matter and the notices are one thread's
+  for any count.
+- **Checked** (made to fail first by a wrong threaded path: labels shifted, the right value for the
+  left, the conversions' notices dropped): `local.rs`'s `the_threads_give_the_serial_loop_s_answer`
+  (int, byte and float segmentations, a NaN and a value beyond `int` among the labels, values that
+  clamp and a NaN value, a smaller segmentation, every kept-structure choice, 1 to 8 and 13 threads,
+  against the serial loop); `tests/mri_edit_wm_with_aseg_golden.rs`'s
+  `the_thread_counts_give_one_thread_s_answer` (the golden `-keep-hailvcp` case and four more on 2,
+  3, 5 or 8 threads against one: status, both streams, notices, output); the open probe's 100 cases
+  (seed 1 with `--heads`) with the port on 1, 2, 3, 5 and 8 threads: the same row for every case on
+  every count (97 identical, 2 counted, 1 differing on every count and in the build before: the
+  cached `--all-info` run's kernel release).
+- **Timings** (the same thread count on both sides; FreeSurfer and the port alternately, the best of
+  two rounds; `validation/probes/fs-speed/time_steps.py` for the recorded steps, `time_threads.py`
+  for `-keep-hailvcp`; every exit status FreeSurfer's):
+
+  | call (ds000005) | FreeSurfer 1 / 4 / 8 threads | port 1 / 4 / 8 threads |
+  |---|---|---|
+  | recon-all's classic step 22 (`-keep-in`) | 13.0 / 12.7 / 12.7 s | 8.8 / 8.8 / 8.8 s |
+  | recon-all's v8 step 23 (`-keep-in -fix-ento-wm ... -fix-acj ... -fill-seg-wm -fix-scm-ha 1`) | 21.8 / 15.5 / 15.2 s | 22.6 / 22.5 / 22.6 s |
+  | the classic call with `-keep-hailvcp -no-fill-seg-wm -no-fill-seg-wm` (`reproduce`) | 13.4 / 12.9 / 13.2 s | 8.9 / 8.85 / 8.8 s |
+
+  `KeepHAILVCP` itself is a few milliseconds of a call. The v8 step's gap at 4 and 8 threads is
+  fs.volume's `MRIdilate` (and `MRIerode`), which FreeSurfer runs on its threads (`mriset.cpp`,
+  `assume_reproducible`) and the port on one, each neighbour through the generic sampler (§4: about
+  16 s of relay 57's 27 s at one thread): track C's item (threads and a row path, bit for bit).

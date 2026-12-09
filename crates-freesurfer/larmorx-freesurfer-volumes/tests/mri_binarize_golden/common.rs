@@ -285,19 +285,31 @@ pub fn mask_line(l: &str) -> String {
 /// Runs case `k` in `dir` (the inputs there) with `mode`: the exit status and standard output
 /// (masked by [`mask_line`]).
 pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects) -> (u8, String) {
+    let args: Vec<String> = CASES[k].iter().map(|s| (*s).to_owned()).collect();
+    let (status, text, _) = run_args_threads(dir, &args, mode, 1);
+    (status, text)
+}
+
+/// Runs `args` in `dir` with `mode` on `threads` threads: the exit status, standard output (masked
+/// by [`mask_line`]) and standard error (larmorx's notices included).
+pub fn run_args_threads(
+    dir: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (u8, String, String) {
     larmorx_freesurfer_volume::image::register_io();
     larmorx_freesurfer_gca::register_io();
-    let args: Vec<String> = CASES[k].iter().map(|s| (*s).to_owned()).collect();
     let settings = Settings {
-        threads: 1,
+        threads,
         mode,
         env: Environment::from_pairs([("OMP_NUM_THREADS", "1")]),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status =
-        larmorx_freesurfer_volumes::mri_binarize::main::run(&args, &settings, &mut out, &mut err);
+        larmorx_freesurfer_volumes::mri_binarize::main::run(args, &settings, &mut out, &mut err);
     let text = String::from_utf8_lossy(&out).into_owned();
     let masked = text.lines().map(mask_line).collect::<Vec<_>>().join("\n");
-    (status, masked)
+    (status, masked, String::from_utf8_lossy(&err).into_owned())
 }

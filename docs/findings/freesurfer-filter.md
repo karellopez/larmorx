@@ -576,3 +576,31 @@ FreeSurfer and the port timed alternately on a quiet machine, a gdb sampling pro
   threads alike (FreeSurfer's loops have no threads).
 - `MRIconvolveGaussian`'s two `MRIcopyFrame`s per frame stay fs.volume's (§18): 134 of the brain
   call's 2,204 samples.
+
+## 20. Threads and the control points' search (relay 61)
+
+The same values bit for bit; every hash test again (debug and release, plain and under the AArch64
+NaN emulation, and on Windows x64).
+
+- **`fMRIextractFrames` on threads** (`fmri.rs`). FreeSurfer's loop (`fmriutils.cpp` 2429-2442, a
+  plain `#pragma omp parallel for` over the columns) runs on OpenMP's threads; `mri_concat`'s frame
+  option reaches it. The port: for each output frame, runs of whole slices on `Globals::threads`
+  threads, each voxel read through its frame reader and stored as `MRIsetVoxVal` stores it into
+  the `uchar`, `int` or `float` output (one contiguous buffer: fs.mri's `uchar_voxel_value` and
+  `int_voxel_value`, a float's bits as they are), each thread with its own copy of the globals;
+  another type (`short`, `long`, ...), a frame `MRIgetVoxVal` reads otherwise, or a conversion that
+  notes a defect (FS-12: an `int` beyond a float's range) gives the serial loop, which writes every
+  voxel again. `fmri.rs`'s test `the_threads_give_the_serial_loop_s_answer` (four types, frame lists
+  in and out of order, NaNs and infinities from their bits, an `int` that notes FS-12, 1 to 8 and 13
+  threads against the serial loop; made to fail first by a wrong threaded path).
+- **The control points' search** (`normalize.rs`, `MRInormFindControlPoints` and
+  `MRInormFindControlPointsInWindow`; `freesurfer-mri-normalize.md` §5 has the timings). The
+  window test with clamping tables (relay 46's running counts, `box_all`) counts along the rows,
+  then whole rows within each slice and whole slices (the counts of the last `r + 1` rows or slices
+  kept to remove them), in the memory's order, where it counted one column or one line of slices at
+  a time with strides of a row and a slice: the same answers (`normalize.rs`'s test
+  `box_all_gives_the_line_by_line_answer`, 300 random extents up to 13 a side and radii up to 6,
+  against relay 60's form). A contiguous byte control volume is read and written directly (the byte
+  `cget`/`cset` would read or write: no notice is possible there), the "not control" volume through
+  its frame reader; the fill's per-voxel test reads the source's value first and the control byte
+  only for a voxel in range (the reads have no side effects, so their order cannot show).

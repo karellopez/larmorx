@@ -18,7 +18,7 @@ use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_mri::mri::{MAX_INDEX, Mri};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val, uchar_voxel_value};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Amygdala, Left_Hippocampus, Left_VentralDC, Right_VentralDC, Unknown,
     is_amygdala, is_cortex, is_hippo,
@@ -641,7 +641,13 @@ pub fn spackle_wm_superior_to_mtl(
 /// `KeepHAILVCP(in, seg, H, A, ILV, CP, lhval, rhval, out)` with `out` the input (the program's
 /// call): each voxel whose label (`(int)` of frame 0) is a kept structure's (hippocampus 17/53,
 /// amygdala 18/54, inferior lateral ventricle 5/44, choroid plexus 31/63) set to the left or right
-/// value (`MRIsetVoxVal`). FreeSurfer runs the columns in parallel; each voxel is its own.
+/// value (`MRIsetVoxVal`). FreeSurfer runs the columns on OpenMP's threads (a plain `#pragma omp
+/// parallel for`); each voxel is its own. The port runs runs of whole slices on
+/// [`Globals::threads`] threads (relay 61, the user's rule of 2026-11-30) when the segmentation and
+/// the white matter share their extent and every label converts without a notice; otherwise (a
+/// conversion that notes a defect, FS-17 or FS-12, or writes outside the white matter's extent,
+/// FS-52 and FS-53) on this thread in FreeSurfer's order, so the result and the notices are one
+/// thread's for any thread count.
 #[allow(clippy::too_many_arguments)]
 pub fn keep_hailvcp(
     g: &mut Globals,
@@ -653,6 +659,22 @@ pub fn keep_hailvcp(
     rhval: f64,
 ) -> Result<(), Fatal> {
     let (lh, rh) = (lhval as f32, rhval as f32);
+    if keep_fast(g, out, seg, (h, a, ilv, cp), lh, rh) {
+        return Ok(());
+    }
+    keep_serial(g, err, out, seg, (h, a, ilv, cp), lh, rh)
+}
+
+/// [`keep_hailvcp`]'s loop as one thread runs it (`MRIsetVoxVal` per voxel, columns outermost).
+fn keep_serial(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    out: &mut Mri,
+    seg: &Seg,
+    (h, a, ilv, cp): (bool, bool, bool, bool),
+    lh: f32,
+    rh: f32,
+) -> Result<(), Fatal> {
     let (w, hh, d) = (seg.m.vg.width, seg.m.vg.height, seg.m.vg.depth);
     for c in 0..w {
         for r in 0..hh {
@@ -687,4 +709,193 @@ pub fn keep_hailvcp(
         }
     }
     Ok(())
+}
+
+/// [`keep_hailvcp`] on [`Globals::threads`] threads (runs of whole slices of the white matter's
+/// one contiguous byte buffer, the labels from [`Seg`]'s values at the same places); `false`,
+/// with nothing written that one thread would not write, where one thread's answer needs
+/// `MRIsetVoxVal` per voxel (see there).
+fn keep_fast(
+    g: &Globals,
+    out: &mut Mri,
+    seg: &Seg,
+    (h, a, ilv, cp): (bool, bool, bool, bool),
+    lh: f32,
+    rh: f32,
+) -> bool {
+    let m = seg.m;
+    let (w, hh, d) = (m.vg.width, m.vg.height, m.vg.depth);
+    if (w, hh, d) != (out.vg.width, out.vg.height, out.vg.depth)
+        || out.mtype != larmorx_freesurfer_mri::mri::MRI_UCHAR
+        || w <= 0
+        || hh <= 0
+        || d <= 0
+    {
+        return false;
+    }
+    let (wu, hu, du) = (w as u64, hh as u64, d as u64);
+    if out.vox_per_row != wu
+        || Some(out.vox_per_slice) != wu.checked_mul(hu)
+        || Some(out.vox_per_vol) != out.vox_per_slice.checked_mul(du)
+    {
+        return false;
+    }
+    // the two bytes stored, converted as `MRIsetVoxVal` converts them (one that notes a defect:
+    // the notices then follow the voxels' order, serially)
+    let mut tg = g.clone();
+    let (lb, rb) = (
+        uchar_voxel_value(&mut tg, lh),
+        uchar_voxel_value(&mut tg, rh),
+    );
+    if tg.notices.as_slice().len() != g.notices.as_slice().len() {
+        return false;
+    }
+    let plane = wu as usize * hu as usize;
+    let vol = plane * du as usize;
+    let Some(body) = out.chunk.as_mut().and_then(|c| c.get_mut(..vol)) else {
+        return false;
+    };
+    let Some(labels) = seg.v.get(..vol) else {
+        return false;
+    };
+    let work = |part: &mut [u8], lab: &[f32]| -> bool {
+        for (b, &v) in part.iter_mut().zip(lab) {
+            // `(int)` without a notice (else FS-17's notice, serially)
+            if !(v.is_finite() && v > -2147483648.0 && v < 2147483648.0) {
+                return false;
+            }
+            let byte = match v as i32 {
+                17 if h => lb,
+                53 if h => rb,
+                18 if a => lb,
+                54 if a => rb,
+                5 if ilv => lb,
+                44 if ilv => rb,
+                31 if cp => lb,
+                63 if cp => rb,
+                _ => continue,
+            };
+            *b = byte;
+        }
+        true
+    };
+    let depth = du as usize;
+    let nt = g.threads.clamp(1, depth);
+    if nt == 1 {
+        return work(body, labels);
+    }
+    let work = &work;
+    std::thread::scope(|sc| {
+        let (mut rest, mut lrest) = (body, labels);
+        let mut at = 0usize;
+        let mut handles = Vec::with_capacity(nt);
+        for k in 0..nt {
+            let end = (k + 1) * depth / nt;
+            let (mine, tail) = rest.split_at_mut((end - at) * plane);
+            let (lmine, ltail) = lrest.split_at((end - at) * plane);
+            rest = tail;
+            lrest = ltail;
+            at = end;
+            handles.push(sc.spawn(move || work(mine, lmine)));
+        }
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+            .fold(true, |all, ok| all & ok)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, mri_alloc};
+
+    fn vol(mtype: i32, (w, h, d): (i32, i32, i32), f: impl Fn(i32, i32, i32) -> f32) -> Mri {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let (mut o, mut e) = (std::io::sink(), std::io::sink());
+        let mut m = mri_alloc(&mut g, &mut o, &mut e, w, h, d, mtype).expect("a volume");
+        for s in 0..d {
+            for r in 0..h {
+                for c in 0..w {
+                    mri_set_vox_val(&mut g, &mut e, &mut m, c, r, s, 0, f(c, r, s), 0)
+                        .expect("set");
+                }
+            }
+        }
+        m
+    }
+
+    fn notices(g: &Globals) -> Vec<(&'static str, String)> {
+        g.notices
+            .as_slice()
+            .iter()
+            .map(|n| (n.defect.id, n.detail.clone()))
+            .collect()
+    }
+
+    /// `KeepHAILVCP` on 1 to 8 and 13 threads against its serial loop: the white matter's bytes
+    /// and the notices, for every kept structure's labels, values that clamp, a NaN value and
+    /// labels that do not convert (a NaN, beyond `int`: FS-17, the serial path), on odd extents and
+    /// a smaller segmentation; the threads' path itself ran where nothing is noted.
+    #[test]
+    fn the_threads_give_the_serial_loop_s_answer() {
+        let dims = (7, 5, 9);
+        let labels = [0, 17, 53, 18, 54, 5, 44, 31, 63, 2, 41, 3];
+        let pick = |c: i32, r: i32, s: i32| labels[((c * 5 + r * 3 + s * 7) % 12) as usize] as f32;
+        let segs = [
+            vol(MRI_INT, dims, pick),
+            vol(MRI_UCHAR, dims, pick),
+            vol(MRI_FLOAT, dims, |c, r, s| match (c, r, s) {
+                (1, 3, 7) => f32::from_bits(0x7fc0_0000),
+                (5, 0, 0) => 3.0e9,
+                _ => pick(c, r, s),
+            }),
+            vol(MRI_INT, (5, 4, 6), pick),
+        ];
+        let wm = vol(MRI_UCHAR, dims, |c, r, s| {
+            ((c * 31 + r * 17 + s * 11) % 256) as f32
+        });
+        let (mut runs, mut fast) = (0, 0);
+        for (si, sm) in segs.iter().enumerate() {
+            for (lh, rh) in [(100.0, 200.0), (-5.0, 300.0), (f64::NAN, 7.0), (254.5, 0.4)] {
+                for keep in [
+                    (true, true, true, true),
+                    (true, false, false, false),
+                    (false, true, false, true),
+                    (false, false, true, false),
+                ] {
+                    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+                        let mut sg = Globals::new(mode);
+                        let mut e = Vec::new();
+                        let seg = Seg::new(&mut sg, &mut e, sm).expect("labels");
+                        let mut want = vol(MRI_UCHAR, dims, |_, _, _| 0.0);
+                        want.chunk.clone_from(&wm.chunk);
+                        keep_serial(&mut sg, &mut e, &mut want, &seg, keep, lh as f32, rh as f32)
+                            .expect("serial");
+                        for threads in [1, 2, 3, 4, 5, 8, 13] {
+                            let mut tg = Globals::new(mode);
+                            tg.threads = threads;
+                            let mut got = vol(MRI_UCHAR, dims, |_, _, _| 0.0);
+                            got.chunk.clone_from(&wm.chunk);
+                            let mut probe = vol(MRI_UCHAR, dims, |_, _, _| 0.0);
+                            probe.chunk.clone_from(&wm.chunk);
+                            if keep_fast(&tg, &mut probe, &seg, keep, lh as f32, rh as f32) {
+                                fast += 1;
+                            }
+                            keep_hailvcp(&mut tg, &mut e, &mut got, &seg, keep, lh, rh)
+                                .expect("the loop");
+                            let what = format!(
+                                "seg {si}, {lh} {rh}, {keep:?}, {mode:?}, {threads} threads"
+                            );
+                            assert_eq!(got.chunk, want.chunk, "{what}");
+                            assert_eq!(notices(&tg), notices(&sg), "{what}");
+                            runs += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(runs > 0 && fast > 0, "{runs} {fast}");
+    }
 }

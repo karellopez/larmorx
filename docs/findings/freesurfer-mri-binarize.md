@@ -129,3 +129,55 @@ cache, one thread): the 81 calls took FreeSurfer 177 s, the port 204 s (`reprodu
 (`fix`): about 15 % slower, the per-voxel `MRIgetVoxVal`/`MRIsetVoxVal` paths (the speed relay
 planned in `freesurfer-mri-normalize.md` §2, fs.mri's in-extent fast path, would serve this program
 too). Memory: 2 to 4 % below FreeSurfer's peak on the four measured calls.
+
+## 5. Threads (relay 61; the user's rule of 2026-11-30)
+
+- **FreeSurfer's threads.** The binarisation (`mri_binarize.cpp` 457-519) and the final count
+  (642-656) are `#pragma omp parallel for if_ROMP(assume_reproducible) reduction(+ : nhits)` over
+  the columns: in the official build both run on OpenMP's threads (`--threads`/`--nthreads` as
+  `omp_set_num_threads`, else `OMP_NUM_THREADS`, else every logical CPU). The replacements, the
+  nearest-neighbour replacements and the rest run on one thread.
+- **The port** (`mri_binarize/loops.rs`): both loops on `Globals::threads` (the run's settings;
+  `--threads`/`--nthreads` set it as FreeSurfer's call does, between 1 and 128), runs of whole
+  slices shared out, each thread reading the input, mask and merge volume through their frame
+  readers and writing its slices of the output frame directly, each value converted as
+  `MRIsetVoxVal` converts it (fs.mri's `int_voxel_value` and the new `uchar_voxel_value`) on its own
+  copy of the globals; the counts are sums. Where one thread's answer needs FreeSurfer's per-voxel
+  functions (a volume `MRIgetVoxVal` reads otherwise, a read outside a volume, a merge volume with
+  fewer frames than the input, an output that is not one contiguous `int` or `uchar` buffer) or a
+  conversion notes a defect (FS-12 of a merge value: the threads' notices in another order would
+  keep another first detail), the frame is computed again on one thread in FreeSurfer's column
+  order, which writes every voxel of the frame again. So the output, the counts, both streams and
+  the notices are one thread's for any thread count, in both modes.
+- **Checked** (each test made to fail first by a wrong threaded path: the notices not checked, a
+  slice dropped from the split, slices numbered from 0 in every thread):
+  `loops.rs`'s `the_threads_give_the_serial_loop_s_answer` (four input types, both output types,
+  mask, merge volumes with NaNs and values beyond `int` from their bits, edges, matches and
+  thresholds, two frames, 1 to 8 and 13 threads on a 7 x 5 x 9 extent, against the serial loop)
+  and `the_first_notice_is_the_first_column_s`; `tests/mri_binarize_golden.rs`'s
+  `the_thread_counts_give_one_thread_s_answer` (the golden cases but the surface's and the
+  topology fix's, and six cases of the merge values' notices, the frame loop with a mask and
+  edges, `--threads 4`, a merge volume with fewer frames, a float input with a NaN; each on 2, 3,
+  5 or 8 threads against one: status, both streams, every file); the open probe's 133 cases
+  (seed 1) with the port on 1, 2, 3, 5 and 8 threads (`validation/probes/fs-speed/probe_threads.py`):
+  the same row for every case on every count (124 identical, 8 counted, 1 differing on every count
+  and in the build before this relay: `--all-info`'s `PlatformVersion`, the kernel's release in a
+  cached official run of 2026-11-23, the oracle cache's known follow-up); `real.py`'s 81 real calls
+  with the port on 1 and on 8 threads (`--threads 8`): 78 identical, 3 counted (FS-1021), 0
+  different in both, `fix` 77 identical and 1 explained (FS-1022), as before the relay.
+- **FS-1018, measured** (`validation/probes/fs-binarize/race.sh`): the official program with
+  `--match` of 43 labels on ds000005 classic's `aseg.mgz` (1,098,725 voxels in range), ten runs at
+  `OMP_NUM_THREADS=1` and ten at 8: the same count and the same voxels in all twenty. The shared
+  counter's race is not seen there (GCC may keep the counter in a register inside the outlined
+  loop; not traced in the object code); the register row can say "not seen in 10 runs at 8
+  threads". The port matches every voxel as one thread does in both modes and keeps the notice.
+- **Timings** (`validation/probes/fs-speed/time_threads.py`, `real.py`'s nine calls of recon-all,
+  `mri_nu_correct.mni`, `mri_mcadura_seg`, `mri_vsinus_seg` and `seg2cc` on ds000005 classic,
+  FreeSurfer and the port alternately, the best of three rounds, the same thread count on both
+  sides; every exit status FreeSurfer's): the nine calls together, FreeSurfer 8.34 / 5.60 / 5.51 s
+  at 1 / 4 / 8 threads, the port 4.09 / 2.99 / 2.80 s; the port before this relay (no threads: the
+  same at every count) 7.36 s at one thread against FreeSurfer's 8.21 s in the same rounds. Per
+  call at one thread FreeSurfer 0.80 to 1.12 s, the port 0.29 to 0.52 s (before 0.64 to 0.93 s), at
+  8 threads FreeSurfer 0.50 to 0.79 s, the port 0.15 to 0.38 s. Most of the one-thread gain is the
+  loops' reads and stores through the frame readers and the buffers (no `MRIgetVoxVal` and
+  `MRIsetVoxVal` per voxel); the threads take the rest.

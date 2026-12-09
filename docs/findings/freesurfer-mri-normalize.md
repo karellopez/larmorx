@@ -192,3 +192,40 @@ equal FreeSurfer's (provenance aside) in every run. The same thread count on bot
   (track C); `MRIgetVoxVal`/`MRIsetVoxVal`'s place in 128-bit integers (fs.mri's `voxel.rs`,
   track A). The control points' search (`normalize.rs`) is at FreeSurfer's speed on the T1 call
   and about 3 s slower on the brain call.
+
+## 5. The control points and the brain mask (relay 61)
+
+The same outputs (every hash test, debug and release, plain and under the AArch64 NaN emulation, and
+on Windows x64); FreeSurfer and the port alternately on a quiet machine, the same thread count on both
+sides (`validation/probes/fs-speed/time_steps.py --base`: the build before this relay in the same
+rounds), the best of two rounds, every exit status the recorded one. Checked on the final code: the
+replays of the 24 recorded steps in both modes and at 8 threads (24/24 each), `real.py`'s 12 cases
+(12/12 in both modes), `check.py --seed 1` (none different).
+
+| call (ds000005 classic) | threads | FreeSurfer | port before | port after |
+|---|---|---|---|---|
+| the brain call, step 18 (`-seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz`) | 1 | 71.4 | 33.6 | 28.0 |
+| | 8 | 56.5 | 32.8 | 26.8 |
+
+(The port before is 33.6 s, not §4's 39.1: track C's row paths in fs.volume since then.)
+
+- **The control points' search** (fs.filter's `normalize.rs`, `freesurfer-filter.md` §20): the
+  window test's running counts in the memory's order (relay 60's profile: 83 of the search's 604
+  samples in its strided passes), the control bytes read and written directly (no `cget`/`cset`
+  per voxel), the fill's range test before the control byte. 5.6 s of the brain call at one
+  thread, 6.0 s at eight.
+- **The brain mask** (`build_outside_of_brain_mask`, `real.py`'s six masks through
+  `validation/probes/fs-normalize/bench.cpp` and the port's `fs_normalize_bench`, the best of
+  three rounds, one thread): FreeSurfer 3.70 s; the port built with the `release` profile 5.66 s,
+  with the shipped `dist` profile (fat LTO) 4.34 s. In `dist` the cross-crate calls of each voxel
+  (fs.volume's `transform_with_matrix`, fs.core's `affine_mv`, `nint` and `Matrix::data`) are
+  inlined: the per-voxel transform's cost is the `release` profile's, not the shipped program's.
+  What is left in `dist` is mostly the two erosions of the masks with a half-width of 3 (fs.volume's
+  `MRIerode`, track C's: 0.42 s against FreeSurfer's 0.27 per mask; FreeSurfer runs it on its
+  threads, here at one). Tried and not kept: the mask's voxels in memory order where no voxel can
+  note anything (the writes in sequence): the three half-width-1 masks 1.545 s against 1.513 s in
+  `dist` (faster on two heads, slower on ds002422), so the columns-first order stays. With every
+  coordinate far inside the `int` range the per-voxel work is the transform, the prior grid's
+  rounding and the node's answer, as in FreeSurfer; the `release` profile's cost of the calls is
+  noted for whoever times that profile (track A's `affine_mv`/`nint`, track C's
+  `transform_with_matrix`: `#[inline]` would give `release` what `dist` has).

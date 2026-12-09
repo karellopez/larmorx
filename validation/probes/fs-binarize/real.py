@@ -15,7 +15,8 @@ the exit status, the messages (the report's ``cwd`` line aside) and every file w
 A call whose ``reproduce`` run notes a defect of the open probe's ``NOT_COMPARABLE`` is counted,
 not compared (the topology fix of an already correct hippocampus: FS-1021).
 
-    python -P validation/probes/fs-binarize/real.py [--runs a,b] [--json out.json]
+    python -P validation/probes/fs-binarize/real.py [--runs a,b] [--json out.json] [--port <bin>]
+        [--threads <n>]
 """
 
 from __future__ import annotations
@@ -89,18 +90,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--runs", help="comma-separated run names (default: 3 heads x 2 streams)")
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--port", type=Path, help="the port's larmorx-freesurfer (default: built here)")
+    ap.add_argument("--threads", type=int, help="the port's --n-threads (relay 61 of track D)")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
         raise SystemExit("no workspace with oracles/")
     env_b = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
-    subprocess.run(
-        ["cargo", "build", "--release", "-p", "larmorx-freesurfer-cli", "-j", str(a.jobs),
-         "--manifest-path", str(REPO / "crates-freesurfer" / "Cargo.toml")],
-        check=True,
-        env=env_b,
-    )  # fmt: skip
-    port = REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
+    port = a.port or REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
+    if a.port is None:
+        subprocess.run(
+            ["cargo", "build", "--release", "-p", "larmorx-freesurfer-cli", "-j", str(a.jobs),
+             "--manifest-path", str(REPO / "crates-freesurfer" / "Cargo.toml")],
+            check=True,
+            env=env_b,
+        )  # fmt: skip
+    nthreads = ["--n-threads", str(a.threads)] if a.threads else []
     exe = compare.official()
     runs_root = ws / "oracles" / "freesurfer-8.2.0" / "runs"
     runs = a.runs.split(",") if a.runs else [f"{h}-{s}" for h in HEADS for s in ("classic", "v8")]
@@ -146,7 +151,8 @@ def main(argv: list[str] | None = None) -> int:
                     if not done.cached:
                         times[side] += time.monotonic() - t0
                 else:
-                    cmd = [str(port), "--upstream-defects", side, "freesurfer", "mri_binarize"]
+                    cmd = [str(port), *nthreads, "--upstream-defects", side, "freesurfer",
+                           "mri_binarize"]  # fmt: skip
                     p = subprocess.run(
                         [*cmd, *args], env=env, cwd=d, capture_output=True, text=True, timeout=3600
                     )

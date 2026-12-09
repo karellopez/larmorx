@@ -75,3 +75,26 @@ sides; `docs/findings/freesurfer-io.md` Part 43, `freesurfer-convert.md` "At equ
 
     validation/probes/fs-speed/build_symbols.sh <workspace> mri_segment/mri_segment.cpp mri_convert/mri_make_uchar.cpp mri_concat/mri_concat.cpp
     scripts/orchestration/boxed.sh 4 validation/probes/fs-speed/nan_threads.sh crates-freesurfer/target/release/larmorx-freesurfer <work>
+
+Relay 61 of track D (the thread rule in track D's programs; `docs/findings/freesurfer-mri-binarize.md`
+§5, `freesurfer-mri-edit-wm-with-aseg.md` §5, `freesurfer-mri-normalize.md` §5,
+`freesurfer-mri-segment.md`, `freesurfer-mri-segstats.md` §2-3, `freesurfer-filter.md` §20):
+
+- `time_threads.py --bin <larmorx-freesurfer> --program <name> --call '<arguments>'... [--run <run>]
+  [--threads 1 4 8] [--rounds 3] [--mode reproduce] --work <work> --json <file>`: a program's real
+  calls on a recorded head (`{m}` its `mri` folder, `@x` a copy of `mri/x` in the call's folder),
+  FreeSurfer (`OMP_NUM_THREADS=n`, uncached) and the port (`--n-threads n`) alternately, each in its
+  own folder; the best round per call and the totals per thread count. `mri_binarize`'s nine
+  `real.py` calls on ds000005 classic: FreeSurfer 8.34 / 5.60 / 5.51 s, the port 4.09 / 2.99 / 2.80 s
+  at 1 / 4 / 8 threads (7.36 s at one thread before the relay).
+- `probe_threads.py --probe <open probe folder> --program <name> --bin <larmorx-freesurfer> [--seed
+  1] [--threads 1 2 3 5 8] --out <folder> [--reuse] [-- <the probe's options>]`: an open probe run
+  with the port on each thread count; every case's row must be the first count's (a counted case's
+  on the port's side only). `mri_binarize` (133 cases), `mri_edit_wm_with_aseg` (100 with
+  `--heads`), `mri_segstats` (145): the same rows on 1, 2, 3, 5 and 8 threads.
+- `time_steps.py --base <larmorx-freesurfer>`: a second port binary (the build before a change) in
+  the same rounds. `mri_normalize`'s brain call (step 18 of ds000005 classic): FreeSurfer 71.4 /
+  56.5 s, the port 33.6 -> 28.0 / 32.8 -> 26.8 s at 1 / 8 threads.
+
+    scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-speed/time_threads.py --bin crates-freesurfer/target/release/larmorx-freesurfer --program mri_binarize --call '--i {m}/aseg.mgz --match 251 --o ccbin.mgh' --work <work> --json <work>/t.json
+    scripts/orchestration/boxed.sh 20 python -P validation/probes/fs-speed/probe_threads.py --probe freesurfer-mri-binarize-probe --program mri_binarize --bin crates-freesurfer/target/release/larmorx-freesurfer --out <work>

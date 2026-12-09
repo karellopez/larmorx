@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import random
 import re
 import struct
@@ -2530,6 +2531,14 @@ class Runner:
                     file=sys.stderr,
                 )
 
+    def batch_arg(self, path: Path) -> str:
+        """The batch file as the probe's argument: its name relative to the working folder
+        (``../batch/<name>.txt``), so that the arguments, which lie at the top of the probe's stack,
+        have the same length whatever the scratch folder's name (spec finisher's relay 26: with the
+        absolute name, the stack below moved with that name's length, and lines whose result takes
+        memory FreeSurfer never wrote changed with it, the hashes too)."""
+        return os.path.relpath(path, self.work)
+
     def _run(self, argv: list[str], env: dict[str, str], never: str) -> bytes:
         if self.cache is not None:
             pol = self.cache.Policy(threads=1, family="freesurfer", never=never)
@@ -2553,7 +2562,7 @@ class Runner:
         two guard runs."""
         licence_guard(b)
         env = dict(BASE_ENV, **b.env)
-        argv = [str(self.probe), "batch", str(path)]
+        argv = [str(self.probe), "batch", self.batch_arg(path)]
         if b.fixed_layout:
             # without address-space randomization: each of the four runs then sees the same addresses
             # every time, so a line whose result depends on an address (memory contents that hold
@@ -2571,7 +2580,7 @@ class Runner:
     def candidate_run(self, cand: Path, b: Batch, path: Path, mode: str) -> list[bytes]:
         licence_guard(b)
         env = dict(BASE_ENV, **b.env, LARMORX_UPSTREAM_DEFECTS=mode)
-        argv = [str(cand), "batch", str(path)]
+        argv = [str(cand), "batch", self.batch_arg(path)]
         if b.fixed_layout:
             # the same layout as the probe's runs (the probe as its own candidate then repeats its
             # plain run's memory contents)

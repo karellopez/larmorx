@@ -162,7 +162,9 @@ too). Memory: 2 to 4 % below FreeSurfer's peak on the four measured calls.
   (seed 1) with the port on 1, 2, 3, 5 and 8 threads (`validation/probes/fs-speed/probe_threads.py`):
   the same row for every case on every count (124 identical, 8 counted, 1 differing on every count
   and in the build before this relay: `--all-info`'s `PlatformVersion`, the kernel's release in a
-  cached official run of 2026-11-23, the oracle cache's known follow-up).
+  cached official run of 2026-11-23, the oracle cache's known follow-up); `real.py`'s 81 real calls
+  with the port on 1 and on 8 threads (`--threads 8`): 78 identical, 3 counted (FS-1021), 0
+  different in both, `fix` 77 identical and 1 explained (FS-1022), as before the relay.
 - **FS-1018, measured** (`validation/probes/fs-binarize/race.sh`): the official program with
   `--match` of 43 labels on ds000005 classic's `aseg.mgz` (1,098,725 voxels in range), ten runs at
   `OMP_NUM_THREADS=1` and ten at 8: the same count and the same voxels in all twenty. The shared

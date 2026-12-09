@@ -198,7 +198,9 @@ equal FreeSurfer's (provenance aside) in every run. The same thread count on bot
 The same outputs (every hash test, debug and release, plain and under the AArch64 NaN emulation, and
 on Windows x64); FreeSurfer and the port alternately on a quiet machine, the same thread count on both
 sides (`validation/probes/fs-speed/time_steps.py --base`: the build before this relay in the same
-rounds), the best of two rounds, every exit status the recorded one.
+rounds), the best of two rounds, every exit status the recorded one. Checked on the final code: the
+replays of the 24 recorded steps in both modes and at 8 threads (24/24 each), `real.py`'s 12 cases
+(12/12 in both modes), `check.py --seed 1` (none different).
 
 | call (ds000005 classic) | threads | FreeSurfer | port before | port after |
 |---|---|---|---|---|

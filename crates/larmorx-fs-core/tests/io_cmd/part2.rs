@@ -17,7 +17,7 @@ fn splitc(s: &str, c: char) -> Vec<&str> {
     s.split(c).collect()
 }
 
-fn fbits(t: &str) -> f32 {
+pub(super) fn fbits(t: &str) -> f32 {
     f32::from_bits(strtoull(t, 16) as u32)
 }
 
@@ -77,7 +77,7 @@ fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
     Ok(Some(m))
 }
 
-fn putmat(l: &mut Line, m: Option<&Matrix>) {
+pub(super) fn putmat(l: &mut Line, m: Option<&Matrix>) {
     let Some(m) = m else {
         l.out("null");
         return;
@@ -327,7 +327,7 @@ fn padded(data: &[u8], n: i64) -> Vec<u8> {
 }
 
 /// The data file of a C-stream reader: `x<hex>` written to `d.bin`, or `@<name>` as it is.
-fn cdata(p: &mut Process, l: &mut Line) -> Result<Vec<u8>, Stop> {
+pub(super) fn cdata(p: &mut Process, l: &mut Line) -> Result<Vec<u8>, Stop> {
     let src = l.tok(p)?;
     if let Some(n) = src.strip_prefix('@') {
         return Ok(n.as_bytes().to_vec());

@@ -7,7 +7,10 @@
 //! the tags on C streams and znz files and the matrix tags ([`tags`]), the binary colour tables
 //! ([`ctabbin`]), the tags of an `.mgz` and of FreeSurfer's NIfTI extension with a volume
 //! geometry's stored form ([`fstags`]), and §17.1's numbers cut by the end of the file
-//! ([`slots`]), with the defects §18.4 indexes.
+//! ([`slots`]), with the defects §18.4 indexes; and part 3 (§19 to §24): NumPy `.npy` files read
+//! as volumes ([`npy`]), two helpers over gifticlib's GIFTI structures ([`gii`], on the main
+//! package's `larmorx_io::gifti`), the diffusion files, names and gradient spaces ([`dti`]), with
+//! the defects §24.4 indexes. FreeSurfer runs none of parts 1 to 3 on threads (§1, §10, §19).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
@@ -17,9 +20,12 @@
 
 pub mod cstream;
 pub mod ctabbin;
+pub mod dti;
 pub mod fstags;
+pub mod gii;
 pub mod gz;
 pub mod names;
+pub mod npy;
 pub mod numbers;
 pub mod slots;
 pub mod swapbuf;

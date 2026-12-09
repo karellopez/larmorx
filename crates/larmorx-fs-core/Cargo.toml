@@ -8,6 +8,9 @@ repository.workspace = true
 
 [dependencies]
 larmorx-core.workspace = true
+# gifticlib's image and data-array structures (the main package's GIFTI port), on which fs.io's two
+# GIFTI helpers work (specs/freesurfer-io.md §22)
+larmorx-io.workspace = true
 # an .mgz's header read through zlib's gzip format (DevolveXFM's original volume, spec §63)
 flate2.workspace = true
 # the reproducible sums' pieces on several threads (§19)

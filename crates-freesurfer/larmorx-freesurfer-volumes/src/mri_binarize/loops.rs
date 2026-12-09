@@ -506,9 +506,11 @@ mod tests {
             _ => 1.0,
         });
         let invol = vol(MRI_INT, dims, 1, |_, _, _, _| 0.0);
-        let mut o = Options::default();
-        o.min_set = true;
-        o.min_thresh = 1.0;
+        let o = Options {
+            min_set: true,
+            min_thresh: 1.0,
+            ..Options::default()
+        };
         let x = Inputs {
             invol: &invol,
             mask: None,

@@ -79,7 +79,7 @@ fn write_thread_inputs(dir: &Path) {
         mri_alloc_sequence(&mut g, &mut o, &mut e, n, n, n, MRI_INT, 3).expect("a volume");
     {
         let c = merge.chunk.as_mut().expect("voxels");
-        for (i, b) in c.chunks_exact_mut(4).enumerate() {
+        for (i, b) in c.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y, z) = ((i as i32) % n, (i as i32 / n) % n, i as i32 / (n * n));
             let v = match (x, y, z) {
                 (1, 3, 20) => f32::from_bits(0x7fc0_0000),
@@ -90,7 +90,7 @@ fn write_thread_inputs(dir: &Path) {
             b.copy_from_slice(&v.to_le_bytes());
         }
         let c = multi.chunk.as_mut().expect("voxels");
-        for (i, b) in c.chunks_exact_mut(4).enumerate() {
+        for (i, b) in c.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let i = i as i32;
             let (x, y, z, f) = (i % n, (i / n) % n, (i / (n * n)) % n, i / (n * n * n));
             b.copy_from_slice(&((x * 7 + y * 13 + z * 29 + f * 5) % 9).to_le_bytes());

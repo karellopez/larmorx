@@ -83,11 +83,17 @@ fn write_float_seg(dir: &std::path::Path) {
         mri_alloc_sequence(&mut g, &mut o, &mut e, n, n, n, MRI_FLOAT, 1).expect("a volume");
     let src = seg.chunk.as_ref().expect("voxels");
     let dst = f.chunk.as_mut().expect("voxels");
-    for (i, (d, s)) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)).enumerate() {
+    for (i, (d, s)) in dst
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(src.as_chunks::<4>().0)
+        .enumerate()
+    {
         let v = match i {
             1000 => f32::from_bits(0x7fc0_0000),
             5000 => 3.0e9,
-            _ => i32::from_le_bytes(s.try_into().expect("4 bytes")) as f32,
+            _ => i32::from_le_bytes(*s) as f32,
         };
         d.copy_from_slice(&v.to_le_bytes());
     }

@@ -264,7 +264,9 @@ cortex and off.
 7. (`-fix-ento-wm`) `MRIfixEntoWM(wm, entowm, level, lh, rh, 0)`; (`-fix-acj`) `MRIfixEntoWM(wm,
    acj, 3, lh, rh, 1)`.
 8. (`-keep-hailvcp`) each voxel whose label is 17, 18, 5 or 31 set to `lh`, 53, 54, 44, 63 to `rh`
-   (`MRIsetVoxVal`: rounded and clipped to bytes).
+   (`MRIsetVoxVal`: rounded and clipped to bytes). FreeSurfer runs this loop on several threads
+   (`OMP_NUM_THREADS`, else every logical CPU); each voxel is its own, so the result is one
+   thread's on any count (larmorx's replica runs it on its thread count, relay 61).
 9. (`-wmsa`) `Applying WMSA edits from <file>` on standard output; the file read (not read: status
    1); each voxel of the white matter's extent whose lesion label (`(int)` of the file's value there;
    outside the file's extent: FS-52/FS-53) is 77, 78, 79 or 99 set to 250.

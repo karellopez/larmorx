@@ -44,7 +44,7 @@ needs <n> argument` (`arguments` for more than one) on standard error and ends w
 | `--pct` | p | the minimum from the top `p` % (and the minimum set) |
 | `--fdr` | q | the threshold of a false discovery rate (§3) |
 | `--fdr-pos`, `--fdr-neg`, `--fdr-abs` | | its sign: +1, -1, 0 (the default) |
-| `--threads`, `--nthreads` | n | FreeSurfer's thread count (1 if unread; larmorx computes as one thread) |
+| `--threads`, `--nthreads` | n | the binarisation's and the final count's threads (1 if unread, at least 1, at most 128); the results are one thread's on any count |
 | `--abs`, `--neg` | | the input's absolute value / negated before thresholding |
 | `--bincol` | | the binarised voxels replaced by their column number (§3) |
 | `--uchar` | | the output as `uchar` (else `int`) |
@@ -187,10 +187,14 @@ voxels made 0); unread: its message, status 1.
     else its value `v` (frame `f`, as a `double`) is in when it matches (`|v - m| < 2 * FLT_MIN`
     for some match value `m`) or, without match values, is not below a set minimum nor above a set
     maximum: it gets `--binval` and is counted; else the "not" value. Written at frame `f - first`.
-    FS-1018: with more than one thread FreeSurfer's matching loop shares its counter of match
-    values between threads (matches can be missed or made at random); larmorx computes as one
-    thread (`OMP_NUM_THREADS=1` gives FreeSurfer's), and notes FS-1018 when FreeSurfer would use
-    more.
+    FreeSurfer runs this step, and the final count (step 15), on several threads (`--threads`,
+    else `OMP_NUM_THREADS`, else every logical CPU); each voxel is its own and the counts are sums,
+    so the result is one thread's on any count, and an implementation may run them on its own
+    thread count with the same result (larmorx's replica does, relay 61). FS-1018: with more than
+    one thread FreeSurfer's matching loop shares its counter of match values between threads
+    (matches can be missed or made at random; not seen in 10 runs at 8 threads on a recorded head,
+    `validation/probes/fs-binarize/race.sh`); larmorx matches each voxel as one thread does
+    (`OMP_NUM_THREADS=1` gives FreeSurfer's), and notes FS-1018 when FreeSurfer would use more.
 11. Replacements: with replace only and transitive replacement, `Replacing <n> and propagating
     source list`, the output a copy of the input, then for each pair in order `%2d:  %4d %4d`
     (its number from 1, the two values) and every voxel equal to the first value set to the

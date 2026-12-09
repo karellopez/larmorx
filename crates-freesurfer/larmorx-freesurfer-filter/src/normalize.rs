@@ -278,42 +278,116 @@ impl Idx {
 }
 
 /// For each voxel of `(w, h, d)` (`[z][y][x]`), whether every voxel of the box `[x - r, x + r]` x
-/// `[y - r, y + r]` x `[z - r, z + r]` within the volume is `ok`: three passes of running counts
-/// of the voxels that are not.
+/// `[y - r, y + r]` x `[z - r, z + r]` within the volume is `ok`: running counts of the voxels that
+/// are not, along the rows, then of whole rows within each slice and of whole slices (relay 61:
+/// the same answers as one line at a time, in the memory's order).
 fn box_all(ok: &[bool], (w, h, d): (usize, usize, usize), r: usize) -> Vec<bool> {
     let mut cur = ok.to_vec();
-    let mut pre: Vec<u32> = Vec::new();
-    // (number of lines, line length, the offset of line l's first voxel, the stride)
-    let line = |cur: &mut Vec<bool>, pre: &mut Vec<u32>, n: usize, start: usize, stride: usize| {
+    if w == 0 || h == 0 || d == 0 || cur.len() < w * h * d {
+        return cur;
+    }
+    let mut pre: Vec<u32> = Vec::with_capacity(w + 1);
+    for row in cur[..w * h * d].chunks_exact_mut(w) {
         pre.clear();
         pre.push(0);
         let mut c = 0u32;
-        for i in 0..n {
-            c += u32::from(!cur[start + i * stride]);
+        for &v in row.iter() {
+            c += u32::from(!v);
             pre.push(c);
         }
-        for i in 0..n {
+        for (i, v) in row.iter_mut().enumerate() {
             let lo = i.saturating_sub(r);
-            let hi = (i + r).min(n - 1);
-            cur[start + i * stride] = pre[hi + 1] == pre[lo];
-        }
-    };
-    for z in 0..d {
-        for y in 0..h {
-            line(&mut cur, &mut pre, w, (z * h + y) * w, 1);
+            let hi = (i + r).min(w - 1);
+            *v = pre[hi + 1] == pre[lo];
         }
     }
-    for z in 0..d {
-        for x in 0..w {
-            line(&mut cur, &mut pre, h, z * h * w + x, w);
-        }
+    for plane in cur[..w * h * d].chunks_exact_mut(w * h) {
+        slide_blocks(plane, w, h, r);
     }
-    for y in 0..h {
-        for x in 0..w {
-            line(&mut cur, &mut pre, d, y * w + x, w * h);
-        }
-    }
+    slide_blocks(&mut cur[..w * h * d], w * h, d, r);
     cur
+}
+
+/// Over the `n` consecutive blocks of `len` elements of `v`, each element replaced by whether it
+/// and the same element of every block within `r` of its own (the window cut at the ends) are all
+/// true: a count per element of the window's false ones, a block added and one removed per step,
+/// the last `r + 1` blocks' own values kept for the removal.
+fn slide_blocks(v: &mut [bool], len: usize, n: usize, r: usize) {
+    if len == 0 || n == 0 {
+        return;
+    }
+    let keep = r.min(n - 1) + 1;
+    let mut cnt = vec![0u32; len];
+    let mut ring = vec![false; keep * len];
+    for i in 0..=r.min(n - 1) {
+        for (c, &b) in cnt.iter_mut().zip(&v[i * len..(i + 1) * len]) {
+            *c += u32::from(!b);
+        }
+    }
+    for i in 0..n {
+        let slot = (i % keep) * len;
+        ring[slot..slot + len].copy_from_slice(&v[i * len..(i + 1) * len]);
+        for (o, &c) in v[i * len..(i + 1) * len].iter_mut().zip(&cnt) {
+            *o = c == 0;
+        }
+        let j = i + r + 1;
+        if j < n {
+            for (c, &b) in cnt.iter_mut().zip(&v[j * len..(j + 1) * len]) {
+                *c += u32::from(!b);
+            }
+        }
+        if i >= r {
+            let s = ((i - r) % keep) * len;
+            for (c, &b) in cnt.iter_mut().zip(&ring[s..s + len]) {
+                *c -= u32::from(!b);
+            }
+        }
+    }
+}
+
+/// Whether `c` is one contiguous byte volume of extent `(w, h, d)` (frame 0's voxel `(x, y, z)`
+/// at byte `x + w (y + h z)`), so that [`cget`] and [`cset`] read and write that byte without a
+/// notice (relay 61: the control-point searches read it directly).
+fn contiguous_bytes(c: &Mri, (w, h, d): (i32, i32, i32)) -> bool {
+    let (wu, hu, du) = (w.max(0) as u64, h.max(0) as u64, d.max(0) as u64);
+    c.mtype == MRI_UCHAR
+        && (c.vg.width, c.vg.height, c.vg.depth) == (w, h, d)
+        && c.vox_per_row == wu
+        && c.vox_per_slice == wu * hu
+        && c.chunk
+            .as_ref()
+            .is_some_and(|b| b.len() as u64 >= wu * hu * du && c.bytes_total >= wu * hu * du)
+}
+
+/// The byte at `i` of a [`contiguous_bytes`] volume.
+#[inline]
+fn byte_at(c: &Mri, i: usize) -> u8 {
+    c.chunk.as_deref().expect("voxels")[i]
+}
+
+/// Sets the byte at `i` of a [`contiguous_bytes`] volume.
+#[inline]
+fn set_byte_at(c: &mut Mri, i: usize, b: u8) {
+    c.chunk.as_deref_mut().expect("voxels")[i] = b;
+}
+
+/// [`is_not_control`] through a frame reader where the voxel lies inside the volume (the same
+/// value, no notice possible), else through `MRIgetVoxVal`.
+#[inline]
+fn not_control_at(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    nc: Option<&Mri>,
+    rd: Option<&larmorx_freesurfer_mri::voxel::FrameReader<'_>>,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Result<bool, Fatal> {
+    match (nc, rd.and_then(|r| r.get(x, y, z))) {
+        (None, _) => Ok(false),
+        (Some(_), Some(v)) => Ok(v > 0.0),
+        (Some(_), None) => is_not_control(g, err, nc, x, y, z),
+    }
 }
 
 /// FS-589: a window of half-width `whalf` around every voxel reads the index tables `whalf`
@@ -1220,13 +1294,22 @@ pub fn mri_norm_find_control_points_in_window(
     let mut inside: Option<Vec<bool>> = None;
     let mut nctrl = 0;
     let mut val = 0i32;
+    // a contiguous byte control volume read and written directly, `not_control` through a frame
+    // reader (relay 61, speed: the same values, no notice possible on these paths)
+    let direct = contiguous_bytes(c, (w, h, d));
+    let nc_reader = not_control.and_then(|m| m.frame_reader(0));
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
-                if cget(g, err, WHAT, c, x, y, z)? > 0.0 {
+                let here = if direct {
+                    f32::from(byte_at(c, at(x, y, z)))
+                } else {
+                    cget(g, err, WHAT, c, x, y, z)?
+                };
+                if here > 0.0 {
                     continue;
                 }
-                if is_not_control(g, err, not_control, x, y, z)? {
+                if not_control_at(g, err, not_control, nc_reader.as_ref(), x, y, z)? {
                     continue;
                 }
                 let val0 = sv[at(x, y, z)];
@@ -1291,7 +1374,11 @@ pub fn mri_norm_find_control_points_in_window(
                         "val {val} - setting ({x}, {y}, {z}) as a control point"
                     );
                 }
-                cset(g, err, WHAT, c, x, y, z, ctrl)?;
+                if direct {
+                    set_byte_at(c, at(x, y, z), ctrl);
+                } else {
+                    cset(g, err, WHAT, c, x, y, z, ctrl)?;
+                }
             }
         }
     }
@@ -2647,6 +2734,10 @@ pub fn mri_norm_find_control_points(
     let mut idx: Option<Idx> = None;
     let mut tmp = mri_copy(g, out, err, c, None)?.unwrap_new();
     let mut total_filled = 0;
+    // contiguous byte control volumes read and written directly, the source's range tested first
+    // (relay 61, speed: these reads have no side effects, so their order cannot show)
+    let direct = contiguous_bytes(c, (w, h, d)) && contiguous_bytes(&tmp, (w, h, d));
+    let nc_reader = not_control.and_then(|m| m.frame_reader(0));
     #[allow(clippy::while_immutable_condition)]
     // `do { if (which < 1) break; ... } while (nfilled > 0)`
     while which >= 1 {
@@ -2655,12 +2746,23 @@ pub fn mri_norm_find_control_points(
             for y in 0..h {
                 for x in 0..w {
                     let val0 = sv[at(x, y, z)];
-                    let mut ctrl = cget(g, err, WHAT, c, x, y, z)?;
-                    if is_not_control(g, err, not_control, x, y, z)? {
-                        continue;
-                    }
-                    if !(val0 >= low && val0 <= hi && ctrl == 0.0) {
-                        continue;
+                    let mut ctrl;
+                    if direct {
+                        if !(val0 >= low && val0 <= hi) || byte_at(c, at(x, y, z)) != 0 {
+                            continue;
+                        }
+                        if not_control_at(g, err, not_control, nc_reader.as_ref(), x, y, z)? {
+                            continue;
+                        }
+                        ctrl = 0.0;
+                    } else {
+                        ctrl = cget(g, err, WHAT, c, x, y, z)?;
+                        if is_not_control(g, err, not_control, x, y, z)? {
+                            continue;
+                        }
+                        if !(val0 >= low && val0 <= hi && ctrl == 0.0) {
+                            continue;
+                        }
                     }
                     let Some(t) = lazy_idx(g, err, WHAT, &mut idx, src, whalf)? else {
                         return Ok(Ret::Null);
@@ -2684,7 +2786,11 @@ pub fn mri_norm_find_control_points(
                                     break;
                                 }
                                 if xk.abs() + yk.abs() + zk.abs() <= 1
-                                    && cget(g, err, WHAT, c, xi, yi, zi)? != 0.0
+                                    && if direct {
+                                        byte_at(c, at(xi, yi, zi)) != 0
+                                    } else {
+                                        cget(g, err, WHAT, c, xi, yi, zi)? != 0.0
+                                    }
                                 {
                                     n += 1;
                                     mean = add(mean, val);
@@ -2698,7 +2804,11 @@ pub fn mri_norm_find_control_points(
                     }
                     mean = div(mean, n as f32);
                     if val0 >= wm_target || sub(mean, val0) < half_iba {
-                        cset(g, err, WHAT, &mut tmp, x, y, z, ctrl as u8)?;
+                        if direct {
+                            set_byte_at(&mut tmp, at(x, y, z), ctrl as u8);
+                        } else {
+                            cset(g, err, WHAT, &mut tmp, x, y, z, ctrl as u8)?;
+                        }
                         if ctrl != 0.0 {
                             nfilled += 1;
                         }
@@ -3647,4 +3757,73 @@ pub fn mri_normalize_high_signal_low_std(
         Some(n) => Ret::New(n),
         None => Ret::Given,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `box_all` as relay 60 wrote it (one line at a time, strided): the reference.
+    fn box_all_lines(ok: &[bool], (w, h, d): (usize, usize, usize), r: usize) -> Vec<bool> {
+        let mut cur = ok.to_vec();
+        let mut pre: Vec<u32> = Vec::new();
+        let line =
+            |cur: &mut Vec<bool>, pre: &mut Vec<u32>, n: usize, start: usize, stride: usize| {
+                pre.clear();
+                pre.push(0);
+                let mut c = 0u32;
+                for i in 0..n {
+                    c += u32::from(!cur[start + i * stride]);
+                    pre.push(c);
+                }
+                for i in 0..n {
+                    let lo = i.saturating_sub(r);
+                    let hi = (i + r).min(n - 1);
+                    cur[start + i * stride] = pre[hi + 1] == pre[lo];
+                }
+            };
+        for z in 0..d {
+            for y in 0..h {
+                line(&mut cur, &mut pre, w, (z * h + y) * w, 1);
+            }
+        }
+        for z in 0..d {
+            for x in 0..w {
+                line(&mut cur, &mut pre, h, z * h * w + x, w);
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                line(&mut cur, &mut pre, d, y * w + x, w * h);
+            }
+        }
+        cur
+    }
+
+    /// The running counts in the memory's order give the line-by-line answers: extents from 1 to
+    /// 13 voxels a side, radii 0 to 6 (wider than the volume too), sparse and dense falses.
+    #[test]
+    fn box_all_gives_the_line_by_line_answer() {
+        let mut s = 12345u64;
+        let mut next = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 33) as usize
+        };
+        let mut cases = 0;
+        for _ in 0..300 {
+            let (w, h, d) = (1 + next() % 13, 1 + next() % 13, 1 + next() % 13);
+            let r = next() % 7;
+            let dense = 2 + next() % 40;
+            let ok: Vec<bool> = (0..w * h * d).map(|_| next() % dense != 0).collect();
+            assert_eq!(
+                box_all(&ok, (w, h, d), r),
+                box_all_lines(&ok, (w, h, d), r),
+                "{w}x{h}x{d} r {r}"
+            );
+            cases += 1;
+        }
+        assert_eq!(cases, 300);
+    }
 }

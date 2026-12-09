@@ -340,24 +340,37 @@ never wrote (a **memory** line). Since the spec finisher's relay 25 every run is
 randomization (`setarch -R`): with it, a line whose result depends on an address FreeSurfer left in such memory (a crash
 or not, an error or a table) came out the same in all four runs in some sessions only, so the hashes changed from
 session to session; without it the four runs see the same addresses every time and still differ from one another
-(their environments move the stack, the guard allocator moves the heap). The hash is the SHA-256 of the group's plain lines, each memory line and each line
+(their environments move the stack, the guard allocator moves the heap). Since the spec finisher's relay 26 the batch
+file is given to the probe (and to the candidate) by its name relative to the working folder (`../batch/<name>.txt`):
+with its absolute name the length of the scratch folder's name moved the stack below the program's arguments, and lines
+whose FreeSurfer result takes memory it never wrote (numbers cut by the end of the file, FS-49, FS-167, FS-192) changed
+with it, so relay 25's hashes held for its own scratch folder only; the hashes below are the same for any scratch
+folder (**(observed)**: two folders of very different name lengths). The hash is the SHA-256 of the group's plain lines, each memory line and each line
 where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64, zlib
-1.2.11), through the oracle-output cache, from it and twice without it (2026-11-30, the prebuilt probe from commit
-0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; relay 24's hashes of 2026-11-29, with the build
-from 8a914867 and randomization, in the note below):
+1.2.11), through the oracle-output cache, from it and twice without it (2026-12-09, the prebuilt probe from commit
+7031ec4c, the batch given relatively, log `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the earlier relays'
+hashes in the notes below):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `iread` | 2 | 400 | 49 | 0 | 0 | `032c680186be85585ec5f9d0b6d3d54f5b8924bc5eccd715449b75981bf1658e` |
+| `iread` | 2 | 400 | 59 | 0 | 0 | `5e816e15abade20ba5e9cc935f1992f657fa73a61910af654378b0a988c48255` |
 | `izread` | 1, 3 | 400 | 82 | 0 | 0 | `0769dab37b20bc955932bf6c3426a00148c959b5712f1cbfa174bce6c63bc7fd` |
 | `iwrite` | 4 | 300 | 0 | 0 | 0 | `1bd0ad1e17134a357d6fd568d4ee443599553b064d741177c868c3f289818f69` |
 | `inames` | 5 | 300 | 0 | 0 | 0 | `c7d2935c74350eb8b64a6a63effc7d9f8883b335dc9d4295e07d87c850f2f961` |
 | `ifiles` | 6 | 150 | 19 | 0 | 0 | `c1d2897dce5b12e68ec69adacafc19a035228fb5354347517e8ece32c03bd5f7` |
 | `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
 | `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
-| `irules1` | 2 to 8 | 496 | 57 | 5 | 0 | `69de5f5e1840fb4bf0a4ddd0f30f62121cfeba7c532b08cc3d97bc540220287f` |
+| `irules1` | 2 to 8 | 496 | 64 | 5 | 0 | `9b434101abe28d1a2b441e56158470fd04c2322a21fa0af92bb2f187520bf214` |
 | `irules1b` | 1, 7 | 65 | 0 | 0 | 0 | `a801ee8bbbfac8d616de688a0907aceadfb11ab3b612a1283af00d6d4b541fc1` |
-| all | | 2,601 | 284 | 5 | 0 | |
+| all | | 2,601 | 301 | 5 | 0 | |
+
+**Relay 26's probe and loop** (2026-12-09: the probe rebuilt from commit 7031ec4c with part 3's commands, the batch
+given relatively): the cases of the nine groups are unchanged (every line of their batches, seeds 7 and 13), and so
+are seven of their hashes; `iread` and `irules1` changed (from relay 25's `032c6801...`, 49, and `69de5f5e...`, 57)
+only on lines where FreeSurfer completes a number cut by the end of the file from memory it never wrote (FS-49,
+FS-167; compared in neither mode, §9.3): relay 25's values held for its own scratch folder's name, and the rebuilt
+probe's code leaves other bytes there. With `--seed 13` only `iread` changed (`9b087a72...`, 67 memory or crash, from
+`dc7e6635...`, 63), for the same reason.
 
 **Relay 25's probe and loop** (2026-11-30: the probe rebuilt from commit 0b19bcfd with part 2's commands, the runs
 without address-space randomization; log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`): the cases of the eight
@@ -370,7 +383,7 @@ added by the same relay, with the answers to the clean room's items 166 to 168 (
 doubles and its print of a table without names).
 
 With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
-`dc7e6635...` (63 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
+`9b087a72...` (67 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
 `itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles`, `irules1` and `irules1b` as above (**(observed)**). The five exits
 are `lcalloc`'s allocations that cannot be had (FS-174: status 0 after `Cannot calloc()`).
 
@@ -397,8 +410,8 @@ mode), and on a line of `irules1`'s batch of FS-173's formats where it noted FS-
 identical in both modes: the results, the counts, `errno`, the end-of-file and error flags, the files' bytes, every
 message byte for byte. The candidate runs with the probe's layout (`setarch -R`, §9.2). The probe as its own
 candidate: no unexplained difference in either mode, 2,546 lines identical and 55 different only on memory lines
-(`iread` 49, `irules1` 6: the memory FreeSurfer never wrote differs from run to run) (**(observed)**, relay 25's log;
-relay 24's, with randomization: 2,093 and 443).
+(`iread` 49, `irules1` 6: the memory FreeSurfer never wrote differs from run to run) (**(observed)**, relay 26's log,
+the same as relay 25's; relay 24's, with randomization: 2,093 and 443).
 
 ### 9.4 The defects of part 1 (index)
 
@@ -793,19 +806,25 @@ encodings of matrices, geometries, colour tables and frames). Before the first F
 
 `compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
 lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
-it (2026-11-30, the prebuilt probe from commit 0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`):
+it (2026-12-09, the prebuilt probe from commit 7031ec4c, the batch given relatively, log
+`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; relay 25's of 2026-11-30 in the note below the table):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `itags` | 11, 12 | 500 | 75 | 54 | 0 | `f44190d4331e93acc0732ec7924f70a9f282d90954438bc3023ac16398d1e9a4` |
+| `itags` | 11, 12 | 500 | 73 | 54 | 0 | `e7b4ba19cd808a87473e18f459fb66fb5b23eaf36a0905ca2b842cc44b060a8d` |
 | `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
 | `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
 | `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
-| `irules2` | 11 to 17 | 1,706 | 363 | 15 | 0 | `778648491fe239f6d2834dd2497b8bc60afed16750025548445effb30af54182` |
+| `irules2` | 11 to 17 | 1,706 | 365 | 15 | 0 | `2f2f1e307d258ec4fd0746d376fd71b13fe24c358b036fe96d980a8249a10cfd` |
 | all | | 3,361 | 519 | 74 | 0 | |
 
+Relay 26 (the rebuilt probe, the batch given relatively): `ictab`, `ivgs` and `ifst` unchanged; `itags` (from relay
+25's `f44190d4...`, 75) and `irules2` (from `77864849...`, 363) changed only on lines where FreeSurfer completes a number
+cut by the end of the file from memory it never wrote (FS-49, FS-167, FS-192: a tag's length, a colour table's numbers;
+allowed in both modes unless the notice says `as in FreeSurfer`, §18.3), as §9.2's note says.
+
 With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, the same day: `itags`
-`3ac23ab7...` (85 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
+`d2aa2d65...` (79 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
 `49cb9dce...` (15, 4 exits), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
 or `skip_tag`'s message: negative lengths, and lengths beyond the probe's 1 GiB of address space, FS-178).
 
@@ -834,8 +853,8 @@ noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `
 with 0 for memory contents, §17.1). A line whose notices of those three all hold them is compared with `--mode reproduce`
 like every other line: the results, `errno`, the end-of-file flags and positions, the files' bytes, every message.
 The candidate runs with the probe's layout (`setarch -R`). The probe as its own candidate: no unexplained difference
-in either mode, 3,332 lines identical and 29 different only on memory lines (`itags` 2, `ifst` 3, `irules2` 24)
-(**(observed)**, the same log).
+in either mode, 3,329 lines identical and 32 different only on memory lines (`itags` 2, `ifst` 4, `irules2` 26)
+(**(observed)**, relay 26's log; relay 25's: 3,332 and 29).
 
 ### 18.4 The defects of part 2 (index)
 
@@ -1091,7 +1110,8 @@ On gifticlib's image and data-array structures (the clean room's GIFTI port, `la
   later row once a row or `M` holds an infinity or a NaN (0 times it is NaN: **(observed)**, `irules3`:
   the rows (inf, 0, 0), (1, 0.5, 0), (0, 0, 1) with the identity give (inf, NaN, NaN) and then NaN
   only, NaN of bits `ffc00000`). The volume's space becomes the desired one; result 0. Direction cosines without an inverse: the inverse's message,
-  then the product's `MatrixMultiplyD(): m1 is null` error ends the program (for a matrix with rows).
+  then the product's `MatrixMultiplyD(): m1 is null` error ends the program (for a matrix with rows;
+  `specs/freesurfer-maths.md` §2.5, status 252, **(observed)**).
   FS-220: fewer than 3 columns is rule B (prints `ERROR: DTIbvecChangeSpace(): bvecs have <n>
   columns, 3 needed`, result 1); with `reproduce` FreeSurfer's reading and writing across the rows
   in row order (a row's three numbers run into the next row's; past the matrix's last number reads
@@ -1110,18 +1130,29 @@ says what each takes and prints): `npy` (§20: the volume's extents, type, bytes
 bytes), `psn` (§23: the result, the b-value's bits and the direction) and `bcs` (§23: the result, the space after and
 the gradients), with `Gdiag_no` set by a line's `+gdiagno=<n>`. FreeSurfer's library does not export the two GIFTI
 helpers; the probe's build reaches them by name (the README). No command reaches FreeSurfer's licence check (the
-probe's binary does not contain it). The probe was rebuilt for part 3 (from commit 7031ec4c, IO3_PROBE_SHA); parts 1
-and 2's cases are unchanged and their hashes (§9.2, §18.2) were checked on it (IO3_OLD_NOTE).
+probe's binary does not contain it). The probe was rebuilt for part 3 (from commit 7031ec4c, sha256 `97e91921...`); parts 1
+and 2's cases are unchanged and their hashes (§9.2, §18.2) were checked on it (`iread`, `irules1`, `itags` and `irules2` changed only on lines that take memory FreeSurfer never wrote, §9.2's and §18.2's notes).
 
 ### 24.2 The groups and their reference hashes
 
-`compare.py refs` as §9.2 (four runs, no address-space randomization). **(observed)** on the reference machine
-(glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache, from it and twice without it (2026-12-09, log
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)** on the
+reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
+`LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-09, log
 `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`):
 
-IO3_HASHES_TABLE
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `inpy` | 20, 21 | 400 | 167 | 82 | 0 | `79cc0fc9e8aa223d59333c071aa2b3cd0af16cdc13dbbcd2752c145c582b7660` |
+| `igii` | 22 | 400 | 15 | 166 | 0 | `ac047a6720761c09f68037dd47800a534b7a8b9ca29a9ef877a28e6c0f7b0df3` |
+| `idti` | 23 | 500 | 33 | 0 | 0 | `292650d1fd34fc39713edd7e665c276cfaf9c026e7cbde6c2e1eacb062a0bf60` |
+| `irules3` | 20 to 23 | 701 | 184 | 185 | 0 | `358f665501ad809e8cda7b19b7da15c1b1b8257514260a313be5e00c74e4141c` |
+| all | | 2,001 | 399 | 433 | 0 | |
 
-With `--seed 13`, without the cache, the same day: IO3_SEED13 (**(observed)**). The groups are the README's: `inpy`
+The exits are the program's ends after FreeSurfer's messages: the `.npy` reader's (status 1), the type it cannot read
+(the failed allocation of `specs/freesurfer-mri.md`'s FS-55, status 1), the GIFTI helper's failures (status 1), and a
+gradient-space change with direction cosines that have no inverse (the product's error, status 252).
+
+With `--seed 13`, without the cache, the same day: `inpy` `8cc77ac5...` (171 memory or crash, 88 exits), `igii` `acd6f5b3...` (11, 181 exits), `idti` `12665128...` (33, 3 exits), `irules3` as above (**(observed)**). The groups are the README's: `inpy`
 (§20, §21), `igii` (§22), `idti` (§23) and the fixed cases of `irules3` (§21's list, the helpers' failures and types,
 the writers', names' and space changes' edges, FS-199 to FS-220). The memory and crash lines are FreeSurfer's crashes
 (FS-199 at version 3.x and, in the probe, at 3.0; FS-200, FS-203, FS-204, FS-205, FS-207 without a shape, FS-217,
@@ -1140,7 +1171,7 @@ contents, an address, a crash or a size beyond the probe's memory). Every other 
 the results, the volumes' voxels, the values' bits, the files' bytes, every message byte for byte, the verbose
 reports included; in `--mode reproduce` also FS-199's version 3.0 (memory lines in the probe), FS-206's extents
 from the places FreeSurfer's list wrote, FS-208, FS-210, FS-212, FS-213, FS-215, and FS-218 and FS-220 within
-the matrix. The probe as its own candidate: IO3_SELF (**(observed)**, the same log).
+the matrix. The probe as its own candidate: no unexplained difference in either mode, with `--mode reproduce` 1,993 lines identical and 8 different only on memory lines (`irules3`), with `--mode fix` 1,992 and 9; the whole loop (parts 1 to 3, 7,963 calls) 7,868 and 95, 7,867 and 96 (**(observed)**, the same log).
 
 ### 24.4 The defects of part 3 (index)
 

@@ -163,7 +163,11 @@ Since relay 25 of the spec finisher the loop starts every probe run without addr
 never wrote (a crash or not, an error or a table, as that memory's sign decides) came out the same in all four runs in
 some sessions and not in others, so the hashes changed from session to session. Without it each of the four runs sees
 the same addresses every time, and the runs still differ from one another where it matters (their environments move
-the stack, the guard allocator moves the heap): the hashes are the same in every session. Lines that are therefore no
+the stack, the guard allocator moves the heap): the hashes are the same in every session. Since relay 26 the batch file is
+given to the probe and to the candidate by its name relative to the working folder (`../batch/<name>.txt`): with its
+absolute name the length of the scratch folder's name moved the stack below the arguments, and the lines that take
+memory FreeSurfer never wrote (numbers cut by the end of a file) changed with it; the hashes are now the same for any
+scratch folder. Lines that are therefore no
 longer memory lines are numbers cut by the end of the file (FS-49, FS-167, FS-192), which the rules below allow.
 
 The candidate is a program that takes the probe's commands (`<candidate> batch <file>`, run in the same
@@ -285,3 +289,12 @@ Part 3's groups (relay 26 of the spec finisher):
   `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; the first run of the day, with randomization, in
   `fs-io-probe-r25-final-randomized-2026-11-30.log`: its hashes of `ictab`, `irules2` and, at seed 13, `irules1`
   changed between sessions, which is why the loop now runs without it).
+- Relay 26 of the spec finisher (2026-12-09), the prebuilt probe from `7031ec4c` (parts 1 to 3) and the batch given
+  relatively: `refs` (seed 7) the hashes of the spec's §9.2, §18.2 and §24.2 (7,963 calls: part 1's 2,601 with 301
+  memory or crash lines, part 2's 3,361 with 519, part 3's 2,001 with 399), the same through the oracle-output cache
+  (once with every entry re-run, then from it twice) and twice without it; seed 13 without the cache (the hashes in
+  §9.2, §18.2 and §24.2); the probe as its own candidate: no unexplained difference in either mode (7,868 lines
+  identical and 95 different on memory lines only with `--mode reproduce`, 7,867 and 96 with `--mode fix`) (log
+  `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the runs with the absolute batch name, whose hashes of `iread`,
+  `irules1`, `itags` and `irules2` depended on the scratch folder's name, in `fs-io-probe-r26-final-abspath-2026-12-09.log`
+  and `fs-io-probe-r26-final-stale-cache-2026-12-09.log`).

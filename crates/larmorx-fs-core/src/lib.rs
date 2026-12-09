@@ -18,9 +18,10 @@
 //! resampling by whole factors and changes of type, the frame-range samplers, the trilinear kernel
 //! and splatting, derivatives, gradients and neighbour counts, linear transforms of a volume,
 //! resampling onto a template's grid and replacing a value), and its file helpers (`io`,
-//! `specs/freesurfer-io.md` part 1: C streams and znz files, the readers and writers of one
+//! `specs/freesurfer-io.md` parts 1 to 3: C streams and znz files, the readers and writers of one
 //! number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
-//! zeroed allocation).
+//! zeroed allocation; the tags, binary colour tables and `FStagsIO`; NumPy `.npy` volumes, two
+//! GIFTI helpers and the diffusion files, names and gradient spaces).
 //!
 //! No global state: a program run owns one [`Process`], which holds what FreeSurfer keeps
 //! process-wide (§1) and the environment table it reads (porting guide §9.1: the library never

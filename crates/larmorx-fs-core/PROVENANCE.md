@@ -156,3 +156,23 @@ made ready for the clean room), its later parts never built from. Its inputs:
 | [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §18.1 and §8.6, [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4 and §11 and this crate's clean rooms of them | the matrix texts' `%s` and `%f` (`maths::mfiles`), `MatrixPrint`, the header-only volume's messages, `vgprint`, `geomprint` and the shear removal |
 | The open probe folder (its README's part-2 commands and encodings, `compare.py`, `fs_io_probe.cpp`'s calls and print forms) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §18 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 
+Parts 1 and 2 were checked again against the spec as of commit `50b42316` (2026-12-09: the spec writer's answers to
+the clean room's items 176 to 181, FS-189 allowed in both modes, §13's count of 0, §14's lengths with `addtaglength`,
+§17's `read_tagid_len` and frames' line), which stated what the clean room had built: no change.
+
+## Clean-room implementation from specs/freesurfer-io.md (part 3)
+
+`src/io/npy.rs`, `gii.rs` and `dti.rs` (FreeSurfer 8.2.0's `.npy` reader, two GIFTI helpers and the diffusion
+files, names and gradient spaces, part 3 of queue items C3.1-25 onwards) were written by the same clean-room
+implementers, under the same restrictions, from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §19 to §24
+as of commit `50b42316` (2026-12-09; part 3 made ready for the clean room), its later parts never built from. Its
+inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §19 to §24 | `npy2mri` (the magic, versions and header lengths, the dictionary's parse, the missing entries, the verbose report, the squeeze, the types, the volume, the data and its byte swaps, the C-order move), `gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`, `DTIwriteBValues`, `DTIwriteBVectors`, `DTIparsePulseSeqName`, `DTIbvecChangeSpace`; the defects FS-199 to FS-220 and FS-55 with their corrections and `reproduce` |
+| [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4 and [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §2.5, §8.6 and §8.8, and this crate's clean rooms of them | the volume's allocation from its step 2 (split out of `mri::volume` for §20 step 13's own shape messages), `MatrixMultiplyD`, `MatrixPrint`, `MatrixInverse` |
+| NumPy's description of the `.npy` format (its magic, versions 1 to 3, the header's dictionary, its padding), ISO C 7.21.6 (`printf`'s `%f` and `%p`, `sscanf`'s `%lf` and `%d`) | the files' layout, the printed numbers and offsets |
+| larmorx's own code: `larmorx_io::gifti` (the main package's GIFTI port: `Gifti`, `GiftiImage`, `DataArray`, `add_empty_darray`), `larmorx_core::cscan` (`sscanf_f64`, `sscanf_i32`), `larmorx_core::defects` | the GIFTI structures the two helpers work on, the pulse-sequence name's numbers, the defect register's entries |
+| The open probe folder (its README's part-3 commands, `compare.py`, `fs_io_probe.cpp`'s calls and print forms; not `build.sh` or `gifti_statics.cpp`) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §24 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+

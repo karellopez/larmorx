@@ -56,3 +56,116 @@ fn print_digests() {
     println!("reproduce {}", cases_digest(UpstreamDefects::Reproduce));
     println!("fix {}", cases_digest(UpstreamDefects::Fix));
 }
+
+/// A `float` segmentation for the thread test: the golden labels with a NaN and 3e9 among them
+/// (FS-12's notices of every id's statistics).
+fn write_float_seg(dir: &std::path::Path) {
+    use larmorx_freesurfer_core::globals::Globals;
+    use larmorx_freesurfer_core::run::Environment;
+    use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+    use larmorx_freesurfer_mri::mri::{MRI_FLOAT, mri_alloc_sequence};
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut o, mut e) = (std::io::sink(), std::io::sink());
+    let env = Environment::default();
+    let p = dir.join("seg.mgz");
+    let seg = mri_read_volume(
+        &mut g,
+        &mut o,
+        &mut e,
+        &env,
+        None,
+        p.to_str().expect("UTF-8"),
+    )
+    .expect("read")
+    .expect("a volume");
+    let n = common::N;
+    let mut f =
+        mri_alloc_sequence(&mut g, &mut o, &mut e, n, n, n, MRI_FLOAT, 1).expect("a volume");
+    let src = seg.chunk.as_ref().expect("voxels");
+    let dst = f.chunk.as_mut().expect("voxels");
+    for (i, (d, s)) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)).enumerate() {
+        let v = match i {
+            1000 => f32::from_bits(0x7fc0_0000),
+            5000 => 3.0e9,
+            _ => i32::from_le_bytes(s.try_into().expect("4 bytes")) as f32,
+        };
+        d.copy_from_slice(&v.to_le_bytes());
+    }
+    let q = dir.join("segf.mgz");
+    mri_write(
+        &mut g,
+        &mut o,
+        &mut e,
+        &env,
+        None,
+        &mut f,
+        q.to_str().expect("UTF-8"),
+        None,
+        -1,
+    )
+    .expect("written");
+}
+
+/// The ids' statistics (the loop FreeSurfer runs on OpenMP's threads; the port's since relay 49)
+/// give one thread's answer on 2, 3, 5 and 8 threads (relay 61: the notices merged in the ids'
+/// order): every golden case (the partial-volume case without `--pv`: seconds in a debug build)
+/// and a `float` segmentation with a NaN and a value beyond `int` (FS-12 in every id's
+/// statistics), in both modes, each on one count in turn against one thread: the exit status,
+/// both streams (larmorx's notices with their details) and every file written.
+#[test]
+fn the_thread_counts_give_one_thread_s_answer() {
+    let (d1, dn) = (
+        tempfile::tempdir().expect("a folder"),
+        tempfile::tempdir().expect("a folder"),
+    );
+    for d in [&d1, &dn] {
+        common::write_inputs(d.path());
+        write_float_seg(d.path());
+    }
+    let mut cases: Vec<(Vec<String>, Vec<&str>)> = (0..common::CASES.len())
+        .map(|k| {
+            let args: Vec<String> = common::CASES[k]
+                .iter()
+                .filter(|a| **a != "--pv")
+                .map(|s| (*s).to_owned())
+                .collect();
+            (args, common::OUTPUTS[k].to_vec())
+        })
+        .collect();
+    // `--pv`'s volume left behind as a positional argument: drop it with the option
+    if let Some(i) = cases[1].0.iter().position(|a| a == "--sum") {
+        let pv_at = i + 2;
+        if cases[1].0.get(pv_at).is_some_and(|a| a == "t1.mgz") {
+            cases[1].0.remove(pv_at);
+        }
+    }
+    cases.push((
+        [
+            "--seg", "segf.mgz", "--sum", "s7.stats", "--in", "t1.mgz", "--id", "2", "41", "3",
+            "17", "--robust", "10",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect(),
+        vec!["s7.stats"],
+    ));
+    let mut noted = 0;
+    for (k, (args, outs)) in cases.iter().enumerate() {
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            let threads = [2, 3, 5, 8][k % 4];
+            let run = |dir: &std::path::Path, t: usize| {
+                let (status, text, err) = common::run_args_threads(dir, args, mode, t);
+                let files: Vec<String> = outs
+                    .iter()
+                    .map(|name| common::digest(&dir.join(name)))
+                    .collect();
+                (status, text, err, files)
+            };
+            let one = run(d1.path(), 1);
+            noted += usize::from(one.2.contains("upstream defect FS-12 "));
+            let many = run(dn.path(), threads);
+            assert_eq!(many, one, "case {k} {args:?}, {mode:?}, {threads} threads");
+        }
+    }
+    assert!(noted >= 2, "{noted}");
+}

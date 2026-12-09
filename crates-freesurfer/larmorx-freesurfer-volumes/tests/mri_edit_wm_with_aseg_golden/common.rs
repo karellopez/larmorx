@@ -421,25 +421,24 @@ pub fn mask(out: &str, err: &str) -> String {
 /// Runs case `k` in `dir` (the inputs written again there, every case's outputs removed first)
 /// with `mode`: the exit status and the two streams (masked by [`mask`]).
 pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects) -> (u8, String) {
-    let (status, text, _) = run_args_threads(dir, &cases().swap_remove(k), mode, 1);
-    (status, text)
-}
-
-/// Runs `args` in `dir` (the inputs written again there, every case's outputs removed first) with
-/// `mode` on `threads` threads: the exit status, the two streams masked by [`mask`], and standard
-/// error as it is (larmorx's notices included).
-pub fn run_args_threads(
-    dir: &Path,
-    args: &[String],
-    mode: UpstreamDefects,
-    threads: usize,
-) -> (u8, String, String) {
     for outs in OUTPUTS {
         for name in outs {
             let _ = std::fs::remove_file(dir.join(name));
         }
     }
     write_inputs(dir);
+    let (status, text, _) = run_args_threads(dir, &cases().swap_remove(k), mode, 1);
+    (status, text)
+}
+
+/// Runs `args` in `dir` (the inputs there) with `mode` on `threads` threads: the exit status, the
+/// two streams masked by [`mask`], and standard error as it is (larmorx's notices included).
+pub fn run_args_threads(
+    dir: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (u8, String, String) {
     let settings = Settings {
         threads,
         mode,

@@ -8,7 +8,9 @@ before the step (the replay tool, ``larmorx_validation.freesurfer.replay.rebuild
 count: ``OMP_NUM_THREADS`` and the step's thread options), then ``--rounds`` rounds of FreeSurfer's
 program (its launcher, uncached: the oracle-output cache would serve a stored run) and the port
 (``<larmorx-freesurfer> --n-threads N --upstream-defects <mode> freesurfer <step's command>``)
-alternately, each timed on the wall clock; the exit statuses must be the recorded one. The rebuilt
+alternately (with ``--base <larmorx-freesurfer>``, a second port binary, the build before a change,
+in the same rounds: relay 61 of track D), each timed on the wall clock; the exit statuses must be
+the recorded one. The rebuilt
 folder is removed after its step. The outputs' identity is the replays' (the program's validation
 record); this measures time only. Run it inside a memory box on a quiet machine (the user's rule
 of 2026-11-30: the same thread count on both sides):
@@ -52,6 +54,7 @@ def timed(argv: list[str], rb: replay.Rebuilt) -> tuple[int, float]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bin", type=Path, required=True)
+    ap.add_argument("--base", type=Path, help="a second port binary timed in the same rounds")
     ap.add_argument("--steps", nargs="+", required=True)
     ap.add_argument("--runs", nargs="*", default=None)
     ap.add_argument("--threads", nargs="+", type=int, default=[1, 4, 8])
@@ -75,18 +78,26 @@ def main() -> int:
                 official = [str(fs), *rb.argv[1:]]
                 port = [str(a.bin.resolve()), "--n-threads", str(n), "--upstream-defects",
                         a.mode, "freesurfer", *rb.argv]  # fmt: skip
-                t_fs, t_port, codes = [], [], set()
+                base = [str(a.base.resolve()), *port[1:]] if a.base else None
+                t_fs, t_port, t_base, codes = [], [], [], set()
                 for _ in range(a.rounds):
                     c1, s1 = timed(official, rb)
                     c2, s2 = timed(port, rb)
                     t_fs.append(s1)
                     t_port.append(s2)
                     codes.update((c1, c2))
+                    if base:
+                        c3, s3 = timed(base, rb)
+                        t_base.append(s3)
+                        codes.add(c3)
                 ok = codes == {step.exit}
                 row = {"run": run, "step": step.label, "threads": n, "freesurfer": t_fs,
                        "port": t_port, "exit_ok": ok}  # fmt: skip
+                if base:
+                    row["base"] = t_base
                 rows.append(row)
                 print(f"{run} {step.label} t{n}: FreeSurfer {min(t_fs):.2f} s, port {min(t_port):.2f} s"
+                      f"{f', base {min(t_base):.2f} s' if base else ''}"
                       f"{'' if ok else ' EXIT DIFFERS'}", flush=True)  # fmt: skip
                 shutil.rmtree(dest)
     a.json.parent.mkdir(parents=True, exist_ok=True)

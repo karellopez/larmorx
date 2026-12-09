@@ -56,7 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     rows: dict[int, dict] = {}
     for n in a.threads:
         js = a.out / f"{a.probe}-s{a.seed}-t{n}.json"
-        cand = f"{a.bin.resolve()} --n-threads {n} --upstream-defects {{mode}} freesurfer {a.program}"
+        cand = (
+            f"{a.bin.resolve()} --n-threads {n} --upstream-defects {{mode}} freesurfer {a.program}"
+        )
         p = subprocess.run(
             [sys.executable, "-P", str(script), "--seed", str(a.seed), "--candidate", cand,
              "--json", str(js), *a.rest],
@@ -73,7 +75,9 @@ def main(argv: list[str] | None = None) -> int:
             c for c in rows[first].keys() | rows[n].keys() if rows[first].get(c) != rows[n].get(c)
         )
         same &= not diff
-        print(f"t{n} against t{first}: {len(diff)} cases differ{': ' + str(diff[:10]) if diff else ''}")
+        print(
+            f"t{n} against t{first}: {len(diff)} cases differ{': ' + str(diff[:10]) if diff else ''}"
+        )
     print("SAME-ON-EVERY-COUNT" if same else "DIFFERS")
     return 0 if same else 1
 

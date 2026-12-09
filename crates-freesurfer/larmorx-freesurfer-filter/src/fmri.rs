@@ -1014,17 +1014,129 @@ pub fn fmri_extract_frames(
     }
     let mut ss = mri_clone_by_space(g, out, err, mri, mri.mtype, framelist.len() as i32)?;
     mri_copy_pulse_parameters(mri, &mut ss);
+    if !extract_frames_fast(g, mri, framelist, &mut ss) {
+        extract_frames_serial(g, err, mri, framelist, &mut ss)?;
+    }
+    Ok(Some(ss))
+}
+
+/// [`fmri_extract_frames`]' voxel loop as one thread runs it (columns outermost, the frames
+/// innermost, `MRIgetVoxVal` and `MRIsetVoxVal` per voxel).
+fn extract_frames_serial(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    framelist: &[i32],
+    ss: &mut Mri,
+) -> Result<(), Fatal> {
     for c in 0..mri.vg.width {
         for r in 0..mri.vg.height {
             for s in 0..mri.vg.depth {
                 for (n, &f) in framelist.iter().enumerate() {
                     let v = gv(g, err, mri, c, r, s, f)?;
-                    sv(g, err, &mut ss, c, r, s, n as i32, v)?;
+                    sv(g, err, ss, c, r, s, n as i32, v)?;
                 }
             }
         }
     }
-    Ok(Some(ss))
+    Ok(())
+}
+
+/// [`fmri_extract_frames`]' voxel loop, which FreeSurfer runs over the columns on OpenMP's
+/// threads (a plain `#pragma omp parallel for`), on [`Globals::threads`] threads (relay 61, the
+/// user's rule of 2026-11-30): for each output frame, runs of whole slices shared out, each voxel
+/// read through a [`FrameReader`](larmorx_freesurfer_mri::voxel::FrameReader) and stored as
+/// `MRIsetVoxVal` stores it into the `uchar`, `int` or `float` output (one contiguous buffer),
+/// each thread with its own copy of the globals. `false` (the caller then runs FreeSurfer's loop on
+/// this thread, which writes every voxel again) for another type or layout, a frame
+/// `MRIgetVoxVal` reads otherwise, or a conversion that notes a defect (FS-12: the order of the
+/// threads' notices would pick another first detail). So the volume and the notices are one
+/// thread's for any thread count.
+fn extract_frames_fast(g: &Globals, mri: &Mri, framelist: &[i32], ss: &mut Mri) -> bool {
+    use larmorx_freesurfer_mri::mri::MRI_UCHAR;
+    use larmorx_freesurfer_mri::voxel::{int_voxel_value, uchar_voxel_value};
+    let size = match ss.mtype {
+        MRI_UCHAR => 1usize,
+        MRI_INT | MRI_FLOAT => 4,
+        _ => return false,
+    };
+    let (w, h, d) = (ss.vg.width, ss.vg.height, ss.vg.depth);
+    if w <= 0 || h <= 0 || d <= 0 || (w, h, d) != (mri.vg.width, mri.vg.height, mri.vg.depth) {
+        return false;
+    }
+    let (wu, hu, du) = (w as usize, h as usize, d as usize);
+    let vol = wu * hu * du;
+    if ss.vox_per_row != wu as u64
+        || ss.vox_per_slice != (wu * hu) as u64
+        || ss.vox_per_vol != vol as u64
+        || ss
+            .chunk
+            .as_ref()
+            .is_none_or(|c| c.len() < vol * size * framelist.len())
+    {
+        return false;
+    }
+    let Some(readers) = framelist
+        .iter()
+        .map(|&f| mri.frame_reader(f))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let mtype = ss.mtype;
+    let known = g.notices.as_slice().len();
+    let plane = wu * hu * size;
+    let nt = g.threads.clamp(1, du);
+    let chunk = ss.chunk.as_mut().expect("voxels");
+    for (n, rd) in readers.iter().enumerate() {
+        let body = &mut chunk[n * vol * size..(n + 1) * vol * size];
+        let work = move |mut tg: Globals, part: &mut [u8], s0: usize| -> bool {
+            for (k, pl) in part.chunks_exact_mut(plane).enumerate() {
+                let s = (s0 + k) as i32;
+                for (r, line) in pl.chunks_exact_mut(wu * size).enumerate() {
+                    for c in 0..w {
+                        let Some(v) = rd.get(c, r as i32, s) else {
+                            return false;
+                        };
+                        let at = c as usize * size;
+                        match mtype {
+                            MRI_UCHAR => line[at] = uchar_voxel_value(&mut tg, v),
+                            MRI_INT => line[at..at + 4]
+                                .copy_from_slice(&int_voxel_value(&mut tg, v).to_le_bytes()),
+                            _ => line[at..at + 4].copy_from_slice(&v.to_le_bytes()),
+                        }
+                    }
+                }
+            }
+            tg.notices.as_slice().len() == known
+        };
+        let ok = if nt == 1 {
+            work(g.clone(), body, 0)
+        } else {
+            std::thread::scope(|sc| {
+                let mut rest = body;
+                let mut at = 0usize;
+                let mut handles = Vec::with_capacity(nt);
+                for k in 0..nt {
+                    let end = (k + 1) * du / nt;
+                    let (mine, tail) = rest.split_at_mut((end - at) * plane);
+                    rest = tail;
+                    let s0 = at;
+                    at = end;
+                    let tg = g.clone();
+                    handles.push(sc.spawn(move || work(tg, mine, s0)));
+                }
+                handles
+                    .into_iter()
+                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                    .fold(true, |all, ok| all & ok)
+            })
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
 }
 
 /// `*MATRIX_RELT(m, r, c) = v` where the place may lie past the matrix's numbers: written there
@@ -1401,4 +1513,106 @@ pub fn mri_frame_norm(
     mri_free(g, err, &mut Some(mn));
     mri_free(g, err, &mut var);
     Ok(result(fresh))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::{MRI_SHORT, MRI_UCHAR};
+
+    fn notices(g: &Globals) -> Vec<(&'static str, String)> {
+        g.notices
+            .as_slice()
+            .iter()
+            .map(|n| (n.defect.id, n.detail.clone()))
+            .collect()
+    }
+
+    /// `fMRIextractFrames` on 1 to 8 and 13 threads against its serial loop: the volume and the
+    /// notices, for `uchar`, `short` (the serial path), `int` (values beyond a float's 24 bits; one
+    /// beyond `int` that notes FS-12: the serial path) and `float` (NaNs and infinities from their
+    /// bits) inputs of three frames, frame lists in and out of order, on an odd extent.
+    #[test]
+    fn the_threads_give_the_serial_loop_s_answer() {
+        let (w, h, d) = (7, 5, 9);
+        let (mut fast, mut runs) = (0, 0);
+        for mtype in [MRI_UCHAR, MRI_SHORT, MRI_INT, MRI_FLOAT] {
+            for big in [false, true] {
+                let mut g0 = Globals::new(UpstreamDefects::Reproduce);
+                let (mut o, mut e) = (std::io::sink(), std::io::sink());
+                let mut m = mri_alloc_sequence(&mut g0, &mut o, &mut e, w, h, d, mtype, 3)
+                    .expect("a volume");
+                let size = m.bytes_per_vox;
+                let c = m.chunk.as_mut().expect("voxels");
+                for (i, b) in c.chunks_exact_mut(size).enumerate() {
+                    let i = i as i64;
+                    match mtype {
+                        MRI_UCHAR => b[0] = (i * 37 % 256) as u8,
+                        MRI_SHORT => {
+                            b.copy_from_slice(&((i * 977 % 60000 - 30000) as i16).to_le_bytes())
+                        }
+                        MRI_INT => {
+                            let v = match i {
+                                40 if big => i32::MAX,
+                                _ => (i * 1_234_567 % 40_000_000 - 20_000_000) as i32,
+                            };
+                            b.copy_from_slice(&v.to_le_bytes());
+                        }
+                        _ => {
+                            let bits = match i % 50 {
+                                3 => 0x7fc0_0000,
+                                7 => 0x7f80_0001,
+                                11 => 0xff80_0000,
+                                _ => ((i * 7) as f32 * 0.25 - 30.0).to_bits(),
+                            };
+                            b.copy_from_slice(&bits.to_le_bytes());
+                        }
+                    }
+                }
+                for list in [&[2, 0][..], &[1][..], &[0, 1, 2, 1][..]] {
+                    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+                        let mut sg = Globals::new(mode);
+                        let mut want = mri_clone_by_space(
+                            &mut sg,
+                            &mut o,
+                            &mut e,
+                            &m,
+                            mtype,
+                            list.len() as i32,
+                        )
+                        .expect("a volume");
+                        extract_frames_serial(&mut sg, &mut e, &m, list, &mut want)
+                            .expect("serial");
+                        for threads in [1, 2, 3, 4, 5, 8, 13] {
+                            let mut tg = Globals::new(mode);
+                            tg.threads = threads;
+                            let mut probe = mri_clone_by_space(
+                                &mut tg,
+                                &mut o,
+                                &mut e,
+                                &m,
+                                mtype,
+                                list.len() as i32,
+                            )
+                            .expect("a volume");
+                            if extract_frames_fast(&tg, &m, list, &mut probe) {
+                                fast += 1;
+                            }
+                            let got = fmri_extract_frames(&mut tg, &mut o, &mut e, &m, list)
+                                .expect("the loop")
+                                .expect("a volume");
+                            let what = format!(
+                                "type {mtype}, big {big}, {list:?}, {mode:?}, {threads} threads"
+                            );
+                            assert_eq!(got.chunk, want.chunk, "{what}");
+                            assert_eq!(notices(&tg), notices(&sg), "{what}");
+                            runs += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(runs > 0 && fast > 0, "{runs} {fast}");
+    }
 }

@@ -318,7 +318,7 @@ impl Process {
         };
         // step 5
         let total = 6 + 2 + len_size as u64 + header_len;
-        if total % 16 != 0 {
+        if !total.is_multiple_of(16) {
             let skip = 16 - total % 16;
             if self.mode().reproduce() {
                 self.note(

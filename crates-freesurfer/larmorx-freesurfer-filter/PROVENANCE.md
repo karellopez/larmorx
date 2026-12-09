@@ -92,3 +92,8 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
   for any count (the soap bubble's largest change kept per thread and combined: FS-584 never
   reproduced); `MRIframeMean` and `fMRIcovariance` visit the voxels slices outermost where every
   access is within the volumes.
+  Relay 61 (track D): `fMRIextractFrames`' loop (a plain OpenMP loop) on the run's threads (runs of
+  whole slices, `uchar`/`int`/`float` outputs converted as `MRIsetVoxVal`; another type or a
+  conversion that notes a defect: one thread); `MRInormFindControlPointsInWindow`'s window test as
+  running counts in the memory's order and both control-point searches' byte control volumes read
+  and written directly (the same values, no notice possible there).

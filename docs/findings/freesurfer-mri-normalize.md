@@ -192,3 +192,7 @@ equal FreeSurfer's (provenance aside) in every run. The same thread count on bot
   (track C); `MRIgetVoxVal`/`MRIsetVoxVal`'s place in 128-bit integers (fs.mri's `voxel.rs`,
   track A). The control points' search (`normalize.rs`) is at FreeSurfer's speed on the T1 call
   and about 3 s slower on the brain call.
+
+## 5. The control points and the brain mask (relay 61)
+
+TIMING-PLACEHOLDER

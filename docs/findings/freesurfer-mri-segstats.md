@@ -34,7 +34,14 @@ before the loop (all 0), so no iteration sees another's values (with `--dontrun`
 in the loop and stays at its private 0). The thread count never changes the table. The port runs
 the ids on `Settings::threads` threads (each id with its own copy of the globals; what each prints
 and notes applied in id order: FreeSurfer's one-thread order), the same output at any count
-(checked: 1 and 10 threads on ds000005's `wmparc.stats` call, byte for byte).
+(checked: 1 and 10 threads on ds000005's `wmparc.stats` call, byte for byte). Relay 61 checked the
+order of what the ids print and note the same way as the other threaded loops of track D:
+`tests/mri_segstats_golden.rs`'s `the_thread_counts_give_one_thread_s_answer` (every golden case,
+the partial-volume case without `--pv`, and a `float` segmentation with a NaN and a value beyond
+`int` among its labels, whose FS-12 notices every id's statistics give, in both modes, each on 2,
+3, 5 or 8 threads against one: status, both streams with the notices and their details, every
+file; made to fail first by swapping two ids' results) and the open probe's cases (seed 1) with the
+port on 1, 2, 3, 5 and 8 threads: SEGSTATS-PROBE-PLACEHOLDER
 
 ## 3. Speed and memory
 

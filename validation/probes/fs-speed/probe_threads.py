@@ -8,8 +8,9 @@ cases with the candidate ``<larmorx-freesurfer> --n-threads <n> --upstream-defec
 freesurfer <program>`` against FreeSurfer 8.2.0's official program (one thread, through the
 oracle-output cache: served after the first run); its JSON summary is kept as
 ``<out>/<probe>-s<seed>-t<n>.json``. Then each case's row (the exit statuses, the differences from
-the official run, the notices' IDs, the verdict) on every count must equal the row on the first
-count: the port's answer does not depend on its threads (relay 61 of track D, the user's rule of
+the official run, the notices' IDs, the verdict; for a counted case, whose official run may change
+from run to run, only the port's exit status and notices) on every count must equal the row on the
+first count: the port's answer does not depend on its threads (relay 61 of track D, the user's rule of
 2026-11-30). Run it inside a memory box; the probes refuse diagnostic settings themselves.
 
     scripts/orchestration/boxed.sh 20 python -P validation/probes/fs-speed/probe_threads.py \\
@@ -41,6 +42,19 @@ def clean(x):
     return x
 
 
+def port_side(row: dict) -> dict:
+    """A row as the port's runs decide it. A counted case (``skip``: the official program reads
+    memory it does not own, its own output may change from run to run, and the probes run such
+    cases fresh) keeps only the port's exit status and notices: the differences from that run of
+    the official program are not the port's."""
+    row = clean(row)
+    if any(isinstance(v, dict) and v.get("skip") for v in row.values()):
+        row = {k: ({"exit": v.get("exit"), "notices": v.get("notices")} if isinstance(v, dict)
+                   and "exit" in v else v)
+               for k, v in row.items() if k != "official_exit"}  # fmt: skip
+    return row
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--probe", required=True)
@@ -49,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--threads", nargs="+", type=int, default=[1, 2, 3, 5, 8])
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--reuse", action="store_true", help="compare the JSONs already in --out")
     ap.add_argument("rest", nargs="*", help="the probe's own options, after --")
     a = ap.parse_args(argv)
     script = REPO / "validation" / "investigations" / a.probe / "compare.py"
@@ -59,14 +74,17 @@ def main(argv: list[str] | None = None) -> int:
         cand = (
             f"{a.bin.resolve()} --n-threads {n} --upstream-defects {{mode}} freesurfer {a.program}"
         )
-        p = subprocess.run(
-            [sys.executable, "-P", str(script), "--seed", str(a.seed), "--candidate", cand,
-             "--json", str(js), *a.rest],
-            capture_output=True, text=True, check=False,
-        )  # fmt: skip
+        code = "reused"
+        if not (a.reuse and js.exists()):
+            p = subprocess.run(
+                [sys.executable, "-P", str(script), "--seed", str(a.seed), "--candidate", cand,
+                 "--json", str(js), *a.rest],
+                capture_output=True, text=True, check=False,
+            )  # fmt: skip
+            code = p.returncode
         summary = json.loads(js.read_text(encoding="utf-8"))
-        rows[n] = {r.get("case"): clean(r) for r in summary["rows"]}
-        print(f"t{n}: exit {p.returncode}, {summary.get('cases')} cases, "
+        rows[n] = {r.get("case"): port_side(r) for r in summary["rows"]}
+        print(f"t{n}: exit {code}, {summary.get('cases')} cases, "
               f"{json.dumps(summary.get('verdicts'), sort_keys=True)}", flush=True)  # fmt: skip
     first = a.threads[0]
     same = True

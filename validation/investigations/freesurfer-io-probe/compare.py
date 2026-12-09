@@ -138,7 +138,7 @@ C_WRITES = ["w1", "w2", "w3", "w4", "wi", "wl", "ws", "wf", "pf", "wd"]
 Z_WRITES = ["zw1", "zw2", "zw3", "zw4", "zwi", "zwl", "zws", "zwu", "zwf", "zwd"]
 #: Part 2 (§18.3): the defects whose correction holds in both modes (FreeSurfer's result there is memory
 #: contents, a crash or the machine's memory), and those of a number cut by the end of the file (§17.1)
-BOTH2 = "FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-191"
+BOTH2 = "FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-189,FS-191"
 SLOT2 = "FS-49,FS-167,FS-192"
 
 

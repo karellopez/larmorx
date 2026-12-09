@@ -11,7 +11,9 @@ of the official programs and of the open probe (part 1's §9), and the cited sta
 clean-room reader (the gaps filled as behaviour), the defects' texts in `larmorx_core::defects` checked; amended by its
 relay 25 (2026-11-30) with the answers to the clean room's items 166 to 168 (§1's gzip wrapper, §7) and the fixed
 group `irules1b`. **Part 2 (§10-18) by its relay 25 (2026-11-30)**, the same way (§18's plan on the same probe, grown
-by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the file that §100 held). Only the
+by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the file that §100 held); amended by its
+relay 26 (2026-12-09) with the answers to the clean room's items 176 to 181 (§13's FS-189 allowed in both modes,
+§13's count of 0, §14's lengths with `addtaglength`, §17's `read_tagid_len` and frames' line). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -560,7 +562,8 @@ read), the table gets the version read; each entry's floats are `(float)i / 255.
 (`r/255`, ..., `a = 255 - t`); its tissue type and voxel count are 0 (memory contents in FreeSurfer,
 which nothing reads for such a table). Errors (each returns no table): version 1 `nentries was <n>`
 (never: the count is positive), `file name length was <n>`, `structure <s> name length was <n>`
-for negative lengths; version 2 `nentries was <n>`, `file name length was <n>`, `read entry index
+for negative lengths; version 2 `nentries was <n>` for a negative count (a count of 0 is no error: a table of no
+places, **(observed)**, `ictab`), `file name length was <n>`, `read entry index
 <s>` for a negative structure number, `Duplicate structure <s>`, `structure <s> name length was
 <n>`; each message starts `CTABreadFromBinaryV1: ` or `CTABreadFromBinaryV2: ` (`ERROR_BADPARM` for
 version 1's count, `ERROR_BADFILE` otherwise). On a C stream every name the file cannot complete
@@ -583,8 +586,16 @@ Defects:
   memory contents after it in FreeSurfer; a clean room ends it after the file's bytes (both modes).
 - FS-188: version 1 with a name length of 1,024 or more writes a zero byte past the name
   (harmless below 1,064, another object's memory beyond): both modes write nothing there.
-- FS-189: version 2 with a structure number at or beyond the count reads and writes outside the
-  table: both modes the error `CTABreadFromBinaryV2: read entry index <s>`, no table.
+- FS-189: version 2 with a structure number at or beyond the count reads the table's place `s` outside the table
+  (and, where it finds zero there, stores the entry there): FreeSurfer's result is what the memory after the table's
+  places holds, a table, the error `Duplicate structure <s>` or a crash, as the count, the structure number and the
+  allocator decide (**(observed)** for counts 0 to 9, 16, 17, 16,383 to 16,385 and 70,000 with `s` equal to the count
+  and one more, both streams, the probe's four runs of §18.2: in the plain runs a table for `s` equal to a count of 0,
+  1, 2, 4, 6, 8 or 16, for one more than a count of 0 or 1, and for both from 16,383 on; `Duplicate structure <s>` for
+  `s` equal to an odd count of 3 to 17 and for one more than a count of 2 to 17; in the guard runs `Duplicate
+  structure <s>` or a crash; of these lines only those with `s` equal to an odd count of 3 to 17 are the same in all
+  four runs, `Duplicate structure <s>`). Both modes the error
+  `CTABreadFromBinaryV2: read entry index <s>`, no table: its lines may differ in both modes (§18.3).
 - FS-190: znz version 2 does not skip a name's bytes after its first 1,023: they are read as the
   numbers that follow. Rule A: skipped by default; `reproduce` reads them so.
 - FS-191: counts and lengths are allocated before they are read: beyond the machine's memory
@@ -602,9 +613,11 @@ Defects:
 
 ## 14. Tag lengths (`FStagsIO::getlen_*`)
 
-Each returns the data's length, plus 4 (the tag number) and 8 (the length field, when the tag has
-one) with `addtaglength`. In an `.mgz` tags 1, 10, 11, 12 have no length field; in the NIfTI
-extension every tag has one. Data lengths: a matrix 1,600 (`.mgz`) or 64 (extension); a colour table
+Each returns the data's length; with `addtaglength` it adds 4 (the tag number) and 8 (the length field) in the NIfTI
+extension, where every tag has one; in an `.mgz` 4 and 8, except that `getlen_tag` of tags 1, 10, 11 and 12, the
+colour table's length, the GCA morph's geometries' and its labels' add 4 only. The geometries' length adds 4 only even
+with shears (tag 15, whose length field the writer does write in an `.mgz`: **(observed)** 1,204 for two geometries
+with shears, `ifst`'s `fsl geom ... 0 1 0`), and the morph's metadata's adds 12 in both forms. Data lengths: a matrix 1,600 (`.mgz`) or 64 (extension); a colour table
 its binary form (§13, version 2's or else version 1's layout); frames `10 x nframes x 1,288` (`.mgz`;
 1,288 = the frame structure's size) or `1,032 x nframes` (extension); a GCA morph's two geometries
 `2 x 588` (`.mgz`) or `160` plus the two names' lengths (extension), 24 more with shears; the morph's
@@ -677,8 +690,9 @@ starts with the tag number and, where the tag has one (§14), the data length it
 ## 17. The same tags: readers
 
 - `read_tagid_len(&len, tagwithzerolen)`: as `znzTAGreadStart` (§11), except that in the extension
-  every tag is followed by its 64-bit length (read before `tagwithzerolen` is considered: the extension's tags all have
-  one).
+  every tag is followed by its 64-bit length, which is read and returned for every tag: `tagwithzerolen` and the
+  `.mgz`'s tags without a length change nothing there (**(observed)**, `irules2`: a tag of every number with a length
+  of 9 and `tagwithzerolen` equal to it gives `len` 9).
 - `read_data(buf, len)`: `len` bytes into the caller's buffer. Returns 0.
 - `read_matrix()`: the extension's 16 floats, or an `.mgz`'s 1,600 bytes of text as `znzReadMatrix`
   scans them (without the tag start: the caller has read it; FS-179, FS-180); with `DIAG_INFO`, `[DEBUG]
@@ -687,7 +701,8 @@ starts with the tag number and, where the tag has one (§14), the data length it
 - `read_mri_frames(mri, len)`: the volume's frames in §16's form (each name over the frame's name
   field, the matrix tag through `read_tagid_len` and `read_matrix`, the mixing time as a float and,
   for a diffusion frame, again as a double); then what is left of `len` after the bytes read is
-  skipped (FS-178: FreeSurfer allocates it first; a length it cannot have crashes it), with `DIAG_INFO` first
+  skipped (FS-178: FreeSurfer allocates it first; a length it cannot have crashes it), with `DIAG_INFO`, when bytes
+  are left to skip (none: no line, **(observed)** for an extension of exactly its frames, `irules2`), first
   `[DEBUG] read_mri_frames() TAG = 42  , bytes_read = <n %-6lld> (<start %-6lld> - <end %-6lld>), skip extra bytes
   <rest>` (the extension's `__read_mri_frames_niftiheaderext()`); `DIAG_INFO` also prints each frame's matrix tag
   `[DEBUG] FStagsIO::read_mri_frame() TAG = <tag %-4d>, len = <len %-6lld>` and the matrix, after `read_matrix`'s own
@@ -803,8 +818,9 @@ tables; FS-193's lengths; a double stored as a float; every writer with the diag
 `compare.py compare` as in §9.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode; its notices taken out
 before the comparison). A difference is allowed on a line where FreeSurfer did not finish and the candidate did; on a
 memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line where it noted
-one of the defects whose correction holds in both modes here (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-191:
-FreeSurfer's result there is memory contents, a crash or the machine's memory); and in both modes on a line where it
+one of the defects whose correction holds in both modes here (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-189,
+FS-191: FreeSurfer's result there is memory contents, a crash or the machine's memory; FS-189's lines at a structure
+number equal to an odd count are the same in all four runs, yet what they print is the memory after the table, §13); and in both modes on a line where it
 noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number it filled
 with 0 for memory contents, §17.1). A line whose notices of those three all hold them is compared with `--mode reproduce`
 like every other line: the results, `errno`, the end-of-file flags and positions, the files' bytes, every message.
@@ -830,7 +846,7 @@ in either mode, 3,332 lines identical and 29 different only on memory lines (`it
 | FS-186 | a name read not ended (§15) | ended | not ended | compared |
 | FS-187 | a table name without NUL (§13) | ended after the file's bytes | the same | memory lines; allowed |
 | FS-188 | version 1's name length of 1,024 or more (§13) | nothing written past the name | the same | memory or crash lines |
-| FS-189 | version 2's structure number at or past the count (§13) | the error `read entry index` | the same | memory or crash lines |
+| FS-189 | version 2's structure number at or past the count (§13) | the error `read entry index` | the same | allowed in both modes (memory: a table, `Duplicate structure` or a crash) |
 | FS-190 | znz version 2's long names (§13) | skipped | read as numbers | compared |
 | FS-191 | counts and lengths beyond memory (§13) | refused above 2^20 / 2^24 | the same | allowed in both modes |
 | FS-192 | a file that ends inside a table (§13, §17.1) | the error `the file ends inside the colour table` | the table | as FS-49 |

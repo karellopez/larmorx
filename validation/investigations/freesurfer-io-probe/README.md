@@ -101,7 +101,7 @@ colour table and a frame by `,` (a frame's matrix keeps its `/`).
 |---|---|
 | matrix | `null` (none), or `m<rows>/<cols>/<bits>/...`: a matrix of that size (`m0/4` has no rows) and its elements' float bits row by row; printed as `<rows> <cols>` and the elements' bits row by row, or `null` |
 | geometry | `g<valid>,<width>,<height>,<depth>,<18 float bits>,<name field>`: the 18 floats are `xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a z_s c_r c_a c_s s_r s_a s_s`; the name field is `x` and the hex of its first bytes (at most 1,024: the field's bytes after them are zeros), so a name with an earlier, longer name's rest after its NUL is written as those bytes. Printed the same way, as separate tokens: `<valid> <width> <height> <depth>`, the 18 bits, and the name field's bytes up to its last byte other than 0 |
-| colour table | `null`, or `c<version>,<nentries>,<file name>[,<index>/<name>/<ri>/<gi>/<bi>/<ai>]...` (names as strings, 1,023 bytes at most, no NUL; the places not given are empty); printed as `<version> <nentries> <file name to its NUL>`, then each entry in place order, 64 at most, as `<index> <name to its NUL> <ri> <gi> <bi> <ai>` and the bits of `rf gf bf af`, then the count of entries and the FNV-1a 64-bit hash (offset 14695981039346656037, prime 1099511628211, 16 hex digits) of all the entries' printed forms, each as its tokens joined by single blanks and followed by a newline; `null` for no table |
+| colour table | `null`, or `c<version>,<nentries>,<file name>[,<index>/<name>/<ri>/<gi>/<bi>/<ai>]...` (names as strings, 1,023 bytes at most, no NUL; the places not given are empty); printed as `<version> <nentries> <file name to its NUL>`, then each entry in place order, 64 at most, as `<index> <name to its NUL> <ri> <gi> <bi> <ai>` and the bits of `rf gf bf af`, then the count of entries and an FNV-1a-style 64-bit hash (starting value 1469598103934665603, which is one digit short of FNV-1a's usual offset 14695981039346656037 and kept as built, prime 1099511628211; 16 hex digits) of all the entries' printed forms, each as its tokens joined by single blanks and followed by a newline; `null` for no table |
 | frame | `f` and 44 fields: `type`, `TE TR flip TI TD` (float bits), `TM` (double bits), `sequence_type`, `echo_spacing echo_train_len`, the read, phase and slice directions (9 float bits), `label`, the 1,024-byte name field (as a geometry's), `dof`, the matrix (`null` for none), `thresh` (float bits), `units`, `DX DY DZ DR DP DS bvalue` (double bits), then four times `<ramp> <flat>` (64-bit integers) and `<amp>` (double bits); printed as its 44 fields in the same order, separate tokens, the matrix as above |
 
 ### Commands of part 2
@@ -163,8 +163,9 @@ where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread`, `irul
 cut by the end of the file takes from memory: in the probe what its own earlier calls left at the same
 place, an artefact of the probe's code, so they are compared in neither mode) or FS-173 in `irules1`'s
 batch of formats that do not print one number. In part 2's groups a difference is also allowed in both modes on a
-line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187 or FS-191 (FreeSurfer's result there
-is memory contents, a crash or the machine's memory, the spec's §18.3), and on a line where
+line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-189 or FS-191 (FreeSurfer's result
+there is memory contents, a crash or the machine's memory, the spec's §18.3; FS-189 added by the spec finisher's relay
+26, after the clean room's item 176), and on a line where
 it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
 by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
 of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the

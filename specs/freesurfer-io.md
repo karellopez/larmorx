@@ -69,6 +69,9 @@ moved through a transform; **part 42** (§164-165): GE ROI series read.
 
 ## 1. Conventions
 
+- **Threads** (the user's rule of 2026-11-30): FreeSurfer 8.2.0 runs none of part 1's functions on several threads
+  (no OpenMP in them, whatever `OMP_NUM_THREADS` or `FS_OMP_NUM_THREADS` say); a clean room runs them on one thread
+  and their results never depend on a thread count. Speed figures compare one thread with one thread.
 - The platform is FreeSurfer's: x86-64 Linux, glibc 2.35, little-endian memory. Every file number is
   **big-endian** (most significant byte first). "Memory contents" are bytes FreeSurfer never wrote
   (its result depends on what an earlier computation left there): a clean room fills them with 0 in
@@ -425,6 +428,9 @@ for the other platforms are the clean room's own (CLAUDE.md rule 10).
 Made ready for the clean room by the spec finisher's relay 25 (2026-11-30): §18's black-box plan with the open probe's
 part-2 commands, a read-through as a clean-room reader (the gaps filled as behaviour), §17.1 (numbers cut by the end of
 the file) gathered from §100 and checked, the defects' texts in `larmorx_core::defects` checked.
+
+- **Threads.** FreeSurfer 8.2.0 runs none of part 2's functions on several threads (no OpenMP in them or in the matrix
+  functions they call); a clean room runs them on one thread, its results independent of any thread count.
 
 - **The functions.** §11: `TAGreadStart`, `TAGread`, `TAGskip`, `TAGwriteStart`, `TAGwriteEnd`, `TAGwrite`,
   `TAGmakeCommandLineString`, `znzTAGreadStart`, `znzTAGskip`, `znzTAGwriteStart`, `znzTAGwriteEnd`; §12:
@@ -870,10 +876,18 @@ gradient spaces of diffusion data (§23). §1's conventions hold. "Exits" means 
 status 1 after the message. "Prints" is standard output; GIFTI's messages go to standard error.
 Every machine larmorx supports is little-endian: the machine's byte-order mark is `<`.
 
+Made ready for the clean room by the spec finisher's relay 26 (2026-12-09): §24's black-box plan with the open probe's
+part-3 commands, a read-through of §19 to §23 as a clean-room reader (the gaps filled as behaviour), the defects' texts
+in `larmorx_core::defects` checked.
+
+- **Threads.** FreeSurfer 8.2.0 runs none of part 3's functions on several threads (no OpenMP in the `.npy` reader, the
+  two GIFTI helpers, the diffusion functions, or the volume allocation, matrix inverse, product and print they call); a
+  clean room runs them on one thread, its results independent of any thread count.
+
 ## 20. Reading a `.npy` file into a volume (`npy2mri`)
 
-The input is a file name (relative to the program's directory) and a `verbose` switch (off when
-`MRIread` reads a `.npy`). In order:
+The input is a file name (relative to the working directory, as C's `fopen` takes it) and a `verbose` switch (off
+when `MRIread` reads a `.npy`). In order:
 
 1. **Opening.** A file that cannot be opened for reading: prints `Error reading numpy file <name>`
    and exits. A directory opens (its reads give nothing).
@@ -883,7 +897,9 @@ The input is a file name (relative to the program's directory) and a `verbose` s
    follows is a little-endian unsigned number of 2 bytes for major 1 and 4 bytes for major 2.
    Major 3 (NumPy's version for headers with non-ASCII text, a 4-byte length): FS-199 (rule A) reads
    4 bytes; with `reproduce`, version 3.0 reads 3 bytes (the header text then starts one byte early
-   and lacks its last byte); version 3.x with x > 0 crashes FreeSurfer (both modes 4 bytes). Any
+   and lacks its last byte: FreeSurfer's reading where two bytes of its memory beside the version
+   numbers are zero; where they are not, it reads far more and crashes, **(observed)** in every run of
+   the open probe, §24); version 3.x with x > 0 crashes FreeSurfer (both modes 4 bytes). Any
    other major (0, 4-255): FS-200 (rule B, both modes): prints `Error <name>: npy format version
    <major>.<minor> is not supported` and exits (FreeSurfer: a crash or a header from memory
    contents). A length the file cuts short keeps the bytes it got as its low bytes.
@@ -901,10 +917,16 @@ The input is a file name (relative to the program's directory) and a `verbose` s
      newline (and so goes on after it). At a `:`, the colon is replaced by a NUL byte, the spaces
      after it are skipped, and the key is compared as a C string (up to its first NUL byte) with
      the three quoted names below; other keys are ignored. In every case the scan then skips the
-     one byte where it stands (for an ignored key: the first byte of its value) and continues.
+     one byte where it stands (for an ignored key: the first byte of its value) and continues (so the
+     rest of an ignored key's value is scanned as above: its bytes may start a key that runs to the
+     next colon and takes the following key's name into it, so `'foo': 'x:y', 'descr': ...` loses
+     `'descr'`). A repeated `'descr'` or `'fortran_order'`
+     replaces the earlier value.
    - `'descr'`: the byte after the spaces is skipped (the opening quote); the next byte is the
      **byte order**, the one after it the **kind**, and the decimal digits after those the **item
-     size** (C's `atoi` of that run: 0 for none; a value beyond `int` keeps its low 32 bits); the
+     size** (C's `atoi` of that run as glibc computes it: 0 for none; the digits' value as a signed
+     64-bit number, 2^63 - 1 when larger, then its low 32 bits as a signed 32-bit number, so
+     `4294967300` gives 4 and `99999999999999999999` gives -1, **(observed)**); the
      byte after the digits (the closing quote, or whatever is there, even a newline) becomes NUL.
    - `'fortran_order'`: the value runs to the next `,` (no newline stops it), which becomes NUL;
      the value is the text up to its first NUL. `False` gives C order; `True` Fortran order;
@@ -912,8 +934,9 @@ The input is a file name (relative to the program's directory) and a `verbose` s
      not True or False` and exits; `reproduce` takes it as Fortran order, FreeSurfer's reading).
    - `'shape'`: bytes are skipped up to the first decimal digit (which may lie far beyond the
      parenthesis); from there each `,` or `)` ends an element (the element is `atoi` of the text
-     from its first digit, so `3L` is 3; a byte that is neither a digit, `,` nor `)` is passed
-     over), the separator becoming NUL, and `)` ends the shape, after which the scan skips one more
+     from its first digit, with `atoi`'s wrap as above, so `3L` is 3, a sign before the digits is
+     not part of it (`-1` is 1) and `4294967298` is 2; a byte that is neither a digit, `,` nor `)`
+     is passed over, digits after a space included: `2 3` is 2), the separator becoming NUL, and `)` ends the shape, after which the scan skips one more
      byte. An element with no digit before its separator (the `,)` of NumPy's one-dimensional
      `(3,)`, `(3, )`, `(3,,4)`) is FS-204: FreeSurfer crashes; a clean room skips the element in
      both modes (so `(3,)` is one extent). A repeated `'shape'` appends its elements.
@@ -946,8 +969,14 @@ The input is a file name (relative to the program's directory) and a `verbose` s
     -1`; with `reproduce` FreeSurfer's failed allocation, `could not allocate memory for slice 1
     out of <n>`, unless the volume has no voxels). So float64, int8, bool, complex, Unicode and
     object arrays are not read.
-13. **The volume** is made from the extents (width, height, depth, frames; 3 or 4 extents; its
-    messages for another count and for an extent not above 0, `specs/freesurfer-mri.md`). Fewer
+13. **The volume** is made from the list of extents (width, height, depth, frames) with voxels, as
+    `specs/freesurfer-mri.md` §4 allocates one, except for its first step, which here is: when the
+    list holds other than 3 or 4 elements, standard output gets `MRI::Shape::Shape(): volume must
+    be 3D or 4D (provided shape has <count> dimensions)`; then for each element of the list (the
+    missing extents below not included) that is not above 0, `MRI::Shape::Shape(): volume size must
+    be greater than 0 in every dimension`; the volume is made anyway, its frames the fourth element
+    when the list holds 4, else 1. These messages are the same in both modes (**(observed)**: a
+    two-dimensional array prints the first; a C-order array prints them twice, step 15). Fewer
     than 3 extents (a two- or one-dimensional array, or one the squeeze shortened) is FS-206: each
     missing extent is 1 by default (rule A: a two-dimensional array is one slice). With
     `reproduce` each is what FreeSurfer reads past its list of extents: the list keeps, past its
@@ -1047,9 +1076,13 @@ On gifticlib's image and data-array structures (the clean room's GIFTI port, `la
   inverse (`specs/freesurfer-maths.md`'s matrix inverse, float) for space 2; with `Gdiag_no` above 0
   it prints `DTIbvecChangeSpace(): transforming gradient directions from <current> to <desired>`,
   `M------------------------------`, the matrix (`MatrixPrint`, 5 decimals) and
-  `------------------------------`. Each row's first three numbers with a fourth 1 are multiplied by
-  `M` (each sum in double, in column order, stored as float) and stored back; the volume's space
-  becomes the desired one; result 0. Direction cosines without an inverse: the inverse's message,
+  `------------------------------`. Each row's first three numbers with a fourth number are multiplied
+  by `M` (each sum in double, in column order, stored as float) and the first three of the product
+  stored back; the fourth number is 1 for the first row and, for each later row, the fourth number of
+  the previous row's product: 1 while `M`'s last row (0, 0, 0, 1) meets finite numbers, NaN for every
+  later row once a row or `M` holds an infinity or a NaN (0 times it is NaN: **(observed)**, `irules3`:
+  the rows (inf, 0, 0), (1, 0.5, 0), (0, 0, 1) with the identity give (inf, NaN, NaN) and then NaN
+  only, NaN of bits `ffc00000`). The volume's space becomes the desired one; result 0. Direction cosines without an inverse: the inverse's message,
   then the product's `MatrixMultiplyD(): m1 is null` error ends the program (for a matrix with rows).
   FS-220: fewer than 3 columns is rule B (prints `ERROR: DTIbvecChangeSpace(): bvecs have <n>
   columns, 3 needed`, result 1); with `reproduce` FreeSurfer's reading and writing across the rows

@@ -3,8 +3,9 @@
 // readers and writers of one number on C streams and znz files, the file-name helpers and file
 // tests, the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the
 // program; part 2: the tags, the matrix tags, the binary colour tables, a volume geometry's stored
-// form, the tags of an .mgz and of FreeSurfer's NIfTI extension and their lengths), linked against
-// the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
+// form, the tags of an .mgz and of FreeSurfer's NIfTI extension and their lengths; part 3: .npy
+// volumes, two GIFTI helpers, the diffusion files and names), linked against the unit oracle's
+// libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
 // README.md beside this file; a candidate program takes the same ones.
@@ -37,9 +38,12 @@
 #include "bfileio.h"
 #include "colortab.h"
 #include "diag.h"
+#include "dti.h"
 #include "error.h"
 #include "fio.h"
+#include "fscnpy.h"
 #include "fstagsio.h"
+#include "gifti_io.h"
 #include "matrix.h"
 #include "mri.h"
 #include "tags.h"
@@ -1456,6 +1460,175 @@ static void fsl()
   puti(r);
 }
 
+// ---- part 3: .npy volumes, two GIFTI helpers, the diffusion files and names -------------------
+
+// the two GIFTI helpers that the library does not export: gifti_statics.cpp beside this file calls
+// them by name (build.sh builds it with the library's GIFTI source file)
+giiDataArray *fs_io_probe_gifti_alloc_and_add_darray(gifti_image *image);
+double fs_io_probe_gifti_get_DA_value_2D(giiDataArray *da, int row, int col);
+
+// a matrix of part 3: null, or m<rows>/<cols>/<element bits>... (floats, row by row; no columns
+// allowed)
+static MATRIX *getmat3(const std::string &t)
+{
+  if (t == "null") return NULL;
+  if (t.empty() || t[0] != 'm') bad("a matrix must start with m");
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() < 2) bad("matrix size");
+  int r = ival(p[0]), c = ival(p[1]);
+  if (r < 0 || c < 0 || (long)p.size() != 2 + (long)r * c) bad("matrix elements");
+  MATRIX *m = MatrixAlloc(r, c, MATRIX_REAL);
+  for (int i = 0; i < r; i++)
+    for (int j = 0; j < c; j++) m->rptr[i + 1][j + 1] = fbits(p[2 + (size_t)i * c + j]);
+  return m;
+}
+
+// a volume: null, or width height depth nframes type, the bytes per voxel and the voxels (element
+// c + r W + s W H + f W H D; novox for none)
+static void putvol(MRI *m)
+{
+  if (!m) {
+    out("null");
+    return;
+  }
+  puti(m->width);
+  puti(m->height);
+  puti(m->depth);
+  puti(m->nframes);
+  puti(m->type);
+  puti((long long)m->bytes_per_vox);
+  if (!m->chunk || !m->ischunked) {
+    out("novox");
+    return;
+  }
+  out(hexbytes((const char *)m->chunk, m->bytes_total));
+}
+
+// npy S v: fscnpy's npy2mri of the file (S as cread's), verbose v (a new fscnpy, as MRIread makes)
+static void npy()
+{
+  std::string name = cdata();
+  int v = (int)geti();
+  fscnpy *c = new fscnpy();
+  MRI *m = c->npy2mri(name.c_str(), v != 0);
+  putvol(m);
+}
+
+// gda v n k: gifticlib's verbosity v, no image (n 0) or a new image without arrays (n 1), then k
+// additions of an empty array
+static void gda()
+{
+  int v = (int)geti(), n = (int)geti(), k = (int)geti();
+  gifti_set_verb(v);
+  gifti_image *im = n ? (gifti_image *)calloc(1, sizeof(gifti_image)) : NULL;
+  giiDataArray *da = NULL;
+  for (int i = 0; i < k; i++) {
+    da = fs_io_probe_gifti_alloc_and_add_darray(im);
+    puti(da != NULL);
+    if (im) {
+      puti(im->numDA);
+      puti(da != NULL && im->numDA > 0 && da == im->darray[im->numDA - 1]);
+    }
+  }
+  if (!da) {
+    out("null");
+    return;
+  }
+  puti(da->intent);
+  puti(da->datatype);
+  puti(da->ind_ord);
+  puti(da->num_dim);
+  for (int i = 0; i < 6; i++) puti(da->dims[i]);
+  puti(da->encoding);
+  puti(da->endian);
+  puts_(da->ext_fname);
+  puti(da->ext_offset);
+  puti(da->meta.length);
+  puti(da->coordsys != NULL);
+  puti(da->data != NULL);
+  puti(da->nvals);
+  puti(da->nbyper);
+  puti(da->numCS);
+  puti(da->ex_atrs.length);
+}
+
+// gdv a ord ndim d0 d1 type row col S: no array (a 0), an array without data (1) or with the
+// string's bytes as its data (2; exactly those bytes, one byte for an empty string), its index order,
+// dimension count, first two extents and data type; the value at (row, col)
+static void gdv()
+{
+  int a = (int)geti(), ord = (int)geti(), ndim = (int)geti(), d0 = (int)geti(), d1 = (int)geti();
+  int type = (int)geti(), row = (int)geti(), col = (int)geti();
+  std::string s = getx();
+  giiDataArray *da = a ? (giiDataArray *)calloc(1, sizeof(giiDataArray)) : NULL;
+  if (da) {
+    da->ind_ord = ord;
+    da->num_dim = ndim;
+    da->dims[0] = d0;
+    da->dims[1] = d1;
+    da->datatype = type;
+    if (a == 2) {
+      da->data = malloc(s.empty() ? 1 : s.size());
+      memcpy(da->data, s.data(), s.size());
+    }
+  }
+  fflush(stdout);
+  double v = fs_io_probe_gifti_get_DA_value_2D(da, row, col);
+  putd(v);
+}
+
+// bvw w M S: DTIwriteBValues (w v) or DTIwriteBVectors (w g) of the matrix into the file named S (a
+// string; o.txt removed first)
+static void bvw()
+{
+  std::string w = tok();
+  MATRIX *m = getmat3(tok());
+  std::string name = getx();
+  unlink("o.txt");
+  errno = 0;
+  int r = w == "v" ? DTIwriteBValues(m, name.c_str()) : DTIwriteBVectors(m, name.c_str());
+  puti(r);
+  struct stat st;
+  if (stat(name.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+    out("nofile");
+    return;
+  }
+  std::string b = slurp(name.c_str());
+  out(hexbytes(b.data(), b.size()));
+}
+
+// psn S: DTIparsePulseSeqName of the string (b-value preset to the bits 7ff8deadbeef0001, the
+// direction to -7777)
+static void psn()
+{
+  std::string s = getx();
+  uint64_t u = 0x7ff8deadbeef0001ull;
+  double b;
+  memcpy(&b, &u, 8);
+  int n = -7777;
+  int r = DTIparsePulseSeqName(s.c_str(), &b, &n);
+  puti(r);
+  putd(b);
+  puti(n);
+}
+
+// bcs c d <9 float bits> M: DTIbvecChangeSpace of a header-only volume whose gradient space is c,
+// direction cosines x_r x_a x_s y_r y_a y_s z_r z_a z_s and gradients M (null: none), to space d
+static void bcs()
+{
+  int cur = (int)geti(), des = (int)geti();
+  MRI *mri = MRIallocHeader(1, 1, 1, MRI_UCHAR, 1);
+  float *f[] = {&mri->x_r, &mri->x_a, &mri->x_s, &mri->y_r, &mri->y_a, &mri->y_s, &mri->z_r, &mri->z_a, &mri->z_s};
+  for (float *p : f) *p = fbits(tok());
+  mri->bvec_space = cur;
+  mri->bvecs = getmat3(tok());
+  fflush(stdout);
+  int r = DTIbvecChangeSpace(mri, des);
+  puti(r);
+  puti(mri->bvec_space);
+  putmat(mri->bvecs);
+}
+
 static void call(const std::string &c)
 {
   if (c == "tagwc")
@@ -1482,6 +1655,18 @@ static void call(const std::string &c)
     fsr();
   else if (c == "fsl")
     fsl();
+  else if (c == "npy")
+    npy();
+  else if (c == "gda")
+    gda();
+  else if (c == "gdv")
+    gdv();
+  else if (c == "bvw")
+    bvw();
+  else if (c == "psn")
+    psn();
+  else if (c == "bcs")
+    bcs();
   else if (c == "cread")
     cread();
   else if (c == "zread")

@@ -1,8 +1,9 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 and 2 (`crates/larmorx-fs-core/src/io/`, queue item
-C3.1-25's first two pieces) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §18,
-the specs they cite, the C and POSIX standards and RFC 1950 to 1952, and checked only against black boxes: the
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 3 (`crates/larmorx-fs-core/src/io/`, queue item
+C3.1-25's first three pieces) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §24,
+the specs they cite, the C and POSIX standards, RFC 1950 to 1952 and NumPy's description of the `.npy` format, and
+checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
 through the open folder
 [`validation/investigations/freesurfer-io-probe/`](../../validation/investigations/freesurfer-io-probe/README.md).
@@ -129,7 +130,7 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
     constant, 1469598103934665603 (not the README's 14695981039346656037): the candidate uses the source's.
 - **How we know:** *validated* (the groups above).
 
-## Part 2: FS-189 at the table's count (open for the spec writer)
+## Part 2: FS-189 at the table's count (answered by the spec writer, 2026-12-09)
 
 - **What:** a second-version table whose structure number equals its count (`irules2`'s table of 3 places
   with structure 3, on a C stream and on plain and compressed znz files) gives `CTABreadFromBinaryV2: Duplicate
@@ -138,6 +139,10 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   spec's FS-189 gives `read entry index 3` in both modes, which the clean room follows: these 3 lines are
   unexplained in `reproduce` (both seeds) until the spec writer decides (FS-189 in §18.3's both-modes list, or
   `reproduce`'s own result there).
+- **Answer:** the spec's §13 and §18.3 (commit `50b42316`) put FS-189 in the list of defects corrected in both
+  modes: FreeSurfer's result there is what the memory after the table holds (a table, `Duplicate structure <s>`
+  or a crash, as the count, the structure number and the allocator decide). The clean room's `read entry index`
+  in both modes stands; `irules2` has none unexplained in `reproduce` on the rebuilt probe (relay 26).
 - **How we know:** *validated* (`irules2`, both seeds).
 
 ## Part 2: speed
@@ -162,3 +167,60 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   FS-178's, FS-183's and FS-185's own ends, a negative length given to a writer, streams that fail other than
   at their end, every writer read back).
 - **How we know:** *measured* (2026-12-01, relay 25).
+
+## Part 3: the comparison (§24)
+
+- **What:** the clean room of part 3 (`src/io/npy.rs`, `gii.rs`, `dti.rs`: NumPy `.npy` files read as volumes,
+  two GIFTI helpers on the main package's GIFTI port `larmorx_io::gifti`, the b-value and gradient files,
+  pulse-sequence names and gradient spaces), written from the spec's §19 to §23, against §24.2's 4 groups (2,001
+  calls: `inpy` 400, `igii` 400, `idti` 500, `irules3` 701) with seeds 7 and 13, on the probe rebuilt from commit
+  `7031ec4c` (the batch given relatively), in both modes: **none unexplained** in either mode with either seed.
+  `reproduce`, seed 7: 1,684 identical, 156 where FreeSurfer did not finish (its crashes: `.npy` versions 3.x and
+  0 or 4 to 255, headers cut or without their newline, shapes without digits, all 1 or missing, a missing
+  matrix, names of 100 bytes and more), 157 memory lines (the header's missing bytes, FS-206's never-written
+  places, FS-207's missing type or order, FS-218 and FS-220 past the matrix, FS-55's failed allocation, the
+  addresses of FS-209 and FS-214) and 4 defects corrected in both modes; `fix`: 1,400 identical and 202
+  corrected by a noted defect. Seed 13: 1,696 / 160 / 143 / 2 and 1,375 / 160 / 239 / 227. Parts 1 and 2's 14
+  groups on the rebuilt probe: none unexplained in either mode with either seed (FS-189's lines allowed in both
+  modes now, §18.3).
+- **How we know:** *validated* (2026-12-09, relay 26 of the second FreeSurfer clean room).
+
+## Part 3: what the probe showed beyond the spec's text
+
+- **What:**
+  - A C-order array of a type the reader cannot reorder (a volume of type -1 without voxels, `reproduce`'s
+    FS-55) prints only `Unsupported datatype, no array contiguous reordering` and gives no volume: no `array
+    contiguous reordering ...` line and no second volume (its shape messages) before it (`inpy`, seed 7, a
+    `|b1` array of shape (4, 1, 0, 4)). The clean room checks the type first.
+  - FS-220 in `reproduce` (gradients of fewer than 3 columns): a row's writes past the matrix's last number are
+    read back by the following rows, as FreeSurfer reads back what it wrote outside the matrix (`idti`, seed 13:
+    `bcs 3 1 ...` with gradients of 3 rows and 1 column, (-0, 0.125, 3.40e38) and these cosines gives (inf,
+    -6.91e37, -inf) in all four of the probe's runs; with the place past the matrix read as 0, the last row gives
+    7.98e36 instead). The spec's §23 says such writes are dropped and such reads give 0: the clean room keeps
+    the writes in a buffer of its own past the matrix and reads them back (places never written still read 0).
+    For the spec writer: §23's FS-220 text.
+  - The probe's verbose lines match the spec's forms exactly: `NPY dict.shape: { 2,  3,  4, }` (each element as
+    ` <e>, `), `NPY shape dimension: 3 () ( 2, 3, 4, )`, `<bytes> bytes read` after the type line and before the
+    reordering, the reordering's `memcpy(<array's byte>, <volume's byte>, <size>)` in the volume's order (columns
+    fastest).
+- **How we know:** *validated* (the groups above).
+
+## Part 3: speed
+
+- **What:** one large call each, the probe and the candidate at one thread each (FreeSurfer runs none of part 3
+  on threads) in the same memory box, the best of three runs (whole calls, the probe's hexadecimal arguments and
+  results included; the result lines identical): a C-order `.npy` array of 64 x 64 x 64 floats read and
+  reordered 0.049 s against FreeSurfer's 0.075 s (1.5x), a Fortran-order one of big-endian floats (the byte
+  swaps) 0.047 s against 0.073 s (1.6x), 20,000 gradient rows written (`DTIwriteBVectors`) 0.047 s against
+  0.063 s (1.3x), 20,000 gradient rows moved to the voxels' space 0.015 s against 0.021 s (1.4x). Parts 1 and
+  2's batches again: within 0.01 s of relay 25's figures, every one faster than FreeSurfer's.
+- **How we know:** *measured* (2026-12-09, `validation/investigations/freesurfer-cleanroom-io/speed/`, b10 to b13).
+
+## Part 3: golden cases and the clean room's own tests
+
+- **What:** `tests/golden_io.rs` grows by 6 SHA-256 over 3 groups (`npy`, `gii`, `dti`); parts 1 and 2's 22
+  hashes unchanged. `tests/defects_io3.rs` (21 tests): §24.4's defects in both modes and §24.5's cases (FS-201's
+  header of 7 MiB read whole, FS-211's and FS-216's counts in 64 bits, gifticlib's addition that fails, the
+  clean room's own ends of FreeSurfer's crashes, FS-206's and FS-207's values where FreeSurfer's are memory
+  contents, a signalling NaN float widened as x86-64 does).
+- **How we know:** *measured* (2026-12-09, relay 26).

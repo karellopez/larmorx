@@ -294,6 +294,20 @@ impl Process {
     ) -> Result<Mri, Stop> {
         // step 1
         self.shape_messages(&[w, h, d, nframes]);
+        self.mri_alloc_after_shape(w, h, d, kind, nframes, with_voxels)
+    }
+
+    /// The allocation of §4 from its step 2 on (a caller that prints step 1's messages its own
+    /// way: `specs/freesurfer-io.md` §20 step 13).
+    pub(crate) fn mri_alloc_after_shape(
+        &mut self,
+        w: i32,
+        h: i32,
+        d: i32,
+        kind: i32,
+        nframes: i32,
+        with_voxels: bool,
+    ) -> Result<Mri, Stop> {
         // step 2
         let half = |e: i32| sse::narrow(f64::from(e) / 2.0);
         let (xend, yend, zend) = (half(w), half(h), half(d));

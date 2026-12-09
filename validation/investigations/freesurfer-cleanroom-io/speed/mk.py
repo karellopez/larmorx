@@ -5,7 +5,10 @@ commands, README.md of ../../freesurfer-io-probe): b1 a table of 100,000 rows of
 b4 100,000 znzreadInt calls on a compressed file; part 2: b5 a binary colour table of 50,000
 entries read on a C stream and b6 on a compressed file (CTABreadFromBinary), b7 20,000 tags written
 (FStagsIO, `.mgz` form, compressed), b8 20,000 tags read back (read_tagid_len and read_dof), b9
-the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels). Seeded; written as the batch files
+the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels); part 3: b10 a C-order `.npy` array
+of 64 x 64 x 64 floats read (npy2mri, its reordering included) and b11 a Fortran-order one of
+big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBVectors), b13 20,000
+gradient rows moved to the voxels' space (DTIbvecChangeSpace). Seeded; written as the batch files
 b<i>.txt."""
 
 import random
@@ -62,6 +65,26 @@ def main() -> None:
     (out / "b8.txt").write_text(f"@120 fsr 0 {xs(tags)} 0 " + " ".join(["t 0 o"] * 20_000) + "\n")
     labels = b"".join(be32(r.randint(0, 255)) for _ in range(64**3))
     (out / "b9.txt").write_text(f"@120 fsr 0 {xs(be32(12) + labels)} 0 t 0 l 64 64 64\n")
+    vox = bytes(r.getrandbits(8) for _ in range(4 * 64**3))
+    (out / "b10.txt").write_text(f"@120 npy {xs(npy_file('<f4', 'False', vox))} 0\n")
+    (out / "b11.txt").write_text(f"@120 npy {xs(npy_file('>f4', 'True', vox))} 0\n")
+    grads = [
+        struct.unpack("<I", struct.pack("<f", r.randint(-64, 64) / 64))[0] for _ in range(60_000)
+    ]
+    m = "m20000/3/" + "/".join(f"{g:08x}" for g in grads)
+    (out / "b12.txt").write_text(f"@120 bvw g {m} {xs(b'o.txt')}\n")
+    cos = " ".join(
+        f"{struct.unpack('<I', struct.pack('<f', v))[0]:08x}"
+        for v in (0.375, -1.25, 2, 0.5, 0.125, -0.75, 1, 1, -1.5)
+    )
+    (out / "b13.txt").write_text(f"@120 bcs 1 2 {cos} {m}\n")
+
+
+def npy_file(descr: str, fortran: str, data: bytes) -> bytes:
+    """A 64 x 64 x 64 `.npy` array as NumPy writes it (version 1.0, padded to 64 bytes)."""
+    d = f"{{'descr': '{descr}', 'fortran_order': {fortran}, 'shape': (64, 64, 64), }}".encode()
+    d += b" " * ((64 - (10 + len(d) + 1) % 64) % 64) + b"\n"
+    return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(d)) + d + data
 
 
 if __name__ == "__main__":

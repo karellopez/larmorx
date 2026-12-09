@@ -1,11 +1,12 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 and 2)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 3)
 
 larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §18 alone: C streams and znz files, the readers
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §24 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
-`FStagsIO` (part 2)) compared with the prebuilt probe of the open folder
+`FStagsIO` (part 2); NumPy `.npy` files read as volumes, two GIFTI helpers, the b-value and gradient files,
+pulse-sequence names and gradient spaces (part 3)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -78,7 +79,44 @@ FS-189 at a structure number equal to the count (`irules2`'s fixed table, one pe
 `Duplicate structure 3` in all four runs, the spec's `read entry index 3`), open for the spec writer. The
 findings: [`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
 
+## Results (2026-12-09, relay 26: parts 1 and 2 on the rebuilt probe, and part 3's groups of the spec's §24.2, seeds 7 and 13)
+
+Parts 1 and 2's 14 groups on the probe rebuilt from commit `7031ec4c`, the batch given relatively (§9.2, §18.2):
+none unexplained in either mode with either seed. The spec writer's answers to items 176 to 181 stated what the
+clean room had built (no code change); FS-189's 3 lines of `irules2` are now allowed in both modes (§18.3), so
+`irules2` has none unexplained in `reproduce` either.
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| inpy | 400 | 260 / 84 / 54 / 2 / **0** | 143 / 84 / 83 / 90 / **0** | 266 / 86 / 48 / 0 / **0** | 119 / 86 / 85 / 110 / **0** |
+| igii | 400 | 385 / 0 / 15 / 0 / **0** | 379 / 0 / 15 / 6 / **0** | 389 / 0 / 11 / 0 / **0** | 380 / 0 / 11 / 9 / **0** |
+| idti | 500 | 495 / 1 / 4 / 0 / **0** | 437 / 1 / 32 / 30 / **0** | 496 / 3 / 1 / 0 / **0** | 435 / 3 / 30 / 32 / **0** |
+| irules3 | 701 | 544 / 71 / 84 / 2 / **0** | 441 / 71 / 113 / 76 / **0** | 545 / 71 / 83 / 2 / **0** | 441 / 71 / 113 / 76 / **0** |
+| all | 2,001 | 1,684 / 156 / 157 / 4 / **0** | 1,400 / 156 / 243 / 202 / **0** | 1,696 / 160 / 143 / 2 / **0** | 1,375 / 160 / 239 / 227 / **0** |
+
+None unexplained in either mode with either seed. The lines where FreeSurfer did not finish are its crashes on
+`.npy` files (FS-199 at version 3.x and, in the probe, 3.0; FS-200, FS-203, FS-204, FS-205, FS-207 without a
+shape), on a missing matrix (FS-217) and on long name parts (FS-219); the memory lines are those §24.2 lists (the
+header's missing bytes, FS-206's never-written places, FS-207's missing type or order, FS-218 and FS-220 past the
+matrix, FS-55's failed allocation, the addresses of FS-209 and FS-214); the few allowed in `reproduce` are
+defects corrected in both modes (§24.3). Two facts the runs found beyond the spec's text (an unsupported type in C
+order; FS-220's writes past the matrix read back by later rows) are in the findings:
+[`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
+
 ## Golden cases, defect tests, speed
+
+- Part 3 (relay 26): `golden_io` grows by 6 SHA-256 over 3 groups (`npy`: NumPy's files of 0 to 5 dimensions,
+  every type string read and others, both orders, other versions and alignments, keys missing, swapped or
+  unknown, odd order values, cut or longer files, verbose, a missing name, a folder and a text file; `gii`: empty
+  arrays added at every verbosity, values of every type, order and dimension count inside and around the
+  extents, NaN and infinite floats as their bits; `dti`: b-value and gradient files of 0 to 4 columns and rows,
+  names that cannot be written, pulse-sequence names, gradient-space changes with `Gdiag_no` 1); parts 1 and 2's
+  22 hashes unchanged. `cargo test -p larmorx-fs-core --test defects_io3`: §24.4's defects in both modes and
+  §24.5's cases (21 tests). `speed/`'s batches b10 to b13 at one thread on both sides (FreeSurfer runs none of
+  part 3 on threads): a C-order `.npy` array of 64 x 64 x 64 floats read 0.049 s against FreeSurfer's 0.075 s, a
+  Fortran-order one of big-endian floats 0.047 s against 0.073 s, 20,000 gradient rows written 0.047 s against
+  0.063 s, 20,000 rows moved to the voxels' space 0.015 s against 0.021 s (whole calls, the probe's hexadecimal
+  arguments and results included; every result identical).
 
 - Part 2 (relay 25): `golden_io` grows by 8 SHA-256 over 4 groups (`tags`, `ctab`, `vgs`, `fst`: the writers and
   their readers on what they wrote, cut streams, odd lengths and names, the diagnostic bits); `cargo test -p

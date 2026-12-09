@@ -9,6 +9,7 @@
 #![allow(dead_code)]
 
 mod part2;
+mod part3;
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -47,7 +48,7 @@ pub fn hexbytes(b: &[u8]) -> String {
     s
 }
 
-fn unhex(t: &str) -> Vec<u8> {
+pub fn unhex(t: &str) -> Vec<u8> {
     let b = t.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -672,7 +673,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             let m = v.len().min(64 << 20);
             l.puti(i64::from(v[..m].iter().all(|&x| x == 0)));
         }
-        _ => match part2::call2(p, l, &c) {
+        _ => match part2::call2(p, l, &c).or_else(|| part3::call3(p, l, &c)) {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),
         },

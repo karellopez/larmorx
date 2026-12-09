@@ -325,6 +325,22 @@ pub fn int_voxel_value(g: &mut Globals, voxval: f32) -> i32 {
     nint(g, f64::from(clamp_int(voxval)))
 }
 
+/// The byte [`mri_set_vox_val`] stores in a voxel of an `MRI_UCHAR` volume within its extent: the
+/// value clamped to [0, 255] (the low bound compared in `double`, as there), then rounded by
+/// `nint` (FS-12 beyond `int`, NaN), with the same notices (relay 61 of track D: `mri_binarize`'s
+/// and `mri_edit_wm_with_aseg`'s threads convert as the store does and write the bytes themselves).
+#[allow(clippy::manual_clamp)]
+pub fn uchar_voxel_value(g: &mut Globals, voxval: f32) -> u8 {
+    let mut v = voxval;
+    if f64::from(v) < 0.0 {
+        v = 0.0;
+    }
+    if v > 255.0 {
+        v = 255.0;
+    }
+    nint(g, f64::from(v)) as u8
+}
+
 impl Mri {
     /// Stores the four bytes `bits` (little-endian) as the voxel (c, r, s, f) of a volume of a
     /// 4-byte type (`MRI_INT`, `MRI_RGB`, `MRI_FLOAT`) within its extent, as [`mri_set_vox_val`]

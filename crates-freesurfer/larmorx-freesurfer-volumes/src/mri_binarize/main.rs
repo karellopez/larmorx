@@ -65,6 +65,7 @@ use larmorx_freesurfer_volume::mriset::{
 use larmorx_freesurfer_volume::pca::{FdrOut, FdrVol, mri_fdr2vwth};
 use larmorx_freesurfer_volume::region::{region_get_bounding_box, region_print};
 
+use super::loops::{Inputs, binarize_frame, count_bin_val};
 use super::options::{Options, Run, RunInfo, check_options, dump_options, parse_commandline};
 
 /// The program's name as `argv[0]` gives it (the scripts run it by name).
@@ -244,6 +245,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         return Err(super::options::usage_exit(r, NAME));
     }
     parse_commandline(g, &mut sg, r, &mut o, args, NAME)?;
+    if let Some(t) = o.threads {
+        // `omp_set_num_threads(n)`: the loops' threads (OpenMP takes 1 for n <= 0); the port's at
+        // most 128, its results never depend on them (relay 61 of track D)
+        g.threads = usize::try_from(t)
+            .unwrap_or(1)
+            .clamp(1, larmorx_freesurfer_core::romp::MAX_FS_THREADS);
+    }
     check_options(r, &mut o)?;
     if o.checkoptsonly {
         return Ok(());
@@ -433,68 +441,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 "mri_binarize: the matches computed as one thread computes them (FreeSurfer's threads share the loop's counter)",
             );
         }
-        let bin_val = o.bin_val as f32;
+        let x = Inputs {
+            invol: &invol,
+            mask: mask.as_ref(),
+            merge: merge.as_ref(),
+        };
         for f in fstart..=fend {
-            for c in 0..w {
-                let mut mergeval = f64::from(o.bin_val_not);
-                for rr in 0..h {
-                    for s in 0..d {
-                        if let Some(m) = &merge {
-                            mergeval = f64::from(mri_get_vox_val(g, r.err, m, c, rr, s, f, 0)?);
-                        }
-                        let edge = (o.zero_col_edges && (c == 0 || c == w - 1))
-                            || (o.zero_row_edges && (rr == 0 || rr == h - 1))
-                            || (o.zero_slice_edges && (s == 0 || s == d - 1));
-                        if edge {
-                            mri_set_vox_val(
-                                g,
-                                r.err,
-                                &mut outvol,
-                                c,
-                                rr,
-                                s,
-                                f - fstart,
-                                mergeval as f32,
-                                0,
-                            )?;
-                            continue;
-                        }
-                        if let Some(m) = &mask {
-                            let maskval = f64::from(mri_get_vox_val(g, r.err, m, c, rr, s, 0, 0)?);
-                            if maskval < o.mask_thresh {
-                                mri_set_vox_val(
-                                    g,
-                                    r.err,
-                                    &mut outvol,
-                                    c,
-                                    rr,
-                                    s,
-                                    f - fstart,
-                                    mergeval as f32,
-                                    0,
-                                )?;
-                                continue;
-                            }
-                        }
-                        let val = f64::from(mri_get_vox_val(g, r.err, &invol, c, rr, s, f, 0)?);
-                        let hit = if o.do_match {
-                            o.match_values.iter().any(|&m| {
-                                (val - f64::from(m)).abs() < 2.0 * f64::from(f32::MIN_POSITIVE)
-                            })
-                        } else {
-                            !((o.min_set && val < o.min_thresh)
-                                || (o.max_set && val > o.max_thresh))
-                        };
-                        let v = if hit {
-                            nhits += 1;
-                            bin_val
-                        } else {
-                            mergeval as f32
-                        };
-                        mri_set_vox_val(g, r.err, &mut outvol, c, rr, s, f - fstart, v, 0)?;
-                    }
-                }
-            }
+            let n = binarize_frame(g, r.err, &o, &x, &mut outvol, f, f - fstart)?;
+            nhits = nhits.wrapping_add(n);
         }
     }
 
@@ -608,17 +562,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         if !o.noverbose {
             let _ = writeln!(r.out, "Counting number of voxels in first frame");
         }
-        let bin_val = f64::from(o.bin_val);
-        for c in 0..outvol.vg.width {
-            for rr in 0..outvol.vg.height {
-                for s in 0..outvol.vg.depth {
-                    let val = f64::from(mri_get_vox_val(g, r.err, &outvol, c, rr, s, 0, 0)?);
-                    if (val - bin_val).abs() < 0.00001 {
-                        nhits += 1;
-                    }
-                }
-            }
-        }
+        nhits = count_bin_val(g, r.err, &outvol, f64::from(o.bin_val))?;
         if !o.noverbose {
             let _ = writeln!(r.out, "Found {nhits} voxels in final mask");
         }

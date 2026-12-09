@@ -9,8 +9,11 @@
 //!   `--ohe`, `--crop-around-ras` and `--dilate-vertex(-sum)`), `check_options`, `dump_options`
 //!   and the help.
 //! - [`main`]: the program itself (`main`), its entry point [`main::run`].
+//! - [`loops`]: the binarisation's and the final count's loops, on larmorx's threads where
+//!   FreeSurfer runs them on OpenMP's (relay 61).
 //! - [`help`]: the usage and help texts.
 
 pub mod help;
+pub mod loops;
 pub mod main;
 pub mod options;

@@ -68,10 +68,15 @@ def main() -> None:
     vox = bytes(r.getrandbits(8) for _ in range(4 * 64**3))
     (out / "b10.txt").write_text(f"@120 npy {xs(npy_file('<f4', 'False', vox))} 0\n")
     (out / "b11.txt").write_text(f"@120 npy {xs(npy_file('>f4', 'True', vox))} 0\n")
-    grads = [struct.unpack("<I", struct.pack("<f", r.randint(-64, 64) / 64))[0] for _ in range(60_000)]
+    grads = [
+        struct.unpack("<I", struct.pack("<f", r.randint(-64, 64) / 64))[0] for _ in range(60_000)
+    ]
     m = "m20000/3/" + "/".join(f"{g:08x}" for g in grads)
     (out / "b12.txt").write_text(f"@120 bvw g {m} {xs(b'o.txt')}\n")
-    cos = " ".join(f"{struct.unpack('<I', struct.pack('<f', v))[0]:08x}" for v in (0.375, -1.25, 2, 0.5, 0.125, -0.75, 1, 1, -1.5))
+    cos = " ".join(
+        f"{struct.unpack('<I', struct.pack('<f', v))[0]:08x}"
+        for v in (0.375, -1.25, 2, 0.5, 0.125, -0.75, 1, 1, -1.5)
+    )
     (out / "b13.txt").write_text(f"@120 bcs 1 2 {cos} {m}\n")
 
 

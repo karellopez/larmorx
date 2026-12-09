@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import random
 import re
 import struct
@@ -32,6 +33,7 @@ import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import ClassVar
 
 # ---- encodings (README.md, "Encodings") ------------------------------------------------------
 
@@ -138,8 +140,11 @@ C_WRITES = ["w1", "w2", "w3", "w4", "wi", "wl", "ws", "wf", "pf", "wd"]
 Z_WRITES = ["zw1", "zw2", "zw3", "zw4", "zwi", "zwl", "zws", "zwu", "zwf", "zwd"]
 #: Part 2 (§18.3): the defects whose correction holds in both modes (FreeSurfer's result there is memory
 #: contents, a crash or the machine's memory), and those of a number cut by the end of the file (§17.1)
-BOTH2 = "FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-191"
+BOTH2 = "FS-178,FS-180,FS-181,FS-183,FS-185,FS-187,FS-189,FS-191"
 SLOT2 = "FS-49,FS-167,FS-192"
+#: Part 3 (§24): the defects whose correction holds in both modes (FreeSurfer's result there is memory
+#: contents, an address, a crash or a size beyond the probe's memory)
+BOTH3 = "FS-200,FS-201,FS-202,FS-203,FS-204,FS-205,FS-207,FS-209,FS-211,FS-214,FS-216,FS-217,FS-219"
 
 
 @dataclass
@@ -1671,6 +1676,674 @@ class Gen:
             )
         ]
 
+    # ---- part 3 (§19 to §23) ---------------------------------------------------------------------
+
+    #: NumPy type strings and their item sizes: every one the reader takes, in both byte orders, and
+    #: others (float64, bool, int8, complex, float16, Unicode, native and no order marks)
+    NPY_DTYPES: ClassVar[list[tuple[str, int]]] = [
+        ("<f4", 4),
+        ("<f4", 4),
+        ("<f4", 4),
+        ("|u1", 1),
+        ("<u1", 1),
+        ("<i2", 2),
+        ("<i4", 4),
+        ("<i8", 8),
+        ("<u2", 2),
+        (">f4", 4),
+        (">i2", 2),
+        (">i4", 4),
+        (">i8", 8),
+        (">u2", 2),
+        ("|u2", 2),
+        ("=f4", 4),
+        ("<f8", 8),
+        ("|b1", 1),
+        ("|i1", 1),
+        ("<c8", 8),
+        ("<u4", 4),
+        ("<f2", 2),
+        ("<U3", 12),
+        (">f8", 8),
+        ("<i4294967300", 4),
+    ]
+
+    @staticmethod
+    def npy_shape(r: random.Random, shape: list[int]) -> str:
+        parts = [f"{v}L" if r.random() < 0.04 else str(v) for v in shape]
+        if not shape:
+            return "()"
+        if len(shape) == 1:
+            return f"({parts[0]},)"
+        return "(" + ", ".join(parts) + ")"
+
+    def npy_file(self, r: random.Random, small: bool) -> bytes:
+        """A .npy file as NumPy writes it (its dictionary, padding, newline and data), sometimes
+        changed: other versions and alignments, keys missing, swapped, repeated or unknown, odd
+        values, a changed header length, a cut, a changed byte or bytes added."""
+        ndim = r.choice([0] + [1] + [2] * 2 + [3] * 12 + [4] * 12 + [5])
+        limit = 24 if small else 300
+        shape: list[int] = []
+        total = 1
+        for _ in range(ndim):
+            v = 1 if r.random() < 0.15 else min(r.randint(1, 5), max(1, limit // total))
+            total *= v
+            shape.append(v)
+        if shape and r.random() < 0.03:
+            shape[r.randrange(len(shape))] = r.choice([0, -1, 4294967297])
+        n_items = max(0, min(4096, total if all(v > 0 for v in shape) else 0))
+        # the first 16 types are read (=f4 swapped), the others refused
+        dtype, size = r.choice(self.NPY_DTYPES[:16] if r.random() < 0.85 else self.NPY_DTYPES[16:])
+        fo = "True" if r.random() < 0.3 else "False"
+        if r.random() < 0.03:
+            fo = r.choice(["0", "false", "1", "Tru", "None"])
+        items = [
+            f"'descr': '{dtype}'",
+            f"'fortran_order': {fo}",
+            f"'shape': {self.npy_shape(r, shape)}",
+        ]
+        k = r.random()
+        if k < 0.03:
+            items.pop(r.randrange(3))
+        elif k < 0.06:
+            items[0], items[2] = items[2], items[0]
+        elif k < 0.09:
+            items.insert(r.randrange(3), "'foo': 7")
+        elif k < 0.11:
+            items.append(f"'shape': {self.npy_shape(r, shape)}")
+        sep = "," if r.random() < 0.05 else ", "
+        d = "{" + sep.join(items) + sep + "}" if r.random() < 0.8 else "{" + ", ".join(items) + "}"
+        k = r.random()
+        major, minor = (
+            (3, 0)
+            if k < 0.02
+            else (3, 1)
+            if k < 0.03
+            else (0, 0)
+            if k < 0.04
+            else (4, 0)
+            if k < 0.05
+            else (2, 0)
+            if k < 0.2
+            else (1, r.choice([0, 0, 0, 1]))
+        )
+        lb = 2 if major == 1 else 4
+        align = r.choice([64, 64, 64, 64, 64, 16, 16, 1, 7])
+        body = d.encode()
+        base = 6 + 2 + lb + len(body) + 1
+        body += b" " * ((align - base % align) % align)
+        if r.random() > 0.015:
+            body += b"\n"
+        elif r.random() < 0.5:
+            body += b" "
+        hl = len(body)
+        if r.random() < 0.04:
+            hl = r.choice([hl + r.randint(1, 20), max(0, hl - r.randint(1, 20)), 0])
+        f = b"\x93NUMPY" + bytes([major, minor]) + hl.to_bytes(8, "little")[:lb] + body
+        f += bytes(
+            r.randrange(256) if r.random() < 0.3 else (i * 7 + 1) & 0xFF
+            for i in range(n_items * size)
+        )
+        k = r.random()
+        if k < 0.05:
+            f = f[: r.randint(0, len(f))]
+        elif k < 0.08 and f:
+            i = r.randrange(len(f))
+            f = f[:i] + bytes([r.randrange(256)]) + f[i + 1 :]
+        elif k < 0.11:
+            f = f[: max(0, len(f) - r.randint(1, 9))]
+        elif k < 0.13:
+            f += b"\xab" * 5
+        return f
+
+    def inpy(self) -> list[Batch]:
+        """.npy files read (§20): NumPy's headers and data of every type, order and shape, changed
+        as npy_file says; verbose on small arrays; the fixture's names."""
+        r = self.rng("inpy")
+        L = []
+        for _ in range(400):
+            if r.random() < 0.04:
+                L.append(f"npy @{r.choice(['missing', 'd', 'f', 'nr'])} {r.choice([0, 1])}")
+                continue
+            v = 1 if r.random() < 0.15 else 0
+            L.append(f"npy {xs(self.npy_file(r, v == 1))} {v}")
+        return [Batch("inpy", "inpy", L, both=BOTH3)]
+
+    #: gifticlib's data-type codes (the NIfTI codes) and others; each with its item size
+    GII_TYPES: ClassVar[dict[int, int]] = {
+        2: 1,
+        4: 2,
+        8: 4,
+        16: 4,
+        32: 8,
+        64: 8,
+        128: 3,
+        256: 1,
+        512: 2,
+        768: 4,
+        1024: 8,
+        1280: 8,
+        1536: 16,
+        1792: 16,
+        2048: 32,
+        2304: 4,
+        0: 4,
+        7: 4,
+        -1: 4,
+    }
+
+    def gdv_line(self, r: random.Random) -> str:
+        a = 0 if r.random() < 0.04 else 1 if r.random() < 0.06 else 2
+        ord_ = r.choice([1] * 9 + [2] * 9 + [0, 3])
+        ndim = r.choice([1] * 6 + [2] * 12 + [0, 3])
+        d0, d1 = (
+            (r.randint(1, 5), r.randint(1, 5))
+            if r.random() < 0.9
+            else (r.randint(0, 5), r.randint(0, 5))
+        )
+        t = r.choice(
+            [
+                2,
+                4,
+                8,
+                16,
+                16,
+                16,
+                64,
+                64,
+                256,
+                512,
+                768,
+                2,
+                4,
+                8,
+                256,
+                512,
+                768,
+                32,
+                128,
+                1024,
+                1536,
+                0,
+                7,
+                -1,
+            ]
+        )
+        row = r.randint(-1, d0) if r.random() < 0.25 else r.randint(0, max(0, d0 - 1))
+        col = (
+            r.randint(-1, d1)
+            if r.random() < 0.25
+            else r.randint(0, max(0, (d1 if ndim == 2 else 1) - 1))
+        )
+        n = d0 * (d1 if ndim == 2 else 1) * self.GII_TYPES[t]
+        data = bytes(r.randrange(256) for _ in range(n))
+        return f"gdv {a} {ord_} {ndim} {d0} {d1} {t} {row} {col} {xs(data)}"
+
+    def igii(self) -> list[Batch]:
+        """The two GIFTI helpers (§22): arrays added at every verbosity, to no image or an image;
+        values of every type, order and dimension count, inside and outside the extents."""
+        r = self.rng("igii")
+        L = []
+        for _ in range(100):
+            L.append(
+                f"gda {r.choice([0, 1, 1, 2, 4, 5, 6, 7])} {0 if r.random() < 0.1 else 1} {r.randint(1, 4)}"
+            )
+        for _ in range(300):
+            L.append(self.gdv_line(r))
+        return [Batch("igii", "igii", L, both=BOTH3)]
+
+    @staticmethod
+    def dti_fbit(r: random.Random, finite: bool) -> int:
+        k = r.random()
+        if k < 0.1 and not finite:
+            return r.choice(
+                [0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000, 0x7F800001, 0x7FA0BEEF]
+            )
+        if k < 0.25:
+            return r.choice(
+                [
+                    0,
+                    0x80000000,
+                    0x3F800000,
+                    0xBF800000,
+                    0x7F7FFFFF,
+                    0x00000001,
+                    0x3DCCCCCD,
+                    0x3F3504F3,
+                    0x4E6E6B28,
+                ]
+            )
+        if k < 0.3 and not finite:
+            return r.getrandbits(32)
+        return f32bits(r.randint(-16, 16) / 8.0)
+
+    def dti_mat(self, r: random.Random, rows: int, cols: int, finite: bool) -> str:
+        if rows < 0:
+            return "null"
+        return mtok(rows, cols, [self.dti_fbit(r, finite) for _ in range(rows * cols)])
+
+    def psn_name(self, r: random.Random) -> bytes:
+        def num() -> str:
+            k = r.random()
+            if k < 0.15:
+                return r.choice(
+                    [
+                        "",
+                        "x",
+                        "1e",
+                        "inf",
+                        "-nan",
+                        "nan(12)",
+                        "0x1p3",
+                        "1e400",
+                        " 5",
+                        "+.5",
+                        "1e-400",
+                        "-0",
+                        "INF",
+                    ]
+                )
+            if k < 0.3:
+                return f"{r.randint(0, 3000)}.{r.randint(0, 99)}"
+            return str(r.randint(0, 3000))
+
+        s = r.choice([b"ep_b", b"ep_b", b"ep_b", b"xx_y", b"ep_", b"", b"ep_b#"]) + num().encode()
+        if r.random() > 0.12:
+            s += b"#"
+        s += (
+            r.choice(["", "x", "-3", "99999999999", "2147483648", " 7", "12abc", "+5", "0x10"])
+            if r.random() < 0.15
+            else str(r.randint(0, 60))
+        ).encode()
+        if r.random() < 0.04:
+            k = r.choice([98, 99, 100])
+            at = min(4, len(s)) if r.random() < 0.5 else len(s)
+            s = s[:at] + b"5" * k + s[at:]
+        if r.random() < 0.06:
+            s = bytes(r.randint(1, 255) for _ in range(r.randint(0, 12)))
+        return s
+
+    def bcs_line(self, r: random.Random) -> str:
+        pre = r.choice(["", "", "", "+gdiagno=0 ", "+gdiagno=1 "])
+        cur = r.choice([0, 1, 2, 2, 1, 3, -1])
+        des = r.choice([1, 2, 1, 2, 0, 3, -1])
+        if r.random() < 0.08:
+            cos = [0] * 9 if r.random() < 0.5 else [f32bits(1.0), 0, 0, 0, 0, 0, 0, 0, f32bits(1.0)]
+        elif r.random() < 0.05:
+            cos = [self.dti_fbit(r, False) for _ in range(9)]
+        else:
+            cos = [f32bits(r.randint(-16, 16) / 8.0) for _ in range(9)]
+        rows = -1 if r.random() < 0.08 else r.randint(0, 4)
+        cols = r.choice([3, 3, 3, 3, 3, 1, 2, 4, 0])
+        m = self.dti_mat(r, rows, cols, r.random() < 0.7)
+        return f"{pre}bcs {cur} {des} " + " ".join(f"{c:08x}" for c in cos) + f" {m}"
+
+    def idti(self) -> list[Batch]:
+        """The diffusion files and names (§23): b-value and gradient files of 0 to 4 rows and 0 to 4
+        columns of every float class, into names that cannot be written; pulse-sequence names; the
+        gradients' space changes."""
+        r = self.rng("idti")
+        L = []
+        for _ in range(150):
+            w = r.choice(["v", "g"])
+            rows = -1 if r.random() < 0.04 else r.randint(0, 4)
+            cols = (
+                r.choice([1, 1, 1, 1, 0, 2, 3]) if w == "v" else r.choice([3, 3, 3, 3, 1, 2, 4, 0])
+            )
+            name = r.choice(["o.txt"] * 8 + ["d", "ro/y", "nowhere/x", ""])
+            L.append(f"bvw {w} {self.dti_mat(r, rows, cols, False)} {xs(name)}")
+        for _ in range(150):
+            L.append(f"psn {xs(self.psn_name(r))}")
+        for _ in range(200):
+            L.append(self.bcs_line(r))
+        return [Batch("idti", "idti", L, both=BOTH3)]
+
+    @staticmethod
+    def npy_bytes(
+        dict_text: bytes,
+        major: int = 1,
+        minor: int = 0,
+        align: int = 64,
+        newline: bool = True,
+        hl: int | None = None,
+        data: bytes = b"",
+    ) -> bytes:
+        """A .npy file from its dictionary's text: NumPy's padding to `align` bytes, the newline, the
+        header length (or `hl`), then the data."""
+        lb = 2 if major == 1 else 4
+        body = dict_text
+        base = 6 + 2 + lb + len(body) + (1 if newline else 0)
+        body += b" " * ((align - base % align) % align)
+        if newline:
+            body += b"\n"
+        n = len(body) if hl is None else hl
+        return b"\x93NUMPY" + bytes([major, minor]) + n.to_bytes(8, "little")[:lb] + body + data
+
+    def irules3(self) -> list[Batch]:
+        """Part 3's fixed cases: the .npy reader's versions, lengths, alignments, keys, values,
+        shapes, types, byte orders, data lengths and orders (FS-199 to FS-213); the GIFTI helpers'
+        failures and every type (FS-214 to FS-216); the diffusion writers, names and space changes
+        (FS-217 to FS-220)."""
+        L: list[str] = []
+        nb = self.npy_bytes
+
+        def dct(descr: str = "<f4", fo: str = "False", shape: str = "(2, 3, 4)") -> bytes:
+            return f"{{'descr': '{descr}', 'fortran_order': {fo}, 'shape': {shape}, }}".encode()
+
+        d24 = bytes((i * 7 + 1) & 0xFF for i in range(24 * 4))
+        std = nb(dct(), data=d24)
+        # versions and the length field (FS-199, FS-200)
+        for major, minor in (
+            (1, 0),
+            (1, 1),
+            (2, 0),
+            (2, 7),
+            (3, 0),
+            (3, 1),
+            (0, 0),
+            (4, 0),
+            (7, 0),
+            (255, 255),
+        ):
+            for v in (0, 1):
+                L.append(f"npy {xs(nb(dct(), major, minor, data=d24))} {v}")
+        for cut in (0, 3, 6, 7, 8, 9, 10, 11, 12, 20):
+            L.append(f"npy {xs(std[:cut])} 1")
+        for magic in (b"\x93NUMPZ", b"xNUMPY", b"\x93numpy"):
+            L.append(f"npy {xs(magic + std[6:])} 0")
+        # the header text cut by the end of the file, or longer than its length says (FS-202, FS-203)
+        for k in (1, 10, 40, 60):
+            L.append(f"npy {xs(std[: 10 + k])} 1")
+        h = nb(dct(), hl=200, data=d24)
+        L.append(f"npy {xs(h)} 0")
+        L.append(f"npy {xs(nb(dct(), newline=False, align=1, data=d24))} 0")
+        L.append(f"npy {xs(nb(dct()[:-2], newline=False, align=1))} 0")
+        L.append(f"npy {xs(nb(dct(), hl=10, data=d24))} 0")
+        # alignments (FS-213) and long headers
+        for al in (1, 2, 7, 16, 64, 128):
+            for v in (0, 1):
+                L.append(f"npy {xs(nb(dct(), align=al, data=d24))} {v}")
+        for major, size in ((1, 65535), (2, 70000)):
+            text = dct() + b" " * (size - 1 - len(dct()))
+            L.append(f"npy {xs(nb(text, major, align=1, data=d24))} 0")
+        # keys: missing (FS-207), reordered, repeated, unknown, with odd text
+        for t in (
+            b"{'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f4', 'shape': (2, 3, 4), }",
+            b"{'descr': '<f4', 'fortran_order': False, }",
+            b"{}",
+            b"{'shape': (2, 3, 4), 'descr': '<f4', 'fortran_order': False, }",
+            b"{'descr': '<f4', 'fortran_order': False, 'shape': (2, 3), 'shape': (4,1), }",
+            b"{'descr': '<i2', 'descr': '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'foo': 'bar', 'descr': '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'foo': 'x:y', 'descr': '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr' : '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr':'<f4','fortran_order':False,'shape':(2,3,4),}",
+            b"{'descr'\n: '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'desc\x00r': '<f4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f4x', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f4294967300', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f99999999999999999999', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': '<f\n4', 'fortran_order': False, 'shape': (2, 3, 4), }",
+            b"{'descr': <f4, 'fortran_order': False, 'shape': (2, 3, 4), }",
+        ):
+            for v in (0, 1):
+                L.append(f"npy {xs(nb(t, data=d24))} {v}")
+        # fortran_order's values (FS-210)
+        for fo in ("True", "False", "False ", "0", "1", "None", "false", "Tru"):
+            L.append(f"npy {xs(nb(dct(fo=fo), data=d24))} 1")
+        last = b"{'descr': '<f4', 'shape': (2, 3, 4), 'fortran_order': False}"
+        L.append(f"npy {xs(nb(last, data=d24))} 0")
+        # shapes (FS-204, FS-205, FS-206, the squeeze, the sign, the suffix, the wrap)
+        for sh, n in (
+            ("(3,)", 3),
+            ("(3, )", 3),
+            ("(3,,4)", 12),
+            ("()", 1),
+            ("(1, 1)", 1),
+            ("(1,)", 1),
+            ("(1, 3, 1)", 3),
+            ("(1, 1, 2)", 2),
+            ("(1, 3, 4, 1)", 12),
+            ("(2, 1, 3)", 6),
+            ("(1, 2, 3, 4)", 24),
+            ("(2, 3, 4, 1, 1)", 24),
+            ("(1, 1, 2, 3, 4)", 24),
+            ("(-1, 2, 2)", 4),
+            ("(2L, 3L, 4L)", 24),
+            ("(4294967298, 2, 2)", 8),
+            ("(2 3, 2, 2)", 8),
+            ("(2, 2, 2, 2, 2)", 32),
+            ("(2, 2, 2, 2, 2, 1)", 32),
+            ("(0, 2, 2)", 0),
+            ("(2, 0, 2)", 0),
+            ("(x, 2, 3, 4)", 24),
+            ("[2, 3, 4]", 24),
+            ("(2, 3)", 6),
+            ("(3, 4)", 12),
+            ("(5,1,1)", 5),
+            ("(1, 1, 1, 3)", 3),
+            ("(1, 4, 1, 1)", 4),
+        ):
+            data = bytes((i * 7 + 1) & 0xFF for i in range(n * 4))
+            for v in (0, 1):
+                L.append(f"npy {xs(nb(dct(shape=sh), data=data))} {v}")
+            L.append(f"npy {xs(nb(dct(fo='True', shape=sh), data=data))} 0")
+        # types and byte orders (FS-208), each in both orders of the array
+        for descr, size in (
+            ("<f4", 4),
+            (">f4", 4),
+            ("=f4", 4),
+            ("|f4", 4),
+            ("<i2", 2),
+            (">i2", 2),
+            ("<i4", 4),
+            (">i4", 4),
+            ("<i8", 8),
+            (">i8", 8),
+            ("|u1", 1),
+            ("<u1", 1),
+            (">u1", 1),
+            ("<u2", 2),
+            (">u2", 2),
+            ("|u2", 2),
+            ("<f8", 8),
+            ("<f2", 2),
+            ("|b1", 1),
+            ("|i1", 1),
+            ("<c8", 8),
+            ("<u4", 4),
+            ("<U1", 4),
+            ("|O", 8),
+            ("<V4", 4),
+            ("<i16", 16),
+        ):
+            data = bytes((i * 37 + 11) & 0xFF for i in range(12 * size))
+            for fo in ("False", "True"):
+                L.append(f"npy {xs(nb(dct(descr=descr, fo=fo, shape='(2, 3, 2)'), data=data))} 1")
+        # data shorter or longer than the array (FS-212)
+        for k in (-1, -4, -24, -95, -96, 5):
+            L.append(f"npy {xs(nb(dct(), data=d24[:k] if k < 0 else d24 + bytes(k)))} 1")
+            L.append(f"npy {xs(nb(dct(fo='True'), data=d24[:k] if k < 0 else d24 + bytes(k)))} 0")
+        # four-dimensional arrays in both orders (C order verbose: FS-209's lines)
+        d4 = bytes((i * 5 + 3) & 0xFF for i in range(24 * 2))
+        for fo in ("False", "True"):
+            for v in (0, 1):
+                L.append(
+                    f"npy {xs(nb(dct(descr='<i2', fo=fo, shape='(2, 3, 2, 2)'), data=d4))} {v}"
+                )
+        L.append(f"npy {xs(nb(dct(descr='<i2', shape='(2, 2, 3, 2)'), major=2, data=d4))} 0")
+        # the GIFTI helpers (FS-214, FS-215, FS-216)
+        for v in (0, 3, 4, 5, 6):
+            for n in (0, 1):
+                for k in (1, 3):
+                    L.append(f"gda {v} {n} {k}")
+        dbl = struct.pack("<d", 1.5) + struct.pack("<d", -2.25)
+        L.append(f"gdv 0 1 2 2 1 16 0 0 {xs(bytes(8))}")
+        L.append(f"gdv 1 1 2 2 1 16 0 0 {xs(b'')}")
+        for t, size in sorted(self.GII_TYPES.items()):
+            data = bytes((i * 29 + 200) & 0xFF for i in range(2 * 3 * size))
+            for ord_ in (1, 2):
+                for row, col in ((0, 0), (1, 2), (1, 0), (0, 2)):
+                    L.append(f"gdv 2 {ord_} 2 2 3 {t} {row} {col} {xs(data)}")
+        L.append(f"gdv 2 1 2 1 2 32 0 1 {xs(dbl)}")
+        L.append(f"gdv 2 2 1 2 0 32 1 0 {xs(dbl)}")
+        for ndim, d0, d1, row, col in (
+            (1, 3, 0, 2, 0),
+            (1, 3, 9, 2, 0),
+            (1, 3, 0, 1, 1),
+            (1, 3, 0, 1, -1),
+            (1, 3, 0, 3, 0),
+            (0, 3, 3, 0, 0),
+            (3, 3, 3, 0, 0),
+            (-1, 3, 3, 0, 0),
+            (2, 3, 2, 3, 0),
+            (2, 3, 2, 0, 2),
+            (2, 3, 2, -1, 0),
+            (2, 3, 2, 0, -1),
+            (2, 0, 2, 0, 0),
+            (2, 3, 0, 0, 0),
+        ):
+            for ord_ in (1, 2, 0, 3):
+                L.append(f"gdv 2 {ord_} {ndim} {d0} {d1} 16 {row} {col} {xs(bytes(range(24)))}")
+        for bits in (0x7F800001, 0xFFC00000, 0x00000001, 0x80000000, 0x7F7FFFFF):
+            L.append(f"gdv 2 1 1 1 0 16 0 0 {xs(struct.pack('<I', bits))}")
+        for t, b in (
+            (256, b"\x80"),
+            (768, b"\xff\xff\xff\xff"),
+            (8, b"\x00\x00\x00\x80"),
+            (4, b"\x00\x80"),
+        ):
+            L.append(f"gdv 2 1 1 1 0 {t} 0 0 {xs(b)}")
+        # the diffusion writers (FS-217, FS-218)
+        sp = [
+            0x7FC00000,
+            0xFFC00000,
+            0x7F800000,
+            0xFF800000,
+            0x80000000,
+            0x00000001,
+            0x7F7FFFFF,
+            0x501502F9,
+            0x3DCCCCCD,
+            0xBF800000,
+        ]
+        for w in ("v", "g"):
+            L.append(f"bvw {w} null {xs('o.txt')}")
+            for rows, cols in (
+                (0, 0),
+                (1, 0),
+                (2, 0),
+                (3, 1),
+                (3, 2),
+                (3, 3),
+                (2, 4),
+                (0, 3),
+                (4, 1),
+                (1, 2),
+            ):
+                bits = [sp[(i * 3 + rows) % len(sp)] for i in range(rows * cols)]
+                L.append(f"bvw {w} {mtok(rows, cols, bits)} {xs('o.txt')}")
+            for name in ("d", "ro/y", "nowhere/x", "", "o.txt/x"):
+                L.append(f"bvw {w} {mtok(1, 3, [f32bits(1.0)] * 3)} {xs(name)}")
+            L.append(f"bvw {w} {mtok(len(sp), 3, [b for b in sp for _ in range(3)])} {xs('o.txt')}")
+        # pulse-sequence names (FS-219)
+        for s in (
+            b"",
+            b"ep_b",
+            b"ep_b1#",
+            b"ep_b10#",
+            b"ep_b1#2",
+            b"ep_b1000#3",
+            b"ep_b#12",
+            b"ep_b##12",
+            b"xxxx500#7",
+            b"ep_b500#",
+            b"ep_b500",
+            b"ep_b5.5#-3",
+            b"ep_b1e3#3",
+            b"ep_binf#1",
+            b"ep_bnan#1",
+            b"ep_b-nan#1",
+            b"ep_bnan(1)#1",
+            b"ep_b0x1p3#1",
+            b"ep_b1e400#1",
+            b"ep_b1e-400#1",
+            b"ep_b 7#  8",
+            b"ep_b+.5#+5",
+            b"ep_bx#y",
+            b"ep_b5#99999999999",
+            b"ep_b5#2147483648",
+            b"ep_b5#-2147483649",
+            b"ep_b5#12abc",
+            b"ep_b5#0x10",
+            b"ep_b\x005#1",
+            b"ep_b5#\x001",
+            b"ep#b5#1",
+            b"abc#def",
+            b"ep_b5x#1",
+            b"ep_b5e#1",
+            b"ep_b" + b"5" * 98 + b"#1",
+            b"ep_b" + b"5" * 99 + b"#1",
+            b"ep_b1#" + b"7" * 99,
+            b"ep_b" + b"5" * 100 + b"#1",
+            b"ep_b1#" + b"7" * 100,
+            b"ep_b" + b"5" * 150 + b"#1",
+            b"ep_b" + b"5" * 150,
+        ):
+            L.append(f"psn {xs(s)}")
+        # the gradients' space changes (FS-220)
+        idc = [f32bits(1.0), 0, 0, 0, f32bits(1.0), 0, 0, 0, f32bits(1.0)]
+        rot = [0, f32bits(1.0), 0, f32bits(-1.0), 0, 0, 0, 0, f32bits(0.5)]
+        odd = [
+            f32bits(0.375),
+            f32bits(-1.25),
+            f32bits(2.0),
+            f32bits(0.5),
+            f32bits(0.125),
+            f32bits(-0.75),
+            f32bits(1.0),
+            f32bits(1.0),
+            f32bits(-1.5),
+        ]
+        sing = [f32bits(1.0), f32bits(2.0), 0, f32bits(2.0), f32bits(4.0), 0, 0, 0, f32bits(1.0)]
+        grads = mtok(3, 3, [f32bits(x) for x in (1.0, 0.0, 0.0, 0.5, -0.25, 2.0, 0.1, 0.2, 0.3)])
+
+        def cs(c: list[int]) -> str:
+            return " ".join(f"{b:08x}" for b in c)
+
+        for pre in ("", "+gdiagno=1 "):
+            for cur in (0, 1, 2, 3):
+                for des in (0, 1, 2, 3, -1):
+                    L.append(f"{pre}bcs {cur} {des} {cs(odd)} {grads}")
+            L.append(f"{pre}bcs 1 2 {cs(odd)} null")
+            L.append(f"{pre}bcs 1 2 {cs(sing)} {grads}")
+            L.append(f"{pre}bcs 2 1 {cs(sing)} {grads}")
+            L.append(f"{pre}bcs 1 2 {cs([0] * 9)} {grads}")
+        for c in (idc, rot, odd):
+            for cur, des in ((1, 2), (2, 1)):
+                for rows, cols in (
+                    (0, 3),
+                    (1, 1),
+                    (2, 1),
+                    (3, 1),
+                    (1, 2),
+                    (3, 2),
+                    (2, 4),
+                    (1, 0),
+                    (3, 0),
+                ):
+                    bits = [f32bits(0.5 * ((i % 5) - 2)) for i in range(rows * cols)]
+                    L.append(f"bcs {cur} {des} {cs(c)} {mtok(rows, cols, bits)}")
+                for bad in (0x7F800000, 0xFF800000, 0x7FC00000, 0x7F800001):
+                    bits = [bad, 0, 0, f32bits(1.0), f32bits(0.5), 0, 0, 0, f32bits(1.0)]
+                    L.append(f"bcs {cur} {des} {cs(c)} {mtok(3, 3, bits)}")
+        for bad in (0x7F800000, 0x7FC00000):
+            L.append(f"bcs 1 2 {cs([bad, *odd[1:]])} {grads}")
+            L.append(f"bcs 2 1 {cs([bad, *odd[1:]])} {grads}")
+        return [Batch("irules3", "irules3", L, both=BOTH3)]
+
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
     """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
@@ -1795,6 +2468,10 @@ GROUPS = [
     "ivgs",
     "ifst",
     "irules2",
+    "inpy",
+    "igii",
+    "idti",
+    "irules3",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -1854,6 +2531,14 @@ class Runner:
                     file=sys.stderr,
                 )
 
+    def batch_arg(self, path: Path) -> str:
+        """The batch file as the probe's argument: its name relative to the working folder
+        (``../batch/<name>.txt``), so that the arguments, which lie at the top of the probe's stack,
+        have the same length whatever the scratch folder's name (spec finisher's relay 26: with the
+        absolute name, the stack below moved with that name's length, and lines whose result takes
+        memory FreeSurfer never wrote changed with it, the hashes too)."""
+        return os.path.relpath(path, self.work)
+
     def _run(self, argv: list[str], env: dict[str, str], never: str) -> bytes:
         if self.cache is not None:
             pol = self.cache.Policy(threads=1, family="freesurfer", never=never)
@@ -1877,7 +2562,7 @@ class Runner:
         two guard runs."""
         licence_guard(b)
         env = dict(BASE_ENV, **b.env)
-        argv = [str(self.probe), "batch", str(path)]
+        argv = [str(self.probe), "batch", self.batch_arg(path)]
         if b.fixed_layout:
             # without address-space randomization: each of the four runs then sees the same addresses
             # every time, so a line whose result depends on an address (memory contents that hold
@@ -1895,7 +2580,7 @@ class Runner:
     def candidate_run(self, cand: Path, b: Batch, path: Path, mode: str) -> list[bytes]:
         licence_guard(b)
         env = dict(BASE_ENV, **b.env, LARMORX_UPSTREAM_DEFECTS=mode)
-        argv = [str(cand), "batch", str(path)]
+        argv = [str(cand), "batch", self.batch_arg(path)]
         if b.fixed_layout:
             # the same layout as the probe's runs (the probe as its own candidate then repeats its
             # plain run's memory contents)

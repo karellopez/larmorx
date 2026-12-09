@@ -11,7 +11,12 @@ of the official programs and of the open probe (part 1's §9), and the cited sta
 clean-room reader (the gaps filled as behaviour), the defects' texts in `larmorx_core::defects` checked; amended by its
 relay 25 (2026-11-30) with the answers to the clean room's items 166 to 168 (§1's gzip wrapper, §7) and the fixed
 group `irules1b`. **Part 2 (§10-18) by its relay 25 (2026-11-30)**, the same way (§18's plan on the same probe, grown
-by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the file that §100 held). Only the
+by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the file that §100 held); amended by its
+relay 26 (2026-12-09) with the answers to the clean room's items 176 to 181 (§13's FS-189 allowed in both modes,
+§13's count of 0, §14's lengths with `addtaglength`, §17's `read_tagid_len` and frames' line). **Part 3 (§19-24) by
+its relay 26 (2026-12-09)**, the same way (§24's plan on the same probe, rebuilt with part 3's commands; parts 1 and
+2's hashes checked on the rebuilt probe, §9.2 and §18.2). Each part says which of its functions FreeSurfer runs on
+threads (§1, §10, §19: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -27,7 +32,7 @@ except running the prebuilt probes in its `probes/` folder and loading `probes/g
 (`validation/src/larmorx_validation/freesurfer/`, `freesurfer_unit.py`: run, never read), `docs/parts/` and the
 scratch folders of FreeSurfer's parts. **It may read** this spec's ready parts, the other FreeSurfer specs they cite
 (`specs/freesurfer-core.md` for the messages and the error lines), the standards cited (IEEE 754-2008, C11, POSIX,
-RFC 1950 to 1952 for zlib's formats), the main package's open code and documentation (for example
+RFC 1950 to 1952 for zlib's formats, NumPy's description of the `.npy` format, the GIFTI format's), the main package's open code and documentation (for example
 `larmorx_core::cscan`, `larmorx_core::cfmt`, `larmorx_core::defects`, `larmorx_io`'s zlib readers), the open probe
 folders `validation/investigations/freesurfer-io-probe/` and `freesurfer-maths-probe/` (its guard allocator; calls
 only: their READMEs say how to run them), and run as black boxes the prebuilt probe
@@ -67,6 +72,9 @@ moved through a transform; **part 42** (§164-165): GE ROI series read.
 
 ## 1. Conventions
 
+- **Threads** (the user's rule of 2026-11-30): FreeSurfer 8.2.0 runs none of part 1's functions on several threads
+  (no OpenMP in them, whatever `OMP_NUM_THREADS` or `FS_OMP_NUM_THREADS` say); a clean room runs them on one thread
+  and their results never depend on a thread count. Speed figures compare one thread with one thread.
 - The platform is FreeSurfer's: x86-64 Linux, glibc 2.35, little-endian memory. Every file number is
   **big-endian** (most significant byte first). "Memory contents" are bytes FreeSurfer never wrote
   (its result depends on what an earlier computation left there): a clean room fills them with 0 in
@@ -332,24 +340,37 @@ never wrote (a **memory** line). Since the spec finisher's relay 25 every run is
 randomization (`setarch -R`): with it, a line whose result depends on an address FreeSurfer left in such memory (a crash
 or not, an error or a table) came out the same in all four runs in some sessions only, so the hashes changed from
 session to session; without it the four runs see the same addresses every time and still differ from one another
-(their environments move the stack, the guard allocator moves the heap). The hash is the SHA-256 of the group's plain lines, each memory line and each line
+(their environments move the stack, the guard allocator moves the heap). Since the spec finisher's relay 26 the batch
+file is given to the probe (and to the candidate) by its name relative to the working folder (`../batch/<name>.txt`):
+with its absolute name the length of the scratch folder's name moved the stack below the program's arguments, and lines
+whose FreeSurfer result takes memory it never wrote (numbers cut by the end of the file, FS-49, FS-167, FS-192) changed
+with it, so relay 25's hashes held for its own scratch folder only; the hashes below are the same for any scratch
+folder (**(observed)**: two folders of very different name lengths). The hash is the SHA-256 of the group's plain lines, each memory line and each line
 where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64, zlib
-1.2.11), through the oracle-output cache, from it and twice without it (2026-11-30, the prebuilt probe from commit
-0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; relay 24's hashes of 2026-11-29, with the build
-from 8a914867 and randomization, in the note below):
+1.2.11), through the oracle-output cache, from it and twice without it (2026-12-09, the prebuilt probe from commit
+7031ec4c, the batch given relatively, log `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the earlier relays'
+hashes in the notes below):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `iread` | 2 | 400 | 49 | 0 | 0 | `032c680186be85585ec5f9d0b6d3d54f5b8924bc5eccd715449b75981bf1658e` |
+| `iread` | 2 | 400 | 59 | 0 | 0 | `5e816e15abade20ba5e9cc935f1992f657fa73a61910af654378b0a988c48255` |
 | `izread` | 1, 3 | 400 | 82 | 0 | 0 | `0769dab37b20bc955932bf6c3426a00148c959b5712f1cbfa174bce6c63bc7fd` |
 | `iwrite` | 4 | 300 | 0 | 0 | 0 | `1bd0ad1e17134a357d6fd568d4ee443599553b064d741177c868c3f289818f69` |
 | `inames` | 5 | 300 | 0 | 0 | 0 | `c7d2935c74350eb8b64a6a63effc7d9f8883b335dc9d4295e07d87c850f2f961` |
 | `ifiles` | 6 | 150 | 19 | 0 | 0 | `c1d2897dce5b12e68ec69adacafc19a035228fb5354347517e8ece32c03bd5f7` |
 | `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
 | `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
-| `irules1` | 2 to 8 | 496 | 57 | 5 | 0 | `69de5f5e1840fb4bf0a4ddd0f30f62121cfeba7c532b08cc3d97bc540220287f` |
+| `irules1` | 2 to 8 | 496 | 64 | 5 | 0 | `9b434101abe28d1a2b441e56158470fd04c2322a21fa0af92bb2f187520bf214` |
 | `irules1b` | 1, 7 | 65 | 0 | 0 | 0 | `a801ee8bbbfac8d616de688a0907aceadfb11ab3b612a1283af00d6d4b541fc1` |
-| all | | 2,601 | 284 | 5 | 0 | |
+| all | | 2,601 | 301 | 5 | 0 | |
+
+**Relay 26's probe and loop** (2026-12-09: the probe rebuilt from commit 7031ec4c with part 3's commands, the batch
+given relatively): the cases of the nine groups are unchanged (every line of their batches, seeds 7 and 13), and so
+are seven of their hashes; `iread` and `irules1` changed (from relay 25's `032c6801...`, 49, and `69de5f5e...`, 57)
+only on lines where FreeSurfer completes a number cut by the end of the file from memory it never wrote (FS-49,
+FS-167; compared in neither mode, §9.3): relay 25's values held for its own scratch folder's name, and the rebuilt
+probe's code leaves other bytes there. With `--seed 13` only `iread` changed (`9b087a72...`, 67 memory or crash, from
+`dc7e6635...`, 63), for the same reason.
 
 **Relay 25's probe and loop** (2026-11-30: the probe rebuilt from commit 0b19bcfd with part 2's commands, the runs
 without address-space randomization; log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`): the cases of the eight
@@ -362,7 +383,7 @@ added by the same relay, with the answers to the clean room's items 166 to 168 (
 doubles and its print of a table without names).
 
 With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
-`dc7e6635...` (63 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
+`9b087a72...` (67 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
 `itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles`, `irules1` and `irules1b` as above (**(observed)**). The five exits
 are `lcalloc`'s allocations that cannot be had (FS-174: status 0 after `Cannot calloc()`).
 
@@ -389,8 +410,8 @@ mode), and on a line of `irules1`'s batch of FS-173's formats where it noted FS-
 identical in both modes: the results, the counts, `errno`, the end-of-file and error flags, the files' bytes, every
 message byte for byte. The candidate runs with the probe's layout (`setarch -R`, §9.2). The probe as its own
 candidate: no unexplained difference in either mode, 2,546 lines identical and 55 different only on memory lines
-(`iread` 49, `irules1` 6: the memory FreeSurfer never wrote differs from run to run) (**(observed)**, relay 25's log;
-relay 24's, with randomization: 2,093 and 443).
+(`iread` 49, `irules1` 6: the memory FreeSurfer never wrote differs from run to run) (**(observed)**, relay 26's log,
+the same as relay 25's; relay 24's, with randomization: 2,093 and 443).
 
 ### 9.4 The defects of part 1 (index)
 
@@ -423,6 +444,9 @@ for the other platforms are the clean room's own (CLAUDE.md rule 10).
 Made ready for the clean room by the spec finisher's relay 25 (2026-11-30): §18's black-box plan with the open probe's
 part-2 commands, a read-through as a clean-room reader (the gaps filled as behaviour), §17.1 (numbers cut by the end of
 the file) gathered from §100 and checked, the defects' texts in `larmorx_core::defects` checked.
+
+- **Threads.** FreeSurfer 8.2.0 runs none of part 2's functions on several threads (no OpenMP in them or in the matrix
+  functions they call); a clean room runs them on one thread, its results independent of any thread count.
 
 - **The functions.** §11: `TAGreadStart`, `TAGread`, `TAGskip`, `TAGwriteStart`, `TAGwriteEnd`, `TAGwrite`,
   `TAGmakeCommandLineString`, `znzTAGreadStart`, `znzTAGskip`, `znzTAGwriteStart`, `znzTAGwriteEnd`; §12:
@@ -560,7 +584,8 @@ read), the table gets the version read; each entry's floats are `(float)i / 255.
 (`r/255`, ..., `a = 255 - t`); its tissue type and voxel count are 0 (memory contents in FreeSurfer,
 which nothing reads for such a table). Errors (each returns no table): version 1 `nentries was <n>`
 (never: the count is positive), `file name length was <n>`, `structure <s> name length was <n>`
-for negative lengths; version 2 `nentries was <n>`, `file name length was <n>`, `read entry index
+for negative lengths; version 2 `nentries was <n>` for a negative count (a count of 0 is no error: a table of no
+places, **(observed)**, `ictab`), `file name length was <n>`, `read entry index
 <s>` for a negative structure number, `Duplicate structure <s>`, `structure <s> name length was
 <n>`; each message starts `CTABreadFromBinaryV1: ` or `CTABreadFromBinaryV2: ` (`ERROR_BADPARM` for
 version 1's count, `ERROR_BADFILE` otherwise). On a C stream every name the file cannot complete
@@ -583,8 +608,16 @@ Defects:
   memory contents after it in FreeSurfer; a clean room ends it after the file's bytes (both modes).
 - FS-188: version 1 with a name length of 1,024 or more writes a zero byte past the name
   (harmless below 1,064, another object's memory beyond): both modes write nothing there.
-- FS-189: version 2 with a structure number at or beyond the count reads and writes outside the
-  table: both modes the error `CTABreadFromBinaryV2: read entry index <s>`, no table.
+- FS-189: version 2 with a structure number at or beyond the count reads the table's place `s` outside the table
+  (and, where it finds zero there, stores the entry there): FreeSurfer's result is what the memory after the table's
+  places holds, a table, the error `Duplicate structure <s>` or a crash, as the count, the structure number and the
+  allocator decide (**(observed)** for counts 0 to 9, 16, 17, 16,383 to 16,385 and 70,000 with `s` equal to the count
+  and one more, both streams, the probe's four runs of §18.2: in the plain runs a table for `s` equal to a count of 0,
+  1, 2, 4, 6, 8 or 16, for one more than a count of 0 or 1, and for both from 16,383 on; `Duplicate structure <s>` for
+  `s` equal to an odd count of 3 to 17 and for one more than a count of 2 to 17; in the guard runs `Duplicate
+  structure <s>` or a crash; of these lines only those with `s` equal to an odd count of 3 to 17 are the same in all
+  four runs, `Duplicate structure <s>`). Both modes the error
+  `CTABreadFromBinaryV2: read entry index <s>`, no table: its lines may differ in both modes (§18.3).
 - FS-190: znz version 2 does not skip a name's bytes after its first 1,023: they are read as the
   numbers that follow. Rule A: skipped by default; `reproduce` reads them so.
 - FS-191: counts and lengths are allocated before they are read: beyond the machine's memory
@@ -602,9 +635,11 @@ Defects:
 
 ## 14. Tag lengths (`FStagsIO::getlen_*`)
 
-Each returns the data's length, plus 4 (the tag number) and 8 (the length field, when the tag has
-one) with `addtaglength`. In an `.mgz` tags 1, 10, 11, 12 have no length field; in the NIfTI
-extension every tag has one. Data lengths: a matrix 1,600 (`.mgz`) or 64 (extension); a colour table
+Each returns the data's length; with `addtaglength` it adds 4 (the tag number) and 8 (the length field) in the NIfTI
+extension, where every tag has one; in an `.mgz` 4 and 8, except that `getlen_tag` of tags 1, 10, 11 and 12, the
+colour table's length, the GCA morph's geometries' and its labels' add 4 only. The geometries' length adds 4 only even
+with shears (tag 15, whose length field the writer does write in an `.mgz`: **(observed)** 1,204 for two geometries
+with shears, `ifst`'s `fsl geom ... 0 1 0`), and the morph's metadata's adds 12 in both forms. Data lengths: a matrix 1,600 (`.mgz`) or 64 (extension); a colour table
 its binary form (§13, version 2's or else version 1's layout); frames `10 x nframes x 1,288` (`.mgz`;
 1,288 = the frame structure's size) or `1,032 x nframes` (extension); a GCA morph's two geometries
 `2 x 588` (`.mgz`) or `160` plus the two names' lengths (extension), 24 more with shears; the morph's
@@ -677,8 +712,9 @@ starts with the tag number and, where the tag has one (§14), the data length it
 ## 17. The same tags: readers
 
 - `read_tagid_len(&len, tagwithzerolen)`: as `znzTAGreadStart` (§11), except that in the extension
-  every tag is followed by its 64-bit length (read before `tagwithzerolen` is considered: the extension's tags all have
-  one).
+  every tag is followed by its 64-bit length, which is read and returned for every tag: `tagwithzerolen` and the
+  `.mgz`'s tags without a length change nothing there (**(observed)**, `irules2`: a tag of every number with a length
+  of 9 and `tagwithzerolen` equal to it gives `len` 9).
 - `read_data(buf, len)`: `len` bytes into the caller's buffer. Returns 0.
 - `read_matrix()`: the extension's 16 floats, or an `.mgz`'s 1,600 bytes of text as `znzReadMatrix`
   scans them (without the tag start: the caller has read it; FS-179, FS-180); with `DIAG_INFO`, `[DEBUG]
@@ -687,7 +723,8 @@ starts with the tag number and, where the tag has one (§14), the data length it
 - `read_mri_frames(mri, len)`: the volume's frames in §16's form (each name over the frame's name
   field, the matrix tag through `read_tagid_len` and `read_matrix`, the mixing time as a float and,
   for a diffusion frame, again as a double); then what is left of `len` after the bytes read is
-  skipped (FS-178: FreeSurfer allocates it first; a length it cannot have crashes it), with `DIAG_INFO` first
+  skipped (FS-178: FreeSurfer allocates it first; a length it cannot have crashes it), with `DIAG_INFO`, when bytes
+  are left to skip (none: no line, **(observed)** for an extension of exactly its frames, `irules2`), first
   `[DEBUG] read_mri_frames() TAG = 42  , bytes_read = <n %-6lld> (<start %-6lld> - <end %-6lld>), skip extra bytes
   <rest>` (the extension's `__read_mri_frames_niftiheaderext()`); `DIAG_INFO` also prints each frame's matrix tag
   `[DEBUG] FStagsIO::read_mri_frame() TAG = <tag %-4d>, len = <len %-6lld>` and the matrix, after `read_matrix`'s own
@@ -769,19 +806,25 @@ encodings of matrices, geometries, colour tables and frames). Before the first F
 
 `compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
 lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
-it (2026-11-30, the prebuilt probe from commit 0b19bcfd, log `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`):
+it (2026-12-09, the prebuilt probe from commit 7031ec4c, the batch given relatively, log
+`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; relay 25's of 2026-11-30 in the note below the table):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `itags` | 11, 12 | 500 | 75 | 54 | 0 | `f44190d4331e93acc0732ec7924f70a9f282d90954438bc3023ac16398d1e9a4` |
+| `itags` | 11, 12 | 500 | 73 | 54 | 0 | `e7b4ba19cd808a87473e18f459fb66fb5b23eaf36a0905ca2b842cc44b060a8d` |
 | `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
 | `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
 | `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
-| `irules2` | 11 to 17 | 1,706 | 363 | 15 | 0 | `778648491fe239f6d2834dd2497b8bc60afed16750025548445effb30af54182` |
+| `irules2` | 11 to 17 | 1,706 | 365 | 15 | 0 | `2f2f1e307d258ec4fd0746d376fd71b13fe24c358b036fe96d980a8249a10cfd` |
 | all | | 3,361 | 519 | 74 | 0 | |
 
+Relay 26 (the rebuilt probe, the batch given relatively): `ictab`, `ivgs` and `ifst` unchanged; `itags` (from relay
+25's `f44190d4...`, 75) and `irules2` (from `77864849...`, 363) changed only on lines where FreeSurfer completes a number
+cut by the end of the file from memory it never wrote (FS-49, FS-167, FS-192: a tag's length, a colour table's numbers;
+allowed in both modes unless the notice says `as in FreeSurfer`, §18.3), as §9.2's note says.
+
 With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, the same day: `itags`
-`3ac23ab7...` (85 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
+`d2aa2d65...` (79 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
 `49cb9dce...` (15, 4 exits), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
 or `skip_tag`'s message: negative lengths, and lengths beyond the probe's 1 GiB of address space, FS-178).
 
@@ -803,14 +846,15 @@ tables; FS-193's lengths; a double stored as a float; every writer with the diag
 `compare.py compare` as in §9.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode; its notices taken out
 before the comparison). A difference is allowed on a line where FreeSurfer did not finish and the candidate did; on a
 memory line; with `--mode fix` on a line where the candidate noted a defect; in both modes on a line where it noted
-one of the defects whose correction holds in both modes here (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-191:
-FreeSurfer's result there is memory contents, a crash or the machine's memory); and in both modes on a line where it
+one of the defects whose correction holds in both modes here (FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-189,
+FS-191: FreeSurfer's result there is memory contents, a crash or the machine's memory; FS-189's lines at a structure
+number equal to an odd count are the same in all four runs, yet what they print is the memory after the table, §13); and in both modes on a line where it
 noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number it filled
 with 0 for memory contents, §17.1). A line whose notices of those three all hold them is compared with `--mode reproduce`
 like every other line: the results, `errno`, the end-of-file flags and positions, the files' bytes, every message.
 The candidate runs with the probe's layout (`setarch -R`). The probe as its own candidate: no unexplained difference
-in either mode, 3,332 lines identical and 29 different only on memory lines (`itags` 2, `ifst` 3, `irules2` 24)
-(**(observed)**, the same log).
+in either mode, 3,329 lines identical and 32 different only on memory lines (`itags` 2, `ifst` 4, `irules2` 26)
+(**(observed)**, relay 26's log; relay 25's: 3,332 and 29).
 
 ### 18.4 The defects of part 2 (index)
 
@@ -830,7 +874,7 @@ in either mode, 3,332 lines identical and 29 different only on memory lines (`it
 | FS-186 | a name read not ended (§15) | ended | not ended | compared |
 | FS-187 | a table name without NUL (§13) | ended after the file's bytes | the same | memory lines; allowed |
 | FS-188 | version 1's name length of 1,024 or more (§13) | nothing written past the name | the same | memory or crash lines |
-| FS-189 | version 2's structure number at or past the count (§13) | the error `read entry index` | the same | memory or crash lines |
+| FS-189 | version 2's structure number at or past the count (§13) | the error `read entry index` | the same | allowed in both modes (memory: a table, `Duplicate structure` or a crash) |
 | FS-190 | znz version 2's long names (§13) | skipped | read as numbers | compared |
 | FS-191 | counts and lengths beyond memory (§13) | refused above 2^20 / 2^24 | the same | allowed in both modes |
 | FS-192 | a file that ends inside a table (§13, §17.1) | the error `the file ends inside the colour table` | the table | as FS-49 |
@@ -854,10 +898,18 @@ gradient spaces of diffusion data (§23). §1's conventions hold. "Exits" means 
 status 1 after the message. "Prints" is standard output; GIFTI's messages go to standard error.
 Every machine larmorx supports is little-endian: the machine's byte-order mark is `<`.
 
+Made ready for the clean room by the spec finisher's relay 26 (2026-12-09): §24's black-box plan with the open probe's
+part-3 commands, a read-through of §19 to §23 as a clean-room reader (the gaps filled as behaviour), the defects' texts
+in `larmorx_core::defects` checked.
+
+- **Threads.** FreeSurfer 8.2.0 runs none of part 3's functions on several threads (no OpenMP in the `.npy` reader, the
+  two GIFTI helpers, the diffusion functions, or the volume allocation, matrix inverse, product and print they call); a
+  clean room runs them on one thread, its results independent of any thread count.
+
 ## 20. Reading a `.npy` file into a volume (`npy2mri`)
 
-The input is a file name (relative to the program's directory) and a `verbose` switch (off when
-`MRIread` reads a `.npy`). In order:
+The input is a file name (relative to the working directory, as C's `fopen` takes it) and a `verbose` switch (off
+when `MRIread` reads a `.npy`). In order:
 
 1. **Opening.** A file that cannot be opened for reading: prints `Error reading numpy file <name>`
    and exits. A directory opens (its reads give nothing).
@@ -867,7 +919,9 @@ The input is a file name (relative to the program's directory) and a `verbose` s
    follows is a little-endian unsigned number of 2 bytes for major 1 and 4 bytes for major 2.
    Major 3 (NumPy's version for headers with non-ASCII text, a 4-byte length): FS-199 (rule A) reads
    4 bytes; with `reproduce`, version 3.0 reads 3 bytes (the header text then starts one byte early
-   and lacks its last byte); version 3.x with x > 0 crashes FreeSurfer (both modes 4 bytes). Any
+   and lacks its last byte: FreeSurfer's reading where two bytes of its memory beside the version
+   numbers are zero; where they are not, it reads far more and crashes, **(observed)** in every run of
+   the open probe, §24); version 3.x with x > 0 crashes FreeSurfer (both modes 4 bytes). Any
    other major (0, 4-255): FS-200 (rule B, both modes): prints `Error <name>: npy format version
    <major>.<minor> is not supported` and exits (FreeSurfer: a crash or a header from memory
    contents). A length the file cuts short keeps the bytes it got as its low bytes.
@@ -885,10 +939,16 @@ The input is a file name (relative to the program's directory) and a `verbose` s
      newline (and so goes on after it). At a `:`, the colon is replaced by a NUL byte, the spaces
      after it are skipped, and the key is compared as a C string (up to its first NUL byte) with
      the three quoted names below; other keys are ignored. In every case the scan then skips the
-     one byte where it stands (for an ignored key: the first byte of its value) and continues.
+     one byte where it stands (for an ignored key: the first byte of its value) and continues (so the
+     rest of an ignored key's value is scanned as above: its bytes may start a key that runs to the
+     next colon and takes the following key's name into it, so `'foo': 'x:y', 'descr': ...` loses
+     `'descr'`). A repeated `'descr'` or `'fortran_order'`
+     replaces the earlier value.
    - `'descr'`: the byte after the spaces is skipped (the opening quote); the next byte is the
      **byte order**, the one after it the **kind**, and the decimal digits after those the **item
-     size** (C's `atoi` of that run: 0 for none; a value beyond `int` keeps its low 32 bits); the
+     size** (C's `atoi` of that run as glibc computes it: 0 for none; the digits' value as a signed
+     64-bit number, 2^63 - 1 when larger, then its low 32 bits as a signed 32-bit number, so
+     `4294967300` gives 4 and `99999999999999999999` gives -1, **(observed)**); the
      byte after the digits (the closing quote, or whatever is there, even a newline) becomes NUL.
    - `'fortran_order'`: the value runs to the next `,` (no newline stops it), which becomes NUL;
      the value is the text up to its first NUL. `False` gives C order; `True` Fortran order;
@@ -896,8 +956,9 @@ The input is a file name (relative to the program's directory) and a `verbose` s
      not True or False` and exits; `reproduce` takes it as Fortran order, FreeSurfer's reading).
    - `'shape'`: bytes are skipped up to the first decimal digit (which may lie far beyond the
      parenthesis); from there each `,` or `)` ends an element (the element is `atoi` of the text
-     from its first digit, so `3L` is 3; a byte that is neither a digit, `,` nor `)` is passed
-     over), the separator becoming NUL, and `)` ends the shape, after which the scan skips one more
+     from its first digit, with `atoi`'s wrap as above, so `3L` is 3, a sign before the digits is
+     not part of it (`-1` is 1) and `4294967298` is 2; a byte that is neither a digit, `,` nor `)`
+     is passed over, digits after a space included: `2 3` is 2), the separator becoming NUL, and `)` ends the shape, after which the scan skips one more
      byte. An element with no digit before its separator (the `,)` of NumPy's one-dimensional
      `(3,)`, `(3, )`, `(3,,4)`) is FS-204: FreeSurfer crashes; a clean room skips the element in
      both modes (so `(3,)` is one extent). A repeated `'shape'` appends its elements.
@@ -930,8 +991,14 @@ The input is a file name (relative to the program's directory) and a `verbose` s
     -1`; with `reproduce` FreeSurfer's failed allocation, `could not allocate memory for slice 1
     out of <n>`, unless the volume has no voxels). So float64, int8, bool, complex, Unicode and
     object arrays are not read.
-13. **The volume** is made from the extents (width, height, depth, frames; 3 or 4 extents; its
-    messages for another count and for an extent not above 0, `specs/freesurfer-mri.md`). Fewer
+13. **The volume** is made from the list of extents (width, height, depth, frames) with voxels, as
+    `specs/freesurfer-mri.md` §4 allocates one, except for its first step, which here is: when the
+    list holds other than 3 or 4 elements, standard output gets `MRI::Shape::Shape(): volume must
+    be 3D or 4D (provided shape has <count> dimensions)`; then for each element of the list (the
+    missing extents below not included) that is not above 0, `MRI::Shape::Shape(): volume size must
+    be greater than 0 in every dimension`; the volume is made anyway, its frames the fourth element
+    when the list holds 4, else 1. These messages are the same in both modes (**(observed)**: a
+    two-dimensional array prints the first; a C-order array prints them twice, step 15). Fewer
     than 3 extents (a two- or one-dimensional array, or one the squeeze shortened) is FS-206: each
     missing extent is 1 by default (rule A: a two-dimensional array is one slice). With
     `reproduce` each is what FreeSurfer reads past its list of extents: the list keeps, past its
@@ -965,13 +1032,18 @@ The input is a file name (relative to the program's directory) and a `verbose` s
 
 ## 21. `.npy` in the validation plan
 
-The probe's command `npy` (§24) reads generated files: NumPy's headers (versions 1.0, 1.1, 2.0, 3.0,
-3.1 and 0, 4, 7; aligned to 64, 16, 1 and 7 bytes; keys reordered, missing, repeated or unknown;
-fortran orders `True`, `False` and odd values; shapes of 0 to 5 extents with 1s, 0, -1 and
-`4294967297`, `L` suffixes; 25 type strings: every supported one in both byte orders and float64,
-bool, int8, complex, float16, Unicode, `=` and `|u2`; header lengths changed), the data patterned or
-random, then cut, mutated, shortened or extended; and fixture names (a missing file, a directory, a
-text file); verbose on small arrays.
+The open probe's command `npy` (§24) reads the `.npy` files the comparison loop makes: NumPy's own form (the
+dictionary `{'descr': ..., 'fortran_order': ..., 'shape': ..., }`, spaces up to a multiple of 64 or 16 bytes, a
+newline, then the data) and that form changed: versions 1.0, 1.1, 2.0, 2.7, 3.0, 3.1, 0.0, 4.0, 7.0 and 255.255;
+alignments of 1, 2, 7, 16, 64 and 128 bytes; files cut inside the magic, the version, the length, the header or the
+data; header lengths longer or shorter than the text, and 0; headers of 65,535 and 70,000 bytes; keys missing,
+reordered, repeated or unknown, with spaces before the colon, a NUL byte or a newline in them; item sizes of no digit,
+`4294967300` and 20 digits; `fortran_order` values `True`, `False`, `False ` and other words; shapes of 0 to 6
+elements with 1s, 0, `-1`, `4294967298`, `L` suffixes, `(3,)`, `(3, )`, `(3,,4)`, `()`, brackets and two numbers in
+one element; 26 type strings (every one read, in the orders `<`, `>`, `|` and `=`, and float64, float16, bool, int8,
+complex, uint32, Unicode, objects, void and a 16-byte integer); data shorter or longer than the array; three- and
+four-dimensional arrays in both orders; the fixture's names (a missing file, a folder, a text file, an unreadable
+file); verbose on small arrays.
 
 ## 22. Two GIFTI helpers
 
@@ -1031,34 +1103,113 @@ On gifticlib's image and data-array structures (the clean room's GIFTI port, `la
   inverse (`specs/freesurfer-maths.md`'s matrix inverse, float) for space 2; with `Gdiag_no` above 0
   it prints `DTIbvecChangeSpace(): transforming gradient directions from <current> to <desired>`,
   `M------------------------------`, the matrix (`MatrixPrint`, 5 decimals) and
-  `------------------------------`. Each row's first three numbers with a fourth 1 are multiplied by
-  `M` (each sum in double, in column order, stored as float) and stored back; the volume's space
-  becomes the desired one; result 0. Direction cosines without an inverse: the inverse's message,
-  then the product's `MatrixMultiplyD(): m1 is null` error ends the program (for a matrix with rows).
+  `------------------------------`. Each row's first three numbers with a fourth number are multiplied
+  by `M` (each sum in double, in column order, stored as float) and the first three of the product
+  stored back; the fourth number is 1 for the first row and, for each later row, the fourth number of
+  the previous row's product: 1 while `M`'s last row (0, 0, 0, 1) meets finite numbers, NaN for every
+  later row once a row or `M` holds an infinity or a NaN (0 times it is NaN: **(observed)**, `irules3`:
+  the rows (inf, 0, 0), (1, 0.5, 0), (0, 0, 1) with the identity give (inf, NaN, NaN) and then NaN
+  only, NaN of bits `ffc00000`). The volume's space becomes the desired one; result 0. Direction cosines without an inverse: the inverse's message,
+  then the product's `MatrixMultiplyD(): m1 is null` error ends the program (for a matrix with rows;
+  `specs/freesurfer-maths.md` §2.5, status 252, **(observed)**).
   FS-220: fewer than 3 columns is rule B (prints `ERROR: DTIbvecChangeSpace(): bvecs have <n>
   columns, 3 needed`, result 1); with `reproduce` FreeSurfer's reading and writing across the rows
   in row order (a row's three numbers run into the next row's; past the matrix's last number reads
   give 0 and writes are dropped: FreeSurfer reads memory contents and writes outside the matrix).
 
-## 24. Validation plan (part 3)
+## 24. Validation plan (part 3, black box)
 
-- The probe's commands `npy` (§21), `gda` (verbosity 0-7, no image, 1-4 additions), `gdv` (both
-  index orders and invalid ones, 0-3 dimensions, extents 0-5, rows and columns from -1 past the
-  extents, every type code gifticlib names and unknown ones, data present or absent), `bvw` (both
-  writers, 0-4 rows, 0-4 columns, every float class, unwritable and directory names), `psn` (names
-  of `ep_b` and other prefixes, numbers in every `%lf` and `%d` spelling, missing `#`, parts of
-  98-150 bytes, random bytes) and `bcs` (`Gdiag_no` 0, 1, -1, every current and desired space,
-  direction cosines in steps of 1/8 and singular ones, gradients of 1-4 columns, 0-4 rows, every
-  float class). Lines whose FreeSurfer result depends on memory or addresses (FS-202, FS-206 where
-  a place was never written, FS-207, FS-209, FS-214, FS-218 and FS-220 past the matrix) are compared
-  and counted apart; FreeSurfer's crashes (FS-199, FS-200, FS-201, FS-203, FS-204, FS-205, FS-207
-  without a shape, FS-211, FS-217, FS-219) are counted, not compared.
-- Measured on the replica (2026-11-13): seed 7, 58,000 cases of the 29 commands (2,000 each):
-  `reproduce` identical on 51,221 of 51,221 comparable lines (1,761 with memory digits), 3,745 lines of
-  memory contents or addresses compared apart (2,009 equal), 3,034 not comparable; of part 3's 12,000
-  cases 10,387 comparable lines identical (`npy` 1,055, `gda` 2,000, `gdv` 1,802, `bvw` 1,720, `psn`
-  1,953, `bcs` 1,857). `fix` differs only with a notice. Seed 1, 2,800 portable cases: 2,468
-  identical (73 with memory digits), 332 not compared.
+Made ready for the clean room by the spec finisher's relay 26 (2026-12-09). The replica's own checks are not part
+of this plan.
+
+### 24.1 The probe
+
+Part 3's commands on the same prebuilt probe as parts 1 and 2 (§9.1; the probe folder's README, "Commands of part 3",
+says what each takes and prints): `npy` (§20: the volume's extents, type, bytes per voxel and voxels, or `null`),
+`gda` and `gdv` (§22: the arrays added, the value read as a double's bits), `bvw` (§23: the result and the file's
+bytes), `psn` (§23: the result, the b-value's bits and the direction) and `bcs` (§23: the result, the space after and
+the gradients), with `Gdiag_no` set by a line's `+gdiagno=<n>`. FreeSurfer's library does not export the two GIFTI
+helpers; the probe's build reaches them by name (the README). No command reaches FreeSurfer's licence check (the
+probe's binary does not contain it). The probe was rebuilt for part 3 (from commit 7031ec4c, sha256 `97e91921...`); parts 1
+and 2's cases are unchanged and their hashes (§9.2, §18.2) were checked on it (`iread`, `irules1`, `itags` and `irules2` changed only on lines that take memory FreeSurfer never wrote, §9.2's and §18.2's notes).
+
+### 24.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)** on the
+reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
+`LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-09, log
+`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `inpy` | 20, 21 | 400 | 167 | 82 | 0 | `79cc0fc9e8aa223d59333c071aa2b3cd0af16cdc13dbbcd2752c145c582b7660` |
+| `igii` | 22 | 400 | 15 | 166 | 0 | `ac047a6720761c09f68037dd47800a534b7a8b9ca29a9ef877a28e6c0f7b0df3` |
+| `idti` | 23 | 500 | 33 | 0 | 0 | `292650d1fd34fc39713edd7e665c276cfaf9c026e7cbde6c2e1eacb062a0bf60` |
+| `irules3` | 20 to 23 | 701 | 184 | 185 | 0 | `358f665501ad809e8cda7b19b7da15c1b1b8257514260a313be5e00c74e4141c` |
+| all | | 2,001 | 399 | 433 | 0 | |
+
+The exits are the program's ends after FreeSurfer's messages: the `.npy` reader's (status 1), the type it cannot read
+(the failed allocation of `specs/freesurfer-mri.md`'s FS-55, status 1), the GIFTI helper's failures (status 1), and a
+gradient-space change with direction cosines that have no inverse (the product's error, status 252).
+
+With `--seed 13`, without the cache, the same day: `inpy` `8cc77ac5...` (171 memory or crash, 88 exits), `igii` `acd6f5b3...` (11, 181 exits), `idti` `12665128...` (33, 3 exits), `irules3` as above (**(observed)**). The groups are the README's: `inpy`
+(§20, §21), `igii` (§22), `idti` (§23) and the fixed cases of `irules3` (§21's list, the helpers' failures and types,
+the writers', names' and space changes' edges, FS-199 to FS-220). The memory and crash lines are FreeSurfer's crashes
+(FS-199 at version 3.x and, in the probe, at 3.0; FS-200, FS-203, FS-204, FS-205, FS-207 without a shape, FS-217,
+FS-219 past 100 bytes: the stack's guard ends the program), the results that take memory FreeSurfer never wrote
+(FS-202, FS-203, FS-206's never-written places, FS-207's missing type or order, FS-218 and FS-220 past the matrix,
+FS-55's failed allocation of an unsupported type in `reproduce`) and the addresses it prints (FS-209, FS-214).
+
+### 24.3 The comparison
+
+`compare.py compare` as §18.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout). A difference is allowed on a line where FreeSurfer did not finish and the
+candidate did; on a memory line; with `--mode fix` on a line where the candidate noted a defect; and in both modes on
+a line where it noted one of the defects whose correction holds in both modes here: FS-200, FS-201, FS-202, FS-203,
+FS-204, FS-205, FS-207, FS-209, FS-211, FS-214, FS-216, FS-217 and FS-219 (FreeSurfer's result there is memory
+contents, an address, a crash or a size beyond the probe's memory). Every other line is compared in both modes:
+the results, the volumes' voxels, the values' bits, the files' bytes, every message byte for byte, the verbose
+reports included; in `--mode reproduce` also FS-199's version 3.0 (memory lines in the probe), FS-206's extents
+from the places FreeSurfer's list wrote, FS-208, FS-210, FS-212, FS-213, FS-215, and FS-218 and FS-220 within
+the matrix. The probe as its own candidate: no unexplained difference in either mode, with `--mode reproduce` 1,993 lines identical and 8 different only on memory lines (`irules3`), with `--mode fix` 1,992 and 9; the whole loop (parts 1 to 3, 7,963 calls) 7,868 and 95, 7,867 and 96 (**(observed)**, the same log).
+
+### 24.4 The defects of part 3 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-199 | version 3's 4-byte length (§20 step 3) | 4 bytes | 3 bytes for 3.0, 4 for 3.x | crash lines (3.0 too in the probe) |
+| FS-200 | versions 0 and 4 to 255 (§20 step 3) | the error `npy format version ... is not supported` | the same | crash lines; allowed in both modes |
+| FS-201 | a header of 7 MiB or more (§20 step 4) | read whole | the same | not reached (§24.5) |
+| FS-202 | a file that ends inside its header (§20 step 4) | zeros | the same | memory and crash lines; allowed in both modes |
+| FS-203 | a scan past the header's end (§20 step 6) | the parse stops there | the same | memory and crash lines; allowed in both modes |
+| FS-204 | a shape element without digits (§20 step 6) | skipped | the same | crash lines; allowed |
+| FS-205 | no extent, or extents all 1 (§20 steps 7, 9) | the error `no shape`; one extent kept | the same | crash lines; allowed |
+| FS-206 | fewer than 3 extents (§20 step 13) | 1 for each missing | the list's places past its elements (0 where never written) | compared; memory lines where never written |
+| FS-207 | missing `descr` or `fortran_order` (§20 step 7) | the error `npy header has no ...` | 0 and C order | memory lines; allowed in both modes |
+| FS-208 | big-endian 8-byte items (§20 step 14) | reversed whole | in 4-byte halves | compared |
+| FS-209 | the reorder's addresses (§20 step 15) | byte offsets | the same | memory lines; allowed |
+| FS-210 | odd `fortran_order` values (§20 step 6) | the error `... not True or False` | Fortran order | compared |
+| FS-211 | slices of 2 GiB or more (§20 step 14) | 64-bit counts | the same | not reached |
+| FS-212 | data shorter than the array (§20 step 14) | the error `... bytes of data read, ... expected` | zeros, silently | compared |
+| FS-213 | a header not ending at a multiple of 16 (§20 step 5) | the data right after it | skipped to the next multiple | compared |
+| FS-214 | an array without data (§22) | `data=(nil)` | the same | memory lines; allowed |
+| FS-215 | COMPLEX64 values (§22) | the unsupported-type message | read as doubles | compared |
+| FS-216 | elements past 2^31 (§22) | 64-bit index | the same | not reached |
+| FS-217 | no matrix to write (§23) | an empty file, `no matrix`, 1 | the same | crash lines; allowed |
+| FS-218 | too few columns to write (§23) | the error `... columns, <k> needed`, 1 | the next numbers, 0 past the matrix | compared; memory lines past the matrix |
+| FS-219 | name parts of 100 bytes or more (§23) | read whole | the same | crash lines past 100 bytes; allowed |
+| FS-220 | gradients of fewer than 3 columns (§23) | the error `bvecs have <n> columns, 3 needed`, 1 | across the rows, 0 and dropped past the matrix | compared; memory lines past the matrix |
+| FS-55 | a type without a size (§20 step 12, `specs/freesurfer-mri.md`) | the error `unsupported MRI data type: -1` | FreeSurfer's failed allocation | memory lines in `reproduce` |
+
+### 24.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: FS-201's headers of 7
+MiB and more (each case would be a line of 14 MB of text; FreeSurfer crashes from about 8 MiB), FS-211's slices of 2
+GiB and FS-216's elements past 2^31 (beyond the probe's 1 GiB), gifticlib's addition that fails for want of memory,
+the clean room's own ends of FreeSurfer's crashes (FS-199, FS-200, FS-203 to FS-205, FS-217, FS-219), FS-206's and
+FS-207's values where FreeSurfer's are memory contents (the probe's lines there are memory lines), other platforms'
+`errno` values and messages (Linux's are the reference). Golden cases for the other platforms are the clean room's
+own (CLAUDE.md rule 10).
 
 ## 25. Conventions of part 4
 

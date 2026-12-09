@@ -1446,7 +1446,7 @@ defects! {
     FS_188 = "FS-188", "FreeSurfer", true,
         "the first version's binary colour table readers given a structure name length of 1,024 or more write a zero byte past the name: no visible effect below 1,064, another object's memory corrupted beyond";
     FS_189 = "FS-189", "FreeSurfer", true,
-        "the second version's binary colour table readers given a structure number at or beyond the table's entry count read and write the table's list of entries outside it (a crash or another object's corruption)";
+        "the second version's binary colour table readers given a structure number at or beyond the table's entry count read and write the table's list of entries outside it: a table (with the entry stored outside it), the error `Duplicate structure <s>` or a crash, as the memory after the list holds (another object's corruption)";
     FS_190 = "FS-190", "FreeSurfer", true,
         "znzCTABreadFromBinaryV2 reads at most 1,023 bytes of a name (the table's file name or an entry's) and does not skip the rest: the other bytes of a longer name are read as the numbers that follow";
     FS_191 = "FS-191", "FreeSurfer", true,

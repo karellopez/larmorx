@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 and 2)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 3)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -6,7 +6,8 @@ readers and writers of one number on C streams and znz files, the file-name help
 the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the program)
 and its part 2 (§10 to §18: the tags on C streams and znz files, the matrix tags, the binary colour
 tables, a volume geometry's stored form, the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
-their lengths).
+their lengths) and its part 3 (§19 to §24: NumPy `.npy` files read as volumes, two GIFTI helpers, the
+b-value and gradient files, pulse-sequence names and gradient spaces of diffusion data).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -17,8 +18,9 @@ Later parts of the spec add their commands to the same probe.
 | File | What it is |
 |---|---|
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
+| `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9 and §18: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18 and §24: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -101,7 +103,7 @@ colour table and a frame by `,` (a frame's matrix keeps its `/`).
 |---|---|
 | matrix | `null` (none), or `m<rows>/<cols>/<bits>/...`: a matrix of that size (`m0/4` has no rows) and its elements' float bits row by row; printed as `<rows> <cols>` and the elements' bits row by row, or `null` |
 | geometry | `g<valid>,<width>,<height>,<depth>,<18 float bits>,<name field>`: the 18 floats are `xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a z_s c_r c_a c_s s_r s_a s_s`; the name field is `x` and the hex of its first bytes (at most 1,024: the field's bytes after them are zeros), so a name with an earlier, longer name's rest after its NUL is written as those bytes. Printed the same way, as separate tokens: `<valid> <width> <height> <depth>`, the 18 bits, and the name field's bytes up to its last byte other than 0 |
-| colour table | `null`, or `c<version>,<nentries>,<file name>[,<index>/<name>/<ri>/<gi>/<bi>/<ai>]...` (names as strings, 1,023 bytes at most, no NUL; the places not given are empty); printed as `<version> <nentries> <file name to its NUL>`, then each entry in place order, 64 at most, as `<index> <name to its NUL> <ri> <gi> <bi> <ai>` and the bits of `rf gf bf af`, then the count of entries and the FNV-1a 64-bit hash (offset 14695981039346656037, prime 1099511628211, 16 hex digits) of all the entries' printed forms, each as its tokens joined by single blanks and followed by a newline; `null` for no table |
+| colour table | `null`, or `c<version>,<nentries>,<file name>[,<index>/<name>/<ri>/<gi>/<bi>/<ai>]...` (names as strings, 1,023 bytes at most, no NUL; the places not given are empty); printed as `<version> <nentries> <file name to its NUL>`, then each entry in place order, 64 at most, as `<index> <name to its NUL> <ri> <gi> <bi> <ai>` and the bits of `rf gf bf af`, then the count of entries and an FNV-1a-style 64-bit hash (starting value 1469598103934665603, which is one digit short of FNV-1a's usual offset 14695981039346656037 and kept as built, prime 1099511628211; 16 hex digits) of all the entries' printed forms, each as its tokens joined by single blanks and followed by a newline; `null` for no table |
 | frame | `f` and 44 fields: `type`, `TE TR flip TI TD` (float bits), `TM` (double bits), `sequence_type`, `echo_spacing echo_train_len`, the read, phase and slice directions (9 float bits), `label`, the 1,024-byte name field (as a geometry's), `dof`, the matrix (`null` for none), `thresh` (float bits), `units`, `DX DY DZ DR DP DS bvalue` (double bits), then four times `<ramp> <flat>` (64-bit integers) and `<amp>` (double bits); printed as its 44 fields in the same order, separate tokens, the matrix as above |
 
 ### Commands of part 2
@@ -120,6 +122,17 @@ colour table and a frame by `,` (a frame's matrix keeps its `/`).
 | `fsw g nifti writer...` | `o.bin` by `znzopen(..., g)` and `FStagsIO(fp, nifti)`; each writer in a row: `tag <tag> <len> <S>` `write_tag` (a buffer as `tagwc`'s), `mat <tag> <matrix>` `write_matrix`, `ctab <ct>` `write_old_colortable`, `frames <n> <frame>...` `write_mri_frames` of a header-only volume of n frames set to the given ones, `geom <shearless> <geom> <geom>` `write_gcamorph_geom`, `meta <format> <spacing> <k double bits>` `write_gcamorph_meta`, `labels <x> <y> <z> <label>...` `write_gcamorph_labels` (z fastest), `dof <d>` `write_dof`, `scan <te> <ti> <flip double> <field strength> <pedir S or null>` `write_scan_parameters` (floats as bits), `ras <geom>` `write_ras_xform`, `rasx <geom>` `write_ras_xform_extra`, `end` `write_endtag` [§16] | per writer its name and result, then `\|` and the file's bytes (decompressed) |
 | `fsr m S nifti op...` | the file as `zread`'s and `FStagsIO(fp, nifti)`; each reader in a row: `t <zl>` `read_tagid_len` (`len` preset to -7777), `d <len>` `read_data` (a buffer as `tagrc`'s, `len` not negative), `m` `read_matrix`, `c` `read_old_colortable`, `f <n> <len>` `read_mri_frames` into a header-only volume of n frames (all fields 0, each matrix a 4 x 4 of zeros), `F <n> <len> <first> <last>` the same with only the fields `first` to `last` (0 to 43, the frame encoding's order) of each frame printed, `g <shearless> <geom> <geom>` `read_gcamorph_geom` into the two given geometries, `G` the same with only the first geometry printed, `e` `read_gcamorph_meta` (its three numbers preset to -7777), `l <x> <y> <z>` `read_gcamorph_labels` (preset to -7777), `o` `read_dof` (preset to -7777), `s <dlen>` `read_scan_parameters` into a header-only volume, `r <geom>` `read_ras_xform` and `x <geom>` `read_ras_xform_extra` into the given geometry, `k <tag> <len>` `skip_tag` [§17] | per reader its name and: `t` the tag and `len`; `d` the result and the bytes; `m` the matrix and `errno`; `c` the table; `f` the result and each frame; `F` the result and each frame's chosen fields; `g` the result and the geometries; `e` the result and the three numbers (the last as double bits); `l` the result and the labels; `o` the result and the number; `s` the result, the bits of TE, TI (float), flip angle (double), field strength (float) and the direction (`null`, or its bytes to its NUL within the `dlen - 19` bytes made for it); `r`, `x` the result and the geometry; `k` the count; then `\|`, `znzeof`, `znztell` and `errno` |
 | `fsl what ...` | `FStagsIO`'s lengths: `tag <tag> <len> <nifti> <add>`, `mat <nifti> <add>`, `ctab <ct> <nifti> <add>`, `frames <n> <nifti> <add>`, `geom <S> <S> <nifti> <add> <shearless>`, `meta <add>`, `labels <x> <y> <z> <len> <nifti> <add>`, `dof <d> <add>`, `scan <pedir S or null> <add>`, `ras <add>`, `rasx <add>`, `end <add>` [§14] | the length |
+
+### Commands of part 3
+
+| Command | Calls | Prints |
+|---|---|---|
+| `npy S v` | `S` as `cread`'s (a string written to `d.bin`, or `@<name>` a fixture name); a new `fscnpy` object (as `MRIread` makes one) and its `npy2mri(name, v)` (`v` 1 verbose) [§20] | the volume: `null`, or its width, height, depth, frames, type, bytes per voxel, then its voxels as a string (element `c + r W + s W H + f W H D`, each as the machine stores it, little-endian; `novox` without voxels) |
+| `gda v n k` | `gifti_set_verb(v)`; no image (`n` 0) or a new image without arrays (`n` 1); then `k` times `gifti_alloc_and_add_darray` [§22] | per addition 1 when it gave an array (0 for none) and, with an image, the image's count of arrays and 1 when the array given is its last; then the last array given: `null`, or its `intent`, `datatype`, `ind_ord`, `num_dim`, the six `dims`, `encoding`, `endian`, `ext_fname` (a string or `null`), `ext_offset`, its metadata's count, 1/0 for coordinate systems, 1/0 for data, `nvals`, `nbyper`, `numCS` and its extra attributes' count |
+| `gdv a ord ndim d0 d1 type row col S` | no array (`a` 0), an array without data (1) or with the string's bytes as its data (2; exactly those bytes, one zero byte for an empty string); its `ind_ord`, `num_dim`, `dims[0]`, `dims[1]` and `datatype` (gifticlib's codes, the NIfTI type codes), the other fields 0; `gifti_get_DA_value_2D(array, row, col)` [§22] | the double's bits; a call that ends the program: `EXIT <status>` |
+| `bvw w M S` | the file `o.txt` removed first; `DTIwriteBValues` (`w` `v`) or `DTIwriteBVectors` (`w` `g`) of the matrix `M` (part 3's matrix: `null`, or `m<rows>/<cols>/...` with any count of rows and columns, 0 included) into the file named by the string `S` [§23] | its result, then the file's bytes (`nofile` when it is not a file afterwards) |
+| `psn S` | `DTIparsePulseSeqName(S, &b, &n)` of the string (a C string: it ends at its first NUL byte), `b` preset to the bits `7ff8deadbeef0001` and `n` to -7777 [§23] | its result, the bits of `b` and `n` |
+| `bcs c d f×9 M` | a header-only volume (1 × 1 × 1, bytes, 1 frame) whose gradient space is `c`, direction cosines `x_r x_a x_s y_r y_a y_s z_r z_a z_s` the nine floats (bits) and gradients the matrix `M` (part 3's; `null` for none); `DTIbvecChangeSpace(volume, d)`; `Gdiag_no` from the line's `+gdiagno=<n>` (-1 without) [§23] | its result, the volume's gradient space after it and its gradients (the matrix, or `null`) |
 
 `errno` is set to 0 after the probe's own file set-up (the removal of `o.bin`, which may fail) and before the first
 FreeSurfer call of a command; within a command it is what the calls leave.
@@ -150,7 +163,11 @@ Since relay 25 of the spec finisher the loop starts every probe run without addr
 never wrote (a crash or not, an error or a table, as that memory's sign decides) came out the same in all four runs in
 some sessions and not in others, so the hashes changed from session to session. Without it each of the four runs sees
 the same addresses every time, and the runs still differ from one another where it matters (their environments move
-the stack, the guard allocator moves the heap): the hashes are the same in every session. Lines that are therefore no
+the stack, the guard allocator moves the heap): the hashes are the same in every session. Since relay 26 the batch file is
+given to the probe and to the candidate by its name relative to the working folder (`../batch/<name>.txt`): with its
+absolute name the length of the scratch folder's name moved the stack below the arguments, and the lines that take
+memory FreeSurfer never wrote (numbers cut by the end of a file) changed with it; the hashes are now the same for any
+scratch folder. Lines that are therefore no
 longer memory lines are numbers cut by the end of the file (FS-49, FS-167, FS-192), which the rules below allow.
 
 The candidate is a program that takes the probe's commands (`<candidate> batch <file>`, run in the same
@@ -163,8 +180,11 @@ where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread`, `irul
 cut by the end of the file takes from memory: in the probe what its own earlier calls left at the same
 place, an artefact of the probe's code, so they are compared in neither mode) or FS-173 in `irules1`'s
 batch of formats that do not print one number. In part 2's groups a difference is also allowed in both modes on a
-line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187 or FS-191 (FreeSurfer's result there
-is memory contents, a crash or the machine's memory, the spec's §18.3), and on a line where
+line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, FS-189 or FS-191 (FreeSurfer's result
+there is memory contents, a crash or the machine's memory, the spec's §18.3; FS-189 added by the spec finisher's relay
+26, after the clean room's item 176), in part 3's groups on a line where it noted FS-200, FS-201, FS-202, FS-203,
+FS-204, FS-205, FS-207, FS-209, FS-211, FS-214, FS-216, FS-217 or FS-219 (the spec's §24.3: memory contents, an
+address, a crash or a size beyond the probe's memory in FreeSurfer), and on a line where
 it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
 by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
 of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the
@@ -229,6 +249,32 @@ Part 2's groups (relay 25 of the spec finisher):
   label lengths; FS-185's and FS-186's names; the colour tables of FS-187 to FS-192 and FS-194; FS-193's lengths; a
   double stored as a float; every writer in both forms with `DIAG_INFO`, `DIAG_SHOW` and none.
 
+Part 3's groups (relay 26 of the spec finisher):
+
+- `inpy` (400, §20, §21): `.npy` files as NumPy writes them (its dictionary, padding to 64 or 16 bytes, a newline, the
+  data) of 0 to 5 dimensions of 1 to 5 extents, the 25 type strings of `compare.py` (85 % read, the others refused),
+  both orders, sometimes changed (versions 0.0, 2.0, 3.0, 3.1, 4.0; alignments 1, 7, 16; a key missing, swapped,
+  repeated or unknown; odd orders; a changed header length; a file cut, a byte changed, bytes added), verbose on small
+  arrays; the fixture's names.
+- `igii` (400, §22): 100 additions of empty arrays (verbosity 0 to 7, no image or an image, 1 to 4 additions) and 300
+  values read (no array, no data or data of exactly the extents' size; index orders 1 and 2 and others; 1 or 2
+  dimensions and others; extents 0 to 5; every type code and unknown ones; rows and columns inside and around the
+  extents).
+- `idti` (500, §23): 150 b-value and gradient files (0 to 4 rows or none, 0 to 4 columns, floats of every class) into
+  `o.txt` and names that cannot be written; 150 pulse-sequence names (`ep_b` and other prefixes, numbers in `%lf`'s and
+  `%d`'s spellings, no `#`, parts of 98 to 100 bytes, random bytes); 200 gradient-space changes (`Gdiag_no` -1, 0 and
+  1, every space, cosines in steps of 1/8, singular and special ones, gradients of 0 to 4 rows and 0 to 4 columns).
+- `irules3` (fixed): every format version, the file cut at every place of the magic, version and length, header
+  texts cut or longer or shorter than their length, no newline, headers of 65,535 and 70,000 bytes, six alignments,
+  19 dictionaries with keys missing, reordered, repeated, unknown, with spaces, a NUL or a newline, item sizes of no
+  digit, `4294967300` and 20 digits; eight `fortran_order` values; 28 shapes (`(3,)`, `()`, `(1, 1)`, extents of 1
+  around others, `-1`, `4294967298`, `L`, two numbers in one element, 5 and 6 elements, brackets) in both orders; 26
+  type strings in both orders; data shorter and longer; four-dimensional arrays in both orders with and without
+  verbose; the GIFTI helpers' every verbosity, failure, type code and order (FS-214, FS-215); the diffusion writers'
+  missing and narrow matrices and special floats (FS-217, FS-218); 41 pulse-sequence names (FS-219); the space
+  changes' every pair of spaces with `Gdiag_no` 0 and 1, singular cosines, narrow and wide gradients (FS-220) and
+  gradients or cosines with infinities and NaNs.
+
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - Relay 24 of the spec finisher (2026-11-29), the prebuilt probe from `3118ece0`: `refs` (seed 7) the hashes of the
@@ -243,3 +289,12 @@ Part 2's groups (relay 25 of the spec finisher):
   `oracles/logs/fs-io-probe-r25-final-2026-11-30.log`; the first run of the day, with randomization, in
   `fs-io-probe-r25-final-randomized-2026-11-30.log`: its hashes of `ictab`, `irules2` and, at seed 13, `irules1`
   changed between sessions, which is why the loop now runs without it).
+- Relay 26 of the spec finisher (2026-12-09), the prebuilt probe from `7031ec4c` (parts 1 to 3) and the batch given
+  relatively: `refs` (seed 7) the hashes of the spec's §9.2, §18.2 and §24.2 (7,963 calls: part 1's 2,601 with 301
+  memory or crash lines, part 2's 3,361 with 519, part 3's 2,001 with 399), the same through the oracle-output cache
+  (once with every entry re-run, then from it twice) and twice without it; seed 13 without the cache (the hashes in
+  §9.2, §18.2 and §24.2); the probe as its own candidate: no unexplained difference in either mode (7,868 lines
+  identical and 95 different on memory lines only with `--mode reproduce`, 7,867 and 96 with `--mode fix`) (log
+  `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the runs with the absolute batch name, whose hashes of `iread`,
+  `irules1`, `itags` and `irules2` depended on the scratch folder's name, in `fs-io-probe-r26-final-abspath-2026-12-09.log`
+  and `fs-io-probe-r26-final-stale-cache-2026-12-09.log`).

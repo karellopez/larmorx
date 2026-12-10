@@ -1421,7 +1421,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
     }
     gca_fix_singular_covariance_matrices(g, r.out, r.err, &mut gca)?;
-    gca_apply_renormalization(g, r.err, &mut gca, &o.label_scales, &o.label_offsets, 0);
+    gca_apply_renormalization(
+        g,
+        r.out,
+        r.err,
+        &mut gca,
+        &o.label_scales,
+        &o.label_offsets,
+        0,
+        o.ggca_label,
+    );
     if let Some(fname) = o.renormalization_fname.clone() {
         let (labels, intensities) = read_renormalization(g, r, &fname)?;
         gca_renormalize_intensities(

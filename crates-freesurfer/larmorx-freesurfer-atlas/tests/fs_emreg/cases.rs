@@ -163,7 +163,7 @@ pub fn write_as(m: &mut Mri, name: &str) -> Vec<u8> {
 }
 
 /// How the atlas is made.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Atlas {
     /// the variances' base
     pub var: i32,
@@ -176,6 +176,10 @@ pub struct Atlas {
     /// with neighbour statistics (flags 0): each class's six neighbours list the node's labels,
     /// rotated by the neighbour's index, with priors 1, 2, ... over their sum
     pub mrf: bool,
+    /// the atlas's type: 0 normal, 1 FLASH (with `seq`'s sequences), 2 parameters (T1, PD)
+    pub kind: i32,
+    /// FLASH sequences (TR, flip angle in radians, TE), one per input
+    pub seq: Vec<(f32, f32, f32)>,
 }
 
 impl Atlas {
@@ -186,6 +190,8 @@ impl Atlas {
             bright: false,
             no_stem: false,
             mrf: false,
+            kind: 0,
+            seq: Vec::new(),
         }
     }
 }
@@ -213,7 +219,12 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
     f(&mut d, 5.0);
     f(&mut d, 2.0);
     f(&mut d, 4.0);
-    for v in [np, np, np, nn, nn, nn, 1, i32::from(!a.mrf)] {
+    let ninputs = match a.kind {
+        2 => 2,
+        1 => a.seq.len().max(1) as i32,
+        _ => 1,
+    };
+    for v in [np, np, np, nn, nn, nn, ninputs, i32::from(!a.mrf)] {
         i(&mut d, v);
     }
     for x in 0..nn {
@@ -254,8 +265,36 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
                         mean = 300;
                     }
                     i(&mut d, l);
-                    f(&mut d, mean as f32);
-                    f(&mut d, (a.var + (l % 7) + k as i32) as f32);
+                    let var = (a.var + (l % 7) + k as i32) as f32;
+                    match a.kind {
+                        2 => {
+                            // T1 (ms) and PD from the tissue's intensity: bright tissue short T1
+                            let t1 = 3000.0 - 18.0 * mean as f32;
+                            let pd = 60.0 + 0.3 * mean as f32;
+                            f(&mut d, t1);
+                            f(&mut d, pd);
+                            f(&mut d, 40.0 * var);
+                            f(&mut d, 2.0);
+                            f(&mut d, var / 4.0);
+                        }
+                        1 => {
+                            for (q, _) in a.seq.iter().enumerate() {
+                                f(
+                                    &mut d,
+                                    (mean + 7 * q as i32) as f32 * (1.0 - 0.2 * q as f32),
+                                );
+                            }
+                            for r in 0..a.seq.len() {
+                                for c in r..a.seq.len() {
+                                    f(&mut d, if r == c { var } else { 3.0 });
+                                }
+                            }
+                        }
+                        _ => {
+                            f(&mut d, mean as f32);
+                            f(&mut d, var);
+                        }
+                    }
                     if a.mrf {
                         let nl = ls.len();
                         let sum = (nl * (nl + 1) / 2) as f32;
@@ -285,6 +324,22 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
         }
     }
     i(&mut d, FILE_TAG);
+    if a.kind != 0 {
+        // TAG_GCA_TYPE, one value
+        i(&mut d, 2);
+        i(&mut d, 1);
+        i(&mut d, a.kind);
+    }
+    if a.kind == 1 {
+        // TAG_PARAMETERS: three per input
+        i(&mut d, 1);
+        i(&mut d, 3);
+        for &(tr, fa, te) in &a.seq {
+            f(&mut d, tr);
+            f(&mut d, fa);
+            f(&mut d, te);
+        }
+    }
     i(&mut d, TAG_GCA_DIRCOS);
     for v in [
         -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.5, -2.0, 1.0,
@@ -658,6 +713,154 @@ pub fn prelude() -> Vec<String> {
         ),
     ] {
         out.push(line(env, &fx, &[], &s(opts)));
+    }
+    // FLASH and parameter atlases (relay 59): inputs with their sequences (TR, flip angle, TE),
+    // a parameter atlas (T1, PD; with and without neighbour statistics), FLASH atlases of one and
+    // two sequences, -flash, -nomap, -novar, -flash_parms, -debug_voxel; the two-input cases run
+    // the multispectral paths (the Mahalanobis distance through the covariance's inverse, the
+    // clamp of 2000)
+    let mut g2 = Gen::new(23);
+    let mut fq = fx.clone();
+    for (name, tr, fa, te) in [
+        ("flash20.mgz", 20.0f32, 0.523_598_8f64, 3.0f32),
+        ("flash25.mgz", 25.0, 0.349_065_9, 3.0),
+    ] {
+        let mut m = head(&mut g2, [2, -1, 1], MRI_UCHAR, 3, 16);
+        m.tr = tr;
+        m.flip_angle = fa;
+        m.te = te;
+        fq.push((name.to_owned(), write_as(&mut m, name)));
+    }
+    let s20 = (20.0f32, 0.523_598_8f32, 3.0f32);
+    let s25 = (25.0f32, 0.349_065_9f32, 3.0f32);
+    for (name, at) in [
+        (
+            "atlas_param.gca",
+            Atlas {
+                kind: 2,
+                mrf: true,
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_param_nomrf.gca",
+            Atlas {
+                kind: 2,
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_flash.gca",
+            Atlas {
+                kind: 1,
+                mrf: true,
+                seq: vec![s20],
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_flash2.gca",
+            Atlas {
+                kind: 1,
+                mrf: true,
+                seq: vec![s20, s25],
+                ..Atlas::base()
+            },
+        ),
+    ] {
+        fq.push((name.to_owned(), atlas(&at)));
+    }
+    fq.push((
+        "tissue.txt".to_owned(),
+        b"# label T1 PD\n2 800 80\n41 820 78\n3 1300 90\n42 1290 91\n4 3000 100\n".to_vec(),
+    ));
+    fq.push(("tissue_bad.txt".to_owned(), b"2 800 80\nx 1 2\n".to_vec()));
+    for opts in [
+        &["-s", "1", "flash20.mgz", "atlas_param.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "flash20.mgz",
+            "flash25.mgz",
+            "atlas_param.gca",
+            "out.lta",
+        ][..],
+        &["-s", "1", "-flash", "in.mgz", "atlas.gca", "out.lta"][..],
+        &["-s", "1", "flash20.mgz", "atlas_param_nomrf.gca", "out.lta"][..],
+        &["-s", "1", "flash20.mgz", "atlas_flash.gca", "out.lta"][..],
+        &["-s", "1", "flash25.mgz", "atlas_flash.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "-nomap",
+            "flash25.mgz",
+            "atlas_flash.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "flash20.mgz",
+            "flash25.mgz",
+            "atlas_flash2.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "flash25.mgz",
+            "flash20.mgz",
+            "atlas_flash2.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "tissue.txt",
+            "flash20.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "tissue_bad.txt",
+            "flash20.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "nothere.txt",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-debug_voxel",
+            "3",
+            "3",
+            "3",
+            "flash20.mgz",
+            "atlas_param.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-novar",
+            "flash25.mgz",
+            "atlas_flash.gca",
+            "out.lta",
+        ][..],
+    ] {
+        out.push(line(&[], &fq, &[], &s(opts)));
     }
     // FS-1374: output names of 99, 100, 104, 105 and 110 characters (without the extension)
     for n in [99usize, 100, 104, 105, 110] {

@@ -267,7 +267,7 @@ pub fn gca_sample_mah_dist(
         return Ok(f64::from(sse::div(sse::mul(v, v), s.covars[0])));
     }
     let nu = ninputs as usize;
-    let Some(m_cov) = load_covariance_matrix(g, out, err, &s.covars, ninputs)? else {
+    let Some(m_cov) = load_sample_covariance_matrix(g, out, err, &s.covars, ninputs)? else {
         return Ok(0.0);
     };
     let mut v_vals = larmorx_freesurfer_core::matrix::matrix_alloc(
@@ -293,7 +293,8 @@ pub fn gca_sample_mah_dist(
     Ok(f64::from(vector_dot(g, err, &v_vals, &prod)))
 }
 
-/// `sample_covariance_determinant(gcas, ninputs)`.
+/// `sample_covariance_determinant(gcas, ninputs)`: the variance for one input, else
+/// `MatrixDeterminant` of [`load_sample_covariance_matrix`] (in `float`, widened).
 pub fn sample_covariance_determinant(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -301,7 +302,49 @@ pub fn sample_covariance_determinant(
     s: &GcaSample,
     ninputs: i32,
 ) -> Result<f64, Fatal> {
-    covariance_determinant(g, out, err, &s.covars, ninputs)
+    if ninputs == 1 {
+        return Ok(f64::from(s.covars[0]));
+    }
+    let Some(m) = load_sample_covariance_matrix(g, out, err, &s.covars, ninputs)? else {
+        return Ok(0.0);
+    };
+    Ok(f64::from(
+        larmorx_freesurfer_core::matrix_ops::matrix_determinant(g, err, &m),
+    ))
+}
+
+/// `load_sample_covariance_matrix(gcas, NULL, ninputs)`: a sample's covariance (its upper
+/// triangle, row by row). FS-1450: FreeSurfer fills only the upper triangle (the lower stays 0),
+/// so for several inputs the determinant and the Mahalanobis distance of the samples ignore half
+/// the covariances; by default the matrix is symmetric (as the atlas's own loader makes it), noted
+/// when an off-diagonal covariance is not 0 (reproduce: the lower triangle 0).
+pub fn load_sample_covariance_matrix(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    covars: &[f32],
+    ninputs: i32,
+) -> Result<Option<Matrix>, Fatal> {
+    let Some(mut m) = load_covariance_matrix(g, out, err, covars, ninputs)? else {
+        return Ok(None);
+    };
+    if ninputs > 1 {
+        let off = (1..=ninputs).any(|r| (1..r).any(|c| m.relt(r, c) != 0.0));
+        if off {
+            g.notices.add(
+                &larmorx_core::defects::FS_1450,
+                "a multispectral sample's covariance: FreeSurfer leaves its lower triangle 0 (its determinant and Mahalanobis distance ignore half the covariances)",
+            );
+            if g.notices.reproduce() {
+                for r in 1..=ninputs {
+                    for c in 1..r {
+                        m.set_relt(r, c, 0.0);
+                    }
+                }
+            }
+        }
+    }
+    Ok(Some(m))
 }
 
 /// `gcaComputeSampleLogDensity(gcas, vals, ninputs)`: `-log(sqrt(det)) - 0.5 * distance` plus

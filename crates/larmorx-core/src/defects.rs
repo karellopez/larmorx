@@ -3661,6 +3661,8 @@ defects! {
         "mri_em_register -debug_label with a FLASH mapping prints the label's mean intensities from sums that start from memory never written; larmorx's start from 0, in both modes, noted";
     FS_1449 = "FS-1449", "FreeSurfer", true,
         "mri_em_register mapping a FLASH atlas whose sequences give a signal of 0 (a flip angle of 0) prints a message and stops with status 0, as if it had succeeded; larmorx stops with status 1 by default (reproduce: 0)";
+    FS_1450 = "FS-1450", "FreeSurfer", true,
+        "with several inputs (multispectral atlases), the atlas samples' covariance matrices are loaded with their lower triangle left 0, so the samples' determinants and Mahalanobis distances (mri_em_register's log probability, its well-fitting count, the sample posteriors it writes) ignore half the covariances; larmorx uses the symmetric matrix by default (reproduce: FreeSurfer's), noted";
 }
 
 /// The register entry with ID `id`.

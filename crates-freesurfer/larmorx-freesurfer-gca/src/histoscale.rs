@@ -572,13 +572,16 @@ fn sort_ranks(r: &mut [LabelProb]) {
 /// not 0; where that changes the order of two labels' means at a node, both are moved toward
 /// each other by their priors' shares (at least 1) until the order is restored (at most ten
 /// times). Then `gcaCheck`.
+#[allow(clippy::too_many_arguments)]
 pub fn gca_apply_renormalization(
     g: &mut Globals,
+    out: &mut dyn Write,
     err: &mut dyn Write,
     gca: &mut Gca,
     label_scales: &[f32],
     label_offsets: &[f32],
     frame: usize,
+    ggca_label: i32,
 ) -> i32 {
     let (nw, nh, nd) = (gca.node_width, gca.node_height, gca.node_depth);
     for xn in 0..nw {
@@ -669,6 +672,26 @@ pub fn gca_apply_renormalization(
                         ranks_after[j].prob = means_after[ind_j];
                         means_after[ind_i] = sse::sub64(means_after[ind_i], delta_i);
                         ranks_after[iu].prob = means_after[ind_i];
+                        // the diagnostic node's line (FreeSurfer prints the means at the ranks'
+                        // positions and delta_i twice)
+                        if xn == g.gx
+                            && yn == g.gy
+                            && zn == g.gz
+                            && (ranks_after[iu].label == labels[iu]
+                                || ranks_after[j].label == labels[j]
+                                || ggca_label < 0)
+                        {
+                            let _ = writeln!(
+                                out,
+                                "ordering of labels {} and {} changed, modifying means by {} ({}) and {} ({})",
+                                crate::gcam::cma_label_to_name(ranks_after[iu].label),
+                                crate::gcam::cma_label_to_name(ranks_after[j].label),
+                                cf("%2.0f", means_after[iu]),
+                                cf("%2.1f", delta_i),
+                                cf("%2.0f", means_after[j]),
+                                cf("%2.1f", delta_i)
+                            );
+                        }
                         sort_ranks(&mut ranks_after);
                         i = 0;
                         let over = niter > 9;

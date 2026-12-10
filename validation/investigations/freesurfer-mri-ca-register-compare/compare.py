@@ -597,6 +597,8 @@ def candidate(args: argparse.Namespace) -> int:
         b = json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
     for line in judge(m, b):
         print("  " + line)
+    mine = log_forms((mri.parent / "register.log").read_text(errors="replace").splitlines())
+    print("  line forms: " + compare_forms(log_forms(recorded_log(head)), mine)[1][0])
     if args.json:
         Path(args.json).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
     return 0
@@ -822,11 +824,29 @@ def log_forms(lines: list[str]) -> dict:
     return out
 
 
+def compare_forms(ref: dict, o: dict, show: int = 0) -> tuple[bool, list[str]]:
+    """One run's line forms against the reference's: whether they differ, and the report."""
+    import difflib
+
+    sm = difflib.SequenceMatcher(a=ref["forms"], b=o["forms"], autojunk=False)
+    ops = [op for op in sm.get_opcodes() if op[0] != "equal"]
+    lines = [f"{len(o['forms'])} forms ({len(ref['forms'])}), "
+             f"{'same order' if not ops else str(len(ops)) + ' differences'}; empty lines "
+             f"{o['blank']} ({ref['blank']}); unfolding lines "
+             f"{o['unfold']} ({ref['unfold']}); standard error {o['stderr']} ({ref['stderr']}); "
+             f"fitted labels {len(o['fits'])} ({len(ref['fits'])}), only here "
+             f"{sorted(set(o['fits']) - set(ref['fits']))}, only there "
+             f"{sorted(set(ref['fits']) - set(o['fits']))}; rejections {len(o['rejects'])} "
+             f"({len(ref['rejects'])})"]  # fmt: skip
+    for tag, i1, i2, j1, j2 in ops[:show]:
+        lines.append(f"  {tag}: {ref['forms'][i1:i2][:3]} -> {o['forms'][j1:j2][:3]}")
+    return bool(ops), lines
+
+
 def forms(args: argparse.Namespace) -> int:
     """The line forms of runs against the recorded run's (or another run's), the spec's section on
-    standard output: equal forms in order apart from the unfolding lines' count and the
-    renormalisation's fitted labels."""
-    import difflib
+    standard output: equal forms in order apart from the counted lines and the renormalisation's
+    fitted labels."""
 
     def read(variant: str) -> list[str]:
         if variant == "recorded":
@@ -839,20 +859,11 @@ def forms(args: argparse.Namespace) -> int:
         if (p / "register.log").is_file())  # fmt: skip
     bad = 0
     for v in variants:
-        o = log_forms(read(v))
-        sm = difflib.SequenceMatcher(a=ref["forms"], b=o["forms"], autojunk=False)
-        ops = [op for op in sm.get_opcodes() if op[0] != "equal"]
-        bad += bool(ops)
-        print(f"{args.head} {v} against {args.against}: {len(o['forms'])} forms ({len(ref['forms'])}), "
-              f"{'same order' if not ops else str(len(ops)) + ' differences'}; empty lines "
-              f"{o['blank']} ({ref['blank']}); unfolding lines "
-              f"{o['unfold']} ({ref['unfold']}); standard error {o['stderr']} ({ref['stderr']}); "
-              f"fitted labels {len(o['fits'])} ({len(ref['fits'])}), only here "
-              f"{sorted(set(o['fits']) - set(ref['fits']))}, only there "
-              f"{sorted(set(ref['fits']) - set(o['fits']))}; rejections {len(o['rejects'])} "
-              f"({len(ref['rejects'])})")  # fmt: skip
-        for tag, i1, i2, j1, j2 in ops[: args.show]:
-            print(f"  {tag}: {ref['forms'][i1:i2][:3]} -> {o['forms'][j1:j2][:3]}")
+        differ, lines = compare_forms(ref, log_forms(read(v)), args.show)
+        bad += differ
+        print(f"{args.head} {v} against {args.against}: {lines[0]}")
+        for line in lines[1:]:
+            print(line)
     return 1 if bad else 0
 
 

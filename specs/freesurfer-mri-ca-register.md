@@ -435,7 +435,7 @@ section says).
 
 - **Log-likelihood** `E_LL = Σ_p [ (I(φ(p)) − μ_p)ᵀ Σ_p⁻¹ (I(φ(p)) − μ_p) + log det Σ_p ]`, over the nodes with a
   class; a node without a class contributes `|I(φ(p))|² / 4` (a variance of 4). Left out: nodes of label 0 whose 26
-  neighbours (clamped to the grid) all have label 0 too, and nodes marked to ignore the likelihood (§4.6's zero nodes).
+  neighbours (clamped to the grid) all have label 0 too, and nodes marked to ignore the likelihood (the label nodes of §4.8, as the last gradient marked them; the zero nodes of option `-Z` are not used in recon-all's call, §4.5).
   The energy uses the input itself; the gradient uses the input blurred by the level's σ (§4.5).
 - **Jacobian barrier** `E_J = Σ_p t · [ f(a₁(p) / a₁⁰(p)) + f(a₂(p) / a₂⁰(p)) ]` with `f(r) = log(1 + exp(−k r))`,
   `k` = `exp_k` (20 by default; `-K`), `t` the input's slice thickness (1 mm in recon-all's), where `a₁` and `a₂` are
@@ -864,7 +864,12 @@ For a morph `φ'` against the reference morph `φ` (FreeSurfer's one-thread outp
 - **the morph's other fields**: the header (version, grid, spacing, `exp_k`) and the geometries, type and affine
   tags: the same (MUST); the node coordinates: the same; the nodes' labels: count of differences; the original
   positions: largest difference (they are the start of the last level, §3.5: within the band);
-- **the label intensities**: largest difference of each number per label, labels missing on either side.
+- **the label intensities**: largest difference of each number per label, labels missing on either side;
+- **the folds**: the final morph's negative nodes (§4.4.1, its current positions against the file's original
+  positions), its smallest volume ratio and its ratios below −10 (FS-272's range); FreeSurfer's: no negative node,
+  ratios at least 0.013 (relay 28, three heads);
+- **the line forms** (`compare.py forms`, §5): the forms in order, the empty-line and unfolding-line counts, the
+  standard-error lines and the renormalisation's fitted labels against the recorded run's.
 
 ### 6.3 Acceptance
 
@@ -874,8 +879,9 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   §6.4), or within PLAN.md §11.3's registration row (0.2 mm and 0.5 mm), whichever is wider;
 - every structure's Dice is at least the band's smallest for that structure, or at least 0.95 (PLAN.md §11.3's
   segmentation row), whichever is lower;
-- the morph's fixed fields are equal (§6.2);
-- its messages keep §5's forms.
+- the morph's fixed fields are equal (§6.2), and its final morph has no negative node;
+- its messages keep §5's forms (`forms`: the same forms in order; the counts of empty and unfolding lines and the
+  fitted labels are band quantities).
 
 ### 6.4 FreeSurfer's spread (the band), measured
 

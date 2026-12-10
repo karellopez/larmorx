@@ -465,6 +465,31 @@ finding with numbers (D13). Every speed figure, for replicas and clean rooms ali
 both sides (1 against 1; where the original has threads also 4 against 4 and 8 against 8), timed in turns on a quiet
 machine, and names the thread counts.
 
+**Speed is part of "done"** (the user, 2026-12-10): a new replica is complete when it is at least as fast as the
+original at 1, 4 and 8 threads on its recorded calls, or when the gap's cause is measured and its fix is the track's
+next item. A slow path shared by many programs (a sampler, a reader, a writer) is fixed once, in the library.
+
+### Program-level clean rooms for the heavy programs (the user, 2026-12-10)
+
+For the heaviest FreeSurfer programs the clean room is written from one **program-level specification**, not function
+by function: `mri_ca_register` first, as a trial; if it lands inside FreeSurfer's own spread and is clearly faster, the
+same for `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology` and `mris_ca_label` (with
+`mri_ca_register`, about 81 % of the classic stream's time at one thread on ds000005).
+- **The specification** (the spec writer, §1): what the program computes and its method as mathematics, each detail
+  marked as what must hold (MUST) or what an implementation may choose (FREE); every option, message, exit status and
+  failure case; the file formats it reads and writes; a validation plan: the outputs compared, their measures, the
+  heads, and FreeSurfer's own spread measured (§3: repeated runs at 1, 4 and 8 threads, or inputs changed by half a
+  unit of their last stored digit where the thread count does not change the output).
+- **The clean room** designs its own fast implementation from it (§8, "Clean-room originals: the same behaviour, built
+  for speed"): its own data layout, solvers and threads.
+- **Judged on the whole program's outputs** on several heads with an open comparison tool (its code in
+  `validation/investigations/`, readable by everyone): the outputs' measures (for a morph, the displacement's mean and
+  95th percentile in mm; for labels, the Dice overlap of each label, also through the programs that read the output)
+  inside FreeSurfer's measured spread and PLAN.md §11.3's thresholds, and its speed against FreeSurfer's and the
+  replica's at equal thread counts.
+- **Exact numbers stay the replica's job.** The light programs and the libraries keep the call-by-call method: the
+  open probes, none unexplained in either mode.
+
 ## 9. Determinism and platforms
 
 larmorx gives the same bits on all six platforms, independent of the thread count (rule 5,

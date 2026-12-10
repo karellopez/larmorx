@@ -45,8 +45,26 @@ value at every evaluation, computed once with the run's logarithm).
 | FS-1371 | c | `register_mri`'s EM alignment runs with `parms.clamp` still 0 (only the final one gets `Gclamp`), so each sample's log probability is clamped at `-0.0` and the criterion is nearly flat (its printed `-log(p)` is `-0.0`, its L-BFGS line search fails at once); and `register_mri` then copies the search's matrix back over the EM's result. Only standard output, the log's lines and `start_t` (the printed step numbers) show it | kept in both modes (rule C: the transform does not depend on it) |
 | FS-1372 | a (memory) | `GCAfindStableSamples` reads `label_counts[best_label]` with `best_label` -1 at a grid point without a label (after the random draw) | the point skipped without the read, both modes (nothing follows for such a point whatever the read gives); no notice |
 | FS-1373 | a (unspecified comparison) | `GCAfindStableSamples`' test `means[0] <= min_unknown \|\| means[0] >= max_unknown` compares the addresses of two stack arrays (the comment calls it "disabled check"); the official build always takes it (the recorded runs' unknown samples: 1,403 of 3,292 on ds000005's `-skull` call) | taken always, both modes (rule C); no notice |
-| FS-1374 | a (memory) | `strcpy` of the output's name (without folder and extension) into `MORPH_PARMS::base_name[100]`: a name of 100 characters or more writes into the fields after it (the log file's pointer first) | the whole name by default, noted; `reproduce` ends with status 139 from 105 characters: `base_name` lies at offset 88 of `MORPH_PARMS` (seven doubles, the `LTA` pointer, `dt`, `momentum`, two ints), the `FILE *log_fp` at 192, so up to 104 characters the copy ends in the padding (its zero on the `NULL` pointer's first byte) and from 105 the pointer is no longer `NULL`: the log is not opened and its first write crashes (from the layout; a probe against the official program confirms it in relay 58) |
+| FS-1374 | a (fortified copy) | `strcpy` of the output's name (without folder and extension) into `MORPH_PARMS::base_name[100]`; the official build checks the copy (`_FORTIFY_SOURCE`): a name of 100 characters or more aborts at once (`*** buffer overflow detected ***: terminated`, signal 6, status 134; standard output keeps what the options' `fflush` wrote). Measured by `validation/probes/fs-emreg/` (names of 99, 100, 104, 105 and 110 characters: 99 runs, the others abort; relay 57's estimate of 105 from the structure's layout did not hold) | the whole name by default, noted; `reproduce` aborts as FreeSurfer does |
 | FS-1375 | a | an option without its values reads past `argv` (a null pointer: a crash); `-lscale` with a label outside `MAX_CMA_LABELS` writes past `label_scales` | a clear error (status 1) by default; `reproduce` status 139, noted |
+| FS-1376 | c | `-skull` sets only `unknown_nbr_spacing = 5`; the file static `skull` (brain labels excluded from the samples, the neck removed before the translation search, `GCAhistoScaleImageIntensities`' skull threshold) is never set | kept in both modes (rule C: recon-all's classic stream relies on it) |
+| FS-1377 | a (memory) | `GCAlabelMode` / `GCAclassMode` (`-baby`, `-renorm`, `-example`) count each class mean into `counts[nint(mean)]` of a 256-bin histogram without a bounds check: a mean outside 0..255 (a renormalized or bright atlas) writes outside it | the mean left out, both modes, noted |
+| FS-1378 | a (memory) | the same modes with no class counted (a label the atlas lacks) take `bins[-1]`: the 4 bytes before the `calloc`ed array, glibc's chunk header (0 for such a size), so `GCArenormalizeIntensities` falls back to the left lateral ventricle's mean | 0, both modes, noted (the fallback FreeSurfer's code means) |
+| FS-1379 | a (crash) | `GCAremoveHemi` (`-lh`, `-rh`) writes the unknown label into `labels[0]` and `gcs[0].means` of the node of a prior point whose most likely label is of the removed hemisphere; a node read without classes (`calloc(0)`) has no class there: the write through its null `means` crashes | the node left without classes by default, noted; `reproduce` status 139 |
+| FS-1380 | f | `-t2mask` / `-amask`: when the T2 volume cannot be read, `ErrorExit(..., "could not open T2 mask volume %s.\n", mask_fname)` names `-mask`'s file (`(null)` without `-mask`) | the T2 volume's name by default; `reproduce` FreeSurfer's |
+| FS-1381 | a (format) | `-t` with a transform that is not voxel to voxel: `"%s: must be LINEAR_VOX_TO_VOX (=0), but %d", Progname, argv[2], type`: `%d` prints the low 32 bits of the name's address | the type, both modes, noted (an address cannot be reproduced; the probe skips the case) |
+| FS-1382 | a (memory) | `-t` / `-l` with a morph (`.m3z` and the other names `TransformFileNameType` calls a morph): `parms.lta = (LTA *)transform->xform` reads the `GCA_MORPH` as an `LTA` | a clear error, both modes, noted |
+| FS-1383 | a (crash) | `-contrast`: `GCAfindContrastSamples` refuses (`GCAfindContrastSamples: no longer supported`) and returns `NULL`; `mark_gcas_classes(NULL, 240)` crashes | a clear error by default; `reproduce` status 139 |
+| FS-1384 | c | `-renorm`: a line after the first that `sscanf("%e  %e")` does not read twice keeps the values of the line before | a clear error by default; `reproduce` FreeSurfer's |
+| FS-1385 | a (memory: never written) | `-rh` (`GCA_NO_LH`): `GCAhistoScaleImageIntensities` prints `resetting wm mean[0]: %2.0f` of `wm_means`, never set without the left hemisphere (probe: -1597358 on one run) | the right hemisphere's mean by default, `reproduce` 0, noted (the probe skips the case) |
+| FS-1386 | a (memory: never written) | `-renorm`: a first line not read twice leaves `f1` / `f2` never set | a clear error by default; `reproduce` 0, noted (skipped) |
+| FS-1387 | a (crash) | `-samples`: `GCAwriteSamples(gca, mri_in, parms.gcas, nsamples, ...)` before the scale loop, with `parms.gcas` still `NULL` and `nsamples` 240: a crash (the loop's own writes never happen) | the samples of each scale written by default (`samples written`), noted; `reproduce` status 139 |
+| FS-1388 | a (memory) | `-norm` (`GCAnormalizeSamples`) on a volume of odd extent: the bias field downsampled and upsampled is a voxel short, and `MRISvox(mri_bias, x, y, z)` reads past each row's end (the next row's first voxel; past the field, memory) | the nearest voxel by default; `reproduce` the next row's voxel (the field's own value past its end), noted |
+| FS-1389 | a (crash) | `-norm` of an `int` or `long` input: `GCAnormalizeSamples: unsupported input type` and `NULL`, which `MRIwrite` then crashes on | a clear error by default; `reproduce` status 139 |
+| FS-1390 | c / a | `GCArenormalizeToExample` (`-example`) walks `depth = mri_seg->height` slices | the depth by default; `reproduce` the height where it is the smaller (more slices than exist: memory, the depth used), noted |
+| FS-1391 | a (memory) | the same with a negative label: `intensities[label] +=` before the array | a bad label (`GCArenormalizeToExample: bad label <l>`), both modes, noted |
+| FS-1392 | a (memory) | `GCAinsertLabels` (`-insert`) reads `mri->xi[x + xk]` without a bounds check: past the index tables (500 voxels beyond the sides) | clamped to the volume, both modes, noted |
+| FS-1393 | a (memory) | the same appends the label with `gcan->labels[gcan->nlabels++] = label` without growing `labels` (read as `max_labels = nlabels`: every insertion into an existing node writes 2 bytes past it, inside glibc's chunk in the probe) | the list grows, both modes, noted |
 
 ## 3. Threads (the user's rule of 2026-11-30)
 
@@ -63,15 +81,46 @@ any count.
 - The 18 recorded steps (six classic runs x 2, six v8 runs x 1) replayed with `reproduce` and the default: see §6.
 - Standard output compared line by line with recon-all's log (times, memory and thread lines masked).
 
-## 5. Not ported yet (relay 58)
+## 5. Not ported yet (relay 59)
 
-The options that need functions not ported yet stop before the atlas is read with `mri_em_register: <option> is
-not ported yet` (status 1): `-var`, `-robust`, `-flash`, `-flash_parms`, a FLASH or parameter atlas, `-lh`, `-rh`,
-`-exvivo`, `-baby`, `-insert`, `-t2mask`, `-amask`, `-nocerebellum`, `-example`, `-samples`, `-fsamples`,
-`-contrast`, `-renorm`, `-write_mean`, `-norm`, `-l`, `-t`, `-d` and `-r` (non-zero), `-b` (non-zero), `-w`
-(non-zero).
+Relay 58 ported `-var`, `-robust`, `-lh`, `-rh`, `-nocerebellum`, `-baby`, `-renorm`, `-t2mask`, `-amask`, `-d`,
+`-r`, `-b`, `-t`, `-l`, `-write_mean`, `-contrast` (its refusal), `-samples`, `-fsamples`, `-nsamples`, `-norm` (with
+`-f` and `-p`), `-example` and `-insert`. Still stopping before the atlas is read with `mri_em_register: <option> is
+not ported yet` (status 1): `-flash`, `-flash_parms`, a FLASH or parameter atlas, `-exvivo` (its criterion
+`compute_tissue_modes`, `GCAupdateDistributions`, `GCAwrite`), `-w` (non-zero: `apply_transform`,
+`MRIwriteImageViews`' TIFF views, the sample volumes at each step).
 
-## 6. Results (relay 57)
+## 5a. Relay 58's other findings
+
+- **glibc's `exp` and `errno`** (measured as a black box, `validation/probes/fs-emreg/exp_errno.c`): glibc 2.35's
+  `exp` sets `errno` to `ERANGE` only when a finite argument gives 0 (or infinity), never for a subnormal result.
+  `HISTOrobustGaussianFit` (every `GCAhistoScaleImageIntensities`) evaluates Gaussians of tiny widths whose `exp`
+  underflows to 0, so after it `errno` is `ERANGE`, and a later `ErrorExit` prints `Numerical result out of range`
+  first (`-robust` on the probe's head: `TransformInvert: xform noninvertible`). fs.core's
+  `histo_robust_gaussian_fit` now sets it.
+- **An `ErrorExit` inside the EM's cost function** ends the program at once; FreeSurfer's L-BFGS prints nothing more.
+  fs.core's minimizers now stop when the program's functions say so (`FsFunctions::ended`).
+- **The probe's histograms**: a synthetic head without voxels brighter than its white matter makes
+  `HISTOrobustGaussianFit` read past its histogram (FS-22: memory contents; the official program's printed width
+  changed from run to run: 0.1 against 4.5); the probe's head has bright vessels in its white matter, as a real head
+  has, so its fits stay inside.
+- `-var` and `-robust` are criteria of the searches only (`local_GCAcomputeLogSampleProbability`); the EM alignments
+  keep the log probability. `-robust` wins over `-var`. Their evaluations run on one thread (FreeSurfer's loops are
+  serial).
+
+## 6. Results (relay 58)
+
+- **The probe** (`validation/probes/fs-emreg/check.py`, its cases from `larmorx-freesurfer-atlas`'
+  `tests/fs_emreg/cases.rs`: a 32^3 head and an atlas of 16^3 priors and 8^3 nodes written as `GCAwrite` writes one;
+  every ported option, the command line's failures, output names of 99 to 110 characters, then seeded
+  combinations; the official program through the oracle-output cache at one thread): seed 1 with 40 seeded cases,
+  95 cases: 88 identical with `reproduce`, 0 different, 7 skipped by rule (FS-1381's address, FS-1385 and FS-1386's
+  memory, FS-615's crash the library ends with an error, FS-22); the default differs from `reproduce` on 26, each
+  with its notice.
+- **Golden** (`tests/mri_em_register_golden.rs`, 5 cases): the official SHA-256 `8b072431...` equals the port's
+  `reproduce` (and on three threads); the default's `edb82e49...`.
+
+## 6b. Results (relay 57)
 
 - **Replays** (`validation/src/larmorx_validation/freesurfer` replay tool, one thread, `reproduce`): the 18 recorded
   steps reproduced (the `.lta` identical but its provenance line, the `.log` identical) with commit ed05f1e6's

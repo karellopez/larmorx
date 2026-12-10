@@ -31,7 +31,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 (``SCRIPT_CASES``, 2026-11-24), ``mri_pretess`` (``MRI_PRETESS_CASES``, 2026-11-24) and
 ``mri_fill`` (``MRI_FILL_CASES``, 2026-11-25), ``mri_coreg`` (``MRI_COREG_CASES``, 2026-11-25),
 ``AntsN4BiasFieldCorrectionFs`` (``ANTS_N4_CASES``, 2026-11-30), ``AntsDenoiseImageFs``
-(``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs).
+(``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs),
+``mri_em_register`` (``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4302,3 +4303,100 @@ def test_ants_denoise_replica_needs_no_more_memory_than_freesurfer(tmp_path, nam
         # recon-all's call: both modes give FreeSurfer's output.
         f = "antsdn.brain.mgz"
         assert (r_dir / f).read_bytes() == (o_dir / f).read_bytes(), f"{name} ({mode}) {f}"
+
+
+#: ``mri_em_register``'s calls (track C relay 58): recon-all's two on ds000005's classic recording
+#: (``-skull`` on ``nu.mgz`` with the atlas with skull, ``-uns 3 -mask brainmask.mgz`` with the
+#: atlas without), on 8 threads (the search's cost; the memory is the atlas's and the volumes').
+MRI_EM_REGISTER_CASES = [
+    (
+        "skull",
+        ["-skull", "nu.mgz", "{fsh}/average/RB_all_withskull_2020_01_02.gca", "transforms/t.lta"],
+    ),
+    (
+        "uns",
+        [
+            "-uns",
+            "3",
+            "-mask",
+            "brainmask.mgz",
+            "nu.mgz",
+            "{fsh}/average/RB_all_2020-01-02.gca",
+            "transforms/t.lta",
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "args"), MRI_EM_REGISTER_CASES)
+def test_mri_em_register_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, args):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_em_register" if ws else None
+    mri = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000005-sub-01-classic" / "subjects"
+        / "sub-01" / "mri"
+        if ws
+        else None
+    )  # fmt: skip
+    if exe is None or not exe.is_file() or mri is None or not (mri / "nu.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(fsh=exe.parent.parent) for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "8",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING": "Thu Jan  1 00:00:00 1970",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            (d / "transforms").mkdir(parents=True)
+            for f in ("nu.mgz", "brainmask.mgz"):
+                shutil.copyfile(mri / f, d / f)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_em_register", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (
+            r"took \d+ minutes and \d+ seconds",
+            r"#VMPC#[^\n]*",
+            r"FSRUNTIME@[^\n]*",
+        ),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_em_register", *words]
+        code, mib = _peak(cmd, env, r_dir)
+        assert code == 0
+        print(f"mri_em_register {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_em_register {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        f = "transforms/t.lta"
+        keep = [x for x in (o_dir / f).read_bytes().splitlines() if b"created by" not in x]
+        mine = [x for x in (r_dir / f).read_bytes().splitlines() if b"created by" not in x]
+        assert mine == keep, f"{name} ({mode}) {f}"

@@ -80,6 +80,21 @@ SETS: dict[str, list[str]] = {
         "tll",
         "hash",
     ],
+    # the label term (white matter under the hippocampus) at GCAMinit's positions and at the
+    # recorded final ones, with the label energy after each
+    "label": [
+        "clear",
+        "tlabel",
+        "hash",
+        "energy",
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "clear",
+        "tlabel",
+        "hash",
+        "energy",
+    ],
     # the small synthetic case (--small): GCAMinit's state, its .m3z, the energies, a moved state,
     # its energies, SSE and the two terms
     "small": [

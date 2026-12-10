@@ -798,10 +798,9 @@ impl FsFunctions for Em<'_, '_, '_, '_> {
             && self.eg.gdiag & larmorx_freesurfer_core::diag::DIAG_WRITE != 0
             && (itno + 1) % wi == 0
             && self.fatal.is_none()
+            && let Err(f) = self.snapshot(n)
         {
-            if let Err(f) = self.snapshot(n) {
-                self.fatal = Some(f);
-            }
+            self.fatal = Some(f);
         }
         log_integration(self.parms, n, f64::from(sse));
         let _ = self.out.flush();

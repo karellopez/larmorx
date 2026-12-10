@@ -423,7 +423,7 @@ pub fn gca_copy_dc_to_gca(
     dst.node_i_to_r = src.node_i_to_r.clone();
     dst.node_r_to_i = src.node_r_to_i.clone();
     dst.prior_i_to_r = src.prior_i_to_r.clone();
-    dst.prior_r_to_i = src.prior_r_to_i.clone();
+    dst.prior_r_to_i = src.prior_r_to_i;
     dst.tal_i_to_r = src.tal_i_to_r.clone();
     dst.tal_r_to_i = src.tal_r_to_i.clone();
     let copy = |g: &mut Globals,
@@ -748,11 +748,9 @@ pub fn gca_create_flash_gca_from_flash_gca(
     tables.build(g, err, libm, &str_, &sfa, &ste)?;
     let nflash = tr.len();
     let mut dst = new_like(g, out, err, src, nflash as i32)?;
-    for n in 0..nflash {
-        dst.trs[n] = tr[n];
-        dst.fas[n] = fa[n];
-        dst.tes[n] = te[n];
-    }
+    dst.trs[..nflash].copy_from_slice(tr);
+    dst.fas[..nflash].copy_from_slice(fa);
+    dst.tes[..nflash].copy_from_slice(te);
     let mut label_means = vec![0f64; nflash];
     let mut label_count = 0i32;
     for x in 0..dst.node_width {
@@ -925,10 +923,10 @@ pub fn gca_regularize_covariance_matrices(
             let mut v = 0usize;
             for r in 0..nu {
                 for c in r..nu {
-                    if r == c {
-                        if let Some(cv) = gc.covars.get_mut(v) {
-                            *cv = (f64::from(*cv) + lambda) as f32;
-                        }
+                    if r == c
+                        && let Some(cv) = gc.covars.get_mut(v)
+                    {
+                        *cv = (f64::from(*cv) + lambda) as f32;
                     }
                     v += 1;
                 }

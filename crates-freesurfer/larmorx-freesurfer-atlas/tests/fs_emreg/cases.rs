@@ -492,6 +492,8 @@ pub fn mrf_files(fs: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
 /// [`mrf_files`] and the FLASH files: two inputs with their sequences (`flash20.mgz`,
 /// `flash25.mgz`), parameter atlases with and without neighbour statistics, FLASH atlases of one
 /// and two sequences, tissue files for `-flash_parms`.
+// the flip angles as the files store them (30 and 20 degrees, rounded to float)
+#[allow(clippy::approx_constant)]
 pub fn flash_files(fx: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
     let mut g2 = Gen::new(23);
     let mut fq = fx.to_vec();

@@ -585,6 +585,133 @@ def speed(args: argparse.Namespace) -> int:
     return 0
 
 
+def cli_cases(d: Path) -> list[tuple[str, list[str]]]:
+    """Short command lines (no registration runs): the help, the options' parsing, the failures."""
+    atlas = str(fs_home() / "average" / ATLAS)
+    ras = d / "ras2ras.lta"
+    ras.write_text(
+        "type      = 1 # LINEAR_RAS_TO_RAS\nnxforms   = 1\nmean      = 0.0 0.0 0.0\n"
+        "sigma     = 1.0\n1 4 4\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
+    )
+    out = "out.m3z"
+    ins = []
+    for i in range(21):
+        ins += ["-INSERT", "17", "60", str(i), "1", "1", "1"]
+    ris = []
+    for _ in range(101):
+        ris += ["-ri", "none.txt"]
+    return [
+        ("no-arguments", []),
+        ("help-letter", ["-help"]),
+        ("usage-letter", ["-u"]),
+        ("question", ["-?"]),
+        ("double-dash-help", ["--help"]),
+        ("unknown", ["-qqq"]),
+        ("version", ["--version"]),
+        ("letter-of-unknown", ["-nonsense", "3"]),
+        ("dt-missing", ["-dt"]),
+        ("mask-missing", ["-mask"]),
+        ("t-missing", ["-T"]),
+        ("l-one-argument", ["-L", "a.m3z"]),
+        ("t-unreadable", ["-T", "missing.lta", "norm.mgz", atlas, out]),
+        ("t-ras2ras", ["-T", "ras2ras.lta", "norm.mgz", atlas, out]),
+        ("input-missing", ["missing.mgz", atlas, out]),
+        ("mask-unreadable", ["-mask", "missing.mgz", "norm.mgz", atlas, out]),
+        ("atlas-missing", ["norm.mgz", "missing.gca", out]),
+        ("two-inputs", ["norm.mgz", "norm.mgz", atlas, out]),
+        ("diag-unmade", ["-DIAG", "nofolder/x.txt", "norm.mgz"]),
+        ("insert-21", ins),
+        ("ri-101", ris),
+        ("invert-missing", ["-invert-and-save", "missing.m3z", "inv.m3z"]),
+        (
+            "options-only",
+            [
+                "-dt",
+                "0.1",
+                "-tol",
+                "0.5",
+                "-levels",
+                "2",
+                "-n",
+                "3",
+                "-a",
+                "16",
+                "-k",
+                "10",
+                "-m",
+                "0.5",
+                "-smooth",
+                "1",
+                "-ll",
+                "0.3",
+                "-label",
+                "0",
+                "-ldist",
+                "5",
+                "-j",
+                "2",
+                "-s",
+                "1",
+                "-regularize",
+                "0.2",
+                "-regularize_mean",
+                "0.3",
+                "-align-after",
+                "-nobigventricles",
+            ],
+        ),
+    ]
+
+
+def cli(args: argparse.Namespace) -> int:
+    """The command-line cases of ``cli_cases``: FreeSurfer's status and output, and a candidate's beside them."""
+    d = ws() / "oracles" / "inputs" / "fs-ca-register" / "cli"
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(subject_mri(args.head) / "norm.mgz", d / "norm.mgz")
+    cases = cli_cases(d)
+    differ = 0
+    for name, argv in cases:
+        if args.only and name not in args.only.split(","):
+            continue
+        for f in ("out.m3z", "inv.m3z", "talairach.label_intensities.txt"):
+            (d / f).unlink(missing_ok=True)
+        done = oracle_cache.run(
+            ["mri_ca_register", *argv],
+            env=official_env(1, d),
+            cwd=d,
+            outputs=[d],
+            policy=oracle_cache.Policy(
+                threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+            ),
+            timeout=600,
+            runner="fs-ca-register-cli",
+        )
+        fs = (done.returncode, done.stdout, done.stderr)
+        line = f"{name}: FreeSurfer status {fs[0]}, {len(fs[1].splitlines())} + {len(fs[2].splitlines())} lines"
+        if args.candidate:
+            env = official_env(1, d)
+            env["PATH"] = "/usr/bin:/bin"
+            p = subprocess.run(
+                [*shlex.split(args.candidate), *argv],
+                cwd=d,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            same = (p.returncode, p.stdout, p.stderr) == fs
+            differ += not same
+            line += f"; candidate status {p.returncode}, {'same' if same else 'DIFFERENT'}"
+        print(line)
+        if args.show:
+            for stream, text in (("out", fs[1]), ("err", fs[2])):
+                for t in text.splitlines()[: args.show]:
+                    print(f"    {stream}| {t[:160]}")
+    if args.candidate:
+        print(f"{differ} cases differ")
+    return 1 if differ else 0
+
+
 def heads(_args: argparse.Namespace) -> int:
     for head in HEADS:
         mri = subject_mri(head)
@@ -624,9 +751,14 @@ def main() -> int:
     s.add_argument("--candidate", required=True)
     s.add_argument("--threads", default="1,4,8")
     s.add_argument("--repeats", type=int, default=3)
+    k = sub.add_parser("cli")
+    k.add_argument("--head", default="ds000005-sub-01")
+    k.add_argument("--candidate", default="")
+    k.add_argument("--only", default="")
+    k.add_argument("--show", type=int, default=0)
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
-            "speed": speed}[a.cmd](a)  # fmt: skip
+            "speed": speed, "cli": cli}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

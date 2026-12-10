@@ -25,7 +25,7 @@ recorded heads, its messages must keep their form (§5), and its command line mu
 | §1 Where it runs | READY |
 | §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases); the effects of the options recon-all does not use are stated, their methods are not (§2.4) |
 | §3 The files | READY |
-| §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.6 and §4.7's terms, smoothing, step and line search; §4.7's unfolding and switching bookkeeping, and §4.8 (the label term), NOT READY: relay 28 |
+| §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.7 (the Jacobian-only fold descent's detail aside); §4.8 (the label term) NOT READY: relay 28 |
 | §4.9 The renormalisation | NOT READY: relay 28 |
 | §5 Standard output | READY for the line forms; the renormalisation's lines with §4.9 |
 | §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band measured on three heads, being completed (§6.4) |
@@ -495,11 +495,9 @@ One descent on a fixed blur and averages `a`:
       gcam->neg = <n>` and `after <n> iterations, nbhd size=<n>, neg = <n>`); a fold that cannot be removed restores
       the saved positions (`---------- unfolding failed - restoring original position --------------------`);
    5. the RMS after the step, and its percentage change `100 (rms_last − rms) / rms_last`.
-3. **Stopping** (MUST): a step whose change is 0 or below is undone (the saved positions restored) and ends the
-   descent unless "both" integration can still switch; a change below the tolerance counts a small step; after
-   `nsmall` small steps (1; 2 for momentum steps, whose tolerance is halved) the integration switches between the
-   searched and the momentum steps, and when neither took a good step since the last switch the descent ends. A step
-   whose change is at least the tolerance resets the small steps. The exact bookkeeping: §4.7 (relay 28).
+3. **Stopping** (MUST): a step whose change is 0 or below is undone (the saved positions restored); small steps
+   switch the integration between searched and momentum steps, and the descent ends when neither kind makes progress
+   (§4.7's last paragraph gives the exact rule).
 
 ### 4.7 The gradient's terms, the step search and the unfolding
 
@@ -544,8 +542,28 @@ best `dt` found (0 when none lowered the RMS).
 
 **The momentum steps** (the other half of "both" integration) use the last searched `dt` with the momentum.
 
-The **unfolding** of negative nodes after a step (§4.6 step 4, its two lines) and the exact bookkeeping of the
-switches between searched and momentum steps: NOT READY (relay 28).
+**The unfolding** (after every step, both folding rules; MUST that no negative node is left where it can be
+removed, FREE how): when the step leaves negative nodes, `iter 0, gcam->neg = <n>`; then repeatedly, over the node
+grid: the negative nodes (dilated `max(0, s_p − 2)` times: none for recon-all's spacing 2, more after no progress)
+each take the mean of the current positions in their 3 × 3 × 3 node neighbourhood (the positions of position-invalid
+nodes first replaced from their neighbours'), and the parallelepipeds are recomputed; after five rounds without fewer
+negative nodes than the fewest so far the neighbourhood grows by one (past 15 it starts again at 1); this stops when
+none is left, or after 1,000 rounds unless the count is still falling; `after <rounds> iterations, nbhd size=<n>, neg
+= <n>`. Nodes still negative then: a descent on the Jacobian term alone (`starting rms=%2.3f, neg=%d, removing folds in
+lattice....` and its `iter <i>, dt=...` lines; tol 0.01, base step 0.1, no averaging; NOT READY in detail, relay 28;
+not reached on the recorded heads: no such line in their logs **(observed)**); if folds remain after it, the step's
+saved positions are restored (§4.6).
+
+**The switches and the end of a descent** (FreeSurfer's rule; the reference for MUST: a clean room may use another
+stopping rule only if the band holds): the descent starts with a searched step (tolerance `tol`, one small step
+allowed); after a switch to momentum steps it allows two small steps with tolerance `tol / 2`. After each step, with
+`c` the RMS's percentage change and `c_prev` the previous step's: the step is *improving more* when `c ≥ c_prev` and `c
+≠ 0` (else not). A step with `c ≤ 0` is undone and marks the descent as about to end. A step with `c < tol` that is not
+improving more counts as small; when the small steps reach the allowance (or `c ≤ 0`): if no good step (`c ≥ tol`)
+was taken since the last switch, a second such event ends the descent; otherwise the integration switches (searched
+→ momentum steps of the last searched size, or of `(√a + 1) dt₀` if the search found none; momentum → searched), the
+small-step count and the momentum are cleared. A good step (`c ≥ tol`) clears the end mark and the small steps. The
+descent also ends after 500 steps.
 
 ### 4.8 The label term
 

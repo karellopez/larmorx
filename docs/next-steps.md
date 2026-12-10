@@ -44,7 +44,11 @@ with a replica faster than FreeSurfer and a clean room considerably faster. **Th
 two replica slots in recon-all's order (wave 3.2's end, 3.3 the atlas programs, 3.4 the first surfaces, 3.5, 3.6 the
 classic-only programs, 3.7 recon-all; the networks' track N after the shared waves or in a free slot) and one slot
 where the spec writer (E) and the clean room take turns; back to one at a time when the user says the usage is too
-high. **Speed is part of "done"** for every new replica (at least FreeSurfer's speed at 1, 4 and 8 threads).
+high. **A daily budget of about 8 relays** (the user, 2026-12-10 evening; about 15 a day from 2026-12-18 to
+2027-01-07, when only this project runs; the usage figure read before every launch). **fMRIPrep first:** the classic
+stream and fMRIPrep's own FreeSurfer calls, every classic step ported also where fMRIPrep switches it off; the v8
+networks (track N) after; larmorprepx starts in a slot when fMRIPrep's FreeSurfer replicas are complete. **Speed is
+part of "done"** for every new replica (at least FreeSurfer's speed at 1, 4 and 8 threads).
 **Program-level clean rooms** for the heavy programs, a trial first on `mri_ca_register` (its program-level
 specification, `specs/freesurfer-mri-ca-register.md`, by track E: §1 to §4.7 ready since batch 143, the label term,
 the renormalisation and FreeSurfer's measured spread completed in track E's relay 28; the open comparison tool

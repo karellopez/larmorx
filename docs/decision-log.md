@@ -2691,3 +2691,27 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   mid-November ratio beside the account's live figure. One relay of this project costs about 0.3 to 0.7 % of the week;
   the pace line (30 % at the Saturday reset plus 10 % a day, at most 90 %, Saturday 95 %) applies to the account's
   figure.
+
+## 2026-12-10 (evening): a daily relay budget; fMRIPrep first; the vacation (the user)
+
+- **A daily relay budget** (the user, after the weekly figure rose faster with three agents: "At some point we have to
+  go back to one agent or maybe set a number of relay per day"; then "It sounds reasonable for me" to the
+  orchestrator's proposal): a relay costs about the same alone or beside others, so the control is the number of
+  relays a day, not the number of agents. About **8 relays a day**, up to three at once, then a stop for the day; the
+  pace line can stop it earlier. One relay is run alone at a quiet time with the account's weekly figure read before
+  and after, to measure a relay's real cost; the daily number follows that measurement.
+- **Usage watched at every step** (the user: "just in case, we should always be aware of usage % to prevent a rate
+  limit interruption"): the figure is read before every launch and given in every report; nothing starts when usage
+  plus about 4 % would pass the pace line, and running relays are stopped with a work-in-progress commit well before
+  any limit.
+- **fMRIPrep first** (the user: "For now we want to replicate what fmriprep does, after that we can add whatever we
+  want"): FreeSurfer's work now covers `recon-all`'s classic stream and fMRIPrep's own FreeSurfer calls; the v8
+  networks (track N) come after. **Every classic step is ported, also those fMRIPrep switches off** (the user: "I do
+  not want to skip to port the functions that fmriprep skips, we should implement them and skip as fmriprep does.
+  But, they should exist there"): larmorprepx skips them the way fMRIPrep does.
+- **The plan to the end of the user's vacation** (the user: "yes, I agree"): replicas and clean rooms together (two
+  replica slots, one spec and clean-room slot); about 8 relays a day until 2026-12-17; from 2026-12-18 to 2027-01-07,
+  when only this project runs on the account, about 15 a day (set by the measured cost and the pace line); when
+  fMRIPrep's FreeSurfer replicas are complete, one slot starts larmorprepx. The estimate given (about 175 replica
+  relays and about 240 spec and clean-room relays left for fMRIPrep's FreeSurfer): the replicas around 23 to 27
+  December, their clean rooms around mid-January, the pipeline end to end on the replicas around mid-January.

@@ -26,6 +26,7 @@ scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds00
 python -P $T band [--write]              # the measures of every finished run against the reference; band.json
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--json out.json]
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
+python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8 --repeats 3
 ```
 
@@ -45,6 +46,11 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the band (or
   PLAN.md §11.3's floor, whichever is wider) with a verdict per measure.
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
+- **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
+  lines (one per descent step), the unfolding lines and the standard-error lines are counted apart, and the
+  renormalisation's block is compared by its first and last lines, its fitted labels and its rejections (spec §5).
+  `band` and `candidate` also print the morph's folds: negative nodes, the smallest volume ratio against the file's
+  original positions, and the ratios below -10 (FS-272's range).
 - **`speed`**: FreeSurfer (never served from the cache) and the candidate in turns at each thread count; medians.
 
 ## Results (the reference machine)

@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import re
 import shlex
 import shutil
 import struct
@@ -419,11 +420,44 @@ def intensity_measures(ref: dict, other: dict) -> dict:
             "max_diff": max(diff) if diff else 0.0}  # fmt: skip
 
 
+def fold_measures(m: dict) -> dict:
+    """The morph's parallelepipeds (the spec's section on the energies): each node's two signed
+    volumes from its current positions against the same from the file's original positions (the
+    start of the last level). A node is negative when a volume is 0 or below while its original one
+    is above 0; ``below_m10`` counts the volumes whose ratio is below -10 (the Jacobian barrier's
+    range of FS-272 with exp_k 20)."""
+    pos, orig = m["pos"], m["orig"]
+
+    def vols(p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        c = p[:-1, :-1, :-1]
+        a1 = np.einsum("...i,...i", np.cross(p[:-1, 1:, :-1] - c, p[:-1, :-1, 1:] - c),
+                       p[1:, :-1, :-1] - c)  # fmt: skip
+        c = p[1:, 1:, 1:]
+        a2 = np.einsum("...i,...i", np.cross(p[1:, :-1, 1:] - c, p[1:, 1:, :-1] - c),
+                       c - p[:-1, 1:, 1:])  # fmt: skip
+        return a1, a2
+
+    out = {"negative_nodes": 0, "min_ratio": float("inf"), "below_m10": 0}
+    neg = np.zeros(pos.shape[:3], dtype=bool)
+    for k, (a, a0) in enumerate(zip(vols(pos), vols(orig), strict=True)):
+        ok = a0 > 0
+        n = a <= 0
+        sl = (slice(None, -1),) * 3 if k == 0 else (slice(1, None),) * 3
+        neg[sl] |= ok & n
+        r = a[ok] / a0[ok]
+        if r.size:
+            out["min_ratio"] = min(out["min_ratio"], float(r.min()))
+            out["below_m10"] += int((r < -10).sum())
+    out["negative_nodes"] = int(neg.sum())
+    return out
+
+
 def measures(head: str, morph: Path, aseg: Path, intens: Path | None) -> dict:
     mri = subject_mri(head)
     ref = read_m3z(mri / "transforms" / "talairach.m3z")
     mask, sizes, _ = read_mgz(mri / "brainmask.mgz")
-    out = {"morph": morph_measures(ref, read_m3z(morph), mask, sizes)}
+    cand = read_m3z(morph)
+    out = {"morph": morph_measures(ref, cand, mask, sizes), "folds": fold_measures(cand)}
     ref_lab = read_mgz(work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz")[0]
     out["labels"] = label_measures(ref_lab, read_mgz(aseg)[0])
     if intens is not None and intens.is_file():
@@ -458,7 +492,9 @@ def band(args: argparse.Namespace) -> int:
         root = ws() / "oracles" / "inputs" / "fs-ca-register" / head
         if not root.is_dir():
             continue
-        per: dict = {"reference_check": reference_check(head), "variants": {}}
+        per: dict = {"reference_check": reference_check(head), "variants": {},
+                     "reference_folds": fold_measures(
+                         read_m3z(subject_mri(head) / "transforms" / "talairach.m3z"))}  # fmt: skip
         for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "ref"):
             if d.name.startswith("cand"):
                 continue
@@ -483,13 +519,14 @@ def band(args: argparse.Namespace) -> int:
         result["heads"][head] = per
     for head, per in result["heads"].items():
         b = per.get("band")
-        print(f"{head}: reference {per['reference_check']}, variants "
-              f"{','.join(per['variants'])}")  # fmt: skip
+        print(f"{head}: reference {per['reference_check']}, folds {per['reference_folds']}, "
+              f"variants {','.join(per['variants'])}")  # fmt: skip
         for name, v in per["variants"].items():
             m, lab = v["morph"]["brain"], v["labels"]
             print(f"  {name}: brain nodes {m['nodes']} mean {m['mean_mm']:.4f} p95 "
                   f"{m['p95_mm']:.4f} max {m['max_mm']:.3f} mm; labels agree {lab['agree']:.5f} "
-                  f"Dice min {lab['dice_min']:.4f} mean {lab['dice_mean']:.4f}")  # fmt: skip
+                  f"Dice min {lab['dice_min']:.4f} mean {lab['dice_mean']:.4f}; folds "
+                  f"{v['folds']}")  # fmt: skip
         if b:
             print(f"  BAND ({b['realisations']}): mean {b['disp_mean_mm']:.4f} p95 "
                   f"{b['disp_p95_mm']:.4f} mm; Dice min {b['dice_min']:.4f}")  # fmt: skip
@@ -523,6 +560,11 @@ def judge(m: dict, b: dict | None) -> list[str]:
                  f"{f['orig_max_diff']:.3g}, node coordinates differ {f['node_coords_differ']}, "
                  f"labels differ {f['labels_differ']}, geometries same {f['geometries_same']}, "
                  f"type same {f['type_same']}, affine same {f['affine_same']}")  # fmt: skip
+    if "folds" in m:
+        g = m["folds"]
+        lines.append(f"folds: negative nodes {g['negative_nodes']}, smallest volume ratio "
+                     f"{g['min_ratio']:.4f}, ratios below -10 {g['below_m10']} (FreeSurfer's: none "
+                     "on the recorded heads)")  # fmt: skip
     if "intensities" in m:
         i = m["intensities"]
         lines.append(f"label intensities: {i['labels']} labels, {i['missing']} missing, max diff "
@@ -722,6 +764,98 @@ def cli(args: argparse.Namespace) -> int:
     return 1 if differ else 0
 
 
+#: A number inside a line (not one glued to a word such as ``level1``).
+NUMBER = re.compile(r"(?<![A-Za-z_])[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?|\b(?:nan|inf)\b")
+#: The unfolding's lines, whose count depends on the descent (the spec's standard-output section).
+UNFOLD_FORMS = ("iter <n>, gcam->neg = <n>", "after <n> iterations, nbhd size=<n>, neg = <n>")
+#: The line the program prints on standard error.
+STDERR_FORM = "label assignment complete, <n> changed (<n>%)"
+
+
+def line_form(line: str) -> str:
+    line = re.sub(r"'[^']*" + re.escape(ATLAS) + "'", "'<atlas>'", line.rstrip())
+    return NUMBER.sub("<n>", line)
+
+
+def recorded_log(head: str) -> list[str]:
+    """FreeSurfer's own output in the recorded recon-all log (the reference morph's run)."""
+    log = subject_mri(head).parent / "scripts" / "recon-all.log"
+    lines = log.read_text(errors="replace").splitlines()
+    start = next(i for i, s in enumerate(lines) if s.lstrip().startswith("mri_ca_register -nobig"))
+    tail = "FSRUNTIME@ mri_ca_register"
+    end = next(i for i in range(start, len(lines)) if lines[i].startswith(tail))
+    return lines[start + 1 : end + 1]
+
+
+def log_forms(lines: list[str]) -> dict:
+    """A run's output as the spec compares it: the line forms in order, without the unfolding lines
+    and the standard-error lines (counted instead), and the renormalisation's block as its first
+    and last lines plus the labels it fitted and the rejection lines."""
+    out: dict = {"forms": [], "unfold": 0, "stderr": 0, "fits": [], "rejects": []}
+    block = False
+    for s in lines:
+        f = line_form(s)
+        if not out["forms"] and not f:
+            continue
+        if f == STDERR_FORM:
+            out["stderr"] += 1
+        elif f in UNFOLD_FORMS:
+            out["unfold"] += 1
+        elif s.startswith("renormalizing by structure alignment"):
+            block = True
+            out["forms"].append(f)
+        elif block and s.startswith("GCAmapRenormalizeWithAlignment() took"):
+            block = False
+            out["forms"].append(f)
+        elif block:
+            m = re.match(r"^(\S+) \((\d+)\): linear fit = .*overlap=", s)
+            if m:
+                out["fits"].append(int(m.group(2)))
+            elif "rejecting" in s:
+                out["rejects"].append(f)
+        else:
+            out["forms"].append(f)
+    # Every step of a descent prints an empty line: their count follows the descent, so the empty
+    # lines are left out of the forms and their total is reported on its own.
+    out["blank"] = out["forms"].count("")
+    out["forms"] = [f for f in out["forms"] if f]
+    return out
+
+
+def forms(args: argparse.Namespace) -> int:
+    """The line forms of runs against the recorded run's (or another run's), the spec's section on
+    standard output: equal forms in order apart from the unfolding lines' count and the
+    renormalisation's fitted labels."""
+    import difflib
+
+    def read(variant: str) -> list[str]:
+        if variant == "recorded":
+            return recorded_log(args.head)
+        return (work(args.head, variant) / "register.log").read_text(errors="replace").splitlines()
+
+    ref = log_forms(read(args.against))
+    variants = args.variants.split(",") if args.variants else sorted(
+        p.name for p in (work(args.head, "ref").parent).iterdir()
+        if (p / "register.log").is_file())  # fmt: skip
+    bad = 0
+    for v in variants:
+        o = log_forms(read(v))
+        sm = difflib.SequenceMatcher(a=ref["forms"], b=o["forms"], autojunk=False)
+        ops = [op for op in sm.get_opcodes() if op[0] != "equal"]
+        bad += bool(ops)
+        print(f"{args.head} {v} against {args.against}: {len(o['forms'])} forms ({len(ref['forms'])}), "
+              f"{'same order' if not ops else str(len(ops)) + ' differences'}; empty lines "
+              f"{o['blank']} ({ref['blank']}); unfolding lines "
+              f"{o['unfold']} ({ref['unfold']}); standard error {o['stderr']} ({ref['stderr']}); "
+              f"fitted labels {len(o['fits'])} ({len(ref['fits'])}), only here "
+              f"{sorted(set(o['fits']) - set(ref['fits']))}, only there "
+              f"{sorted(set(ref['fits']) - set(o['fits']))}; rejections {len(o['rejects'])} "
+              f"({len(ref['rejects'])})")  # fmt: skip
+        for tag, i1, i2, j1, j2 in ops[: args.show]:
+            print(f"  {tag}: {ref['forms'][i1:i2][:3]} -> {o['forms'][j1:j2][:3]}")
+    return 1 if bad else 0
+
+
 def heads(_args: argparse.Namespace) -> int:
     for head in HEADS:
         mri = subject_mri(head)
@@ -767,9 +901,14 @@ def main() -> int:
     k.add_argument("--candidate", default="")
     k.add_argument("--only", default="")
     k.add_argument("--show", type=int, default=0)
+    f = sub.add_parser("forms")
+    f.add_argument("--head", default="ds000005-sub-01")
+    f.add_argument("--variants", default="")
+    f.add_argument("--against", default="recorded")
+    f.add_argument("--show", type=int, default=3)
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
-            "speed": speed, "cli": cli}[a.cmd](a)  # fmt: skip
+            "speed": speed, "cli": cli, "forms": forms}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

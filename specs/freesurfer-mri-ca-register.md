@@ -812,8 +812,10 @@ not, except the unfolding lines, whose count depends on the descent.
    l_label=%2.2f l_log_likelihood=%2.2f l_smoothness=%2.2f ` (`l_label` left out when it is 0; trailing space), the
    settings line `tol=%2.2e, dt=%2.2e, exp_k=%2.1f, momentum=%2.2f, levels=%d, niter=%d, lbl_dist=%2.2f, avgs=%d,
    sigma=%2.1f,type=%d, relabel=%d, neg=<yes|no>` (`neg=no` with the no-folds rule), an empty line, `blurring input
-   image with Gaussian with sigma=%2.3f...`, `GCAMRegisterLevel(): init RMS <rms>` *(band)*, the unfolding lines
-   *(band)*; at the end `GCAMregister done in <m> min` *(time)*.
+   image with Gaussian with sigma=%2.3f...`, `GCAMRegisterLevel(): init RMS <rms>` *(band)*, then per step of the
+   descent the unfolding lines when the step left folds *(band: their count follows the descent)* and an **empty
+   line** (the step's report, whose text FreeSurfer prints only with a diagnostic setting); at the end
+   `GCAMregister done in <m> min` *(time)*.
 5. Between registrations: `Starting GCAmapRenormalizeWithAlignment() without scales`, §4.9's lines *(band)* and
    `GCAmapRenormalizeWithAlignment() took <m> min` *(time)*; `noneg pre`; the folds line and `noneg post`; `Starting
    GCAMcomputeMaxPriorLabels()`, `Morphing with label term set to 0 *******************************`. §4.9's lines
@@ -824,8 +826,15 @@ not, except the unfolding lines, whose count depends on the descent.
    hours, <m> minutes and <s> seconds.` *(time)*, `#VMPC# mri_ca_register VmPeak  <kB>` (the peak virtual memory; any
    value), `FSRUNTIME@ mri_ca_register <hours> hours <n> threads` *(time)*.
 
-The exact lists (settings lines' values per registration, the writer's lines) are checked by §6's tool, which prints
-the line forms of the official run and the candidate side by side.
+The exact lists (settings lines' values per registration, the writer's lines) are checked by §6's tool: `compare.py
+forms` compares a run's line forms (numbers replaced, the atlas's path masked) with the recorded run's, in order,
+leaving out the empty lines and the unfolding lines (their counts are printed: they follow the descent), the lines on
+standard error (counted) and §4.9's block (its first and last lines kept; the labels it fitted and its rejections
+printed). **(observed**, relay 28**)**: FreeSurfer's own runs on perturbed inputs (§6.4) keep all 325 forms in the
+recorded order on ds000005-sub-01, ds000228-sub-pixar008 and ds005003-sub-RS001, with 6 standard-error lines and the
+same 26 fitted labels; the empty lines (descent steps) differ, 685 against 678, 710 against 559, 666 against 613, and
+so do the unfolding lines (120 against 116, 98 against 108, 76 against 82); eight threads (ds000005-sub-01) give the
+recorded counts exactly.
 
 ## 6. The validation plan
 

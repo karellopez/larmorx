@@ -95,6 +95,21 @@ SETS: dict[str, list[str]] = {
         "hash",
         "energy",
     ],
+    # the whole gradient (gcamComputeGradient: the terms, the magnitude limit, the smoothing over
+    # navgs, the faces) and the RMS, at GCAMinit's positions and at the recorded final ones
+    "grad": [
+        "smooth",
+        "2",
+        "grad",
+        "hash",
+        "rms",
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "grad",
+        "hash",
+        "rms",
+    ],
     # the small synthetic case (--small): GCAMinit's state, its .m3z, the energies, a moved state,
     # its energies, SSE and the two terms
     "small": [
@@ -148,6 +163,18 @@ SETS: dict[str, list[str]] = {
         "metric",
         "energy",
         "hash",
+        "grad",
+        "hash",
+        "rms",
+        "parm",
+        "navgs",
+        "2",
+        "parm",
+        "max_grad",
+        "0.001",
+        "grad",
+        "hash",
+        "rms",
     ],
 }
 

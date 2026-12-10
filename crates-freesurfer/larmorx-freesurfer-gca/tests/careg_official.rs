@@ -69,10 +69,22 @@ const OPS: &[&str] = &[
     "metric",
     "energy",
     "hash",
+    "grad",
+    "hash",
+    "rms",
+    "parm",
+    "navgs",
+    "2",
+    "parm",
+    "max_grad",
+    "0.001",
+    "grad",
+    "hash",
+    "rms",
 ];
 
 const OFFICIAL_STDOUT_SHA256: &str =
-    "86ebe404b39008c439930b0e8fb2062d77b14ea68fcc7e0f333805c043b7e8c6";
+    "0e9fde16e87b86d7ce18e14ea8afded8a383bb85d28b1970b29b3014b04e2c6e";
 const OFFICIAL_STDERR_SHA256: &str =
     "49b0f6aa63c2400a0596f2583b6e68dd5e3bba1bc25f575bafe5e01c35cd086e";
 const OFFICIAL_M3Z_SHA256: &str =

@@ -24,6 +24,7 @@ pub mod ctab_cma;
 pub mod gca;
 pub mod gcam;
 pub mod gcam_energy;
+pub mod gcam_gradient;
 pub mod gcam_init;
 pub mod gcam_label;
 pub mod gcam_parms;

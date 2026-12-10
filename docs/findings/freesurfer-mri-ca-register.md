@@ -98,3 +98,95 @@ energies' bits and the files written.
 - The port computes each term's per-node values on the call's threads from the unchanged nodes and
   adds them in order, and each energy's per-range or per-node values likewise: one answer for any
   thread count (tests/careg_official.rs runs 1, 2, 3 and 8 threads).
+
+## The label term (relay 65)
+
+`gcamLabelTerm` (gcamorph.cpp 9038) is the first term `gcamComputeGradient` adds after clearing the
+gradient (`l_label` 1 in registrations 1 to 3, 0 in the last). Its parts, serial in FreeSurfer as
+in the port (each node's step reads what the steps before it wrote):
+
+- The main loop (8762) visits only white matter nodes (the hippocampus branches are unreachable:
+  `!IS_WM(label)` skips every other node first) whose node above (`y - 1`) is hippocampus, not on
+  the grid's first or last `y` row, whose position is not on the image's first or last row, and
+  whose hemisphere's white matter class exists at the prior point. It pools the atlas's classes over
+  the 3 x 3 x 3 atlas nodes around (`GCAbuildRegionalGCAN`: each label's means and covariances
+  weighted by the label's prior at each atlas node's prior point, summed in `float` in the order
+  met, then scaled by `(float)(1.0 / summed prior)`), counts ventral DC and brain stem classes
+  brighter than 90 as white matter, and walks `y` from `-label_dist` to `label_dist` in `float`
+  steps of 0.1 (`yk += 0.1` in `double`, narrowed) classifying each sample
+  (`GCAmaxLikelihoodLabel`: the class of largest `(1 / (pow(2 pi, n/2) sqrt(det))) exp(-dist/2)`,
+  the last of equal densities). The distance found, or the most likely white matter point near it
+  (`GCAcomputeConditionalLogDensity`), goes into the distance volume and the node's `label_dist`;
+  limited to 1, `l_label` times it is added to the `dy` of the white matter node below and the
+  hippocampus node above, which become label nodes. The node's own `dy` is not set there.
+- `remove_label_outliers` (8354; block half-width 2, threshold 3): passes of `MRIstdNonzero` of the
+  distance volume with the volume itself as the means, `VLSTcreate` of the spreads in
+  [0.001, 1e10], `VLSTsort`, and the first 5 % (`ceil`) examined; then up to 100 "soap bubble"
+  passes over the label nodes no longer marked. The soap bubble's candidate set (label nodes not
+  marked) never changes during the passes, so the port collects it once instead of scanning the
+  two million nodes each pass (the same values).
+- **FS-1403** (class a): a removed node's neighbours above and below are read at `y - 1` and
+  `y + 1` without a bound check; for a node on the grid's first or last row that is a read past the
+  node arrays (memory contents). Label nodes only lie next to white matter under hippocampus, so no
+  recorded run reaches it; the port takes the missing neighbour as absent, with a notice.
+- `gcamLabelTermCopyDeltas`, `gcamLabelTermPostAntConsistency` (from the last `x` to the first:
+  a node whose medial and lateral, or else anterior and posterior, label-node neighbours agree in
+  sign with each other and not with it loses its label status and distance; a pair that is not
+  both label nodes ends the node's checks) and `gcamLabelTermFinalUpdate`, which sets every label
+  node's `dy` (overwriting what `CopyDeltas` and the main loop added) to `l_label` times its
+  distance.
+- **FS-1404** (class c, no effect without `-twm`): `PostAntConsistency` skips a node when
+  `gcam->status & GCAM_MANUAL_LABEL` (the morph's own status, which only ever holds
+  `GCAM_LABELED` or `GCAM_UNLABELED`) where `gcamn->status` is meant: nodes placed by hand are
+  not spared. Hand-placed nodes come only from `-twm`, not ported yet; both modes keep FreeSurfer's
+  test.
+- `-twm` (`parms.mri_twm`) writes `twm.morphed.mgz` at every call of the main loop and reads the
+  volume per sample: not ported yet (the program ends with a message).
+
+Checked on the probe (`check.py --set label`: `clear tlabel hash energy` at GCAMinit's positions and
+at the recorded final ones): the 12 recorded classic runs identical in both modes at one and at four
+threads; the label energy changes from 0 to about 626 (ds000005, at GCAMinit's positions) and 397
+(at the final ones), as FreeSurfer's.
+
+## The gradient (relay 65)
+
+`gcamComputeGradient` (5750) as `mri_ca_register` weights it: the gradient cleared, the metric
+properties, the label, log-likelihood, smoothness and Jacobian terms (every other weight is 0 by
+default; the port ends with "not ported yet" if one is set), `gcamLimitGradientMagnitude` (not a
+no-op: a node whose gradient plus its `j` vector is longer than `max_grad` (0.3) is scaled to it;
+the file's comment calling it a null operation is out of date), `gcamSmoothGradient` (each
+gradient field written as a volume, `MRIconvolveGaussian` with `MRIgaussian1d(sqrt(navgs * 2 /
+pi), 0)`, 103 taps for `navgs` 256, read back into the valid nodes) and `fix_borders` (the faces
+copied from one node inside, `z`, then `y`, then `x`). `GCAMcomputeRMS` is `sqrt(sse / (float)
+nodes)`.
+
+Checked on the probe (`check.py --set grad`: `smooth 2 grad hash rms` at GCAMinit's positions and at
+the recorded final ones; the small case adds two gradients, the second with `navgs` 2 and
+`max_grad` 0.001 so that every node is scaled): identical in both modes (results below).
+
+## Speed (relay 65)
+
+Relay 64's pieces were slower than FreeSurfer's. Profiles of both sides at one thread on ds000005
+(`validation/probes/fs-speed/sample.sh`, gdb sampling) located it: the smoothness energy took four
+times FreeSurfer's time (each of 27 neighbours' indices clamped, an `Option` per node), the terms
+collected every node's value into one array and copied it again, and `GCAMinit`'s inverse index
+volumes went through `TransformSample` per voxel (two matrices allocated per call) and
+`MRIsetVoxVal`. Changes, all with the same bits:
+
+- `gcam_slabs.rs`: FreeSurfer's padded buffer of the smoothness energy (one value per node of the
+  columns `lo - 1 ..= hi`, padded with the clamped neighbours' values, the 27 block nodes at fixed
+  offsets) used by the energy (`float` displacements) and the smoothness term (`double` ones); the
+  loops run in chunks of at most 16 columns, a round of chunks (one per thread) computed from the
+  unchanged morph, then applied in `x` order: the memory a term adds is a few chunks, not the whole
+  grid, and every value is the serial loop's.
+- The Jacobian and log-likelihood terms on the same chunked driver (each node's new gradient
+  computed in its chunk, then stored).
+- `GCAMinit`'s inverse index volumes: the first voxel through `TransformSample` (so a conversion of
+  the transform and its messages happen as before), then `m_L` times `(x, y, z, 1)` in `float`
+  (fs.core's `mul_rows4`, the same sums as `MatrixMultiply`) straight into the `float` volumes,
+  slices on threads (FreeSurfer's loop is serial).
+
+Checked after the changes on the 12 recorded classic runs (sets `init`, `terms` at 1 and 4
+threads, `small` at 1 and 3): all identical in both modes. The new test
+`tests/gcam_terms_threads.rs` compares the chunked energy and terms with FreeSurfer's loops written
+out plainly and across 1, 2, 3, 5 and 8 threads on a morph of three chunks and a part.

@@ -28,6 +28,7 @@ use larmorx_freesurfer_gca::gcam_energy::{
     GCAM_IGNORE_LIKELIHOOD, gcam_compute_sse, gcam_jacobian_energy, gcam_label_energy,
     gcam_log_likelihood_energy, gcam_smoothness_energy,
 };
+use larmorx_freesurfer_gca::gcam_gradient::{gcam_compute_gradient, gcam_compute_rms};
 use larmorx_freesurfer_gca::gcam_init::{
     GcLocator, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
 };
@@ -582,6 +583,14 @@ fn ops(
                 parms.label_dist,
                 None,
             )?,
+            "rms" => {
+                let v = gcam_compute_rms(g, out, err, env, &mut gcam, &gca, &mri_inputs, &parms)?;
+                bits(out, "rms", v);
+            }
+            "grad" => {
+                let sm = need(mri_smooth.as_ref(), "grad needs smooth first")?;
+                gcam_compute_gradient(g, out, err, env, &mut gcam, &gca, &mri_inputs, sm, &parms)?;
+            }
             "clear" => gcam_clear_gradient(&mut gcam),
             "apply" => gcam_apply_gradient(g, out, &mut gcam, &parms),
             "undo" => gcam_undo_gradient(g, out, &mut gcam),

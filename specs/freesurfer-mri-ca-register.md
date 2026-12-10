@@ -567,8 +567,25 @@ descent also ends after 500 steps.
 
 ### 4.8 The label term
 
-NOT READY (relay 28): which nodes it moves and how far (`label_dist` 10 voxels, the class boundaries along the
-gradient direction, the outlier removal), the distances `δ_p` of `E_L`.
+**Outline (MUST in its targets; the exact rules NOT READY: relay 28).** Recomputed at every gradient (§4.7 step 1),
+with weight `λ_L` (1; 0 in registration 4). It moves only nodes at the **hippocampus / white-matter boundary below
+it**: a node labelled hippocampus whose node below it (the next node-grid row, `y + 1`: inferior in the conformed
+orientation) is white matter, or a node labelled white matter whose node above it is hippocampus; not on the grid's
+first or last row, nor where the node's image row is the volume's first or last. For such a node it searches along
+the input's row axis (the image `y`), within `±label_dist` voxels (10, `-LDIST`) in fixed sub-voxel steps, for the
+nearest position where the most likely label of a regional classifier (the atlas's classes within 3 node-grid points
+of the node's, ventral diencephalon and brain-stem classes brighter than 90 counted as white matter) equals the
+node's label and the column there looks like temporal white matter; positions where the search passes through the
+ventricles (CSF) without white matter above make the estimate untrusted (no move); the found position is refined to
+the most likely white-matter value within ±1 voxel (or, with no position found, within `±label_dist / 3`), and
+limited to a largest distance. A node with a nonzero distance `δ_p` ignores the likelihood term in that step and is
+marked a *label node* (§4.4's `E_L` sums `|δ_p|` over them). The distances are then cleaned: outliers among
+neighbouring label nodes removed (a local standard-deviation test over a 5 × 5 × 5 neighbourhood, threshold 3),
+copied to the nodes, made consistent between each node and the nodes above and below it, and added to the gradient
+as `λ_L · δ_p` along the image's row axis.
+
+recon-all's heads: the term acts only on the temporal lobes' few hundred boundary nodes; a clean room that omits it is
+expected to move outside the band there (§6's Dice of Left/Right-Hippocampus and the cerebral white matter show it).
 
 ### 4.9 The renormalisation by structure alignment (`-align-after`)
 

@@ -67,48 +67,44 @@ fn texts(ks: &[usize], mode: UpstreamDefects) -> Vec<(String, Vec<String>)> {
     })
 }
 
-fn reproduce_digest(quick: bool) -> (usize, usize, String) {
-    let (mut h, mut n, mut unmodelled) = (Sha256::new(), 0, 0);
-    for (text, ids) in texts(&set(quick), UpstreamDefects::Reproduce) {
-        n += 1;
-        if ids.iter().any(|i| i == "UNMODELLED") {
-            unmodelled += 1;
-            h.update(b"UNMODELLED\n");
-        } else {
-            h.update(text.as_bytes());
-            h.update(b"\n");
-        }
-    }
-    (n, unmodelled, hex(h))
-}
-
-fn fix_digest(quick: bool) -> String {
+/// `reproduce`'s digest on Unix (the case count, those not reproduced, the digest), and the
+/// default's, which differs from `reproduce` only with a notice; each case run once per mode.
+fn digests(quick: bool) -> (Option<(usize, usize, String)>, String) {
     let ks = set(quick);
     let fixed = texts(&ks, UpstreamDefects::Fix);
-    if cfg!(unix) {
-        let reproduced = texts(&ks, UpstreamDefects::Reproduce);
-        for ((k, (f, ids)), (r, _)) in ks.iter().zip(&fixed).zip(&reproduced) {
-            assert!(r == f || !ids.is_empty(), "case {k}");
+    let reproduced = cfg!(unix).then(|| {
+        let r = texts(&ks, UpstreamDefects::Reproduce);
+        let (mut h, mut unmodelled) = (Sha256::new(), 0);
+        for ((k, (f, ids)), (text, r_ids)) in ks.iter().zip(&fixed).zip(&r) {
+            assert!(text == f || !ids.is_empty(), "case {k}");
+            if r_ids.iter().any(|i| i == "UNMODELLED") {
+                unmodelled += 1;
+                h.update(b"UNMODELLED\n");
+            } else {
+                h.update(text.as_bytes());
+                h.update(b"\n");
+            }
         }
-    }
+        (ks.len(), unmodelled, hex(h))
+    });
     let mut h = Sha256::new();
     for (f, _) in &fixed {
         h.update(f.as_bytes());
         h.update(b"\n");
     }
-    hex(h)
+    (reproduced, hex(h))
 }
 
 #[test]
 fn quick_cases_give_the_official_outputs() {
-    if cfg!(unix) {
-        let (n, u, h) = reproduce_digest(true);
+    let (r, f) = digests(true);
+    if let Some((n, u, h)) = r {
         assert_eq!(
             (n, u, h.as_str()),
             (N_QUICK, UNMODELLED_QUICK, OFFICIAL_SHA256_QUICK)
         );
     }
-    assert_eq!(fix_digest(true), FIX_SHA256_QUICK);
+    assert_eq!(f, FIX_SHA256_QUICK);
 }
 
 #[test]
@@ -118,9 +114,10 @@ fn every_case_gives_the_official_outputs() {
         return;
     }
     if cfg!(unix) {
-        let (n, u, h) = reproduce_digest(false);
+        let (r, f) = digests(false);
+        let (n, u, h) = r.expect("on Unix");
         assert_eq!((n, u, h.as_str()), (N, UNMODELLED, OFFICIAL_SHA256));
-        assert_eq!(fix_digest(false), FIX_SHA256);
+        assert_eq!(f, FIX_SHA256);
     }
 }
 
@@ -130,8 +127,9 @@ fn every_case_gives_the_official_outputs() {
 #[ignore]
 fn print_digests() {
     for quick in [true, false] {
-        println!("quick {quick} reproduce {:?}", reproduce_digest(quick));
-        println!("quick {quick} fix {}", fix_digest(quick));
+        let (r, f) = digests(quick);
+        println!("quick {quick} reproduce {r:?}");
+        println!("quick {quick} fix {f}");
     }
 }
 
@@ -148,4 +146,16 @@ fn print_case_digests() {
         h.update(f.as_bytes());
         println!("case {k} {}", hex(h));
     }
+}
+
+/// Prints the default's canonical text of the case `NU_CASE` names (to compare two systems).
+#[test]
+#[ignore]
+fn print_case_text() {
+    let k: usize = std::env::var("NU_CASE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .expect("NU_CASE");
+    let (f, ids) = cases::run_case(k, UpstreamDefects::Fix);
+    println!("{f}\nnotices {ids:?}");
 }

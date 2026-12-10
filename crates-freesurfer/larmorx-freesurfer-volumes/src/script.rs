@@ -294,7 +294,7 @@ impl<'a> Sh<'a> {
             Some(p) => match append_to(&p, text) {
                 Ok(()) => 0,
                 Err(e) => {
-                    let _ = writeln!(self.err, "tee: {}: {}", lf.name, reason(&e));
+                    let _ = writeln!(self.err, "tee: {}: {}", lf.name, open_reason(&p, &e));
                     1
                 }
             },
@@ -1035,6 +1035,20 @@ impl Write for PipeErr<'_> {
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+/// Why `path` did not open, as Linux says it: a folder of its name that is a file is `Not a
+/// directory` (ENOTDIR) on every system (Windows says `No such file or directory`).
+fn open_reason(path: &Path, e: &std::io::Error) -> String {
+    let file_parent = path
+        .ancestors()
+        .skip(1)
+        .any(|a| std::fs::metadata(a).is_ok_and(|m| !m.is_dir()));
+    if file_parent {
+        "Not a directory".to_owned()
+    } else {
+        reason(e)
     }
 }
 

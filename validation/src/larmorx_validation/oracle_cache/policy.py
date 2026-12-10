@@ -401,7 +401,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: track D (its probe's first runs keyed with it), ``mri_fill`` from relay 59 of track D (none
 #: before), ``mri_coreg`` from relay 52 of track C (none before), ``AntsN4BiasFieldCorrectionFs``
 #: and ``AntsDenoiseImageFs`` from relay 53 of track C (their probe's first runs, keyed without
-#: them, run again under the new keys).
+#: them, run again under the new keys), ``mri_nu_correct.mni`` from relay 62 of track A (none
+#: before).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -424,6 +425,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_make_uchar",
     "mri_mask",
     "mri_normalize",
+    "mri_nu_correct.mni",
     "mri_pretess",
     "mri_robust_register",
     "mri_robust_template",

@@ -1434,7 +1434,14 @@ pub fn file_digest(path: &Path, folders: &[String], uname: &str) -> String {
         .any(|s| name.ends_with(s));
     let bytes = std::fs::read(path).unwrap_or_default();
     if volume && !bytes.starts_with(b"not a volume") {
-        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        // a MINC file by its Windows name: its backslashes as separators (FS-79's correction;
+        // `reproduce` keeps volume_io's escape)
+        let mode = if cfg!(windows) && name.ends_with(".mnc") {
+            UpstreamDefects::Fix
+        } else {
+            UpstreamDefects::Reproduce
+        };
+        let mut g = Globals::new(mode);
         let (mut o, mut e) = io();
         if let Ok(Some(m)) = mri_read_volume(
             &mut g,

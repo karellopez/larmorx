@@ -108,6 +108,8 @@ const DEFAULT_MAX_STEPS: i32 = 5;
 const MIN_SEARCH_SCALE: f32 = 0.1;
 /// The room of `MORPH_PARMS::base_name` (`char base_name[100]`).
 const BASE_NAME_ROOM: usize = 100;
+/// The longest name FreeSurfer's copy survives (the structure's padding; FS-1374).
+const BASE_NAME_SURVIVED: usize = 104;
 
 /// `RADIANS(deg)` as `macros.h` computes it.
 fn radians(deg: f64) -> f64 {
@@ -1211,7 +1213,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let out_fname = argv[at + ninputs + 1].clone();
     let base = file_name_remove_extension(&file_name_only(&out_fname));
     if base.len() >= BASE_NAME_ROOM {
-        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name
+        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name (offset 88 on x86-64): up to 104
+        // characters the copy ends in the padding before the log's FILE pointer (its terminating
+        // zero on that NULL pointer's first byte); from 105 the pointer is no longer NULL, the log is
+        // not opened and the first write to it crashes
         g.notices.add(
             &FS_1374,
             format!(
@@ -1219,7 +1224,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 base.len()
             ),
         );
-        if g.notices.reproduce() {
+        if g.notices.reproduce() && base.len() > BASE_NAME_SURVIVED {
             return Err(Fatal::Exit(SEGFAULT));
         }
     }

@@ -18,7 +18,7 @@ shift
 HEAD=$1; T=$2
 WS=${LARMORX_WORKSPACE:-$(cd "$(dirname "$0")/../../../.." && pwd)}
 FSH=$WS/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0
-MRI=$(ls -d "$WS"/oracles/freesurfer-8.2.0/runs/"$HEAD"/subjects/*/mri)
+MRI=$(ls -d "$WS"/oracles/freesurfer-8.2.0/runs/"$HEAD"/subjects/*/mri | grep -v fsaverage | head -1)
 mkdir -p "$T"
 export FREESURFER_HOME=$FSH FS_LICENSE=${FS_LICENSE:-/usr/local/freesurfer/license.txt} LC_ALL=C LANG=C \
   PATH=$FSH/bin:/usr/bin:/bin FS_DISABLE_LANG=1 USER=probe
@@ -42,10 +42,14 @@ for k in $(seq "$N"); do
       # shellcheck disable=SC2046
       p=$(cd "$T/rep" && t "$B" --n-threads "$n" --upstream-defects reproduce freesurfer mri_em_register $(call_args $c))
       same=same
+      n_out=0
       for f in "$T"/off/transforms/*.lta "$T"/off/*.log; do
+        [ -f "$f" ] || continue
+        n_out=$((n_out + 1))
         g=${f/\/off\//\/rep\/}
         if ! diff -q <(grep -v "created by" "$f") <(grep -v "created by" "$g") > /dev/null 2>&1; then same=DIFFER; fi
       done
+      [ "$n_out" = 2 ] || same="DIFFER (outputs: $n_out of 2)"
       echo "$k $c threads=$n | official $o | port $p | $same"
     done
   done

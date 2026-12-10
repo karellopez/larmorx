@@ -124,6 +124,12 @@ not ported yet` (status 1): `-flash`, `-flash_parms`, a FLASH or parameter atlas
 - **Memory** (`tests/parity/test_memory_peak.py`, `MRI_EM_REGISTER_CASES`, ds000005's classic recording, 8 threads,
   peak resident set): `-skull` larmorx 503.0 MiB (`reproduce`) / 503.8 (default) against FreeSurfer's 612.1; `-uns 3
   -mask` 498.8 / 498.1 against 600.4.
+- **Speed at equal thread counts, a second head** (`validation/probes/fs-speed/time_em_register.sh`, ds000228-sub-
+  pixar008-classic's `-uns 3 -mask brainmask.mgz` call, FreeSurfer and the port alternately, three rounds, medians;
+  tracks A and E and this relay's one-job probe ran beside it): 1 thread FreeSurfer 428.6 s, the port 196.2 s
+  (411.9-458.8 against 187.6-213.9); 4 threads 140.5 s against 54.2 s; 8 threads 99.1 s against 35.6 s; every port
+  run's transform and log FreeSurfer's. With relay 57's ds000005 figures, the port is 2.2 to 2.8 times as fast at 1,
+  4 and 8 threads.
 - **Windows x64** (the cross-check, the temporary folder behind a junction): the golden test (three cases sets),
   `samples_threads`, fs.gca's and the atlas crate's lib tests pass. **NaN trap** (AArch64's NaN rules emulated,
   debug and release): fs.gca's and the atlas crate's tests, fs.core's lib, larmorx-core's defects: all pass.

@@ -3643,6 +3643,12 @@ defects! {
         "mri_em_register -insert at an atlas node whose label list is full (or a prior point without one) writes the new label past the list's end (memory it does not own); larmorx grows the list, in both modes, noted";
     FS_1394 = "FS-1394", "FreeSurfer", true,
         "mri_em_register's nine-parameter search never ends when its criterion is not a number (seen with -var at a second scale: a label variance below 0 by rounding); larmorx takes such an iteration as one that did not improve, so the search ends, by default (reproduce: a clear error)";
+    FS_1441 = "FS-1441", "FreeSurfer", true,
+        "mri_em_register -exvivo takes each atlas label's new mean from the image at the atlas nodes mapped into it through the registration's inverse, but that inverse is never computed: the identity (or the inverse of a transform read with -t) is used, so the medians come from the wrong voxels; larmorx uses the registration's own inverse by default (reproduce: the stale inverse), noted";
+    FS_1442 = "FS-1442", "FreeSurfer", true,
+        "mri_em_register -exvivo crashes when an atlas node maps to an image voxel whose own place in the atlas lies outside the atlas's prior grid; larmorx leaves such a node out of the new means by default, noted (reproduce: status 139)";
+    FS_1443 = "FS-1443", "FreeSurfer", false,
+        "mri_em_register -exvivo writes the edited atlas to exvivo.gca in the working folder whatever the output's folder, and keeps its search criterion (a sum of squared differences of tissue means) for the whole run; kept in both modes (rule C)";
 }
 
 /// The register entry with ID `id`.

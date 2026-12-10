@@ -88,17 +88,24 @@ pub struct Searcher<'a, 'p> {
     pub clamp: f64,
     pub local_inv: Option<larmorx_freesurfer_mri::lta::Lta>,
     pub criterion: Criterion,
+    /// `G_wm_mean`, `G_gm_mean`, `G_fluid_mean` (`float`): `-exvivo`'s tissue means of the last
+    /// evaluation.
+    pub g_means: [f32; 3],
+    /// The tissue means of each candidate of the last [`Searcher::evaluate`] (`-exvivo` only).
+    pub cand_means: Vec<[f32; 3]>,
 }
 
 /// The criterion `local_GCAcomputeLogSampleProbability` computes: the samples' mean log
 /// probability (the default), `-robust`'s count of well-fitting samples
 /// (`GCAcomputeNumberOfGoodFittingSamples`, which wins over `-var`), or `-var`'s labels' intensity
-/// variance (`GCAcomputeLabelIntensityVariance`).
+/// variance (`GCAcomputeLabelIntensityVariance`), or `-exvivo`'s contrast of the tissue means
+/// (`compute_tissue_modes`), which wins over the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Criterion {
     LogP,
     GoodFitting,
     Variance,
+    Exvivo,
 }
 
 impl Searcher<'_, '_> {
@@ -111,9 +118,10 @@ impl Searcher<'_, '_> {
         gcas: &mut [GcaSample],
         mri: &Mri,
         m_l: &Matrix,
-    ) -> Result<f32, Fatal> {
+    ) -> Result<f64, Fatal> {
         let inv = inverse(g, r.out, r.err, &mut self.local_inv, m_l)?;
-        match self.criterion {
+        let v = match self.criterion {
+            Criterion::Exvivo => return self.tissue_modes(g, r, gcas, mri, &inv),
             Criterion::LogP => self
                 .lp
                 .compute(g, r.out, r.err, self.gca, gcas, mri, &inv, self.clamp),
@@ -138,7 +146,83 @@ impl Searcher<'_, '_> {
                 &inv,
                 &self.lp.p2t,
             ),
+        }?;
+        Ok(f64::from(v))
+    }
+
+    /// `-exvivo`'s criterion (`compute_tissue_modes`, then the expression of
+    /// `local_GCAcomputeLogSampleProbability`): each sample's prior point to its source voxel
+    /// (`GCApriorToSourceVoxel` through the transform's inverse `inv`); inside the volume the sample
+    /// keeps the voxel and the first input's value there adds to its tissue class's sum (gray
+    /// matter, white matter, fluid; `double`). Each sum over its count (1 when none) is a tissue
+    /// mean, kept as `float` (`G_*_mean`), and the criterion is `(gm - wm)^2 + (gm - fluid)^2 +
+    /// (fluid - wm)^2 + gm^2 - fluid^2` in `double`.
+    fn tissue_modes(
+        &mut self,
+        g: &mut Globals,
+        r: &mut Run,
+        gcas: &mut [GcaSample],
+        mri: &Mri,
+        inv: &Matrix,
+    ) -> Result<f64, Fatal> {
+        use larmorx_freesurfer_volume::cma::{FLUID_CLASS, GM_CLASS, WM_CLASS};
+        let m = larmorx_freesurfer_gca::samples::prior_to_source_matrix(
+            g,
+            r.out,
+            r.err,
+            inv,
+            &self.lp.p2t,
+        )?;
+        let rows = rows_of(&m);
+        let nu = self.gca.ninputs.max(1) as usize;
+        let mut vals = vec![0f32; nu];
+        let (mut ngm, mut nwm, mut nfluid) = (0i32, 0i32, 0i32);
+        let (mut gm, mut wm, mut fluid) = (0.0f64, 0.0f64, 0.0f64);
+        for s in gcas.iter_mut() {
+            let (code, [x, y, z]) = larmorx_freesurfer_gca::samples::gca_prior_to_source_voxel(
+                g,
+                &rows,
+                mri,
+                [s.xp, s.yp, s.zp],
+            );
+            if code != larmorx_freesurfer_core::log::NO_ERROR {
+                continue;
+            }
+            s.x = x;
+            s.y = y;
+            s.z = z;
+            larmorx_freesurfer_gca::samples::load_vals(
+                g,
+                r.err,
+                mri,
+                x as f32,
+                y as f32,
+                z as f32,
+                &mut vals,
+                self.gca.ninputs,
+            );
+            let v = f64::from(vals[0]);
+            if s.tissue_class == GM_CLASS {
+                ngm += 1;
+                gm = sse::add64(gm, v);
+            } else if s.tissue_class == WM_CLASS {
+                nwm += 1;
+                wm = sse::add64(wm, v);
+            } else if s.tissue_class == FLUID_CLASS {
+                nfluid += 1;
+                fluid = sse::add64(fluid, v);
+            }
         }
+        let (ngm, nwm, nfluid) = (ngm.max(1), nwm.max(1), nfluid.max(1));
+        wm = sse::div64(wm, f64::from(nwm));
+        gm = sse::div64(gm, f64::from(ngm));
+        fluid = sse::div64(fluid, f64::from(nfluid));
+        self.g_means = [wm as f32, gm as f32, fluid as f32];
+        let sq = |a: f64| sse::mul64(a, a);
+        let e = sse::add64(sq(sse::sub64(gm, wm)), sq(sse::sub64(gm, fluid)));
+        let e = sse::add64(e, sq(sse::sub64(fluid, wm)));
+        let e = sse::add64(e, sq(gm));
+        Ok(sse::sub64(e, sq(fluid)))
     }
 
     /// The criterion at each of `cands` (matrices, in FreeSurfer's order), on the run's threads;
@@ -215,19 +299,23 @@ impl Searcher<'_, '_> {
         gcas: &mut [GcaSample],
         mri: &Mri,
         cands: &[[[f32; 4]; 4]],
-    ) -> Result<Vec<f32>, Fatal> {
+    ) -> Result<Vec<f64>, Fatal> {
         if let Some(v) = self.scan(gcas, mri, cands) {
             // the function static's last inverse, as FreeSurfer leaves it
             if let Some(last) = cands.last() {
                 let m = matrix_of_rows(last);
                 let _ = inverse(g, r.out, r.err, &mut self.local_inv, &m)?;
             }
-            return Ok(v);
+            return Ok(v.into_iter().map(f64::from).collect());
         }
         let mut v = Vec::with_capacity(cands.len());
+        self.cand_means.clear();
         for c in cands {
             let m = matrix_of_rows(c);
             v.push(self.local(g, r, gcas, mri, &m)?);
+            if self.criterion == Criterion::Exvivo {
+                self.cand_means.push(self.g_means);
+            }
         }
         Ok(v)
     }
@@ -279,7 +367,7 @@ pub fn find_optimal_translation(
     nreductions: i32,
 ) -> Result<f64, Fatal> {
     let (mut min_trans, mut max_trans) = (min_trans, max_trans);
-    let mut max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+    let mut max_log_p = s.local(g, r, gcas, mri, m_l)?;
     let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
     for _i in 0..=nreductions {
         let delta = f64::from(sse::div(sse::sub(max_trans, min_trans), trans_steps));
@@ -331,8 +419,8 @@ pub fn find_optimal_translation(
         let vals = s.evaluate(g, r, gcas, mri, &cands)?;
         let (mut x_max, mut y_max, mut z_max) = (0.0f64, 0.0f64, 0.0f64);
         for (k, &v) in vals.iter().enumerate() {
-            if f64::from(v) > max_log_p {
-                max_log_p = f64::from(v);
+            if v > max_log_p {
+                max_log_p = v;
                 (x_max, y_max, z_max) = pts[k];
             }
         }
@@ -351,7 +439,7 @@ pub fn find_optimal_translation(
         t.set_relt(2, 4, y_max as f32);
         t.set_relt(3, 4, z_max as f32);
         *m_l = mul(g, r, &t, m_l)?;
-        max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+        max_log_p = s.local(g, r, gcas, mri, m_l)?;
         let _ = writeln!(
             r.out,
             "max log p = {} @ ({}, {}, {})",
@@ -413,7 +501,7 @@ pub fn find_optimal_linear_xform(
         m_origin_inv.set_relt(k, 4, sse::mul(v, -1.0));
     }
     let mut m_scale = identity(g, r)?;
-    let mut max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+    let mut max_log_p = s.local(g, r, gcas, mri, m_l)?;
     let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
     for _i in 0..nreductions {
         let delta_trans = f64::from(sse::div(
@@ -514,11 +602,20 @@ pub fn find_optimal_linear_xform(
         let vals = s.evaluate(g, r, gcas, mri, &cands)?;
         let mut best = [1.0f64, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         for (k, &v) in vals.iter().enumerate() {
-            if f64::from(v) > max_log_p {
+            if v > max_log_p {
                 if set.exvivo {
-                    // G_gm_mean etc. are only computed with -exvivo's criterion (not ported)
+                    // the means of this candidate's evaluation (G_gm_mean, ...), as int
+                    let [w, gm, f] = s.cand_means.get(k).copied().unwrap_or(s.g_means);
+                    let i = |v: f32| larmorx_freesurfer_core::cstd::double_to_int_x86(f64::from(v));
+                    let _ = writeln!(
+                        r.out,
+                        "current estimates G={}, W={}, F={}",
+                        i(gm),
+                        i(w),
+                        i(f)
+                    );
                 }
-                max_log_p = f64::from(v);
+                max_log_p = v;
                 best = params[k];
             }
         }

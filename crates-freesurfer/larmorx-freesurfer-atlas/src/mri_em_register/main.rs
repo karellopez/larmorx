@@ -30,7 +30,7 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387,
+    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387, FS_1441,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -58,7 +58,9 @@ use larmorx_freesurfer_gca::edit::{
     gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_class,
     gca_renormalize_intensities, gca_renormalize_to_example,
 };
+use larmorx_freesurfer_gca::exvivo::gca_update_distributions;
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
+use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities, gca_mri,
@@ -83,7 +85,7 @@ use larmorx_freesurfer_volume::arith::{
     Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range,
 };
 use larmorx_freesurfer_volume::cma::{
-    Brain_Stem, CSF_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
+    Brain_Stem, CSF_CLASS, GM_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
     Left_Cerebral_White_Matter, MAX_CMA_LABELS, Right_Cerebellum_Cortex,
     Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter, is_brain,
 };
@@ -644,7 +646,6 @@ pub fn get_option(
             r.out,
             "assuming input is ex vivo image with unknown conditional distributions"
         );
-        unported(o, "-exvivo");
         return Ok(0);
     }
     if ieq(g, "BABY") {
@@ -1389,6 +1390,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // for T2 space
         gca_renormalize_class(g, r.out, &mut gca, CSF_CLASS, (240.0f64 / 190.0) as f32);
     }
+    if o.exvivo {
+        // for exvivo contrast
+        gca_renormalize_class(g, r.out, &mut gca, GM_CLASS, (180.0f64 / 140.0) as f32);
+        if g.gdiag & DIAG_WRITE != 0 && larmorx_freesurfer_core::diag::verbose_on(g) {
+            let _ = writeln!(r.out, "writing test.gca");
+            gca_write(g, r.out, r.err, r.dir, &gca, "test.gca");
+        }
+    }
     if o.remove_lh {
         // only one hemisphere: assumed left/right centred in the field of view
         g.gvx = nint(g, f64::from(gca.width) * 0.4);
@@ -1658,7 +1667,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         lp: &lp,
         clamp: o.gclamp,
         local_inv: None,
-        criterion: if o.robust {
+        g_means: [0.0; 3],
+        cand_means: Vec::new(),
+        criterion: if o.exvivo {
+            Criterion::Exvivo
+        } else if o.robust {
             Criterion::GoodFitting
         } else if o.use_variance {
             Criterion::Variance
@@ -1700,7 +1713,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             let _ = writeln!(r.out, "samples written");
         }
         let m = parms.m_l.clone();
-        let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        // main's `float old_log_p, log_p`
+        let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)? as f32;
         register_mri(
             g,
             r,
@@ -1715,7 +1729,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             spacing,
         )?;
         let m = parms.m_l.clone();
-        let log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        let log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)? as f32;
         let _ = writeln!(
             r.out,
             "pass {}, spacing {spacing}: log(p) = {} (old={})",
@@ -1740,6 +1754,21 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     parms.nsamples = nsamples;
     parms.tol = 1e-7;
     parms.start_t += 1;
+    // the searches' state, kept while -exvivo edits the atlas
+    let local_inv = searcher.local_inv.take();
+    let (criterion, g_means) = (searcher.criterion, searcher.g_means);
+    if o.exvivo {
+        exvivo_update(g, r, &mut gca, &mri_in, &parms, &lta)?;
+    }
+    let mut searcher = Searcher {
+        gca: &gca,
+        lp: &lp,
+        clamp: o.gclamp,
+        local_inv,
+        criterion,
+        g_means,
+        cand_means: Vec::new(),
+    };
     parms.start_t += 1;
     let _ = writeln!(r.out, "transform before final EM align:");
     let m = parms.m_l.clone();
@@ -2035,6 +2064,54 @@ fn normalize(
     Ok(())
 }
 
+/// `-exvivo`'s atlas update after the searches: `GCAupdateDistributions(gca, mri_in, transform)`
+/// and `GCAwrite(gca, "exvivo.gca")` (in the working folder). FS-1441: FreeSurfer maps the atlas's
+/// nodes into the image through the transform's inverse, which nothing has computed (the
+/// identity of a new transform, or of one read with `-t`; the last EM alignment's when one ran):
+/// by default the inverse of the transform found, noted when it differs (reproduce: the stale
+/// one).
+fn exvivo_update(
+    g: &mut Globals,
+    r: &mut Run,
+    gca: &mut Gca,
+    mri: &Mri,
+    parms: &Parms,
+    lta: &Lta,
+) -> Result<(), Fatal> {
+    let stale = match parms.inv.as_ref() {
+        Some(l) => l.inv_xforms[0].m_l.clone(),
+        None => lta.inv_xforms.first().and_then(|t| t.m_l.clone()),
+    };
+    let stale = match stale {
+        Some(m) => m,
+        None => {
+            let Ret::New(id) = matrix_identity(g, r.out, r.err, 4, None)? else {
+                unreachable!("MatrixIdentity makes one")
+            };
+            id
+        }
+    };
+    let inv = if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1441,
+            format!("{NAME} -exvivo: the atlas's new means are taken through a transform inverse never computed (FreeSurfer's)"),
+        );
+        stale
+    } else {
+        let fresh = inverse(g, r.out, r.err, &mut None, &parms.m_l)?;
+        if super::search::rows_of(&fresh) != super::search::rows_of(&stale) {
+            g.notices.add(
+                &FS_1441,
+                format!("{NAME} -exvivo: the atlas's new means are taken through the transform's own inverse (FreeSurfer uses one never computed)"),
+            );
+        }
+        fresh
+    };
+    gca_update_distributions(g, r.out, r.err, gca, mri, &parms.m_l, &inv)?;
+    gca_write(g, r.out, r.err, r.dir, gca, "exvivo.gca");
+    Ok(())
+}
+
 /// `register_mri(mri_in, gca, &parms, passno, spacing)`: `find_optimal_transform` on a copy of
 /// the transform, then an EM alignment (without `-exvivo`), whose result is then replaced by the
 /// copy (FS-1371: FreeSurfer copies the search's matrix back over it); `Resulting transform:`.
@@ -2112,7 +2189,7 @@ fn find_optimal_transform(
     if spacing >= 8 {
         min_search_scale = sse::div(min_search_scale, 4.0);
     }
-    let mut max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+    let mut max_log_p = s.local(g, r, gcas, mri, m_l)?;
     let Ret::New(mut mri_gca) = mri_clone(g, r.out, r.err, mri, None)? else {
         unreachable!("MRIclone without a destination makes one")
     };
@@ -2153,7 +2230,7 @@ fn find_optimal_transform(
             remove_neck(g, r, mri)?;
         }
         let _ = find_optimal_translation(g, r, s, gcas, mri, m_l, -200.0, 200.0, 19.0, 7)?;
-        max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+        max_log_p = s.local(g, r, gcas, mri, m_l)?;
         let _ = writeln!(
             r.out,
             "Found translation: ({}, {}, {}): log p = {}",

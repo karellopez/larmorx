@@ -28,7 +28,7 @@ recorded heads, its messages must keep their form (§5), and its command line mu
 | §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.7 (the Jacobian-only fold descent's detail aside); §4.8 (the label term) NOT READY: relay 28 |
 | §4.9 The renormalisation | NOT READY: relay 28 |
 | §5 Standard output | READY for the line forms; the renormalisation's lines with §4.9 |
-| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band: one realisation per head on three heads (§6.4), the other two and 8 threads being measured |
+| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band: one realisation per head on three heads, threads 1/4/8 identical (§6.4); seeds 2 and 3 being measured |
 | §7 The speed plan | READY |
 
 The clean room may start from §1, §2, §3 and §4.1 to §4.6 (the reading, the writing, the model and the outer
@@ -73,7 +73,8 @@ unless standard error is said; `%2.2f` and its kin are C's formats.
 - **recon-all's v8 stream** does not register with it: it runs only `-invert-and-save` (§2.5) inside
   `fs-synthmorph-reg`, which the recordings do not hold as a step of its own.
 - **Threads.** FreeSurfer runs parts of the registration on OpenMP threads (`OMP_NUM_THREADS`, `-threads`). The
-  recorded morph is **byte-identical at one and at four threads on all six heads (observed)**; eight threads: §6.4.
+  recorded morph is **byte-identical at one and at four threads on all six heads, and at eight threads on
+  ds000005-sub-01 (observed**, §6.4**)**: the threads do not change the result.
 
 ## 2. The command line
 
@@ -672,7 +673,10 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   (`talairach.m3z` SHA-256 `be5c7199...` on ds000005-sub-01, `256a2d66...` ds000228-sub-pixar008, `b81ddeda...`
   ds002422-sub-02, `c17d6f10...` ds004173-sub-603309, `498901c4...` ds005003-sub-RS001, `57502401...`
   ds005454-sub-16; recon-all's four-thread runs had their own `mri_em_register` and `mri_ca_normalize` before it,
-  whose voxels gave the same inputs). Eight threads: BAND_T8 (being measured: ds000005-sub-01, ds000228-sub-pixar008).
+  whose voxels gave the same inputs). **Eight threads** **(observed)**: ds000005-sub-01's recorded inputs at eight
+  threads give the same `talairach.m3z` byte for byte (`be5c7199...`) and the same `talairach.label_intensities.txt`, in
+  1,648 s (2026-12-10, other agents' work beside it); ds000228-sub-pixar008 at eight threads follows in relay 28.
+  Threads add nothing to the band.
 - **Input perturbations** (the program repeats itself, so the band is measured the porting guide's way): `norm.mgz`
   is unsigned bytes, so "±0.5 of the last stored unit" becomes its equivalent for stored integers: every nonzero voxel
   moves by +1 with probability 1/8 and by −1 with probability 1/8 (kept within 1 to 255; zeros stay 0), which is the
@@ -694,8 +698,8 @@ threads (ds000005, other agents' work beside them).
 | ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 |
 | ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 |
 
-Being measured (relay 28 completes the table and `band.json`): seeds 2 and 3 on the three heads, and the unperturbed
-inputs at 8 threads (ds000005-sub-01 started 2026-12-10 13:46, then ds000228-sub-pixar008). The perturbed runs took
+Being measured (relay 28 completes the table and `band.json`): seeds 2 and 3 on the three heads, and
+ds000228-sub-pixar008 at 8 threads. The perturbed runs took
 2,015 s (ds000005), 2,070 s (ds000228) and 2,062 s (ds005003) at four threads beside other agents' work. On every head
 the morph's fixed fields, node coordinates and node labels were identical; the original positions differed by up to
 7.2 to 12.1 voxels and the label intensities by up to 2.0 to 4.0 (the peak column); the smallest Dice were the small
@@ -739,7 +743,9 @@ differences: FS-271's crashes (the candidate's message instead), FS-273.
 `compare.py speed --heads <heads> --candidate '<command line>' --threads 1,4,8 --repeats 3` times FreeSurfer's
 program (never served from the cache) and the candidate in turns (FreeSurfer, candidate, FreeSurfer, ...) on the same
 inputs at the same thread count, and prints the medians. FreeSurfer's own times **(observed)**: 5,603 to 6,823 s at
-one thread and 2,757 to 3,702 s at four threads on the six heads (recon-all's recorded runs, other work beside them).
+one thread and 2,757 to 3,702 s at four threads on the six heads (recon-all's recorded runs, other work beside them);
+on 2026-12-10, beside other agents' work: 2,015 to 2,070 s at four threads (the perturbed runs of three heads) and
+1,648 s at eight threads (ds000005-sub-01). These are single runs beside other work, not the plan's timings.
 The candidate's goal: faster at every thread count (no target number); the report names the thread counts and what
 else ran on the machine.
 

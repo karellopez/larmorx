@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# seg2cc's recorded steps (STEPS, default the one of each recording) replayed on
-# every recorded run (the classic and v8 streams of the six heads), three runs at a time, with
+# seg2cc's recorded steps (STEPS, default the one of each recording; STEPS=mri_nu_correct.mni
+# its two in the classic stream, one in v8) replayed on every recorded run (the classic and v8
+# streams of the six heads; STREAMS=classic or v8 for one, as for STEPS=mri_nu_correct.mni:2, the
+# classic stream's second), JOBS (default three) runs at a time, with
 # the larmorx-freesurfer program in MODE (reproduce, fix), or FreeSurfer's own program with
 # MODE=official; one JSON report and log per run in <work>/replay-<mode>/ (the replays' folders
 # are removed after). CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica).
@@ -25,7 +27,7 @@ one() {
   echo "$1 rc=$?"
 }
 export -f one; export LXFS WORK mode STEPS
-ls "$RUNS" | grep -E -- "-(classic|v8)$" | xargs -P 3 -I{} bash -c 'one {}'
+ls "$RUNS" | grep -E -- "-(${STREAMS:-classic|v8})$" | xargs -P "${JOBS:-3}" -I{} bash -c 'one {}'
 echo "steps reproduced: $(cat "$WORK/replay-$mode"/*.log | grep -c ': REPRODUCED'), other: $(cat "$WORK/replay-$mode"/*.log | grep -c ': DIFFERENT\|: FAILED')"
 rm -rf "${WORK:?}/rw-$mode"
 echo REPLAY-END

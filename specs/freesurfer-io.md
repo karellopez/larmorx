@@ -1018,16 +1018,22 @@ when `MRIread` reads a `.npy`). In order:
     wrong). Verbose: `<bytes> bytes read`. FS-212: fewer bytes than the array has is rule B: prints
     `Error <name>: <got> bytes of data read, <expected> expected` and exits; `reproduce` keeps the
     zeros silently.
-15. **Order.** A Fortran-order array is the volume as read. A C-order array (shape `(a, b, c[,
-    d])`) is moved into FreeSurfer's order: prints `array contiguous reordering ...`, makes a second
-    volume of the same extents (its messages again) and copies voxel `[i, j, k, l]` of the array
-    (at item `l + d (k + c (j + b i))` of the data read) to voxel `(i, j, k, l)` of the volume. A
-    type outside the six above prints `Unsupported datatype, no array contiguous reordering` and
-    gives no volume. Verbose: for each copied voxel, in the volume's order, two lines `memcpy(<src>,
+15. **Order.** A Fortran-order array is the volume as read. For a C-order array the type is
+    checked first: a type outside the six above (in `reproduce`, the volume of type -1 that FS-55
+    leaves when it has no voxels) prints `Unsupported datatype, no array contiguous reordering`
+    alone (no `array contiguous reordering ...` line, no second volume, so none of its messages) and
+    gives no volume (**(observed)**, `inpy` seed 7: a `|b1` array of shape (4, 1, 0, 4) in C order
+    prints the type's `WARN` line, the first volume's one shape message and that line, the result
+    `null`). A C-order array of one of the six types (shape `(a, b, c[, d])`) is moved into
+    FreeSurfer's order: prints `array contiguous reordering ...`, makes a second volume of the same
+    extents (its messages again) and copies voxel `[i, j, k, l]` of the array (at item `l + d (k +
+    c (j + b i))` of the data read) to voxel `(i, j, k, l)` of the volume. Verbose: for each copied voxel, in the volume's order, two lines `memcpy(<src>,
     <dst>, <bytes per voxel>)` and `      offset_voxel = <item>, offset_bytes = <item x bytes>`;
     FreeSurfer prints the two memory addresses there (FS-209: they differ from run to run); a clean
     room prints the byte offsets in the two volumes in C's `%p` form (`(nil)` for 0, else `0x` and
-    lower-case hexadecimal), in both modes.
+    lower-case hexadecimal), in both modes: `<src>` the array's (the voxel read, `offset_bytes`
+    past the first volume's first voxel), `<dst>` the new volume's (that voxel's place in the
+    volume's order, columns fastest).
 16. The result is the volume (its other fields those of a new volume).
 
 ## 21. `.npy` in the validation plan
@@ -1114,8 +1120,14 @@ On gifticlib's image and data-array structures (the clean room's GIFTI port, `la
   `specs/freesurfer-maths.md` §2.5, status 252, **(observed)**).
   FS-220: fewer than 3 columns is rule B (prints `ERROR: DTIbvecChangeSpace(): bvecs have <n>
   columns, 3 needed`, result 1); with `reproduce` FreeSurfer's reading and writing across the rows
-  in row order (a row's three numbers run into the next row's; past the matrix's last number reads
-  give 0 and writes are dropped: FreeSurfer reads memory contents and writes outside the matrix).
+  in row order (a row's three numbers run into the next row's). Past the matrix's last number a
+  place an earlier row wrote reads back the value written there, and a place no row wrote reads 0
+  (FreeSurfer writes outside the matrix and reads that memory back; a place never written is memory
+  contents). **(observed)**, `idti` seed 13: `bcs 3 1 3e000000 bfc00000 3fe00000 bec00000 3fc00000
+  3ec00000 3fb00000 3f200000 3f400000 m3/1/80000000/3e000000/7f7fffff` (3 rows of 1 column, space 3
+  to 1): row 2 writes its third number one place past the matrix's last number and row 3 reads that
+  place (and the next, never written) as its second and third numbers; FreeSurfer gives the
+  gradients `7f800000 fe4fffff ff800000` in all four of the probe's runs.
 
 ## 24. Validation plan (part 3, black box)
 
@@ -1198,7 +1210,7 @@ the matrix. The probe as its own candidate: no unexplained difference in either 
 | FS-217 | no matrix to write (§23) | an empty file, `no matrix`, 1 | the same | crash lines; allowed |
 | FS-218 | too few columns to write (§23) | the error `... columns, <k> needed`, 1 | the next numbers, 0 past the matrix | compared; memory lines past the matrix |
 | FS-219 | name parts of 100 bytes or more (§23) | read whole | the same | crash lines past 100 bytes; allowed |
-| FS-220 | gradients of fewer than 3 columns (§23) | the error `bvecs have <n> columns, 3 needed`, 1 | across the rows, 0 and dropped past the matrix | compared; memory lines past the matrix |
+| FS-220 | gradients of fewer than 3 columns (§23) | the error `bvecs have <n> columns, 3 needed`, 1 | across the rows; past the matrix a place written reads back, one never written 0 | compared; memory lines past the matrix |
 | FS-55 | a type without a size (§20 step 12, `specs/freesurfer-mri.md`) | the error `unsupported MRI data type: -1` | FreeSurfer's failed allocation | memory lines in `reproduce` |
 
 ### 24.5 Beyond the probe

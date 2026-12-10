@@ -1,0 +1,72 @@
+{
+ "name": "freesurfer-mri-nu-correct",
+ "tool": "mri_nu_correct.mni (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "c9343722a7b8",
+ "generated": "2026-12-10",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_nu_correct/, src/script.rs), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official script ($FREESURFER_HOME/bin/mri_nu_correct.mni, /bin/tcsh 6.21.00, GNU coreutils 8.32, GNU bc 1.07.1; MNI's nu_correct not on the PATH)",
+ "queue_item": "3.2-23",
+ "cases": 85,
+ "verdicts": {
+  "identical": 81,
+  "unmodelled": 4
+ },
+ "fix": {
+  "fix-identical": 74,
+  "fix-explained": 7,
+  "fix-unmodelled": 4
+ },
+ "official_sha256_all": "4b2e74769a4476494f8decb52b64e002468bbeb827c878860b0da8337656a9f2",
+ "official_sha256_quick": "cb3f412ab11fea138bcaec4fab96896be3560b1f14d34dcf05017a1ded0fefc3",
+ "recorded_steps": {
+  "reproduce": {
+   "reproduced; a log differs": 18
+  },
+  "fix": {
+   "differs": 6,
+   "reproduced; a log differs": 12
+  }
+ },
+ "speed": [
+  {
+   "threads": 1,
+   "steps": 3,
+   "freesurfer_s": 367.4,
+   "port_s": 71.0,
+   "rounds": 3,
+   "exits_ok": true
+  },
+  {
+   "threads": 4,
+   "steps": 3,
+   "freesurfer_s": 366.2,
+   "port_s": 43.8,
+   "rounds": 3,
+   "exits_ok": true
+  },
+  {
+   "threads": 8,
+   "steps": 3,
+   "freesurfer_s": 360.0,
+   "port_s": 38.8,
+   "rounds": 3,
+   "exits_ok": true
+  }
+ ],
+ "memory": [
+  {
+   "case": "v8",
+   "mode": "reproduce",
+   "larmorx_mib": 217.9,
+   "freesurfer_mib": 598.5
+  },
+  {
+   "case": "v8",
+   "mode": "fix",
+   "larmorx_mib": 222.1,
+   "freesurfer_mib": 598.5
+  }
+ ]
+}

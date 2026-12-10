@@ -31,7 +31,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 (``SCRIPT_CASES``, 2026-11-24), ``mri_pretess`` (``MRI_PRETESS_CASES``, 2026-11-24) and
 ``mri_fill`` (``MRI_FILL_CASES``, 2026-11-25), ``mri_coreg`` (``MRI_COREG_CASES``, 2026-11-25),
 ``AntsN4BiasFieldCorrectionFs`` (``ANTS_N4_CASES``, 2026-11-30), ``AntsDenoiseImageFs``
-(``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs),
+(``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs), the tcsh script
+``mri_nu_correct.mni`` (``NU_CORRECT_CASES``, 2026-12-10),
 ``mri_em_register`` (``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
@@ -3889,6 +3890,96 @@ def test_scripts_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, ru
                 o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=Path(out).name
             )
             assert c.same, f"{name} ({mode}) {out}: {c.verdict} {c.detail}"
+
+
+#: ``mri_nu_correct.mni``: recon-all's v8 call on ds000005 sub-01 (``--i orig.mgz --o nu.mgz --uchar
+#: transforms/talairach.xfm --n 2 --ants-n4``: AntsN4BiasFieldCorrectionFs, the rescale's
+#: mri_binarize, mri_segstats twice, bc and mris_calc, mri_convert --like, mri_make_uchar), against
+#: FreeSurfer's script, whose process tree's peak is its largest program's (relay 62 of track A).
+NU_CORRECT_CASES = [
+    ("v8", "ds000005-sub-01-v8",
+     ["--i", "orig.mgz", "--o", "nu.mgz", "--uchar", "transforms/talairach.xfm", "--n", "2",
+      "--ants-n4"]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "run", "words"), NU_CORRECT_CASES)
+def test_nu_correct_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run, words):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_nu_correct.mni" if ws else None
+    mri = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / "sub-01" / "mri"
+        if ws
+        else None
+    )
+    inputs = ("orig.mgz", "transforms/talairach.xfm")
+    if exe is None or not exe.is_file() or not all((mri / f).is_file() for f in inputs):
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+
+    def env_of(d: Path) -> dict[str, str]:
+        return {
+            "PATH": f"{exe.parent}:/usr/bin:/bin",
+            "LC_ALL": "C",
+            "LANG": "C",
+            "TZ": "UTC",
+            "OMP_NUM_THREADS": "1",
+            "USER": "memory",
+            "HOME": str(d),
+            "FS_DISABLE_LANG": "1",
+            **freesurfer_env(),
+        }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            (d / "transforms").mkdir(parents=True)
+            for f in inputs:
+                shutil.copyfile(mri / f, d / f)
+
+        reset()
+        return reset
+
+    # the varying lines: dates, the kernel, the process number's folder, peaks, run times
+    volatile = (
+        r"(?m)^(?:[A-Z][a-z]{2} ){2}[ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$",
+        r"(?m)^Linux .*$",
+        r"(?<=tmp\.mri_nu_correct\.mni\.)\d+",
+        r"(?<=VmPeak  )\d+",
+        r"(?<=type change took )\d+ minutes and \d+ seconds",
+        r"(?m)(?<=^cwd ).*",
+        r"(?m)(?<=^hostname ).*",
+        r"(?m)(?<=^user     ).*",
+    )
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_nu_correct.mni", *words], env_of(o_dir), "freesurfer", fresh(o_dir), o_dir,
+        volatile, "freesurfer",
+    )  # fmt: skip
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_nu_correct.mni", *words]
+        code, mib = _peak(cmd, env_of(r_dir), r_dir)
+        assert code == 0
+        print(f"mri_nu_correct.mni {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_nu_correct.mni {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            c = fsfiles.compare(
+                o_dir / "nu.mgz", r_dir / "nu.mgz", fsfiles.Context(any_directory=True),
+                name="nu.mgz",
+            )  # fmt: skip
+            assert c.same, f"mri_nu_correct.mni {name} ({mode}): {c.verdict} {c.detail}"
 
 
 #: ``mri_pretess``: recon-all's calls on ds000005 sub-01's classic files (``mri`` the recording's

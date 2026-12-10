@@ -1,4 +1,4 @@
-# fs-scripts: `seg2cc`, `mergeseg` and `fscalc` against FreeSurfer 8.2.0's official scripts
+# fs-scripts: `seg2cc`, `mergeseg`, `fscalc` and `mri_nu_correct.mni` against FreeSurfer 8.2.0's official scripts
 
 **Closed to FreeSurfer clean-room implementers**: the scripts run the replica's example and name
 its defect handling (the behaviour is `specs/seg2cc.md`, `specs/mergeseg.md`, `specs/fscalc.md`,
@@ -27,6 +27,27 @@ on real heads too. Queue items 3.2-28, 3.2-29 and 3.5-29 (track A, relay 58).
 - `real.py [--runs a,b] [--json out.json]`: seg2cc's second path on three heads cut to 256 x 256 x
   255.
 - `record.py`: `docs/validation/freesurfer-seg2cc`, `-mergeseg`, `-fscalc` (`.json`, `.md`).
+- `record_nu.py`: `docs/validation/freesurfer-mri-nu-correct` (`.json`, `.md`) from the probe's
+  JSON (`--only` the script's cases, and `--heavy`), the replays, `fs-speed/time_steps.py`'s
+  timings and the memory test's lines.
+
+## mri_nu_correct.mni (relay 62)
+
+Its 85 cases (`cases.rs`'s `nu_cases`, `PATH=/usr/bin:/bin` for its `which bc`; `check.py` puts the
+reference installation's `bin` before it for the official script, without `mni/bin`: MNI's
+`nu_correct` is not found on either side) have their own digests (`nu_official_sha256...`,
+`tests/fs_nucorrect_official.rs`); the quick set holds the command line and six of recon-all's
+calls on 32^3 (its golden cases). Results: `check.py` 83 cases + 2 heavy: `reproduce` 81
+identical, 4 not reproduced (N4 on two threads, FS-1332; `--debug`; N4's two streams' order for
+an input with NaNs), 0 different; the default 74 identical, 7 explained, 4 not reproduced.
+recon-all's 18 recorded steps (`STEPS=mri_nu_correct.mni`, then `STREAMS=classic
+STEPS=mri_nu_correct.mni:2`): `reproduce` 18 of 18, the default 12 (N4's correctly rounded
+functions' last bits on ds000005 and ds000228).
+
+    KS=$(crates-freesurfer/target/release/examples/fs_scripts_probe cases | python3 -c "import json,sys; print(','.join(str(c['k']) for c in map(json.loads, sys.stdin) if c['prog'] == 'mri_nu_correct.mni' and not c['heavy']))")
+    scripts/orchestration/boxed.sh 20 python -P validation/probes/fs-scripts/check.py --only $KS --json nu.json
+    MODE=reproduce STEPS=mri_nu_correct.mni scripts/orchestration/boxed.sh 20 validation/probes/fs-scripts/replay.sh <larmorx-freesurfer> <work>
+    MODE=reproduce STREAMS=classic STEPS=mri_nu_correct.mni:2 scripts/orchestration/boxed.sh 20 validation/probes/fs-scripts/replay.sh <larmorx-freesurfer> <work2>
 
 ## Results (relay 58; relay 59)
 

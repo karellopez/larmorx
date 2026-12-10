@@ -3099,3 +3099,52 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    morph's reading (`gcam_read`, 19 %) and its metric and original properties (26 %, on one thread; FreeSurfer's
    `gcamComputeMetricProperties` runs on its threads), `GCAMsampleMorph` (20 %): track A's next speed item, which
    `mri_ca_register` needs too.
+
+## Part 45: `mri_vol2vol --morph` faster than FreeSurfer at 1, 4 and 8 threads (relay 63 of track A)
+
+1. **Where the time went.** A sampling profile of FreeSurfer's own `mri_vol2vol --morph` (built with its function
+   names by `validation/probes/fs-speed/build_symbols.sh`, one thread, ds000005's classic recording: 2.37 s) puts 50 %
+   in `GCAMread` (27 % its metric properties, 10 % the reading through `znzread`/`gzread`), 45 % in `GCAMmorphToAtlas`
+   (20 % `MRIsampleVolumeFrame`, 9 % `GCAMsampleMorph`, 5 % `MRIsetVoxVal`) and 5 % in writing (`deflate`). The
+   port at relay 62's end, one thread: 44 % in fs.volume's general trilinear sampler (`sample_volume_frame` ->
+   `trilinear` -> `rows::decode`, 1.3 s against FreeSurfer's 0.3 s for the same samples), 20 % `GCAMsampleMorph`,
+   20 % the morph's reading with four computations of the metric properties on one thread, 5 % `mri_set_vox_val`;
+   on 8 threads the first round of columns ran on one thread (FS-932's notice, met in that round, sent it there).
+2. **What changed (each the same bits; fs.gca and fs.mri, track A's).**
+   - A byte source sampled trilinearly goes through fs.volume's `ByteSampler` (track C's, relay 56: `MRIsampleVolumeFrame`'s
+     operations in order, the corners read straight from the buffer; `None` sends a point to the general sampler).
+   - The values are written straight into the new volume's buffer where its rows, slices and frames follow each other
+     as `MRIalloc` lays them (`voxel::PlainVoxels`, `set_plain`: `MRIsetVoxVal`'s clipping and `nint`, the same bytes; a
+     NaN for an integer type or a voxel outside the extent goes through `mri_set_vox_val` and its notices).
+   - FS-932's points stay on the threads: each value carries a flag and the notice is added in the order of one thread
+     when the value is written (a round goes to one thread only for a failed sample or another message or notice).
+   - `gcamComputeMetricProperties` on the run's threads (FreeSurfer's runs on its OpenMP threads): a node's values
+     depend only on its own and its neighbours' positions and validity, which the loop never changes (it only marks
+     nodes `GCAM_AREA_INVALID`, never position-invalid), so rounds of 4 columns per thread are computed from the
+     nodes and then stored; the negative count is a sum; `SHOW_NEG`'s lines on one thread in the order x, y, z.
+     `GCAMcomputeOriginalProperties` computes the metric properties twice in a row with nothing changed between, and
+     `GCAMread` once more right after its last one: the port makes those two repeats only where `SHOW_NEG` prints its
+     lines again (the values are the same). `GCAMcopyNodePositions` and the node loops after it on the threads (each
+     node its own).
+   - `GCA_MORPH_NODE` in FreeSurfer's field order (`repr(C)`: `invalid`, `label` and the current position in one
+     cache line, as FreeSurfer's header keeps them for its hottest loops); `GCAMsampleMorph` looks its eight nodes up
+     once.
+3. **Measured** (`validation/probes/fs-speed/time_pair.py`, the call above, 3 rounds alternately per thread count,
+   medians; beside it tracks C (relay 58) and E (relay 27), load average 8 to 10 on 32 threads):
+
+   | threads | FreeSurfer | port, relay 62 | port, relay 63 |
+   |---|---|---|---|
+   | 1 | 2.76 s | 3.05 s | 2.04 s |
+   | 4 | 1.42 s | 1.83 s | 1.28 s |
+   | 8 | 1.39 s | 1.71 s | 1.20 s |
+
+   (relay 62's column measured FreeSurfer at 2.11 / 1.25 / 1.15 s on a quieter machine.) The output is FreeSurfer's
+   byte for byte at 1 and 8 threads in both modes (`cmp_outputs.py`). What is left at one thread: the morph's
+   reading (`znzread` per value, as FreeSurfer's: 0.1 s), `GCAMsampleMorph` (0.2 s) and the general trilinear sampler
+   for volumes other than bytes (fs.volume's `trilinear`, track C: told in its NOTES).
+4. **Checks.** `tests/gcam_metric_threads.rs` (a 13 x 11 x 9 morph with folds, invalid positions and areas of 0 or
+   below: the metric and original properties' every field, bits, and the negative count at 2, 3, 5 and 8 threads
+   against one, with and without `SHOW_NEG`); `tests/morph_resample.rs`'s `byte_volumes_and_first_slice_points_on_threads`
+   (a two-frame byte volume with FS-932 points in columns 6 and 10: one answer for 1 to 8 threads in both modes, and
+   the bytes those the float copy's samples give through `MRIsetVoxVal`'s rounding). NaN emulation (`NAN_TRAP_ARM`)
+   debug and release and the Windows cross-check (TMP behind a junction) on these and the volume programs' tests.

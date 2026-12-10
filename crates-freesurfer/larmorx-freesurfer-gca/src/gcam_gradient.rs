@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The gradient of `mri_ca_register`'s registration (track A's relay 65; wave 3.3): from
+//! gcamorph.cpp `gcamComputeGradient` (5750), `gcamLimitGradientMagnitude` (5896),
+//! `gcamSmoothGradient` (7924), `gcamReadMRI` (7708, the gradient's fields), `fix_borders`
+//! (16171), `gcamMaxGradient` (5873) and `GCAMcomputeRMS` (5618).
+
+use std::io::Write;
+
+use larmorx_freesurfer_core::cstd::fmt_f;
+use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
+use larmorx_freesurfer_core::ret::Ret;
+use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_volume::arith::Pair;
+
+use crate::gca::Gca;
+use crate::gcam::{
+    GCAM_POSITION_INVALID, GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD, Gcam, cma_label_to_name,
+    gcam_compute_metric_properties, gcam_write_mri,
+};
+use crate::gcam_energy::gcam_compute_sse;
+use crate::gcam_init::gc_of;
+use crate::gcam_label::gcam_label_term;
+use crate::gcam_parms::GcamParms;
+use crate::gcam_terms::{
+    gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
+};
+use crate::samples::load_vals;
+
+/// `FZERO(x)`: `|x| < FLT_EPSILON`.
+fn fzero(x: f64) -> bool {
+    x.abs() < f64::from(f32::EPSILON)
+}
+
+/// `DZERO(x)`: `|x| < 1e-15`.
+fn dzero(x: f64) -> bool {
+    x.abs() < 1e-15
+}
+
+/// `gcamMaxGradient(gcam)`: the largest gradient norm (`double`; 0 without nodes).
+pub fn gcam_max_gradient(gcam: &Gcam) -> f64 {
+    let mut max_grad = 0.0f64;
+    for n in &gcam.nodes {
+        let (dx, dy, dz) = (f64::from(n.dx), f64::from(n.dy), f64::from(n.dz));
+        let norm = sse::sqrt64(sse::add64(
+            sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+            sse::mul64(dz, dz),
+        ));
+        if norm > max_grad {
+            max_grad = norm;
+        }
+    }
+    max_grad
+}
+
+/// `gcamLimitGradientMagnitude(gcam, parms, mri)`: each node whose gradient plus its `j` vector
+/// (`float` sums, the norm in `double`) is longer than `max_grad` has its gradient scaled to
+/// `max_grad / norm` of itself (`scaling gradient @ (<x>, <y>, <z>) --> (..)` for the node at
+/// `Gx`, `Gy`, `Gz`). With `DIAG_SHOW`, the largest norm's line: `   max grad <n> mm @ (<x>, <y>,
+/// <z>), Invalid = <i>, Status = <s>, Area=<a>, new/orig=<r>, l=<label> vals(means) = <v> (<m>)
+/// ...` (a distance map's line with `l_dtrans`: not ported yet).
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_limit_gradient_magnitude(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    parms: &GcamParms,
+    mri: &Mri,
+) -> Result<(), Fatal> {
+    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let max_grad = f64::from(parms.max_grad);
+    let (mut max_norm, mut xmax, mut ymax, mut zmax) = (0.0f64, 0, 0, 0);
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let i = gcam.idx(x, y, z);
+                let n = &mut gcam.nodes[i];
+                let dx = f64::from(sse::add(n.dx, n.jx));
+                let dy = f64::from(sse::add(n.dy, n.jy));
+                let dz = f64::from(sse::add(n.dz, n.jz));
+                let norm = sse::sqrt64(sse::add64(
+                    sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+                    sse::mul64(dz, dz),
+                ));
+                if norm > max_norm {
+                    (max_norm, xmax, ymax, zmax) = (norm, x, y, z);
+                }
+                if norm > max_grad {
+                    let scale = sse::div64(max_grad, norm);
+                    n.dx = sse::mul64(f64::from(n.dx), scale) as f32;
+                    n.dy = sse::mul64(f64::from(n.dy), scale) as f32;
+                    n.dz = sse::mul64(f64::from(n.dz), scale) as f32;
+                    if x == gx && y == gy && z == gz {
+                        let _ = writeln!(
+                            out,
+                            "scaling gradient @ ({x}, {y}, {z}) --> ({}, {}, {})",
+                            fmt_f(f64::from(n.dx), 2, 2),
+                            fmt_f(f64::from(n.dy), 2, 2),
+                            fmt_f(f64::from(n.dz), 2, 2)
+                        );
+                    }
+                }
+            }
+        }
+    }
+    if g.gdiag & DIAG_SHOW != 0 && !gcam.nodes.is_empty() {
+        let n = gcam.node(xmax, ymax, zmax).clone();
+        let _ = write!(
+            out,
+            "   max grad {} mm @ ({xmax}, {ymax}, {zmax}), Invalid = {}, Status = {}, Area={}, new/orig={}, l={} ",
+            fmt_f(max_norm, 2, 3),
+            n.invalid,
+            n.status,
+            fmt_f(f64::from(n.area), 2, 3),
+            fmt_f(f64::from(sse::div(n.area, n.orig_area)), 2, 3),
+            cma_label_to_name(n.label)
+        );
+        if parms.l_dtrans > 0.0 {
+            log::error_exit(
+                g,
+                err,
+                ERROR_BADPARM,
+                "gcamLimitGradientMagnitude: the distance map's line is not ported yet (larmorx)",
+            )?;
+        }
+        let _ = write!(out, "vals(means) = ");
+        let ni = gcam.ninputs.max(0);
+        let mut vals = vec![0.0f32; ni.max(1) as usize];
+        load_vals(
+            g, err, mri, n.x as f32, n.y as f32, n.z as f32, &mut vals, ni,
+        );
+        for (r, v) in vals.iter().enumerate().take(ni as usize) {
+            let m = n.gc.map_or(-0.0, |c| f64::from(gc_of(gca, c).means[r]));
+            let _ = write!(out, "{} ({})  ", fmt_f(f64::from(*v), 2, 1), fmt_f(m, 2, 1));
+        }
+        let _ = writeln!(out);
+    }
+    Ok(())
+}
+
+fn fget(m: &Mri, i: usize) -> f32 {
+    let c = m.chunk.as_ref().expect("a volume with voxels");
+    f32::from_le_bytes([c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]])
+}
+
+/// `gcamSmoothGradient(gcam, navgs)`: nothing for `navgs` at most 0. Each gradient field written
+/// as a volume of the grid (`GCAMwriteMRI`), convolved with a Gaussian of sigma `sqrt(navgs * 2 /
+/// pi)` (`MRIgaussian1d(.., 0)`, `MRIconvolveGaussian`) and read back into the nodes whose
+/// position is valid (`gcamReadMRI`). With `Gx`, `Gy`, `Gz` set and `DIAG_SHOW`, `before smoothing
+/// <n> times: grad = (..)` and `after smoothing ...` on standard output.
+pub fn gcam_smooth_gradient(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    navgs: i32,
+) -> Result<(), Fatal> {
+    if navgs <= 0 {
+        return Ok(());
+    }
+    let sigma = sse::sqrt64(sse::div64(
+        f64::from(sse::mul(navgs as f32, 2.0)),
+        std::f64::consts::PI,
+    )) as f32;
+    let kernel = mri_gaussian1d(g, out, err, sigma, 0)?;
+    let show = |g: &Globals, out: &mut dyn Write, gcam: &Gcam, when: &str| {
+        if g.gx >= 0 && g.gy >= 0 && g.gz >= 0 && g.gdiag & DIAG_SHOW != 0 {
+            let n = gcam.node(g.gx, g.gy, g.gz);
+            let _ = writeln!(
+                out,
+                "{when} smoothing {navgs} times: grad = ({}, {}, {})",
+                fmt_f(f64::from(n.dx), 2, 3),
+                fmt_f(f64::from(n.dy), 2, 3),
+                fmt_f(f64::from(n.dz), 2, 3)
+            );
+        }
+    };
+    show(g, out, gcam, "before");
+    let diag_write = g.gdiag & DIAG_WRITE != 0 && verbose_on(g);
+    for which in [GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD] {
+        let m = gcam_write_mri(g, out, err, gcam, which)?;
+        if diag_write {
+            log::error_exit(
+                g,
+                err,
+                ERROR_BADPARM,
+                "gcamSmoothGradient: writing grad<n>_before.mgz is not ported yet (larmorx)",
+            )?;
+        }
+        let sm = match mri_convolve_gaussian(g, out, err, Pair::New(&m), &kernel)? {
+            Ret::New(s) => s,
+            _ => return Ok(()),
+        };
+        let (wu, hu) = (gcam.width as usize, gcam.height as usize);
+        let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+        for x in 0..w {
+            for y in 0..h {
+                for z in 0..d {
+                    let i = gcam.idx(x, y, z);
+                    let n = &mut gcam.nodes[i];
+                    if n.invalid == GCAM_POSITION_INVALID {
+                        continue;
+                    }
+                    let v = fget(&sm, (z as usize * hu + y as usize) * wu + x as usize);
+                    match which {
+                        GCAM_X_GRAD => n.dx = v,
+                        GCAM_Y_GRAD => n.dy = v,
+                        _ => n.dz = v,
+                    }
+                }
+            }
+        }
+    }
+    show(g, out, gcam, "after");
+    Ok(())
+}
+
+/// `fix_borders(gcam)`: the gradient of every node on the grid's faces copied from the node one
+/// step inside (the `z` faces, then `y`, then `x`).
+pub fn fix_borders(gcam: &mut Gcam) {
+    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    if w < 2 || h < 2 || d < 2 {
+        return;
+    }
+    let copy = |gcam: &mut Gcam, to: (i32, i32, i32), from: (i32, i32, i32)| {
+        let f = gcam.node(from.0, from.1, from.2);
+        let v = (f.dx, f.dy, f.dz);
+        let t = gcam.node_mut(to.0, to.1, to.2);
+        (t.dx, t.dy, t.dz) = v;
+    };
+    for x in 0..w {
+        for y in 0..h {
+            copy(gcam, (x, y, 0), (x, y, 1));
+            copy(gcam, (x, y, d - 1), (x, y, d - 2));
+        }
+    }
+    for x in 0..w {
+        for z in 0..d {
+            copy(gcam, (x, 0, z), (x, 1, z));
+            copy(gcam, (x, h - 1, z), (x, h - 2, z));
+        }
+    }
+    for y in 0..h {
+        for z in 0..d {
+            copy(gcam, (0, y, z), (1, y, z));
+            copy(gcam, (w - 1, y, z), (w - 2, y, z));
+        }
+    }
+}
+
+/// The terms `mri_ca_register` never weights by default: each one's weight must be 0
+/// (`DZERO`; the expansion and multiscale weights `FZERO`), else the term is not ported yet.
+fn unported_terms(parms: &GcamParms) -> Option<&'static str> {
+    [
+        ("map", dzero(parms.l_map)),
+        ("area intensity", dzero(parms.l_area_intensity)),
+        ("binary", dzero(parms.l_binary)),
+        ("expansion", fzero(parms.l_expansion)),
+        ("likelihood", dzero(parms.l_likelihood)),
+        ("distance transform", dzero(parms.l_dtrans)),
+        ("multiscale", fzero(parms.l_multiscale)),
+        ("distance", dzero(parms.l_distance)),
+        ("elastic", dzero(parms.l_elastic)),
+        ("area smoothness", dzero(parms.l_area_smoothness)),
+        ("area", dzero(parms.l_area)),
+        ("L-smoothness", dzero(parms.l_lsmoothness)),
+        ("spring", dzero(parms.l_spring)),
+    ]
+    .into_iter()
+    .find(|(_, zero)| !zero)
+    .map(|(name, _)| name)
+}
+
+/// `gcamComputeGradient(gcam, mri, mri_smooth, parms)`: the gradient cleared, the metric
+/// properties, then the terms in FreeSurfer's order (map, label, area intensity, binary,
+/// expansion, likelihood, distance transform, log-likelihood, multiscale, distance, elastic, area
+/// smoothness, area, smoothness, L-smoothness, spring, Jacobian), the magnitude limit, the
+/// smoothing over `navgs` and the faces. The terms this port has not yet (any weight other than
+/// the label, log-likelihood, smoothness and Jacobian ones) and the gradient files that
+/// `DIAG_WRITE` asks for end the program as not ported yet.
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_compute_gradient(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    mri_smooth: &Mri,
+    parms: &GcamParms,
+) -> Result<(), Fatal> {
+    if let Some(name) = unported_terms(parms) {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            &format!("gcamComputeGradient: the {name} term is not ported yet (larmorx)"),
+        )?;
+    }
+    gcam_clear_gradient(gcam);
+    gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    gcam_label_term(
+        g,
+        out,
+        err,
+        gcam,
+        gca,
+        mri,
+        parms.l_label,
+        parms.label_dist,
+        None,
+    )?;
+    gcam_log_likelihood_term(
+        g,
+        out,
+        err,
+        gcam,
+        gca,
+        mri,
+        mri_smooth,
+        parms.l_log_likelihood,
+    )?;
+    gcam_smoothness_term(g, out, gcam, parms.l_smoothness);
+    gcam_jacobian_term(g, out, err, gcam, parms.l_jacobian, parms.ratio_thresh);
+    gcam_limit_gradient_magnitude(g, out, err, gcam, gca, parms, mri)?;
+    if g.gdiag & DIAG_WRITE != 0 && verbose_on(g) {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            "gcamComputeGradient: writing the gradients is not ported yet (larmorx)",
+        )?;
+    }
+    gcam_smooth_gradient(g, out, err, gcam, parms.navgs)?;
+    fix_borders(gcam);
+    Ok(())
+}
+
+/// `GCAMcomputeRMS(gcam, mri, parms)`: `sqrt(sse / nodes)`, the node count a `float`
+/// ([`gcam_compute_sse`]).
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_compute_rms(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    parms: &GcamParms,
+) -> Result<f64, Fatal> {
+    crate::gcam_energy::check_gcam(out, gcam);
+    let sse = gcam_compute_sse(g, out, err, env, gcam, gca, mri, parms)?;
+    crate::gcam_energy::check_gcam(out, gcam);
+    let nvox = (gcam.width * gcam.height * gcam.depth) as f32;
+    Ok(sse::sqrt64(sse::div64(sse, f64::from(nvox))))
+}

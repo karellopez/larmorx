@@ -214,7 +214,7 @@ pub struct Gcam {
 }
 
 impl Gcam {
-    fn idx(&self, x: i32, y: i32, z: i32) -> usize {
+    pub(crate) fn idx(&self, x: i32, y: i32, z: i32) -> usize {
         ((x as usize * self.height as usize) + y as usize) * self.depth as usize + z as usize
     }
 

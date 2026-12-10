@@ -175,6 +175,16 @@ depends on them).
 | `include/gcamorph.h` 193-277 | `GCA_MORPH_PARMS` (its scalar fields) | `gcam_parms.rs` |
 | `utils/gcamorph.cpp` 2557-2700, 2785-3040, 6000-6085, 7014-7022 | `gcamSmoothnessTerm`, `gcamJacobianTerm` (FS-1401), `gcamJacobianTermAtNode`, `gcamClearGradient` | `gcam_terms.rs` |
 | `utils/gcamorph.cpp` 7023-7076, 7661-7706 | `gcamApplyGradient`, `gcamClearMomentum`, `gcamUndoGradient` | `gcam_step.rs` |
+| `utils/gcamorph.cpp` 6466-6576 (the padded buffer of `gcamSmoothnessEnergy_new`, used by the energy and the smoothness term) | the energies' and terms' loops in chunks of columns on threads (speed only, relay 65) | `gcam_slabs.rs` |
+
+## mri_ca_register's label term and gradient (track A, relay 65)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 12231-12266, 12308-12319, 18291-18374, 18444-18454 | `GCAmaxLikelihoodLabel`, `GCAcomputeConditionalDensity`, `GCAcomputeConditionalLogDensity`, `GCAbuildRegionalGCAN`, `GCAfreeRegionalGCAN` | `regional.rs` |
+| `utils/gcamorph.cpp` 8354-8551, 8553 (`MAX_MLE_DIST`), 8560-8760, 8762-9036, 9038-9112, 9724-9760, 11470-11510; `include/gcamorph.h` 409; `include/mrinorm.h` 26-29 | `gcamLabelTerm`, `gcamLabelTermMainLoop`, `remove_label_outliers` (FS-1403), `gcamLabelTermCopyDeltas`, `gcamLabelTermPostAntConsistency` (FS-1404), `gcamLabelTermFinalUpdate`, `is_temporal_wm`, `GCAMresetLabelNodeStatus`, `GCAMremoveStatus` | `gcam_label.rs` |
+| `utils/gcamorph.cpp` 1612-1662 (the inverse index volumes) | `GCAMinit`'s `TransformSample` loop, the voxel-to-voxel case straight into the `float` volumes on threads (speed only) | `gcam_init.rs` |
+| `utils/gcamorph.cpp` 5618-5631, 5750-5896, 5896-5998, 7708-7795 (the gradient fields), 7924-7967, 16171-16210 | `GCAMcomputeRMS`, `gcamComputeGradient` (the terms `mri_ca_register` weights; the others end as not ported), `gcamMaxGradient`, `gcamLimitGradientMagnitude`, `gcamReadMRI` (the gradient), `gcamSmoothGradient`, `fix_borders` | `gcam_gradient.rs` |
 
 ## Track C's relays 58 and 59: `mri_em_register`'s options (new files; queue items 3.3-11 to 3.3-13)
 

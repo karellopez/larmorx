@@ -80,6 +80,36 @@ SETS: dict[str, list[str]] = {
         "tll",
         "hash",
     ],
+    # the label term (white matter under the hippocampus) at GCAMinit's positions and at the
+    # recorded final ones, with the label energy after each
+    "label": [
+        "clear",
+        "tlabel",
+        "hash",
+        "energy",
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "clear",
+        "tlabel",
+        "hash",
+        "energy",
+    ],
+    # the whole gradient (gcamComputeGradient: the terms, the magnitude limit, the smoothing over
+    # navgs, the faces) and the RMS, at GCAMinit's positions and at the recorded final ones
+    "grad": [
+        "smooth",
+        "2",
+        "grad",
+        "hash",
+        "rms",
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "grad",
+        "hash",
+        "rms",
+    ],
     # the small synthetic case (--small): GCAMinit's state, its .m3z, the energies, a moved state,
     # its energies, SSE and the two terms
     "small": [
@@ -133,6 +163,18 @@ SETS: dict[str, list[str]] = {
         "metric",
         "energy",
         "hash",
+        "grad",
+        "hash",
+        "rms",
+        "parm",
+        "navgs",
+        "2",
+        "parm",
+        "max_grad",
+        "0.001",
+        "grad",
+        "hash",
+        "rms",
     ],
 }
 
@@ -276,12 +318,12 @@ def first_dump_differences(a: bytes, b: bytes, limit: int = 8) -> list[str]:
     return out
 
 
-THREAD_DEPENDENT = ("smooth ", "sse ")
+THREAD_DEPENDENT = ("smooth ", "sse ", "rms ")
 
 
 def masked(text: str, threads: int) -> tuple[str, list[str]]:
     """At several threads, the lines whose last bits follow FreeSurfer's thread count (FS-1402: the
-    smoothness energy, and the SSE that sums it) taken out, returned apart."""
+    smoothness energy, the SSE that sums it and the RMS made from the SSE) taken out, returned apart."""
     if threads <= 1:
         return text, []
     keep, apart = [], []

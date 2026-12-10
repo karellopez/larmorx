@@ -20,14 +20,14 @@ use std::path::Path;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{matrix_copy, rows4x4};
+use larmorx_freesurfer_core::matrix::{matrix_copy, mul_rows4, rows4x4};
 use larmorx_freesurfer_core::matrix_ops::matrix_determinant;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc};
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
-use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_set_vox_val};
 use larmorx_freesurfer_volume::cma::MAX_CMA_LABEL;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
@@ -363,14 +363,25 @@ pub fn gcam_init(
     let mut yind = mri_alloc(g, out, err, iw, ih, id, MRI_FLOAT)?;
     let mut zind = mri_alloc(g, out, err, iw, ih, id, MRI_FLOAT)?;
     let sp = gcam.spacing as f32;
-    for x in 0..iw.max(0) {
-        for y in 0..ih.max(0) {
-            for z in 0..id.max(0) {
-                let (_, [ox, oy, oz]) =
-                    transform_sample(g, out, err, env, transform, x as f32, y as f32, z as f32)?;
-                mri_set_vox_val(g, err, &mut xind, x, y, z, 0, sse::div(ox, sp), 0)?;
-                mri_set_vox_val(g, err, &mut yind, x, y, z, 0, sse::div(oy, sp), 0)?;
-                mri_set_vox_val(g, err, &mut zind, x, y, z, 0, sse::div(oz, sp), 0)?;
+    if !inverse_index_volumes(
+        g,
+        out,
+        err,
+        env,
+        transform,
+        sp,
+        [&mut xind, &mut yind, &mut zind],
+    )? {
+        for x in 0..iw.max(0) {
+            for y in 0..ih.max(0) {
+                for z in 0..id.max(0) {
+                    let (_, [ox, oy, oz]) = transform_sample(
+                        g, out, err, env, transform, x as f32, y as f32, z as f32,
+                    )?;
+                    mri_set_vox_val(g, err, &mut xind, x, y, z, 0, sse::div(ox, sp), 0)?;
+                    mri_set_vox_val(g, err, &mut yind, x, y, z, 0, sse::div(oy, sp), 0)?;
+                    mri_set_vox_val(g, err, &mut zind, x, y, z, 0, sse::div(oz, sp), 0)?;
+                }
             }
         }
     }
@@ -382,6 +393,90 @@ pub fn gcam_init(
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
     gcam.mtype = GCAM_VOX;
     Ok(NO_ERROR)
+}
+
+/// GCAMinit's inverse index volumes the fast way (speed only, track A relay 65): every voxel's
+/// `TransformSample` through a voxel-to-voxel transform is `m_L` times `(x, y, z, 1)` in `float`
+/// (the first voxel's call made as FreeSurfer makes it, so a conversion of the transform and its
+/// messages happen as before), over the spacing, stored straight into the three `float`
+/// volumes, slices on the call's threads. `false`, with nothing written past the first voxel's
+/// call, when the transform or the volumes are not of that kind (the caller's loop then runs).
+fn inverse_index_volumes(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    transform: &mut Transform,
+    sp: f32,
+    vols: [&mut Mri; 3],
+) -> Result<bool, Fatal> {
+    let (w, h, d) = (vols[0].vg.width, vols[0].vg.height, vols[0].vg.depth);
+    if transform.ttype != LINEAR_VOX_TO_VOX || w < 1 || h < 1 || d < 1 {
+        return Ok(false);
+    }
+    if vols
+        .iter()
+        .any(|m| m.mtype != MRI_FLOAT || PlainVoxels::of(m).is_none())
+    {
+        return Ok(false);
+    }
+    // the first voxel as FreeSurfer computes it: the transform made voxel-to-voxel, its checks
+    let (_, first) = transform_sample(g, out, err, env, transform, 0.0, 0.0, 0.0)?;
+    let Some(rows) = transform.lta().xforms[0].m_l.as_ref().and_then(rows4x4) else {
+        return Ok(false);
+    };
+    if mul_rows4(&rows, [0.0, 0.0, 0.0, 1.0])[..3] != first[..] {
+        return Ok(false);
+    }
+    let (wu, hu, du) = (w as usize, h as usize, d as usize);
+    let slice = wu * hu * 4;
+    let [a, b, c] = vols;
+    let (Some(ca), Some(cb), Some(cc)) = (a.chunk.as_mut(), b.chunk.as_mut(), c.chunk.as_mut())
+    else {
+        return Ok(false);
+    };
+    let fill = |z0: usize, sa: &mut [u8], sb: &mut [u8], sc: &mut [u8]| {
+        for (k, ((pa, pb), pc)) in sa
+            .chunks_exact_mut(slice)
+            .zip(sb.chunks_exact_mut(slice))
+            .zip(sc.chunks_exact_mut(slice))
+            .enumerate()
+        {
+            let z = (z0 + k) as f32;
+            for y in 0..hu {
+                for x in 0..wu {
+                    let v = mul_rows4(&rows, [x as f32, y as f32, z, 1.0]);
+                    let o = (y * wu + x) * 4;
+                    pa[o..o + 4].copy_from_slice(&sse::div(v[0], sp).to_le_bytes());
+                    pb[o..o + 4].copy_from_slice(&sse::div(v[1], sp).to_le_bytes());
+                    pc[o..o + 4].copy_from_slice(&sse::div(v[2], sp).to_le_bytes());
+                }
+            }
+        }
+    };
+    let (ca, cb, cc) = (
+        &mut ca[..slice * du],
+        &mut cb[..slice * du],
+        &mut cc[..slice * du],
+    );
+    let nt = g.threads.clamp(1, 64).min(du);
+    if nt <= 1 {
+        fill(0, ca, cb, cc);
+    } else {
+        let per = du.div_ceil(nt) * slice;
+        let fill = &fill;
+        std::thread::scope(|sc| {
+            for (k, ((sa, sb), sc2)) in ca
+                .chunks_mut(per)
+                .zip(cb.chunks_mut(per))
+                .zip(cc.chunks_mut(per))
+                .enumerate()
+            {
+                sc.spawn(move || fill(k * (per / slice), sa, sb, sc2));
+            }
+        });
+    }
+    Ok(true)
 }
 
 /// `GCAMcomputeMaxPriorLabels(gcam)`: without an atlas nothing. Each node not position-invalid

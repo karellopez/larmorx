@@ -141,7 +141,10 @@ reset on, **one agent at a time**, to save usage:
   bytes (2.04 / 1.28 / 1.20 s against 2.76 / 1.42 / 1.39); `mri_ca_register`'s replica started with a probe of
   FreeSurfer's own functions (`validation/probes/fs-careg/`) on the 12 recorded classic runs: the set-up with the
   atlas, the four energies, three gradient terms and the integration step bit for bit at 1 and 4 threads (48 of 48),
-  still slower than FreeSurfer's (the next relay's first item); FS-1401, FS-1402.
+  still slower than FreeSurfer's (the next relay's first item); FS-1401, FS-1402. Track A's relay 65 (batch 145): the
+  label term and the whole gradient identical to FreeSurfer's (probe sets init, terms, label, grad on the 12 runs);
+  most pieces faster than FreeSurfer's (the set-up 4.7 s against 8.7 at one thread), the log-likelihood energy 6 %
+  slower at one thread (the next item); FS-1403, FS-1404.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

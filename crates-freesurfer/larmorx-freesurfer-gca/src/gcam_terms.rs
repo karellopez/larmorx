@@ -32,6 +32,7 @@ use crate::gcam_energy::{
     GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, different_neighbor_labels,
 };
 use crate::gcam_init::gc_of;
+use crate::gcam_slabs::{Window, slab_rounds};
 
 /// `jac_scale` (gcamorph.cpp 2557).
 pub const JAC_SCALE: f32 = 10.0;
@@ -50,50 +51,38 @@ fn dzero(x: f64) -> bool {
     x.abs() < 1e-15
 }
 
-/// The values of `f(x, y, z)` for every node (x slowest), computed on `threads` threads in slabs
-/// of `x`, with the text each printed (written in node order).
-fn per_node<T: Send>(
+/// Every node's new gradient `f(gcam, x, y, z, text)` (x slowest), computed from the unchanged
+/// morph on `threads` threads in chunks of columns ([`slab_rounds`]) and stored after each round;
+/// the text each node printed written in node order.
+fn per_node(
     threads: usize,
     out: &mut dyn Write,
-    gcam: &Gcam,
-    f: impl Fn(i32, i32, i32, &mut String) -> T + Sync,
-) -> Vec<T> {
-    let (w, h, d) = (gcam.width.max(0), gcam.height.max(0), gcam.depth.max(0));
-    let slab = |x: i32| {
-        let mut v = Vec::with_capacity((h * d) as usize);
+    gcam: &mut Gcam,
+    f: impl Fn(&Gcam, i32, i32, i32, &mut String) -> [f32; 3] + Sync,
+) {
+    let (h, d) = (gcam.height.max(0), gcam.depth.max(0));
+    let hd = (h * d) as usize;
+    let work = |gcam: &Gcam, lo: i32, hi: i32| {
+        let mut v = Vec::with_capacity((hi - lo) as usize * hd);
         let mut t = String::new();
-        for y in 0..h {
-            for z in 0..d {
-                v.push(f(x, y, z, &mut t));
+        for x in lo..hi {
+            for y in 0..h {
+                for z in 0..d {
+                    v.push(f(gcam, x, y, z, &mut t));
+                }
             }
         }
         (v, t)
     };
-    let nt = threads.clamp(1, 64).min(w.max(1) as usize);
-    let parts: Vec<(Vec<T>, String)> = if nt <= 1 {
-        (0..w).map(slab).collect()
-    } else {
-        let xs: Vec<i32> = (0..w).collect();
-        let per = xs.len().div_ceil(nt);
-        let slab = &slab;
-        std::thread::scope(|sc| {
-            let hs: Vec<_> = xs
-                .chunks(per)
-                .map(|c| sc.spawn(move || c.iter().map(|&x| slab(x)).collect::<Vec<_>>()))
-                .collect();
-            hs.into_iter()
-                .flat_map(|h| h.join().expect("a gradient thread"))
-                .collect()
-        })
-    };
-    let mut all = Vec::with_capacity((w * h * d) as usize);
-    for (v, t) in parts {
+    slab_rounds(threads, gcam.width, gcam, work, |gcam, lo, _, (v, t)| {
         if !t.is_empty() {
             let _ = out.write_all(t.as_bytes());
         }
-        all.extend(v);
-    }
-    all
+        let first = lo as usize * hd;
+        for (n, [dx, dy, dz]) in gcam.nodes[first..first + v.len()].iter_mut().zip(v) {
+            (n.dx, n.dy, n.dz) = (dx, dy, dz);
+        }
+    });
 }
 
 /// `gcamClearGradient(gcam)`: every node's gradient 0.
@@ -105,11 +94,18 @@ pub fn gcam_clear_gradient(gcam: &mut Gcam) {
     }
 }
 
-/// `node->dx += d` for a `double` `d`: the `float` widened, the sum narrowed.
-fn add_grad(n: &mut GcamNode, d: [f64; 3]) {
-    n.dx = sse::add64(f64::from(n.dx), d[0]) as f32;
-    n.dy = sse::add64(f64::from(n.dy), d[1]) as f32;
-    n.dz = sse::add64(f64::from(n.dz), d[2]) as f32;
+/// `node->dx += d` for a `double` `d`: the `float` widened, the sum narrowed (the new values).
+fn add_grad(n: &GcamNode, d: [f64; 3]) -> [f32; 3] {
+    [
+        sse::add64(f64::from(n.dx), d[0]) as f32,
+        sse::add64(f64::from(n.dy), d[1]) as f32,
+        sse::add64(f64::from(n.dz), d[2]) as f32,
+    ]
+}
+
+/// A node's gradient as it stands.
+fn grad_of(n: &GcamNode) -> [f32; 3] {
+    [n.dx, n.dy, n.dz]
 }
 
 /// `gcamSmoothnessTerm(gcam, mri, l_smoothness)`: nothing when the coefficient is 0 (`DZERO`).
@@ -122,84 +118,154 @@ pub fn gcam_smoothness_term(g: &Globals, out: &mut dyn Write, gcam: &mut Gcam, l
     if dzero(l_smoothness) {
         return;
     }
-    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let (h, d) = (gcam.height, gcam.depth);
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let verbose = g.gdiag & DIAG_SHOW != 0 && verbose_on(g);
-    let view: &Gcam = gcam;
-    let deltas = per_node(g.threads, out, view, |x, y, z, t| {
-        let n = view.node(x, y, z);
-        if n.invalid == GCAM_POSITION_INVALID {
-            return None;
-        }
-        let debug = x == gx && y == gy && z == gz;
-        let vx = sse::sub64(n.x, n.origx);
-        let vy = sse::sub64(n.y, n.origy);
-        let vz = sse::sub64(n.z, n.origz);
-        let (mut dx, mut dy, mut dz) = (0.0f64, 0.0f64, 0.0f64);
-        if debug {
-            t.push_str(&format!(
-                "l_smoo: node({x},{y},{z}): V=({},{},{})\n",
-                fmt_f(vx, 2, 2),
-                fmt_f(vy, 2, 2),
-                fmt_f(vz, 2, 2)
-            ));
-        }
-        let mut num = 0i32;
-        for xk in -1..=1 {
-            let xn = (x + xk).max(0).min(w - 1);
-            for yk in -1..=1 {
-                let yn = (y + yk).max(0).min(h - 1);
-                for zk in -1..=1 {
-                    if xk == 0 && yk == 0 && zk == 0 {
+    // the displacements in `double` of a chunk's columns padded with the clamped neighbours'
+    // (gcam_slabs::Window): the 26 neighbours at fixed offsets, in FreeSurfer's order
+    let work = |gcam: &Gcam, lo: i32, hi: i32| -> (Vec<[f32; 3]>, String) {
+        let win = Window::new(gcam, lo, hi, |n| {
+            [
+                sse::sub64(n.x, n.origx),
+                sse::sub64(n.y, n.origy),
+                sse::sub64(n.z, n.origz),
+            ]
+        });
+        let block = win.block();
+        let mut v = Vec::with_capacity(((hi - lo) * h * d).max(0) as usize);
+        let mut t = String::new();
+        for x in lo..hi {
+            for y in 0..h {
+                for z in 0..d {
+                    let n = gcam.node(x, y, z);
+                    let i = win.index(x, y, z);
+                    let Some([vx, vy, vz]) = win.get(i) else {
+                        v.push(grad_of(n));
+                        continue;
+                    };
+                    if x == gx && y == gy && z == gz {
+                        let r = smoothness_at(gcam, x, y, z, l_smoothness, true, verbose, &mut t);
+                        v.push(r.map_or(grad_of(n), |r| add_grad(n, r)));
                         continue;
                     }
-                    let zn = (z + zk).max(0).min(d - 1);
-                    let nb = view.node(xn, yn, zn);
-                    if nb.invalid == GCAM_POSITION_INVALID {
-                        continue;
+                    let (mut dx, mut dy, mut dz) = (0.0f64, 0.0f64, 0.0f64);
+                    let mut num = 0i32;
+                    for (k, &o) in block.iter().enumerate() {
+                        if k == 13 {
+                            continue;
+                        }
+                        let Some([vnx, vny, vnz]) = win.get(i.wrapping_add_signed(o)) else {
+                            continue;
+                        };
+                        dx = sse::add64(dx, sse::sub64(vnx, vx));
+                        dy = sse::add64(dy, sse::sub64(vny, vy));
+                        dz = sse::add64(dz, sse::sub64(vnz, vz));
+                        num += 1;
                     }
-                    let vnx = sse::sub64(nb.x, nb.origx);
-                    let vny = sse::sub64(nb.y, nb.origy);
-                    let vnz = sse::sub64(nb.z, nb.origz);
-                    dx = sse::add64(dx, sse::sub64(vnx, vx));
-                    dy = sse::add64(dy, sse::sub64(vny, vy));
-                    dz = sse::add64(dz, sse::sub64(vnz, vz));
-                    if debug && verbose {
-                        t.push_str(&format!(
-                            "\tnode({xn},{yn},{zn}): V=({},{},{}), DX=({},{},{})\n",
-                            fmt_f(vnx, 2, 2),
-                            fmt_f(vny, 2, 2),
-                            fmt_f(vnz, 2, 2),
-                            fmt_f(sse::sub64(vnx, vx), 2, 2),
-                            fmt_f(sse::sub64(vny, vy), 2, 2),
-                            fmt_f(sse::sub64(vnz, vz), 2, 2)
-                        ));
+                    if num != 0 {
+                        let nf = f64::from(num);
+                        dx = sse::div64(sse::mul64(dx, l_smoothness), nf);
+                        dy = sse::div64(sse::mul64(dy, l_smoothness), nf);
+                        dz = sse::div64(sse::mul64(dz, l_smoothness), nf);
                     }
-                    num += 1;
+                    v.push(add_grad(n, [dx, dy, dz]));
                 }
             }
         }
-        if num != 0 {
-            let nf = f64::from(num);
-            dx = sse::div64(sse::mul64(dx, l_smoothness), nf);
-            dy = sse::div64(sse::mul64(dy, l_smoothness), nf);
-            dz = sse::div64(sse::mul64(dz, l_smoothness), nf);
+        (v, t)
+    };
+    let hd = (h.max(0) * d.max(0)) as usize;
+    slab_rounds(g.threads, gcam.width, gcam, work, |gcam, lo, _, (v, t)| {
+        if !t.is_empty() {
+            let _ = out.write_all(t.as_bytes());
         }
-        if debug {
-            t.push_str(&format!(
-                "l_smoo: node({x},{y},{z}): DX=({},{},{})\n",
-                fmt_f(dx, 2, 2),
-                fmt_f(dy, 2, 2),
-                fmt_f(dz, 2, 2)
-            ));
+        let first = lo as usize * hd;
+        for (n, [dx, dy, dz]) in gcam.nodes[first..first + v.len()].iter_mut().zip(v) {
+            (n.dx, n.dy, n.dz) = (dx, dy, dz);
         }
-        Some([dx, dy, dz])
     });
-    for (n, d) in gcam.nodes.iter_mut().zip(deltas) {
-        if let Some(d) = d {
-            add_grad(n, d);
+}
+
+/// One node's smoothness term with its debugging lines (FreeSurfer's loop body; `None` for a
+/// position-invalid node): the node at `Gx`, `Gy`, `Gz` takes this path.
+#[allow(clippy::too_many_arguments)]
+fn smoothness_at(
+    gcam: &Gcam,
+    x: i32,
+    y: i32,
+    z: i32,
+    l_smoothness: f64,
+    debug: bool,
+    verbose: bool,
+    t: &mut String,
+) -> Option<[f64; 3]> {
+    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let n = gcam.node(x, y, z);
+    if n.invalid == GCAM_POSITION_INVALID {
+        return None;
+    }
+    let vx = sse::sub64(n.x, n.origx);
+    let vy = sse::sub64(n.y, n.origy);
+    let vz = sse::sub64(n.z, n.origz);
+    let (mut dx, mut dy, mut dz) = (0.0f64, 0.0f64, 0.0f64);
+    if debug {
+        t.push_str(&format!(
+            "l_smoo: node({x},{y},{z}): V=({},{},{})\n",
+            fmt_f(vx, 2, 2),
+            fmt_f(vy, 2, 2),
+            fmt_f(vz, 2, 2)
+        ));
+    }
+    let mut num = 0i32;
+    for xk in -1..=1 {
+        let xn = (x + xk).max(0).min(w - 1);
+        for yk in -1..=1 {
+            let yn = (y + yk).max(0).min(h - 1);
+            for zk in -1..=1 {
+                if xk == 0 && yk == 0 && zk == 0 {
+                    continue;
+                }
+                let zn = (z + zk).max(0).min(d - 1);
+                let nb = gcam.node(xn, yn, zn);
+                if nb.invalid == GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let vnx = sse::sub64(nb.x, nb.origx);
+                let vny = sse::sub64(nb.y, nb.origy);
+                let vnz = sse::sub64(nb.z, nb.origz);
+                dx = sse::add64(dx, sse::sub64(vnx, vx));
+                dy = sse::add64(dy, sse::sub64(vny, vy));
+                dz = sse::add64(dz, sse::sub64(vnz, vz));
+                if debug && verbose {
+                    t.push_str(&format!(
+                        "\tnode({xn},{yn},{zn}): V=({},{},{}), DX=({},{},{})\n",
+                        fmt_f(vnx, 2, 2),
+                        fmt_f(vny, 2, 2),
+                        fmt_f(vnz, 2, 2),
+                        fmt_f(sse::sub64(vnx, vx), 2, 2),
+                        fmt_f(sse::sub64(vny, vy), 2, 2),
+                        fmt_f(sse::sub64(vnz, vz), 2, 2)
+                    ));
+                }
+                num += 1;
+            }
         }
     }
+    if num != 0 {
+        let nf = f64::from(num);
+        dx = sse::div64(sse::mul64(dx, l_smoothness), nf);
+        dy = sse::div64(sse::mul64(dy, l_smoothness), nf);
+        dz = sse::div64(sse::mul64(dz, l_smoothness), nf);
+    }
+    if debug {
+        t.push_str(&format!(
+            "l_smoo: node({x},{y},{z}): DX=({},{},{})\n",
+            fmt_f(dx, 2, 2),
+            fmt_f(dy, 2, 2),
+            fmt_f(dz, 2, 2)
+        ));
+    }
+    Some([dx, dy, dz])
 }
 
 /// `GCAMN_SUB(a, b, v)`: `a - b` per axis in `double`, stored as `float`.
@@ -452,21 +518,17 @@ pub fn gcam_jacobian_term(
     }
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    let view: &Gcam = gcam;
-    let deltas = per_node(g.threads, out, view, |i, j, k, t| {
-        if view.node(i, j, k).invalid == GCAM_POSITION_INVALID {
-            return None;
+    per_node(g.threads, out, gcam, |view, i, j, k, t| {
+        let n = view.node(i, j, k);
+        if n.invalid == GCAM_POSITION_INVALID {
+            return grad_of(n);
         }
         let debug = (i == gx && j == gy && k == gz).then_some(t);
-        Some(gcam_jacobian_term_at_node(
-            &libm, view, l_jacobian, i, j, k, debug,
-        ))
+        add_grad(
+            n,
+            gcam_jacobian_term_at_node(&libm, view, l_jacobian, i, j, k, debug),
+        )
     });
-    for (n, d) in gcam.nodes.iter_mut().zip(deltas) {
-        if let Some(d) = d {
-            add_grad(n, d);
-        }
-    }
 }
 
 /// `MAX_ERROR` (gcamorph.cpp's log-likelihood term).
@@ -547,9 +609,9 @@ pub fn gcam_log_likelihood_term(
         f64::from(mri_smooth.vg.ysize),
         f64::from(mri_smooth.vg.zsize),
     );
-    let view: &Gcam = gcam;
     // one node's gradient term (`None`: skipped; `Err`: a sample needs the program's state)
-    let node_term = |x: i32,
+    let node_term = |view: &Gcam,
+                     x: i32,
                      y: i32,
                      z: i32,
                      sample: &mut dyn FnMut(&Mri, f64, f64, f64) -> Option<f64>,
@@ -641,7 +703,7 @@ pub fn gcam_log_likelihood_term(
         }
         Ok(Some(new))
     };
-    let fast = |x: i32, y: i32, z: i32, t: &mut String| -> Result<Option<[f32; 3]>, ()> {
+    let fast = |view: &Gcam, x: i32, y: i32, z: i32, t: &mut String| {
         let mut sample = |m: &Mri, px: f64, py: f64, pz: f64| {
             let b = if std::ptr::eq(m, mri) {
                 bytes
@@ -650,44 +712,57 @@ pub fn gcam_log_likelihood_term(
             };
             b.and_then(|b| b.try_sample(m, px, py, pz, 0))
         };
-        node_term(x, y, z, &mut sample, t)
+        node_term(view, x, y, z, &mut sample, t)
     };
-    let quick = per_node(g.threads, out, view, |x, y, z, t| {
+    let (h, d) = (gcam.height.max(0), gcam.depth.max(0));
+    let hd = (h * d) as usize;
+    // each node's new gradient (`Err`: a sample past the fast readers)
+    let work = |view: &Gcam, lo: i32, hi: i32| {
+        let mut v: Vec<Result<[f32; 3], ()>> = Vec::with_capacity((hi - lo) as usize * hd);
+        let mut t = String::new();
         let mut text = String::new();
-        let r = fast(x, y, z, &mut text);
-        if r.is_ok() {
-            t.push_str(&text);
-        }
-        r
-    });
-    let mut results = Vec::with_capacity(quick.len());
-    let (h, d) = (gcam.height, gcam.depth);
-    for (i, q) in quick.into_iter().enumerate() {
-        let r = match q {
-            Ok(r) => r,
-            Err(()) => {
-                // a sample past the fast readers: FreeSurfer's samplers with the program's state
-                let i = i as i32;
-                let (x, y, z) = (i / (h * d), (i / d) % h, i % d);
-                let mut text = String::new();
-                let mut sample = |m: &Mri, px: f64, py: f64, pz: f64| {
-                    let mut v = 0.0f64;
-                    sample_volume_frame(g, err, m, px, py, pz, 0, &mut v);
-                    Some(v)
-                };
-                let r = node_term(x, y, z, &mut sample, &mut text).unwrap_or(None);
-                let _ = out.write_all(text.as_bytes());
-                r
+        for x in lo..hi {
+            for y in 0..h {
+                for z in 0..d {
+                    text.clear();
+                    let r = fast(view, x, y, z, &mut text);
+                    if r.is_ok() {
+                        t.push_str(&text);
+                    }
+                    v.push(r.map(|r| r.unwrap_or_else(|| grad_of(view.node(x, y, z)))));
+                }
             }
-        };
-        results.push(r);
-    }
-    for (n, r) in gcam.nodes.iter_mut().zip(results) {
-        if let Some([dx, dy, dz]) = r {
-            n.dx = dx;
-            n.dy = dy;
-            n.dz = dz;
         }
-    }
+        (v, t)
+    };
+    slab_rounds(g.threads, gcam.width, gcam, work, |gcam, lo, _, (v, t)| {
+        if !t.is_empty() {
+            let _ = out.write_all(t.as_bytes());
+        }
+        let first = lo as usize * hd;
+        for (k, r) in v.into_iter().enumerate() {
+            let new = match r {
+                Ok(new) => Some(new),
+                Err(()) => {
+                    // FreeSurfer's samplers with the program's state
+                    let i = (first + k) as i32;
+                    let (x, y, z) = (i / (h * d), (i / d) % h, i % d);
+                    let mut text = String::new();
+                    let mut sample = |m: &Mri, px: f64, py: f64, pz: f64| {
+                        let mut v = 0.0f64;
+                        sample_volume_frame(g, err, m, px, py, pz, 0, &mut v);
+                        Some(v)
+                    };
+                    let r = node_term(gcam, x, y, z, &mut sample, &mut text).unwrap_or(None);
+                    let _ = out.write_all(text.as_bytes());
+                    r
+                }
+            };
+            if let Some([dx, dy, dz]) = new {
+                let n = &mut gcam.nodes[first + k];
+                (n.dx, n.dy, n.dz) = (dx, dy, dz);
+            }
+        }
+    });
     Ok(())
 }

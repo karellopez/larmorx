@@ -4,12 +4,15 @@
 # (careg_probe reproduce), alternating, at 1, 4 and 8 threads (OMP_NUM_THREADS for FreeSurfer, the thread count for
 # the port): ops A (the set-up: inputs, atlas, GCAMinit, one hash) and ops B (A plus the recorded positions, 10
 # energy evaluations, 5 smoothness and Jacobian terms, the smoothed input and 5 log-likelihood terms); B - A is the
-# pieces' cost. check.py must have run once (it copies the case into oracles/inputs/fs-careg/). Run it inside
+# pieces' cost. Relay 65 added ops G (A plus the recorded positions, the smoothed input and three whole gradients,
+# gcamComputeGradient with main()'s parameters: the label, log-likelihood, smoothness and Jacobian terms, the
+# magnitude limit, the smoothing over 256 averages) and L (A plus the recorded positions and three label terms).
+# check.py must have run once (it copies the case into oracles/inputs/fs-careg/). Run it inside
 # scripts/orchestration/boxed.sh (20 GiB); one line per run.
 #
-#   validation/probes/fs-careg/time_pieces.sh <workspace> <careg_probe> [rounds]
+#   validation/probes/fs-careg/time_pieces.sh <workspace> <careg_probe> [rounds] [op sets, default "A B"]
 set -u
-ws=$1; P=$2; rounds=${3:-2}
+ws=$1; P=$2; rounds=${3:-2}; sets=${4:-A B}
 export FS_DISABLE_LANG=1 FS_LICENSE=${FS_LICENSE:-/usr/local/freesurfer/license.txt}
 export FREESURFER_HOME=$ws/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0
 F=$ws/oracles/freesurfer-8.2.0-probes/fs-careg/fscareg
@@ -21,11 +24,13 @@ OPA="hash"
 OPB="pos talairach.m3z metric $(for _ in 1 2 3 4 5 6 7 8 9 10; do echo -n 'energy '; done)"
 OPB="$OPB $(for _ in 1 2 3 4 5; do echo -n 'clear tsmooth tjac '; done) smooth 2"
 OPB="$OPB $(for _ in 1 2 3 4 5; do echo -n 'clear tll '; done) hash"
+OPG="pos talairach.m3z metric smooth 2 grad grad grad hash"
+OPL="pos talairach.m3z metric clear tlabel clear tlabel clear tlabel hash"
 for t in 1 4 8; do
   for round in $(seq 1 "$rounds"); do
     for side in fs port; do
-      for ops in A B; do
-        o=$OPA; [ $ops = B ] && o=$OPB
+      for ops in $sets; do
+        case $ops in A) o=$OPA ;; B) o=$OPB ;; G) o=$OPG ;; L) o=$OPL ;; *) echo "unknown op set $ops"; exit 2 ;; esac
         s=$(date +%s.%N)
         if [ $side = fs ]; then
           # shellcheck disable=SC2086

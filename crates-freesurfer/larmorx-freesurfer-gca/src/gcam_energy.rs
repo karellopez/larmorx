@@ -34,6 +34,7 @@ use crate::gca::{Gc1d, Gca};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
 use crate::gcam_init::gc_of;
 use crate::gcam_parms::GcamParms;
+use crate::gcam_slabs::{Window, slab_rounds};
 
 /// `GCAM_IGNORE_LIKELIHOOD`, `GCAM_LABEL_NODE`, `GCAM_NEVER_USE_LIKELIHOOD` (`include/gcamorph.h`).
 pub const GCAM_USE_LIKELIHOOD: i32 = 0x0000;
@@ -193,93 +194,68 @@ pub fn gcam_smoothness_energy(
             "{BUILD_ROOT}/utils/gcamorph.cpp:6437 width:{w} too small for parallelism"
         );
     }
-    // the displacements in `float` (`None`: position-invalid)
-    let disp: Vec<Option<[f32; 3]>> = gcam
-        .nodes
-        .iter()
-        .map(|n| {
-            (n.invalid != GCAM_POSITION_INVALID).then(|| {
-                [
-                    sse::sub64(n.x, n.origx) as f32,
-                    sse::sub64(n.y, n.origy) as f32,
-                    sse::sub64(n.z, n.origz) as f32,
-                ]
-            })
-        })
-        .collect();
-    let at = |x: i32, y: i32, z: i32| -> Option<[f32; 3]> {
-        let (x, y, z) = (x.clamp(0, w - 1), y.clamp(0, h - 1), z.clamp(0, d - 1));
-        disp[((x as usize * h as usize) + y as usize) * d as usize + z as usize]
-    };
+    // FreeSurfer's buffer: the displacements in `float` of a chunk's columns, padded with the
+    // clamped neighbours' (gcam_slabs::Window); each node's term from its 27 block nodes
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    let column = |x: i32| -> (Vec<f64>, String) {
-        let mut terms = Vec::new();
+    let work = |gcam: &&Gcam, lo: i32, hi: i32| -> (Vec<f64>, String) {
+        let win = Window::new(gcam, lo, hi, |n| {
+            [
+                sse::sub64(n.x, n.origx) as f32,
+                sse::sub64(n.y, n.origy) as f32,
+                sse::sub64(n.z, n.origz) as f32,
+            ]
+        });
+        let block = win.block();
+        let mut terms = Vec::with_capacity(((hi - lo) * h * d).max(0) as usize);
         let mut text = String::new();
-        for y in 0..h {
-            for z in 0..d {
-                let Some(v) = at(x, y, z) else {
-                    continue;
-                };
-                let mut num = -1i32;
-                let mut node_sse = 0.0f64;
-                for xm in x - 1..x + 2 {
-                    for ym in y - 1..y + 2 {
-                        for zm in z - 1..z + 2 {
-                            let Some(vn) = at(xm, ym, zm) else {
-                                continue;
-                            };
-                            let dx = f64::from(sse::sub(vn[0], v[0]));
-                            let dy = f64::from(sse::sub(vn[1], v[1]));
-                            let dz = f64::from(sse::sub(vn[2], v[2]));
-                            let error = sse::add64(
-                                sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
-                                sse::mul64(dz, dz),
-                            );
-                            num += 1;
-                            node_sse = sse::add64(node_sse, error);
-                        }
+        for x in lo..hi {
+            for y in 0..h {
+                for z in 0..d {
+                    let i = win.index(x, y, z);
+                    let Some(v) = win.get(i) else {
+                        continue;
+                    };
+                    let mut num = -1i32;
+                    let mut node_sse = 0.0f64;
+                    for &o in &block {
+                        let Some(vn) = win.get(i.wrapping_add_signed(o)) else {
+                            continue;
+                        };
+                        let dx = f64::from(sse::sub(vn[0], v[0]));
+                        let dy = f64::from(sse::sub(vn[1], v[1]));
+                        let dz = f64::from(sse::sub(vn[2], v[2]));
+                        let error = sse::add64(
+                            sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+                            sse::mul64(dz, dz),
+                        );
+                        num += 1;
+                        node_sse = sse::add64(node_sse, error);
                     }
-                }
-                if num > 0 {
-                    terms.push(sse::div64(node_sse, f64::from(num)));
-                }
-                if x == gx && y == gy && z == gz {
-                    text.push_str(&format!(
-                        "E_smoo: node({x},{y},{z}) smoothness sse {} ({num} nbrs)\n",
-                        fmt_f(sse::div64(node_sse, f64::from(num)), 2, 3)
-                    ));
+                    if num > 0 {
+                        terms.push(sse::div64(node_sse, f64::from(num)));
+                    }
+                    if x == gx && y == gy && z == gz {
+                        text.push_str(&format!(
+                            "E_smoo: node({x},{y},{z}) smoothness sse {} ({num} nbrs)\n",
+                            fmt_f(sse::div64(node_sse, f64::from(num)), 2, 3)
+                        ));
+                    }
                 }
             }
         }
         (terms, text)
     };
-    let nt = g.threads.clamp(1, 64).min(w.max(1) as usize);
-    let cols: Vec<(Vec<f64>, String)> = if nt <= 1 {
-        (0..w).map(column).collect()
-    } else {
-        let xs: Vec<i32> = (0..w).collect();
-        let per = xs.len().div_ceil(nt);
-        let column = &column;
-        std::thread::scope(|sc| {
-            let hs: Vec<_> = xs
-                .chunks(per)
-                .map(|c| sc.spawn(move || c.iter().map(|&x| column(x)).collect::<Vec<_>>()))
-                .collect();
-            hs.into_iter()
-                .flat_map(|h| h.join().expect("a smoothness thread"))
-                .collect()
-        })
-    };
     // one stride of every x: one ROMP range summed from 0, then added to 0
     let mut partial = 0.0f64;
-    for (terms, text) in cols {
+    let mut view: &Gcam = gcam;
+    slab_rounds(g.threads, w, &mut view, work, |_, _, _, (terms, text)| {
         if !text.is_empty() {
             let _ = out.write_all(text.as_bytes());
         }
         for t in terms {
             partial = sse::add64(partial, t);
         }
-    }
+    });
     romp_total(0.0, &[partial])
 }
 

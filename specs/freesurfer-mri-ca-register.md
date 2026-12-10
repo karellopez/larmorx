@@ -25,7 +25,7 @@ recorded heads, its messages must keep their form (§5), and its command line mu
 | §1 Where it runs | READY |
 | §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases); the effects of the options recon-all does not use are stated, their methods are not (§2.4) |
 | §3 The files | READY |
-| §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.6; §4.7 (the gradient's terms, the step search, the unfolding) and §4.8 (the label term) NOT READY: relay 28 |
+| §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.6 and §4.7's terms, smoothing, step and line search; §4.7's unfolding and switching bookkeeping, and §4.8 (the label term), NOT READY: relay 28 |
 | §4.9 The renormalisation | NOT READY: relay 28 |
 | §5 Standard output | READY for the line forms; the renormalisation's lines with §4.9 |
 | §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band measured on three heads, being completed (§6.4) |
@@ -503,10 +503,49 @@ One descent on a fixed blur and averages `a`:
 
 ### 4.7 The gradient's terms, the step search and the unfolding
 
-NOT READY (relay 28): the gradients of `E_LL` (on the blurred input), `E_J` (with the compression ratio threshold),
-`E_S`; the averaging of the gradient; the line search's candidate steps; the momentum's bookkeeping; the local
-unfolding; the zero nodes. Until then a clean room may use the exact gradients of §4.4's energies and any line search
-(FREE), and must be checked against the band (§6).
+The descent's direction `g(p)` (a displacement per node; the positions move along `+g`) is built as follows. It is
+the negative gradient of §4.4's energy for the smoothness and Jacobian terms, but **not** for the likelihood term,
+whose direction is FreeSurfer's own (MUST: it decides where the registration goes).
+
+1. **Label term** `λ_L · δ` (§4.8) first.
+2. **Likelihood** (`λ_LL`), at each node with a class or without one, skipping the nodes §4.4's `E_LL` skips: `u` the
+   unit vector of the blurred input's spatial gradient at `φ(p)` (central differences of trilinear samples of the
+   blurred input, `specs/freesurfer-volume.md` §27's gradient sampler; the zero vector left as it is), `e = Σ⁻¹ (μ −
+   I(φ(p)))` with `I` sampled from the **unblurred** input and each component of `μ − I` limited to ±1000 (no class:
+   `μ = 0`, `Σ = 4 I`); for a node of label 0 whose input there is 0 in every frame, `e`'s first component is limited
+   to at most 0.5 (a skull-strip difference must not dominate); `g += λ_LL · u · e`. (The magnitude of the image's
+   gradient is not used: only its direction.)
+3. **Smoothness** (`λ_S`, the level's): `g += λ_S · (1 / n_p) Σ_q (d(q) − d(p))` over §4.4's neighbours.
+4. **Jacobian** (`λ_J`): `g_J(p) = −λ_J ∂E_J/∂φ(p)` without the thickness factor, i.e. over the up to eight
+   parallelepipeds `p` belongs to (four `a₁`, at the corners `p`, `p − e_x`, `p − e_y`, `p − e_z`; four `a₂`, at `p`,
+   `p + e_x`, `p + e_y`, `p + e_z`; each only when all four of its nodes exist and are not position-invalid and its
+   original volume is not 0), each contributes `(k / a⁰) · 1 / (1 + exp(min(k a / a⁰, 200)))` times the derivative of
+   its signed volume with respect to `φ(p)` (for `a₂` the left-handed sign). Then, with `m` the largest `|g|` over all
+   nodes after steps 1 to 3: when `|g_J(p)| > 10 m`, `m > 0` and `|g_J(p)| > 1`, `g_J(p)` is scaled to length `m`.
+   `g += g_J`.
+5. **Smoothing**: each component of `g` over the node grid is convolved with a Gaussian of σ = `sqrt(2a / π)` nodes
+   (`a` the level's averages; none when `a` is 0) (`specs/freesurfer-filter.md` §9's kernel; MUST the σ).
+6. **Borders**: each border face's nodes take the gradient of their inner neighbour (faces z, then y, then x).
+
+**A step** of size `dt` moves every node that is not position-invalid by `Δ(p) = dt · g(p) + 0.9 · Δ_last(p)` (the
+momentum, `-M`; `Δ_last` cleared at the start of each descent, after a fold retry and when the integration
+switches); undoing a step subtracts the last `Δ`.
+
+**The searched step** (FreeSurfer's line search; FREE in its mechanics, but the path matters in a non-convex
+problem: a clean room that changes it checks the band): momentum cleared; `r₀` the RMS; candidates `dt = b, 4b, 16b,
+...` up to `B`, with `b = (√a + 1) dt₀ / 2560` and `B = (√a + 1) dt₀ · 25600`, each tried (applied, its RMS taken,
+undone); a candidate that leaves negative nodes ends the scan under the no-folds rule (at the first candidate, the
+scan restarts ten times smaller once); the best candidate so far is kept, and when it is `B`, `B` grows tenfold. While
+the best is the first candidate, the scan restarts with `b` a hundred times smaller (up to ten times). Then the best
+`dt*` is refined: `0.8 dt*`, `0.6 dt*`, `1.2 dt*`, `1.4 dt*` tried, and the parabola `r = α dt² + 2β dt + γ` fitted by
+least squares through the five pairs (`dt*` and those four) gives `−β / α` (when α is finite and not 0), tried too;
+a refinement is kept only when it lowers the RMS and leaves no negative node (or folds are allowed). The step is the
+best `dt` found (0 when none lowered the RMS).
+
+**The momentum steps** (the other half of "both" integration) use the last searched `dt` with the momentum.
+
+The **unfolding** of negative nodes after a step (§4.6 step 4, its two lines) and the exact bookkeeping of the
+switches between searched and momentum steps: NOT READY (relay 28).
 
 ### 4.8 The label term
 

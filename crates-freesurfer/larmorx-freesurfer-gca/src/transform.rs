@@ -805,7 +805,7 @@ pub fn gcam_sample_morph(
 }
 
 /// [`gcam_sample_morph`]'s arithmetic; `None` when a corner is outside the nodes.
-fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> {
+pub(crate) fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> {
     let sp = gcam.spacing as f32;
     let (x, y, z) = (sse::div(x, sp), sse::div(y, sp), sse::div(z, sp));
     let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);
@@ -872,6 +872,36 @@ fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> 
         let n = gcam.node(a, b, c);
         [n.x, n.y, n.z][k]
     };
+    // plain IEEE arithmetic in the same operand order first (speed, relay 62): it gives the
+    // emulation's bits whenever no NaN comes out; a NaN takes the emulation's path below
+    {
+        let wp = [
+            xpd * ypd * zpd,
+            xpd * ypd * zmd,
+            xpd * ymd * zpd,
+            xpd * ymd * zmd,
+            ypd * xmd * zpd,
+            ypd * xmd * zmd,
+            zpd * (ymd * xmd),
+            ymd * xmd * zmd,
+        ]
+        .map(f64::from);
+        let mut q = [0f32; 3];
+        for (k, out) in q.iter_mut().enumerate().take(2) {
+            let mut sum = pos(k, 0) * wp[0];
+            for (i, &wi) in wp.iter().enumerate().skip(1) {
+                sum += pos(k, i) * wi;
+            }
+            *out = sum as f32;
+        }
+        // (a product's operands commute when no NaN comes out)
+        let t: [f64; 8] = std::array::from_fn(|i| wp[i] * pos(2, i));
+        let s = t[3] + (t[0] + t[1] + t[2]);
+        q[2] = (t[7] + (s + t[4] + t[5] + t[6])) as f32;
+        if !q.iter().any(|v| v.is_nan()) {
+            return Some((NO_ERROR, q));
+        }
+    }
     let mut p = [0f32; 3];
     for (k, out) in p.iter_mut().enumerate().take(2) {
         let mut sum = sse::mul64(pos(k, 0), w[0]);
@@ -880,15 +910,13 @@ fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> 
         }
         *out = sum as f32;
     }
-    let t: Vec<f64> = (0..8)
-        .map(|i| {
-            if i == 2 {
-                sse::mul64(pos(2, i), w[i])
-            } else {
-                sse::mul64(w[i], pos(2, i))
-            }
-        })
-        .collect();
+    let t: [f64; 8] = std::array::from_fn(|i| {
+        if i == 2 {
+            sse::mul64(pos(2, i), w[i])
+        } else {
+            sse::mul64(w[i], pos(2, i))
+        }
+    });
     let s = sse::add64(sse::add64(t[0], t[1]), t[2]);
     let s = sse::add64(t[3], s);
     let s = sse::add64(sse::add64(sse::add64(s, t[4]), t[5]), t[6]);

@@ -2652,3 +2652,42 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
 - **Pushes** (the user, 2026-11-29: "can we just make it with gh command line tool?"; "vscode is only for me to see the
   changes"): the orchestrator pushes with a plain `git push` through the GitHub CLI's credential helper (`gh`, signed
   in once by the user); `gh` also reads CI. Re-running CI jobs or any other action on GitHub needs the user's word.
+
+## 2026-12-09 and 10: the goal, three agents at once, program-level clean rooms for the heavy programs, speed part of "done" (the user); usage measured right (the orchestrator)
+
+- **The goal** (the user, 2026-12-09: "My goal is to have all recon-all classic and new with replicas faster than the
+  original and clean rooms considerably way more faster because they will be next gen optimized implementation. What
+  is the best method or way to achieve that as soon as possible?"): every program of recon-all's two streams, classic
+  and v8, gets a replica faster than FreeSurfer at equal thread counts and a clean room considerably faster, a
+  next-generation implementation.
+- **Three agents at once, continuously** (the user, 2026-12-10: "Lets try the 3 agents. But if I see they consume a lot
+  of usage, I will tell you to go back to one at a time"): two replica slots follow recon-all's order (wave 3.2's end,
+  3.3 the atlas programs, 3.4 the first surfaces, 3.5, 3.6 the classic-only programs, 3.7 recon-all; the networks' track
+  N after the shared waves or in a free slot); in the third slot the spec writer (track E) and the clean room take
+  turns. Each agent's memory boxes at most 24 GiB and 8 threads; the orchestrator's checks beside them at most 24 GiB
+  and 6 threads; a batch every two or three relays, each relay still checked by the orchestrator before its own track
+  continues. Back to one agent at a time when the user says the usage is too high.
+- **Program-level clean rooms for the heavy programs, a trial first on `mri_ca_register`** (the user, 2026-12-10, after
+  the orchestrator's explanation: "sounds good. lets do that"). Today's FreeSurfer clean rooms follow the library
+  function by function and are checked call by call on the open probes; they run only 1.1 to 1.6 times as fast as
+  FreeSurfer. Six programs take about 81 % of the classic stream's time at one thread on ds000005 (`mri_ca_register`
+  alone 45 %; `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`). For these the spec
+  writer writes one program-level specification (what the program computes and its method as mathematics, with what
+  must hold and what an implementation may choose; every option, message, exit status and failure case; the file
+  formats; a validation plan with FreeSurfer's own spread measured), and the clean room designs its own fast
+  implementation, judged on the whole program's outputs on several heads against FreeSurfer's own spread (porting
+  guide §3 and "Program-level clean rooms", PLAN.md §11.3) with an open comparison tool, not call by call. If the
+  trial lands inside the spread and is clearly faster, the five others follow the same way. Exact numbers stay the
+  replica's job; the light programs and the libraries keep the call-by-call method. The order change this brought:
+  track E's relay 27 wrote the clean room's items 187 to 189, then `mri_ca_register`'s program-level specification;
+  fs.io's part 4 after it.
+- **Speed is part of "done"** for every new replica: at least FreeSurfer's speed at 1, 4 and 8 threads (the same
+  count on both sides, the rule of 2026-11-30), or the gap's cause and its fix as the track's next item; a slow path
+  shared by many programs is fixed once, in the library.
+- **Usage, measured right** (the user, 2026-12-09: "You are doing the usage calculations wrong, this weekly I barely
+  used my usage in this project. The majority of that 37% comes from other projects."): the weekly figure the status
+  line records is the whole account's, the user's other projects included. `tools/claude-usage/usage.py` no longer
+  calibrates itself against it (that overstated this project's share); it prints this machine's share at the
+  mid-November ratio beside the account's live figure. One relay of this project costs about 0.3 to 0.7 % of the week;
+  the pace line (30 % at the Saturday reset plus 10 % a day, at most 90 %, Saturday 95 %) applies to the account's
+  figure.

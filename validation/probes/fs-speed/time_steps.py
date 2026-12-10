@@ -69,7 +69,11 @@ def main() -> int:
         for run in a.runs or runs_default():
             rec = Recording(ws / "oracles" / "freesurfer-8.2.0" / "runs" / run)
             for text in a.steps:
-                step = rec.select(text)
+                try:
+                    step = rec.select(text)
+                except KeyError:
+                    # a step this recording does not hold (mri_nu_correct.mni:2 in a v8 run)
+                    continue
                 dest = a.work / f"{run}-{step.label}-t{n}"
                 if dest.exists():
                     shutil.rmtree(dest)

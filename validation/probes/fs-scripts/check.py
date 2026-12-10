@@ -106,6 +106,9 @@ def env_for(case: dict, d: Path, official: bool) -> dict[str, str]:
             env.pop(k, None)
         else:
             env[k] = fill(v)
+    if official and any(k == "PATH" for k, _ in case["env"]) and "PATH" in env:
+        # a case's own PATH: the reference installation's bin first, for the official script
+        env["PATH"] = f"{workspace() / FS_HOME / 'bin'}:{env['PATH']}"
     return env
 
 
@@ -174,8 +177,9 @@ def main(argv: list[str] | None = None) -> int:
     cases = [json.loads(line) for line in example("cases").splitlines()]
     only = {int(x) for x in a.only.split(",")} if a.only else None
     verdicts, rows = Counter(), []
-    official_texts, fix_texts = [], []
-    quick_texts, quick_fix = [], []
+    # seg2cc, mergeseg and fscalc (``fs_scripts_official.rs``); mri_nu_correct.mni apart
+    # (``fs_nucorrect_official.rs``)
+    groups = {g: {"official": [], "fix": [], "quick": [], "quick_fix": []} for g in ("", "nu_")}
     golden = [int(x) for x in example("golden").split()]
     golden_texts = {}
     for case in cases:
@@ -205,6 +209,10 @@ def main(argv: list[str] | None = None) -> int:
         verdicts[verdict] += 1
         verdicts[fv] += 1
         row |= {"verdict": verdict, "fix": fv, "reproduce_ids": r_ids, "fix_ids": f_ids}
+        if unmodelled and r_text != o_text:
+            # kept as evidence of what the port does not reproduce
+            row["official"] = o_text
+            row["reproduce"] = r_text
         if verdict.startswith("different") or fv == "fix-unexplained":
             row["official"] = o_text
             row["reproduce"] = r_text
@@ -221,11 +229,12 @@ def main(argv: list[str] | None = None) -> int:
             golden_texts[k] = o_text
             row["golden"] = True
         if not case["heavy"]:
-            official_texts.append("UNMODELLED" if unmodelled else o_text)
-            fix_texts.append(f_text)
+            grp = groups["nu_" if case["prog"] == "mri_nu_correct.mni" else ""]
+            grp["official"].append("UNMODELLED" if unmodelled else o_text)
+            grp["fix"].append(f_text)
             if case["quick"]:
-                quick_texts.append("UNMODELLED" if unmodelled else o_text)
-                quick_fix.append(f_text)
+                grp["quick"].append("UNMODELLED" if unmodelled else o_text)
+                grp["quick_fix"].append(f_text)
         rows.append(row)
         shutil.rmtree(root)
 
@@ -243,15 +252,18 @@ def main(argv: list[str] | None = None) -> int:
         "golden_cases": len(golden),
         "cases": len(rows),
         "verdicts": dict(verdicts),
-        "official_sha256": digest(official_texts),
-        "official_cases": len(official_texts),
-        "fix_sha256": digest(fix_texts),
-        "unmodelled": sum(1 for t in official_texts if t == "UNMODELLED"),
-        "official_sha256_quick": digest(quick_texts),
-        "quick_cases": len(quick_texts),
-        "fix_sha256_quick": digest(quick_fix),
-        "unmodelled_quick": sum(1 for t in quick_texts if t == "UNMODELLED"),
     }
+    for g, d in groups.items():
+        summary |= {
+            f"{g}official_sha256": digest(d["official"]),
+            f"{g}official_cases": len(d["official"]),
+            f"{g}fix_sha256": digest(d["fix"]),
+            f"{g}unmodelled": sum(1 for t in d["official"] if t == "UNMODELLED"),
+            f"{g}official_sha256_quick": digest(d["quick"]),
+            f"{g}quick_cases": len(d["quick"]),
+            f"{g}fix_sha256_quick": digest(d["quick_fix"]),
+            f"{g}unmodelled_quick": sum(1 for t in d["quick"] if t == "UNMODELLED"),
+        }
     print(json.dumps(summary, indent=1))
     if a.json:
         a.json.write_text(json.dumps(summary | {"rows": rows}, indent=1) + "\n", encoding="utf-8")

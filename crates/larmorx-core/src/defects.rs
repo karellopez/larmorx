@@ -2971,6 +2971,10 @@ defects! {
         "mergeseg stops with 'SUBJECTS_DIR: Undefined variable.' (status 1) when SUBJECTS_DIR is not set, after making its temporary folder, although it never uses the subjects folder; corrected: its log line 'setenv SUBJECTS_DIR' is left empty and the merge is made";
     FS_1342 = "FS-1342", "FreeSurfer", true,
         "reading a volume whose header asks for extents of hundreds of millions of voxels (or making a volume of them), with no voxels to read (a depth or frame count of 0) or few: FreeSurfer keeps and fills 4 bytes of memory for each voxel of each extent before it reads a voxel (8 GiB for an extent of 2,147,000,000; besides the frames' records, FS-760), so past the machine's memory it ends at once (could not allocate <n> elt index array, status 254) and below it fills the memory: the outcome depends on the machine";
+    FS_1343 = "FS-1343", "FreeSurfer", true,
+        "mri_nu_correct.mni stops ('ERROR: OS is missing bc (binary calculator) utility', status 1) when the system has no bc on its PATH, a calculator larmorx does not need (it computes the rescale's ratio itself, as bc prints it); corrected: the script goes on";
+    FS_1344 = "FS-1344", "FreeSurfer", true,
+        "mri_nu_correct.mni prints its version and stops (status 1, nothing done) when any argument holds the text --version, such as a file name sub-01--version.mgz; corrected: only the argument --version does";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -3591,6 +3595,18 @@ defects! {
         "AntsN4BiasFieldCorrectionFs keeps the zero and negative voxels it uses in N4's log image as they are (ITK's ANTS-40: without a mask, the zero voxels of the conformed head take part in the bias field's histogram and fit as an intensity of 1); kept in both modes (rule C until its effect on recon-all's later steps is measured), noted; larmorx's own N4 corrects ANTS-40 by default, and the program's Rust interface can ask for that correction";
     FS_1336 = "FS-1336", "FreeSurfer", true,
         "mri_robust_register's Powell registration (every --cost but ROB and ROBENT) adds its cost's partial sums from OpenMP's threads in the order the threads finish: with more than one thread its printed costs, and at times its transform, change from run to run; larmorx gives the one-thread result for any thread count, in both modes, noted";
+    FS_1371 = "FS-1371", "FreeSurfer", false,
+        "mri_em_register runs an EM alignment after each of its searches and then discards its result (the search's transform is kept), and runs it with a likelihood clamp of 0, so its printed -log(p) values there are those of a nearly flat criterion; kept in both modes (no effect on the transform: rule C)";
+    FS_1372 = "FS-1372", "FreeSurfer", false,
+        "mri_em_register's choice of stable atlas samples reads a value before its label counts (memory it does not own) at grid points that have no label; nothing depends on it (such a point is skipped either way); larmorx skips the point without the read, in both modes";
+    FS_1373 = "FS-1373", "FreeSurfer", false,
+        "mri_em_register's choice of stable atlas samples means to keep an unknown-label sample only where the region's mean intensity lies outside the atlas's intensity bounds, but its test compares memory addresses and the official build always passes it; kept in both modes (rule C)";
+    FS_1374 = "FS-1374", "FreeSurfer", true,
+        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer writes past a fixed buffer (the log file's name) and may crash or write its log elsewhere; larmorx uses the whole name by default, noted";
+    FS_1375 = "FS-1375", "FreeSurfer", true,
+        "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
+    FS_1376 = "FS-1376", "FreeSurfer", false,
+        "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
 }
 
 /// The register entry with ID `id`.

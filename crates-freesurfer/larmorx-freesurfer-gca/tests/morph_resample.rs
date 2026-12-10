@@ -308,3 +308,90 @@ fn cubic_bspline_samples_through_a_morph() {
     let v = vox(&mut g, &m, 1, 2, 2);
     assert!((v - (1.25 + 6.0 + 18.0)).abs() < 0.05, "{v}");
 }
+
+/// A two-frame float volume of `n` voxels a side.
+fn ramp2(g: &mut Globals, n: i32) -> Mri {
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    let mut m = mri_alloc_sequence(g, &mut o, &mut e, n, n, n, MRI_FLOAT, 2).unwrap();
+    for f in 0..2 {
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    let v = (x * 5 + 3 * y + 7 * z + 11 * f) as f32 * 0.25;
+                    mri_set_vox_val(g, &mut e, &mut m, x, y, z, f, v, 0).unwrap();
+                }
+            }
+        }
+    }
+    m
+}
+
+/// `GCAMmorphToAtlas` on 1 thread and on 2, 3, 5 and 8 (relay 62 of track A): the same voxels
+/// (bits), both streams and notices, for trilinear, nearest, cubic B-spline and sinc sampling
+/// (sinc fails off the grid points: a node of column 9 moved there falls back to one thread with
+/// the value the loop carries, FS-930), one frame or all, in both modes.
+#[test]
+fn the_morph_resampling_has_one_answer_for_any_thread_count() {
+    use larmorx_freesurfer_mri::mri::SAMPLE_CUBIC_BSPLINE;
+    let env = Environment::default();
+    let n = 12;
+    let run = |mode: UpstreamDefects, threads: usize, ty: i32, frame: i32, late_fail: bool| {
+        let mut g = Globals::new(mode);
+        g.threads = threads;
+        let src = ramp2(&mut g, n);
+        let mut gc = identity(&mut g, n, 0.0);
+        if !late_fail {
+            for x in 0..n {
+                for y in 0..n {
+                    for z in 0..n {
+                        let k = f64::from((x * 7 + y * 3 + z) % 5);
+                        let node = gc.node_mut(x, y, z);
+                        node.x += k * 0.3 - 0.6;
+                        node.y += f64::from((x + 2 * z) % 3) * 0.25;
+                        node.z += 0.5 + f64::from((y + z) % 4) * 0.2;
+                    }
+                }
+            }
+        } else {
+            // whole points above the first slice (nearest sampling), but one off the grid in
+            // column 9: sinc fails there
+            for node in &mut gc.nodes {
+                node.z += 1.0;
+            }
+            let node = gc.node_mut(9, 4, 4);
+            node.x = 9.5;
+            node.z = 5.5;
+        }
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let m =
+            morph::gcam_morph_to_atlas(&mut g, &mut o, &mut e, &env, &src, &gc, None, frame, ty)
+                .unwrap()
+                .into_new()
+                .unwrap();
+        let notes: Vec<String> = g
+            .notices
+            .as_slice()
+            .iter()
+            .map(|x| format!("{} {}", x.defect.id, x.detail))
+            .collect();
+        (m.chunk.clone(), o, e, notes)
+    };
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for (ty, late_fail) in [
+            (SAMPLE_TRILINEAR, false),
+            (SAMPLE_NEAREST, false),
+            (SAMPLE_CUBIC_BSPLINE, false),
+            (SAMPLE_SINC, true),
+        ] {
+            for frame in [-1, 1] {
+                let one = run(mode, 1, ty, frame, late_fail);
+                for t in [2, 3, 5, 8] {
+                    assert!(
+                        run(mode, t, ty, frame, late_fail) == one,
+                        "{mode:?} {ty} frame {frame} on {t} threads"
+                    );
+                }
+            }
+        }
+    }
+}

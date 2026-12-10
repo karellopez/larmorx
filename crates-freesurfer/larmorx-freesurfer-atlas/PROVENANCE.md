@@ -11,10 +11,27 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 ## FreeSurfer files and functions translated
 
-None yet: the crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`). Each
-item that brings code adds its files and functions here, with the third-party code it found in
-them (CLAUDE.md rule 3: each ported file is audited for third-party code first).
+The crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`). Each item that brings
+code adds its files and functions here, with the third-party code it found in them (CLAUDE.md rule 3:
+each ported file is audited for third-party code first).
+
+### `mri_em_register` (queue items 3.3-11 to 3.3-13, track C's relay 57)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `mri_em_register/mri_em_register.cpp` 54-221, 222-1174, 1652-2213, 2485-2509; `mri_em_register/mri_em_register.help.xml` (FreeSurfer's file, copied unchanged) | `main` (FS-1374), `get_option` (FS-1375), `printUsage`, `mark_gcas_classes` | `src/mri_em_register/main.rs` |
+| `mri_em_register/mri_em_register.cpp` 1178-1644, 2222-2482; `mri_em_register/findtranslation.cpp` 82-247; `mri_em_register/emregisterutils.cpp` 34-89 | `register_mri` (FS-1371), `find_optimal_transform`, `find_optimal_linear_xform`, `find_optimal_translation`, `local_GCAcomputeLogSampleProbability` (its default criterion) | `src/mri_em_register/main.rs`, `src/mri_em_register/search.rs` |
+| `utils/mrimorph.cpp` 114-150, 1630-1685, 5557-5600, 5671-5700, 6061-6230, 6255-6315, 6684-6745 | `showTran`, `MatrixPrintHires`, `openLogFile`, `logIntegration`, `mriOrthonormalizeTransform`, `dfp_em_step_func`, `computeEMAlignmentGradient`, `computeEMAlignmentErrorFunctional`, `MRIemAlign`, `mriQuasiNewtonEMAlignPyramidLevel` | `src/mri_em_register/emalign.rs` |
+
+Third-party code in these files: none (their only borrowed piece, FreeSurfer's L-BFGS through `OpenDFPMin`, is
+fs.core's port of `numerics.cpp`, `fs_lbfgs.cpp` and VXL's netlib routine).
 
 ## Changes from the originals
 
-None yet.
+`mri_em_register`: the searches' grid points are evaluated on the run's threads (each on one thread, the
+samples' sum FreeSurfer's reproducible reduction), the best then picked in FreeSurfer's order, and what the
+evaluations leave in the samples (each sample's last voxel inside the volume) applied in that order; the EM
+gradient's sample terms are computed on the run's threads and added in the samples' order on one thread
+(FreeSurfer computes them on one thread): the same bits for any thread count. Standard output is kept as the C
+library buffers it (`Cout`). The options whose paths are not ported yet stop before the atlas is read with
+`mri_em_register: <option> is not ported yet` (status 1): the list is in `docs/findings/freesurfer-mri-em-register.md`.

@@ -101,6 +101,14 @@ reset on, **one agent at a time**, to save usage:
   C's `MRIerode`/`MRIdilate` and track A's `MRIremoveNaNs` on threads; track D's `mri_binarize` and
   `mri_edit_wm_with_aseg` loops; each track lists its complete programs that FreeSurfer runs on threads and the port
   does not.
+- **Wave 3.3 (the atlas programs, `docs/freesurfer/queue.md` 3.3-01 to 3.3-17, the crates `larmorx-freesurfer-gca`
+  and `larmorx-freesurfer-atlas`), by track** (the orchestrator, 2026-12-10): **C** `mri_em_register` (3.3-11 to 13)
+  with the gca.cpp functions it needs; **A** `mri_ca_register` (3.3-15 to 17) with fs.gca's morph parts (3.3-05 to
+  09); **D** `mri_ca_normalize` (3.3-14) once `mri_em_register` is merged. Track C's relay 57 (batch 143):
+  `mri_em_register`'s default paths (both recorded calls) bit for bit on the 18 recorded steps in both modes, standard
+  output identical to recon-all's logs, about 2.1 times as fast as FreeSurfer at 1, 4 and 8 threads on ds000005; the
+  options whose functions are not ported yet stop with a clear message (relay 58: those options, the probe and golden
+  cases against the official program, the memory entry, the record, the spec).
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

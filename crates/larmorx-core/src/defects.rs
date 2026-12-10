@@ -3591,6 +3591,18 @@ defects! {
         "AntsN4BiasFieldCorrectionFs keeps the zero and negative voxels it uses in N4's log image as they are (ITK's ANTS-40: without a mask, the zero voxels of the conformed head take part in the bias field's histogram and fit as an intensity of 1); kept in both modes (rule C until its effect on recon-all's later steps is measured), noted; larmorx's own N4 corrects ANTS-40 by default, and the program's Rust interface can ask for that correction";
     FS_1336 = "FS-1336", "FreeSurfer", true,
         "mri_robust_register's Powell registration (every --cost but ROB and ROBENT) adds its cost's partial sums from OpenMP's threads in the order the threads finish: with more than one thread its printed costs, and at times its transform, change from run to run; larmorx gives the one-thread result for any thread count, in both modes, noted";
+    FS_1371 = "FS-1371", "FreeSurfer", false,
+        "mri_em_register runs an EM alignment after each of its searches and then discards its result (the search's transform is kept), and runs it with a likelihood clamp of 0, so its printed -log(p) values there are those of a nearly flat criterion; kept in both modes (no effect on the transform: rule C)";
+    FS_1372 = "FS-1372", "FreeSurfer", false,
+        "mri_em_register's choice of stable atlas samples reads a value before its label counts (memory it does not own) at grid points that have no label; nothing depends on it (such a point is skipped either way); larmorx skips the point without the read, in both modes";
+    FS_1373 = "FS-1373", "FreeSurfer", false,
+        "mri_em_register's choice of stable atlas samples means to keep an unknown-label sample only where the region's mean intensity lies outside the atlas's intensity bounds, but its test compares memory addresses and the official build always passes it; kept in both modes (rule C)";
+    FS_1374 = "FS-1374", "FreeSurfer", true,
+        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer writes past a fixed buffer (the log file's name) and may crash or write its log elsewhere; larmorx uses the whole name by default, noted";
+    FS_1375 = "FS-1375", "FreeSurfer", true,
+        "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
+    FS_1376 = "FS-1376", "FreeSurfer", false,
+        "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
 }
 
 /// The register entry with ID `id`.

@@ -11,8 +11,9 @@
 //! them (`crate::transform`).
 //!
 //! FreeSurfer runs `GCAMmorphToAtlas`' loop over the atlas columns with OpenMP; each voxel is
-//! computed alone, so the port's single loop gives the same voxels (its messages in the order of
-//! one thread, as `OMP_NUM_THREADS=1` prints them). `GCAMmorphFromAtlas` takes the morph's atlas
+//! computed alone, so the port's loop on the run's threads (rounds of columns, relay 62) gives the
+//! same voxels, its messages and notices in the order of one thread (as `OMP_NUM_THREADS=1`
+//! prints them; `docs/findings/freesurfer-io.md` Part 44). `GCAMmorphFromAtlas` takes the morph's atlas
 //! (`gcam->gca`) path only for a morph made with an atlas in memory, which no morph read from a
 //! file has: the port has the inverse path only.
 //!

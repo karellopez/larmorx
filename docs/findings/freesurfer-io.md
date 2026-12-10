@@ -3072,3 +3072,30 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    (the three `irules2` lines, both modes, the notices' words) and `validation/probes/fs-io/mgh_slot_cases.py` (24
    cases against the official code: PASS; the three new cases, D1's amplitude cut at 0 and 2 bytes and D3's at 5,
    and the case cut in D4's ramp are now compared and the same with `reproduce`).
+
+## Part 44: `GCAMmorphToAtlas` on threads (relay 62 of track A)
+
+1. **The loop.** FreeSurfer runs `GCAMmorphToAtlas`' columns on OpenMP's threads (`#pragma omp parallel for`, no
+   clause: a static share of the columns per thread). Each voxel is its own but for `val` (Part 39, item 1: the
+   outlined function's one slot per thread), which a failed sample keeps (FS-930): on several threads the first failed
+   sample of each thread's share takes that thread's slot (memory contents, FS-931), so FreeSurfer's output under
+   FS-930 depends on its thread count. The port gives one thread's answer for any count (`morph.rs`
+   `morph_to_atlas_loop`): rounds of 4 consecutive columns per thread, each thread with a copy of the globals and its
+   own streams, the values written in column order through `MRIsetVoxVal`; a round where a thread meets what the fast
+   path does not hold (a failed sample, a message, a new notice, a point the morph cannot sample) is computed again on
+   one thread from its first column with the value the loop carries (`Chain::carried`), and the next round goes back
+   to the threads. FS-932's points stay on the threads once its notice is named. Test: `morph_resample.rs`
+   `the_morph_resampling_has_one_answer_for_any_thread_count` (1, 2, 3, 5, 8 threads; trilinear, nearest, cubic
+   B-spline, sinc with one failed sample in column 9; one frame or both; both modes): voxel bits, both streams and the
+   notices identical.
+2. **`GCAMsampleMorph` in plain arithmetic first.** The corner weights and the three sums in `float` and `double`
+   with the official operand orders, without the SSE emulation, whose bits they give when no NaN comes out (a NaN
+   takes the emulated path); the z sum's terms in an array (it allocated a vector per call).
+3. **Speed at equal thread counts** (`validation/probes/fs-speed/time_pair.py`, `mri_vol2vol --mov norm.mgz --s
+   sub-01 --morph` on ds000005's classic recording, 3 rounds alternately, medians; beside it tracks C and E): before
+   this relay the port took 5.06 / 5.06 / 5.11 s at 1 / 4 / 8 threads, now 3.05 / 1.83 / 1.71 s against FreeSurfer's
+   2.11 / 1.25 / 1.15 s; the output byte for byte FreeSurfer's at 1 and 8 threads, both modes. What is left at one
+   thread (a sampling profile): the trilinear sampler's row reads (fs.volume's `rows::decode`, track C: 34 %), the
+   morph's reading (`gcam_read`, 19 %) and its metric and original properties (26 %, on one thread; FreeSurfer's
+   `gcamComputeMetricProperties` runs on its threads), `GCAMsampleMorph` (20 %): track A's next speed item, which
+   `mri_ca_register` needs too.

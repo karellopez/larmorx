@@ -58,3 +58,9 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
     a class divides by gcamorph.cpp's own `MIN_VAR` (4, not gca.cpp's 25: `llscan` located the 39
     nodes of the small case), and the smoothness energy is the compiled faster variant (`float`
     displacements).
+  - Speed of the ported pieces (`time_pieces.sh`, 2 rounds alternating, means; tracks C and E ran
+    beside, load about 8 of 32): the set-up (inputs, atlas, `GCAMinit`, one hash) 8.8 / 8.0 / 8.1 s
+    for FreeSurfer and 9.6 / 9.2 / 9.3 s for the port at 1 / 4 / 8 threads; the pieces (10 energy
+    evaluations, 5 smoothness and Jacobian terms, the smoothing and 5 log-likelihood terms on the
+    recorded positions) 12.3 / 5.6 / 4.1 s for FreeSurfer and 16.8 / 6.9 / 5.2 s for the port: the
+    port is SLOWER, to be profiled and fixed (track A's next item).

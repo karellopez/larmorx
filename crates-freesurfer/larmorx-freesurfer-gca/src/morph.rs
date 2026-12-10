@@ -439,6 +439,7 @@ const FS_932_TEXT: &str = "GCAMmorphToAtlas: a point at or below the source's fi
 
 /// [`morph_to_atlas_loop`] on this thread for the columns `cols`, with the value the loop carries
 /// (and returns).
+#[allow(clippy::too_many_arguments)]
 fn morph_columns_serial(
     g: &mut Globals,
     out: &mut dyn Write,

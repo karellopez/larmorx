@@ -18,21 +18,20 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 27 of the spec writer, 2026-12-10).**
+**Status (relay 28 of the spec writer, 2026-12-10).**
 
 | Part | State |
 |---|---|
 | §1 Where it runs | READY |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases); the effects of the options recon-all does not use are stated, their methods are not (§2.4) |
-| §3 The files | READY |
-| §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.7 (the Jacobian-only fold descent's detail aside); §4.8 (the label term) NOT READY: relay 28 |
-| §4.9 The renormalisation | NOT READY: relay 28 |
-| §5 Standard output | READY for the line forms; the renormalisation's lines with §4.9 |
-| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band: one realisation per head on three heads, threads 1/4/8 identical (§6.4); seeds 2 and 3 being measured |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) |
+| §3 The files | READY (§3.6's format with §4.9) |
+| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) |
+| §5 Standard output | READY |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) |
 | §7 The speed plan | READY |
 
-The clean room may start from §1, §2, §3 and §4.1 to §4.6 (the reading, the writing, the model and the outer
-schedule), and run §6's tool on FreeSurfer itself; the descent's terms and the renormalisation follow.
+The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
+the candidate.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
 the replica crates (`crates-freesurfer/`), the findings written from FreeSurfer's source (`docs/findings/freesurfer-*.md`),
@@ -239,10 +238,12 @@ diagnostic files.
 ### 2.5 `-invert-and-save <morph> <inverse>` (v8's use)
 
 Handled while the options are read: prints `Loading gcam`, reads the morph (§3.5's layout, `.m3z`, or a warp volume
-`specs/freesurfer-io.md` reads); unreadable: status 1. `Computing inverse of GCAM`, the inverse (each image voxel's
-atlas position: method NOT READY, relay 28); a failure ends with its error code. `Filling inverse of GCAM`, a morph on
-the image's grid holding the inverse; none: status 1. `Saving inverse to <inverse>`, written (§3.5); the program ends
-with the writer's status (0 on success). Options after it are not read.
+`specs/freesurfer-io.md` reads, with the reader's own lines); unreadable: status 1. `Computing inverse of GCAM`, the
+inverse of §4.10 on the grid of the morph's image geometry (its status is always 0). `Filling inverse of GCAM`,
+`Allocating inv_gcam...(<w>, <h>, <d>)` (the image's extents) and the inverse morph of §4.10's last paragraph. `Saving
+inverse to <inverse>`, written as `specs/freesurfer-io.md` §145 writes a morph (`.m3z`: gzip; `.mgz`/`.nii`: a warp
+volume); the program ends with the writer's status (0 on success; its error code otherwise). Options after it are not
+read. v8's recon-all runs it inside `fs-synthmorph-reg` (not recorded as a step of its own).
 
 ### 2.6 Exit statuses
 
@@ -355,10 +356,13 @@ the header, geometries, type and affine exactly (MUST).
 ### 3.6 The label intensities (`<base>.label_intensities.txt`)
 
 Written by the renormalisation (§4.9) into the working folder (`talairach.label_intensities.txt` in recon-all's call;
-`saving intensity scales to <file>`). One line per label of the colour table that has a class in the atlas: `<label>
-<name> <scale> <offset> <peak>` (recorded: `2 Left_Cerebral_White_Matter 1.04 0.0 107`): the scale and offset as
-`%2.2f`/`%2.1f`-like numbers, the peak an integer. The exact formats and which labels appear: with §4.9 (relay 28).
-recon-all's `mri_ca_label -align` does not read it; `-ri` reads files of this form.
+`saving intensity scales to <file>`; `<base>` the output morph's name without its folder and extension). One line
+per *computed* label (§4.9 steps 3 to 8), in ascending label order: `%d %s %2.2f %2.1f %2.0f` and a newline (the
+label, its name as `specs/freesurfer-volume.md` §23's CMA names spell it, its scale, its offset, its peak `P`);
+recorded: `2 Left_Cerebral_White_Matter 1.04 0.0 107`, `1 Left_Cerebral_Exterior 0.68 0.0  0` (`%2.0f` of 0). With
+recon-all's atlas the labels are those of the three classes of §4.9 step 8 plus 28 and 60 when computed (**observed**:
+47 lines on ds000005-sub-01: 1-5, 7-18, 24, 26, 28, 40-44, 46-54, 58, 60, 72, 75-82, 186, 187). recon-all's
+`mri_ca_label -align` does not read it; `-ri` reads files of this form.
 
 ### 3.7 `-VF <file>`
 
@@ -408,9 +412,18 @@ alignment (§4.9; Fischl et al. 2004).
 - **The labels** (MUST), computed right after the nodes are made and again at the start of each registration and
   before registration 4: each node's label is its prior point's label of largest prior (ties: the later label in the
   stored order wins; a label of prior 0 can win); a prior point with no labels gives label 0 (Unknown) with prior 1.
-  Its **class** is that label's class at the node-grid point holding the prior point (§3.3); when that point has
-  none, the class of that label at the nearest node-grid point that has one (the search's rule: NOT READY, relay
-  28); none: no class. Each computation prints `label assignment complete, <n> changed (%2.2f%%)` on **standard
+  Its **class** is that label's class at the node-grid point `c` holding the prior point (§3.3); when `c` has none
+  (and always for a prior point with no labels), the class of that label found by the **nearest-class search**
+  around `c`, below; none found: no class. Position-invalid nodes keep their label and class.
+  **The nearest-class search** (MUST; the scan order decides ties): cubes of half-width `w` = 1, 3, 5, ... around
+  `c` (each clipped to the node grid; `w` stops growing once it exceeds the grid's largest extent); within a cube the
+  points in order x, then y, then z (each ascending; z innermost), skipping those whose Euclidean distance to `c` is
+  below `w − 2`; a class of the label with at least one training sample (§3.3's count) is a candidate; the first
+  candidate at a distance strictly below the best so far becomes the best, and a candidate at distance exactly 1
+  ends the search at once. The first cube that holds a candidate gives the answer (its best, which need not be the
+  nearest overall: a cube's corner can beat a nearer point just outside it). When no cube holds one, every
+  node-grid point is scanned (x, y, z ascending) for the candidate of smallest distance (strictly smaller wins),
+  stopping once a distance of 1 or less is reached. Each computation prints `label assignment complete, <n> changed (%2.2f%%)` on **standard
   error**: `<n>` the nodes whose label changed, the percentage of all nodes (`100 n / (W_p H_p D_p)`). Relabelling by
   the input's likelihood during the descent (`-RELABEL` with `-RELABEL_AVGS`) is not recon-all's.
 
@@ -422,7 +435,7 @@ section says).
 
 - **Log-likelihood** `E_LL = Σ_p [ (I(φ(p)) − μ_p)ᵀ Σ_p⁻¹ (I(φ(p)) − μ_p) + log det Σ_p ]`, over the nodes with a
   class; a node without a class contributes `|I(φ(p))|² / 4` (a variance of 4). Left out: nodes of label 0 whose 26
-  neighbours (clamped to the grid) all have label 0 too, and nodes marked to ignore the likelihood (§4.6's zero nodes).
+  neighbours (clamped to the grid) all have label 0 too, and nodes marked to ignore the likelihood (the label nodes of §4.8, as the last gradient marked them; the zero nodes of option `-Z` are not used in recon-all's call, §4.5).
   The energy uses the input itself; the gradient uses the input blurred by the level's σ (§4.5).
 - **Jacobian barrier** `E_J = Σ_p t · [ f(a₁(p) / a₁⁰(p)) + f(a₂(p) / a₂⁰(p)) ]` with `f(r) = log(1 + exp(−k r))`,
   `k` = `exp_k` (20 by default; `-K`), `t` the input's slice thickness (1 mm in recon-all's), where `a₁` and `a₂` are
@@ -431,7 +444,11 @@ section says).
   (FS-272, below).
 - **Smoothness** `E_S = Σ_p (1 / n_p) Σ_q |d(q) − d(p)|²`, `d(p) = φ(p) − φ⁰(p)` the displacement from the original
   position, `q` over the 26 neighbours of `p` with each index clamped to the grid (so a border node counts itself in
-  place of a missing neighbour), position-invalid neighbours left out, `n_p` their count.
+  place of a missing neighbour), position-invalid neighbours left out, `n_p` their count; a node with `n_p` = 0 adds
+  nothing (MUST: this sum). FreeSurfer stores each displacement as a `float`, takes the neighbour differences in
+  `float` and sums their squares in double, in strides of the node grid's x axis whose width depends on its thread
+  count, so the energy's last bits change with the thread count (FS-1402; the recorded morphs do not: §1). FREE: the
+  precision and the summation order (the last bits of the RMS).
 - **Label** `E_L = Σ_p |δ_p|` over the nodes the label term marked (§4.8), `δ_p` the distance it found for `p`.
 - The weighted energies are summed; the **RMS** of the descent is `sqrt(E / (W_p H_p D_p))` (all nodes counted,
   valid or not: FREE how it is summed; MUST that the stopping rules of §4.6 see this quantity).
@@ -443,8 +460,13 @@ e_z) − φ(p)`. The node's **area** is the mean of those it has; a node with ne
 **negative** when one of its volumes is 0 or below while its original one is above 0; `neg` counts them.
 
 **FS-272**: in `E_J`, a node with `−k a₁/a₁⁰ > 200` (a parallelepiped inverted to −10 times its original volume)
-adds nothing for `a₁` but 200 for `a₂`. Rule C (both modes keep it: the descent with the default folding rule never
-reaches it; recorded runs give no such node); measured in relay 28 on the band's runs.
+adds nothing for `a₁` but 200 for `a₂` (the barrier's value there is about `−k a / a⁰`, so FreeSurfer under-weights
+such inversions). **Measured** (relay 28, `compare.py band`'s folds): the final morphs of FreeSurfer's runs (the
+recorded ones and the perturbed realisations on ds000005-sub-01, ds000228-sub-pixar008 and ds005003-sub-RS001) have
+no negative node, and their smallest volume ratio against the file's original positions is 0.013 to 0.31, so no
+accepted state is near the range. The line search's trial positions can enter it in registrations 3 and 4 (folds
+allowed in the search; candidates up to 25,600 times the base step), and a black-box run cannot see those. Rule D:
+kept in both modes until the replica (track A) counts the trial states in that range on the recorded heads.
 
 ### 4.5 The schedule (MUST)
 
@@ -458,8 +480,10 @@ is the same procedure (below) with these settings:
 | 3 | | 0.25 | 2 | 1 | folds allowed (0) | 256 | `********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************`, `noneg post` |
 | 4 | the labels recomputed (`Starting GCAMcomputeMaxPriorLabels()`, §4.3) | 0.25 | 2 | 0 | folds allowed | 256 | `Morphing with label term set to 0 *******************************` |
 
-(the defaults tol 0.05 and λ_S 2, multiplied by 5 and 20 for the first registration; registration 3 also starts its
-descent with `dt₀` = 1e-6 as its base step; each registration starts from the previous one's positions.)
+(the defaults tol 0.05 and λ_S 2, multiplied by 5 and 20 for the first registration; each registration starts from
+the previous one's positions. The descent's base step `dt₀` is 0.05 in all four (`dt=5.00e-02` in every settings
+line, **observed**); the program's step of 1e-6 from registration 3 on reaches only the fold descent of §4.7, whose
+later searches start from 1e-6 in every registration anyway.)
 
 **One registration** (`npasses = 1, nlevels = 6`, `#pass# 1 of 1 ************************`, `enabling zero nodes`):
 
@@ -519,9 +543,10 @@ whose direction is FreeSurfer's own (MUST: it decides where the registration goe
    parallelepipeds `p` belongs to (four `a₁`, at the corners `p`, `p − e_x`, `p − e_y`, `p − e_z`; four `a₂`, at `p`,
    `p + e_x`, `p + e_y`, `p + e_z`; each only when all four of its nodes exist and are not position-invalid and its
    original volume is not 0), each contributes `(k / a⁰) · 1 / (1 + exp(min(k a / a⁰, 200)))` times the derivative of
-   its signed volume with respect to `φ(p)` (for `a₂` the left-handed sign). Then, with `m` the largest `|g|` over all
-   nodes after steps 1 to 3: when `|g_J(p)| > 10 m`, `m > 0` and `|g_J(p)| > 1`, `g_J(p)` is scaled to length `m`.
-   `g += g_J`.
+   its signed volume with respect to `φ(p)` (for `a₂` the left-handed sign). `g += g_J`, **with no limit** (MUST):
+   FreeSurfer's rule that would scale `g_J(p)` to length `m` (the largest `|g|` over all nodes after steps 1 to 3) when
+   `|g_J(p)| > 10 m`, `m > 0` and `|g_J(p)| > 1` never applies in the official build, because the largest `|g|` it uses
+   is always 0 (FS-1401).
 5. **Smoothing**: each component of `g` over the node grid is convolved with a Gaussian of σ = `sqrt(2a / π)` nodes
    (`a` the level's averages; none when `a` is 0) (`specs/freesurfer-filter.md` §9's kernel; MUST the σ).
 6. **Borders**: each border face's nodes take the gradient of their inner neighbour (faces z, then y, then x).
@@ -550,10 +575,17 @@ each take the mean of the current positions in their 3 × 3 × 3 node neighbourh
 nodes first replaced from their neighbours'), and the parallelepipeds are recomputed; after five rounds without fewer
 negative nodes than the fewest so far the neighbourhood grows by one (past 15 it starts again at 1); this stops when
 none is left, or after 1,000 rounds unless the count is still falling; `after <rounds> iterations, nbhd size=<n>, neg
-= <n>`. Nodes still negative then: a descent on the Jacobian term alone (`starting rms=%2.3f, neg=%d, removing folds in
-lattice....` and its `iter <i>, dt=...` lines; tol 0.01, base step 0.1, no averaging; NOT READY in detail, relay 28;
-not reached on the recorded heads: no such line in their logs **(observed)**); if folds remain after it, the step's
-saved positions are restored (§4.6).
+= <n>`. Nodes still negative then: **the fold descent**, a descent on the Jacobian term alone (not reached on the
+recorded heads: no such line in their logs **(observed)**): every other weight 0, `λ_J` 1, no averaging (`a` = 0),
+folds allowed in its search; `starting rms=%2.3f, neg=%d, removing folds in lattice....` (the RMS of §4.4 with those
+weights); then rounds: the gradient (§4.7's steps 4 and 6 only), a searched step (the line search above with `a` = 0, its base `dt₀` 0.1 in the first round and 1e-6
+in the later ones; the momentum is cleared, so the move is the step times the gradient), the RMS and its percentage
+change, and `iter %d, dt=%2.6f: new neg %d, old_neg %d, delta %d, rms=%2.3f (%2.3f%%)` (the round, the step, the
+negative nodes after and before, their difference, the RMS, the change); after more than 10 consecutive rounds with
+one negative node before and after, also `neg @ (<x>, <y>, <z>): invalid = <n>, status = <n>, orig_area = %f, area =
+%f` for the negative node found last when the volumes were computed. The rounds stop when no node is negative, when
+the change is at most 0.01 (%), or after 100 rounds; the descent's own weights and settings then return. If folds
+remain after it, the step's saved positions are restored (§4.6).
 
 **The switches and the end of a descent** (FreeSurfer's rule; the reference for MUST: a clean room may use another
 stopping rule only if the band holds): the descent starts with a searched step (tolerance `tol`, one small step
@@ -566,36 +598,206 @@ was taken since the last switch, a second such event ends the descent; otherwise
 small-step count and the momentum are cleared. A good step (`c ≥ tol`) clears the end mark and the small steps. The
 descent also ends after 500 steps.
 
-### 4.8 The label term
+### 4.8 The label term (MUST unless marked)
 
-**Outline (MUST in its targets; the exact rules NOT READY: relay 28).** Recomputed at every gradient (§4.7 step 1),
-with weight `λ_L` (1; 0 in registration 4). It moves only nodes at the **hippocampus / white-matter boundary below
-it**: a node labelled hippocampus whose node below it (the next node-grid row, `y + 1`: inferior in the conformed
-orientation) is white matter, or a node labelled white matter whose node above it is hippocampus; not on the grid's
-first or last row, nor where the node's image row is the volume's first or last. For such a node it searches along
-the input's row axis (the image `y`), within `±label_dist` voxels (10, `-LDIST`) in fixed sub-voxel steps, for the
-nearest position where the most likely label of a regional classifier (the atlas's classes within 3 node-grid points
-of the node's, ventral diencephalon and brain-stem classes brighter than 90 counted as white matter) equals the
-node's label and the column there looks like temporal white matter; positions where the search passes through the
-ventricles (CSF) without white matter above make the estimate untrusted (no move); the found position is refined to
-the most likely white-matter value within ±1 voxel (or, with no position found, within `±label_dist / 3`), and
-limited to a largest distance. A node with a nonzero distance `δ_p` ignores the likelihood term in that step and is
-marked a *label node* (§4.4's `E_L` sums `|δ_p|` over them). The distances are then cleaned: outliers among
-neighbouring label nodes removed (a local standard-deviation test over a 5 × 5 × 5 neighbourhood, threshold 3),
-copied to the nodes, made consistent between each node and the nodes above and below it, and added to the gradient
-as `λ_L · δ_p` along the image's row axis.
+Recomputed at every gradient (§4.7 step 1) while `λ_L` is not 0 (registrations 1 to 3; it does nothing in
+registration 4). Before every gradient, and at the start of every descent, all *label-node* marks are cleared; so a
+descent's `init RMS` holds no label energy, and the label energy of the RMS after a step is the one found at that
+step's gradient (the distances are not searched again while the line search moves the nodes). Only the input
+itself is sampled (the masked input of §3.2, unblurred; trilinear, §4.4's sampler). Below, `φ(p) = (X, Y, Z)`, `H`
+the input's row count, `y` the node-grid's row axis (the conformed volume's inferior direction: row `Y + t` with `t >
+0` lies below), and the label sets:
 
-recon-all's heads: the term acts only on the temporal lobes' few hundred boundary nodes; a clean room that omits it is
-expected to move outside the band there (§6's Dice of Left/Right-Hippocampus and the cerebral white matter show it).
+- *white-matter-like* `W`: 2, 41, 7, 46 (cerebral and cerebellar white matter), 186, 187 (temporal white matter),
+  251 to 255 (corpus callosum), 28, 60 (ventral diencephalon);
+- *hippocampus*: 17, 53; *CSF-like*: 4, 5, 43, 44, 14, 15, 24, 122; *thalamus*: 10, 49.
 
-### 4.9 The renormalisation by structure alignment (`-align-after`)
+**1. The nodes searched.** Over the nodes in order (x outermost, then y, then z), a node `p` is searched when it is
+not position-invalid, `0 < y_p < H_p − 1`, its current row `Y` is not exactly 0 nor `H − 1`, its label is in `W`, and
+the node above it (`p − e_y`) is labelled hippocampus. For it:
 
-NOT READY (relay 28): after registration 1, `Starting GCAmapRenormalizeWithAlignment() without scales`,
-`renormalizing by structure alignment....`, `renormalizing input #0`; per structure the atlas's and the input's
-histogram peaks (`gca peak = %2.5f (%d)`, `mri peak = ...`) and a linear fit of the class means (`<Name> (<label>):
-linear fit = %2.2f x + %2.1f (<n> voxels, overlap=%2.3f)`), the tissue-class means (`estimating mean gm scale to be
-%2.2f x + %2.1f`, wm, csf), the file of §3.6, `GCAmapRenormalizeWithAlignment() took <minutes> min`. Its scales
-multiply the atlas's class means used by registrations 2 to 4.
+- `c` its prior point's node-grid point (§3.3); `wm` = 2 when the node's label is 2, else 41, also for the left
+  white-matter-like labels other than 2 (FS-275); `g_wm` = the class of `wm` at `c` itself (no nearest-class
+  search); none: the node is not searched further.
+- **The regional classifier `R`**: the labels of the classes at the up to 27 node-grid points `c + (i, j, k)`, `i, j, k ∈
+  {−1, 0, 1}`, inside the node grid; per label, its mean vector and covariance are the averages of that label's
+  classes there, each weighted by the label's prior at that node-grid point's own prior point (`floor(s_n n /
+  s_p)`), and its labels kept in ascending number order. A label whose weights sum to 0 gets undefined (NaN) numbers
+  (FS-276). Then every class of `R` labelled 16, 28 or 60 with a first mean above 90 is relabelled `wm` ("ventral DC
+  is indistinguishable from temporal white matter").
+- **`R`'s most likely label** at a value vector `v`: the label of largest Gaussian density `(2π)^(−n/2) det(Σ)^(−1/2)
+  exp(−½ (v − μ)ᵀ Σ⁻¹ (v − μ))` over `R`'s classes in order, a later class winning ties (`≥`); an undefined density
+  never wins, except when it is the first class's, which then wins every comparison (FS-276).
+- **The temporal-white-matter test** at a point `(X, y, Z)`: `k` = 1 to 5 above (row `y − k`, stopping before a row
+  below 0): each sample whose most likely label is in `W` or thalamus counts 1; then `k` = 1 to 5 below (row `y + k`,
+  stopping before a row below 0 or at or past `H`): each such sample counts 1, the first other sample stops this
+  part. The test passes when the count is at most 3 (more means the main body of the white matter).
+- **The scan.** `best = D + 1` (`D` the label distance, 10, `-LDIST`), a count `n_v = 0`, a flag `above` false. For `t` from
+  `−D`, adding 0.1 each time (a single-precision sum: FREE how, MUST the 0.1 step) while `t ≤ D`: the row `y = Y + t`;
+  if `y ≥ H − 1` or `y ≤ 0` the scan stops. `ℓ` = `R`'s most likely label at the sample `I(X, y, Z)`. When `t < 0`:
+  `ℓ` CSF-like adds 1 to `n_v`; any other `ℓ` sets `n_v` to 0 while `n_v` is below 30 (from 30 on it stays). When `ℓ`
+  is CSF-like, `n_v > 20` and `t < 0`: `best = D + 1` (a position found above more than two voxels of ventricle is
+  dropped). Then, only when `ℓ` equals the node's label: `t < 0` sets `above`; and when `|t| < |best|` and the
+  temporal-white-matter test passes at `(X, y, Z)`, `best = t`.
+- After the scan, `n_v > 0` with `above` false gives `best = D + 1` (partial volume: not trusted).
+- **Refinement.** When `best > D` (nothing found): `best` becomes the `t` of largest log-density `−log √det Σ − ½
+  (v − μ)ᵀ Σ⁻¹ (v − μ)` of `g_wm` at `I(X, Y + t, Z)` for `t` from `−D/3` in steps of 0.1 while `t ≤ D/3` (the same
+  edge stop; a strictly larger value wins; 0 when no sample is taken). Otherwise the same maximisation for `t` from
+  `best − 1` to `best + 1`, the first maximum kept, `best` unchanged when no sample is taken.
+- The node's distance `d_p = best`. When `d_p` is not 0 (`|d_p|` at least `FLT_EPSILON`, 2⁻²³): `p` becomes a
+  *label node* (the likelihood term skips it, §4.4, §4.7 step 2); so do the node below it, `p + e_y`, when its label
+  is in `W`, and the node above it, `p − e_y` (hippocampus), both with the distance `d_p`. In this step each of those
+  two neighbours also gets `λ_L · clamp(d_p, ±1)` added to its gradient's `y` component.
+
+**2. Outliers** (rounds, at most 100). The *trusted* nodes are the label nodes. In a round, every node with `d ≠ 0`
+gets `s = sqrt(mean over the nonzero d_q of its 5 × 5 × 5 neighbourhood, clipped to the grid and itself included,
+of (d_q − d)²)` (single precision). The nodes with `0.001 ≤ s ≤ 1e10`, sorted by `s` descending (ties by x, then y,
+then z, each descending), are examined in that order, the first `ceil(5 % of them)`: a label node is removed when a
+node `q` of its 5 × 5 × 5 neighbourhood (indices clamped to the grid) has `d_q ≠ 0`, `|d_q − d| > 3`, `|d| > |d_q|` and
+the opposite sign, with the distances as they stand at that moment; removed: `d = 0`, untrusted, and so are its node
+below and its node above when they are label nodes. A round that removes nothing ends the rounds. Then **the fill**
+(passes, at most 100): every untrusted label node with at least one trusted or already-filled node in its 3 × 3 × 3
+neighbourhood (indices clamped) takes the mean of their `d` (as they stood at the pass's start) and counts as filled
+from the next pass; the passes stop when the largest change in one is below 0.05. (Removed nodes stay label nodes.)
+
+**3. The gradient**, in this order:
+
+1. every label node that is neither position- nor area-invalid gets `λ_L · clamp(d, ±1)` added to its `y` component;
+2. the **anterior/posterior check**, over the nodes with x from the last to the first, then y, then z: a valid label
+   node with `0 < x < W_p − 1` whose neighbours `p ± e_x` are not both label nodes is left alone (its z test too);
+   when they are, and `g_y(p − e_x) · g_y(p + e_x) > 0` and `g_y(p − e_x) · g_y(p) < 0`, it stops being a label node
+   (`d = 0`). Otherwise, with `0 < z < D_p − 1`, the same with `p ± e_z` (`g_y(p + e_z) · g_y(p − e_z) > 0` and
+   `g_y(p + e_z) · g_y(p) < 0`). `g_y` is the gradient's `y` component as it stands (steps 1 and 3.1's sums, and the
+   removals made so far count). (FreeSurfer exempts manual points by a flag it reads from the morph, never set:
+   FS-278);
+3. every label node that is neither position- nor area-invalid: `g_y(p) := λ_L · d_p`, replacing steps 1 and 3.1
+   (no limit of ±1: FS-277); its label energy `|δ_p| = |λ_L · d_p|`.
+
+What remains (FreeSurfer's, both modes until measured): a node the check of 3.2 removed keeps what steps 1 and 3.1
+added to it (FS-278); an area-invalid label node keeps step 1's addition and its distance `d` (unweighted) in the
+energy. On recon-all's heads the term acts only at the hippocampus/white-matter boundary; a clean room that
+omits it is expected to move outside the band there (§6: Left/Right-Hippocampus, the cerebral white matter).
+
+**`-TWM <file>`** (not recon-all's): the file's control points (read as FreeSurfer reads control-point files; their
+voxels, rounded, marked in a byte volume of the input's grid). At every label-term computation FreeSurfer writes
+that volume carried to the atlas (nearest neighbour) as `twm.morphed.mgz` in the working folder. In the scan, before
+each sample's label, a marked voxel at `(nint X, nint y, nint Z)` ends the scan with `best = t` (the partial-volume rule after the scan still applies) and makes the node a
+*manual* one (no refinement, no ±1 limit on its neighbours' additions); in the refinement around a found `best`, a
+marked voxel scores a log-density of 0 and makes the node manual. Manual nodes (and their neighbours below and
+above, when manual) are never removed as outliers (step 2).
+
+### 4.9 The renormalisation by structure alignment (`-align-after`; MUST unless marked)
+
+After registration 1 (`Starting GCAmapRenormalizeWithAlignment() without scales`), with the morph's inverse (§4.10)
+mapping each input voxel to a prior point and its node-grid point (Fischl et al. 2004). Messages in this order:
+
+1. `renormalizing by structure alignment....`. A voxel of the (masked) input is a *border voxel* when one of its 6
+   neighbours (indices clamped) differs from it by 15 or more (frame 0).
+2. Per input frame (recon-all: one) `renormalizing input #<f>`; every label's scale 1, offset 0, not *computed*. The
+   frame's value range `[v_min, v_max]` (all voxels) gives the **MR histogram**: 256 bins of size `b = (v_max −
+   v_min) / 255` (raised to 1 for byte and 16-bit inputs when below 1); a value `v` counts in bin `nint((v − v_min) /
+   b)` clamped to `[0, 255]`; bin `i` stands at the position `(i + 1) · b` (FS-274: one bin above the values it
+   counts when `v_min` is 0; with recon-all's bytes, bin `i` counts the value `i` and stands at `i + 1`).
+3. For each label `l` of the **alignment list**, in this order: 4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7,
+   46, 18, 54, 10, 49, 12, 51, 16, 60, 28, 14, 15:
+   1. **The structure** `S_l`: the input voxels whose prior point's most probable label (ties: the later stored) is
+      `l` and whose node-grid point has a class of `l` whose mean in this frame, stored in the input's type (bytes in
+      recon-all's call: clamped to 0..255 and rounded), is at least 1. `S_l` is eroded by the 3 × 3 × 3 minimum
+      (`specs/freesurfer-volume.md` §50's erosion, edges clamped) twice for 2 and 41, once for the others.
+   2. **The MR histogram** of `l`: the input's values at the voxels of the eroded `S_l` whose value is not 0 and that
+      are not border voxels; `n` their count.
+   3. **The atlas histogram** of `l`: 256 bins at the positions 0 to 255; every class of `l` in the node grid adds
+      the prior of `l` at its node-grid point's own prior point (when not 0) to the bin `nint(mean)` of its **first** frame (for every input frame: FS-279) clamped to `[0,
+      255]` (FREE: the summation order). Its peak `g`: the first bin of the largest count above 0; none: the label is
+      skipped silently. It is normalised to sum 1 (`specs/freesurfer-maths.md` §5.3's density) and `gca peak =
+      %2.5f (%2.0f)` printed (the peak's share and position); the label's **peak** `P_l` = `g`'s position.
+   4. **The window** `[lo, hi]`: 16, 28, 60: [80, 110]; 11, 50: [50, 100]; 3, 42: [40, 95]; 13, 52: [75, 135]; 10, 49:
+      [75, 120]; 17, 53, 18, 54: [50, 90]; 2, 41: [90, 130]; 12, 51: [60, 107]; 4, 43, 14, 15: [0, 55]; others [0,
+      256]. The MR histogram's bins whose **position** lies in `[0, lo − 1]` or `[hi + 1, 255]` are cleared (FS-274:
+      with recon-all's bytes the values `lo − 1` to `hi − 1` remain, and the value 255 is never cleared). Its peak
+      `m`: the first bin of the largest count above 0 (or none); then its holes are filled (`specs/freesurfer-maths.md`
+      §5.3) and it is normalised to sum 1; with a peak, `mri peak = %2.5f (%2.0f)` (share, position).
+   5. **Rejections**, in order: a CSF-like label (4, 43, 14, 15) whose MR peak's position is above 55: `CSF peak too
+      bright - rejecting (label #<l>), h_mri->bins[<m>]=%.6f` (the position); next label. No MR peak, a peak share
+      below 0.01, or `n ≤ 50`: next label, printing for the first two cases `uniform distribution in MR -rejecting
+      arbitrary fit (label #<l>), peak_threshold=0.010000, h_mri->counts[<m>]=%.6f` (`m` −1 and 0 when none).
+   6. **The overlap** `o`: the sum of the atlas histogram's shares over the bins (by index) where the MR histogram's
+      share exceeds 0.025. (This program's threshold is −1: no label is rejected by it.)
+   7. **The fit**: the scale `a` on the grid 0.025, 0.035, ... up to 4 (step 0.01), offset 0, that maximises `Σ_i
+      A_i · M_{nint(i a)} + Σ_j M_j · A_{nint(j / a)}` (`A`, `M` the atlas and MR shares by bin index, 0 outside;
+      `specs/freesurfer-maths.md` §5.6's linear fit; a strictly larger value wins, so ties keep the smaller `a`). With
+      `val = P_l · a`: when `val` or the MR peak's position lies outside `[lo, hi]`: `<Name>: unreasonable value
+      (%2.1f/%2.1f), not in range [%2.0f, %2.0f] - rejecting` (val, the MR peak's position, lo, hi); next label.
+      Otherwise `l` is computed and `<Name> (<l>): linear fit = %2.2f x + %2.1f (<n> voxels, overlap=%2.3f)`; then
+      for 4 and 43 the scale is clamped to `[0.4, 1.5]`, and for the others a scale outside `[0.67, 1.5]` makes `l`
+      not computed again, silently; `P_l := P_l · a` (the clamped `a`) and `<Name> (<l>): linear fit = %2.2f x + %2.1f
+      (<n> voxels, peak = %2.0f), gca=%2.1f` (scale, offset, `n`, `val`, `P_l`), printed in both cases
+      (**observed**: ds000005's fourth ventricle, 0.60, printed and then counted as not computed).
+4. With the environment variable `FS_USE_HISTO_COMBOS` set (not recon-all's): the MR histograms of 11 and 50 after
+   their windows (step 3.4) are pooled, and those of 18, 54, 17, 53 too; 11 and 50 are refitted on the pooled caudate
+   histogram (window [50, 100]), then 18, 54, 17, 53 on the pooled one (window [50, 90]), each as step 3.7 (its own
+   atlas histogram; the pooled histogram's peak) with the lines `<Name> (<l>): linear fit = %2.2f x + %2.1f (peak =
+   %2.0f), gca=%2.1f` or the rejection line; a fit there makes the label computed.
+5. Every label not computed (all label numbers in ascending order): scale 1, offset 0; its atlas histogram's peak,
+   when it has one: `gca peak <Name> = %2.5f (%2.0f)` and `P_l` := that position (labels without one print nothing
+   and keep `P_l`, 0 when never set).
+6. `not using caudate to estimate GM means`. The hemisphere pairs in this order: (4, 43), (2, 41), (17, 53), (3, 42),
+   (11, 50), (8, 47), (7, 46), (18, 54), (10, 49), (12, 51), (13, 52), (28, 60): when exactly one is computed, the other
+   takes its scale, offset and `P`, becomes computed and prints `setting label <other> based on <computed> = %2.2f x
+   + %2.0f: %2.0f` (scale, offset, `P`).
+7. The **class means** (single-precision sums in the list's order): grey matter over the computed of 17, 53, 18,
+   54, 3, 42; white matter 2, 41; CSF 4, 43, 14, 15; the mean scale and the mean offset each (none computed: 1 and 0):
+   `estimating mean gm scale to be %2.2f x + %2.1f`, then `wm`, then `csf`.
+8. In this order: 3 not computed with 2 computed: 3 takes the grey-matter means, computed, `P_3 := P_3 s + o`. 8 not
+   computed: the grey-matter means, `P` likewise, `setting left cbm cortex = %2.2f x + %2.2f`; 47: `setting right cbm
+   cortex = ...`. 42 not computed with 41 computed: the grey-matter means. 11 computed: 26 takes 11's scale and
+   offset (computed, `P_26` likewise); 50 computed: 58 takes 50's. 5 not computed with 17 computed: 17's; 44 with 53:
+   53's. 24 and 72 take the CSF means (computed). Then every label still not computed, by its class: CSF {1, 4, 5,
+   14, 15, 24, 40, 43, 44, 72, 75, 76}, white matter {2, 7, 16, 41, 46, 77 to 82, 186, 187}, grey matter {3, 8 to 13,
+   17, 18, 26, 42, 47 to 54, 58}: that class's means, computed; every label not computed before this step then gets
+   `P := P s + o`.
+9. **Too bright**: in label order, 12, 13, 51, 52: a pallidum (13, 52) whose `P` is at least 0.97 `P_2` or 0.97 `P_41`
+   gets `P' = 0.97 (P_2 + P_41) / 2`, a putamen (12, 51) the same with 0.9; `<Name> too bright - rescaling by %2.3f (from
+   %2.3f) to %2.1f (was %2.1f)` (`P' / P`, the old scale, `P'`, `P`); its scale times `P' / P`; `P := P'`.
+10. `saving intensity scales to <base>.label_intensities.txt` and the file (§3.6); it cannot be made: `mri_ca_register:
+    could not open intensity tracking file <file>` (status 255). With the environment variable `EXIT_AFTER_INT` set the
+    program ends here, status 0.
+11. **The atlas's class means change**, per node-grid point (x outermost, then y, then z): each class's mean `μ`
+    becomes `max(0, μ s_l + o_l)` (its label's scale and offset). Then **the order is kept**: the classes sorted by
+    their mean before and after (ascending; equal means keep the class order); scanning the ranks from the lowest, at
+    the first rank whose label differs before and after, with `i` the class at that rank after and `j` the class
+    whose label held that rank before: `p_i`, `p_j` the priors of their labels at the node-grid point's own prior point
+    (both below `FLT_EPSILON`: no more corrections at this node); `λ = p_i / (p_i + p_j)`, `δ_j = (μ_j − μ_i) λ`, `δ_i =
+    (μ_i − μ_j) (1 − λ)` (so both move to their prior-weighted mean `λ μ_i + (1 − λ) μ_j`), except that when both are
+    below 1 in magnitude the larger (`δ_j` when `|δ_j| > |δ_i|` and `δ_j` is not 0, else `δ_i` when not 0) becomes ±1;
+    `μ_j −= δ_j`, `μ_i −= δ_i` (a non-finite `δ`: no more corrections at this node); re-sort and rescan from the lowest
+    rank; after the 11th correction no more at this node. Then each class takes its new mean (a label whose scale is
+    below `FLT_EPSILON` in magnitude keeps its old one). Computed in double precision, stored as `float` (FREE beyond
+    that). Registrations 2 to 4 use these means.
+12. `GCAmapRenormalizeWithAlignment() took <minutes> min` *(time)*.
+
+What moves the result (MUST): the alignment list and its windows, the rejections, the fit's scale (offset 0), the
+copy rules and class means, the too-bright rule and the order keeping; FREE: how the histograms are built and searched
+(within the band: the scales printed with two decimals should agree on recon-all's heads).
+
+### 4.10 The morph's inverse (§4.9, `-invert-and-save`)
+
+Three `float` volumes on the input's grid (its extents) hold, per voxel, a prior-grid index `(i, j, k)` (the node
+coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x:
+FREE) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
+to 0, at or past an extent to the extent − 1); each voxel with weight is divided by its weight and is a *control*
+voxel unless its weight is below 0.1. The other voxels are filled from the control voxels, each volume on its own: the
+Voronoi diagram, then at most 50 passes of the soap bubble with a minimum change of 1 (`specs/freesurfer-filter.md`
+§24: layers outward from the controls, then 3 × 3 × 3 means; FREE within the band: any fill that gives each voxel the
+index of the atlas point nearest to it in the morph). An input voxel `v` then maps to the atlas voxel `s_p · (i, j, k)`
+read at `v` (whole voxels: no interpolation), and to the prior point `nint` of that over `s_p` through the atlas's
+coordinates (§3.3; with recon-all's atlas, `nint(i, j, k)`), clamped to the prior grid; a voxel whose prior point
+falls outside before the clamp belongs to no structure (§4.9 step 3.1). Its node-grid point: §3.3's.
+
+**`-invert-and-save`** (§2.5) writes these volumes as a morph: a grid of the input's extents (spacing 1, `exp_k` 0,
+type 2, every label 0, no affine tag), whose node at voxel `v` has as original and current position the three
+volumes' values there and as node coordinates their integer parts; its first geometry is the atlas's, its second the
+input's (§3.5's layout, `specs/freesurfer-io.md` §145's writer).
 
 ## 5. Standard output (MUST: the forms)
 
@@ -619,17 +821,29 @@ not, except the unfolding lines, whose count depends on the descent.
    l_label=%2.2f l_log_likelihood=%2.2f l_smoothness=%2.2f ` (`l_label` left out when it is 0; trailing space), the
    settings line `tol=%2.2e, dt=%2.2e, exp_k=%2.1f, momentum=%2.2f, levels=%d, niter=%d, lbl_dist=%2.2f, avgs=%d,
    sigma=%2.1f,type=%d, relabel=%d, neg=<yes|no>` (`neg=no` with the no-folds rule), an empty line, `blurring input
-   image with Gaussian with sigma=%2.3f...`, `GCAMRegisterLevel(): init RMS <rms>` *(band)*, the unfolding lines
-   *(band)*; at the end `GCAMregister done in <m> min` *(time)*.
-5. Between registrations: §4.9's lines *(band)* and `GCAmapRenormalizeWithAlignment() took <m> min` *(time)*;
-   `noneg pre`; the folds line and `noneg post`; `Starting GCAMcomputeMaxPriorLabels()`, `Morphing with label term set
-   to 0 *******************************`.
+   image with Gaussian with sigma=%2.3f...`, `GCAMRegisterLevel(): init RMS <rms>` *(band)*, then per step of the
+   descent the unfolding lines when the step left folds *(band: their count follows the descent)* and an **empty
+   line** (the step's report, whose text FreeSurfer prints only with a diagnostic setting); at the end
+   `GCAMregister done in <m> min` *(time)*.
+5. Between registrations: `Starting GCAmapRenormalizeWithAlignment() without scales`, §4.9's lines *(band)* and
+   `GCAmapRenormalizeWithAlignment() took <m> min` *(time)*; `noneg pre`; the folds line and `noneg post`; `Starting
+   GCAMcomputeMaxPriorLabels()`, `Morphing with label term set to 0 *******************************`. §4.9's lines
+   are *(band)* in their numbers and also in their count: a label fitted in one run can be rejected in another (a
+   different number of `gca peak`/`mri peak`/`linear fit` lines and of `gca peak <Name>` lines), so the tool compares
+   §4.9's block by its first and last lines and the labels it fits (§6.2).
 6. `writing output transformation to transforms/talairach.m3z...`, the writer's lines, `mri_ca_register took <h>
    hours, <m> minutes and <s> seconds.` *(time)*, `#VMPC# mri_ca_register VmPeak  <kB>` (the peak virtual memory; any
    value), `FSRUNTIME@ mri_ca_register <hours> hours <n> threads` *(time)*.
 
-The exact lists (settings lines' values per registration, the writer's lines) are checked by §6's tool, which prints
-the line forms of the official run and the candidate side by side.
+The exact lists (settings lines' values per registration, the writer's lines) are checked by §6's tool: `compare.py
+forms` compares a run's line forms (numbers replaced, the atlas's path masked) with the recorded run's, in order,
+leaving out the empty lines and the unfolding lines (their counts are printed: they follow the descent), the lines on
+standard error (counted) and §4.9's block (its first and last lines kept; the labels it fitted and its rejections
+printed). **(observed**, relay 28**)**: FreeSurfer's own runs on perturbed inputs (§6.4) keep all 325 forms in the
+recorded order on ds000005-sub-01, ds000228-sub-pixar008 and ds005003-sub-RS001, with 6 standard-error lines and the
+same 26 fitted labels; the empty lines (descent steps) differ, 685 against 678, 710 against 559, 666 against 613, and
+so do the unfolding lines (120 against 116, 98 against 108, 76 against 82); eight threads (ds000005-sub-01) give the
+recorded counts exactly.
 
 ## 6. The validation plan
 
@@ -654,7 +868,12 @@ For a morph `φ'` against the reference morph `φ` (FreeSurfer's one-thread outp
 - **the morph's other fields**: the header (version, grid, spacing, `exp_k`) and the geometries, type and affine
   tags: the same (MUST); the node coordinates: the same; the nodes' labels: count of differences; the original
   positions: largest difference (they are the start of the last level, §3.5: within the band);
-- **the label intensities**: largest difference of each number per label, labels missing on either side.
+- **the label intensities**: largest difference of each number per label, labels missing on either side;
+- **the folds**: the final morph's negative nodes (§4.4.1, its current positions against the file's original
+  positions), its smallest volume ratio and its ratios below −10 (FS-272's range); FreeSurfer's: no negative node,
+  ratios at least 0.013 (relay 28, three heads);
+- **the line forms** (`compare.py forms`, §5): the forms in order, the empty-line and unfolding-line counts, the
+  standard-error lines and the renormalisation's fitted labels against the recorded run's.
 
 ### 6.3 Acceptance
 
@@ -664,8 +883,9 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   §6.4), or within PLAN.md §11.3's registration row (0.2 mm and 0.5 mm), whichever is wider;
 - every structure's Dice is at least the band's smallest for that structure, or at least 0.95 (PLAN.md §11.3's
   segmentation row), whichever is lower;
-- the morph's fixed fields are equal (§6.2);
-- its messages keep §5's forms.
+- the morph's fixed fields are equal (§6.2), and its final morph has no negative node;
+- its messages keep §5's forms (`forms`: the same forms in order; the counts of empty and unfolding lines and the
+  fitted labels are band quantities).
 
 ### 6.4 FreeSurfer's spread (the band), measured
 
@@ -675,7 +895,7 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   ds005454-sub-16; recon-all's four-thread runs had their own `mri_em_register` and `mri_ca_normalize` before it,
   whose voxels gave the same inputs). **Eight threads** **(observed)**: ds000005-sub-01's recorded inputs at eight
   threads give the same `talairach.m3z` byte for byte (`be5c7199...`) and the same `talairach.label_intensities.txt`, in
-  1,648 s (2026-12-10, other agents' work beside it); ds000228-sub-pixar008 at eight threads follows in relay 28.
+  1,648 s (2026-12-10, other agents' work beside it); ds000228-sub-pixar008 likewise (`256a2d66...`, 1,537 s, relay 28).
   Threads add nothing to the band.
 - **Input perturbations** (the program repeats itself, so the band is measured the porting guide's way): `norm.mgz`
   is unsigned bytes, so "±0.5 of the last stored unit" becomes its equivalent for stored integers: every nonzero voxel
@@ -690,32 +910,44 @@ gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on ds000005-sub-01, d
 ds005003-sub-RS001 (the cache and the environment reproduce recon-all's step). The perturbed runs took 2,015 s at four
 threads (ds000005, other agents' work beside them).
 
-**The band so far** **(observed**, relay 27; `compare.py band`; the rest of the realisations in relay 28**)**:
+**The band** **(observed**, relays 27 and 28; `compare.py band --write`, `band.json`; three realisations per head**)**:
 
-| Head | realisations | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) |
-|---|---|---|---|---|---|
-| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 |
-| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 |
-| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 |
+| Head | realisation | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) | label intensities, largest difference |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 | 2 |
+| | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.942 | 3 |
+| | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.939 | 3 |
+| | **band** | **0.614 / 1.599** | | **99.716 %** | **0.677** | |
+| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 | 4 |
+| | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.963 | 2 |
+| | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.955 | 3 |
+| | **band** | **0.422 / 1.454** | | **99.774 %** | **0.781** | |
+| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 | 3 |
+| | p2 | 0.461 / 1.291 / 22.42 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.951 | 2 |
+| | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.956 | 2 |
+| | **band** | **0.507 / 1.702** | | **99.582 %** | **0.779** | |
 
-Being measured (relay 28 completes the table and `band.json`): seeds 2 and 3 on the three heads, and
-ds000228-sub-pixar008 at 8 threads. The perturbed runs took
-2,015 s (ds000005), 2,070 s (ds000228) and 2,062 s (ds005003) at four threads beside other agents' work. On every head
-the morph's fixed fields, node coordinates and node labels were identical; the original positions differed by up to
-7.2 to 12.1 voxels and the label intensities by up to 2.0 to 4.0 (the peak column); the smallest Dice were the small
-structures (choroid plexus, vessels, inferior lateral ventricles, the fifth ventricle, the optic chiasm, white-matter
-hypointensities; ds005003 also the left pallidum, 0.87).
+The band row is the largest mean and 95th percentile and the smallest agreement and Dice over the three; §6.3 uses
+the band's largest per measure and its smallest Dice **per structure** (`band.json`'s `dice`). On every realisation
+of every head the morph's fixed fields (header, geometries, type, affine), its node coordinates and its node labels
+were identical to the reference's, no label was missing from the label intensities (largest difference 2 to 4, the
+peak column), the final morph had no negative node (smallest volume ratio 0.013 to 0.36), the line forms kept all 325
+forms in the recorded order with the same 26 fitted labels and rejections (§5), and the original positions differed
+by up to 6.5 to 18.4 voxels (§3.5: the start of the last level). **Eight threads** (ds000005-sub-01 and
+ds000228-sub-pixar008, `t8`): the recorded morph and label intensities byte for byte. The perturbed runs took 1,855 to
+2,353 s at four threads, the eight-thread runs 1,648 and 1,537 s, all beside other agents' work (not the speed plan's
+timings, §7).
 
-What the first realisation shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.6 mm on
-average in the brain and 1.6 mm at the 95th percentile, three times PLAN.md §11.3's registration row, so the band, not
-the row, decides; the labels it gives differ in 0.28 % of the voxels; the smallest Dice are the small structures
-(ds000005 p1, Dice and the reference's voxels: label 72 (5th ventricle) 0.29 of 5; 63 (right choroid plexus) 0.68 of
-487; 31 (left choroid plexus) 0.69 of 394; 30 (left vessel) 0.74 of 10; 5 (left inferior lateral ventricle) 0.79 of
-71; 85 (optic chiasm) 0.83 of 150; 77 (white-matter hypointensities) 0.87 of 1,455; 58 (right accumbens) 0.88 of 559;
-54 (right amygdala) 0.90 of 1,554; 44 (right inferior lateral ventricle) 0.91 of 193; 26 (left accumbens) 0.91 of
-475). The morph's fixed fields (header, geometries, type, affine), its node coordinates and its node labels are
-identical; its original positions differ by up to 12.1 voxels (§3.5); the label intensities by up to 2.0 (the peak
-column).
+What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.38 to 0.61 mm on average in
+the brain and 1.14 to 1.70 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's registration row (0.2 and 0.5 mm) in every realisation, so the
+band, not the row, decides;
+the labels it gives differ in 0.20 to 0.42 % of the voxels; the smallest Dice are the small structures (ds000005 p1,
+Dice and the reference's voxels: label 72 (5th ventricle) 0.29 of 5; 63 (right choroid plexus) 0.68 of 487; 31 (left
+choroid plexus) 0.69 of 394; 30 (left vessel) 0.74 of 10; 5 (left inferior lateral ventricle) 0.79 of 71; 85 (optic
+chiasm) 0.83 of 150; 77 (white-matter hypointensities) 0.87 of 1,455; 58 (right accumbens) 0.88 of 559; 54 (right
+amygdala) 0.90 of 1,554; 44 (right inferior lateral ventricle) 0.91 of 193; 26 (left accumbens) 0.91 of 475;
+ds005003 also the left pallidum, 0.87).
+
 
 ### 6.5 The candidate
 
@@ -755,10 +987,22 @@ else ran on the machine.
 |---|---|---|---|
 | FS-271 | an option given fewer arguments than it takes: reads past the arguments (a crash for numbers and files read at once) | `mri_ca_register: option <argument> needs more arguments`, status 1 | the same (rule B; FreeSurfer's crash is not reproduced) |
 | FS-273 | a 101st `-ri` writes past the table of 100 names; the count's check then does not fire (§2.7) | `mri_ca_register: too many intensity files specified (max 100)`, status 253 | the same (rule B; memory contents) |
-| FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule C: kept in both modes (measured in relay 28) | the same |
+| FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule D: kept in both modes; no accepted state of FreeSurfer's runs comes near it (relay 28), its trial states wait for the replica's count | the same |
+| FS-274 | the renormalisation's MR histogram places bin `i` at `(i + 1) b`, one bin above the values it counts: the windows keep `lo − 1` to `hi − 1` (and the top value), the peak's position used in the range checks and printed is one above its value (§4.9 steps 2 and 3.4) | rule D: FreeSurfer's kept in both modes until measured | the same |
+| FS-275 | the label term takes the right white matter's class (41) for every white-matter-like node label other than 2, left ones included; those left nodes then have no such class and are skipped (§4.8 step 1) | rule D: kept in both modes until measured | the same |
+| FS-276 | the label term's regional classifier gives a label whose prior weights sum to 0 undefined (NaN) numbers; such a class never wins, or wins every comparison when it is the first (§4.8 step 1) | rule D: kept in both modes until measured | the same |
+| FS-277 | the label term's last step sets the displacement to `λ_L · d` with no limit, discarding the ±1 limit of its earlier step (moves of up to `label_dist`, 10 voxels, per gradient before smoothing) (§4.8 step 3) | rule D: kept in both modes until measured | the same |
+| FS-278 | the label term's anterior/posterior check: a node it removes keeps the displacement the earlier steps added (it only stops being a label node), and the manual-point exemption reads a flag from the morph that is never set (§4.8 step 3) | rule D: kept in both modes until measured | the same |
+| FS-279 | the renormalisation builds every input frame's atlas histogram (and the peaks of step 5) from the classes' first-frame means, so a second input frame is fitted against the first frame's intensities (§4.9 step 3.3; not recon-all's one-frame call) | rule A: each frame's own means | the first frame's means for every frame |
+| FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
+| FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
 
-## 9. Next (relay 28 of the spec writer)
+## 9. Open items (after relay 28 of the spec writer)
 
-§4.7, §4.8, §4.9 and §2.5's inverse as maths; §2.7's error codes and §6.6's command-line cases observed; the band
-completed (§6.4) and written into this file and `band.json`; the line forms of §5 checked against the band runs'
-outputs.
+- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401) are measured by the replica (track A): each correction
+  switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's
+  behaviour, and so does this spec.
+- The methods of the options recon-all does not use (§2.4) are stated by their effects only; a clean room may refuse
+  them with a clear message until a later relay of the spec writer states them.
+- More heads in the band (ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16): the same `runs` command; the plan
+  and the measures do not change.

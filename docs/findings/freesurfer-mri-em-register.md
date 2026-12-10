@@ -81,3 +81,13 @@ not ported yet` (status 1): `-var`, `-robust`, `-flash`, `-flash_parms`, a FLASH
 - **Threads**: `larmorx-freesurfer-gca`'s `tests/samples_threads.rs` (the log probability at 1, 2, 3 and 7 threads,
   and the untouched evaluation: the same bits and voxels); direct runs of ds000005's two calls at 8 threads gave the
   recorded transforms and logs.
+- **Speed at equal thread counts** (`validation/probes/fs-speed/time_em_register.sh`, ds000005-sub-01-classic's
+  `-uns 3 -mask brainmask.mgz` call, the call both streams run; FreeSurfer's official program with
+  `OMP_NUM_THREADS=n` and the port with `--n-threads n` alternately, three rounds, medians; track A's and track E's
+  relays ran beside it on the machine): 1 thread FreeSurfer 353.4 s, the port 160.9 s (305.2-363.3 against
+  137.6-176.5); 4 threads 94.3 s against 43.5 s; 8 threads 60.8 s against 29.5 s. Every port run's transform and log
+  were FreeSurfer's (one answer for any count). The `-skull` call: the replays (one thread, six at a time) took
+  162-225 s against FreeSurfer's 372-529 s on one thread in the recorded `classic-1thread` runs.
+- **Memory**: ds000005's `-skull` call, the port's peak resident set 515 MB at 4 and 8 threads (FreeSurfer's
+  `#VMPC#` VmPeak 813,552 kB on the recorded run); the memory entry of `tests/parity/test_memory_peak.py` is relay
+  58's.

@@ -173,8 +173,15 @@ dependencies = [
 name = "larmorx-freesurfer-atlas"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-gca",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
+ "larmorx-freesurfer-volume",
+ "larmorx-freesurfer-volumes",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

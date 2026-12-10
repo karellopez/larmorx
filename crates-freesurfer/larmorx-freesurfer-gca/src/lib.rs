@@ -19,15 +19,18 @@
 pub mod autoencoder;
 pub mod cma_names;
 pub mod concat;
+pub mod covar;
 pub mod ctab_cma;
 pub mod gca;
 pub mod gcam;
 pub mod gcam_write;
+pub mod histoscale;
 pub mod likely;
 pub mod ltamatrix;
 pub mod morph;
 pub mod read;
 pub mod regdat;
+pub mod samples;
 pub mod surftransform;
 pub mod transform;
 

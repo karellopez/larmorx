@@ -493,6 +493,14 @@ pub fn prelude() -> Vec<String> {
         "-t",
         "init.lta",
     ]);
+    add(&["-s", "1", "-example", "in.mgz", "aseg.mgz"]);
+    add(&["-s", "1", "-example", "in.mgz", "nothere.mgz"]);
+    add(&["-s", "1", "-example", "nothere.mgz", "aseg.mgz"]);
+    add(&["-s", "1", "-insert", "17", "90", "16", "16", "16", "1"]);
+    add(&[
+        "-s", "1", "-insert", "17", "90", "16", "16", "16", "1", "-insert", "53", "85", "20", "14",
+        "16", "0",
+    ]);
     out
 }
 

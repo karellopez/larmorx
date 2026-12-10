@@ -55,7 +55,8 @@ use larmorx_freesurfer_gca::covar::{
     gca_fix_singular_covariance_matrices, gca_regularize_covariance,
 };
 use larmorx_freesurfer_gca::edit::{
-    gca_remove_hemi, gca_remove_label, gca_renormalize_class, gca_renormalize_intensities,
+    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_class,
+    gca_renormalize_intensities, gca_renormalize_to_example,
 };
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
@@ -88,7 +89,7 @@ use larmorx_freesurfer_volume::cma::{
 };
 use larmorx_freesurfer_volume::conformed::mri_conformed;
 use larmorx_freesurfer_volume::coords::center_of_mass;
-use larmorx_freesurfer_volume::labels::mri_fill_box;
+use larmorx_freesurfer_volume::labels::{mri_erase_border_planes, mri_fill_box};
 use larmorx_freesurfer_volume::ltaops::lta_fill_inverse;
 use larmorx_freesurfer_volume::ltawrite::lta_write_ex;
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
@@ -678,7 +679,6 @@ pub fn get_option(
             v[1]
         );
         o.insertions.push([v[0], v[1], v[2], v[3], v[4], v[5]]);
-        unported(o, "-insert (GCAinsertLabels)");
         return Ok(6);
     }
     if ieq(g, "T2MASK") {
@@ -842,7 +842,6 @@ pub fn get_option(
             val(1),
             val(2)
         );
-        unported(o, "-example (GCArenormalizeToExample)");
         return Ok(2);
     }
     if eq("SAMPLES") {
@@ -1523,6 +1522,34 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "done.");
         let _ = r.out.flush();
     }
+    if let Some(t1_name) = o.example_t1.clone() {
+        let seg_name = o.example_segmentation.clone().unwrap_or_default();
+        let Some(mut seg) = read(g, r, &seg_name)? else {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read example segmentation from {seg_name}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        };
+        let Some(t1) = read(g, r, &t1_name)? else {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read example T1 from {t1_name}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        };
+        let _ = writeln!(
+            r.out,
+            "scaling atlas intensities using specified examples..."
+        );
+        let _ = r.out.flush();
+        mri_erase_border_planes(g, r.err, &mut seg, 1)?;
+        gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, o.ggca_label)?;
+    }
     if o.sample_fname.is_some() {
         // FS-1387: FreeSurfer writes the samples here, before it has any (a list it never made, of
         // 240), and crashes; by default only the samples of each scale are written
@@ -1600,6 +1627,23 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             unreachable!("MRIconvolveGaussian without a destination makes one")
         };
         mri_in = m;
+    }
+    if !o.insertions.is_empty() {
+        // the transform's array as GCAinsertLabels reads it: its type and matrix
+        let mut l = lta_alloc(g, r.out, r.err, 1, Some(&mri_in))?;
+        l.ltype = LINEAR_VOX_TO_VOX;
+        l.xforms[0].m_l = Some(parms.m_l.clone());
+        let mut t = Transform::new(LINEAR_VOX_TO_VOX, Xform::Lta(l));
+        gca_insert_labels(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            &mut gca,
+            &mri_in,
+            &mut t,
+            &o.insertions,
+        )?;
     }
     // the searches
     let libm = Libm::quiet(g.mode());

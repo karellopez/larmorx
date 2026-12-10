@@ -3629,6 +3629,14 @@ defects! {
         "mri_em_register -norm with an input of odd extent reads its smoothed bias field one voxel past each row's end (the next row's first voxel; past the field's end, memory it does not own); by default the nearest voxel of the field, noted";
     FS_1389 = "FS-1389", "FreeSurfer", true,
         "mri_em_register -norm with an input of type int or long says it cannot normalize that type and then crashes writing no volume; a clear error by default (reproduce: status 139)";
+    FS_1390 = "FS-1390", "FreeSurfer", true,
+        "mri_em_register -example reads its example segmentation's slices up to the segmentation's number of rows, not its number of slices: fewer slices are counted when there are fewer rows, and slices it does not have are read when there are more; larmorx reads every slice by default (reproduce: the rows' number where it is the smaller), noted";
+    FS_1391 = "FS-1391", "FreeSurfer", true,
+        "mri_em_register -example with a negative label in its example segmentation counts it before its tables (memory it does not own); larmorx skips it as a bad label, in both modes, noted";
+    FS_1392 = "FS-1392", "FreeSurfer", true,
+        "mri_em_register -insert with a cube reaching more than 500 voxels past the volume reads past the volume's index tables (memory it does not own); larmorx clamps to the volume, in both modes, noted";
+    FS_1393 = "FS-1393", "FreeSurfer", true,
+        "mri_em_register -insert at an atlas node whose label list is full (or a prior point without one) writes the new label past the list's end (memory it does not own); larmorx grows the list, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

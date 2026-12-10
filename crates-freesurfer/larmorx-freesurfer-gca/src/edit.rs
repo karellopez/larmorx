@@ -9,14 +9,15 @@
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-em-register.md`):
 //! FS-1377 (a mean outside the modes' 256 bins), FS-1378 (a mode of no class), FS-1379 (a node
-//! without classes given the unknown label).
+//! without classes given the unknown label), FS-1390 and FS-1391 (`-example`'s segmentation),
+//! FS-1392 and FS-1393 (`-insert`). Also `GCArenormalizeToExample` and `GCAinsertLabels`.
 
 // FreeSurfer's index loops kept as written (several arrays indexed together)
 #![allow(clippy::needless_range_loop)]
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1377, FS_1378, FS_1379};
+use larmorx_core::defects::{FS_1377, FS_1378, FS_1379, FS_1390, FS_1391, FS_1392, FS_1393};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::sse;
@@ -417,6 +418,276 @@ pub fn gca_renormalize_intensities(
                             );
                         }
                         gc.means[0] = sse::mul(scales[i], gc.means[0]);
+                    }
+                }
+            }
+        }
+    }
+    Ok(NO_ERROR)
+}
+
+/// `GCArenormalizeToExample(gca, mri_seg, mri_T1)`: each label's intensity in an example (its
+/// mode, `MRIhistogramLabel` of 256 bins, for more than 20 voxels; its mean for 11 to 20; none
+/// for fewer, nor for the unknown label), then `GCArenormalizeIntensities` of every label below
+/// `MAX_CMA_LABEL`. A label above `MAX_CMA_LABEL` gives `GCArenormalizeToExample: bad label <l>`
+/// (`ERROR_BADPARM`) and is skipped. FS-1390: FreeSurfer walks the segmentation's slices up to its
+/// height, not its depth; by default its depth (`reproduce`: its height where that is the smaller,
+/// as FreeSurfer reads then; a larger height reads slices it does not have, the depth used).
+/// FS-1391: a negative label is counted before FreeSurfer's tables; here it is a bad label, in
+/// both modes, noted.
+#[allow(clippy::too_many_arguments)]
+pub fn gca_renormalize_to_example(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gca: &mut Gca,
+    mri_seg: &larmorx_freesurfer_mri::mri::Mri,
+    mri_t1: &larmorx_freesurfer_mri::mri::Mri,
+    ggca_label: i32,
+) -> Result<i32, Fatal> {
+    use larmorx_freesurfer_core::histo::histo_find_highest_peak_in_region;
+    use larmorx_freesurfer_core::log::ERROR_BADPARM;
+    use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
+    use larmorx_freesurfer_volume::cma::MAX_CMA_LABEL;
+    use larmorx_freesurfer_volume::mrihisto::mri_histogram_label;
+    let n = MAX_CMA_LABEL as usize + 1;
+    let labels: Vec<i32> = (0..n as i32).collect();
+    let mut intensities = vec![0f32; n];
+    let mut counts = vec![0i32; n];
+    let (width, height) = (mri_seg.vg.width, mri_seg.vg.height);
+    let mut depth = mri_seg.vg.depth;
+    if height != depth {
+        g.notices.add(
+            &FS_1390,
+            format!("GCArenormalizeToExample: a segmentation of {height} rows and {depth} slices: FreeSurfer reads {height} slices"),
+        );
+        if g.notices.reproduce() && height < depth {
+            depth = height;
+        }
+    }
+    for z in 0..depth {
+        for y in 0..height {
+            for x in 0..width {
+                let v = mri_get_vox_val(g, err, mri_seg, x, y, z, 0, 0)?;
+                let label = nint(g, f64::from(v));
+                if label > MAX_CMA_LABEL || label < 0 {
+                    if label < 0 {
+                        g.notices.add(
+                            &FS_1391,
+                            format!("GCArenormalizeToExample: the label {label} is counted before FreeSurfer's tables; skipped as a bad label"),
+                        );
+                    }
+                    log::error_printf(
+                        g,
+                        err,
+                        ERROR_BADPARM,
+                        &format!("GCArenormalizeToExample: bad label {label}"),
+                    );
+                    continue;
+                }
+                let t = mri_get_vox_val(g, err, mri_t1, x, y, z, 0, 0)?;
+                intensities[label as usize] = sse::add(intensities[label as usize], t);
+                counts[label as usize] += 1;
+            }
+        }
+    }
+    intensities[0] = 0.0;
+    for label in 1..n {
+        if counts[label] <= 10 {
+            continue;
+        }
+        if counts[label] > 20 {
+            let h = mri_histogram_label(g, err, mri_t1, mri_seg, label as i32, 256)?;
+            let peak = histo_find_highest_peak_in_region(&h, 0, h.nbins);
+            intensities[label] = if peak >= 0 {
+                h.bins[peak as usize]
+            } else {
+                // a histogram without a count (no voxel of the label in the T1's range)
+                g.notices.add(
+                    &FS_1378,
+                    "GCArenormalizeToExample: a label histogram without a count: FreeSurfer reads before its bins (0 with glibc's allocator)",
+                );
+                0.0
+            };
+        } else {
+            intensities[label] = sse::div(intensities[label], counts[label] as f32);
+        }
+    }
+    let m = MAX_CMA_LABEL as usize;
+    gca_renormalize_intensities(
+        g,
+        out,
+        err,
+        gca,
+        &labels[..m],
+        &intensities[..m],
+        ggca_label,
+    )
+}
+
+/// `GCAinsertLabels(gca, mri, transform, ninsertions, labels, intensities, coords, whalf)`: for
+/// each insertion (`inserting label <l> (<name>) at (<x>, <y>, <z>) with intensity = <i>`), every
+/// voxel of the cube of half-width `whalf` around its point (clamped to the volume by its index
+/// tables) maps to a node and a prior point; a node without the label gains a class of it (mean
+/// the intensity, variance `MIN_VAR` (25), training count the node's, which doubles; the other
+/// classes keep their means, covariances and training counts and lose their counts of prior-only
+/// training and regularization; `inserting label <name> at node (<x>, <y>, <z>)`), a prior point
+/// without it holds it alone with prior 1 (`inserting label <name> at prior (<x>, <y>, <z>)`).
+/// FS-1392: a cube past the volume's index tables (500 voxels beyond its sides) reads past them;
+/// here clamped, in both modes, noted. FS-1393: a node or prior point whose label list is full
+/// (or empty) is written past its end; here the list grows, in both modes, noted. An atlas with
+/// neighbour statistics (FreeSurfer's `-exvivo`) is not ported yet.
+#[allow(clippy::too_many_arguments)]
+pub fn gca_insert_labels(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &larmorx_freesurfer_core::run::Environment,
+    gca: &mut Gca,
+    mri: &larmorx_freesurfer_mri::mri::Mri,
+    transform: &mut crate::transform::Transform,
+    insertions: &[[i32; 6]],
+) -> Result<i32, Fatal> {
+    use crate::gca::{GCA_NO_MRF, Gc1d, gca_source_voxel_to_prior};
+    use larmorx_freesurfer_mri::mri::MAX_INDEX;
+    const MIN_VAR: f32 = 25.0;
+    if gca.flags & GCA_NO_MRF == 0 {
+        let _ = writeln!(
+            err,
+            "GCAinsertLabels: an atlas with neighbour statistics is not ported yet"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    let tal = crate::samples::template_to_prior_matrix(gca);
+    let nu = gca.ninputs.max(0) as usize;
+    let ncov = nu * (nu + 1) / 2;
+    let index = |g: &mut Globals, v: i32, len: i32| -> i32 {
+        if v < -MAX_INDEX || v >= len + MAX_INDEX {
+            g.notices.add(
+                &FS_1392,
+                format!("GCAinsertLabels: the coordinate {v} lies past the index table of an axis of {len} voxels"),
+            );
+        }
+        v.clamp(0, (len - 1).max(0))
+    };
+    for &[label, intensity, x, y, z, whalf] in insertions {
+        let _ = writeln!(
+            out,
+            "inserting label {label} ({}) at ({x}, {y}, {z}) with intensity = {intensity}",
+            cma_label_to_name(label)
+        );
+        for xk in -whalf..=whalf {
+            for yk in -whalf..=whalf {
+                for zk in -whalf..=whalf {
+                    let xi = index(g, x + xk, mri.vg.width);
+                    let yi = index(g, y + yk, mri.vg.height);
+                    let zi = index(g, z + zk, mri.vg.depth);
+                    let (_, p) = gca_source_voxel_to_prior(
+                        g,
+                        out,
+                        err,
+                        env,
+                        gca,
+                        &tal,
+                        transform,
+                        [xi, yi, zi],
+                    )?;
+                    let nd = gca_prior_to_node(g, gca, p);
+                    if let Some(ni) = node_at(gca, nd[0], nd[1], nd[2]) {
+                        let total_training = gca.nodes[ni].total_training;
+                        let gcan = &mut gca.nodes[ni];
+                        let nl = (gcan.nlabels.max(0) as usize).min(gcan.labels.len());
+                        if !gcan.labels[..nl].iter().any(|&l| i32::from(l) == label) {
+                            let _ = writeln!(
+                                out,
+                                "inserting label {} at node ({}, {}, {})",
+                                cma_label_to_name(label),
+                                nd[0],
+                                nd[1],
+                                nd[2]
+                            );
+                            let mut gcs: Vec<Gc1d> = Vec::with_capacity(nl + 1);
+                            for old in gcan.gcs.iter().take(nl) {
+                                gcs.push(Gc1d {
+                                    means: old.means.clone(),
+                                    covars: old.covars.clone(),
+                                    nbrs: None,
+                                    ntraining: old.ntraining,
+                                    n_just_priors: 0,
+                                    regularized: 0,
+                                });
+                            }
+                            let mut means = vec![0f32; nu].into_boxed_slice();
+                            let mut covars = vec![0f32; ncov].into_boxed_slice();
+                            if let Some(m) = means.first_mut() {
+                                *m = intensity as f32;
+                            }
+                            if let Some(c) = covars.first_mut() {
+                                *c = MIN_VAR;
+                            }
+                            gcs.push(Gc1d {
+                                means,
+                                covars,
+                                nbrs: None,
+                                ntraining: total_training,
+                                n_just_priors: 0,
+                                regularized: 0,
+                            });
+                            gcan.total_training = gcan.total_training.wrapping_mul(2);
+                            gcan.gcs = gcs.into_boxed_slice();
+                            if nl >= gcan.labels.len() {
+                                g.notices.add(
+                                    &FS_1393,
+                                    format!("GCAinsertLabels: the label list of node ({}, {}, {}) is full: FreeSurfer writes past it", nd[0], nd[1], nd[2]),
+                                );
+                                let mut l = gcan.labels.to_vec();
+                                l.resize(nl + 1, 0);
+                                gcan.labels = l.into_boxed_slice();
+                                gcan.max_labels = gcan.max_labels.max(nl as i32 + 1);
+                            }
+                            gcan.labels[nl] = label as u16;
+                            gcan.nlabels = nl as i32 + 1;
+                        }
+                    }
+                    let (code, pp) = gca_source_voxel_to_prior(
+                        g,
+                        out,
+                        err,
+                        env,
+                        gca,
+                        &tal,
+                        transform,
+                        [xi, yi, zi],
+                    )?;
+                    if code != NO_ERROR {
+                        continue;
+                    }
+                    let Some(pi) = prior_at(gca, pp[0], pp[1], pp[2]) else {
+                        continue;
+                    };
+                    let gcap = &mut gca.priors[pi];
+                    let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
+                    if !gcap.labels[..nl].iter().any(|&l| i32::from(l) == label) {
+                        let _ = writeln!(
+                            out,
+                            "inserting label {} at prior ({}, {}, {})",
+                            cma_label_to_name(label),
+                            pp[0],
+                            pp[1],
+                            pp[2]
+                        );
+                        if gcap.labels.is_empty() || gcap.priors.is_empty() {
+                            g.notices.add(
+                                &FS_1393,
+                                format!("GCAinsertLabels: prior point ({}, {}, {}) holds no label list: FreeSurfer writes past it", pp[0], pp[1], pp[2]),
+                            );
+                            gcap.labels = vec![0u16].into_boxed_slice();
+                            gcap.priors = vec![0f32].into_boxed_slice();
+                            gcap.max_labels = gcap.max_labels.max(1);
+                        }
+                        gcap.nlabels = 1;
+                        gcap.priors[0] = 1.0;
+                        gcap.labels[0] = label as u16;
                     }
                 }
             }

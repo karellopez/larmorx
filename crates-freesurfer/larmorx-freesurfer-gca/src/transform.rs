@@ -805,7 +805,7 @@ pub fn gcam_sample_morph(
 }
 
 /// [`gcam_sample_morph`]'s arithmetic; `None` when a corner is outside the nodes.
-fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> {
+pub(crate) fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, [f32; 3])> {
     let sp = gcam.spacing as f32;
     let (x, y, z) = (sse::div(x, sp), sse::div(y, sp), sse::div(z, sp));
     let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);

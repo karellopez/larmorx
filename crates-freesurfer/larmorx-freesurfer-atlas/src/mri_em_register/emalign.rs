@@ -154,8 +154,17 @@ pub fn open_log_file(g: &mut Globals, r: &mut Run, parms: &mut Parms) -> Result<
 /// `logIntegration(parms, n, rms)`: `<n + 1>: rms = <rms>` (three digits, `%2.3f`) in the log.
 fn log_integration(parms: &mut Parms, n: i32, rms: f64) {
     if let Some(f) = parms.log.as_mut() {
-        let _ = writeln!(f, "{}: rms = {}", cf("%3.3d", f64::from(n + 1)), cfmt::f(rms, 3));
+        let _ = writeln!(f, "{}: rms = {}", d3(n + 1), cfmt::f(rms, 3));
         let _ = f.flush();
+    }
+}
+
+/// `%3.3d`: at least three digits (after a minus sign).
+fn d3(n: i32) -> String {
+    if n < 0 {
+        format!("-{:03}", -i64::from(n))
+    } else {
+        format!("{n:03}")
     }
 }
 
@@ -620,8 +629,7 @@ impl FsFunctions for Em<'_, '_, '_, '_> {
         let n = self.parms.start_t + itno;
         let _ = writeln!(
             self.out,
-            "dfp_em_step_func: {}: -log(p) = {}",
-            cf("%03d", f64::from(n)),
+            "dfp_em_step_func: {n:03}: -log(p) = {}",
             cfmt::f(f64::from(sse), 1)
         );
         let _ = self.out.flush();
@@ -808,8 +816,8 @@ pub fn mri_em_align(
         i += 1;
         let _ = writeln!(
             r.out,
-            "outof QuasiNewtonEMA: {}: -log(p) = {}  tol {}",
-            cf("%03d", f64::from(parms.start_t + i)),
+            "outof QuasiNewtonEMA: {:03}: -log(p) = {}  tol {}",
+            parms.start_t + i,
             cf("%6.1f", f64::from(pcurrent)),
             cfmt::f(parms.tol, 6)
         );

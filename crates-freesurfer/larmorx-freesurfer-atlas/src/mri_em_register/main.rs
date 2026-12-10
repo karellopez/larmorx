@@ -19,7 +19,8 @@
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-em-register.md`):
 //! FS-1371 (the first EM alignment's clamp and its discarded result), FS-1372, FS-1373 (the stable
-//! samples' reads), FS-1374 (a long output name), FS-1375 (an option without its values).
+//! samples' reads), FS-1374 (a long output name), FS-1375 (an option without its values), FS-1376 (`-skull`
+//! sets only the unknown samples' spacing).
 
 use std::io::Write;
 use std::path::Path;
@@ -176,6 +177,7 @@ pub struct Options {
     pub gclamp: f64,
     pub remove_cerebellum: bool,
     pub bigvent: bool,
+    /// `skull`: never set by an option (FS-1376), so its branches never run.
     pub skull: bool,
     pub rigid: bool,
     pub max_scale_pct: f32,
@@ -628,7 +630,8 @@ pub fn get_option(
             "aligning to atlas containing skull, setting unknown_nbr_spacing = {}",
             o.unknown_nbr_spacing
         );
-        o.skull = true;
+        // FS-1376: the option sets only the spacing; the file static `skull` (brain labels
+        // excluded from the samples, the neck removed, the histogram's skull threshold) is never set
         return Ok(0);
     }
     if ieq(g, "rusage") {

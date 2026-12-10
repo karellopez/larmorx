@@ -3601,6 +3601,8 @@ defects! {
         "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer writes past a fixed buffer (the log file's name) and may crash or write its log elsewhere; larmorx uses the whole name by default, noted";
     FS_1375 = "FS-1375", "FreeSurfer", true,
         "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
+    FS_1376 = "FS-1376", "FreeSurfer", false,
+        "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
 }
 
 /// The register entry with ID `id`.

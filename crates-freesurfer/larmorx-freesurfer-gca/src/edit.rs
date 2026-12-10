@@ -470,7 +470,7 @@ pub fn gca_renormalize_to_example(
             for x in 0..width {
                 let v = mri_get_vox_val(g, err, mri_seg, x, y, z, 0, 0)?;
                 let label = nint(g, f64::from(v));
-                if label > MAX_CMA_LABEL || label < 0 {
+                if !(0..=MAX_CMA_LABEL).contains(&label) {
                     if label < 0 {
                         g.notices.add(
                             &FS_1391,

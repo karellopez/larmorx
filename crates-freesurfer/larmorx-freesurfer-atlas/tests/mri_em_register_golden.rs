@@ -32,10 +32,9 @@ fn cases_digest(mode: UpstreamDefects, threads: Option<usize>) -> String {
             .map(|line| {
                 sc.spawn(move || match threads {
                     // the thread count the program prints is the one difference a count makes
-                    Some(n) => cases::run_line_threads(line, mode, n).0.replace(
-                        &format!("for OpenMP = {n} =="),
-                        "for OpenMP = 1 ==",
-                    ),
+                    Some(n) => cases::run_line_threads(line, mode, n)
+                        .0
+                        .replace(&format!("for OpenMP = {n} =="), "for OpenMP = 1 =="),
                     None => cases::run_line(line, mode).0,
                 })
             })
@@ -52,7 +51,10 @@ fn cases_digest(mode: UpstreamDefects, threads: Option<usize>) -> String {
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
-    assert_eq!(cases_digest(UpstreamDefects::Reproduce, None), OFFICIAL_SHA256);
+    assert_eq!(
+        cases_digest(UpstreamDefects::Reproduce, None),
+        OFFICIAL_SHA256
+    );
 }
 
 #[test]
@@ -75,6 +77,9 @@ fn three_threads_give_the_official_outputs() {
 #[test]
 #[ignore]
 fn print_values() {
-    println!("reproduce {}", cases_digest(UpstreamDefects::Reproduce, None));
+    println!(
+        "reproduce {}",
+        cases_digest(UpstreamDefects::Reproduce, None)
+    );
     println!("fix {}", cases_digest(UpstreamDefects::Fix, None));
 }

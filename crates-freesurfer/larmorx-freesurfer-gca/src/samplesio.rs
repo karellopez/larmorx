@@ -593,12 +593,8 @@ pub fn gca_normalize_samples(
                         as f32;
                 }
                 b = sse::div(b, gca.ninputs as f32);
-                if b < MIN_BIAS {
-                    b = MIN_BIAS;
-                }
-                if b > MAX_BIAS {
-                    b = MAX_BIAS;
-                }
+                // a NaN stays NaN, as FreeSurfer's two comparisons leave it
+                b = b.clamp(MIN_BIAS, MAX_BIAS);
                 let v = nint(g, f64::from(b)) as i16;
                 mri_set_vox_val(g, err, &mut bias, x, y, z, 0, f32::from(v), 0)?;
             }
@@ -745,14 +741,8 @@ pub fn gca_normalize_samples(
                     val = sse::mul64(val, f64::from(b));
                     let v = match ty {
                         MRI_UCHAR => {
-                            let c = if val < 0.0 {
-                                0.0
-                            } else if val > 255.0 {
-                                255.0
-                            } else {
-                                val
-                            };
-                            f32::from(nint(g, c) as u8)
+                            // a NaN stays NaN, as FreeSurfer's two comparisons leave it
+                            f32::from(nint(g, val.clamp(0.0, 255.0)) as u8)
                         }
                         MRI_SHORT => f32::from(nint(g, val) as i16),
                         MRI_USHRT => f32::from(nint(g, val) as u16),

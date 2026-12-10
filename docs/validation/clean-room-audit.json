@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-10-freesurfer-batch-144",
+ "dossier": "2026-12-10-freesurfer-batch-145",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 592770,
+  "accesses": 592942,
   "agents": 622,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1089,
-  "archived_files": 1089,
+  "archive_checksums_matched": 1090,
+  "archived_files": 1090,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -798,14 +798,18 @@
    "2026-12-10-session-transcripts-freesurfer-batch-144": {
     "files": 11,
     "sha256": "b3d8412d7a2498a6520b4a2026fb6004a5adef5bf60fecc8d059825e63ad1a8a"
+   },
+   "2026-12-10-session-transcripts-freesurfer-batch-145": {
+    "files": 1,
+    "sha256": "7a4f7b4b558c29a690bac5ea689ffe34bb0798266d1461a73a238b23dc1c7ace"
    }
   },
-  "commits_printed": 6227,
+  "commits_printed": 6232,
   "distinct_transcripts": 626,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
    "agents_without_worktree": 517,
-   "bad_lines": 17,
+   "bad_lines": 18,
    "calls_without_result": 164,
    "compaction_parent_missing": 9,
    "compactions": 114,
@@ -813,13 +817,13 @@
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 10855
+   "unresolved_paths": 10863
   },
-  "last_record": "2026-12-10 17:27 UTC",
+  "last_record": "2026-12-10 19:40 UTC",
   "live_files": 626,
-  "live_files_also_archived": 626,
+  "live_files_also_archived": 625,
   "sessions": 4,
-  "tool_calls": 166353,
+  "tool_calls": 166385,
   "tool_calls_by_tool": [
    [
     "Agent",
@@ -835,7 +839,7 @@
    ],
    [
     "Bash",
-    146824
+    146855
    ],
    [
     "CronCreate",
@@ -907,12 +911,12 @@
    ],
    [
     "Write",
-    7656
+    7657
    ]
   ],
-  "transcript_bytes": 47805690410,
-  "transcript_files": 1715,
-  "unique_paths": 105927
+  "transcript_bytes": 48123363946,
+  "transcript_files": 1716,
+  "unique_paths": 105959
  },
  "levels": [
   [
@@ -993,7 +997,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "b1af9e71"
+  "verdicts_repository": "ba54881a"
  },
  "overview": {
   "agents_by_role": [

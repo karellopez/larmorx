@@ -279,15 +279,25 @@ def label(head: str, morph: Path, folder: Path) -> dict:
 
 def job(args: argparse.Namespace) -> int:
     head, variant = args.head, args.variant
+    done = work(head, variant) / f"DONE-{args.kind}.json"
+    if done.is_file() and not args.again:  # finished in an earlier session: kept, not run again
+        print(done.read_text().strip(), flush=True)
+        return 0
     if args.kind == "register":
         seed = int(variant[1:]) if variant.startswith("p") else None
         r = register(head, variant, args.threads, seed)
-        print(json.dumps({"head": head, "variant": variant, "register": r}), flush=True)
+        text = json.dumps({"head": head, "variant": variant, "register": r})
+        print(text, flush=True)
+        if r["status"] == 0:
+            done.write_text(text + "\n")
         return 0 if r["status"] == 0 else 1
     morph = (subject_mri(head) / "transforms" / "talairach.m3z" if variant == "ref"
              else work(head, variant) / "mri" / "transforms" / "talairach.m3z")  # fmt: skip
     r = label(head, morph, work(head, variant) / "label")
-    print(json.dumps({"head": head, "variant": variant, "label": r}), flush=True)
+    text = json.dumps({"head": head, "variant": variant, "label": r})
+    print(text, flush=True)
+    if r["status"] == 0:
+        done.write_text(text + "\n")
     return 0 if r["status"] == 0 else 1
 
 
@@ -738,6 +748,7 @@ def main() -> int:
     j.add_argument("--variant", required=True)
     j.add_argument("--kind", choices=("register", "label"), required=True)
     j.add_argument("--threads", type=int, default=1)
+    j.add_argument("--again", action="store_true")
     b = sub.add_parser("band")
     b.add_argument("--write", action="store_true")
     c = sub.add_parser("candidate")

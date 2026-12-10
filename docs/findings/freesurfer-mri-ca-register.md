@@ -190,3 +190,24 @@ Checked after the changes on the 12 recorded classic runs (sets `init`, `terms` 
 threads, `small` at 1 and 3): all identical in both modes. The new test
 `tests/gcam_terms_threads.rs` compares the chunked energy and terms with FreeSurfer's loops written
 out plainly and across 1, 2, 3, 5 and 8 threads on a morph of three chunks and a part.
+
+Timings after the changes (`validation/probes/fs-careg/time_pieces.sh <ws> <careg_probe> 3 "A B G L"`
+on ds000005's recorded inputs, both sides alternating in one boxed loop, 3 rounds, medians, seconds;
+tracks C and E and the orchestrator's checks ran beside, load 11 to 32 of 32; log
+`<scratch>/A/rl65/times.log`):
+
+| threads | set-up (A): FreeSurfer / port | relay 64's pieces (B - A) | 3 gradients (G - A) | 3 label terms (L - A) |
+|---|---|---|---|---|
+| 1 | 8.66 / 4.67 | 13.25 / 14.07 | 17.05 / 9.12 | 4.41 / 2.97 |
+| 4 | 8.21 / 3.96 | 5.12 / 5.14 | 6.67 / 5.44 | 1.91 / 2.53 |
+| 8 | 7.23 / 3.84 | 4.31 / 3.84 | 6.20 / 4.63 | 2.49 / 2.50 |
+
+(G and L include reading the recorded `talairach.m3z` and the metric properties; B the energies and
+terms of relay 64.) The set-up and the gradient are faster at every count; relay 64's pieces are
+level at 4 and faster at 8 threads but 6 % slower at one thread, where the log-likelihood energy is
+the port's largest cost left (gdb samples 135 against FreeSurfer's 80 before the changes: a sampler
+called through `dyn`, the 27 neighbours' labels of each unknown node read from the 264-byte nodes);
+the label term is level at 8 threads and slower at 4 (FreeSurfer's `MRIstdNonzero` and
+`VLSTcreate` are faster than fs.filter's and fs.volume's generic voxel reads: told to tracks D and
+C). Each registration iteration computes one gradient and about 15 RMS values (energies), so the
+energies are the next speed item.

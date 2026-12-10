@@ -64,3 +64,12 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
     evaluations, 5 smoothness and Jacobian terms, the smoothing and 5 log-likelihood terms on the
     recorded positions) 12.3 / 5.6 / 4.1 s for FreeSurfer and 16.8 / 6.9 / 5.2 s for the port: the
     port is SLOWER, to be profiled and fixed (track A's next item).
+- 2026-12-10 (relay 65): sets `label` (the label term at GCAMinit's and the recorded final
+  positions, the label energy after each) and `grad` (`gcamComputeGradient` and `GCAMcomputeRMS` at
+  both) added; `small` extended with two gradients (the second with `navgs` 2 and `max_grad` 0.001)
+  and re-pinned (stdout `0e9fde16...`). After the speed changes: `init`, `terms` at one and four
+  threads, `label` at one and four, `grad` at one and four, on the 12 recorded classic runs, all
+  identical in both modes (at four threads the RMS lines too are counted apart: FS-1402 through the
+  SSE); `small` at one and three threads identical. `time_pieces.sh` gained the op sets `G` (three
+  gradients) and `L` (three label terms) and an argument naming the sets; its results are in
+  `docs/findings/freesurfer-mri-ca-register.md` ("Speed (relay 65)").

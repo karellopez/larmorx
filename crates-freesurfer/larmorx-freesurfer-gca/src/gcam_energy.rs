@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The energies `mri_ca_register` minimises (track A's relay 64; wave 3.3): from gcamorph.cpp
+//! `gcamLogLikelihoodEnergy` (2201), `gcamJacobianEnergy` (3713), `gcamSmoothnessEnergy` in its
+//! compiled form (6231, `FASTER_gcamSmoothnessEnergy` undefined: the "old" loop), `gcamLabelEnergy`
+//! (8294), `different_neighbor_labels` (1759); from gca.cpp `GCAmahDist` (12848).
+//!
+//! Threads. FreeSurfer runs the log-likelihood and Jacobian sums as reproducible ROMP loops over
+//! the morph's `x` (at most 128 consecutive ranges, each summed from 0, then the ranges' sums in
+//! order: fs.surf's [`romp_partials`]), so their values do not depend on the thread count; here
+//! the ranges run on the call's threads. The smoothness loop is marked `experimental`, below the
+//! run's ROMP level, and runs serially in FreeSurfer; the label loop is serial.
+
+use std::io::Write;
+
+use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::cstd::fmt_f;
+use larmorx_freesurfer_core::diag::DIAG_SHOW;
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
+use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, vector_dot};
+use larmorx_freesurfer_core::ret::Ret;
+use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
+use larmorx_freesurfer_volume::cma::is_unknown;
+use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume_frame};
+
+use crate::covar::load_covariance_matrix;
+use crate::gca::{Gc1d, Gca};
+use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
+use crate::gcam_parms::GcamParms;
+use crate::gcam_init::{MIN_VAR, gc_of};
+
+/// `GCAM_IGNORE_LIKELIHOOD`, `GCAM_LABEL_NODE`, `GCAM_NEVER_USE_LIKELIHOOD` (`include/gcamorph.h`).
+pub const GCAM_USE_LIKELIHOOD: i32 = 0x0000;
+pub const GCAM_IGNORE_LIKELIHOOD: i32 = 0x0001;
+pub const GCAM_LABEL_NODE: i32 = 0x0002;
+pub const GCAM_BINARY_ZERO: i32 = 0x0004;
+pub const GCAM_NEVER_USE_LIKELIHOOD: i32 = 0x0008;
+pub const GCAM_IGNORE_DISTANCES: i32 = 0x0020;
+pub const GCAM_DISCOUNT_LIKELIHOOD: i32 = 0x0040;
+
+/// `MAX_EXP` (gcamorph.cpp 234).
+pub const MAX_EXP: f64 = 200.0;
+
+/// `FZERO(x)`: `|x| < FLT_EPSILON` (`x` a `float` widened).
+fn fzero(x: f64) -> bool {
+    x.abs() < f64::from(f32::EPSILON)
+}
+
+/// A reproducible ROMP sum over `x` in `0..width` (FreeSurfer's `ROMP_for` at
+/// `ROMP_level_assume_reproducible`): each of the ranges [`romp_partials`] gives is summed from 0
+/// by `fast(x, &mut partial, &mut text)` for its `x` in order (on `threads` threads, a range per
+/// task); a range where `fast` answers `false` (a value it cannot take without the program's
+/// state) is summed again from 0 by `slow`, in order, on the calling thread. Then the ranges'
+/// sums are added in order to 0, and the text each range printed is written in range order.
+pub(crate) fn romp_sum_try(
+    threads: usize,
+    out: &mut dyn Write,
+    width: i32,
+    fast: impl Fn(i32, &mut f64, &mut String) -> bool + Sync,
+    mut slow: impl FnMut(i32, &mut f64, &mut String) -> Result<(), Fatal>,
+) -> Result<f64, Fatal> {
+    let ranges = romp_partials(0, width);
+    let run = |&(lo, hi): &(i32, i32)| {
+        let (mut s, mut t) = (0.0f64, String::new());
+        for x in lo..hi {
+            if !fast(x, &mut s, &mut t) {
+                return None;
+            }
+        }
+        Some((s, t))
+    };
+    let nt = threads.clamp(1, 64).min(ranges.len().max(1));
+    let parts: Vec<Option<(f64, String)>> = if nt <= 1 {
+        ranges.iter().map(run).collect()
+    } else {
+        let per = ranges.len().div_ceil(nt);
+        let run = &run;
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = ranges
+                .chunks(per)
+                .map(|c| sc.spawn(move || c.iter().map(run).collect::<Vec<_>>()))
+                .collect();
+            hs.into_iter()
+                .flat_map(|h| h.join().expect("an energy thread"))
+                .collect()
+        })
+    };
+    let mut sums = Vec::with_capacity(parts.len());
+    for (part, &(lo, hi)) in parts.into_iter().zip(&ranges) {
+        let (s, t) = match part {
+            Some(p) => p,
+            None => {
+                let (mut s, mut t) = (0.0f64, String::new());
+                for x in lo..hi {
+                    slow(x, &mut s, &mut t)?;
+                }
+                (s, t)
+            }
+        };
+        if !t.is_empty() {
+            let _ = out.write_all(t.as_bytes());
+        }
+        sums.push(s);
+    }
+    Ok(romp_total(0.0, &sums))
+}
+
+/// `different_neighbor_labels(ctx, label, gcam, x, y, z)`: how many nodes of the 3 x 3 x 3 block
+/// around `(x, y, z)` (cut at the grid's faces; the centre included) have a label other than
+/// `label`.
+pub fn different_neighbor_labels(gcam: &Gcam, label: i32, x: i32, y: i32, z: i32) -> i32 {
+    let (xlo, xhi) = ((x - 1).max(0), (x + 2).min(gcam.width));
+    let (ylo, yhi) = ((y - 1).max(0), (y + 2).min(gcam.height));
+    let (zlo, zhi) = ((z - 1).max(0), (z + 2).min(gcam.depth));
+    let mut num = 0;
+    for i in xlo..xhi {
+        for j in ylo..yhi {
+            for k in zlo..zhi {
+                if gcam.node(i, j, k).label != label {
+                    num += 1;
+                }
+            }
+        }
+    }
+    num
+}
+
+/// `GCAmahDist(gc, vals, ninputs)`: the squared Mahalanobis distance of `vals` from the class's
+/// means. One input: `(v - mean)^2 / variance` in `float`; more: the covariance's `MatrixInverse`
+/// (`singular covariance matrix!` ends the program), then `VectorDot` of `means - vals` with the
+/// inverse times it.
+pub fn gca_mah_dist(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gc: &Gc1d,
+    vals: &[f32],
+    ninputs: i32,
+) -> Result<f64, Fatal> {
+    if ninputs == 1 {
+        let v = sse::sub(vals[0], gc.means[0]);
+        return Ok(f64::from(sse::div(sse::mul(v, v), gc.covars[0])));
+    }
+    let Some(m_cov) = load_covariance_matrix(g, out, err, &gc.covars, ninputs)? else {
+        return Ok(0.0);
+    };
+    let mut v_vals = matrix_alloc(g, out, err, ninputs, 1, MATRIX_REAL)?
+        .expect("a vector of the inputs");
+    for (i, &v) in vals.iter().enumerate().take(ninputs as usize) {
+        v_vals.set_relt(i as i32 + 1, 1, sse::sub(gc.means[i], v));
+    }
+    let Ret::New(inv) = matrix_inverse(g, out, err, Some(&m_cov), None)? else {
+        log::error_exit(g, err, ERROR_BADPARM, "singular covariance matrix!")?;
+        return Ok(0.0);
+    };
+    let prod = matrix_multiply(g, out, err, Some(&inv), Some(&v_vals), None)?
+        .into_new()
+        .expect("the product of a square matrix and a vector");
+    Ok(f64::from(vector_dot(g, err, &v_vals, &prod)))
+}
+
+/// `gcamSmoothnessEnergy(gcam, mri)` (the compiled "old" loop, serial): for each node not
+/// position-invalid, the mean over its 26 neighbours (indices clamped to the grid; position-
+/// invalid ones skipped) of the squared difference of their displacements (current minus
+/// original), summed. With `Gx`, `Gy`, `Gz` at a node, `E_smoo: node(<x>,<y>,<z>) smoothness sse
+/// <s> (<n> nbrs)` on standard output.
+pub fn gcam_smoothness_energy(g: &Globals, out: &mut dyn Write, gcam: &Gcam) -> f64 {
+    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let mut sse_total = 0.0f64;
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let n = gcam.node(x, y, z);
+                if n.invalid == GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let vx = sse::sub64(n.x, n.origx);
+                let vy = sse::sub64(n.y, n.origy);
+                let vz = sse::sub64(n.z, n.origz);
+                let mut num = 0i32;
+                let mut node_sse = 0.0f64;
+                for xk in -1..=1 {
+                    let xn = (x + xk).max(0).min(w - 1);
+                    for yk in -1..=1 {
+                        let yn = (y + yk).max(0).min(h - 1);
+                        for zk in -1..=1 {
+                            if xk == 0 && yk == 0 && zk == 0 {
+                                continue;
+                            }
+                            let zn = (z + zk).max(0).min(d - 1);
+                            let nb = gcam.node(xn, yn, zn);
+                            if nb.invalid == GCAM_POSITION_INVALID {
+                                continue;
+                            }
+                            let dx = sse::sub64(sse::sub64(nb.x, nb.origx), vx);
+                            let dy = sse::sub64(sse::sub64(nb.y, nb.origy), vy);
+                            let dz = sse::sub64(sse::sub64(nb.z, nb.origz), vz);
+                            let error = sse::add64(
+                                sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+                                sse::mul64(dz, dz),
+                            );
+                            num += 1;
+                            node_sse = sse::add64(node_sse, error);
+                        }
+                    }
+                }
+                if num > 0 {
+                    sse_total = sse::add64(sse_total, sse::div64(node_sse, f64::from(num)));
+                }
+                if x == g.gx && y == g.gy && z == g.gz {
+                    let _ = writeln!(
+                        out,
+                        "E_smoo: node({x},{y},{z}) smoothness sse {} ({num} nbrs)",
+                        fmt_f(sse::div64(node_sse, f64::from(num)), 2, 3)
+                    );
+                }
+            }
+        }
+    }
+    sse_total
+}
+
+/// One area's term of the Jacobian energy: `log(1 + exp(-exp_k * area / orig_area))`, or
+/// `over` when the exponent passes `MAX_EXP` (0 for the first area, `MAX_EXP` for the second:
+/// FreeSurfer's two branches differ).
+fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f64 {
+    let ratio = sse::div64(f64::from(area), f64::from(orig));
+    let exponent = sse::mul64(-exp_k, ratio);
+    if exponent > MAX_EXP {
+        over
+    } else {
+        libm.log(sse::add64(1.0, libm.exp(exponent)))
+    }
+}
+
+/// `gcamJacobianEnergy(gcam, mri)`: for each valid node, for each of its two areas whose original
+/// area is not 0 (`FZERO`), `log(1 + exp(-exp_k * area / orig_area))` times the volume's slice
+/// thickness (1 without a volume); an exponent above `MAX_EXP` gives 0 for the first area and
+/// `MAX_EXP` for the second. A reproducible sum over `x` ([`romp_sum`]). With `Gx`, `Gy`, `Gz` at
+/// a node, `E_jaco: node(<x>,<y>,<z>): area1=<a>, error=<e>` (and `area2=`) on standard output.
+pub fn gcam_jacobian_energy(
+    g: &Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> f64 {
+    let thick = mri.map_or(1.0, |m| f64::from(m.thick));
+    let libm = Libm::quiet(g.mode());
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let column = |i: i32, s: &mut f64, text: &mut String| {
+        for j in 0..gcam.height {
+            for k in 0..gcam.depth {
+                let n = gcam.node(i, j, k);
+                if n.invalid != 0 {
+                    continue;
+                }
+                for (area, orig, over, name) in [
+                    (n.area1, n.orig_area1, 0.0, "area1"),
+                    (n.area2, n.orig_area2, MAX_EXP, "area2"),
+                ] {
+                    if fzero(f64::from(orig)) {
+                        continue;
+                    }
+                    let delta = jacobian_term(&libm, area, orig, gcam.exp_k, over);
+                    *s = sse::add64(*s, sse::mul64(delta, thick));
+                    if i == gx && j == gy && k == gz {
+                        text.push_str(&format!(
+                            "E_jaco: node({i},{j},{k}): {name}={}, error={}\n",
+                            fmt_f(f64::from(area), 2, 4),
+                            fmt_f(delta, 2, 3)
+                        ));
+                    }
+                }
+            }
+        }
+    };
+    let fast = |i: i32, s: &mut f64, t: &mut String| {
+        column(i, s, t);
+        true
+    };
+    romp_sum_try(g.threads, out, gcam.width, fast, |_, _, _| Ok(()))
+        .expect("the Jacobian energy takes every value itself")
+}
+
+/// `gcamLabelEnergy(gcam, mri, label_dist)`: the sum in `float` of `|label_dist|` over the nodes
+/// with `GCAM_LABEL_NODE` set that are not position-invalid (serial).
+pub fn gcam_label_energy(gcam: &Gcam) -> f64 {
+    let mut s = 0.0f32;
+    for n in &gcam.nodes {
+        if n.status & GCAM_LABEL_NODE == 0 || n.invalid == GCAM_POSITION_INVALID {
+            continue;
+        }
+        s = sse::add(s, n.label_dist.abs());
+    }
+    f64::from(s)
+}
+
+/// One node's log-likelihood term (`None` for a node the energy skips): the input's value `v`
+/// at the node's position, then with a class `(v - mean)^2 / variance` (`float`) plus the log of
+/// the variance, without one `v^2 / MIN_VAR` (`float`). The value comes from `sample`
+/// (`load_vals`: the position narrowed to `float`, `MRIsampleVolumeFrame`, narrowed to `float`).
+fn ll_node(
+    libm: &Libm,
+    gcam: &Gcam,
+    gca: &Gca,
+    x: i32,
+    y: i32,
+    z: i32,
+    sample: &mut dyn FnMut(f64, f64, f64) -> Option<f64>,
+) -> Option<Option<(f64, f32)>> {
+    let n = gcam.node(x, y, z);
+    if n.invalid == GCAM_POSITION_INVALID
+        || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
+        || (is_unknown(n.label) && different_neighbor_labels(gcam, n.label, x, y, z) == 0)
+    {
+        return Some(None);
+    }
+    let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+    let v = sample(f64::from(px), f64::from(py), f64::from(pz))? as f32;
+    let error = match n.gc {
+        Some(r) => {
+            let gc = gc_of(gca, r);
+            let d = sse::sub(v, gc.means[0]);
+            let dist = f64::from(sse::div(sse::mul(d, d), gc.covars[0]));
+            sse::add64(dist, libm.log(f64::from(gc.covars[0])))
+        }
+        None => f64::from(sse::div(sse::mul(v, v), MIN_VAR)),
+    };
+    Some(Some((error, v)))
+}
+
+/// `E_like: ...`, the debugging line of the node at `Gx`, `Gy`, `Gz`.
+fn ll_text(gcam: &Gcam, gca: &Gca, x: i32, y: i32, z: i32, v: f32) -> String {
+    let n = gcam.node(x, y, z);
+    let (m, sd) = n.gc.map_or((0.0, 0.0), |r| {
+        let gc = gc_of(gca, r);
+        (f64::from(gc.means[0]), f64::from(gc.covars[0]).sqrt())
+    });
+    format!(
+        "E_like: node({x},{y},{z}) -> ({},{},{}), target={}+-{}, val={}\n",
+        fmt_f(n.x, 2, 1),
+        fmt_f(n.y, 2, 1),
+        fmt_f(n.z, 2, 1),
+        fmt_f(m, 2, 1),
+        fmt_f(sd, 2, 1),
+        fmt_f(f64::from(v), 2, 1)
+    )
+}
+
+/// `gcamLogLikelihoodEnergy(gcam, mri)`: for each node not position-invalid, not ignoring the
+/// likelihood (`GCAM_IGNORE_LIKELIHOOD`, `GCAM_NEVER_USE_LIKELIHOOD`), and not an unknown label
+/// whose whole 3 x 3 x 3 block shares its label: [`ll_node`]'s term. A reproducible sum over `x`
+/// ([`romp_sum_try`]; a byte input is read straight from its buffer on the threads, fs.volume's
+/// [`ByteSampler`]). With `Gx`, `Gy`, `Gz` at a node, `E_like: node(<x>,<y>,<z>) ->
+/// (<x>,<y>,<z>), target=<m>+-<s>, val=<v>` on standard output. One input only (FreeSurfer's
+/// `GCAmahDist` of several inputs keeps its matrices in statics shared by the threads: not ported
+/// yet).
+pub fn gcam_log_likelihood_energy(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+    gca: &Gca,
+    mri: &Mri,
+) -> Result<f64, Fatal> {
+    if gcam.ninputs != 1 {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            "gcamLogLikelihoodEnergy: more than one input is not ported yet (larmorx)",
+        )?;
+    }
+    let libm = Libm::quiet(g.mode());
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let bytes = ByteSampler::new(mri);
+    let fast = |x: i32, s: &mut f64, t: &mut String| -> bool {
+        let Some(b) = bytes else {
+            return false;
+        };
+        let mut sample = |px: f64, py: f64, pz: f64| b.try_sample(mri, px, py, pz, 0);
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                match ll_node(&libm, gcam, gca, x, y, z, &mut sample) {
+                    None => return false,
+                    Some(None) => {}
+                    Some(Some((e, v))) => {
+                        if x == gx && y == gy && z == gz {
+                            t.push_str(&ll_text(gcam, gca, x, y, z, v));
+                        }
+                        *s = sse::add64(*s, e);
+                    }
+                }
+            }
+        }
+        true
+    };
+    let threads = g.threads;
+    let slow = |x: i32, s: &mut f64, t: &mut String| -> Result<(), Fatal> {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let mut sample = |px: f64, py: f64, pz: f64| {
+                    let mut v = 0.0f64;
+                    sample_volume_frame(g, err, mri, px, py, pz, 0, &mut v);
+                    Some(v)
+                };
+                if let Some(Some((e, v))) = ll_node(&libm, gcam, gca, x, y, z, &mut sample) {
+                    if x == gx && y == gy && z == gz {
+                        t.push_str(&ll_text(gcam, gca, x, y, z, v));
+                    }
+                    *s = sse::add64(*s, e);
+                }
+            }
+        }
+        Ok(())
+    };
+    romp_sum_try(threads, out, gcam.width, fast, slow)
+}
+
+/// `check_gcam(gcam)`: `gcam dimensions invalid - (<w>, <h>, <d>)` on standard output when an
+/// extent's magnitude passes 10000.
+pub fn check_gcam(out: &mut dyn Write, gcam: &Gcam) {
+    if gcam.width.unsigned_abs() > 10000
+        || gcam.height.unsigned_abs() > 10000
+        || gcam.depth.unsigned_abs() > 10000
+    {
+        let _ = writeln!(
+            out,
+            "gcam dimensions invalid - ({}, {}, {})",
+            gcam.width, gcam.height, gcam.depth
+        );
+    }
+}
+
+/// `DZERO(x)`: `|x| < DBL_EPSILON`.
+fn dzero(x: f64) -> bool {
+    x.abs() < f64::EPSILON
+}
+
+/// `gcamComputeSSE(gcam, mri, parms)`: the metric properties first, then the weighted energies
+/// whose coefficients are not 0 (`DZERO`): the log likelihood (the larger of `l_log_likelihood`
+/// and `l_likelihood`), the label energy, the Jacobian energy, the smoothness energy; their sum
+/// in FreeSurfer's order. With `DIAG_SHOW`, the terms' line on standard output. The other terms
+/// (multiscale, distance transform, binary, area intensity, map, expansion, distance, area,
+/// local smoothness, spring, elastic) end the program as not ported yet.
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_compute_sse(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &larmorx_freesurfer_core::run::Environment,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    parms: &GcamParms,
+) -> Result<f64, Fatal> {
+    for (c, name) in [
+        (parms.l_area_intensity, "l_area_intensity"),
+        (parms.l_multiscale, "l_multiscale"),
+        (parms.l_dtrans, "l_dtrans"),
+        (parms.l_binary, "l_binary"),
+        (parms.l_map, "l_map"),
+        (parms.l_expansion, "l_expansion"),
+        (parms.l_distance, "l_distance"),
+        (parms.l_area, "l_area"),
+        (parms.l_area_smoothness, "l_area_smoothness"),
+        (parms.l_lsmoothness, "l_lsmoothness"),
+        (parms.l_spring, "l_spring"),
+        (parms.l_elastic, "l_elastic"),
+    ] {
+        if !dzero(c) {
+            let msg = format!("gcamComputeSSE: the {name} term is not ported yet (larmorx)");
+            log::error_exit(g, err, ERROR_BADPARM, &msg)?;
+        }
+    }
+    let nvox = f64::from(gcam.width * gcam.height * gcam.depth);
+    check_gcam(out, gcam);
+    gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    check_gcam(out, gcam);
+    let mut l_sse = 0.0;
+    if !dzero(parms.l_log_likelihood) || !dzero(parms.l_likelihood) {
+        let e = gcam_log_likelihood_energy(g, out, err, gcam, gca, mri)?;
+        l_sse = sse::mul64(parms.l_log_likelihood.max(parms.l_likelihood), e);
+    }
+    check_gcam(out, gcam);
+    let mut label_sse = 0.0;
+    if !dzero(parms.l_label) {
+        label_sse = sse::mul64(parms.l_label, gcam_label_energy(gcam));
+    }
+    check_gcam(out, gcam);
+    let mut j_sse = 0.0;
+    if !dzero(parms.l_jacobian) {
+        j_sse = sse::mul64(parms.l_jacobian, gcam_jacobian_energy(g, out, gcam, Some(mri)));
+    }
+    let mut s_sse = 0.0;
+    if !dzero(parms.l_smoothness) {
+        s_sse = sse::mul64(parms.l_smoothness, gcam_smoothness_energy(g, out, gcam));
+    }
+    if g.gdiag & DIAG_SHOW != 0 {
+        let mut line = String::from("\t");
+        if !dzero(parms.l_log_likelihood) {
+            line += &format!("l_rms = {} ", fmt_f(sse::div64(l_sse, nvox).sqrt(), 2, 2));
+        }
+        if !dzero(parms.l_jacobian) {
+            line += &format!("j_rms = {} ", fmt_f(sse::div64(j_sse, nvox).sqrt(), 2, 4));
+        }
+        if !dzero(parms.l_smoothness) {
+            line += &format!("s_rms = {} ", fmt_f(sse::div64(s_sse, nvox).sqrt(), 2, 4));
+        }
+        let _ = writeln!(out, "{line}");
+    }
+    // spring + area_intensity + binary + l + ms + s + j + d + a + label + map + exp + dtrans +
+    // elastic, from the left (the terms not ported are 0)
+    let mut total = sse::add64(0.0, 0.0);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, l_sse);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, s_sse);
+    total = sse::add64(total, j_sse);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, label_sse);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, 0.0);
+    total = sse::add64(total, 0.0);
+    Ok(total)
+}

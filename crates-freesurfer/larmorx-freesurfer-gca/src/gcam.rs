@@ -122,8 +122,16 @@ fn fzero(x: f64) -> bool {
     x.abs() < FLT_EPSILON
 }
 
+/// A node's class in an atlas (FreeSurfer's `GC1D *` into the atlas's nodes): `gca.nodes[node]`'s
+/// class `n` (`crate::gcam_init`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GcRef {
+    pub node: u32,
+    pub n: u32,
+}
+
 /// `GCA_MORPH_NODE`: one node of the morph (FreeSurfer's fields; `gc`, the node's class in an
-/// atlas, is absent: no morph read from a file has one). In FreeSurfer's order (`repr(C)`), as
+/// atlas, is `None` in a morph read from a file). In FreeSurfer's order (`repr(C)`), as
 /// its header keeps `invalid`, `label` and the current position together for the hottest loops
 /// (one cache line for the samplers and the metric properties; relay 63 of track A, speed only).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -151,6 +159,7 @@ pub struct GcamNode {
     pub zn: i32,
     pub n: i32,
     pub prior: f32,
+    pub gc: Option<GcRef>,
     pub log_p: f32,
     pub dx: f32,
     pub dy: f32,

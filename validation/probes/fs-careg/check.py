@@ -62,6 +62,18 @@ SETS: dict[str, list[str]] = {
         "energy",
         "sse",
     ],
+    # the smoothness and Jacobian terms of the gradient on the recorded final positions
+    "terms": [
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "clear",
+        "tsmooth",
+        "hash",
+        "clear",
+        "tjac",
+        "hash",
+    ],
 }
 
 # The dump's node record: (name, struct format) in order (fscareg.cpp's FIELDS).

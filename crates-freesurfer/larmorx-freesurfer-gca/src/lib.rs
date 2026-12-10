@@ -20,7 +20,9 @@ pub mod autoencoder;
 pub mod cma_names;
 pub mod concat;
 pub mod covar;
+pub mod criteria;
 pub mod ctab_cma;
+pub mod edit;
 pub mod gca;
 pub mod gcam;
 pub mod gcam_write;
@@ -31,6 +33,7 @@ pub mod morph;
 pub mod read;
 pub mod regdat;
 pub mod samples;
+pub mod samplesio;
 pub mod surftransform;
 pub mod transform;
 

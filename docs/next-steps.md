@@ -125,8 +125,11 @@ reset on, **one agent at a time**, to save usage:
   09); **D** `mri_ca_normalize` (3.3-14) once `mri_em_register` is merged. Track C's relay 57 (batch 143):
   `mri_em_register`'s default paths (both recorded calls) bit for bit on the 18 recorded steps in both modes, standard
   output identical to recon-all's logs, about 2.1 times as fast as FreeSurfer at 1, 4 and 8 threads on ds000005; the
-  options whose functions are not ported yet stop with a clear message (relay 58: those options, the probe and golden
-  cases against the official program, the memory entry, the record, the spec).
+  options whose functions are not ported yet stop with a clear message. Track C's relay 58 (batch 144): every option
+  but `-exvivo`, `-w`, `-flash`, `-flash_parms` and FLASH atlases, against the official program
+  (`validation/probes/fs-emreg/`: seeds 1 and 2, 95 cases each, 88 and 87 identical, the rest skipped by rule, 0
+  different), golden, memory (503 and 499 MiB against FreeSurfer's 612 and 600), 2.2 to 2.8 times as fast as
+  FreeSurfer on two heads at 1, 4 and 8 threads; relay 59: those options, the record, the spec's revision.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

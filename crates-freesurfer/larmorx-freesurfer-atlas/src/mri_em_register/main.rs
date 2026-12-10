@@ -29,14 +29,16 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1374, FS_1375};
+use larmorx_core::defects::{
+    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387,
+};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
-use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
-use larmorx_freesurfer_core::matrix::Matrix;
+use larmorx_freesurfer_core::log::{self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, Fatal};
+use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply};
 use larmorx_freesurfer_core::matrix_ops::{matrix_identity, matrix_print};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::{Environment, Settings};
@@ -47,8 +49,14 @@ use larmorx_freesurfer_core::utils::{
     file_name_only, file_name_remove_extension, get_vm_peak, nint, str_upper, stricmp,
 };
 use larmorx_freesurfer_core::version::handle_version_option;
+use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_filter::t2mask::mri_mask_with_t2_and_aparc_aseg;
 use larmorx_freesurfer_gca::covar::{
     gca_fix_singular_covariance_matrices, gca_regularize_covariance,
+};
+use larmorx_freesurfer_gca::edit::{
+    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_class,
+    gca_renormalize_intensities, gca_renormalize_to_example,
 };
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
@@ -60,23 +68,36 @@ use larmorx_freesurfer_gca::samples::{
     GcaSample, LogProbability, gca_find_all_samples, gca_find_stable_samples,
     prior_to_template_matrix, template_to_prior_matrix, tissue_class,
 };
+use larmorx_freesurfer_gca::samplesio::{
+    gca_normalize_samples, gca_rank_samples, gca_remove_outlying_samples,
+    gca_transform_and_write_sample_pvals, gca_transform_and_write_samples, gca_write_samples,
+};
+use larmorx_freesurfer_gca::transform::{Transform, Xform, transform_invert, transform_read};
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, Lta, lta_alloc};
 use larmorx_freesurfer_mri::mri::{
-    Mri, MriRegion, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
+    MGZ_INTENT_UNKNOWN, Mri, MriRegion, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
+    mri_free,
 };
 use larmorx_freesurfer_volume::arith::{
     Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range,
 };
-use larmorx_freesurfer_volume::cma::{MAX_CMA_LABELS, is_brain};
+use larmorx_freesurfer_volume::cma::{
+    Brain_Stem, CSF_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
+    Left_Cerebral_White_Matter, MAX_CMA_LABELS, Right_Cerebellum_Cortex,
+    Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter, is_brain,
+};
 use larmorx_freesurfer_volume::conformed::mri_conformed;
 use larmorx_freesurfer_volume::coords::center_of_mass;
-use larmorx_freesurfer_volume::labels::mri_fill_box;
+use larmorx_freesurfer_volume::labels::{mri_erase_border_planes, mri_fill_box};
 use larmorx_freesurfer_volume::ltaops::lta_fill_inverse;
 use larmorx_freesurfer_volume::ltawrite::lta_write_ex;
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
 use larmorx_freesurfer_volume::mriset::mri_mask;
 use larmorx_freesurfer_volume::orient::mri_voxel_xform_to_ras_xform;
+use larmorx_freesurfer_volume::rotate::{
+    mri_rotate_x_i, mri_rotate_y_i, mri_rotate_z_i, mri_translate,
+};
 use larmorx_freesurfer_volume::skull::find_approximate_skull_bounding_box;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 use larmorx_freesurfer_volume::xform::mri_ras_xform_to_voxel_xform;
@@ -84,7 +105,8 @@ use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 use super::emalign::mri_em_align;
 use super::search::{
-    LinearSettings, Searcher, TransformSettings, find_optimal_translation, nine_parameter_search,
+    Criterion, LinearSettings, Searcher, TransformSettings, find_optimal_translation,
+    nine_parameter_search,
 };
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -97,6 +119,8 @@ pub const HELP_XML: &[u8] = include_bytes!("mri_em_register.help.xml");
 const SEGFAULT: i32 = 139;
 /// `MIN_WM_VAL` (`include/mri.h`): `-mask` clears the input where the mask is below it.
 const MIN_WM_VAL: i32 = 5;
+/// `MM_FROM_EXTERIOR` (`mri_em_register.cpp`): how far into the brain mask `-t2mask` erases.
+const MM_FROM_EXTERIOR: i32 = 5;
 /// `DEFAULT_MIN_SCALES`, `MAX_SPACING`, `MAX_SCALE_PCT`, `NSAMPLES`, `DEFAULT_CTL_POINT_PCT`.
 const DEFAULT_MIN_SCALES: i32 = 3;
 const MAX_SPACING: i32 = 8;
@@ -108,8 +132,6 @@ const DEFAULT_MAX_STEPS: i32 = 5;
 const MIN_SEARCH_SCALE: f32 = 0.1;
 /// The room of `MORPH_PARMS::base_name` (`char base_name[100]`).
 const BASE_NAME_ROOM: usize = 100;
-/// The longest name FreeSurfer's copy survives (the structure's padding; FS-1374).
-const BASE_NAME_SURVIVED: usize = 104;
 
 /// `RADIANS(deg)` as `macros.h` computes it.
 fn radians(deg: f64) -> f64 {
@@ -269,6 +291,8 @@ pub struct Options {
     pub ggca_label: i32,
     /// What a not-yet-ported option asked for (the program stops before reading).
     pub unported: Option<String>,
+    /// `-t`'s or `-l`'s transform array (`parms.lta` read with `TransformRead`).
+    pub transform: Option<Lta>,
 }
 
 impl Options {
@@ -349,6 +373,7 @@ impl Options {
             threads: None,
             ggca_label: -1,
             unported: None,
+            transform: None,
         }
     }
 }
@@ -367,31 +392,54 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
-    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let status = run_with(
+        &mut g,
+        args,
+        &settings.env,
+        settings.dir.as_deref(),
+        settings.threads,
+        out,
+        err,
+    );
+    g.notices.print(err);
+    status
+}
+
+/// [`run`] with the caller's state (`g`: its mode; its notices kept for the caller), the
+/// environment, the folder relative names start in and the thread count (0: every logical CPU).
+pub fn run_with(
+    g: &mut Globals,
+    args: &[String],
+    env: &Environment,
+    dir: Option<&Path>,
+    threads: usize,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
+    let mut cout = Cout::new(g);
     let status = {
-        let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut terr = log::TrackedErr::new(g, &mut *err);
         let mut r = Run {
             out: &mut cout,
             err: &mut terr,
-            env: &settings.env,
-            dir: settings.dir.as_deref(),
-            threads: settings.threads,
+            env,
+            dir,
+            threads,
         };
-        match main(&mut g, &mut r, args) {
+        match main(g, &mut r, args) {
             Ok(()) => 0,
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
+    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
         cout.kept_by_crash()
     } else {
         cout.buf.len()
     };
     let _ = out.write_all(&cout.buf[..keep]);
     let _ = out.flush();
-    g.notices.print(err);
     status
 }
 
@@ -412,6 +460,37 @@ fn missing(g: &mut Globals, r: &mut Run, arg: &str, n: usize) -> Fatal {
         return Fatal::Exit(SEGFAULT);
     }
     let _ = writeln!(r.err, "{NAME}: option {arg} needs {n} value(s)");
+    Fatal::Exit(1)
+}
+
+/// The linear transform array of a transform `TransformRead` gave (`parms.lta = transform->xform`).
+/// FS-1382: a morph is not an array; FreeSurfer reads the morph's memory as one; a clear error in
+/// both modes.
+fn linear_of(
+    g: &mut Globals,
+    r: &mut Run,
+    t: larmorx_freesurfer_gca::transform::Transform,
+    name: &str,
+) -> Result<Lta, Fatal> {
+    match t.xform {
+        Xform::Lta(l) => Ok(l),
+        Xform::Morph(_) => Err(morph_refused(g, r, name)),
+    }
+}
+
+/// FS-1382's clear error: a morph given where `mri_em_register` reads a linear transform.
+fn morph_refused(g: &mut Globals, r: &mut Run, name: &str) -> Fatal {
+    g.notices.add(
+        &FS_1382,
+        format!(
+            "{NAME}: {name} is a morph: FreeSurfer reads its memory as a linear transform array"
+        ),
+    );
+    let _ = r.out.flush();
+    let _ = writeln!(
+        r.err,
+        "{NAME}: {name} is a nonlinear morph, not a linear transform"
+    );
     Fatal::Exit(1)
 }
 
@@ -470,7 +549,6 @@ pub fn get_option(
     if eq("VAR") {
         o.use_variance = true;
         let _ = writeln!(r.out, "minimizing within-label intensity variance");
-        unported(o, "-var (GCAcomputeLabelIntensityVariance)");
         return Ok(0);
     }
     if eq("LSCALE") {
@@ -516,7 +594,6 @@ pub fn get_option(
     }
     if eq("ROBUST") {
         o.robust = true;
-        unported(o, "-robust (GCAcomputeNumberOfGoodFittingSamples)");
         return Ok(0);
     }
     if ieq(g, "FLASH") {
@@ -554,13 +631,11 @@ pub fn get_option(
     if ieq(g, "LH") {
         o.remove_rh = true;
         let _ = writeln!(r.out, "removing right hemisphere labels");
-        unported(o, "-lh (GCAremoveHemi)");
         return Ok(0);
     }
     if ieq(g, "RH") {
         o.remove_lh = true;
         let _ = writeln!(r.out, "removing left hemisphere labels");
-        unported(o, "-rh (GCAremoveHemi)");
         return Ok(0);
     }
     if ieq(g, "EXVIVO") {
@@ -575,7 +650,6 @@ pub fn get_option(
     if ieq(g, "BABY") {
         o.baby = true;
         let _ = writeln!(r.out, "using baby brain intensity model");
-        unported(o, "-baby (GCArenormalizeClass)");
         return Ok(0);
     }
     if ieq(g, "INSERT") {
@@ -603,7 +677,6 @@ pub fn get_option(
             v[1]
         );
         o.insertions.push([v[0], v[1], v[2], v[3], v[4], v[5]]);
-        unported(o, "-insert (GCAinsertLabels)");
         return Ok(6);
     }
     if ieq(g, "T2MASK") {
@@ -616,7 +689,6 @@ pub fn get_option(
             val(1),
             cfmt::f(o.t2_thresh, 6)
         );
-        unported(o, "-t2mask (MRImask_with_T2_and_aparc_aseg)");
         return Ok(2);
     }
     if ieq(g, "AMASK") {
@@ -631,7 +703,6 @@ pub fn get_option(
             val(2),
             cfmt::f(o.t2_thresh, 6)
         );
-        unported(o, "-amask (MRImask_with_T2_and_aparc_aseg)");
         return Ok(3);
     }
     if ieq(g, "THREADS") {
@@ -671,7 +742,6 @@ pub fn get_option(
     if ieq(g, "NOCEREBELLUM") {
         o.remove_cerebellum = true;
         let _ = writeln!(r.out, "removing cerebellum from atlas");
-        unported(o, "-nocerebellum (GCAremoveLabel)");
         return Ok(0);
     }
     if eq("RIGID") {
@@ -770,21 +840,18 @@ pub fn get_option(
             val(1),
             val(2)
         );
-        unported(o, "-example (GCArenormalizeToExample)");
         return Ok(2);
     }
     if eq("SAMPLES") {
         need!(1);
         o.sample_fname = Some(val(1));
         let _ = writeln!(r.out, "writing control points to {}...", val(1));
-        unported(o, "-samples (GCAwriteSamples)");
         return Ok(1);
     }
     if eq("FSAMPLES") || eq("ISAMPLES") {
         need!(1);
         o.transformed_sample_fname = Some(val(1));
         let _ = writeln!(r.out, "writing transformed control points to {}...", val(1));
-        unported(o, "-fsamples (GCAtransformAndWriteSamples)");
         return Ok(1);
     }
     if eq("NSAMPLES") {
@@ -800,7 +867,6 @@ pub fn get_option(
     if eq("CONTRAST") {
         o.use_contrast = true;
         let _ = writeln!(r.out, "using contrast to find labels...");
-        unported(o, "-contrast (GCAfindContrastSamples)");
         return Ok(0);
     }
     if ieq(g, "RENORM") || ieq(g, "RENORMALIZE") {
@@ -811,7 +877,6 @@ pub fn get_option(
             "renormalizing using predicted intensity values in {}...",
             val(1)
         );
-        unported(o, "-renorm (GCArenormalizeIntensities)");
         return Ok(1);
     }
     if eq("FLASH_PARMS") {
@@ -834,7 +899,6 @@ pub fn get_option(
         need!(1);
         o.gca_mean_fname = Some(val(1));
         let _ = writeln!(r.out, "writing gca means to {}...", val(1));
-        unported(o, "-write_mean");
         return Ok(1);
     }
     if eq("PRIOR") {
@@ -972,7 +1036,6 @@ pub fn get_option(
         need!(1);
         o.norm_fname = Some(val(1));
         let _ = writeln!(r.out, "intensity normalizing and writing to {}...", val(1));
-        unported(o, "-norm (GCAnormalizeSamples)");
         return Ok(1);
     }
     if ieq(g, "trans") {
@@ -1002,7 +1065,40 @@ pub fn get_option(
                 val(1),
                 val(2)
             );
-            unported(o, "-l (a longitudinal transform)");
+            let Some(t) = transform_read(g, r.out, r.err, r.env, r.dir, &val(1))? else {
+                log::error_exit(
+                    g,
+                    r.err,
+                    ERROR_NOFILE,
+                    &format!("{NAME}: could not read transform from {}", val(1)),
+                )?;
+                unreachable!("ErrorExit ends the program")
+            };
+            let mut lta = linear_of(g, r, t, &val(1))?;
+            let Some(mut reg) = transform_read(g, r.out, r.err, r.env, r.dir, &val(2))? else {
+                log::error_exit(
+                    g,
+                    r.err,
+                    ERROR_NOFILE,
+                    &format!("{NAME}: could not read registration from {}", val(2)),
+                )?;
+                unreachable!("ErrorExit ends the program")
+            };
+            o.transform_loaded = true;
+            if matches!(reg.xform, Xform::Morph(_)) {
+                return Err(morph_refused(g, r, &val(2)));
+            }
+            transform_invert(g, r.out, r.err, r.env, r.dir, &mut reg, None)?;
+            let reg_inv = reg.lta().inv_xforms[0]
+                .m_l
+                .clone()
+                .expect("an inverse matrix");
+            let m = lta.xforms[0].m_l.clone().expect("a matrix");
+            let prod = matrix_multiply(g, r.out, r.err, Some(&m), Some(&reg_inv), None)?
+                .into_new()
+                .expect("two 4 x 4 matrices");
+            lta.xforms[0].m_l = Some(prod);
+            o.transform = Some(lta);
             Ok(2)
         }
         b'F' => {
@@ -1020,9 +1116,6 @@ pub fn get_option(
             o.tx = atof(val(1).as_bytes());
             o.ty = atof(val(2).as_bytes());
             o.tz = atof(val(3).as_bytes());
-            if !(fz(o.tx) && fz(o.ty) && fz(o.tz)) {
-                unported(o, "-d (MRItranslate)");
-            }
             Ok(3)
         }
         b'R' => {
@@ -1030,16 +1123,36 @@ pub fn get_option(
             o.rxrot = radians(atof(val(1).as_bytes()));
             o.ryrot = radians(atof(val(2).as_bytes()));
             o.rzrot = radians(atof(val(3).as_bytes()));
-            if !(fz(o.rxrot) && fz(o.ryrot) && fz(o.rzrot)) {
-                unported(o, "-r (MRIrotate*_I)");
-            }
             Ok(3)
         }
         b'T' => {
             need!(1);
-            unported(o, "-t (a previously computed transform)");
+            let Some(t) = transform_read(g, r.out, r.err, r.env, r.dir, &val(1))? else {
+                log::error_exit(
+                    g,
+                    r.err,
+                    ERROR_NOFILE,
+                    &format!("{NAME}: could not read xform from {}", val(1)),
+                )?;
+                unreachable!("ErrorExit ends the program")
+            };
+            let lta = linear_of(g, r, t, &val(1))?;
+            if lta.ltype != LINEAR_VOX_TO_VOX {
+                // FS-1381: FreeSurfer's message prints the file name's address as the type
+                g.notices.add(
+                    &FS_1381,
+                    format!("{NAME}: -t's message about a transform of type {} prints the address of its file name as the type", lta.ltype),
+                );
+                log::error_exit(
+                    g,
+                    r.err,
+                    ERROR_BADFILE,
+                    &format!("{NAME}: must be LINEAR_VOX_TO_VOX (=0), but {}", lta.ltype),
+                )?;
+            }
             let _ = writeln!(r.out, "using previously computed transform {}", val(1));
             o.transform_loaded = true;
+            o.transform = Some(lta);
             Ok(1)
         }
         b'B' => {
@@ -1050,9 +1163,6 @@ pub fn get_option(
                 "blurring input image with sigma={}",
                 cfmt::f(o.blur_sigma, 3)
             );
-            if !fz(o.blur_sigma) {
-                unported(o, "-b (MRIconvolveGaussian)");
-            }
             Ok(1)
         }
         b'V' => {
@@ -1188,6 +1298,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let mut at = 1usize;
     while argc > 1 && argv.get(at).is_some_and(|a| a.starts_with('-')) {
         let nargs = get_option(g, r, &mut o, &mut parms, &mut argv[at..])?;
+        // get_option ends with fflush(stdout)
+        let _ = r.out.flush();
         argc -= nargs as isize + 1;
         at += nargs + 1;
     }
@@ -1213,19 +1325,20 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let out_fname = argv[at + ninputs + 1].clone();
     let base = file_name_remove_extension(&file_name_only(&out_fname));
     if base.len() >= BASE_NAME_ROOM {
-        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name (offset 88 on x86-64): up to 104
-        // characters the copy ends in the padding before the log's FILE pointer (its terminating
-        // zero on that NULL pointer's first byte); from 105 the pointer is no longer NULL, the log is
-        // not opened and the first write to it crashes
+        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name, which the official build checks
+        // (_FORTIFY_SOURCE): the program aborts
         g.notices.add(
             &FS_1374,
             format!(
-                "{NAME}: an output name of {} characters overflows FreeSurfer's 100-byte base name",
+                "{NAME}: an output name of {} characters, 100 or more, is taken whole (FreeSurfer aborts: its 100-byte base name)",
                 base.len()
             ),
         );
-        if g.notices.reproduce() && base.len() > BASE_NAME_SURVIVED {
-            return Err(Fatal::Exit(SEGFAULT));
+        if g.notices.reproduce() {
+            let _ = r
+                .err
+                .write_all(b"*** buffer overflow detected ***: terminated\n");
+            return Err(Fatal::Exit(134));
         }
     }
     parms.base_name = base;
@@ -1272,11 +1385,46 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "disabling robust clamp for multispectral data");
         o.gclamp = 2000.0;
     }
+    if o.baby {
+        // for T2 space
+        gca_renormalize_class(g, r.out, &mut gca, CSF_CLASS, (240.0f64 / 190.0) as f32);
+    }
+    if o.remove_lh {
+        // only one hemisphere: assumed left/right centred in the field of view
+        g.gvx = nint(g, f64::from(gca.width) * 0.4);
+        gca_remove_hemi(g, &mut gca, true)?;
+    }
+    if o.remove_rh {
+        gca_remove_hemi(g, &mut gca, false)?;
+    }
+    if o.remove_cerebellum {
+        for l in [
+            Brain_Stem,
+            Left_Cerebellum_Cortex,
+            Left_Cerebellum_White_Matter,
+            Right_Cerebellum_White_Matter,
+            Right_Cerebellum_Cortex,
+        ] {
+            gca_remove_label(&mut gca, l);
+        }
+    }
     if o.novar {
         gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
     }
     gca_fix_singular_covariance_matrices(g, r.out, r.err, &mut gca)?;
     gca_apply_renormalization(g, r.err, &mut gca, &o.label_scales, &o.label_offsets, 0);
+    if let Some(fname) = o.renormalization_fname.clone() {
+        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        gca_renormalize_intensities(
+            g,
+            r.out,
+            r.err,
+            &mut gca,
+            &labels,
+            &intensities,
+            o.ggca_label,
+        )?;
+    }
     // the inputs
     let mut mri_in: Option<Mri> = None;
     let mut trs = Vec::new();
@@ -1316,6 +1464,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     0.0,
                 )?;
             }
+        }
+        if let Some(t2_name) = o.t2_mask_fname.clone() {
+            t2_mask(g, r, &o, &mut mri_tmp, &t2_name)?;
         }
         if i == 0 {
             let mut m = mri_alloc_sequence(
@@ -1370,11 +1521,90 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "done.");
         let _ = r.out.flush();
     }
-    // the voxel-to-voxel transform (no -t)
-    let mut lta = lta_alloc(g, r.out, r.err, 1, Some(&mri_in))?;
-    lta.ltype = LINEAR_VOX_TO_VOX;
-    let _ = writeln!(r.out, "accounting for voxel sizes in initial transform");
-    {
+    if let Some(t1_name) = o.example_t1.clone() {
+        let seg_name = o.example_segmentation.clone().unwrap_or_default();
+        let Some(mut seg) = read(g, r, &seg_name)? else {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read example segmentation from {seg_name}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        };
+        let Some(t1) = read(g, r, &t1_name)? else {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read example T1 from {t1_name}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        };
+        let _ = writeln!(
+            r.out,
+            "scaling atlas intensities using specified examples..."
+        );
+        let _ = r.out.flush();
+        mri_erase_border_planes(g, r.err, &mut seg, 1)?;
+        gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, o.ggca_label)?;
+    }
+    if o.sample_fname.is_some() {
+        // FS-1387: FreeSurfer writes the samples here, before it has any (a list it never made, of
+        // 240), and crashes; by default only the samples of each scale are written
+        g.notices.add(
+            &FS_1387,
+            format!(
+                "{NAME}: -samples: FreeSurfer writes its samples before it has any and crashes"
+            ),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+    }
+    if !(fz(o.tx) && fz(o.ty) && fz(o.tz)) {
+        let _ = writeln!(
+            r.out,
+            "translating second volume by ({}, {}, {})",
+            cf("%2.1f", o.tx),
+            cf("%2.1f", o.ty),
+            cf("%2.1f", o.tz)
+        );
+        let Ret::New(m) = mri_translate(g, r.out, r.err, Pair::New(&mri_in), o.tx, o.ty, o.tz)?
+        else {
+            unreachable!("MRItranslate without a destination makes one")
+        };
+        mri_in = m;
+    }
+    for (angle, axis) in [(o.rzrot, 'Z'), (o.rxrot, 'X'), (o.ryrot, 'Y')] {
+        if fz(angle) {
+            continue;
+        }
+        let _ = writeln!(
+            r.out,
+            "rotating second volume by {} degrees around {axis} axis",
+            cf("%2.1f", f64::from(degrees(angle) as f32))
+        );
+        let rot = match axis {
+            'Z' => mri_rotate_z_i(g, r.out, r.err, &mri_in, None, angle as f32)?,
+            'X' => mri_rotate_x_i(g, r.out, r.err, &mri_in, None, angle as f32)?,
+            _ => mri_rotate_y_i(g, r.out, r.err, &mri_in, None, angle as f32)?,
+        };
+        mri_in = rot.expect("a rotation without a destination makes one");
+    }
+    // the voxel-to-voxel transform: -t's or -l's, or the voxel sizes
+    let mut lta = match o.transform.take() {
+        Some(l) => l,
+        None => {
+            let mut l = lta_alloc(g, r.out, r.err, 1, Some(&mri_in))?;
+            l.ltype = LINEAR_VOX_TO_VOX;
+            l
+        }
+    };
+    if o.transform_loaded {
+        parms.m_l = lta.xforms[0].m_l.clone().expect("a transform's matrix");
+    } else {
+        let _ = writeln!(r.out, "accounting for voxel sizes in initial transform");
         let Ret::New(mut m_voxsize) = matrix_identity(g, r.out, r.err, 4, None)? else {
             unreachable!("MatrixIdentity makes one")
         };
@@ -1388,6 +1618,31 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &super::search::rows_of(&m_voxsize),
             &super::search::rows_of(&id),
         ));
+    }
+    if !fz(o.blur_sigma) {
+        let kernel = mri_gaussian1d(g, r.out, r.err, o.blur_sigma as f32, 100)?;
+        let Ret::New(m) = mri_convolve_gaussian(g, r.out, r.err, Pair::New(&mri_in), &kernel)?
+        else {
+            unreachable!("MRIconvolveGaussian without a destination makes one")
+        };
+        mri_in = m;
+    }
+    if !o.insertions.is_empty() {
+        // the transform's array as GCAinsertLabels reads it: its type and matrix
+        let mut l = lta_alloc(g, r.out, r.err, 1, Some(&mri_in))?;
+        l.ltype = LINEAR_VOX_TO_VOX;
+        l.xforms[0].m_l = Some(parms.m_l.clone());
+        let mut t = Transform::new(LINEAR_VOX_TO_VOX, Xform::Lta(l));
+        gca_insert_labels(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            &mut gca,
+            &mri_in,
+            &mut t,
+            &o.insertions,
+        )?;
     }
     // the searches
     let libm = Libm::quiet(g.mode());
@@ -1403,9 +1658,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         lp: &lp,
         clamp: o.gclamp,
         local_inv: None,
+        criterion: if o.robust {
+            Criterion::GoodFitting
+        } else if o.use_variance {
+            Criterion::Variance
+        } else {
+            Criterion::LogP
+        },
     };
     let mut spacing = o.max_spacing;
     for passno in 0..o.nscales.max(0) {
+        if o.use_contrast {
+            return Err(contrast_refused(g, r));
+        }
         let mut gcas = gca_find_stable_samples(
             g,
             r.out,
@@ -1430,6 +1695,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "************************************************");
         let _ = r.out.flush();
         parms.nsamples = nsamples;
+        if let Some(sf) = o.sample_fname.as_deref() {
+            gca_write_samples(g, r.out, r.err, r.env, r.dir, &gca, &mri_in, &gcas, sf)?;
+            let _ = writeln!(r.out, "samples written");
+        }
         let m = parms.m_l.clone();
         let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
         register_mri(
@@ -1493,9 +1762,63 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = writeln!(r.out);
     let _ = writeln!(r.out, "writing output transformation to {out_fname}...");
     let _ = r.out.flush();
-    write_transform(
+    parms.m_l = write_transform(
         g, r, &gca, &gca_fname, &mri_in, &mut lta, &parms.m_l, &out_fname,
     )?;
+    let p2t = lp.p2t.clone();
+    let mut transform = Transform::new(LINEAR_VOX_TO_VOX, Xform::Lta(lta));
+    if let Some(tsf) = o.transformed_sample_fname.as_deref() {
+        let fname = format!("{}.pvals.mgz", parms.base_name);
+        let _ = writeln!(
+            r.out,
+            "writing transformed samples to {tsf} and pvals to {fname}..."
+        );
+        let _ = r.out.flush();
+        gca_transform_and_write_samples(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            tsf,
+            &mut transform,
+            &p2t,
+        )?;
+        let _ = writeln!(r.out, "samples written");
+        let _ = r.out.flush();
+        gca_transform_and_write_sample_pvals(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &libm,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            &fname,
+            &mut transform,
+            &p2t,
+        )?;
+    }
+    if let Some(norm_fname) = o.norm_fname.clone() {
+        let m = parms.m_l.clone();
+        searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        normalize(
+            g,
+            r,
+            &o,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            &mut transform,
+            &p2t,
+            &norm_fname,
+        )?;
+    }
     drop(mri_in);
     let _ = writeln!(r.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
     let msec = start.milliseconds();
@@ -1529,7 +1852,7 @@ fn write_transform(
     lta: &mut Lta,
     m_l: &Matrix,
     out_fname: &str,
-) -> Result<(), Fatal> {
+) -> Result<Matrix, Fatal> {
     let mut mri_dst = mri_alloc_header(
         g,
         r.out,
@@ -1577,8 +1900,137 @@ fn write_transform(
     if lta.ltype == LINEAR_RAS_TO_RAS {
         let _ = writeln!(r.out, "converting xform back to voxel...");
         let _ = r.out.flush();
-        let _ = mri_ras_xform_to_voxel_xform(g, r.out, r.err, mri_in, Some(&mri_dst), Some(&m))?;
+        let back = mri_ras_xform_to_voxel_xform(g, r.out, r.err, mri_in, Some(&mri_dst), Some(&m))?
+            .expect("a 4 x 4 product");
+        lta.xforms[0].m_l = Some(back);
         lta.ltype = LINEAR_VOX_TO_VOX;
+    }
+    Ok(lta.xforms[0].m_l.clone().expect("the written matrix"))
+}
+
+/// `-norm`'s normalization (`mri_em_register.cpp` 937-1140), after the samples' log
+/// probabilities under the final transform: every sample not of the four white matter labels
+/// gets the log probability -100000 and the label -1; the outliers (2 standard deviations) made
+/// unknown; the samples ranked; `sorting <n> (<l>/<r> l/r cerebellum) white matter points by
+/// likelihood`; the top `-p` fraction kept, with at least that fraction (plus 0.9, rounded) of
+/// each cerebellar white matter's points (`<l>/<r> (l/r) cerebellar points initially in top <p>%,
+/// min (<l>,<r>)`), the others made -1; then (with control points) `-nsamples`' file, the
+/// normalized volume (`GCAnormalizeSamples`) and `writing normalized volume to <f>...`; with none,
+/// `too few control points (<n>) for normalization` (`ERROR_BADPARM`, the program goes on).
+#[allow(clippy::too_many_arguments)]
+fn normalize(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    gca: &Gca,
+    mri_in: &Mri,
+    gcas: &mut [GcaSample],
+    transform: &mut Transform,
+    p2t: &Matrix,
+    norm_fname: &str,
+) -> Result<(), Fatal> {
+    let wm = |l: i32| {
+        l == Left_Cerebral_White_Matter
+            || l == Right_Cerebral_White_Matter
+            || l == Left_Cerebellum_White_Matter
+            || l == Right_Cerebellum_White_Matter
+    };
+    let (mut nleft_cbm, mut nright_cbm, mut nused) = (0i32, 0i32, 0i32);
+    for s in gcas.iter_mut() {
+        if !wm(s.label) {
+            s.log_p = -100000.0;
+            s.label = -1;
+        } else {
+            nused += 1;
+            if s.label == Left_Cerebellum_White_Matter {
+                nleft_cbm += 1;
+            } else if s.label == Right_Cerebellum_White_Matter {
+                nright_cbm += 1;
+            }
+        }
+    }
+    gca_remove_outlying_samples(
+        g, r.out, r.err, r.env, r.dir, gca, gcas, mri_in, transform, p2t, 2.0,
+    )?;
+    let ordered = gca_rank_samples(gcas);
+    let _ = writeln!(
+        r.out,
+        "sorting {nused} ({nleft_cbm}/{nright_cbm} l/r cerebellum) white matter points by likelihood"
+    );
+    let top = nint(g, f64::from(nused) * o.ctl_point_pct);
+    let (mut nleft_used, mut nright_used) = (0i32, 0i32);
+    for i in 0..top.max(0) as usize {
+        let l = gcas[ordered[i]].label;
+        if l == Left_Cerebellum_White_Matter {
+            nleft_used += 1;
+        } else if l == Right_Cerebellum_White_Matter {
+            nright_used += 1;
+        }
+    }
+    let min_left_cbm = nint(g, f64::from(nleft_cbm) * o.ctl_point_pct + 0.9);
+    let min_right_cbm = nint(g, f64::from(nright_cbm) * o.ctl_point_pct + 0.9);
+    let _ = writeln!(
+        r.out,
+        "{nleft_used}/{nright_used} (l/r) cerebellar points initially in top {}%, min ({min_left_cbm},{min_right_cbm})",
+        (o.ctl_point_pct * 100.0) as i32
+    );
+    for i in top.max(0) as usize..gcas.len() {
+        let s = &mut gcas[ordered[i]];
+        if s.label == Left_Cerebellum_White_Matter && nleft_used < min_left_cbm {
+            nleft_used += 1;
+        } else if s.label == Right_Cerebellum_White_Matter && nright_used < min_right_cbm {
+            nright_used += 1;
+        } else {
+            s.label = -1;
+        }
+    }
+    if top == 0 {
+        log::error_printf(
+            g,
+            r.err,
+            ERROR_BADPARM,
+            &format!("{NAME}: too few control points ({nused}) for normalization"),
+        );
+        return Ok(());
+    }
+    if let Some(nf) = o.normalized_transformed_sample_fname.as_deref() {
+        gca_transform_and_write_samples(
+            g, r.out, r.err, r.env, r.dir, gca, mri_in, gcas, nf, transform, p2t,
+        )?;
+    }
+    let norm = gca_normalize_samples(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        mri_in,
+        gca,
+        gcas,
+        transform,
+        p2t,
+        o.ctl_point_fname.as_deref(),
+    )?;
+    let Some(mut norm) = norm else {
+        // FS-1389: FreeSurfer then writes no volume and crashes
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        let _ = writeln!(
+            r.err,
+            "{NAME}: -norm: a volume of this type cannot be normalized"
+        );
+        return Err(Fatal::Exit(1));
+    };
+    let _ = writeln!(r.out, "writing normalized volume to {norm_fname}...");
+    let _ = r.out.flush();
+    if mri_write(g, r, &mut norm, norm_fname)? != 0 {
+        log::error_exit(
+            g,
+            r.err,
+            ERROR_BADFILE,
+            &format!("{NAME}: could not write normalized volume to {norm_fname}"),
+        )?;
     }
     Ok(())
 }
@@ -1687,6 +2139,12 @@ fn find_optimal_transform(
         }
     }
     if passno == 0 && !o.transform_loaded {
+        if let Some(fname) = o.gca_mean_fname.as_deref() {
+            let _ = writeln!(r.out, "writing gca volume to {fname}...");
+            mri_write(g, r, &mut mri_gca, fname)?;
+            let _ = writeln!(r.out, "done");
+            let _ = r.out.flush();
+        }
         let _ = writeln!(r.out, "initial log_p = {}", cfmt::f(max_log_p, 3));
         let _ = writeln!(r.out, "************************************************");
         let _ = writeln!(r.out, "First Search limited to translation only.");
@@ -1782,4 +2240,196 @@ fn remove_neck(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Result<(), Fatal>
     }
     mri_fill_box(g, r.err, mri, &bx, 0.0)?;
     Ok(())
+}
+
+/// `MRIwrite(mri, fname)` (its status ignored, as `mri_em_register` ignores it).
+fn mri_write(g: &mut Globals, r: &mut Run, mri: &mut Mri, fname: &str) -> Result<i32, Fatal> {
+    larmorx_freesurfer_io::mriio::mri_write(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        mri,
+        fname,
+        None,
+        MGZ_INTENT_UNKNOWN,
+    )
+}
+
+/// `-contrast`'s samples: `GCAfindContrastSamples` refuses (`GCAfindContrastSamples: no longer
+/// supported`) and gives no samples, which FreeSurfer then marks and crashes on (FS-1383:
+/// `reproduce` status 139; by default a clear error, status 1).
+fn contrast_refused(g: &mut Globals, r: &mut Run) -> Fatal {
+    let _ = r.out.flush();
+    log::error_printf(
+        g,
+        r.err,
+        larmorx_freesurfer_core::log::ERROR_UNSUPPORTED,
+        "GCAfindContrastSamples: no longer supported",
+    );
+    g.notices.add(
+        &FS_1383,
+        format!("{NAME}: -contrast: FreeSurfer's contrast samples are no longer supported and it crashes on the missing samples"),
+    );
+    if g.notices.reproduce() {
+        return Fatal::Exit(SEGFAULT);
+    }
+    let _ = writeln!(r.err, "{NAME}: -contrast is no longer supported");
+    Fatal::Exit(1)
+}
+
+/// `-t2mask` / `-amask` on one input (`mri_em_register.cpp` 465-479): the T2 volume (FS-1380:
+/// FreeSurfer's message when it cannot be read names `-mask`'s file, `(null)` without one; by
+/// default the T2 volume's name), the aparc+aseg volume when given, `MRImask_with_T2_and_aparc_aseg`
+/// with `MM_FROM_EXTERIOR` (5), both freed (`MRIfree` of no aparc+aseg prints `MRIfree: null
+/// pointer`).
+fn t2_mask(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    mri_tmp: &mut Mri,
+    t2_name: &str,
+) -> Result<(), Fatal> {
+    let Some(mri_t2) = read(g, r, t2_name)? else {
+        let named = o.mask_fname.clone().unwrap_or_else(|| "(null)".to_owned());
+        let shown = if named != t2_name {
+            g.notices.add(
+                &FS_1380,
+                format!("{NAME}: the message about the T2 volume {t2_name} that cannot be read names {named}"),
+            );
+            if g.notices.reproduce() {
+                named
+            } else {
+                t2_name.to_owned()
+            }
+        } else {
+            named
+        };
+        log::error_exit(
+            g,
+            r.err,
+            ERROR_NOFILE,
+            &format!("{NAME}: could not open T2 mask volume {shown}.\n"),
+        )?;
+        unreachable!("ErrorExit ends the program")
+    };
+    let mut aseg: Option<Mri> = None;
+    if let Some(a) = o.aparc_aseg_fname.as_deref() {
+        let Some(m) = read(g, r, a)? else {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not open aparc+aseg volume {a}.\n"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        };
+        aseg = Some(m);
+    }
+    mri_mask_with_t2_and_aparc_aseg(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        Pair::Same(mri_tmp),
+        &mri_t2,
+        aseg.as_mut(),
+        o.t2_thresh as f32,
+        MM_FROM_EXTERIOR,
+    )?;
+    mri_free(g, r.err, &mut Some(mri_t2));
+    mri_free(g, r.err, &mut aseg);
+    Ok(())
+}
+
+/// `-renorm`'s file (`mri_em_register.cpp` 380-416): its lines (`fgetl` of 199 bytes) counted
+/// (`reading <n> labels from <file>...`), then each read by `sscanf("%e  %e")` as a label (the
+/// first number made an `int`) and an intensity. A file that cannot be opened: `could not read
+/// <file>`, `ERROR_NOFILE` (a folder opens and holds no line). FS-1384: a line that does not give
+/// both numbers leaves FreeSurfer's variables as the line before set them (the first line: not
+/// set at all); `reproduce` keeps the previous values (0 before the first), by default a clear
+/// error, status 1.
+fn read_renormalization(
+    g: &mut Globals,
+    r: &mut Run,
+    fname: &str,
+) -> Result<(Vec<i32>, Vec<f32>), Fatal> {
+    use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let bytes = match std::fs::read(larmorx_freesurfer_core::utils::resolve(r.dir, fname)) {
+        Ok(b) => b,
+        Err(e) if log::errno_of(&e) == Some(21) => {
+            // a folder opens; reading it fails with EISDIR
+            g.errno = 21;
+            Vec::new()
+        }
+        Err(e) => {
+            g.errno = log::errno_of(&e).unwrap_or(2);
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read {fname}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        }
+    };
+    let mut cur = std::io::Cursor::new(&bytes[..]);
+    let mut lines = Vec::new();
+    while let Some(l) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 199) {
+        lines.push(l);
+    }
+    let _ = writeln!(r.out, "reading {} labels from {fname}...", lines.len());
+    let (mut f1, mut f2) = (0f32, 0f32);
+    let mut labels = Vec::with_capacity(lines.len());
+    let mut intensities = Vec::with_capacity(lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        let mut b = Bytes::new(line);
+        let mut sc = Scanf::new(&mut b);
+        let mut errno = g.errno;
+        let a = sc.f(&mut errno, true);
+        sc.text(&mut errno, b"  ");
+        let c = if a.is_some() {
+            sc.f(&mut errno, true)
+        } else {
+            None
+        };
+        sc.finish(&mut errno);
+        g.errno = errno;
+        if let Some(v) = a {
+            f1 = v;
+        }
+        if let Some(v) = c {
+            f2 = v;
+        }
+        if a.is_none() || c.is_none() {
+            if i == 0 {
+                g.notices.add(
+                    &FS_1386,
+                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                );
+            } else {
+                g.notices.add(
+                    &FS_1384,
+                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                );
+            }
+            if !g.notices.reproduce() {
+                let _ = r.out.flush();
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: {fname}: line {} does not hold a label and an intensity",
+                    i + 1
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        labels.push(larmorx_freesurfer_gca::gca::to_int(
+            g,
+            f64::from(f1),
+            "mri_em_register",
+        ));
+        intensities.push(f2);
+    }
+    Ok((labels, intensities))
 }

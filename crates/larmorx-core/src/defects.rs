@@ -3602,11 +3602,47 @@ defects! {
     FS_1373 = "FS-1373", "FreeSurfer", false,
         "mri_em_register's choice of stable atlas samples means to keep an unknown-label sample only where the region's mean intensity lies outside the atlas's intensity bounds, but its test compares memory addresses and the official build always passes it; kept in both modes (rule C)";
     FS_1374 = "FS-1374", "FreeSurfer", true,
-        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer writes past a fixed buffer (the log file's name) and may crash or write its log elsewhere; larmorx uses the whole name by default, noted";
+        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer aborts at once (the official build's check of a fixed 100-byte buffer: '*** buffer overflow detected ***: terminated', status 134); larmorx uses the whole name by default (reproduce: the abort)";
     FS_1375 = "FS-1375", "FreeSurfer", true,
         "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
     FS_1376 = "FS-1376", "FreeSurfer", false,
         "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
+    FS_1377 = "FS-1377", "FreeSurfer", true,
+        "mri_em_register's -baby and -renorm find the mode of an atlas label or tissue class by counting each class mean into 256 bins of whole intensities; a mean outside 0 to 255 is counted outside those bins (memory the program does not own); larmorx leaves such a mean out, in both modes, noted";
+    FS_1378 = "FS-1378", "FreeSurfer", true,
+        "mri_em_register's -baby and -renorm take as the mode of a label or tissue class that no atlas class counts (a label the atlas lacks) a value read from before its bins (memory the program does not own; 0 with glibc's allocator, so -renorm then falls back to the left lateral ventricle's mean); larmorx uses 0, in both modes, noted";
+    FS_1379 = "FS-1379", "FreeSurfer", true,
+        "mri_em_register -lh or -rh with an atlas node that holds no class where the removed hemisphere's label is the most likely one writes through an empty class and crashes; larmorx leaves that node without classes by default, noted (reproduce: status 139)";
+    FS_1380 = "FS-1380", "FreeSurfer", true,
+        "mri_em_register -t2mask or -amask with a T2 volume that cannot be read names the -mask volume in its message (or (null) without -mask); larmorx names the T2 volume by default";
+    FS_1381 = "FS-1381", "FreeSurfer", true,
+        "mri_em_register -t with a transform that is not voxel to voxel prints, as the transform's type, a number taken from the memory address of the file's name; larmorx prints the type, in both modes, noted";
+    FS_1382 = "FS-1382", "FreeSurfer", true,
+        "mri_em_register -t or -l given a nonlinear morph (.m3z and the other morph files) reads the morph as a linear transform (memory contents, or a crash); a clear error in both modes, noted";
+    FS_1383 = "FS-1383", "FreeSurfer", true,
+        "mri_em_register -contrast says that its contrast samples are no longer supported and then crashes on the missing samples (status 139); a clear error (status 1) by default";
+    FS_1384 = "FS-1384", "FreeSurfer", true,
+        "mri_em_register -renorm with a line after the first that does not hold a label and an intensity keeps the values of the line before; a clear error by default (reproduce: the values before)";
+    FS_1385 = "FS-1385", "FreeSurfer", true,
+        "mri_em_register -rh (an atlas without the left hemisphere) prints, as the white matter mean it then resets, a value it never set (memory contents); larmorx prints the right hemisphere's white matter mean by default (reproduce: 0), noted";
+    FS_1386 = "FS-1386", "FreeSurfer", true,
+        "mri_em_register -renorm with a first line that does not hold a label and an intensity uses values never set (memory contents); a clear error by default (reproduce: 0), noted";
+    FS_1387 = "FS-1387", "FreeSurfer", true,
+        "mri_em_register -samples writes its samples once before it has chosen any and crashes; by default only each scale's samples are written (reproduce: status 139)";
+    FS_1388 = "FS-1388", "FreeSurfer", true,
+        "mri_em_register -norm with an input of odd extent reads its smoothed bias field one voxel past each row's end (the next row's first voxel; past the field's end, memory it does not own); by default the nearest voxel of the field, noted";
+    FS_1389 = "FS-1389", "FreeSurfer", true,
+        "mri_em_register -norm with an input of type int or long says it cannot normalize that type and then crashes writing no volume; a clear error by default (reproduce: status 139)";
+    FS_1390 = "FS-1390", "FreeSurfer", true,
+        "mri_em_register -example reads its example segmentation's slices up to the segmentation's number of rows, not its number of slices: fewer slices are counted when there are fewer rows, and slices it does not have are read when there are more; larmorx reads every slice by default (reproduce: the rows' number where it is the smaller), noted";
+    FS_1391 = "FS-1391", "FreeSurfer", true,
+        "mri_em_register -example with a negative label in its example segmentation counts it before its tables (memory it does not own); larmorx skips it as a bad label, in both modes, noted";
+    FS_1392 = "FS-1392", "FreeSurfer", true,
+        "mri_em_register -insert with a cube reaching more than 500 voxels past the volume reads past the volume's index tables (memory it does not own); larmorx clamps to the volume, in both modes, noted";
+    FS_1393 = "FS-1393", "FreeSurfer", true,
+        "mri_em_register -insert at an atlas node whose label list is full (or a prior point without one) writes the new label past the list's end (memory it does not own); larmorx grows the list, in both modes, noted";
+    FS_1394 = "FS-1394", "FreeSurfer", true,
+        "mri_em_register's nine-parameter search never ends when its criterion is not a number (seen with -var at a second scale: a label variance below 0 by rounding); larmorx takes such an iteration as one that did not improve, so the search ends, by default (reproduce: a clear error)";
 }
 
 /// The register entry with ID `id`.

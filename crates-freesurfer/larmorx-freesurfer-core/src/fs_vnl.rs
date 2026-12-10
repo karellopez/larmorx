@@ -71,6 +71,13 @@ pub trait FsFunctions {
 
     /// `fs_lbfgs_observer`'s user callback (`void (*)(float[])`), called after the step function.
     fn user_callback(&mut self, _p: &[f32]) {}
+
+    /// Whether the program ended inside one of these functions (an `ErrorExit` in FreeSurfer's
+    /// function or gradient): the minimizer then returns at once, printing and calling nothing
+    /// more ([`FsCostFunction::stopped`]).
+    fn ended(&self) -> bool {
+        false
+    }
 }
 
 /// A plain cost function (a closure) as [`FsFunctions`]: no gradient, no callbacks.
@@ -142,9 +149,10 @@ impl<'a> FsCostFunction<'a> {
         }
     }
 
-    /// Whether the override ended the program inside an evaluation.
+    /// Whether the override, or the program's functions ([`FsFunctions::ended`]), ended the
+    /// program inside an evaluation.
     pub fn stopped(&self) -> bool {
-        self.stop
+        self.stop || self.funcs.ended()
     }
 
     /// `fs_cost_function(function, functionGradient, numberOfUnknowns)`.
@@ -572,6 +580,10 @@ impl FsLbfgs {
             gl.gtol = self.line_search_accuracy;
             gl.stpinit = self.default_step_length;
             let fv = f.compute(x, &mut gvec);
+            if f.stopped() {
+                // the program ended inside the evaluation
+                return false;
+            }
             last_f = fv;
             if self.base.num_evaluations == 0 {
                 self.base.start_error = fv;

@@ -35,6 +35,9 @@ use larmorx_freesurfer_gca::gcam_parms::{GCAM_INTEGRATE_BOTH, GcamParms};
 use larmorx_freesurfer_gca::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
+use larmorx_freesurfer_gca::gcam_step::{
+    gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
+};
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::gca_free_gibbs;
 use larmorx_freesurfer_gca::read::gca_read;
@@ -568,6 +571,9 @@ fn ops(
                 )?;
             }
             "clear" => gcam_clear_gradient(&mut gcam),
+            "apply" => gcam_apply_gradient(g, out, &mut gcam, &parms),
+            "undo" => gcam_undo_gradient(g, out, &mut gcam),
+            "nomomentum" => gcam_clear_momentum(&mut gcam),
             "tsmooth" => gcam_smoothness_term(g, out, &mut gcam, parms.l_smoothness),
             "tjac" => {
                 gcam_jacobian_term(g, out, err, &mut gcam, parms.l_jacobian, parms.ratio_thresh)

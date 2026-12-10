@@ -32,6 +32,7 @@
 //   rms                GCAMcomputeRMS; prints its bits
 //   smooth <sigma>     the smoothed input for the gradient: MRIconvolveGaussian with MRIgaussian1d(sigma, 100)
 //   clear              gcamClearGradient
+//   apply | undo | nomomentum   gcamApplyGradient (parms' dt and momentum), gcamUndoGradient, gcamClearMomentum
 //   tsmooth | tjac | tll | tlabel   one gradient term (l_smoothness; l_jacobian with ratio_thresh;
 //                      l_log_likelihood on the smoothed input; l_label with label_dist), added to dx, dy, dz
 //   grad               gcamComputeGradient (the parameters as they stand)
@@ -454,6 +455,12 @@ int main(int argc, char *argv[])
     }
     else if (!strcmp(op, "clear"))
       gcamClearGradient(gcam);
+    else if (!strcmp(op, "apply"))
+      gcamApplyGradient(gcam, &parms);
+    else if (!strcmp(op, "undo"))
+      gcamUndoGradient(gcam);
+    else if (!strcmp(op, "nomomentum"))
+      gcamClearMomentum(gcam);
     else if (!strcmp(op, "tsmooth"))
       gcamSmoothnessTerm(gcam, mri_inputs, parms.l_smoothness);
     else if (!strcmp(op, "tjac"))

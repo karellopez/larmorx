@@ -18,10 +18,12 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `GCAMinit` from the atlas); then each op in order: `hash` (per-field FNV-1a 64 hashes of the
   morph's two million nodes and one of its header), `dump <file>` (the same as a raw record per
   node, about 540 MB), `write <file>` (`GCAMwrite`), `pos <morph>` (current positions from a morph
-  file), `metric`, `orig`, `store`, `reset`, `maxprior`, `labels`, `energy` (the log-likelihood,
-  Jacobian, smoothness and label energies' bits), `sse`, `rms`, `smooth <sigma>`, `clear`,
-  `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `parm <name> <value>` (the parameters start as
-  `main()`'s defaults). The file's header comment lists the dump's layout.
+  file), `jitter <k>` (the probe's own exact move of every node), `metric`, `orig`, `store`,
+  `reset`, `maxprior`, `labels`, `energy` (the log-likelihood, Jacobian, smoothness and label
+  energies' bits), `llscan` (each node's own log-likelihood energy), `sse`, `rms`,
+  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `parm <name> <value>`
+  (the parameters start as `main()`'s defaults). The file's header comment lists the dump's
+  layout.
 - `check.py [--set init] [--runs <prefixes>] [--port <careg_probe>] [--threads N] [--dump]
   [--json out]`: the recorded classic runs' inputs (each run's `mri_ca_register` step:
   `norm.mgz`, `brainmask.mgz`, `transforms/talairach.lta`, and its output `talairach.m3z` as a
@@ -31,9 +33,28 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `crates-freesurfer/larmorx-freesurfer-gca/examples/careg_probe.rs` (`careg_probe <mode>
   <threads> <same arguments>`) in both modes; every printed line and every written file compared.
   `--dump` locates the first nodes and fields that differ (both sides re-run with full dumps,
-  uncached). Run it inside `boxed.sh` (12 GiB).
+  uncached). `--small` runs the official test's small synthetic case instead (an atlas of 10 x 8
+  x 8 prior points, a 24 x 20 x 18 byte image, a voxel-to-voxel transform: written by the port's
+  `careg_probe small <dir>`, `tests/careg/probe.rs`) and prints the official streams' SHA-256,
+  which `tests/careg_official.rs` pins (op set `small`). At several threads the lines whose last
+  bits follow FreeSurfer's thread count (`smooth`, `sse`: FS-1402) are compared apart (`fs1402`:
+  how many differ). Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
 
 ## Measured
 
-- 2026-12-10 (relay 64): the official side of set `init` on the 12 recorded classic runs (the six
-  heads at 4 threads and at one thread: their inputs differ), each in about 17 s at one thread.
+- 2026-12-10 (relay 64): sets `init` (GCAMinit's state, its `.m3z`, the energies at the start and
+  on the recorded `talairach.m3z`'s positions, the SSE) and `terms` (the smoothness, Jacobian and
+  log-likelihood terms on the recorded positions) on the 12 recorded classic runs (the six heads at
+  4 threads and at one thread: their inputs differ), and set `small`: see the results below.
+  - `init` and `terms` at one and at four threads (`--threads 4`, FreeSurfer's OpenMP and the
+    port's threads): 48 of 48 identical in both modes (the GCAMinit state's 48 field hashes, the
+    written `.m3z` byte for byte, the energies, the SSE, the terms' gradients); at four threads the
+    smoothness energy and the SSE differ in their last bits on every run (FS-1402: FreeSurfer's
+    four groups; the port gives the one-thread value, which FreeSurfer gives at one thread).
+  - `small` (with the integration step `apply`, `undo`, `nomomentum`): identical in both modes at one
+    and three threads; its official streams pinned in `tests/careg_official.rs` (stdout
+    `86ebe404...`, stderr `49b0f6aa...`, the `.m3z` `94f9bf94...`).
+  - Two of the port's mistakes the probe found on the way: the log-likelihood term of a node without
+    a class divides by gcamorph.cpp's own `MIN_VAR` (4, not gca.cpp's 25: `llscan` located the 39
+    nodes of the small case), and the smoothness energy is the compiled faster variant (`float`
+    displacements).

@@ -25,6 +25,7 @@ pub mod gcam;
 pub mod gcam_energy;
 pub mod gcam_init;
 pub mod gcam_parms;
+pub mod gcam_step;
 pub mod gcam_terms;
 pub mod gcam_write;
 pub mod likely;

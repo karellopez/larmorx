@@ -122,6 +122,17 @@ SETS: dict[str, list[str]] = {
         "clear",
         "tll",
         "hash",
+        "apply",
+        "hash",
+        "apply",
+        "hash",
+        "undo",
+        "hash",
+        "nomomentum",
+        "apply",
+        "metric",
+        "energy",
+        "hash",
     ],
 }
 

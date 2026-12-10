@@ -2,7 +2,7 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `mri_ca_register`'s first pieces (track A's relay 64: `GCAMinit` from an atlas, the energies,
-//! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms) against FreeSurfer 8.2.0's official code
+//! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms, the integration step) against FreeSurfer 8.2.0's official code
 //! on every platform: the SHA-256 of the official build's standard output, standard error and
 //! written morph for the fs-careg probe's small synthetic case (`tests/careg/probe.rs`'s
 //! [`probe::small_inputs`], op set `small`), recorded by `validation/probes/fs-careg/check.py
@@ -58,10 +58,21 @@ const OPS: &[&str] = &[
     "clear",
     "tll",
     "hash",
+    "apply",
+    "hash",
+    "apply",
+    "hash",
+    "undo",
+    "hash",
+    "nomomentum",
+    "apply",
+    "metric",
+    "energy",
+    "hash",
 ];
 
 const OFFICIAL_STDOUT_SHA256: &str =
-    "d9b6989b78847015682daf1ebeee71577984e39ecc1111acad70215095b05c7f";
+    "86ebe404b39008c439930b0e8fb2062d77b14ea68fcc7e0f333805c043b7e8c6";
 const OFFICIAL_STDERR_SHA256: &str =
     "49b0f6aa63c2400a0596f2583b6e68dd5e3bba1bc25f575bafe5e01c35cd086e";
 const OFFICIAL_M3Z_SHA256: &str =
@@ -88,12 +99,7 @@ fn small_case_gives_the_official_outputs_at_any_thread_count() {
         for threads in [1, 2, 3, 8] {
             let (status, out, err) = probe::run(mode, threads, &args, Some(dir.path()), &env);
             let what = format!("{mode:?} at {threads} threads");
-            assert_eq!(
-                status,
-                0,
-                "{what}: {}",
-                String::from_utf8_lossy(&err)
-            );
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
             assert_eq!(hex(&out), OFFICIAL_STDOUT_SHA256, "{what}: standard output");
             assert_eq!(hex(&err), OFFICIAL_STDERR_SHA256, "{what}: standard error");
             let m3z = std::fs::read(dir.path().join("small.m3z")).unwrap();

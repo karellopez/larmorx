@@ -89,8 +89,11 @@ reset on, **one agent at a time**, to save usage:
   against its recorded steps and the unit oracle; track E and the clean-room chain keep finishing wave 3.1's clean
   rooms on the same rhythm. Track D's list is complete since batch 127 and track C's since batch 133 (2026-11-30:
   `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs`; ANTS-40 kept in FreeSurfer's N4 by rule C until it is
-  measured on recon-all's stream once the surfaces are ported, FS-1335, beside FS-1286, FS-1294 and FS-1297); left for
-  track C: the denoiser's memory (588 MiB against FreeSurfer's 343), then the robust programs' threads.
+  measured on recon-all's stream once the surfaces are ported, FS-1335, beside FS-1286, FS-1294 and FS-1297), and
+  track A's since batch 143 (2026-12-10: `mri_nu_correct.mni`, 3.2-23: recon-all's 18 recorded steps byte for byte
+  with `reproduce`, five to nine times as fast as FreeSurfer's script at 1, 4 and 8 threads, a third of its memory;
+  3.2-41, the main package's side, is not track A's); left for track C: the denoiser's memory (588 MiB against
+  FreeSurfer's 343), then the robust programs' threads.
 - **Speed relays and threads** (the user, 2026-11-30: replicas run on threads where FreeSurfer does, every speed
   figure at the same thread count on both sides; decision log): track A's relay 60 (batch 131: the surface reads,
   `MRIseg2SegPVF` on threads, `MRIresampleFill`) and track D's relay 60 (batch 132: the fast marching 1.5 times

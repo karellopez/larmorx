@@ -11,8 +11,9 @@
 //! them (`crate::transform`).
 //!
 //! FreeSurfer runs `GCAMmorphToAtlas`' loop over the atlas columns with OpenMP; each voxel is
-//! computed alone, so the port's single loop gives the same voxels (its messages in the order of
-//! one thread, as `OMP_NUM_THREADS=1` prints them). `GCAMmorphFromAtlas` takes the morph's atlas
+//! computed alone, so the port's loop on the run's threads (rounds of columns, relay 62) gives the
+//! same voxels, its messages and notices in the order of one thread (as `OMP_NUM_THREADS=1`
+//! prints them; `docs/findings/freesurfer-io.md` Part 44). `GCAMmorphFromAtlas` takes the morph's atlas
 //! (`gcam->gca`) path only for a morph made with an atlas in memory, which no morph read from a
 //! file has: the port has the inverse path only.
 //!
@@ -39,7 +40,7 @@ use larmorx_freesurfer_mri::mri::{
 };
 use larmorx_freesurfer_mri::vol_geom::{reinit_cache, shearless_components};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
-use larmorx_freesurfer_volume::bspline::{mri_sample_bspline, mri_to_bspline};
+use larmorx_freesurfer_volume::bspline::{MriBspline, mri_sample_bspline, mri_to_bspline};
 use larmorx_freesurfer_volume::coords::index_not_in_volume;
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
 use larmorx_freesurfer_volume::sample::{sample_volume, sample_volume_frame_type};
@@ -71,6 +72,16 @@ impl Chain {
     /// No value yet.
     pub fn new(what: &'static str) -> Chain {
         Chain { val: None, what }
+    }
+
+    /// The value the loop carries (`None`: none yet).
+    pub fn carried(what: &'static str, val: Option<f64>) -> Chain {
+        Chain { val, what }
+    }
+
+    /// The value it carries now.
+    pub fn value(&self) -> Option<f64> {
+        self.val
     }
 
     /// The value after one sample (`v` as the sampler left it).
@@ -185,67 +196,16 @@ pub fn gcam_morph_to_atlas(
     } else {
         None
     };
-    let (sw, sh, sd) = (src.vg.width, src.vg.height, src.vg.depth);
-    let mut chain = Chain::new("GCAMmorphToAtlas");
-    for x in 0..width.max(0) {
-        for y in 0..height.max(0) {
-            for z in 0..depth.max(0) {
-                let (r, [xd, yd, zd]) =
-                    gcam_sample_morph(g, err, gcam, x as f32, y as f32, z as f32)?;
-                if r != NO_ERROR {
-                    continue;
-                }
-                // the official build: the float widened, then plus the offset (its NaN kept)
-                let xd = sse::add64(f64::from(xd), xoff) as f32;
-                let yd = sse::add64(f64::from(yd), yoff) as f32;
-                let zd = sse::add64(f64::from(zd), zoff) as f32;
-                for f in start_frame..=end_frame {
-                    let in_xy = xd > -1.0
-                        && yd > -1.0
-                        && xd < sw as f32
-                        && yd < sh as f32
-                        && zd < sd as f32;
-                    let z_official = (sd == 1 && zd == 0.0) || (sd > 1 && zd > 0.0);
-                    let mut inside = in_xy && z_official;
-                    if in_xy && !z_official && sd > 1 && zd > -1.0 {
-                        g.notices.add(
-                            &FS_932,
-                            "GCAMmorphToAtlas: a point at or below the source's first slice (z between -1 and 0) gives 0 in FreeSurfer",
-                        );
-                        if !g.notices.reproduce() {
-                            inside = true;
-                        }
-                    }
-                    let val = if inside {
-                        let mut v = f64::from_bits(UNWRITTEN);
-                        let (px, py, pz) = (f64::from(xd), f64::from(yd), f64::from(zd));
-                        match &bspline {
-                            Some(b) => {
-                                mri_sample_bspline(g, out, err, b, px, py, pz, f, &mut v)?;
-                            }
-                            None => {
-                                sample_volume_frame_type(
-                                    g,
-                                    err,
-                                    src,
-                                    px,
-                                    py,
-                                    pz,
-                                    f,
-                                    sample_type,
-                                    &mut v,
-                                );
-                            }
-                        }
-                        chain.take(g, v)
-                    } else {
-                        chain.set(0.0)
-                    };
-                    mri_set_vox_val(g, err, m, x, y, z, f - start_frame, val as f32, 0)?;
-                }
-            }
-        }
-    }
+    let cx = MorphCtx {
+        src,
+        gcam,
+        bspline: bspline.as_ref(),
+        off: (xoff, yoff, zoff),
+        frames: (start_frame, end_frame),
+        sample_type,
+        extent: (width, height, depth),
+    };
+    morph_to_atlas_loop(g, out, err, &cx, m)?;
     if env.get("USE_AVERAGE305").is_some() {
         let _ = writeln!(err, "INFO: Environmental variable USE_AVERAGE305 set");
         let _ = writeln!(
@@ -263,6 +223,244 @@ pub fn gcam_morph_to_atlas(
         None if given => Ret::Given,
         None => Ret::Null,
     })
+}
+
+/// What `GCAMmorphToAtlas`' voxel loop reads.
+struct MorphCtx<'a> {
+    src: &'a Mri,
+    gcam: &'a Gcam,
+    bspline: Option<&'a MriBspline>,
+    off: (f64, f64, f64),
+    frames: (i32, i32),
+    sample_type: i32,
+    extent: (i32, i32, i32),
+}
+
+/// The columns each thread takes in one round of [`morph_to_atlas_loop`].
+const MORPH_COLUMNS: i32 = 4;
+
+/// `GCAMmorphToAtlas`' voxel loop (OpenMP's over the atlas columns in FreeSurfer) on the run's
+/// threads (`g.threads`; relay 62 of track A): rounds of `MORPH_COLUMNS` consecutive columns per
+/// thread, each thread with a copy of the globals and its own streams, its values kept; then, in
+/// column order, the values written through [`mri_set_vox_val`] (its notices and messages in the
+/// order of one thread). A round where a thread meets what the fast path does not hold (a point
+/// FS-932 names, a sample that failed or wrote nothing, a message or a notice, a point the morph
+/// cannot sample) is computed again on this thread from its first column on, with the value the
+/// loop carries (FS-930): so the voxels, both streams and the notices are those of one thread for
+/// any thread count.
+fn morph_to_atlas_loop(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    cx: &MorphCtx<'_>,
+    m: &mut Mri,
+) -> Result<(), Fatal> {
+    let width = cx.extent.0.max(0);
+    let nt = i32::try_from(g.threads).unwrap_or(1).clamp(1, width.max(1));
+    let mut carried: Option<f64> = None;
+    let mut x0 = 0;
+    if nt > 1 {
+        while x0 < width {
+            let x1 = (x0 + nt * MORPH_COLUMNS).min(width);
+            let per = (x1 - x0 + nt - 1) / nt;
+            let parts: Vec<Option<Vec<(bool, f32)>>> = std::thread::scope(|sc| {
+                let hs: Vec<_> = (0..nt)
+                    .map(|k| (x0 + k * per, (x0 + (k + 1) * per).min(x1)))
+                    .filter(|&(a, b)| a < b)
+                    .map(|cols| {
+                        let tg = g.clone();
+                        sc.spawn(move || morph_columns(tg, cx, cols))
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                    .collect()
+            });
+            if parts.iter().any(Option::is_none) {
+                // this round on one thread, with the value the loop carries
+                let chain = Chain::carried("GCAMmorphToAtlas", carried);
+                carried = morph_columns_serial(g, out, err, cx, m, (x0, x1), chain)?;
+                x0 = x1;
+                continue;
+            }
+            let (_, height, depth) = cx.extent;
+            let mut vals = parts.into_iter().flatten().flatten();
+            for x in x0..x1 {
+                for y in 0..height.max(0) {
+                    for z in 0..depth.max(0) {
+                        for f in cx.frames.0..=cx.frames.1 {
+                            let Some((written, v)) = vals.next() else {
+                                unreachable!("one value per voxel and frame");
+                            };
+                            if written {
+                                carried = Some(f64::from(v));
+                                mri_set_vox_val(g, err, m, x, y, z, f - cx.frames.0, v, 0)?;
+                            }
+                        }
+                    }
+                }
+            }
+            x0 = x1;
+        }
+    }
+    if x0 < width {
+        let chain = Chain::carried("GCAMmorphToAtlas", carried);
+        morph_columns_serial(g, out, err, cx, m, (x0, width), chain)?;
+    }
+    Ok(())
+}
+
+/// One thread's columns `cols` of [`morph_to_atlas_loop`] (`tg`: its copy of the globals): for
+/// each voxel and frame (x slowest)
+/// whether it is written and its value (the `double` the loop holds, as the `float` written);
+/// `None` where the fast path does not hold the voxel.
+fn morph_columns(mut tg: Globals, cx: &MorphCtx<'_>, cols: (i32, i32)) -> Option<Vec<(bool, f32)>> {
+    let before = tg.notices.clone();
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    let (_, height, depth) = cx.extent;
+    let (sw, sh, sd) = (cx.src.vg.width, cx.src.vg.height, cx.src.vg.depth);
+    let nf = (cx.frames.1 - cx.frames.0 + 1).max(0) as usize;
+    let mut vals = Vec::with_capacity(
+        (cols.1 - cols.0) as usize * height.max(0) as usize * depth.max(0) as usize * nf,
+    );
+    for x in cols.0..cols.1 {
+        for y in 0..height.max(0) {
+            for z in 0..depth.max(0) {
+                let (r, [xd, yd, zd]) =
+                    crate::transform::sample_morph(cx.gcam, x as f32, y as f32, z as f32)?;
+                if r != NO_ERROR {
+                    vals.extend(std::iter::repeat_n((false, 0.0), nf));
+                    continue;
+                }
+                let xd = sse::add64(f64::from(xd), cx.off.0) as f32;
+                let yd = sse::add64(f64::from(yd), cx.off.1) as f32;
+                let zd = sse::add64(f64::from(zd), cx.off.2) as f32;
+                for f in cx.frames.0..=cx.frames.1 {
+                    let in_xy = xd > -1.0
+                        && yd > -1.0
+                        && xd < sw as f32
+                        && yd < sh as f32
+                        && zd < sd as f32;
+                    let z_official = (sd == 1 && zd == 0.0) || (sd > 1 && zd > 0.0);
+                    let mut inside = in_xy && z_official;
+                    if in_xy && !z_official && sd > 1 && zd > -1.0 {
+                        // as on one thread: a new notice sends the round to one thread
+                        tg.notices.add(&FS_932, FS_932_TEXT);
+                        inside = !tg.notices.reproduce();
+                    }
+                    let val = if inside {
+                        let mut v = f64::from_bits(UNWRITTEN);
+                        let (px, py, pz) = (f64::from(xd), f64::from(yd), f64::from(zd));
+                        match cx.bspline {
+                            Some(b) => {
+                                mri_sample_bspline(
+                                    &mut tg, &mut o, &mut e, b, px, py, pz, f, &mut v,
+                                )
+                                .ok()?;
+                            }
+                            None => {
+                                sample_volume_frame_type(
+                                    &mut tg,
+                                    &mut e,
+                                    cx.src,
+                                    px,
+                                    py,
+                                    pz,
+                                    f,
+                                    cx.sample_type,
+                                    &mut v,
+                                );
+                            }
+                        }
+                        if v.to_bits() == UNWRITTEN {
+                            return None;
+                        }
+                        v
+                    } else {
+                        0.0
+                    };
+                    vals.push((true, val as f32));
+                }
+            }
+        }
+    }
+    (o.is_empty() && e.is_empty() && tg.notices == before).then_some(vals)
+}
+
+/// FS-932's notice in `GCAMmorphToAtlas`.
+const FS_932_TEXT: &str = "GCAMmorphToAtlas: a point at or below the source's first slice (z between -1 and 0) gives 0 in FreeSurfer";
+
+/// [`morph_to_atlas_loop`] on this thread for the columns `cols`, with the value the loop carries
+/// (and returns).
+fn morph_columns_serial(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    cx: &MorphCtx<'_>,
+    m: &mut Mri,
+    (x0, x1): (i32, i32),
+    mut chain: Chain,
+) -> Result<Option<f64>, Fatal> {
+    let (_, height, depth) = cx.extent;
+    let (sw, sh, sd) = (cx.src.vg.width, cx.src.vg.height, cx.src.vg.depth);
+    let (start_frame, end_frame) = cx.frames;
+    for x in x0..x1 {
+        for y in 0..height.max(0) {
+            for z in 0..depth.max(0) {
+                let (r, [xd, yd, zd]) =
+                    gcam_sample_morph(g, err, cx.gcam, x as f32, y as f32, z as f32)?;
+                if r != NO_ERROR {
+                    continue;
+                }
+                // the official build: the float widened, then plus the offset (its NaN kept)
+                let xd = sse::add64(f64::from(xd), cx.off.0) as f32;
+                let yd = sse::add64(f64::from(yd), cx.off.1) as f32;
+                let zd = sse::add64(f64::from(zd), cx.off.2) as f32;
+                for f in start_frame..=end_frame {
+                    let in_xy = xd > -1.0
+                        && yd > -1.0
+                        && xd < sw as f32
+                        && yd < sh as f32
+                        && zd < sd as f32;
+                    let z_official = (sd == 1 && zd == 0.0) || (sd > 1 && zd > 0.0);
+                    let mut inside = in_xy && z_official;
+                    if in_xy && !z_official && sd > 1 && zd > -1.0 {
+                        g.notices.add(&FS_932, FS_932_TEXT);
+                        if !g.notices.reproduce() {
+                            inside = true;
+                        }
+                    }
+                    let val = if inside {
+                        let mut v = f64::from_bits(UNWRITTEN);
+                        let (px, py, pz) = (f64::from(xd), f64::from(yd), f64::from(zd));
+                        match cx.bspline {
+                            Some(b) => {
+                                mri_sample_bspline(g, out, err, b, px, py, pz, f, &mut v)?;
+                            }
+                            None => {
+                                sample_volume_frame_type(
+                                    g,
+                                    err,
+                                    cx.src,
+                                    px,
+                                    py,
+                                    pz,
+                                    f,
+                                    cx.sample_type,
+                                    &mut v,
+                                );
+                            }
+                        }
+                        chain.take(g, v)
+                    } else {
+                        chain.set(0.0)
+                    };
+                    mri_set_vox_val(g, err, m, x, y, z, f - start_frame, val as f32, 0)?;
+                }
+            }
+        }
+    }
+    Ok(chain.value())
 }
 
 /// `gcamCreateJacobianImage(gcam)`: the morph's metric properties computed

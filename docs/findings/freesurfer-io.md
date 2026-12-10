@@ -3037,12 +3037,12 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    |---|---|---|
    | every program reading a volume (`MRIread`, `MRIreadEx`): `mri_convert`, `mri_info`'s voxel options, `mri_add_xform_to_header`, `mri_vol2vol`, `mri_concat`, `mri_label2vol` | `MRIremoveNaNs` (`shown_reproducible`) | on the run's threads since this relay (fs.io) |
    | `mri_convert --antialias`, `--fwhm` | `MRIgaussianSmoothNI`'s three line loops (no clause) | on the run's threads (fs.filter, track D's relay 60), reached since this relay (the program sets `Globals::threads`; `--nthreads` as `omp_set_num_threads`) |
-   | `mri_convert -at <morph>`, `mri_vol2vol --morph`, `--m3z`, `--gcam` | `GCAMmorphToAtlas` (no clause) | one thread (fs.gca, track A): relay 62 |
+   | `mri_convert -at <morph>`, `mri_vol2vol --morph`, `--m3z`, `--gcam` | `GCAMmorphToAtlas` (no clause) | on the run's threads since relay 62 (fs.gca; Part 44) |
    | `mri_convert` of a TIFF of several frames | `TiffReadImage`'s frames (no clause; `FS_IMAGEREAD_NTHREADS` threads) | one thread (fs.io, track A): later; no recorded call |
    | `mri_convert --left-right-swap-label` | `MRIlrswapSeg` (no clause) | one thread (fs.volume, track C) |
    | `mri_vol2vol`'s resampling (the default; not `--new`) | `MRIvol2Vol` (`assume_reproducible`) | one thread (fs.volume, track C): FreeSurfer gives each thread its own values vector (zeros at first), which a voxel whose sampler writes no value keeps from the previous voxel of that thread, so a port on threads must start each thread from the serial order's vector |
    | `mri_concat` with a frame list | `fMRIextractFrames` (no clause) | one thread (fs.filter, track D) |
-   | `mri_label2vol --defects`, `--fill-ribbon`, surface labels | `MRISread`'s face normals (`mrisurf_metricProperties.cpp` 7829, 7848, `assume_reproducible`) | one thread (fs.surf, track D) |
+   | `mri_label2vol --defects`, `--fill-ribbon`, surface labels | `MRISread`'s normals: `MRIScomputeNormals`' loops (`mrisurf_metricProperties_slow.h` 187, 259) through `MRIScomputeMetricProperties` (relay 62's correction: the loops at `mrisurf_metricProperties.cpp` 7829 and 7848 are the topology fix's deferred normals, not `MRISread`'s) | one thread (fs.surf, track D: its relay 62) |
    | `mri_label2vol --new-aseg2vol` | `MRIseg2SegPVF` (`experimental`: one thread) | on the run's threads since relay 60 (faster than FreeSurfer's serial loop, the same output) |
    | `lta_convert`, `fs_temp_file`, `getfullpath`; `seg2cc`, `mergeseg`, `fscalc` | none of their own (the scripts' programs set their own threads) | |
 
@@ -3072,3 +3072,30 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    (the three `irules2` lines, both modes, the notices' words) and `validation/probes/fs-io/mgh_slot_cases.py` (24
    cases against the official code: PASS; the three new cases, D1's amplitude cut at 0 and 2 bytes and D3's at 5,
    and the case cut in D4's ramp are now compared and the same with `reproduce`).
+
+## Part 44: `GCAMmorphToAtlas` on threads (relay 62 of track A)
+
+1. **The loop.** FreeSurfer runs `GCAMmorphToAtlas`' columns on OpenMP's threads (`#pragma omp parallel for`, no
+   clause: a static share of the columns per thread). Each voxel is its own but for `val` (Part 39, item 1: the
+   outlined function's one slot per thread), which a failed sample keeps (FS-930): on several threads the first failed
+   sample of each thread's share takes that thread's slot (memory contents, FS-931), so FreeSurfer's output under
+   FS-930 depends on its thread count. The port gives one thread's answer for any count (`morph.rs`
+   `morph_to_atlas_loop`): rounds of 4 consecutive columns per thread, each thread with a copy of the globals and its
+   own streams, the values written in column order through `MRIsetVoxVal`; a round where a thread meets what the fast
+   path does not hold (a failed sample, a message, a new notice, a point the morph cannot sample) is computed again on
+   one thread from its first column with the value the loop carries (`Chain::carried`), and the next round goes back
+   to the threads. FS-932's points stay on the threads once its notice is named. Test: `morph_resample.rs`
+   `the_morph_resampling_has_one_answer_for_any_thread_count` (1, 2, 3, 5, 8 threads; trilinear, nearest, cubic
+   B-spline, sinc with one failed sample in column 9; one frame or both; both modes): voxel bits, both streams and the
+   notices identical.
+2. **`GCAMsampleMorph` in plain arithmetic first.** The corner weights and the three sums in `float` and `double`
+   with the official operand orders, without the SSE emulation, whose bits they give when no NaN comes out (a NaN
+   takes the emulated path); the z sum's terms in an array (it allocated a vector per call).
+3. **Speed at equal thread counts** (`validation/probes/fs-speed/time_pair.py`, `mri_vol2vol --mov norm.mgz --s
+   sub-01 --morph` on ds000005's classic recording, 3 rounds alternately, medians; beside it tracks C and E): before
+   this relay the port took 5.06 / 5.06 / 5.11 s at 1 / 4 / 8 threads, now 3.05 / 1.83 / 1.71 s against FreeSurfer's
+   2.11 / 1.25 / 1.15 s; the output byte for byte FreeSurfer's at 1 and 8 threads, both modes. What is left at one
+   thread (a sampling profile): the trilinear sampler's row reads (fs.volume's `rows::decode`, track C: 34 %), the
+   morph's reading (`gcam_read`, 19 %) and its metric and original properties (26 %, on one thread; FreeSurfer's
+   `gcamComputeMetricProperties` runs on its threads), `GCAMsampleMorph` (20 %): track A's next speed item, which
+   `mri_ca_register` needs too.

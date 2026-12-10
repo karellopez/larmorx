@@ -39,6 +39,7 @@ pub mod mri_info;
 pub mod mri_label2vol;
 pub mod mri_make_uchar;
 pub mod mri_mask;
+pub mod mri_nu_correct;
 pub mod mri_pretess;
 pub mod mri_robust_register;
 pub mod mri_robust_template;
@@ -134,6 +135,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_pretess::main::NAME,
         run: mri_pretess::main::run,
+    },
+    Program {
+        name: mri_nu_correct::main::NAME,
+        run: mri_nu_correct::main::run,
     },
     Program {
         name: mri_robust_register::main::NAME,

@@ -29,6 +29,9 @@ pub const BUILD_STAMP: &str = "freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d
 /// The stand-in colour table (`FreeSurferColorLUT.txt` and `vol/ctab.txt`).
 pub const CTAB: &str = "0 Unknown 0 0 0 0\n2 Left-Cerebral-White-Matter 245 245 245 0\n3 Left-Cerebral-Cortex 205 62 78 0\n41 Right-Cerebral-White-Matter 0 225 0 0\n42 Right-Cerebral-Cortex 205 62 78 0\n251 CC_Posterior 0 0 64 0\n252 CC_Mid_Posterior 0 0 112 0\n253 CC_Central 0 0 160 0\n254 CC_Mid_Anterior 0 0 208 0\n255 CC_Anterior 0 0 255 0\n";
 
+/// The stand-in Talairach transform of `mri_nu_correct.mni`'s cases (`--uchar`): the identity.
+pub const NU_XFM: &str = "MNI Transform File\n% avi2talxfm\n\nTransform_Type = Linear;\nLinear_Transform =\n1.0 0.0 0.0 0.0\n0.0 1.0 0.0 0.0\n0.0 0.0 1.0 0.0;\n";
+
 /// The fixture's files' modification time (seconds since 1970).
 const T0: u64 = 1_700_000_000;
 
@@ -508,7 +511,344 @@ pub fn cases() -> Vec<Case> {
             .env("FREESURFER_HOME", None)
             .quick(),
     );
+    nu_cases(&mut v);
     v
+}
+
+/// The program of `mri_nu_correct.mni`'s cases (its own digests: `tests/fs_nucorrect_official.rs`).
+pub const NU: &str = "mri_nu_correct.mni";
+
+/// `mri_nu_correct.mni`'s cases, with the system's folders on `PATH` (its `which bc`; the probe
+/// puts the reference installation's `bin` before them for the official script).
+fn nu_cases(v: &mut Vec<Case>) {
+    let nu = |a: &[&str]| c(NU, a).env("PATH", Some("/usr/bin:/bin"));
+    const V8: [&str; 8] = [
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/nu.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--n",
+        "2",
+    ];
+    let v8 = |extra: &[&str]| {
+        let mut a: Vec<&str> = V8.to_vec();
+        a.push("--ants-n4");
+        a.extend_from_slice(extra);
+        nu(&a)
+    };
+    // the command line: cases that stop before any program runs
+    for a in [
+        &[][..],
+        &["--help"],
+        &["-h"],
+        &["-u"],
+        &["-usage"],
+        &["--usage"],
+        &["-help"],
+        &["--version"],
+        &["-version"],
+        &["--i", "nofile", "--o", "o/a--version.mgz"],
+        &["--bogus"],
+        &["--i", "nu/orig.mgz", "--bogus", "--help"],
+        &["--i", "nu/orig.mgz", "--help"],
+        &["--i"],
+        &["--o"],
+        &["--mask"],
+        &["--mask-dilate"],
+        &["--ants4-threads-nondetermistic"],
+        &["--n"],
+        &["--proto-iters"],
+        &["--stop"],
+        &["--distance"],
+        &["--fwhm"],
+        &["--shrink"],
+        &["--lambda"],
+        &["--uchar"],
+        &["--tmp"],
+        &["--tmpdir"],
+        &["--log"],
+        &["--uchar", "nofile.xfm"],
+        &["--o", "o/x.mgz"],
+        &["--i", "nofile.mgz", "--o", "o/x.mgz"],
+        &["--i", "nu/orig.mgz"],
+        &[
+            "--i",
+            "nu/orig.mgz",
+            "--o",
+            "o/x.mgz",
+            "--ants-n3",
+            "--ants-n4",
+        ],
+        &["--i", "nu/orig.mgz", "--o", "o/x.mgz", "--ants-n3"],
+        &[
+            "--i",
+            "nu/orig.mgz",
+            "--o",
+            "o/x.mgz",
+            "--ants-n3",
+            "--no-ants-n3",
+            "--ants-n4",
+            "--no-ants-n4",
+            "--n",
+            "abc",
+        ],
+        &["--i", "nu/orig.mgz", "--o", "o/x.mgz", "--n", "1.5"],
+    ] {
+        v.push(nu(a).quick());
+    }
+    v.push(nu(&[]).env("FREESURFER_HOME", None).quick());
+    v.push(
+        nu(&["--i", "nu/orig.mgz"])
+            .env("FREESURFER_HOME", None)
+            .quick(),
+    );
+    v.push(
+        nu(&["--i", "nu/orig.mgz"])
+            .env("FREESURFER_HOME", Some("<D>/nofsh"))
+            .quick(),
+    );
+    v.push(v8(&[]).env("FS_ANTS_N4_REPLACE_ZEROS", Some("abc")).quick());
+    v.push(v8(&[]).env("FS_ANTS_N4_REPLACE_ZEROS", Some("1.5")).quick());
+    // recon-all's call (v8 and classic streams), and N4's options
+    // (the golden cases, quick: a debug build runs them on every platform)
+    v.push(v8(&[]).quick());
+    v.push(v8(&["--ants4-threads-nondetermistic", "2"]));
+    v.push(v8(&["--ants-n4-replace-zeros"]));
+    v.push(v8(&[]).env("FS_ANTS_N4_REPLACE_ZEROS", Some("1")));
+    v.push(v8(&[
+        "--ants-n4-replace-zeros",
+        "--no-ants-n4-replace-zeros",
+    ]));
+    v.push(v8(&["--ants-no-char"]));
+    v.push(v8(&["--mask", "nu/mask.mgz"]));
+    v.push(v8(&["--mask", "nu/mask.mgz", "--mask-dilate", "1"]).quick());
+    v.push(v8(&["--mask", "nofile.mgz"]));
+    v.push(v8(&["--no-rescale"]).quick());
+    v.push(v8(&["--no-rescale", "--rescale"]));
+    v.push(v8(&["--no-float"]).quick());
+    v.push(v8(&["--no-float", "--float"]));
+    v.push(v8(&["--no-uchar", "--cm"]));
+    v.push(v8(&["--nouchar", "--no-float"]));
+    v.push(v8(&["--tmpdir", "<D>/t1"]));
+    v.push(v8(&["--tmp", "t2", "--cleanup"]));
+    v.push(v8(&["--no-cleanup"]));
+    v.push(v8(&["--log", "<D>/my.log"]));
+    v.push(v8(&["--log", "rel.log"]));
+    v.push(v8(&["--log", "/dev/null"]));
+    v.push(v8(&["--log", "<D>/nofolder/x.log"]));
+    v.push(v8(&["--debug"]));
+    v.push(v8(&[
+        "--proto-iters",
+        "1000",
+        "--distance",
+        "50",
+        "--stop",
+        "0.001",
+        "--fwhm",
+        "0.1",
+        "--shrink",
+        "2",
+        "--lambda",
+        "1",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o2/nu.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/deep/er/nu.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "nu/orig.mgz/x.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/float.mgz",
+        "--o",
+        "o/f.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/float.mgz",
+        "--o",
+        "o/f.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+        "--ants-no-char",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/nan.mgh",
+        "--o",
+        "o/n.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+        "--ants-no-char",
+    ]));
+    v.push(
+        nu(&[
+            "--i",
+            "nu/nan.mgh",
+            "--o",
+            "o/n.mgz",
+            "--uchar",
+            "nu/talairach.xfm",
+            "--ants-n4",
+            "--ants-no-char",
+        ])
+        .env("FS_LEAVE_NANS", Some("1")),
+    );
+    v.push(nu(&[
+        "--i",
+        "nu/zero.mgz",
+        "--o",
+        "o/z.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/f4d.mgz",
+        "--o",
+        "o/4.mgz",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--ants-n4",
+    ]));
+    v.push(
+        nu(&[
+            "--i",
+            "nu/orig.mgz",
+            "--o",
+            "o/x.mgz",
+            "--ants-n4",
+            "--uchar",
+            "nu/talairach.xfm",
+        ])
+        .env("BC_LINE_LENGTH", Some("10")),
+    );
+    // MNI's N3 (nu_correct is not in larmorx nor on the probe's PATH)
+    v.push(nu(&["--i", "nu/orig.mgz", "--o", "o/x.mgz"]).quick());
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/x.mgz",
+        "--mask",
+        "nu/mask.mgz",
+        "--cm",
+        "--no-float",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/x.mgz",
+        "--proto-iters",
+        "10",
+        "--stop",
+        "0.01",
+        "--distance",
+        "50",
+        "--fwhm",
+        "0.1",
+        "--shrink",
+        "2",
+        "--lambda",
+        "1",
+        "--mask",
+        "nu/mask.mgz",
+    ]));
+    v.push(
+        nu(&[
+            "--i",
+            "nu/orig.mgz",
+            "--o",
+            "o/x.mgz",
+            "--n",
+            "0",
+            "--uchar",
+            "nu/talairach.xfm",
+        ])
+        .quick(),
+    );
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/x.mgz",
+        "--n",
+        "0",
+        "--uchar",
+        "nu/talairach.xfm",
+        "--mask",
+        "nu/mask.mgz",
+        "--no-cleanup",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/x.mgz",
+        "--n",
+        "00",
+        "--no-rescale",
+    ]));
+    v.push(nu(&[
+        "--i",
+        "nu/orig.mgz",
+        "--o",
+        "o/x.mgz",
+        "--n",
+        "-1",
+        "--no-rescale",
+        "--uchar",
+        "nu/talairach.xfm",
+    ]));
+    // the classic stream's call conforms its output to 256^3 (heavy)
+    v.push(
+        nu(&[
+            "--no-rescale",
+            "--i",
+            "nu/orig.mgz",
+            "--o",
+            "o/orig_nu.mgz",
+            "--ants-n4",
+            "--n",
+            "1",
+            "--proto-iters",
+            "1000",
+            "--distance",
+            "50",
+        ])
+        .heavy(),
+    );
+    v.push(nu(&["--i", "nu/orig.mgz", "--o", "o/c.mgz", "--ants-n4"]).heavy());
 }
 
 fn io() -> (std::io::Sink, std::io::Sink) {
@@ -684,6 +1024,82 @@ pub fn write_fixture(dir: &Path) {
     // a short text: its header ends before the voxel type (by default a read error, FS-167;
     // FreeSurfer, and `reproduce`, refuse the frame count its bytes give, FS-760)
     std::fs::write(vol.join("text.mgz"), "not a volume\n").expect("written");
+    // mri_nu_correct.mni's volumes, transform, an earlier log and its help in the installation
+    let nuv = dir.join("nu");
+    let inside = |x: i32, y: i32, z: i32| {
+        (3..29).contains(&x) && (4..28).contains(&y) && (6..26).contains(&z)
+    };
+    let orig_value = move |x: i32, y: i32, z: i32| -> u32 {
+        if inside(x, y, z) {
+            (60 + 2 * x + (x * 3 + y * 5 + z * 7) % 23) as u32
+        } else {
+            ((x + y + z) % 3) as u32
+        }
+    };
+    let mut orig = volume(&mut g, MRI_UCHAR, n, orig_value);
+    put(&mut g, &mut orig, &nuv.join("orig.mgz"));
+    let mut fl = volume(&mut g, MRI_FLOAT, n, move |x, y, z| {
+        (orig_value(x, y, z) as f32 * 1.25 + 0.5).to_bits()
+    });
+    put(&mut g, &mut fl, &nuv.join("float.mgz"));
+    let mut nan = volume(&mut g, MRI_FLOAT, n, move |x, y, z| {
+        if !inside(x, y, z) && (x + 2 * y + z) % 7 == 0 {
+            0x7fc0_0000
+        } else {
+            (orig_value(x, y, z) as f32).to_bits()
+        }
+    });
+    put(&mut g, &mut nan, &nuv.join("nan.mgh"));
+    let mut zero = volume(&mut g, MRI_UCHAR, n, |_, _, _| 0);
+    put(&mut g, &mut zero, &nuv.join("zero.mgz"));
+    let mut mask = volume(&mut g, MRI_UCHAR, n, move |x, y, z| {
+        if (6..26).contains(&x) && (7..25).contains(&y) && (9..23).contains(&z) {
+            1 + ((x + y) % 2) as u32
+        } else {
+            0
+        }
+    });
+    put(&mut g, &mut mask, &nuv.join("mask.mgz"));
+    {
+        let (mut o, mut e) = io();
+        let mut f4 = larmorx_freesurfer_mri::mri::mri_alloc_sequence(
+            &mut g, &mut o, &mut e, n[0], n[1], n[2], MRI_UCHAR, 2,
+        )
+        .expect("a volume");
+        f4.vg.xsize = 1.0;
+        f4.vg.ysize = 1.0;
+        f4.vg.zsize = 1.0;
+        [f4.vg.x_r, f4.vg.x_a, f4.vg.x_s] = [-1.0, 0.0, 0.0];
+        [f4.vg.y_r, f4.vg.y_a, f4.vg.y_s] = [0.0, 0.0, -1.0];
+        [f4.vg.z_r, f4.vg.z_a, f4.vg.z_s] = [0.0, 1.0, 0.0];
+        let c = f4.chunk.as_mut().expect("voxels");
+        let per = (n[0] * n[1] * n[2]) as usize;
+        for fr in 0..2usize {
+            for z in 0..n[2] {
+                for y in 0..n[1] {
+                    for x in 0..n[0] {
+                        let i = fr * per + ((z * n[1] + y) * n[0] + x) as usize;
+                        c[i] = (orig_value(x, y, z) + 3 * fr as u32) as u8;
+                    }
+                }
+            }
+        }
+        put(&mut g, &mut f4, &nuv.join("f4d.mgz"));
+    }
+    std::fs::write(nuv.join("talairach.xfm"), NU_XFM).expect("written");
+    std::fs::create_dir_all(dir.join("o2")).expect("a folder");
+    std::fs::write(
+        dir.join("o2").join("mri_nu_correct.mni.log"),
+        "an earlier log\n",
+    )
+    .expect("written");
+    let xml = fsh.join("docs").join("xml");
+    std::fs::create_dir_all(&xml).expect("a folder");
+    std::fs::write(
+        xml.join("mri_nu_correct.mni.help.xml"),
+        larmorx_freesurfer_volumes::mri_nu_correct::main::HELP_XML,
+    )
+    .expect("written");
     std::fs::write(dir.join("xopts.txt"), "mri_cc -x 1\nmri_normalize -y\n").expect("written");
     std::fs::write(dir.join("xopts2.txt"), "mri_cc -x 1\n# a note\nmri_cc -y\n").expect("written");
     std::fs::write(dir.join("xopts3.txt"), "mri_cc -x 1\n\n\n").expect("written");
@@ -979,6 +1395,11 @@ pub fn mask_text(text: &str, folders: &[String], uname: &str) -> String {
         } else if let Some(rest) = body.strip_prefix("#VMPC# ") {
             let prog = rest.split(' ').next().unwrap_or("");
             format!("#VMPC# {prog} VmPeak <n>")
+        } else if body.ends_with("/bc") || body == "bc: Command not found." {
+            // `which bc`: where this system keeps bc
+            "<which bc>".to_owned()
+        } else if body.starts_with("type change took ") {
+            "type change took <n>".to_owned()
         } else if body.starts_with("corpus callosum segmentation took ") {
             "corpus callosum segmentation took <n> minutes".to_owned()
         } else if let Some(k) = ["hostname ", "user     ", "sysname  ", "machine  "]
@@ -1000,6 +1421,7 @@ pub fn mask_text(text: &str, folders: &[String], uname: &str) -> String {
     }
     let t = mask_dates(&lines);
     let t = mask_number_after(&t, "tmpdir.seg2cc.");
+    let t = mask_number_after(&t, "tmp.mri_nu_correct.mni.");
     mask_temp_names(&t)
 }
 
@@ -1007,12 +1429,19 @@ pub fn mask_text(text: &str, folders: &[String], uname: &str) -> String {
 /// embedded colour table's entries; a log's or a transform's masked text; any other file's bytes.
 pub fn file_digest(path: &Path, folders: &[String], uname: &str) -> String {
     let name = path.to_string_lossy().to_string();
-    let volume = [".mgz", ".mgh", ".nii", ".nii.gz"]
+    let volume = [".mgz", ".mgh", ".nii", ".nii.gz", ".mnc"]
         .iter()
         .any(|s| name.ends_with(s));
     let bytes = std::fs::read(path).unwrap_or_default();
     if volume && !bytes.starts_with(b"not a volume") {
-        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        // a MINC file by its Windows name: its backslashes as separators (FS-79's correction;
+        // `reproduce` keeps volume_io's escape)
+        let mode = if cfg!(windows) && name.ends_with(".mnc") {
+            UpstreamDefects::Fix
+        } else {
+            UpstreamDefects::Reproduce
+        };
+        let mut g = Globals::new(mode);
         let (mut o, mut e) = io();
         if let Ok(Some(m)) = mri_read_volume(
             &mut g,
@@ -1054,7 +1483,8 @@ pub fn file_digest(path: &Path, folders: &[String], uname: &str) -> String {
         }
         return "unreadable volume".to_owned();
     }
-    let text_like = name.ends_with(".log") || name.ends_with(".lta");
+    // (mri_segstats' summary `sum.junk` of mri_nu_correct.mni's rescale)
+    let text_like = name.ends_with(".log") || name.ends_with(".lta") || name.ends_with(".junk");
     let data = if text_like {
         let t = mask_text(&String::from_utf8_lossy(&bytes), folders, uname);
         // the transform's creation line and its file names
@@ -1062,6 +1492,19 @@ pub fn file_digest(path: &Path, folders: &[String], uname: &str) -> String {
             .map(|l| {
                 if l.starts_with("# created by ") {
                     "# created by <x>"
+                } else if let Some(k) = [
+                    "# CreationTime ",
+                    "# SegVolFileTimeStamp ",
+                    "# InVolFileTimeStamp ",
+                    "# hostname ",
+                    "# user ",
+                    "# sysname ",
+                    "# machine ",
+                ]
+                .iter()
+                .find(|k| l.starts_with(**k))
+                {
+                    *k
                 } else {
                     l
                 }
@@ -1089,6 +1532,7 @@ pub fn tree(dir: &Path, folders: &[String], uname: &str) -> String {
             continue;
         }
         let r = rel(dir, &p);
+        let r = mask_number_after(&r, "tmp.mri_nu_correct.mni.");
         let r = mask_temp_names(&mask_number_after(&r, "tmpdir.seg2cc."));
         rows.push(format!("{r} {}", file_digest(&p, folders, uname)));
     }
@@ -1139,7 +1583,9 @@ pub fn notices(err: &[u8]) -> Vec<String> {
         .filter_map(|l| l.split(' ').next())
         .map(str::to_owned)
         .collect();
+    // FreeSurfer's N4 on several threads gives a result of its thread count (FS-1332)
     if t.contains("is not reproduced")
+        || ids.iter().any(|i| i == "FS-1332")
         || t.contains("(not reproduced)")
         || t.contains("is not ported yet")
     {

@@ -42,7 +42,7 @@ fn set(quick: bool) -> Vec<usize> {
     cases::cases()
         .iter()
         .enumerate()
-        .filter(|(_, c)| !c.heavy && (!quick || c.quick))
+        .filter(|(_, c)| !c.heavy && (!quick || c.quick) && c.prog != cases::NU)
         .map(|(k, _)| k)
         .collect()
 }

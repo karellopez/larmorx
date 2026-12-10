@@ -116,6 +116,7 @@ NaN a sum of two keeps); `TransformCreateDensityMap` of a transform that could n
 | `utils/transform.cpp` 4664-4742, 4750-4795 (3.2-38 part 2, relay 54, for `mri_vol2vol --cost`, `--disp`) | `SegRegCost` (FS-1185), `MRIaffineDisplacment` | `ltamatrix.rs` |
 | `utils/gcamorph.cpp` 9762-9800 (3.2-38 part 2, relay 54, for `mri_vol2vol --inv-morph`) | `GCAMapplyTransform` (its `MORPH_3D_TYPE` tail not ported yet: no program the port runs reaches it); `TransformSample`'s morph half as `transform_sample_gcam` | `transform.rs` |
 | `utils/gca.cpp` 21878-21943 (3.2-38 part 2, relay 54) | `GCAsourceVoxelToPriorReal`'s end (the template point to the prior grid, clamped) | `gca.rs` |
+| `utils/gcamorph.cpp` 4360-4415 (relay 62, speed) | `GCAMmorphToAtlas`' OpenMP loop on the run's threads (one thread's voxels, messages and notices for any count: rounds of columns, a round the fast path does not hold on one thread with the loop's value); `GCAMsampleMorph`'s arithmetic in plain IEEE first (the SSE emulation for a NaN) | `morph.rs`, `transform.rs` |
 | `utils/gcamorph.cpp` 3927-3931 (3.2-38 part 2, relay 54) | `GCAMmorphFromAtlas`'s branch for a morph holding an atlas (`gcam->gca`: `mri_vol2vol --inv-morph`'s `gcaAllocMax`) | `morph.rs` |
 | `utils/gcamorph.cpp` 16526-16588 (track A relay 47, `mri_convert --downsample2` of a morph) | `GCAMdownsample2` | `gcam.rs` |
 

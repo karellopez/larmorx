@@ -32,11 +32,11 @@ use larmorx_freesurfer_gca::gcam_init::{
     GcLocator, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
 };
 use larmorx_freesurfer_gca::gcam_parms::{GCAM_INTEGRATE_BOTH, GcamParms};
-use larmorx_freesurfer_gca::gcam_terms::{
-    gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
-};
 use larmorx_freesurfer_gca::gcam_step::{
     gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
+};
+use larmorx_freesurfer_gca::gcam_terms::{
+    gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::gca_free_gibbs;

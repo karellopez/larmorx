@@ -681,8 +681,29 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   ds000228-sub-pixar008 (a 3.5-year-old), ds005003-sub-RS001 (a glioma). Each run at four threads (identical to one
   thread, above).
 
-BAND_TABLE (relay 27: being measured; `compare.py band` prints it; the numbers go here and into the tool's
-`band.json`).
+**The tool's reference** **(observed)**: FreeSurfer's `mri_ca_label` run by the tool on each head's recorded morph
+gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
+ds005003-sub-RS001 (the cache and the environment reproduce recon-all's step). The perturbed runs took 2,015 s at four
+threads (ds000005, other agents' work beside them).
+
+**The band so far** **(observed**, relay 27; `compare.py band`; the rest of the realisations in relay 28**)**:
+
+| Head | realisations | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) |
+|---|---|---|---|---|---|
+| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 |
+
+BAND_MORE (ds000228-sub-pixar008, ds005003-sub-RS001, seeds 2 and 3, 8 threads: being measured)
+
+What the first realisation shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.6 mm on
+average in the brain and 1.6 mm at the 95th percentile, three times PLAN.md §11.3's registration row, so the band, not
+the row, decides; the labels it gives differ in 0.28 % of the voxels; the smallest Dice are the small structures
+(ds000005 p1, Dice and the reference's voxels: label 72 (5th ventricle) 0.29 of 5; 63 (right choroid plexus) 0.68 of
+487; 31 (left choroid plexus) 0.69 of 394; 30 (left vessel) 0.74 of 10; 5 (left inferior lateral ventricle) 0.79 of
+71; 85 (optic chiasm) 0.83 of 150; 77 (white-matter hypointensities) 0.87 of 1,455; 58 (right accumbens) 0.88 of 559;
+54 (right amygdala) 0.90 of 1,554; 44 (right inferior lateral ventricle) 0.91 of 193; 26 (left accumbens) 0.91 of
+475). The morph's fixed fields (header, geometries, type, affine), its node coordinates and its node labels are
+identical; its original positions differ by up to 12.1 voxels (§3.5); the label intensities by up to 2.0 (the peak
+column).
 
 ### 6.5 The candidate
 

@@ -3598,7 +3598,7 @@ defects! {
     FS_1373 = "FS-1373", "FreeSurfer", false,
         "mri_em_register's choice of stable atlas samples means to keep an unknown-label sample only where the region's mean intensity lies outside the atlas's intensity bounds, but its test compares memory addresses and the official build always passes it; kept in both modes (rule C)";
     FS_1374 = "FS-1374", "FreeSurfer", true,
-        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer writes past a fixed buffer (the log file's name) and may crash or write its log elsewhere; larmorx uses the whole name by default, noted";
+        "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer aborts at once (the official build's check of a fixed 100-byte buffer: '*** buffer overflow detected ***: terminated', status 134); larmorx uses the whole name by default (reproduce: the abort)";
     FS_1375 = "FS-1375", "FreeSurfer", true,
         "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
     FS_1376 = "FS-1376", "FreeSurfer", false,

@@ -501,6 +501,16 @@ pub fn prelude() -> Vec<String> {
         "-s", "1", "-insert", "17", "90", "16", "16", "16", "1", "-insert", "53", "85", "20", "14",
         "16", "0",
     ]);
+    // FS-1374: output names of 99, 100, 104, 105 and 110 characters (without the extension)
+    for n in [99usize, 100, 104, 105, 110] {
+        let name = format!("{}.lta", "o".repeat(n));
+        out.push(line(
+            &[],
+            &fs,
+            &[],
+            &s(&["-s", "1", "in.mgz", "atlas.gca", &name]),
+        ));
+    }
     out
 }
 

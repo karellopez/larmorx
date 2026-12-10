@@ -132,8 +132,6 @@ const DEFAULT_MAX_STEPS: i32 = 5;
 const MIN_SEARCH_SCALE: f32 = 0.1;
 /// The room of `MORPH_PARMS::base_name` (`char base_name[100]`).
 const BASE_NAME_ROOM: usize = 100;
-/// The longest name FreeSurfer's copy survives (the structure's padding; FS-1374).
-const BASE_NAME_SURVIVED: usize = 104;
 
 /// `RADIANS(deg)` as `macros.h` computes it.
 fn radians(deg: f64) -> f64 {
@@ -435,7 +433,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
+    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
         cout.kept_by_crash()
     } else {
         cout.buf.len()
@@ -1327,19 +1325,20 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let out_fname = argv[at + ninputs + 1].clone();
     let base = file_name_remove_extension(&file_name_only(&out_fname));
     if base.len() >= BASE_NAME_ROOM {
-        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name (offset 88 on x86-64): up to 104
-        // characters the copy ends in the padding before the log's FILE pointer (its terminating
-        // zero on that NULL pointer's first byte); from 105 the pointer is no longer NULL, the log is
-        // not opened and the first write to it crashes
+        // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name, which the official build checks
+        // (_FORTIFY_SOURCE): the program aborts
         g.notices.add(
             &FS_1374,
             format!(
-                "{NAME}: an output name of {} characters overflows FreeSurfer's 100-byte base name",
+                "{NAME}: an output name of {} characters, 100 or more, is taken whole (FreeSurfer aborts: its 100-byte base name)",
                 base.len()
             ),
         );
-        if g.notices.reproduce() && base.len() > BASE_NAME_SURVIVED {
-            return Err(Fatal::Exit(SEGFAULT));
+        if g.notices.reproduce() {
+            let _ = r
+                .err
+                .write_all(b"*** buffer overflow detected ***: terminated\n");
+            return Err(Fatal::Exit(134));
         }
     }
     parms.base_name = base;

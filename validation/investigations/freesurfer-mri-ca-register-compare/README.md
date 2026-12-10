@@ -55,7 +55,9 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
 
 ## Results (the reference machine)
 
-See the spec's §6.4 and `band.json` (written by `band --write`). Relay 27 of the spec writer (2026-12-10): the
-tool's reference labels equal the recorded ones voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
-ds005003-sub-RS001; the first perturbed realisation per head moved the morph by 0.33 to 0.61 mm on average and 1.07 to
-1.70 mm at the 95th percentile in the brain, with 99.58 to 99.80 % of the label voxels unchanged.
+See the spec's §6.4 and `band.json` (written by `band --write`). Relays 27 and 28 of the spec writer (2026-12-10):
+the tool's reference labels equal the recorded ones voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
+ds005003-sub-RS001; three perturbed realisations per head moved the morph by 0.38 to 0.61 mm on average and 1.14 to
+1.70 mm at the 95th percentile in the brain, with 99.58 to 99.80 % of the label voxels unchanged and the smallest Dice
+0.68, 0.78 and 0.78 per head; eight threads gave the recorded morphs byte for byte (ds000005-sub-01,
+ds000228-sub-pixar008); every run kept the 325 line forms in order, and no final morph had a negative node.

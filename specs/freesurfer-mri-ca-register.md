@@ -27,11 +27,11 @@ recorded heads, its messages must keep their form (§5), and its command line mu
 | §3 The files | READY (§3.6's format with §4.9) |
 | §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) |
 | §5 Standard output | READY |
-| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band: §6.4 (threads 1/4/8 identical; the perturbed realisations per head as measured so far) |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) |
 | §7 The speed plan | READY |
 
-The clean room may start from the whole spec: §1 to §5 and §7 are final, and §6's tool runs on FreeSurfer itself;
-§6.4's band table gains the remaining realisations without changing the plan or the measures.
+The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
+the candidate.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
 the replica crates (`crates-freesurfer/`), the findings written from FreeSurfer's source (`docs/findings/freesurfer-*.md`),
@@ -895,7 +895,7 @@ Per head, the candidate passes when, against FreeSurfer's reference on that head
   ds005454-sub-16; recon-all's four-thread runs had their own `mri_em_register` and `mri_ca_normalize` before it,
   whose voxels gave the same inputs). **Eight threads** **(observed)**: ds000005-sub-01's recorded inputs at eight
   threads give the same `talairach.m3z` byte for byte (`be5c7199...`) and the same `talairach.label_intensities.txt`, in
-  1,648 s (2026-12-10, other agents' work beside it); ds000228-sub-pixar008 at eight threads follows in relay 28.
+  1,648 s (2026-12-10, other agents' work beside it); ds000228-sub-pixar008 likewise (`256a2d66...`, 1,537 s, relay 28).
   Threads add nothing to the band.
 - **Input perturbations** (the program repeats itself, so the band is measured the porting guide's way): `norm.mgz`
   is unsigned bytes, so "±0.5 of the last stored unit" becomes its equivalent for stored integers: every nonzero voxel
@@ -910,32 +910,44 @@ gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on ds000005-sub-01, d
 ds005003-sub-RS001 (the cache and the environment reproduce recon-all's step). The perturbed runs took 2,015 s at four
 threads (ds000005, other agents' work beside them).
 
-**The band so far** **(observed**, relay 27; `compare.py band`; the rest of the realisations in relay 28**)**:
+**The band** **(observed**, relays 27 and 28; `compare.py band --write`, `band.json`; three realisations per head**)**:
 
-| Head | realisations | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) |
-|---|---|---|---|---|---|
-| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 |
-| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 |
-| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 |
+| Head | realisation | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) | label intensities, largest difference |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 | 2 |
+| | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.942 | 3 |
+| | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.939 | 3 |
+| | **band** | **0.614 / 1.599** | | **99.716 %** | **0.677** | |
+| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 | 4 |
+| | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.963 | 2 |
+| | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.955 | 3 |
+| | **band** | **0.422 / 1.454** | | **99.774 %** | **0.781** | |
+| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 | 3 |
+| | p2 | 0.461 / 1.291 / 22.42 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.951 | 2 |
+| | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.956 | 2 |
+| | **band** | **0.507 / 1.702** | | **99.582 %** | **0.779** | |
 
-Being measured (relay 28 completes the table and `band.json`): seeds 2 and 3 on the three heads, and
-ds000228-sub-pixar008 at 8 threads. The perturbed runs took
-2,015 s (ds000005), 2,070 s (ds000228) and 2,062 s (ds005003) at four threads beside other agents' work. On every head
-the morph's fixed fields, node coordinates and node labels were identical; the original positions differed by up to
-7.2 to 12.1 voxels and the label intensities by up to 2.0 to 4.0 (the peak column); the smallest Dice were the small
-structures (choroid plexus, vessels, inferior lateral ventricles, the fifth ventricle, the optic chiasm, white-matter
-hypointensities; ds005003 also the left pallidum, 0.87).
+The band row is the largest mean and 95th percentile and the smallest agreement and Dice over the three; §6.3 uses
+the band's largest per measure and its smallest Dice **per structure** (`band.json`'s `dice`). On every realisation
+of every head the morph's fixed fields (header, geometries, type, affine), its node coordinates and its node labels
+were identical to the reference's, no label was missing from the label intensities (largest difference 2 to 4, the
+peak column), the final morph had no negative node (smallest volume ratio 0.013 to 0.36), the line forms kept all 325
+forms in the recorded order with the same 26 fitted labels and rejections (§5), and the original positions differed
+by up to 6.5 to 18.4 voxels (§3.5: the start of the last level). **Eight threads** (ds000005-sub-01 and
+ds000228-sub-pixar008, `t8`): the recorded morph and label intensities byte for byte. The perturbed runs took 1,855 to
+2,353 s at four threads, the eight-thread runs 1,648 and 1,537 s, all beside other agents' work (not the speed plan's
+timings, §7).
 
-What the first realisation shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.6 mm on
-average in the brain and 1.6 mm at the 95th percentile, three times PLAN.md §11.3's registration row, so the band, not
-the row, decides; the labels it gives differ in 0.28 % of the voxels; the smallest Dice are the small structures
-(ds000005 p1, Dice and the reference's voxels: label 72 (5th ventricle) 0.29 of 5; 63 (right choroid plexus) 0.68 of
-487; 31 (left choroid plexus) 0.69 of 394; 30 (left vessel) 0.74 of 10; 5 (left inferior lateral ventricle) 0.79 of
-71; 85 (optic chiasm) 0.83 of 150; 77 (white-matter hypointensities) 0.87 of 1,455; 58 (right accumbens) 0.88 of 559;
-54 (right amygdala) 0.90 of 1,554; 44 (right inferior lateral ventricle) 0.91 of 193; 26 (left accumbens) 0.91 of
-475). The morph's fixed fields (header, geometries, type, affine), its node coordinates and its node labels are
-identical; its original positions differ by up to 12.1 voxels (§3.5); the label intensities by up to 2.0 (the peak
-column).
+What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.38 to 0.61 mm on average in
+the brain and 1.14 to 1.70 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's registration row (0.2 and 0.5 mm) in every realisation, so the
+band, not the row, decides;
+the labels it gives differ in 0.20 to 0.42 % of the voxels; the smallest Dice are the small structures (ds000005 p1,
+Dice and the reference's voxels: label 72 (5th ventricle) 0.29 of 5; 63 (right choroid plexus) 0.68 of 487; 31 (left
+choroid plexus) 0.69 of 394; 30 (left vessel) 0.74 of 10; 5 (left inferior lateral ventricle) 0.79 of 71; 85 (optic
+chiasm) 0.83 of 150; 77 (white-matter hypointensities) 0.87 of 1,455; 58 (right accumbens) 0.88 of 559; 54 (right
+amygdala) 0.90 of 1,554; 44 (right inferior lateral ventricle) 0.91 of 193; 26 (left accumbens) 0.91 of 475;
+ds005003 also the left pallidum, 0.87).
+
 
 ### 6.5 The candidate
 
@@ -985,8 +997,12 @@ else ran on the machine.
 | FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
 | FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
 
-## 9. Next (relay 28 of the spec writer)
+## 9. Open items (after relay 28 of the spec writer)
 
-§4.7, §4.8, §4.9 and §2.5's inverse as maths; §2.7's error codes and §6.6's command-line cases observed; the band
-completed (§6.4) and written into this file and `band.json`; the line forms of §5 checked against the band runs'
-outputs.
+- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401) are measured by the replica (track A): each correction
+  switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's
+  behaviour, and so does this spec.
+- The methods of the options recon-all does not use (§2.4) are stated by their effects only; a clean room may refuse
+  them with a clear message until a later relay of the spec writer states them.
+- More heads in the band (ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16): the same `runs` command; the plan
+  and the measures do not change.

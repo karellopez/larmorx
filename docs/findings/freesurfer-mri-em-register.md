@@ -66,6 +66,16 @@ value at every evaluation, computed once with the run's logarithm).
 | FS-1392 | a (memory) | `GCAinsertLabels` (`-insert`) reads `mri->xi[x + xk]` without a bounds check: past the index tables (500 voxels beyond the sides) | clamped to the volume, both modes, noted |
 | FS-1394 | a (hang) | the nine-parameter search's loop: a criterion that is `NaN` never compares below `old_max + |tol * old_max|`, so every iteration is a "good step", the scale never shrinks and `done` never becomes true; the official program prints `Result so far: ... max_log_p=nan` forever (the probe's seed 2, `-s 1 -var -scales 2 -norm`: 743,332 iterations and 307 MB of output in 10 minutes) | by default such an iteration did not improve (the search ends at the minimum scale); `reproduce` a clear error (status 1), noted; the probe does not run the official program on it |
 | FS-1393 | a (memory) | the same appends the label with `gcan->labels[gcan->nlabels++] = label` without growing `labels` (read as `max_labels = nlabels`: every insertion into an existing node writes 2 bytes past it, inside glibc's chunk in the probe) | the list grows, both modes, noted |
+| FS-1441 | c | `-exvivo`: `GCAupdateDistributions(gca, mri_in, transform)` maps each node to its source voxel with `GCAnodeToSourceVoxel`, which reads `lta->inv_xforms[0].m_L`; nothing has called `TransformInvert` on the program's transform, so the inverse is `LTAalloc`'s identity (or `-t`'s file's, never filled either; `-w`'s sample writers and the EM alignments fill it when they run), while `gcaMaxPriorLabel`'s `getGCAP` maps the voxel back through the forward matrix: the medians come from the wrong voxels | the transform's own inverse by default, noted when it differs; `reproduce` the stale one |
+| FS-1442 | a (crash) | the same: `gcaMaxPriorLabel` dereferences `getGCAP`'s `NULL` when the source voxel's prior point lies outside the prior grid (with the stale identity this happens at once on the probe's head whenever the search moved the head: the official program crashes there, 5 of the probe's 6 `-exvivo` cases) | the node left out of every label by default, noted; `reproduce` status 139 (standard output kept only as far as the last flush, as FreeSurfer's) |
+| FS-1443 | c | `-exvivo` writes `exvivo.gca` into the working folder, whatever the output's folder; its criterion (`compute_tissue_modes`: `(gm - wm)^2 + (gm - fluid)^2 + (fluid - wm)^2 + gm^2 - fluid^2` of the samples' tissue means) is used by every search and the EM alignment inside `register_mri` is skipped | kept in both modes (rule C) |
+| FS-1444 | c | `-w`: `apply_transform` sets `Glta->xforms[0].m_L = m_L` (`register_mri`'s working copy, inside `find_optimal_transform`), so `parms.lta` then holds the very matrix `MRIemAlign` is given; the EM's result stays in it and `register_mri`'s `MatrixCopy(m_L, parms->lta->xforms[0].m_L)` copies it onto itself: each pass keeps the EM alignment that FS-1371 otherwise discards. That alignment runs with a clamp of 0 (FS-1371) and did not move on the probe's heads | without the sharing by default (the snapshots leave the transform as without `-w`), noted when the EM moved; `reproduce` keeps the EM's result |
+| FS-1445 | a (crash) | `GCAcreateFlashGCAfromParameterGCA` / `...FromFlashGCA` copy `gc_src->nlabels[i]` (the neighbour statistics) of every class: an atlas read with `GCA_NO_MRF` has none (`NULL`) and the program crashes (the probe's parameter atlas without them: signal 11) | the new atlas without neighbour statistics by default, noted; `reproduce` status 139 |
+| FS-1446 | a (crash) | `GCAcreateFlashGCAfromFlashGCA`: `MatrixPseudoInverse` of the source sequences' Jacobian (n x 2) can fail (`NULL`), and `MatrixSimilarityTransform` then crashes on it | that class's covariance the identity (as for a T1 below 50) by default, noted; `reproduce` status 139 |
+| FS-1447 | a (memory) | `GCArenormalizeToFlash` (`-flash_parms`) fills `labels[MAX_GCA_LABELS]` and `intensities[...]` (1000) with no bound check | every line kept, both modes, noted |
+| FS-1448 | a (memory: never written) | `-debug_label` with a FLASH mapping: `label_means[]` of `GCAcreateFlashGCAfrom...` is summed and printed without being set first | from 0, both modes, noted (no probe case: the printed means are memory) |
+| FS-1449 | c | `compute_T1_PD` (mapping a FLASH atlas to other sequences): a norm of 0 in its table (a flip angle of 0) or a PD that is not finite prints `norms[<j>] is zero!` (or `mid norm=0 ...`, `upper norm=0 ...`, `lower norm=0 ...`, `best_PD is not finite ...`) and calls `exit(0)`: a failure reported as success | status 1 by default (the same message); `reproduce` 0 |
+| FS-1450 | c | the samples' covariance (`load_sample_covariance_matrix`, used by `sample_covariance_determinant`, `GCAsampleMahDist` and so by `GCAcomputeLogSampleProbability`, `GCAcomputeNumberOfGoodFittingSamples` and the sample posteriors of `GCAtransformAndWriteSamplePvals`) is loaded from the upper triangle only: the lower triangle stays 0 (the atlas's own `load_covariance_matrix` fills both). With several inputs the determinant is the product of the variances and the Mahalanobis distance uses an upper-triangular matrix's inverse | the symmetric matrix by default, noted when an off-diagonal covariance is not 0; `reproduce` FreeSurfer's (found by the probe's two-sequence FLASH cases: `initial log_p` -31.301 against -30.005 before the fix) |
 
 ## 3. Threads (the user's rule of 2026-11-30)
 
@@ -82,14 +92,42 @@ any count.
 - The 18 recorded steps (six classic runs x 2, six v8 runs x 1) replayed with `reproduce` and the default: see §6.
 - Standard output compared line by line with recon-all's log (times, memory and thread lines masked).
 
-## 5. Not ported yet (relay 59)
+## 5. Relay 59: the last options (nothing is left unported)
 
-Relay 58 ported `-var`, `-robust`, `-lh`, `-rh`, `-nocerebellum`, `-baby`, `-renorm`, `-t2mask`, `-amask`, `-d`,
-`-r`, `-b`, `-t`, `-l`, `-write_mean`, `-contrast` (its refusal), `-samples`, `-fsamples`, `-nsamples`, `-norm` (with
-`-f` and `-p`), `-example` and `-insert`. Still stopping before the atlas is read with `mri_em_register: <option> is
-not ported yet` (status 1): `-flash`, `-flash_parms`, a FLASH or parameter atlas, `-exvivo` (its criterion
-`compute_tissue_modes`, `GCAupdateDistributions`, `GCAwrite`), `-w` (non-zero: `apply_transform`,
-`MRIwriteImageViews`' TIFF views, the sample volumes at each step).
+- **`-exvivo`**: `GCArenormalizeClass(GM_CLASS, 180/140)` (and with `DIAG_WRITE` + `DIAG_VERBOSE` `test.gca`), the
+  neighbour statistics kept (no `GCAfreeGibbs`; `-insert` then gives a new class neighbour lists of the node's labels
+  and the new one, each `1/(n+1)`), the searches' criterion `compute_tissue_modes` (a `double`; FreeSurfer's other
+  criteria are `float`s widened: `Searcher::local` returns `f64`; `find_optimal_linear_xform` prints
+  `current estimates G=<gm>, W=<wm>, F=<fluid>` (`(int)` of the `float` means) at each improvement, from the
+  improving candidate's own evaluation), no EM in `register_mri`, then after the samples `GCAupdateDistributions`
+  and `GCAwrite(gca, "exvivo.gca")`. `GCAupdateDistributions` looks every label from 0 to `MAX_CMA_LABEL` up in
+  every node (about 5,300 x the nodes); the port finds each node's voxel, label and value once and groups them (the
+  same values in the same order: the medians are the same). The probe's cases only reach FreeSurfer's update without
+  a crash with `-t` of the identity and no scales (FS-1441, FS-1442); there `exvivo.gca` is byte-identical.
+- **`GCAwrite`** (fs.gca `gca_write.rs`): version 5, the neighbour statistics unless `GCA_NO_MRF`, the tagged section
+  (type always; a FLASH atlas's parameters; the colour table; the geometry); `.gcz` names compressed.
+- **`-w`** (the snapshots): `DIAG_WRITE` is always set by `main`, so a non-zero `-w` writes: the atlas's most likely
+  volume `<base>_target.mgz` and its views; at pass 0 (a positive `-w`) `<base>_before_intensity.mgz` and
+  `<base>000.mgz` with views and the samples' labels, posteriors and means; after the translation search (no `-t`)
+  `<base>NNN.mgz`, views, samples and `<base>NNN.inv.mgz`; after each nine-parameter iteration `<base>NNN.mgz`, views,
+  labels and means; every `-w`-th step of each EM alignment (positive `-w`; `writeSnapshot`: the matrix through world
+  coordinates and back, `LTAtransform`, views, `<base>NNN.mgz`, `writing transformed samples to ...`); after the
+  samples and after the final EM. The views are `MRIwriteImageViews`' TIFFs (`cor_`, `sag_`, `hor_`, `IMAGE_SIZE`
+  rows: 512 unless the environment's `IMAGE_SIZE` says otherwise), now in the atlas crate (`views.rs`). FS-1444 is the
+  one effect on the result. `apply_transform` sets the input's frame count to 1 and back to the atlas's inputs.
+- **FLASH and parameter atlases** (fs.gca `flash.rs`): the mappings, the model, the lookup tables (T1 from 10 to
+  10000 ms in steps of 5; `compute_T1_PD`'s norms table made on its first call from that call's sequences, as
+  FreeSurfer's static; its entry for 10000 ms is never filled, but the search's points stay below 9990 ms), the new
+  atlas allocated as `GCAalloc` makes it (4 classes of room per node), `GCAregularizeCovarianceMatrices` (its averages
+  are printed and then not used: every variance gets `lambda` = 1), `GCAfixSingularCovarianceMatrices`; a parameter
+  atlas mapped keeps TRs, flip angles and TEs of 0 (only the FLASH-to-FLASH mapping sets them). A one-input mapped
+  atlas is histogram-scaled; several inputs have their means normalized to length 100 and the input
+  `MRInormalizeSequence`d. `-flash_parms`' intensities use TE 3 (`FLASHforwardModel` ignores TE).
+- The probe's two-sequence FLASH cases are the first multi-input runs: they exercise the general
+  `GCAsampleMahDist` path, the clamp of 2000 for multispectral data, and found FS-1450.
+- `GCAapplyRenormalization` prints `ordering of labels <a> and <b> changed, modifying means by ...` at the diagnostic
+  node (`-debug_voxel`); FreeSurfer prints the means at the ranks' positions and `delta_i` twice. Ported (it changed
+  the function's signature: `out` and `ggca_label`).
 
 ## 5a. Relay 58's other findings
 

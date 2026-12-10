@@ -22,6 +22,10 @@ each ported file is audited for third-party code first).
 | `mri_em_register/mri_em_register.cpp` 54-221, 222-1174, 1652-2213, 2485-2509; `mri_em_register/mri_em_register.help.xml` (FreeSurfer's file, copied unchanged) | `main` (FS-1374), `get_option` (FS-1375), `printUsage`, `mark_gcas_classes` | `src/mri_em_register/main.rs` |
 | `mri_em_register/mri_em_register.cpp` 1178-1644, 2222-2482; `mri_em_register/findtranslation.cpp` 82-247; `mri_em_register/emregisterutils.cpp` 34-89 | `register_mri` (FS-1371), `find_optimal_transform`, `find_optimal_linear_xform`, `find_optimal_translation`, `local_GCAcomputeLogSampleProbability` (its default criterion) | `src/mri_em_register/main.rs`, `src/mri_em_register/search.rs` |
 | `utils/mrimorph.cpp` 114-150, 1630-1685, 5557-5600, 5671-5700, 6061-6230, 6255-6315, 6684-6745 | `showTran`, `MatrixPrintHires`, `openLogFile`, `logIntegration`, `mriOrthonormalizeTransform`, `dfp_em_step_func`, `computeEMAlignmentGradient`, `computeEMAlignmentErrorFunctional`, `MRIemAlign`, `mriQuasiNewtonEMAlignPyramidLevel` | `src/mri_em_register/emalign.rs` |
+| `mri_em_register/emregisterutils.cpp` 34-89 (`-exvivo`'s branch), 90-214 | `local_GCAcomputeLogSampleProbability`'s other criteria, `compute_tissue_modes` (relays 58, 59; FS-1443) | `src/mri_em_register/search.rs` |
+| `mri_em_register/mri_em_register.cpp` 195-214, 739-751, 813-845, 865-876, 1228-1240, 1323-1366, 1509-1534, 1577-1600; `utils/mrimorph.cpp` 1411-1458, 5684-5697 | `apply_transform`, `-w`'s snapshots (FS-1444), `writeSnapshot` and `dfp_em_step_func`'s snapshot (relay 59) | `src/mri_em_register/snap.rs`, `main.rs`, `emalign.rs` |
+| `mri_em_register/mri_em_register.cpp` 505-597, 636-640 | `-flash`, FLASH and parameter atlases, `-flash_parms` (relay 59) | `src/mri_em_register/main.rs` |
+| `utils/mrimorph.cpp` 3822-3906 | `MRIwriteImageViews`, `mriWriteImageView` (relay 59; the atlas wave's programs share it) | `src/views.rs` |
 
 Third-party code in these files: none (their only borrowed piece, FreeSurfer's L-BFGS through `OpenDFPMin`, is
 fs.core's port of `numerics.cpp`, `fs_lbfgs.cpp` and VXL's netlib routine).
@@ -33,5 +37,5 @@ samples' sum FreeSurfer's reproducible reduction), the best then picked in FreeS
 evaluations leave in the samples (each sample's last voxel inside the volume) applied in that order; the EM
 gradient's sample terms are computed on the run's threads and added in the samples' order on one thread
 (FreeSurfer computes them on one thread): the same bits for any thread count. Standard output is kept as the C
-library buffers it (`Cout`). The options whose paths are not ported yet stop before the atlas is read with
-`mri_em_register: <option> is not ported yet` (status 1): the list is in `docs/findings/freesurfer-mri-em-register.md`.
+library buffers it (`Cout`). Every option is ported (relay 59). `-exvivo`'s criterion is evaluated in FreeSurfer's order on one thread (as
+FreeSurfer's); `GCAupdateDistributions` groups the nodes by label once (fs.gca's PROVENANCE).

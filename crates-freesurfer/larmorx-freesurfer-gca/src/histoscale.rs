@@ -15,6 +15,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_1385;
 use larmorx_freesurfer_core::diag::check_finite;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -192,14 +193,23 @@ pub fn gca_histo_scale_image_intensities(
     let nu = ni.max(0) as usize;
     let no_lh = gca.flags & GCA_NO_LH != 0;
     let no_rh = gca.flags & GCA_NO_RH != 0;
-    let mut wm_means = if !no_lh {
-        gca_label_mean(g, gca, Left_Cerebral_White_Matter)
-    } else {
-        vec![0f32; nu.max(1)]
+    let wm_left = (!no_lh).then(|| gca_label_mean(g, gca, Left_Cerebral_White_Matter));
+    let wm_right = (!no_rh).then(|| gca_label_mean(g, gca, Right_Cerebral_White_Matter));
+    let mut wm_means = match (wm_left, wm_right) {
+        (Some(l), _) => l,
+        (None, right) => {
+            // FS-1385: without the left hemisphere FreeSurfer prints a white matter mean it never
+            // set; by default the right hemisphere's
+            g.notices.add(
+                &FS_1385,
+                "GCAhistoScaleImageIntensities: an atlas without the left hemisphere: the white matter mean printed before its reset is never set (memory contents); 0 with reproduce, the right hemisphere's by default",
+            );
+            match right {
+                Some(r) if !g.notices.reproduce() => r,
+                _ => vec![0f32; nu.max(1)],
+            }
+        }
     };
-    if !no_rh {
-        let _ = gca_label_mean(g, gca, Right_Cerebral_White_Matter);
-    }
     let mut gm_means = if !no_lh {
         gca_label_mean(g, gca, Left_Cerebral_Cortex)
     } else {

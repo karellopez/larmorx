@@ -648,6 +648,10 @@ impl FsFunctions for Em<'_, '_, '_, '_> {
         }
     }
 
+    fn ended(&self) -> bool {
+        self.fatal.is_some()
+    }
+
     /// `dfp_em_step_func(itno, sse, parms, p)`.
     fn step(&mut self, itno: i32, sse: f32, p: &[f32]) {
         let n = self.parms.start_t + itno;

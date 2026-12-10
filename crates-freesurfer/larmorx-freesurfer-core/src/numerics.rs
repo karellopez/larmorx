@@ -371,6 +371,10 @@ pub fn open_dfp_min(
             err,
         );
         pass += 1;
+        if cost.stopped() {
+            // the program ended inside an evaluation: nothing more is printed or written
+            return Ok(0);
+        }
         if minimizer.crashed {
             // FreeSurfer crashes here (FS-37, noted): the starting point, as a success.
             break;

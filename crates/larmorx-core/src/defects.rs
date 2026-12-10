@@ -3618,7 +3618,11 @@ defects! {
     FS_1383 = "FS-1383", "FreeSurfer", true,
         "mri_em_register -contrast says that its contrast samples are no longer supported and then crashes on the missing samples (status 139); a clear error (status 1) by default";
     FS_1384 = "FS-1384", "FreeSurfer", true,
-        "mri_em_register -renorm with a line that does not hold a label and an intensity keeps the values of the line before (for the first line, values never set); a clear error by default (reproduce: the values before, 0 for the first line)";
+        "mri_em_register -renorm with a line after the first that does not hold a label and an intensity keeps the values of the line before; a clear error by default (reproduce: the values before)";
+    FS_1385 = "FS-1385", "FreeSurfer", true,
+        "mri_em_register -rh (an atlas without the left hemisphere) prints, as the white matter mean it then resets, a value it never set (memory contents); larmorx prints the right hemisphere's white matter mean by default (reproduce: 0), noted";
+    FS_1386 = "FS-1386", "FreeSurfer", true,
+        "mri_em_register -renorm with a first line that does not hold a label and an intensity uses values never set (memory contents); a clear error by default (reproduce: 0), noted";
 }
 
 /// The register entry with ID `id`.

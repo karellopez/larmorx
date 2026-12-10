@@ -29,7 +29,9 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384};
+use larmorx_core::defects::{
+    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386,
+};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
@@ -386,19 +388,43 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
-    g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let status = run_with(
+        &mut g,
+        args,
+        &settings.env,
+        settings.dir.as_deref(),
+        settings.threads,
+        out,
+        err,
+    );
+    g.notices.print(err);
+    status
+}
+
+/// [`run`] with the caller's state (`g`: its mode; its notices kept for the caller), the
+/// environment, the folder relative names start in and the thread count (0: every logical CPU).
+pub fn run_with(
+    g: &mut Globals,
+    args: &[String],
+    env: &Environment,
+    dir: Option<&Path>,
+    threads: usize,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
+    let mut cout = Cout::new(g);
     let status = {
-        let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut terr = log::TrackedErr::new(g, &mut *err);
         let mut r = Run {
             out: &mut cout,
             err: &mut terr,
-            env: &settings.env,
-            dir: settings.dir.as_deref(),
-            threads: settings.threads,
+            env,
+            dir,
+            threads,
         };
-        match main(&mut g, &mut r, args) {
+        match main(g, &mut r, args) {
             Ok(()) => 0,
             Err(f) => f.status(),
         }
@@ -410,7 +436,6 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     };
     let _ = out.write_all(&cout.buf[..keep]);
     let _ = out.flush();
-    g.notices.print(err);
     status
 }
 
@@ -1274,6 +1299,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let mut at = 1usize;
     while argc > 1 && argv.get(at).is_some_and(|a| a.starts_with('-')) {
         let nargs = get_option(g, r, &mut o, &mut parms, &mut argv[at..])?;
+        // get_option ends with fflush(stdout)
+        let _ = r.out.flush();
         argc -= nargs as isize + 1;
         at += nargs + 1;
     }
@@ -2131,10 +2158,17 @@ fn read_renormalization(
             f2 = v;
         }
         if a.is_none() || c.is_none() {
-            g.notices.add(
-                &FS_1384,
-                format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
-            );
+            if i == 0 {
+                g.notices.add(
+                    &FS_1386,
+                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                );
+            } else {
+                g.notices.add(
+                    &FS_1384,
+                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                );
+            }
             if !g.notices.reproduce() {
                 let _ = r.out.flush();
                 let _ = writeln!(

@@ -90,6 +90,7 @@ use larmorx_core::defects::{FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_
 use larmorx_core::math::Libm;
 
 use crate::affine::float_to_int;
+use crate::cscan::ERANGE;
 use crate::cstd::{self, fmt_f};
 use crate::diag::{DIAG_WRITE, verbose_on};
 use crate::globals::Globals;
@@ -1721,7 +1722,21 @@ pub fn histo_robust_gaussian_fit(
     max_percentile: f64,
 ) -> Result<(i32, Option<f64>, Option<f64>), Fatal> {
     let libm = Libm::new(g.mode());
-    let r = robust_gaussian_fit(g, err, dir, h, max_percentile, &libm);
+    let erange = std::cell::Cell::new(false);
+    let exp = |x: f64| {
+        let y = libm.exp(x);
+        // glibc's exp sets errno to ERANGE when a finite argument gives 0 or infinity
+        // (measured as a black box: validation/probes/fs-emreg/exp_errno.c), which later error
+        // messages print
+        if x.is_finite() && (y == 0.0 || y.is_infinite()) {
+            erange.set(true);
+        }
+        y
+    };
+    let r = robust_gaussian_fit(g, err, dir, h, max_percentile, &exp);
+    if erange.get() {
+        g.errno = ERANGE;
+    }
     cstd::note_glibc07(g, &libm, "exp");
     r
 }
@@ -1732,7 +1747,7 @@ fn robust_gaussian_fit(
     dir: Option<&Path>,
     h: &mut Histogram,
     max_percentile: f64,
-    libm: &Libm,
+    exp: &dyn Fn(f64) -> f64,
 ) -> Result<(i32, Option<f64>, Option<f64>), Fatal> {
     if h.bin_size <= 0.0 {
         h.bin_size = 1.0;
@@ -1835,7 +1850,7 @@ fn robust_gaussian_fit(
         let mut n = 0i32;
         for b in min_bin..=max_bin {
             let val = f64::from(bin_value(g, &hz, b, "HISTOrobustGaussianFit"));
-            let predicted = 1.0 / (sigma * sqrt_2pi) * libm.exp(-val * val / (2.0 * sigma * sigma));
+            let predicted = 1.0 / (sigma * sqrt_2pi) * exp(-val * val / (2.0 * sigma * sigma));
             if predicted > 1e-3 {
                 scale += f64::from(cnt(g, &hz, b, "HISTOrobustGaussianFit")) / predicted;
                 n += 1;
@@ -1845,8 +1860,7 @@ fn robust_gaussian_fit(
         let mut sse = 0.0f64;
         for b in min_bin..=max_bin {
             let val = f64::from(bin_value(g, &hz, b, "HISTOrobustGaussianFit"));
-            let predicted =
-                scale / (sigma * sqrt_2pi) * libm.exp(-val * val / (2.0 * sigma * sigma));
+            let predicted = scale / (sigma * sqrt_2pi) * exp(-val * val / (2.0 * sigma * sigma));
             let error = predicted - f64::from(cnt(g, &hz, b, "HISTOrobustGaussianFit"));
             sse += error * error;
         }
@@ -1863,7 +1877,7 @@ fn robust_gaussian_fit(
         let mut n = 0i32;
         for b in min_bin..=max_bin {
             let val = f64::from(bin_value(g, &hz, b, "HISTOrobustGaussianFit")) - mean;
-            let predicted = 1.0 / (sigma * sqrt_2pi) * libm.exp(-val * val / (2.0 * sigma * sigma));
+            let predicted = 1.0 / (sigma * sqrt_2pi) * exp(-val * val / (2.0 * sigma * sigma));
             if predicted > 1e-3 {
                 scale += f64::from(cnt(g, &hz, b, "HISTOrobustGaussianFit")) / predicted;
                 n += 1;
@@ -1872,8 +1886,8 @@ fn robust_gaussian_fit(
         scale = sse::div64(scale, f64::from(n));
         for b in 0..hp.n() {
             let val = f64::from(hp.bins[b]) - mean;
-            let predicted = scale / (best_sigma * sqrt_2pi)
-                * libm.exp(-val * val / (2.0 * best_sigma * best_sigma));
+            let predicted =
+                scale / (best_sigma * sqrt_2pi) * exp(-val * val / (2.0 * best_sigma * best_sigma));
             hp.counts[b] = predicted as f32;
         }
         histo_plot(&hp, dir, "hp.plt");

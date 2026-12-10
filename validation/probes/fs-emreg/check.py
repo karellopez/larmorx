@@ -53,8 +53,9 @@ from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 # with an error): FS-1381 (-t's message prints an address as the transform's type), FS-1382 (a
 # morph read as a linear transform), FS-1385 (-rh's white matter mean never set), FS-1386
 # (-renorm's first line never read), FS-22 (a histogram read outside its bins), FS-615 (-t2mask
-# without an aparc+aseg: FreeSurfer crashes, the port's reproduce ends with an error)
-SKIP = ("FS-1381", "FS-1382", "FS-1385", "FS-1386", "FS-22", "FS-615")
+# without an aparc+aseg: FreeSurfer crashes, the port's reproduce ends with an error), FS-1394 (the
+# search never ends: the official program is not run)
+SKIP = ("FS-1381", "FS-1382", "FS-1385", "FS-1386", "FS-22", "FS-615", "FS-1394")
 NOT_PORTED = "is not ported yet"
 #: the prelude's command-line cases (the debug build's share)
 DEBUG_CASES = 10
@@ -70,8 +71,13 @@ EXAMPLE = REPO / "crates-freesurfer" / "target" / "release" / "examples" / "fs_e
 TIMEOUT = 300
 
 
+#: the port's notices of a case where the official program never ends (FS-1394: the
+#: nine-parameter search's criterion is not a number): the official program is not run
+NEVER_ENDS = ("FS-1394",)
+
+
 def never_ends(line: str, ids: list[str]) -> bool:
-    return False
+    return any(x in NEVER_ENDS for x in ids)
 
 
 def skipped(line: str, ids: list[str]) -> bool:

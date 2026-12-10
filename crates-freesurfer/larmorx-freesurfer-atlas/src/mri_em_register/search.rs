@@ -19,6 +19,7 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
+use larmorx_core::defects::FS_1394;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, dot_float, matrix_multiply};
@@ -657,7 +658,23 @@ pub fn nine_parameter_search(
         );
         print_matrix(g, r, m_l);
         let _ = r.out.flush();
-        if max_log_p < thresh {
+        // FS-1394: a criterion that is not a number never compares below the threshold: FreeSurfer
+        // takes every iteration as a good step and never ends; by default it is no step
+        let nan = max_log_p.is_nan();
+        if nan {
+            g.notices.add(
+                &FS_1394,
+                "mri_em_register: the nine-parameter search's criterion is not a number: FreeSurfer's search never ends",
+            );
+            if g.notices.reproduce() {
+                let _ = writeln!(
+                    r.err,
+                    "mri_em_register: the nine-parameter search's criterion is not a number (FreeSurfer's search never ends)"
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        if max_log_p < thresh || nan {
             scale = sse::mul64(scale, 0.25);
             if scale < f64::from(min_search_scale) {
                 let _ = writeln!(

@@ -64,6 +64,7 @@ value at every evaluation, computed once with the run's logarithm).
 | FS-1390 | c / a | `GCArenormalizeToExample` (`-example`) walks `depth = mri_seg->height` slices | the depth by default; `reproduce` the height where it is the smaller (more slices than exist: memory, the depth used), noted |
 | FS-1391 | a (memory) | the same with a negative label: `intensities[label] +=` before the array | a bad label (`GCArenormalizeToExample: bad label <l>`), both modes, noted |
 | FS-1392 | a (memory) | `GCAinsertLabels` (`-insert`) reads `mri->xi[x + xk]` without a bounds check: past the index tables (500 voxels beyond the sides) | clamped to the volume, both modes, noted |
+| FS-1394 | a (hang) | the nine-parameter search's loop: a criterion that is `NaN` never compares below `old_max + |tol * old_max|`, so every iteration is a "good step", the scale never shrinks and `done` never becomes true; the official program prints `Result so far: ... max_log_p=nan` forever (the probe's seed 2, `-s 1 -var -scales 2 -norm`: 743,332 iterations and 307 MB of output in 10 minutes) | by default such an iteration did not improve (the search ends at the minimum scale); `reproduce` a clear error (status 1), noted; the probe does not run the official program on it |
 | FS-1393 | a (memory) | the same appends the label with `gcan->labels[gcan->nlabels++] = label` without growing `labels` (read as `max_labels = nlabels`: every insertion into an existing node writes 2 bytes past it, inside glibc's chunk in the probe) | the list grows, both modes, noted |
 
 ## 3. Threads (the user's rule of 2026-11-30)
@@ -116,7 +117,8 @@ not ported yet` (status 1): `-flash`, `-flash_parms`, a FLASH or parameter atlas
   combinations; the official program through the oracle-output cache at one thread): seed 1 with 40 seeded cases,
   95 cases: 88 identical with `reproduce`, 0 different, 7 skipped by rule (FS-1381's address, FS-1385 and FS-1386's
   memory, FS-615's crash the library ends with an error, FS-22); the default differs from `reproduce` on 26, each
-  with its notice.
+  with its notice. Seed 2 (after FS-1394): 95 cases, 87 identical, 0 different, 8 skipped (FS-1394's case not run
+  officially); the default differs on 24, each with its notice.
 - **Golden** (`tests/mri_em_register_golden.rs`, 5 cases): the official SHA-256 `8b072431...` equals the port's
   `reproduce` (and on three threads); the default's `edb82e49...`.
 - **Replays after relay 58's changes** (a subset, one thread each): ds000005 and ds004173 classic (both calls each)

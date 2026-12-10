@@ -3637,6 +3637,8 @@ defects! {
         "mri_em_register -insert with a cube reaching more than 500 voxels past the volume reads past the volume's index tables (memory it does not own); larmorx clamps to the volume, in both modes, noted";
     FS_1393 = "FS-1393", "FreeSurfer", true,
         "mri_em_register -insert at an atlas node whose label list is full (or a prior point without one) writes the new label past the list's end (memory it does not own); larmorx grows the list, in both modes, noted";
+    FS_1394 = "FS-1394", "FreeSurfer", true,
+        "mri_em_register's nine-parameter search never ends when its criterion is not a number (seen with -var at a second scale: a label variance below 0 by rounding); larmorx takes such an iteration as one that did not improve, so the search ends, by default (reproduce: a clear error)";
 }
 
 /// The register entry with ID `id`.

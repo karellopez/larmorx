@@ -119,6 +119,14 @@ not ported yet` (status 1): `-flash`, `-flash_parms`, a FLASH or parameter atlas
   with its notice.
 - **Golden** (`tests/mri_em_register_golden.rs`, 5 cases): the official SHA-256 `8b072431...` equals the port's
   `reproduce` (and on three threads); the default's `edb82e49...`.
+- **Replays after relay 58's changes** (a subset, one thread each): ds000005 and ds004173 classic (both calls each)
+  and ds005003 v8 with `reproduce`, ds002422 v8 with the default: 6 of 6 steps reproduced.
+- **Memory** (`tests/parity/test_memory_peak.py`, `MRI_EM_REGISTER_CASES`, ds000005's classic recording, 8 threads,
+  peak resident set): `-skull` larmorx 503.0 MiB (`reproduce`) / 503.8 (default) against FreeSurfer's 612.1; `-uns 3
+  -mask` 498.8 / 498.1 against 600.4.
+- **Windows x64** (the cross-check, the temporary folder behind a junction): the golden test (three cases sets),
+  `samples_threads`, fs.gca's and the atlas crate's lib tests pass. **NaN trap** (AArch64's NaN rules emulated,
+  debug and release): fs.gca's and the atlas crate's tests, fs.core's lib, larmorx-core's defects: all pass.
 
 ## 6b. Results (relay 57)
 

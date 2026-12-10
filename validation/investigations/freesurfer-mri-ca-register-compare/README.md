@@ -49,4 +49,7 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
 
 ## Results (the reference machine)
 
-See the spec's §6.4 (filled as the runs finish) and `band.json`.
+See the spec's §6.4 and `band.json` (written by `band --write`). Relay 27 of the spec writer (2026-12-10): the
+tool's reference labels equal the recorded ones voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
+ds005003-sub-RS001; the first perturbed realisation per head moved the morph by 0.33 to 0.61 mm on average and 1.07 to
+1.70 mm at the 95th percentile in the brain, with 99.58 to 99.80 % of the label voxels unchanged.

@@ -28,7 +28,7 @@ recorded heads, its messages must keep their form (§5), and its command line mu
 | §4 The method: the model, the initial morph, the schedule, the descent loop, the energies | READY for §4.1 to §4.7 (the Jacobian-only fold descent's detail aside); §4.8 (the label term) NOT READY: relay 28 |
 | §4.9 The renormalisation | NOT READY: relay 28 |
 | §5 Standard output | READY for the line forms; the renormalisation's lines with §4.9 |
-| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band measured on three heads, being completed (§6.4) |
+| §6 The validation plan and FreeSurfer's measured spread | the plan READY; the band: one realisation per head on three heads (§6.4), the other two and 8 threads being measured |
 | §7 The speed plan | READY |
 
 The clean room may start from §1, §2, §3 and §4.1 to §4.6 (the reading, the writing, the model and the outer
@@ -691,8 +691,16 @@ threads (ds000005, other agents' work beside them).
 | Head | realisations | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) |
 |---|---|---|---|---|---|
 | ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 |
+| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 |
+| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 |
 
-BAND_MORE (ds000228-sub-pixar008, ds005003-sub-RS001, seeds 2 and 3, 8 threads: being measured)
+Being measured (relay 28 completes the table and `band.json`): seeds 2 and 3 on the three heads, and the unperturbed
+inputs at 8 threads (ds000005-sub-01 started 2026-12-10 13:46, then ds000228-sub-pixar008). The perturbed runs took
+2,015 s (ds000005), 2,070 s (ds000228) and 2,062 s (ds005003) at four threads beside other agents' work. On every head
+the morph's fixed fields, node coordinates and node labels were identical; the original positions differed by up to
+7.2 to 12.1 voxels and the label intensities by up to 2.0 to 4.0 (the peak column); the smallest Dice were the small
+structures (choroid plexus, vessels, inferior lateral ventricles, the fifth ventricle, the optic chiasm, white-matter
+hypointensities; ds005003 also the left pallidum, 0.87).
 
 What the first realisation shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.6 mm on
 average in the brain and 1.6 mm at the 95th percentile, three times PLAN.md §11.3's registration row, so the band, not

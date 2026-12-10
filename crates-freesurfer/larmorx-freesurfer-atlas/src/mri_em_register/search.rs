@@ -29,6 +29,9 @@ use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::nint;
+use larmorx_freesurfer_gca::criteria::{
+    gca_compute_label_intensity_variance, gca_compute_number_of_good_fitting_samples,
+};
 use larmorx_freesurfer_gca::gca::Gca;
 use larmorx_freesurfer_gca::samples::{GcaSample, LogProbability, VoxelReader};
 use larmorx_freesurfer_mri::mri::Mri;
@@ -83,11 +86,23 @@ pub struct Searcher<'a, 'p> {
     pub lp: &'a LogProbability<'p>,
     pub clamp: f64,
     pub local_inv: Option<larmorx_freesurfer_mri::lta::Lta>,
+    pub criterion: Criterion,
+}
+
+/// The criterion `local_GCAcomputeLogSampleProbability` computes: the samples' mean log
+/// probability (the default), `-robust`'s count of well-fitting samples
+/// (`GCAcomputeNumberOfGoodFittingSamples`, which wins over `-var`), or `-var`'s labels' intensity
+/// variance (`GCAcomputeLabelIntensityVariance`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Criterion {
+    LogP,
+    GoodFitting,
+    Variance,
 }
 
 impl Searcher<'_, '_> {
     /// `local_GCAcomputeLogSampleProbability(gca, gcas, mri, m_L, nsamples, exvivo, clamp)`
-    /// (the default criterion: `GCAcomputeLogSampleProbability`).
+    /// (the criterion of [`Criterion`]).
     pub fn local(
         &mut self,
         g: &mut Globals,
@@ -97,8 +112,32 @@ impl Searcher<'_, '_> {
         m_l: &Matrix,
     ) -> Result<f32, Fatal> {
         let inv = inverse(g, r.out, r.err, &mut self.local_inv, m_l)?;
-        self.lp
-            .compute(g, r.out, r.err, self.gca, gcas, mri, &inv, self.clamp)
+        match self.criterion {
+            Criterion::LogP => self
+                .lp
+                .compute(g, r.out, r.err, self.gca, gcas, mri, &inv, self.clamp),
+            Criterion::GoodFitting => gca_compute_number_of_good_fitting_samples(
+                g,
+                r.out,
+                r.err,
+                self.lp.libm,
+                self.gca,
+                gcas,
+                mri,
+                &inv,
+                &self.lp.p2t,
+            ),
+            Criterion::Variance => gca_compute_label_intensity_variance(
+                g,
+                r.out,
+                r.err,
+                self.gca,
+                gcas,
+                mri,
+                &inv,
+                &self.lp.p2t,
+            ),
+        }
     }
 
     /// The criterion at each of `cands` (matrices, in FreeSurfer's order), on the run's threads;
@@ -107,7 +146,7 @@ impl Searcher<'_, '_> {
     /// inverse fails, a coordinate past `int`, a volume not read straight): the caller then
     /// evaluates in order with [`Searcher::local`].
     fn scan(&self, gcas: &mut [GcaSample], mri: &Mri, cands: &[[[f32; 4]; 4]]) -> Option<Vec<f32>> {
-        if self.gca.ninputs != 1 {
+        if self.gca.ninputs != 1 || self.criterion != Criterion::LogP {
             return None;
         }
         let reader = VoxelReader::new(mri)?;

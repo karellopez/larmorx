@@ -3603,6 +3603,22 @@ defects! {
         "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
     FS_1376 = "FS-1376", "FreeSurfer", false,
         "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
+    FS_1377 = "FS-1377", "FreeSurfer", true,
+        "mri_em_register's -baby and -renorm find the mode of an atlas label or tissue class by counting each class mean into 256 bins of whole intensities; a mean outside 0 to 255 is counted outside those bins (memory the program does not own); larmorx leaves such a mean out, in both modes, noted";
+    FS_1378 = "FS-1378", "FreeSurfer", true,
+        "mri_em_register's -baby and -renorm take as the mode of a label or tissue class that no atlas class counts (a label the atlas lacks) a value read from before its bins (memory the program does not own; 0 with glibc's allocator, so -renorm then falls back to the left lateral ventricle's mean); larmorx uses 0, in both modes, noted";
+    FS_1379 = "FS-1379", "FreeSurfer", true,
+        "mri_em_register -lh or -rh with an atlas node that holds no class where the removed hemisphere's label is the most likely one writes through an empty class and crashes; larmorx leaves that node without classes by default, noted (reproduce: status 139)";
+    FS_1380 = "FS-1380", "FreeSurfer", true,
+        "mri_em_register -t2mask or -amask with a T2 volume that cannot be read names the -mask volume in its message (or (null) without -mask); larmorx names the T2 volume by default";
+    FS_1381 = "FS-1381", "FreeSurfer", true,
+        "mri_em_register -t with a transform that is not voxel to voxel prints, as the transform's type, a number taken from the memory address of the file's name; larmorx prints the type, in both modes, noted";
+    FS_1382 = "FS-1382", "FreeSurfer", true,
+        "mri_em_register -t or -l given a nonlinear morph (.m3z and the other morph files) reads the morph as a linear transform (memory contents, or a crash); a clear error in both modes, noted";
+    FS_1383 = "FS-1383", "FreeSurfer", true,
+        "mri_em_register -contrast says that its contrast samples are no longer supported and then crashes on the missing samples (status 139); a clear error (status 1) by default";
+    FS_1384 = "FS-1384", "FreeSurfer", true,
+        "mri_em_register -renorm with a line that does not hold a label and an intensity keeps the values of the line before (for the first line, values never set); a clear error by default (reproduce: the values before, 0 for the first line)";
 }
 
 /// The register entry with ID `id`.

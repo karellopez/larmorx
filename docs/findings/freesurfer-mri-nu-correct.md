@@ -109,3 +109,10 @@ pairs (numbers of 20 orders of magnitude, signs, `nan`, `inf`, zeros, several wo
 - Threads: the script gives every program the run's thread count (FreeSurfer's script runs its N4
   on one thread whatever `OMP_NUM_THREADS`; the port's N4 runs on the run's threads with the
   one-thread answer).
+- Speed at equal thread counts (`validation/probes/fs-speed/time_steps.py`, ds000005's three
+  recorded calls: classic two, v8 one; FreeSurfer's script and the port alternately, 3 rounds,
+  medians, `reproduce`; beside them tracks C and E and this relay's NaN-trap and cross-check
+  builds): FreeSurfer 367.4 / 366.2 / 360.0 s, the port 71.0 / 43.8 / 38.8 s at 1 / 4 / 8 threads
+  (5.2, 8.4 and 9.3 times as fast). Per call at one thread: FreeSurfer 112-127 s (its N4 about
+  105 s), the port 15.5 s (`--no-rescale`, the 256^3 conformation) and 26.6-26.8 s (`--uchar`:
+  N4, the rescale, `mri_convert --like`, `mri_make_uchar`).

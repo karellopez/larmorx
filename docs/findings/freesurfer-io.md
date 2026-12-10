@@ -3037,12 +3037,12 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    |---|---|---|
    | every program reading a volume (`MRIread`, `MRIreadEx`): `mri_convert`, `mri_info`'s voxel options, `mri_add_xform_to_header`, `mri_vol2vol`, `mri_concat`, `mri_label2vol` | `MRIremoveNaNs` (`shown_reproducible`) | on the run's threads since this relay (fs.io) |
    | `mri_convert --antialias`, `--fwhm` | `MRIgaussianSmoothNI`'s three line loops (no clause) | on the run's threads (fs.filter, track D's relay 60), reached since this relay (the program sets `Globals::threads`; `--nthreads` as `omp_set_num_threads`) |
-   | `mri_convert -at <morph>`, `mri_vol2vol --morph`, `--m3z`, `--gcam` | `GCAMmorphToAtlas` (no clause) | one thread (fs.gca, track A): relay 62 |
+   | `mri_convert -at <morph>`, `mri_vol2vol --morph`, `--m3z`, `--gcam` | `GCAMmorphToAtlas` (no clause) | on the run's threads since relay 62 (fs.gca; Part 44) |
    | `mri_convert` of a TIFF of several frames | `TiffReadImage`'s frames (no clause; `FS_IMAGEREAD_NTHREADS` threads) | one thread (fs.io, track A): later; no recorded call |
    | `mri_convert --left-right-swap-label` | `MRIlrswapSeg` (no clause) | one thread (fs.volume, track C) |
    | `mri_vol2vol`'s resampling (the default; not `--new`) | `MRIvol2Vol` (`assume_reproducible`) | one thread (fs.volume, track C): FreeSurfer gives each thread its own values vector (zeros at first), which a voxel whose sampler writes no value keeps from the previous voxel of that thread, so a port on threads must start each thread from the serial order's vector |
    | `mri_concat` with a frame list | `fMRIextractFrames` (no clause) | one thread (fs.filter, track D) |
-   | `mri_label2vol --defects`, `--fill-ribbon`, surface labels | `MRISread`'s face normals (`mrisurf_metricProperties.cpp` 7829, 7848, `assume_reproducible`) | one thread (fs.surf, track D) |
+   | `mri_label2vol --defects`, `--fill-ribbon`, surface labels | `MRISread`'s normals: `MRIScomputeNormals`' loops (`mrisurf_metricProperties_slow.h` 187, 259) through `MRIScomputeMetricProperties` (relay 62's correction: the loops at `mrisurf_metricProperties.cpp` 7829 and 7848 are the topology fix's deferred normals, not `MRISread`'s) | one thread (fs.surf, track D: its relay 62) |
    | `mri_label2vol --new-aseg2vol` | `MRIseg2SegPVF` (`experimental`: one thread) | on the run's threads since relay 60 (faster than FreeSurfer's serial loop, the same output) |
    | `lta_convert`, `fs_temp_file`, `getfullpath`; `seg2cc`, `mergeseg`, `fscalc` | none of their own (the scripts' programs set their own threads) | |
 

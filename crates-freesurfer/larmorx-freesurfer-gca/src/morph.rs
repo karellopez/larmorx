@@ -78,6 +78,11 @@ impl Chain {
         Chain { val, what }
     }
 
+    /// The value it carries now.
+    pub fn value(&self) -> Option<f64> {
+        self.val
+    }
+
     /// The value after one sample (`v` as the sampler left it).
     pub fn take(&mut self, g: &mut Globals, v: f64) -> f64 {
         if v.to_bits() != UNWRITTEN {
@@ -271,7 +276,11 @@ fn morph_to_atlas_loop(
                     .collect()
             });
             if parts.iter().any(Option::is_none) {
-                break;
+                // this round on one thread, with the value the loop carries
+                let chain = Chain::carried("GCAMmorphToAtlas", carried);
+                carried = morph_columns_serial(g, out, err, cx, m, (x0, x1), chain)?;
+                x0 = x1;
+                continue;
             }
             let (_, height, depth) = cx.extent;
             let mut vals = parts.into_iter().flatten().flatten();
@@ -294,15 +303,8 @@ fn morph_to_atlas_loop(
         }
     }
     if x0 < width {
-        morph_columns_serial(
-            g,
-            out,
-            err,
-            cx,
-            m,
-            x0,
-            Chain::carried("GCAMmorphToAtlas", carried),
-        )?;
+        let chain = Chain::carried("GCAMmorphToAtlas", carried);
+        morph_columns_serial(g, out, err, cx, m, (x0, width), chain)?;
     }
     Ok(())
 }
@@ -339,10 +341,13 @@ fn morph_columns(mut tg: Globals, cx: &MorphCtx<'_>, cols: (i32, i32)) -> Option
                         && yd < sh as f32
                         && zd < sd as f32;
                     let z_official = (sd == 1 && zd == 0.0) || (sd > 1 && zd > 0.0);
+                    let mut inside = in_xy && z_official;
                     if in_xy && !z_official && sd > 1 && zd > -1.0 {
-                        return None;
+                        // as on one thread: a new notice sends the round to one thread
+                        tg.notices.add(&FS_932, FS_932_TEXT);
+                        inside = !tg.notices.reproduce();
                     }
-                    let val = if in_xy && z_official {
+                    let val = if inside {
                         let mut v = f64::from_bits(UNWRITTEN);
                         let (px, py, pz) = (f64::from(xd), f64::from(yd), f64::from(zd));
                         match cx.bspline {
@@ -381,20 +386,24 @@ fn morph_columns(mut tg: Globals, cx: &MorphCtx<'_>, cols: (i32, i32)) -> Option
     (o.is_empty() && e.is_empty() && tg.notices == before).then_some(vals)
 }
 
-/// [`morph_to_atlas_loop`] on this thread from column `x0` on, with the value the loop carries.
+/// FS-932's notice in `GCAMmorphToAtlas`.
+const FS_932_TEXT: &str = "GCAMmorphToAtlas: a point at or below the source's first slice (z between -1 and 0) gives 0 in FreeSurfer";
+
+/// [`morph_to_atlas_loop`] on this thread for the columns `cols`, with the value the loop carries
+/// (and returns).
 fn morph_columns_serial(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
     cx: &MorphCtx<'_>,
     m: &mut Mri,
-    x0: i32,
+    (x0, x1): (i32, i32),
     mut chain: Chain,
-) -> Result<(), Fatal> {
-    let (width, height, depth) = cx.extent;
+) -> Result<Option<f64>, Fatal> {
+    let (_, height, depth) = cx.extent;
     let (sw, sh, sd) = (cx.src.vg.width, cx.src.vg.height, cx.src.vg.depth);
     let (start_frame, end_frame) = cx.frames;
-    for x in x0..width.max(0) {
+    for x in x0..x1 {
         for y in 0..height.max(0) {
             for z in 0..depth.max(0) {
                 let (r, [xd, yd, zd]) =
@@ -415,10 +424,7 @@ fn morph_columns_serial(
                     let z_official = (sd == 1 && zd == 0.0) || (sd > 1 && zd > 0.0);
                     let mut inside = in_xy && z_official;
                     if in_xy && !z_official && sd > 1 && zd > -1.0 {
-                        g.notices.add(
-                            &FS_932,
-                            "GCAMmorphToAtlas: a point at or below the source's first slice (z between -1 and 0) gives 0 in FreeSurfer",
-                        );
+                        g.notices.add(&FS_932, FS_932_TEXT);
                         if !g.notices.reproduce() {
                             inside = true;
                         }
@@ -453,7 +459,7 @@ fn morph_columns_serial(
             }
         }
     }
-    Ok(())
+    Ok(chain.value())
 }
 
 /// `gcamCreateJacobianImage(gcam)`: the morph's metric properties computed

@@ -553,7 +553,7 @@ fn null_image(g: &mut Globals, err: &mut dyn Write, fname: &str) -> Result<(), F
 }
 
 /// What [`image_f_write`] did: FreeSurfer's result (always 0) and whether the image was written.
-pub(crate) struct Wrote {
+pub struct Wrote {
     ok: bool,
     code: i32,
 }
@@ -562,7 +562,7 @@ pub(crate) struct Wrote {
 /// cannot be), then [`image_f_write`] (the format's writer opens its own file, the name without
 /// its `#` part), the first file closed; 0. `None` is FreeSurfer's null image (FS-732's
 /// `reproduce`).
-fn image_write(
+pub fn image_write(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,

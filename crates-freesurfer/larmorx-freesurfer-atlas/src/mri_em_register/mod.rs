@@ -13,3 +13,4 @@
 pub mod emalign;
 pub mod main;
 pub mod search;
+pub mod snap;

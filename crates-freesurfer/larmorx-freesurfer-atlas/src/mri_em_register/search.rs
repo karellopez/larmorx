@@ -674,6 +674,11 @@ pub fn find_optimal_linear_xform(
     Ok(max_log_p)
 }
 
+/// What `find_optimal_transform` does after each iteration's linear search (`-w`'s snapshots):
+/// called with the samples, the input, the matrix and the iteration's number.
+pub type OnIter<'x> = dyn FnMut(&mut Globals, &mut Run, &mut [GcaSample], &Mri, &Matrix, i32) -> Result<(), Fatal>
+    + 'x;
+
 /// The search settings of `find_optimal_transform` (the program's file statics).
 pub struct TransformSettings {
     pub scale_samples: i32,
@@ -703,6 +708,7 @@ pub fn nine_parameter_search(
     spacing: i32,
     max_log_p_in: f64,
     min_search_scale: f32,
+    on_iter: &mut OnIter,
 ) -> Result<i32, Fatal> {
     let mut max_log_p = max_log_p_in;
     let max_angle = t.max_angle;
@@ -744,6 +750,7 @@ pub fn nine_parameter_search(
             2,
         )?;
         let _ = r.out.flush();
+        on_iter(g, r, gcas, mri, m_l, niter)?;
         let thresh = sse::add64(old_max, sse::mul64(t.tol, old_max).abs());
         let _ = writeln!(
             r.out,

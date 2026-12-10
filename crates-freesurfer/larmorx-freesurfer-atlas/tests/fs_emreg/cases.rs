@@ -608,6 +608,57 @@ pub fn prelude() -> Vec<String> {
     ] {
         out.push(line(&[], &fx, &[], &s(opts)));
     }
+    // -w (relay 59): the snapshots, their image views (64 rows, and the default 512 once), the
+    // EM steps' snapshots every 1 or 3 steps, a negative count (no histogram or EM snapshots), a
+    // transform read with -t (no centring snapshot), -exvivo's atlas update beside them
+    for (env, opts) in [
+        (
+            &["IMAGE_SIZE=64"][..],
+            &["-s", "1", "-w", "1", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &[][..],
+            &["-s", "1", "-w", "3", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &["IMAGE_SIZE=32"][..],
+            &["-s", "1", "-w", "-1", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &["IMAGE_SIZE=48"][..],
+            &[
+                "-s",
+                "1",
+                "-w",
+                "2",
+                "-noiscale",
+                "-t",
+                "init.lta",
+                "inf.mgz",
+                "atlas.gca",
+                "out.lta",
+            ][..],
+        ),
+        (
+            &["IMAGE_SIZE=64"][..],
+            &[
+                "-s",
+                "1",
+                "-w",
+                "2",
+                "-exvivo",
+                "-t",
+                "ident.lta",
+                "-scales",
+                "0",
+                "in.mgz",
+                "atlas_mrf.gca",
+                "out.lta",
+            ][..],
+        ),
+    ] {
+        out.push(line(env, &fx, &[], &s(opts)));
+    }
     // FS-1374: output names of 99, 100, 104, 105 and 110 characters (without the extension)
     for n in [99usize, 100, 104, 105, 110] {
         let name = format!("{}.lta", "o".repeat(n));

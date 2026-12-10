@@ -253,6 +253,9 @@ struct Em<'a, 'c, 'w, 'p> {
     clamp: f64,
     /// The first error the callbacks met (they cannot return it).
     fatal: Option<Fatal>,
+    /// The environment and working folder, for `-w`'s snapshots.
+    env: &'a larmorx_freesurfer_core::run::Environment,
+    dir: Option<&'a std::path::Path>,
 }
 
 impl Em<'_, '_, '_, '_> {
@@ -625,6 +628,128 @@ fn term(means: &[f32], inv_cov: &[f32], del: &[[f32; 4]], x: [f32; 3]) -> [f32; 
     out
 }
 
+impl Em<'_, '_, '_, '_> {
+    /// `dfp_em_step_func`'s snapshot (`-w`): the transform through world coordinates and back
+    /// (`MRIvoxelXformToRasXform`, `MRIrasXformToVoxelXform`, the input both times), then
+    /// `writeSnapshot(mri_in, parms, n)`: the input resampled through it (`LTAtransform`; the
+    /// atlas's extent and voxel sizes when the input's voxels are smaller), its views
+    /// `<base>NNN`, the volume `<base>NNN.mgz` (and with `DIAG_VERBOSE` every 50th `.mgh`), and
+    /// the samples' labels `<base>NNN_fsamples.mgz`.
+    fn snapshot(&mut self, n: i32) -> Result<(), Fatal> {
+        use larmorx_freesurfer_core::ret::Ret;
+        use larmorx_freesurfer_gca::gca::gca_copy_dc_to_mri;
+        use larmorx_freesurfer_gca::samplesio::gca_transform_and_write_samples;
+        use larmorx_freesurfer_gca::transform::{Transform, Xform};
+        use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, lta_alloc, lta_copy};
+        use larmorx_freesurfer_volume::orient::mri_voxel_xform_to_ras_xform;
+        use larmorx_freesurfer_volume::xform::mri_ras_xform_to_voxel_xform;
+        let g = &mut self.eg;
+        let (out, err) = (&mut self.out, &mut self.err);
+        let mri = self.mri;
+        let m_save = self.parms.m_l.clone();
+        let m_tmp =
+            mri_voxel_xform_to_ras_xform(g, out, err, mri, None, Some(&m_save), None)?.into_new();
+        let m_voxel = mri_ras_xform_to_voxel_xform(g, out, err, mri, None, m_tmp.as_ref())?;
+        let mut l = match self.parms.lta0.as_ref() {
+            Some(l0) => match lta_copy(g, out, err, l0, None)? {
+                Ret::New(l) => l,
+                _ => unreachable!("LTAcopy without a destination makes one"),
+            },
+            None => {
+                let mut l = lta_alloc(g, out, err, 1, None)?;
+                l.ltype = LINEAR_VOX_TO_VOX;
+                l
+            }
+        };
+        l.xforms[0].m_l = m_voxel;
+        let gca = self.gca;
+        let Ret::New(mut snap) = larmorx_freesurfer_volume::ltaapply::lta_transform(
+            g, out, err, self.env, mri, None, &mut l,
+        )?
+        else {
+            unreachable!("LTAtransform without a destination makes one")
+        };
+        if mri.vg.xsize < gca.xsize || mri.vg.ysize < gca.ysize || mri.vg.zsize < gca.zsize {
+            let Ret::New(mut t) = larmorx_freesurfer_volume::arith::mri_extract(
+                g, out, err, &mut snap, None, 0, 0, 0, gca.width, gca.height, gca.depth,
+            )?
+            else {
+                unreachable!("MRIextract without a destination makes one")
+            };
+            gca_copy_dc_to_mri(g, out, err, gca, &mut t)?;
+            t.vg.xsize = gca.xsize;
+            t.vg.ysize = gca.ysize;
+            t.vg.zsize = gca.zsize;
+            snap = t;
+        }
+        let base = self.parms.base_name.clone();
+        let d33 = super::snap::d33(n);
+        let wi = self.parms.write_iterations;
+        if (n % 50) * wi == 0 && larmorx_freesurfer_core::diag::verbose_on(g) {
+            let fname = format!("{base}{d33}.mgh");
+            if g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0 {
+                let _ = writeln!(out, "writing snapshot to {fname}...");
+            }
+            larmorx_freesurfer_io::mriio::mri_write(
+                g,
+                out,
+                err,
+                self.env,
+                self.dir,
+                &mut snap,
+                &fname,
+                None,
+                larmorx_freesurfer_mri::mri::MGZ_INTENT_UNKNOWN,
+            )?;
+        }
+        let size = g.image_size;
+        crate::views::mri_write_image_views(
+            g,
+            out,
+            err,
+            self.dir,
+            &snap,
+            &format!("{base}{d33}"),
+            size,
+        )?;
+        let fname = format!("{base}{d33}.mgz");
+        larmorx_freesurfer_io::mriio::mri_write(
+            g,
+            out,
+            err,
+            self.env,
+            self.dir,
+            &mut snap,
+            &fname,
+            None,
+            larmorx_freesurfer_mri::mri::MGZ_INTENT_UNKNOWN,
+        )?;
+        drop(snap);
+        let fname = format!("{base}{d33}_fsamples.mgz");
+        let _ = writeln!(out, "writing transformed samples to {fname}....");
+        let mut t = Transform::new(LINEAR_VOX_TO_VOX, Xform::Lta(l));
+        let ns = (self.parms.nsamples.max(0) as usize).min(self.gcas.len());
+        gca_transform_and_write_samples(
+            g,
+            out,
+            err,
+            self.env,
+            self.dir,
+            gca,
+            mri,
+            &mut self.gcas[..ns],
+            &fname,
+            &mut t,
+            &self.lp.p2t,
+        )?;
+        if let Xform::Lta(l) = t.xform {
+            self.parms.inv = Some(l);
+        }
+        let _ = out.flush();
+        Ok(())
+    }
+}
+
 impl FsFunctions for Em<'_, '_, '_, '_> {
     fn function(&mut self, p: &[f32]) -> f32 {
         if self.fatal.is_some() {
@@ -666,6 +791,16 @@ impl FsFunctions for Em<'_, '_, '_, '_> {
             for col in 1..=4 {
                 self.parms.m_l.set_relt(row, col, p[i]);
                 i += 1;
+            }
+        }
+        let wi = self.parms.write_iterations;
+        if wi > 0
+            && self.eg.gdiag & larmorx_freesurfer_core::diag::DIAG_WRITE != 0
+            && (itno + 1) % wi == 0
+            && self.fatal.is_none()
+        {
+            if let Err(f) = self.snapshot(n) {
+                self.fatal = Some(f);
             }
         }
         log_integration(self.parms, n, f64::from(sse));
@@ -743,6 +878,8 @@ fn quasi_newton_level(
         parms,
         clamp,
         fatal: None,
+        env: r.env,
+        dir: r.dir,
     };
     let result = (|| -> Result<(), Fatal> {
         let mut fnew = em.functional(&p)?;

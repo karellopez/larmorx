@@ -3649,6 +3649,8 @@ defects! {
         "mri_em_register -exvivo crashes when an atlas node maps to an image voxel whose own place in the atlas lies outside the atlas's prior grid; larmorx leaves such a node out of the new means by default, noted (reproduce: status 139)";
     FS_1443 = "FS-1443", "FreeSurfer", false,
         "mri_em_register -exvivo writes the edited atlas to exvivo.gca in the working folder whatever the output's folder, and keeps its search criterion (a sum of squared differences of tissue means) for the whole run; kept in both modes (rule C)";
+    FS_1444 = "FS-1444", "FreeSurfer", true,
+        "mri_em_register -w (snapshots) changes the transform it finds: writing a snapshot makes the program's transform share the search's working matrix, so each pass keeps the EM alignment's result that it otherwise discards (that alignment runs with a clamp of 0, FS-1371, and did not move on the probe's heads); larmorx's snapshots leave the transform as without -w by default (reproduce: each pass's EM result kept), noted when it changes it";
 }
 
 /// The register entry with ID `id`.

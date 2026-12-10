@@ -134,6 +134,8 @@ pub struct Globals {
     pub gcam_metric_width_reported: bool,
     /// The same message of `gcamJacobianTerm` (its own `static bool reported`).
     pub gcam_jacterm_width_reported: bool,
+    /// The same message of `gcamSmoothnessEnergy_new` (its own `static bool reported`).
+    pub gcam_smooth_width_reported: bool,
     /// `imageio.cpp`'s `static bool FS_TIFF_DEBUG`: true once a TIFF image was read with
     /// `FS_TIFF_DEBUG` in the environment (for the rest of the process).
     pub fs_tiff_debug: bool,
@@ -252,6 +254,7 @@ impl Globals {
             remove_nans_shown: false,
             gcam_metric_width_reported: false,
             gcam_jacterm_width_reported: false,
+            gcam_smooth_width_reported: false,
             fs_tiff_debug: false,
             stderr: StderrState::default(),
             threads: 1,

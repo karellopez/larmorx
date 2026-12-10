@@ -2977,6 +2977,8 @@ defects! {
         "mri_nu_correct.mni prints its version and stops (status 1, nothing done) when any argument holds the text --version, such as a file name sub-01--version.mgz; corrected: only the argument --version does";
     FS_1401 = "FS-1401", "FreeSurfer", true,
         "mri_ca_register's Jacobian gradient term is meant to be limited where one node's gradient grows much larger than the largest one, but the limit never applies in the official build: kept (to be measured)";
+    FS_1402 = "FS-1402", "FreeSurfer", true,
+        "mri_ca_register's smoothness energy (the deformation's roughness it minimises) is summed in groups whose number follows the thread count, so its last bits depend on the number of threads: larmorx gives the one-thread value for any count";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

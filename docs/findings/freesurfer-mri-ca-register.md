@@ -46,8 +46,17 @@ energies' bits and the files written.
   (`BEVIN_*_REPRODUCIBLE` defined; `ROMP_level_assume_reproducible`): at most 128 ranges of `x`,
   each summed from 0, the ranges' sums added in order (128 ranges of one `x` each on the 128-wide
   prior grid): their values do not depend on the thread count.
-- `gcamSmoothnessEnergy` compiles its "old" loop (`FASTER_gcamSmoothnessEnergy` undefined), marked
-  `if_ROMP(experimental)`: below the run's ROMP level (`assume_reproducible`), so it runs serially.
+- **FS-1402** (class b): `gcamSmoothnessEnergy` compiles its faster variant
+  (`include/faster_variants.h` defines `FASTER_gcamSmoothnessEnergy`; gcamorph.cpp includes it at
+  line 45): `gcamSmoothnessEnergy_new` (6386) stores each node's displacement as `float`, takes the
+  neighbours' differences in `float` (widened, squared and summed in `double`), counts the node
+  itself with a count starting at -1, and sums the nodes as a reproducible ROMP loop over strides
+  of `x` of width `(width + nt - 1) / nt`, `nt` = `omp_get_max_threads()`: one stride at one
+  thread, four of 32 at four threads, so the energy's last bits depend on the thread count. The
+  port gives the one-thread value for any count (in both modes). The "old" loop (doubles
+  throughout) gives other last bits: on ds000005's recorded final positions 0x411575e023c0e56d
+  against the official 0x411575e023c0e60f at one thread. A grid narrower than 4 prints
+  `.../utils/gcamorph.cpp:6437 width:<w> too small for parallelism` once per process.
   `gcamLabelEnergy` is serial and sums in `float`.
 - The Jacobian energy's two branches differ at an exponent above `MAX_EXP` (200): the first area adds
   0, the second adds `MAX_EXP` (FS-272, track E's register entry).

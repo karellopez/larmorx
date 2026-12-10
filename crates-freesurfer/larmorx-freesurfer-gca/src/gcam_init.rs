@@ -34,7 +34,7 @@ use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 use crate::covar::covariance_determinant;
 use crate::gca::{Gc1d, Gca, gca_prior_to_node};
 use crate::gcam::{
-    GCAM_AREA_INVALID, GCAM_POSITION_INVALID, GCAM_VALID, GCAM_VOX, Gcam, GcRef,
+    GCAM_AREA_INVALID, GCAM_POSITION_INVALID, GCAM_VALID, GCAM_VOX, GcRef, Gcam,
     ORIGINAL_POSITIONS, SAVED_ORIGINAL_POSITIONS, cma_label_to_name,
     gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
 };

@@ -3,20 +3,21 @@
 // 2026 Karel Lopez Vilaret.
 //! The energies `mri_ca_register` minimises (track A's relay 64; wave 3.3): from gcamorph.cpp
 //! `gcamLogLikelihoodEnergy` (2201), `gcamJacobianEnergy` (3713), `gcamSmoothnessEnergy` in its
-//! compiled form (6231, `FASTER_gcamSmoothnessEnergy` undefined: the "old" loop), `gcamLabelEnergy`
+//! compiled form (6231 and 6386, `FASTER_gcamSmoothnessEnergy` defined: `gcamSmoothnessEnergy_new`), `gcamLabelEnergy`
 //! (8294), `different_neighbor_labels` (1759); from gca.cpp `GCAmahDist` (12848).
 //!
 //! Threads. FreeSurfer runs the log-likelihood and Jacobian sums as reproducible ROMP loops over
 //! the morph's `x` (at most 128 consecutive ranges, each summed from 0, then the ranges' sums in
 //! order: fs.surf's [`romp_partials`]), so their values do not depend on the thread count; here
-//! the ranges run on the call's threads. The smoothness loop is marked `experimental`, below the
-//! run's ROMP level, and runs serially in FreeSurfer; the label loop is serial.
+//! the ranges run on the call's threads. The smoothness sum is a reproducible ROMP loop over groups
+//! of `x` whose width depends on FreeSurfer's thread count (FS-1402): the port keeps one thread's
+//! sum for any count; the label loop is serial.
 
 use std::io::Write;
 
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
-use larmorx_freesurfer_core::diag::DIAG_SHOW;
+use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
@@ -31,8 +32,8 @@ use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume_frame};
 use crate::covar::load_covariance_matrix;
 use crate::gca::{Gc1d, Gca};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
+use crate::gcam_init::gc_of;
 use crate::gcam_parms::GcamParms;
-use crate::gcam_init::{MIN_VAR, gc_of};
 
 /// `GCAM_IGNORE_LIKELIHOOD`, `GCAM_LABEL_NODE`, `GCAM_NEVER_USE_LIKELIHOOD` (`include/gcamorph.h`).
 pub const GCAM_USE_LIKELIHOOD: i32 = 0x0000;
@@ -45,6 +46,9 @@ pub const GCAM_DISCOUNT_LIKELIHOOD: i32 = 0x0040;
 
 /// `MAX_EXP` (gcamorph.cpp 234).
 pub const MAX_EXP: f64 = 200.0;
+
+/// gcamorph.cpp's own `MIN_VAR` (`MIN_STD * MIN_STD`, `MIN_STD` 2.0: a `double`; gca.cpp's is 25).
+pub const GCAM_MIN_VAR: f64 = 4.0;
 
 /// `FZERO(x)`: `|x| < FLT_EPSILON` (`x` a `float` widened).
 fn fzero(x: f64) -> bool {
@@ -149,8 +153,8 @@ pub fn gca_mah_dist(
     let Some(m_cov) = load_covariance_matrix(g, out, err, &gc.covars, ninputs)? else {
         return Ok(0.0);
     };
-    let mut v_vals = matrix_alloc(g, out, err, ninputs, 1, MATRIX_REAL)?
-        .expect("a vector of the inputs");
+    let mut v_vals =
+        matrix_alloc(g, out, err, ninputs, 1, MATRIX_REAL)?.expect("a vector of the inputs");
     for (i, &v) in vals.iter().enumerate().take(ninputs as usize) {
         v_vals.set_relt(i as i32 + 1, 1, sse::sub(gc.means[i], v));
     }
@@ -164,42 +168,69 @@ pub fn gca_mah_dist(
     Ok(f64::from(vector_dot(g, err, &v_vals, &prod)))
 }
 
-/// `gcamSmoothnessEnergy(gcam, mri)` (the compiled "old" loop, serial): for each node not
-/// position-invalid, the mean over its 26 neighbours (indices clamped to the grid; position-
-/// invalid ones skipped) of the squared difference of their displacements (current minus
-/// original), summed. With `Gx`, `Gy`, `Gz` at a node, `E_smoo: node(<x>,<y>,<z>) smoothness sse
-/// <s> (<n> nbrs)` on standard output.
-pub fn gcam_smoothness_energy(g: &Globals, out: &mut dyn Write, gcam: &Gcam) -> f64 {
+/// `gcamSmoothnessEnergy(gcam, mri)` (`FASTER_gcamSmoothnessEnergy`, defined in
+/// `faster_variants.h`: `gcamSmoothnessEnergy_new`): each node's displacement (current minus
+/// original position, in `double`) stored as `float`; for each node not position-invalid, the
+/// mean over its 26 neighbours (indices clamped to the grid, so a node on a face counts itself
+/// for the missing ones; position-invalid ones skipped) of the squared difference of the `float`
+/// displacements (each difference in `float`, widened, squared and summed in `double`), summed
+/// over the nodes in `x`, `y`, `z` order (one thread's sum, FS-1402: FreeSurfer splits the sum
+/// in groups of `x` that depend on its thread count). A grid narrower than 4 prints
+/// `<file>:6437 width:<w> too small for parallelism` on standard error once per process. With
+/// `Gx`, `Gy`, `Gz` at a node, `E_smoo: node(<x>,<y>,<z>) smoothness sse <s> (<n> nbrs)` on
+/// standard output.
+pub fn gcam_smoothness_energy(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+) -> f64 {
     let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
-    let mut sse_total = 0.0f64;
-    for x in 0..w {
+    if w < 4 && !g.gcam_smooth_width_reported {
+        g.gcam_smooth_width_reported = true;
+        let _ = writeln!(
+            err,
+            "{BUILD_ROOT}/utils/gcamorph.cpp:6437 width:{w} too small for parallelism"
+        );
+    }
+    // the displacements in `float` (`None`: position-invalid)
+    let disp: Vec<Option<[f32; 3]>> = gcam
+        .nodes
+        .iter()
+        .map(|n| {
+            (n.invalid != GCAM_POSITION_INVALID).then(|| {
+                [
+                    sse::sub64(n.x, n.origx) as f32,
+                    sse::sub64(n.y, n.origy) as f32,
+                    sse::sub64(n.z, n.origz) as f32,
+                ]
+            })
+        })
+        .collect();
+    let at = |x: i32, y: i32, z: i32| -> Option<[f32; 3]> {
+        let (x, y, z) = (x.clamp(0, w - 1), y.clamp(0, h - 1), z.clamp(0, d - 1));
+        disp[((x as usize * h as usize) + y as usize) * d as usize + z as usize]
+    };
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let column = |x: i32| -> (Vec<f64>, String) {
+        let mut terms = Vec::new();
+        let mut text = String::new();
         for y in 0..h {
             for z in 0..d {
-                let n = gcam.node(x, y, z);
-                if n.invalid == GCAM_POSITION_INVALID {
+                let Some(v) = at(x, y, z) else {
                     continue;
-                }
-                let vx = sse::sub64(n.x, n.origx);
-                let vy = sse::sub64(n.y, n.origy);
-                let vz = sse::sub64(n.z, n.origz);
-                let mut num = 0i32;
+                };
+                let mut num = -1i32;
                 let mut node_sse = 0.0f64;
-                for xk in -1..=1 {
-                    let xn = (x + xk).max(0).min(w - 1);
-                    for yk in -1..=1 {
-                        let yn = (y + yk).max(0).min(h - 1);
-                        for zk in -1..=1 {
-                            if xk == 0 && yk == 0 && zk == 0 {
+                for xm in x - 1..x + 2 {
+                    for ym in y - 1..y + 2 {
+                        for zm in z - 1..z + 2 {
+                            let Some(vn) = at(xm, ym, zm) else {
                                 continue;
-                            }
-                            let zn = (z + zk).max(0).min(d - 1);
-                            let nb = gcam.node(xn, yn, zn);
-                            if nb.invalid == GCAM_POSITION_INVALID {
-                                continue;
-                            }
-                            let dx = sse::sub64(sse::sub64(nb.x, nb.origx), vx);
-                            let dy = sse::sub64(sse::sub64(nb.y, nb.origy), vy);
-                            let dz = sse::sub64(sse::sub64(nb.z, nb.origz), vz);
+                            };
+                            let dx = f64::from(sse::sub(vn[0], v[0]));
+                            let dy = f64::from(sse::sub(vn[1], v[1]));
+                            let dz = f64::from(sse::sub(vn[2], v[2]));
                             let error = sse::add64(
                                 sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
                                 sse::mul64(dz, dz),
@@ -210,19 +241,46 @@ pub fn gcam_smoothness_energy(g: &Globals, out: &mut dyn Write, gcam: &Gcam) -> 
                     }
                 }
                 if num > 0 {
-                    sse_total = sse::add64(sse_total, sse::div64(node_sse, f64::from(num)));
+                    terms.push(sse::div64(node_sse, f64::from(num)));
                 }
-                if x == g.gx && y == g.gy && z == g.gz {
-                    let _ = writeln!(
-                        out,
-                        "E_smoo: node({x},{y},{z}) smoothness sse {} ({num} nbrs)",
+                if x == gx && y == gy && z == gz {
+                    text.push_str(&format!(
+                        "E_smoo: node({x},{y},{z}) smoothness sse {} ({num} nbrs)\n",
                         fmt_f(sse::div64(node_sse, f64::from(num)), 2, 3)
-                    );
+                    ));
                 }
             }
         }
+        (terms, text)
+    };
+    let nt = g.threads.clamp(1, 64).min(w.max(1) as usize);
+    let cols: Vec<(Vec<f64>, String)> = if nt <= 1 {
+        (0..w).map(column).collect()
+    } else {
+        let xs: Vec<i32> = (0..w).collect();
+        let per = xs.len().div_ceil(nt);
+        let column = &column;
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = xs
+                .chunks(per)
+                .map(|c| sc.spawn(move || c.iter().map(|&x| column(x)).collect::<Vec<_>>()))
+                .collect();
+            hs.into_iter()
+                .flat_map(|h| h.join().expect("a smoothness thread"))
+                .collect()
+        })
+    };
+    // one stride of every x: one ROMP range summed from 0, then added to 0
+    let mut partial = 0.0f64;
+    for (terms, text) in cols {
+        if !text.is_empty() {
+            let _ = out.write_all(text.as_bytes());
+        }
+        for t in terms {
+            partial = sse::add64(partial, t);
+        }
     }
-    sse_total
+    romp_total(0.0, &[partial])
 }
 
 /// One area's term of the Jacobian energy: `log(1 + exp(-exp_k * area / orig_area))`, or
@@ -302,7 +360,8 @@ pub fn gcam_label_energy(gcam: &Gcam) -> f64 {
 
 /// One node's log-likelihood term (`None` for a node the energy skips): the input's value `v`
 /// at the node's position, then with a class `(v - mean)^2 / variance` (`float`) plus the log of
-/// the variance, without one `v^2 / MIN_VAR` (`float`). The value comes from `sample`
+/// the variance, without one `v^2` (`float`) over gcamorph.cpp's `MIN_VAR` (4, in `double`). The
+/// value comes from `sample`
 /// (`load_vals`: the position narrowed to `float`, `MRIsampleVolumeFrame`, narrowed to `float`).
 fn ll_node(
     libm: &Libm,
@@ -329,7 +388,7 @@ fn ll_node(
             let dist = f64::from(sse::div(sse::mul(d, d), gc.covars[0]));
             sse::add64(dist, libm.log(f64::from(gc.covars[0])))
         }
-        None => f64::from(sse::div(sse::mul(v, v), MIN_VAR)),
+        None => sse::div64(f64::from(sse::mul(v, v)), GCAM_MIN_VAR),
     };
     Some(Some((error, v)))
 }
@@ -437,9 +496,9 @@ pub fn check_gcam(out: &mut dyn Write, gcam: &Gcam) {
     }
 }
 
-/// `DZERO(x)`: `|x| < DBL_EPSILON`.
+/// `DZERO(x)` (`include/macros.h`): `|x| < 1e-15`.
 fn dzero(x: f64) -> bool {
-    x.abs() < f64::EPSILON
+    x.abs() < 1e-15
 }
 
 /// `gcamComputeSSE(gcam, mri, parms)`: the metric properties first, then the weighted energies
@@ -495,11 +554,17 @@ pub fn gcam_compute_sse(
     check_gcam(out, gcam);
     let mut j_sse = 0.0;
     if !dzero(parms.l_jacobian) {
-        j_sse = sse::mul64(parms.l_jacobian, gcam_jacobian_energy(g, out, gcam, Some(mri)));
+        j_sse = sse::mul64(
+            parms.l_jacobian,
+            gcam_jacobian_energy(g, out, gcam, Some(mri)),
+        );
     }
     let mut s_sse = 0.0;
     if !dzero(parms.l_smoothness) {
-        s_sse = sse::mul64(parms.l_smoothness, gcam_smoothness_energy(g, out, gcam));
+        s_sse = sse::mul64(
+            parms.l_smoothness,
+            gcam_smoothness_energy(g, out, err, gcam),
+        );
     }
     if g.gdiag & DIAG_SHOW != 0 {
         let mut line = String::from("\t");

@@ -2,8 +2,8 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! The gradient's terms of `mri_ca_register`'s registration (track A's relay 64; wave 3.3): from
-//! gcamorph.cpp `gcamSmoothnessTerm` (6000), `gcamJacobianTerm` (2558) and
-//! `gcamJacobianTermAtNode` (2785).
+//! gcamorph.cpp `gcamSmoothnessTerm` (6000), `gcamJacobianTerm` (2558),
+//! `gcamJacobianTermAtNode` (2785), `gcamLogLikelihoodTerm` (1900), `zero_vals` (9887).
 //!
 //! Each term adds to every node's gradient (`dx`, `dy`, `dz`, `float`) a value computed from the
 //! nodes' positions and metric properties, which the term does not change: FreeSurfer runs the
@@ -12,15 +12,26 @@
 //! FS-1401 (`larmorx_core::defects`; `docs/findings/freesurfer-mri-ca-register.md`): the
 //! Jacobian term's clipping never happens in the official build.
 
+use std::collections::HashMap;
 use std::io::Write;
 
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_volume::cma::is_unknown;
+use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume_frame};
 
+use crate::covar::load_inverse_covariance_matrix;
+use crate::gca::Gca;
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode};
+use crate::gcam_energy::{
+    GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, different_neighbor_labels,
+};
+use crate::gcam_init::gc_of;
 
 /// `jac_scale` (gcamorph.cpp 2557).
 pub const JAC_SCALE: f32 = 10.0;
@@ -34,13 +45,14 @@ fn fzero(x: f64) -> bool {
     x.abs() < f64::from(f32::EPSILON)
 }
 
+/// `DZERO(x)` (`include/macros.h`): `|x| < 1e-15`.
 fn dzero(x: f64) -> bool {
-    x.abs() < f64::EPSILON
+    x.abs() < 1e-15
 }
 
 /// The values of `f(x, y, z)` for every node (x slowest), computed on `threads` threads in slabs
 /// of `x`, with the text each printed (written in node order).
-fn per_node<T: Send + Default + Clone>(
+fn per_node<T: Send>(
     threads: usize,
     out: &mut dyn Write,
     gcam: &Gcam,
@@ -209,7 +221,11 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [sse::add(a[0], b[0]), sse::add(a[1], b[1]), sse::add(a[2], b[2])]
+    [
+        sse::add(a[0], b[0]),
+        sse::add(a[1], b[1]),
+        sse::add(a[2], b[2]),
+    ]
 }
 
 fn scale3(a: [f32; 3], s: f32) -> [f32; 3] {
@@ -251,19 +267,37 @@ pub fn gcam_jacobian_term_at_node(
                 if i == 0 || j + 1 >= h || k + 1 >= d {
                     continue;
                 }
-                ([i - 1, j, k], [i, j, k], [i - 1, j + 1, k], [i - 1, j, k + 1], 1)
+                (
+                    [i - 1, j, k],
+                    [i, j, k],
+                    [i - 1, j + 1, k],
+                    [i - 1, j, k + 1],
+                    1,
+                )
             }
             2 => {
                 if i + 1 >= w || j == 0 || k + 1 >= d {
                     continue;
                 }
-                ([i, j - 1, k], [i + 1, j - 1, k], [i, j, k], [i, j - 1, k + 1], 1)
+                (
+                    [i, j - 1, k],
+                    [i + 1, j - 1, k],
+                    [i, j, k],
+                    [i, j - 1, k + 1],
+                    1,
+                )
             }
             3 => {
                 if i + 1 >= w || j + 1 >= h || k == 0 {
                     continue;
                 }
-                ([i, j, k - 1], [i + 1, j, k - 1], [i, j + 1, k - 1], [i, j, k], 1)
+                (
+                    [i, j, k - 1],
+                    [i + 1, j, k - 1],
+                    [i, j + 1, k - 1],
+                    [i, j, k],
+                    1,
+                )
             }
             4 => {
                 if i == 0 || j == 0 || k == 0 {
@@ -275,19 +309,37 @@ pub fn gcam_jacobian_term_at_node(
                 if i + 1 >= w || j == 0 || k == 0 {
                     continue;
                 }
-                ([i + 1, j, k], [i, j, k], [i + 1, j - 1, k], [i + 1, j, k - 1], -1)
+                (
+                    [i + 1, j, k],
+                    [i, j, k],
+                    [i + 1, j - 1, k],
+                    [i + 1, j, k - 1],
+                    -1,
+                )
             }
             6 => {
                 if i == 0 || j + 1 >= h || k == 0 {
                     continue;
                 }
-                ([i, j + 1, k], [i - 1, j + 1, k], [i, j, k], [i, j + 1, k - 1], -1)
+                (
+                    [i, j + 1, k],
+                    [i - 1, j + 1, k],
+                    [i, j, k],
+                    [i, j + 1, k - 1],
+                    -1,
+                )
             }
             _ => {
                 if i == 0 || j == 0 || k + 1 >= d {
                     continue;
                 }
-                ([i, j, k + 1], [i - 1, j, k + 1], [i, j - 1, k + 1], [i, j, k], -1)
+                (
+                    [i, j, k + 1],
+                    [i - 1, j, k + 1],
+                    [i, j - 1, k + 1],
+                    [i, j, k],
+                    -1,
+                )
             }
         };
         let gn = gcam.node(c[0], c[1], c[2]);
@@ -415,4 +467,227 @@ pub fn gcam_jacobian_term(
             add_grad(n, d);
         }
     }
+}
+
+/// `MAX_ERROR` (gcamorph.cpp's log-likelihood term).
+const MAX_ERROR: f32 = 1000.0;
+
+/// `FSIGN(f)`: -1 below 0, else 1.
+fn fsign(f: f32) -> f32 {
+    if f < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// `MatrixMultiply` of 1 x 1 matrices (`float`, the sum from 0).
+fn mul1(a: f32, b: f32) -> f32 {
+    sse::add(0.0, sse::mul(a, b))
+}
+
+/// `gcamLogLikelihoodTerm(gcam, mri, mri_smooth, l_log_likelihood)` (one input): nothing when the
+/// coefficient is 0 (`DZERO`). For each node not position-invalid, not ignoring the likelihood,
+/// and not an unknown label whose whole 3 x 3 x 3 block shares its label: the input's value at
+/// the node (`load_vals`), the smoothed input's gradient there (`MRIsampleVolumeGradientFrame`,
+/// central differences of trilinear samples, normalised unless its norm is 0 by `FZERO`), the
+/// class's mean minus the value (limited to +-1000) times the class's inverse variance
+/// (`MatrixInverse`; without a class 0 times 1/4), for an unknown label at a value of 0 at most 0.5
+/// (a skull-strip difference); the gradient times it times `l_log_likelihood` added to the node's
+/// (in `float` through `double`). With `Gx`, `Gy`, `Gz` at a node, `discounting unknown label ...`
+/// and `ll_like: node(..)-->vox(..): dI=(..), grad=(..), node <m>+-<s>, MRI=<v>` on standard
+/// output (FreeSurfer prints the gradient as `vox` and the position as `dI`). Several inputs end
+/// the program as not ported yet.
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_log_likelihood_term(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    mri_smooth: &Mri,
+    l_log_likelihood: f64,
+) -> Result<(), Fatal> {
+    if dzero(l_log_likelihood) {
+        return Ok(());
+    }
+    if gcam.ninputs != 1 {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            "gcamLogLikelihoodTerm: more than one input is not ported yet (larmorx)",
+        )?;
+    }
+    // each class variance's inverse (`MatrixInverse` of the 1 x 1 covariance), once per value
+    let mut inverse: HashMap<u32, f32> = HashMap::new();
+    for n in &gcam.nodes {
+        if let Some(r) = n.gc {
+            let var = gc_of(gca, r).covars[0];
+            if let std::collections::hash_map::Entry::Vacant(e) = inverse.entry(var.to_bits()) {
+                match load_inverse_covariance_matrix(g, out, err, &[var], 1)? {
+                    Some(m) => {
+                        e.insert(m.relt(1, 1));
+                    }
+                    None => {
+                        log::error_exit(
+                            g,
+                            err,
+                            ERROR_BADPARM,
+                            "gcamLogLikelihoodTerm: a singular class covariance is not ported yet (larmorx)",
+                        )?;
+                    }
+                }
+            }
+        }
+    }
+    let inv_none = sse::mul(1.0, (1.0f64 / GCAM_MIN_VAR) as f32);
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let bytes = ByteSampler::new(mri);
+    let smooth_bytes = ByteSampler::new(mri_smooth);
+    let (xs, ys, zs) = (
+        f64::from(mri_smooth.vg.xsize),
+        f64::from(mri_smooth.vg.ysize),
+        f64::from(mri_smooth.vg.zsize),
+    );
+    let view: &Gcam = gcam;
+    // one node's gradient term (`None`: skipped; `Err`: a sample needs the program's state)
+    let node_term = |x: i32,
+                     y: i32,
+                     z: i32,
+                     sample: &mut dyn FnMut(&Mri, f64, f64, f64) -> Option<f64>,
+                     t: &mut String|
+     -> Result<Option<[f32; 3]>, ()> {
+        let n = view.node(x, y, z);
+        if n.invalid == GCAM_POSITION_INVALID
+            || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
+            || (is_unknown(n.label) && different_neighbor_labels(view, n.label, x, y, z) == 0)
+        {
+            return Ok(None);
+        }
+        let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+        let val = sample(mri, f64::from(px), f64::from(py), f64::from(pz)).ok_or(())? as f32;
+        let (mut mean, inv) = match n.gc {
+            Some(r) => {
+                let gc = gc_of(gca, r);
+                (gc.means[0], inverse[&gc.covars[0].to_bits()])
+            }
+            None => (0.0f32, inv_none),
+        };
+        let s6 = [
+            (n.x + 1.0, n.y, n.z),
+            (n.x - 1.0, n.y, n.z),
+            (n.x, n.y + 1.0, n.z),
+            (n.x, n.y - 1.0, n.z),
+            (n.x, n.y, n.z + 1.0),
+            (n.x, n.y, n.z - 1.0),
+        ];
+        let mut s = [0.0f64; 6];
+        for (k, p) in s6.iter().enumerate() {
+            s[k] = sample(mri_smooth, p.0, p.1, p.2).ok_or(())?;
+        }
+        let mut dx = sse::div64(sse::sub64(s[0], s[1]), sse::mul64(2.0, xs));
+        let mut dy = sse::div64(sse::sub64(s[2], s[3]), sse::mul64(2.0, ys));
+        let mut dz = sse::div64(sse::sub64(s[4], s[5]), sse::mul64(2.0, zs));
+        let norm = sse::add64(
+            sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+            sse::mul64(dz, dz),
+        )
+        .sqrt();
+        if !fzero(norm) {
+            dx = sse::div64(dx, norm);
+            dy = sse::div64(dy, norm);
+            dz = sse::div64(dz, norm);
+        }
+        let del = [dx as f32, dy as f32, dz as f32];
+        mean = sse::sub(mean, val);
+        if mean.abs() > MAX_ERROR {
+            mean = sse::mul(MAX_ERROR, fsign(mean));
+        }
+        let mut v = mul1(inv, mean);
+        let debug = x == gx && y == gy && z == gz;
+        if is_unknown(n.label) && fzero(f64::from(val)) {
+            if debug {
+                t.push_str(&format!(
+                    "discounting unknown label at ({x}, {y}, {z}) due to skull strip difference\n"
+                ));
+            }
+            if v > 0.5 {
+                v = 0.5;
+            }
+        }
+        let grad = [mul1(del[0], v), mul1(del[1], v), mul1(del[2], v)];
+        let add = |d: f32, gr: f32| {
+            sse::add64(f64::from(d), sse::mul64(l_log_likelihood, f64::from(gr))) as f32
+        };
+        let new = [add(n.dx, grad[0]), add(n.dy, grad[1]), add(n.dz, grad[2])];
+        if debug {
+            let (m, sd) = n.gc.map_or((0.0, 0.0), |r| {
+                let gc = gc_of(gca, r);
+                (f64::from(gc.means[0]), f64::from(gc.covars[0]).sqrt())
+            });
+            t.push_str(&format!(
+                "ll_like: node({x},{y},{z})-->vox({},{},{}): dI=({},{},{}), grad=({},{},{}), node {}+-{}, MRI={}\n",
+                fmt_f(dx, 2, 0),
+                fmt_f(dy, 2, 0),
+                fmt_f(dz, 2, 0),
+                fmt_f(n.x, 2, 1),
+                fmt_f(n.y, 2, 1),
+                fmt_f(n.z, 2, 1),
+                fmt_f(f64::from(new[0]), 2, 2),
+                fmt_f(f64::from(new[1]), 2, 2),
+                fmt_f(f64::from(new[2]), 2, 2),
+                fmt_f(m, 2, 2),
+                fmt_f(sd, 2, 2),
+                fmt_f(f64::from(val), 2, 1)
+            ));
+        }
+        Ok(Some(new))
+    };
+    let fast = |x: i32, y: i32, z: i32, t: &mut String| -> Result<Option<[f32; 3]>, ()> {
+        let mut sample = |m: &Mri, px: f64, py: f64, pz: f64| {
+            let b = if std::ptr::eq(m, mri) {
+                bytes
+            } else {
+                smooth_bytes
+            };
+            b.and_then(|b| b.try_sample(m, px, py, pz, 0))
+        };
+        node_term(x, y, z, &mut sample, t)
+    };
+    let quick = per_node(g.threads, out, view, |x, y, z, t| {
+        let mut text = String::new();
+        let r = fast(x, y, z, &mut text);
+        if r.is_ok() {
+            t.push_str(&text);
+        }
+        r
+    });
+    let mut results = Vec::with_capacity(quick.len());
+    let (h, d) = (gcam.height, gcam.depth);
+    for (i, q) in quick.into_iter().enumerate() {
+        let r = match q {
+            Ok(r) => r,
+            Err(()) => {
+                // a sample past the fast readers: FreeSurfer's samplers with the program's state
+                let i = i as i32;
+                let (x, y, z) = (i / (h * d), (i / d) % h, i % d);
+                let mut text = String::new();
+                let mut sample = |m: &Mri, px: f64, py: f64, pz: f64| {
+                    let mut v = 0.0f64;
+                    sample_volume_frame(g, err, m, px, py, pz, 0, &mut v);
+                    Some(v)
+                };
+                let r = node_term(x, y, z, &mut sample, &mut text).unwrap_or(None);
+                let _ = out.write_all(text.as_bytes());
+                r
+            }
+        };
+        results.push(r);
+    }
+    for (n, r) in gcam.nodes.iter_mut().zip(results) {
+        if let Some([dx, dy, dz]) = r {
+            n.dx = dx;
+            n.dy = dy;
+            n.dz = dz;
+        }
+    }
+    Ok(())
 }

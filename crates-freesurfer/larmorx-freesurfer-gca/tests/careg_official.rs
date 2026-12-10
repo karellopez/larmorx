@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! `mri_ca_register`'s first pieces (track A's relay 64: `GCAMinit` from an atlas, the energies,
+//! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms) against FreeSurfer 8.2.0's official code
+//! on every platform: the SHA-256 of the official build's standard output, standard error and
+//! written morph for the fs-careg probe's small synthetic case (`tests/careg/probe.rs`'s
+//! [`probe::small_inputs`], op set `small`), recorded by `validation/probes/fs-careg/check.py
+//! --small --set small` on Linux x64 from the unit oracle's build at one thread (track A's relay
+//! 64, 2026-12-10), against the
+//! port's in both modes at 1, 2, 3 and 8 threads (one answer for any count).
+
+#[path = "careg/probe.rs"]
+mod probe;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::run::Environment;
+use sha2::{Digest, Sha256};
+
+/// `check.py`'s op set `small`.
+const OPS: &[&str] = &[
+    "hash",
+    "write",
+    "small.m3z",
+    "energy",
+    "jitter",
+    "1",
+    "metric",
+    "hash",
+    "energy",
+    "sse",
+    "clear",
+    "tsmooth",
+    "hash",
+    "clear",
+    "tjac",
+    "hash",
+    "jitter",
+    "3",
+    "metric",
+    "energy",
+    "parm",
+    "l_smoothness",
+    "40",
+    "sse",
+    "clear",
+    "tsmooth",
+    "tjac",
+    "hash",
+    "smooth",
+    "2",
+    "clear",
+    "tll",
+    "hash",
+    "jitter",
+    "2",
+    "metric",
+    "clear",
+    "tll",
+    "hash",
+];
+
+const OFFICIAL_STDOUT_SHA256: &str =
+    "d9b6989b78847015682daf1ebeee71577984e39ecc1111acad70215095b05c7f";
+const OFFICIAL_STDERR_SHA256: &str =
+    "49b0f6aa63c2400a0596f2583b6e68dd5e3bba1bc25f575bafe5e01c35cd086e";
+const OFFICIAL_M3Z_SHA256: &str =
+    "94f9bf942056f601a7940f1048374e996bcf68070a8ca7d9853e2d2d689756c6";
+
+fn hex(b: &[u8]) -> String {
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+#[test]
+fn small_case_gives_the_official_outputs_at_any_thread_count() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    let mut args: Vec<String> = ["small.mgh", "-", "small.gca", "small.lta"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    args.extend(OPS.iter().map(|s| s.to_string()));
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 2, 3, 8] {
+            let (status, out, err) = probe::run(mode, threads, &args, Some(dir.path()), &env);
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(
+                status,
+                0,
+                "{what}: {}",
+                String::from_utf8_lossy(&err)
+            );
+            assert_eq!(hex(&out), OFFICIAL_STDOUT_SHA256, "{what}: standard output");
+            assert_eq!(hex(&err), OFFICIAL_STDERR_SHA256, "{what}: standard error");
+            let m3z = std::fs::read(dir.path().join("small.m3z")).unwrap();
+            assert_eq!(hex(&m3z), OFFICIAL_M3Z_SHA256, "{what}: the morph");
+        }
+    }
+}

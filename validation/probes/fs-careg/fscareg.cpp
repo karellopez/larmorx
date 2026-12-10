@@ -18,6 +18,8 @@
 //   hash               the header's FNV-1a 64 hash and one per node field over every node (`hash <name> <hex>`)
 //   write <file>       GCAMwrite (an .m3z)
 //   pos <morph>        the current positions (x, y, z) taken from a morph file (GCAMread; same grid)
+//   jitter <k>         the probe's own: each node's position moved by ((i m + 13 k) mod 17 - 8) / 16 per
+//                      axis (m = 7, 11, 5; i the node's index, x slowest): exact on both sides
 //   metric             gcamComputeMetricProperties; prints `neg <count>`
 //   orig               GCAMcomputeOriginalProperties
 //   store              GCAMstoreMetricProperties
@@ -25,6 +27,7 @@
 //   maxprior           GCAMcomputeMaxPriorLabels
 //   labels             GCAMcomputeLabels on the input
 //   energy             prints `ll`, `jac`, `smooth`, `label` (parms' label_dist) energies as bits
+//   llscan             each node's own log-likelihood energy (`ll <i> <bits>`: every other node ignored)
 //   sse                gcamComputeSSE (the parameters as they stand); prints its bits
 //   rms                GCAMcomputeRMS; prints its bits
 //   smooth <sigma>     the smoothed input for the gradient: MRIconvolveGaussian with MRIgaussian1d(sigma, 100)
@@ -53,6 +56,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "diag.h"
 #include "error.h"
@@ -384,6 +388,17 @@ int main(int argc, char *argv[])
           }
       GCAMfree(&src);
     }
+    else if (!strcmp(op, "jitter")) {
+      if (++a >= argc) fail("jitter needs a number");
+      long long k = atoll(argv[a]), i = 0;
+      for (int x = 0; x < gcam->width; x++)
+        for (int y = 0; y < gcam->height; y++)
+          for (int z = 0; z < gcam->depth; z++, i++) {
+            gcam->nodes[x][y][z].x += (double)((i * 7 + k * 13) % 17 - 8) * 0.0625;
+            gcam->nodes[x][y][z].y += (double)((i * 11 + k * 13) % 17 - 8) * 0.0625;
+            gcam->nodes[x][y][z].z += (double)((i * 5 + k * 13) % 17 - 8) * 0.0625;
+          }
+    }
     else if (!strcmp(op, "metric")) {
       gcamComputeMetricProperties(gcam);
       printf("neg %d\n", gcam->neg);
@@ -405,6 +420,27 @@ int main(int argc, char *argv[])
       print_bits("jac", gcamJacobianEnergy(gcam, mri_inputs));
       print_bits("smooth", gcamSmoothnessEnergy(gcam, mri_inputs));
       print_bits("label", gcamLabelEnergy(gcam, mri_inputs, parms.label_dist));
+    }
+    else if (!strcmp(op, "llscan")) {
+      // each node's own log-likelihood term: every other node's status set to ignore the likelihood
+      int n = gcam->width * gcam->height * gcam->depth;
+      std::vector<int> saved(n);
+      int i = 0;
+      for (int x = 0; x < gcam->width; x++)
+        for (int y = 0; y < gcam->height; y++)
+          for (int z = 0; z < gcam->depth; z++) saved[i++] = gcam->nodes[x][y][z].status;
+      for (int k = 0; k < n; k++) {
+        i = 0;
+        for (int x = 0; x < gcam->width; x++)
+          for (int y = 0; y < gcam->height; y++)
+            for (int z = 0; z < gcam->depth; z++, i++)
+              gcam->nodes[x][y][z].status = i == k ? saved[i] : saved[i] | GCAM_IGNORE_LIKELIHOOD;
+        printf("ll %d %016" PRIx64 "\n", k, bits(gcamLogLikelihoodEnergy(gcam, mri_inputs)));
+      }
+      i = 0;
+      for (int x = 0; x < gcam->width; x++)
+        for (int y = 0; y < gcam->height; y++)
+          for (int z = 0; z < gcam->depth; z++) gcam->nodes[x][y][z].status = saved[i++];
     }
     else if (!strcmp(op, "sse"))
       print_bits("sse", gcamComputeSSE(gcam, mri_inputs, &parms));

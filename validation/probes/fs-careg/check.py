@@ -28,6 +28,7 @@ million nodes: 8 GiB per run at a time).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -72,6 +73,54 @@ SETS: dict[str, list[str]] = {
         "hash",
         "clear",
         "tjac",
+        "hash",
+        "smooth",
+        "2",
+        "clear",
+        "tll",
+        "hash",
+    ],
+    # the small synthetic case (--small): GCAMinit's state, its .m3z, the energies, a moved state,
+    # its energies, SSE and the two terms
+    "small": [
+        "hash",
+        "write",
+        "small.m3z",
+        "energy",
+        "jitter",
+        "1",
+        "metric",
+        "hash",
+        "energy",
+        "sse",
+        "clear",
+        "tsmooth",
+        "hash",
+        "clear",
+        "tjac",
+        "hash",
+        "jitter",
+        "3",
+        "metric",
+        "energy",
+        "parm",
+        "l_smoothness",
+        "40",
+        "sse",
+        "clear",
+        "tsmooth",
+        "tjac",
+        "hash",
+        "smooth",
+        "2",
+        "clear",
+        "tll",
+        "hash",
+        "jitter",
+        "2",
+        "metric",
+        "clear",
+        "tll",
         "hash",
     ],
 }
@@ -129,6 +178,21 @@ def careg_runs(ws: Path, only: list[str] | None) -> list[tuple[str, dict[str, Pa
     return out
 
 
+def head_args(ws: Path, files: dict[str, Path]) -> list[str]:
+    """The set-up's four arguments: the recorded step's, or the small case's."""
+    if "small.gca" in files:
+        return ["small.mgh", "-", "small.gca", "small.lta"]
+    return ["norm.mgz", "brainmask.mgz", str(ws / FS_HOME / GCA), "talairach.lta"]
+
+
+def small_case(ws: Path, port: Path) -> tuple[str, dict[str, Path]]:
+    """The official test's small inputs, written by the port's ``careg_probe small``."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "small"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(port), "small", str(case)], check=True)
+    return "small", {k: case / k for k in ("small.mgh", "small.gca", "small.lta")}
+
+
 def written(ops: list[str]) -> list[str]:
     return [ops[i + 1] for i, op in enumerate(ops[:-1]) if op in ("write", "dump")]
 
@@ -139,9 +203,9 @@ def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: li
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    for k in ("norm.mgz", "brainmask.mgz", "talairach.lta", "talairach.m3z"):
-        shutil.copyfile(files[k], work / k)
-    args = ["norm.mgz", "brainmask.mgz", str(ws / FS_HOME / GCA), "talairach.lta", *ops]
+    for k, src in files.items():
+        shutil.copyfile(src, work / k)
+    args = [*head_args(ws, files), *ops]
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "FS_DISABLE_LANG": "1",
            "OMP_NUM_THREADS": str(threads), **freesurfer_env()}  # fmt: skip
     outs = [work / f for f in written(ops)]
@@ -164,12 +228,11 @@ def run_port(port: Path, ws: Path, name: str, files: dict[str, Path], ops: list[
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    for k in ("norm.mgz", "brainmask.mgz", "talairach.lta", "talairach.m3z"):
-        shutil.copyfile(files[k], work / k)
+    for k, src in files.items():
+        shutil.copyfile(src, work / k)
     env = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
     env.update(freesurfer_env())
-    args = [str(port), mode, str(threads), "norm.mgz", "brainmask.mgz", str(ws / FS_HOME / GCA),
-            "talairach.lta", *ops]  # fmt: skip
+    args = [str(port), mode, str(threads), *head_args(ws, files), *ops]
     p = subprocess.run(args, env=env, cwd=work, capture_output=True, text=True, timeout=3600,
                        check=False)  # fmt: skip
     return (
@@ -202,6 +265,20 @@ def first_dump_differences(a: bytes, b: bytes, limit: int = 8) -> list[str]:
     return out
 
 
+THREAD_DEPENDENT = ("smooth ", "sse ")
+
+
+def masked(text: str, threads: int) -> tuple[str, list[str]]:
+    """At several threads, the lines whose last bits follow FreeSurfer's thread count (FS-1402: the
+    smoothness energy, and the SSE that sums it) taken out, returned apart."""
+    if threads <= 1:
+        return text, []
+    keep, apart = [], []
+    for line in text.splitlines(keepends=True):
+        (apart if line.startswith(THREAD_DEPENDENT) else keep).append(line)
+    return "".join(keep), [x.rstrip("\n") for x in apart]
+
+
 def first_line_difference(a: str, b: str) -> str | None:
     la, lb = a.splitlines(), b.splitlines()
     for i, (x, y) in enumerate(zip(la, lb, strict=False)):
@@ -219,6 +296,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=Path, help="the port's careg_probe example")
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--dump", action="store_true", help="on a difference, compare full dumps")
+    ap.add_argument(
+        "--small",
+        action="store_true",
+        help="the official test's small inputs instead of the recorded heads",
+    )
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     ws = workspace()
@@ -227,18 +309,33 @@ def main(argv: list[str] | None = None) -> int:
     exe = probe_binary(ws)
     ops = SETS[a.set]
     rows = []
-    for name, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
+    if a.small:
+        if a.port is None:
+            raise SystemExit("--small needs --port (its inputs come from careg_probe small)")
+        cases = [small_case(ws, a.port)]
+    else:
+        cases = careg_runs(ws, a.runs.split(",") if a.runs else None)
+    for name, files in cases:
         off = run_official(exe, ws, name, files, ops, a.threads)
         row: dict = {"run": name, "official_status": off[0]}
+        if a.small:
+            row["official_sha256"] = {
+                "stdout": hashlib.sha256(off[1].encode()).hexdigest(),
+                "stderr": hashlib.sha256(off[2].encode()).hexdigest(),
+            }
         if off[0] != 0:
             row["official_stderr"] = off[2][-1000:]
         for mode in ("reproduce", "fix") if a.port else ():
             got = run_port(a.port, ws, name, files, ops, a.threads, mode)
-            same = got[0] == off[0] and got[1] == off[1] and got[3] == off[3]
+            o_text, o_apart = masked(off[1], a.threads)
+            p_text, p_apart = masked(got[1], a.threads)
+            same = got[0] == off[0] and p_text == o_text and got[3] == off[3]
+            if o_apart and mode == "reproduce":
+                row["fs1402"] = sum(x != y for x, y in zip(o_apart, p_apart, strict=False))
             row[mode] = same
             if not same:
                 row[f"{mode}_status"] = got[0]
-                row[f"{mode}_stdout"] = first_line_difference(off[1], got[1])
+                row[f"{mode}_stdout"] = first_line_difference(o_text, p_text)
                 row[f"{mode}_files"] = sorted(k for k in off[3] if got[3].get(k) != off[3][k])
                 if got[0] != 0:
                     row[f"{mode}_stderr"] = got[2][-1000:]

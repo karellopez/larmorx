@@ -148,3 +148,12 @@ fs.surf's `mrisComputeSurfaceDimensions` (track D's), in FreeSurfer's order; `tr
 | `utils/gca.cpp` 19855-19933 | `GCAcolorTableCMA` (`mri_segstats --ctab-gca`; FS-1117) | `ctab_cma.rs` |
 | `utils/transform.cpp` 4460-4533 | `TransformLTA2RegDat` (`regio_read_registermat` of an `.lta`: `mri_segstats --reg`) | `regdat.rs` |
 
+
+## mri_ca_register's morph from an atlas, energies and terms (track A, relay 64)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gcamorph.cpp` 1417-1678, 7227-7307, 7971-8005; `utils/gca.cpp` 222-243, 10922-10950, 7105-7131 (`GCAfindPriorGC`, `GCAfindGC` as references) | `GCAMinit` with an atlas and a voxel-to-voxel transform (`GCApriorToSourceVoxelFloat` through track C's `samples.rs`), `GCAMcomputeMaxPriorLabels`, `GCAMsetStatus`, `GCAMsetLabelStatus`, `GCAsetVolGeom`, `GCAunifyVariance` (gca.cpp's `MIN_VAR` 25); a node's `GC1D *` as a `GcRef` | `gcam_init.rs`, `gcam.rs` (`GcRef`, `GcamNode::gc`) |
+| `utils/gcamorph.cpp` 76 (`MIN_VAR` 4), 234, 1748-1840, 2201-2399, 3713-3850, 5633-5749, 6231-6262, 6386-6640, 8294-8330, 9713-9725; `utils/gca.cpp` 12829-12839, 12848-12895; `include/faster_variants.h`; `include/romp_for_begin.h`, `romp_for_end.h` (the reproducible sums: fs.surf's `romp_partials`) | `gcamLogLikelihoodEnergy`, `gcamJacobianEnergy` (FS-272's two branches), `gcamSmoothnessEnergy` (`gcamSmoothnessEnergy_new`; FS-1402), `gcamLabelEnergy`, `different_neighbor_labels`, `GCAmahDist`, `load_vals` (through fs.volume's samplers), `check_gcam`, `gcamComputeSSE` (the four terms `mri_ca_register` weights; the others end as not ported) | `gcam_energy.rs` |
+| `include/gcamorph.h` 193-277 | `GCA_MORPH_PARMS` (its scalar fields) | `gcam_parms.rs` |
+| `utils/gcamorph.cpp` 2557-2700, 2785-3040, 6000-6085, 7014-7022 | `gcamSmoothnessTerm`, `gcamJacobianTerm` (FS-1401), `gcamJacobianTermAtNode`, `gcamClearGradient` | `gcam_terms.rs` |

@@ -697,13 +697,13 @@ mapping each input voxel to a prior point and its node-grid point (Fischl et al.
 3. For each label `l` of the **alignment list**, in this order: 4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7,
    46, 18, 54, 10, 49, 12, 51, 16, 60, 28, 14, 15:
    1. **The structure** `S_l`: the input voxels whose prior point's most probable label (ties: the later stored) is
-      `l` and whose node-grid point has a class of `l` whose first mean, stored in the input's type (bytes in
+      `l` and whose node-grid point has a class of `l` whose mean in this frame, stored in the input's type (bytes in
       recon-all's call: clamped to 0..255 and rounded), is at least 1. `S_l` is eroded by the 3 × 3 × 3 minimum
       (`specs/freesurfer-volume.md` §50's erosion, edges clamped) twice for 2 and 41, once for the others.
    2. **The MR histogram** of `l`: the input's values at the voxels of the eroded `S_l` whose value is not 0 and that
       are not border voxels; `n` their count.
    3. **The atlas histogram** of `l`: 256 bins at the positions 0 to 255; every class of `l` in the node grid adds
-      the prior of `l` at its node-grid point's own prior point (when not 0) to the bin `nint(mean)` clamped to `[0,
+      the prior of `l` at its node-grid point's own prior point (when not 0) to the bin `nint(mean)` of its **first** frame (for every input frame: FS-279) clamped to `[0,
       255]` (FREE: the summation order). Its peak `g`: the first bin of the largest count above 0; none: the label is
       skipped silently. It is normalised to sum 1 (`specs/freesurfer-maths.md` §5.3's density) and `gca peak =
       %2.5f (%2.0f)` printed (the peak's share and position); the label's **peak** `P_l` = `g`'s position.
@@ -977,6 +977,7 @@ else ran on the machine.
 | FS-276 | the label term's regional classifier gives a label whose prior weights sum to 0 undefined (NaN) numbers; such a class never wins, or wins every comparison when it is the first (§4.8 step 1) | rule D: kept in both modes until measured | the same |
 | FS-277 | the label term's last step sets the displacement to `λ_L · d` with no limit, discarding the ±1 limit of its earlier step (moves of up to `label_dist`, 10 voxels, per gradient before smoothing) (§4.8 step 3) | rule D: kept in both modes until measured | the same |
 | FS-278 | the label term's anterior/posterior check: a node it removes keeps the displacement the earlier steps added (it only stops being a label node), and the manual-point exemption reads a flag from the morph that is never set (§4.8 step 3) | rule D: kept in both modes until measured | the same |
+| FS-279 | the renormalisation builds every input frame's atlas histogram (and the peaks of step 5) from the classes' first-frame means, so a second input frame is fitted against the first frame's intensities (§4.9 step 3.3; not recon-all's one-frame call) | rule A: each frame's own means | the first frame's means for every frame |
 
 ## 9. Next (relay 28 of the spec writer)
 

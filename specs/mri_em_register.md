@@ -335,7 +335,8 @@ covariance, counted in `**************************************`, `those with gc 
 **The histogram scaling** (`GCAhistoScaleImageIntensities`, at the first pass and after a FLASH mapping): the atlas's
 white and gray matter modes for each input (`resetting wm mean[r]: <old> --> <new>`, `resetting gm mean[r]: ...`:
 the means of its white and gray matter labels' histograms' peaks); the most T1-like input (`input volume #%d is the
-most T1-like`: the largest white minus gray difference); its real-data threshold (the end of the first histogram
+most T1-like`: the largest white minus gray difference in `float`, the first on ties; that input smoothed by a mean
+of 5 voxels); its real-data threshold (the end of the first histogram
 peak, `using real data threshold=%2.1f`), the skull's bounding box (`skull bounding box = (...) --> (...)`), the left
 or right hemisphere's white matter centroid in the atlas (`finding center of left hemi white matter`, `using (%d, %d,
 %d) as brain centroid of <label>...`), a box around it in each input (masked, `MRImask(): AllowDiffGeom = 1`; `mean wm in
@@ -346,20 +347,20 @@ values' type kept, `freesurfer-volume.md`'s scalar multiply). A peak of 0: `GCAh
 find wm peak` (`ERROR_BADPARM`).
 
 **The translation search**: the criterion at the current transform; then `nreductions + 1` times: `delta = (max -
-min) / steps` (`float`); within 1e-7 of 0: done; the grid `t = min, min + delta, ...` while `t <= max` on each axis (x
+min) / steps` (`float`); within `FLT_EPSILON` of 0: done; the grid `t = min, min + delta, ...` while `t <= max` on each axis (x
 outer, z inner); each grid point's transform is the translation (as `float`) times the current one; the largest
 criterion (strictly larger than the best so far, first found wins) gives the translation, applied to the transform;
 the criterion again; `max log p = %12.6f @ (%4.3f, %4.3f, %4.3f)`; the range halved around its centre (`(max + min) /
 2 ± (max - min) / 4`, `float`). Called with -200, 200, 19 steps, 7 reductions.
 
 **The nine-parameter search** (`find_optimal_linear_xform`, inside the loop of §4): the scales `min, min + d, ...`
-(`d = (max - min) / (steps - 1)`, the maximum itself when `d` is within 1e-7 of 0 or with `-rigid`), the angles
+(`d = (max - min) / (steps - 1)`, the maximum itself when `d` is within `FLT_EPSILON` of 0 or with `-rigid`), the angles
 (`(max - min) / (steps - 1)`; one step: angle 0 and step 1), the translations (`(max - min) / (trans_steps - 1)`); for
 each x scale, y scale, z scale (outermost), the scale matrix about the origin `O` (the atlas's mean volume's centre of
 mass times `-center`'s value: `O S O^-1`), for each x angle, y angle, z angle the rotation `O (Rz (Ry Rx)) O^-1`, then
 `S R L` (L the current transform), for each x, y, z translation `T (S R L)`: the largest criterion (strictly larger)
 wins; afterwards the winning scale, rotation and translation applied to `L` in that order, and every range halved
-around its centre. Each call with 5 angle steps, `scale_samples` scale steps (`-scale_samples`, else 5 at spacing 16
+around its centre. Each call with `max_angles` angle steps (5; `-max_angles`), `scale_samples` scale steps (`-scale_samples`, else 5 at spacing 16
 and above, else 3), 3 translation steps and 2 reductions. The loop: `****************************************`,
 `Nine parameter search.  iteration %d nscales = %d ...`, the stars; the call with angles ±`MAX_ANGLE x scale`, scales
 `1 ± max_scale_pct` (shrunk as below), translations ±`scale x spacing / 16 x MAX_TRANS`; `Result so far: scale %2.3f:
@@ -370,8 +371,8 @@ same factor around 1, sets `done` when the previous scale had no good step, `red
 took %d minutes and %d seconds.`; the loop goes on while fewer than `MIN_SCALES` scales were taken or not `done`.
 `start_t` grows by the iterations taken.
 
-**The EM alignment** (`MRIemAlign`): `Aligning input volume to GCA...`, `Transform matrix` and the matrix (6
-decimals), `nsamples %d`; then up to 6 rounds of `OpenDFPMin` (`freesurfer-maths.md`) over the transform's first three
+**The EM alignment** (`MRIemAlign`): `Aligning input volume to GCA...`, `Transform matrix` and the matrix (5
+decimals), `nsamples %d`, `Quasinewton: input matrix` and the matrix; then up to 6 rounds of `OpenDFPMin` (`freesurfer-maths.md`) over the transform's first three
 rows (12 parameters) with tolerance `tol`, minimizing minus the mean log probability (§4, with the alignment's
 clamp), each round after the first printing `pass %d through quasi-newton minimization...`; each step prints
 `dfp_em_step_func: %03d: -log(p) = %2.1f` and writes the log's line; each round ends with `after pass:transform: (

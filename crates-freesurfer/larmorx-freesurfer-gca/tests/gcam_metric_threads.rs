@@ -39,12 +39,12 @@ fn morph(g: &mut Globals) -> Gcam {
     let mut gc = gcam_alloc(g, &mut Vec::new(), 13, 11, 9).unwrap();
     gc.spacing = 2;
     gc.det = 1.0;
-    let mut r = Lcg(0x5eed_63);
+    let mut r = Lcg(0x005e_ed63);
     let (w, h, d) = (gc.width, gc.height, gc.depth);
     for x in 0..w {
         for y in 0..h {
             for z in 0..d {
-                let fold = r.next() % 17 == 0;
+                let fold = r.next().is_multiple_of(17);
                 let n = gc.node_mut(x, y, z);
                 n.origx = f64::from(2 * x);
                 n.origy = f64::from(2 * y);
@@ -58,7 +58,7 @@ fn morph(g: &mut Globals) -> Gcam {
                     1 => -1.0,
                     _ => 8.0,
                 };
-                if r.next() % 29 == 0 {
+                if r.next().is_multiple_of(29) {
                     *n = GcamNode {
                         invalid: GCAM_POSITION_INVALID,
                         ..GcamNode::default()

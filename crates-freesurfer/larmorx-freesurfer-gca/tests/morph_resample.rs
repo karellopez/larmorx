@@ -483,9 +483,11 @@ fn byte_volumes_and_first_slice_points_on_threads() {
             // the float copy's samples, rounded as MRIsetVoxVal rounds them into bytes
             let fl = run(mode, 1, frame, true);
             let want: Vec<u8> =
-                fl.0.chunks_exact(4)
+                fl.0.as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|c| {
-                        let v = f32::from_le_bytes(c.try_into().unwrap()).clamp(0.0, 255.0);
+                        let v = f32::from_le_bytes(*c).clamp(0.0, 255.0);
                         (f64::from(v) + 0.5) as u8
                     })
                     .collect();

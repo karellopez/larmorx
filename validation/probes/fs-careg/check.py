@@ -318,12 +318,12 @@ def first_dump_differences(a: bytes, b: bytes, limit: int = 8) -> list[str]:
     return out
 
 
-THREAD_DEPENDENT = ("smooth ", "sse ")
+THREAD_DEPENDENT = ("smooth ", "sse ", "rms ")
 
 
 def masked(text: str, threads: int) -> tuple[str, list[str]]:
     """At several threads, the lines whose last bits follow FreeSurfer's thread count (FS-1402: the
-    smoothness energy, and the SSE that sums it) taken out, returned apart."""
+    smoothness energy, the SSE that sums it and the RMS made from the SSE) taken out, returned apart."""
     if threads <= 1:
         return text, []
     keep, apart = [], []

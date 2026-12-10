@@ -71,6 +71,13 @@ not ported yet` (status 1): `-var`, `-robust`, `-flash`, `-flash_parms`, a FLASH
 `-contrast`, `-renorm`, `-write_mean`, `-norm`, `-l`, `-t`, `-d` and `-r` (non-zero), `-b` (non-zero), `-w`
 (non-zero).
 
-## 6. Results
+## 6. Results (relay 57)
 
-(filled below by the relay's runs)
+- **Replays** (`validation/src/larmorx_validation/freesurfer` replay tool, one thread, `reproduce`): the 18 recorded
+  steps reproduced (the `.lta` identical but its provenance line, the `.log` identical) with commit ed05f1e6's
+  release build. Standard output (captured by a wrapper) against recon-all's logs: all 18 identical line by line
+  once the times, `#VMPC#`, `FSRUNTIME@` and the thread line are masked (167 to 210 lines each, the L-BFGS
+  messages and the EM steps included).
+- **Threads**: `larmorx-freesurfer-gca`'s `tests/samples_threads.rs` (the log probability at 1, 2, 3 and 7 threads,
+  and the untouched evaluation: the same bits and voxels); direct runs of ds000005's two calls at 8 threads gave the
+  recorded transforms and logs.

@@ -9,7 +9,7 @@
 # 8.2.0's official program and the port (reproduce) alternately, at each thread count (FreeSurfer's OMP_NUM_THREADS,
 # the port's --n-threads), <rounds> times; one line per run: round, call, threads, side, status, seconds. The outputs
 # (the .lta without its provenance line, the .log) are compared after each pair: `same` or `DIFFER`.
-# Run it inside a memory box (scripts/orchestration/boxed.sh); no diagnostic level is set on the official program.
+# CALLS (default "skull uns") picks the calls. Run it inside a memory box (scripts/orchestration/boxed.sh); no diagnostic level is set on the official program.
 set -u
 B=$1; N=$2; shift 2
 TH=()
@@ -35,7 +35,7 @@ call_args() {
 t() { local s e rc; s=$(date +%s.%N); "$@" > out.txt 2> err.txt; rc=$?; e=$(date +%s.%N); printf "rc=%s %.1f" "$rc" "$(echo "$e - $s" | bc)"; }
 for k in $(seq "$N"); do
   for n in "${TH[@]}"; do
-    for c in skull uns; do
+    for c in ${CALLS:-skull uns}; do
       prep off; prep rep
       # shellcheck disable=SC2046
       o=$(cd "$T/off" && OMP_NUM_THREADS=$n t "$FSH/bin/mri_em_register" $(call_args $c))

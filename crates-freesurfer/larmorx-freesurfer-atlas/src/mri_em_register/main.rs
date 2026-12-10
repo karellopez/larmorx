@@ -1135,6 +1135,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         return Err(usage_exit(g, r, 1));
     }
     let n_omp_threads = omp_threads(&o, r);
+    // the run's threads are OpenMP's (`-threads` included)
+    g.threads = n_omp_threads;
     let _ = write!(
         r.out,
         "\n== Number of threads available to {NAME} for OpenMP = {n_omp_threads} == \n"

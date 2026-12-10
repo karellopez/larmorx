@@ -30,7 +30,7 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386,
+    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -67,7 +67,11 @@ use larmorx_freesurfer_gca::samples::{
     GcaSample, LogProbability, gca_find_all_samples, gca_find_stable_samples,
     prior_to_template_matrix, template_to_prior_matrix, tissue_class,
 };
-use larmorx_freesurfer_gca::transform::{Xform, transform_invert, transform_read};
+use larmorx_freesurfer_gca::samplesio::{
+    gca_normalize_samples, gca_rank_samples, gca_remove_outlying_samples,
+    gca_transform_and_write_sample_pvals, gca_transform_and_write_samples, gca_write_samples,
+};
+use larmorx_freesurfer_gca::transform::{Transform, Xform, transform_invert, transform_read};
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, Lta, lta_alloc};
 use larmorx_freesurfer_mri::mri::{
@@ -78,8 +82,9 @@ use larmorx_freesurfer_volume::arith::{
     Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range,
 };
 use larmorx_freesurfer_volume::cma::{
-    Brain_Stem, CSF_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, MAX_CMA_LABELS,
-    Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter, is_brain,
+    Brain_Stem, CSF_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
+    Left_Cerebral_White_Matter, MAX_CMA_LABELS, Right_Cerebellum_Cortex,
+    Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter, is_brain,
 };
 use larmorx_freesurfer_volume::conformed::mri_conformed;
 use larmorx_freesurfer_volume::coords::center_of_mass;
@@ -844,14 +849,12 @@ pub fn get_option(
         need!(1);
         o.sample_fname = Some(val(1));
         let _ = writeln!(r.out, "writing control points to {}...", val(1));
-        unported(o, "-samples (GCAwriteSamples)");
         return Ok(1);
     }
     if eq("FSAMPLES") || eq("ISAMPLES") {
         need!(1);
         o.transformed_sample_fname = Some(val(1));
         let _ = writeln!(r.out, "writing transformed control points to {}...", val(1));
-        unported(o, "-fsamples (GCAtransformAndWriteSamples)");
         return Ok(1);
     }
     if eq("NSAMPLES") {
@@ -1036,7 +1039,6 @@ pub fn get_option(
         need!(1);
         o.norm_fname = Some(val(1));
         let _ = writeln!(r.out, "intensity normalizing and writing to {}...", val(1));
-        unported(o, "-norm (GCAnormalizeSamples)");
         return Ok(1);
     }
     if ieq(g, "trans") {
@@ -1521,6 +1523,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "done.");
         let _ = r.out.flush();
     }
+    if o.sample_fname.is_some() {
+        // FS-1387: FreeSurfer writes the samples here, before it has any (a list it never made, of
+        // 240), and crashes; by default only the samples of each scale are written
+        g.notices.add(
+            &FS_1387,
+            format!(
+                "{NAME}: -samples: FreeSurfer writes its samples before it has any and crashes"
+            ),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+    }
     if !(fz(o.tx) && fz(o.ty) && fz(o.tz)) {
         let _ = writeln!(
             r.out,
@@ -1637,6 +1652,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "************************************************");
         let _ = r.out.flush();
         parms.nsamples = nsamples;
+        if let Some(sf) = o.sample_fname.as_deref() {
+            gca_write_samples(g, r.out, r.err, r.env, r.dir, &gca, &mri_in, &gcas, sf)?;
+            let _ = writeln!(r.out, "samples written");
+        }
         let m = parms.m_l.clone();
         let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
         register_mri(
@@ -1700,9 +1719,63 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = writeln!(r.out);
     let _ = writeln!(r.out, "writing output transformation to {out_fname}...");
     let _ = r.out.flush();
-    write_transform(
+    parms.m_l = write_transform(
         g, r, &gca, &gca_fname, &mri_in, &mut lta, &parms.m_l, &out_fname,
     )?;
+    let p2t = lp.p2t.clone();
+    let mut transform = Transform::new(LINEAR_VOX_TO_VOX, Xform::Lta(lta));
+    if let Some(tsf) = o.transformed_sample_fname.as_deref() {
+        let fname = format!("{}.pvals.mgz", parms.base_name);
+        let _ = writeln!(
+            r.out,
+            "writing transformed samples to {tsf} and pvals to {fname}..."
+        );
+        let _ = r.out.flush();
+        gca_transform_and_write_samples(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            tsf,
+            &mut transform,
+            &p2t,
+        )?;
+        let _ = writeln!(r.out, "samples written");
+        let _ = r.out.flush();
+        gca_transform_and_write_sample_pvals(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &libm,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            &fname,
+            &mut transform,
+            &p2t,
+        )?;
+    }
+    if let Some(norm_fname) = o.norm_fname.clone() {
+        let m = parms.m_l.clone();
+        searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        normalize(
+            g,
+            r,
+            &o,
+            &gca,
+            &mri_in,
+            &mut gcas,
+            &mut transform,
+            &p2t,
+            &norm_fname,
+        )?;
+    }
     drop(mri_in);
     let _ = writeln!(r.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
     let msec = start.milliseconds();
@@ -1736,7 +1809,7 @@ fn write_transform(
     lta: &mut Lta,
     m_l: &Matrix,
     out_fname: &str,
-) -> Result<(), Fatal> {
+) -> Result<Matrix, Fatal> {
     let mut mri_dst = mri_alloc_header(
         g,
         r.out,
@@ -1784,8 +1857,137 @@ fn write_transform(
     if lta.ltype == LINEAR_RAS_TO_RAS {
         let _ = writeln!(r.out, "converting xform back to voxel...");
         let _ = r.out.flush();
-        let _ = mri_ras_xform_to_voxel_xform(g, r.out, r.err, mri_in, Some(&mri_dst), Some(&m))?;
+        let back = mri_ras_xform_to_voxel_xform(g, r.out, r.err, mri_in, Some(&mri_dst), Some(&m))?
+            .expect("a 4 x 4 product");
+        lta.xforms[0].m_l = Some(back);
         lta.ltype = LINEAR_VOX_TO_VOX;
+    }
+    Ok(lta.xforms[0].m_l.clone().expect("the written matrix"))
+}
+
+/// `-norm`'s normalization (`mri_em_register.cpp` 937-1140), after the samples' log
+/// probabilities under the final transform: every sample not of the four white matter labels
+/// gets the log probability -100000 and the label -1; the outliers (2 standard deviations) made
+/// unknown; the samples ranked; `sorting <n> (<l>/<r> l/r cerebellum) white matter points by
+/// likelihood`; the top `-p` fraction kept, with at least that fraction (plus 0.9, rounded) of
+/// each cerebellar white matter's points (`<l>/<r> (l/r) cerebellar points initially in top <p>%,
+/// min (<l>,<r>)`), the others made -1; then (with control points) `-nsamples`' file, the
+/// normalized volume (`GCAnormalizeSamples`) and `writing normalized volume to <f>...`; with none,
+/// `too few control points (<n>) for normalization` (`ERROR_BADPARM`, the program goes on).
+#[allow(clippy::too_many_arguments)]
+fn normalize(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    gca: &Gca,
+    mri_in: &Mri,
+    gcas: &mut [GcaSample],
+    transform: &mut Transform,
+    p2t: &Matrix,
+    norm_fname: &str,
+) -> Result<(), Fatal> {
+    let wm = |l: i32| {
+        l == Left_Cerebral_White_Matter
+            || l == Right_Cerebral_White_Matter
+            || l == Left_Cerebellum_White_Matter
+            || l == Right_Cerebellum_White_Matter
+    };
+    let (mut nleft_cbm, mut nright_cbm, mut nused) = (0i32, 0i32, 0i32);
+    for s in gcas.iter_mut() {
+        if !wm(s.label) {
+            s.log_p = -100000.0;
+            s.label = -1;
+        } else {
+            nused += 1;
+            if s.label == Left_Cerebellum_White_Matter {
+                nleft_cbm += 1;
+            } else if s.label == Right_Cerebellum_White_Matter {
+                nright_cbm += 1;
+            }
+        }
+    }
+    gca_remove_outlying_samples(
+        g, r.out, r.err, r.env, r.dir, gca, gcas, mri_in, transform, p2t, 2.0,
+    )?;
+    let ordered = gca_rank_samples(gcas);
+    let _ = writeln!(
+        r.out,
+        "sorting {nused} ({nleft_cbm}/{nright_cbm} l/r cerebellum) white matter points by likelihood"
+    );
+    let top = nint(g, f64::from(nused) * o.ctl_point_pct);
+    let (mut nleft_used, mut nright_used) = (0i32, 0i32);
+    for i in 0..top.max(0) as usize {
+        let l = gcas[ordered[i]].label;
+        if l == Left_Cerebellum_White_Matter {
+            nleft_used += 1;
+        } else if l == Right_Cerebellum_White_Matter {
+            nright_used += 1;
+        }
+    }
+    let min_left_cbm = nint(g, f64::from(nleft_cbm) * o.ctl_point_pct + 0.9);
+    let min_right_cbm = nint(g, f64::from(nright_cbm) * o.ctl_point_pct + 0.9);
+    let _ = writeln!(
+        r.out,
+        "{nleft_used}/{nright_used} (l/r) cerebellar points initially in top {}%, min ({min_left_cbm},{min_right_cbm})",
+        (o.ctl_point_pct * 100.0) as i32
+    );
+    for i in top.max(0) as usize..gcas.len() {
+        let s = &mut gcas[ordered[i]];
+        if s.label == Left_Cerebellum_White_Matter && nleft_used < min_left_cbm {
+            nleft_used += 1;
+        } else if s.label == Right_Cerebellum_White_Matter && nright_used < min_right_cbm {
+            nright_used += 1;
+        } else {
+            s.label = -1;
+        }
+    }
+    if top == 0 {
+        log::error_printf(
+            g,
+            r.err,
+            ERROR_BADPARM,
+            &format!("{NAME}: too few control points ({nused}) for normalization"),
+        );
+        return Ok(());
+    }
+    if let Some(nf) = o.normalized_transformed_sample_fname.as_deref() {
+        gca_transform_and_write_samples(
+            g, r.out, r.err, r.env, r.dir, gca, mri_in, gcas, nf, transform, p2t,
+        )?;
+    }
+    let norm = gca_normalize_samples(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        mri_in,
+        gca,
+        gcas,
+        transform,
+        p2t,
+        o.ctl_point_fname.as_deref(),
+    )?;
+    let Some(mut norm) = norm else {
+        // FS-1389: FreeSurfer then writes no volume and crashes
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        let _ = writeln!(
+            r.err,
+            "{NAME}: -norm: a volume of this type cannot be normalized"
+        );
+        return Err(Fatal::Exit(1));
+    };
+    let _ = writeln!(r.out, "writing normalized volume to {norm_fname}...");
+    let _ = r.out.flush();
+    if mri_write(g, r, &mut norm, norm_fname)? != 0 {
+        log::error_exit(
+            g,
+            r.err,
+            ERROR_BADFILE,
+            &format!("{NAME}: could not write normalized volume to {norm_fname}"),
+        )?;
     }
     Ok(())
 }

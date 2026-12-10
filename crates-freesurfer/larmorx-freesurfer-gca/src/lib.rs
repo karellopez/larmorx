@@ -33,6 +33,7 @@ pub mod morph;
 pub mod read;
 pub mod regdat;
 pub mod samples;
+pub mod samplesio;
 pub mod surftransform;
 pub mod transform;
 

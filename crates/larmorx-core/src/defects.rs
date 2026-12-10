@@ -3623,6 +3623,12 @@ defects! {
         "mri_em_register -rh (an atlas without the left hemisphere) prints, as the white matter mean it then resets, a value it never set (memory contents); larmorx prints the right hemisphere's white matter mean by default (reproduce: 0), noted";
     FS_1386 = "FS-1386", "FreeSurfer", true,
         "mri_em_register -renorm with a first line that does not hold a label and an intensity uses values never set (memory contents); a clear error by default (reproduce: 0), noted";
+    FS_1387 = "FS-1387", "FreeSurfer", true,
+        "mri_em_register -samples writes its samples once before it has chosen any and crashes; by default only each scale's samples are written (reproduce: status 139)";
+    FS_1388 = "FS-1388", "FreeSurfer", true,
+        "mri_em_register -norm with an input of odd extent reads its smoothed bias field one voxel past each row's end (the next row's first voxel; past the field's end, memory it does not own); by default the nearest voxel of the field, noted";
+    FS_1389 = "FS-1389", "FreeSurfer", true,
+        "mri_em_register -norm with an input of type int or long says it cannot normalize that type and then crashes writing no volume; a clear error by default (reproduce: status 139)";
 }
 
 /// The register entry with ID `id`.

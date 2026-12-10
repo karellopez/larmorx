@@ -469,6 +469,30 @@ pub fn prelude() -> Vec<String> {
     add(&["-s", "1", "-write_mean", "mean.mgz"]);
     add(&["-s", "1", "-contrast"]);
     add(&["-s", "1", "-rigid", "-clamp", "4"]);
+    add(&["-s", "1", "-samples", "samples.mgz"]);
+    add(&["-s", "1", "-fsamples", "fs.mgz"]);
+    add(&["-s", "1", "-norm", "norm.mgz"]);
+    add(&[
+        "-s",
+        "1",
+        "-norm",
+        "norm.mgz",
+        "-p",
+        "0.5",
+        "-nsamples",
+        "ns.mgz",
+    ]);
+    add(&["-s", "1", "-norm", "norm.mgz", "-p", "0"]);
+    add(&[
+        "-s",
+        "1",
+        "-fsamples",
+        "fs.mgz",
+        "-norm",
+        "norm.mgz",
+        "-t",
+        "init.lta",
+    ]);
     out
 }
 
@@ -512,6 +536,12 @@ pub fn generate(seed: u64, n: usize) -> Vec<String> {
             a.extend(s(g.pick(pool)));
         }
         let input = if g.chance(4) { "inf.mgz" } else { "in.mgz" };
+        if g.chance(4) {
+            a.extend(s(&["-norm", "norm.mgz"]));
+        }
+        if g.chance(6) {
+            a.extend(s(&["-fsamples", "fs.mgz"]));
+        }
         let output = if g.chance(5) { "out.xfm" } else { "out.lta" };
         a.extend(s(&[input, "atlas.gca", output]));
         out.push(line(&[], &fs, &[], &a));

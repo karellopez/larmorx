@@ -3,7 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! `mri_em_register`'s golden cases on every platform: the program on a small atlas and head made
 //! with integer arithmetic (`fs_emreg/cases.rs`' `golden_cases`: the default path, `-uns` with
-//! `-mask`, `-lh -var`, `-renorm -robust`, `-t` with an `.xfm` output), the SHA-256 of each case's
+//! `-mask`, `-lh -var`, `-renorm -robust`, `-t` with an `.xfm` output; `-exvivo`'s atlas update
+//! and writer, a two-sequence FLASH atlas mapped to other sequences, `-w`'s snapshots), the SHA-256 of each case's
 //! line (exit status, standard output and error, every file written; the times and the memory
 //! line masked), against the value FreeSurfer 8.2.0's official program gives on the same inputs
 //! (`validation/probes/fs-emreg/check.py --golden`, Linux x64) with `reproduce`, and against the
@@ -15,12 +16,12 @@ mod cases;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-/// Recorded 2026-12-10 (relay 58) by `check.py --golden` from the official program on Linux x64:
-/// 5 cases, each identical with the port's `reproduce`.
-const OFFICIAL_SHA256: &str = "8b0724316ba8682f075f7e272ac07883747da596491b611d48c40d9bf6b72999";
+/// Recorded 2026-12-10 (relay 59) by `check.py --golden` from the official program on Linux x64:
+/// 8 cases, each identical with the port's `reproduce`.
+const OFFICIAL_SHA256: &str = "949fd04e3877f589d1e81cca13c9942deb6e509a36910d63f6f2ba58bab58f63";
 /// The port's default on Linux x64 (the cases differ from `reproduce` where a defect it corrects
 /// changed the result, with its notice).
-const FIX_SHA256: &str = "edb82e4981d90d9d390504e70a09497cfb1e2a0994e7121876cd38ab3b46f599";
+const FIX_SHA256: &str = "4ee23cac9de5937106ff55871391b85b964fe22664819b1320b97b678880f73c";
 
 /// The cases run side by side (each in its own folder, with its own state), hashed in order;
 /// `threads`: the port's thread count (`None`: the case's own, 1).

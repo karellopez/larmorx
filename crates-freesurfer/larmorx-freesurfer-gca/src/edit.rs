@@ -535,8 +535,9 @@ pub fn gca_renormalize_to_example(
 /// without it holds it alone with prior 1 (`inserting label <name> at prior (<x>, <y>, <z>)`).
 /// FS-1392: a cube past the volume's index tables (500 voxels beyond its sides) reads past them;
 /// here clamped, in both modes, noted. FS-1393: a node or prior point whose label list is full
-/// (or empty) is written past its end; here the list grows, in both modes, noted. An atlas with
-/// neighbour statistics (FreeSurfer's `-exvivo`) is not ported yet.
+/// (or empty) is written past its end; here the list grows, in both modes, noted. In an atlas with
+/// neighbour statistics (`-exvivo` keeps them) the other classes keep theirs, and the new class's
+/// six neighbours each list the node's labels and the new one, each with prior `1 / (count)`.
 #[allow(clippy::too_many_arguments)]
 pub fn gca_insert_labels(
     g: &mut Globals,
@@ -548,16 +549,10 @@ pub fn gca_insert_labels(
     transform: &mut crate::transform::Transform,
     insertions: &[[i32; 6]],
 ) -> Result<i32, Fatal> {
-    use crate::gca::{GCA_NO_MRF, Gc1d, gca_source_voxel_to_prior};
+    use crate::gca::{GCA_NO_MRF, GIBBS_NEIGHBORS, Gc1d, Nbrs, gca_source_voxel_to_prior};
     use larmorx_freesurfer_mri::mri::MAX_INDEX;
     const MIN_VAR: f32 = 25.0;
-    if gca.flags & GCA_NO_MRF == 0 {
-        let _ = writeln!(
-            err,
-            "GCAinsertLabels: an atlas with neighbour statistics is not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
+    let mrf = gca.flags & GCA_NO_MRF == 0;
     let tal = crate::samples::template_to_prior_matrix(gca);
     let nu = gca.ninputs.max(0) as usize;
     let ncov = nu * (nu + 1) / 2;
@@ -611,7 +606,7 @@ pub fn gca_insert_labels(
                                 gcs.push(Gc1d {
                                     means: old.means.clone(),
                                     covars: old.covars.clone(),
-                                    nbrs: None,
+                                    nbrs: if mrf { old.nbrs.clone() } else { None },
                                     ntraining: old.ntraining,
                                     n_just_priors: 0,
                                     regularized: 0,
@@ -625,10 +620,25 @@ pub fn gca_insert_labels(
                             if let Some(c) = covars.first_mut() {
                                 *c = MIN_VAR;
                             }
+                            // any of the node's labels, or the new one, may neighbour it
+                            let nbrs = mrf.then(|| {
+                                let count = nl + 1;
+                                let prior = (1.0f64 / count as f64) as f32;
+                                let mut labels = Vec::with_capacity(GIBBS_NEIGHBORS * count);
+                                for _ in 0..GIBBS_NEIGHBORS {
+                                    labels.extend_from_slice(&gcan.labels[..nl]);
+                                    labels.push(label as u16);
+                                }
+                                Box::new(Nbrs {
+                                    nlabels: [count as i16; GIBBS_NEIGHBORS],
+                                    label_priors: vec![prior; labels.len()].into_boxed_slice(),
+                                    labels: labels.into_boxed_slice(),
+                                })
+                            });
                             gcs.push(Gc1d {
                                 means,
                                 covars,
-                                nbrs: None,
+                                nbrs,
                                 ntraining: total_training,
                                 n_just_priors: 0,
                                 regularized: 0,

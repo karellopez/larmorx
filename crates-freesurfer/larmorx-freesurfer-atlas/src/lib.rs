@@ -17,6 +17,7 @@
 use larmorx_freesurfer_core::run::Program;
 
 pub mod mri_em_register;
+pub mod views;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[Program {

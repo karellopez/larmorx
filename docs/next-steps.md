@@ -133,7 +133,10 @@ reset on, **one agent at a time**, to save usage:
   but `-exvivo`, `-w`, `-flash`, `-flash_parms` and FLASH atlases, against the official program
   (`validation/probes/fs-emreg/`: seeds 1 and 2, 95 cases each, 88 and 87 identical, the rest skipped by rule, 0
   different), golden, memory (503 and 499 MiB against FreeSurfer's 612 and 600), 2.2 to 2.8 times as fast as
-  FreeSurfer on two heads at 1, 4 and 8 threads; relay 59: those options, the record, the spec's revision. Track A's
+  FreeSurfer on two heads at 1, 4 and 8 threads. Track C's relay 59 (batch 145): `mri_em_register` COMPLETE (`-exvivo`
+  with the atlas writer, `-w`'s snapshots, `-flash`, `-flash_parms`, FLASH, parameter and two-input atlases; the probe
+  122 cases per seed, 0 different; recon-all's 18 recorded steps in both modes; its record
+  `docs/validation/freesurfer-mri-em-register` and the revised `specs/mri_em_register.md`; FS-1441 to FS-1450). Track A's
   relays 63 and 64 (batch 144): `mri_vol2vol --morph` faster than FreeSurfer at 1, 4 and 8 threads with the same
   bytes (2.04 / 1.28 / 1.20 s against 2.76 / 1.42 / 1.39); `mri_ca_register`'s replica started with a probe of
   FreeSurfer's own functions (`validation/probes/fs-careg/`) on the 12 recorded classic runs: the set-up with the

@@ -30,7 +30,8 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387,
+    FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387, FS_1441,
+    FS_1444,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -58,7 +59,15 @@ use larmorx_freesurfer_gca::edit::{
     gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_class,
     gca_renormalize_intensities, gca_renormalize_to_example,
 };
+use larmorx_freesurfer_gca::exvivo::gca_update_distributions;
+use larmorx_freesurfer_gca::flash::{
+    gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
+    gca_normalize_means, gca_renormalize_to_flash,
+};
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
+/// `GCA_DEFAULT_NOISE_PARAMETER`.
+const GCA_DEFAULT_NOISE_PARAMETER: f64 = 1.0;
+use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities, gca_mri,
@@ -83,7 +92,7 @@ use larmorx_freesurfer_volume::arith::{
     Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range,
 };
 use larmorx_freesurfer_volume::cma::{
-    Brain_Stem, CSF_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
+    Brain_Stem, CSF_CLASS, GM_CLASS, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter,
     Left_Cerebral_White_Matter, MAX_CMA_LABELS, Right_Cerebellum_Cortex,
     Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter, is_brain,
 };
@@ -108,6 +117,10 @@ use super::search::{
     Criterion, LinearSettings, Searcher, TransformSettings, find_optimal_translation,
     nine_parameter_search,
 };
+use super::snap::{Snap, apply_transform, d3, d33};
+use larmorx_freesurfer_gca::likely::gca_build_most_likely_volume;
+use larmorx_freesurfer_volume::frames::mri_normalize_sequence;
+use larmorx_freesurfer_volume::xform::mri_inverse_linear_transform;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_em_register";
@@ -209,6 +222,11 @@ pub struct Parms {
     pub clamp: f64,
     pub m_l: Matrix,
     pub inv: Option<Lta>,
+    /// A copy of the program's transform array as made (`TransformAlloc` of the input or `-t`'s),
+    /// for `-w`'s sample writers.
+    pub lta0: Option<Lta>,
+    /// FS-1444: this pass's `apply_transform` made the program's array hold the searches' matrix.
+    pub aliased: bool,
 }
 
 /// The settings the options give (the file-scope variables of `mri_em_register.cpp`).
@@ -289,8 +307,6 @@ pub struct Options {
     pub threads: Option<i32>,
     /// `Ggca_label` (`-debug_label`; diagnostics only).
     pub ggca_label: i32,
-    /// What a not-yet-ported option asked for (the program stops before reading).
-    pub unported: Option<String>,
     /// `-t`'s or `-l`'s transform array (`parms.lta` read with `TransformRead`).
     pub transform: Option<Lta>,
 }
@@ -372,7 +388,6 @@ impl Options {
             rusage_file: None,
             threads: None,
             ggca_label: -1,
-            unported: None,
             transform: None,
         }
     }
@@ -518,11 +533,6 @@ pub fn get_option(
             }
         };
     }
-    let unported = |o: &mut Options, what: &str| {
-        if o.unported.is_none() {
-            o.unported = Some(what.to_owned());
-        }
-    };
     if eq("DIST") || eq("DISTANCE") {
         need!(1);
         parms.l_dist = atof(val(1).as_bytes());
@@ -602,7 +612,6 @@ pub fn get_option(
             r.out,
             "using FLASH forward model to predict intensity values..."
         );
-        unported(o, "-flash (GCAcreateFlashGCAfromParameterGCA)");
         return Ok(0);
     }
     if ieq(g, "MAX_ANGLE") {
@@ -644,7 +653,6 @@ pub fn get_option(
             r.out,
             "assuming input is ex vivo image with unknown conditional distributions"
         );
-        unported(o, "-exvivo");
         return Ok(0);
     }
     if ieq(g, "BABY") {
@@ -887,7 +895,6 @@ pub fn get_option(
             "using FLASH forward model and tissue parms in {} to predict intensity values...",
             val(1)
         );
-        unported(o, "-flash_parms (GCArenormalizeToFlash)");
         return Ok(1);
     }
     if eq("TRANSONLY") {
@@ -1197,9 +1204,6 @@ pub fn get_option(
             parms.write_iterations = atoi(val(1).as_bytes());
             let _ = writeln!(r.out, "write iterations = {}", parms.write_iterations);
             g.gdiag |= DIAG_WRITE;
-            if parms.write_iterations != 0 {
-                unported(o, "-w (the snapshots)");
-            }
             Ok(1)
         }
         b'P' => {
@@ -1289,6 +1293,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         clamp: 0.0,
         m_l: Matrix::real(4, 4),
         inv: None,
+        lta0: None,
+        aliased: false,
     };
     larmorx_freesurfer_core::random::set_random_seed(g, -1);
     diag_init(g, r.env, r.out);
@@ -1314,11 +1320,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.out,
         "\n== Number of threads available to {NAME} for OpenMP = {n_omp_threads} == \n"
     );
-    if let Some(what) = o.unported.clone() {
-        let _ = r.out.flush();
-        let _ = writeln!(r.err, "{NAME}: {what} is not ported yet");
-        return Err(Fatal::Exit(1));
-    }
     let ninputs = (argc - 3) as usize;
     let _ = writeln!(r.out, "reading {ninputs} input volumes...");
     let gca_fname = argv[at + ninputs].clone();
@@ -1389,6 +1390,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // for T2 space
         gca_renormalize_class(g, r.out, &mut gca, CSF_CLASS, (240.0f64 / 190.0) as f32);
     }
+    if o.exvivo {
+        // for exvivo contrast
+        gca_renormalize_class(g, r.out, &mut gca, GM_CLASS, (180.0f64 / 140.0) as f32);
+        if g.gdiag & DIAG_WRITE != 0 && larmorx_freesurfer_core::diag::verbose_on(g) {
+            let _ = writeln!(r.out, "writing test.gca");
+            gca_write(g, r.out, r.err, r.dir, &gca, "test.gca");
+        }
+    }
     if o.remove_lh {
         // only one hemisphere: assumed left/right centred in the field of view
         g.gvx = nint(g, f64::from(gca.width) * 0.4);
@@ -1412,7 +1421,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
     }
     gca_fix_singular_covariance_matrices(g, r.out, r.err, &mut gca)?;
-    gca_apply_renormalization(g, r.err, &mut gca, &o.label_scales, &o.label_offsets, 0);
+    gca_apply_renormalization(
+        g,
+        r.out,
+        r.err,
+        &mut gca,
+        &o.label_scales,
+        &o.label_offsets,
+        0,
+        o.ggca_label,
+    );
     if let Some(fname) = o.renormalization_fname.clone() {
         let (labels, intensities) = read_renormalization(g, r, &fname)?;
         gca_renormalize_intensities(
@@ -1495,13 +1513,101 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.te > 0.0 {
         mri_in.te = o.te as f32;
     }
-    if gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH {
-        let _ = r.out.flush();
+    // -flash and FLASH or parameter atlases: the atlas mapped to the inputs' sequences
+    let nf = (mri_in.nframes.max(0) as usize).min(trs.len());
+    let tr_v: Vec<f64> = trs[..nf].iter().map(|t| f64::from(t.0)).collect();
+    let fa_v: Vec<f64> = trs[..nf].iter().map(|t| t.1).collect();
+    let te_v: Vec<f64> = trs[..nf].iter().map(|t| f64::from(t.2)).collect();
+    if o.map_to_flash || gca.gtype == GCA_PARAM {
+        let flm = Libm::quiet(g.mode());
         let _ = writeln!(
-            r.err,
-            "{NAME}: a FLASH or parameter atlas is not ported yet"
+            r.out,
+            "mapping GCA into {}-dimensional FLASH space...",
+            mri_in.nframes
         );
-        return Err(Fatal::Exit(1));
+        gca = gca_create_flash_gca_from_parameter_gca(
+            g,
+            r.out,
+            r.err,
+            &flm,
+            &gca,
+            &tr_v,
+            &fa_v,
+            &te_v,
+            GCA_DEFAULT_NOISE_PARAMETER,
+            o.ggca_label,
+        )?;
+        if gca.ninputs > 1 {
+            // multispectral: normalized to remove the bias field
+            gca_normalize_means(&mut gca, 100.0);
+            mri_normalize_sequence(g, r.err, &mut mri_in, 100.0)?;
+        } else {
+            gca_histo_scale_image_intensities(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &gca,
+                &mut mri_in,
+                !o.skull,
+            )?;
+        }
+        if ninputs as i32 != gca.ninputs {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_BADPARM,
+                &format!(
+                    "{NAME}: must specify {} inputs, not {ninputs} for this atlas\n",
+                    gca.ninputs
+                ),
+            )?;
+        }
+        if o.novar {
+            gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
+        }
+    } else if gca.gtype == GCA_FLASH {
+        let fz32 = |d: f64| d.abs() < f64::from(f32::EPSILON);
+        let mut need_map = gca.ninputs != mri_in.nframes;
+        if !need_map {
+            for n in 0..nf {
+                if !fz32(gca.trs.get(n).copied().unwrap_or(0.0) - tr_v[n])
+                    || !fz32(gca.fas.get(n).copied().unwrap_or(0.0) - fa_v[n])
+                    || !fz32(gca.tes.get(n).copied().unwrap_or(0.0) - te_v[n])
+                {
+                    need_map = true;
+                }
+            }
+        }
+        if !o.nomap && need_map {
+            let flm = Libm::quiet(g.mode());
+            let _ = writeln!(r.out, "GCAcreateFLASHGCAfromFlashGCA...");
+            gca = gca_create_flash_gca_from_flash_gca(
+                g,
+                r.out,
+                r.err,
+                &flm,
+                &gca,
+                &tr_v,
+                &fa_v,
+                &te_v,
+                o.ggca_label,
+            )?;
+        }
+        gca_histo_scale_image_intensities(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &gca,
+            &mut mri_in,
+            !o.skull,
+        )?;
+        if o.novar {
+            gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
+        }
     }
     if ninputs as i32 != gca.ninputs {
         log::error_exit(
@@ -1548,6 +1654,21 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = r.out.flush();
         mri_erase_border_planes(g, r.err, &mut seg, 1)?;
         gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, o.ggca_label)?;
+    }
+    if let Some(fname) = o.tissue_parms_fname.clone() {
+        // use the FLASH forward model
+        let flm = Libm::quiet(g.mode());
+        gca_renormalize_to_flash(
+            g,
+            r.out,
+            r.err,
+            r.dir,
+            &flm,
+            &mut gca,
+            &fname,
+            &mri_in,
+            o.ggca_label,
+        )?;
     }
     if o.sample_fname.is_some() {
         // FS-1387: FreeSurfer writes the samples here, before it has any (a list it never made, of
@@ -1601,6 +1722,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             l
         }
     };
+    if parms.write_iterations != 0 {
+        parms.lta0 = Some(super::snap::copy_lta(g, r, &lta)?);
+    }
     if o.transform_loaded {
         parms.m_l = lta.xforms[0].m_l.clone().expect("a transform's matrix");
     } else {
@@ -1644,6 +1768,18 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &o.insertions,
         )?;
     }
+    if parms.write_iterations != 0 {
+        // -w: the atlas's most likely volume, its views and the volume
+        let Ret::New(mut mri_gca) = mri_clone(g, r.out, r.err, &mri_in, None)? else {
+            unreachable!("MRIclone without a destination makes one")
+        };
+        gca_build_most_likely_volume(g, r.out, r.err, &gca, &mut mri_gca)?;
+        super::snap::views(g, r, &mri_gca, &format!("{}_target", parms.base_name))?;
+        let fname = format!("{}_target.mgz", parms.base_name);
+        let _ = writeln!(r.out, "writing target volume to {fname}...");
+        let _ = r.out.flush();
+        mri_write(g, r, &mut mri_gca, &fname)?;
+    }
     // the searches
     let libm = Libm::quiet(g.mode());
     let p2t = prior_to_template_matrix(g, r.out, r.err, &gca)?;
@@ -1658,7 +1794,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         lp: &lp,
         clamp: o.gclamp,
         local_inv: None,
-        criterion: if o.robust {
+        g_means: [0.0; 3],
+        cand_means: Vec::new(),
+        criterion: if o.exvivo {
+            Criterion::Exvivo
+        } else if o.robust {
             Criterion::GoodFitting
         } else if o.use_variance {
             Criterion::Variance
@@ -1700,7 +1840,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             let _ = writeln!(r.out, "samples written");
         }
         let m = parms.m_l.clone();
-        let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        // main's `float old_log_p, log_p`
+        let old_log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)? as f32;
         register_mri(
             g,
             r,
@@ -1715,7 +1856,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             spacing,
         )?;
         let m = parms.m_l.clone();
-        let log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)?;
+        let log_p = searcher.local(g, r, &mut gcas, &mri_in, &m)? as f32;
         let _ = writeln!(
             r.out,
             "pass {}, spacing {spacing}: log(p) = {} (old={})",
@@ -1740,6 +1881,62 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     parms.nsamples = nsamples;
     parms.tol = 1e-7;
     parms.start_t += 1;
+    if parms.write_iterations != 0 {
+        // -w (DIAG_WRITE is always set): the aligned input, its views and the samples
+        let m = parms.m_l.clone();
+        let mut a = apply_transform(g, r, &gca, &mri_in, &m)?;
+        let stem = format!("{}{}", parms.base_name, d3(parms.start_t));
+        super::snap::views(g, r, &a, &stem)?;
+        mri_write(g, r, &mut a, &format!("{stem}.mgz"))?;
+        let s33 = format!("{}{}", parms.base_name, d33(parms.start_t));
+        let snap = Snap {
+            gca: &gca,
+            p2t: &lp.p2t,
+            libm: &libm,
+        };
+        snap.fsamples(
+            g,
+            r,
+            &mut parms,
+            &mri_in,
+            &mut gcas,
+            &m,
+            &format!("{s33}_fsamples.mgz"),
+        )?;
+        snap.pvals(
+            g,
+            r,
+            &mut parms,
+            &mri_in,
+            &mut gcas,
+            &m,
+            &format!("{s33}_pvals.mgz"),
+        )?;
+        snap.means(
+            g,
+            r,
+            &mut parms,
+            &mri_in,
+            &mut gcas,
+            &m,
+            &format!("{s33}_means.mgz"),
+        )?;
+    }
+    // the searches' state, kept while -exvivo edits the atlas
+    let local_inv = searcher.local_inv.take();
+    let (criterion, g_means) = (searcher.criterion, searcher.g_means);
+    if o.exvivo {
+        exvivo_update(g, r, &mut gca, &mri_in, &parms, &lta)?;
+    }
+    let mut searcher = Searcher {
+        gca: &gca,
+        lp: &lp,
+        clamp: o.gclamp,
+        local_inv,
+        criterion,
+        g_means,
+        cand_means: Vec::new(),
+    };
     parms.start_t += 1;
     let _ = writeln!(r.out, "transform before final EM align:");
     let m = parms.m_l.clone();
@@ -1760,6 +1957,12 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let m = parms.m_l.clone();
     print_matrix(g, r, &m);
     let _ = writeln!(r.out);
+    if parms.write_iterations != 0 {
+        let mut a = apply_transform(g, r, &gca, &mri_in, &m)?;
+        let stem = format!("{}{}", parms.base_name, d3(parms.start_t));
+        super::snap::views(g, r, &a, &stem)?;
+        mri_write(g, r, &mut a, &format!("{stem}.mgz"))?;
+    }
     let _ = writeln!(r.out, "writing output transformation to {out_fname}...");
     let _ = r.out.flush();
     parms.m_l = write_transform(
@@ -2035,6 +2238,54 @@ fn normalize(
     Ok(())
 }
 
+/// `-exvivo`'s atlas update after the searches: `GCAupdateDistributions(gca, mri_in, transform)`
+/// and `GCAwrite(gca, "exvivo.gca")` (in the working folder). FS-1441: FreeSurfer maps the atlas's
+/// nodes into the image through the transform's inverse, which nothing has computed (the
+/// identity of a new transform, or of one read with `-t`; the last EM alignment's when one ran):
+/// by default the inverse of the transform found, noted when it differs (reproduce: the stale
+/// one).
+fn exvivo_update(
+    g: &mut Globals,
+    r: &mut Run,
+    gca: &mut Gca,
+    mri: &Mri,
+    parms: &Parms,
+    lta: &Lta,
+) -> Result<(), Fatal> {
+    let stale = match parms.inv.as_ref() {
+        Some(l) => l.inv_xforms[0].m_l.clone(),
+        None => lta.inv_xforms.first().and_then(|t| t.m_l.clone()),
+    };
+    let stale = match stale {
+        Some(m) => m,
+        None => {
+            let Ret::New(id) = matrix_identity(g, r.out, r.err, 4, None)? else {
+                unreachable!("MatrixIdentity makes one")
+            };
+            id
+        }
+    };
+    let inv = if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1441,
+            format!("{NAME} -exvivo: the atlas's new means are taken through a transform inverse never computed (FreeSurfer's)"),
+        );
+        stale
+    } else {
+        let fresh = inverse(g, r.out, r.err, &mut None, &parms.m_l)?;
+        if super::search::rows_of(&fresh) != super::search::rows_of(&stale) {
+            g.notices.add(
+                &FS_1441,
+                format!("{NAME} -exvivo: the atlas's new means are taken through the transform's own inverse (FreeSurfer uses one never computed)"),
+            );
+        }
+        fresh
+    };
+    gca_update_distributions(g, r.out, r.err, gca, mri, &parms.m_l, &inv)?;
+    gca_write(g, r.out, r.err, r.dir, gca, "exvivo.gca");
+    Ok(())
+}
+
 /// `register_mri(mri_in, gca, &parms, passno, spacing)`: `find_optimal_transform` on a copy of
 /// the transform, then an EM alignment (without `-exvivo`), whose result is then replaced by the
 /// copy (FS-1371: FreeSurfer copies the search's matrix back over it); `Resulting transform:`.
@@ -2053,6 +2304,7 @@ fn register_mri(
     spacing: i32,
 ) -> Result<(), Fatal> {
     let mut m_l = parms.m_l.clone();
+    parms.aliased = false;
     let _ = writeln!(r.out, "register_mri: find_optimal_transform");
     find_optimal_transform(g, r, s, o, parms, gca, gcas, mri, &mut m_l, passno, spacing)?;
     parms.m_l = m_l.clone();
@@ -2072,12 +2324,27 @@ fn register_mri(
     if !o.exvivo {
         let lp = s.lp;
         mri_em_align(g, r, gca, mri, gcas, lp, tal, parms, &m_l)?;
+        // FS-1444: after -w's apply_transform the program's array is this matrix, so FreeSurfer
+        // keeps the EM alignment's result (otherwise discarded: FS-1371); by default discarded
+        if parms.aliased && super::search::rows_of(&parms.m_l) != super::search::rows_of(&m_l) {
+            g.notices.add(
+                &FS_1444,
+                format!("{NAME} -w: FreeSurfer keeps each pass's EM alignment (its snapshots change the transform)"),
+            );
+            if g.notices.reproduce() {
+                m_l = parms.m_l.clone();
+            }
+        }
     }
     parms.m_l = m_l;
     let _ = writeln!(r.out, "Resulting transform:");
     let m = parms.m_l.clone();
     print_matrix(g, r, &m);
     let _ = writeln!(r.out);
+    if g.gdiag & DIAG_WRITE != 0 && larmorx_freesurfer_core::diag::verbose_on(g) {
+        let a = apply_transform(g, r, gca, mri, &m)?;
+        super::snap::views(g, r, &a, &format!("{}_after_alignment", parms.base_name))?;
+    }
     Ok(())
 }
 
@@ -2112,7 +2379,7 @@ fn find_optimal_transform(
     if spacing >= 8 {
         min_search_scale = sse::div(min_search_scale, 4.0);
     }
-    let mut max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+    let mut max_log_p = s.local(g, r, gcas, mri, m_l)?;
     let Ret::New(mut mri_gca) = mri_clone(g, r.out, r.err, mri, None)? else {
         unreachable!("MRIclone without a destination makes one")
     };
@@ -2129,13 +2396,43 @@ fn find_optimal_transform(
         );
     }
     m_origin.set_relt(4, 4, 1.0);
+    let lp = s.lp;
+    let snap = Snap {
+        gca,
+        p2t: &lp.p2t,
+        libm: lp.libm,
+    };
+    let wi = parms.write_iterations;
+    let diag_write = g.gdiag & DIAG_WRITE != 0;
     if passno == 0 {
         if o.noiscale {
             if o.prior_iscale > 0.0 {
                 mri_scalar_mul_frame(g, r.out, r.err, Pair::Same(mri), o.prior_iscale as f32, 0)?;
             }
         } else {
+            if diag_write && wi > 0 {
+                // FS-1444: apply_transform makes the program's array hold this pass's matrix
+                parms.aliased = true;
+                let mut a = apply_transform(g, r, gca, mri, m_l)?;
+                let fname = format!("{}_before_intensity.mgz", parms.base_name);
+                let _ = writeln!(r.out, "writing snapshot to {fname}...");
+                let _ = r.out.flush();
+                mri_write(g, r, &mut a, &fname)?;
+            }
             gca_histo_scale_image_intensities(g, r.out, r.err, r.env, r.dir, gca, mri, !o.skull)?;
+        }
+        if diag_write && wi > 0 {
+            parms.aliased = true;
+            let mut a = apply_transform(g, r, gca, mri, m_l)?;
+            let fname = format!("{}000.mgz", parms.base_name);
+            let _ = writeln!(r.out, "writing snapshot to {fname}...");
+            let _ = r.out.flush();
+            mri_write(g, r, &mut a, &fname)?;
+            super::snap::views(g, r, &a, &format!("{}000", parms.base_name))?;
+            let b = parms.base_name.clone();
+            snap.fsamples(g, r, parms, mri, gcas, m_l, &format!("{b}000_fsamples.mgz"))?;
+            snap.pvals(g, r, parms, mri, gcas, m_l, &format!("{b}000_pvals.mgz"))?;
+            snap.means(g, r, parms, mri, gcas, m_l, &format!("{b}000_means.mgz"))?;
         }
     }
     if passno == 0 && !o.transform_loaded {
@@ -2153,7 +2450,7 @@ fn find_optimal_transform(
             remove_neck(g, r, mri)?;
         }
         let _ = find_optimal_translation(g, r, s, gcas, mri, m_l, -200.0, 200.0, 19.0, 7)?;
-        max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
+        max_log_p = s.local(g, r, gcas, mri, m_l)?;
         let _ = writeln!(
             r.out,
             "Found translation: ({}, {}, {}): log p = {}",
@@ -2162,7 +2459,27 @@ fn find_optimal_transform(
             cfmt::f(f64::from(m_l.relt(3, 4)), 1),
             cfmt::f(max_log_p, 3)
         );
+        // the translation counts as one time step
         parms.start_t += 1;
+        if wi != 0 {
+            parms.aliased = true;
+            let a = apply_transform(g, r, gca, mri, m_l)?;
+            let stem = format!("{}{}", parms.base_name, d3(parms.start_t));
+            super::snap::views(g, r, &a, &stem)?;
+            let fname = format!("{stem}.mgz");
+            let _ = writeln!(r.out, "writing image after centering to {fname}...");
+            let _ = r.out.flush();
+            let mut a = a;
+            mri_write(g, r, &mut a, &fname)?;
+            snap.fsamples(g, r, parms, mri, gcas, m_l, &format!("{stem}_fsamples.mgz"))?;
+            snap.pvals(g, r, parms, mri, gcas, m_l, &format!("{stem}_pvals.mgz"))?;
+            snap.means(g, r, parms, mri, gcas, m_l, &format!("{stem}_means.mgz"))?;
+            if let Ret::New(mut inv) =
+                mri_inverse_linear_transform(g, r.out, r.err, mri, None, Some(m_l))?
+            {
+                mri_write(g, r, &mut inv, &format!("{stem}.inv.mgz"))?;
+            }
+        }
     }
     drop(mri_gca);
     let lin = LinearSettings {
@@ -2178,6 +2495,31 @@ fn find_optimal_transform(
         min_scales: o.min_scales,
         tol: o.tol,
     };
+    let base = parms.base_name.clone();
+    let start_t = parms.start_t;
+    let mut on_iter = |g: &mut Globals,
+                       r: &mut Run,
+                       gcas: &mut [GcaSample],
+                       mri: &Mri,
+                       m: &Matrix,
+                       niter: i32|
+     -> Result<(), Fatal> {
+        if wi == 0 {
+            return Ok(());
+        }
+        parms.aliased = true;
+        let mut a = apply_transform(g, r, gca, mri, m)?;
+        let n = start_t + niter + 1;
+        let stem = format!("{base}{}", d3(n));
+        super::snap::views(g, r, &a, &stem)?;
+        let fname = format!("{stem}.mgz");
+        let _ = writeln!(r.out, "writing {fname}");
+        mri_write(g, r, &mut a, &fname)?;
+        let s33 = format!("{base}{}", d33(n));
+        snap.fsamples(g, r, parms, mri, gcas, m, &format!("{s33}_fsamples.mgz"))?;
+        snap.means(g, r, parms, mri, gcas, m, &format!("{s33}_means.mgz"))?;
+        Ok(())
+    };
     let niter = nine_parameter_search(
         g,
         r,
@@ -2191,6 +2533,7 @@ fn find_optimal_transform(
         spacing,
         max_log_p,
         min_search_scale,
+        &mut on_iter,
     )?;
     parms.start_t += niter;
     Ok(())
@@ -2243,7 +2586,12 @@ fn remove_neck(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Result<(), Fatal>
 }
 
 /// `MRIwrite(mri, fname)` (its status ignored, as `mri_em_register` ignores it).
-fn mri_write(g: &mut Globals, r: &mut Run, mri: &mut Mri, fname: &str) -> Result<i32, Fatal> {
+pub(super) fn mri_write(
+    g: &mut Globals,
+    r: &mut Run,
+    mri: &mut Mri,
+    fname: &str,
+) -> Result<i32, Fatal> {
     larmorx_freesurfer_io::mriio::mri_write(
         g,
         r.out,

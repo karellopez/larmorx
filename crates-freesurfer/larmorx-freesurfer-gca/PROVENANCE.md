@@ -175,3 +175,24 @@ depends on them).
 | `include/gcamorph.h` 193-277 | `GCA_MORPH_PARMS` (its scalar fields) | `gcam_parms.rs` |
 | `utils/gcamorph.cpp` 2557-2700, 2785-3040, 6000-6085, 7014-7022 | `gcamSmoothnessTerm`, `gcamJacobianTerm` (FS-1401), `gcamJacobianTermAtNode`, `gcamClearGradient` | `gcam_terms.rs` |
 | `utils/gcamorph.cpp` 7023-7076, 7661-7706 | `gcamApplyGradient`, `gcamClearMomentum`, `gcamUndoGradient` | `gcam_step.rs` |
+
+## Track C's relays 58 and 59: `mri_em_register`'s options (new files; queue items 3.3-11 to 3.3-13)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 3869-3994, 22046-22180 | `GCAcomputeLabelIntensityVariance`, `GCAcomputeNumberOfGoodFittingSamples` (`-var`, `-robust`) | `criteria.rs` |
+| `utils/gca.cpp` 10850-10951, 10952-11063, 11965-12062, 20628-20680, 21946-22045, 22181-22339 | `GCArenormalizeIntensities`, `GCAlabelMode`, `GCAclassMode`, `GCArenormalizeToExample` (FS-1390, FS-1391), `GCArenormalizeClass`, `GCAinsertLabels` (FS-1392, FS-1393; its neighbour statistics, relay 59), `GCAremoveHemi` (FS-1379), `GCAremoveLabel` | `edit.rs` |
+| `utils/gca.cpp` 3747-3868, 5166-5235, 5686-5846, 7917-8180, 13207-13221 | `GCAremoveOutlyingSamples`, `GCAwriteSamples`, `GCAtransformAndWriteSamplePvals`, `GCAtransformAndWriteSampleMeans`, `GCAtransformAndWriteSamples`, `GCArankSamples`, `GCAnormalizeSamples` (FS-1388, FS-1389), `gcaComputeSampleConditionalDensity` | `samplesio.rs` |
+| `utils/gca.cpp` 2070-2213 | `GCAwrite` (relay 59) | `gca_write.rs` |
+| `utils/gca.cpp` 946-967, 1341-1418, 20095-20114, 22250-22292; `utils/utils.cpp` 1462-1479 (fs.core's `median`) | `GCAnodeToVoxelReal`'s matrix, `GCAnodeToSourceVoxelFloat` and `GCAnodeToSourceVoxel` (linear transforms), `gcaMaxPriorLabel` (FS-1442), `GCAupdateDistributions` (relay 59) | `exvivo.rs` |
+| `utils/flash.cpp` 28-88, 117-313; `utils/gca.cpp` 272-297, 1461-1473, 11299-11336, 13507-13704, 13892-13983, 14000-14249, 14251-14282 | `FLASHforwardModel`, `dFlash_dT1`, `dFlash_dPD`, `build_lookup_table`, `find_lookup_table`, `FlashBuildLookupTables`, `lookup_flash_value`, `FLASHforwardModelLookup`, `compute_T1_PD` (FS-1449; its statics in `FlashTables`), `GCAcopyDCToGCA`, `GCAalloc`, `GCArenormalizeToFlash` (FS-1447), `GCAcreateFlashGCAfromParameterGCA` (FS-1445, FS-1448), `GCAregularizeCovarianceMatrices`, `GCAcreateFlashGCAfromFlashGCA` (FS-1446), `GCAnormalizeMeans` (relay 59) | `flash.rs` |
+| `utils/gca.cpp` 13120-13158 | `load_sample_covariance_matrix` (FS-1450), `sample_covariance_determinant` through it (relay 59) | `samples.rs` |
+| `utils/gca.cpp` 17262-17283 | `GCAapplyRenormalization`'s diagnostic line at `Gx`, `Gy`, `Gz` (relay 59) | `histoscale.rs` |
+
+Third-party code in these files: none (`flash.cpp` and these parts of `gca.cpp` are FreeSurfer's own).
+
+Relay 59's changes: `GCAupdateDistributions` finds each node's source voxel, most likely label and value once and
+groups them by label (FreeSurfer looks every label up in every node: the same values, in the same order, so the same
+medians); the FLASH mappings use fresh matrices where FreeSurfer reuses its destinations (the same values);
+`compute_T1_PD` works on a copy of the class's means (FreeSurfer normalizes them in place and restores them,
+rounding them twice, in an atlas it then frees). `GCAapplyRenormalization` takes `out` and `ggca_label`.

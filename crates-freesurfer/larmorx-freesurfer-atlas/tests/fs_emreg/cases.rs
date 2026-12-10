@@ -163,7 +163,7 @@ pub fn write_as(m: &mut Mri, name: &str) -> Vec<u8> {
 }
 
 /// How the atlas is made.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Atlas {
     /// the variances' base
     pub var: i32,
@@ -173,6 +173,13 @@ pub struct Atlas {
     pub bright: bool,
     /// the brain stem left out of every node and prior (a label the atlas lacks)
     pub no_stem: bool,
+    /// with neighbour statistics (flags 0): each class's six neighbours list the node's labels,
+    /// rotated by the neighbour's index, with priors 1, 2, ... over their sum
+    pub mrf: bool,
+    /// the atlas's type: 0 normal, 1 FLASH (with `seq`'s sequences), 2 parameters (T1, PD)
+    pub kind: i32,
+    /// FLASH sequences (TR, flip angle in radians, TE), one per input
+    pub seq: Vec<(f32, f32, f32)>,
 }
 
 impl Atlas {
@@ -182,6 +189,9 @@ impl Atlas {
             offset: 0,
             bright: false,
             no_stem: false,
+            mrf: false,
+            kind: 0,
+            seq: Vec::new(),
         }
     }
 }
@@ -209,7 +219,12 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
     f(&mut d, 5.0);
     f(&mut d, 2.0);
     f(&mut d, 4.0);
-    for v in [np, np, np, nn, nn, nn, 1, 1] {
+    let ninputs = match a.kind {
+        2 => 2,
+        1 => a.seq.len().max(1) as i32,
+        _ => 1,
+    };
+    for v in [np, np, np, nn, nn, nn, ninputs, i32::from(!a.mrf)] {
         i(&mut d, v);
     }
     for x in 0..nn {
@@ -250,8 +265,47 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
                         mean = 300;
                     }
                     i(&mut d, l);
-                    f(&mut d, mean as f32);
-                    f(&mut d, (a.var + (l % 7) + k as i32) as f32);
+                    let var = (a.var + (l % 7) + k as i32) as f32;
+                    match a.kind {
+                        2 => {
+                            // T1 (ms) and PD from the tissue's intensity: bright tissue short T1
+                            let t1 = 3000.0 - 18.0 * mean as f32;
+                            let pd = 60.0 + 0.3 * mean as f32;
+                            f(&mut d, t1);
+                            f(&mut d, pd);
+                            f(&mut d, 40.0 * var);
+                            f(&mut d, 2.0);
+                            f(&mut d, var / 4.0);
+                        }
+                        1 => {
+                            for (q, _) in a.seq.iter().enumerate() {
+                                f(
+                                    &mut d,
+                                    (mean + 7 * q as i32) as f32 * (1.0 - 0.2 * q as f32),
+                                );
+                            }
+                            for r in 0..a.seq.len() {
+                                for c in r..a.seq.len() {
+                                    f(&mut d, if r == c { var } else { 3.0 });
+                                }
+                            }
+                        }
+                        _ => {
+                            f(&mut d, mean as f32);
+                            f(&mut d, var);
+                        }
+                    }
+                    if a.mrf {
+                        let nl = ls.len();
+                        let sum = (nl * (nl + 1) / 2) as f32;
+                        for nb in 0..6usize {
+                            i(&mut d, nl as i32);
+                            for j in 0..nl {
+                                i(&mut d, ls[(j + nb) % nl]);
+                                f(&mut d, (j + 1) as f32 / sum);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -270,6 +324,22 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
         }
     }
     i(&mut d, FILE_TAG);
+    if a.kind != 0 {
+        // TAG_GCA_TYPE, one value
+        i(&mut d, 2);
+        i(&mut d, 1);
+        i(&mut d, a.kind);
+    }
+    if a.kind == 1 {
+        // TAG_PARAMETERS: three per input
+        i(&mut d, 1);
+        i(&mut d, 3);
+        for &(tr, fa, te) in &a.seq {
+            f(&mut d, tr);
+            f(&mut d, fa);
+            f(&mut d, te);
+        }
+    }
     i(&mut d, TAG_GCA_DIRCOS);
     for v in [
         -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.5, -2.0, 1.0,
@@ -406,6 +476,84 @@ pub fn files(g: &mut Gen) -> Vec<(String, Vec<u8>)> {
     v
 }
 
+/// The case files and an atlas with neighbour statistics (`atlas_mrf.gca`).
+pub fn mrf_files(fs: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
+    let mut fx = fs.to_vec();
+    fx.push((
+        "atlas_mrf.gca".to_owned(),
+        atlas(&Atlas {
+            mrf: true,
+            ..Atlas::base()
+        }),
+    ));
+    fx
+}
+
+/// [`mrf_files`] and the FLASH files: two inputs with their sequences (`flash20.mgz`,
+/// `flash25.mgz`), parameter atlases with and without neighbour statistics, FLASH atlases of one
+/// and two sequences, tissue files for `-flash_parms`.
+// the flip angles as the files store them (30 and 20 degrees, rounded to float)
+#[allow(clippy::approx_constant)]
+pub fn flash_files(fx: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
+    let mut g2 = Gen::new(23);
+    let mut fq = fx.to_vec();
+    for (name, tr, fa, te) in [
+        ("flash20.mgz", 20.0f32, 0.523_598_8f64, 3.0f32),
+        ("flash25.mgz", 25.0, 0.349_065_9, 3.0),
+    ] {
+        let mut m = head(&mut g2, [2, -1, 1], MRI_UCHAR, 3, 16);
+        m.tr = tr;
+        m.flip_angle = fa;
+        m.te = te;
+        fq.push((name.to_owned(), write_as(&mut m, name)));
+    }
+    let s20 = (20.0f32, 0.523_598_8f32, 3.0f32);
+    let s25 = (25.0f32, 0.349_065_9f32, 3.0f32);
+    for (name, at) in [
+        (
+            "atlas_param.gca",
+            Atlas {
+                kind: 2,
+                mrf: true,
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_param_nomrf.gca",
+            Atlas {
+                kind: 2,
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_flash.gca",
+            Atlas {
+                kind: 1,
+                mrf: true,
+                seq: vec![s20],
+                ..Atlas::base()
+            },
+        ),
+        (
+            "atlas_flash2.gca",
+            Atlas {
+                kind: 1,
+                mrf: true,
+                seq: vec![s20, s25],
+                ..Atlas::base()
+            },
+        ),
+    ] {
+        fq.push((name.to_owned(), atlas(&at)));
+    }
+    fq.push((
+        "tissue.txt".to_owned(),
+        b"# label T1 PD\n2 800 80\n41 820 78\n3 1300 90\n42 1290 91\n4 3000 100\n".to_vec(),
+    ));
+    fq.push(("tissue_bad.txt".to_owned(), b"2 800 80\nx 1 2\n".to_vec()));
+    fq
+}
+
 /// The cases every run makes, in order: the command line, then every option on the head.
 pub fn prelude() -> Vec<String> {
     let mut g = Gen::new(7);
@@ -501,6 +649,235 @@ pub fn prelude() -> Vec<String> {
         "-s", "1", "-insert", "17", "90", "16", "16", "16", "1", "-insert", "53", "85", "20", "14",
         "16", "0",
     ]);
+    // -exvivo (relay 59): an atlas with and without neighbour statistics, -insert into one with
+    // them, a transform read with -t (FS-1441's stale inverse is then -t's)
+    let fx = mrf_files(&fs);
+    for opts in [
+        &["-s", "1", "-exvivo", "in.mgz", "atlas_mrf.gca", "out.lta"][..],
+        &["-s", "1", "-exvivo", "in.mgz", "atlas.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-insert",
+            "17",
+            "90",
+            "16",
+            "16",
+            "16",
+            "1",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-insert",
+            "17",
+            "90",
+            "16",
+            "16",
+            "16",
+            "1",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "init.lta",
+            "inf.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-robust",
+            "-lh",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        // the identity read with -t and no scales: FreeSurfer's stale inverse is right here, so
+        // its update runs and writes exvivo.gca
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "ident.lta",
+            "-scales",
+            "0",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "ident.lta",
+            "-scales",
+            "0",
+            "-noscale",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+    ] {
+        out.push(line(&[], &fx, &[], &s(opts)));
+    }
+    // -w (relay 59): the snapshots, their image views (64 rows, and the default 512 once), the
+    // EM steps' snapshots every 1 or 3 steps, a negative count (no histogram or EM snapshots), a
+    // transform read with -t (no centring snapshot), -exvivo's atlas update beside them
+    for (env, opts) in [
+        (
+            &["IMAGE_SIZE=64"][..],
+            &["-s", "1", "-w", "1", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &[][..],
+            &["-s", "1", "-w", "3", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &["IMAGE_SIZE=32"][..],
+            &["-s", "1", "-w", "-1", "in.mgz", "atlas.gca", "out.lta"][..],
+        ),
+        (
+            &["IMAGE_SIZE=48"][..],
+            &[
+                "-s",
+                "1",
+                "-w",
+                "2",
+                "-noiscale",
+                "-t",
+                "init.lta",
+                "inf.mgz",
+                "atlas.gca",
+                "out.lta",
+            ][..],
+        ),
+        (
+            &["IMAGE_SIZE=64"][..],
+            &[
+                "-s",
+                "1",
+                "-w",
+                "2",
+                "-exvivo",
+                "-t",
+                "ident.lta",
+                "-scales",
+                "0",
+                "in.mgz",
+                "atlas_mrf.gca",
+                "out.lta",
+            ][..],
+        ),
+    ] {
+        out.push(line(env, &fx, &[], &s(opts)));
+    }
+    // FLASH and parameter atlases (relay 59): inputs with their sequences (TR, flip angle, TE),
+    // a parameter atlas (T1, PD; with and without neighbour statistics), FLASH atlases of one and
+    // two sequences, -flash, -nomap, -novar, -flash_parms, -debug_voxel; the two-input cases run
+    // the multispectral paths (the Mahalanobis distance through the covariance's inverse, the
+    // clamp of 2000)
+    let fq = flash_files(&fx);
+    for opts in [
+        &["-s", "1", "flash20.mgz", "atlas_param.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "flash20.mgz",
+            "flash25.mgz",
+            "atlas_param.gca",
+            "out.lta",
+        ][..],
+        &["-s", "1", "-flash", "in.mgz", "atlas.gca", "out.lta"][..],
+        &["-s", "1", "flash20.mgz", "atlas_param_nomrf.gca", "out.lta"][..],
+        &["-s", "1", "flash20.mgz", "atlas_flash.gca", "out.lta"][..],
+        &["-s", "1", "flash25.mgz", "atlas_flash.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "-nomap",
+            "flash25.mgz",
+            "atlas_flash.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "flash20.mgz",
+            "flash25.mgz",
+            "atlas_flash2.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "flash25.mgz",
+            "flash20.mgz",
+            "atlas_flash2.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "tissue.txt",
+            "flash20.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "tissue_bad.txt",
+            "flash20.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-flash_parms",
+            "nothere.txt",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-debug_voxel",
+            "3",
+            "3",
+            "3",
+            "flash20.mgz",
+            "atlas_param.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-novar",
+            "flash25.mgz",
+            "atlas_flash.gca",
+            "out.lta",
+        ][..],
+    ] {
+        out.push(line(&[], &fq, &[], &s(opts)));
+    }
     // FS-1374: output names of 99, 100, 104, 105 and 110 characters (without the extension)
     for n in [99usize, 100, 104, 105, 110] {
         let name = format!("{}.lta", "o".repeat(n));
@@ -606,7 +983,55 @@ pub fn golden_cases() -> Vec<String> {
             "out.xfm",
         ],
     ];
-    cases.iter().map(|a| line(&[], &fs, &[], &s(a))).collect()
+    let mut out: Vec<String> = cases.iter().map(|a| line(&[], &fs, &[], &s(a))).collect();
+    // relay 59: -exvivo's atlas update and writer, a two-sequence FLASH atlas mapped to swapped
+    // sequences (the multispectral paths), -w's snapshots and views
+    let fq = flash_files(&mrf_files(&fs));
+    for (env, a) in [
+        (
+            &[][..],
+            &[
+                "-s",
+                "1",
+                "-exvivo",
+                "-t",
+                "ident.lta",
+                "-scales",
+                "0",
+                "in.mgz",
+                "atlas_mrf.gca",
+                "out.lta",
+            ][..],
+        ),
+        (
+            &[][..],
+            &[
+                "-s",
+                "1",
+                "flash25.mgz",
+                "flash20.mgz",
+                "atlas_flash2.gca",
+                "out.lta",
+            ][..],
+        ),
+        (
+            &["IMAGE_SIZE=48"][..],
+            &[
+                "-s",
+                "1",
+                "-w",
+                "4",
+                "-t",
+                "init.lta",
+                "in.mgz",
+                "atlas.gca",
+                "out.lta",
+            ][..],
+        ),
+    ] {
+        out.push(line(env, &fq, &[], &s(a)));
+    }
+    out
 }
 
 // ------------------------------------------------------------------ running a case

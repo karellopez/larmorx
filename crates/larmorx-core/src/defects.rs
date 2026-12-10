@@ -3651,6 +3651,16 @@ defects! {
         "mri_em_register -exvivo writes the edited atlas to exvivo.gca in the working folder whatever the output's folder, and keeps its search criterion (a sum of squared differences of tissue means) for the whole run; kept in both modes (rule C)";
     FS_1444 = "FS-1444", "FreeSurfer", true,
         "mri_em_register -w (snapshots) changes the transform it finds: writing a snapshot makes the program's transform share the search's working matrix, so each pass keeps the EM alignment's result that it otherwise discards (that alignment runs with a clamp of 0, FS-1371, and did not move on the probe's heads); larmorx's snapshots leave the transform as without -w by default (reproduce: each pass's EM result kept), noted when it changes it";
+    FS_1445 = "FS-1445", "FreeSurfer", true,
+        "mri_em_register with a parameter or FLASH atlas that has no neighbour statistics crashes mapping it to the input's sequences (it copies neighbour lists the atlas does not have); larmorx maps it without them by default, noted (reproduce: status 139)";
+    FS_1446 = "FS-1446", "FreeSurfer", true,
+        "mri_em_register mapping a FLASH atlas to other sequences crashes at a class whose source sequences' Jacobian has no pseudo-inverse; larmorx gives that class the identity covariance (as for a short T1) by default, noted (reproduce: status 139)";
+    FS_1447 = "FS-1447", "FreeSurfer", true,
+        "mri_em_register -flash_parms with a tissue file of more than 1000 lines writes past its tables (memory it does not own); larmorx keeps every line, in both modes, noted";
+    FS_1448 = "FS-1448", "FreeSurfer", true,
+        "mri_em_register -debug_label with a FLASH mapping prints the label's mean intensities from sums that start from memory never written; larmorx's start from 0, in both modes, noted";
+    FS_1449 = "FS-1449", "FreeSurfer", true,
+        "mri_em_register mapping a FLASH atlas whose sequences give a signal of 0 (a flip angle of 0) prints a message and stops with status 0, as if it had succeeded; larmorx stops with status 1 by default (reproduce: 0)";
 }
 
 /// The register entry with ID `id`.

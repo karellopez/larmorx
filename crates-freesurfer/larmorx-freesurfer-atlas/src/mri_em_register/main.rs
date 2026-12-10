@@ -60,7 +60,13 @@ use larmorx_freesurfer_gca::edit::{
     gca_renormalize_intensities, gca_renormalize_to_example,
 };
 use larmorx_freesurfer_gca::exvivo::gca_update_distributions;
+use larmorx_freesurfer_gca::flash::{
+    gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
+    gca_normalize_means, gca_renormalize_to_flash,
+};
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
+/// `GCA_DEFAULT_NOISE_PARAMETER`.
+const GCA_DEFAULT_NOISE_PARAMETER: f64 = 1.0;
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_gca::histoscale::{
@@ -113,6 +119,7 @@ use super::search::{
 };
 use super::snap::{Snap, apply_transform, d3, d33};
 use larmorx_freesurfer_gca::likely::gca_build_most_likely_volume;
+use larmorx_freesurfer_volume::frames::mri_normalize_sequence;
 use larmorx_freesurfer_volume::xform::mri_inverse_linear_transform;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -300,8 +307,6 @@ pub struct Options {
     pub threads: Option<i32>,
     /// `Ggca_label` (`-debug_label`; diagnostics only).
     pub ggca_label: i32,
-    /// What a not-yet-ported option asked for (the program stops before reading).
-    pub unported: Option<String>,
     /// `-t`'s or `-l`'s transform array (`parms.lta` read with `TransformRead`).
     pub transform: Option<Lta>,
 }
@@ -383,7 +388,6 @@ impl Options {
             rusage_file: None,
             threads: None,
             ggca_label: -1,
-            unported: None,
             transform: None,
         }
     }
@@ -529,11 +533,6 @@ pub fn get_option(
             }
         };
     }
-    let unported = |o: &mut Options, what: &str| {
-        if o.unported.is_none() {
-            o.unported = Some(what.to_owned());
-        }
-    };
     if eq("DIST") || eq("DISTANCE") {
         need!(1);
         parms.l_dist = atof(val(1).as_bytes());
@@ -613,7 +612,6 @@ pub fn get_option(
             r.out,
             "using FLASH forward model to predict intensity values..."
         );
-        unported(o, "-flash (GCAcreateFlashGCAfromParameterGCA)");
         return Ok(0);
     }
     if ieq(g, "MAX_ANGLE") {
@@ -897,7 +895,6 @@ pub fn get_option(
             "using FLASH forward model and tissue parms in {} to predict intensity values...",
             val(1)
         );
-        unported(o, "-flash_parms (GCArenormalizeToFlash)");
         return Ok(1);
     }
     if eq("TRANSONLY") {
@@ -1323,11 +1320,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.out,
         "\n== Number of threads available to {NAME} for OpenMP = {n_omp_threads} == \n"
     );
-    if let Some(what) = o.unported.clone() {
-        let _ = r.out.flush();
-        let _ = writeln!(r.err, "{NAME}: {what} is not ported yet");
-        return Err(Fatal::Exit(1));
-    }
     let ninputs = (argc - 3) as usize;
     let _ = writeln!(r.out, "reading {ninputs} input volumes...");
     let gca_fname = argv[at + ninputs].clone();
@@ -1512,13 +1504,101 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.te > 0.0 {
         mri_in.te = o.te as f32;
     }
-    if gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH {
-        let _ = r.out.flush();
+    // -flash and FLASH or parameter atlases: the atlas mapped to the inputs' sequences
+    let nf = (mri_in.nframes.max(0) as usize).min(trs.len());
+    let tr_v: Vec<f64> = trs[..nf].iter().map(|t| f64::from(t.0)).collect();
+    let fa_v: Vec<f64> = trs[..nf].iter().map(|t| t.1).collect();
+    let te_v: Vec<f64> = trs[..nf].iter().map(|t| f64::from(t.2)).collect();
+    if o.map_to_flash || gca.gtype == GCA_PARAM {
+        let flm = Libm::quiet(g.mode());
         let _ = writeln!(
-            r.err,
-            "{NAME}: a FLASH or parameter atlas is not ported yet"
+            r.out,
+            "mapping GCA into {}-dimensional FLASH space...",
+            mri_in.nframes
         );
-        return Err(Fatal::Exit(1));
+        gca = gca_create_flash_gca_from_parameter_gca(
+            g,
+            r.out,
+            r.err,
+            &flm,
+            &gca,
+            &tr_v,
+            &fa_v,
+            &te_v,
+            GCA_DEFAULT_NOISE_PARAMETER,
+            o.ggca_label,
+        )?;
+        if gca.ninputs > 1 {
+            // multispectral: normalized to remove the bias field
+            gca_normalize_means(&mut gca, 100.0);
+            mri_normalize_sequence(g, r.err, &mut mri_in, 100.0)?;
+        } else {
+            gca_histo_scale_image_intensities(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &gca,
+                &mut mri_in,
+                !o.skull,
+            )?;
+        }
+        if ninputs as i32 != gca.ninputs {
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_BADPARM,
+                &format!(
+                    "{NAME}: must specify {} inputs, not {ninputs} for this atlas\n",
+                    gca.ninputs
+                ),
+            )?;
+        }
+        if o.novar {
+            gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
+        }
+    } else if gca.gtype == GCA_FLASH {
+        let fz32 = |d: f64| d.abs() < f64::from(f32::EPSILON);
+        let mut need_map = gca.ninputs != mri_in.nframes;
+        if !need_map {
+            for n in 0..nf {
+                if !fz32(gca.trs.get(n).copied().unwrap_or(0.0) - tr_v[n])
+                    || !fz32(gca.fas.get(n).copied().unwrap_or(0.0) - fa_v[n])
+                    || !fz32(gca.tes.get(n).copied().unwrap_or(0.0) - te_v[n])
+                {
+                    need_map = true;
+                }
+            }
+        }
+        if !o.nomap && need_map {
+            let flm = Libm::quiet(g.mode());
+            let _ = writeln!(r.out, "GCAcreateFLASHGCAfromFlashGCA...");
+            gca = gca_create_flash_gca_from_flash_gca(
+                g,
+                r.out,
+                r.err,
+                &flm,
+                &gca,
+                &tr_v,
+                &fa_v,
+                &te_v,
+                o.ggca_label,
+            )?;
+        }
+        gca_histo_scale_image_intensities(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &gca,
+            &mut mri_in,
+            !o.skull,
+        )?;
+        if o.novar {
+            gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
+        }
     }
     if ninputs as i32 != gca.ninputs {
         log::error_exit(
@@ -1565,6 +1645,21 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = r.out.flush();
         mri_erase_border_planes(g, r.err, &mut seg, 1)?;
         gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, o.ggca_label)?;
+    }
+    if let Some(fname) = o.tissue_parms_fname.clone() {
+        // use the FLASH forward model
+        let flm = Libm::quiet(g.mode());
+        gca_renormalize_to_flash(
+            g,
+            r.out,
+            r.err,
+            r.dir,
+            &flm,
+            &mut gca,
+            &fname,
+            &mri_in,
+            o.ggca_label,
+        )?;
     }
     if o.sample_fname.is_some() {
         // FS-1387: FreeSurfer writes the samples here, before it has any (a list it never made, of

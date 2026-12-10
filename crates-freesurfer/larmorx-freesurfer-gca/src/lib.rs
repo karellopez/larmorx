@@ -24,6 +24,7 @@ pub mod criteria;
 pub mod ctab_cma;
 pub mod edit;
 pub mod exvivo;
+pub mod flash;
 pub mod gca;
 pub mod gca_write;
 pub mod gcam;

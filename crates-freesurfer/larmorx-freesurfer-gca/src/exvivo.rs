@@ -172,7 +172,7 @@ pub fn gca_update_distributions(
                         ),
                     );
                     if g.notices.reproduce() {
-                        let _ = out.flush();
+                        // a crash: what the program has not flushed is lost
                         return Err(Fatal::Exit(SEGFAULT));
                     }
                     continue;

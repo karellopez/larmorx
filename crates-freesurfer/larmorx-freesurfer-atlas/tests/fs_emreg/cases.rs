@@ -173,6 +173,9 @@ pub struct Atlas {
     pub bright: bool,
     /// the brain stem left out of every node and prior (a label the atlas lacks)
     pub no_stem: bool,
+    /// with neighbour statistics (flags 0): each class's six neighbours list the node's labels,
+    /// rotated by the neighbour's index, with priors 1, 2, ... over their sum
+    pub mrf: bool,
 }
 
 impl Atlas {
@@ -182,6 +185,7 @@ impl Atlas {
             offset: 0,
             bright: false,
             no_stem: false,
+            mrf: false,
         }
     }
 }
@@ -209,7 +213,7 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
     f(&mut d, 5.0);
     f(&mut d, 2.0);
     f(&mut d, 4.0);
-    for v in [np, np, np, nn, nn, nn, 1, 1] {
+    for v in [np, np, np, nn, nn, nn, 1, i32::from(!a.mrf)] {
         i(&mut d, v);
     }
     for x in 0..nn {
@@ -252,6 +256,17 @@ pub fn atlas(a: &Atlas) -> Vec<u8> {
                     i(&mut d, l);
                     f(&mut d, mean as f32);
                     f(&mut d, (a.var + (l % 7) + k as i32) as f32);
+                    if a.mrf {
+                        let nl = ls.len();
+                        let sum = (nl * (nl + 1) / 2) as f32;
+                        for nb in 0..6usize {
+                            i(&mut d, nl as i32);
+                            for j in 0..nl {
+                                i(&mut d, ls[(j + nb) % nl]);
+                                f(&mut d, (j + 1) as f32 / sum);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -501,6 +516,98 @@ pub fn prelude() -> Vec<String> {
         "-s", "1", "-insert", "17", "90", "16", "16", "16", "1", "-insert", "53", "85", "20", "14",
         "16", "0",
     ]);
+    // -exvivo (relay 59): an atlas with and without neighbour statistics, -insert into one with
+    // them, a transform read with -t (FS-1441's stale inverse is then -t's)
+    let mut fx = fs.clone();
+    fx.push((
+        "atlas_mrf.gca".to_owned(),
+        atlas(&Atlas {
+            mrf: true,
+            ..Atlas::base()
+        }),
+    ));
+    for opts in [
+        &["-s", "1", "-exvivo", "in.mgz", "atlas_mrf.gca", "out.lta"][..],
+        &["-s", "1", "-exvivo", "in.mgz", "atlas.gca", "out.lta"][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-insert",
+            "17",
+            "90",
+            "16",
+            "16",
+            "16",
+            "1",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-insert",
+            "17",
+            "90",
+            "16",
+            "16",
+            "16",
+            "1",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "init.lta",
+            "inf.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-robust",
+            "-lh",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+        // the identity read with -t and no scales: FreeSurfer's stale inverse is right here, so
+        // its update runs and writes exvivo.gca
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "ident.lta",
+            "-scales",
+            "0",
+            "in.mgz",
+            "atlas_mrf.gca",
+            "out.lta",
+        ][..],
+        &[
+            "-s",
+            "1",
+            "-exvivo",
+            "-t",
+            "ident.lta",
+            "-scales",
+            "0",
+            "-noscale",
+            "in.mgz",
+            "atlas.gca",
+            "out.lta",
+        ][..],
+    ] {
+        out.push(line(&[], &fx, &[], &s(opts)));
+    }
     // FS-1374: output names of 99, 100, 104, 105 and 110 characters (without the extension)
     for n in [99usize, 100, 104, 105, 110] {
         let name = format!("{}.lta", "o".repeat(n));

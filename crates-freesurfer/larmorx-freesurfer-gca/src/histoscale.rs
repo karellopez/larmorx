@@ -9,6 +9,9 @@
 //! the atlas's mean image (`GCAmri`) and its most likely labels as a new volume
 //! (`GCAbuildMostLikelyLabelVolume(gca, NULL)`'s allocation).
 
+// FreeSurfer's index loops kept as written (several arrays indexed together)
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 use std::path::Path;
 
@@ -174,6 +177,7 @@ fn bin_int(h: &Histogram, b: i32) -> i32 {
 /// smoothed by a 5-voxel mean, above the real-data threshold) lands on the atlas's white matter
 /// mode (the peak of its label histogram). Prints each step as FreeSurfer does; ends the program
 /// (`GCAhistoScaleImageIntensities: could not find wm peak`) when the peak is 0.
+#[allow(clippy::too_many_arguments)]
 pub fn gca_histo_scale_image_intensities(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -285,11 +289,11 @@ pub fn gca_histo_scale_image_intensities(
         bx.y + bx.dy - 1,
         bx.z + bx.dz - 1
     );
-    let mri_mask_vol = match mri_binarize(g, out, err, Pair::New(&mri_frame), min_real_val, 0.0, 1.0)?
-    {
-        Ret::New(m) => m,
-        _ => return Ok(ERROR_BADPARM),
-    };
+    let mri_mask_vol =
+        match mri_binarize(g, out, err, Pair::New(&mri_frame), min_real_val, 0.0, 1.0)? {
+            Ret::New(m) => m,
+            _ => return Ok(ERROR_BADPARM),
+        };
     drop(mri_frame);
     let mri_seg = gca_most_likely_label_volume(g, out, err, gca)?;
     let left_wm = mri_voxels_in_label(g, err, &mri_seg, Left_Cerebral_White_Matter)?;
@@ -380,8 +384,7 @@ pub fn gca_histo_scale_image_intensities(
             .into_new()
             .expect("a new histogram");
         let flash_t1 = gca.gtype == GCA_FLASH && mri.flip_angle.to_degrees_c() > 15.0;
-        mri_peak = if ni == 1 && (gca.gtype == GCA_UNKNOWN || gca.gtype == GCA_NORMAL || flash_t1)
-        {
+        mri_peak = if ni == 1 && (gca.gtype == GCA_UNKNOWN || gca.gtype == GCA_NORMAL || flash_t1) {
             histo_find_last_peak(&h_smooth, HISTO_WINDOW_SIZE, MIN_HISTO_PCT)
         } else {
             histo_find_highest_peak_in_region(&h_smooth, 1, h_mri.nbins)
@@ -408,7 +411,10 @@ pub fn gca_histo_scale_image_intensities(
         );
         std_thresh = sse::mul64(std_thresh, sse::div64(mn, f64::from(wm_means[r])));
         if std > std_thresh {
-            let _ = writeln!(out, "distribution too broad for accurate scaling - disabling");
+            let _ = writeln!(
+                out,
+                "distribution too broad for accurate scaling - disabling"
+            );
             mri_peak = histo_find_bin(g, &h_smooth, wm_means[r]);
         }
         if h_mri.nbins <= mri_peak || mri_peak < 0 {

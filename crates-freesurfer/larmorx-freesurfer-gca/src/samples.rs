@@ -18,6 +18,9 @@
 //! answer does not depend on the thread count. [`LogProbability`] computes the ranges on the
 //! run's threads the same way (one thread's answer for any count).
 
+// FreeSurfer's index loops kept as written (several arrays indexed together)
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 
 use larmorx_core::math::Libm;
@@ -41,8 +44,10 @@ use larmorx_freesurfer_volume::talairachex::transform_with_matrix;
 use crate::covar::{
     MIN_DET, covariance_determinant, load_covariance_matrix, load_inverse_covariance_matrix,
 };
-use crate::gca::{Gc1d, Gca, gca_copy_dc_to_mri, gca_prior_to_node, gca_template_point_to_prior,
-    get_prior, voxel_to_prior_matrix};
+use crate::gca::{
+    Gc1d, Gca, gca_copy_dc_to_mri, gca_prior_to_node, gca_template_point_to_prior, get_prior,
+    voxel_to_prior_matrix,
+};
 
 /// `MAX_DIFFERENT_LABELS` (`utils/gca.cpp`).
 pub const MAX_DIFFERENT_LABELS: usize = 5000;
@@ -219,6 +224,7 @@ impl<'a> VoxelReader<'a> {
 
 /// `load_vals(mri, x, y, z, vals, ninputs)` at whole coordinates inside the volume: each
 /// input's `MRIsampleVolumeFrame` (the voxel) narrowed to `float`.
+#[allow(clippy::too_many_arguments)]
 pub fn load_vals(
     g: &mut Globals,
     err: &mut dyn Write,
@@ -509,7 +515,16 @@ impl LogProbability<'_> {
                 for &(lo, hi) in &partials {
                     let mut sum = 0.0f64;
                     for i in lo..hi {
-                        let lp = self.one_slow(g, out, err, gca, &mut gcas[i as usize], mri, &rows, clamp)?;
+                        let lp = self.one_slow(
+                            g,
+                            out,
+                            err,
+                            gca,
+                            &mut gcas[i as usize],
+                            mri,
+                            &rows,
+                            clamp,
+                        )?;
                         sum = sse::add64(sum, lp);
                     }
                     s.push(sum);
@@ -574,7 +589,8 @@ impl LogProbability<'_> {
             }
             return Some(sums);
         }
-        let mut per: Vec<Vec<(usize, &mut [GcaSample])>> = (0..threads).map(|_| Vec::new()).collect();
+        let mut per: Vec<Vec<(usize, &mut [GcaSample])>> =
+            (0..threads).map(|_| Vec::new()).collect();
         for (k, sl) in slices.into_iter().enumerate() {
             per[k % threads].push((k, sl));
         }
@@ -591,7 +607,10 @@ impl LogProbability<'_> {
                     })
                 })
                 .collect();
-            handles.into_iter().map(|h| h.join().expect("a worker")).collect()
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("a worker"))
+                .collect()
         });
         for r in results {
             for (k, v) in r? {
@@ -619,18 +638,23 @@ impl LogProbability<'_> {
         let x = nint(g, f64::from(v[0]));
         let y = nint(g, f64::from(v[1]));
         let z = nint(g, f64::from(v[2]));
-        let inside = x >= 0
-            && x < mri.vg.width
-            && y >= 0
-            && y < mri.vg.height
-            && z >= 0
-            && z < mri.vg.depth;
+        let inside =
+            x >= 0 && x < mri.vg.width && y >= 0 && y < mri.vg.height && z >= 0 && z < mri.vg.depth;
         let lp = if inside {
             s.x = x;
             s.y = y;
             s.z = z;
             let mut vals = vec![0f32; gca.ninputs.max(1) as usize];
-            load_vals(g, err, mri, x as f32, y as f32, z as f32, &mut vals, gca.ninputs);
+            load_vals(
+                g,
+                err,
+                mri,
+                x as f32,
+                y as f32,
+                z as f32,
+                &mut vals,
+                gca.ninputs,
+            );
             let lp = gca_compute_sample_log_density(g, out, err, self.libm, s, &vals, gca.ninputs)?;
             if lp < -clamp { -clamp } else { lp }
         } else {
@@ -692,10 +716,9 @@ fn gca_find_intensity_bounds(
                     }
                     let det = covariance_determinant(g, out, err, &gc.covars, gca.ninputs)?;
                     // 0.5 * pow(det, 1.0 / ninputs), narrowed to float
-                    let offset = sse::mul64(
-                        0.5,
-                        libm.pow(det, sse::div64(1.0, f64::from(gca.ninputs))),
-                    ) as f32;
+                    let offset =
+                        sse::mul64(0.5, libm.pow(det, sse::div64(1.0, f64::from(gca.ninputs))))
+                            as f32;
                     for r in 0..nu {
                         let top = sse::add(gc.means[r], offset);
                         if top > mx[r] {
@@ -767,10 +790,8 @@ fn gca_region_stats(
                         let dof = sse::mul(gcap.priors[n], gcap.total_training as f32);
                         let det = covariance_determinant(g, out, err, &gc.covars, gca.ninputs)?;
                         // vars[label] += dof * det: float widened times the double, narrowed
-                        vars[l] = sse::add64(
-                            f64::from(vars[l]),
-                            sse::mul64(f64::from(dof), det),
-                        ) as f32;
+                        vars[l] =
+                            sse::add64(f64::from(vars[l]), sse::mul64(f64::from(dof), det)) as f32;
                         for r in 0..nu {
                             let k = l * nu + r;
                             means[k] = sse::add(means[k], sse::mul(dof, gc.means[r]));
@@ -1078,25 +1099,29 @@ pub fn gca_find_stable_samples(
             while z < depth as f32 {
                 let zi = z as i32;
                 gca_region_stats(
-                    g, out, err, gca, xi, yi, zi, half, &mut priors, &mut vars, &mut means,
-                )?;
-                let unknown_ok = exclude_list.is_some_and(|e| e[0] == 0);
-                let mut best_label: i32 = if different_nbr_max_labels(
+                    g,
+                    out,
+                    err,
                     gca,
                     xi,
                     yi,
                     zi,
-                    unknown_nbr_spacing,
-                    0,
-                ) > 0
-                    && unknown_ok
-                    && priors[0] >= min_prior
-                    && f64::from(priors[0]) >= 0.5 * f64::from(max_priors[0])
-                {
-                    0
-                } else {
-                    -1
-                };
+                    half,
+                    &mut priors,
+                    &mut vars,
+                    &mut means,
+                )?;
+                let unknown_ok = exclude_list.is_some_and(|e| e[0] == 0);
+                let mut best_label: i32 =
+                    if different_nbr_max_labels(gca, xi, yi, zi, unknown_nbr_spacing, 0) > 0
+                        && unknown_ok
+                        && priors[0] >= min_prior
+                        && f64::from(priors[0]) >= 0.5 * f64::from(max_priors[0])
+                    {
+                        0
+                    } else {
+                        -1
+                    };
                 let mut max_prior = -1.0f32;
                 for label in 1..MAX_DIFFERENT_LABELS {
                     let pl = priors[label];
@@ -1124,8 +1149,7 @@ pub fn gca_find_stable_samples(
                             continue;
                         }
                     }
-                    let fequal = f64::from(sse::sub(pl, max_prior)).abs()
-                        < f64::from(f32::EPSILON);
+                    let fequal = f64::from(sse::sub(pl, max_prior)).abs() < f64::from(f32::EPSILON);
                     if best_label == 0
                         || pl > max_prior
                         || (fequal
@@ -1138,17 +1162,16 @@ pub fn gca_find_stable_samples(
                 }
                 let mut skip = false;
                 if nfound > 0 {
-                    let p = larmorx_freesurfer_core::random::random_number(g, env, out, err, 0.0, 1.0)?;
+                    let p =
+                        larmorx_freesurfer_core::random::random_number(g, env, out, err, 0.0, 1.0)?;
                     if best_label < 0 {
                         // FS-1372: FreeSurfer reads label_counts[-1] (memory before the array);
                         // nothing follows for a point without a label, whatever it holds
                         skip = true;
-                    } else if p
-                        < sse::div64(
-                            f64::from(label_counts[best_label as usize]),
-                            f64::from(nfound),
-                        )
-                    {
+                    } else if p < sse::div64(
+                        f64::from(label_counts[best_label as usize]),
+                        f64::from(nfound),
+                    ) {
                         skip = true;
                     }
                 }
@@ -1239,7 +1262,18 @@ fn ventricle_distance(
     mri_copy_label(g, err, &labels, &mut vent, Right_Lateral_Ventricle)?;
     mri_binarize(g, out, err, Pair::Same(&mut vent), 1.0, 0.0, 1.0)?;
     let w = vent.vg.width;
-    match mri_distance_transform(g, out, err, env, &vent, None, 1, w as f32, DTRANS_MODE_SIGNED, None)? {
+    match mri_distance_transform(
+        g,
+        out,
+        err,
+        env,
+        &vent,
+        None,
+        1,
+        w as f32,
+        DTRANS_MODE_SIGNED,
+        None,
+    )? {
         Ret::New(d) => Ok(d),
         _ => log::error_exit(g, err, ERROR_BADPARM, "MRIdistanceTransform failed")
             .and_then(|_| unreachable!("error_exit ends the program")),
@@ -1403,8 +1437,7 @@ pub fn gca_find_all_samples(
                         max_label = i32::from(gcap.labels[n]);
                     }
                 }
-                if exclude_list.is_some_and(|e| e.get(max_label as usize).is_some_and(|&v| v > 0))
-                {
+                if exclude_list.is_some_and(|e| e.get(max_label as usize).is_some_and(|&v| v > 0)) {
                     continue;
                 }
                 if is_unknown(max_label)
@@ -1427,7 +1460,9 @@ pub fn gca_find_all_samples(
                 let mut gc = gca_find_prior_gc_in(g, gca, x, y, z, max_label);
                 if gc.is_none() {
                     let nd = gca_prior_to_node(g, gca, [x, y, z]);
-                    gc = gca_find_closest_valid_gc(g, out, err, gca, nd[0], nd[1], nd[2], max_label, false)?;
+                    gc = gca_find_closest_valid_gc(
+                        g, out, err, gca, nd[0], nd[1], nd[2], max_label, false,
+                    )?;
                 }
                 match gc {
                     Some(gc) => {

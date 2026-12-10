@@ -11,6 +11,9 @@
 //! (`fs.core`). FreeSurfer keeps one scratch matrix per thread in function statics; here each
 //! call makes its own (the same numbers).
 
+// FreeSurfer's index loops kept as written (several arrays indexed together)
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 
 use larmorx_freesurfer_core::globals::Globals;
@@ -146,8 +149,7 @@ pub fn gca_fix_singular_covariance_matrices(
     let mut vars = vec![0f64; nu.max(1)];
     let (nw, nh, nd) = (gca.node_width, gca.node_height, gca.node_depth);
     let mut num = 0i32;
-    let degenerate =
-        gca.total_training <= 1 && gca.prior_spacing <= 1.0 && gca.node_spacing <= 1.0;
+    let degenerate = gca.total_training <= 1 && gca.prior_spacing <= 1.0 && gca.node_spacing <= 1.0;
     for x in 0..nw {
         for y in 0..nh {
             for z in 0..nd {

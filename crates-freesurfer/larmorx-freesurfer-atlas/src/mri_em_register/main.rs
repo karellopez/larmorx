@@ -22,6 +22,9 @@
 //! samples' reads), FS-1374 (a long output name), FS-1375 (an option without its values), FS-1376 (`-skull`
 //! sets only the unknown samples' spacing).
 
+// FreeSurfer's index loops kept as written
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 use std::path::Path;
 
@@ -40,9 +43,13 @@ use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
-use larmorx_freesurfer_core::utils::{file_name_only, file_name_remove_extension, get_vm_peak, nint, str_upper, stricmp};
+use larmorx_freesurfer_core::utils::{
+    file_name_only, file_name_remove_extension, get_vm_peak, nint, str_upper, stricmp,
+};
 use larmorx_freesurfer_core::version::handle_version_option;
-use larmorx_freesurfer_gca::covar::{gca_fix_singular_covariance_matrices, gca_regularize_covariance};
+use larmorx_freesurfer_gca::covar::{
+    gca_fix_singular_covariance_matrices, gca_regularize_covariance,
+};
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_gca::histoscale::{
@@ -55,8 +62,12 @@ use larmorx_freesurfer_gca::samples::{
 };
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, Lta, lta_alloc};
-use larmorx_freesurfer_mri::mri::{Mri, MriRegion, mri_alloc_header, mri_alloc_sequence, mri_copy_header};
-use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range};
+use larmorx_freesurfer_mri::mri::{
+    Mri, MriRegion, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
+};
+use larmorx_freesurfer_volume::arith::{
+    Pair, mri_clone, mri_copy_frame, mri_scalar_mul_frame, mri_val_range,
+};
 use larmorx_freesurfer_volume::cma::{MAX_CMA_LABELS, is_brain};
 use larmorx_freesurfer_volume::conformed::mri_conformed;
 use larmorx_freesurfer_volume::coords::center_of_mass;
@@ -100,12 +111,18 @@ const BASE_NAME_ROOM: usize = 100;
 
 /// `RADIANS(deg)` as `macros.h` computes it.
 fn radians(deg: f64) -> f64 {
-    sse::div64(sse::mul64(sse::mul64(2.0, std::f64::consts::PI), deg), 360.0)
+    sse::div64(
+        sse::mul64(sse::mul64(2.0, std::f64::consts::PI), deg),
+        360.0,
+    )
 }
 
 /// `DEGREES(rad)` as `macros.h` computes it.
 fn degrees(rad: f64) -> f64 {
-    sse::div64(sse::mul64(360.0, rad), sse::mul64(2.0, std::f64::consts::PI))
+    sse::div64(
+        sse::mul64(360.0, rad),
+        sse::mul64(2.0, std::f64::consts::PI),
+    )
 }
 
 /// C's `printf` of one number with `fmt`.
@@ -458,7 +475,7 @@ pub fn get_option(
         need!(2);
         let l = atoi(val(1).as_bytes());
         let s = atof(val(2).as_bytes()) as f32;
-        if l < 0 || l >= MAX_CMA_LABELS {
+        if !(0..MAX_CMA_LABELS).contains(&l) {
             // FreeSurfer writes past its label table here
             g.notices.add(
                 &FS_1375,
@@ -467,7 +484,11 @@ pub fn get_option(
             if g.notices.reproduce() {
                 return Err(Fatal::Exit(SEGFAULT));
             }
-            let _ = writeln!(r.err, "{NAME}: -lscale: label {l} is outside 0..{}", MAX_CMA_LABELS - 1);
+            let _ = writeln!(
+                r.err,
+                "{NAME}: -lscale: label {l} is outside 0..{}",
+                MAX_CMA_LABELS - 1
+            );
             return Err(Fatal::Exit(1));
         }
         o.label_scales[l as usize] = s;
@@ -498,7 +519,10 @@ pub fn get_option(
     }
     if ieq(g, "FLASH") {
         o.map_to_flash = true;
-        let _ = writeln!(r.out, "using FLASH forward model to predict intensity values...");
+        let _ = writeln!(
+            r.out,
+            "using FLASH forward model to predict intensity values..."
+        );
         unported(o, "-flash (GCAcreateFlashGCAfromParameterGCA)");
         return Ok(0);
     }
@@ -560,7 +584,10 @@ pub fn get_option(
                 g,
                 r.err,
                 larmorx_freesurfer_core::log::ERROR_NOMEMORY,
-                &format!("{NAME}: too many insertions ({}) specified\n", o.insertions.len()),
+                &format!(
+                    "{NAME}: too many insertions ({}) specified\n",
+                    o.insertions.len()
+                ),
             )?;
         }
         let _ = writeln!(
@@ -653,7 +680,11 @@ pub fn get_option(
     if eq("UNS") {
         need!(1);
         o.unknown_nbr_spacing = atoi(val(1).as_bytes());
-        let _ = writeln!(r.out, "setting unknown_nbr_spacing = {}", o.unknown_nbr_spacing);
+        let _ = writeln!(
+            r.out,
+            "setting unknown_nbr_spacing = {}",
+            o.unknown_nbr_spacing
+        );
         return Ok(1);
     }
     if eq("VENT_SPACING") {
@@ -720,7 +751,11 @@ pub fn get_option(
     if eq("ALPHA") {
         need!(1);
         o.alpha = radians(atof(val(1).as_bytes()));
-        let _ = writeln!(r.out, "using alpha={} degrees", cf("%2.0f", degrees(o.alpha)));
+        let _ = writeln!(
+            r.out,
+            "using alpha={} degrees",
+            cf("%2.0f", degrees(o.alpha))
+        );
         return Ok(1);
     }
     if eq("EXAMPLE") {
@@ -803,7 +838,11 @@ pub fn get_option(
     if eq("PRIOR") {
         need!(1);
         o.min_prior = atof(val(1).as_bytes()) as f32;
-        let _ = writeln!(r.out, "using prior threshold {}", cfmt::f(f64::from(o.min_prior), 2));
+        let _ = writeln!(
+            r.out,
+            "using prior threshold {}",
+            cfmt::f(f64::from(o.min_prior), 2)
+        );
         return Ok(1);
     }
     if eq("SPACING") {
@@ -826,7 +865,11 @@ pub fn get_option(
     if ieq(g, "NSCALES") {
         need!(1);
         o.gscale_samples = atoi(val(1).as_bytes());
-        let _ = writeln!(r.out, "sampling scaling {} times at each scale", o.gscale_samples);
+        let _ = writeln!(
+            r.out,
+            "sampling scaling {} times at each scale",
+            o.gscale_samples
+        );
         return Ok(1);
     }
     if ieq(g, "NOVAR") {
@@ -866,13 +909,21 @@ pub fn get_option(
         need!(1);
         o.noiscale = true;
         o.prior_iscale = atof(val(1).as_bytes());
-        let _ = writeln!(r.out, "scaling image intensities by {}", cfmt::f(o.prior_iscale, 3));
+        let _ = writeln!(
+            r.out,
+            "scaling image intensities by {}",
+            cfmt::f(o.prior_iscale, 3)
+        );
         return Ok(1);
     }
     if eq("NUM") {
         need!(1);
         o.num_xforms = atoi(val(1).as_bytes());
-        let _ = writeln!(r.out, "finding a total of {} linear transforms", o.num_xforms);
+        let _ = writeln!(
+            r.out,
+            "finding a total of {} linear transforms",
+            o.num_xforms
+        );
         return Ok(1);
     }
     if eq("AREA") {
@@ -955,7 +1006,11 @@ pub fn get_option(
         b'F' => {
             need!(1);
             o.ctl_point_fname = Some(val(1));
-            let _ = writeln!(r.out, "reading manually defined control points from {}", val(1));
+            let _ = writeln!(
+                r.out,
+                "reading manually defined control points from {}",
+                val(1)
+            );
             Ok(1)
         }
         b'D' => {
@@ -988,7 +1043,11 @@ pub fn get_option(
         b'B' => {
             need!(1);
             o.blur_sigma = atof(val(1).as_bytes());
-            let _ = writeln!(r.out, "blurring input image with sigma={}", cfmt::f(o.blur_sigma, 3));
+            let _ = writeln!(
+                r.out,
+                "blurring input image with sigma={}",
+                cfmt::f(o.blur_sigma, 3)
+            );
             if !fz(o.blur_sigma) {
                 unported(o, "-b (MRIconvolveGaussian)");
             }
@@ -1155,7 +1214,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // FS-1374: strcpy into MORPH_PARMS's 100-byte base_name
         g.notices.add(
             &FS_1374,
-            format!("{NAME}: an output name of {} characters overflows FreeSurfer's 100-byte base name", base.len()),
+            format!(
+                "{NAME}: an output name of {} characters overflows FreeSurfer's 100-byte base name",
+                base.len()
+            ),
         );
         if g.notices.reproduce() {
             return Err(Fatal::Exit(SEGFAULT));
@@ -1167,7 +1229,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     parms.rigid = o.rigid;
     let mut exclude_list = vec![0i32; MAX_CMA_LABELS as usize + 1];
     if o.skull {
-        for (l, e) in exclude_list.iter_mut().enumerate().take(MAX_CMA_LABELS as usize) {
+        for (l, e) in exclude_list
+            .iter_mut()
+            .enumerate()
+            .take(MAX_CMA_LABELS as usize)
+        {
             if is_brain(l as i32) {
                 *e = 1;
             }
@@ -1234,7 +1300,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 unreachable!("ErrorExit ends the program")
             };
             for val in 0..MIN_WM_VAL {
-                mri_mask(g, r.out, r.err, r.env, Pair::Same(&mut mri_tmp), &mask, val, 0.0)?;
+                mri_mask(
+                    g,
+                    r.out,
+                    r.err,
+                    r.env,
+                    Pair::Same(&mut mri_tmp),
+                    &mask,
+                    val,
+                    0.0,
+                )?;
             }
         }
         if i == 0 {
@@ -1266,7 +1341,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH {
         let _ = r.out.flush();
-        let _ = writeln!(r.err, "{NAME}: a FLASH or parameter atlas is not ported yet");
+        let _ = writeln!(
+            r.err,
+            "{NAME}: a FLASH or parameter atlas is not ported yet"
+        );
         return Err(Fatal::Exit(1));
     }
     if ninputs as i32 != gca.ninputs {
@@ -1321,9 +1399,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         clamp: o.gclamp,
         local_inv: None,
     };
-    let mut passno = 0i32;
     let mut spacing = o.max_spacing;
-    for _scale in 0..o.nscales {
+    for passno in 0..o.nscales.max(0) {
         let mut gcas = gca_find_stable_samples(
             g,
             r.out,
@@ -1373,7 +1450,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             cfmt::f(f64::from(old_log_p), 3)
         );
         parms.tol = sse::mul64(parms.tol, 10.0);
-        passno += 1;
         spacing /= 2;
     }
     let mut gcas = gca_find_all_samples(
@@ -1397,7 +1473,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = writeln!(r.out);
     let _ = writeln!(r.out, "**************************************************");
     let _ = writeln!(r.out, " EM alignment process ...");
-    let _ = writeln!(r.out, " Computing final MAP estimate using {nsamples} samples. ");
+    let _ = writeln!(
+        r.out,
+        " Computing final MAP estimate using {nsamples} samples. "
+    );
     let _ = writeln!(r.out, "**************************************************");
     let _ = r.out.flush();
     parms.clamp = o.gclamp;
@@ -1409,7 +1488,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = writeln!(r.out);
     let _ = writeln!(r.out, "writing output transformation to {out_fname}...");
     let _ = r.out.flush();
-    write_transform(g, r, &gca, &gca_fname, &mri_in, &mut lta, &parms.m_l, &out_fname)?;
+    write_transform(
+        g, r, &gca, &gca_fname, &mri_in, &mut lta, &parms.m_l, &out_fname,
+    )?;
     drop(mri_in);
     let _ = writeln!(r.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
     let msec = start.milliseconds();
@@ -1468,7 +1549,15 @@ fn write_transform(
         let _ = r.out.flush();
         print_matrix(g, r, &m);
         let src = m.clone();
-        mri_voxel_xform_to_ras_xform(g, r.out, r.err, mri_in, Some(&mri_dst), Some(&src), Some(&mut m))?;
+        mri_voxel_xform_to_ras_xform(
+            g,
+            r.out,
+            r.err,
+            mri_in,
+            Some(&mri_dst),
+            Some(&src),
+            Some(&mut m),
+        )?;
         let _ = writeln!(r.out, "final:");
         print_matrix(g, r, &m);
         lta.ltype = LINEAR_RAS_TO_RAS;
@@ -1576,7 +1665,11 @@ fn find_optimal_transform(
         unreachable!("MatrixIdentity makes one")
     };
     for k in 0..3 {
-        m_origin.set_relt(k as i32 + 1, 4, sse::mul64(gca_means[k], f64::from(o.center as f32)) as f32);
+        m_origin.set_relt(
+            k as i32 + 1,
+            4,
+            sse::mul64(gca_means[k], f64::from(o.center as f32)) as f32,
+        );
     }
     m_origin.set_relt(4, 4, 1.0);
     if passno == 0 {
@@ -1646,7 +1739,9 @@ fn find_optimal_transform(
 /// and everything below the box's top plus 1.1 times its width (at least 190 for a conformed
 /// volume) set to 0.
 fn remove_neck(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Result<(), Fatal> {
-    use larmorx_freesurfer_core::histo::{histo_find_end_of_peak, histo_find_highest_peak_in_region, histo_smooth};
+    use larmorx_freesurfer_core::histo::{
+        histo_find_end_of_peak, histo_find_highest_peak_in_region, histo_smooth,
+    };
     let (_, fmin, fmax) = mri_val_range(g, r.err, mri)?;
     let nbins = nint(g, f64::from(sse::add(sse::sub(fmax, fmin), 1.0)));
     let mut h_mri = mri_histogram(g, r.err, mri, nbins)?;

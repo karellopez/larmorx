@@ -190,9 +190,14 @@ fn matrix_of(
 /// `mriOrthonormalizeTransform(m_L)`: the first three columns made orthonormal (Gram-Schmidt in
 /// `double`, a length below `FLT_EPSILON` taken as 1).
 pub fn orthonormalize(m: &mut Matrix) {
-    let col = |m: &Matrix, c: i32| -> [f64; 3] { std::array::from_fn(|i| f64::from(m.relt(i as i32 + 1, c))) };
+    let col = |m: &Matrix, c: i32| -> [f64; 3] {
+        std::array::from_fn(|i| f64::from(m.relt(i as i32 + 1, c)))
+    };
     let dot = |a: &[f64; 3], b: &[f64; 3]| {
-        sse::add64(sse::add64(sse::mul64(a[0], b[0]), sse::mul64(a[1], b[1])), sse::mul64(a[2], b[2]))
+        sse::add64(
+            sse::add64(sse::mul64(a[0], b[0]), sse::mul64(a[1], b[1])),
+            sse::mul64(a[2], b[2]),
+        )
     };
     let unit = |v: &mut [f64; 3]| {
         let mut len = dot(v, v).sqrt();
@@ -279,7 +284,13 @@ impl Em<'_, '_, '_, '_> {
         let m_l = matrix_of(&mut self.eg, &mut self.out, &mut self.err, p)?;
         let mut fresh = None;
         let inv = inverse(&mut self.eg, &mut self.out, &mut self.err, &mut fresh, &m_l)?;
-        let m = prior_to_source_matrix(&mut self.eg, &mut self.out, &mut self.err, &inv, &self.lp.p2t)?;
+        let m = prior_to_source_matrix(
+            &mut self.eg,
+            &mut self.out,
+            &mut self.err,
+            &inv,
+            &self.lp.p2t,
+        )?;
         let rows = rows4x4(&m).expect("a 4 x 4 real matrix");
         let ni = self.gca.ninputs;
         let terms = match VoxelReader::new(self.mri) {
@@ -352,9 +363,13 @@ impl Em<'_, '_, '_, '_> {
             match gc {
                 Some(gc) => {
                     means[..nu].copy_from_slice(&gc.means[..nu]);
-                    if let Some(inv) =
-                        load_inverse_covariance_matrix(g, &mut self.out, &mut self.err, &gc.covars, ni)?
-                    {
+                    if let Some(inv) = load_inverse_covariance_matrix(
+                        g,
+                        &mut self.out,
+                        &mut self.err,
+                        &gc.covars,
+                        ni,
+                    )? {
                         for a in 0..nu {
                             for b in 0..nu {
                                 inv_cov[a * nu + b] = inv.relt(a as i32 + 1, b as i32 + 1);
@@ -456,7 +471,9 @@ impl Em<'_, '_, '_, '_> {
                     })
                 })
                 .collect();
-            hs.into_iter().map(|h| h.join().expect("a worker")).collect()
+            hs.into_iter()
+                .map(|h| h.join().expect("a worker"))
+                .collect()
         });
         let mut slots: Vec<Option<Vec<Term>>> = (0..parts.len()).map(|_| None).collect();
         for r in results {
@@ -510,7 +527,9 @@ fn find_source_gc_pure<'g>(
         (v > -2147483649.0 && v < 2147483648.0).then_some(v as i32)
     };
     let n = [ratio(p[0])?, ratio(p[1])?, ratio(p[2])?];
-    Some(larmorx_freesurfer_gca::samples::gca_find_gc(gca, n[0], n[1], n[2], label))
+    Some(larmorx_freesurfer_gca::samples::gca_find_gc(
+        gca, n[0], n[1], n[2], label,
+    ))
 }
 
 /// One sample's term without the run's state (one input).
@@ -565,7 +584,12 @@ fn term_pure(
     let dz = grad(at(xv, yv, zv + 1), at(xv, yv, zv - 1), mri.vg.zsize);
     mean = sse::sub(mean, val);
     Some(Some((
-        term(&[mean], &[inv], &[[dx, dy, dz, 1.0]], [xv as f32, yv as f32, zv as f32]),
+        term(
+            &[mean],
+            &[inv],
+            &[[dx, dy, dz, 1.0]],
+            [xv as f32, yv as f32, zv as f32],
+        ),
         det,
     )))
 }
@@ -732,7 +756,9 @@ fn quasi_newton_level(
             let mut iter = 0i32;
             let mut out = Shared(&out_cell);
             let mut err = Shared(&err_cell);
-            open_dfp_min(g, &mut out, &mut err, &mut p, 12, tol as f32, &mut iter, &mut fnew, &mut em)?;
+            open_dfp_min(
+                g, &mut out, &mut err, &mut p, 12, tol as f32, &mut iter, &mut fnew, &mut em,
+            )?;
             if let Some(f) = em.fatal.take() {
                 return Err(f);
             }
@@ -754,7 +780,9 @@ fn quasi_newton_level(
                 em.parms.m_l.set_relt(4, col, 0.0);
             }
             em.parms.m_l.set_relt(4, 4, 1.0);
-            if !(f64::from(sse::div(sse::sub(fold, fnew), fold)) > tol) {
+            // the C loop's condition (a NaN improvement stops it)
+            let go_on = f64::from(sse::div(sse::sub(fold, fnew), fold)) > tol;
+            if !go_on {
                 break;
             }
         }
@@ -821,7 +849,8 @@ pub fn mri_em_align(
             cf("%6.1f", f64::from(pcurrent)),
             cfmt::f(parms.tol, 6)
         );
-        if !(f64::from(sse::div(sse::sub(pcurrent, pold), pold)) > parms.tol) {
+        let go_on = f64::from(sse::div(sse::sub(pcurrent, pold), pold)) > parms.tol;
+        if !go_on {
             break;
         }
     }

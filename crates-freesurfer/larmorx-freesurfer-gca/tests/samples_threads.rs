@@ -124,7 +124,10 @@ fn threads_give_one_threads_bits() {
         let vn = run(threads, &mut many, &mut g);
         assert_eq!(v1.to_bits(), vn.to_bits(), "{threads} threads");
         for (a, b) in one.iter().zip(&many) {
-            assert_eq!((a.x, a.y, a.z, a.log_p.to_bits()), (b.x, b.y, b.z, b.log_p.to_bits()));
+            assert_eq!(
+                (a.x, a.y, a.z, a.log_p.to_bits()),
+                (b.x, b.y, b.z, b.log_p.to_bits())
+            );
         }
     }
     // the untouched evaluation: the same mean, the same voxels

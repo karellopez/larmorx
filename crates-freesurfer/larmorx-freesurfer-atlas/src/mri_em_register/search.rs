@@ -13,6 +13,9 @@
 //! same answer for any thread count. What an evaluation leaves in the samples (the voxel each
 //! sample last fell in) is replayed in the grid's order.
 
+// FreeSurfer's index loops kept as written
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 
 use larmorx_core::cfmt;
@@ -67,7 +70,9 @@ fn inverse_pure(m: &[[f32; 4]; 4]) -> Option<[[f32; 4]; 4]> {
     if inv.iter().any(|v| !v.is_finite()) {
         return None;
     }
-    Some(std::array::from_fn(|r| std::array::from_fn(|c| inv[r * 4 + c])))
+    Some(std::array::from_fn(|r| {
+        std::array::from_fn(|c| inv[r * 4 + c])
+    }))
 }
 
 /// What the searches share: the atlas, the samples, the input volume, the log probability's
@@ -101,12 +106,7 @@ impl Searcher<'_, '_> {
     /// applied in order. `None` when a candidate needs FreeSurfer's own path (a matrix whose
     /// inverse fails, a coordinate past `int`, a volume not read straight): the caller then
     /// evaluates in order with [`Searcher::local`].
-    fn scan(
-        &self,
-        gcas: &mut [GcaSample],
-        mri: &Mri,
-        cands: &[[[f32; 4]; 4]],
-    ) -> Option<Vec<f32>> {
+    fn scan(&self, gcas: &mut [GcaSample], mri: &Mri, cands: &[[[f32; 4]; 4]]) -> Option<Vec<f32>> {
         if self.gca.ninputs != 1 {
             return None;
         }
@@ -126,13 +126,7 @@ impl Searcher<'_, '_> {
                 let inv = inverse_pure(c)?;
                 let rows = mul44(&inv, &p2t);
                 vals.push(larmorx_freesurfer_gca::samples::mean_log_p_pure(
-                    ro,
-                    &rows,
-                    &reader,
-                    mri,
-                    clamp,
-                    libm,
-                    &mut last,
+                    ro, &rows, &reader, mri, clamp, libm, &mut last,
                 )?);
             }
             Some((vals, last))
@@ -148,7 +142,9 @@ impl Searcher<'_, '_> {
                         sc.spawn(move || work(lo, hi))
                     })
                     .collect();
-                hs.into_iter().map(|h| h.join().expect("a worker")).collect()
+                hs.into_iter()
+                    .map(|h| h.join().expect("a worker"))
+                    .collect()
             })
         };
         let mut out = Vec::with_capacity(n);
@@ -270,7 +266,11 @@ pub fn find_optimal_translation(
             }
             v
         };
-        let (xs, ys, zs) = (axis(min_trans, max_trans), axis(min_trans, max_trans), axis(min_trans, max_trans));
+        let (xs, ys, zs) = (
+            axis(min_trans, max_trans),
+            axis(min_trans, max_trans),
+            axis(min_trans, max_trans),
+        );
         let mut pts = Vec::with_capacity(xs.len() * ys.len() * zs.len());
         let mut cands = Vec::with_capacity(pts.capacity());
         for &x in &xs {
@@ -376,9 +376,14 @@ pub fn find_optimal_linear_xform(
     let mut max_log_p = f64::from(s.local(g, r, gcas, mri, m_l)?);
     let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
     for _i in 0..nreductions {
-        let delta_trans = f64::from(sse::div(sse::sub(max_trans, min_trans), sse::sub(trans_steps, 1.0)));
-        let mut delta_scale =
-            f64::from(sse::div(sse::sub(max_scale, min_scale), sse::sub(scale_steps, 1.0)));
+        let delta_trans = f64::from(sse::div(
+            sse::sub(max_trans, min_trans),
+            sse::sub(trans_steps, 1.0),
+        ));
+        let mut delta_scale = f64::from(sse::div(
+            sse::sub(max_scale, min_scale),
+            sse::sub(scale_steps, 1.0),
+        ));
         if fzero(delta_scale) || set.rigid {
             delta_scale = f64::from(max_scale);
         }
@@ -387,7 +392,10 @@ pub fn find_optimal_linear_xform(
             max_angle = 0.0;
             1.0
         } else {
-            f64::from(sse::div(sse::sub(max_angle, min_angle), sse::sub(angle_steps, 1.0)))
+            f64::from(sse::div(
+                sse::sub(max_angle, min_angle),
+                sse::sub(angle_steps, 1.0),
+            ))
         };
         if show {
             let deg = |v: f64| sse::div64(sse::mul64(360.0, v), 2.0 * std::f64::consts::PI);

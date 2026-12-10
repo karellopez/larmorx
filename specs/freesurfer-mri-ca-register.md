@@ -444,7 +444,11 @@ section says).
   (FS-272, below).
 - **Smoothness** `E_S = Σ_p (1 / n_p) Σ_q |d(q) − d(p)|²`, `d(p) = φ(p) − φ⁰(p)` the displacement from the original
   position, `q` over the 26 neighbours of `p` with each index clamped to the grid (so a border node counts itself in
-  place of a missing neighbour), position-invalid neighbours left out, `n_p` their count.
+  place of a missing neighbour), position-invalid neighbours left out, `n_p` their count; a node with `n_p` = 0 adds
+  nothing (MUST: this sum). FreeSurfer stores each displacement as a `float`, takes the neighbour differences in
+  `float` and sums their squares in double, in strides of the node grid's x axis whose width depends on its thread
+  count, so the energy's last bits change with the thread count (FS-1402; the recorded morphs do not: §1). FREE: the
+  precision and the summation order (the last bits of the RMS).
 - **Label** `E_L = Σ_p |δ_p|` over the nodes the label term marked (§4.8), `δ_p` the distance it found for `p`.
 - The weighted energies are summed; the **RMS** of the descent is `sqrt(E / (W_p H_p D_p))` (all nodes counted,
   valid or not: FREE how it is summed; MUST that the stopping rules of §4.6 see this quantity).
@@ -539,9 +543,10 @@ whose direction is FreeSurfer's own (MUST: it decides where the registration goe
    parallelepipeds `p` belongs to (four `a₁`, at the corners `p`, `p − e_x`, `p − e_y`, `p − e_z`; four `a₂`, at `p`,
    `p + e_x`, `p + e_y`, `p + e_z`; each only when all four of its nodes exist and are not position-invalid and its
    original volume is not 0), each contributes `(k / a⁰) · 1 / (1 + exp(min(k a / a⁰, 200)))` times the derivative of
-   its signed volume with respect to `φ(p)` (for `a₂` the left-handed sign). Then, with `m` the largest `|g|` over all
-   nodes after steps 1 to 3: when `|g_J(p)| > 10 m`, `m > 0` and `|g_J(p)| > 1`, `g_J(p)` is scaled to length `m`.
-   `g += g_J`.
+   its signed volume with respect to `φ(p)` (for `a₂` the left-handed sign). `g += g_J`, **with no limit** (MUST):
+   FreeSurfer's rule that would scale `g_J(p)` to length `m` (the largest `|g|` over all nodes after steps 1 to 3) when
+   `|g_J(p)| > 10 m`, `m > 0` and `|g_J(p)| > 1` never applies in the official build, because the largest `|g|` it uses
+   is always 0 (FS-1401).
 5. **Smoothing**: each component of `g` over the node grid is convolved with a Gaussian of σ = `sqrt(2a / π)` nodes
    (`a` the level's averages; none when `a` is 0) (`specs/freesurfer-filter.md` §9's kernel; MUST the σ).
 6. **Borders**: each border face's nodes take the gradient of their inner neighbour (faces z, then y, then x).
@@ -573,8 +578,7 @@ none is left, or after 1,000 rounds unless the count is still falling; `after <r
 = <n>`. Nodes still negative then: **the fold descent**, a descent on the Jacobian term alone (not reached on the
 recorded heads: no such line in their logs **(observed)**): every other weight 0, `λ_J` 1, no averaging (`a` = 0),
 folds allowed in its search; `starting rms=%2.3f, neg=%d, removing folds in lattice....` (the RMS of §4.4 with those
-weights); then rounds: the gradient (§4.7's steps 4 and 6 only: with the other terms 0 the Jacobian limit of step 4
-never applies), a searched step (the line search above with `a` = 0, its base `dt₀` 0.1 in the first round and 1e-6
+weights); then rounds: the gradient (§4.7's steps 4 and 6 only), a searched step (the line search above with `a` = 0, its base `dt₀` 0.1 in the first round and 1e-6
 in the later ones; the momentum is cleared, so the move is the step times the gradient), the RMS and its percentage
 change, and `iter %d, dt=%2.6f: new neg %d, old_neg %d, delta %d, rms=%2.3f (%2.3f%%)` (the round, the step, the
 negative nodes after and before, their difference, the RMS, the change); after more than 10 consecutive rounds with
@@ -978,6 +982,8 @@ else ran on the machine.
 | FS-277 | the label term's last step sets the displacement to `λ_L · d` with no limit, discarding the ±1 limit of its earlier step (moves of up to `label_dist`, 10 voxels, per gradient before smoothing) (§4.8 step 3) | rule D: kept in both modes until measured | the same |
 | FS-278 | the label term's anterior/posterior check: a node it removes keeps the displacement the earlier steps added (it only stops being a label node), and the manual-point exemption reads a flag from the morph that is never set (§4.8 step 3) | rule D: kept in both modes until measured | the same |
 | FS-279 | the renormalisation builds every input frame's atlas histogram (and the peaks of step 5) from the classes' first-frame means, so a second input frame is fitted against the first frame's intensities (§4.9 step 3.3; not recon-all's one-frame call) | rule A: each frame's own means | the first frame's means for every frame |
+| FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
+| FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
 
 ## 9. Next (relay 28 of the spec writer)
 

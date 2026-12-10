@@ -73,3 +73,28 @@ energies' bits and the files written.
   zeros, `max_norm > 0` is false and the limit never applies. FreeSurfer's results (and the
   recorded `talairach.m3z`) are those of the unlimited term; whether the intended limit would help
   is to be measured once the registration runs (rule D).
+
+## Constants that differ between files (relay 64)
+
+- gcamorph.cpp defines its own `MIN_VAR` as `MIN_STD * MIN_STD` with `MIN_STD` 2.0 (a `double`, 4),
+  while gca.cpp's is `(5 * 5)` (an `int`, 25): `GCAunifyVariance` gives the classes 25, but the
+  log-likelihood energy and term of a node without a class divide by 4 (in `double`). The probe's
+  small case found it (`llscan`: 39 nodes whose class search found none).
+- `DZERO(d)` is `|d| < 1e-15` (`include/macros.h`), not `DBL_EPSILON`; `FZERO(f)` is `|f| <
+  FLT_EPSILON`.
+
+## The log-likelihood term and the integration step (relay 64)
+
+- `gcamLogLikelihoodTerm` reads the smoothed input made by `MRIconvolveGaussian(mri, NULL, kernel)`,
+  which clones the input: a byte input gives a byte smoothed volume (the smoothed values rounded),
+  whose gradient (central differences of trilinear samples at +-1 voxel, over twice the voxel size)
+  is normalised unless its norm is 0 (`FZERO`). The class's inverse variance comes from
+  `MatrixInverse` of the 1 x 1 covariance; both products (`MatrixMultiply`) sum in `float` from 0.
+  Its debugging line prints the gradient where its format says `vox` and the position where it says
+  `dI` (and its third `vox` field with `%F`).
+- `gcamApplyGradient` computes each move in `float` (`dx * dt + odx * momentum`, no fused
+  multiply-add in the official build) and adds it to the `double` position; `gcamUndoGradient`
+  subtracts the last move and clears the momentum.
+- The port computes each term's per-node values on the call's threads from the unchanged nodes and
+  adds them in order, and each energy's per-range or per-node values likewise: one answer for any
+  thread count (tests/careg_official.rs runs 1, 2, 3 and 8 threads).

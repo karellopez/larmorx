@@ -395,3 +395,102 @@ fn the_morph_resampling_has_one_answer_for_any_thread_count() {
         }
     }
 }
+
+/// A two-frame volume of bytes (`(5 x + 3 y + 7 z + 11 f) mod 256`) and its float copy.
+fn bytes2(g: &mut Globals, n: i32) -> (Mri, Mri) {
+    use larmorx_freesurfer_mri::mri::MRI_UCHAR;
+    let (mut o, mut e) = (Vec::new(), Vec::new());
+    let mut b = mri_alloc_sequence(g, &mut o, &mut e, n, n, n, MRI_UCHAR, 2).unwrap();
+    let mut f32v = mri_alloc_sequence(g, &mut o, &mut e, n, n, n, MRI_FLOAT, 2).unwrap();
+    for f in 0..2 {
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    let v = ((x * 5 + 3 * y + 7 * z + 11 * f) % 256) as f32;
+                    mri_set_vox_val(g, &mut e, &mut b, x, y, z, f, v, 0).unwrap();
+                    mri_set_vox_val(g, &mut e, &mut f32v, x, y, z, f, v, 0).unwrap();
+                }
+            }
+        }
+    }
+    (b, f32v)
+}
+
+/// `GCAMmorphToAtlas` of a volume of bytes (fs.volume's byte sampler, the voxels written straight
+/// into the new byte volume; relay 63 of track A) with points between -1 and 0 along z in columns
+/// 6 and 10 (FS-932, met on the threads): one answer for 1, 2, 3, 5 and 8 threads (voxel bits,
+/// streams, notices in order), in both modes, one frame or both; and the bytes are those the float
+/// copy's samples give through `MRIsetVoxVal`'s rounding (the general sampler and writer).
+#[test]
+fn byte_volumes_and_first_slice_points_on_threads() {
+    let env = Environment::default();
+    let n = 12;
+    let run = |mode: UpstreamDefects, threads: usize, frame: i32, float: bool| {
+        let mut g = Globals::new(mode);
+        g.threads = threads;
+        let (b, f) = bytes2(&mut g, n);
+        let src = if float { f } else { b };
+        let mut gc = identity(&mut g, n, 0.0);
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    let node = gc.node_mut(x, y, z);
+                    if z == 0 && (x == 6 || x == 10) {
+                        node.z = -0.5;
+                        node.x += 0.25;
+                    } else if (x + y + z) % 7 != 0 {
+                        // off the grid points (trilinear); every 7th stays whole (nearest)
+                        node.x += f64::from((x * 7 + y * 3 + z) % 5) * 0.3 - 0.6;
+                        node.y += f64::from((x + 2 * z) % 3) * 0.25;
+                        node.z += 0.5 + f64::from((y + z) % 4) * 0.2;
+                    }
+                }
+            }
+        }
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let m = morph::gcam_morph_to_atlas(
+            &mut g,
+            &mut o,
+            &mut e,
+            &env,
+            &src,
+            &gc,
+            None,
+            frame,
+            SAMPLE_TRILINEAR,
+        )
+        .unwrap()
+        .into_new()
+        .unwrap();
+        let notes: Vec<String> = g
+            .notices
+            .as_slice()
+            .iter()
+            .map(|x| format!("{} {}", x.defect.id, x.detail))
+            .collect();
+        (m.chunk.clone().unwrap(), o, e, notes)
+    };
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for frame in [-1, 1] {
+            let one = run(mode, 1, frame, false);
+            assert!(one.3.iter().any(|s| s.starts_with("FS-932")), "{mode:?}");
+            for t in [2, 3, 5, 8] {
+                assert!(
+                    run(mode, t, frame, false) == one,
+                    "{mode:?} frame {frame} on {t} threads"
+                );
+            }
+            // the float copy's samples, rounded as MRIsetVoxVal rounds them into bytes
+            let fl = run(mode, 1, frame, true);
+            let want: Vec<u8> =
+                fl.0.chunks_exact(4)
+                    .map(|c| {
+                        let v = f32::from_le_bytes(c.try_into().unwrap()).clamp(0.0, 255.0);
+                        (f64::from(v) + 0.5) as u8
+                    })
+                    .collect();
+            assert_eq!(one.0, want, "{mode:?} frame {frame}: bytes against floats");
+            assert_eq!(one.3, fl.3, "{mode:?} frame {frame}: notices");
+        }
+    }
+}

@@ -456,8 +456,13 @@ e_z) − φ(p)`. The node's **area** is the mean of those it has; a node with ne
 **negative** when one of its volumes is 0 or below while its original one is above 0; `neg` counts them.
 
 **FS-272**: in `E_J`, a node with `−k a₁/a₁⁰ > 200` (a parallelepiped inverted to −10 times its original volume)
-adds nothing for `a₁` but 200 for `a₂`. Rule C (both modes keep it: the descent with the default folding rule never
-reaches it; recorded runs give no such node); measured in relay 28 on the band's runs.
+adds nothing for `a₁` but 200 for `a₂` (the barrier's value there is about `−k a / a⁰`, so FreeSurfer under-weights
+such inversions). **Measured** (relay 28, `compare.py band`'s folds): the final morphs of FreeSurfer's runs (the
+recorded ones and the perturbed realisations on ds000005-sub-01, ds000228-sub-pixar008 and ds005003-sub-RS001) have
+no negative node, and their smallest volume ratio against the file's original positions is 0.013 to 0.31, so no
+accepted state is near the range. The line search's trial positions can enter it in registrations 3 and 4 (folds
+allowed in the search; candidates up to 25,600 times the base step), and a black-box run cannot see those. Rule D:
+kept in both modes until the replica (track A) counts the trial states in that range on the recorded heads.
 
 ### 4.5 The schedule (MUST)
 
@@ -960,7 +965,7 @@ else ran on the machine.
 |---|---|---|---|
 | FS-271 | an option given fewer arguments than it takes: reads past the arguments (a crash for numbers and files read at once) | `mri_ca_register: option <argument> needs more arguments`, status 1 | the same (rule B; FreeSurfer's crash is not reproduced) |
 | FS-273 | a 101st `-ri` writes past the table of 100 names; the count's check then does not fire (§2.7) | `mri_ca_register: too many intensity files specified (max 100)`, status 253 | the same (rule B; memory contents) |
-| FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule C: kept in both modes (measured in relay 28) | the same |
+| FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule D: kept in both modes; no accepted state of FreeSurfer's runs comes near it (relay 28), its trial states wait for the replica's count | the same |
 | FS-274 | the renormalisation's MR histogram places bin `i` at `(i + 1) b`, one bin above the values it counts: the windows keep `lo − 1` to `hi − 1` (and the top value), the peak's position used in the range checks and printed is one above its value (§4.9 steps 2 and 3.4) | rule D: FreeSurfer's kept in both modes until measured | the same |
 | FS-275 | the label term takes the right white matter's class (41) for every white-matter-like node label other than 2, left ones included; those left nodes then have no such class and are skipped (§4.8 step 1) | rule D: kept in both modes until measured | the same |
 | FS-276 | the label term's regional classifier gives a label whose prior weights sum to 0 undefined (NaN) numbers; such a class never wins, or wins every comparison when it is the first (§4.8 step 1) | rule D: kept in both modes until measured | the same |

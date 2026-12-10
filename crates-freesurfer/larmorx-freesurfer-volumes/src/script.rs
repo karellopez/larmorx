@@ -425,10 +425,16 @@ impl<'a> Sh<'a> {
             match std::fs::metadata(&at) {
                 Ok(m) if m.is_dir() => continue,
                 Ok(_) => {
+                    // the last name an existing file: mkdir's EEXIST
+                    let why = if at == p {
+                        "File exists"
+                    } else {
+                        "Not a directory"
+                    };
                     let shown = shown_part(name, &p, &at);
                     let _ = writeln!(
                         self.err,
-                        "mkdir: cannot create directory {}: Not a directory",
+                        "mkdir: cannot create directory {}: {why}",
                         quoted(&shown)
                     );
                     return 1;
@@ -588,6 +594,130 @@ impl<'a> Sh<'a> {
         };
         let _ = self.err.flush();
         (status, buf)
+    }
+
+    /// `prog args |& tee ...`: a program run by name with its two streams in one pipe, as the C
+    /// library writes them there: standard error at once, standard output through its buffer of
+    /// 4,096 bytes (a pipe's), passed on when full, when the program flushes it and at its end.
+    /// The program's status, the pipe's bytes; larmorx's own notice lines (`larmorx: ...`) go to
+    /// the script's standard error instead (they are not FreeSurfer's).
+    pub fn run_merged(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+        let settings = self.child();
+        let pipe = std::cell::RefCell::new(Pipe::default());
+        let status = {
+            let mut o = PipeOut(&pipe);
+            let mut e = PipeErr(&pipe);
+            match crate::PROGRAMS.iter().find(|p| p.name == prog) {
+                Some(p) => (p.run)(args, &settings, &mut o, &mut e),
+                None => {
+                    let _ = writeln!(e, "{prog}: Command not found.");
+                    1
+                }
+            }
+        };
+        let mut p = pipe.into_inner();
+        p.end();
+        // a program that writes its standard output at its end (the C library's buffer kept
+        // whole for what a crash loses): the order of its two streams in the pipe, when it printed
+        // C++ error messages, is not FreeSurfer's
+        if HOLDS_STDOUT.contains(&prog) && p.cerr && p.out_bytes > 0 {
+            let _ = writeln!(
+                self.err,
+                "larmorx: {}: the order of {prog}'s standard output and its error messages in the pipe is not reproduced (it writes its standard output at its end)",
+                self.name
+            );
+        }
+        let _ = self.err.write_all(&p.notes);
+        let _ = self.err.flush();
+        (status, p.bytes)
+    }
+
+    /// tcsh's line for a program of a pipeline that a signal ended (a ported program's status
+    /// 128 + the signal, as where FreeSurfer's crashes): `Segmentation fault`, ...
+    pub fn signal_line(&mut self, status: u8) {
+        let line = match status {
+            134 => "Abort",
+            135 => "Bus error",
+            136 => "Floating exception",
+            137 => "Killed",
+            139 => "Segmentation fault",
+            _ => return,
+        };
+        // (a blank where tcsh would add `(core dumped)`)
+        let _ = writeln!(self.err, "{line} ");
+    }
+
+    /// tcsh's `which <name>` for a program outside FreeSurfer (`bc`): the first `<folder>/<name>`
+    /// of `PATH` that is an executable file, else `<name>: Command not found.` (both on standard
+    /// output); `true` when found.
+    pub fn which_line(&mut self, name: &str) -> (bool, String) {
+        let path = self.var("PATH").unwrap_or_default();
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        for d in path.split(sep) {
+            let d = if d.is_empty() { "." } else { d };
+            let full = format!("{d}/{name}");
+            if is_executable(&self.path(&full)) {
+                return (true, full);
+            }
+        }
+        (false, format!("{name}: Command not found."))
+    }
+
+    /// `mv from to` (GNU mv): into `to` when it is a folder; its message and status 1 when the
+    /// move fails.
+    pub fn mv(&mut self, from: &str, to: &str) -> u8 {
+        let src = self.path(from);
+        let mut shown = to.to_owned();
+        let mut dst = self.path(to);
+        if from != "/dev/null"
+            && std::fs::metadata(&dst).is_ok_and(|m| m.is_dir())
+            && std::fs::symlink_metadata(&src).is_ok_and(|m| !m.is_dir())
+        {
+            let base = crate::csh::basename(from);
+            shown = format!("{}/{base}", to.trim_end_matches('/'));
+            dst = dst.join(base);
+        }
+        // /dev/null is never moved (Linux: its folder is the system's)
+        let e = if from == "/dev/null" {
+            Some("Permission denied".to_owned())
+        } else {
+            if let Err(e) = std::fs::symlink_metadata(&src) {
+                let _ = writeln!(self.err, "mv: cannot stat {}: {}", quoted(from), reason(&e));
+                return 1;
+            }
+            std::fs::rename(&src, &dst).err().map(|e| reason(&e))
+        };
+        match e {
+            None => 0,
+            Some(r) => {
+                let _ = writeln!(
+                    self.err,
+                    "mv: cannot move {} to {}: {r}",
+                    quoted(from),
+                    quoted(&shown)
+                );
+                1
+            }
+        }
+    }
+
+    /// `rm -r name` (GNU rm): a missing name `rm: cannot remove 'name': No such file or
+    /// directory`.
+    pub fn rm_r(&mut self, name: &str) {
+        let p = self.path(name);
+        let r = match std::fs::symlink_metadata(&p) {
+            Err(e) => Err(e),
+            Ok(m) if m.is_dir() => std::fs::remove_dir_all(&p),
+            Ok(_) => std::fs::remove_file(&p),
+        };
+        if let Err(e) = r {
+            let _ = writeln!(
+                self.err,
+                "rm: cannot remove {}: {}",
+                quoted(name),
+                reason(&e)
+            );
+        }
     }
 
     /// `fs_time prog args...` (module documentation): the command's status and everything on
@@ -782,6 +912,129 @@ pub fn reason(e: &std::io::Error) -> String {
     match errno_of(e) {
         Some(n) => strerror(n),
         None => e.to_string(),
+    }
+}
+
+/// Whether `p` is a file the user may run (elsewhere than on Unix: a file).
+fn is_executable(p: &Path) -> bool {
+    match std::fs::metadata(p) {
+        Ok(m) if m.is_file() => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                m.permissions().mode() & 0o111 != 0
+            }
+            #[cfg(not(unix))]
+            {
+                true
+            }
+        }
+        _ => false,
+    }
+}
+
+/// One pipe holding a program's two streams ([`Sh::run_merged`]).
+#[derive(Default)]
+struct Pipe {
+    /// What the pipe holds.
+    bytes: Vec<u8>,
+    /// Standard output's buffer.
+    out: Vec<u8>,
+    /// The start of the current line of standard error, while its kind is not known.
+    line: Vec<u8>,
+    /// The current line of standard error: larmorx's notice (`Some(true)`), the program's
+    /// (`Some(false)`), or not yet known.
+    note: Option<bool>,
+    /// larmorx's notice lines.
+    notes: Vec<u8>,
+    /// Whether a C++ error message came, and how many bytes of standard output.
+    cerr: bool,
+    out_bytes: usize,
+}
+
+/// The ported programs that write their standard output only at their end.
+const HOLDS_STDOUT: [&str; 2] = ["AntsN4BiasFieldCorrectionFs", "mri_mask"];
+
+const PIPE_BUFFER: usize = 4096;
+const NOTE: &[u8] = b"larmorx: ";
+/// The starts of the lines FreeSurfer's C++ programs write through `std::cerr` (`fs::error`,
+/// `fs::warning`, `fs::fatal`, `ErrorPrintf`, `ErrorExit`): `std::cerr` is tied to `std::cout`,
+/// which flushes standard output first.
+const CERR: [&[u8]; 2] = [b"error: ", b"warning: "];
+
+impl Pipe {
+    fn put_out(&mut self, b: &[u8]) {
+        self.out_bytes += b.len();
+        self.out.extend_from_slice(b);
+        while self.out.len() >= PIPE_BUFFER {
+            let rest = self.out.split_off(PIPE_BUFFER);
+            let full = std::mem::replace(&mut self.out, rest);
+            self.bytes.extend_from_slice(&full);
+        }
+    }
+    fn flush_out(&mut self) {
+        let o = std::mem::take(&mut self.out);
+        self.bytes.extend_from_slice(&o);
+    }
+    fn put_err(&mut self, b: &[u8]) {
+        for &c in b {
+            match self.note {
+                Some(true) => self.notes.push(c),
+                Some(false) => self.bytes.push(c),
+                None => {
+                    self.line.push(c);
+                    let l = &self.line;
+                    let open = |p: &[u8]| p.starts_with(l) && l.len() < p.len();
+                    if c != b'\n' && (open(NOTE) || CERR.iter().any(|p| open(p))) {
+                        continue;
+                    }
+                    let note = l.starts_with(NOTE);
+                    if CERR.iter().any(|p| l.starts_with(p)) {
+                        self.cerr = true;
+                        self.flush_out();
+                    }
+                    let l = std::mem::take(&mut self.line);
+                    if note {
+                        self.notes.extend_from_slice(&l);
+                    } else {
+                        self.bytes.extend_from_slice(&l);
+                    }
+                    self.note = Some(note);
+                }
+            }
+            if c == b'\n' {
+                self.note = None;
+            }
+        }
+    }
+    fn end(&mut self) {
+        self.flush_out();
+        let l = std::mem::take(&mut self.line);
+        self.bytes.extend_from_slice(&l);
+    }
+}
+
+struct PipeOut<'p>(&'p std::cell::RefCell<Pipe>);
+struct PipeErr<'p>(&'p std::cell::RefCell<Pipe>);
+
+impl Write for PipeOut<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().put_out(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.borrow_mut().flush_out();
+        Ok(())
+    }
+}
+
+impl Write for PipeErr<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().put_err(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 

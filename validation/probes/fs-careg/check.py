@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: Apache-2.0
+"""mri_ca_register's library calls on the recorded heads: FreeSurfer 8.2.0 (``fscareg``) against
+the port (fs.gca's example ``careg_probe``), one function at a time.
+
+CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it names FreeSurfer's functions).
+
+For every recorded classic run (``oracles/freesurfer-8.2.0/runs/*-classic*``: recon-all's one
+``mri_ca_register`` step; a one-thread run is kept only when its inputs differ from the run's at
+four threads) the step's inputs (``norm.mgz``, ``brainmask.mgz``, ``transforms/talairach.lta``)
+and its recorded output (``transforms/talairach.m3z``, a realistic deformed state) are copied
+from the recording's blobs into ``<workspace>/oracles/inputs/fs-careg/<run>/``, and an op set
+(``SETS`` below; ``fscareg.cpp`` describes every op) runs on both sides: the official functions
+through the oracle-output cache (``OMP_NUM_THREADS`` from ``--threads``, one by default), the
+port's example with the same thread count, in both modes. Compared: every printed line (the
+per-field hashes of the morph's nodes, the energies' bits, the returns) and every file an op
+writes (byte for byte). A difference names the first op and line; ``--dump`` then re-runs both
+sides with ``dump`` in place of ``hash`` (uncached, about 540 MB per dump) and prints the first
+nodes and fields that differ.
+
+    python -P validation/probes/fs-careg/check.py [--set init] [--runs ds000005,...] \\
+        [--port <careg_probe>] [--threads N] [--dump] [--json out.json]
+
+Without ``--port`` only the official side runs (its outputs cached for later relays). Run it inside
+``scripts/orchestration/boxed.sh`` (each side holds the atlas, about 1 GiB, and the morph's two
+million nodes: 8 GiB per run at a time).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer.recording import Recording  # noqa: E402
+from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+
+GCA = "average/RB_all_2020-01-02.gca"
+
+# The op sets: each a list of ops after the set-up (fscareg.cpp). Later relays add their own.
+SETS: dict[str, list[str]] = {
+    # GCAMinit's state, its .m3z, the energies at the start and on the recorded final positions
+    "init": [
+        "hash",
+        "write",
+        "init.m3z",
+        "energy",
+        "pos",
+        "talairach.m3z",
+        "metric",
+        "hash",
+        "energy",
+        "sse",
+    ],
+}
+
+# The dump's node record: (name, struct format) in order (fscareg.cpp's FIELDS).
+_D1 = "x y z origx origy origz saved_origx saved_origy saved_origz xs ys zs xs2 ys2 zs2"
+_F1 = "log_p dx dy dz odx ody odz jx jy jz area area1 area2 orig_area orig_area1 orig_area2"
+FIELDS = (
+    [("invalid", "i"), ("label", "i")]
+    + [(n, "d") for n in _D1.split(" ")]
+    + [(n, "i") for n in ("xn", "yn", "zn", "n")]
+    + [("prior", "f"), ("gc_node", "i"), ("gc_index", "i")]
+    + [(n, "f") for n in _F1.split(" ")]
+    + [("status", "i"), ("label_dist", "f"), ("last_se", "f"), ("predicted_val", "f")]
+    + [("sum_ci_vi_ui", "d"), ("sum_ci_vi", "d"), ("target_dist", "f")]
+)
+NODE = struct.Struct("<" + "".join(f for _, f in FIELDS))
+HEADER = 8 + 8 * 4 + 2 * 8 + 4 + 16 * 4 + 3 * (3 * 4 + 8)
+
+
+def probe_binary(ws: Path) -> Path:
+    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-careg" / "fscareg"
+    if not exe.is_file():
+        raise SystemExit(f"no {exe}: run validation/probes/fs-careg/build.sh first")
+    return exe
+
+
+def careg_runs(ws: Path, only: list[str] | None) -> list[tuple[str, dict[str, Path]]]:
+    """Each run's name and its case files (copied once into ``oracles/inputs/fs-careg/<run>``)."""
+    out: list[tuple[str, dict[str, Path]]] = []
+    seen: set[tuple[str, ...]] = set()
+    root = ws / "oracles" / "freesurfer-8.2.0" / "runs"
+    for d in sorted(root.glob("*-classic*")):
+        if only and not any(d.name.startswith(o) for o in only):
+            continue
+        run = Recording(d)
+        step = run.select("mri_ca_register")
+        want = {"norm.mgz": "mri/norm.mgz", "brainmask.mgz": "mri/brainmask.mgz",
+                "talairach.lta": "mri/transforms/talairach.lta"}  # fmt: skip
+        shas = {k: step.before[v] for k, v in want.items()}
+        key = tuple(shas[k] for k in sorted(shas))
+        if key in seen:
+            continue
+        seen.add(key)
+        shas["talairach.m3z"] = step.outputs["mri/transforms/talairach.m3z"]
+        case = ws / "oracles" / "inputs" / "fs-careg" / d.name
+        case.mkdir(parents=True, exist_ok=True)
+        files = {}
+        for k, sha in shas.items():
+            p = case / k
+            if not p.is_file():
+                shutil.copyfile(run.blob(sha), p)
+            files[k] = p
+        out.append((d.name, files))
+    return out
+
+
+def written(ops: list[str]) -> list[str]:
+    return [ops[i + 1] for i, op in enumerate(ops[:-1]) if op in ("write", "dump")]
+
+
+def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
+                 threads: int, cache: bool = True) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
+    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"official-t{threads}"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for k in ("norm.mgz", "brainmask.mgz", "talairach.lta", "talairach.m3z"):
+        shutil.copyfile(files[k], work / k)
+    args = ["norm.mgz", "brainmask.mgz", str(ws / FS_HOME / GCA), "talairach.lta", *ops]
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "FS_DISABLE_LANG": "1",
+           "OMP_NUM_THREADS": str(threads), **freesurfer_env()}  # fmt: skip
+    outs = [work / f for f in written(ops)]
+    if cache:
+        done = oracle_cache.run([str(exe), *args], env=env, cwd=work, outputs=outs,
+                                policy=oracle_cache.Policy(threads=threads, family="freesurfer"),
+                                timeout=3600, runner="fs-careg-probe",
+                                inputs=[work / k for k in files])  # fmt: skip
+        rc, so, se = done.returncode, done.stdout, done.stderr
+    else:
+        p = subprocess.run([str(exe), *args], env=env, cwd=work, capture_output=True, text=True,
+                           timeout=3600, check=False)  # fmt: skip
+        rc, so, se = p.returncode, p.stdout, p.stderr
+    return rc, so, se, {f: (work / f).read_bytes() for f in written(ops) if (work / f).is_file()}
+
+
+def run_port(port: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
+             threads: int, mode: str) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
+    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"port-{mode}-t{threads}"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for k in ("norm.mgz", "brainmask.mgz", "talairach.lta", "talairach.m3z"):
+        shutil.copyfile(files[k], work / k)
+    env = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
+    env.update(freesurfer_env())
+    args = [str(port), mode, str(threads), "norm.mgz", "brainmask.mgz", str(ws / FS_HOME / GCA),
+            "talairach.lta", *ops]  # fmt: skip
+    p = subprocess.run(args, env=env, cwd=work, capture_output=True, text=True, timeout=3600,
+                       check=False)  # fmt: skip
+    return (
+        p.returncode,
+        p.stdout,
+        p.stderr,
+        {f: (work / f).read_bytes() for f in written(ops) if (work / f).is_file()},
+    )
+
+
+def first_dump_differences(a: bytes, b: bytes, limit: int = 8) -> list[str]:
+    out = []
+    if a[:HEADER] != b[:HEADER]:
+        out.append("header differs")
+    n = (min(len(a), len(b)) - HEADER) // NODE.size
+    for i in range(n):
+        o = HEADER + i * NODE.size
+        ra, rb = a[o : o + NODE.size], b[o : o + NODE.size]
+        if ra == rb:
+            continue
+        va, vb = NODE.unpack(ra), NODE.unpack(rb)
+        diff = [
+            f"{FIELDS[k][0]} {va[k]!r} != {vb[k]!r}" for k in range(len(FIELDS)) if va[k] != vb[k]
+        ]
+        out.append(f"node {i}: " + "; ".join(diff[:6]))
+        if len(out) >= limit:
+            break
+    if len(a) != len(b):
+        out.append(f"sizes {len(a)} != {len(b)}")
+    return out
+
+
+def first_line_difference(a: str, b: str) -> str | None:
+    la, lb = a.splitlines(), b.splitlines()
+    for i, (x, y) in enumerate(zip(la, lb, strict=False)):
+        if x != y:
+            return f"line {i + 1}: {x!r} != {y!r}"
+    if len(la) != len(lb):
+        return f"lines {len(la)} != {len(lb)}"
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--set", default="init", choices=sorted(SETS))
+    ap.add_argument("--runs", help="comma-separated run name prefixes (default: every classic run)")
+    ap.add_argument("--port", type=Path, help="the port's careg_probe example")
+    ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--dump", action="store_true", help="on a difference, compare full dumps")
+    ap.add_argument("--json", type=Path)
+    a = ap.parse_args(argv)
+    ws = workspace()
+    if ws is None:
+        raise SystemExit("no workspace with oracles/")
+    exe = probe_binary(ws)
+    ops = SETS[a.set]
+    rows = []
+    for name, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
+        off = run_official(exe, ws, name, files, ops, a.threads)
+        row: dict = {"run": name, "official_status": off[0]}
+        if off[0] != 0:
+            row["official_stderr"] = off[2][-1000:]
+        for mode in ("reproduce", "fix") if a.port else ():
+            got = run_port(a.port, ws, name, files, ops, a.threads, mode)
+            same = got[0] == off[0] and got[1] == off[1] and got[3] == off[3]
+            row[mode] = same
+            if not same:
+                row[f"{mode}_status"] = got[0]
+                row[f"{mode}_stdout"] = first_line_difference(off[1], got[1])
+                row[f"{mode}_files"] = sorted(k for k in off[3] if got[3].get(k) != off[3][k])
+                if got[0] != 0:
+                    row[f"{mode}_stderr"] = got[2][-1000:]
+            if not same and a.dump and mode == "reproduce":
+                dops = [("dump" if op == "hash" else op) for op in ops]
+                k, out = 0, []
+                for i, op in enumerate(dops):
+                    if op == "dump":
+                        dops = [*dops[: i + 1], f"d{k}.bin", *dops[i + 1 :]]
+                        k += 1
+                o2 = run_official(exe, ws, name, files, dops, a.threads, cache=False)
+                p2 = run_port(a.port, ws, name, files, dops, a.threads, mode)
+                for j in range(k):
+                    f = f"d{j}.bin"
+                    if f in o2[3] and f in p2[3] and o2[3][f] != p2[3][f]:
+                        out.append({f: first_dump_differences(o2[3][f], p2[3][f])})
+                        break
+                row["dump"] = out
+        rows.append(row)
+        print(json.dumps(row), flush=True)
+    summary = {"set": a.set, "threads": a.threads, "runs": len(rows),
+               "official_ok": sum(r["official_status"] == 0 for r in rows),
+               "reproduce_identical": sum(bool(r.get("reproduce")) for r in rows),
+               "fix_identical": sum(bool(r.get("fix")) for r in rows)}  # fmt: skip
+    print(json.dumps(summary))
+    if a.json:
+        a.json.write_text(json.dumps({"summary": summary, "rows": rows}, indent=1) + "\n",
+                          encoding="utf-8")  # fmt: skip
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,364 @@
+{
+ "tool": "mri_em_register",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.3-11 to 3.3-13 (mri_em_register, the whole program)",
+ "commit": "1be9d39aa7db",
+ "date": "2026-12-10",
+ "platform": "Linux x86_64",
+ "probe": [
+  {
+   "seed": 1,
+   "family": "seeded",
+   "cases": 122,
+   "reproduce_equal": 112,
+   "reproduce_differ": 0,
+   "skipped": 10,
+   "skipped_but_identical": 5,
+   "not_ported": 0,
+   "fix_differ": 42,
+   "fix_differ_without_notice": 0,
+   "official_sha256_skip": "2800d8ad3c802a6aa298da50702bc2fe3f60e0d6e75ff0c872f05e0c2a959f5b"
+  },
+  {
+   "seed": 2,
+   "family": "seeded",
+   "cases": 122,
+   "reproduce_equal": 111,
+   "reproduce_differ": 0,
+   "skipped": 11,
+   "skipped_but_identical": 5,
+   "not_ported": 0,
+   "fix_differ": 40,
+   "fix_differ_without_notice": 0,
+   "official_sha256_skip": "3163c137e4ed597a5432782980876baf0e2b5915fc624883d4c0bb05391b9fa5"
+  }
+ ],
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0011-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0013-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0012-mri_em_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0011-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0013-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0012-mri_em_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "golden": {
+  "reproduce": "949fd04e3877f589d1e81cca13c9942deb6e509a36910d63f6f2ba58bab58f63",
+  "fix": "4ee23cac9de5937106ff55871391b85b964fe22664819b1320b97b678880f73c"
+ },
+ "memory": [
+  {
+   "case": "skull",
+   "mode": "reproduce",
+   "larmorx_mib": 503.0,
+   "freesurfer_mib": 612.1
+  },
+  {
+   "case": "skull",
+   "mode": "fix",
+   "larmorx_mib": 503.8,
+   "freesurfer_mib": 612.1
+  },
+  {
+   "case": "uns",
+   "mode": "reproduce",
+   "larmorx_mib": 498.8,
+   "freesurfer_mib": 600.4
+  },
+  {
+   "case": "uns",
+   "mode": "fix",
+   "larmorx_mib": 498.1,
+   "freesurfer_mib": 600.4
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01 classic (relay 57)",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_median_s": 353.4,
+     "port_median_s": 160.9
+    },
+    "4": {
+     "runs": 3,
+     "official_median_s": 94.3,
+     "port_median_s": 43.5
+    },
+    "8": {
+     "runs": 3,
+     "official_median_s": 60.8,
+     "port_median_s": 29.5
+    }
+   }
+  },
+  {
+   "head": "ds000228-sub-pixar008 classic (relay 58)",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_median_s": 428.6,
+     "port_median_s": 196.2
+    },
+    "4": {
+     "runs": 3,
+     "official_median_s": 140.5,
+     "port_median_s": 54.2
+    },
+    "8": {
+     "runs": 3,
+     "official_median_s": 99.1,
+     "port_median_s": 35.6
+    }
+   }
+  }
+ ],
+ "memory_speed_measured": "measured by relays 57 and 58 (commits 50fe86de and cb752617); the code of recon-all's calls is unchanged since (relay 59's replays: 18 of 18 identical)"
+}

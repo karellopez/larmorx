@@ -92,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     ap.add_argument("--prelude", type=int, default=82, help="the prelude's case count")
+    ap.add_argument(
+        "--measured",
+        default="",
+        help="where the memory and speed figures were measured, when not at the record's commit",
+    )
     a = ap.parse_args(argv)
     keys = ("seed", "family", "cases", "reproduce_equal", "reproduce_differ", "skipped",
             "skipped_but_identical", "not_ported", "fix_differ", "fix_differ_without_notice",
@@ -128,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
         "speed": speeds,
+        "memory_speed_measured": a.measured,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
     out.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -216,7 +222,9 @@ def main(argv: list[str] | None = None) -> int:
         "## Memory",
         "",
         "`tests/parity/test_memory_peak.py` (`MRI_EM_REGISTER_CASES`: recon-all's two calls on "
-        "ds000005, 8 threads; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):",
+        "ds000005, 8 threads; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB)"
+        + (f"; {a.measured}" if a.measured else "")
+        + ":",
         "",
     ]
     for m in memory:
@@ -230,7 +238,9 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "`validation/probes/fs-speed/time_em_register.sh`: recon-all's `-uns 3 -mask` call, both "
         "programs alternating in one memory box, the same thread count on both sides (FreeSurfer's "
-        "`OMP_NUM_THREADS`), medians in seconds (other agents ran beside them):",
+        "`OMP_NUM_THREADS`), medians in seconds (other agents ran beside them)"
+        + (f"; {a.measured}" if a.measured else "")
+        + ":",
         "",
     ]
     for s in speeds:

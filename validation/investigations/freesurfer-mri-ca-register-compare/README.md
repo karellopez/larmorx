@@ -1,0 +1,52 @@
+# freesurfer-mri-ca-register-compare: `mri_ca_register` against FreeSurfer's own spread (open)
+
+An **open comparison tool** for `mri_ca_register`'s program-level clean room
+(`specs/freesurfer-mri-ca-register.md`). It holds no FreeSurfer code: FreeSurfer 8.2.0's official
+`mri_ca_register` and `mri_ca_label` are run as black boxes, through the oracle-output cache
+(`docs/validation/oracle-cache.md`), with `FREESURFER_HOME` and `FS_LICENSE` set
+(`larmorx_validation.freesurfer_unit.freesurfer_env`), `FS_DISABLE_LANG=1`, and never a diagnostic setting
+(`-V`, `DIAG*`: they would print FreeSurfer's licence). The measures and the band are the spec's §6.
+
+## Inputs
+
+The six recorded heads' one-thread classic runs (`<workspace>/oracles/freesurfer-8.2.0/runs/<head>-classic-1thread/
+subjects/<subject>/mri/`): `norm.mgz`, `brainmask.mgz`, `transforms/talairach.lta` (the program's inputs in
+recon-all's call), and its outputs there, `transforms/talairach.m3z` and `talairach.label_intensities.txt`, the
+reference; `aseg.auto_noCCseg.mgz` there is `mri_ca_label`'s output on that morph. Work folders:
+`<workspace>/oracles/inputs/fs-ca-register/<head>/<variant>/` (`mri/` the run, `label/` its labels).
+
+## Commands
+
+```sh
+T=validation/investigations/freesurfer-mri-ca-register-compare/compare.py
+python -P $T heads                       # the heads and their files
+# FreeSurfer's spread: the reference's labels, perturbed inputs (p<seed>) at 4 threads, 8-thread runs (t8)
+scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
+  --seeds 1,2,3 --threads 4 --t8 ds000005-sub-01,ds000228-sub-pixar008 --budget 8 --log oracles/logs/<log>
+python -P $T band [--write]              # the measures of every finished run against the reference; band.json
+python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--json out.json]
+python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
+python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8 --repeats 3
+```
+
+Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...`): FreeSurfer's program needs about
+2 GiB, `mri_ca_label` about 2 GiB; `runs` starts several at once under its thread budget. Start each shell with
+`export LD_LIBRARY_PATH=:/usr/local/cuda-5.0/lib64` (the cache's key holds it) on the reference machine.
+
+- **`runs`**: jobs under a thread budget (the registers in the list's order, the labels on one thread each as soon as
+  their morph exists): `ref` (the recorded morph's labels, which must equal the recorded `aseg.auto_noCCseg.mgz`
+  voxel for voxel: `band` prints the check), `p<seed>` (the head's `norm.mgz` with every nonzero voxel moved by +1
+  with probability 1/8 and by -1 with probability 1/8, kept within 1 to 255, seeded: the spec's §6.4), `t8` (the
+  head's own inputs at 8 threads). Each run lands in its work folder; a run already in the cache is served.
+- **`band`**: for each head and run, the morph's displacement from the reference in the brain (mean, 95th
+  percentile, maximum, mm), the labels' agreement and Dice per structure, the morph's other fields, the label
+  intensities; per head the band over the `p<seed>` runs; `--write` keeps it in `band.json`.
+- **`candidate`**: the candidate runs in `cand-<tag>/mri/` with recon-all's arguments after its own (its `PATH`
+  without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the band (or
+  PLAN.md §11.3's floor, whichever is wider) with a verdict per measure.
+- **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
+- **`speed`**: FreeSurfer (never served from the cache) and the candidate in turns at each thread count; medians.
+
+## Results (the reference machine)
+
+See the spec's §6.4 (filled as the runs finish) and `band.json`.

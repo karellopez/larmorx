@@ -257,8 +257,9 @@ sizes (`accounting for voxel sizes in initial transform`). `-b s` (nonzero): the
 intensity = %d` again), each voxel of the cube of half-width `w` around the point (clamped to the volume; FS-1392)
 mapped through the starting transform to the atlas's node and prior point: a node without the label gains a class of
 it (mean the intensity, variance 25, the node's training count, which doubles; the node's other classes keep means,
-covariances and training counts and lose their prior-only counts and regularization flags; `inserting label %s at
-node (%d, %d, %d)`; FS-1393), a prior point without it holds it alone with prior 1 (`inserting label %s at prior (%d,
+covariances and training counts and lose their prior-only counts and regularization flags; in an atlas that keeps
+its neighbour statistics (`-exvivo`) the others keep theirs and the new class's six neighbours each list the node's
+labels and the new one, each with prior `float(1 / count)`; `inserting label %s at node (%d, %d, %d)`; FS-1393), a prior point without it holds it alone with prior 1 (`inserting label %s at prior (%d,
 %d, %d)`).
 
 ## 4. The scales, the searches and the EM

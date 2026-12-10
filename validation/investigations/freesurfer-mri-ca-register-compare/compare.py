@@ -1,0 +1,776 @@
+# SPDX-License-Identifier: Apache-2.0
+"""mri_ca_register as a black box: FreeSurfer 8.2.0's own spread, and a candidate measured against it.
+
+An open comparison tool (``README.md``; the spec is ``specs/freesurfer-mri-ca-register.md``). It
+holds no FreeSurfer code: the official programs are run, never read, through the oracle-output
+cache (``docs/validation/oracle-cache.md``). Inputs are the recorded heads' files
+(``<workspace>/oracles/freesurfer-8.2.0/runs/<head>-classic-1thread/subjects/<subject>/mri``: the
+``norm.mgz``, ``brainmask.mgz`` and ``transforms/talairach.lta`` recon-all gave the program, and its
+outputs there, the reference). Commands:
+
+- ``heads``: the heads and whether their files are there;
+- ``runs``: FreeSurfer's runs that measure its spread (perturbed inputs, other thread counts), as
+  jobs under a thread budget, each followed by ``mri_ca_label`` on the head's own ``norm.mgz``;
+- ``band``: the measures of those runs against the reference, per head (``band.json``);
+- ``candidate``: a candidate program on a head's inputs, its labels, its measures beside the band;
+- ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
+- ``job``: one run (the ``runs`` command starts these).
+
+    python -P compare.py heads
+    python -P compare.py runs --heads ds000005-sub-01,ds000228-sub-pixar008 --seeds 1,2,3 \\
+        --threads 4 --t8 ds000005-sub-01 --budget 8 --log <log>
+    python -P compare.py band [--write]
+    python -P compare.py candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1
+    python -P compare.py speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import shlex
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer_unit import freesurfer_env  # noqa: E402
+from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+
+#: The recorded heads (dataset and subject) and their subject names.
+HEADS = {
+    "ds000005-sub-01": "sub-01",
+    "ds000228-sub-pixar008": "sub-pixar008",
+    "ds002422-sub-02": "sub-02",
+    "ds004173-sub-603309": "sub-603309",
+    "ds005003-sub-RS001": "sub-RS001",
+    "ds005454-sub-16": "sub-16",
+}
+ATLAS = "RB_all_2020-01-02.gca"
+#: recon-all's call (classic stream), the atlas's place filled in at run time.
+ARGS = ["-nobigventricles", "-T", "transforms/talairach.lta", "-align-after", "-mask",
+        "brainmask.mgz", "norm.mgz", "{atlas}", "transforms/talairach.m3z"]  # fmt: skip
+#: recon-all's next step, which turns the morph into labels.
+LABEL_ARGS = ["-relabel_unlikely", "9", ".3", "-prior", "0.5", "-align", "norm.mgz",
+              "transforms/talairach.m3z", "{atlas}", "aseg.auto_noCCseg.mgz"]  # fmt: skip
+#: What the official programs print that changes from run to run without changing the result.
+VOLATILE = (
+    r"#GCAMreg# pass \d+ level1 \d+ level2 \d+ tsec [0-9.e+-]+ sigma [0-9.]+",
+    r"GCAMregister done in [0-9.e+-]+ min",
+    r"GCAmapRenormalizeWithAlignment\(\) took [0-9.e+-]+ min",
+    r"mri_ca_register took \d+ hours, \d+ minutes and \d+ seconds\.",
+    r"mri_ca_label took \d+ hours, \d+ minutes and \d+ seconds\.",
+    r"FSRUNTIME@ \S+ +[0-9.]+ hours \d+ threads",
+    r"#VMPC# \S+ VmPeak +-?\d+",
+)
+#: PLAN.md section 11.3's rows used as the floor of the acceptance band: registration in general
+#: (displacement in the mask, mean and 95th percentile, mm) and segmentation (Dice).
+FLOOR = {"disp_mean_mm": 0.2, "disp_p95_mm": 0.5, "dice": 0.95}
+BAND_FILE = HERE / "band.json"
+
+
+# ---------------------------------------------------------------- places
+
+
+def ws() -> Path:
+    w = workspace()
+    if w is None:
+        raise SystemExit("no workspace with oracles/")
+    return w
+
+
+def fs_home() -> Path:
+    home = freesurfer_env().get("FREESURFER_HOME")
+    if not home:
+        raise SystemExit("FreeSurfer 8.2.0's package is not found")
+    return Path(home)
+
+
+def subject_mri(head: str) -> Path:
+    return (ws() / "oracles" / "freesurfer-8.2.0" / "runs" / f"{head}-classic-1thread" / "subjects"
+            / HEADS[head] / "mri")  # fmt: skip
+
+
+def work(head: str, variant: str) -> Path:
+    return ws() / "oracles" / "inputs" / "fs-ca-register" / head / variant
+
+
+def official_env(threads: int, home: Path) -> dict[str, str]:
+    env = {"PATH": f"{fs_home() / 'bin'}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
+           "OMP_NUM_THREADS": str(threads), "FS_OMP_NUM_THREADS": str(threads),
+           "HOME": str(home), "USER": "probe", "FS_DISABLE_LANG": "1"}  # fmt: skip
+    env.update(freesurfer_env())
+    if any(k.startswith("DIAG") for k in env):
+        raise SystemExit("a diagnostic setting would print the licence file")
+    return env
+
+
+def fill(args: list[str]) -> list[str]:
+    return [a.replace("{atlas}", str(fs_home() / "average" / ATLAS)) for a in args]
+
+
+# ---------------------------------------------------------------- files
+
+
+def unzip(path: Path) -> bytes:
+    with gzip.open(path) as fh:
+        return fh.read()
+
+
+def read_mgz(path: Path) -> tuple[np.ndarray, np.ndarray, bytes]:
+    """An MGH/MGZ volume: its voxels as ``[x, y, z]`` (one frame), its voxel sizes and the whole
+    file's bytes (uncompressed)."""
+    raw = unzip(path) if path.suffix == ".mgz" else path.read_bytes()
+    _v, w, h, d, _f, kind = struct.unpack(">6i", raw[0:24])
+    sizes = np.array(struct.unpack(">3f", raw[30:42]), dtype=np.float64)
+    dtype = {0: ">u1", 1: ">i4", 3: ">f4", 4: ">i2"}[kind]
+    n = w * h * d
+    data = np.frombuffer(raw, dtype=dtype, count=n, offset=284)
+    return data.reshape(d, h, w).transpose(2, 1, 0), sizes, raw
+
+
+def perturb_mgz(src: Path, dst: Path, seed: int) -> int:
+    """``src`` (one frame of bytes) with every nonzero voxel moved by +1 with probability 1/8 and by
+    -1 with probability 1/8 (kept within 1 to 255), everything else unchanged; written to ``dst``.
+    The count of voxels changed."""
+    raw = bytearray(unzip(src))
+    _v, w, h, d, f, kind = struct.unpack(">6i", raw[0:24])
+    if kind != 0 or f != 1:
+        raise SystemExit(f"{src}: only one-frame byte volumes are perturbed")
+    n = w * h * d
+    v = np.frombuffer(bytes(raw[284 : 284 + n]), dtype=np.uint8).astype(np.int16)
+    u = np.random.default_rng(seed).random(n)
+    step = np.where(u < 0.125, 1, np.where(u >= 0.875, -1, 0)).astype(np.int16)
+    step[v == 0] = 0
+    new = np.clip(v + step, 1, 255)
+    new[v == 0] = 0
+    raw[284 : 284 + n] = new.astype(np.uint8).tobytes()
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(gzip.compress(bytes(raw), compresslevel=6, mtime=0))
+    return int((new != v).sum())
+
+
+def read_m3z(path: Path) -> dict:
+    """A morph file (its layout: the spec's section on the morph file)."""
+    raw = unzip(path) if path.suffix == ".m3z" else path.read_bytes()
+    (version,) = struct.unpack(">f", raw[:4])
+    w, h, d, spacing = struct.unpack(">4i", raw[4:20])
+    (exp_k,) = struct.unpack(">f", raw[20:24])
+    n = w * h * d
+    rec = np.dtype([("orig", ">f4", 3), ("pos", ">f4", 3), ("node", ">i4", 3)])
+    nodes = np.frombuffer(raw, dtype=rec, count=n, offset=24)
+    off = 24 + 36 * n
+    tags: dict[int, bytes] = {}
+    while off + 4 <= len(raw):
+        (tag,) = struct.unpack(">i", raw[off : off + 4])
+        off += 4
+        if tag == 10:
+            size = 2 * 588
+        elif tag == 11:
+            size = 4
+        elif tag == 12:
+            size = 4 * n
+        elif tag == 31:
+            (length,) = struct.unpack(">q", raw[off + 4 : off + 12])
+            size = 12 + length
+        else:
+            tags[tag] = raw[off:]
+            break
+        tags[tag] = raw[off : off + size]
+        off += size
+    return {"version": version, "dims": (w, h, d), "spacing": spacing, "exp_k": exp_k,
+            "orig": nodes["orig"].astype(np.float64).reshape(w, h, d, 3),
+            "pos": nodes["pos"].astype(np.float64).reshape(w, h, d, 3),
+            "node": nodes["node"].astype(np.int64).reshape(w, h, d, 3), "tags": tags}  # fmt: skip
+
+
+def read_intensities(path: Path) -> dict[int, tuple[float, ...]]:
+    out = {}
+    for line in path.read_text().splitlines():
+        t = line.split()
+        if len(t) >= 3:
+            out[int(t[0])] = tuple(float(x) for x in t[2:])
+    return out
+
+
+# ---------------------------------------------------------------- runs
+
+
+def prepare(head: str, variant: str, seed: int | None) -> Path:
+    """The variant's folder: ``mri/`` with the head's three inputs (``norm.mgz`` perturbed with
+    ``seed``)."""
+    src = subject_mri(head)
+    mri = work(head, variant) / "mri"
+    (mri / "transforms").mkdir(parents=True, exist_ok=True)
+    for name in ("brainmask.mgz", "transforms/talairach.lta"):
+        shutil.copyfile(src / name, mri / name)
+    if seed is None:
+        shutil.copyfile(src / "norm.mgz", mri / "norm.mgz")
+    else:
+        changed = perturb_mgz(src / "norm.mgz", mri / "norm.mgz", seed)
+        (mri.parent / "PERTURBED.txt").write_text(
+            f"norm.mgz: seed {seed}, {changed} voxels moved by one unit\n"
+        )
+    return mri
+
+
+def xfm_input(head: str) -> list[Path]:
+    """The linear transform the volumes' headers name (read by the programs, not an argument)."""
+    p = subject_mri(head) / "transforms" / "talairach.xfm"
+    return [p] if p.is_file() else []
+
+
+def register(head: str, variant: str, threads: int, seed: int | None) -> dict:
+    mri = prepare(head, variant, seed)
+    (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
+    t0 = time.monotonic()
+    done = oracle_cache.run(
+        ["mri_ca_register", *fill(ARGS)],
+        env=official_env(threads, mri.parent),
+        cwd=mri,
+        outputs=[mri],
+        policy=oracle_cache.Policy(
+            threads=threads, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+        ),
+        timeout=6 * 3600,
+        runner="fs-ca-register-band",
+        inputs=xfm_input(head),
+    )
+    (mri.parent / "register.log").write_text(done.stdout + done.stderr)
+    return {"status": done.returncode, "served": done.cached,
+            "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
+
+
+def label(head: str, morph: Path, folder: Path) -> dict:
+    """``mri_ca_label`` (recon-all's call, one thread) on the head's own ``norm.mgz`` with ``morph``."""
+    mri = folder / "mri"
+    (mri / "transforms").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(subject_mri(head) / "norm.mgz", mri / "norm.mgz")
+    shutil.copyfile(morph, mri / "transforms" / "talairach.m3z")
+    (mri / "aseg.auto_noCCseg.mgz").unlink(missing_ok=True)
+    t0 = time.monotonic()
+    done = oracle_cache.run(
+        ["mri_ca_label", *fill(LABEL_ARGS)],
+        env=official_env(1, folder),
+        cwd=mri,
+        outputs=[mri],
+        policy=oracle_cache.Policy(
+            threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+        ),
+        timeout=4 * 3600,
+        runner="fs-ca-register-label",
+        inputs=xfm_input(head),
+    )
+    (folder / "label.log").write_text(done.stdout + done.stderr)
+    return {"status": done.returncode, "served": done.cached,
+            "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
+
+
+def job(args: argparse.Namespace) -> int:
+    head, variant = args.head, args.variant
+    done = work(head, variant) / f"DONE-{args.kind}.json"
+    if done.is_file() and not args.again:  # finished in an earlier session: kept, not run again
+        print(done.read_text().strip(), flush=True)
+        return 0
+    if args.kind == "register":
+        seed = int(variant[1:]) if variant.startswith("p") else None
+        r = register(head, variant, args.threads, seed)
+        text = json.dumps({"head": head, "variant": variant, "register": r})
+        print(text, flush=True)
+        if r["status"] == 0:
+            done.write_text(text + "\n")
+        return 0 if r["status"] == 0 else 1
+    morph = (subject_mri(head) / "transforms" / "talairach.m3z" if variant == "ref"
+             else work(head, variant) / "mri" / "transforms" / "talairach.m3z")  # fmt: skip
+    r = label(head, morph, work(head, variant) / "label")
+    text = json.dumps({"head": head, "variant": variant, "label": r})
+    print(text, flush=True)
+    if r["status"] == 0:
+        done.write_text(text + "\n")
+    return 0 if r["status"] == 0 else 1
+
+
+def runs(args: argparse.Namespace) -> int:
+    """The band's runs as jobs under a thread budget: the reference's labels, each perturbed
+    realisation (``p<seed>``) at ``--threads``, and the unperturbed inputs at 8 threads (``t8``)."""
+    heads = args.heads.split(",")
+    seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else []
+    t8 = args.t8.split(",") if args.t8 else []
+    jobs: list[tuple[str, str, str, int]] = [(h, "ref", "label", 1) for h in heads]
+    for i, s in enumerate(seeds):
+        jobs += [(h, f"p{s}", "register", args.threads) for h in heads]
+        if i == 0 and t8:  # the first 8-thread check after the first round
+            jobs.append((t8[0], "t8", "register", 8))
+    jobs += [(h, "t8", "register", 8) for h in t8[1 if seeds else 0 :]]
+    free = [args.budget]
+    cond = threading.Condition()
+    log = Path(args.log) if args.log else None
+
+    def say(text: str) -> None:
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {text}"
+        print(line, flush=True)
+        if log:
+            with log.open("a") as fh:
+                fh.write(line + "\n")
+
+    waiting: list[int] = []  # the registers waiting, in the list's order (labels may pass them)
+
+    def step(head: str, variant: str, kind: str, threads: int, order: int = -1) -> int:
+        need = min(threads, args.budget)
+        with cond:
+            if kind == "register":
+                waiting.append(order)
+                waiting.sort()
+            cond.wait_for(lambda: free[0] >= need and (kind != "register" or waiting[0] == order))
+            if kind == "register":
+                waiting.remove(order)
+            free[0] -= need
+            cond.notify_all()
+        say(f"START {head} {variant} {kind} threads {threads}")
+        cmd = [sys.executable, "-P", str(Path(__file__)), "job", "--head", head, "--variant",
+               variant, "--kind", kind, "--threads", str(threads)]  # fmt: skip
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        tail = " | ".join(p.stdout.strip().splitlines()[-2:])
+        say(f"END {head} {variant} {kind} exit {p.returncode} {tail} {p.stderr.strip()[-300:]}")
+        with cond:
+            free[0] += need
+            cond.notify_all()
+        return p.returncode
+
+    def one(head: str, variant: str, kind: str, threads: int, order: int) -> None:
+        if step(head, variant, kind, threads, order) == 0 and kind == "register":
+            step(head, variant, "label", 1)  # the labels on one thread, the register's freed
+
+    workers = [threading.Thread(target=one, args=(*j, i)) for i, j in enumerate(jobs)]
+    say(f"RUNS {len(jobs)} jobs, budget {args.budget} threads")
+    for t in workers:
+        t.start()
+        time.sleep(0.5)  # starts in the list's order
+    for t in workers:
+        t.join()
+    say("RUNS-DONE")
+    return 0
+
+
+# ---------------------------------------------------------------- measures
+
+
+def morph_measures(ref: dict, other: dict, mask: np.ndarray, sizes: np.ndarray) -> dict:
+    """The candidate morph's nodes against the reference's: where each node maps to in the image
+    (mm), in the brain (the reference position inside the mask) and over every node; and the
+    file's other fields."""
+    valid = np.any(ref["pos"] != 0, axis=-1) | np.any(ref["orig"] != 0, axis=-1)
+    dist = np.linalg.norm((other["pos"] - ref["pos"]) * sizes, axis=-1)
+    idx = np.rint(ref["pos"]).astype(np.int64)
+    inside = np.all((idx >= 0) & (idx < np.array(mask.shape)), axis=-1)
+    brain = np.zeros(valid.shape, dtype=bool)
+    sel = np.nonzero(inside & valid)
+    brain[sel] = mask[idx[sel][:, 0], idx[sel][:, 1], idx[sel][:, 2]] > 0
+
+    def stats(m: np.ndarray) -> dict:
+        x = dist[m]
+        return {"nodes": int(m.sum()), "mean_mm": float(x.mean()),
+                "p95_mm": float(np.percentile(x, 95)), "max_mm": float(x.max())}  # fmt: skip
+
+    t_ref, t_oth = ref["tags"], other["tags"]
+    lab_r = np.frombuffer(t_ref.get(12, b""), dtype=">i4")
+    lab_o = np.frombuffer(t_oth.get(12, b""), dtype=">i4")
+    return {
+        "brain": stats(brain),
+        "all": stats(valid),
+        "header_same": all(ref[k] == other[k] for k in ("version", "dims", "spacing", "exp_k")),
+        "orig_max_diff": float(np.abs(other["orig"] - ref["orig"]).max()),
+        "node_coords_differ": int(np.any(other["node"] != ref["node"], axis=-1).sum()),
+        "labels_differ": int((lab_r != lab_o).sum()) if lab_r.size == lab_o.size else -1,
+        "geometries_same": t_ref.get(10) == t_oth.get(10),
+        "type_same": t_ref.get(11) == t_oth.get(11),
+        "affine_same": t_ref.get(31) == t_oth.get(31),
+    }
+
+
+def label_measures(ref: np.ndarray, other: np.ndarray) -> dict:
+    labels = sorted(set(np.unique(ref).tolist()) | set(np.unique(other).tolist()) - {0})
+    dice = {}
+    for lab in labels:
+        a, b = ref == lab, other == lab
+        s = int(a.sum()) + int(b.sum())
+        dice[str(lab)] = 2.0 * int((a & b).sum()) / s if s else 1.0
+    big = {k: v for k, v in dice.items() if int((ref == int(k)).sum()) >= 100}
+    return {"agree": float((ref == other).mean()), "dice": dice,
+            "dice_min": min(big.values()) if big else 1.0,
+            "dice_mean": float(np.mean(list(big.values()))) if big else 1.0}  # fmt: skip
+
+
+def intensity_measures(ref: dict, other: dict) -> dict:
+    keys = sorted(set(ref) & set(other))
+    diff = [max(abs(a - b) for a, b in zip(ref[k], other[k], strict=False)) for k in keys]
+    return {"labels": len(keys), "missing": len(set(ref) ^ set(other)),
+            "max_diff": max(diff) if diff else 0.0}  # fmt: skip
+
+
+def measures(head: str, morph: Path, aseg: Path, intens: Path | None) -> dict:
+    mri = subject_mri(head)
+    ref = read_m3z(mri / "transforms" / "talairach.m3z")
+    mask, sizes, _ = read_mgz(mri / "brainmask.mgz")
+    out = {"morph": morph_measures(ref, read_m3z(morph), mask, sizes)}
+    ref_lab = read_mgz(work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz")[0]
+    out["labels"] = label_measures(ref_lab, read_mgz(aseg)[0])
+    if intens is not None and intens.is_file():
+        out["intensities"] = intensity_measures(
+            read_intensities(mri / "talairach.label_intensities.txt"), read_intensities(intens)
+        )
+    return out
+
+
+def variant_measures(head: str, variant: str) -> dict | None:
+    d = work(head, variant)
+    morph = d / "mri" / "transforms" / "talairach.m3z"
+    aseg = d / "label" / "mri" / "aseg.auto_noCCseg.mgz"
+    if not (morph.is_file() and aseg.is_file()):
+        return None
+    return measures(head, morph, aseg, d / "mri" / "talairach.label_intensities.txt")
+
+
+def reference_check(head: str) -> dict:
+    """The reference labels this tool makes (the recorded morph, recon-all's ``mri_ca_label`` call)
+    against the labels recorded in the run: the voxels must agree."""
+    mine = work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz"
+    if not mine.is_file():
+        return {"ready": False}
+    rec = read_mgz(subject_mri(head) / "aseg.auto_noCCseg.mgz")[0]
+    return {"ready": True, "voxels_same": bool(np.array_equal(rec, read_mgz(mine)[0]))}
+
+
+def band(args: argparse.Namespace) -> int:
+    result: dict = {"heads": {}}
+    for head in HEADS:
+        root = ws() / "oracles" / "inputs" / "fs-ca-register" / head
+        if not root.is_dir():
+            continue
+        per: dict = {"reference_check": reference_check(head), "variants": {}}
+        for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "ref"):
+            if d.name.startswith("cand"):
+                continue
+            m = variant_measures(head, d.name)
+            if m is not None:
+                per["variants"][d.name] = m
+        pert = [v for k, v in per["variants"].items() if k.startswith("p")]
+        if pert:
+            dice: dict[str, float] = {}
+            for v in pert:
+                for k, x in v["labels"]["dice"].items():
+                    dice[k] = min(dice.get(k, 1.0), x)
+            per["band"] = {
+                "realisations": len(pert),
+                "disp_mean_mm": max(v["morph"]["brain"]["mean_mm"] for v in pert),
+                "disp_p95_mm": max(v["morph"]["brain"]["p95_mm"] for v in pert),
+                "disp_max_mm": max(v["morph"]["brain"]["max_mm"] for v in pert),
+                "agree": min(v["labels"]["agree"] for v in pert),
+                "dice_min": min(v["labels"]["dice_min"] for v in pert),
+                "dice": dice,
+            }
+        result["heads"][head] = per
+    for head, per in result["heads"].items():
+        b = per.get("band")
+        print(f"{head}: reference {per['reference_check']}, variants "
+              f"{','.join(per['variants'])}")  # fmt: skip
+        for name, v in per["variants"].items():
+            m, lab = v["morph"]["brain"], v["labels"]
+            print(f"  {name}: brain nodes {m['nodes']} mean {m['mean_mm']:.4f} p95 "
+                  f"{m['p95_mm']:.4f} max {m['max_mm']:.3f} mm; labels agree {lab['agree']:.5f} "
+                  f"Dice min {lab['dice_min']:.4f} mean {lab['dice_mean']:.4f}")  # fmt: skip
+        if b:
+            print(f"  BAND ({b['realisations']}): mean {b['disp_mean_mm']:.4f} p95 "
+                  f"{b['disp_p95_mm']:.4f} mm; Dice min {b['dice_min']:.4f}")  # fmt: skip
+    if args.write:
+        BAND_FILE.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+    return 0
+
+
+def judge(m: dict, b: dict | None) -> list[str]:
+    """The candidate's measures against the head's band, widened to PLAN.md's floor."""
+    lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
+    lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
+    lines = []
+    brain = m["morph"]["brain"]
+    lines.append(f"displacement in the brain: mean {brain['mean_mm']:.4f} mm (band "
+                 f"{b['disp_mean_mm'] if b else float('nan'):.4f}, limit {lim_mean:.4f}) "
+                 f"{'ok' if brain['mean_mm'] <= lim_mean else 'OUTSIDE'}")  # fmt: skip
+    lines.append(f"displacement in the brain: p95 {brain['p95_mm']:.4f} mm (band "
+                 f"{b['disp_p95_mm'] if b else float('nan'):.4f}, limit {lim_p95:.4f}) "
+                 f"{'ok' if brain['p95_mm'] <= lim_p95 else 'OUTSIDE'}")  # fmt: skip
+    outside = []
+    for k, x in m["labels"]["dice"].items():
+        lim = min(FLOOR["dice"], b["dice"].get(k, 1.0) if b else 1.0)
+        if x < lim:
+            outside.append(f"{k}: {x:.4f} < {lim:.4f}")
+    lines.append(f"labels: agree {m['labels']['agree']:.5f}, Dice min {m['labels']['dice_min']:.4f};"
+                 f" structures outside {len(outside)}" + (f" ({'; '.join(outside)})" if outside
+                                                           else ""))  # fmt: skip
+    f = m["morph"]
+    lines.append(f"morph fields: header same {f['header_same']}, original positions max diff "
+                 f"{f['orig_max_diff']:.3g}, node coordinates differ {f['node_coords_differ']}, "
+                 f"labels differ {f['labels_differ']}, geometries same {f['geometries_same']}, "
+                 f"type same {f['type_same']}, affine same {f['affine_same']}")  # fmt: skip
+    if "intensities" in m:
+        i = m["intensities"]
+        lines.append(f"label intensities: {i['labels']} labels, {i['missing']} missing, max diff "
+                     f"{i['max_diff']:.3g}")  # fmt: skip
+    return lines
+
+
+def candidate(args: argparse.Namespace) -> int:
+    head, tag = args.head, f"cand-{args.tag}"
+    mri = prepare(head, tag, None)
+    (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
+    env = official_env(args.threads, mri.parent)
+    env["PATH"] = "/usr/bin:/bin"
+    cmd = [*shlex.split(args.candidate), *fill(ARGS)]
+    t0 = time.monotonic()
+    p = subprocess.run(cmd, cwd=mri, env=env, capture_output=True, text=True, timeout=12 * 3600)
+    secs = time.monotonic() - t0
+    (mri.parent / "register.log").write_text(p.stdout + p.stderr)
+    print(f"candidate: exit {p.returncode}, {secs:.1f} s at {args.threads} threads")
+    morph = mri / "transforms" / "talairach.m3z"
+    if p.returncode != 0 or not morph.is_file():
+        print("no morph written")
+        return 1
+    r = label(head, morph, mri.parent / "label")
+    print(f"labels: exit {r['status']} ({'served' if r['served'] else 'run'})")
+    m = measures(head, morph, mri.parent / "label" / "mri" / "aseg.auto_noCCseg.mgz",
+                 mri / "talairach.label_intensities.txt")  # fmt: skip
+    b = None
+    if BAND_FILE.is_file():
+        b = json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
+    for line in judge(m, b):
+        print("  " + line)
+    if args.json:
+        Path(args.json).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
+    return 0
+
+
+def speed(args: argparse.Namespace) -> int:
+    """FreeSurfer and the candidate in turns (FreeSurfer, candidate, FreeSurfer, ...) at each
+    thread count; FreeSurfer's timing runs are never served from the cache."""
+    rows = []
+    for head in args.heads.split(","):
+        for threads in (int(t) for t in args.threads.split(",")):
+            times: dict[str, list[float]] = {"freesurfer": [], "candidate": []}
+            for _ in range(args.repeats):
+                mri = prepare(head, f"speed-fs-{threads}", None)
+                (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
+                t0 = time.monotonic()
+                done = oracle_cache.run(
+                    ["mri_ca_register", *fill(ARGS)], env=official_env(threads, mri.parent),
+                    cwd=mri, outputs=[mri],
+                    policy=oracle_cache.Policy(threads=threads, family="freesurfer",
+                                               never="a timing run"),
+                    timeout=12 * 3600, runner="fs-ca-register-speed", inputs=xfm_input(head),
+                )  # fmt: skip
+                times["freesurfer"].append(time.monotonic() - t0)
+                mri = prepare(head, f"speed-cand-{threads}", None)
+                env = official_env(threads, mri.parent)
+                env["PATH"] = "/usr/bin:/bin"
+                t0 = time.monotonic()
+                p = subprocess.run([*shlex.split(args.candidate), *fill(ARGS)], cwd=mri, env=env,
+                                   capture_output=True, timeout=12 * 3600)  # fmt: skip
+                times["candidate"].append(time.monotonic() - t0)
+                if done.returncode or p.returncode:
+                    print(f"{head} {threads}: exit {done.returncode} / {p.returncode}")
+            med = {k: float(np.median(v)) for k, v in times.items()}
+            rows.append((head, threads, med, times))
+            print(f"{head} threads {threads}: FreeSurfer {med['freesurfer']:.1f} s, candidate "
+                  f"{med['candidate']:.1f} s (medians of {args.repeats})", flush=True)  # fmt: skip
+    return 0
+
+
+def cli_cases(d: Path) -> list[tuple[str, list[str]]]:
+    """Short command lines (no registration runs): the help, the options' parsing, the failures."""
+    atlas = str(fs_home() / "average" / ATLAS)
+    ras = d / "ras2ras.lta"
+    ras.write_text(
+        "type      = 1 # LINEAR_RAS_TO_RAS\nnxforms   = 1\nmean      = 0.0 0.0 0.0\n"
+        "sigma     = 1.0\n1 4 4\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
+    )
+    out = "out.m3z"
+    ins = []
+    for i in range(21):
+        ins += ["-INSERT", "17", "60", str(i), "1", "1", "1"]
+    ris = []
+    for _ in range(101):
+        ris += ["-ri", "none.txt"]
+    return [
+        ("no-arguments", []),
+        ("help-letter", ["-help"]),
+        ("usage-letter", ["-u"]),
+        ("question", ["-?"]),
+        ("double-dash-help", ["--help"]),
+        ("unknown", ["-qqq"]),
+        ("version", ["--version"]),
+        ("letter-of-unknown", ["-nonsense", "3"]),
+        ("dt-missing", ["-dt"]),
+        ("mask-missing", ["-mask"]),
+        ("t-missing", ["-T"]),
+        ("l-one-argument", ["-L", "a.m3z"]),
+        ("t-unreadable", ["-T", "missing.lta", "norm.mgz", atlas, out]),
+        ("t-ras2ras", ["-T", "ras2ras.lta", "norm.mgz", atlas, out]),
+        ("input-missing", ["missing.mgz", atlas, out]),
+        ("mask-unreadable", ["-mask", "missing.mgz", "norm.mgz", atlas, out]),
+        ("atlas-missing", ["norm.mgz", "missing.gca", out]),
+        ("two-inputs", ["norm.mgz", "norm.mgz", atlas, out]),
+        ("diag-unmade", ["-DIAG", "nofolder/x.txt", "norm.mgz"]),
+        ("insert-21", ins),
+        ("ri-101", ris),
+        ("invert-missing", ["-invert-and-save", "missing.m3z", "inv.m3z"]),
+        (
+            "options-only",
+            [
+                "-dt",
+                "0.1",
+                "-tol",
+                "0.5",
+                "-levels",
+                "2",
+                "-n",
+                "3",
+                "-a",
+                "16",
+                "-k",
+                "10",
+                "-m",
+                "0.5",
+                "-smooth",
+                "1",
+                "-ll",
+                "0.3",
+                "-label",
+                "0",
+                "-ldist",
+                "5",
+                "-j",
+                "2",
+                "-s",
+                "1",
+                "-regularize",
+                "0.2",
+                "-regularize_mean",
+                "0.3",
+                "-align-after",
+                "-nobigventricles",
+            ],
+        ),
+    ]
+
+
+def cli(args: argparse.Namespace) -> int:
+    """The command-line cases of ``cli_cases``: FreeSurfer's status and output, and a candidate's beside them."""
+    d = ws() / "oracles" / "inputs" / "fs-ca-register" / "cli"
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(subject_mri(args.head) / "norm.mgz", d / "norm.mgz")
+    cases = cli_cases(d)
+    differ = 0
+    for name, argv in cases:
+        if args.only and name not in args.only.split(","):
+            continue
+        for f in ("out.m3z", "inv.m3z", "talairach.label_intensities.txt"):
+            (d / f).unlink(missing_ok=True)
+        done = oracle_cache.run(
+            ["mri_ca_register", *argv],
+            env=official_env(1, d),
+            cwd=d,
+            outputs=[d],
+            policy=oracle_cache.Policy(
+                threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+            ),
+            timeout=600,
+            runner="fs-ca-register-cli",
+        )
+        fs = (done.returncode, done.stdout, done.stderr)
+        line = f"{name}: FreeSurfer status {fs[0]}, {len(fs[1].splitlines())} + {len(fs[2].splitlines())} lines"
+        if args.candidate:
+            env = official_env(1, d)
+            env["PATH"] = "/usr/bin:/bin"
+            p = subprocess.run(
+                [*shlex.split(args.candidate), *argv],
+                cwd=d,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            same = (p.returncode, p.stdout, p.stderr) == fs
+            differ += not same
+            line += f"; candidate status {p.returncode}, {'same' if same else 'DIFFERENT'}"
+        print(line)
+        if args.show:
+            for stream, text in (("out", fs[1]), ("err", fs[2])):
+                for t in text.splitlines()[: args.show]:
+                    print(f"    {stream}| {t[:160]}")
+    if args.candidate:
+        print(f"{differ} cases differ")
+    return 1 if differ else 0
+
+
+def heads(_args: argparse.Namespace) -> int:
+    for head in HEADS:
+        mri = subject_mri(head)
+        have = [n for n in ("norm.mgz", "brainmask.mgz", "transforms/talairach.lta",
+                            "transforms/talairach.m3z", "aseg.auto_noCCseg.mgz",
+                            "talairach.label_intensities.txt") if (mri / n).is_file()]  # fmt: skip
+        print(f"{head}: {len(have)} of 6 files")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("heads")
+    r = sub.add_parser("runs")
+    r.add_argument("--heads", required=True)
+    r.add_argument("--seeds", default="")
+    r.add_argument("--threads", type=int, default=4)
+    r.add_argument("--t8", default="")
+    r.add_argument("--budget", type=int, default=8)
+    r.add_argument("--log", default="")
+    j = sub.add_parser("job")
+    j.add_argument("--head", required=True)
+    j.add_argument("--variant", required=True)
+    j.add_argument("--kind", choices=("register", "label"), required=True)
+    j.add_argument("--threads", type=int, default=1)
+    j.add_argument("--again", action="store_true")
+    b = sub.add_parser("band")
+    b.add_argument("--write", action="store_true")
+    c = sub.add_parser("candidate")
+    c.add_argument("--head", required=True)
+    c.add_argument("--candidate", required=True)
+    c.add_argument("--threads", type=int, default=1)
+    c.add_argument("--tag", default="1")
+    c.add_argument("--json", default="")
+    s = sub.add_parser("speed")
+    s.add_argument("--heads", required=True)
+    s.add_argument("--candidate", required=True)
+    s.add_argument("--threads", default="1,4,8")
+    s.add_argument("--repeats", type=int, default=3)
+    k = sub.add_parser("cli")
+    k.add_argument("--head", default="ds000005-sub-01")
+    k.add_argument("--candidate", default="")
+    k.add_argument("--only", default="")
+    k.add_argument("--show", type=int, default=0)
+    a = ap.parse_args()
+    return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
+            "speed": speed, "cli": cli}[a.cmd](a)  # fmt: skip
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

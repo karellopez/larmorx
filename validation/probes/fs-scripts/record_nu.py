@@ -24,14 +24,23 @@ import json
 import platform
 import re
 import statistics
+import subprocess
 from collections import Counter
 from pathlib import Path
-
-from record import commit
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 PROG = "mri_nu_correct.mni"
+
+
+def commit() -> str:
+    def git(*a: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(REPO), *a], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    dirty = git("status", "--porcelain", "--untracked-files=no")
+    return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
 
 
 def main(argv: list[str] | None = None) -> int:

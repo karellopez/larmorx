@@ -149,6 +149,23 @@ fs.surf's `mrisComputeSurfaceDimensions` (track D's), in FreeSurfer's order; `tr
 | `utils/transform.cpp` 4460-4533 | `TransformLTA2RegDat` (`regio_read_registermat` of an `.lta`: `mri_segstats --reg`) | `regdat.rs` |
 
 
+## Track C's relay 57: what `mri_em_register` needs (queue items 3.3-01 to 3.3-04, new files)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 12961-13062, 13706-13891, 14283-14367 | `load_mean_vector`, `load_covariance_matrix`, `load_inverse_covariance_matrix`, `covariance_determinant` (their per-thread static matrices as locals), `GCAfixSingularCovarianceMatrices`, `GCAregularizeCovariance` | `covar.rs` |
+| `utils/gca.cpp` 603-618, 1000-1047, 1202-1459, 3995-4157 (`BEVIN_GCACOMPUTELOGSAMPLEPROBABILITY_REPRODUCIBLE`, `FASTER_MRI_EM_REGISTER`), 4785-5015, 5445-5700, 5847-5946, 7105-7131, 12320-12497, 12829-12839, 13063-13205, 13222-13254; `include/gca.h` 90-131 (`GCA_SAMPLE`, `gcas_setPrior`); `include/romp_for_begin.h`, `romp_for_end.h`, `utils/romp_support.cpp` 459-501 (the reproducible sum: fs.surf's `romp_partials`) | `get_node_prior`, `GCApriorToVoxelReal`, `GCApriorToVoxel`, `GCAsourceVoxelToNode`, `GCAgetPriorToSourceVoxelMatrix`, `GCApriorToSourceVoxelFloat`, `GCApriorToSourceVoxel`, `GCAcomputeLogSampleProbability`, `GCAfindContrastSamples` (its refusal), `GCAfindStableSamples` (FS-1372, FS-1373), `different_nbr_max_labels`, `gcaRegionStats`, `gcaFindBestSample`, `mriFillRegion`, `gcaFindIntensityBounds`, `gcaFindMaxPriors`, `GCAfindPriorGC`, `GCAfindGC`, `GCAfindAllSamples`, `GCAfindClosestValidGC`, `load_vals`, `gcaComputeSampleLogDensity` (and its one-input form), `sample_covariance_determinant`, `GCAsampleMahDist` (and its one-input form), `GCAfindSourceGC`, `GCAfreeSamples` (Rust's drop) | `samples.rs` |
+| `utils/gca.cpp` 3730-3745, 5309-5353, 11482-11718, 11722-11790, 12699-12733, 17178-17321, 19208-19230; `utils/diag.cpp` 376-384 (fs.core's `check_finite`) | `compare_sort_probabilities`, `GCAmri`, `GCAhistoScaleImageIntensities`, `GCAlabelMean`, `gcaGetLabelHistogram`, `GCAfreeGibbs`, `GCAapplyRenormalization`, `gcaCheck`, `GCAbuildMostLikelyLabelVolume`'s allocation with `NULL` | `histoscale.rs` |
+
+Relay 57's changes: a sample keeps `-log(sqrt(variance))` with its prior's logarithm (`GcaSample::prepare`: the value
+FreeSurfer computes at every evaluation, computed once with the run's logarithm); `GCAcomputeLogSampleProbability`'s
+ranges of the reproducible sum run on the run's threads and are added in order (`LogProbability`), and
+`mean_log_p_pure` evaluates the same sum without touching the samples (the searches' grid points, track C's
+`mri_em_register`); `VoxelReader` reads the whole-coordinate samples of bytes, shorts, ints and floats straight from the
+buffer (the values `MRIsampleVolumeFrame` gives there). The glibc `qsort` of `GCAapplyRenormalization` is a stable sort
+(glibc's merge sort for these arrays). Defects: FS-1372, FS-1373 (comments at their sites; no notice: no result
+depends on them).
+
 ## mri_ca_register's morph from an atlas, energies and terms (track A, relay 64)
 
 | FreeSurfer 8.2.0 | Functions | Module |

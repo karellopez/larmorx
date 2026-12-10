@@ -8,8 +8,9 @@ parts, as they were planned, are in [status-log.md](status-log.md).
 2026-10-16): each port is validated against its own original program (parity, golden). **Full
 completeness** for every tool: every option, message and failure case, with D13 switches (user,
 2026-10-12); brief each agent for it from the start, so a tool takes one pass. **Agents in bounded
-parts with a stop after each**: up to three at once since 2026-11-11, about six during a burst of usage and
-one at a time in a normal week (the user, 2026-11-12; "The order from here"). Every tool's contract includes its figures (CLAUDE.md rule 7). **Testing depth**
+parts with a stop after each**: three at once, continuously, since 2026-12-10 (the user; "The order from
+here"); before, up to three since 2026-11-11, about six during a burst of usage and one at a time in a normal week
+(the user, 2026-11-12). Every tool's contract includes its figures (CLAUDE.md rule 7). **Testing depth**
 (user, 2026-10-28; decision log): each part tests smartly (every code path once, fMRIPrep's real
 calls on about three oracle runs, the defects' edge cases, the standard and smoke tiers) and
 publishes its tool's page with figures and metrics from those tests; the very extensive testing
@@ -37,6 +38,20 @@ starts no other agent.
 | BET | `worktree-agent-a38ebb82788afa285` (10-26) | the BET replica (`larmorx-nc fsl bet`, `bet2`, `betsurf`; `lx.fsl.bet`, `lx.fsl.betsurf`), bit-identical to FSL 6.0.7.17 in every compared case (129 of 129, 364 files); its FSL libraries joined to mcflirt's in `larmorx-nc-core`; FSL-40 to FSL-58; `specs/bet.md`; its random-testing descriptor, memory cases and evidence page; FSL-22's `reproduce` exact | BET's clean-room original; `bet -S`, `-B`, `-A`, `-A2` (FLIRT, FAST); "BET, further" (follow-ups) |
 
 ## The order from here
+
+**From 2026-12-10 (the user; decision log, "2026-12-09 and 10").** The goal: every recon-all program, classic and v8,
+with a replica faster than FreeSurfer and a clean room considerably faster. **Three agents at once, continuously**:
+two replica slots in recon-all's order (wave 3.2's end, 3.3 the atlas programs, 3.4 the first surfaces, 3.5, 3.6 the
+classic-only programs, 3.7 recon-all; the networks' track N after the shared waves or in a free slot) and one slot
+where the spec writer (E) and the clean room take turns; back to one at a time when the user says the usage is too
+high. **Speed is part of "done"** for every new replica (at least FreeSurfer's speed at 1, 4 and 8 threads).
+**Program-level clean rooms** for the heavy programs, a trial first on `mri_ca_register` (its program-level
+specification, `specs/freesurfer-mri-ca-register.md`, by track E: §1 to §4.7 ready since batch 143, the label term,
+the renormalisation and FreeSurfer's measured spread completed in track E's relay 28; the open comparison tool
+`validation/investigations/freesurfer-mri-ca-register-compare/`; then the clean room's trial); if it lands inside the
+spread and is clearly faster:
+`mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
+clean rooms for the heavy programs".
 
 **From 2026-11-12 (the user; decision log, "2026-11-12: the plan to the end").** The roadmap to the end:
 
@@ -89,8 +104,11 @@ reset on, **one agent at a time**, to save usage:
   against its recorded steps and the unit oracle; track E and the clean-room chain keep finishing wave 3.1's clean
   rooms on the same rhythm. Track D's list is complete since batch 127 and track C's since batch 133 (2026-11-30:
   `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs`; ANTS-40 kept in FreeSurfer's N4 by rule C until it is
-  measured on recon-all's stream once the surfaces are ported, FS-1335, beside FS-1286, FS-1294 and FS-1297); left for
-  track C: the denoiser's memory (588 MiB against FreeSurfer's 343), then the robust programs' threads.
+  measured on recon-all's stream once the surfaces are ported, FS-1335, beside FS-1286, FS-1294 and FS-1297), and
+  track A's since batch 143 (2026-12-10: `mri_nu_correct.mni`, 3.2-23: recon-all's 18 recorded steps byte for byte
+  with `reproduce`, five to nine times as fast as FreeSurfer's script at 1, 4 and 8 threads, a third of its memory;
+  3.2-41, the main package's side, is not track A's); left for track C: the denoiser's memory (588 MiB against
+  FreeSurfer's 343), then the robust programs' threads.
 - **Speed relays and threads** (the user, 2026-11-30: replicas run on threads where FreeSurfer does, every speed
   figure at the same thread count on both sides; decision log): track A's relay 60 (batch 131: the surface reads,
   `MRIseg2SegPVF` on threads, `MRIresampleFill`) and track D's relay 60 (batch 132: the fast marching 1.5 times
@@ -101,6 +119,14 @@ reset on, **one agent at a time**, to save usage:
   C's `MRIerode`/`MRIdilate` and track A's `MRIremoveNaNs` on threads; track D's `mri_binarize` and
   `mri_edit_wm_with_aseg` loops; each track lists its complete programs that FreeSurfer runs on threads and the port
   does not.
+- **Wave 3.3 (the atlas programs, `docs/freesurfer/queue.md` 3.3-01 to 3.3-17, the crates `larmorx-freesurfer-gca`
+  and `larmorx-freesurfer-atlas`), by track** (the orchestrator, 2026-12-10): **C** `mri_em_register` (3.3-11 to 13)
+  with the gca.cpp functions it needs; **A** `mri_ca_register` (3.3-15 to 17) with fs.gca's morph parts (3.3-05 to
+  09); **D** `mri_ca_normalize` (3.3-14) once `mri_em_register` is merged. Track C's relay 57 (batch 143):
+  `mri_em_register`'s default paths (both recorded calls) bit for bit on the 18 recorded steps in both modes, standard
+  output identical to recon-all's logs, about 2.1 times as fast as FreeSurfer at 1, 4 and 8 threads on ds000005; the
+  options whose functions are not ported yet stop with a clear message (relay 58: those options, the probe and golden
+  cases against the official program, the memory entry, the record, the spec).
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

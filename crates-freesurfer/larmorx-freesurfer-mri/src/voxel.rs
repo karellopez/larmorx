@@ -329,16 +329,8 @@ pub fn int_voxel_value(g: &mut Globals, voxval: f32) -> i32 {
 /// value clamped to [0, 255] (the low bound compared in `double`, as there), then rounded by
 /// `nint` (FS-12 beyond `int`, NaN), with the same notices (relay 61 of track D: `mri_binarize`'s
 /// and `mri_edit_wm_with_aseg`'s threads convert as the store does and write the bytes themselves).
-#[allow(clippy::manual_clamp)]
 pub fn uchar_voxel_value(g: &mut Globals, voxval: f32) -> u8 {
-    let mut v = voxval;
-    if f64::from(v) < 0.0 {
-        v = 0.0;
-    }
-    if v > 255.0 {
-        v = 255.0;
-    }
-    nint(g, f64::from(v)) as u8
+    nint(g, f64::from(clipped(MRI_UCHAR, voxval))) as u8
 }
 
 impl Mri {
@@ -360,6 +352,134 @@ impl Mri {
     }
 }
 
+/// [`mri_set_vox_val`]'s clipping of a value to the type's range (C's two comparisons per type,
+/// as written: the same values as `clamp`, NaN kept).
+#[allow(clippy::manual_clamp)]
+fn clipped(mtype: i32, voxval: f32) -> f32 {
+    let mut v = voxval;
+    match mtype {
+        MRI_UCHAR => {
+            if f64::from(v) < 0.0 {
+                v = 0.0;
+            }
+            if v > 255.0 {
+                v = 255.0;
+            }
+        }
+        MRI_SHORT => {
+            if f64::from(v) < -32768.0 {
+                v = -32768.0;
+            }
+            if f64::from(v) > 32767.0 {
+                v = 32767.0;
+            }
+        }
+        MRI_USHRT => {
+            if v < 0.0 {
+                v = 0.0;
+            }
+            if v > 65535.0 {
+                v = 65535.0;
+            }
+        }
+        MRI_INT => v = clamp_int(v),
+        MRI_LONG => {
+            // LONG_MIN and LONG_MAX as floats: -2^63 and 2^63
+            if v < -9.223372e18 {
+                v = -9.223372e18_f32;
+            }
+            if v > 9.223372e18 {
+                v = 9.223372e18_f32;
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
+/// A volume whose voxels [`mri_set_vox_val`] writes in place without anything else happening:
+/// bytes, shorts, unsigned shorts or floats, its rows, slices and frames following each other in
+/// its buffer as `MRIalloc` makes them (row pointers and the contiguous buffer then name the same
+/// bytes). [`set_plain`] writes one voxel of it (relay 63 of track A, speed only).
+#[derive(Clone, Copy, Debug)]
+pub struct PlainVoxels {
+    size: usize,
+    extent: (i32, i32, i32, i32),
+}
+
+impl PlainVoxels {
+    /// The layout of `mri` when it is plain.
+    pub fn of(mri: &Mri) -> Option<PlainVoxels> {
+        let size = match mri.mtype {
+            MRI_UCHAR => 1,
+            MRI_SHORT | MRI_USHRT => 2,
+            MRI_FLOAT => 4,
+            _ => return None,
+        };
+        let (w, h, d, nf) = (mri.vg.width, mri.vg.height, mri.vg.depth, mri.nframes);
+        if w < 1 || h < 1 || d < 1 || nf < 1 || mri.bytes_per_vox != size {
+            return None;
+        }
+        let (w64, h64, d64, n64) = (w as u64, h as u64, d as u64, nf as u64);
+        let total = w64
+            .checked_mul(h64)?
+            .checked_mul(d64)?
+            .checked_mul(n64)?
+            .checked_mul(size as u64)?;
+        let sh = &mri.shape;
+        let plain = mri.vox_per_row == w64
+            && mri.vox_per_slice == w64 * h64
+            && mri.vox_per_vol == w64 * h64 * d64
+            && sh.height == i64::from(h)
+            && sh.depth == i64::from(d)
+            && sh.nframes == i64::from(nf)
+            && total <= mri.bytes_total
+            && mri.chunk.as_ref().is_some_and(|c| total <= c.len() as u64);
+        plain.then_some(PlainVoxels {
+            size,
+            extent: (w, h, d, nf),
+        })
+    }
+}
+
+/// [`mri_set_vox_val`] (`mode` 0) of a voxel of a [`PlainVoxels`] volume: `false`, with nothing
+/// done, when the voxel is outside the extent or the value a NaN for an integer type (the caller
+/// then calls [`mri_set_vox_val`], whose messages and notices those cases have); else the same
+/// bytes written.
+#[allow(clippy::too_many_arguments)]
+pub fn set_plain(
+    g: &mut Globals,
+    mri: &mut Mri,
+    p: &PlainVoxels,
+    c: i32,
+    r: i32,
+    s: i32,
+    f: i32,
+    voxval: f32,
+) -> bool {
+    let (w, h, d, nf) = p.extent;
+    if !((0..w).contains(&c) && (0..h).contains(&r) && (0..d).contains(&s) && (0..nf).contains(&f))
+        || (p.size != 4 && voxval.is_nan())
+    {
+        return false;
+    }
+    let idx = ((f as usize * d as usize + s as usize) * h as usize + r as usize) * w as usize
+        + c as usize;
+    let o = idx * p.size;
+    let mtype = mri.mtype;
+    let v = clipped(mtype, voxval);
+    let Some(chunk) = mri.chunk.as_mut() else {
+        return false;
+    };
+    match mtype {
+        MRI_UCHAR => chunk[o] = nint(g, f64::from(v)) as u8,
+        MRI_SHORT => chunk[o..o + 2].copy_from_slice(&(nint(g, f64::from(v)) as i16).to_le_bytes()),
+        MRI_USHRT => chunk[o..o + 2].copy_from_slice(&(nint(g, f64::from(v)) as u16).to_le_bytes()),
+        _ => chunk[o..o + 4].copy_from_slice(&v.to_le_bytes()),
+    }
+    true
+}
+
 /// `MRIsetVoxVal(mri, c, r, s, f, voxval, mode)`: the value clipped to the type's range (`uchar`
 /// [0, 255], `short` [-32768, 32767], `ushort` [0, 65535], `int` and `long` the `int` range in
 /// `float`), rounded with `nint` (FS-12 beyond `int`) for the integer types, stored; a complex
@@ -367,8 +487,6 @@ impl Mri {
 /// <mode>`), not clipped. 0; 1 for a type it does not write (nothing written, with or without
 /// voxels). FS-52, FS-53, FS-54, FS-58 (a volume without voxels of a type it writes).
 #[allow(clippy::too_many_arguments)]
-// C's two comparisons per type, as written (the same values as `clamp`, NaN kept)
-#[allow(clippy::manual_clamp)]
 pub fn mri_set_vox_val(
     g: &mut Globals,
     err: &mut dyn Write,
@@ -417,44 +535,7 @@ pub fn mri_set_vox_val(
         }
         return Ok(0);
     }
-    let mut v = voxval;
-    match mri.mtype {
-        MRI_UCHAR => {
-            if f64::from(v) < 0.0 {
-                v = 0.0;
-            }
-            if v > 255.0 {
-                v = 255.0;
-            }
-        }
-        MRI_SHORT => {
-            if f64::from(v) < -32768.0 {
-                v = -32768.0;
-            }
-            if f64::from(v) > 32767.0 {
-                v = 32767.0;
-            }
-        }
-        MRI_USHRT => {
-            if v < 0.0 {
-                v = 0.0;
-            }
-            if v > 65535.0 {
-                v = 65535.0;
-            }
-        }
-        MRI_INT => v = clamp_int(v),
-        MRI_LONG => {
-            // LONG_MIN and LONG_MAX as floats: -2^63 and 2^63
-            if v < -9.223372e18 {
-                v = -9.223372e18_f32;
-            }
-            if v > 9.223372e18 {
-                v = 9.223372e18_f32;
-            }
-        }
-        _ => {}
-    }
+    let v = clipped(mri.mtype, voxval);
     let size = match mri.mtype {
         MRI_UCHAR => 1,
         MRI_SHORT | MRI_USHRT => 2,

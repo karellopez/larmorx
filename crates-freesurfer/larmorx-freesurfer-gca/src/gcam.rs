@@ -122,9 +122,20 @@ fn fzero(x: f64) -> bool {
     x.abs() < FLT_EPSILON
 }
 
+/// A node's class in an atlas (FreeSurfer's `GC1D *` into the atlas's nodes): `gca.nodes[node]`'s
+/// class `n` (`crate::gcam_init`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GcRef {
+    pub node: u32,
+    pub n: u32,
+}
+
 /// `GCA_MORPH_NODE`: one node of the morph (FreeSurfer's fields; `gc`, the node's class in an
-/// atlas, is absent: no morph read from a file has one).
+/// atlas, is `None` in a morph read from a file). In FreeSurfer's order (`repr(C)`), as
+/// its header keeps `invalid`, `label` and the current position together for the hottest loops
+/// (one cache line for the samplers and the metric properties; relay 63 of track A, speed only).
 #[derive(Clone, Debug, Default, PartialEq)]
+#[repr(C)]
 pub struct GcamNode {
     pub invalid: i8,
     pub label: i32,
@@ -148,6 +159,7 @@ pub struct GcamNode {
     pub zn: i32,
     pub n: i32,
     pub prior: f32,
+    pub gc: Option<GcRef>,
     pub log_p: f32,
     pub dx: f32,
     pub dy: f32,
@@ -833,14 +845,18 @@ pub fn gcam_read(
             fmt_f(area, 2, 2)
         );
         let a = area as f32;
-        for n in &mut gcam.nodes {
+        for_each_node(g.threads, &mut gcam.nodes, |n| {
             n.orig_area = a;
             n.orig_area1 = a;
             n.orig_area2 = a;
-        }
+        });
     }
     gcam_compute_original_properties(g, out, err, env, &mut gcam)?;
-    gcam_compute_metric_properties(g, out, err, env, &mut gcam)?;
+    // the original properties end with this computation on the same positions: it gives the
+    // same values (made only for `SHOW_NEG`'s lines; relay 63, speed only)
+    if env.get("SHOW_NEG").is_some() {
+        gcam_compute_metric_properties(g, out, err, env, &mut gcam)?;
+    }
     gcam_copy_node_positions(
         g,
         err,
@@ -854,7 +870,10 @@ pub fn gcam_read(
 /// `GCAMcomputeOriginalProperties(gcam)`: the current positions saved, the original ones made
 /// current, the metric properties computed, then computed again and stored
 /// ([`gcam_store_metric_properties`]), the saved positions made current again and the metric
-/// properties computed again.
+/// properties computed again. The second computation follows the first with nothing changed in
+/// between and gives the same values (the metric properties read only positions and validity,
+/// which they do not change): the port makes it only where `SHOW_NEG` prints its lines again
+/// (relay 63 of track A, speed only).
 pub fn gcam_compute_original_properties(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -865,7 +884,10 @@ pub fn gcam_compute_original_properties(
     gcam_copy_node_positions(g, err, gcam, CURRENT_POSITIONS, SAVED_POSITIONS);
     gcam_copy_node_positions(g, err, gcam, ORIGINAL_POSITIONS, CURRENT_POSITIONS);
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
-    gcam_store_metric_properties(g, out, err, env, gcam)?;
+    if env.get("SHOW_NEG").is_some() {
+        gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    }
+    store_metric(g, gcam);
     gcam_copy_node_positions(g, err, gcam, SAVED_POSITIONS, CURRENT_POSITIONS);
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
     Ok(NO_ERROR)
@@ -882,8 +904,15 @@ pub fn gcam_store_metric_properties(
     gcam: &mut Gcam,
 ) -> Result<i32, Fatal> {
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    store_metric(g, gcam);
+    Ok(NO_ERROR)
+}
+
+/// [`gcam_store_metric_properties`] after its computation (each node its own: on the run's
+/// threads).
+fn store_metric(g: &Globals, gcam: &mut Gcam) {
     let no_det = fzero(gcam.det);
-    for n in &mut gcam.nodes {
+    for_each_node(g.threads, &mut gcam.nodes, |n| {
         if no_det {
             n.orig_area = n.area;
             n.orig_area1 = n.area1;
@@ -893,8 +922,28 @@ pub fn gcam_store_metric_properties(
         if (fzero(oa) || n.orig_area < 0.0) && n.invalid == 0 {
             n.invalid = GCAM_AREA_INVALID;
         }
+    });
+}
+
+/// `f` applied to every node, the nodes shared out among `threads` threads in consecutive runs
+/// (a loop whose nodes are each their own: the same result for any count).
+pub(crate) fn for_each_node(
+    threads: usize,
+    nodes: &mut [GcamNode],
+    f: impl Fn(&mut GcamNode) + Sync,
+) {
+    let nt = threads.clamp(1, 64);
+    if nt == 1 || nodes.len() < 4096 {
+        nodes.iter_mut().for_each(f);
+        return;
     }
-    Ok(NO_ERROR)
+    let per = nodes.len().div_ceil(nt);
+    let f = &f;
+    std::thread::scope(|sc| {
+        for part in nodes.chunks_mut(per) {
+            sc.spawn(move || part.iter_mut().for_each(f));
+        }
+    });
 }
 
 /// `GCAMN_SUB(a, b, v)` then the vector's `float`s: `a - b` in `double` per axis, stored as `float`.
@@ -934,6 +983,13 @@ pub fn cma_label_to_name(label: i32) -> &'static str {
 /// <name> (<label>) - NEGATIVE!` for each of them (FS-852: in the order x, y, z, as on one thread).
 /// The first call in a process on a grid narrower than 4 prints `<file>:3513 width:<w> too small
 /// for parallelism` on standard error.
+///
+/// On the run's threads (`g.threads`, as FreeSurfer's loop runs on its OpenMP threads; relay 63 of
+/// track A): each node's values depend only on its own and its neighbours' positions and
+/// validity, which the loop does not change (it only marks nodes `GCAM_AREA_INVALID`, never
+/// position-invalid), so rounds of columns are computed on the threads and then stored; the
+/// count of negative nodes is a sum. The same values for any thread count; `SHOW_NEG`'s lines on
+/// one thread, in the order x, y, z.
 pub fn gcam_compute_metric_properties(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -951,6 +1007,11 @@ pub fn gcam_compute_metric_properties(
         );
     }
     let show_neg = env.get("SHOW_NEG").is_some();
+    let nt = g.threads.clamp(1, width.max(1) as usize);
+    if !show_neg && nt > 1 && gcam.count() > 0 {
+        gcam.neg = metric_threads(gcam, nt);
+        return Ok(NO_ERROR);
+    }
     let mut neg_x: Option<i32> = None;
     let mut neg_columns = false;
     let mut neg = 0;
@@ -958,81 +1019,24 @@ pub fn gcam_compute_metric_properties(
         for j in 0..height.max(0) {
             for k in 0..depth.max(0) {
                 let me = gcam.idx(i, j, k);
-                if gcam.nodes[me].invalid == GCAM_POSITION_INVALID {
+                let m = node_metric(gcam, i, j, k);
+                let n = &mut gcam.nodes[me];
+                if !m.apply(n) {
                     continue;
                 }
-                let (mut bad, mut num) = (false, 0);
-                let mut area = 0f32;
-                let mut area1 = None;
-                let mut area2 = None;
-                if i < width - 1 && j < height - 1 && k < depth - 1 {
-                    let ni = &gcam.nodes[gcam.idx(i + 1, j, k)];
-                    let nj = &gcam.nodes[gcam.idx(i, j + 1, k)];
-                    let nk = &gcam.nodes[gcam.idx(i, j, k + 1)];
-                    if ni.invalid != GCAM_POSITION_INVALID
-                        && nj.invalid != GCAM_POSITION_INVALID
-                        && nk.invalid != GCAM_POSITION_INVALID
-                    {
-                        num += 1;
-                        let n = &gcam.nodes[me];
-                        let a1 = triple(sub3(nj, n), sub3(nk, n), sub3(ni, n));
-                        if a1 <= 0.0 {
-                            bad = true;
-                        }
-                        area1 = Some(a1);
-                        area = sse::add64(f64::from(area), f64::from(a1)) as f32;
+                if show_neg {
+                    let label = n.label;
+                    let _ = writeln!(
+                        out,
+                        "node ({i}, {j}, {k}), label {} ({label}) - NEGATIVE!",
+                        cma_label_to_name(label)
+                    );
+                    match neg_x {
+                        Some(x) if x != i => neg_columns = true,
+                        _ => neg_x = Some(i),
                     }
-                } else {
-                    area1 = Some(0.0);
                 }
-                if i > 0 && j > 0 && k > 0 {
-                    let ni = &gcam.nodes[gcam.idx(i - 1, j, k)];
-                    let nj = &gcam.nodes[gcam.idx(i, j - 1, k)];
-                    let nk = &gcam.nodes[gcam.idx(i, j, k - 1)];
-                    if ni.invalid != GCAM_POSITION_INVALID
-                        && nj.invalid != GCAM_POSITION_INVALID
-                        && nk.invalid != GCAM_POSITION_INVALID
-                    {
-                        num += 1;
-                        let n = &gcam.nodes[me];
-                        let a2 = triple(sub3(nj, n), sub3(nk, n), sub3(n, ni));
-                        area2 = Some(a2);
-                        if a2 <= 0.0 {
-                            bad = true;
-                        }
-                        area = sse::add64(f64::from(area), f64::from(a2)) as f32;
-                    }
-                } else {
-                    area2 = Some(0.0);
-                }
-                let n = &mut gcam.nodes[me];
-                if let Some(a) = area1 {
-                    n.area1 = a;
-                }
-                if let Some(a) = area2 {
-                    n.area2 = a;
-                }
-                if num > 0 {
-                    n.area = sse::div(area, num as f32);
-                } else {
-                    n.invalid = GCAM_AREA_INVALID;
-                    n.area = 0.0;
-                }
-                if n.invalid == GCAM_VALID && bad && n.orig_area > 0.0 {
-                    if show_neg {
-                        let label = n.label;
-                        let _ = writeln!(
-                            out,
-                            "node ({i}, {j}, {k}), label {} ({label}) - NEGATIVE!",
-                            cma_label_to_name(label)
-                        );
-                        match neg_x {
-                            Some(x) if x != i => neg_columns = true,
-                            _ => neg_x = Some(i),
-                        }
-                    }
-                    neg += 1;
-                }
+                neg += 1;
             }
         }
     }
@@ -1044,6 +1048,172 @@ pub fn gcam_compute_metric_properties(
         );
     }
     Ok(NO_ERROR)
+}
+
+/// One node's metric values ([`gcam_compute_metric_properties`]), computed from the positions and
+/// validity alone; [`Metric::apply`] stores them.
+#[derive(Clone, Copy, Debug, Default)]
+struct Metric {
+    area1: f32,
+    area2: f32,
+    /// `area / num` (or 0 when `num` is 0).
+    area: f32,
+    flags: u8,
+}
+
+/// The node has an invalid position: nothing is computed or stored.
+const M_SKIP: u8 = 1;
+/// `area1` is stored.
+const M_A1: u8 = 2;
+/// `area2` is stored.
+const M_A2: u8 = 4;
+/// A parallelepiped of volume 0 or less.
+const M_BAD: u8 = 8;
+/// Neither parallelepiped was computed (`num` 0).
+const M_NONE: u8 = 16;
+
+impl Metric {
+    /// The values stored into the node; whether it counts as negative.
+    fn apply(&self, n: &mut GcamNode) -> bool {
+        if self.flags & M_SKIP != 0 {
+            return false;
+        }
+        if self.flags & M_A1 != 0 {
+            n.area1 = self.area1;
+        }
+        if self.flags & M_A2 != 0 {
+            n.area2 = self.area2;
+        }
+        if self.flags & M_NONE != 0 {
+            n.invalid = GCAM_AREA_INVALID;
+            n.area = 0.0;
+        } else {
+            n.area = self.area;
+        }
+        n.invalid == GCAM_VALID && self.flags & M_BAD != 0 && n.orig_area > 0.0
+    }
+}
+
+/// The metric values of the node at `(i, j, k)` (inside the grid).
+fn node_metric(gcam: &Gcam, i: i32, j: i32, k: i32) -> Metric {
+    let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);
+    let n = &gcam.nodes[gcam.idx(i, j, k)];
+    let mut m = Metric::default();
+    if n.invalid == GCAM_POSITION_INVALID {
+        m.flags = M_SKIP;
+        return m;
+    }
+    let mut num = 0;
+    let mut area = 0f32;
+    if i < width - 1 && j < height - 1 && k < depth - 1 {
+        let ni = &gcam.nodes[gcam.idx(i + 1, j, k)];
+        let nj = &gcam.nodes[gcam.idx(i, j + 1, k)];
+        let nk = &gcam.nodes[gcam.idx(i, j, k + 1)];
+        if ni.invalid != GCAM_POSITION_INVALID
+            && nj.invalid != GCAM_POSITION_INVALID
+            && nk.invalid != GCAM_POSITION_INVALID
+        {
+            num += 1;
+            let a1 = triple(sub3(nj, n), sub3(nk, n), sub3(ni, n));
+            if a1 <= 0.0 {
+                m.flags |= M_BAD;
+            }
+            m.area1 = a1;
+            m.flags |= M_A1;
+            area = sse::add64(f64::from(area), f64::from(a1)) as f32;
+        }
+    } else {
+        m.flags |= M_A1;
+    }
+    if i > 0 && j > 0 && k > 0 {
+        let ni = &gcam.nodes[gcam.idx(i - 1, j, k)];
+        let nj = &gcam.nodes[gcam.idx(i, j - 1, k)];
+        let nk = &gcam.nodes[gcam.idx(i, j, k - 1)];
+        if ni.invalid != GCAM_POSITION_INVALID
+            && nj.invalid != GCAM_POSITION_INVALID
+            && nk.invalid != GCAM_POSITION_INVALID
+        {
+            num += 1;
+            let a2 = triple(sub3(nj, n), sub3(nk, n), sub3(n, ni));
+            m.area2 = a2;
+            m.flags |= M_A2;
+            if a2 <= 0.0 {
+                m.flags |= M_BAD;
+            }
+            area = sse::add64(f64::from(area), f64::from(a2)) as f32;
+        }
+    } else {
+        m.flags |= M_A2;
+    }
+    if num > 0 {
+        m.area = sse::div(area, num as f32);
+    } else {
+        m.flags |= M_NONE;
+    }
+    m
+}
+
+/// The columns each thread takes in one round of [`metric_threads`].
+const METRIC_COLUMNS: i32 = 4;
+
+/// [`gcam_compute_metric_properties`] on `nt` threads (no `SHOW_NEG`): rounds of
+/// `METRIC_COLUMNS` columns per thread, computed from the nodes as they are, then stored; the
+/// number of negative nodes.
+fn metric_threads(gcam: &mut Gcam, nt: usize) -> i32 {
+    let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);
+    let plane = height as usize * depth as usize;
+    let mut neg = 0;
+    let mut x0 = 0;
+    while x0 < width {
+        let x1 = (x0 + nt as i32 * METRIC_COLUMNS).min(width);
+        let per = (x1 - x0 + nt as i32 - 1) / nt as i32;
+        let ranges: Vec<(i32, i32)> = (0..nt as i32)
+            .map(|t| (x0 + t * per, (x0 + (t + 1) * per).min(x1)))
+            .filter(|&(a, b)| a < b)
+            .collect();
+        let g: &Gcam = gcam;
+        let parts: Vec<Vec<Metric>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = ranges
+                .iter()
+                .map(|&(a, b)| {
+                    sc.spawn(move || {
+                        let mut v = Vec::with_capacity((b - a) as usize * plane);
+                        for i in a..b {
+                            for j in 0..height {
+                                for k in 0..depth {
+                                    v.push(node_metric(g, i, j, k));
+                                }
+                            }
+                        }
+                        v
+                    })
+                })
+                .collect();
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                .collect()
+        });
+        let nodes = &mut gcam.nodes[x0 as usize * plane..x1 as usize * plane];
+        neg += std::thread::scope(|sc| {
+            let mut rest = nodes;
+            let mut hs = Vec::new();
+            for part in &parts {
+                let (mine, tail) = rest.split_at_mut(part.len());
+                rest = tail;
+                hs.push(sc.spawn(move || {
+                    mine.iter_mut()
+                        .zip(part)
+                        .map(|(n, m)| i32::from(m.apply(n)))
+                        .sum::<i32>()
+                }));
+            }
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                .sum::<i32>()
+        });
+        x0 = x1;
+    }
+    neg
 }
 
 /// `GCAMcopyNodePositions(gcam, from, to)`: one set of each node's positions copied over another
@@ -1131,10 +1301,10 @@ pub fn gcam_copy_node_positions(
     }
     let (get, _) = pick(from).expect("a position");
     let (_, set) = pick(to).expect("a position");
-    for n in &mut gcam.nodes {
+    for_each_node(g.threads, &mut gcam.nodes, |n| {
         let v = get(n);
         set(n, v);
-    }
+    });
     NO_ERROR
 }
 

@@ -1,0 +1,66 @@
+# fs-careg: mri_ca_register's library calls, one at a time
+
+**Closed to FreeSurfer clean-room implementers** (it names FreeSurfer's functions and follows
+`mri_ca_register`'s `main()`; the open comparison of the whole program is track E's
+`validation/investigations/freesurfer-mri-ca-register-compare/`).
+
+`mri_ca_register` runs for an hour per head (3,660 s at 4 threads on ds000005's recorded call), so
+its replica is checked piece by piece: each piece of the program (the morph's initialisation from
+the atlas, the energies, the gradient's terms, one integration step, the renormalisation) is called
+on the recorded heads' own inputs by FreeSurfer's code and by the port, and the two states are
+compared bit for bit before the next piece is ported (track A relays 64 onwards).
+
+- `fscareg.cpp` -> `<workspace>/oracles/freesurfer-8.2.0-probes/fs-careg/fscareg`
+  (`build.sh [<workspace>]`, inside `scripts/orchestration/boxed.sh`; the unit oracle must be built
+  first): `fscareg <input> <mask|-> <gca> <transform|-> <op> ...`. The set-up is the program's
+  default path up to its first registration (the input masked by `-mask`, the atlas without its
+  Gibbs priors and with unified variances, `-T`'s transform inverted, `GCAMalloc` on the prior grid,
+  `GCAMinit` from the atlas); then each op in order: `hash` (per-field FNV-1a 64 hashes of the
+  morph's two million nodes and one of its header), `dump <file>` (the same as a raw record per
+  node, about 540 MB), `write <file>` (`GCAMwrite`), `pos <morph>` (current positions from a morph
+  file), `jitter <k>` (the probe's own exact move of every node), `metric`, `orig`, `store`,
+  `reset`, `maxprior`, `labels`, `energy` (the log-likelihood, Jacobian, smoothness and label
+  energies' bits), `llscan` (each node's own log-likelihood energy), `sse`, `rms`,
+  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `parm <name> <value>`
+  (the parameters start as `main()`'s defaults). The file's header comment lists the dump's
+  layout.
+- `check.py [--set init] [--runs <prefixes>] [--port <careg_probe>] [--threads N] [--dump]
+  [--json out]`: the recorded classic runs' inputs (each run's `mri_ca_register` step:
+  `norm.mgz`, `brainmask.mgz`, `transforms/talairach.lta`, and its output `talairach.m3z` as a
+  realistic deformed state) copied from the recordings' blobs into
+  `<workspace>/oracles/inputs/fs-careg/<run>/`; an op set (`SETS`) through `fscareg` by the
+  oracle-output cache (`OMP_NUM_THREADS` = `--threads`) and through the port's example
+  `crates-freesurfer/larmorx-freesurfer-gca/examples/careg_probe.rs` (`careg_probe <mode>
+  <threads> <same arguments>`) in both modes; every printed line and every written file compared.
+  `--dump` locates the first nodes and fields that differ (both sides re-run with full dumps,
+  uncached). `--small` runs the official test's small synthetic case instead (an atlas of 10 x 8
+  x 8 prior points, a 24 x 20 x 18 byte image, a voxel-to-voxel transform: written by the port's
+  `careg_probe small <dir>`, `tests/careg/probe.rs`) and prints the official streams' SHA-256,
+  which `tests/careg_official.rs` pins (op set `small`). At several threads the lines whose last
+  bits follow FreeSurfer's thread count (`smooth`, `sse`: FS-1402) are compared apart (`fs1402`:
+  how many differ). Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
+
+## Measured
+
+- 2026-12-10 (relay 64): sets `init` (GCAMinit's state, its `.m3z`, the energies at the start and
+  on the recorded `talairach.m3z`'s positions, the SSE) and `terms` (the smoothness, Jacobian and
+  log-likelihood terms on the recorded positions) on the 12 recorded classic runs (the six heads at
+  4 threads and at one thread: their inputs differ), and set `small`: see the results below.
+  - `init` and `terms` at one and at four threads (`--threads 4`, FreeSurfer's OpenMP and the
+    port's threads): 48 of 48 identical in both modes (the GCAMinit state's 48 field hashes, the
+    written `.m3z` byte for byte, the energies, the SSE, the terms' gradients); at four threads the
+    smoothness energy and the SSE differ in their last bits on every run (FS-1402: FreeSurfer's
+    four groups; the port gives the one-thread value, which FreeSurfer gives at one thread).
+  - `small` (with the integration step `apply`, `undo`, `nomomentum`): identical in both modes at one
+    and three threads; its official streams pinned in `tests/careg_official.rs` (stdout
+    `86ebe404...`, stderr `49b0f6aa...`, the `.m3z` `94f9bf94...`).
+  - Two of the port's mistakes the probe found on the way: the log-likelihood term of a node without
+    a class divides by gcamorph.cpp's own `MIN_VAR` (4, not gca.cpp's 25: `llscan` located the 39
+    nodes of the small case), and the smoothness energy is the compiled faster variant (`float`
+    displacements).
+  - Speed of the ported pieces (`time_pieces.sh`, 2 rounds alternating, means; tracks C and E ran
+    beside, load about 8 of 32): the set-up (inputs, atlas, `GCAMinit`, one hash) 8.8 / 8.0 / 8.1 s
+    for FreeSurfer and 9.6 / 9.2 / 9.3 s for the port at 1 / 4 / 8 threads; the pieces (10 energy
+    evaluations, 5 smoothness and Jacobian terms, the smoothing and 5 log-likelihood terms on the
+    recorded positions) 12.3 / 5.6 / 4.1 s for FreeSurfer and 16.8 / 6.9 / 5.2 s for the port: the
+    port is SLOWER, to be profiled and fixed (track A's next item).

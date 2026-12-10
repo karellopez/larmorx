@@ -61,6 +61,14 @@ Their results are in `docs/freesurfer/` (closed too).
       python -P validation/investigations/freesurfer-inventory/ported.py <scratch>/core.json \
           <scratch>/edges.json . 3.1-42 3.1-47 -v
 
+- `program_reach.py`: what one program reaches, file by file, with `ported.py`'s mark in this checkout
+  and in another one (`--other`: another track's committed tree, e.g. `git archive <branch>
+  crates-freesurfer | tar -x -C <folder>`), so a relay sees what is left and which track has it
+  (track A, relay 63: `mri_ca_register`'s inventory). A reading aid (static reach, option paths
+  included): every line is checked by hand before it goes into a plan.
+
+      python -P validation/investigations/freesurfer-inventory/program_reach.py <scratch>/core.json \
+          <scratch>/edges.json . mri_ca_register --other <folder>
 - `ready.py`: what of a module's reached code is left, and what of it could be ported now (track
   A, relay 44 of FreeSurfer's foundations). Every function of the modules named that a
   default-path program reaches (the ones waves.py gives to a program's own item included), marked

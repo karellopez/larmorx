@@ -1,0 +1,692 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The port's side of `validation/probes/fs-careg/` (track A's relay 64), shared by the example
+//! `careg_probe` and the test `careg_official`: `mri_ca_register`'s default set-up (the input
+//! masked by `-mask`, the atlas without its Gibbs priors and with unified variances, `-T`'s
+//! transform inverted, `GCAMalloc` on the prior grid, `GCAMinit` from the atlas), then the probe's
+//! ops in order, printing what `fscareg` prints (`fscareg.cpp` lists the ops and the dump's
+//! layout); and [`small_inputs`], a small synthetic atlas, image and transform.
+
+#![allow(dead_code)]
+
+use std::io::Write;
+use std::path::Path;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::log::Fatal;
+use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_gca::gca::Gca;
+use larmorx_freesurfer_gca::gcam::{
+    CURRENT_POSITIONS, Gcam, GcamNode, ORIGINAL_POSITIONS, gcam_alloc,
+    gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
+    gcam_read, gcam_store_metric_properties,
+};
+use larmorx_freesurfer_gca::gcam_energy::{
+    GCAM_IGNORE_LIKELIHOOD, gcam_compute_sse, gcam_jacobian_energy, gcam_label_energy,
+    gcam_log_likelihood_energy, gcam_smoothness_energy,
+};
+use larmorx_freesurfer_gca::gcam_init::{
+    GcLocator, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
+};
+use larmorx_freesurfer_gca::gcam_parms::{GCAM_INTEGRATE_BOTH, GcamParms};
+use larmorx_freesurfer_gca::gcam_step::{
+    gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
+};
+use larmorx_freesurfer_gca::gcam_terms::{
+    gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
+};
+use larmorx_freesurfer_gca::gcam_write::gcam_write;
+use larmorx_freesurfer_gca::histoscale::gca_free_gibbs;
+use larmorx_freesurfer_gca::read::gca_read;
+use larmorx_freesurfer_gca::transform::{transform_alloc, transform_invert, transform_read};
+use larmorx_freesurfer_io::mriio::mri_read;
+use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
+use larmorx_freesurfer_mri::mri::{Mri, mri_alloc_sequence, mri_copy_header};
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
+use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
+use larmorx_freesurfer_volume::mriset::mri_mask;
+
+/// Why the probe stopped before its ops ended.
+pub enum Stop {
+    /// FreeSurfer's code ended the program.
+    Fatal(Fatal),
+    /// The probe's own refusal (`fscareg: <what>`, status 2; `not ported`: status 3).
+    Probe(&'static str),
+    NotPorted(String),
+}
+
+impl From<Fatal> for Stop {
+    fn from(f: Fatal) -> Stop {
+        Stop::Fatal(f)
+    }
+}
+
+fn need<T>(v: Option<T>, what: &'static str) -> Result<T, Stop> {
+    v.ok_or(Stop::Probe(what))
+}
+
+/// `MIN_WM_VAL` (`include/mri.h`): `-mask` clears the input where the mask is below it.
+const MIN_WM_VAL: i32 = 5;
+
+const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const PRIME: u64 = 0x0100_0000_01b3;
+
+fn fnv(h: &mut u64, b: &[u8]) {
+    for &x in b {
+        *h ^= u64::from(x);
+        *h = h.wrapping_mul(PRIME);
+    }
+}
+
+/// The field names and sizes of a node's record (fscareg.cpp's `FIELDS`).
+const FIELDS: &[(&str, usize)] = &[
+    ("invalid", 4),
+    ("label", 4),
+    ("x", 8),
+    ("y", 8),
+    ("z", 8),
+    ("origx", 8),
+    ("origy", 8),
+    ("origz", 8),
+    ("saved_origx", 8),
+    ("saved_origy", 8),
+    ("saved_origz", 8),
+    ("xs", 8),
+    ("ys", 8),
+    ("zs", 8),
+    ("xs2", 8),
+    ("ys2", 8),
+    ("zs2", 8),
+    ("xn", 4),
+    ("yn", 4),
+    ("zn", 4),
+    ("n", 4),
+    ("prior", 4),
+    ("gc_node", 4),
+    ("gc_index", 4),
+    ("log_p", 4),
+    ("dx", 4),
+    ("dy", 4),
+    ("dz", 4),
+    ("odx", 4),
+    ("ody", 4),
+    ("odz", 4),
+    ("jx", 4),
+    ("jy", 4),
+    ("jz", 4),
+    ("area", 4),
+    ("area1", 4),
+    ("area2", 4),
+    ("orig_area", 4),
+    ("orig_area1", 4),
+    ("orig_area2", 4),
+    ("status", 4),
+    ("label_dist", 4),
+    ("last_se", 4),
+    ("predicted_val", 4),
+    ("sum_ci_vi_ui", 8),
+    ("sum_ci_vi", 8),
+    ("target_dist", 4),
+];
+
+fn node_record(n: &GcamNode, r: &mut Vec<u8>) {
+    r.clear();
+    let i = |r: &mut Vec<u8>, v: i32| r.extend_from_slice(&v.to_le_bytes());
+    let f = |r: &mut Vec<u8>, v: f32| r.extend_from_slice(&v.to_bits().to_le_bytes());
+    let d = |r: &mut Vec<u8>, v: f64| r.extend_from_slice(&v.to_bits().to_le_bytes());
+    i(r, i32::from(n.invalid));
+    i(r, n.label);
+    for v in [
+        n.x,
+        n.y,
+        n.z,
+        n.origx,
+        n.origy,
+        n.origz,
+        n.saved_origx,
+        n.saved_origy,
+        n.saved_origz,
+        n.xs,
+        n.ys,
+        n.zs,
+        n.xs2,
+        n.ys2,
+        n.zs2,
+    ] {
+        d(r, v);
+    }
+    for v in [n.xn, n.yn, n.zn, n.n] {
+        i(r, v);
+    }
+    f(r, n.prior);
+    let (gn, gi) = n.gc.map_or((-1, -1), |g| (g.node as i32, g.n as i32));
+    i(r, gn);
+    i(r, gi);
+    for v in [
+        n.log_p,
+        n.dx,
+        n.dy,
+        n.dz,
+        n.odx,
+        n.ody,
+        n.odz,
+        n.jx,
+        n.jy,
+        n.jz,
+        n.area,
+        n.area1,
+        n.area2,
+        n.orig_area,
+        n.orig_area1,
+        n.orig_area2,
+    ] {
+        f(r, v);
+    }
+    i(r, n.status);
+    f(r, n.label_dist);
+    f(r, n.last_se);
+    f(r, n.predicted_val);
+    d(r, n.sum_ci_vi_ui);
+    d(r, n.sum_ci_vi);
+    f(r, n.target_dist);
+}
+
+fn fnv_mri(g: &mut Globals, m: &Mri) -> u64 {
+    let mut h = OFFSET;
+    let mut sink = std::io::sink();
+    for z in 0..m.vg.depth {
+        for y in 0..m.vg.height {
+            for x in 0..m.vg.width {
+                let v = mri_get_vox_val(g, &mut sink, m, x, y, z, 0, 0).expect("a float volume");
+                fnv(&mut h, &v.to_bits().to_le_bytes());
+            }
+        }
+    }
+    h
+}
+
+fn header_record(g: &mut Globals, gcam: &Gcam) -> Vec<u8> {
+    let mut r = b"FSCAREG1".to_vec();
+    for v in [
+        gcam.width,
+        gcam.height,
+        gcam.depth,
+        gcam.spacing,
+        gcam.neg,
+        gcam.ninputs,
+        gcam.mtype,
+        gcam.status,
+    ] {
+        r.extend_from_slice(&v.to_le_bytes());
+    }
+    r.extend_from_slice(&gcam.exp_k.to_bits().to_le_bytes());
+    r.extend_from_slice(&gcam.det.to_bits().to_le_bytes());
+    r.extend_from_slice(&i32::from(gcam.m_affine.is_some()).to_le_bytes());
+    for row in 1..=4 {
+        for c in 1..=4 {
+            let v = gcam.m_affine.as_ref().map_or(0.0, |m| m.relt(row, c));
+            r.extend_from_slice(&v.to_bits().to_le_bytes());
+        }
+    }
+    for ind in [&gcam.mri_xind, &gcam.mri_yind, &gcam.mri_zind] {
+        let (w, h, d, hash) = ind.as_ref().map_or((0, 0, 0, 0), |m| {
+            (m.vg.width, m.vg.height, m.vg.depth, fnv_mri(g, m))
+        });
+        for v in [w, h, d] {
+            r.extend_from_slice(&v.to_le_bytes());
+        }
+        r.extend_from_slice(&hash.to_le_bytes());
+    }
+    r
+}
+
+/// `dump <file>` (a file) or `hash` (`None`: printed).
+fn dump(g: &mut Globals, out: &mut dyn Write, gcam: &Gcam, file: Option<&Path>) {
+    let head = header_record(g, gcam);
+    let mut rec = Vec::with_capacity(256);
+    if let Some(f) = file {
+        let mut w = std::io::BufWriter::new(std::fs::File::create(f).expect("the dump"));
+        w.write_all(&head).expect("the dump");
+        for n in &gcam.nodes {
+            node_record(n, &mut rec);
+            w.write_all(&rec).expect("the dump");
+        }
+        return;
+    }
+    let mut hh = OFFSET;
+    fnv(&mut hh, &head);
+    let mut h = vec![OFFSET; FIELDS.len()];
+    for n in &gcam.nodes {
+        node_record(n, &mut rec);
+        let mut off = 0;
+        for (k, (_, size)) in FIELDS.iter().enumerate() {
+            fnv(&mut h[k], &rec[off..off + size]);
+            off += size;
+        }
+    }
+    let _ = writeln!(out, "hash header {hh:016x}");
+    for (k, (name, _)) in FIELDS.iter().enumerate() {
+        let _ = writeln!(out, "hash {name} {:016x}", h[k]);
+    }
+}
+
+/// `main()`'s defaults (mri_ca_register.cpp), the static structure's zeros for the rest.
+fn default_parms() -> GcamParms {
+    GcamParms {
+        l_log_likelihood: f64::from(0.2f32),
+        niterations: 500,
+        levels: 6,
+        scale_smoothness: 1,
+        npasses: 1,
+        diag_write_snapshots: 1,
+        diag_sample_type: larmorx_freesurfer_volume::sample::SAMPLE_TRILINEAR,
+        relabel_avgs: -1,
+        dt: 0.05,
+        momentum: 0.9,
+        tol: 0.05,
+        l_jacobian: 1.0,
+        l_label: 1.0,
+        label_dist: 10.0,
+        l_smoothness: 2.0,
+        max_grad: 0.3,
+        sigma: f64::from(2.0f32),
+        exp_k: 20.0,
+        navgs: 256,
+        noneg: 1,
+        ratio_thresh: 0.1,
+        nsmall: 1,
+        integration_type: GCAM_INTEGRATE_BOTH,
+        ..GcamParms::default()
+    }
+}
+
+fn set_parm(p: &mut GcamParms, name: &str, value: &str) -> Result<(), Stop> {
+    // atof / atoi of the value
+    let v: f64 = value.parse().unwrap_or(0.0);
+    let i: i32 = value.parse().unwrap_or(v as i32);
+    match name {
+        "l_log_likelihood" => p.l_log_likelihood = v,
+        "l_likelihood" => p.l_likelihood = v,
+        "l_jacobian" => p.l_jacobian = v,
+        "l_smoothness" => p.l_smoothness = v,
+        "l_label" => p.l_label = v,
+        "l_distance" => p.l_distance = v,
+        "l_area" => p.l_area = v,
+        "l_map" => p.l_map = v,
+        "l_elastic" => p.l_elastic = v,
+        "label_dist" => p.label_dist = v,
+        "ratio_thresh" => p.ratio_thresh = v,
+        "tol" => p.tol = v,
+        "dt" => p.dt = v,
+        "orig_dt" => p.orig_dt = v,
+        "momentum" => p.momentum = v as f32,
+        "exp_k" => p.exp_k = v,
+        "sigma" => p.sigma = v,
+        "max_grad" => p.max_grad = v as f32,
+        "navgs" => p.navgs = i,
+        "noneg" => p.noneg = i,
+        "relabel" => p.relabel = i,
+        "relabel_avgs" => p.relabel_avgs = i,
+        "integration_type" => p.integration_type = i,
+        "constrain_jacobian" => p.constrain_jacobian = i,
+        "uncompress" => p.uncompress = i,
+        _ => return Err(Stop::Probe("unknown parameter")),
+    }
+    Ok(())
+}
+
+fn bits(out: &mut dyn Write, what: &str, v: f64) {
+    let _ = writeln!(out, "{what} {:016x}", v.to_bits());
+}
+
+/// The `node_jitter` op (`jitter <k>`, the probe's own, in `fscareg.cpp` too): each node's
+/// current position moved by multiples of 1/16 from integer arithmetic on its index `i` (`x`
+/// slowest): exact in `double` on both sides.
+fn jitter(gcam: &mut Gcam, k: i64) {
+    for (i, n) in gcam.nodes.iter_mut().enumerate() {
+        let i = i as i64;
+        let s = |m: i64| ((i * m + k * 13) % 17 - 8) as f64 * 0.0625;
+        n.x += s(7);
+        n.y += s(11);
+        n.z += s(5);
+    }
+}
+
+/// The probe: `args` = `<input> <mask|-> <gca> <transform|-> <op> ...`, names relative to `dir`.
+/// Returns the status and the two streams.
+pub fn run(
+    mode: UpstreamDefects,
+    threads: usize,
+    args: &[String],
+    dir: Option<&Path>,
+    env: &Environment,
+) -> (i32, Vec<u8>, Vec<u8>) {
+    larmorx_freesurfer_gca::register_io();
+    let mut g = Globals::new(mode);
+    g.threads = threads;
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = match ops(&mut g, &mut out, &mut err, args, dir, env) {
+        Ok(()) => 0,
+        Err(Stop::Fatal(Fatal::Exit(code))) => code & 0xff,
+        Err(Stop::Fatal(other)) => {
+            let _ = writeln!(err, "careg_probe: {other:?}");
+            2
+        }
+        Err(Stop::Probe(what)) => {
+            let _ = writeln!(err, "fscareg: {what}");
+            2
+        }
+        Err(Stop::NotPorted(op)) => {
+            let _ = writeln!(err, "careg_probe: op {op} is not ported yet");
+            3
+        }
+    };
+    (status, out, err)
+}
+
+fn path_of(dir: Option<&Path>, f: &str) -> std::path::PathBuf {
+    match dir {
+        Some(d) => d.join(f),
+        None => Path::new(f).to_path_buf(),
+    }
+}
+
+fn ops(
+    g: &mut Globals,
+    out: &mut Vec<u8>,
+    err: &mut Vec<u8>,
+    args: &[String],
+    dir: Option<&Path>,
+    env: &Environment,
+) -> Result<(), Stop> {
+    if args.len() < 5 {
+        return Err(Stop::Probe(
+            "usage: fscareg <input> <mask|-> <gca> <transform|-> <op> ...",
+        ));
+    }
+    let mut mri_tmp = need(
+        mri_read(g, out, err, env, dir, &args[0], -1, true, -1, -1)?,
+        "cannot read the input",
+    )?;
+    if args[1] != "-" {
+        let mask = need(
+            mri_read(g, out, err, env, dir, &args[1], -1, true, -1, -1)?,
+            "cannot read the mask",
+        )?;
+        for val in 0..MIN_WM_VAL {
+            mri_mask(g, out, err, env, Pair::Same(&mut mri_tmp), &mask, val, 0.0)?;
+        }
+    }
+    let v = &mri_tmp.vg;
+    let mut mri_inputs =
+        mri_alloc_sequence(g, out, err, v.width, v.height, v.depth, mri_tmp.mtype, 1)?;
+    mri_copy_header(g, out, err, &mri_tmp, Some(&mut mri_inputs))?;
+    mri_copy_frame(g, out, err, Pair::Given(&mri_tmp, &mut mri_inputs), 0, 0)?;
+    drop(mri_tmp);
+    let mut gca: Gca = need(
+        gca_read(g, out, err, dir, &args[2])?,
+        "cannot read the atlas",
+    )?;
+    gca_free_gibbs(&mut gca);
+    let mut transform = if args[3] != "-" {
+        let mut t = need(
+            transform_read(g, out, err, env, dir, &args[3])?,
+            "cannot read the transform",
+        )?;
+        transform_invert(g, out, err, env, dir, &mut t, Some(&mri_inputs))?;
+        t
+    } else {
+        need(
+            transform_alloc(g, out, err, LINEAR_VOX_TO_VOX, None)?,
+            "no transform",
+        )?
+    };
+    gca_unify_variance(&mut gca);
+    let mut gcam = gcam_alloc(g, err, gca.prior_width, gca.prior_height, gca.prior_depth)?;
+    let loc = GcLocator::new(&gca);
+    gcam_init(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        &mut gcam,
+        &mri_inputs,
+        &gca,
+        &loc,
+        &mut transform,
+        false,
+    )?;
+    let mut parms = default_parms();
+    let mut mri_smooth: Option<Mri> = None;
+    let mut a = 4;
+    while a < args.len() {
+        let op = args[a].as_str();
+        let _ = writeln!(out, "op {op}");
+        let arg = |a: usize| need(args.get(a + 1).cloned(), "an op needs an argument");
+        match op {
+            "dump" => {
+                let f = arg(a)?;
+                dump(g, out, &gcam, Some(&path_of(dir, &f)));
+                a += 1;
+            }
+            "hash" => dump(g, out, &gcam, None),
+            "write" => {
+                let f = arg(a)?;
+                let st = gcam_write(g, out, err, env, dir, &mut gcam, &f, 0)?;
+                let _ = writeln!(out, "status {st}");
+                a += 1;
+            }
+            "pos" => {
+                let f = arg(a)?;
+                let src = need(
+                    gcam_read(g, out, err, env, dir, &f)?,
+                    "cannot read the morph",
+                )?;
+                if (src.width, src.height, src.depth) != (gcam.width, gcam.height, gcam.depth) {
+                    return Err(Stop::Probe("the morph's grid differs"));
+                }
+                for (d, s) in gcam.nodes.iter_mut().zip(&src.nodes) {
+                    d.x = s.x;
+                    d.y = s.y;
+                    d.z = s.z;
+                }
+                a += 1;
+            }
+            "jitter" => {
+                let k: i64 = arg(a)?.parse().unwrap_or(0);
+                jitter(&mut gcam, k);
+                a += 1;
+            }
+            "metric" => {
+                gcam_compute_metric_properties(g, out, err, env, &mut gcam)?;
+                let _ = writeln!(out, "neg {}", gcam.neg);
+            }
+            "orig" => {
+                gcam_compute_original_properties(g, out, err, env, &mut gcam)?;
+            }
+            "store" => {
+                gcam_store_metric_properties(g, out, err, env, &mut gcam)?;
+            }
+            "reset" => {
+                gcam_copy_node_positions(g, err, &mut gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
+                gcam_store_metric_properties(g, out, err, env, &mut gcam)?;
+            }
+            "maxprior" => {
+                gcam_compute_max_prior_labels(g, out, err, &mut gcam, Some(&gca), &loc)?;
+            }
+            "energy" => {
+                let ll = gcam_log_likelihood_energy(g, out, err, &gcam, &gca, &mri_inputs)?;
+                bits(out, "ll", ll);
+                let jac = gcam_jacobian_energy(g, out, &gcam, Some(&mri_inputs));
+                bits(out, "jac", jac);
+                let smooth = gcam_smoothness_energy(g, out, err, &gcam);
+                bits(out, "smooth", smooth);
+                bits(out, "label", gcam_label_energy(&gcam));
+            }
+            "llscan" => {
+                let saved: Vec<i32> = gcam.nodes.iter().map(|n| n.status).collect();
+                for k in 0..saved.len() {
+                    for (i, n) in gcam.nodes.iter_mut().enumerate() {
+                        n.status = if i == k {
+                            saved[i]
+                        } else {
+                            saved[i] | GCAM_IGNORE_LIKELIHOOD
+                        };
+                    }
+                    let ll = gcam_log_likelihood_energy(g, out, err, &gcam, &gca, &mri_inputs)?;
+                    let _ = writeln!(out, "ll {k} {:016x}", ll.to_bits());
+                }
+                for (n, s) in gcam.nodes.iter_mut().zip(saved) {
+                    n.status = s;
+                }
+            }
+            "sse" => {
+                let v = gcam_compute_sse(g, out, err, env, &mut gcam, &gca, &mri_inputs, &parms)?;
+                bits(out, "sse", v);
+            }
+            "smooth" => {
+                let sigma: f64 = arg(a)?.parse().unwrap_or(0.0);
+                let kernel = mri_gaussian1d(g, out, err, sigma as f32, 100)?;
+                mri_smooth = Some(
+                    mri_convolve_gaussian(g, out, err, Pair::New(&mri_inputs), &kernel)?
+                        .unwrap_new(),
+                );
+                a += 1;
+            }
+            "tll" => {
+                let sm = need(mri_smooth.as_ref(), "tll needs smooth first")?;
+                gcam_log_likelihood_term(
+                    g,
+                    out,
+                    err,
+                    &mut gcam,
+                    &gca,
+                    &mri_inputs,
+                    sm,
+                    parms.l_log_likelihood,
+                )?;
+            }
+            "clear" => gcam_clear_gradient(&mut gcam),
+            "apply" => gcam_apply_gradient(g, out, &mut gcam, &parms),
+            "undo" => gcam_undo_gradient(g, out, &mut gcam),
+            "nomomentum" => gcam_clear_momentum(&mut gcam),
+            "tsmooth" => gcam_smoothness_term(g, out, &mut gcam, parms.l_smoothness),
+            "tjac" => {
+                gcam_jacobian_term(g, out, err, &mut gcam, parms.l_jacobian, parms.ratio_thresh)
+            }
+            "parm" => {
+                let (n, v) = (
+                    arg(a)?,
+                    need(args.get(a + 2).cloned(), "parm needs a value")?,
+                );
+                set_parm(&mut parms, &n, &v)?;
+                a += 2;
+            }
+            other => return Err(Stop::NotPorted(other.to_owned())),
+        }
+        a += 1;
+    }
+    Ok(())
+}
+
+/// The small atlas (`small.gca`), image (`small.mgh`) and transform (`small.lta`) of the
+/// official test, written into `dir`. The atlas (version 5, one input): a 20 x 16 x 16 volume of
+/// 1 mm, prior grid 10 x 8 x 8 (spacing 2), node grid 5 x 4 x 4 (spacing 4); each node has classes
+/// of labels 0, 2 and 3 (label 41 at a few), each prior point one to three of the labels 0, 2,
+/// 3, 4 and 41 (4 has no class anywhere: the nearest valid class is searched for; some points have
+/// none, some only 0); the image's bytes come from integer arithmetic; the transform maps the
+/// atlas's voxels onto the image's with a small rotation-like matrix and a shift.
+pub fn small_inputs(dir: &Path) {
+    let i = |d: &mut Vec<u8>, v: i32| d.extend_from_slice(&v.to_be_bytes());
+    let f = |d: &mut Vec<u8>, v: f32| d.extend_from_slice(&v.to_be_bytes());
+    let mut d = Vec::new();
+    f(&mut d, 5.0);
+    f(&mut d, 2.0);
+    f(&mut d, 4.0);
+    for v in [10, 8, 8, 5, 4, 4, 1, 1] {
+        i(&mut d, v);
+    }
+    for x in 0..5 {
+        for y in 0..4 {
+            for z in 0..4 {
+                let labels: &[i32] = if (x + y + z) % 5 == 0 {
+                    &[0, 2, 3, 41]
+                } else {
+                    &[0, 2, 3]
+                };
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for (k, &label) in labels.iter().enumerate() {
+                    i(&mut d, label);
+                    f(&mut d, (30 + 35 * k as i32 + 3 * x - 2 * y + z) as f32);
+                    f(&mut d, (16 + 5 * k as i32 + x + y) as f32);
+                }
+            }
+        }
+    }
+    for x in 0..10 {
+        for y in 0..8 {
+            for z in 0..8 {
+                let c = (x * 7 + y * 3 + z * 5) % 11;
+                let p = ((x * 3 + y + z * 2) % 9 + 1) as f32 / 10.0;
+                let labels: Vec<(i32, f32)> = match c {
+                    0 => vec![],
+                    1 | 2 => vec![(0, 1.0)],
+                    3 => vec![(4, 0.5), (2, 0.5)],
+                    4 => vec![(41, 0.75), (0, 0.25)],
+                    5 => vec![(2, 0.5), (3, 0.5)],
+                    _ if c % 2 == 0 => vec![(2, p), (3, 0.4)],
+                    _ => vec![(3, 0.3), (2, p), (0, 0.4)],
+                };
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for &(l, p) in &labels {
+                    i(&mut d, l);
+                    f(&mut d, p);
+                }
+            }
+        }
+    }
+    // the template geometry tag (as GCAwrite writes it): direction cosines, centre, extent, sizes
+    i(&mut d, 0xab2c);
+    i(&mut d, 3);
+    for v in [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
+        f(&mut d, v);
+    }
+    for v in [20, 16, 16] {
+        i(&mut d, v);
+    }
+    for _ in 0..3 {
+        f(&mut d, 1.0);
+    }
+    std::fs::write(dir.join("small.gca"), d).expect("the atlas");
+    // the image: an uncompressed MGH volume of bytes, 24 x 20 x 18, LIA at 1 mm
+    let (w, h, dd) = (24i32, 20i32, 18i32);
+    let mut m = Vec::new();
+    for v in [1, w, h, dd, 1, 0, 0] {
+        i(&mut m, v);
+    }
+    m.extend_from_slice(&1i16.to_be_bytes());
+    for v in [
+        1.0, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ] {
+        f(&mut m, v);
+    }
+    m.resize(284, 0);
+    for z in 0..dd {
+        for y in 0..h {
+            for x in 0..w {
+                let v = (x * 37 + y * 11 + z * 23) % 90 + 40;
+                let v = if (x + 2 * y + 3 * z) % 13 == 0 { 0 } else { v };
+                m.push(v as u8);
+            }
+        }
+    }
+    std::fs::write(dir.join("small.mgh"), m).expect("the image");
+    let lta = "# transform file small.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n0.98 0.05 -0.02 1.5\n-0.04 1.02 0.03 -2.25\n0.01 -0.03 0.97 0.75\n0 0 0 1\nsrc volume info\nvalid = 1  # volume info valid\nfilename = small.mgh\nvolume = 24 20 18\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\ndst volume info\nvalid = 1  # volume info valid\nfilename = small.gca\nvolume = 20 16 16\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n";
+    std::fs::write(dir.join("small.lta"), lta).expect("the transform");
+}

@@ -117,6 +117,7 @@ NaN a sum of two keeps); `TransformCreateDensityMap` of a transform that could n
 | `utils/gcamorph.cpp` 9762-9800 (3.2-38 part 2, relay 54, for `mri_vol2vol --inv-morph`) | `GCAMapplyTransform` (its `MORPH_3D_TYPE` tail not ported yet: no program the port runs reaches it); `TransformSample`'s morph half as `transform_sample_gcam` | `transform.rs` |
 | `utils/gca.cpp` 21878-21943 (3.2-38 part 2, relay 54) | `GCAsourceVoxelToPriorReal`'s end (the template point to the prior grid, clamped) | `gca.rs` |
 | `utils/gcamorph.cpp` 4360-4415 (relay 62, speed) | `GCAMmorphToAtlas`' OpenMP loop on the run's threads (one thread's voxels, messages and notices for any count: rounds of columns, a round the fast path does not hold on one thread with the loop's value); `GCAMsampleMorph`'s arithmetic in plain IEEE first (the SSE emulation for a NaN) | `morph.rs`, `transform.rs` |
+| `utils/gcamorph.cpp` 3460-3600, 9330-9420, 1110-1160 (relay 63, speed) | `gcamComputeMetricProperties` on the run's threads (rounds of columns computed, then stored; the negative count a sum); `GCAMcomputeOriginalProperties`' and `GCAMread`'s repeated computations made only for `SHOW_NEG`; `GCAMcopyNodePositions` on threads; `GCA_MORPH_NODE` in FreeSurfer's field order; `GCAMmorphToAtlas` with fs.volume's byte sampler, straight writes and FS-932 on the threads (docs/findings/freesurfer-io.md Part 45) | `gcam.rs`, `morph.rs`, `transform.rs` |
 | `utils/gcamorph.cpp` 3927-3931 (3.2-38 part 2, relay 54) | `GCAMmorphFromAtlas`'s branch for a morph holding an atlas (`gcam->gca`: `mri_vol2vol --inv-morph`'s `gcaAllocMax`) | `morph.rs` |
 | `utils/gcamorph.cpp` 16526-16588 (track A relay 47, `mri_convert --downsample2` of a morph) | `GCAMdownsample2` | `gcam.rs` |
 
@@ -164,3 +165,13 @@ ranges of the reproducible sum run on the run's threads and are added in order (
 buffer (the values `MRIsampleVolumeFrame` gives there). The glibc `qsort` of `GCAapplyRenormalization` is a stable sort
 (glibc's merge sort for these arrays). Defects: FS-1372, FS-1373 (comments at their sites; no notice: no result
 depends on them).
+
+## mri_ca_register's morph from an atlas, energies and terms (track A, relay 64)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gcamorph.cpp` 1417-1678, 7227-7307, 7971-8005; `utils/gca.cpp` 222-243, 10922-10950, 7105-7131 (`GCAfindPriorGC`, `GCAfindGC` as references) | `GCAMinit` with an atlas and a voxel-to-voxel transform (`GCApriorToSourceVoxelFloat` through track C's `samples.rs`), `GCAMcomputeMaxPriorLabels`, `GCAMsetStatus`, `GCAMsetLabelStatus`, `GCAsetVolGeom`, `GCAunifyVariance` (gca.cpp's `MIN_VAR` 25); a node's `GC1D *` as a `GcRef` | `gcam_init.rs`, `gcam.rs` (`GcRef`, `GcamNode::gc`) |
+| `utils/gcamorph.cpp` 76 (`MIN_VAR` 4), 234, 1748-1840, 2201-2399, 3713-3850, 5633-5749, 6231-6262, 6386-6640, 8294-8330, 9713-9725; `utils/gca.cpp` 12829-12839, 12848-12895; `include/faster_variants.h`; `include/romp_for_begin.h`, `romp_for_end.h` (the reproducible sums: fs.surf's `romp_partials`) | `gcamLogLikelihoodEnergy`, `gcamJacobianEnergy` (FS-272's two branches), `gcamSmoothnessEnergy` (`gcamSmoothnessEnergy_new`; FS-1402), `gcamLabelEnergy`, `different_neighbor_labels`, `GCAmahDist`, `load_vals` (through fs.volume's samplers), `check_gcam`, `gcamComputeSSE` (the four terms `mri_ca_register` weights; the others end as not ported) | `gcam_energy.rs` |
+| `include/gcamorph.h` 193-277 | `GCA_MORPH_PARMS` (its scalar fields) | `gcam_parms.rs` |
+| `utils/gcamorph.cpp` 2557-2700, 2785-3040, 6000-6085, 7014-7022 | `gcamSmoothnessTerm`, `gcamJacobianTerm` (FS-1401), `gcamJacobianTermAtNode`, `gcamClearGradient` | `gcam_terms.rs` |
+| `utils/gcamorph.cpp` 7023-7076, 7661-7706 | `gcamApplyGradient`, `gcamClearMomentum`, `gcamUndoGradient` | `gcam_step.rs` |

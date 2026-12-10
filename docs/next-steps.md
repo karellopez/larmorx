@@ -129,7 +129,12 @@ reset on, **one agent at a time**, to save usage:
   but `-exvivo`, `-w`, `-flash`, `-flash_parms` and FLASH atlases, against the official program
   (`validation/probes/fs-emreg/`: seeds 1 and 2, 95 cases each, 88 and 87 identical, the rest skipped by rule, 0
   different), golden, memory (503 and 499 MiB against FreeSurfer's 612 and 600), 2.2 to 2.8 times as fast as
-  FreeSurfer on two heads at 1, 4 and 8 threads; relay 59: those options, the record, the spec's revision.
+  FreeSurfer on two heads at 1, 4 and 8 threads; relay 59: those options, the record, the spec's revision. Track A's
+  relays 63 and 64 (batch 144): `mri_vol2vol --morph` faster than FreeSurfer at 1, 4 and 8 threads with the same
+  bytes (2.04 / 1.28 / 1.20 s against 2.76 / 1.42 / 1.39); `mri_ca_register`'s replica started with a probe of
+  FreeSurfer's own functions (`validation/probes/fs-careg/`) on the 12 recorded classic runs: the set-up with the
+  atlas, the four energies, three gradient terms and the integration step bit for bit at 1 and 4 threads (48 of 48),
+  still slower than FreeSurfer's (the next relay's first item); FS-1401, FS-1402.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

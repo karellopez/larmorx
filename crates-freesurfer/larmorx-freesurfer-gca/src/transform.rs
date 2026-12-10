@@ -82,7 +82,7 @@ use larmorx_freesurfer_volume::sample::sample_volume;
 use larmorx_freesurfer_volume::talairachex::transform_with_matrix;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
-use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_copy, gcam_invert, gcam_read};
+use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode, gcam_copy, gcam_invert, gcam_read};
 use crate::morph::{
     gcam_morph_from_atlas, gcam_morph_to_atlas, gcam_morph_to_atlas_with_density_correction,
 };
@@ -845,10 +845,12 @@ pub(crate) fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, 
         (xp, yp, zm, xmd, ymd, zpd),
         (xp, yp, zp, xmd, ymd, zmd),
     ];
-    if corners
-        .iter()
-        .any(|&(a, b, c, ..)| gcam.node(a, b, c).invalid == GCAM_POSITION_INVALID)
-    {
+    // the eight nodes once (relay 63, speed only)
+    let nodes: [&GcamNode; 8] = std::array::from_fn(|i| {
+        let (a, b, c, ..) = corners[i];
+        gcam.node(a, b, c)
+    });
+    if nodes.iter().any(|n| n.invalid == GCAM_POSITION_INVALID) {
         return Some((ERROR_BADPARM, [0.0; 3]));
     }
     // the official build's operand orders (gcamorph.cpp.o; they decide which NaN a sum of two
@@ -868,9 +870,12 @@ pub(crate) fn sample_morph(gcam: &Gcam, x: f32, y: f32, z: f32) -> Option<(i32, 
     ]
     .map(f64::from);
     let pos = |k: usize, i: usize| {
-        let (a, b, c, ..) = corners[i];
-        let n = gcam.node(a, b, c);
-        [n.x, n.y, n.z][k]
+        let n = nodes[i];
+        match k {
+            0 => n.x,
+            1 => n.y,
+            _ => n.z,
+        }
     };
     // plain IEEE arithmetic in the same operand order first (speed, relay 62): it gives the
     // emulation's bits whenever no NaN comes out; a NaN takes the emulation's path below

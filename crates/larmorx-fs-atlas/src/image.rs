@@ -129,29 +129,45 @@ pub fn gaussian_kernel(sigma: f64) -> Vec<f32> {
 }
 
 /// Convolves `data` (extents `dims`, x fastest) with `k` along `axis` (0 x, 1 y, 2 z), the
-/// nearest voxel taken past the ends.
+/// nearest voxel taken past the ends: each line copied once into a buffer padded with its end
+/// voxels, then a plain sum per output voxel (taps in order).
 pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> Vec<f32> {
     let [w, h, d] = dims;
-    let half = (k.len() / 2) as i64;
-    let ext = dims[axis] as i64;
+    let half = k.len() / 2;
+    let ext = dims[axis];
     let stride = [1usize, w, w * h][axis];
-    let mut out = vec![0.0f32; data.len()];
-    out.par_chunks_mut(w * h).enumerate().for_each(|(z, slab)| {
-        for y in 0..h {
-            for x in 0..w {
-                let base = x + w * (y + h * z);
-                let pos = [x, y, z][axis] as i64;
-                let line0 = base - (pos as usize) * stride;
-                let mut t = 0.0f32;
-                for (i, &kw) in k.iter().enumerate() {
-                    let o = (pos + i as i64 - half).clamp(0, ext - 1) as usize;
-                    t += data[line0 + o * stride] * kw;
-                }
-                slab[x + w * y] = t;
+    // the lines: their first voxel's index
+    let others: Vec<usize> = match axis {
+        0 => (0..h * d).map(|yz| yz * w).collect(),
+        1 => (0..w * d).map(|i| (i % w) + w * h * (i / w)).collect(),
+        _ => (0..w * h).collect(),
+    };
+    let lines: Vec<Vec<f32>> = others
+        .par_iter()
+        .with_min_len(64)
+        .map(|&start| {
+            let mut buf = vec![0.0f32; ext + 2 * half];
+            for (j, b) in buf.iter_mut().enumerate() {
+                let o = (j as i64 - half as i64).clamp(0, ext as i64 - 1) as usize;
+                *b = data[start + o * stride];
             }
+            (0..ext)
+                .map(|i| {
+                    let mut t = 0.0f32;
+                    for (q, &kw) in buf[i..i + k.len()].iter().zip(k) {
+                        t += q * kw;
+                    }
+                    t
+                })
+                .collect()
+        })
+        .collect();
+    let mut out = vec![0.0f32; data.len()];
+    for (line, &start) in lines.iter().zip(&others) {
+        for (i, &v) in line.iter().enumerate() {
+            out[start + i * stride] = v;
         }
-    });
-    let _ = d;
+    }
     out
 }
 

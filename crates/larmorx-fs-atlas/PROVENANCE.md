@@ -35,10 +35,14 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`) | §4.5 to §4.7 | 27 |
 | the label term (`label.rs`) | §4.8 | 27 |
 | the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3) | §4.9, §4.10, §3.6 | 27 |
+| `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
 
-Not yet: `-invert-and-save` (§2.5 with §4.10's writer), the fold descent (§4.7, not reached on the recorded heads),
+Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the fold descent (§4.7, not reached on the recorded heads),
 the methods of the options §2.4 lists as not stated and of the stated ones this relay refuses (`-LH`, `-RH`,
 `-NOCEREBELLUM`, `-write_gca`, `-VF`, `-RESET`, `-scale_smoothness`, `-secondpassrenorm`, `-read_lta`, `-ri`'s
 files, `-B`), several inputs, the old atlas layout (version below 4), an atlas's colour table tag. The help text and
 the CMA names beyond those observed are open items of the spec (`names.rs`).
 
+
+The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
+`0.1 / total`), observed on the recorded head to give FreeSurfer's printed values (an item for the spec writer).

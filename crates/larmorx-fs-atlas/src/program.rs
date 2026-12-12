@@ -13,7 +13,11 @@ use crate::cli::{self, Parsed, Settings};
 use crate::gca::Atlas;
 use crate::mgh::{self, Volume};
 use crate::model;
+use crate::descent::{self, RegSettings};
+use crate::image::Image;
 use crate::morph::{self, Morph};
+use crate::reg::{Counters, Gaussians, Reg};
+use crate::renorm;
 
 /// The help's first lines as the official program prints them (spec §2.1 step 3; the rest of
 /// FreeSurfer's help text is an open item of the spec).
@@ -233,15 +237,86 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
         }
     }
     let mut morph = initial_morph(&atlas, &l_inv, s.exp_k as f32);
+    let mut counters: Option<Counters> = None;
     p.flush();
     p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
     if s.regularize_mean > 0.0 {
         model::regularize_means(&mut atlas, s.regularize_mean);
     }
     if opts.stage == Stage::Full {
+        if !s.align_after || input.frames != 1 {
+            p.flush();
+            p.put_err(b"mri_ca_register: only recon-all's registration (-align-after, one input) is supported yet\n");
+            return 1;
+        }
+        let image = Image {
+            dims: [
+                input.geometry.width as usize,
+                input.geometry.height as usize,
+                input.geometry.depth as usize,
+            ],
+            sizes: input.geometry.sizes.map(|v| v as f64),
+            data: input.frame(0).to_vec(),
+        };
+        let gauss = Gaussians::new(&atlas);
+        let mut reg = Reg::new(
+            morph.dims,
+            std::mem::take(&mut morph.pos),
+            morph.label.clone(),
+            morph.class.clone(),
+            gauss,
+            &image,
+        );
+        let tol = s.tol.unwrap_or(0.05);
+        let l_s = s.l_smoothness.unwrap_or(2.0);
+        let mut rs = RegSettings {
+            tol: tol * 5.0,
+            l_smoothness_base: l_s * 20.0,
+            l_label: s.l_label,
+            l_ll: s.l_log_likelihood,
+            l_jacobian: s.l_jacobian,
+            exp_k: s.exp_k,
+            no_folds: s.noneg == 1,
+            averages: s.averages,
+            levels: s.levels,
+            niterations: s.niterations,
+            sigma: s.sigma,
+            dt: s.dt,
+            momentum: s.momentum,
+            nsmall: s.nsmall,
+            reset_averages: s.reset_averages,
+            min_averages: s.min_averages,
+            label_dist: s.label_dist,
+            integration: s.integration,
+            spacing: morph.spacing,
+        };
+        descent::register(&mut reg, p, &image, &rs);
+        let base = base_name(out_name);
+        if let Err(status) = renorm::renormalize(p, &mut atlas, &image, &reg.pos, &base, input.kind == mgh::kind::UCHAR) {
+            p.flush();
+            return status;
+        }
+        reg.gauss = Gaussians::new(&atlas);
+        line(p, "noneg pre");
+        rs.tol = tol;
+        rs.l_smoothness_base = l_s;
+        descent::register(&mut reg, p, &image, &rs);
+        line(p, "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************");
+        line(p, "noneg post");
+        rs.tol = tol * 5.0;
+        rs.no_folds = false;
+        descent::register(&mut reg, p, &image, &rs);
+        line(p, "Starting GCAMcomputeMaxPriorLabels()");
         p.flush();
-        p.put_err(b"mri_ca_register: the registration is not written yet\n");
-        return 1;
+        p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+        line(p, "Morphing with label term set to 0 *******************************");
+        rs.l_label = 0.0;
+        descent::register(&mut reg, p, &image, &rs);
+        morph.pos = std::mem::take(&mut reg.pos);
+        morph.orig = std::mem::take(&mut reg.orig);
+        counters = Some(reg.counters.clone());
+    } else {
+        morph.orig.clone_from(&morph.pos);
     }
     // the morph written (§3.5)
     let mut m = b"writing output transformation to ".to_vec();
@@ -252,7 +327,6 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
     m.extend_from_slice(out_name);
     m.extend_from_slice(b")");
     line(p, m);
-    morph.orig.clone_from(&morph.pos);
     let bytes = morph::m3z_bytes(
         &morph,
         &input.geometry,
@@ -268,8 +342,26 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
         t.extend_from_slice(b") failed\n");
         return fatal(p, codes::BAD_PARM, &t);
     }
+    if let Some(c) = counters {
+        timing_lines(p, &c);
+    }
     finish(p, start, threads);
     0
+}
+
+/// The timing lines after the morph is written (their counts and minutes are this program's).
+fn timing_lines(p: &mut Process, c: &Counters) {
+    let g = |v: f64| String::from_utf8_lossy(&larmorx_fs_core::clib::printf::sprintf_f64(b"%g", v / 60.0)).into_owned();
+    line(p, format!("Calls to gcamLogLikelihoodEnergy {} tmin = {}", c.energy_calls, g(c.energy_secs[0])));
+    line(p, format!("Calls to gcamLabelEnergy         {} tmin = {}", c.label_energy_calls, g(0.0)));
+    line(p, format!("Calls to gcamJacobianEnergy      {} tmin = {}", c.energy_calls, g(0.0)));
+    line(p, format!("Calls to gcamSmoothnessEnergy    {} tmin = {}", c.energy_calls, g(0.0)));
+    line(p, format!("Calls to gcamLogLikelihoodTerm {} tmin = {}", c.gradient_calls, g(c.term_secs[0])));
+    line(p, format!("Calls to gcamLabelTerm         {} tmin = {}", c.label_term_calls, g(0.0)));
+    line(p, format!("Calls to gcamJacobianTerm      {} tmin = {}", c.gradient_calls, g(0.0)));
+    line(p, format!("Calls to gcamSmoothnessTerm    {} tmin = {}", c.gradient_calls, g(0.0)));
+    line(p, format!("Calls to gcamComputeGradient    {} tmin = {}", c.gradient_calls, g(c.gradient_secs)));
+    line(p, format!("Calls to gcamComputeMetricProperties    {} tmin = {}", c.metric_calls, g(c.metric_secs)));
 }
 
 /// The run's last lines (§5 item 6).

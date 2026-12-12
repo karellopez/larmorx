@@ -16,11 +16,15 @@
 #![forbid(unsafe_code)]
 
 pub mod cli;
+pub mod descent;
 pub mod gca;
+pub mod image;
 pub mod mgh;
 pub mod model;
 pub mod morph;
 pub mod names;
 pub mod program;
+pub mod reg;
+pub mod renorm;
 
 pub use program::{RunOptions, Stage, run};

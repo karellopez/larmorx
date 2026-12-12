@@ -34,6 +34,25 @@ pub const NONE: u32 = u32::MAX;
 /// The morph's inverse (§4.10): each input voxel's prior point (x outermost index into the prior
 /// grid), [`NONE`] where it falls outside the prior grid before the clamp.
 pub fn inverse_prior_points(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Vec<u32> {
+    let [_, ny, nz] = dims;
+    inverse_volumes(pos, dims, img)
+        .par_iter()
+        .with_min_len(4096)
+        .map(|v| {
+            let p = [0, 1, 2].map(|a| nint(v[a] as f64));
+            if (0..3).any(|a| p[a] < 0 || p[a] >= dims[a] as i64) {
+                NONE
+            } else {
+                ((p[0] as usize * ny + p[1] as usize) * nz + p[2] as usize) as u32
+            }
+        })
+        .collect()
+}
+
+/// The morph's inverse (§4.10): the three index volumes on the input's grid (x fastest), each
+/// voxel the prior-grid coordinates `(i, j, k)` of the node splatted there, the others filled
+/// outward from the control voxels.
+pub fn inverse_volumes(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Vec<[f32; 3]> {
     let [w, h, d] = img;
     let nv = w * h * d;
     // splat each node's indices and a weight of 1 trilinearly around its position (clamped)
@@ -133,17 +152,7 @@ pub fn inverse_prior_points(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Ve
         }
         front = next;
     }
-    val.par_iter()
-        .with_min_len(4096)
-        .map(|v| {
-            let p = [0, 1, 2].map(|a| nint(v[a] as f64));
-            if (0..3).any(|a| p[a] < 0 || p[a] >= dims[a] as i64) {
-                NONE
-            } else {
-                ((p[0] as usize * ny + p[1] as usize) * nz + p[2] as usize) as u32
-            }
-        })
-        .collect()
+    val
 }
 
 /// A 256-bin histogram: counts and bin positions.

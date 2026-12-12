@@ -101,19 +101,14 @@ pub fn run(
         }
         Parsed::Done(s) => s,
     };
-    if let Some((m, _)) = &s.invert_and_save {
-        line(&mut p, "Loading gcam");
-        if std::fs::metadata(mgh::path_of(m)).is_err() {
-            line(
-                &mut p,
-                format!("ERROR: cannot find or read {}", String::from_utf8_lossy(m)),
-            );
-            p.flush();
-            return 1;
-        }
+    if let Some((m, inv)) = &s.invert_and_save {
+        let threads = thread_count(opts, &s, &env_copy);
+        let status = larmorx_core::parallel::with_threads(threads, || {
+            crate::invert::invert_and_save(&mut p, m, inv)
+        })
+        .unwrap_or(1);
         p.flush();
-        p.put_err(b"mri_ca_register: -invert-and-save is not supported yet\n");
-        return 1;
+        return status;
     }
     if s.names.len() < 3 {
         p.put_out(HELP.as_bytes());

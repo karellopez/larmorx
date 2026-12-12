@@ -135,7 +135,10 @@ impl Atlas {
     /// only with it): the stored prior (within `1e-15` of 0: `1e-10`), or for a label the point has
     /// not seen `0.1 / total`, or `1e-10` without training.
     pub fn prior_weight(&self, p: usize, label: u16) -> f32 {
-        let (a, b) = (self.prior_start[p] as usize, self.prior_start[p + 1] as usize);
+        let (a, b) = (
+            self.prior_start[p] as usize,
+            self.prior_start[p + 1] as usize,
+        );
         match (a..b).find(|&i| self.prior_label[i] == label) {
             Some(i) => {
                 let v = self.prior_value[i];

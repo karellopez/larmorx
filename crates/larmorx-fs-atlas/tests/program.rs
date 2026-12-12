@@ -215,10 +215,33 @@ fn whole_program_golden_and_threads() {
             "{threads} threads differ from 1"
         );
     }
-    let got = format!("{} {} {}", first.0, first.1, first.2);
+    // -invert-and-save of the morph just written (spec §2.5)
+    let a = |s: &str| s.as_bytes().to_vec();
+    let argv = vec![
+        a("mri_ca_register"),
+        a("-invert-and-save"),
+        a("out.m3d"),
+        a("inv.m3d"),
+    ];
+    let opts = RunOptions {
+        mode: UpstreamDefects::Fix,
+        threads: Some(2),
+        stage: Stage::Full,
+    };
+    let out = Buf::default();
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        Box::new(Buf::default()),
+    );
+    assert_eq!(status, 0, "invert-and-save failed");
+    let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
+    let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 27)
-    let want = "b8aaab5bc88af634efd8c0aa37f99bb9e8c5d0a01335da13f139a083b418272f 668322c3bcf5b27d2499d1fc335294a48205754b69a905936185e8a4f624ad6c 886e1de3e788c23ecd4f9c7d6d4c321d2721bddb4326ace136ffbd34c81027a0";
+    let want = "b8aaab5bc88af634efd8c0aa37f99bb9e8c5d0a01335da13f139a083b418272f 668322c3bcf5b27d2499d1fc335294a48205754b69a905936185e8a4f624ad6c 886e1de3e788c23ecd4f9c7d6d4c321d2721bddb4326ace136ffbd34c81027a0 a639abc130715ccb2af40bcb1fcb37b94e3ee4cbfa0bbed96598a00317a3fee7";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

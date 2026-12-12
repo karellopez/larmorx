@@ -282,38 +282,8 @@ fn dilate_voxels(
     Ok(())
 }
 
-/// The voxels of a volume of shorts, unsigned shorts, ints or `float`s laid out as `MRIalloc`
-/// makes them (rows, slices and frames following each other: the row pointers and the buffer
-/// name the same bytes), with the element size: [`dilate_plain`]'s reads.
-fn plain_numbers(m: &Mri) -> Option<(&[u8], usize)> {
-    let size = match (m.mtype, m.bytes_per_vox) {
-        (MRI_SHORT | MRI_USHRT, 2) => 2usize,
-        (MRI_INT | MRI_FLOAT, 4) => 4,
-        _ => return None,
-    };
-    let (w, h, d, nf) = (m.vg.width, m.vg.height, m.vg.depth, m.nframes);
-    if w < 1 || h < 1 || d < 1 || nf < 1 {
-        return None;
-    }
-    let (w64, h64, d64) = (w as u64, h as u64, d as u64);
-    let total = w64
-        .checked_mul(h64)?
-        .checked_mul(d64)?
-        .checked_mul(nf as u64)?
-        .checked_mul(size as u64)?;
-    let sh = &m.shape;
-    let c = m.chunk.as_deref()?;
-    let plain = m.vox_per_row == w64
-        && m.vox_per_slice == w64 * h64
-        && m.vox_per_vol == w64 * h64 * d64
-        && (sh.height, sh.depth, sh.nframes) == (i64::from(h), i64::from(d), i64::from(nf))
-        && total <= m.bytes_total
-        && total <= c.len() as u64;
-    plain.then_some((&c[..total as usize], size))
-}
-
 /// `MRIdilate` of a source that is not bytes, straight on its buffer (relay 60 of track C): when
-/// the source is [`plain_numbers`] and its index tables clamp ([`tables_clamp`]), the nearest
+/// the source is [`rows::plain_elems`] and its index tables clamp ([`tables_clamp`]), the nearest
 /// samples at the voxels are the voxels read as `float`s with no notice, so the grown box and
 /// each voxel's largest neighbour (0 and up, a NaN never wins; the largest of a set does not
 /// depend on the order) are taken from the buffer, the voxels of each frame's box on the run's
@@ -326,7 +296,7 @@ fn dilate_plain(
     src: &Mri,
     d: &mut Mri,
 ) -> Result<bool, Fatal> {
-    let Some((c, size)) = plain_numbers(src) else {
+    let Some((c, _)) = rows::plain_elems(src) else {
         return Ok(false);
     };
     if !tables_clamp(src) {
@@ -336,15 +306,7 @@ fn dilate_plain(
     let (wu, hu) = (w as usize, h as usize);
     let ty = src.mtype;
     // `(float)` of the voxel, as `MRIsampleVolumeFrameType`'s nearest sample reads it
-    let at = move |i: usize| -> f32 {
-        let o = i * size;
-        match ty {
-            MRI_SHORT => f32::from(i16::from_le_bytes([c[o], c[o + 1]])),
-            MRI_USHRT => f32::from(u16::from_le_bytes([c[o], c[o + 1]])),
-            MRI_INT => i32::from_le_bytes([c[o], c[o + 1], c[o + 2], c[o + 3]]) as f32,
-            _ => f32::from_le_bytes([c[o], c[o + 1], c[o + 2], c[o + 3]]),
-        }
-    };
+    let at = move |i: usize| -> f32 { rows::elem_f32(c, i, ty) };
     let idx = |x: i32, y: i32, z: i32, f: i32| {
         ((f as usize * dd as usize + z as usize) * hu + y as usize) * wu + x as usize
     };

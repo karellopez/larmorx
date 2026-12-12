@@ -434,6 +434,42 @@ pub fn mri_histogram(
         f64::from(fmin),
         f64::from(fmax),
     )?;
+    if let Some((c, size)) = rows::plain_elems(mri) {
+        // the buffer in the loops' order, each voxel `MRIgetVoxVal`'s value; `nint` and the count
+        // without the general calls where neither can note (a bin of a number in the `int` range,
+        // inside the histogram), else theirs, in the same order (relay 60 of track C, speed)
+        let fmin64 = f64::from(fmin);
+        for i in 0..c.len() / size {
+            let val = widen(rows::elem_f32(c, i, mri.mtype));
+            let q = widen(div(narrow(sub64(val, fmin64)), h.bin_size));
+            if q.abs() < 1.0e9 {
+                let bin = (if q < 0.0 { q - 0.5 } else { q + 0.5 }) as i32;
+                if let Some(n) = usize::try_from(bin)
+                    .ok()
+                    .filter(|&b| bin < h.nbins && b < h.counts.len())
+                {
+                    h.counts[n] += 1.0;
+                    continue;
+                }
+            }
+            let bin = nint(g, q);
+            count(g, &mut h, bin, WHAT);
+        }
+        return Ok(h);
+    }
+    histogram_voxels(g, err, mri, fmin, &mut h)?;
+    Ok(h)
+}
+
+/// [`mri_histogram`]'s loops through `MRIgetVoxVal`.
+fn histogram_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    fmin: f32,
+    h: &mut Histogram,
+) -> Result<(), Fatal> {
+    const WHAT: &str = "MRIhistogram";
     for frame in 0..mri.nframes {
         for z in 0..mri.vg.depth {
             for y in 0..mri.vg.height {
@@ -441,12 +477,12 @@ pub fn mri_histogram(
                     let val = widen(mri_get_vox_val(g, err, mri, x, y, z, frame, 0)?);
                     let q = div(narrow(sub64(val, f64::from(fmin))), h.bin_size);
                     let bin = nint(g, widen(q));
-                    count(g, &mut h, bin, WHAT);
+                    count(g, h, bin, WHAT);
                 }
             }
         }
     }
-    Ok(h)
+    Ok(())
 }
 
 /// `MRIgetEqualizeHisto(mri, histo_eq, low, high, norm)`: the volume's histogram
@@ -1121,5 +1157,130 @@ fn byte(v: Num) -> i64 {
     match v {
         Num::I(v) => v,
         Num::F(_) => unreachable!("a byte"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::{
+        MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, mri_alloc_sequence,
+    };
+
+    /// `MRIhistogram` straight on the buffer gives the loops' counts, notices and messages
+    /// ([`histogram_voxels`]): volumes of bytes, shorts, unsigned shorts, ints (beyond 2^24) and
+    /// `float`s (NaNs of several payloads, a signalling one, built from their bits, infinities,
+    /// values far outside the histogram), one and two frames, bin counts from the range and given
+    /// (bins past the histogram: FS-498; `nint` of an infinity: FS-12), both modes (relay 60).
+    #[test]
+    fn the_buffer_histogram_gives_the_loops_counts() {
+        let floats = [
+            f32::from_bits(0x7fc0_0123),
+            f32::from_bits(0xffc0_0042),
+            f32::from_bits(0x7f80_0001),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            3.0e9,
+            -0.0,
+        ];
+        let mut seed = 0x415_7000u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for ty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT] {
+                for (nf, specials) in [(1, false), (2, false), (1, true), (2, true)] {
+                    for nbins in [0, 7, 300] {
+                        let mut g = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut m =
+                            mri_alloc_sequence(&mut g, &mut o, &mut e, 9, 7, 5, ty, nf).unwrap();
+                        let c = m.chunk.as_mut().unwrap();
+                        match ty {
+                            MRI_FLOAT => {
+                                for v in c.as_chunks_mut::<4>().0 {
+                                    let r = next();
+                                    let x = if specials && r % 9 == 0 {
+                                        floats[(r / 9 % floats.len() as u64) as usize]
+                                    } else {
+                                        ((r >> 8) % 40_000) as f32 / 16.0 - 300.0
+                                    };
+                                    *v = x.to_le_bytes();
+                                }
+                            }
+                            MRI_INT => {
+                                for v in c.as_chunks_mut::<4>().0 {
+                                    let r = next();
+                                    let x = if specials && r % 9 == 0 {
+                                        (r >> 8) as i32
+                                    } else {
+                                        (r % 3000) as i32 - 500
+                                    };
+                                    *v = x.to_le_bytes();
+                                }
+                            }
+                            MRI_UCHAR => {
+                                for b in c.iter_mut() {
+                                    *b = (next() >> 30) as u8;
+                                }
+                            }
+                            _ => {
+                                for v in c.as_chunks_mut::<2>().0 {
+                                    let r = next();
+                                    let x = if specials { r >> 30 } else { r % 4000 };
+                                    *v = (x as u16).to_le_bytes();
+                                }
+                            }
+                        }
+                        cases += 1;
+                        let mut g1 = Globals::new(mode);
+                        let mut e1 = Vec::new();
+                        let h1 = mri_histogram(&mut g1, &mut e1, &m, nbins);
+                        // the general loops, after mri_histogram's own set-up
+                        let mut g2 = Globals::new(mode);
+                        let mut e2 = Vec::new();
+                        let general = |g2: &mut Globals, e2: &mut Vec<u8>| {
+                            let (_, fmin, mut fmax) = mri_val_range(g2, e2, &m)?;
+                            let nb = if nbins == 0 {
+                                span_bins(g2, e2, fmin, fmax)?
+                            } else {
+                                nbins
+                            };
+                            if fmin == fmax {
+                                fmax = 255.0;
+                            }
+                            let mut h2 = alloc(g2, e2, nb)?;
+                            histo_init(
+                                g2,
+                                e2,
+                                Some(&mut h2),
+                                nb,
+                                f64::from(fmin),
+                                f64::from(fmax),
+                            )?;
+                            histogram_voxels(g2, e2, &m, fmin, &mut h2)?;
+                            Ok::<Histogram, Fatal>(h2)
+                        };
+                        let h2 = general(&mut g2, &mut e2);
+                        let bits = |h: &Result<Histogram, Fatal>| {
+                            h.as_ref()
+                                .ok()
+                                .map(|h| h.counts.iter().map(|v| v.to_bits()).collect::<Vec<_>>())
+                        };
+                        assert_eq!(
+                            (bits(&h1), e1, g1.notices.as_slice().to_vec()),
+                            (bits(&h2), e2, g2.notices.as_slice().to_vec()),
+                            "type {ty}, {nf} frames, specials {specials}, {nbins} bins"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 120);
     }
 }

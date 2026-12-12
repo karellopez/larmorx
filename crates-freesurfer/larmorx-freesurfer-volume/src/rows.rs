@@ -317,3 +317,54 @@ pub(crate) fn need_voxels(
         &format!("{what}(): the volume has no voxels (FreeSurfer crashes here)\n"),
     )
 }
+
+/// The voxels of a volume of bytes, shorts, unsigned shorts, ints or `float`s laid out as
+/// `MRIalloc` makes them (rows, slices and frames following each other, so the row pointers and
+/// the buffer name the same bytes: every voxel of the extent `In` its row), with the element size;
+/// `None` for any other volume (relay 60 of track C: the voxel loops read straight from it).
+pub(crate) fn plain_elems(m: &Mri) -> Option<(&[u8], usize)> {
+    let size = match (m.mtype, m.bytes_per_vox) {
+        (MRI_UCHAR, 1) => 1usize,
+        (MRI_SHORT | MRI_USHRT, 2) => 2,
+        (MRI_INT | MRI_FLOAT, 4) => 4,
+        _ => return None,
+    };
+    let (w, h, d, nf) = (m.vg.width, m.vg.height, m.vg.depth, m.nframes);
+    if w < 1 || h < 1 || d < 1 || nf < 1 {
+        return None;
+    }
+    let (w64, h64, d64) = (w as u64, h as u64, d as u64);
+    let total = w64
+        .checked_mul(h64)?
+        .checked_mul(d64)?
+        .checked_mul(nf as u64)?
+        .checked_mul(size as u64)?;
+    let sh = &m.shape;
+    let c = m.chunk.as_deref()?;
+    let plain = m.vox_per_row == w64
+        && m.vox_per_slice == w64 * h64
+        && m.vox_per_vol == w64 * h64 * d64
+        && (sh.height, sh.depth, sh.nframes) == (i64::from(h), i64::from(d), i64::from(nf))
+        && total <= m.bytes_total
+        && total <= c.len() as u64;
+    plain.then_some((&c[..total as usize], size))
+}
+
+/// Element `i` of a [`plain_elems`] buffer of type `ty` as a `float` (`MRIgetVoxVal`'s value:
+/// an integer rounded to nearest, a `float` as it is).
+#[inline(always)]
+pub(crate) fn elem_f32(c: &[u8], i: usize, ty: i32) -> f32 {
+    match ty {
+        MRI_UCHAR => f32::from(c[i]),
+        MRI_SHORT => f32::from(i16::from_le_bytes([c[2 * i], c[2 * i + 1]])),
+        MRI_USHRT => f32::from(u16::from_le_bytes([c[2 * i], c[2 * i + 1]])),
+        MRI_INT => {
+            let b: [u8; 4] = c[4 * i..4 * i + 4].try_into().expect("four bytes");
+            i32::from_le_bytes(b) as f32
+        }
+        _ => {
+            let b: [u8; 4] = c[4 * i..4 * i + 4].try_into().expect("four bytes");
+            f32::from_le_bytes(b)
+        }
+    }
+}

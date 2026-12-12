@@ -951,6 +951,25 @@ pub fn mri_val_range(
     mri: &Mri,
 ) -> Result<(i32, f32, f32), Fatal> {
     let mut r = Range::new();
+    if let Some((c, size)) = rows::plain_elems(mri) {
+        // the buffer in the loops' order (frames, slices, rows, voxels), each voxel the value the
+        // row pointers give (relay 60 of track C, speed)
+        for i in 0..c.len() / size {
+            r.see(rows::elem_f32(c, i, mri.mtype));
+        }
+        return Ok((NO_ERROR, r.min, r.max));
+    }
+    val_range_voxels(g, err, mri, &mut r)?;
+    Ok((NO_ERROR, r.min, r.max))
+}
+
+/// [`mri_val_range`]'s loops through the row pointers (or `MRIgetVoxVal`).
+fn val_range_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    r: &mut Range,
+) -> Result<(), Fatal> {
     for f in 0..mri.nframes {
         for z in 0..mri.vg.depth {
             for y in 0..mri.vg.height {
@@ -960,7 +979,7 @@ pub fn mri_val_range(
             }
         }
     }
-    Ok((NO_ERROR, r.min, r.max))
+    Ok(())
 }
 
 /// A voxel the way the value-range functions read it: the five direct types through the row
@@ -2207,4 +2226,61 @@ fn replace_values_uchar(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod val_range_tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::mri_alloc_sequence;
+
+    /// `MRIvalRange` straight on the buffer gives the loops' range ([`val_range_voxels`]): every
+    /// direct type, NaNs (built from their bits) passed over, infinities, both zeros, values above
+    /// 10000 only, one and two frames (relay 60).
+    #[test]
+    fn the_buffer_range_gives_the_loops_range() {
+        let mut seed = 0x7a1_e000u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        for ty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT] {
+            for nf in [1, 2] {
+                for kind in 0..3 {
+                    let mut g = Globals::new(UpstreamDefects::Fix);
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let mut m =
+                        mri_alloc_sequence(&mut g, &mut o, &mut e, 6, 5, 4, ty, nf).unwrap();
+                    for b in m.chunk.as_mut().unwrap().iter_mut() {
+                        *b = (next() >> 20) as u8;
+                    }
+                    if ty == MRI_FLOAT {
+                        let c = m.chunk.as_mut().unwrap();
+                        for (k, v) in c.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                            let x = match (kind, k % 5) {
+                                (0, 0) => f32::from_bits(0x7f80_0001),
+                                (0, 1) => -0.0,
+                                (1, _) => 20000.0 + k as f32,
+                                (2, 2) => f32::NEG_INFINITY,
+                                _ => (k as f32) - 30.0,
+                            };
+                            *v = x.to_le_bytes();
+                        }
+                    }
+                    let (r1, lo, hi) = mri_val_range(&mut g, &mut e, &m).unwrap();
+                    let mut r = Range::new();
+                    let mut g2 = Globals::new(UpstreamDefects::Fix);
+                    val_range_voxels(&mut g2, &mut e, &m, &mut r).unwrap();
+                    assert_eq!(
+                        (r1, lo.to_bits(), hi.to_bits()),
+                        (NO_ERROR, r.min.to_bits(), r.max.to_bits()),
+                        "type {ty}, {nf} frames, kind {kind}"
+                    );
+                    assert!(g.notices.is_empty() && g2.notices.is_empty());
+                }
+            }
+        }
+    }
 }

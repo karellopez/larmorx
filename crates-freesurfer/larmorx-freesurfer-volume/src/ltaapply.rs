@@ -97,7 +97,11 @@ pub fn lta_transform_at_point(
     let given = m_l.is_some();
     let m: &mut Matrix = match m_l {
         Some(m) => {
-            matrix_clear(g, m);
+            if real4(m) {
+                clear_real4(m);
+            } else {
+                matrix_clear(g, m);
+            }
             m
         }
         None => fresh.insert(Matrix::real(4, 4)),
@@ -173,7 +177,11 @@ pub fn lta_transform_at_point(
             )?;
             return Ok(Ret::Null);
         };
-        matrix_copy(g, out, err, Some(m0), Some(m))?;
+        if real4(m0) && real4(m) {
+            copy_real4(m0, m);
+        } else {
+            matrix_copy(g, out, err, Some(m0), Some(m))?;
+        }
     } else if real4(m)
         && lta.xforms[..nx]
             .iter()
@@ -252,6 +260,26 @@ fn sum_real4(lta: &Lta, w_p: &[f64], wtotal: f64, m: &mut Matrix) {
     for (k, a) in acc.iter().enumerate() {
         let (r, c) = rc(k);
         m.set_relt(r, c, *a);
+    }
+}
+
+/// `MatrixClear` of a [`real4`] matrix (relay 60, speed): each row's `cols + 1` floats from its
+/// pointer (the float before its first element, then the row) set to 0.
+fn clear_real4(m: &mut Matrix) {
+    for r in 1..=4 {
+        for c in 0..=4 {
+            let i = m.relt_index(r, c).expect("inside a real 4 x 4");
+            m.set_raw(i, 0.0);
+        }
+    }
+}
+
+/// `MatrixCopy(m0, m)` of two [`real4`] matrices (relay 60, speed): the 16 elements.
+fn copy_real4(m0: &Matrix, m: &mut Matrix) {
+    for r in 1..=4 {
+        for c in 1..=4 {
+            m.set_relt(r, c, m0.relt(r, c));
+        }
     }
 }
 
@@ -1100,5 +1128,40 @@ mod tests {
             }
         }
         assert_eq!(cases, 600);
+    }
+
+    /// [`clear_real4`] and [`copy_real4`] leave every float of the matrices' arrays as
+    /// `MatrixClear` and `MatrixCopy` do (the floats before the rows included; NaN payloads kept).
+    #[test]
+    fn the_real4_clear_and_copy_are_the_matrix_functions() {
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let fill = |m: &mut Matrix, k: u32| {
+            let mut i = 0;
+            while m.set_raw(i, f32::from_bits(0x7fc0_0000 + k * 64 + i as u32)) {
+                i += 1;
+            }
+        };
+        let raw = |m: &Matrix| {
+            (0..)
+                .map_while(|i| m.raw(i))
+                .map(f32::to_bits)
+                .collect::<Vec<_>>()
+        };
+        let (mut a, mut b) = (Matrix::real(4, 4), Matrix::real(4, 4));
+        fill(&mut a, 1);
+        fill(&mut b, 1);
+        matrix_clear(&mut g, &mut a);
+        clear_real4(&mut b);
+        assert_eq!(raw(&a), raw(&b));
+        let mut src = Matrix::real(4, 4);
+        fill(&mut src, 2);
+        let (mut a, mut b) = (Matrix::real(4, 4), Matrix::real(4, 4));
+        fill(&mut a, 3);
+        fill(&mut b, 3);
+        matrix_copy(&mut g, &mut o, &mut e, Some(&src), Some(&mut a)).unwrap();
+        copy_real4(&src, &mut b);
+        assert_eq!(raw(&a), raw(&b));
+        assert!(g.notices.is_empty());
     }
 }

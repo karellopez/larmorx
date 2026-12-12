@@ -97,7 +97,9 @@ pub fn matrix_text(m: &[[f32; 4]; 4]) -> Vec<u8> {
     for row in m {
         for &v in row {
             t.push(b' ');
-            t.extend_from_slice(&larmorx_fs_core::clib::printf::sprintf_f64(b"%10lf", v as f64));
+            t.extend_from_slice(&larmorx_fs_core::clib::printf::sprintf_f64(
+                b"%10lf", v as f64,
+            ));
         }
     }
     t.resize(1600, 0);

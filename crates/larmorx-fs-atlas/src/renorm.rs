@@ -185,7 +185,9 @@ impl Histo {
         if n < 3 {
             return;
         }
-        let filled: Vec<bool> = (0..n).map(|b| b >= 1 && b + 1 < n && self.counts[b] > 0.0).collect();
+        let filled: Vec<bool> = (0..n)
+            .map(|b| b >= 1 && b + 1 < n && self.counts[b] > 0.0)
+            .collect();
         let first = filled.iter().position(|&v| v);
         let last = filled.iter().rposition(|&v| v);
         if let (Some(a), Some(b)) = (first, last) {
@@ -221,7 +223,8 @@ impl Histo {
 
 /// The alignment list (§4.9 step 3) and its windows.
 const ALIGN: [i32; 27] = [
-    4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7, 46, 18, 54, 10, 49, 12, 51, 16, 60, 28, 14, 15,
+    4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7, 46, 18, 54, 10, 49, 12, 51, 16, 60, 28,
+    14, 15,
 ];
 
 fn window(l: i32) -> (f64, f64) {
@@ -258,7 +261,10 @@ pub fn renormalize(
     byte_input: bool,
 ) -> Result<(), i32> {
     let t0 = Instant::now();
-    line(p, "Starting GCAmapRenormalizeWithAlignment() without scales");
+    line(
+        p,
+        "Starting GCAmapRenormalizeWithAlignment() without scales",
+    );
     line(p, "renormalizing by structure alignment....");
     let [w, h, d] = input.dims;
     let nv = w * h * d;
@@ -283,7 +289,14 @@ pub fn renormalize(
         .collect();
     let inv = inverse_prior_points(pos, atlas.prior_dims, input.dims);
     let maxlab = crate::model::max_prior_labels(atlas);
-    let nlabels = atlas.class_label.iter().map(|&l| l as usize).max().unwrap_or(0).max(255) + 1;
+    let nlabels = atlas
+        .class_label
+        .iter()
+        .map(|&l| l as usize)
+        .max()
+        .unwrap_or(0)
+        .max(255)
+        + 1;
     let mut sc = Scales {
         scale: vec![1.0; nlabels],
         offset: vec![0.0; nlabels],
@@ -303,7 +316,11 @@ pub fn renormalize(
     let [_, py, pz] = atlas.prior_dims;
     let node_of = |pp: usize| -> usize {
         let (x, y, z) = (pp / (py * pz), (pp / pz) % py, pp % pz);
-        atlas.node_index(atlas.node_of_prior(x, 0), atlas.node_of_prior(y, 1), atlas.node_of_prior(z, 2))
+        atlas.node_index(
+            atlas.node_of_prior(x, 0),
+            atlas.node_of_prior(y, 1),
+            atlas.node_of_prior(z, 2),
+        )
     };
     let stored = |m: f32| -> f64 {
         if byte_input {
@@ -333,7 +350,8 @@ pub fn renormalize(
                         }
                         let pr = atlas.prior_of(pp, l);
                         if pr != 0.0 {
-                            let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255) as usize;
+                            let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255)
+                                as usize;
                             hst.counts[bin] += pr;
                         }
                     }
@@ -354,8 +372,9 @@ pub fn renormalize(
                     return false;
                 }
                 let n = node_of(pp as usize);
-                (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize)
-                    .any(|c| atlas.class_label[c] == lu && stored(atlas.class_mean[c * atlas.ninputs]) >= 1.0)
+                (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize).any(|c| {
+                    atlas.class_label[c] == lu && stored(atlas.class_mean[c * atlas.ninputs]) >= 1.0
+                })
             })
             .collect();
         let times = if l == 2 || l == 41 { 2 } else { 1 };
@@ -381,7 +400,14 @@ pub fn renormalize(
             continue;
         };
         at.density();
-        line(p, format!("gca peak = {} ({})", f("%2.5f", at.counts[g] as f64), f("%2.0f", at.pos[g])));
+        line(
+            p,
+            format!(
+                "gca peak = {} ({})",
+                f("%2.5f", at.counts[g] as f64),
+                f("%2.0f", at.pos[g])
+            ),
+        );
         sc.peak[l as usize] = at.pos[g];
         // 3.4: the window
         let (lo, hi) = window(l);
@@ -395,19 +421,28 @@ pub fn renormalize(
         mr.fill_holes();
         mr.density();
         if let Some(m) = m {
-            line(p, format!("mri peak = {} ({})", f("%2.5f", mr.counts[m] as f64), f("%2.0f", mr.pos[m])));
+            line(
+                p,
+                format!(
+                    "mri peak = {} ({})",
+                    f("%2.5f", mr.counts[m] as f64),
+                    f("%2.0f", mr.pos[m])
+                ),
+            );
         }
         // 3.5: rejections
-        if matches!(l, 4 | 43 | 14 | 15) {
-            if let Some(m) = m {
-                if mr.pos[m] > 55.0 {
-                    line(
-                        p,
-                        format!("CSF peak too bright - rejecting (label #{l}), h_mri->bins[{m}]={}", f("%.6f", mr.pos[m])),
-                    );
-                    continue;
-                }
-            }
+        if matches!(l, 4 | 43 | 14 | 15)
+            && let Some(m) = m
+            && mr.pos[m] > 55.0
+        {
+            line(
+                p,
+                format!(
+                    "CSF peak too bright - rejecting (label #{l}), h_mri->bins[{m}]={}",
+                    f("%.6f", mr.pos[m])
+                ),
+            );
+            continue;
         }
         let share = m.map_or(0.0, |m| mr.counts[m] as f64);
         if m.is_none() || share < 0.01 {
@@ -523,14 +558,32 @@ pub fn renormalize(
             at.density();
             line(
                 p,
-                format!("gca peak {} = {} ({})", label_name(l as i32), f("%2.5f", at.counts[g] as f64), f("%2.0f", at.pos[g])),
+                format!(
+                    "gca peak {} = {} ({})",
+                    label_name(l as i32),
+                    f("%2.5f", at.counts[g] as f64),
+                    f("%2.0f", at.pos[g])
+                ),
             );
             sc.peak[l] = at.pos[g];
         }
     }
     // step 6
     line(p, "not using caudate to estimate GM means");
-    for (a, b2) in [(4, 43), (2, 41), (17, 53), (3, 42), (11, 50), (8, 47), (7, 46), (18, 54), (10, 49), (12, 51), (13, 52), (28, 60)] {
+    for (a, b2) in [
+        (4, 43),
+        (2, 41),
+        (17, 53),
+        (3, 42),
+        (11, 50),
+        (8, 47),
+        (7, 46),
+        (18, 54),
+        (10, 49),
+        (12, 51),
+        (13, 52),
+        (28, 60),
+    ] {
         let (ca, cb) = (sc.computed[a], sc.computed[b2]);
         if ca != cb {
             let (from, to) = if ca { (a, b2) } else { (b2, a) };
@@ -563,14 +616,39 @@ pub fn renormalize(
                 c += 1;
             }
         }
-        if c == 0 { (1.0, 0.0) } else { ((s / c as f32) as f64, (o / c as f32) as f64) }
+        if c == 0 {
+            (1.0, 0.0)
+        } else {
+            ((s / c as f32) as f64, (o / c as f32) as f64)
+        }
     };
     let gm = mean_of(&sc, &[17, 53, 18, 54, 3, 42]);
     let wm = mean_of(&sc, &[2, 41]);
     let csf = mean_of(&sc, &[4, 43, 14, 15]);
-    line(p, format!("estimating mean gm scale to be {} x + {}", f("%2.2f", gm.0), f("%2.1f", gm.1)));
-    line(p, format!("estimating mean wm scale to be {} x + {}", f("%2.2f", wm.0), f("%2.1f", wm.1)));
-    line(p, format!("estimating mean csf scale to be {} x + {}", f("%2.2f", csf.0), f("%2.1f", csf.1)));
+    line(
+        p,
+        format!(
+            "estimating mean gm scale to be {} x + {}",
+            f("%2.2f", gm.0),
+            f("%2.1f", gm.1)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "estimating mean wm scale to be {} x + {}",
+            f("%2.2f", wm.0),
+            f("%2.1f", wm.1)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "estimating mean csf scale to be {} x + {}",
+            f("%2.2f", csf.0),
+            f("%2.1f", csf.1)
+        ),
+    );
     // step 8
     let before: Vec<bool> = sc.computed.clone();
     let set = |sc: &mut Scales, l: usize, m: (f64, f64)| {
@@ -583,11 +661,25 @@ pub fn renormalize(
     }
     if !sc.computed[8] {
         set(&mut sc, 8, gm);
-        line(p, format!("setting left cbm cortex = {} x + {}", f("%2.2f", gm.0), f("%2.2f", gm.1)));
+        line(
+            p,
+            format!(
+                "setting left cbm cortex = {} x + {}",
+                f("%2.2f", gm.0),
+                f("%2.2f", gm.1)
+            ),
+        );
     }
     if !sc.computed[47] {
         set(&mut sc, 47, gm);
-        line(p, format!("setting right cbm cortex = {} x + {}", f("%2.2f", gm.0), f("%2.2f", gm.1)));
+        line(
+            p,
+            format!(
+                "setting right cbm cortex = {} x + {}",
+                f("%2.2f", gm.0),
+                f("%2.2f", gm.1)
+            ),
+        );
     }
     if !sc.computed[42] && sc.computed[41] {
         set(&mut sc, 42, gm);
@@ -612,7 +704,9 @@ pub fn renormalize(
     set(&mut sc, 72, csf);
     let csf_set = [1, 4, 5, 14, 15, 24, 40, 43, 44, 72, 75, 76];
     let wm_set = [2, 7, 16, 41, 46, 77, 78, 79, 80, 81, 82, 186, 187];
-    let gm_set = [3, 8, 9, 10, 11, 12, 13, 17, 18, 26, 42, 47, 48, 49, 50, 51, 52, 53, 54, 58];
+    let gm_set = [
+        3, 8, 9, 10, 11, 12, 13, 17, 18, 26, 42, 47, 48, 49, 50, 51, 52, 53, 54, 58,
+    ];
     for (set_l, m) in [(&csf_set[..], csf), (&wm_set[..], wm), (&gm_set[..], gm)] {
         for &l in set_l {
             if !sc.computed[l] {
@@ -675,7 +769,10 @@ pub fn renormalize(
     apply_scales(atlas, &sc);
     line(
         p,
-        format!("GCAmapRenormalizeWithAlignment() took {} min", f("%g", t0.elapsed().as_secs_f64() / 60.0)),
+        format!(
+            "GCAmapRenormalizeWithAlignment() took {} min",
+            f("%g", t0.elapsed().as_secs_f64() / 60.0)
+        ),
     );
     Ok(())
 }
@@ -718,11 +815,21 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
     for node in 0..nn {
         let (x, y, z) = (node / (ny * nz), (node / nz) % ny, node % nz);
         let _ = nx;
-        let pp = atlas.prior_index(atlas.prior_of_node(x, 0), atlas.prior_of_node(y, 1), atlas.prior_of_node(z, 2));
-        let (a, b) = (atlas.class_start[node] as usize, atlas.class_start[node + 1] as usize);
+        let pp = atlas.prior_index(
+            atlas.prior_of_node(x, 0),
+            atlas.prior_of_node(y, 1),
+            atlas.prior_of_node(z, 2),
+        );
+        let (a, b) = (
+            atlas.class_start[node] as usize,
+            atlas.class_start[node + 1] as usize,
+        );
         let cls: Vec<usize> = (a..b).collect();
         let lab = |c: usize| atlas.class_label[c] as usize;
-        let old: Vec<f64> = cls.iter().map(|&c| atlas.class_mean[c * n] as f64).collect();
+        let old: Vec<f64> = cls
+            .iter()
+            .map(|&c| atlas.class_mean[c * n] as f64)
+            .collect();
         let mut new: Vec<f64> = cls
             .iter()
             .zip(&old)
@@ -737,7 +844,8 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
         let mut corrections = 0;
         'fix: while corrections < 11 {
             let after = order(&new);
-            let Some(r) = (0..cls.len()).find(|&r| lab(cls[before[r]]) != lab(cls[after[r]])) else {
+            let Some(r) = (0..cls.len()).find(|&r| lab(cls[before[r]]) != lab(cls[after[r]]))
+            else {
                 break;
             };
             let (i, j) = (after[r], before[r]);

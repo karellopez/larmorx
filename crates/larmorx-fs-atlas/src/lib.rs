@@ -14,6 +14,8 @@
 //!
 //! The defects of the spec's §8 are D13 switches ([`larmorx_core::defects`]).
 #![forbid(unsafe_code)]
+// The grids are walked by their indices as the spec states them (x, y, z; ranks; bins).
+#![allow(clippy::needless_range_loop)]
 
 pub mod cli;
 pub mod descent;

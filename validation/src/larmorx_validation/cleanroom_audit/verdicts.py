@@ -103,7 +103,10 @@ TOOL_NAMES = {
     ("FSL", "fsl-shared"): "larmorx-fsl's shared code (images, options, messages, data)",
     ("tedana", "t2smap"): "t2smap (tedana's T2* and S0 maps, larmorx-tedana)",
     ("FreeSurfer", "fs-core"): "FreeSurfer's core services (larmorx-fs-core)",
-    ("FreeSurfer", "mri_ca_register"): "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
+    (
+        "FreeSurfer",
+        "mri_ca_register",
+    ): "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
     ("GNU", "tanh_glibc"): "tanh with glibc 2.35's bits (larmorx-core, from fdlibm)",

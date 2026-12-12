@@ -26,14 +26,21 @@ fn main() {
             }
             b"--n-threads" => opts.threads = v.parse().ok(),
             b"--stage" => {
-                opts.stage = if v == "initial" { Stage::InitialMorph } else { Stage::Full };
+                opts.stage = if v == "initial" {
+                    Stage::InitialMorph
+                } else {
+                    Stage::Full
+                };
             }
             _ => break,
         }
         args.drain(1..3);
     }
     args[0] = b"mri_ca_register".to_vec();
-    let out = Box::new(std::io::BufWriter::with_capacity(1 << 16, std::io::stdout()));
+    let out = Box::new(std::io::BufWriter::with_capacity(
+        1 << 16,
+        std::io::stdout(),
+    ));
     let err = Box::new(std::io::stderr());
     let status = larmorx_fs_atlas::run(&args, Environment::from_process(), &opts, out, err);
     std::process::exit(status);

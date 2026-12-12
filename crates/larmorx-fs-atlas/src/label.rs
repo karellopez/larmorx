@@ -85,7 +85,11 @@ impl Regional {
         };
         for (l, w, sm, sv) in acc {
             let (m, v) = (sm / w, sv / w);
-            let l = if matches!(l, 16 | 28 | 60) && m > 90.0 { wm } else { l };
+            let l = if matches!(l, 16 | 28 | 60) && m > 90.0 {
+                wm
+            } else {
+                l
+            };
             r.label.push(l);
             r.mean.push(m);
             r.ivar.push(1.0 / v);
@@ -130,6 +134,7 @@ struct Found {
 }
 
 impl LabelTerm {
+    #[allow(clippy::too_many_arguments)]
     /// The label term (§4.8) at the current positions: the label nodes and their distances
     /// (`dist`), the gradient's `y` components it sets in `g`, and the label energy.
     pub fn compute(
@@ -152,13 +157,22 @@ impl LabelTerm {
                 for z in 0..nz {
                     let i = idx(x, y, z);
                     let yy = reg.pos[i][1];
-                    if yy == 0.0 || yy == h - 1.0 || !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
+                    if yy == 0.0
+                        || yy == h - 1.0
+                        || !is_wm_like(reg.label[i])
+                        || !is_hippo(reg.label[idx(x, y - 1, z)])
+                    {
                         continue;
                     }
-                    let c = [atlas.node_of_prior(x, 0), atlas.node_of_prior(y, 1), atlas.node_of_prior(z, 2)];
+                    let c = [
+                        atlas.node_of_prior(x, 0),
+                        atlas.node_of_prior(y, 1),
+                        atlas.node_of_prior(z, 2),
+                    ];
                     let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
                     let cn = atlas.node_index(c[0], c[1], c[2]);
-                    let Some(gwm) = (atlas.class_start[cn] as usize..atlas.class_start[cn + 1] as usize)
+                    let Some(gwm) = (atlas.class_start[cn] as usize
+                        ..atlas.class_start[cn + 1] as usize)
                         .find(|&k| atlas.class_label[k] == wm)
                     else {
                         continue;
@@ -168,7 +182,9 @@ impl LabelTerm {
             }
         }
         for &(_, cn, c, wm, _) in &cands {
-            self.cache.entry((cn, wm)).or_insert_with(|| Regional::new(atlas, c, wm));
+            self.cache
+                .entry((cn, wm))
+                .or_insert_with(|| Regional::new(atlas, c, wm));
         }
         let cache = &self.cache;
         let img: &Image = reg.image;
@@ -265,7 +281,10 @@ impl LabelTerm {
                 } else if let Some(t) = refine(best - 1.0, best + 1.0) {
                     best = t;
                 }
-                Found { node: i, dist: best }
+                Found {
+                    node: i,
+                    dist: best,
+                }
             })
             .collect();
         dist.iter_mut().for_each(|d| *d = 0.0);
@@ -306,7 +325,13 @@ impl LabelTerm {
                     for dy in -2i64..=2 {
                         for dz in -2i64..=2 {
                             let q = [x as i64 + dx, y as i64 + dy, z as i64 + dz];
-                            if q[0] < 0 || q[1] < 0 || q[2] < 0 || q[0] >= nx as i64 || q[1] >= ny as i64 || q[2] >= nz as i64 {
+                            if q[0] < 0
+                                || q[1] < 0
+                                || q[2] < 0
+                                || q[0] >= nx as i64
+                                || q[1] >= ny as i64
+                                || q[2] >= nz as i64
+                            {
                                 continue;
                             }
                             let dq = dist[idx(q[0] as usize, q[1] as usize, q[2] as usize)];
@@ -342,7 +367,11 @@ impl LabelTerm {
                                 (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
                             );
                             let dq = dist[q];
-                            if dq != 0.0 && (dq - d).abs() > 3.0 && d.abs() > dq.abs() && dq.signum() != d.signum() {
+                            if dq != 0.0
+                                && (dq - d).abs() > 3.0
+                                && d.abs() > dq.abs()
+                                && dq.signum() != d.signum()
+                            {
                                 out = true;
                                 break 'q;
                             }
@@ -353,7 +382,10 @@ impl LabelTerm {
                     removed += 1;
                     dist[i] = 0.0;
                     trusted[i] = false;
-                    for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)].into_iter().flatten() {
+                    for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)]
+                        .into_iter()
+                        .flatten()
+                    {
                         let qi = idx(x, q, z);
                         if marked[qi] {
                             dist[qi] = 0.0;

@@ -10,11 +10,11 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
 
 use crate::cli::{self, Parsed, Settings};
+use crate::descent::{self, RegSettings};
 use crate::gca::Atlas;
+use crate::image::Image;
 use crate::mgh::{self, Volume};
 use crate::model;
-use crate::descent::{self, RegSettings};
-use crate::image::Image;
 use crate::morph::{self, Morph};
 use crate::reg::{Counters, Gaussians, Reg};
 use crate::renorm;
@@ -104,7 +104,10 @@ pub fn run(
     if let Some((m, _)) = &s.invert_and_save {
         line(&mut p, "Loading gcam");
         if std::fs::metadata(mgh::path_of(m)).is_err() {
-            line(&mut p, format!("ERROR: cannot find or read {}", String::from_utf8_lossy(m)));
+            line(
+                &mut p,
+                format!("ERROR: cannot find or read {}", String::from_utf8_lossy(m)),
+            );
             p.flush();
             return 1;
         }
@@ -139,12 +142,21 @@ fn fatal(p: &mut Process, code: i32, text: &[u8]) -> i32 {
 }
 
 /// Everything after the command line.
-fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, start: Instant) -> i32 {
+fn register(
+    p: &mut Process,
+    s: &Settings,
+    opts: &RunOptions,
+    threads: usize,
+    start: Instant,
+) -> i32 {
     let n = s.names.len();
     let inputs = &s.names[..n - 2];
     let atlas_name = &s.names[n - 2];
     let out_name = &s.names[n - 1];
-    line(p, format!("\n== Number of threads available to mri_ca_register for OpenMP = {threads} == "));
+    line(
+        p,
+        format!("\n== Number of threads available to mri_ca_register for OpenMP = {threads} == "),
+    );
     line(p, format!("reading {} input volumes...", inputs.len()));
     let mut base = b"logging results to ".to_vec();
     base.extend_from_slice(&base_name(out_name));
@@ -161,7 +173,9 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
             Ok(v) => match &mut input {
                 None => input = Some(v),
                 Some(first) => {
-                    first.data.extend_from_slice(&v.data[..v.voxels() * v.frames]);
+                    first
+                        .data
+                        .extend_from_slice(&v.data[..v.voxels() * v.frames]);
                     first.frames += v.frames;
                 }
             },
@@ -293,7 +307,14 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
         };
         descent::register(&mut reg, p, &image, &rs);
         let base = base_name(out_name);
-        if let Err(status) = renorm::renormalize(p, &mut atlas, &image, &reg.pos, &base, input.kind == mgh::kind::UCHAR) {
+        if let Err(status) = renorm::renormalize(
+            p,
+            &mut atlas,
+            &image,
+            &reg.pos,
+            &base,
+            input.kind == mgh::kind::UCHAR,
+        ) {
             p.flush();
             return status;
         }
@@ -304,7 +325,10 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
         rs.tol = tol;
         rs.l_smoothness_base = l_s;
         descent::register(&mut reg, p, &image, &rs);
-        line(p, "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************");
+        line(
+            p,
+            "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
+        );
         line(p, "noneg post");
         rs.tol = tol * 5.0;
         rs.no_folds = false;
@@ -312,7 +336,10 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
         line(p, "Starting GCAMcomputeMaxPriorLabels()");
         p.flush();
         p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
-        line(p, "Morphing with label term set to 0 *******************************");
+        line(
+            p,
+            "Morphing with label term set to 0 *******************************",
+        );
         rs.l_label = 0.0;
         descent::register(&mut reg, p, &image, &rs);
         morph.pos = std::mem::take(&mut reg.pos);
@@ -354,17 +381,90 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
 
 /// The timing lines after the morph is written (their counts and minutes are this program's).
 fn timing_lines(p: &mut Process, c: &Counters) {
-    let g = |v: f64| String::from_utf8_lossy(&larmorx_fs_core::clib::printf::sprintf_f64(b"%g", v / 60.0)).into_owned();
-    line(p, format!("Calls to gcamLogLikelihoodEnergy {} tmin = {}", c.energy_calls, g(c.energy_secs[0])));
-    line(p, format!("Calls to gcamLabelEnergy         {} tmin = {}", c.label_energy_calls, g(0.0)));
-    line(p, format!("Calls to gcamJacobianEnergy      {} tmin = {}", c.energy_calls, g(0.0)));
-    line(p, format!("Calls to gcamSmoothnessEnergy    {} tmin = {}", c.energy_calls, g(0.0)));
-    line(p, format!("Calls to gcamLogLikelihoodTerm {} tmin = {}", c.gradient_calls, g(c.term_secs[0])));
-    line(p, format!("Calls to gcamLabelTerm         {} tmin = {}", c.label_term_calls, g(0.0)));
-    line(p, format!("Calls to gcamJacobianTerm      {} tmin = {}", c.gradient_calls, g(0.0)));
-    line(p, format!("Calls to gcamSmoothnessTerm    {} tmin = {}", c.gradient_calls, g(0.0)));
-    line(p, format!("Calls to gcamComputeGradient    {} tmin = {}", c.gradient_calls, g(c.gradient_secs)));
-    line(p, format!("Calls to gcamComputeMetricProperties    {} tmin = {}", c.metric_calls, g(c.metric_secs)));
+    let g = |v: f64| {
+        String::from_utf8_lossy(&larmorx_fs_core::clib::printf::sprintf_f64(b"%g", v / 60.0))
+            .into_owned()
+    };
+    line(
+        p,
+        format!(
+            "Calls to gcamLogLikelihoodEnergy {} tmin = {}",
+            c.energy_calls,
+            g(c.energy_secs[0])
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLabelEnergy         {} tmin = {}",
+            c.label_energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamJacobianEnergy      {} tmin = {}",
+            c.energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamSmoothnessEnergy    {} tmin = {}",
+            c.energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLogLikelihoodTerm {} tmin = {}",
+            c.gradient_calls,
+            g(c.term_secs[0])
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLabelTerm         {} tmin = {}",
+            c.label_term_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamJacobianTerm      {} tmin = {}",
+            c.gradient_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamSmoothnessTerm    {} tmin = {}",
+            c.gradient_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamComputeGradient    {} tmin = {}",
+            c.gradient_calls,
+            g(c.gradient_secs)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamComputeMetricProperties    {} tmin = {}",
+            c.metric_calls,
+            g(c.metric_secs)
+        ),
+    );
 }
 
 /// The run's last lines (§5 item 6).
@@ -382,7 +482,13 @@ fn finish(p: &mut Process, start: Instant, threads: usize) {
     );
     let peak = p.vm_peak();
     line(p, format!("#VMPC# mri_ca_register VmPeak  {peak}"));
-    line(p, format!("FSRUNTIME@ mri_ca_register  {:.4} hours {threads} threads", secs / 3600.0));
+    line(
+        p,
+        format!(
+            "FSRUNTIME@ mri_ca_register  {:.4} hours {threads} threads",
+            secs / 3600.0
+        ),
+    );
 }
 
 /// §3.2: every input voxel whose mask voxel is below 5 becomes 0, in every frame.
@@ -406,7 +512,11 @@ fn apply_mask(input: &mut Volume, mask: &Volume) {
 pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph {
     let dims = atlas.prior_dims;
     let g = &atlas.geometry;
-    let half = [g.width as f64 / 2.0, g.height as f64 / 2.0, g.depth as f64 / 2.0];
+    let half = [
+        g.width as f64 / 2.0,
+        g.height as f64 / 2.0,
+        g.depth as f64 / 2.0,
+    ];
     let phalf = dims.map(|d| d as f64 / 2.0);
     let sp = atlas.prior_spacing as f64;
     let n = dims[0] * dims[1] * dims[2];
@@ -421,7 +531,8 @@ pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph 
                 ];
                 let mut q = [0.0f64; 3];
                 for (r, qr) in q.iter_mut().enumerate() {
-                    *qr = l_inv[r][0] * v[0] + l_inv[r][1] * v[1] + l_inv[r][2] * v[2] + l_inv[r][3];
+                    *qr =
+                        l_inv[r][0] * v[0] + l_inv[r][1] * v[1] + l_inv[r][2] * v[2] + l_inv[r][3];
                 }
                 pos.push(q);
             }

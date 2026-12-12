@@ -106,19 +106,24 @@ impl Atlas {
     /// The node-grid point holding prior point coordinate `p` on an axis (spec §3.3:
     /// `floor(s_p p / s_n)`), clamped to the grid.
     pub fn node_of_prior(&self, p: usize, axis: usize) -> usize {
-        let v = ((p as f64 * self.prior_spacing as f64) / self.node_spacing as f64).floor() as usize;
+        let v =
+            ((p as f64 * self.prior_spacing as f64) / self.node_spacing as f64).floor() as usize;
         v.min(self.node_dims[axis] - 1)
     }
 
     /// A node-grid point's own prior point coordinate on an axis (`floor(s_n n / s_p)`), clamped.
     pub fn prior_of_node(&self, n: usize, axis: usize) -> usize {
-        let v = ((n as f64 * self.node_spacing as f64) / self.prior_spacing as f64).floor() as usize;
+        let v =
+            ((n as f64 * self.node_spacing as f64) / self.prior_spacing as f64).floor() as usize;
         v.min(self.prior_dims[axis] - 1)
     }
 
     /// The stored prior of `label` at prior point `p`, 0 when absent (spec §3.3).
     pub fn prior_of(&self, p: usize, label: u16) -> f32 {
-        let (a, b) = (self.prior_start[p] as usize, self.prior_start[p + 1] as usize);
+        let (a, b) = (
+            self.prior_start[p] as usize,
+            self.prior_start[p + 1] as usize,
+        );
         (a..b)
             .find(|&i| self.prior_label[i] == label)
             .map_or(0.0, |i| self.prior_value[i])
@@ -126,7 +131,10 @@ impl Atlas {
 
     /// The class of `label` at node `n`, if any (the last such class).
     pub fn class_of(&self, n: usize, label: u16) -> Option<usize> {
-        let (a, b) = (self.class_start[n] as usize, self.class_start[n + 1] as usize);
+        let (a, b) = (
+            self.class_start[n] as usize,
+            self.class_start[n + 1] as usize,
+        );
         (a..b).rev().find(|&c| self.class_label[c] == label)
     }
 
@@ -194,7 +202,10 @@ impl Atlas {
         .ok_or_else(|| ends("header"))?;
         let (prior_spacing, node_spacing, pd, nd, ninputs, flags) = header;
         if pd.iter().chain(nd.iter()).any(|&v| v <= 0) || ninputs <= 0 {
-            return Err(msg("): the atlas's grid sizes or input count are not positive", 0));
+            return Err(msg(
+                "): the atlas's grid sizes or input count are not positive",
+                0,
+            ));
         }
         let node_dims = nd.map(|v| v as usize);
         let prior_dims = pd.map(|v| v as usize);
@@ -213,7 +224,10 @@ impl Atlas {
             let nlabels = c.i32().ok_or_else(|| ends("nodes"))?;
             let total = c.i32().ok_or_else(|| ends("nodes"))?;
             if nlabels < 0 {
-                return Err(msg(&format!("): a class count of {nlabels} is negative"), 0));
+                return Err(msg(
+                    &format!("): a class count of {nlabels} is negative"),
+                    0,
+                ));
             }
             node_total.push(total);
             for _ in 0..nlabels {
@@ -224,7 +238,10 @@ impl Atlas {
                 }
                 .ok_or_else(|| ends("nodes"))?;
                 if !(0..=65535).contains(&label) {
-                    return Err(msg(&format!("): a label of {label} does not fit 16 bits"), 0));
+                    return Err(msg(
+                        &format!("): a label of {label} does not fit 16 bits"),
+                        0,
+                    ));
                 }
                 class_label.push(label as u16);
                 for _ in 0..ninputs {
@@ -276,7 +293,10 @@ impl Atlas {
                 }
                 .ok_or_else(|| ends("priors"))?;
                 if !(0..=65535).contains(&label) {
-                    return Err(msg(&format!("): a label of {label} does not fit 16 bits"), 0));
+                    return Err(msg(
+                        &format!("): a label of {label} does not fit 16 bits"),
+                        0,
+                    ));
                 }
                 prior_label.push(label as u16);
                 prior_value.push(c.f32().ok_or_else(|| ends("priors"))?);
@@ -349,7 +369,8 @@ impl Atlas {
                     .ok_or_else(|| ends("tagged parameters"))?;
                     let (f, d, s) = g;
                     // x_r x_a x_s y_r y_a y_s z_r z_a z_s c_r c_a c_s
-                    atlas.geometry.cosines = [[f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]]];
+                    atlas.geometry.cosines =
+                        [[f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]]];
                     atlas.geometry.centre = [f[9], f[10], f[11]];
                     atlas.geometry.width = d[0];
                     atlas.geometry.height = d[1];
@@ -357,10 +378,7 @@ impl Atlas {
                     atlas.geometry.sizes = s;
                 }
                 4 => {
-                    return Err(msg(
-                        "): colour tables in an atlas are not supported yet",
-                        0,
-                    ));
+                    return Err(msg("): colour tables in an atlas are not supported yet", 0));
                 }
                 other => {
                     return Err(msg(&format!("): unknown tag {other:x}\n"), 0));
@@ -381,16 +399,21 @@ impl Atlas {
             for y in 0..ny {
                 for z in 0..nz {
                     let n = self.node_index(x, y, z);
-                    let p = [x, y, z].map(|v| v as f64 * self.node_spacing as f64 / self.prior_spacing as f64);
+                    let p = [x, y, z]
+                        .map(|v| v as f64 * self.node_spacing as f64 / self.prior_spacing as f64);
                     let pi = p.map(|v| v as i64);
-                    let inside = (0..3).all(|a| pi[a] >= 0 && (pi[a] as usize) < self.prior_dims[a]);
+                    let inside =
+                        (0..3).all(|a| pi[a] >= 0 && (pi[a] as usize) < self.prior_dims[a]);
                     let total = self.node_total[n] as f32;
                     for c in self.class_start[n] as usize..self.class_start[n + 1] as usize {
                         if !inside {
                             continue;
                         }
                         let pp = self.prior_index(pi[0] as usize, pi[1] as usize, pi[2] as usize);
-                        let (a, b) = (self.prior_start[pp] as usize, self.prior_start[pp + 1] as usize);
+                        let (a, b) = (
+                            self.prior_start[pp] as usize,
+                            self.prior_start[pp + 1] as usize,
+                        );
                         let label = self.class_label[c];
                         let prior = match (a..b).find(|&i| self.prior_label[i] == label) {
                             Some(i) => {

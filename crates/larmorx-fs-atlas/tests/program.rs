@@ -79,7 +79,9 @@ fn atlas_bytes() -> Vec<u8> {
     put_i32(&mut b, 1);
     put_i32(&mut b, 0);
     put_i32(&mut b, 3);
-    for v in [-1.0f32, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
+    for v in [
+        -1.0f32, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ] {
         put_f32(&mut b, v);
     }
     for _ in 0..3 {
@@ -98,7 +100,9 @@ fn volume_bytes(mask: bool) -> Vec<u8> {
         put_i32(&mut b, v);
     }
     b.extend_from_slice(&1i16.to_be_bytes());
-    for v in [1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.5, -0.25, 0.0] {
+    for v in [
+        1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.5, -0.25, 0.0,
+    ] {
         put_f32(&mut b, v);
     }
     b.resize(284, 0);
@@ -140,7 +144,10 @@ impl Write for Buf {
 }
 
 fn sha(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|v| format!("{v:02x}")).collect()
+    Sha256::digest(b)
+        .iter()
+        .map(|v| format!("{v:02x}"))
+        .collect()
 }
 
 /// One run in `dir` at `threads`: the hashes of the morph, the label intensities and the output.
@@ -165,13 +172,27 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
         threads: Some(threads),
         stage: Stage::Full,
     };
-    let status = larmorx_fs_atlas::run(&argv, Environment::new(), &opts, Box::new(out.clone()), Box::new(err.clone()));
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        Box::new(err.clone()),
+    );
     let morph = std::fs::read(dir.join("out.m3d")).unwrap_or_default();
     let intens = std::fs::read(dir.join("out.label_intensities.txt")).unwrap_or_default();
     let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
     let kept: String = text
         .lines()
-        .filter(|l| !(l.contains("tsec") || l.contains(" min") || l.contains("took") || l.starts_with("#VMPC#") || l.starts_with("FSRUNTIME@") || l.starts_with("Calls to") || l.contains("Number of threads")))
+        .filter(|l| {
+            !(l.contains("tsec")
+                || l.contains(" min")
+                || l.contains("took")
+                || l.starts_with("#VMPC#")
+                || l.starts_with("FSRUNTIME@")
+                || l.starts_with("Calls to")
+                || l.contains("Number of threads"))
+        })
         .map(|l| format!("{l}\n"))
         .collect();
     (sha(&morph), sha(&intens), sha(kept.as_bytes()), status)
@@ -188,7 +209,11 @@ fn whole_program_golden_and_threads() {
     let first = run_once(&dir, 1);
     assert_eq!(first.3, 0, "the run failed");
     for threads in [2, 3, 8] {
-        assert_eq!(run_once(&dir, threads), first, "{threads} threads differ from 1");
+        assert_eq!(
+            run_once(&dir, threads),
+            first,
+            "{threads} threads differ from 1"
+        );
     }
     let got = format!("{} {} {}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);

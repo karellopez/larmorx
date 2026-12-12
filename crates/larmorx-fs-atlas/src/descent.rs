@@ -74,7 +74,14 @@ impl Reg<'_> {
 
     /// The searched step (§4.7): candidates `b, 4b, 16b, ...` up to `B`, restarts, and the
     /// parabola's refinement; 0 when no candidate lowers the RMS.
-    fn searched_step(&mut self, g: &[P3], w: &Weights, base: f64, no_folds: bool, scratch: &mut Vec<P3>) -> f64 {
+    fn searched_step(
+        &mut self,
+        g: &[P3],
+        w: &Weights,
+        base: f64,
+        no_folds: bool,
+        scratch: &mut Vec<P3>,
+    ) -> f64 {
         let pos = std::mem::take(&mut self.pos);
         self.pos = pos;
         let e0 = {
@@ -224,7 +231,10 @@ impl Reg<'_> {
             }
             last = n;
         }
-        line(p, format!("after {rounds} iterations, nbhd size={nbhd}, neg = {n}"));
+        line(
+            p,
+            format!("after {rounds} iterations, nbhd size={nbhd}, neg = {n}"),
+        );
         n == 0
     }
 
@@ -261,7 +271,12 @@ impl Reg<'_> {
                 let dt = last_dt.filter(|&d| d > 0.0).unwrap_or(base);
                 (dt, have_mom)
             };
-            self.moved(&g, dt, if use_mom { Some(&mom) } else { None }, &mut scratch);
+            self.moved(
+                &g,
+                dt,
+                if use_mom { Some(&mom) } else { None },
+                &mut scratch,
+            );
             std::mem::swap(&mut self.pos, &mut scratch);
             if s.no_folds && self.negative_nodes(&self.pos).iter().any(|&v| v) {
                 // retried without momentum, then halved up to 50 times
@@ -282,7 +297,10 @@ impl Reg<'_> {
                 }
             }
             if !self.unfold(p, s.spacing) {
-                line(p, "---------- unfolding failed - restoring original position --------------------");
+                line(
+                    p,
+                    "---------- unfolding failed - restoring original position --------------------",
+                );
                 self.pos.clone_from(&saved);
             }
             let pos = self.pos.clone();
@@ -297,13 +315,16 @@ impl Reg<'_> {
                 have_mom = false;
             } else {
                 rms = new_rms;
-                mom.par_iter_mut().enumerate().with_min_len(4096).for_each(|(i, m)| {
-                    *m = [
-                        self.pos[i][0] - saved[i][0],
-                        self.pos[i][1] - saved[i][1],
-                        self.pos[i][2] - saved[i][2],
-                    ];
-                });
+                mom.par_iter_mut()
+                    .enumerate()
+                    .with_min_len(4096)
+                    .for_each(|(i, m)| {
+                        *m = [
+                            self.pos[i][0] - saved[i][0],
+                            self.pos[i][1] - saved[i][1],
+                            self.pos[i][2] - saved[i][2],
+                        ];
+                    });
                 have_mom = true;
             }
             let improving_more = c >= c_prev && c != 0.0;
@@ -360,7 +381,13 @@ fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
                     for dy in -1i64..=1 {
                         for dz in -1i64..=1 {
                             let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
-                            if a >= 0 && b >= 0 && c >= 0 && a < nx as i64 && b < ny as i64 && c < nz as i64 {
+                            if a >= 0
+                                && b >= 0
+                                && c >= 0
+                                && a < nx as i64
+                                && b < ny as i64
+                                && c < nz as i64
+                            {
                                 out[(a as usize * ny + b as usize) * nz + c as usize] = true;
                             }
                         }
@@ -390,7 +417,9 @@ fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
     let flat: Vec<f64> = m.iter().flatten().copied().collect();
     let (_, inv) = crate::model::det_inverse(&flat, 3);
     let inv = inv?;
-    let sol: Vec<f64> = (0..3).map(|i| (0..3).map(|j| inv[i * 3 + j] * v[j]).sum()).collect();
+    let sol: Vec<f64> = (0..3)
+        .map(|i| (0..3).map(|j| inv[i * 3 + j] * v[j]).sum())
+        .collect();
     let (alpha, beta) = (sol[0], sol[1] / 2.0);
     if !alpha.is_finite() || alpha == 0.0 {
         return None;
@@ -414,14 +443,21 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             reg.reset_metric();
         }
         let l_s = s.l_smoothness_base / (a as f64 + 1.0);
-        line(p, format!("setting smoothness cost coefficient to {}", f("%2.3f", l_s)));
+        line(
+            p,
+            format!("setting smoothness cost coefficient to {}", f("%2.3f", l_s)),
+        );
         let w = weights(s, l_s);
         let mut sigma = s.sigma;
         let mut sub = 0;
         let lt = Instant::now();
         loop {
             line(p, "");
-            let tsec = if sub == 0 { 0.0 } else { lt.elapsed().as_secs_f64() };
+            let tsec = if sub == 0 {
+                0.0
+            } else {
+                lt.elapsed().as_secs_f64()
+            };
             line(
                 p,
                 format!(
@@ -461,7 +497,13 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
                 ),
             );
             line(p, "");
-            line(p, format!("blurring input image with Gaussian with sigma={}...", f("%2.3f", sigma)));
+            line(
+                p,
+                format!(
+                    "blurring input image with Gaussian with sigma={}...",
+                    f("%2.3f", sigma)
+                ),
+            );
             reg.blurred = blur(image, sigma);
             reg.descent(p, s, &w, a);
             sigma /= 4.0;
@@ -477,6 +519,9 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
     }
     line(
         p,
-        format!("GCAMregister done in {} min", f("%g", t0.elapsed().as_secs_f64() / 60.0)),
+        format!(
+            "GCAMregister done in {} min",
+            f("%g", t0.elapsed().as_secs_f64() / 60.0)
+        ),
     );
 }

@@ -213,20 +213,28 @@ pub fn read(name: &[u8]) -> Result<Volume, ReadError> {
     let data: Vec<f32> = match kind {
         kind::UCHAR => src.iter().map(|&v| v as f32).collect(),
         kind::SHORT => src
-            .chunks_exact(2)
-            .map(|c| i16::from_be_bytes([c[0], c[1]]) as f32)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_be_bytes(*c) as f32)
             .collect(),
         kind::USHRT => src
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]) as f32)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c) as f32)
             .collect(),
         kind::INT => src
-            .chunks_exact(4)
-            .map(|c| i32::from_be_bytes([c[0], c[1], c[2], c[3]]) as f32)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_be_bytes(*c) as f32)
             .collect(),
         _ => src
-            .chunks_exact(4)
-            .map(|c| f32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_be_bytes(*c))
             .collect(),
     };
     let p = end;
@@ -237,11 +245,7 @@ pub fn read(name: &[u8]) -> Result<Volume, ReadError> {
             0.0
         }
     };
-    let flip = if bytes.len() >= p + 8 {
-        f(4)
-    } else {
-        0.0
-    };
+    let flip = if bytes.len() >= p + 8 { f(4) } else { 0.0 };
     Ok(Volume {
         geometry: g,
         frames: frames as usize,

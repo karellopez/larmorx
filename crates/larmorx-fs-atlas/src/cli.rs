@@ -153,8 +153,10 @@ impl Args<'_> {
 
 /// A name for a message: the argument or `(null)` (spec §2.2).
 fn shown(a: &Option<Vec<u8>>) -> String {
-    a.as_ref()
-        .map_or_else(|| "(null)".to_owned(), |v| String::from_utf8_lossy(v).into_owned())
+    a.as_ref().map_or_else(
+        || "(null)".to_owned(),
+        |v| String::from_utf8_lossy(v).into_owned(),
+    )
 }
 
 /// Parses the options of `argv` (`argv[0]` the program), printing their messages.
@@ -165,10 +167,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
         let arg = argv[i].clone();
         let opt = String::from_utf8_lossy(&arg[1..]).into_owned();
         let name = opt.to_ascii_lowercase();
-        let mut a = Args {
-            argv,
-            next: i + 1,
-        };
+        let mut a = Args { argv, next: i + 1 };
         // FS-271: a number (or a file read at once) missing ends the program in both modes.
         macro_rules! num {
             () => {
@@ -190,21 +189,45 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "gsmooth" => {
                 let v = atof(&num!());
-                out(p, format!("smoothing atlas with a Gaussian with sigma = {} mm", f("%2.2f", v)));
+                out(
+                    p,
+                    format!(
+                        "smoothing atlas with a Gaussian with sigma = {} mm",
+                        f("%2.2f", v)
+                    ),
+                );
                 s.unsupported.push(opt.clone());
             }
             "regularize" => {
                 s.regularize = atof(&num!());
-                out(p, format!("regularizing variance to be sigma+{}C(noise)", f("%2.1f", s.regularize)));
+                out(
+                    p,
+                    format!(
+                        "regularizing variance to be sigma+{}C(noise)",
+                        f("%2.1f", s.regularize)
+                    ),
+                );
             }
             "twm" => {
                 let v = a.take();
-                out(p, format!("specifying temporal white matter using control points in {}", shown(&v)));
+                out(
+                    p,
+                    format!(
+                        "specifying temporal white matter using control points in {}",
+                        shown(&v)
+                    ),
+                );
                 s.unsupported.push(opt.clone());
             }
             "max_grad" => {
                 let v = atof(&num!());
-                out(p, format!("limiting max grad to be {} (scaling gradients that exceed this norm)", f("%2.2f", v)));
+                out(
+                    p,
+                    format!(
+                        "limiting max grad to be {} (scaling gradients that exceed this norm)",
+                        f("%2.2f", v)
+                    ),
+                );
             }
             "lh" => {
                 out(p, "removing right hemisphere labels".into());
@@ -227,7 +250,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "min_avgs" => {
                 s.min_averages = atoi(&num!());
-                out(p, format!("setting min # of averages to {}", s.min_averages));
+                out(
+                    p,
+                    format!("setting min # of averages to {}", s.min_averages),
+                );
             }
             "regularize_mean" => {
                 s.regularize_mean = atof(&num!());
@@ -243,7 +269,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             "scale_smoothness" => {
                 let k = atoi(&num!());
                 let not = if k != 0 { "" } else { "not " };
-                out(p, format!("{not}scaling smooothness coefficient (default=1), and setting npasses=2"));
+                out(
+                    p,
+                    format!(
+                        "{not}scaling smooothness coefficient (default=1), and setting npasses=2"
+                    ),
+                );
                 s.unsupported.push(opt.clone());
             }
             "nobright" => {
@@ -282,7 +313,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "small" | "nsmall" => {
                 s.nsmall = atoi(&num!());
-                out(p, format!("allowing {} small steps before terminating integration", s.nsmall));
+                out(
+                    p,
+                    format!(
+                        "allowing {} small steps before terminating integration",
+                        s.nsmall
+                    ),
+                );
             }
             "fixed" => {
                 s.integration = 1;
@@ -295,7 +332,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             "noneg" => {
                 s.noneg = atoi(&num!());
                 let not = if s.noneg > 0 { "not" } else { "" };
-                out(p, format!("{not} allowing temporary folds during numerical minimization"));
+                out(
+                    p,
+                    format!("{not} allowing temporary folds during numerical minimization"),
+                );
             }
             "neg" => {
                 let v = atoi(&num!());
@@ -305,7 +345,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     o => o,
                 };
                 let not = if s.noneg == 1 { "not" } else { "" };
-                out(p, format!("{not} allowing temporary folds during numerical minimization ({v})"));
+                out(
+                    p,
+                    format!("{not} allowing temporary folds during numerical minimization ({v})"),
+                );
             }
             "isize" | "image_size" => {
                 let v = atoi(&num!());
@@ -317,7 +360,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "tl" => {
                 let v = a.take();
-                out(p, format!("reading temporal lobe atlas from {}...", shown(&v)));
+                out(
+                    p,
+                    format!("reading temporal lobe atlas from {}...", shown(&v)),
+                );
                 s.unsupported.push(opt.clone());
             }
             "relabel" => {
@@ -330,11 +376,17 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "relabel_avgs" => {
                 let v = atoi(&num!());
-                out(p, format!("relabeling nodes with MAP estimates at avgs={v}"));
+                out(
+                    p,
+                    format!("relabeling nodes with MAP estimates at avgs={v}"),
+                );
             }
             "reset_avgs" => {
                 s.reset_averages = atoi(&num!());
-                out(p, format!("resetting metric properties at avgs={}", s.reset_averages));
+                out(
+                    p,
+                    format!("resetting metric properties at avgs={}", s.reset_averages),
+                );
             }
             "reset" => {
                 out(p, "resetting metric properties...".into());
@@ -377,7 +429,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "mask" => {
                 let v = a.take();
-                out(p, format!("using MR volume {} to mask input volume...", shown(&v)));
+                out(
+                    p,
+                    format!("using MR volume {} to mask input volume...", shown(&v)),
+                );
                 s.mask = v;
             }
             "threads" => {
@@ -390,7 +445,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             "t2mask" => {
                 let v = a.take();
                 let t = atof(&num!());
-                out(p, format!("using T2 volume {} thresholded at {} to mask input volume...", shown(&v), f("%f", t)));
+                out(
+                    p,
+                    format!(
+                        "using T2 volume {} thresholded at {} to mask input volume...",
+                        shown(&v),
+                        f("%f", t)
+                    ),
+                );
                 s.unsupported.push(opt.clone());
             }
             "amask" => {
@@ -420,7 +482,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     p.flush();
                     return Parsed::Exit(255);
                 }
-                out(p, format!("opening diag file {} for writing", String::from_utf8_lossy(&v)));
+                out(
+                    p,
+                    format!(
+                        "opening diag file {} for writing",
+                        String::from_utf8_lossy(&v)
+                    ),
+                );
                 s.diag = Some(v);
             }
             "tr" => {
@@ -450,20 +518,38 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "fsamples" | "isamples" => {
                 let v = a.take();
-                out(p, format!("writing transformed control points to {}...", shown(&v)));
+                out(
+                    p,
+                    format!("writing transformed control points to {}...", shown(&v)),
+                );
             }
             "nsamples" => {
                 let v = a.take();
-                out(p, format!("writing  transformed normalization control points to {}...", shown(&v)));
+                out(
+                    p,
+                    format!(
+                        "writing  transformed normalization control points to {}...",
+                        shown(&v)
+                    ),
+                );
             }
             "contrast" => out(p, "using contrast to find labels...".into()),
             "renorm" | "renormalize" => {
                 let v = a.take();
-                out(p, format!("renormalizing using predicted intensity values in {}...", shown(&v)));
+                out(
+                    p,
+                    format!(
+                        "renormalizing using predicted intensity values in {}...",
+                        shown(&v)
+                    ),
+                );
                 s.unsupported.push(opt.clone());
             }
             "flash" => {
-                out(p, "using FLASH forward model to predict intensity values...".into());
+                out(
+                    p,
+                    "using FLASH forward model to predict intensity values...".into(),
+                );
                 s.unsupported.push(opt.clone());
             }
             "flash_parms" => {
@@ -525,7 +611,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "loglikelihood" | "ll" => {
                 s.l_log_likelihood = atof(&num!());
-                out(p, format!("l_log_likelihood = {}", f("%2.2f", s.l_log_likelihood)));
+                out(
+                    p,
+                    format!("l_log_likelihood = {}", f("%2.2f", s.l_log_likelihood)),
+                );
             }
             "label" => {
                 s.l_label = atof(&num!());
@@ -544,7 +633,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "reduce" => {
                 let v = atoi(&num!());
-                out(p, format!("reducing input images {v} times before aligning..."));
+                out(
+                    p,
+                    format!("reducing input images {v} times before aligning..."),
+                );
             }
             "debug_node" => {
                 let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
@@ -552,7 +644,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "snapshots" => {
                 let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
-                out(p, format!("writing snapshots of planes through ({}, {}, {})", v[0], v[1], v[2]));
+                out(
+                    p,
+                    format!(
+                        "writing snapshots of planes through ({}, {}, {})",
+                        v[0], v[1], v[2]
+                    ),
+                );
             }
             "read_intensities" | "ri" => {
                 let v = num!();
@@ -565,7 +663,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     p.flush();
                     return Parsed::Exit(253);
                 }
-                out(p, format!("reading intensity scaling from {}...", String::from_utf8_lossy(&v)));
+                out(
+                    p,
+                    format!(
+                        "reading intensity scaling from {}...",
+                        String::from_utf8_lossy(&v)
+                    ),
+                );
                 s.intensity_files.push(v);
             }
             "debug_voxel" => {
@@ -574,11 +678,17 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "norm" => {
                 let v = a.take();
-                out(p, format!("intensity normalizing and writing to {}...", shown(&v)));
+                out(
+                    p,
+                    format!("intensity normalizing and writing to {}...", shown(&v)),
+                );
             }
             "avgs" => {
                 let v = atoi(&num!());
-                p.put_err(format!("applying mean filter {v} times to conditional densities...\n").as_bytes());
+                p.put_err(
+                    format!("applying mean filter {v} times to conditional densities...\n")
+                        .as_bytes(),
+                );
             }
             "cross-sequence" | "cross_sequence" | "cross-sequence-new" | "cross_sequence_new" => {
                 out(p, "registering sequences, equivalent to:".into());
@@ -589,7 +699,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "align-cross-sequence" | "align" | "align-after" => {
-                out(p, "renormalizing sequences with structure alignment, equivalent to:".into());
+                out(
+                    p,
+                    "renormalizing sequences with structure alignment, equivalent to:".into(),
+                );
                 out(p, "\t-renormalize".into());
                 out(p, "\t-regularize_mean 0.500".into());
                 out(p, "\t-regularize 0.500".into());
@@ -609,7 +722,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "rthresh" => {
                 let v = atof(&num!());
-                out(p, format!("using compression ratio threshold = {}...", f("%2.3f", v)));
+                out(
+                    p,
+                    format!("using compression ratio threshold = {}...", f("%2.3f", v)),
+                );
             }
             "invert-and-save" => {
                 let m = num!();
@@ -619,7 +735,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 return Parsed::Done(Box::new(s));
             }
             "histo-norm" => {
-                out(p, "using prior subject histograms for initial GCA renormalization".into());
+                out(
+                    p,
+                    "using prior subject histograms for initial GCA renormalization".into(),
+                );
                 s.unsupported.push(opt.clone());
             }
             _ => {
@@ -646,7 +765,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'A' => {
                         s.averages = atoi(&num!());
-                        out(p, format!("smoothing gradient with {} averages...", s.averages));
+                        out(
+                            p,
+                            format!("smoothing gradient with {} averages...", s.averages),
+                        );
                     }
                     b'Z' => {
                         s.zero_nodes = atoi(&num!());
@@ -655,22 +777,41 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'F' => {
                         let v = a.take();
-                        out(p, format!("reading manually defined control points from {}", shown(&v)));
+                        out(
+                            p,
+                            format!("reading manually defined control points from {}", shown(&v)),
+                        );
                     }
                     b'X' => {
                         let v = a.take();
-                        out(p, format!("reading previous transform from {}...", shown(&v)));
+                        out(
+                            p,
+                            format!("reading previous transform from {}...", shown(&v)),
+                        );
                         s.unsupported.push(opt.clone());
                     }
                     b'K' => {
                         s.exp_k = atof(&num!());
-                        out(p, format!("setting exp_k to {} (default={})", f("%2.2f", s.exp_k), f("%2.2f", 20.0)));
+                        out(
+                            p,
+                            format!(
+                                "setting exp_k to {} (default={})",
+                                f("%2.2f", s.exp_k),
+                                f("%2.2f", 20.0)
+                            ),
+                        );
                     }
                     b'T' => {
                         let v = num!();
                         match read_transform(p, &v) {
                             Ok(m) => {
-                                out(p, format!("using previously computed transform {}", String::from_utf8_lossy(&v)));
+                                out(
+                                    p,
+                                    format!(
+                                        "using previously computed transform {}",
+                                        String::from_utf8_lossy(&v)
+                                    ),
+                                );
                                 s.transform = Some((v, m));
                             }
                             Err(status) => return Parsed::Exit(status),
@@ -678,7 +819,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'B' => {
                         let v = atof(&num!());
-                        out(p, format!("blurring input image with sigma={}", f("%2.3f", v)));
+                        out(
+                            p,
+                            format!("blurring input image with sigma={}", f("%2.3f", v)),
+                        );
                         s.blur = Some(v);
                         s.unsupported.push(opt.clone());
                     }
@@ -688,7 +832,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'S' => {
                         s.sigma = atof(&num!());
-                        out(p, format!("using sigma={} as upper bound on blurring.", f("%2.3f", s.sigma)));
+                        out(
+                            p,
+                            format!(
+                                "using sigma={} as upper bound on blurring.",
+                                f("%2.3f", s.sigma)
+                            ),
+                        );
                     }
                     b'N' => {
                         s.niterations = atoi(&num!());
@@ -700,14 +850,23 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'P' => {
                         let v = atof(&num!());
-                        out(p, format!("using top {}% wm points as control points....", f("%2.1f", 100.0 * v)));
+                        out(
+                            p,
+                            format!(
+                                "using top {}% wm points as control points....",
+                                f("%2.1f", 100.0 * v)
+                            ),
+                        );
                     }
                     b'M' => {
                         s.momentum = atof(&num!());
                         out(p, format!("momentum = {}", f("%2.2f", s.momentum)));
                     }
                     _ => {
-                        out(p, format!("unknown option {}", String::from_utf8_lossy(&arg)));
+                        out(
+                            p,
+                            format!("unknown option {}", String::from_utf8_lossy(&arg)),
+                        );
                         p.flush();
                         return Parsed::Exit(1);
                     }

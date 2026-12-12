@@ -197,7 +197,10 @@ pub fn max_prior_labels(atlas: &Atlas) -> Vec<u16> {
         .into_par_iter()
         .with_min_len(4096)
         .map(|p| {
-            let (a, b) = (atlas.prior_start[p] as usize, atlas.prior_start[p + 1] as usize);
+            let (a, b) = (
+                atlas.prior_start[p] as usize,
+                atlas.prior_start[p + 1] as usize,
+            );
             let mut best: Option<(f32, u16)> = None;
             for i in a..b {
                 let v = atlas.prior_value[i];

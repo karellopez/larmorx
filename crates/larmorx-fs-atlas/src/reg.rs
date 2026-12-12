@@ -168,29 +168,31 @@ impl<'a> Reg<'a> {
     fn zero_neighbourhoods(&self) -> Vec<bool> {
         let [nx, ny, nz] = self.dims;
         let mut out = vec![false; self.label.len()];
-        out.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
-            for y in 0..ny {
-                for z in 0..nz {
-                    let mut all = true;
-                    'n: for dx in -1i64..=1 {
-                        for dy in -1i64..=1 {
-                            for dz in -1i64..=1 {
-                                let q = self.idx(
-                                    (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
-                                    (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
-                                    (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
-                                );
-                                if self.label[q] != 0 {
-                                    all = false;
-                                    break 'n;
+        out.par_chunks_mut(ny * nz)
+            .enumerate()
+            .for_each(|(x, slab)| {
+                for y in 0..ny {
+                    for z in 0..nz {
+                        let mut all = true;
+                        'n: for dx in -1i64..=1 {
+                            for dy in -1i64..=1 {
+                                for dz in -1i64..=1 {
+                                    let q = self.idx(
+                                        (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
+                                        (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
+                                        (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
+                                    );
+                                    if self.label[q] != 0 {
+                                        all = false;
+                                        break 'n;
+                                    }
                                 }
                             }
                         }
+                        slab[y * nz + z] = all;
                     }
-                    slab[y * nz + z] = all;
                 }
-            }
-        });
+            });
         out
     }
 
@@ -319,7 +321,8 @@ impl<'a> Reg<'a> {
             e.negative += q[3] as usize;
         }
         e.label = self.label_energy;
-        e.total = w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+        e.total =
+            w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
         self.counters.energy_calls += 1;
         self.counters.energy_secs[0] += t0.elapsed().as_secs_f64();
         e
@@ -341,14 +344,22 @@ impl<'a> Reg<'a> {
         let mut marked = vec![false; self.pos.len()];
         let mut dist = std::mem::take(&mut self.dist);
         self.label_energy = 0.0;
-        if w.l_label != 0.0 {
-            if let Some(atlas) = self.atlas.take() {
-                let mut lt = std::mem::take(&mut self.label_term);
-                self.label_energy = lt.compute(self, &atlas, &mut g, &mut dist, &mut marked, w.l_label, self.label_dist);
-                self.label_term = lt;
-                self.atlas = Some(atlas);
-                self.counters.label_term_calls += 1;
-            }
+        if w.l_label != 0.0
+            && let Some(atlas) = self.atlas.take()
+        {
+            let mut lt = std::mem::take(&mut self.label_term);
+            self.label_energy = lt.compute(
+                self,
+                &atlas,
+                &mut g,
+                &mut dist,
+                &mut marked,
+                w.l_label,
+                self.label_dist,
+            );
+            self.label_term = lt;
+            self.atlas = Some(atlas);
+            self.counters.label_term_calls += 1;
         }
         self.dist = dist;
         self.label_node = marked;
@@ -510,54 +521,70 @@ impl<'a> Reg<'a> {
             let w = weight(a, self.a1o[self.idx(x, y, z)]);
             if w != 0.0 {
                 let d = [cross(vy, vz), cross(vz, vx), cross(vx, vy)];
-                add(&mut out, -w, [d[0][0] + d[1][0] + d[2][0], d[0][1] + d[1][1] + d[2][1], d[0][2] + d[1][2] + d[2][2]]);
+                add(
+                    &mut out,
+                    -w,
+                    [
+                        d[0][0] + d[1][0] + d[2][0],
+                        d[0][1] + d[1][1] + d[2][1],
+                        d[0][2] + d[1][2] + d[2][2],
+                    ],
+                );
             }
         }
         // node as c+ex of a1 at x-1, as c+ey at y-1, as c+ez at z-1
-        if x > 0 {
-            if let Some((a, _vx, vy, vz)) = a1(x - 1, y, z) {
-                let w = weight(a, self.a1o[self.idx(x - 1, y, z)]);
-                add(&mut out, w, cross(vy, vz));
-            }
+        if x > 0
+            && let Some((a, _vx, vy, vz)) = a1(x - 1, y, z)
+        {
+            let w = weight(a, self.a1o[self.idx(x - 1, y, z)]);
+            add(&mut out, w, cross(vy, vz));
         }
-        if y > 0 {
-            if let Some((a, vx, _vy, vz)) = a1(x, y - 1, z) {
-                let w = weight(a, self.a1o[self.idx(x, y - 1, z)]);
-                add(&mut out, w, cross(vz, vx));
-            }
+        if y > 0
+            && let Some((a, vx, _vy, vz)) = a1(x, y - 1, z)
+        {
+            let w = weight(a, self.a1o[self.idx(x, y - 1, z)]);
+            add(&mut out, w, cross(vz, vx));
         }
-        if z > 0 {
-            if let Some((a, vx, vy, _vz)) = a1(x, y, z - 1) {
-                let w = weight(a, self.a1o[self.idx(x, y, z - 1)]);
-                add(&mut out, w, cross(vx, vy));
-            }
+        if z > 0
+            && let Some((a, vx, vy, _vz)) = a1(x, y, z - 1)
+        {
+            let w = weight(a, self.a1o[self.idx(x, y, z - 1)]);
+            add(&mut out, w, cross(vx, vy));
         }
         // node as the corner of its own a2: d a2 / d c = (vy x vz) - (vz x vx) - (vx x vy)
         if let Some((a, vx, vy, vz)) = a2(x, y, z) {
             let w = weight(a, self.a2o[self.idx(x, y, z)]);
             if w != 0.0 {
                 let (d0, d1, d2) = (cross(vy, vz), cross(vz, vx), cross(vx, vy));
-                add(&mut out, w, [d0[0] - d1[0] - d2[0], d0[1] - d1[1] - d2[1], d0[2] - d1[2] - d2[2]]);
+                add(
+                    &mut out,
+                    w,
+                    [
+                        d0[0] - d1[0] - d2[0],
+                        d0[1] - d1[1] - d2[1],
+                        d0[2] - d1[2] - d2[2],
+                    ],
+                );
             }
         }
         // node as c-ex of a2 at x+1 (d/d = -(vy x vz)), c-ey at y+1 (vz x vx), c-ez at z+1 (vx x vy)
-        if x + 1 < nx {
-            if let Some((a, _vx, vy, vz)) = a2(x + 1, y, z) {
-                let w = weight(a, self.a2o[self.idx(x + 1, y, z)]);
-                add(&mut out, -w, cross(vy, vz));
-            }
+        if x + 1 < nx
+            && let Some((a, _vx, vy, vz)) = a2(x + 1, y, z)
+        {
+            let w = weight(a, self.a2o[self.idx(x + 1, y, z)]);
+            add(&mut out, -w, cross(vy, vz));
         }
-        if y + 1 < ny {
-            if let Some((a, vx, _vy, vz)) = a2(x, y + 1, z) {
-                let w = weight(a, self.a2o[self.idx(x, y + 1, z)]);
-                add(&mut out, w, cross(vz, vx));
-            }
+        if y + 1 < ny
+            && let Some((a, vx, _vy, vz)) = a2(x, y + 1, z)
+        {
+            let w = weight(a, self.a2o[self.idx(x, y + 1, z)]);
+            add(&mut out, w, cross(vz, vx));
         }
-        if z + 1 < nz {
-            if let Some((a, vx, vy, _vz)) = a2(x, y, z + 1) {
-                let w = weight(a, self.a2o[self.idx(x, y, z + 1)]);
-                add(&mut out, w, cross(vx, vy));
-            }
+        if z + 1 < nz
+            && let Some((a, vx, vy, _vz)) = a2(x, y, z + 1)
+        {
+            let w = weight(a, self.a2o[self.idx(x, y, z + 1)]);
+            add(&mut out, w, cross(vx, vy));
         }
         out
     }
@@ -565,16 +592,19 @@ impl<'a> Reg<'a> {
     /// Positions moved by `dt g + m` (`m` the momentum part), into `out`.
     pub fn moved(&self, g: &[P3], dt: f64, m: Option<&[P3]>, out: &mut Vec<P3>) {
         out.resize(self.pos.len(), [0.0; 3]);
-        out.par_iter_mut().enumerate().with_min_len(4096).for_each(|(i, o)| {
-            let mut v = self.pos[i];
-            for a in 0..3 {
-                v[a] += dt * g[i][a];
-                if let Some(m) = m {
-                    v[a] += m[i][a];
+        out.par_iter_mut()
+            .enumerate()
+            .with_min_len(4096)
+            .for_each(|(i, o)| {
+                let mut v = self.pos[i];
+                for a in 0..3 {
+                    v[a] += dt * g[i][a];
+                    if let Some(m) = m {
+                        v[a] += m[i][a];
+                    }
                 }
-            }
-            *o = v;
-        });
+                *o = v;
+            });
     }
 }
 

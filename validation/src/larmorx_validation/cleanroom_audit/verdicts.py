@@ -65,6 +65,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fsl",
     "crates/larmorx-tedana",
     "crates/larmorx-fs-core",
+    "crates/larmorx-fs-atlas",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
 )
@@ -102,6 +103,7 @@ TOOL_NAMES = {
     ("FSL", "fsl-shared"): "larmorx-fsl's shared code (images, options, messages, data)",
     ("tedana", "t2smap"): "t2smap (tedana's T2* and S0 maps, larmorx-tedana)",
     ("FreeSurfer", "fs-core"): "FreeSurfer's core services (larmorx-fs-core)",
+    ("FreeSurfer", "mri_ca_register"): "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
     ("GNU", "tanh_glibc"): "tanh with glibc 2.35's bits (larmorx-core, from fdlibm)",
@@ -133,6 +135,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
             return tool
     if rel == "crates/larmorx-fs-core" or rel.startswith("crates/larmorx-fs-core/"):
         return ("FreeSurfer", "fs-core")
+    if rel == "crates/larmorx-fs-atlas" or rel.startswith("crates/larmorx-fs-atlas/"):
+        return ("FreeSurfer", "mri_ca_register")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)
     if not m:
         return None

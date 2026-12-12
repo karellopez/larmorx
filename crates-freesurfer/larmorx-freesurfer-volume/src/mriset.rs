@@ -20,11 +20,11 @@ use larmorx_freesurfer_core::utils::{most_frequent_int_list, nint};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::ctab::ctab_deep_copy;
 use larmorx_freesurfer_mri::mri::{
-    MAX_INDEX, MRI_INT, MRI_UCHAR, Mri, mri_alloc_sequence, mri_copy_header,
-    mri_copy_pulse_parameters, mri_free,
+    MAX_INDEX, MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc_sequence,
+    mri_copy_header, mri_copy_pulse_parameters, mri_free,
 };
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_val, set_plain};
 
 use crate::arith::{
     Pair, Tri, Vols, check_dims, clone_into, fequal, getv, mri_clone, mri_clone_by_space,
@@ -1932,7 +1932,6 @@ pub fn mri_mask(
     mask: i32,
     out_val: f32,
 ) -> Result<Ret<Mri>, Fatal> {
-    const WHAT: &str = "MRImask";
     let mut allow = 1;
     if let Some(a) = env.get("FS_MRIMASK_ALLOW_DIFF_GEOM") {
         let mut st = cscan::Bytes::new(a.as_encoded_bytes());
@@ -1974,6 +1973,22 @@ pub fn mri_mask(
         );
         return Ok(v.null());
     }
+    if !mask_plain(g, &mut v, mri_mask, mask, out_val) {
+        mask_voxels(g, err, &mut v, mri_mask, mask, out_val)?;
+    }
+    Ok(v.done())
+}
+
+/// `MRImask`'s loop over the voxels, through `MRIgetVoxVal` and `MRIsetVoxVal`.
+fn mask_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    v: &mut Vols,
+    mri_mask: &Mri,
+    mask: i32,
+    out_val: f32,
+) -> Result<(), Fatal> {
+    const WHAT: &str = "MRImask";
     let (w, h, d, nf) = (
         v.a().vg.width,
         v.a().vg.height,
@@ -1989,14 +2004,107 @@ pub fn mri_mask(
                     let val = if mask_val == mask {
                         out_val
                     } else {
-                        getv(g, err, &v, true, x, y, z, f)?
+                        getv(g, err, v, true, x, y, z, f)?
                     };
-                    setv(g, err, &mut v, x, y, z, f, val)?;
+                    setv(g, err, v, x, y, z, f, val)?;
                 }
             }
         }
     }
-    Ok(v.done())
+    Ok(())
+}
+
+/// [`mask_voxels`] straight on the buffers (relay 60 of track C, speed only: about 1.4 s through
+/// the voxel functions on a 256^3 volume): when the source and the destination are the same
+/// [`PlainVoxels`] layout (bytes, shorts, unsigned shorts or `float`s; the source's value then
+/// stored back is its own bytes), the mask a [`PlainVoxels`] volume of their width, height and
+/// depth (an integer mask's value is its own `int`; a `float` mask's goes through [`int_of`], its
+/// notices in the same order) and `out_val` a value the destination stores without a notice (not
+/// NaN for an integer type): the same bytes and notices. `false`, with nothing done, otherwise.
+fn mask_plain(g: &mut Globals, v: &mut Vols, mri_mask: &Mri, mask: i32, out_val: f32) -> bool {
+    const WHAT: &str = "MRImask";
+    let (src, _, dst) = v.split();
+    let Some(pd) = PlainVoxels::of(dst) else {
+        return false;
+    };
+    let (w, h, d, nf) = (dst.vg.width, dst.vg.height, dst.vg.depth, dst.nframes);
+    let size = match dst.mtype {
+        MRI_UCHAR => 1usize,
+        MRI_SHORT | MRI_USHRT => 2,
+        MRI_FLOAT => 4,
+        _ => return false,
+    };
+    if size != 4 && out_val.is_nan() {
+        return false;
+    }
+    if let Some(s) = src {
+        let same = (s.vg.width, s.vg.height, s.vg.depth, s.nframes) == (w, h, d, nf);
+        if !same || s.mtype != dst.mtype || PlainVoxels::of(s).is_none() {
+            return false;
+        }
+    }
+    let mk = match mri_mask.mtype {
+        MRI_UCHAR => 1usize,
+        MRI_SHORT | MRI_USHRT => 2,
+        MRI_FLOAT => 4,
+        _ => return false,
+    };
+    let same = (mri_mask.vg.width, mri_mask.vg.height, mri_mask.vg.depth) == (w, h, d);
+    if !same || PlainVoxels::of(mri_mask).is_none() {
+        return false;
+    }
+    let Some(mc) = mri_mask.chunk.as_deref() else {
+        return false;
+    };
+    let mtype = mri_mask.mtype;
+    let nvox = (w as usize) * (h as usize) * (d as usize);
+    // the bytes `out_val` is stored as (written by `set_plain` at the first masked voxel)
+    let mut out_bytes: Option<[u8; 4]> = None;
+    for i in 0..nvox {
+        let o = i * mk;
+        let mask_val = match mtype {
+            MRI_UCHAR => i32::from(mc[o]),
+            MRI_SHORT => i32::from(i16::from_le_bytes([mc[o], mc[o + 1]])),
+            MRI_USHRT => i32::from(u16::from_le_bytes([mc[o], mc[o + 1]])),
+            _ => {
+                let b: [u8; 4] = mc[o..o + 4].try_into().expect("four bytes");
+                int_of(g, WHAT, f64::from(f32::from_le_bytes(b)))
+            }
+        };
+        if mask_val == mask {
+            for f in 0..nf as usize {
+                let o = (f * nvox + i) * size;
+                match out_bytes {
+                    Some(b) => {
+                        dst.chunk.as_mut().expect("voxels")[o..o + size].copy_from_slice(&b[..size])
+                    }
+                    None => {
+                        let (x, y, z) = (
+                            (i % w as usize) as i32,
+                            ((i / w as usize) % h as usize) as i32,
+                            (i / (w as usize * h as usize)) as i32,
+                        );
+                        let done = set_plain(g, dst, &pd, x, y, z, f as i32, out_val);
+                        debug_assert!(done, "a value set_plain stores");
+                        let mut b = [0u8; 4];
+                        b[..size]
+                            .copy_from_slice(&dst.chunk.as_ref().expect("voxels")[o..o + size]);
+                        out_bytes = Some(b);
+                    }
+                }
+            }
+        } else if let Some(s) = src {
+            let (sc, dc) = (
+                s.chunk.as_deref().expect("voxels"),
+                dst.chunk.as_mut().expect("voxels"),
+            );
+            for f in 0..nf as usize {
+                let o = (f * nvox + i) * size;
+                dc[o..o + size].copy_from_slice(&sc[o..o + size]);
+            }
+        }
+    }
+    true
 }
 
 /// `MRInMask(mask)`: the number of voxels of every frame above 0.5 (`double`).
@@ -2666,6 +2774,151 @@ mod tests {
     use super::*;
     use larmorx_core::defects::UpstreamDefects;
     use larmorx_freesurfer_mri::mri::mri_alloc;
+
+    /// `MRImask`'s loop straight on the buffers ([`mask_plain`]) gives the voxel functions'
+    /// ([`mask_voxels`]) bytes and notices: sources of bytes, shorts, unsigned shorts and
+    /// `float`s (NaNs of several payloads, a signalling one included, built from their bits,
+    /// infinities), masks of those types (`float` masks with NaNs and values beyond `int`: FS-12
+    /// in order), one and two frames, a new, a given and the same destination, mask values and
+    /// out values of every kind; and it declines what it does not take (an `int` mask, an
+    /// integer destination with a NaN out value, a mask of another size), in both modes.
+    #[test]
+    fn the_plain_mask_gives_the_voxel_functions_bytes() {
+        let floats = [
+            f32::from_bits(0x7fc0_0123),
+            f32::from_bits(0xffc0_0042),
+            f32::from_bits(0x7f80_0001),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            3.0e9,
+            -3.0e9,
+            -0.0,
+            0.7,
+            1.2,
+        ];
+        let mut seed = 0x5eed_1a5cu64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let fill = |m: &mut Mri, next: &mut dyn FnMut() -> u64, levels: u64| {
+            let ty = m.mtype;
+            let c = m.chunk.as_mut().expect("voxels");
+            match ty {
+                MRI_FLOAT => {
+                    for v in c.as_chunks_mut::<4>().0 {
+                        let r = next();
+                        let x = if r % 6 == 0 {
+                            floats[(r / 6 % floats.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % levels) as f32
+                        };
+                        *v = x.to_le_bytes();
+                    }
+                }
+                MRI_SHORT | MRI_USHRT => {
+                    for v in c.as_chunks_mut::<2>().0 {
+                        let r = next();
+                        let x = if r % 4 == 0 { r >> 20 } else { r % levels };
+                        *v = (x as u16).to_le_bytes();
+                    }
+                }
+                _ => {
+                    for b in c.iter_mut() {
+                        let r = next();
+                        *b = if r % 4 == 0 {
+                            (r >> 20) as u8
+                        } else {
+                            (r % levels) as u8
+                        };
+                    }
+                }
+            }
+        };
+        let (w, h, d) = (5, 4, 3);
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for ty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_FLOAT, MRI_INT] {
+                for mty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_FLOAT, MRI_INT] {
+                    for nf in [1, 2] {
+                        for (mask, out_val) in [
+                            (0, 0.0f32),
+                            (1, 300.7),
+                            (0, -5.5),
+                            (2, f32::from_bits(0x7fc0_0077)),
+                            (i32::MIN, 1.0),
+                            (0, f32::INFINITY),
+                        ] {
+                            for pair in 0..3 {
+                                let mut g = Globals::new(mode);
+                                let (mut o, mut e) = (Vec::new(), Vec::new());
+                                let mut src =
+                                    mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, ty, nf)
+                                        .expect("a volume");
+                                fill(&mut src, &mut next, 3);
+                                let msz = if cases % 17 == 0 { w - 1 } else { w };
+                                let mut mk =
+                                    mri_alloc_sequence(&mut g, &mut o, &mut e, msz, h, d, mty, 1)
+                                        .expect("a mask");
+                                fill(&mut mk, &mut next, 3);
+                                let dup = |m: &Mri| {
+                                    let mut g = Globals::new(mode);
+                                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                                    let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
+                                    let mut c = mri_alloc_sequence(
+                                        &mut g, &mut o, &mut e, w, h, d, m.mtype, m.nframes,
+                                    )
+                                    .expect("a copy");
+                                    c.chunk.clone_from(&m.chunk);
+                                    c
+                                };
+                                let mut given = dup(&src);
+                                fill(&mut given, &mut next, 9);
+                                cases += 1;
+                                let run = |plain: bool| {
+                                    let mut g = Globals::new(mode);
+                                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                                    let (mut s2, mut d2) = (dup(&src), dup(&given));
+                                    let p = match pair {
+                                        0 => Pair::New(&src),
+                                        1 => Pair::Given(&src, &mut d2),
+                                        _ => Pair::Same(&mut s2),
+                                    };
+                                    let (mut v, _) = Vols::of_pair(p);
+                                    clone_into(&mut g, &mut o, &mut e, &mut v).expect("a clone");
+                                    let took =
+                                        plain && mask_plain(&mut g, &mut v, &mk, mask, out_val);
+                                    if !plain {
+                                        mask_voxels(&mut g, &mut e, &mut v, &mk, mask, out_val)
+                                            .expect("masked");
+                                    }
+                                    let bytes = v.dref().chunk.clone();
+                                    (took, bytes, e, g.notices.as_slice().to_vec())
+                                };
+                                let (took, b1, e1, n1) = run(true);
+                                let expect = ty != MRI_INT
+                                    && mty != MRI_INT
+                                    && msz == w
+                                    && (ty == MRI_FLOAT || !out_val.is_nan());
+                                assert_eq!(took, expect, "type {ty} mask {mty} {mask} {out_val}");
+                                if took {
+                                    let (_, b2, e2, n2) = run(false);
+                                    assert_eq!(
+                                        (b1, e1, n1),
+                                        (b2, e2, n2),
+                                        "type {ty} mask {mty} nf {nf} {mask} {out_val} pair {pair}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cases > 1000);
+    }
 
     /// The byte dilation's direct path writes, inside the grown bounding box of the nonzero
     /// bytes, the largest byte of each voxel's clamped 3 x 3 x 3 box, and leaves a given

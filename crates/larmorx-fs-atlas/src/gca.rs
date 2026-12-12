@@ -129,6 +129,25 @@ impl Atlas {
             .map_or(0.0, |i| self.prior_value[i])
     }
 
+    /// The prior of `label` at prior point `p` as the program weighs classes with it (spec §3.3 with
+    /// `specs/freesurfer-io.md` §132 item 6's rule, observed on the recorded head: the mean
+    /// regularisation's and the renormalisation's atlas histograms equal FreeSurfer's printed values
+    /// only with it): the stored prior (within `1e-15` of 0: `1e-10`), or for a label the point has
+    /// not seen `0.1 / total`, or `1e-10` without training.
+    pub fn prior_weight(&self, p: usize, label: u16) -> f32 {
+        let (a, b) = (self.prior_start[p] as usize, self.prior_start[p + 1] as usize);
+        match (a..b).find(|&i| self.prior_label[i] == label) {
+            Some(i) => {
+                let v = self.prior_value[i];
+                if (v as f64).abs() < 1e-15 { 1e-10 } else { v }
+            }
+            None => {
+                let t = self.prior_total[p];
+                if t > 0 { 0.1f32 / t as f32 } else { 1e-10 }
+            }
+        }
+    }
+
     /// The class of `label` at node `n`, if any (the last such class).
     pub fn class_of(&self, n: usize, label: u16) -> Option<usize> {
         let (a, b) = (

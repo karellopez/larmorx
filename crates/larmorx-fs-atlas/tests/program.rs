@@ -218,7 +218,7 @@ fn whole_program_golden_and_threads() {
     let got = format!("{} {} {}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 27)
-    let want = "06fce845b66ad460652a64168760293b9af6be8ab9d8d7ae545c2fe2de244cd8 668322c3bcf5b27d2499d1fc335294a48205754b69a905936185e8a4f624ad6c 7b75bae3ca1cbb0c86420821cf62dcd1e189dc7d93c6d850e074cc8d001adca9";
+    let want = "b8aaab5bc88af634efd8c0aa37f99bb9e8c5d0a01335da13f139a083b418272f 668322c3bcf5b27d2499d1fc335294a48205754b69a905936185e8a4f624ad6c 886e1de3e788c23ecd4f9c7d6d4c321d2721bddb4326ace136ffbd34c81027a0";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

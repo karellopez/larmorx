@@ -165,7 +165,7 @@ pub fn regularize_means(atlas: &mut Atlas, m: f64) {
                 );
                 for c in atlas.class_start[node] as usize..atlas.class_start[node + 1] as usize {
                     let l = atlas.class_label[c];
-                    let w = atlas.prior_of(pp, l) as f64;
+                    let w = atlas.prior_weight(pp, l) as f64;
                     if w == 0.0 {
                         continue;
                     }

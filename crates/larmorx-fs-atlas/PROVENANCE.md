@@ -30,3 +30,15 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the input volumes and the mask (`mgh.rs`), the atlas (`gca.rs`), the morph and the label intensities written (`morph.rs`) | §3 | 27 |
 | the atlas's model before the registration and the initial morph, the labels and the nearest-class search (`model.rs`) | §4.2, §4.3 | 27 |
 | the label names (`names.rs`) | §3.6, §2.3 (`-INSERT`) | 27 |
+| the input's samplers, gradient and Gaussian blur (`image.rs`; `specs/freesurfer-volume.md` §15, §18, §28, `specs/freesurfer-filter.md` §9) | §4.4, §4.5, §4.7 | 27 |
+| the energies, the gradient's terms, its smoothing and borders (`reg.rs`) | §4.4, §4.7 | 27 |
+| the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`) | §4.5 to §4.7 | 27 |
+| the label term (`label.rs`) | §4.8 | 27 |
+| the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3) | §4.9, §4.10, §3.6 | 27 |
+
+Not yet: `-invert-and-save` (§2.5 with §4.10's writer), the fold descent (§4.7, not reached on the recorded heads),
+the methods of the options §2.4 lists as not stated and of the stated ones this relay refuses (`-LH`, `-RH`,
+`-NOCEREBELLUM`, `-write_gca`, `-VF`, `-RESET`, `-scale_smoothness`, `-secondpassrenorm`, `-read_lta`, `-ri`'s
+files, `-B`), several inputs, the old atlas layout (version below 4), an atlas's colour table tag. The help text and
+the CMA names beyond those observed are open items of the spec (`names.rs`).
+

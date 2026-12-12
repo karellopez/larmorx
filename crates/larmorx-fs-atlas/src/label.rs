@@ -61,7 +61,7 @@ impl Regional {
                     );
                     for cl in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
                         let l = atlas.class_label[cl];
-                        let w = atlas.prior_of(pp, l) as f64;
+                        let w = atlas.prior_weight(pp, l) as f64;
                         let m = atlas.class_mean[cl * atlas.ninputs] as f64;
                         let v = atlas.class_cov[cl * atlas.ncov()] as f64;
                         match acc.iter_mut().find(|e| e.0 == l) {

@@ -671,6 +671,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     ),
                 );
                 s.intensity_files.push(v);
+                s.unsupported.push(opt.clone());
             }
             "debug_voxel" => {
                 let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];

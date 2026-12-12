@@ -348,7 +348,7 @@ pub fn renormalize(
                         if atlas.class_label[c] != l {
                             continue;
                         }
-                        let pr = atlas.prior_of(pp, l);
+                        let pr = atlas.prior_weight(pp, l);
                         if pr != 0.0 {
                             let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255)
                                 as usize;
@@ -849,8 +849,8 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
                 break;
             };
             let (i, j) = (after[r], before[r]);
-            let pi = atlas.prior_of(pp, atlas.class_label[cls[i]]) as f64;
-            let pj = atlas.prior_of(pp, atlas.class_label[cls[j]]) as f64;
+            let pi = atlas.prior_weight(pp, atlas.class_label[cls[i]]) as f64;
+            let pj = atlas.prior_weight(pp, atlas.class_label[cls[j]]) as f64;
             if pi < eps && pj < eps {
                 break 'fix;
             }

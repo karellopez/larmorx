@@ -28,12 +28,14 @@ use larmorx_freesurfer_gca::gcam_energy::{
     GCAM_IGNORE_LIKELIHOOD, gcam_compute_sse, gcam_jacobian_energy, gcam_label_energy,
     gcam_log_likelihood_energy, gcam_smoothness_energy,
 };
+use larmorx_freesurfer_gca::gcam_fots::gcam_find_optimal_time_step;
 use larmorx_freesurfer_gca::gcam_gradient::{gcam_compute_gradient, gcam_compute_rms};
 use larmorx_freesurfer_gca::gcam_init::{
     GcLocator, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
 };
 use larmorx_freesurfer_gca::gcam_label::gcam_label_term;
 use larmorx_freesurfer_gca::gcam_parms::{GCAM_INTEGRATE_BOTH, GcamParms};
+use larmorx_freesurfer_gca::gcam_register::gcam_register_level;
 use larmorx_freesurfer_gca::gcam_step::{
     gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
 };
@@ -335,6 +337,9 @@ fn set_parm(p: &mut GcamParms, name: &str, value: &str) -> Result<(), Stop> {
         "integration_type" => p.integration_type = i,
         "constrain_jacobian" => p.constrain_jacobian = i,
         "uncompress" => p.uncompress = i,
+        "niterations" => p.niterations = i,
+        "nsmall" => p.nsmall = i,
+        "start_t" => p.start_t = i,
         _ => return Err(Stop::Probe("unknown parameter")),
     }
     Ok(())
@@ -591,6 +596,37 @@ fn ops(
                 let sm = need(mri_smooth.as_ref(), "grad needs smooth first")?;
                 gcam_compute_gradient(g, out, err, env, &mut gcam, &gca, &mri_inputs, sm, &parms)?;
             }
+            "fots" => {
+                let dt = gcam_find_optimal_time_step(
+                    g,
+                    out,
+                    err,
+                    env,
+                    &mut gcam,
+                    &gca,
+                    &mut parms,
+                    &mri_inputs,
+                )?;
+                bits(out, "fots", dt);
+                bits(out, "dt", parms.dt);
+            }
+            "level" => {
+                let sm = need(mri_smooth.as_ref(), "level needs smooth first")?;
+                gcam_register_level(
+                    g,
+                    out,
+                    err,
+                    env,
+                    &mut gcam,
+                    &gca,
+                    &mri_inputs,
+                    sm,
+                    &mut parms,
+                    None,
+                )?;
+                let _ = writeln!(out, "start_t {}", parms.start_t);
+                bits(out, "dt", parms.dt);
+            }
             "clear" => gcam_clear_gradient(&mut gcam),
             "apply" => gcam_apply_gradient(g, out, &mut gcam, &parms),
             "undo" => gcam_undo_gradient(g, out, &mut gcam),
@@ -604,7 +640,11 @@ fn ops(
                     arg(a)?,
                     need(args.get(a + 2).cloned(), "parm needs a value")?,
                 );
-                set_parm(&mut parms, &n, &v)?;
+                if n == "gcam_write_grad" {
+                    g.gcam_write_grad = v.parse().unwrap_or(0);
+                } else {
+                    set_parm(&mut parms, &n, &v)?;
+                }
                 a += 2;
             }
             other => return Err(Stop::NotPorted(other.to_owned())),

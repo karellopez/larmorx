@@ -2,7 +2,8 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `mri_ca_register`'s first pieces (track A's relay 64: `GCAMinit` from an atlas, the energies,
-//! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms, the integration step) against FreeSurfer 8.2.0's official code
+//! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms, the integration step; relay
+//! 65: the gradient; relay 66: the time-step search and two levels of the registration) against FreeSurfer 8.2.0's official code
 //! on every platform: the SHA-256 of the official build's standard output, standard error and
 //! written morph for the fs-careg probe's small synthetic case (`tests/careg/probe.rs`'s
 //! [`probe::small_inputs`], op set `small`), recorded by `validation/probes/fs-careg/check.py
@@ -79,6 +80,23 @@ const OPS: &[&str] = &[
     "max_grad",
     "0.001",
     "grad",
+    "hash",
+    "rms",
+    "fots",
+    "hash",
+    "rms",
+    "parm",
+    "niterations",
+    "3",
+    "level",
+    "hash",
+    "parm",
+    "tol",
+    "5",
+    "parm",
+    "niterations",
+    "4",
+    "level",
     "hash",
     "rms",
 ];

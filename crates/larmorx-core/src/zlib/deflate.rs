@@ -662,6 +662,28 @@ fn zbyte(v: &[u8], i: u64) -> u8 {
     v.get(i as usize).copied().unwrap_or(0)
 }
 
+/// The number of leading bytes `a` and `b` have in common (at most the shorter's length): eight
+/// bytes compared at a time (the first differing byte is the lowest set byte of their exclusive
+/// or, read little-endian), then one by one; the count `longest_match`'s byte loop gives
+/// (relay 60 of track C, speed).
+#[inline]
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    let n = a.len().min(b.len());
+    let mut i = 0;
+    while i + 8 <= n {
+        let x = u64::from_le_bytes(a[i..i + 8].try_into().expect("eight bytes"))
+            ^ u64::from_le_bytes(b[i..i + 8].try_into().expect("eight bytes"));
+        if x != 0 {
+            return i + (x.trailing_zeros() / 8) as usize;
+        }
+        i += 8;
+    }
+    while i < n && a[i] == b[i] {
+        i += 1;
+    }
+    i
+}
+
 impl State {
     #[inline]
     fn update_hash(&mut self, c: u8) {
@@ -755,8 +777,7 @@ impl State {
                 // first offset that differs, at most MAX_MATCH.
                 let a = &w[scan + 3..scan + MAX_MATCH as usize];
                 let b = &w[m + 3..m + MAX_MATCH as usize];
-                let common = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-                let len = 3 + common as i32;
+                let len = 3 + common_prefix(a, b) as i32;
                 if len > best_len {
                     self.match_start = cur_match;
                     best_len = len;
@@ -1730,5 +1751,31 @@ impl Strm<'_, '_, '_, '_> {
             return Ok(Z_STREAM_END);
         }
         Ok(Z_OK)
+    }
+}
+
+#[cfg(test)]
+mod common_prefix_tests {
+    use super::common_prefix;
+
+    /// [`common_prefix`] is the byte loop's count for every length up to 260 and every place of
+    /// the first difference (none, each byte, the last).
+    #[test]
+    fn the_word_compare_is_the_byte_loops_count() {
+        for n in 0..260usize {
+            let a: Vec<u8> = (0..n).map(|i| (i * 7 + 3) as u8).collect();
+            for d in 0..=n {
+                let mut b = a.clone();
+                if d < n {
+                    b[d] ^= 0x10 << (d % 4);
+                }
+                let want = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+                assert_eq!(common_prefix(&a, &b), want, "{n} {d}");
+                assert_eq!(
+                    common_prefix(&a[..n.saturating_sub(1)], &b),
+                    want.min(n.saturating_sub(1))
+                );
+            }
+        }
     }
 }

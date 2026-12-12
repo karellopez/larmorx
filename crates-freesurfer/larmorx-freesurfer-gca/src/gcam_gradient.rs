@@ -333,7 +333,18 @@ pub fn gcam_compute_gradient(
     gcam_smoothness_term(g, out, gcam, parms.l_smoothness);
     gcam_jacobian_term(g, out, err, gcam, parms.l_jacobian, parms.ratio_thresh);
     gcam_limit_gradient_magnitude(g, out, err, gcam, gca, parms, mri)?;
-    if g.gdiag & DIAG_WRITE != 0 && verbose_on(g) {
+    let snapshots = parms.write_iterations > 0 && g.gdiag & DIAG_WRITE != 0;
+    if snapshots && env.get("GCAM_YGRAD").is_some() && parms.l_label > 0.0 {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            "gcamComputeGradient: writing the y gradient (GCAM_YGRAD) is not ported yet (larmorx)",
+        )?;
+    }
+    // FreeSurfer writes the gradients with DIAG_WRITE and DIAG_VERBOSE, and with gcam_write_grad
+    // (`-write_grad`) at its first ten calls (always when above 1): from the first call on
+    if (g.gdiag & DIAG_WRITE != 0 && verbose_on(g)) || g.gcam_write_grad != 0 {
         log::error_exit(
             g,
             err,
@@ -343,6 +354,14 @@ pub fn gcam_compute_gradient(
     }
     gcam_smooth_gradient(g, out, err, gcam, parms.navgs)?;
     fix_borders(gcam);
+    if snapshots && env.get("GCAM_YGRAD_AFTER").is_some() {
+        log::error_exit(
+            g,
+            err,
+            ERROR_BADPARM,
+            "gcamComputeGradient: writing the smoothed y gradient (GCAM_YGRAD_AFTER) is not ported yet (larmorx)",
+        )?;
+    }
     Ok(())
 }
 

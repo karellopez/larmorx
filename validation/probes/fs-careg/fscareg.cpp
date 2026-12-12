@@ -40,6 +40,7 @@
 //                      returns) and `dt` (parms' time step after it) as bits
 //   level              GCAMregisterLevel with the smoothed input (the parameters as they stand, no log);
 //                      prints `start_t` and `dt` (bits) after it
+//   register           GCAMregister (the parameters as they stand); prints `start_t` and `dt` (bits) after it
 //   parm <name> <value> sets one parameter (the names in set_parm below; gcam_write_grad sets the
 //                      library's global of that name)
 //
@@ -324,6 +325,13 @@ void set_parm(const char *name, const char *value)
   else if (!strcmp(name, "constrain_jacobian")) parms.constrain_jacobian = i;
   else if (!strcmp(name, "uncompress")) parms.uncompress = i;
   else if (!strcmp(name, "niterations")) parms.niterations = i;
+  else if (!strcmp(name, "levels")) parms.levels = i;
+  else if (!strcmp(name, "npasses")) parms.npasses = i;
+  else if (!strcmp(name, "reset_avgs")) parms.reset_avgs = i;
+  else if (!strcmp(name, "enable_zero_passes")) parms.enable_zero_passes = i;
+  else if (!strcmp(name, "scale_smoothness")) parms.scale_smoothness = i;
+  else if (!strcmp(name, "min_avgs")) parms.min_avgs = i;
+  else if (!strcmp(name, "min_sigma")) parms.min_sigma = v;
   else if (!strcmp(name, "nsmall")) parms.nsmall = i;
   else if (!strcmp(name, "start_t")) parms.start_t = i;
   else if (!strcmp(name, "gcam_write_grad")) gcam_write_grad = i;
@@ -496,6 +504,11 @@ int main(int argc, char *argv[])
     else if (!strcmp(op, "level")) {
       if (!mri_smooth) fail("level needs smooth first");
       GCAMregisterLevel(gcam, mri_inputs, mri_smooth, &parms);
+      printf("start_t %d\n", parms.start_t);
+      print_bits("dt", parms.dt);
+    }
+    else if (!strcmp(op, "register")) {
+      GCAMregister(gcam, mri_inputs, &parms);
       printf("start_t %d\n", parms.start_t);
       print_bits("dt", parms.dt);
     }

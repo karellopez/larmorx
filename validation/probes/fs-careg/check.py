@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -202,7 +203,7 @@ SETS: dict[str, list[str]] = {
 # its thread count (FS-1402) and so may its steps: compare those with --self.
 SETS["fots"] = ["smooth", "2", "grad", "fots", "hash", "rms",
                 "pos", "talairach.m3z", "metric", "grad", "fots", "hash", "rms",
-                "parm", "gcam_write_grad", "2", "parm", "dt", "0", "grad", "fots", "hash"]  # fmt: skip
+                "parm", "dt", "0", "grad", "parm", "gcam_write_grad", "2", "fots", "hash"]  # fmt: skip
 # The same search with SHOW_NEG in the environment (each step's folds and the metric properties'
 # first negative node printed).
 SETS["fotsneg"] = ["pos", "talairach.m3z", "metric", "smooth", "2", "grad", "fots", "hash"]
@@ -212,6 +213,13 @@ SETS["fotsneg"] = ["pos", "talairach.m3z", "metric", "smooth", "2", "grad", "fot
 SETS["level"] = ["parm", "l_smoothness", "0.15564202334630353", "parm", "tol", "0.25",
                  "parm", "niterations", "3", "smooth", "2", "level", "hash", "rms",
                  "parm", "tol", "5", "parm", "niterations", "6", "level", "hash", "rms"]  # fmt: skip
+# The registration's passes and levels (GCAMregister): two levels of two blurs (two steps each),
+# then three levels from four averages (one step each; the last level, at 0 averages, resets the
+# metric properties). Its two timings are masked (TIMES).
+SETS["register"] = ["parm", "levels", "2", "parm", "niterations", "2", "parm", "l_smoothness", "40",
+                    "register", "hash", "rms",
+                    "parm", "levels", "3", "parm", "navgs", "4", "parm", "niterations", "1",
+                    "register", "hash"]  # fmt: skip
 SET_ENV: dict[str, dict[str, str]] = {"fotsneg": {"SHOW_NEG": "1"}}
 
 # The dump's node record: (name, struct format) in order (fscareg.cpp's FIELDS).
@@ -375,6 +383,15 @@ def masked(text: str, threads: int) -> tuple[str, list[str]]:
     return "".join(keep), [x.rstrip("\n") for x in apart]
 
 
+TIMES = (re.compile(r"(#GCAMreg# .* tsec )\S+"), re.compile(r"(GCAMregister done in )\S+( min)"))
+
+
+def untimed(text: str) -> str:
+    """GCAMregister's two lines of timings with the times taken out (each side prints its own)."""
+    text = TIMES[0].sub(r"\1T", text)
+    return TIMES[1].sub(r"\1T\2", text)
+
+
 def first_line_difference(a: str, b: str) -> str | None:
     la, lb = a.splitlines(), b.splitlines()
     for i, (x, y) in enumerate(zip(la, lb, strict=False)):
@@ -411,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("no workspace with oracles/")
     exe = probe_binary(ws)
     ops = SETS[a.set]
-    WORK_TAG[0] = f"{a.set}-"
+    WORK_TAG[0] = f"{a.set}-self-" if a.self else f"{a.set}-"
     rows = []
     if a.small:
         if a.port is None:
@@ -439,8 +456,8 @@ def main(argv: list[str] | None = None) -> int:
                 off = run_port(a.port, ws, name, files, ops, 1, mode, extra_env=xenv)
                 row[f"{mode}_one_thread_status"] = off[0]
             mt = 1 if a.self else a.threads
-            o_text, o_apart = masked(off[1], mt)
-            p_text, p_apart = masked(got[1], mt)
+            o_text, o_apart = masked(untimed(off[1]), mt)
+            p_text, p_apart = masked(untimed(got[1]), mt)
             same = got[0] == off[0] and p_text == o_text and got[3] == off[3]
             if o_apart and mode == "reproduce":
                 row["fs1402"] = sum(x != y for x, y in zip(o_apart, p_apart, strict=False))

@@ -35,7 +35,7 @@ use larmorx_freesurfer_gca::gcam_init::{
 };
 use larmorx_freesurfer_gca::gcam_label::gcam_label_term;
 use larmorx_freesurfer_gca::gcam_parms::{GCAM_INTEGRATE_BOTH, GcamParms};
-use larmorx_freesurfer_gca::gcam_register::gcam_register_level;
+use larmorx_freesurfer_gca::gcam_register::{gcam_register, gcam_register_level};
 use larmorx_freesurfer_gca::gcam_step::{
     gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
 };
@@ -338,6 +338,13 @@ fn set_parm(p: &mut GcamParms, name: &str, value: &str) -> Result<(), Stop> {
         "constrain_jacobian" => p.constrain_jacobian = i,
         "uncompress" => p.uncompress = i,
         "niterations" => p.niterations = i,
+        "levels" => p.levels = i,
+        "npasses" => p.npasses = i,
+        "reset_avgs" => p.reset_avgs = i,
+        "enable_zero_passes" => p.enable_zero_passes = i,
+        "scale_smoothness" => p.scale_smoothness = i,
+        "min_avgs" => p.min_avgs = i,
+        "min_sigma" => p.min_sigma = v,
         "nsmall" => p.nsmall = i,
         "start_t" => p.start_t = i,
         _ => return Err(Stop::Probe("unknown parameter")),
@@ -621,6 +628,23 @@ fn ops(
                     &gca,
                     &mri_inputs,
                     sm,
+                    &mut parms,
+                    None,
+                )?;
+                let _ = writeln!(out, "start_t {}", parms.start_t);
+                bits(out, "dt", parms.dt);
+            }
+            "register" => {
+                gcam_register(
+                    g,
+                    out,
+                    err,
+                    env,
+                    dir,
+                    &mut gcam,
+                    &gca,
+                    &loc,
+                    &mri_inputs,
                     &mut parms,
                     None,
                 )?;

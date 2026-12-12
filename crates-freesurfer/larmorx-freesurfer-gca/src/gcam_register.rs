@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! One level of `mri_ca_register`'s registration (track A's relay 66; wave 3.3): from
-//! gcamorph.cpp `GCAMregisterLevel` (4650), `log_integration_parms` (4564), `gcamCheck` (12517),
+//! `mri_ca_register`'s registration (track A's relay 66; wave 3.3): from gcamorph.cpp
+//! `GCAMregister` (784; `GCAMregister_pctLoop` 744 and `GCAMregisterPipelineAndComputeRMS` 684
+//! within it), `GCAMremoveIgnoreZero` (12690), `GCAMregisterLevel` (4650), `log_integration_parms` (4564), `gcamCheck` (12517),
 //! `gcamShowCompressed` (12451), `GCAMcountCompressedNodes` (11557) and the start of
 //! `GCAMremoveNegativeNodes` (9638).
 //!
@@ -12,6 +13,7 @@
 //! program with FreeSurfer's context and "not ported yet".
 
 use std::io::Write;
+use std::path::Path;
 use std::time::Instant;
 
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
@@ -19,16 +21,24 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_volume::arith::Pair;
+use larmorx_freesurfer_volume::sample::sample_volume;
 
 use crate::gca::Gca;
 use crate::gcam::{
-    CURRENT_POSITIONS, GCAM_AREA_INVALID, GCAM_POSITION_INVALID, Gcam, SAVED2_POSITIONS,
-    gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
+    CURRENT_POSITIONS, GCAM_AREA_INVALID, GCAM_POSITION_INVALID, Gcam, ORIGINAL_POSITIONS,
+    SAVED_ORIGINAL_POSITIONS, SAVED2_POSITIONS, gcam_compute_metric_properties,
+    gcam_compute_original_properties, gcam_copy_node_positions, gcam_store_metric_properties,
 };
-use crate::gcam_energy::{GCAM_BINARY_ZERO, GCAM_IGNORE_LIKELIHOOD, GCAM_LABEL_NODE};
+use crate::gcam_energy::{
+    GCAM_BINARY_ZERO, GCAM_IGNORE_LIKELIHOOD, GCAM_LABEL_NODE, GCAM_NEVER_USE_LIKELIHOOD,
+};
 use crate::gcam_fots::gcam_find_optimal_time_step;
 use crate::gcam_gradient::{gcam_compute_gradient, gcam_compute_rms};
+use crate::gcam_init::{GcLocator, gc_of, gcam_compute_max_prior_labels};
 use crate::gcam_label::gcam_remove_status;
 use crate::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
@@ -52,7 +62,17 @@ fn cf(fmt: &str, x: f64) -> String {
 
 /// The end of a path that needs code not ported yet: FreeSurfer's context and "not ported yet".
 fn not_ported(g: &mut Globals, err: &mut dyn Write, what: &str) -> Result<(), Fatal> {
-    let msg = format!("GCAMregisterLevel: {what} is not ported yet (larmorx)");
+    not_ported_in(g, err, "GCAMregisterLevel", what)
+}
+
+/// [`not_ported`] in the function `func`.
+fn not_ported_in(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    func: &str,
+    what: &str,
+) -> Result<(), Fatal> {
+    let msg = format!("{func}: {what} is not ported yet (larmorx)");
     log::error_exit(g, err, ERROR_BADPARM, &msg)
 }
 
@@ -625,5 +645,325 @@ pub fn gcam_register_level(
     }
     parms.start_t = n;
     parms.dt = orig_dt;
+    Ok(0)
+}
+
+/// `GCAMremoveIgnoreZero(gcam, mri_target)`: at each node whose label is 0 or where the target's
+/// value at the node's position (`MRIsampleVolume`) is 0 (`FZERO`), the never-use-likelihood mark
+/// removed when the node has no class, its class's first mean is 0 (`FZERO`) or that value is 0.
+pub fn gcam_remove_ignore_zero(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri_target: &Mri,
+) {
+    for i in 0..gcam.nodes.len() {
+        let n = &gcam.nodes[i];
+        let mut val = 0.0f64;
+        sample_volume(g, err, mri_target, n.x, n.y, n.z, &mut val);
+        if n.label > 0 && !fzero(val) {
+            continue;
+        }
+        let no_mean =
+            n.gc.is_none_or(|r| fzero(f64::from(gc_of(gca, r).means[0])));
+        if no_mean || fzero(val) {
+            gcam.nodes[i].status &= !GCAM_NEVER_USE_LIKELIHOOD;
+        }
+    }
+}
+
+/// `EXP_K` (`include/gcamorph.h`).
+const EXP_K: f64 = 20.0;
+/// gcamorph.cpp's `DEFAULT_PYRAMID_LEVELS`, `MAX_PYRAMID_LEVELS`.
+const DEFAULT_PYRAMID_LEVELS: i32 = 3;
+const MAX_PYRAMID_LEVELS: i32 = 20;
+
+/// The log file `GCAMregister` opens with `DIAG_WRITE` (`<base_name>.log`, written anew when
+/// `start_t` is 0, else appended to); `None` when it cannot be opened (FreeSurfer's `NULL`).
+fn open_log(dir: Option<&Path>, parms: &GcamParms) -> Option<std::fs::File> {
+    let name = format!("{}.log", parms.base_name);
+    let path = match dir {
+        Some(d) if !Path::new(&name).is_absolute() => d.join(&name),
+        _ => Path::new(&name).to_path_buf(),
+    };
+    let mut o = std::fs::OpenOptions::new();
+    if parms.start_t == 0 {
+        o.write(true).create(true).truncate(true);
+    } else {
+        o.append(true).create(true);
+    }
+    o.open(path).ok()
+}
+
+/// `GCAMregister(gcam, mri, parms)`: the registration's passes and levels.
+///
+/// `Starting GCAMregister()`; a `min_sigma` of 0 (`FZERO`) becomes 0.4, an `exp_k` of 0 (`DZERO`)
+/// `EXP_K` (20), the levels below 0 three and at most 20; the morph's `exp_k` the parameters'. With
+/// `DIAG_WRITE` the caller's log (`log_fp`, closed at the end) or else `<base_name>.log` is written
+/// (without `DIAG_WRITE` none, the caller's dropped). The node labels: the maximum-prior labels
+/// ([`gcam_compute_max_prior_labels`]; relabelling from the input is not ported yet). `npasses =
+/// <n>, nlevels = <n>`; then each pass (`#pass# <p> of <n> ****...`; at pass `enable_zero_passes`
+/// `enabling zero nodes` and [`gcam_remove_ignore_zero`]): for each level from `levels - 1` down
+/// to 0 (with averages at their reset value the current positions become the original ones:
+/// `resetting metric properties...`), the smoothness coefficient set to the original one over
+/// `navgs + 1` (`scale_smoothness`; printed), then up to `levels` blurs from `sigma`, each a quarter
+/// of the last, down to `min_sigma`: `#GCAMreg# pass <p> level1 <l> level2 <l2> tsec <s> sigma
+/// <s>`, the parameters ([`log_integration_parms`]), an empty line, `blurring input image with
+/// Gaussian with sigma=<s>...` (no blur at sigma 0), and the RMS, one level of the descent
+/// ([`gcam_register_level`]) and the RMS again (`end_rms`); the averages quartered after each
+/// level. At the end the parameters changed are set back and `GCAMregister done in <%g> min`
+/// (the port's own time). Paths that need code not ported yet (distance transforms, binary
+/// images, relabelling, regridding, snapshots) end the program with "not ported yet".
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_register(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    loc: &GcLocator,
+    mri: &Mri,
+    parms: &mut GcamParms,
+    log_fp: Option<std::fs::File>,
+) -> Result<i32, Fatal> {
+    let timer2 = Instant::now();
+    let _ = writeln!(out, "Starting GCAMregister()");
+    let _ = out.flush();
+    if fzero(parms.min_sigma) {
+        parms.min_sigma = 0.4;
+    }
+    // FreeSurfer's "debugging" block (the node nearest a fixed RAS point) has no effect
+    if !dzero(parms.l_dtrans) {
+        not_ported_in(g, err, "GCAMregister", "the distance transforms (l_dtrans)")?;
+    }
+    if !dzero(parms.l_binary) {
+        not_ported_in(g, err, "GCAMregister", "the binary image (l_binary)")?;
+    }
+    let navgs = parms.navgs;
+    let orig_dt = parms.dt;
+    let l_orig_smooth = parms.l_smoothness;
+    let mut l_smooth = parms.l_smoothness;
+    let l_orig_elastic = parms.l_elastic;
+    let mut l_elastic = parms.l_elastic;
+    if dzero(parms.exp_k) {
+        parms.exp_k = EXP_K;
+    }
+    if parms.levels < 0 {
+        parms.levels = DEFAULT_PYRAMID_LEVELS;
+    } else if parms.levels >= MAX_PYRAMID_LEVELS {
+        parms.levels = MAX_PYRAMID_LEVELS;
+    }
+    gcam.exp_k = parms.exp_k;
+    // the caller's log (`parms->log_fp`) is used and closed at the end; without one, with
+    // `DIAG_WRITE`, `<base_name>.log` is opened
+    let mut log_file = if g.gdiag & DIAG_WRITE != 0 {
+        log_fp.or_else(|| open_log(dir, parms))
+    } else {
+        None
+    };
+    let base_sigma = parms.sigma;
+    if parms.relabel_avgs >= parms.navgs && parms.relabel != 0 {
+        not_ported_in(g, err, "GCAMregister", "GCAMcomputeLabels (relabelling)")?;
+    } else {
+        gcam_compute_max_prior_labels(g, out, err, gcam, Some(gca), loc)?;
+    }
+    let orig_relabel = parms.relabel;
+    if parms.npasses <= 0 {
+        parms.npasses = 1;
+    }
+    let _ = writeln!(
+        out,
+        "npasses = {}, nlevels = {}",
+        parms.npasses, parms.levels
+    );
+    let mut start_rms = 0.0f64;
+    let mut start_t = 0;
+    let mut passno = 0;
+    while passno < parms.npasses {
+        let _ = writeln!(
+            out,
+            "#pass# {} of {} ************************",
+            passno + 1,
+            parms.npasses
+        );
+        if let Some(fp) = log_file.as_mut() {
+            let _ = writeln!(
+                fp,
+                "**************** pass {} of {} ************************",
+                passno + 1,
+                parms.npasses
+            );
+        }
+        if passno == parms.enable_zero_passes {
+            let _ = writeln!(out, "enabling zero nodes");
+            if let Some(fp) = log_file.as_mut() {
+                let _ = writeln!(fp, "enabling zero nodes");
+            }
+            gcam_remove_ignore_zero(g, err, gcam, gca, mri);
+        }
+        parms.navgs = navgs;
+        let label_dist = parms.label_dist;
+        let mut level = parms.levels - 1;
+        while level >= 0 {
+            let mut rms = parms.start_rms;
+            if parms.reset_avgs == parms.navgs {
+                let _ = writeln!(out, "resetting metric properties...");
+                gcam_copy_node_positions(
+                    g,
+                    err,
+                    gcam,
+                    ORIGINAL_POSITIONS,
+                    SAVED_ORIGINAL_POSITIONS,
+                );
+                gcam_copy_node_positions(g, err, gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
+                gcam_compute_metric_properties(g, out, err, env, gcam)?;
+                gcam_store_metric_properties(g, out, err, env, gcam)?;
+            }
+            parms.relabel = i32::from(parms.relabel_avgs >= parms.navgs);
+            parms.sigma = base_sigma;
+            if fzero(parms.l_smoothness) && !fzero(parms.l_elastic) {
+                parms.l_elastic = l_elastic / f64::from(parms.navgs + 1);
+                let _ = writeln!(
+                    out,
+                    "setting elastic coefficient to {}",
+                    fmt_f(parms.l_elastic, 2, 3)
+                );
+            } else {
+                if dzero(parms.l_binary)
+                    && dzero(parms.l_area_intensity)
+                    && parms.scale_smoothness != 0
+                {
+                    parms.l_smoothness = l_smooth / f64::from(parms.navgs + 1);
+                } else {
+                    parms.l_smoothness = l_smooth;
+                }
+                let _ = writeln!(
+                    out,
+                    "setting smoothness cost coefficient to {}",
+                    fmt_f(parms.l_smoothness, 2, 3)
+                );
+            }
+            let mut tstart = Instant::now();
+            for l2 in 0..parms.levels {
+                let tnow = Instant::now();
+                if l2 == 0 {
+                    tstart = tnow;
+                }
+                let tsec = tnow.duration_since(tstart).as_millis() as f64 / 1000.0;
+                let _ = writeln!(
+                    out,
+                    "\n#GCAMreg# pass {passno} level1 {level} level2 {l2} tsec {} sigma {}",
+                    cf("%g", tsec),
+                    cf("%g", parms.sigma)
+                );
+                tstart = Instant::now();
+                log_integration_parms(out, parms);
+                let _ = writeln!(out);
+                let _ = out.flush();
+                let mri_smooth = if dzero(parms.sigma) {
+                    mri_copy(g, out, err, mri, None)?
+                        .into_new()
+                        .expect("a copy of the input")
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "blurring input image with Gaussian with sigma={}...",
+                        fmt_f(parms.sigma, 2, 3)
+                    );
+                    let kernel = mri_gaussian1d(g, out, err, parms.sigma as f32, 100)?;
+                    mri_convolve_gaussian(g, out, err, Pair::New(mri), &kernel)?
+                        .into_new()
+                        .expect("the blurred input")
+                };
+                if g.gdiag & DIAG_WRITE != 0 && verbose_on(g) {
+                    not_ported_in(g, err, "GCAMregister", "writing bin_smooth.mgz")?;
+                }
+                if dzero(start_rms) && parms.regrid != 0 {
+                    start_rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
+                    start_t = parms.start_t;
+                }
+                // GCAMregister_pctLoop: one pass (it never iterates)
+                if (level != parms.levels - 1) && parms.relabel != 0 {
+                    not_ported_in(g, err, "GCAMregister", "GCAMcomputeLabels (relabelling)")?;
+                }
+                let last_rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
+                parms.start_rms = last_rms;
+                let before = parms.start_t;
+                gcam_register_level(
+                    g,
+                    out,
+                    err,
+                    env,
+                    gcam,
+                    gca,
+                    mri,
+                    &mri_smooth,
+                    parms,
+                    log_file.as_mut().map(|f| f as &mut dyn Write),
+                )?;
+                rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
+                parms.end_rms = rms;
+                let _level_steps = (parms.start_t - before).max(1);
+                parms.sigma /= 4.0;
+                if parms.sigma < parms.min_sigma {
+                    break;
+                }
+            }
+            parms.navgs /= 4;
+            if parms.regrid > 1 && level == 0 {
+                let steps = parms.start_t - start_t;
+                let pct = 100.0 * (start_rms - rms) / (f64::from(steps) * start_rms);
+                let _ = writeln!(
+                    out,
+                    "checking regridding - {steps} steps and rms {} --> {} ({})",
+                    fmt_f(start_rms, 2, 3),
+                    fmt_f(rms, 2, 3),
+                    fmt_f(pct, 2, 3)
+                );
+                if pct > parms.tol / 10.0 {
+                    not_ported_in(g, err, "GCAMregister", "GCAMregrid")?;
+                }
+            }
+            if parms.navgs < parms.min_avgs {
+                break;
+            }
+            level -= 1;
+        }
+        parms.label_dist = label_dist;
+        if passno < parms.npasses - 1 && parms.scale_smoothness == 0 {
+            parms.l_smoothness /= 4.0;
+            parms.l_distance /= 4.0;
+            l_smooth /= 4.0;
+            parms.l_distance /= 4.0;
+            parms.l_elastic /= 4.0;
+            l_elastic /= 4.0;
+        }
+        if parms.navgs < parms.min_avgs {
+            break;
+        }
+        passno += 1;
+    }
+    if parms.noneg == -1 && gcam.neg > 0 {
+        let _ = writeln!(
+            out,
+            "integration complete, checking for and removing negative nodes (noneg = {})",
+            parms.noneg
+        );
+        if parms.write_iterations != 0 && g.gdiag & DIAG_WRITE != 0 {
+            not_ported_in(g, err, "GCAMregister", "write_snapshot")?;
+        }
+    }
+    parms.sigma = base_sigma;
+    drop(log_file);
+    parms.relabel = orig_relabel;
+    parms.l_smoothness = l_orig_smooth;
+    parms.l_elastic = l_orig_elastic;
+    parms.navgs = navgs;
+    parms.dt = orig_dt;
+    let minutes = timer2.elapsed().as_millis() as f64 / 1000.0 / 60.0;
+    let _ = writeln!(out, "GCAMregister done in {} min", cf("%g", minutes));
     Ok(0)
 }

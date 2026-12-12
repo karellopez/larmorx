@@ -105,6 +105,11 @@ pub struct Reg<'a> {
     pub image: &'a Image,
     pub blurred: Image,
     pub counters: Counters,
+    /// The atlas the label term reads (its classes as renormalised), and the term's state.
+    pub atlas: Option<Atlas>,
+    pub label_term: crate::label::LabelTerm,
+    pub label_dist: f64,
+    pub dist: Vec<f64>,
 }
 
 /// The outcome of one energy evaluation.
@@ -144,6 +149,10 @@ impl<'a> Reg<'a> {
             image,
             blurred: image.clone(),
             counters: Counters::default(),
+            atlas: None,
+            label_term: Default::default(),
+            label_dist: 10.0,
+            dist: vec![0.0; n],
         };
         r.skip = r.zero_neighbourhoods();
         r.reset_metric();
@@ -327,14 +336,29 @@ impl<'a> Reg<'a> {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
+        let mut g: Vec<P3> = vec![[0.0; 3]; self.pos.len()];
+        // the label term first (§4.7 step 1, §4.8)
+        let mut marked = vec![false; self.pos.len()];
+        let mut dist = std::mem::take(&mut self.dist);
+        self.label_energy = 0.0;
+        if w.l_label != 0.0 {
+            if let Some(atlas) = self.atlas.take() {
+                let mut lt = std::mem::take(&mut self.label_term);
+                self.label_energy = lt.compute(self, &atlas, &mut g, &mut dist, &mut marked, w.l_label, self.label_dist);
+                self.label_term = lt;
+                self.atlas = Some(atlas);
+                self.counters.label_term_calls += 1;
+            }
+        }
+        self.dist = dist;
+        self.label_node = marked;
         let this = &*self;
         let p = &this.pos;
-        let mut g: Vec<P3> = vec![[0.0; 3]; p.len()];
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
             for y in 0..ny {
                 for z in 0..nz {
                     let i = this.idx(x, y, z);
-                    let mut acc = [0.0f64; 3];
+                    let mut acc = slab[y * nz + z];
                     // likelihood (§4.7 step 2)
                     if w.l_ll != 0.0 && !this.skip[i] && !this.label_node[i] {
                         let v = this.image.sample(p[i]);

@@ -19,6 +19,7 @@ pub mod cli;
 pub mod descent;
 pub mod gca;
 pub mod image;
+pub mod label;
 pub mod mgh;
 pub mod model;
 pub mod morph;

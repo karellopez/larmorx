@@ -267,6 +267,7 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
             gauss,
             &image,
         );
+        reg.atlas = Some(atlas.clone());
         let tol = s.tol.unwrap_or(0.05);
         let l_s = s.l_smoothness.unwrap_or(2.0);
         let mut rs = RegSettings {
@@ -297,6 +298,8 @@ fn register(p: &mut Process, s: &Settings, opts: &RunOptions, threads: usize, st
             return status;
         }
         reg.gauss = Gaussians::new(&atlas);
+        reg.atlas = Some(atlas.clone());
+        reg.label_term = Default::default();
         line(p, "noneg pre");
         rs.tol = tol;
         rs.l_smoothness_base = l_s;

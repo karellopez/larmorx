@@ -232,6 +232,7 @@ impl Reg<'_> {
     pub fn descent(&mut self, p: &mut Process, s: &RegSettings, w: &Weights, averages: i32) {
         self.label_node.iter_mut().for_each(|v| *v = false);
         self.label_energy = 0.0;
+        self.label_dist = s.label_dist;
         let pos = self.pos.clone();
         let e = self.energy(&pos, w);
         let mut rms = self.rms(&e);

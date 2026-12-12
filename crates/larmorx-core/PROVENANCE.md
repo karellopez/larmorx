@@ -817,6 +817,10 @@ Original code (Apache-2.0).
   `l_buf`, `deflatePrime`'s checks). Built as Ubuntu builds it for x86-64: `GZIP`, not `FASTEST`,
   `ASMV`, `UNALIGNED_OK` or `ZLIB_DEBUG` (the `_tr_tally` macros, which do not count `matches`);
   `OS_CODE` 3 on every platform.
+- Relay 60 of track C (speed, the same output): `longest_match`'s match length is counted eight bytes at a time
+  (`common_prefix`: the lowest differing byte of the two words' exclusive or), then byte by byte: the count of
+  the C loop's byte comparisons (test `the_word_compare_is_the_byte_loops_count`; the zlib-deflate probe: 20,000
+  deflate cases, 400 gzip files, the 96 recipes and 5 recorded volumes as Ubuntu's libz).
 - Kept from the C: every state, the window and its high-water zeroing, the hash chains (16-bit
   positions), the pending buffer with the symbol buffer inside it at `lit_bufsize`, `ct_data`'s
   two unions as two fields, unsigned wrapping where zlib's `ulg`/`uInt` wrap (`opt_len`,

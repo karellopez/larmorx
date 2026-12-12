@@ -484,7 +484,9 @@ impl Elem for I16 {
     const SPECIALS: bool = false;
     #[inline(always)]
     fn tri(b: &[u8], o: usize) -> f64 {
-        f64::from(i16::from_le_bytes([b[o], b[o + 1]]))
+        // one range check for the two bytes
+        let v: [u8; 2] = b[o..o + 2].try_into().expect("two bytes");
+        f64::from(i16::from_le_bytes(v))
     }
     #[inline(always)]
     fn near(b: &[u8], o: usize) -> f64 {
@@ -497,7 +499,9 @@ impl Elem for U16 {
     const SPECIALS: bool = false;
     #[inline(always)]
     fn tri(b: &[u8], o: usize) -> f64 {
-        f64::from(u16::from_le_bytes([b[o], b[o + 1]]))
+        // one range check for the two bytes
+        let v: [u8; 2] = b[o..o + 2].try_into().expect("two bytes");
+        f64::from(u16::from_le_bytes(v))
     }
     #[inline(always)]
     fn near(b: &[u8], o: usize) -> f64 {
@@ -697,17 +701,20 @@ impl<'a> VolumeSampler<'a> {
         let (rmm, rpm, rmp, rpp) = (r(ym, zm), r(yp, zm), r(ym, zp), r(yp, zp));
         let (xm, xp) = (xm as usize, xp as usize);
         let v = |o: usize| E::tri(self.data, o * E::SIZE);
-        if !E::SPECIALS {
-            // integer voxels and finite weights: no NaN arises, the plain operations are SSE's
-            let t1 = xpd * ypd * zpd * v(rmm + xm);
-            let t2 = xpd * ypd * zmd * v(rmp + xm);
-            let t3 = xpd * ymd * zpd * v(rpm + xm);
-            let t4 = xpd * ymd * zmd * v(rpp + xm);
-            let t5 = xmd * ypd * zpd * v(rmm + xp);
-            let t6 = xmd * ypd * zmd * v(rmp + xp);
-            let t7 = xmd * ymd * zpd * v(rpm + xp);
-            let t8 = xmd * ymd * zmd * v(rpp + xp);
-            return Some(((((((t1 + t2) + t3) + t4) + t5) + t6) + t7) + t8);
+        // the plain operations: SSE's wherever no NaN arises (integer voxels never make one); a NaN
+        // anywhere in the products or the sums leaves the total NaN, so a NaN total is taken again
+        // with SSE's NaN rules
+        let t1 = xpd * ypd * zpd * v(rmm + xm);
+        let t2 = xpd * ypd * zmd * v(rmp + xm);
+        let t3 = xpd * ymd * zpd * v(rpm + xm);
+        let t4 = xpd * ymd * zmd * v(rpp + xm);
+        let t5 = xmd * ypd * zpd * v(rmm + xp);
+        let t6 = xmd * ypd * zmd * v(rmp + xp);
+        let t7 = xmd * ymd * zpd * v(rpm + xp);
+        let t8 = xmd * ymd * zmd * v(rpp + xp);
+        let plain = ((((((t1 + t2) + t3) + t4) + t5) + t6) + t7) + t8;
+        if !E::SPECIALS || !plain.is_nan() {
+            return Some(plain);
         }
         // [`trilinear`]'s corners and additions (the first operand kept where two NaNs meet)
         let t1 = mul64(xpd * ypd * zpd, v(rmm + xm));

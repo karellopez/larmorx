@@ -239,53 +239,45 @@ fn sum_matrices(
 /// `float` product, then `MatrixAdd(m_L, m_tmp, m_L)`'s sum (the product first): the same bits.
 fn sum_real4(lta: &Lta, w_p: &[f64], wtotal: f64, m: &mut Matrix) {
     let wmin = 0.1 / f64::from(lta.num_xforms);
-    let rc = |k: usize| (k as i32 / 4 + 1, k as i32 % 4 + 1);
     let mut acc = [0.0f32; 16];
-    for (k, a) in acc.iter_mut().enumerate() {
-        let (r, c) = rc(k);
-        *a = m.relt(r, c);
-    }
+    acc.copy_from_slice(&m.data()[..16]);
     for (lt, &w) in lta.xforms.iter().zip(w_p.iter()) {
         let w_k_p = sse::div64(w, wtotal);
         if w_k_p < wmin {
             continue;
         }
-        let ml = lt.m_l.as_ref().expect("a real 4 x 4 matrix");
+        let ml = &lt.m_l.as_ref().expect("a real 4 x 4 matrix").data()[..16];
         let s = w_k_p as f32;
-        for (k, a) in acc.iter_mut().enumerate() {
-            let (r, c) = rc(k);
-            *a = sse::add(sse::mul(ml.relt(r, c), s), *a);
+        for (a, &e) in acc.iter_mut().zip(ml) {
+            *a = sse::add(sse::mul(e, s), *a);
         }
     }
-    for (k, a) in acc.iter().enumerate() {
-        let (r, c) = rc(k);
-        m.set_relt(r, c, *a);
-    }
+    m.data_mut()[..16].copy_from_slice(&acc);
 }
 
 /// `MatrixClear` of a [`real4`] matrix (relay 60, speed): each row's `cols + 1` floats from its
-/// pointer (the float before its first element, then the row) set to 0.
+/// pointer set to 0: the float before the first row and the 16 elements (each later row's float
+/// before it is the previous row's last element).
 fn clear_real4(m: &mut Matrix) {
-    for r in 1..=4 {
-        for c in 0..=4 {
-            let i = m.relt_index(r, c).expect("inside a real 4 x 4");
-            m.set_raw(i, 0.0);
-        }
-    }
+    let i0 = m.relt_index(1, 0).expect("inside a real 4 x 4");
+    m.set_raw(i0, 0.0);
+    m.data_mut()[..16].fill(0.0);
 }
 
-/// `MatrixCopy(m0, m)` of two [`real4`] matrices (relay 60, speed): the 16 elements.
+/// `MatrixCopy(m0, m)` of two [`real4`] matrices (relay 60, speed): the 16 elements, row by row
+/// in the array.
 fn copy_real4(m0: &Matrix, m: &mut Matrix) {
-    for r in 1..=4 {
-        for c in 1..=4 {
-            m.set_relt(r, c, m0.relt(r, c));
-        }
-    }
+    m.data_mut()[..16].copy_from_slice(&m0.data()[..16]);
 }
 
-/// A real 4 x 4 matrix whose 16 elements lie in its array.
+/// A real 4 x 4 matrix whose 16 elements lie in its array (`MATRIX_RELT(m, r, c)` is then
+/// `data[4 (r - 1) + c - 1]`).
 fn real4(m: &Matrix) -> bool {
-    m.mtype == MATRIX_REAL && m.rows == 4 && m.cols == 4 && m.relt_index(4, 4).is_some()
+    m.mtype == MATRIX_REAL
+        && m.rows == 4
+        && m.cols == 4
+        && m.relt_index(1, 0).is_some()
+        && m.relt_index(4, 4).is_some()
 }
 
 /// `LTAtransform(mri_src, mri_dst, lta)`: [`lta_transform_interp`] with `SAMPLE_TRILINEAR`.

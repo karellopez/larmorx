@@ -135,6 +135,53 @@ pub fn different_neighbor_labels(gcam: &Gcam, label: i32, x: i32, y: i32, z: i32
     num
 }
 
+/// The morph's node labels in one array (`x` slowest), read once per energy or term call (the
+/// labels do not change inside one), for [`different_neighbor_labels`]'s test against 0 (relay 66:
+/// speed only; a node's 264 bytes are not read 27 times).
+pub(crate) struct NodeLabels {
+    labels: Vec<i32>,
+    w: i32,
+    h: i32,
+    d: i32,
+}
+
+impl NodeLabels {
+    /// The labels of `gcam`'s nodes.
+    pub(crate) fn new(gcam: &Gcam) -> NodeLabels {
+        NodeLabels {
+            labels: gcam.nodes.iter().map(|n| n.label).collect(),
+            w: gcam.width,
+            h: gcam.height,
+            d: gcam.depth,
+        }
+    }
+
+    /// `different_neighbor_labels(gcam, label, x, y, z) == 0`: every node of the 3 x 3 x 3 block
+    /// around `(x, y, z)` (cut at the grid's faces) has `label`.
+    #[inline]
+    pub(crate) fn uniform(&self, label: i32, x: i32, y: i32, z: i32) -> bool {
+        let (xlo, xhi) = ((x - 1).max(0), (x + 2).min(self.w));
+        let (ylo, yhi) = ((y - 1).max(0), (y + 2).min(self.h));
+        let (zlo, zhi) = ((z - 1).max(0), (z + 2).min(self.d));
+        if zhi <= zlo {
+            return true;
+        }
+        let (h, d) = (self.h as usize, self.d as usize);
+        for i in xlo..xhi {
+            for j in ylo..yhi {
+                let row = (i as usize * h + j as usize) * d;
+                if self.labels[row + zlo as usize..row + zhi as usize]
+                    .iter()
+                    .any(|&l| l != label)
+                {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
 /// `GCAmahDist(gc, vals, ninputs)`: the squared Mahalanobis distance of `vals` from the class's
 /// means. One input: `(v - mean)^2 / variance` in `float`; more: the covariance's `MatrixInverse`
 /// (`singular covariance matrix!` ends the program), then `VectorDot` of `means - vals` with the
@@ -206,6 +253,8 @@ pub fn gcam_smoothness_energy(
             ]
         });
         let block = win.block();
+        let rows = win.block_rows();
+        let all = win.values();
         let mut terms = Vec::with_capacity(((hi - lo) * h * d).max(0) as usize);
         let mut text = String::new();
         for x in lo..hi {
@@ -215,22 +264,32 @@ pub fn gcam_smoothness_energy(
                     let Some(v) = win.get(i) else {
                         continue;
                     };
-                    let mut num = -1i32;
-                    let mut node_sse = 0.0f64;
-                    for &o in &block {
-                        let Some(vn) = win.get(i.wrapping_add_signed(o)) else {
-                            continue;
-                        };
-                        let dx = f64::from(sse::sub(vn[0], v[0]));
-                        let dy = f64::from(sse::sub(vn[1], v[1]));
-                        let dz = f64::from(sse::sub(vn[2], v[2]));
-                        let error = sse::add64(
-                            sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
-                            sse::mul64(dz, dz),
-                        );
-                        num += 1;
-                        node_sse = sse::add64(node_sse, error);
-                    }
+                    // the plain operations first: each gives the helpers' value unless it is a
+                    // NaN, and a NaN anywhere reaches the node's sum; a NaN sum is taken again
+                    // with SSE's NaNs (relay 66: speed only)
+                    let plain = all.map(|vals| smoothness_sse_plain(vals, i, v, &rows));
+                    let (num, node_sse) = match plain {
+                        Some(s) if !s.is_nan() => (26i32, s),
+                        _ => {
+                            let mut num = -1i32;
+                            let mut node_sse = 0.0f64;
+                            for &o in &block {
+                                let Some(vn) = win.get(i.wrapping_add_signed(o)) else {
+                                    continue;
+                                };
+                                let dx = f64::from(sse::sub(vn[0], v[0]));
+                                let dy = f64::from(sse::sub(vn[1], v[1]));
+                                let dz = f64::from(sse::sub(vn[2], v[2]));
+                                let error = sse::add64(
+                                    sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+                                    sse::mul64(dz, dz),
+                                );
+                                num += 1;
+                                node_sse = sse::add64(node_sse, error);
+                            }
+                            (num, node_sse)
+                        }
+                    };
                     if num > 0 {
                         terms.push(sse::div64(node_sse, f64::from(num)));
                     }
@@ -257,6 +316,23 @@ pub fn gcam_smoothness_energy(
         }
     });
     romp_total(0.0, &[partial])
+}
+
+/// A node's smoothness sum over its 27 block nodes (all valid: the centre gives 0, so 26 count)
+/// in plain operations: the `float` differences widened, `(dx^2 + dy^2) + dz^2` added in the
+/// block's order. Not a NaN: the bits of the helpers' sum.
+#[inline]
+fn smoothness_sse_plain(vals: &[[f32; 3]], i: usize, v: [f32; 3], rows: &[isize; 9]) -> f64 {
+    let mut s = 0.0f64;
+    for &r in rows {
+        for vn in &vals[i.wrapping_add_signed(r)..][..3] {
+            let dx = f64::from(vn[0] - v[0]);
+            let dy = f64::from(vn[1] - v[1]);
+            let dz = f64::from(vn[2] - v[2]);
+            s += (dx * dx + dy * dy) + dz * dz;
+        }
+    }
+    s
 }
 
 /// One area's term of the Jacobian energy: `log(1 + exp(-exp_k * area / orig_area))`, or
@@ -339,19 +415,22 @@ pub fn gcam_label_energy(gcam: &Gcam) -> f64 {
 /// the variance, without one `v^2` (`float`) over gcamorph.cpp's `MIN_VAR` (4, in `double`). The
 /// value comes from `sample`
 /// (`load_vals`: the position narrowed to `float`, `MRIsampleVolumeFrame`, narrowed to `float`).
+#[allow(clippy::too_many_arguments)]
+#[inline]
 fn ll_node(
     libm: &Libm,
     gcam: &Gcam,
+    labels: &NodeLabels,
     gca: &Gca,
     x: i32,
     y: i32,
     z: i32,
-    sample: &mut dyn FnMut(f64, f64, f64) -> Option<f64>,
+    mut sample: impl FnMut(f64, f64, f64) -> Option<f64>,
 ) -> Option<Option<(f64, f32)>> {
     let n = gcam.node(x, y, z);
     if n.invalid == GCAM_POSITION_INVALID
         || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
-        || (is_unknown(n.label) && different_neighbor_labels(gcam, n.label, x, y, z) == 0)
+        || (is_unknown(n.label) && labels.uniform(n.label, x, y, z))
     {
         return Some(None);
     }
@@ -414,14 +493,16 @@ pub fn gcam_log_likelihood_energy(
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let bytes = ByteSampler::new(mri);
+    let labels = NodeLabels::new(gcam);
+    let labels = &labels;
     let fast = |x: i32, s: &mut f64, t: &mut String| -> bool {
         let Some(b) = bytes else {
             return false;
         };
-        let mut sample = |px: f64, py: f64, pz: f64| b.try_sample(mri, px, py, pz, 0);
+        let sample = |px: f64, py: f64, pz: f64| b.try_sample(mri, px, py, pz, 0);
         for y in 0..gcam.height {
             for z in 0..gcam.depth {
-                match ll_node(&libm, gcam, gca, x, y, z, &mut sample) {
+                match ll_node(&libm, gcam, labels, gca, x, y, z, sample) {
                     None => return false,
                     Some(None) => {}
                     Some(Some((e, v))) => {
@@ -439,12 +520,12 @@ pub fn gcam_log_likelihood_energy(
     let slow = |x: i32, s: &mut f64, t: &mut String| -> Result<(), Fatal> {
         for y in 0..gcam.height {
             for z in 0..gcam.depth {
-                let mut sample = |px: f64, py: f64, pz: f64| {
+                let sample = |px: f64, py: f64, pz: f64| {
                     let mut v = 0.0f64;
                     sample_volume_frame(g, err, mri, px, py, pz, 0, &mut v);
                     Some(v)
                 };
-                if let Some(Some((e, v))) = ll_node(&libm, gcam, gca, x, y, z, &mut sample) {
+                if let Some(Some((e, v))) = ll_node(&libm, gcam, labels, gca, x, y, z, sample) {
                     if x == gx && y == gy && z == gz {
                         t.push_str(&ll_text(gcam, gca, x, y, z, v));
                     }

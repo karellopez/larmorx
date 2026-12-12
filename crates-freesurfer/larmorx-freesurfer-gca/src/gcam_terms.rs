@@ -13,6 +13,7 @@
 //! Jacobian term's clipping never happens in the official build.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::io::Write;
 
 use larmorx_core::math::Libm;
@@ -29,7 +30,7 @@ use crate::covar::load_inverse_covariance_matrix;
 use crate::gca::Gca;
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode};
 use crate::gcam_energy::{
-    GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, different_neighbor_labels,
+    GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, NodeLabels,
 };
 use crate::gcam_init::gc_of;
 use crate::gcam_slabs::{Window, slab_rounds};
@@ -539,6 +540,25 @@ fn fsign(f: f32) -> f32 {
     if f < 0.0 { -1.0 } else { 1.0 }
 }
 
+/// A hasher of `f32` bits for the memo of inverse variances: one multiplication (relay 66: speed
+/// only; the standard hasher cost about 15 % of the term).
+#[derive(Default)]
+struct BitsHasher(u64);
+
+impl Hasher for BitsHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(b)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.0 = (self.0 ^ u64::from(v)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
 /// `MatrixMultiply` of 1 x 1 matrices (`float`, the sum from 0).
 fn mul1(a: f32, b: f32) -> f32 {
     sse::add(0.0, sse::mul(a, b))
@@ -579,7 +599,7 @@ pub fn gcam_log_likelihood_term(
         )?;
     }
     // each class variance's inverse (`MatrixInverse` of the 1 x 1 covariance), once per value
-    let mut inverse: HashMap<u32, f32> = HashMap::new();
+    let mut inverse: HashMap<u32, f32, BuildHasherDefault<BitsHasher>> = HashMap::default();
     for n in &gcam.nodes {
         if let Some(r) = n.gc {
             let var = gc_of(gca, r).covars[0];
@@ -604,6 +624,8 @@ pub fn gcam_log_likelihood_term(
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let bytes = ByteSampler::new(mri);
     let smooth_bytes = ByteSampler::new(mri_smooth);
+    let labels = NodeLabels::new(gcam);
+    let labels = &labels;
     let (xs, ys, zs) = (
         f64::from(mri_smooth.vg.xsize),
         f64::from(mri_smooth.vg.ysize),
@@ -620,7 +642,7 @@ pub fn gcam_log_likelihood_term(
         let n = view.node(x, y, z);
         if n.invalid == GCAM_POSITION_INVALID
             || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
-            || (is_unknown(n.label) && different_neighbor_labels(view, n.label, x, y, z) == 0)
+            || (is_unknown(n.label) && labels.uniform(n.label, x, y, z))
         {
             return Ok(None);
         }

@@ -106,6 +106,9 @@ impl Reg<'_> {
             e
         };
         let mut r_best = self.rms(&e0);
+        // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
+        let abc = (w.l_smoothness != 0.0).then(|| self.smoothness_line(g));
+        let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
         let mut dt_best = 0.0f64;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
         let mut b = fac * centre / 2560.0;
@@ -117,7 +120,7 @@ impl Reg<'_> {
             let mut dt = b;
             while dt <= big {
                 self.moved(g, dt, None, scratch);
-                let e = self.energy(scratch, w);
+                let e = self.energy_with(scratch, w, sm(dt));
                 let r = self.rms(&e);
                 let neg = e.negative > 0;
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
@@ -158,7 +161,7 @@ impl Reg<'_> {
         for (j, k) in [0.8, 0.6, 1.2, 1.4].into_iter().enumerate() {
             let t = k * star;
             self.moved(g, t, None, scratch);
-            let e = self.energy(scratch, w);
+            let e = self.energy_with(scratch, w, sm(t));
             let r = self.rms(&e);
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
@@ -168,7 +171,7 @@ impl Reg<'_> {
         }
         if let Some(t) = parabola_minimum(&pairs) {
             self.moved(g, t, None, scratch);
-            let e = self.energy(scratch, w);
+            let e = self.energy_with(scratch, w, sm(t));
             let r = self.rms(&e);
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 dt_best = t;

@@ -242,13 +242,85 @@ impl<'a> Reg<'a> {
 
     /// The energy (§4.4) at positions `p`, its terms weighted, and the negative nodes.
     pub fn energy(&mut self, p: &[P3], w: &Weights) -> Energy {
+        self.energy_with(p, w, None)
+    }
+
+    /// The smoothness energy along the line `pos + dt g` as `A + 2 B dt + C dt^2` (§4.4's sum,
+    /// expanded): `[A, B, C]`, the sums per x-slab added in slab order (one answer for any
+    /// thread count).
+    pub fn smoothness_line(&mut self, g: &[P3]) -> [f64; 3] {
+        let [nx, ny, nz] = self.dims;
+        let mut disp = std::mem::take(&mut self.disp);
+        displacements(&self.pos, &self.orig, &mut disp);
+        let this = &*self;
+        let dsp = &disp;
+        let offs = neighbour_offsets(ny, nz);
+        let parts: Vec<[f64; 3]> = (0..nx)
+            .into_par_iter()
+            .map(|x| {
+                let mut out = [0.0f64; 3];
+                for y in 0..ny {
+                    for z in 0..nz {
+                        let i = this.idx(x, y, z);
+                        let (d0, g0) = (dsp[i], g[i]);
+                        let mut abc = [0.0f64; 3];
+                        let mut add = |q: usize| {
+                            let e = sub(dsp[q], d0);
+                            let h = sub(g[q], g0);
+                            abc[0] += dot(e, e);
+                            abc[1] += dot(e, h);
+                            abc[2] += dot(h, h);
+                        };
+                        let inner =
+                            x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
+                        if inner {
+                            for &o in &offs {
+                                add((i as isize + o) as usize);
+                            }
+                        } else {
+                            for dx in -1i64..=1 {
+                                let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
+                                for dy in -1i64..=1 {
+                                    let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
+                                    for dz in -1i64..=1 {
+                                        if dx == 0 && dy == 0 && dz == 0 {
+                                            continue;
+                                        }
+                                        let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
+                                        add(this.idx(qx, qy, qz));
+                                    }
+                                }
+                            }
+                        }
+                        for a in 0..3 {
+                            out[a] += abc[a] / 26.0;
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        self.disp = disp;
+        let mut t = [0.0f64; 3];
+        for q in parts {
+            for a in 0..3 {
+                t[a] += q[a];
+            }
+        }
+        t
+    }
+
+    /// The energy at positions `p`; with `smooth` the smoothness sum is taken as given (the
+    /// line search's expansion, [`Reg::smoothness_line`]) instead of computed.
+    pub fn energy_with(&mut self, p: &[P3], w: &Weights, smooth: Option<f64>) -> Energy {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
+        let do_smooth = w.l_smoothness != 0.0 && smooth.is_none();
         // the displacements from the original positions, once per node (the same numbers the
         // neighbour sums would compute 26 times)
         let mut disp = std::mem::take(&mut self.disp);
-        if w.l_smoothness != 0.0 {
+        if do_smooth {
             displacements(p, &self.orig, &mut disp);
         }
         let this = &*self;
@@ -294,7 +366,7 @@ impl<'a> Reg<'a> {
                             neg += 1.0;
                         }
                         // smoothness
-                        if w.l_smoothness != 0.0 {
+                        if do_smooth {
                             let d0 = dsp[i];
                             let mut s = 0.0f64;
                             let mut cnt = 0u32;
@@ -342,6 +414,9 @@ impl<'a> Reg<'a> {
             e.jacobian += q[1];
             e.smoothness += q[2];
             e.negative += q[3] as usize;
+        }
+        if let Some(v) = smooth {
+            e.smoothness = v;
         }
         e.label = self.label_energy;
         e.total =

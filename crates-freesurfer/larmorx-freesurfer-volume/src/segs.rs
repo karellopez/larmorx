@@ -154,31 +154,37 @@ pub fn mri_seg_stats(
     let mut st = SegStats::default();
     let (mut sum, mut sum2) = (0.0f64, 0.0f64);
     let mut n = 0i32;
-    for c in 0..seg.vg.width {
-        for r in 0..seg.vg.height {
-            for s in 0..seg.vg.depth {
-                let lab = mri_get_vox_val(g, err, seg, c, r, s, 0, 0)?;
-                let id = int_of(g, WHAT, f64::from(lab));
-                if id != segid {
-                    continue;
-                }
-                let val = mri_get_vox_val(g, err, mri, c, r, s, frame, 0)?;
-                n = n.wrapping_add(1);
-                if n == 1 {
-                    st.min = val;
-                    st.max = val;
-                }
-                if st.min > val {
-                    st.min = val;
-                }
-                if st.max < val {
-                    st.max = val;
-                }
-                let v = widen(val);
-                sum = add64(sum, v);
-                sum2 = add64(mul64(v, v), sum2);
-            }
+    // the voxels of `segid` in the loop's order, found from the buffer in its order (relay 61 of
+    // track C: the loop's reads of the others note nothing there); every voxel otherwise
+    let (w, h, d) = (seg.vg.width, seg.vg.height, seg.vg.depth);
+    let order: Box<dyn Iterator<Item = (i32, i32, i32)>> =
+        match crate::labels::in_loop_order_unless_slow(seg, |l, _| Some(l == segid)) {
+            Some(v) => Box::new(v),
+            None => Box::new(
+                (0..w).flat_map(move |c| (0..h).flat_map(move |r| (0..d).map(move |s| (c, r, s)))),
+            ),
+        };
+    for (c, r, s) in order {
+        let lab = mri_get_vox_val(g, err, seg, c, r, s, 0, 0)?;
+        let id = int_of(g, WHAT, f64::from(lab));
+        if id != segid {
+            continue;
         }
+        let val = mri_get_vox_val(g, err, mri, c, r, s, frame, 0)?;
+        n = n.wrapping_add(1);
+        if n == 1 {
+            st.min = val;
+            st.max = val;
+        }
+        if st.min > val {
+            st.min = val;
+        }
+        if st.max < val {
+            st.max = val;
+        }
+        let v = widen(val);
+        sum = add64(sum, v);
+        sum2 = add64(mul64(v, v), sum2);
     }
     st.range = sub(st.max, st.min);
     st.mean = if n != 0 {

@@ -165,6 +165,10 @@ reset on, **one agent at a time**, to save usage:
   allowance); about 20 s against FreeSurfer's 33 s at 1, 4 and 8 threads with the same outputs; its record
   `docs/validation/freesurfer-mri-ca-normalize`; FS-1461 to FS-1477. Left: its spec, a morph transform (with
   `mri_ca_register`'s morph paths), the Voronoi diagram's memory.
+  Track C's relay 61 (batch 148), speed with the same outputs (recon-all's steps on the 12 runs in both modes):
+  `mri_segment` on threads, 24.2 / 22.2 / 21.5 s against FreeSurfer's 32.5 / 32.8 / 33.7 at 1 / 4 / 8 threads;
+  `mri_convert`'s conform 1.28 s against 1.37 at one thread; `mri_segstats` with partial volumes, wmparc 24.8 / 9.1 /
+  7.1 s against 115.4 / 44.3 / 48.0 and aseg 13.3 / 6.4 / 5.7 against 59.3 / 17.6 / 12.5.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

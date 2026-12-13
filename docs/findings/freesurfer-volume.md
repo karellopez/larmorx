@@ -1388,3 +1388,60 @@ on 32 threads).
 - Still slower than FreeSurfer (next relay): `mri_convert`'s conform step of ds000005 (the second recorded
   call) 2.04 s against 1.34; MRIvol2Vol, MRIlrswapSeg and `mri_segstats --pv`'s label window not yet on
   threads.
+
+## 36. `MRIhistoSegment` on threads, byte windows, `MRIresample`'s corners, the label windows and the loops' prescan (relay 61 of track C, bit for bit)
+
+Every change keeps the operations and their order, and leaves the general function wherever a notice, a
+message or an operand order could show. Timings: both sides alternating in one memory box, medians; track
+D's relay 62 and the clean room's relay 28 ran beside them.
+- `mrihisto.rs` `MRIhistoSegment` (`mri_segment`'s histogram pass; FreeSurfer runs it on one thread): a voxel's
+  new label depends on the source and its own label only (the source apart from the labelled volume), but for
+  the histograms FreeSurfer keeps from voxel to voxel. Of their state only the allocated size can show: a
+  window of one value gives one bin, whose bin size is infinite when more than one bin was ever allocated and
+  NaN when not. The voxels run on the run's threads, slice by slice in increasing order on each thread, each
+  thread with a copy of the program's state and its own histograms; a thread that meets a one-value window
+  before its histogram held two bins, any message, error or state change but notices sends the whole call
+  through FreeSurfer's loop; the notices are kept per slice and added in the slices' order (one per defect,
+  the first detail: the loop's own order). A source and labels of one volume (`MRIhistoSegment(src, src, ...)`)
+  stay on one thread. Tests at 1, 2, 3, 5 and 8 threads (`the_threaded_histo_segment_gives_one_threads_labels`).
+- The region histogram of a window of bytes (`mriHistogramRegion`, also `MRIhistogramRegion` in
+  `mri_normalize`): the window's bytes counted once (its range from the counts: `MRIvalRangeRegion` reads the
+  same bytes), each value's bin computed as the voxel loop computes it and its count added at once (every count
+  and partial sum below 2^24, exact in `float`); a bin that would need `nint`'s notice or falls outside the
+  histogram, a window of 2^24 voxels or more, or a row that is not a run of the buffer: the voxel loop. Test
+  against the loop and against the same values stored as shorts (`the_byte_window_histogram_gives_the_loops_counts`).
+- `resample.rs` `MRIresample` (`mri_convert --conform`): the trilinear corners read from the source's buffer
+  where all eight lie inside it (`FrameReader`'s values); the products' first two terms (`0 + x r1`, then
+  `y r2 +` that) once per column, `z r3 +` them and `+ 1 r4` per voxel (`mul_rows4`'s operations in its order:
+  `the_hoisted_rows_give_the_products_bits`, NaN payloads included); `(int) floor` as the truncation, one less
+  where it lies above (`the_truncating_floor_gives_floors_integers` over special values and 2^22 random bit
+  patterns); a byte destination of `MRIalloc`'s layout written at the voxel's place (`store`'s clipping and
+  `nint`).
+- `labels.rs` `MRIvoxelsInLabelWithPartialVolumeEffects` (`mri_segstats --pv`, once per label): its loop
+  visits only the voxels it counts (the label's and the border's; with a border volume, a voxel of another
+  label only where a later frame holds the label), found from the buffers in their order and sorted into the
+  loop's x, y, z order, where both volumes are of `MRIalloc`'s layout and every value converts to `int` with no
+  notice (else every voxel, as before); its neighbourhoods' windows from dense per-label tables
+  (`WindowTables`; the voxel loop where a read could note). `segs.rs` `MRIsegStats` likewise. `int_of`
+  converts without `trunc`'s library call (the same integer inside the range). Tests against the voxel loops
+  (`the_window_tables_give_the_maps`, `the_prescan_gives_the_loops_volume` with `MRIsegStats`).
+- `larmorx_core::zlib` `longest_match`: the candidate test compares two bytes at once (zlib's four byte tests;
+  the zlib-deflate probe as Ubuntu's libz). The probe's new `speed` mode: level 6 on ds000005's `orig`, `nu`,
+  `norm`, `brain` and `aseg.mgz` (134 MB inflated), 5 rounds, the port 1.33 s against Ubuntu's libz (what
+  FreeSurfer's programs load) 1.42 s.
+- Replays (the replay tool, the recorded steps of the 12 runs): `mri_segment` and both `mri_normalize` calls
+  36 of 36 reproduced at 8 threads (`reproduce`) and 36 of 36 at 3 threads (`fix`); both `mri_segstats` and
+  both `mri_convert` calls 48 of 48 at 8 threads and 48 of 48 at 3.
+- Timings (medians; FreeSurfer's program and the port alternating in one box; the machine shared, load average
+  12 rising to 31): `mri_segment` (recorded calls, 3 rounds) at 1 / 4 / 8 threads, ds000005 FreeSurfer 32.5 /
+  32.8 / 33.7 s against the port's 24.2 / 22.2 / 21.5, ds000228 32.0 / 32.2 / 32.2 against 24.1 / 21.9 / 21.4
+  (relay 60: 30.4 / 32.2 / 32.2); the rest of the port's time at 8 threads is serial, most of it in fs.filter
+  (`MRIreclassify`, the thin strands' thickening, the planar holes). `mri_segstats` (ds000005, 3 rounds) at 1 /
+  4 / 8: the wmparc call 115.4 / 44.3 / 48.0 against 24.8 / 9.1 / 7.1 (before: 164.2 / 47.4 / 27.6 against
+  FreeSurfer's 83.3 / 43.2 / 39.0 in track D's relay 61), the aseg call 59.3 / 17.6 / 12.5 against 13.3 / 6.4 /
+  5.7; peak memory unchanged (194 MB). `mri_convert` (one thread: FreeSurfer has none there; 5 rounds), the
+  conform call: ds000005 1.37 against 1.28 s (relay 60: 2.04), ds000228 1.31 against 0.86, ds002422 2.03
+  against 1.35; the first call 0.75 / 0.68, 0.81 / 0.72 and 3.36 / 3.36 (ds002422's, a tie: reading and
+  writing the image).
+- Still to do (next relay): `MRIvol2Vol` and `MRIlrswapSeg` on threads (no recorded recon-all step calls
+  them), the template's mapping in `mri_robust_template`, the voxelwise functions on plain buffers.

@@ -27,6 +27,9 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
 - `surf_cases.sh <fs_surfio_probe> <cases> <first> <last> <work>`: each line of an fs-surfio case file
   alone, FreeSurfer's `fssurfio` and the port's probe; `flr dvs <surface> 0 0000000000000000` lines
   time a surface's read.
+- `step_folder.py <run> <step> <dest> <threads>`: one recorded step's folder rebuilt with a `run.sh` (the
+  step's environment and folder; `run.sh fs` runs FreeSurfer's program, `run.sh port <bin>` the port) to profile
+  either side with `sample.sh` (relay 61 of track C).
 - `sample.sh [--fork] <work> <program> [arguments]`: the profile (16 frames every 10 ms into
   `<work>/gdb.out`; `--fork` follows the program's first child, as FreeSurfer's probes run each case);
   `incl.py <work>/gdb.out` the functions' inclusive shares, `lines.py <work>/gdb.out <path part>

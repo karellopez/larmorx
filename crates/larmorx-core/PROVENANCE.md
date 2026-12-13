@@ -821,6 +821,10 @@ Original code (Apache-2.0).
   (`common_prefix`: the lowest differing byte of the two words' exclusive or), then byte by byte: the count of
   the C loop's byte comparisons (test `the_word_compare_is_the_byte_loops_count`; the zlib-deflate probe: 20,000
   deflate cases, 400 gzip files, the 96 recipes and 5 recorded volumes as Ubuntu's libz).
+- Relay 61 of track C (speed, the same output): `longest_match`'s candidate test compares two bytes at once, the
+  last two of the best match's length and the first two (zlib's four byte tests: the same candidates pass; the
+  zlib-deflate probe again as Ubuntu's libz, its digests unchanged). Its `speed` mode: level 6 on five recorded
+  volumes, the port 1.33 s against Ubuntu's libz 1.42 s.
 - Kept from the C: every state, the window and its high-water zeroing, the hash chains (16-bit
   positions), the pending buffer with the symbol buffer inside it at `lit_bufsize`, `ct_data`'s
   two unions as two fields, unsigned wrapping where zlib's `ulg`/`uInt` wrap (`opt_len`,

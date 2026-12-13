@@ -18,10 +18,10 @@ use sha2::{Digest, Sha256};
 
 /// Recorded 2026-12-13 (relay 62 of track D) by `check.py --golden` from the official program on
 /// Linux x64: 5 cases, each identical with the port's `reproduce`.
-const OFFICIAL_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const OFFICIAL_SHA256: &str = "be17d2ac1177e37876cf07f006b583c666f730afe5537565cb9b7247da8d51fa";
 /// The port's default on Linux x64 (the cases differ from `reproduce` where a defect it corrects
 /// changed the result, with its notice).
-const FIX_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const FIX_SHA256: &str = "c12cb25ab52896262aa7de58cc88b427739fa71fea6a0766bf110d0850edd784";
 
 /// The cases run side by side (each in its own folder, with its own state), hashed in order;
 /// `threads`: the port's thread count (`None`: the case's own, 1).

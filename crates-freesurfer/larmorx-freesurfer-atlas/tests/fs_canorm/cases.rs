@@ -284,8 +284,6 @@ pub fn golden_cases() -> Vec<String> {
         &[
             "-c",
             "ctrl.mgz",
-            "-mask",
-            "mask.mgz",
             "in.mgz",
             "atlas.gca",
             "init.lta",
@@ -320,7 +318,15 @@ pub fn golden_cases() -> Vec<String> {
             "out.mgz",
         ],
     ];
-    cases.iter().map(|a| line(&[], &fs, &[], &s(a))).collect()
+    // every case on the masked head (recon-all's -mask: its background 0, FS-1462 not reached)
+    cases
+        .iter()
+        .map(|a| {
+            let mut v = s(&["-mask", "mask.mgz"]);
+            v.extend(s(a));
+            line(&[], &fs, &[], &v)
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------------ running a case

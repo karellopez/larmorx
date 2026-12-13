@@ -2928,7 +2928,7 @@ mod tests {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
-                *b = (seed >> 40) as u8 | if seed % 5 == 0 { 0 } else { 0x40 };
+                *b = (seed >> 40) as u8 | if seed.is_multiple_of(5) { 0 } else { 0x40 };
             }
             let s = src.chunk.clone().unwrap();
             let at = |x: i32, y: i32, z: i32| ((z * h + y) * w + x) as usize;
@@ -3118,7 +3118,7 @@ mod tests {
                 MRI_FLOAT => {
                     for v in c.as_chunks_mut::<4>().0 {
                         let r = next();
-                        let x = if r % 6 == 0 {
+                        let x = if r.is_multiple_of(6) {
                             floats[(r / 6 % floats.len() as u64) as usize]
                         } else {
                             ((r >> 8) % levels) as f32
@@ -3129,14 +3129,18 @@ mod tests {
                 MRI_SHORT | MRI_USHRT => {
                     for v in c.as_chunks_mut::<2>().0 {
                         let r = next();
-                        let x = if r % 4 == 0 { r >> 20 } else { r % levels };
+                        let x = if r.is_multiple_of(4) {
+                            r >> 20
+                        } else {
+                            r % levels
+                        };
                         *v = (x as u16).to_le_bytes();
                     }
                 }
                 _ => {
                     for b in c.iter_mut() {
                         let r = next();
-                        *b = if r % 4 == 0 {
+                        *b = if r.is_multiple_of(4) {
                             (r >> 20) as u8
                         } else {
                             (r % levels) as u8

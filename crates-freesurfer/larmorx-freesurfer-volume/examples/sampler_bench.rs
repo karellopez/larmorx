@@ -84,7 +84,7 @@ fn main() {
     for k in 0..rounds {
         let t0 = Instant::now();
         let mut h = 0xcbf29ce484222325u64;
-        for q in p.chunks_exact(3) {
+        for q in p.as_chunks::<3>().0 {
             let mut v = 0.0;
             sample_volume_frame(&mut g, &mut err, &m, q[0], q[1], q[2], 0, &mut v);
             h = fnv(h, v);
@@ -93,7 +93,7 @@ fn main() {
         println!("general {name} {order} round {k} seconds {e:.4} hash {h:016x}");
         let t0 = Instant::now();
         let mut h = 0xcbf29ce484222325u64;
-        for q in p.chunks_exact(3) {
+        for q in p.as_chunks::<3>().0 {
             let mut v = 0.0;
             s.sample(&mut g, &mut err, &m, q[0], q[1], q[2], 0, &mut v);
             h = fnv(h, v);

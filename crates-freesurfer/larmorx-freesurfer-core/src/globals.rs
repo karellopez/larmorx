@@ -139,6 +139,9 @@ pub struct Globals {
     /// gcamorph.cpp's `int gcam_write_grad` (`mri_ca_register -write_grad` sets it to 1; above 1
     /// the time-step search lists the first ten folded nodes).
     pub gcam_write_grad: i32,
+    /// gcamorph.cpp's `static int Gxneg, Gyneg, Gzneg` (-1 at start): the last node
+    /// `gcamComputeMetricProperties` counted as negative (`GCAMremoveNegativeNodes` prints it).
+    pub gcam_neg_node: (i32, i32, i32),
     /// `imageio.cpp`'s `static bool FS_TIFF_DEBUG`: true once a TIFF image was read with
     /// `FS_TIFF_DEBUG` in the environment (for the rest of the process).
     pub fs_tiff_debug: bool,
@@ -259,6 +262,7 @@ impl Globals {
             gcam_jacterm_width_reported: false,
             gcam_smooth_width_reported: false,
             gcam_write_grad: 0,
+            gcam_neg_node: (-1, -1, -1),
             fs_tiff_debug: false,
             stderr: StderrState::default(),
             threads: 1,

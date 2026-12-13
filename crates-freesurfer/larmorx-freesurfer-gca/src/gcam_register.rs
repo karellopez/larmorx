@@ -4,12 +4,12 @@
 //! `mri_ca_register`'s registration (track A's relay 66; wave 3.3): from gcamorph.cpp
 //! `GCAMregister` (784; `GCAMregister_pctLoop` 744 and `GCAMregisterPipelineAndComputeRMS` 684
 //! within it), `GCAMremoveIgnoreZero` (12690), `GCAMregisterLevel` (4650), `log_integration_parms` (4564), `gcamCheck` (12517),
-//! `gcamShowCompressed` (12451), `GCAMcountCompressedNodes` (11557) and the start of
-//! `GCAMremoveNegativeNodes` (9638).
+//! `gcamShowCompressed` (12451) and `GCAMcountCompressedNodes` (11557); the removal of folds
+//! (`GCAMremoveNegativeNodes`) is in [`crate::gcam_unfold`] (relay 67).
 //!
 //! The paths a default `mri_ca_register` run takes are ported whole; those that need code not
-//! ported yet (the lattice's uncompression, `-uncompress`; the removal of folds left after the
-//! time step is halved; the snapshots and histograms of `-w`; the Jacobian constraint) end the
+//! ported yet (the lattice's uncompression, `-uncompress`; the snapshots and histograms of `-w`;
+//! the Jacobian constraint) end the
 //! program with FreeSurfer's context and "not ported yet".
 
 use std::io::Write;
@@ -44,6 +44,7 @@ use crate::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
 };
 use crate::gcam_step::{gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient};
+use crate::gcam_unfold::gcam_remove_negative_nodes;
 
 /// `DZERO(x)`: `|x| < 1e-15`.
 fn dzero(x: f64) -> bool {
@@ -251,25 +252,6 @@ pub fn gcam_check(
         }
     }
     Ok(())
-}
-
-/// `GCAMremoveNegativeNodes(gcam, mri, parms)`: nothing when the morph has no folded node; the
-/// removal of folds itself (`GCAMremoveSingularitiesAndReadWarpFromMRI` and the Jacobian-only
-/// descent) is not ported yet.
-pub fn gcam_remove_negative_nodes(
-    g: &mut Globals,
-    err: &mut dyn Write,
-    gcam: &Gcam,
-) -> Result<(), Fatal> {
-    if gcam.neg <= 0 {
-        return Ok(());
-    }
-    log::error_exit(
-        g,
-        err,
-        ERROR_BADPARM,
-        "GCAMremoveNegativeNodes: the removal of folds is not ported yet (larmorx)",
-    )
 }
 
 /// gcamorph.cpp's `Ginvalid` after the last metric properties of the morph as it stands: its
@@ -482,7 +464,7 @@ pub fn gcam_register_level(
         }
         let min_dt = parms.dt;
         if parms.noneg >= 0 {
-            gcam_remove_negative_nodes(g, err, gcam)?;
+            gcam_remove_negative_nodes(g, out, err, env, gcam, gca, mri, parms)?;
             if gcam.neg > 0 {
                 let _ = writeln!(
                     out,

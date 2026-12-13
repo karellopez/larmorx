@@ -20,6 +20,8 @@
 //   pos <morph>        the current positions (x, y, z) taken from a morph file (GCAMread; same grid)
 //   jitter <k>         the probe's own: each node's position moved by ((i m + 13 k) mod 17 - 8) / 16 per
 //                      axis (m = 7, 11, 5; i the node's index, x slowest): exact on both sides
+//   lattice <s>        every node's current position its indices times s
+//   set|nudge <x> <y> <z> <px> <py> <pz>   one node's current position set to (or moved by) the numbers
 //   metric             gcamComputeMetricProperties; prints `neg <count>`
 //   orig               GCAMcomputeOriginalProperties
 //   store              GCAMstoreMetricProperties
@@ -38,6 +40,8 @@
 //   grad               gcamComputeGradient (the parameters as they stand)
 //   fots               gcamFindOptimalTimeStep on the gradient as it stands; prints `fots` (the step it
 //                      returns) and `dt` (parms' time step after it) as bits
+//   unfold             GCAMremoveNegativeNodes (relay 67: the folds smoothed away, then the Jacobian-only
+//                      descent if any are left); prints `neg <count>` and `dt` (parms' time step) as bits
 //   level              GCAMregisterLevel with the smoothed input (the parameters as they stand, no log);
 //                      prints `start_t` and `dt` (bits) after it
 //   register           GCAMregister (the parameters as they stand); prints `start_t` and `dt` (bits) after it
@@ -421,6 +425,32 @@ int main(int argc, char *argv[])
             gcam->nodes[x][y][z].z += (double)((i * 5 + k * 13) % 17 - 8) * 0.0625;
           }
     }
+    else if (!strcmp(op, "lattice")) {
+      // relay 67: every node's current position (s x, s y, s z), the node's indices times s (exact)
+      if (++a >= argc) fail("lattice needs a spacing");
+      double sp = strtod(argv[a], NULL);
+      for (int x = 0; x < gcam->width; x++)
+        for (int y = 0; y < gcam->height; y++)
+          for (int z = 0; z < gcam->depth; z++) {
+            gcam->nodes[x][y][z].x = sp * x;
+            gcam->nodes[x][y][z].y = sp * y;
+            gcam->nodes[x][y][z].z = sp * z;
+          }
+    }
+    else if (!strcmp(op, "set") || !strcmp(op, "nudge")) {
+      // relay 67: one node's current position set to (or moved by) three numbers (strtod: exact on both sides)
+      if (a + 6 >= argc) fail("set and nudge need a node and three numbers");
+      int x = atoi(argv[a + 1]), y = atoi(argv[a + 2]), z = atoi(argv[a + 3]);
+      if (x < 0 || y < 0 || z < 0 || x >= gcam->width || y >= gcam->height || z >= gcam->depth)
+        fail("the node is outside the morph");
+      double v[3] = {strtod(argv[a + 4], NULL), strtod(argv[a + 5], NULL), strtod(argv[a + 6], NULL)};
+      GCA_MORPH_NODE *n = &gcam->nodes[x][y][z];
+      bool add = !strcmp(op, "nudge");
+      n->x = add ? n->x + v[0] : v[0];
+      n->y = add ? n->y + v[1] : v[1];
+      n->z = add ? n->z + v[2] : v[2];
+      a += 6;
+    }
     else if (!strcmp(op, "metric")) {
       gcamComputeMetricProperties(gcam);
       printf("neg %d\n", gcam->neg);
@@ -510,6 +540,11 @@ int main(int argc, char *argv[])
     else if (!strcmp(op, "register")) {
       GCAMregister(gcam, mri_inputs, &parms);
       printf("start_t %d\n", parms.start_t);
+      print_bits("dt", parms.dt);
+    }
+    else if (!strcmp(op, "unfold")) {
+      GCAMremoveNegativeNodes(gcam, mri_inputs, &parms);
+      printf("neg %d\n", gcam->neg);
       print_bits("dt", parms.dt);
     }
     else if (!strcmp(op, "parm")) {

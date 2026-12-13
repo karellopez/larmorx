@@ -4,8 +4,8 @@
 //! A morph's metric and original properties on the run's threads (track A's relay 63:
 //! `gcamComputeMetricProperties`, `GCAMcomputeOriginalProperties`, `GCAMcopyNodePositions` on
 //! threads; FreeSurfer runs the first on its OpenMP threads): every node's fields (bits) and the
-//! count of negative nodes are those of one thread for 2 to 8 threads; with `SHOW_NEG` the lines
-//! are those of one thread too.
+//! count of negative nodes (and, relay 67, the last of them) are those of one thread for 2 to 8
+//! threads; with `SHOW_NEG` the lines are those of one thread too.
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
@@ -70,7 +70,10 @@ fn morph(g: &mut Globals) -> Gcam {
     gc
 }
 
-fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, i32, Vec<u8>) {
+/// The negative nodes' count and the last of them (`Gxneg`, `Gyneg`, `Gzneg`).
+type Neg = (i32, (i32, i32, i32));
+
+fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, Neg, Vec<u8>) {
     let mut g = Globals::new(UpstreamDefects::Fix);
     g.threads = threads;
     let mut env = Environment::default();
@@ -84,7 +87,8 @@ fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, i32, V
     } else {
         gcam_compute_metric_properties(&mut g, &mut o, &mut e, &env, &mut gc).unwrap();
     }
-    let neg = gc.neg;
+    // the count and the last negative node (`Gxneg`, `Gyneg`, `Gzneg`; relay 67)
+    let neg = (gc.neg, g.gcam_neg_node);
     (gc.nodes, neg, o)
 }
 
@@ -93,7 +97,8 @@ fn the_metric_properties_have_one_answer_for_any_thread_count() {
     for original in [false, true] {
         for show_neg in [false, true] {
             let (one, neg, lines) = run(1, show_neg, original);
-            assert!(neg > 0, "the morph has negative nodes");
+            assert!(neg.0 > 0, "the morph has negative nodes");
+            assert!(original || neg.1.0 >= 0, "the last negative node is kept");
             assert_eq!(lines.is_empty(), !show_neg);
             for t in [2, 3, 5, 8] {
                 let (nodes, n, l) = run(t, show_neg, original);

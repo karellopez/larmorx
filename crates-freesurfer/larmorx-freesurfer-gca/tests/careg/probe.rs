@@ -39,6 +39,7 @@ use larmorx_freesurfer_gca::gcam_register::{gcam_register, gcam_register_level};
 use larmorx_freesurfer_gca::gcam_step::{
     gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
 };
+use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
@@ -515,6 +516,48 @@ fn ops(
                 jitter(&mut gcam, k);
                 a += 1;
             }
+            "lattice" => {
+                // relay 67: every node's current position its indices times s
+                let sp: f64 = arg(a)?.parse().unwrap_or(0.0);
+                for x in 0..gcam.width {
+                    for y in 0..gcam.height {
+                        for z in 0..gcam.depth {
+                            let n = gcam.node_mut(x, y, z);
+                            n.x = sp * f64::from(x);
+                            n.y = sp * f64::from(y);
+                            n.z = sp * f64::from(z);
+                        }
+                    }
+                }
+                a += 1;
+            }
+            "set" | "nudge" => {
+                // relay 67: one node's current position set to (or moved by) three numbers
+                let num = |k: usize| -> Result<String, Stop> { arg(a + k) };
+                let (x, y, z): (i32, i32, i32) = (
+                    num(0)?.parse().unwrap_or(-1),
+                    num(1)?.parse().unwrap_or(-1),
+                    num(2)?.parse().unwrap_or(-1),
+                );
+                if x < 0 || y < 0 || z < 0 || x >= gcam.width || y >= gcam.height || z >= gcam.depth
+                {
+                    return Err(Stop::Probe("the node is outside the morph"));
+                }
+                let v: [f64; 3] = [
+                    num(3)?.parse().unwrap_or(0.0),
+                    num(4)?.parse().unwrap_or(0.0),
+                    num(5)?.parse().unwrap_or(0.0),
+                ];
+                let n = gcam.node_mut(x, y, z);
+                if op == "nudge" {
+                    n.x += v[0];
+                    n.y += v[1];
+                    n.z += v[2];
+                } else {
+                    (n.x, n.y, n.z) = (v[0], v[1], v[2]);
+                }
+                a += 6;
+            }
             "metric" => {
                 gcam_compute_metric_properties(g, out, err, env, &mut gcam)?;
                 let _ = writeln!(out, "neg {}", gcam.neg);
@@ -649,6 +692,20 @@ fn ops(
                     None,
                 )?;
                 let _ = writeln!(out, "start_t {}", parms.start_t);
+                bits(out, "dt", parms.dt);
+            }
+            "unfold" => {
+                gcam_remove_negative_nodes(
+                    g,
+                    out,
+                    err,
+                    env,
+                    &mut gcam,
+                    &gca,
+                    &mri_inputs,
+                    &mut parms,
+                )?;
+                let _ = writeln!(out, "neg {}", gcam.neg);
                 bits(out, "dt", parms.dt);
             }
             "clear" => gcam_clear_gradient(&mut gcam),

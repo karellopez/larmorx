@@ -9,7 +9,9 @@
 # magnitude limit, the smoothing over 256 averages) and L (A plus the recorded positions and three label terms).
 # Relay 66 added ops F (A plus the recorded positions, the smoothed input, one gradient and the time-step search,
 # gcamFindOptimalTimeStep) and R (A plus three steps of one registration level, GCAMregisterLevel, with the first
-# level's coefficients).
+# level's coefficients). Relay 67 added ops M (A plus the recorded positions and 40 metric properties) and E (A plus the
+# recorded positions, one metric properties and 20 energy evaluations: log-likelihood, Jacobian, smoothness, label)
+# and P (A plus the recorded positions and one metric properties: the base of M, E and L).
 # check.py must have run once (it copies the case into oracles/inputs/fs-careg/). Run it inside
 # scripts/orchestration/boxed.sh (20 GiB); one line per run.
 #
@@ -30,12 +32,15 @@ OPB="$OPB $(for _ in 1 2 3 4 5; do echo -n 'clear tll '; done) hash"
 OPG="pos talairach.m3z metric smooth 2 grad grad grad hash"
 OPL="pos talairach.m3z metric clear tlabel clear tlabel clear tlabel hash"
 OPF="pos talairach.m3z metric smooth 2 grad fots hash"
+OPP="pos talairach.m3z metric hash"
+OPM="pos talairach.m3z $(for _ in $(seq 40); do echo -n 'metric '; done) hash"
+OPE="pos talairach.m3z metric $(for _ in $(seq 20); do echo -n 'energy '; done) hash"
 OPR="parm l_smoothness 0.15564202334630353 parm tol 0.25 parm niterations 3 smooth 2 level hash"
 for t in 1 4 8; do
   for round in $(seq 1 "$rounds"); do
     for side in fs port; do
       for ops in $sets; do
-        case $ops in A) o=$OPA ;; B) o=$OPB ;; G) o=$OPG ;; L) o=$OPL ;; F) o=$OPF ;; R) o=$OPR ;; *) echo "unknown op set $ops"; exit 2 ;; esac
+        case $ops in A) o=$OPA ;; B) o=$OPB ;; G) o=$OPG ;; L) o=$OPL ;; F) o=$OPF ;; R) o=$OPR ;; M) o=$OPM ;; P) o=$OPP ;; E) o=$OPE ;; *) echo "unknown op set $ops"; exit 2 ;; esac
         s=$(date +%s.%N)
         if [ $side = fs ]; then
           # shellcheck disable=SC2086

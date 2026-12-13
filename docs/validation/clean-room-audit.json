@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-10-freesurfer-batch-145",
+ "dossier": "2026-12-13-freesurfer-batch-146",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 592942,
-  "agents": 622,
+  "accesses": 599936,
+  "agents": 630,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1090,
-  "archived_files": 1090,
+  "archive_checksums_matched": 1099,
+  "archived_files": 1099,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -802,32 +802,36 @@
    "2026-12-10-session-transcripts-freesurfer-batch-145": {
     "files": 1,
     "sha256": "7a4f7b4b558c29a690bac5ea689ffe34bb0798266d1461a73a238b23dc1c7ace"
+   },
+   "2026-12-13-session-transcripts-freesurfer-batch-146": {
+    "files": 19,
+    "sha256": "b5bab6075f486deee90772c922809238f7180908a5cfb200871681798be5324f"
    }
   },
-  "commits_printed": 6232,
-  "distinct_transcripts": 626,
+  "commits_printed": 6310,
+  "distinct_transcripts": 634,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
-   "agents_without_worktree": 517,
-   "bad_lines": 18,
-   "calls_without_result": 164,
+   "agents_without_worktree": 525,
+   "bad_lines": 19,
+   "calls_without_result": 168,
    "compaction_parent_missing": 9,
-   "compactions": 114,
-   "refused_calls": 1777,
+   "compactions": 115,
+   "refused_calls": 1784,
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 10863
+   "unresolved_paths": 10979
   },
-  "last_record": "2026-12-10 19:40 UTC",
-  "live_files": 626,
-  "live_files_also_archived": 625,
+  "last_record": "2026-12-13 03:08 UTC",
+  "live_files": 634,
+  "live_files_also_archived": 632,
   "sessions": 4,
-  "tool_calls": 166385,
+  "tool_calls": 168449,
   "tool_calls_by_tool": [
    [
     "Agent",
-    624
+    632
    ],
    [
     "Artifact",
@@ -839,7 +843,7 @@
    ],
    [
     "Bash",
-    146855
+    148817
    ],
    [
     "CronCreate",
@@ -855,7 +859,7 @@
    ],
    [
     "Edit",
-    5757
+    5774
    ],
    [
     "EnterWorktree",
@@ -867,7 +871,7 @@
    ],
    [
     "Read",
-    3533
+    3567
    ],
    [
     "ReadNotifications",
@@ -887,7 +891,7 @@
    ],
    [
     "SubagentHandback",
-    655
+    660
    ],
    [
     "TaskOutput",
@@ -895,11 +899,11 @@
    ],
    [
     "TaskStop",
-    386
+    390
    ],
    [
     "ToolSearch",
-    299
+    303
    ],
    [
     "WebFetch",
@@ -911,12 +915,12 @@
    ],
    [
     "Write",
-    7657
+    7687
    ]
   ],
-  "transcript_bytes": 48123363946,
-  "transcript_files": 1716,
-  "unique_paths": 105959
+  "transcript_bytes": 48512418867,
+  "transcript_files": 1733,
+  "unique_paths": 106809
  },
  "levels": [
   [
@@ -997,7 +1001,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "ba54881a"
+  "verdicts_repository": "9ed57a13"
  },
  "overview": {
   "agents_by_role": [
@@ -1007,7 +1011,7 @@
    ],
    [
     "clean-room implementer",
-    116
+    118
    ],
    [
     "documentation",
@@ -1019,7 +1023,7 @@
    ],
    [
     "other",
-    130
+    135
    ],
    [
     "replica author",
@@ -1027,24 +1031,24 @@
    ],
    [
     "spec writer",
-    147
+    148
    ]
   ],
   "attributed_by": [
    [
     "printed",
-    398
+    413
    ],
    [
     "subject",
-    40
+    43
    ]
   ],
-  "commits": 438,
+  "commits": 456,
   "commits_by_role": [
    [
     "clean-room implementer",
-    434
+    452
    ],
    [
     "integration",
@@ -1055,7 +1059,7 @@
     3
    ]
   ],
-  "implementers": 116,
+  "implementers": 118,
   "register_restricted_lines": 1489,
   "single_file_scopes": {
    "checked": 73,
@@ -11700,6 +11704,102 @@
    "verdict": {
     "status": "reviewed (every finding judged)",
     "words": "clean: FreeSurfer's core services, mathematics and volume structure, written from specs/freesurfer-core.md, specs/freesurfer-maths.md and specs/freesurfer-mri.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probes), FreeSurfer 8.2.0's official programs and the C library; no content of FreeSurfer's source, the replica or a document written from the source seen; reads beyond the briefs only of another family's generic C (the AArch64 NaN emulation's build line and two README rows in FSL's mcflirt probe folder) and a count of the maths probe folder's lines, judged no contamination; one scanner false positive (its own files)"
+   }
+  },
+  {
+   "accesses": [
+    {
+     "group": "the behaviour specs (specs/)",
+     "run": 0,
+     "seen": 85,
+     "written": 0
+    },
+    {
+     "group": "the clean-room code",
+     "run": 1,
+     "seen": 284,
+     "written": 29
+    },
+    {
+     "group": "larmorx's other files (records, documents, tests, permissive ports)",
+     "run": 147,
+     "seen": 181,
+     "written": 31
+    },
+    {
+     "group": "the defect register (its restricted lines are counted below)",
+     "run": 0,
+     "seen": 1,
+     "written": 0
+    },
+    {
+     "group": "the originals' installations besides their source (data, packages)",
+     "run": 0,
+     "seen": 2,
+     "written": 0
+    },
+    {
+     "group": "oracle outputs and inputs",
+     "run": 0,
+     "seen": 237,
+     "written": 4
+    },
+    {
+     "group": "the agent's own scratch notes, task outputs and memory",
+     "run": 151,
+     "seen": 144,
+     "written": 43
+    },
+    {
+     "group": "the system, the home directory, the workspace and the archive",
+     "run": 0,
+     "seen": 1,
+     "written": 1
+    }
+   ],
+   "cannot_see": {
+    "compactions": 0,
+    "listings": 52,
+    "program_runs": 197,
+    "unresolved": 53,
+    "without_worktree": 2
+   },
+   "commits": 18,
+   "commits_by_role": [
+    [
+     "clean-room implementer",
+     18
+    ]
+   ],
+   "family": "FreeSurfer",
+   "findings": [],
+   "first": "2026-12-12",
+   "id": "FreeSurfer/mri_ca_register",
+   "implementers": [
+    {
+     "agent": "a21905c32fa4227c3",
+     "commits": 9,
+     "description": "Clean room relay 27 (careg trial)",
+     "first": "2026-12-12",
+     "last": "2026-12-12"
+    },
+    {
+     "agent": "a6aee0efcf6fec6af",
+     "commits": 9,
+     "description": "Clean room relay 28 (careg trial)",
+     "first": "2026-12-13",
+     "last": "2026-12-13"
+    }
+   ],
+   "last": "2026-12-13",
+   "name": "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
+   "other_roles": [],
+   "restricted": [],
+   "similarity": null,
+   "slips": [],
+   "verdict": {
+    "status": "clean",
+    "words": ""
    }
   },
   {

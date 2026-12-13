@@ -224,8 +224,11 @@ a node whose sum is a NaN (`smoothness_sse_plain`; `gcam_slabs.rs`'s `Window::va
 `block_rows`), the log-likelihood energy's sampler a generic closure, and the log-likelihood term's
 memo of inverse variances hashed by one multiplication (`gcam_terms.rs`'s `BitsHasher`).
 
-Speed only, the same bits (relay 67): `gcam.rs`'s metric properties on several threads in one pass
-per chunk of columns (`metric_columns`, `metric_threads`: chunks of at least two columns dealt to the
-threads in turn, the columns just outside each chunk copied first as positions and position-invalid
-marks, which the loop never changes), where relay 63's rounds computed every node into a buffer,
-waited, then stored.
+Speed only, the same bits (relay 67): `gcam.rs`'s metric properties in one pass per chunk of columns,
+one chunk per thread (`metric_threads`, `metric_columns`, `metric_column`: the columns just outside a
+chunk copied first as positions and position-invalid marks, which the loop never changes), where relay
+63's rounds computed every node into a buffer, waited, then stored; the same loop at one thread; the
+parallelepipeds' volumes in plain arithmetic with a NaN volume computed again with SSE's NaNs
+(`volume`; `SHOW_NEG` keeps the node-by-node loop); `gcam_unfold.rs` reads and writes plain volumes
+straight from their buffers (`Floats`, `Reader`, `put`) and tests a node's negative area instead of
+storing the byte mark FreeSurfer reads only at once.

@@ -1742,7 +1742,7 @@ mod tests {
                             let z = i / (w * h) as usize;
                             *v = if flat == 1 && z < 3 || flat == 2 && z >= 6 {
                                 100
-                            } else if next() % 2 == 0 {
+                            } else if next().is_multiple_of(2) {
                                 (80 + next() % 12) as u8
                             } else {
                                 (108 + next() % 10) as u8
@@ -1755,7 +1755,7 @@ mod tests {
                             // the source relabelled in place: its ambiguous voxels are 128s
                             let mut c = src.chunk.clone();
                             for v in c.as_mut().unwrap().iter_mut() {
-                                if next() % 3 == 0 {
+                                if next().is_multiple_of(3) {
                                     *v = 128;
                                 }
                             }

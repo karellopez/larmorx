@@ -49,10 +49,10 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix::{
-    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, mul_rows4, rows4x4,
+    MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply, rows4x4,
 };
 use larmorx_freesurfer_core::matrix_ops::matrix_print;
-use larmorx_freesurfer_core::sse::{add64, div, mul, mul64, sub, sub64};
+use larmorx_freesurfer_core::sse::{self, add64, div, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, MRI_INT, MRI_LONG, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc_sequence,
@@ -85,8 +85,37 @@ pub fn mri_resample(
 }
 
 /// `(int) floor(x)` of a `float` (x86-64's `INT_MIN` for NaN and values beyond the `int` range).
+/// Below 2^23 in magnitude the truncation, one less where it lies above `x` (the same integer
+/// as `floor`, without the library call: relay 61 of track C); else `x` is a whole number (or
+/// NaN, or infinite) and `floor` gives it back.
+#[inline]
 fn ifloor(x: f32) -> i32 {
-    cvtt(f64::from(x.floor()))
+    if x.abs() < 8388608.0 {
+        let t = x as i32;
+        if t as f32 > x { t - 1 } else { t }
+    } else {
+        cvtt(f64::from(x))
+    }
+}
+
+/// The first two terms of rows 1 to 3 of `rows (x, y, z, 1)` as [`larmorx_freesurfer_core::matrix::mul_rows4`]'s sums make them
+/// (`0 + x r1`, then `y r2 +` that), for every `z` of one `(x, y)` (relay 61 of track C).
+#[inline]
+fn row_heads(rows: &[[f32; 4]; 4], x: f32, y: f32) -> [f32; 3] {
+    std::array::from_fn(|r| {
+        let val = sse::add(0.0, sse::mul(x, rows[r][0]));
+        sse::add(sse::mul(y, rows[r][1]), val)
+    })
+}
+
+/// Rows 1 to 3 of `rows (x, y, z, 1)` from [`row_heads`]: `z r3 +` the heads, then `+ 1 r4`
+/// ([`larmorx_freesurfer_core::matrix::mul_rows4`]'s operations in its order: the same bits).
+#[inline]
+fn row_tails(rows: &[[f32; 4]; 4], heads: &[f32; 3], z: f32) -> [f32; 3] {
+    std::array::from_fn(|r| {
+        let val = sse::add(sse::mul(z, rows[r][2]), heads[r]);
+        sse::add(val, sse::mul(1.0, rows[r][3]))
+    })
 }
 
 /// `MatrixPrint(stdout, m)` (`out` is FreeSurfer's standard output).
@@ -238,6 +267,13 @@ fn sample_all(
     let rows = rows4x4(m);
     let plain = plain_layout(src);
     let plain_dest = plain_layout(dest);
+    // the trilinear corners straight from a source of `MRIalloc`'s layout where all eight lie
+    // inside it (`FrameReader`'s values: relay 61 of track C)
+    let direct = if resample_type == SAMPLE_TRILINEAR {
+        rows::plain_elems(src)
+    } else {
+        None
+    };
     for nframe in 0..nframes_target {
         let reader = if plain {
             src.frame_reader(nframe)
@@ -246,13 +282,14 @@ fn sample_all(
         };
         for di in 0..tw {
             for dj in 0..th {
+                let heads = rows.as_ref().map(|r| row_heads(r, di as f32, dj as f32));
                 for dk in 0..td {
-                    let (si_ff, sj_ff, sk_ff) = match &rows {
-                        Some(r) => {
-                            let p = mul_rows4(r, [di as f32, dj as f32, dk as f32, 1.0]);
+                    let (si_ff, sj_ff, sk_ff) = match (&rows, &heads) {
+                        (Some(r), Some(h)) => {
+                            let p = row_tails(r, h, dk as f32);
                             (p[0], p[1], p[2])
                         }
-                        None => {
+                        _ => {
                             dp.set_relt(1, 1, di as f32);
                             dp.set_relt(2, 1, dj as f32);
                             dp.set_relt(3, 1, dk as f32);
@@ -275,7 +312,12 @@ fn sample_all(
                         mri_sample_bspline(g, out, err, b, x, y, z, nframe, &mut pval)?;
                         val = pval as f32;
                     } else {
-                        if sampled {
+                        let inside = (0..sw - 1).contains(&si)
+                            && (0..sh - 1).contains(&sj)
+                            && (0..sd - 1).contains(&sk);
+                        if let (Some((data, _)), true) = (direct, inside) {
+                            c = inner_corners(data, src.mtype, [si, sj, sk], nframe, [sw, sh, sd]);
+                        } else if sampled {
                             c = corners(g, src, reader.as_ref(), si, sj, sk, nframe, sw, sh, sd);
                         }
                         if resample_type == SAMPLE_TRILINEAR {
@@ -310,6 +352,25 @@ fn plain_layout(m: &Mri) -> bool {
         && m.vox_per_row >= w
         && m.vox_per_row.checked_mul(h) == Some(m.vox_per_slice)
         && m.vox_per_slice.checked_mul(d) == Some(m.vox_per_vol)
+}
+
+/// The eight corners of `(si, sj, sk)` in `frame` of a [`rows::plain_elems`] buffer `data` of type
+/// `ty` and extent `[w, h, d]`, all inside the volume ([`corners`]' values there).
+fn inner_corners(
+    data: &[u8],
+    ty: i32,
+    [si, sj, sk]: [i32; 3],
+    frame: i32,
+    [w, h, d]: [i32; 3],
+) -> Corners {
+    let (w, h, d) = (w as usize, h as usize, d as usize);
+    let i0 = si as usize + w * (sj as usize + h * (sk as usize + d * frame as usize));
+    let mut c = [0.0f32; 8];
+    for (n, v) in c.iter_mut().enumerate() {
+        let (a, b, k) = (n >> 2, (n >> 1) & 1, n & 1);
+        *v = rows::elem_f32(data, i0 + a + w * (b + h * k), ty);
+    }
+    Corners(c)
 }
 
 /// The eight corners of `(si, sj, sk)` in `frame`, each 0 where its column, row or slice is
@@ -710,4 +771,96 @@ fn header(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`ifloor`] gives `(int) floor(x)` for every kind of `float`: whole numbers, fractions on
+    /// both sides of 0, signed zeros, the edges of 2^23 and of the `int` range, infinities and
+    /// NaNs (built from their bits), and 2^22 random bit patterns (relay 61).
+    #[test]
+    fn the_truncating_floor_gives_floors_integers() {
+        let special = [
+            0x0000_0000u32,
+            0x8000_0000,
+            0x3f00_0000,
+            0xbf00_0000,
+            0x3f80_0000,
+            0xbf80_0000,
+            0x4afe_fffe,
+            0x4aff_ffff,
+            0x4b00_0000,
+            0xcaff_ffff,
+            0xcb00_0000,
+            0x4eff_ffff,
+            0x4f00_0000,
+            0xcf00_0000,
+            0xcf00_0001,
+            0x7f80_0000,
+            0xff80_0000,
+            0x7fc0_0000,
+            0x7f80_0001,
+            0xffc1_2345,
+            0x0000_0001,
+            0x8000_0001,
+        ];
+        let mut seed = 0x666c_6f6fu64;
+        let random = (0..1 << 22).map(|_| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 32) as u32
+        });
+        for b in special.into_iter().chain(random) {
+            let x = f32::from_bits(b);
+            assert_eq!(ifloor(x), cvtt(f64::from(x.floor())), "{b:#010x}");
+        }
+    }
+
+    /// [`row_heads`] and [`row_tails`] give [`mul_rows4`]'s three rows bit for bit, NaN payloads
+    /// included: matrices of random `float`s, of NaNs and infinities in each place, over a grid of
+    /// points (relay 61).
+    #[test]
+    fn the_hoisted_rows_give_the_products_bits() {
+        use larmorx_freesurfer_core::matrix::mul_rows4;
+        let mut seed = 0x726f_7773u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 32) as u32
+        };
+        let odd = [
+            f32::from_bits(0x7fc0_1234),
+            f32::from_bits(0xff80_0042),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -0.0,
+        ];
+        for case in 0..64 {
+            let mut rows = [[0.0f32; 4]; 4];
+            for (i, r) in rows.iter_mut().flatten().enumerate() {
+                let v = next();
+                *r = if case % 4 == 3 && v % 5 == 0 {
+                    odd[(v as usize / 5 + i) % odd.len()]
+                } else {
+                    (v % 2_000_001) as f32 / 1000.0 - 1000.0
+                };
+            }
+            for x in [0.0f32, 1.0, 7.0, 255.0] {
+                for y in [0.0f32, 3.0, 128.0] {
+                    let h = row_heads(&rows, x, y);
+                    for z in [0.0f32, 1.0, 100.0, 255.0] {
+                        let p = mul_rows4(&rows, [x, y, z, 1.0]);
+                        let t = row_tails(&rows, &h, z);
+                        for r in 0..3 {
+                            assert_eq!(t[r].to_bits(), p[r].to_bits(), "case {case}, {x} {y} {z}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

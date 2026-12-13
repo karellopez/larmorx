@@ -756,9 +756,13 @@ impl State {
             NIL
         };
         let wmask = self.w_mask;
-        let w = &self.window;
-        let mut scan_end1 = w[scan + best_len as usize - 1];
-        let mut scan_end = w[scan + best_len as usize];
+        let w = &self.window[..];
+        let prev = &self.prev[..];
+        // two bytes compared at once, the last two of the best match's length and the first two
+        // (zlib's four byte tests: the same candidates pass; relay 61 of track C)
+        let pair = |at: usize| u16::from_le_bytes([w[at], w[at + 1]]);
+        let scan_start = pair(scan);
+        let mut scan_end = pair(scan + best_len as usize - 1);
         if self.prev_length >= self.good_match {
             chain_length >>= 2;
         }
@@ -767,11 +771,7 @@ impl State {
         }
         loop {
             let m = cur_match as usize;
-            if w[m + best_len as usize] != scan_end
-                || w[m + best_len as usize - 1] != scan_end1
-                || w[m] != w[scan]
-                || w[m + 1] != w[scan + 1]
-            {
+            if pair(m + best_len as usize - 1) != scan_end || pair(m) != scan_start {
             } else {
                 // offsets 3 ..= 257 compared (2 is equal by the hash); the length is the
                 // first offset that differs, at most MAX_MATCH.
@@ -784,11 +784,10 @@ impl State {
                     if len >= nice_match {
                         break;
                     }
-                    scan_end1 = w[scan + best_len as usize - 1];
-                    scan_end = w[scan + best_len as usize];
+                    scan_end = pair(scan + best_len as usize - 1);
                 }
             }
-            cur_match = u32::from(self.prev[(cur_match & wmask) as usize]);
+            cur_match = u32::from(prev[(cur_match & wmask) as usize]);
             if cur_match <= limit {
                 break;
             }

@@ -29,7 +29,8 @@ pub enum Stage {
     InitialMorph,
     /// The whole program.
     Full,
-    /// The first `n` registrations (1 to 3), their morph written as the result (a diagnostic).
+    /// The first `n` registrations (1 to 3; the renormalisation after the first included), their
+    /// morph written as the result (a diagnostic).
     Registrations(u8),
 }
 
@@ -307,8 +308,15 @@ fn register(
             };
             descent::register(&mut reg, p, &image, &rs);
             let base = base_name(out_name);
-            if upto < 2 {
-                break 'regs;
+            // a diagnostic outside FreeSurfer's behaviour: the renormalisation from another
+            // morph's current positions (with `--stage reg1`)
+            if upto < 2
+                && let Some(f) = std::env::var_os("LARMORX_CAREG_RENORM_FROM")
+                && let Some(m) =
+                    crate::invert::read_morph(std::os::unix::ffi::OsStrExt::as_bytes(f.as_os_str()))
+                && m.pos.len() == reg.pos.len()
+            {
+                reg.pos = m.pos;
             }
             if let Err(status) = renorm::renormalize(
                 p,
@@ -320,6 +328,9 @@ fn register(
             ) {
                 p.flush();
                 return status;
+            }
+            if upto < 2 {
+                break 'regs;
             }
             reg.gauss = Gaussians::new(&atlas);
             reg.atlas = Some(atlas.clone());

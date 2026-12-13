@@ -576,13 +576,18 @@ impl<'a> Reg<'a> {
             let kern = gaussian_kernel(sigma);
             let gd = [nz, ny, nx];
             for a in 0..3 {
-                let comp: Vec<f32> = g.iter().map(|v| v[a] as f32).collect();
+                let comp: Vec<f32> = g
+                    .par_iter()
+                    .with_min_len(4096)
+                    .map(|v| v[a] as f32)
+                    .collect();
                 let c1 = convolve_axis(&comp, gd, &kern, 2);
                 let c2 = convolve_axis(&c1, gd, &kern, 1);
                 let c3 = convolve_axis(&c2, gd, &kern, 0);
-                for (v, s) in g.iter_mut().zip(c3) {
-                    v[a] = s as f64;
-                }
+                g.par_iter_mut()
+                    .zip(c3.par_iter())
+                    .with_min_len(4096)
+                    .for_each(|(v, &s)| v[a] = s as f64);
             }
         }
         // step 6: the borders take their inner neighbour's gradient (faces z, then y, then x)

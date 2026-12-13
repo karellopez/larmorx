@@ -136,7 +136,7 @@ giving the same outputs (replays and the probe):
 | 8 | 33.3 (33.3, 32.6, 34.5) | 20.5 (20.5, 20.7, 19.5) | the same |
 
 `validation/probes/fs-speed/time_ca_normalize.sh <larmorx-freesurfer> 3 1 4 8 -- ds000005-sub-01-classic <work>`
-(log: `validation/probes/fs-speed/time-ca-normalize-r62.log`), 2026-12-13 02:22-02:42, beside track A's relay 66
+(log: `validation/probes/fs-speed/time-ca-normalize-r62.log`), 2026-12-13 02:22-02:31, beside track A's relay 66
 and the clean room's relay 27 (load average 16-35 on 32 threads). The port's time is about 60 % of FreeSurfer's at
 each count; FreeSurfer gains nothing from threads here (its parallel loops are a small share), nor does the port.
 Memory (`tests/parity/test_memory_peak.py`, `MRI_CA_NORMALIZE_CASES`): see the record.

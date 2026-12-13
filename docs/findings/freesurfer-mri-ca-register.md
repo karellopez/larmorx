@@ -239,6 +239,16 @@ with `SHOW_NEG`; results below). At several threads FreeSurfer's RMS values foll
 (FS-1402), and so may the step it picks; the port's search gives its one-thread answer at any count
 (`--self`: the port at four threads against itself at one).
 
+## A mistake of the port found by the registration (relay 66)
+
+The Jacobian energy (`gcamJacobianEnergy`, relay 64) divided each area by its original area in
+`double`; FreeSurfer divides the two `float`s in `float` (`divss` in the official build's
+`gcamJacobianEnergy` loop, then `cvtss2sd`) and widens the quotient. The checks before relay 66
+gave the same bits (every original area they met was exact to divide by: the probe's sets keep
+`GCAMinit`'s original areas); the small case's `register` (relay 66) showed the difference in the
+energy's last bits after the registration, and the port now divides in `float` (the small case
+then identical; the recorded heads' sets re-run).
+
 ## A level of the registration and the registration (relay 66)
 
 `GCAMregisterLevel` (4650) and `GCAMregister` (784, with `GCAMregister_pctLoop` 744 and

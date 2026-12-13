@@ -194,6 +194,18 @@ SETS: dict[str, list[str]] = {
         "level",
         "hash",
         "rms",
+        "parm",
+        "levels",
+        "2",
+        "parm",
+        "navgs",
+        "4",
+        "parm",
+        "niterations",
+        "2",
+        "register",
+        "hash",
+        "rms",
     ],
 }
 
@@ -451,7 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         row: dict = {"run": name, "official_status": off[0]}
         if a.small:
             row["official_sha256"] = {
-                "stdout": hashlib.sha256(off[1].encode()).hexdigest(),
+                "stdout": hashlib.sha256(untimed(off[1]).encode()).hexdigest(),
                 "stderr": hashlib.sha256(off[2].encode()).hexdigest(),
             }
         if off[0] != 0:

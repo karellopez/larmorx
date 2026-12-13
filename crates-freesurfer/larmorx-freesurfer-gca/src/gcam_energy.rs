@@ -352,7 +352,10 @@ fn smoothness_sse_plain(vals: &[[f32; 3]], i: usize, v: [f32; 3], rows: &[isize;
 /// `over` when the exponent passes `MAX_EXP` (0 for the first area, `MAX_EXP` for the second:
 /// FreeSurfer's two branches differ).
 fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f64 {
-    let ratio = sse::div64(f64::from(area), f64::from(orig));
+    // `gcamn->area1 / gcamn->orig_area1`: a `float` division (`divss` in the official build),
+    // then widened (relay 66: the port divided in `double`; the probe's checks before it did not
+    // reveal it, GCAMregister's small case did)
+    let ratio = f64::from(sse::div(area, orig));
     let exponent = sse::mul64(-exp_k, ratio);
     if exponent > MAX_EXP {
         over

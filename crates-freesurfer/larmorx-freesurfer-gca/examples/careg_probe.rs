@@ -36,7 +36,12 @@ fn main() {
     let env = Environment::from_pairs(std::env::vars().filter(|(k, _)| {
         matches!(
             k.as_str(),
-            "FS_SKIP_TAGS" | "SHOW_NEG" | "FS_LEAVE_NANS" | "FREESURFER_HOME" | "FS_LICENSE"
+            "FS_SKIP_TAGS"
+                | "SHOW_NEG"
+                | "GCAM_CHECK"
+                | "FS_LEAVE_NANS"
+                | "FREESURFER_HOME"
+                | "FS_LICENSE"
         )
     }));
     let (status, out, err) = probe::run(mode, threads, &args[3..], None, &env);

@@ -273,6 +273,10 @@ fn register(
             data: input.frame(0).to_vec(),
         };
         let gauss = Gaussians::new(&atlas);
+        // The renormalisation's structures (§4.9) follow the initial morph's placement (the
+        // affine's): FreeSurfer's fitted scales on recon-all's heads are reproduced from it, not
+        // from the morph after registration 1 (black-box runs, relay 28; HANDOFF item 202).
+        let initial_pos = morph.pos.clone();
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
@@ -308,21 +312,17 @@ fn register(
             };
             descent::register(&mut reg, p, &image, &rs);
             let base = base_name(out_name);
-            // a diagnostic outside FreeSurfer's behaviour: the renormalisation from another
-            // morph's current positions (with `--stage reg1`)
-            if upto < 2
-                && let Some(f) = std::env::var_os("LARMORX_CAREG_RENORM_FROM")
-                && let Some(m) =
-                    crate::invert::read_morph(std::os::unix::ffi::OsStrExt::as_bytes(f.as_os_str()))
-                && m.pos.len() == reg.pos.len()
-            {
-                reg.pos = m.pos;
-            }
             if let Err(status) = renorm::renormalize(
                 p,
                 &mut atlas,
                 &image,
-                &reg.pos,
+                // a diagnostic outside FreeSurfer's behaviour: the spec's literal reading (the
+                // morph after registration 1)
+                if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                    &reg.pos
+                } else {
+                    &initial_pos
+                },
                 &base,
                 input.kind == mgh::kind::UCHAR,
             ) {

@@ -24,6 +24,7 @@ def main() -> int:
     ap.add_argument("--head", required=True)
     ap.add_argument("--variants", required=True)
     ap.add_argument("--top", type=int, default=20)
+    ap.add_argument("--labels", default="", help="these labels only, in this order")
     a = ap.parse_args()
     mri = compare.subject_mri(a.head)
     ref = compare.read_m3z(mri / "transforms" / "talairach.m3z")
@@ -48,6 +49,11 @@ def main() -> int:
         rows.append((int(l), int(c), [float(dists[v][m].mean()) for v in names]))
     rows.sort(key=lambda r: -r[1] * (r[2][-1] - max(r[2][:-1] or [0.0])))
     print("label nodes " + " ".join(f"{v[-10:]:>10}" for v in short) + "   (mean mm in the brain)")
+    print("  all " + f"{int(brain.sum()):6d} " + " ".join(f"{float(dists[v][brain].mean()):10.3f}" for v in names))
+    print("  p95 " + f"{int(brain.sum()):6d} " + " ".join(f"{float(np.percentile(dists[v][brain], 95)):10.3f}" for v in names))
+    if a.labels:
+        want = [int(x) for x in a.labels.split(",")]
+        rows = sorted((r for r in rows if r[0] in want), key=lambda r: want.index(r[0]))
     for l, c, ms in rows[: a.top]:
         print(f"{l:5d} {c:6d} " + " ".join(f"{x:10.3f}" for x in ms))
     # where along the row axis (y) the last variant's differences lie for the worst label

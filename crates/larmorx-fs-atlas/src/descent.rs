@@ -72,6 +72,20 @@ impl Reg<'_> {
             .collect()
     }
 
+    /// How many nodes are negative at positions `p` (§4.4.1).
+    pub fn negative_count(&self, p: &[P3]) -> usize {
+        let [_, ny, nz] = self.dims;
+        (0..p.len())
+            .into_par_iter()
+            .with_min_len(4096)
+            .filter(|&i| {
+                let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
+                (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
+                    || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0)
+            })
+            .count()
+    }
+
     /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
     /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
     /// hundredth while the best is a round's first candidate, then the refinement and the
@@ -166,6 +180,9 @@ impl Reg<'_> {
     /// Local unfolding (§4.7): the negative nodes (dilated) take the mean of their 3 x 3 x 3
     /// neighbourhood until none is left. Returns whether none is left.
     fn unfold(&mut self, p: &mut Process, spacing: i32) -> bool {
+        if self.negative_count(&self.pos) == 0 {
+            return true;
+        }
         let mut neg = self.negative_nodes(&self.pos);
         let mut n = neg.iter().filter(|&&v| v).count();
         if n == 0 {
@@ -253,29 +270,21 @@ impl Reg<'_> {
         last: Option<(&[P3], f64)>,
         delta: &mut Vec<P3>,
     ) {
-        let n = saved.len();
-        let mut d = vec![[0.0f64; 3]; n];
-        d.par_iter_mut()
-            .enumerate()
-            .with_min_len(4096)
-            .for_each(|(i, o)| {
-                for a in 0..3 {
-                    o[a] = dt * g[i][a];
-                    if let Some((m, k)) = last {
-                        o[a] += k * m[i][a];
-                    }
-                }
-            });
+        delta.resize(saved.len(), [0.0; 3]);
         self.pos
             .par_iter_mut()
+            .zip(delta.par_iter_mut())
             .enumerate()
             .with_min_len(4096)
-            .for_each(|(i, o)| {
+            .for_each(|(i, (o, d))| {
                 for a in 0..3 {
-                    o[a] = saved[i][a] + d[i][a];
+                    d[a] = dt * g[i][a];
+                    if let Some((m, k)) = last {
+                        d[a] += k * m[i][a];
+                    }
+                    o[a] = saved[i][a] + d[a];
                 }
             });
-        *delta = d;
     }
 
     /// One descent at a fixed blur and averages (§4.6), with relay 29's exact rule for the
@@ -308,6 +317,7 @@ impl Reg<'_> {
         let mut c_prev = 0.0f64;
         let mut scratch: Vec<P3> = Vec::with_capacity(n);
         let mut delta: Vec<P3> = Vec::with_capacity(n);
+        let mut saved: Vec<P3> = Vec::with_capacity(n);
         for _step in 0..s.niterations.max(0) {
             let (tol, allowance) = if both && !searched {
                 (s.tol / 2.0, 2 * s.nsmall)
@@ -316,7 +326,7 @@ impl Reg<'_> {
             };
             let was_searched = searched;
             let g = self.gradient(w, averages);
-            let saved = self.pos.clone();
+            copy_par(&mut saved, &self.pos);
             let (mut dt, use_last) = if searched {
                 let dt = self.searched_step(&g, w, base, averages, s.noneg, &mut scratch);
                 (dt, false)
@@ -336,7 +346,7 @@ impl Reg<'_> {
                 },
                 &mut delta,
             );
-            if s.noneg == 1 && self.negative_nodes(&self.pos).iter().any(|&v| v) {
+            if s.noneg == 1 && self.negative_count(&self.pos) > 0 {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 let mut ok = false;
                 for h in 0..=51 {
@@ -344,13 +354,13 @@ impl Reg<'_> {
                         dt *= 0.5;
                     }
                     self.take_step(&saved, &g, dt, None, &mut delta);
-                    if !self.negative_nodes(&self.pos).iter().any(|&v| v) {
+                    if self.negative_count(&self.pos) == 0 {
                         ok = true;
                         break;
                     }
                 }
                 if !ok {
-                    self.pos.clone_from(&saved);
+                    copy_par(&mut self.pos, &saved);
                     delta.iter_mut().for_each(|v| *v = [0.0; 3]);
                 }
                 if !searched {
@@ -367,7 +377,7 @@ impl Reg<'_> {
                     p,
                     "---------- unfolding failed - restoring original position --------------------",
                 );
-                self.pos.clone_from(&saved);
+                copy_par(&mut self.pos, &saved);
             }
             let pos = std::mem::take(&mut self.pos);
             let e = self.energy(&pos, w);
@@ -382,7 +392,7 @@ impl Reg<'_> {
             let mut step_rms = new_rms;
             if c <= 0.0 {
                 // undone: the saved positions back, the end mark set to 1, the RMS there again
-                self.pos.clone_from(&saved);
+                copy_par(&mut self.pos, &saved);
                 end_mark = 1;
                 let e = self.energy(&saved, w);
                 step_rms = self.rms(&e);
@@ -445,11 +455,19 @@ impl Reg<'_> {
     }
 }
 
+/// `dst := src`, copied on threads.
+fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
+    dst.resize(src.len(), [0.0; 3]);
+    dst.par_chunks_mut(1 << 14)
+        .zip(src.par_chunks(1 << 14))
+        .for_each(|(d, s)| d.copy_from_slice(s));
+}
+
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some())
+    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
 }
 
 /// The node set grown by one node in every direction (26 neighbours).

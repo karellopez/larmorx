@@ -440,7 +440,7 @@ fn timing_lines(p: &mut Process, c: &Counters) {
         format!(
             "Calls to gcamLabelTerm         {} tmin = {}",
             c.label_term_calls,
-            g(0.0)
+            g(c.term_secs[1])
         ),
     );
     line(

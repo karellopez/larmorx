@@ -367,6 +367,7 @@ impl<'a> Reg<'a> {
         let mut marked = vec![false; self.pos.len()];
         let mut dist = std::mem::take(&mut self.dist);
         self.label_energy = 0.0;
+        let tl = Instant::now();
         if w.l_label != 0.0
             && let Some(atlas) = self.atlas.take()
         {
@@ -384,6 +385,7 @@ impl<'a> Reg<'a> {
             self.atlas = Some(atlas);
             self.counters.label_term_calls += 1;
         }
+        self.counters.term_secs[1] += tl.elapsed().as_secs_f64();
         self.dist = dist;
         self.label_node = marked;
         let mut disp = std::mem::take(&mut self.disp);

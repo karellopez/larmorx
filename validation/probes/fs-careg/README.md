@@ -78,3 +78,18 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   SSE); `small` at one and three threads identical. `time_pieces.sh` gained the op sets `G` (three
   gradients) and `L` (three label terms) and an argument naming the sets; its results are in
   `docs/findings/freesurfer-mri-ca-register.md` ("Speed (relay 65)").
+- 2026-12-13 (relay 66): sets `fots` (one gradient and `gcamFindOptimalTimeStep` at GCAMinit's and
+  the recorded final positions, then a time step of 0 with `gcam_write_grad` 2), `fotsneg` (the
+  search with `SHOW_NEG`), `level` (`GCAMregisterLevel`: three steps, then six with a tolerance
+  that makes every step small), `levelcheck` (a level with `GCAM_CHECK`) and `register`
+  (`GCAMregister`: two levels of two blurs, then three levels from four averages) added; `small`
+  extended with the search, two levels and the registration and re-pinned (stdout `c84385b2...`,
+  stderr `5e97c12c...`; the registration's two timings masked). Results, both modes identical in
+  every run: `fots` 12 of 12 at one thread and 12 of 12 with `--self` at four, `fotsneg` 6 of 6,
+  `level` 6 of 6 at one thread and 6 of 6 `--self` at four, `levelcheck` 3 of 3, `register` 3 of 3
+  (ds000005, ds000228, ds002422; the other three heads not run: about 16 minutes each), `init`,
+  `terms`, `grad` at one and four threads 12 of 12 after the energies' speed changes; after the
+  Jacobian energy's correction (a `float` quotient: `docs/findings/freesurfer-mri-ca-register.md`)
+  `small`, `levelcheck`, `init` (12) and `fots` (6) again identical. Timings: the findings' "Speed
+  (relay 66)".
+

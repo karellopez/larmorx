@@ -282,3 +282,43 @@ has no option for it), `log_integration_parms`. Notes:
   `GCAMregrid`, the distance transforms and binary images, and the gradient's writes (`-write_grad`
   writes the first ten gradients; `GCAM_YGRAD`, `GCAM_YGRAD_AFTER`).
 
+## Speed (relay 66)
+
+Relay 65 left the energies (each step of a level computes one gradient and about 15 RMS values)
+slower than FreeSurfer's at one thread. gdb profiles of the energies (`time_pieces.sh`'s set B on
+ds000005) put 135 of the port's 832 samples in the 27 neighbours' label test of the log-likelihood
+energy and term (`different_neighbor_labels`, each label read from a 264-byte node) and the
+smoothness energy at three times FreeSurfer's (a NaN test on every operation). Changes, all with the
+same bits:
+
+- `NodeLabels` (gcam_energy.rs): the call's labels in one `i32` array; the test only needs whether a
+  block node differs, so it stops at the first.
+- The smoothness energy's plain operations: a window with no position-invalid node computes each
+  node's sum with plain arithmetic (FreeSurfer's order); every operation gives the SSE helpers'
+  value unless it is a NaN, and a NaN anywhere reaches the node's sum, so a NaN sum (only) is
+  computed again with SSE's NaNs (`smoothness_chunk`, its unit test with quiet and signalling NaNs
+  and infinities built from their bits).
+- The log-likelihood energy's sampler a generic closure (inlined); the log-likelihood term's memo of
+  inverse variances hashed with one multiplication (the standard hasher cost about 15 % of the term).
+
+After them a profile of one gradient and a time-step search at one thread (set F) gave FreeSurfer
+761 samples in `gcamFindOptimalTimeStep` and the port 390; the port's largest cost there is now the
+metric properties (245 samples against FreeSurfer's 318).
+
+Timings (`time_pieces.sh <ws> <careg_probe> 3 "A B F R"` on ds000005's recorded inputs, both sides
+alternating in one boxed loop, 3 rounds, medians, seconds; track C's relay 60, the clean room's trial
+and the orchestrator ran beside, load 6 to 8 of 32; log `<scratch>/A/rl66/times.log`). A is the set-up;
+B the energies and terms of relay 64; F the recorded positions, one gradient and the time-step
+search; R three steps of one registration level from GCAMinit's positions:
+
+| threads | set-up (A): FreeSurfer / port | B - A | F - A | R - A |
+|---|---|---|---|---|
+| 1 | 7.57 / 4.56 | 10.11 / 9.30 | 15.04 / 12.94 | 40.97 / 35.98 |
+| 4 | 7.97 / 3.81 | 5.65 / 4.11 | 8.98 / 7.04 | 16.15 / 16.21 |
+| 8 | 7.10 / 3.65 | 3.70 / 3.15 | 6.14 / 4.70 | 14.78 / 12.86 |
+
+The port is faster at every count except the registration level at four threads, which is level
+(16.15 against 16.21 s; whole runs 24.12 against 20.02 s): the next speed item (profile R at four
+threads on both sides; candidates: the serial loops a step runs, `GCAMremoveStatus` twice, the
+position copies, the label energy, and the metric properties).
+

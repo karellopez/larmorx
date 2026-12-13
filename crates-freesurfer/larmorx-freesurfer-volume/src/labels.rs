@@ -972,52 +972,115 @@ fn slow() -> bool {
 }
 
 /// [`counted_voxels`] unless the tests asked for the voxel loops alone.
-fn prescan(mri: &Mri, border: &Mri, label: i32) -> Option<Vec<(i32, i32, i32)>> {
+fn prescan(mri: &Mri, border: &Mri, segborder: bool, label: i32) -> Option<LoopOrder> {
     if slow() {
         return None;
     }
-    counted_voxels(mri, border, label)
+    counted_voxels(mri, border, segborder, label)
 }
 
-/// The voxels of `mri` whose label is `label` or that lie on the border (`border`'s frame 0 not 0),
-/// x outermost, then y, then z: the voxels [`mri_voxels_in_label_with_partial_volume_effects`]'
-/// loop does not pass over, found straight from the buffers (relay 61 of track C) where both
-/// volumes are laid out as `MRIalloc` makes them ([`rows::plain_elems`]), of one extent, and every
-/// value of both is a whole `int` (no `FS-12` notice): there the loop's reads of the voxels it
-/// passes over note nothing. `None` otherwise (the loop then visits every voxel).
-fn counted_voxels(mri: &Mri, border: &Mri, label: i32) -> Option<Vec<(i32, i32, i32)>> {
-    let (md, _) = rows::plain_elems(mri)?;
+/// The voxels of `mri` whose label is `label` or that lie on the border (`border`'s frame 0 not 0;
+/// with `segborder`, a voxel of another label only where one of `border`'s later frames holds
+/// `label`), x outermost, then y, then z: the voxels
+/// [`mri_voxels_in_label_with_partial_volume_effects`]' loop does not pass over, found straight
+/// from the buffers in their order (relay 61 of track C) where both volumes are laid out as
+/// `MRIalloc` makes them ([`rows::plain_elems`]), of one extent, and every value of `mri` and of
+/// `border`'s frame 0 is a whole `int` (no `FS-12` notice): there the loop's reads of the voxels
+/// it passes over note nothing. `None` otherwise (the loop then visits every voxel).
+fn counted_voxels(mri: &Mri, border: &Mri, segborder: bool, label: i32) -> Option<LoopOrder> {
     let (bd, _) = rows::plain_elems(border)?;
     let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
     if (border.vg.width, border.vg.height, border.vg.depth) != (w, h, d) {
         return None;
     }
-    let whole = |v: f32| {
-        let x = f64::from(v);
-        (!(x.is_nan() || x >= 2147483648.0 || x <= -2147483649.0)).then_some(x as i32)
+    let bty = border.mtype;
+    let nvox = border.vox_per_vol as usize;
+    let frames = if segborder {
+        border.nframes.max(1) as usize
+    } else {
+        1
     };
-    let (mty, bty) = (mri.mtype, border.mtype);
-    let (wu, hu, du) = (w as usize, h as usize, d as usize);
-    let mut keys: Vec<u64> = Vec::new();
+    let target = label as f32;
+    in_loop_order(mri, |l, i| {
+        let b = whole(rows::elem_f32(bd, i, bty))?;
+        Some(
+            l == label
+                || (b != 0
+                    && (!segborder
+                        || (1..frames).any(|f| rows::elem_f32(bd, i + f * nvox, bty) == target))),
+        )
+    })
+}
+
+/// [`in_loop_order`] unless the tests asked for the voxel loops alone.
+pub(crate) fn in_loop_order_unless_slow(
+    seg: &Mri,
+    keep: impl FnMut(i32, usize) -> Option<bool>,
+) -> Option<LoopOrder> {
+    if slow() {
+        return None;
+    }
+    in_loop_order(seg, keep)
+}
+
+/// `(int)` of a voxel's value where it converts with no notice (`int_of`'s range).
+fn whole(v: f32) -> Option<i32> {
+    let x = f64::from(v);
+    (!(x.is_nan() || x >= 2147483648.0 || x <= -2147483649.0)).then_some(x as i32)
+}
+
+/// The voxels of a segmentation's frame 0 that `keep(label, index)` keeps, in the order of loops
+/// over x (outermost), then y, then z, found from its buffer in memory order (relay 61 of track
+/// C): a segmentation laid out as `MRIalloc` makes it ([`rows::plain_elems`]) of fewer than 2^32
+/// voxels, each a whole `int` (no `FS-12` notice) and `keep` answering for each; `None`
+/// otherwise. The places are kept in 32 bits and sorted.
+pub(crate) fn in_loop_order(
+    seg: &Mri,
+    mut keep: impl FnMut(i32, usize) -> Option<bool>,
+) -> Option<LoopOrder> {
+    let (sd, _) = rows::plain_elems(seg)?;
+    let sty = seg.mtype;
+    let (wu, hu, du) = (
+        seg.vg.width as usize,
+        seg.vg.height as usize,
+        seg.vg.depth as usize,
+    );
+    u32::try_from(wu.checked_mul(hu)?.checked_mul(du)?).ok()?;
+    let mut keys: Vec<u32> = Vec::new();
     for z in 0..du {
         for y in 0..hu {
             let row = wu * (y + hu * z);
             for x in 0..wu {
-                let l = whole(rows::elem_f32(md, row + x, mty))?;
-                let b = whole(rows::elem_f32(bd, row + x, bty))?;
-                if l == label || b != 0 {
-                    keys.push(((x * hu + y) * du + z) as u64);
+                let l = whole(rows::elem_f32(sd, row + x, sty))?;
+                if keep(l, row + x)? {
+                    keys.push(((x * hu + y) * du + z) as u32);
                 }
             }
         }
     }
     keys.sort_unstable();
-    let (hu, du) = (hu as u64, du as u64);
-    Some(
-        keys.into_iter()
-            .map(|k| ((k / du / hu) as i32, (k / du % hu) as i32, (k % du) as i32))
-            .collect(),
-    )
+    Some(LoopOrder {
+        keys: keys.into_iter(),
+        hu: hu as u32,
+        du: du as u32,
+    })
+}
+
+/// The voxels [`in_loop_order`] found: `(x, y, z)` from each sorted place `(x h + y) d + z`.
+pub(crate) struct LoopOrder {
+    keys: std::vec::IntoIter<u32>,
+    hu: u32,
+    du: u32,
+}
+
+impl Iterator for LoopOrder {
+    type Item = (i32, i32, i32);
+
+    fn next(&mut self) -> Option<(i32, i32, i32)> {
+        let k = self.keys.next()?;
+        let (hu, du) = (self.hu, self.du);
+        Some(((k / du / hu) as i32, (k / du % hu) as i32, (k % du) as i32))
+    }
 }
 
 /// Linux's default stack (8 MiB): FreeSurfer's three tables of `maxlabels` entries (4 bytes each)
@@ -1093,15 +1156,18 @@ pub fn mri_voxels_in_label_with_partial_volume_effects(
     let mut tables = WindowTables::new(maxlabels).filter(|_| !slow());
     // the voxels the loop does not pass over, in its order, found in the buffers' order (relay
     // 61 of track C); every voxel otherwise
-    let order: Box<dyn Iterator<Item = (i32, i32, i32)>> = match prescan(mri, border_vol, label) {
-        Some(v) => Box::new(v.into_iter()),
-        None => {
-            let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
-            Box::new(
-                (0..w).flat_map(move |x| (0..h).flat_map(move |y| (0..d).map(move |z| (x, y, z)))),
-            )
-        }
-    };
+    let order: Box<dyn Iterator<Item = (i32, i32, i32)>> =
+        match prescan(mri, border_vol, segborder.is_some(), label) {
+            Some(v) => Box::new(v),
+            None => {
+                let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
+                Box::new(
+                    (0..w).flat_map(move |x| {
+                        (0..h).flat_map(move |y| (0..d).map(move |z| (x, y, z)))
+                    }),
+                )
+            }
+        };
     for (x, y, z) in order {
         let v = mri_get_vox_val(g, err, mri, x, y, z, 0, 0)?;
         let vox_label = int_of(g, WHAT, f64::from(v));
@@ -1728,6 +1794,21 @@ mod tests {
                             "{mode:?}, type {ty}, odd {odd}, label {label}, given {given}"
                         );
                         cases += 1;
+                        // MRIsegStats's scan of the same segmentation (relay 61)
+                        let stats = |slow: bool| {
+                            SLOW.with(|c| c.set(slow));
+                            let mut g = Globals::new(mode);
+                            let mut e = Vec::new();
+                            let r =
+                                crate::segs::mri_seg_stats(&mut g, &mut e, &seg, label, &val, 0);
+                            SLOW.with(|c| c.set(false));
+                            (format!("{:?}", r.ok()), e, g.notices.as_slice().to_vec())
+                        };
+                        assert_eq!(
+                            stats(true),
+                            stats(false),
+                            "{mode:?}, type {ty}, odd {odd}, label {label}: MRIsegStats"
+                        );
                     }
                 }
             }

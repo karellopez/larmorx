@@ -320,3 +320,17 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   `the_plain_dilation_gives_the_voxel_functions_bytes`, `the_in_place_sums_give_the_matrix_functions_bits`,
   `the_real4_clear_and_copy_are_the_matrix_functions`, `the_buffer_histogram_gives_the_loops_counts`,
   `the_buffer_range_gives_the_loops_range`; `examples/sampler_bench.rs` against `validation/probes/fs-sampler/`.
+- Relay 61 of track C (speed and threads, bit for bit; `docs/findings/freesurfer-volume.md` §36): `src/mrihisto.rs`
+  `MRIhistoSegment`'s voxels on the run's threads (`segment_threads`: a copy of the program's state per thread,
+  slices in increasing order, notices per slice added in order; the voxel loop `segment_voxel` alone where a thread
+  cannot know the kept histogram's state or anything but notices changed) and the region histogram of a byte
+  window from its counts (`byte_counts`, `tally_byte_counts`); `src/resample.rs` `MRIresample`'s trilinear corners
+  from the buffer where all eight lie inside (`inner_corners`), the rows' first two terms once per column
+  (`row_heads`, `row_tails`: `mul_rows4`'s operations in its order), `ifloor` without `floor`'s call, a byte
+  destination written at its place; `src/labels.rs` `MRIcomputeLabelNbhd`'s windows from dense tables
+  (`WindowTables`), `MRIvoxelsInLabelWithPartialVolumeEffects` and `src/segs.rs` `MRIsegStats` visiting only the
+  voxels their loops count (`in_loop_order`: found in memory order, sorted into the loops' order), `int_of` without
+  `trunc`'s call. Tests: `the_threaded_histo_segment_gives_one_threads_labels`,
+  `the_byte_window_histogram_gives_the_loops_counts`, `the_truncating_floor_gives_floors_integers`,
+  `the_hoisted_rows_give_the_products_bits`, `the_window_tables_give_the_maps`,
+  `the_prescan_gives_the_loops_volume` (with `MRIsegStats`).

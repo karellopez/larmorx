@@ -27,6 +27,7 @@ python -P $T band [--write]              # the measures of every finished run ag
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--json out.json]
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
+python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
 python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8 --repeats 3
 ```
 
@@ -47,10 +48,14 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   PLAN.md §11.3's floor, whichever is wider) with a verdict per measure.
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
-  lines (one per descent step), the unfolding lines and the standard-error lines are counted apart, and the
+  lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the
   renormalisation's block is compared by its first and last lines, its fitted labels and its rejections (spec §5).
   `band` and `candidate` also print the morph's folds: negative nodes, the smallest volume ratio against the file's
   original positions, and the ratios below -10 (FS-272's range).
+- **`steps`**: the step count of each of the 48 descents (registration, level, sub-level, `init RMS`) in the recorded
+  run and the band runs, and a candidate's beside them (`OUTSIDE` when outside FreeSurfer's counts); each step but the
+  one that ends a descent prints an empty line (spec §5), so the count is the empty lines plus one. A diagnostic: the
+  counts are not judged.
 - **`speed`**: FreeSurfer (never served from the cache) and the candidate in turns at each thread count; medians.
 
 ## Results (the reference machine)
@@ -61,3 +66,7 @@ ds005003-sub-RS001; three perturbed realisations per head moved the morph by 0.3
 1.70 mm at the 95th percentile in the brain, with 99.58 to 99.80 % of the label voxels unchanged and the smallest Dice
 0.68, 0.78 and 0.78 per head; eight threads gave the recorded morphs byte for byte (ds000005-sub-01,
 ds000228-sub-pixar008); every run kept the 325 line forms in order, and no final morph had a negative node.
+
+Relay 29 (2026-12-13), `steps` on the three heads: FreeSurfer's step counts move widely under the perturbations
+(totals 575 to 636, 484 to 661 and 564 to 617 steps; the first descent 9 to 32, 22 to 26 and 14 to 38 steps); the
+recorded total equals the run's `Calls to gcamComputeGradient` (629 on ds000005-sub-01). The spec's §6.7 has the table.

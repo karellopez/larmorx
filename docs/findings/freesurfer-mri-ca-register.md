@@ -362,3 +362,38 @@ corner node on an exact lattice (6 rounds), jitter's 16,224 folds on ds000005's 
 halved time steps first) and 0. The Jacobian-only descent and the `neg @` line are reached by no
 recorded call and by none of the probe's states (each removal ended without folds); they are ported
 from the source, line by line, and wait for a state that reaches them.
+
+## Speed (relay 67)
+
+Relay 66 left one registration level level with FreeSurfer's at four threads. gdb profiles of three
+steps of a level at four threads (`time_pieces.sh`'s set R on ds000005; `validation/probes/fs-speed/
+children.py` lists a function's direct callees in such a profile) gave both sides the same shares
+for the step search (about two thirds) and the gradient (about a quarter), but put the port's metric
+properties at about 3.7 s of the level against FreeSurfer's 2.2 s: relay 63's rounds computed a few
+columns per thread into a buffer, waited for every thread, then stored them. Changes, all with the
+same bits:
+
+- The metric properties in one pass per chunk of columns, one chunk per thread: each node is
+  computed and stored at once, as FreeSurfer's loop does (no node's values depend on another's
+  stored ones); the two columns just outside a chunk, which another thread is changing, are copied
+  first as positions and position-invalid marks, the only things the loop reads of a neighbour and
+  never changes.
+- The same column loop at one thread, with plain arithmetic: the parallelepipeds' volumes are
+  computed with plain operations and a NaN volume (only) again with SSE's NaNs (a NaN anywhere
+  reaches the volume; the unit test builds NaN and infinite positions from their bits and compares
+  every path's areas bit for bit with the node-by-node loop `SHOW_NEG` keeps).
+- The removal of folds reads and writes its plain volumes straight from their buffers (the
+  positions, the byte marks, the warp) and tests a node's negative area instead of storing a mark it
+  reads only at once.
+
+Timings (`time_pieces.sh`, both sides alternating in one boxed loop, 3 rounds, medians, seconds,
+FreeSurfer / port; tracks C and the clean room's trial and the orchestrator ran beside, load 10 to
+13 of 32; logs `<scratch>/A/rl67/times-t3.log`, `times-t6.log`). M - P is 39 metric properties on
+ds000005's recorded positions (the final code); R - A three steps of a registration level (with the
+first one-pass version; the column loop's plain arithmetic came after):
+
+| threads | M - P | R - A |
+|---|---|---|
+| 1 | 3.72 / 2.74 | 43.20 / 41.27 |
+| 4 | 1.14 / 0.86 | 24.11 / 19.36 |
+| 8 | 1.09 / 0.74 | 19.42 / 16.08 |

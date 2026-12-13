@@ -206,3 +206,15 @@ groups them by label (FreeSurfer looks every label up in every node: the same va
 medians); the FLASH mappings use fresh matrices where FreeSurfer reuses its destinations (the same values);
 `compute_T1_PD` works on a copy of the class's means (FreeSurfer normalizes them in place and restores them,
 rounding them twice, in an atlas it then frees). `GCAapplyRenormalization` takes `out` and `ggca_label`.
+
+## Track D's relay 62: what `mri_ca_normalize` needs (queue item 3.3-14, a new file)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 12735-12760 | `GCAcomputeSampleCoords` | `src/normchan.rs` |
+| `utils/gca.cpp` 8235-8505 | `GCAnormalizeSamplesOneChannel` (FS-1466, FS-1472) | `src/normchan.rs` |
+| `utils/gca.cpp` 8507-8536 | `GCAnormalizeSamplesAllChannels` | `src/normchan.rs` |
+| `utils/gca.cpp` 11223-11290 | `GCAregularizeConditionalDensities` (FS-1467) | `src/normchan.rs` |
+
+Changes: the one-channel normalization's loops read and write the control and bias volumes' buffers in the loops'
+order where they are laid out in one buffer (the same values); a morph transform is not ported yet.

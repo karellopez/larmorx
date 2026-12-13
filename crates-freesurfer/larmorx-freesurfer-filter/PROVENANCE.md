@@ -59,6 +59,12 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
 
 ## Changes from the originals
 
+- (track D's relay 62, `mri_ca_normalize`'s speed; the same values) `MRIbuildVoronoiDiagram` of a short field grows
+  from its frontier as the byte and float versions do (interior voxels by fixed offsets, a byte control volume's
+  bytes read straight, its `CONTROL_TMP` marks cleared in place); `MRImean` of a byte or short volume laid out in one
+  buffer sums its windows as running integer box sums (each sum a whole number below 2^24 in magnitude, exact in
+  FreeSurfer's `float` sum in any order).
+
 - The distance volume's frame 0 is read and written in its own bytes (no copy); the status volume
   is a byte array of the extent (FreeSurfer's `MRIalloc` of bytes, allocated the same way).
 - The points `Run` appends to the alive list are not kept (nothing reads them).

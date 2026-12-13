@@ -6,11 +6,22 @@ larmorx's build). It takes recon-all's arguments after its own, as the open comp
 `validation/investigations/freesurfer-mri-ca-register-compare/` gives them (the spec's §6.5):
 
 ```sh
-fs-careg-candidate [--upstream-defects fix|reproduce] [--n-threads N] [--stage initial|full] <mri_ca_register's arguments>
+fs-careg-candidate [--upstream-defects fix|reproduce] [--n-threads N] [--stage initial|reg1|reg2|reg3|full] <mri_ca_register's arguments>
 ```
 
 `--stage initial` writes the initial morph (the affine's placement, §4.3) without registering (for checking the
-files' fixed fields); the thread count is `--n-threads`, else `-threads`, else `OMP_NUM_THREADS`.
+files' fixed fields); `reg1` to `reg3` stop after that many registrations (`reg1` with the renormalisation) and write
+their morph; the thread count is `--n-threads`, else `-threads`, else `OMP_NUM_THREADS`.
+
+Diagnostics outside FreeSurfer's behaviour (environment variables, relay 28): `LARMORX_CAREG_TRACE=1` (a line per
+descent step on standard error: kind, step, RMS, change, the end rule's state), `LARMORX_CAREG_FITDUMP=1` (the
+renormalisation's fit objective near the scales 0.5 to 1.7), `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>[,...]` (a
+label's fitted scale replaced), `LARMORX_CAREG_RENORM_REGISTERED=1` (the renormalisation from the morph after
+registration 1, the spec's literal reading, instead of the initial placement FreeSurfer's scales follow).
+
+`tools/` (relay 28): `by_label.py` (a morph's displacement from FreeSurfer's reference per node label, mean and 95th
+percentile in the brain, for the tool's work folders or morph paths) and `label_shift.py` (the mean displacement
+vector of given labels, current and original positions).
 
 ## Build and run (on the reference machine)
 

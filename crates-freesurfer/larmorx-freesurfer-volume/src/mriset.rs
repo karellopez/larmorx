@@ -20,11 +20,11 @@ use larmorx_freesurfer_core::utils::{most_frequent_int_list, nint};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::ctab::ctab_deep_copy;
 use larmorx_freesurfer_mri::mri::{
-    MAX_INDEX, MRI_INT, MRI_UCHAR, Mri, mri_alloc_sequence, mri_copy_header,
-    mri_copy_pulse_parameters, mri_free,
+    MAX_INDEX, MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc_sequence,
+    mri_copy_header, mri_copy_pulse_parameters, mri_free,
 };
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_val, set_plain};
 
 use crate::arith::{
     Pair, Tri, Vols, check_dims, clone_into, fequal, getv, mri_clone, mri_clone_by_space,
@@ -227,7 +227,6 @@ pub fn mri_dilate(
     err: &mut dyn Write,
     p: Pair,
 ) -> Result<Ret<Mri>, Fatal> {
-    const WHAT: &str = "MRIdilate";
     let src_type = match &p {
         Pair::New(s) | Pair::Given(s, _) => s.mtype,
         Pair::Same(m) => m.mtype,
@@ -238,35 +237,134 @@ pub fn mri_dilate(
     let (src_own, mut dst) = resolve(g, out, err, p)?;
     {
         let (src, d) = parts(src_own, &mut dst);
-        let (w, h, dd, nf) = (src.vg.width, src.vg.height, src.vg.depth, src.nframes);
-        let [xmin, xmax, ymin, ymax, zmin, zmax] = grown_box(w, h, dd, nf, |x, y, z, f| {
-            Ok(nearest(g, err, src, x, y, z, f) > 0.0)
-        })?;
-        for f in 0..nf {
-            for z in zmin..=zmax {
-                for y in ymin..=ymax {
-                    for x in xmin..=xmax {
-                        let mut max_val = 0.0f64;
-                        for z0 in -1..=1 {
-                            let zi = index(g, err, WHAT, src, Axis::Z, z + z0)?;
-                            for y0 in -1..=1 {
-                                let yi = index(g, err, WHAT, src, Axis::Y, y + y0)?;
-                                for x0 in -1..=1 {
-                                    let xi = index(g, err, WHAT, src, Axis::X, x + x0)?;
-                                    let val = nearest(g, err, src, xi, yi, zi, f);
-                                    if val > max_val {
-                                        max_val = val;
-                                    }
+        if !dilate_plain(g, err, src, d)? {
+            dilate_voxels(g, err, src, d)?;
+        }
+    }
+    finish(g, out, err, dst)
+}
+
+/// `MRIdilate`'s loops through the samplers and `MRIsetVoxVal` (a source that is not bytes).
+fn dilate_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    src: &Mri,
+    d: &mut Mri,
+) -> Result<(), Fatal> {
+    const WHAT: &str = "MRIdilate";
+    let (w, h, dd, nf) = (src.vg.width, src.vg.height, src.vg.depth, src.nframes);
+    let [xmin, xmax, ymin, ymax, zmin, zmax] = grown_box(w, h, dd, nf, |x, y, z, f| {
+        Ok(nearest(g, err, src, x, y, z, f) > 0.0)
+    })?;
+    for f in 0..nf {
+        for z in zmin..=zmax {
+            for y in ymin..=ymax {
+                for x in xmin..=xmax {
+                    let mut max_val = 0.0f64;
+                    for z0 in -1..=1 {
+                        let zi = index(g, err, WHAT, src, Axis::Z, z + z0)?;
+                        for y0 in -1..=1 {
+                            let yi = index(g, err, WHAT, src, Axis::Y, y + y0)?;
+                            for x0 in -1..=1 {
+                                let xi = index(g, err, WHAT, src, Axis::X, x + x0)?;
+                                let val = nearest(g, err, src, xi, yi, zi, f);
+                                if val > max_val {
+                                    max_val = val;
                                 }
                             }
                         }
-                        mri_set_vox_val(g, err, d, x, y, z, f, max_val as f32, 0)?;
+                    }
+                    mri_set_vox_val(g, err, d, x, y, z, f, max_val as f32, 0)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `MRIdilate` of a source that is not bytes, straight on its buffer (relay 60 of track C): when
+/// the source is [`rows::plain_elems`] and its index tables clamp ([`tables_clamp`]), the nearest
+/// samples at the voxels are the voxels read as `float`s with no notice, so the grown box and
+/// each voxel's largest neighbour (0 and up, a NaN never wins; the largest of a set does not
+/// depend on the order) are taken from the buffer, the voxels of each frame's box on the run's
+/// threads (FreeSurfer runs the box's slices on OpenMP's), and written in FreeSurfer's order
+/// through [`set_plain`] where the destination is plain (the same bytes), else
+/// [`mri_set_vox_val`] (its notices in the same order). `false` (nothing done) otherwise.
+fn dilate_plain(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    src: &Mri,
+    d: &mut Mri,
+) -> Result<bool, Fatal> {
+    let Some((c, _)) = rows::plain_elems(src) else {
+        return Ok(false);
+    };
+    if !tables_clamp(src) {
+        return Ok(false);
+    }
+    let (w, h, dd, nf) = (src.vg.width, src.vg.height, src.vg.depth, src.nframes);
+    let (wu, hu) = (w as usize, h as usize);
+    let ty = src.mtype;
+    // `(float)` of the voxel, as `MRIsampleVolumeFrameType`'s nearest sample reads it
+    let at = move |i: usize| -> f32 { rows::elem_f32(c, i, ty) };
+    let idx = |x: i32, y: i32, z: i32, f: i32| {
+        ((f as usize * dd as usize + z as usize) * hu + y as usize) * wu + x as usize
+    };
+    let [xmin, xmax, ymin, ymax, zmin, zmax] = grown_box(w, h, dd, nf, |x, y, z, f| {
+        Ok(f64::from(at(idx(x, y, z, f))) > 0.0)
+    })?;
+    if xmin > xmax || ymin > ymax || zmin > zmax {
+        return Ok(true);
+    }
+    let (bw, bh) = ((xmax - xmin + 1) as usize, (ymax - ymin + 1) as usize);
+    let bd = (zmax - zmin + 1) as usize;
+    let plain = PlainVoxels::of(d);
+    // a few slices of the box at a time (two per thread, at least 8): FreeSurfer writes into the
+    // destination and holds no copy, so neither does this beyond those slices (the memory rule)
+    let chunk = (2 * g.threads.max(1)).max(8).min(bd);
+    let mut vals = vec![0.0f32; bw * bh * chunk];
+    for f in 0..nf {
+        for c0 in (0..bd).step_by(chunk) {
+            let n = chunk.min(bd - c0);
+            on_slabs(g.threads, &mut vals[..bw * bh * n], bw * bh, |k0, part| {
+                for (k, sl) in part.chunks_mut(bw * bh).enumerate() {
+                    let z = zmin + (c0 + k0 + k) as i32;
+                    for y in ymin..=ymax {
+                        for x in xmin..=xmax {
+                            let mut max_val = 0.0f64;
+                            for z0 in -1..=1 {
+                                let zi = (z + z0).clamp(0, dd - 1);
+                                for y0 in -1..=1 {
+                                    let yi = (y + y0).clamp(0, h - 1);
+                                    for x0 in -1..=1 {
+                                        let xi = (x + x0).clamp(0, w - 1);
+                                        let val = f64::from(at(idx(xi, yi, zi, f)));
+                                        if val > max_val {
+                                            max_val = val;
+                                        }
+                                    }
+                                }
+                            }
+                            sl[(y - ymin) as usize * bw + (x - xmin) as usize] = max_val as f32;
+                        }
+                    }
+                }
+            });
+            let mut i = 0;
+            for z in zmin + c0 as i32..zmin + (c0 + n) as i32 {
+                for y in ymin..=ymax {
+                    for x in xmin..=xmax {
+                        let v = vals[i];
+                        i += 1;
+                        if !plain.is_some_and(|p| set_plain(g, d, &p, x, y, z, f, v)) {
+                            mri_set_vox_val(g, err, d, x, y, z, f, v, 0)?;
+                        }
                     }
                 }
             }
         }
     }
-    finish(g, out, err, dst)
+    Ok(true)
 }
 
 // ---- relay 23: the rest of mriset.cpp's reached functions -------------------------------------
@@ -738,7 +836,7 @@ pub fn mri_erode(
         } else {
             need_voxels(g, err, WHAT, src)?;
             need_voxels(g, err, WHAT, d)?;
-            if erode_bytes_inside(src, d) {
+            if erode_bytes_inside(src, d, g.threads) {
                 return finish(g, out, err, dst);
             }
             for z in 0..dd {
@@ -766,15 +864,18 @@ pub fn mri_erode(
 
 /// `MRIerode`'s byte erosion when every access lies inside both volumes (byte volumes of one
 /// extent with voxels, index tables that clamp to the nearest voxel): each voxel the smallest
-/// byte of its clamped 3 x 3 x 3 box, taken along x, then y, then z (the same voxels as the
-/// neighbourhood's scan). `false` (nothing written) otherwise.
-fn erode_bytes_inside(src: &Mri, d: &mut Mri) -> bool {
+/// byte of its clamped 3 x 3 x 3 box, taken along x and y slice by slice, then along z (the same
+/// voxels as the neighbourhood's scan; the smallest of bytes does not depend on the order), on
+/// the run's threads (FreeSurfer runs its slices on OpenMP's; relay 60 of track C). `false`
+/// (nothing written) otherwise.
+fn erode_bytes_inside(src: &Mri, d: &mut Mri, threads: usize) -> bool {
     if !bytes_inside(src, d) {
         return false;
     }
     let (w, h, dd) = (src.vg.width, src.vg.height, src.vg.depth);
     let (wu, hu, du) = (w as usize, h as usize, dd as usize);
-    let s = &src.chunk.as_ref().expect("voxels")[..wu * hu * du];
+    let slab = wu * hu;
+    let s = &src.chunk.as_ref().expect("voxels")[..slab * du];
     let min3 = |v: &[u8], i: usize, n: usize, stride: usize| -> u8 {
         let a = if i > 0 { v[(i - 1) * stride] } else { v[0] };
         let c = if i + 1 < n {
@@ -784,32 +885,65 @@ fn erode_bytes_inside(src: &Mri, d: &mut Mri) -> bool {
         };
         a.min(v[i * stride]).min(c)
     };
-    let mut ax = vec![0u8; s.len()];
-    for r in 0..hu * du {
-        let row = &s[r * wu..(r + 1) * wu];
-        for x in 0..wu {
-            ax[r * wu + x] = min3(row, x, wu, 1);
-        }
-    }
+    // along x, then y, in each slice
     let mut ay = vec![0u8; s.len()];
-    for z in 0..du {
-        for x in 0..wu {
-            let col = &ax[z * hu * wu + x..];
+    on_slabs(threads, &mut ay, slab, |z0, part| {
+        let mut ax = vec![0u8; slab];
+        for (k, out) in part.chunks_mut(slab).enumerate() {
+            let sl = &s[(z0 + k) * slab..(z0 + k + 1) * slab];
             for y in 0..hu {
-                ay[(z * hu + y) * wu + x] = min3(col, y, hu, wu);
+                let row = &sl[y * wu..(y + 1) * wu];
+                for x in 0..wu {
+                    ax[y * wu + x] = min3(row, x, wu, 1);
+                }
+            }
+            for y in 0..hu {
+                for x in 0..wu {
+                    out[y * wu + x] = min3(&ax[x..], y, hu, wu);
+                }
             }
         }
-    }
-    let out = &mut d.chunk.as_mut().expect("voxels")[..wu * hu * du];
-    for y in 0..hu {
-        for x in 0..wu {
-            let col = &ay[y * wu + x..];
-            for z in 0..du {
-                out[(z * hu + y) * wu + x] = min3(col, z, du, wu * hu);
+    });
+    // along z: the slice and its two neighbours (clamped)
+    let out = &mut d.chunk.as_mut().expect("voxels")[..slab * du];
+    on_slabs(threads, out, slab, |z0, part| {
+        for (k, o) in part.chunks_mut(slab).enumerate() {
+            let z = z0 + k;
+            let (a, b, c) = (
+                &ay[z.saturating_sub(1) * slab..][..slab],
+                &ay[z * slab..][..slab],
+                &ay[(z + 1).min(du - 1) * slab..][..slab],
+            );
+            for i in 0..slab {
+                o[i] = a[i].min(b[i]).min(c[i]);
             }
         }
-    }
+    });
     true
+}
+
+/// `f(first, part)` for the slabs of `slab` elements of `out` on up to `threads` threads, each
+/// thread a run of whole slabs (`first` the index of its first slab); every slab is written by
+/// one thread only, so the result does not depend on the thread count.
+fn on_slabs<T: Send>(
+    threads: usize,
+    out: &mut [T],
+    slab: usize,
+    f: impl Fn(usize, &mut [T]) + Sync,
+) {
+    let n = out.len().checked_div(slab).unwrap_or(0);
+    let t = threads.clamp(1, n.max(1));
+    if t == 1 {
+        f(0, out);
+        return;
+    }
+    let per = n.div_ceil(t);
+    std::thread::scope(|sc| {
+        for (k, part) in out.chunks_mut(per * slab).enumerate() {
+            let f = &f;
+            sc.spawn(move || f(k * per, part));
+        }
+    });
 }
 
 /// Whether a byte morphology step may read and write the voxels directly: byte volumes of one
@@ -818,14 +952,6 @@ fn erode_bytes_inside(src: &Mri, d: &mut Mri) -> bool {
 /// neighbourhood lies inside both volumes).
 fn bytes_inside(src: &Mri, d: &Mri) -> bool {
     let (w, h, dd) = (src.vg.width, src.vg.height, src.vg.depth);
-    let clamps = |t: &Option<Vec<i32>>, n: i32| {
-        let t = t.as_deref().unwrap_or(&[]);
-        let k0 = i64::from(MAX_INDEX) - 1;
-        n > 0
-            && k0 >= 0
-            && (k0 + i64::from(n) + 2) as usize <= t.len()
-            && (-1..=n).all(|i| Mri::index(t, i) == i.clamp(0, n - 1))
-    };
     let dense = |m: &Mri| {
         m.mtype == MRI_UCHAR
             && m.vox_per_row == w as u64
@@ -837,13 +963,26 @@ fn bytes_inside(src: &Mri, d: &Mri) -> bool {
     if (d.vg.width, d.vg.height, d.vg.depth) != (w, h, dd)
         || !dense(src)
         || !dense(d)
-        || !clamps(&src.xi, w)
-        || !clamps(&src.yi, h)
-        || !clamps(&src.zi, dd)
+        || !tables_clamp(src)
     {
         return false;
     }
     true
+}
+
+/// Whether `m`'s index tables clamp every index from -1 to the extent to the nearest voxel on the
+/// three axes (each access of a 3 x 3 x 3 neighbourhood then lies inside the volume, with no
+/// notice).
+fn tables_clamp(m: &Mri) -> bool {
+    let clamps = |t: &Option<Vec<i32>>, n: i32| {
+        let t = t.as_deref().unwrap_or(&[]);
+        let k0 = i64::from(MAX_INDEX) - 1;
+        n > 0
+            && k0 >= 0
+            && (k0 + i64::from(n) + 2) as usize <= t.len()
+            && (-1..=n).all(|i| Mri::index(t, i) == i.clamp(0, n - 1))
+    };
+    clamps(&m.xi, m.vg.width) && clamps(&m.yi, m.vg.height) && clamps(&m.zi, m.vg.depth)
 }
 
 /// `MRIdilateUchar`'s dilation when [`bytes_inside`] holds: the bounding box of the nonzero bytes
@@ -1932,7 +2071,6 @@ pub fn mri_mask(
     mask: i32,
     out_val: f32,
 ) -> Result<Ret<Mri>, Fatal> {
-    const WHAT: &str = "MRImask";
     let mut allow = 1;
     if let Some(a) = env.get("FS_MRIMASK_ALLOW_DIFF_GEOM") {
         let mut st = cscan::Bytes::new(a.as_encoded_bytes());
@@ -1974,6 +2112,22 @@ pub fn mri_mask(
         );
         return Ok(v.null());
     }
+    if !mask_plain(g, &mut v, mri_mask, mask, out_val) {
+        mask_voxels(g, err, &mut v, mri_mask, mask, out_val)?;
+    }
+    Ok(v.done())
+}
+
+/// `MRImask`'s loop over the voxels, through `MRIgetVoxVal` and `MRIsetVoxVal`.
+fn mask_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    v: &mut Vols,
+    mri_mask: &Mri,
+    mask: i32,
+    out_val: f32,
+) -> Result<(), Fatal> {
+    const WHAT: &str = "MRImask";
     let (w, h, d, nf) = (
         v.a().vg.width,
         v.a().vg.height,
@@ -1989,14 +2143,107 @@ pub fn mri_mask(
                     let val = if mask_val == mask {
                         out_val
                     } else {
-                        getv(g, err, &v, true, x, y, z, f)?
+                        getv(g, err, v, true, x, y, z, f)?
                     };
-                    setv(g, err, &mut v, x, y, z, f, val)?;
+                    setv(g, err, v, x, y, z, f, val)?;
                 }
             }
         }
     }
-    Ok(v.done())
+    Ok(())
+}
+
+/// [`mask_voxels`] straight on the buffers (relay 60 of track C, speed only: about 1.4 s through
+/// the voxel functions on a 256^3 volume): when the source and the destination are the same
+/// [`PlainVoxels`] layout (bytes, shorts, unsigned shorts or `float`s; the source's value then
+/// stored back is its own bytes), the mask a [`PlainVoxels`] volume of their width, height and
+/// depth (an integer mask's value is its own `int`; a `float` mask's goes through [`int_of`], its
+/// notices in the same order) and `out_val` a value the destination stores without a notice (not
+/// NaN for an integer type): the same bytes and notices. `false`, with nothing done, otherwise.
+fn mask_plain(g: &mut Globals, v: &mut Vols, mri_mask: &Mri, mask: i32, out_val: f32) -> bool {
+    const WHAT: &str = "MRImask";
+    let (src, _, dst) = v.split();
+    let Some(pd) = PlainVoxels::of(dst) else {
+        return false;
+    };
+    let (w, h, d, nf) = (dst.vg.width, dst.vg.height, dst.vg.depth, dst.nframes);
+    let size = match dst.mtype {
+        MRI_UCHAR => 1usize,
+        MRI_SHORT | MRI_USHRT => 2,
+        MRI_FLOAT => 4,
+        _ => return false,
+    };
+    if size != 4 && out_val.is_nan() {
+        return false;
+    }
+    if let Some(s) = src {
+        let same = (s.vg.width, s.vg.height, s.vg.depth, s.nframes) == (w, h, d, nf);
+        if !same || s.mtype != dst.mtype || PlainVoxels::of(s).is_none() {
+            return false;
+        }
+    }
+    let mk = match mri_mask.mtype {
+        MRI_UCHAR => 1usize,
+        MRI_SHORT | MRI_USHRT => 2,
+        MRI_FLOAT => 4,
+        _ => return false,
+    };
+    let same = (mri_mask.vg.width, mri_mask.vg.height, mri_mask.vg.depth) == (w, h, d);
+    if !same || PlainVoxels::of(mri_mask).is_none() {
+        return false;
+    }
+    let Some(mc) = mri_mask.chunk.as_deref() else {
+        return false;
+    };
+    let mtype = mri_mask.mtype;
+    let nvox = (w as usize) * (h as usize) * (d as usize);
+    // the bytes `out_val` is stored as (written by `set_plain` at the first masked voxel)
+    let mut out_bytes: Option<[u8; 4]> = None;
+    for i in 0..nvox {
+        let o = i * mk;
+        let mask_val = match mtype {
+            MRI_UCHAR => i32::from(mc[o]),
+            MRI_SHORT => i32::from(i16::from_le_bytes([mc[o], mc[o + 1]])),
+            MRI_USHRT => i32::from(u16::from_le_bytes([mc[o], mc[o + 1]])),
+            _ => {
+                let b: [u8; 4] = mc[o..o + 4].try_into().expect("four bytes");
+                int_of(g, WHAT, f64::from(f32::from_le_bytes(b)))
+            }
+        };
+        if mask_val == mask {
+            for f in 0..nf as usize {
+                let o = (f * nvox + i) * size;
+                match out_bytes {
+                    Some(b) => {
+                        dst.chunk.as_mut().expect("voxels")[o..o + size].copy_from_slice(&b[..size])
+                    }
+                    None => {
+                        let (x, y, z) = (
+                            (i % w as usize) as i32,
+                            ((i / w as usize) % h as usize) as i32,
+                            (i / (w as usize * h as usize)) as i32,
+                        );
+                        let done = set_plain(g, dst, &pd, x, y, z, f as i32, out_val);
+                        debug_assert!(done, "a value set_plain stores");
+                        let mut b = [0u8; 4];
+                        b[..size]
+                            .copy_from_slice(&dst.chunk.as_ref().expect("voxels")[o..o + size]);
+                        out_bytes = Some(b);
+                    }
+                }
+            }
+        } else if let Some(s) = src {
+            let (sc, dc) = (
+                s.chunk.as_deref().expect("voxels"),
+                dst.chunk.as_mut().expect("voxels"),
+            );
+            for f in 0..nf as usize {
+                let o = (f * nvox + i) * size;
+                dc[o..o + size].copy_from_slice(&sc[o..o + size]);
+            }
+        }
+    }
+    true
 }
 
 /// `MRInMask(mask)`: the number of voxels of every frame above 0.5 (`double`).
@@ -2666,6 +2913,331 @@ mod tests {
     use super::*;
     use larmorx_core::defects::UpstreamDefects;
     use larmorx_freesurfer_mri::mri::mri_alloc;
+
+    /// The byte erosion's slabs give the same bytes at every thread count, and the smallest byte
+    /// of each voxel's clamped 3 x 3 x 3 box (relay 60: on the run's threads).
+    #[test]
+    fn byte_erosion_is_the_clamped_box_minimum_at_every_thread_count() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        for (w, h, d) in [
+            (1, 1, 1),
+            (1, 5, 3),
+            (7, 1, 4),
+            (9, 8, 7),
+            (12, 11, 10),
+            (33, 5, 17),
+        ] {
+            let mut g = Globals::new(UpstreamDefects::Fix);
+            let (mut o, mut e) = (Vec::new(), Vec::new());
+            let mut src = mri_alloc(&mut g, &mut o, &mut e, w, h, d, MRI_UCHAR).unwrap();
+            for b in src.chunk.as_mut().unwrap().iter_mut() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                *b = (seed >> 40) as u8 | if seed.is_multiple_of(5) { 0 } else { 0x40 };
+            }
+            let s = src.chunk.clone().unwrap();
+            let at = |x: i32, y: i32, z: i32| ((z * h + y) * w + x) as usize;
+            let mut want = vec![0u8; s.len()];
+            for z in 0..d {
+                for y in 0..h {
+                    for x in 0..w {
+                        let mut m = 255u8;
+                        for zk in -1..=1 {
+                            for yk in -1..=1 {
+                                for xk in -1..=1 {
+                                    m = m.min(
+                                        s[at(
+                                            (x + xk).clamp(0, w - 1),
+                                            (y + yk).clamp(0, h - 1),
+                                            (z + zk).clamp(0, d - 1),
+                                        )],
+                                    );
+                                }
+                            }
+                        }
+                        want[at(x, y, z)] = m;
+                    }
+                }
+            }
+            for threads in [1, 2, 3, 8, 13] {
+                g.threads = threads;
+                let got = mri_erode(&mut g, &mut o, &mut e, Pair::New(&src))
+                    .unwrap()
+                    .into_new()
+                    .unwrap();
+                assert_eq!(
+                    got.chunk.as_ref().unwrap()[..want.len()],
+                    want[..],
+                    "{w} x {h} x {d}, {threads} threads"
+                );
+            }
+        }
+    }
+
+    /// `MRIdilate` of a source that is not bytes, straight on its buffer and on threads
+    /// ([`dilate_plain`]), gives the samplers' and `MRIsetVoxVal`'s ([`dilate_voxels`]) bytes,
+    /// notices and messages: sources of shorts, unsigned shorts, ints (beyond 2^24) and `float`s
+    /// (NaNs of several payloads, a signalling one, built from their bits, infinities, negative
+    /// values), one and two frames, destinations of the same type and of others (bytes, shorts,
+    /// ints: clipped and rounded), sources with nothing above 0, 1, 3 and 8 threads, both modes.
+    #[test]
+    fn the_plain_dilation_gives_the_voxel_functions_bytes() {
+        let floats = [
+            f32::from_bits(0x7fc0_0123),
+            f32::from_bits(0xffc0_0042),
+            f32::from_bits(0x7f80_0001),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            3.0e9,
+            -0.0,
+            70000.5,
+        ];
+        let mut seed = 0xd1a7_e000u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for ty in [MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT] {
+                for dty in [None, Some(MRI_UCHAR), Some(MRI_SHORT), Some(MRI_INT)] {
+                    for (w, h, d, nf, density) in [
+                        (6, 5, 4, 1, 3u64),
+                        (9, 7, 5, 2, 9),
+                        (1, 4, 3, 1, 2),
+                        (5, 6, 7, 1, 0),
+                        (11, 3, 9, 2, 40),
+                        (4, 3, 37, 2, 5),
+                    ] {
+                        let mut g = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut src =
+                            mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, ty, nf).unwrap();
+                        let c = src.chunk.as_mut().unwrap();
+                        match ty {
+                            MRI_FLOAT => {
+                                for v in c.as_chunks_mut::<4>().0 {
+                                    let r = next();
+                                    let x = if density == 0 || r % density != 0 {
+                                        -((r % 7) as f32)
+                                    } else if r % 3 == 0 {
+                                        floats[(r / 3 % floats.len() as u64) as usize]
+                                    } else {
+                                        ((r >> 8) % 100_000) as f32 / 8.0
+                                    };
+                                    *v = x.to_le_bytes();
+                                }
+                            }
+                            MRI_INT => {
+                                for v in c.as_chunks_mut::<4>().0 {
+                                    let r = next();
+                                    let x = if density == 0 || r % density != 0 {
+                                        -((r % 7) as i32)
+                                    } else {
+                                        (r >> 20) as i32
+                                    };
+                                    *v = x.to_le_bytes();
+                                }
+                            }
+                            _ => {
+                                for v in c.as_chunks_mut::<2>().0 {
+                                    let r = next();
+                                    let x = if density == 0 || r % density != 0 {
+                                        0u16
+                                    } else {
+                                        (r >> 30) as u16
+                                    };
+                                    *v = x.to_le_bytes();
+                                }
+                            }
+                        }
+                        let dt = dty.unwrap_or(ty);
+                        let mut fill =
+                            mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, dt, nf).unwrap();
+                        for b in fill.chunk.as_mut().unwrap().iter_mut() {
+                            *b = (next() & 0x3f) as u8;
+                        }
+                        cases += 1;
+                        let mut results = Vec::new();
+                        for (plain, threads) in [(false, 1), (true, 1), (true, 3), (true, 8)] {
+                            let mut g = Globals::new(mode);
+                            g.threads = threads;
+                            let mut e = Vec::new();
+                            let mut dst =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, dt, nf)
+                                    .unwrap();
+                            dst.chunk.clone_from(&fill.chunk);
+                            if plain {
+                                assert!(dilate_plain(&mut g, &mut e, &src, &mut dst).unwrap());
+                            } else {
+                                dilate_voxels(&mut g, &mut e, &src, &mut dst).unwrap();
+                            }
+                            results.push((dst.chunk.clone(), e, g.notices.as_slice().to_vec()));
+                        }
+                        for r in &results[1..] {
+                            assert!(
+                                *r == results[0],
+                                "type {ty} into {dt}, {w} x {h} x {d} x {nf}, density {density}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cases >= 190);
+    }
+
+    /// `MRImask`'s loop straight on the buffers ([`mask_plain`]) gives the voxel functions'
+    /// ([`mask_voxels`]) bytes and notices: sources of bytes, shorts, unsigned shorts and
+    /// `float`s (NaNs of several payloads, a signalling one included, built from their bits,
+    /// infinities), masks of those types (`float` masks with NaNs and values beyond `int`: FS-12
+    /// in order), one and two frames, a new, a given and the same destination, mask values and
+    /// out values of every kind; and it declines what it does not take (an `int` mask, an
+    /// integer destination with a NaN out value, a mask of another size), in both modes.
+    #[test]
+    fn the_plain_mask_gives_the_voxel_functions_bytes() {
+        let floats = [
+            f32::from_bits(0x7fc0_0123),
+            f32::from_bits(0xffc0_0042),
+            f32::from_bits(0x7f80_0001),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            3.0e9,
+            -3.0e9,
+            -0.0,
+            0.7,
+            1.2,
+        ];
+        let mut seed = 0x5eed_1a5cu64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let fill = |m: &mut Mri, next: &mut dyn FnMut() -> u64, levels: u64| {
+            let ty = m.mtype;
+            let c = m.chunk.as_mut().expect("voxels");
+            match ty {
+                MRI_FLOAT => {
+                    for v in c.as_chunks_mut::<4>().0 {
+                        let r = next();
+                        let x = if r.is_multiple_of(6) {
+                            floats[(r / 6 % floats.len() as u64) as usize]
+                        } else {
+                            ((r >> 8) % levels) as f32
+                        };
+                        *v = x.to_le_bytes();
+                    }
+                }
+                MRI_SHORT | MRI_USHRT => {
+                    for v in c.as_chunks_mut::<2>().0 {
+                        let r = next();
+                        let x = if r.is_multiple_of(4) {
+                            r >> 20
+                        } else {
+                            r % levels
+                        };
+                        *v = (x as u16).to_le_bytes();
+                    }
+                }
+                _ => {
+                    for b in c.iter_mut() {
+                        let r = next();
+                        *b = if r.is_multiple_of(4) {
+                            (r >> 20) as u8
+                        } else {
+                            (r % levels) as u8
+                        };
+                    }
+                }
+            }
+        };
+        let (w, h, d) = (5, 4, 3);
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for ty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_FLOAT, MRI_INT] {
+                for mty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_FLOAT, MRI_INT] {
+                    for nf in [1, 2] {
+                        for (mask, out_val) in [
+                            (0, 0.0f32),
+                            (1, 300.7),
+                            (0, -5.5),
+                            (2, f32::from_bits(0x7fc0_0077)),
+                            (i32::MIN, 1.0),
+                            (0, f32::INFINITY),
+                        ] {
+                            for pair in 0..3 {
+                                let mut g = Globals::new(mode);
+                                let (mut o, mut e) = (Vec::new(), Vec::new());
+                                let mut src =
+                                    mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, ty, nf)
+                                        .expect("a volume");
+                                fill(&mut src, &mut next, 3);
+                                let msz = if cases % 17 == 0 { w - 1 } else { w };
+                                let mut mk =
+                                    mri_alloc_sequence(&mut g, &mut o, &mut e, msz, h, d, mty, 1)
+                                        .expect("a mask");
+                                fill(&mut mk, &mut next, 3);
+                                let dup = |m: &Mri| {
+                                    let mut g = Globals::new(mode);
+                                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                                    let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
+                                    let mut c = mri_alloc_sequence(
+                                        &mut g, &mut o, &mut e, w, h, d, m.mtype, m.nframes,
+                                    )
+                                    .expect("a copy");
+                                    c.chunk.clone_from(&m.chunk);
+                                    c
+                                };
+                                let mut given = dup(&src);
+                                fill(&mut given, &mut next, 9);
+                                cases += 1;
+                                let run = |plain: bool| {
+                                    let mut g = Globals::new(mode);
+                                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                                    let (mut s2, mut d2) = (dup(&src), dup(&given));
+                                    let p = match pair {
+                                        0 => Pair::New(&src),
+                                        1 => Pair::Given(&src, &mut d2),
+                                        _ => Pair::Same(&mut s2),
+                                    };
+                                    let (mut v, _) = Vols::of_pair(p);
+                                    clone_into(&mut g, &mut o, &mut e, &mut v).expect("a clone");
+                                    let took =
+                                        plain && mask_plain(&mut g, &mut v, &mk, mask, out_val);
+                                    if !plain {
+                                        mask_voxels(&mut g, &mut e, &mut v, &mk, mask, out_val)
+                                            .expect("masked");
+                                    }
+                                    let bytes = v.dref().chunk.clone();
+                                    (took, bytes, e, g.notices.as_slice().to_vec())
+                                };
+                                let (took, b1, e1, n1) = run(true);
+                                let expect = ty != MRI_INT
+                                    && mty != MRI_INT
+                                    && msz == w
+                                    && (ty == MRI_FLOAT || !out_val.is_nan());
+                                assert_eq!(took, expect, "type {ty} mask {mty} {mask} {out_val}");
+                                if took {
+                                    let (_, b2, e2, n2) = run(false);
+                                    assert_eq!(
+                                        (b1, e1, n1),
+                                        (b2, e2, n2),
+                                        "type {ty} mask {mty} nf {nf} {mask} {out_val} pair {pair}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cases > 1000);
+    }
 
     /// The byte dilation's direct path writes, inside the grown bounding box of the nonzero
     /// bytes, the largest byte of each voxel's clamped 3 x 3 x 3 box, and leaves a given

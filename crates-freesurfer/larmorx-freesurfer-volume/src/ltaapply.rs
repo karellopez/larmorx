@@ -24,14 +24,14 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_886, FS_887};
+use larmorx_core::defects::{FS_886, FS_887, GLIBC_07};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cscan;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, diag_heartbeat};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{Matrix, matrix_copy, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_copy, matrix_multiply};
 use larmorx_freesurfer_core::matrix_ops::{
     matrix_add_into, matrix_clear, matrix_inverse, matrix_scalar_mul,
 };
@@ -97,7 +97,11 @@ pub fn lta_transform_at_point(
     let given = m_l.is_some();
     let m: &mut Matrix = match m_l {
         Some(m) => {
-            matrix_clear(g, m);
+            if real4(m) {
+                clear_real4(m);
+            } else {
+                matrix_clear(g, m);
+            }
             m
         }
         None => fresh.insert(Matrix::real(4, 4)),
@@ -119,7 +123,14 @@ pub fn lta_transform_at_point(
             ),
         )?;
     }
-    let libm = Libm::new(g.mode());
+    // the witness (both functions evaluated) only until GLIBC-07 is noted: a run keeps one
+    // notice per defect, the first detail, so a later difference changes nothing (relay 60 of
+    // track C, speed: a call per voxel)
+    let libm = if g.notices.contains(&GLIBC_07) {
+        Libm::quiet(g.mode())
+    } else {
+        Libm::new(g.mode())
+    };
     let nx = n.max(0) as usize;
     // the weights on the stack for a few transforms (a call per voxel: no allocation)
     let (mut w_small, mut w_big) = ([0.0f64; 8], Vec::new());
@@ -166,35 +177,107 @@ pub fn lta_transform_at_point(
             )?;
             return Ok(Ret::Null);
         };
-        matrix_copy(g, out, err, Some(m0), Some(m))?;
-    } else {
-        let wmin = 0.1 / f64::from(n);
-        let mut m_tmp = Matrix::real(4, 4);
-        for (lt, &w) in lta.xforms[..nx].iter().zip(w_p.iter()) {
-            let w_k_p = sse::div64(w, wtotal);
-            if w_k_p < wmin {
-                continue;
-            }
-            let Some(ml) = lt.m_l.as_ref() else {
-                outside(
-                    g,
-                    err,
-                    "LTAtransformAtPoint",
-                    "a transform without its matrix",
-                )?;
-                return Ok(Ret::Null);
-            };
-            matrix_scalar_mul(g, out, err, ml, w_k_p as f32, Some(&mut m_tmp))?;
-            // MatrixAdd(m_L, m_tmp, m_L)
-            let acc = m.clone();
-            matrix_add_into(g, out, err, &acc, &m_tmp, m)?;
+        if real4(m0) && real4(m) {
+            copy_real4(m0, m);
+        } else {
+            matrix_copy(g, out, err, Some(m0), Some(m))?;
         }
+    } else if real4(m)
+        && lta.xforms[..nx]
+            .iter()
+            .all(|lt| lt.m_l.as_ref().is_some_and(real4))
+    {
+        sum_real4(lta, w_p, wtotal, m);
+    } else if !sum_matrices(g, out, err, lta, w_p, wtotal, m)? {
+        return Ok(Ret::Null);
     }
     Ok(match fresh {
         Some(f) => Ret::New(f),
         None if given => Ret::Given,
         None => Ret::Null,
     })
+}
+
+/// `LTAtransformAtPoint`'s weighted sum into `m`: each transform whose share of `wtotal` is at
+/// least `0.1 / n` adds its matrix times the share (`MatrixScalarMul` into a scratch matrix, then
+/// `MatrixAdd(m_L, m_tmp, m_L)`). `false` after the message of a transform without its matrix.
+fn sum_matrices(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    lta: &Lta,
+    w_p: &[f64],
+    wtotal: f64,
+    m: &mut Matrix,
+) -> Result<bool, Fatal> {
+    let wmin = 0.1 / f64::from(lta.num_xforms);
+    let mut m_tmp = Matrix::real(4, 4);
+    for (lt, &w) in lta.xforms.iter().zip(w_p.iter()) {
+        let w_k_p = sse::div64(w, wtotal);
+        if w_k_p < wmin {
+            continue;
+        }
+        let Some(ml) = lt.m_l.as_ref() else {
+            outside(
+                g,
+                err,
+                "LTAtransformAtPoint",
+                "a transform without its matrix",
+            )?;
+            return Ok(false);
+        };
+        matrix_scalar_mul(g, out, err, ml, w_k_p as f32, Some(&mut m_tmp))?;
+        // MatrixAdd(m_L, m_tmp, m_L)
+        let acc = m.clone();
+        matrix_add_into(g, out, err, &acc, &m_tmp, m)?;
+    }
+    Ok(true)
+}
+
+/// [`sum_matrices`] where `m` and every transform's matrix are real 4 x 4 ([`real4`]; relay 60 of
+/// track C, speed: no matrix made per call): element by element in place, `MatrixScalarMul`'s
+/// `float` product, then `MatrixAdd(m_L, m_tmp, m_L)`'s sum (the product first): the same bits.
+fn sum_real4(lta: &Lta, w_p: &[f64], wtotal: f64, m: &mut Matrix) {
+    let wmin = 0.1 / f64::from(lta.num_xforms);
+    let mut acc = [0.0f32; 16];
+    acc.copy_from_slice(&m.data()[..16]);
+    for (lt, &w) in lta.xforms.iter().zip(w_p.iter()) {
+        let w_k_p = sse::div64(w, wtotal);
+        if w_k_p < wmin {
+            continue;
+        }
+        let ml = &lt.m_l.as_ref().expect("a real 4 x 4 matrix").data()[..16];
+        let s = w_k_p as f32;
+        for (a, &e) in acc.iter_mut().zip(ml) {
+            *a = sse::add(sse::mul(e, s), *a);
+        }
+    }
+    m.data_mut()[..16].copy_from_slice(&acc);
+}
+
+/// `MatrixClear` of a [`real4`] matrix (relay 60, speed): each row's `cols + 1` floats from its
+/// pointer set to 0: the float before the first row and the 16 elements (each later row's float
+/// before it is the previous row's last element).
+fn clear_real4(m: &mut Matrix) {
+    let i0 = m.relt_index(1, 0).expect("inside a real 4 x 4");
+    m.set_raw(i0, 0.0);
+    m.data_mut()[..16].fill(0.0);
+}
+
+/// `MatrixCopy(m0, m)` of two [`real4`] matrices (relay 60, speed): the 16 elements, row by row
+/// in the array.
+fn copy_real4(m0: &Matrix, m: &mut Matrix) {
+    m.data_mut()[..16].copy_from_slice(&m0.data()[..16]);
+}
+
+/// A real 4 x 4 matrix whose 16 elements lie in its array (`MATRIX_RELT(m, r, c)` is then
+/// `data[4 (r - 1) + c - 1]`).
+fn real4(m: &Matrix) -> bool {
+    m.mtype == MATRIX_REAL
+        && m.rows == 4
+        && m.cols == 4
+        && m.relt_index(1, 0).is_some()
+        && m.relt_index(4, 4).is_some()
 }
 
 /// `LTAtransform(mri_src, mri_dst, lta)`: [`lta_transform_interp`] with `SAMPLE_TRILINEAR`.
@@ -899,4 +982,178 @@ pub fn devolve_xfm_with_subjects_dir(
         None if given => Ret::Given,
         None => Ret::Null,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::lta::lta_alloc;
+
+    /// The 4 x 4 sums in place ([`sum_real4`]) give [`sum_matrices`]' bits: one to five transforms
+    /// with seeded matrices (NaNs of several payloads, built from their bits, infinities, signed
+    /// zeros), weights with NaNs, zeros, shares under the threshold, and an accumulator that
+    /// starts with values; and `LTAtransformAtPoint` itself gives the same matrix, status and
+    /// notices whether GLIBC-07 is noted already or not (relay 60 of track C).
+    #[test]
+    fn the_in_place_sums_give_the_matrix_functions_bits() {
+        let specials = [
+            f32::from_bits(0x7fc0_0123),
+            f32::from_bits(0xffc0_0042),
+            f32::from_bits(0x7f80_0001),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -0.0,
+            0.0,
+            3.0e38,
+        ];
+        let mut seed = 0x17a0_4e11u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for n in 1..=5 {
+                for round in 0..60 {
+                    let mut g = Globals::new(mode);
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let mut lta = lta_alloc(&mut g, &mut o, &mut e, n, None).unwrap();
+                    for lt in lta.xforms.iter_mut() {
+                        let ml = lt.m_l.as_mut().unwrap();
+                        for r in 1..=4 {
+                            for c in 1..=4 {
+                                let x = next();
+                                let v = if round % 3 == 0 && x % 11 == 0 {
+                                    specials[(x / 11 % specials.len() as u64) as usize]
+                                } else {
+                                    ((x >> 8) % 20_000) as f32 / 37.0 - 270.0
+                                };
+                                ml.set_relt(r, c, v);
+                            }
+                        }
+                        lt.x0 = (next() % 200) as f32 - 100.0;
+                        lt.y0 = (next() % 200) as f32 - 100.0;
+                        lt.z0 = (next() % 200) as f32 - 100.0;
+                        lt.sigma = if round % 7 == 0 {
+                            0.0
+                        } else {
+                            (next() % 4000) as f32 / 10.0
+                        };
+                    }
+                    let weights = [f64::from_bits(0x7ff8_0000_0000_0099), 0.0, 1e-300, 0.5];
+                    let w_p: Vec<f64> = (0..n)
+                        .map(|_| {
+                            let x = next();
+                            if round % 4 == 1 && x % 5 == 0 {
+                                weights[(x / 5 % weights.len() as u64) as usize]
+                            } else {
+                                (x % 1000) as f64 / 999.0
+                            }
+                        })
+                        .collect();
+                    let wtotal = w_p.iter().fold(0.0, |a, &w| sse::add64(a, w));
+                    let mut m1 = Matrix::real(4, 4);
+                    if round % 2 == 1 {
+                        for r in 1..=4 {
+                            for c in 1..=4 {
+                                m1.set_relt(r, c, (next() % 100) as f32 / 8.0);
+                            }
+                        }
+                    }
+                    let mut m2 = m1.clone();
+                    assert!(
+                        sum_matrices(&mut g, &mut o, &mut e, &lta, &w_p, wtotal, &mut m1).unwrap()
+                    );
+                    sum_real4(&lta, &w_p, wtotal, &mut m2);
+                    let bits =
+                        |m: &Matrix| m.data().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+                    assert_eq!(bits(&m1), bits(&m2), "{n} transforms, round {round}");
+                    // the whole function, with and without GLIBC-07 noted first
+                    let (px, py, pz) = (
+                        (next() % 300) as f32 - 150.0,
+                        (next() % 300) as f32 - 150.0,
+                        (next() % 300) as f32 - 150.0,
+                    );
+                    let mut runs = Vec::new();
+                    for noted in [false, true] {
+                        let mut g = Globals::new(mode);
+                        if noted {
+                            g.notices.add(&GLIBC_07, "noted before");
+                        }
+                        let mut m = Matrix::real(4, 4);
+                        let r = lta_transform_at_point(
+                            &mut g,
+                            &mut o,
+                            &mut e,
+                            &lta,
+                            px,
+                            py,
+                            pz,
+                            Some(&mut m),
+                        )
+                        .unwrap();
+                        let skip = usize::from(noted);
+                        runs.push((
+                            matches!(r, Ret::Given),
+                            bits(&m),
+                            g.errno,
+                            g.notices.as_slice()[skip..].to_vec(),
+                            g.notices.contains(&GLIBC_07),
+                        ));
+                    }
+                    // with GLIBC-07 noted first, the same matrix, status, errno and other notices
+                    assert_eq!(runs[0].0, runs[1].0);
+                    assert_eq!(runs[0].1, runs[1].1);
+                    assert_eq!(runs[0].2, runs[1].2);
+                    let others = |v: &[larmorx_core::defects::Notice]| {
+                        v.iter()
+                            .filter(|x| x.defect.id != GLIBC_07.id)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(others(&runs[0].3), others(&runs[1].3));
+                    cases += 1;
+                }
+            }
+        }
+        assert_eq!(cases, 600);
+    }
+
+    /// [`clear_real4`] and [`copy_real4`] leave every float of the matrices' arrays as
+    /// `MatrixClear` and `MatrixCopy` do (the floats before the rows included; NaN payloads kept).
+    #[test]
+    fn the_real4_clear_and_copy_are_the_matrix_functions() {
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let fill = |m: &mut Matrix, k: u32| {
+            let mut i = 0;
+            while m.set_raw(i, f32::from_bits(0x7fc0_0000 + k * 64 + i as u32)) {
+                i += 1;
+            }
+        };
+        let raw = |m: &Matrix| {
+            (0..)
+                .map_while(|i| m.raw(i))
+                .map(f32::to_bits)
+                .collect::<Vec<_>>()
+        };
+        let (mut a, mut b) = (Matrix::real(4, 4), Matrix::real(4, 4));
+        fill(&mut a, 1);
+        fill(&mut b, 1);
+        matrix_clear(&mut g, &mut a);
+        clear_real4(&mut b);
+        assert_eq!(raw(&a), raw(&b));
+        let mut src = Matrix::real(4, 4);
+        fill(&mut src, 2);
+        let (mut a, mut b) = (Matrix::real(4, 4), Matrix::real(4, 4));
+        fill(&mut a, 3);
+        fill(&mut b, 3);
+        matrix_copy(&mut g, &mut o, &mut e, Some(&src), Some(&mut a)).unwrap();
+        copy_real4(&src, &mut b);
+        assert_eq!(raw(&a), raw(&b));
+        assert!(g.notices.is_empty());
+    }
 }

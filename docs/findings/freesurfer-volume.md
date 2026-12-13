@@ -1337,3 +1337,54 @@ notice, a message or an operand order could show:
   output's header and voxels equal FreeSurfer's): 43.0 s (track D's relay 60) -> 30.2 s against FreeSurfer's
   30.3 s; a sampling profile before the change (`validation/probes/fs-speed/sample.sh`) gave
   `MRIhistoSegment` 602 of 2,070 samples (FreeSurfer 151 of 1,740 in track D's relay 60).
+
+## 35. The general sampler, masks, erosion and dilation on threads, the LTA at a point, histograms (relay 60 of track C, bit for bit)
+
+Every change keeps the operations and their order, and leaves the general function wherever a notice, a
+message or an operand order could show. Timings: both sides alternating in one memory box, medians, one
+thread unless said; track A's relay 66 and the clean room's relay 27 ran beside them (load average about 9
+on 32 threads).
+- `sample.rs` `VolumeSampler`: `MRIsampleVolumeFrame` straight from the buffer for bytes, shorts, unsigned
+  shorts, ints and floats (track A's mri_ca_register samples float volumes; `ByteSampler` stays). The nearest
+  voxel of whole coordinates is read as a `float` (an int beyond 2^24 rounded, as FreeSurfer's
+  `MRIsampleVolumeFrameType`); the trilinear sum is taken in plain arithmetic, and a NaN total (a NaN product or
+  sum anywhere leaves the total NaN, and a finite total means none arose) is taken again with SSE's NaN rules in
+  the official build's operand order. `validation/probes/fs-sampler/`: FreeSurfer's own `MRIsampleVolumeFrame`
+  (`fssample.cpp`, built against the unit oracle) and the port's two samplers on the same seeded 256^3 volume
+  and 2^24 points give the same FNV-1a hash of every value's bits for each type, in a resampling's order and at
+  random points. Seconds per 2^24 samples, resampling order: float FreeSurfer 0.217, the general path 0.508,
+  `VolumeSampler` 0.208; int 0.216 / 0.525 / 0.198; short 0.221 / 0.504 / 0.214; byte 0.196 / 0.472 / 0.176;
+  random points (every sample a cache miss): float 1.480 / 2.531 / 1.358, byte 0.437 / 1.258 / 0.416.
+- `mriset.rs` `MRImask`: source and destination of one plain layout (bytes, shorts, unsigned shorts, floats)
+  and a plain mask of their extent: the source's bytes copied where the mask's `int` is not the mask value
+  (`MRIgetVoxVal` then `MRIsetVoxVal` of the same type returns them unchanged), `out_val`'s bytes (stored once by
+  `set_plain`) where it is; a `float` mask's `int` through `int_of` in the loops' order (FS-12's notices
+  unchanged); an int mask or an integer destination with a NaN `out_val` take the loops. recon-all's
+  `mri_mask -T 5 brain.mgz brainmask.mgz brain.finalsurfs.mgz` on three heads: 0.74-0.75 s -> 0.52-0.53 s
+  (FreeSurfer 0.53-0.57; after the deflate change below).
+- `mriset.rs` threads where FreeSurfer runs OpenMP's (`if_ROMP(assume_reproducible)`; `MRIerode`'s non-byte
+  loop is `experimental`, serial in the official build, and `MRIdilateUchar` has no OpenMP): the byte erosion's
+  separable minima slice by slice (x then y) and then along z on the run's threads; `MRIdilate` of a source
+  that is not bytes reads its plain buffer (the nearest samples at voxels are the voxels as `float`s with no
+  notice when the index tables clamp), each frame's grown box on the threads, the writes in FreeSurfer's
+  order through `set_plain` or `MRIsetVoxVal`. One answer for any thread count (tests at 1, 2, 3, 8 and 13
+  threads; the largest and smallest of a set do not depend on the order). recon-all's `mri_segment` (ds000005)
+  is unchanged by them (medians of 3 rounds at 1 / 4 / 8 threads: the port 30.4 / 32.2 / 32.2 s, without them
+  31.0 / 31.7 / 32.2, FreeSurfer 30.9 / 31.8 / 31.8; the machine loaded, spreads of about 1 s; track D's relay 61 measured
+  29.4 / 29.4 / 29.3 against FreeSurfer's 29.9 / 29.5 / 29.6 on a quieter machine).
+- `ltaapply.rs` `LTAtransformAtPoint` (a call per voxel in `mri_make_uchar`): with `talairach.xfm`'s one
+  transform the weight underflows to 0 at every voxel (its spread), so the call clears the matrix and copies
+  the transform's; for real 4 x 4 matrices the clear (the float before the first row and the 16 elements, as
+  `MatrixClear` writes `cols + 1` floats from each row pointer), the copy and the weighted sum (`MatrixScalarMul`
+  then `MatrixAdd(m_L, m_tmp, m_L)`, the product first) work on the matrices' data, and the witness of `exp`
+  (both functions evaluated) runs only until GLIBC-07 is noted (a run keeps the first detail of each defect).
+  `MRIvalRange` and `MRIhistogram` read plain buffers in the loops' order (`nint` and the count through the
+  general calls wherever they could note). `mri_make_uchar nu.mgz talairach.xfm` (ds000005, one thread): 3.6 s ->
+  2.9 s, then 2.65 s with the deflate change, against FreeSurfer's 3.06 s; the output file byte for byte
+  FreeSurfer's.
+- `larmorx_core::zlib` (the MGZ writer's compressor; larmorx-core's PROVENANCE): `longest_match` counts a
+  match's length eight bytes at a time (the same count). The zlib-deflate probe: 20,000 deflate cases, 400
+  gzip files, the 96 recorded recipes and five recorded volumes as Ubuntu's libz.
+- Still slower than FreeSurfer (next relay): `mri_convert`'s conform step of ds000005 (the second recorded
+  call) 2.04 s against 1.34; MRIvol2Vol, MRIlrswapSeg and `mri_segstats --pv`'s label window not yet on
+  threads.

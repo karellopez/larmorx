@@ -450,6 +450,292 @@ impl<'a> ByteSampler<'a> {
     }
 }
 
+/// A voxel type [`VolumeSampler`] reads: its size and its value as the trilinear sum reads it
+/// (`(double)` of the element) and as the nearest voxel reads it (`(float)`, then `double`).
+trait Elem {
+    const SIZE: usize;
+    /// whether a value can be NaN or infinite (then the sums follow SSE's NaN rules)
+    const SPECIALS: bool;
+    fn tri(b: &[u8], o: usize) -> f64;
+    fn near(b: &[u8], o: usize) -> f64;
+}
+
+struct U8;
+struct I16;
+struct U16;
+struct I32;
+struct F32;
+
+impl Elem for U8 {
+    const SIZE: usize = 1;
+    const SPECIALS: bool = false;
+    #[inline(always)]
+    fn tri(b: &[u8], o: usize) -> f64 {
+        f64::from(b[o])
+    }
+    #[inline(always)]
+    fn near(b: &[u8], o: usize) -> f64 {
+        f64::from(b[o])
+    }
+}
+
+impl Elem for I16 {
+    const SIZE: usize = 2;
+    const SPECIALS: bool = false;
+    #[inline(always)]
+    fn tri(b: &[u8], o: usize) -> f64 {
+        // one range check for the two bytes
+        let v: [u8; 2] = b[o..o + 2].try_into().expect("two bytes");
+        f64::from(i16::from_le_bytes(v))
+    }
+    #[inline(always)]
+    fn near(b: &[u8], o: usize) -> f64 {
+        Self::tri(b, o)
+    }
+}
+
+impl Elem for U16 {
+    const SIZE: usize = 2;
+    const SPECIALS: bool = false;
+    #[inline(always)]
+    fn tri(b: &[u8], o: usize) -> f64 {
+        // one range check for the two bytes
+        let v: [u8; 2] = b[o..o + 2].try_into().expect("two bytes");
+        f64::from(u16::from_le_bytes(v))
+    }
+    #[inline(always)]
+    fn near(b: &[u8], o: usize) -> f64 {
+        Self::tri(b, o)
+    }
+}
+
+impl Elem for I32 {
+    const SIZE: usize = 4;
+    const SPECIALS: bool = false;
+    #[inline(always)]
+    fn tri(b: &[u8], o: usize) -> f64 {
+        let v: [u8; 4] = b[o..o + 4].try_into().expect("four bytes");
+        f64::from(i32::from_le_bytes(v))
+    }
+    #[inline(always)]
+    fn near(b: &[u8], o: usize) -> f64 {
+        // the nearest voxel is read as a `float` (an integer above 2^24 rounded to nearest)
+        let v: [u8; 4] = b[o..o + 4].try_into().expect("four bytes");
+        f64::from(i32::from_le_bytes(v) as f32)
+    }
+}
+
+impl Elem for F32 {
+    const SIZE: usize = 4;
+    const SPECIALS: bool = true;
+    #[inline(always)]
+    fn tri(b: &[u8], o: usize) -> f64 {
+        let v: [u8; 4] = b[o..o + 4].try_into().expect("four bytes");
+        f64::from(f32::from_le_bytes(v))
+    }
+    #[inline(always)]
+    fn near(b: &[u8], o: usize) -> f64 {
+        Self::tri(b, o)
+    }
+}
+
+/// The voxel types of a [`VolumeSampler`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    U8,
+    I16,
+    U16,
+    I32,
+    F32,
+}
+
+/// [`sample_volume_frame`] (`MRIsampleVolumeFrame`, and so `MRIsampleVolume` at frame 0) of a
+/// volume of bytes, shorts, unsigned shorts, ints or `float`s, faster: [`ByteSampler`]'s twin for
+/// every type the trilinear sum reads straight (relay 60 of track C, for mri_ca_register's float
+/// volumes). The same operations in the same order: the nearest voxel for whole coordinates (read
+/// as a `float`), else the eight corners' weighted sum in `double` (a `float` volume's with SSE's
+/// NaN rules, the official build's operand order). Made by [`VolumeSampler::new`] for a volume
+/// whose rows lie in its buffer as its row pointers step them, as the general function reads them
+/// straight (`None` otherwise: `MRI_LONG`, FS-298, and every other type included);
+/// [`VolumeSampler::try_sample`] answers `None` where the general function must decide (a frame the
+/// volume does not have, a coordinate that is not finite or of magnitude 1e9 or more). A copy is
+/// cheap (the threads of a cost each read their own).
+#[derive(Clone, Copy)]
+pub struct VolumeSampler<'a> {
+    data: &'a [u8],
+    w: i32,
+    h: i32,
+    d: i32,
+    /// `w - 1`, `h - 1`, `d - 1` as [`index_not_in_volume`] compares them
+    last: [f64; 3],
+    nframes: i32,
+    /// the voxels from one row to the next (`vox_per_row`)
+    row: usize,
+    kind: Kind,
+    outside: f64,
+}
+
+impl<'a> VolumeSampler<'a> {
+    /// The sampler of `mri` when it is a volume of bytes, shorts, unsigned shorts, ints or
+    /// `float`s with its voxels, laid out as [`sample_volume_frame`] reads them straight.
+    pub fn new(mri: &'a Mri) -> Option<VolumeSampler<'a>> {
+        let (kind, size) = match mri.mtype {
+            MRI_UCHAR => (Kind::U8, 1usize),
+            MRI_SHORT => (Kind::I16, 2),
+            MRI_USHRT => (Kind::U16, 2),
+            MRI_INT => (Kind::I32, 4),
+            MRI_FLOAT => (Kind::F32, 4),
+            _ => return None,
+        };
+        // the general function's direct reads (`plain_rows`) for every frame
+        let (data, row, s) = plain_rows(mri, 0)?;
+        if s != size {
+            return None;
+        }
+        let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
+        Some(VolumeSampler {
+            data,
+            w,
+            h,
+            d,
+            last: [f64::from(w - 1), f64::from(h - 1), f64::from(d - 1)],
+            nframes: mri.nframes,
+            row,
+            kind,
+            outside: mri.outside_val,
+        })
+    }
+
+    /// `MRIsampleVolumeFrame(mri, x, y, z, frame, &v)` (`mri` the sampler's volume).
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    pub fn sample(
+        &self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        mri: &Mri,
+        x: f64,
+        y: f64,
+        z: f64,
+        frame: i32,
+        pval: &mut f64,
+    ) -> i32 {
+        match self.try_sample(mri, x, y, z, frame) {
+            Some(v) => {
+                *pval = v;
+                NO_ERROR
+            }
+            None => sample_volume_frame(g, err, mri, x, y, z, frame, pval),
+        }
+    }
+
+    /// [`VolumeSampler::sample`] where it reads the buffer straight (`Some(value)`, the same
+    /// bits), `None` where it would go through [`sample_volume_frame`]: no state touched, so the
+    /// samples of a cost can be taken on several threads and a chunk that meets a `None` taken
+    /// again in order.
+    #[inline]
+    pub fn try_sample(&self, mri: &Mri, x: f64, y: f64, z: f64, frame: i32) -> Option<f64> {
+        match self.kind {
+            Kind::U8 => self.sample_as::<U8>(mri, x, y, z, frame),
+            Kind::I16 => self.sample_as::<I16>(mri, x, y, z, frame),
+            Kind::U16 => self.sample_as::<U16>(mri, x, y, z, frame),
+            Kind::I32 => self.sample_as::<I32>(mri, x, y, z, frame),
+            Kind::F32 => self.sample_as::<F32>(mri, x, y, z, frame),
+        }
+    }
+
+    #[inline(always)]
+    fn sample_as<E: Elem>(&self, mri: &Mri, x: f64, y: f64, z: f64, frame: i32) -> Option<f64> {
+        let lim = 1.0e9;
+        if !(0..self.nframes).contains(&frame) || !(x.abs() < lim && y.abs() < lim && z.abs() < lim)
+        {
+            return None;
+        }
+        let (w, h, d) = (self.w, self.h, self.d);
+        let (hu, row) = (h as usize, self.row);
+        let base = (frame * d) as usize;
+        if whole_in_range(x) && whole_in_range(y) && whole_in_range(z) {
+            // the nearest voxel (`sample_volume_frame_nearest`, `nint` of a number in range)
+            if index_not_in_volume(mri, x, y, z) == 1 {
+                return Some(self.outside);
+            }
+            let near = |v: f64, n: i32| {
+                let v = (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32;
+                v.clamp(0, n - 1)
+            };
+            let (xv, yv, zv) = (near(x, w), near(y, h), near(z, d));
+            let o = ((base + zv as usize) * hu + yv as usize) * row + xv as usize;
+            return Some(E::near(self.data, o * E::SIZE));
+        }
+        // a point inside the volume's extent: `MRIindexNotInVolume` 0 and no clamping
+        let [lw, lh, ld] = self.last;
+        let inside = x >= 0.0 && x <= lw && y >= 0.0 && y <= lh && z >= 0.0 && z <= ld;
+        let (x, y, z) = if inside {
+            (x, y, z)
+        } else {
+            if index_not_in_volume(mri, x, y, z) == 1 {
+                return Some(self.outside);
+            }
+            let clampf = |v: f64, n: i32| {
+                let v = if v >= f64::from(n) {
+                    f64::from(n) - 1.0
+                } else {
+                    v
+                };
+                if v < 0.0 { 0.0 } else { v }
+            };
+            (clampf(x, w), clampf(y, h), clampf(z, d))
+        };
+        // each coordinate a number in [0, extent): `cvtt`'s truncation, never below 0
+        let (xm, ym, zm) = (x as i32, y as i32, z as i32);
+        let (xp, yp, zp) = (
+            (xm + 1).min(w - 1),
+            (ym + 1).min(h - 1),
+            (zm + 1).min(d - 1),
+        );
+        let xmd = x - f64::from(xm as f32);
+        let ymd = y - f64::from(ym as f32);
+        let zmd = z - f64::from(zm as f32);
+        let (xpd, ypd, zpd) = (1.0 - xmd, 1.0 - ymd, 1.0 - zmd);
+        let r = |yi: i32, zi: i32| ((base + zi as usize) * hu + yi as usize) * row;
+        let (rmm, rpm, rmp, rpp) = (r(ym, zm), r(yp, zm), r(ym, zp), r(yp, zp));
+        let (xm, xp) = (xm as usize, xp as usize);
+        let v = |o: usize| E::tri(self.data, o * E::SIZE);
+        // the plain operations: SSE's wherever no NaN arises (integer voxels never make one); a NaN
+        // anywhere in the products or the sums leaves the total NaN, so a NaN total is taken again
+        // with SSE's NaN rules
+        let t1 = xpd * ypd * zpd * v(rmm + xm);
+        let t2 = xpd * ypd * zmd * v(rmp + xm);
+        let t3 = xpd * ymd * zpd * v(rpm + xm);
+        let t4 = xpd * ymd * zmd * v(rpp + xm);
+        let t5 = xmd * ypd * zpd * v(rmm + xp);
+        let t6 = xmd * ypd * zmd * v(rmp + xp);
+        let t7 = xmd * ymd * zpd * v(rpm + xp);
+        let t8 = xmd * ymd * zmd * v(rpp + xp);
+        let plain = ((((((t1 + t2) + t3) + t4) + t5) + t6) + t7) + t8;
+        if !E::SPECIALS || !plain.is_nan() {
+            return Some(plain);
+        }
+        // [`trilinear`]'s corners and additions (the first operand kept where two NaNs meet)
+        let t1 = mul64(xpd * ypd * zpd, v(rmm + xm));
+        let t2 = mul64(xpd * ypd * zmd, v(rmp + xm));
+        let t3 = mul64(xpd * ymd * zpd, v(rpm + xm));
+        let t4 = mul64(xpd * ymd * zmd, v(rpp + xm));
+        let t5 = mul64(xmd * ypd * zpd, v(rmm + xp));
+        let t6 = mul64(xmd * ypd * zmd, v(rmp + xp));
+        let t7 = mul64(xmd * ymd * zpd, v(rpm + xp));
+        let t8 = mul64(xmd * ymd * zmd, v(rpp + xp));
+        let mut s = add64(t1, t2);
+        s = add64(s, t3);
+        s = add64(t4, s);
+        s = add64(s, t5);
+        s = add64(t6, s);
+        s = add64(t7, s);
+        s = add64(s, t8);
+        Some(s)
+    }
+}
+
 /// [`sample_volume_frame_type`] with `SAMPLE_TRILINEAR` of a volume of bytes or `float`s, faster
 /// (the robust registration resamples its images at every step: `MRIlinearTransform`): the same
 /// operations in the same order (the nearest voxel for whole coordinates, else the trilinear
@@ -1343,6 +1629,163 @@ mod byte_sampler_tests {
                 assert!(answered > 1000);
             }
         }
+    }
+
+    /// [`VolumeSampler::sample`] gives [`sample_volume_frame`]'s value bits, status and notices
+    /// for volumes of bytes, shorts, unsigned shorts, ints (values beyond 2^24, read as `float`s
+    /// at whole coordinates) and `float`s (NaNs of several payloads, built from their bits,
+    /// infinities, huge values), at seeded points inside, on the edges, outside, at whole
+    /// coordinates, at NaN, at huge values and at frames the volume does not have, in both modes;
+    /// and it answers for every finite point below 1e9 of a frame the volume has (relay 60).
+    #[test]
+    fn the_volume_sampler_gives_the_general_samplers_bits() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for &(w, h, d, nf, outside, ty) in &[
+                (7, 5, 4, 1, 0.0, MRI_FLOAT),
+                (6, 9, 3, 3, -1.0, MRI_FLOAT),
+                (1, 4, 2, 2, 7.0, MRI_FLOAT),
+                (5, 1, 1, 1, 0.0, MRI_FLOAT),
+                (7, 5, 4, 2, 0.0, MRI_SHORT),
+                (1, 4, 2, 1, 3.0, MRI_SHORT),
+                (6, 9, 3, 3, -1.0, MRI_USHRT),
+                (5, 1, 1, 1, 0.0, MRI_USHRT),
+                (7, 5, 4, 2, 0.0, MRI_INT),
+                (1, 4, 2, 1, -2.0, MRI_INT),
+                (6, 9, 3, 3, 0.0, MRI_UCHAR),
+            ] {
+                let mut g = Globals::new(mode);
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let mut m = mri_alloc_sequence(&mut g, &mut out, &mut err, w, h, d, ty, nf)
+                    .expect("a volume");
+                m.outside_val = outside;
+                let mut x: u64 = 0x7a11_0000 + (w * 100 + h * 10 + d) as u64 + ty as u64;
+                let mut next = || {
+                    x = x
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    x >> 11
+                };
+                let floats = [
+                    f32::from_bits(0x7fc0_0123),
+                    f32::from_bits(0xffc0_0042),
+                    f32::from_bits(0x7f80_0001),
+                    f32::from_bits(0xff80_0077),
+                    f32::INFINITY,
+                    f32::NEG_INFINITY,
+                    3.0e38,
+                    -2.5e38,
+                    -0.0,
+                ];
+                let ints = [i32::MAX, i32::MIN, 16_777_217, -16_777_219, 33_554_435];
+                let c = m.chunk.as_mut().expect("voxels");
+                match ty {
+                    MRI_FLOAT => {
+                        for v in c.as_chunks_mut::<4>().0 {
+                            let r = next();
+                            let val = if r % 7 == 0 {
+                                floats[(r / 7 % floats.len() as u64) as usize]
+                            } else {
+                                ((r >> 8) % 20_000) as f32 / 7.0 - 1000.0
+                            };
+                            *v = val.to_le_bytes();
+                        }
+                    }
+                    MRI_INT => {
+                        for v in c.as_chunks_mut::<4>().0 {
+                            let r = next();
+                            let val = if r % 5 == 0 {
+                                ints[(r / 5 % ints.len() as u64) as usize]
+                            } else {
+                                (r >> 3) as i32
+                            };
+                            *v = val.to_le_bytes();
+                        }
+                    }
+                    _ => {
+                        for b in c.iter_mut() {
+                            *b = (next() & 0xff) as u8;
+                        }
+                    }
+                }
+                let s = VolumeSampler::new(&m).expect("a volume sampler");
+                let nan = f64::from_bits(0x7ff8_0000_0000_0123);
+                let neg_nan = f64::from_bits(0xfff8_0000_0000_0042);
+                let specials = [
+                    0.0,
+                    -0.0,
+                    0.5,
+                    -0.5,
+                    -0.49,
+                    -0.51,
+                    1.0,
+                    2.0,
+                    3.25,
+                    1e9,
+                    -1e9,
+                    2.5e9,
+                    -2.5e9,
+                    nan,
+                    neg_nan,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    4.000_000_1,
+                    3.999_999_9,
+                ];
+                let mut coord = |n: i32, k: u64| -> f64 {
+                    match k % 5 {
+                        0 => specials[(next() % specials.len() as u64) as usize],
+                        1 => f64::from((next() % (n as u64 + 4)) as i32 - 2),
+                        _ => (next() % 100_000) as f64 / 100_000.0 * f64::from(n + 2) - 1.0,
+                    }
+                };
+                let mut answered = 0;
+                for k in 0..4000u64 {
+                    let (px, py, pz) = (coord(w, k), coord(h, k / 5), coord(d, k / 25));
+                    let f = ((k / 7) % (nf as u64 + 2)) as i32 - (k % 13 == 0) as i32;
+                    let ok = |v: f64| v.is_finite() && v.abs() < 1e9;
+                    let fast = s.try_sample(&m, px, py, pz, f);
+                    if ok(px) && ok(py) && ok(pz) && (0..nf).contains(&f) {
+                        assert!(fast.is_some(), "({px}, {py}, {pz}) frame {f}");
+                        answered += 1;
+                    }
+                    let (mut g1, mut g2) = (Globals::new(mode), Globals::new(mode));
+                    let (mut e1, mut e2) = (Vec::new(), Vec::new());
+                    let (mut v1, mut v2) = (12.5, 12.5);
+                    let r1 = sample_volume_frame(&mut g1, &mut e1, &m, px, py, pz, f, &mut v1);
+                    let r2 = s.sample(&mut g2, &mut e2, &m, px, py, pz, f, &mut v2);
+                    assert_eq!(
+                        (r1, v1.to_bits(), e1, g1.notices.as_slice().to_vec()),
+                        (r2, v2.to_bits(), e2, g2.notices.as_slice().to_vec()),
+                        "({px}, {py}, {pz}) frame {f} of {w} x {h} x {d} x {nf}, type {ty}"
+                    );
+                    if let Some(fv) = fast {
+                        assert_eq!(fv.to_bits(), v1.to_bits());
+                    }
+                }
+                assert!(answered > 1000, "{answered}");
+            }
+        }
+    }
+
+    /// A volume sampler for every type the general sampler reads straight; none for `MRI_LONG`
+    /// (FS-298), other types, a volume without voxels or rows not laid out as it reads them.
+    #[test]
+    fn volume_samplers_for_the_types_read_straight() {
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        for ty in [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT] {
+            let mut m =
+                mri_alloc_sequence(&mut g, &mut out, &mut err, 4, 3, 2, ty, 2).expect("a volume");
+            assert!(VolumeSampler::new(&m).is_some(), "type {ty}");
+            m.vox_per_row = 3;
+            assert!(VolumeSampler::new(&m).is_none(), "type {ty}");
+            m.vox_per_row = 4;
+            m.chunk = None;
+            assert!(VolumeSampler::new(&m).is_none(), "type {ty}");
+        }
+        let l =
+            mri_alloc_sequence(&mut g, &mut out, &mut err, 4, 3, 2, MRI_LONG, 1).expect("a volume");
+        assert!(VolumeSampler::new(&l).is_none());
     }
 
     /// No sampler for a volume of another type or without voxels.

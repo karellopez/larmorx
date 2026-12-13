@@ -148,7 +148,11 @@ reset on, **one agent at a time**, to save usage:
   still slower than FreeSurfer's (the next relay's first item); FS-1401, FS-1402. Track A's relay 65 (batch 145): the
   label term and the whole gradient identical to FreeSurfer's (probe sets init, terms, label, grad on the 12 runs);
   most pieces faster than FreeSurfer's (the set-up 4.7 s against 8.7 at one thread), the log-likelihood energy 6 %
-  slower at one thread (the next item); FS-1403, FS-1404.
+  slower at one thread (the next item); FS-1403, FS-1404. Track C's relay 60 (batch 146), speed with the same bytes:
+  fs.volume's general sampler for `mri_ca_register` (FreeSurfer's bits on 2^24 points per type, at or below its time),
+  `MRImask` on plain buffers (recon-all's step 0.52 s against FreeSurfer's 0.53 to 0.57), `mri_make_uchar` 2.65 s
+  against 3.06, zlib's match length eight bytes at a time; `MRIerode`/`MRIdilate` on threads, but `mri_segment` still
+  30.4 / 32.2 / 32.2 s against FreeSurfer's 30.9 / 31.8 / 31.8 at 1 / 4 / 8 threads (its next item).
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

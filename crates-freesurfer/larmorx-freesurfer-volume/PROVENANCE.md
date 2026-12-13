@@ -306,3 +306,17 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   `MRIvalRangeRegion` and `src/mri2ops.rs` `MRIfindBrightNonWM` (its T1 of bytes or floats straight too).
   Tests: `the_byte_sampler_gives_the_general_samplers_bits`, `the_frame_sampler_gives_the_general_samplers_bits`
   (volumes of numbers only added), `change_type_tests::the_buffer_order_gives_the_loops_volume`.
+- Relay 60 of track C (speed and threads, bit for bit; `docs/findings/freesurfer-volume.md` §35): `src/sample.rs`
+  `VolumeSampler` (`MRIsampleVolumeFrame` straight from the buffer for bytes, shorts, unsigned shorts, ints and
+  floats: `ByteSampler`'s twin, plain sums with a NaN total taken again with SSE's rules); `src/mriset.rs`
+  `MRImask`'s loop on plain buffers (`mask_plain`, else `mask_voxels`), `MRIerode`'s byte erosion on the run's
+  threads (slabs), `MRIdilate` of a source that is not bytes on its buffer with each frame's box on the threads
+  (`dilate_plain`, else `dilate_voxels`; written in FreeSurfer's order); `src/ltaapply.rs` `LTAtransformAtPoint`'s
+  clear, copy and weighted sum of real 4 x 4 matrices in their data (`clear_real4`, `copy_real4`, `sum_real4`, else
+  `sum_matrices`) and `exp`'s witness only until GLIBC-07 is noted; `src/arith.rs` `MRIvalRange` and
+  `src/mrihisto.rs` `MRIhistogram` on plain buffers (`rows::plain_elems`, `rows::elem_f32`; else the loops).
+  Tests: `the_volume_sampler_gives_the_general_samplers_bits`, `volume_samplers_for_the_types_read_straight`,
+  `the_plain_mask_gives_the_voxel_functions_bytes`, `byte_erosion_is_the_clamped_box_minimum_at_every_thread_count`,
+  `the_plain_dilation_gives_the_voxel_functions_bytes`, `the_in_place_sums_give_the_matrix_functions_bits`,
+  `the_real4_clear_and_copy_are_the_matrix_functions`, `the_buffer_histogram_gives_the_loops_counts`,
+  `the_buffer_range_gives_the_loops_range`; `examples/sampler_bench.rs` against `validation/probes/fs-sampler/`.

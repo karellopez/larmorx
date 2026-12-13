@@ -897,7 +897,9 @@ def log_descents(lines: list[str]) -> list[dict]:
                 blank -= 1
             steps = blank if blank >= 500 else blank + 1
             end = line_form(lines[j]) if j < len(lines) else "<end of output>"
-            out.append({"reg": reg, "level": lev, "init": s.split()[-1], "steps": steps, "next": end})
+            out.append(
+                {"reg": reg, "level": lev, "init": s.split()[-1], "steps": steps, "next": end}
+            )
             i = j
             continue
         i += 1
@@ -915,9 +917,10 @@ def steps(args: argparse.Namespace) -> int:
             return recorded_log(args.head)
         return (work(args.head, variant) / "register.log").read_text(errors="replace").splitlines()
 
-    names = args.variants.split(",") if args.variants else ["recorded"] + sorted(
+    found = sorted(
         p.name for p in work(args.head, "ref").parent.iterdir()
         if (p / "register.log").is_file() and not p.name.startswith("cand-"))  # fmt: skip
+    names = args.variants.split(",") if args.variants else ["recorded", *found]
     runs_ = {v: log_descents(read(v)) for v in names}
     cand = None
     if args.log:

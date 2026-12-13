@@ -157,6 +157,14 @@ reset on, **one agent at a time**, to save usage:
   bit for bit on the recorded heads (one thread; the port's answer the same at 4); the energies faster than FreeSurfer's
   (9.30 / 4.11 / 3.15 s against 10.11 / 5.65 / 3.70 at 1 / 4 / 8 threads), a registration level faster at 1 and 8
   threads and level at 4 (its next item); FS-1405, FS-1406.
+  Track D's relay 62 (batch 147): `mri_ca_normalize` (3.3-14) COMPLETE as a replica, every option, message and failure
+  case, in `larmorx-freesurfer-atlas/src/mri_ca_normalize/` with fs.gca's `normchan.rs`: the 12 recorded steps (six
+  classic, six v8) bit for bit in `reproduce` (the default corrects FS-1461 and GLIBC-07, with their notices), standard
+  output as recon-all's logs; against the official program (`validation/probes/fs-canorm/`, seeds 1 and 2, 196 cases)
+  every defined case identical; golden cases, the memory test (749 MiB against FreeSurfer's 688, within the
+  allowance); about 20 s against FreeSurfer's 33 s at 1, 4 and 8 threads with the same outputs; its record
+  `docs/validation/freesurfer-mri-ca-normalize`; FS-1461 to FS-1477. Left: its spec, a morph transform (with
+  `mri_ca_register`'s morph paths), the Voronoi diagram's memory.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

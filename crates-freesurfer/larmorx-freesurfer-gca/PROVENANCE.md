@@ -221,3 +221,15 @@ first different one), the smoothness energy's plain operations with SSE's NaN pa
 a node whose sum is a NaN (`smoothness_sse_plain`; `gcam_slabs.rs`'s `Window::values`,
 `block_rows`), the log-likelihood energy's sampler a generic closure, and the log-likelihood term's
 memo of inverse variances hashed by one multiplication (`gcam_terms.rs`'s `BitsHasher`).
+
+## Track D's relay 62: what `mri_ca_normalize` needs (queue item 3.3-14, a new file)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 12735-12760 | `GCAcomputeSampleCoords` | `src/normchan.rs` |
+| `utils/gca.cpp` 8235-8505 | `GCAnormalizeSamplesOneChannel` (FS-1466, FS-1472) | `src/normchan.rs` |
+| `utils/gca.cpp` 8507-8536 | `GCAnormalizeSamplesAllChannels` | `src/normchan.rs` |
+| `utils/gca.cpp` 11223-11290 | `GCAregularizeConditionalDensities` (FS-1467) | `src/normchan.rs` |
+
+Changes: the one-channel normalization's loops read and write the control and bias volumes' buffers in the loops'
+order where they are laid out in one buffer (the same values); a morph transform is not ported yet.

@@ -1796,6 +1796,9 @@ pub fn mri_mean(
             fresh.insert(m)
         }
     };
+    if mean_integer(g, err, src, dm, whalf)? {
+        return Ok(result(fresh, true));
+    }
     for frame in 0..src.nframes {
         let a = vox_plane(g, err, src, frame)?;
         let (wu, hu) = (w as usize, h as usize);
@@ -1832,6 +1835,136 @@ pub fn mri_mean(
         }
     }
     Ok(result(fresh, true))
+}
+
+/// [`mri_mean`] of a byte or short volume laid out in one buffer (relay 62 of track D, speed):
+/// every window sum is a whole number below 2^24 in magnitude, which FreeSurfer's `float` sums hold
+/// exactly in any order, so the sums come from running box sums (rows, then planes, then a ring of
+/// the window's planes) and each mean is the same `float` quotient. `false` (nothing written) for
+/// any other volume or a window too large for exact sums.
+fn mean_integer(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    src: &Mri,
+    dm: &mut Mri,
+    whalf: i32,
+) -> Result<bool, Fatal> {
+    let (w, h, d) = ext(src);
+    let (size, max_abs) = match src.mtype {
+        MRI_UCHAR => (1usize, 255i64),
+        MRI_SHORT => (2usize, 32768i64),
+        _ => return Ok(false),
+    };
+    if whalf < 0 || w < 1 || h < 1 || d < 1 || src.nframes < 1 || src.bytes_per_vox != size {
+        return Ok(false);
+    }
+    let win = 2 * i64::from(whalf) + 1;
+    if win
+        .saturating_mul(win)
+        .saturating_mul(win)
+        .saturating_mul(max_abs)
+        >= 1 << 24
+    {
+        return Ok(false);
+    }
+    let (wu, hu, du) = (w as usize, h as usize, d as usize);
+    let nf = src.nframes as usize;
+    let Some(c) = src.chunk.as_deref() else {
+        return Ok(false);
+    };
+    let plain = src.vox_per_row == wu as u64
+        && src.vox_per_slice == (wu * hu) as u64
+        && src.vox_per_vol == (wu * hu * du) as u64
+        && src.shape.height == i64::from(h)
+        && src.shape.depth == i64::from(d)
+        && src.shape.nframes == i64::from(src.nframes)
+        && c.len() >= wu * hu * du * nf * size;
+    if !plain {
+        return Ok(false);
+    }
+    let pv = larmorx_freesurfer_mri::voxel::PlainVoxels::of(dm);
+    let val = |i: usize| -> i64 {
+        if size == 1 {
+            i64::from(c[i])
+        } else {
+            i64::from(i16::from_le_bytes([c[2 * i], c[2 * i + 1]]))
+        }
+    };
+    // the clamped window along one axis: [lo, hi] and its count
+    let span = |p: i32, n: i32| -> (i32, i32) { ((p - whalf).max(0), (p + whalf).min(n - 1)) };
+    let wh = wu * hu;
+    let nring = win as usize;
+    for frame in 0..nf {
+        let base = frame * wh * du;
+        // the box sums of a slice over rows and columns
+        let plane = |z: usize| -> Vec<i64> {
+            let mut rows = vec![0i64; wh];
+            for y in 0..hu {
+                let r0 = base + (z * hu + y) * wu;
+                let mut pre = vec![0i64; wu + 1];
+                for x in 0..wu {
+                    pre[x + 1] = pre[x] + val(r0 + x);
+                }
+                for x in 0..w {
+                    let (lo, hi) = span(x, w);
+                    rows[y * wu + x as usize] = pre[hi as usize + 1] - pre[lo as usize];
+                }
+            }
+            let mut out = vec![0i64; wh];
+            for x in 0..wu {
+                let mut pre = vec![0i64; hu + 1];
+                for y in 0..hu {
+                    pre[y + 1] = pre[y] + rows[y * wu + x];
+                }
+                for y in 0..h {
+                    let (lo, hi) = span(y, h);
+                    out[y as usize * wu + x] = pre[hi as usize + 1] - pre[lo as usize];
+                }
+            }
+            out
+        };
+        let mut ring: Vec<Option<(usize, Vec<i64>)>> = vec![None; nring];
+        for z in 0..d {
+            let (zlo, zhi) = span(z, d);
+            let mut sum = vec![0i64; wh];
+            for zz in zlo..=zhi {
+                let k = zz as usize % nring;
+                if ring[k].as_ref().is_none_or(|(at, _)| *at != zz as usize) {
+                    ring[k] = Some((zz as usize, plane(zz as usize)));
+                }
+                let p = &ring[k].as_ref().expect("made above").1;
+                for (s, v) in sum.iter_mut().zip(p) {
+                    *s += *v;
+                }
+            }
+            let cz = zhi - zlo + 1;
+            for y in 0..h {
+                let (ylo, yhi) = span(y, h);
+                let cy = yhi - ylo + 1;
+                for x in 0..w {
+                    let (xlo, xhi) = span(x, w);
+                    let num = (cz * cy * (xhi - xlo + 1)) as f32;
+                    let v = div(sum[y as usize * wu + x as usize] as f32, num);
+                    let done = pv.is_some_and(|p| {
+                        larmorx_freesurfer_mri::voxel::set_plain(
+                            g,
+                            dm,
+                            &p,
+                            x,
+                            y,
+                            z,
+                            frame as i32,
+                            v,
+                        )
+                    });
+                    if !done {
+                        mri_set_vox_val(g, err, dm, x, y, z, frame as i32, v, 0)?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// `MRIstd` and `MRIstdNonzero`'s common loop (`nonzero`: voxels whose mean is 0 are skipped, and

@@ -27,6 +27,15 @@ each ported file is audited for third-party code first).
 | `mri_em_register/mri_em_register.cpp` 505-597, 636-640 | `-flash`, FLASH and parameter atlases, `-flash_parms` (relay 59) | `src/mri_em_register/main.rs` |
 | `utils/mrimorph.cpp` 3822-3906 | `MRIwriteImageViews`, `mriWriteImageView` (relay 59; the atlas wave's programs share it) | `src/views.rs` |
 
+### `mri_ca_normalize` (queue item 3.3-14, track D's relay 62)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `mri_ca_normalize/mri_ca_normalize.cpp` 49-150, 151-702, 710-954, 1684-1691; `mri_ca_normalize/mri_ca_normalize.help.xml` (FreeSurfer's file, copied unchanged) | `main` (FS-1465, FS-1468, FS-1470, FS-1471, FS-1473, FS-1474, FS-1477), `get_option`, `usage_exit` | `src/mri_ca_normalize/main.rs` |
+| `mri_ca_normalize/mri_ca_normalize.cpp` 956-1682, 2178-2307 | `find_control_points` (FS-1461, FS-1462, FS-1463, FS-1469, FS-1472), `gcas_concatenate`, `gcas_bounding_box`, `min_region_prior`, `uniform_region`, `discard_unlikely_control_points`, `copy_ctrl_points_to_volume`, `copy_ctrl_points_from_volume`, `fill_in_sample_means` | `src/mri_ca_normalize/control.rs` |
+| `mri_ca_normalize/mri_ca_normalize.cpp` 213-239, 1693-1763, 1976-2177 | `-long`'s control-point volume, `normalize_from_segmentation_volume`, `normalizeChannelFromLabel` (FS-1475, FS-1476); `normalizeFromLabel` (1766-1975) is not reached (its call is commented out) and not ported | `src/mri_ca_normalize/seg.rs` |
+| the fs.gca functions it adds (`GCAcomputeSampleCoords`, `GCAnormalizeSamplesOneChannel`, `GCAnormalizeSamplesAllChannels`, `GCAregularizeConditionalDensities`) | fs.gca's PROVENANCE | `larmorx-freesurfer-gca/src/normchan.rs` |
+
 Third-party code in these files: none (their only borrowed piece, FreeSurfer's L-BFGS through `OpenDFPMin`, is
 fs.core's port of `numerics.cpp`, `fs_lbfgs.cpp` and VXL's netlib routine).
 
@@ -39,3 +48,9 @@ gradient's sample terms are computed on the run's threads and added in the sampl
 (FreeSurfer computes them on one thread): the same bits for any thread count. Standard output is kept as the C
 library buffers it (`Cout`). Every option is ported (relay 59). `-exvivo`'s criterion is evaluated in FreeSurfer's order on one thread (as
 FreeSurfer's); `GCAupdateDistributions` groups the nodes by label once (fs.gca's PROVENANCE).
+
+`mri_ca_normalize`: its samples own their means (FreeSurfer's struct copies share the atlas samples' arrays; the
+values read are the same on every path: docs/findings/freesurfer-mri-ca-normalize.md §1); `MRIvalRange` and
+`MRIvalRangeFrame` are computed once per pass instead of once per structure (the same volume); standard output is
+kept as the C library buffers it (`Cout`). Every option is ported; a morph transform is not ported yet (the atlas
+normalization's morph paths, with `mri_ca_register`'s).

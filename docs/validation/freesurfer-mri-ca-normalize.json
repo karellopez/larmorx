@@ -1,0 +1,248 @@
+{
+ "tool": "mri_ca_normalize",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.3-14 (mri_ca_normalize, the whole program)",
+ "commit": "3da1dba2",
+ "date": "2026-12-13",
+ "platform": "Linux x86_64",
+ "probe": [
+  {
+   "seed": 1,
+   "family": "seeded",
+   "cases": 88,
+   "reproduce_equal": 76,
+   "reproduce_differ": 0,
+   "skipped": 12,
+   "skipped_but_identical": 3,
+   "not_ported": 0,
+   "fix_differ": 69,
+   "fix_differ_without_notice": 0,
+   "official_sha256_skip": "67ead6a43e2354d2372253020f58ee739b715021ea63fe1b5b71ea085fc53d61"
+  },
+  {
+   "seed": 2,
+   "family": "seeded",
+   "cases": 108,
+   "reproduce_equal": 85,
+   "reproduce_differ": 0,
+   "skipped": 23,
+   "skipped_but_identical": 6,
+   "not_ported": 0,
+   "fix_differ": 78,
+   "fix_differ_without_notice": 0,
+   "official_sha256_skip": "28ff994f6eaffc771eb7989927fea703406955ae221434137d42c94546261d35"
+  }
+ ],
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0014-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0013-mri_ca_normalize",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  }
+ ],
+ "golden": {
+  "reproduce": "be17d2ac1177e37876cf07f006b583c666f730afe5537565cb9b7247da8d51fa",
+  "fix": "c12cb25ab52896262aa7de58cc88b427739fa71fea6a0766bf110d0850edd784"
+ },
+ "memory": [
+  {
+   "case": "recon-all",
+   "mode": "reproduce",
+   "larmorx_mib": 749.1,
+   "freesurfer_mib": 688.2
+  },
+  {
+   "case": "recon-all",
+   "mode": "fix",
+   "larmorx_mib": 745.8,
+   "freesurfer_mib": 688.2
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_median_s": 33.1,
+     "port_median_s": 19.8
+    },
+    "4": {
+     "runs": 3,
+     "official_median_s": 33.6,
+     "port_median_s": 20.7
+    },
+    "8": {
+     "runs": 3,
+     "official_median_s": 33.3,
+     "port_median_s": 20.5
+    }
+   }
+  }
+ ],
+ "memory_speed_measured": "memory and speed measured on the program of commits 3da1dba2 (memory) and 104e4053 (speed: the same code before clippy's rewrites)"
+}

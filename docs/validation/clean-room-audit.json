@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-13-freesurfer-batch-147",
+ "dossier": "2026-12-13-freesurfer-batch-148",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 600668,
+  "accesses": 600803,
   "agents": 630,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1103,
-  "archived_files": 1103,
+  "archive_checksums_matched": 1104,
+  "archived_files": 1104,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -810,14 +810,18 @@
    "2026-12-13-session-transcripts-freesurfer-batch-147": {
     "files": 7,
     "sha256": "2291c890cd528012e0df9cd5cdcabf45674e8f99d67017a775ebff6beba8e490"
+   },
+   "2026-12-13-session-transcripts-freesurfer-batch-148": {
+    "files": 1,
+    "sha256": "fdc68ffbb459ebcfe6b9fe072904b33e65ea60b5ffa88e78299631bcde397f8d"
    }
   },
-  "commits_printed": 6327,
+  "commits_printed": 6333,
   "distinct_transcripts": 634,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
    "agents_without_worktree": 525,
-   "bad_lines": 20,
+   "bad_lines": 21,
    "calls_without_result": 165,
    "compaction_parent_missing": 9,
    "compactions": 115,
@@ -825,13 +829,13 @@
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 10987
+   "unresolved_paths": 10995
   },
-  "last_record": "2026-12-13 05:10 UTC",
+  "last_record": "2026-12-13 06:32 UTC",
   "live_files": 634,
   "live_files_also_archived": 634,
   "sessions": 4,
-  "tool_calls": 168647,
+  "tool_calls": 168671,
   "tool_calls_by_tool": [
    [
     "Agent",
@@ -847,7 +851,7 @@
    ],
    [
     "Bash",
-    149012
+    149036
    ],
    [
     "CronCreate",
@@ -922,9 +926,9 @@
     7687
    ]
   ],
-  "transcript_bytes": 48849445971,
-  "transcript_files": 1737,
-  "unique_paths": 106976
+  "transcript_bytes": 49172083491,
+  "transcript_files": 1738,
+  "unique_paths": 107003
  },
  "levels": [
   [
@@ -1005,7 +1009,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "3d0c6405"
+  "verdicts_repository": "d741741e"
  },
  "overview": {
   "agents_by_role": [

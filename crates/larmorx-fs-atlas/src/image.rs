@@ -133,40 +133,49 @@ pub fn gaussian_kernel(sigma: f64) -> Vec<f32> {
 /// voxels, then a plain sum per output voxel (taps in order).
 pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> Vec<f32> {
     let [w, h, d] = dims;
-    let half = k.len() / 2;
-    let ext = dims[axis];
-    let stride = [1usize, w, w * h][axis];
-    // the lines: their first voxel's index
-    let others: Vec<usize> = match axis {
-        0 => (0..h * d).map(|yz| yz * w).collect(),
-        1 => (0..w * d).map(|i| (i % w) + w * h * (i / w)).collect(),
-        _ => (0..w * h).collect(),
-    };
-    let lines: Vec<Vec<f32>> = others
-        .par_iter()
-        .with_min_len(64)
-        .map(|&start| {
-            let mut buf = vec![0.0f32; ext + 2 * half];
-            for (j, b) in buf.iter_mut().enumerate() {
-                let o = (j as i64 - half as i64).clamp(0, ext as i64 - 1) as usize;
-                *b = data[start + o * stride];
-            }
-            (0..ext)
-                .map(|i| {
-                    let mut t = 0.0f32;
-                    for (q, &kw) in buf[i..i + k.len()].iter().zip(k) {
-                        t += q * kw;
-                    }
-                    t
-                })
-                .collect()
-        })
-        .collect();
+    let half = (k.len() / 2) as i64;
+    let plane = w * h;
     let mut out = vec![0.0f32; data.len()];
-    for (line, &start) in lines.iter().zip(&others) {
-        for (i, &v) in line.iter().enumerate() {
-            out[start + i * stride] = v;
+    if data.is_empty() {
+        return out;
+    }
+    // Each output keeps its own sum over the taps in order (from 0.0), so the result does not
+    // depend on how the outputs are grouped: whole rows of outputs advance one tap at a time,
+    // which vectorises across the row.
+    let axpy = |o: &mut [f32], v: &[f32], kw: f32| {
+        for (oi, &vi) in o.iter_mut().zip(v) {
+            *oi += vi * kw;
         }
+    };
+    match axis {
+        0 => out
+            .par_chunks_mut(w)
+            .enumerate()
+            .with_min_len(32)
+            .for_each(|(line, o)| {
+                let src = &data[line * w..(line + 1) * w];
+                let buf: Vec<f32> = (0..w + 2 * half as usize)
+                    .map(|j| src[(j as i64 - half).clamp(0, w as i64 - 1) as usize])
+                    .collect();
+                for (q, &kw) in k.iter().enumerate() {
+                    axpy(o, &buf[q..q + w], kw);
+                }
+            }),
+        1 => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+            let ip = &data[z * plane..(z + 1) * plane];
+            for (y, orow) in op.chunks_mut(w).enumerate() {
+                for (q, &kw) in k.iter().enumerate() {
+                    let yy = (y as i64 + q as i64 - half).clamp(0, h as i64 - 1) as usize;
+                    axpy(orow, &ip[yy * w..(yy + 1) * w], kw);
+                }
+            }
+        }),
+        _ => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+            for (q, &kw) in k.iter().enumerate() {
+                let zz = (z as i64 + q as i64 - half).clamp(0, d as i64 - 1) as usize;
+                axpy(op, &data[zz * plane..(zz + 1) * plane], kw);
+            }
+        }),
     }
     out
 }

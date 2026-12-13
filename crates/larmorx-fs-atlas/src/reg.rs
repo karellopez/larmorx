@@ -110,6 +110,8 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
+    /// Scratch: the displacements from the original positions.
+    disp: Vec<P3>,
 }
 
 /// The outcome of one energy evaluation.
@@ -153,6 +155,7 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
+            disp: Vec::new(),
         };
         r.skip = r.zero_neighbourhoods();
         r.reset_metric();
@@ -239,10 +242,90 @@ impl<'a> Reg<'a> {
 
     /// The energy (§4.4) at positions `p`, its terms weighted, and the negative nodes.
     pub fn energy(&mut self, p: &[P3], w: &Weights) -> Energy {
+        self.energy_with(p, w, None)
+    }
+
+    /// The smoothness energy along the line `pos + dt g` as `A + 2 B dt + C dt^2` (§4.4's sum,
+    /// expanded): `[A, B, C]`, the sums per x-slab added in slab order (one answer for any
+    /// thread count).
+    pub fn smoothness_line(&mut self, g: &[P3]) -> [f64; 3] {
+        let [nx, ny, nz] = self.dims;
+        let mut disp = std::mem::take(&mut self.disp);
+        displacements(&self.pos, &self.orig, &mut disp);
+        let this = &*self;
+        let dsp = &disp;
+        let offs = neighbour_offsets(ny, nz);
+        let parts: Vec<[f64; 3]> = (0..nx)
+            .into_par_iter()
+            .map(|x| {
+                let mut out = [0.0f64; 3];
+                for y in 0..ny {
+                    for z in 0..nz {
+                        let i = this.idx(x, y, z);
+                        let (d0, g0) = (dsp[i], g[i]);
+                        let mut abc = [0.0f64; 3];
+                        let mut add = |q: usize| {
+                            let e = sub(dsp[q], d0);
+                            let h = sub(g[q], g0);
+                            abc[0] += dot(e, e);
+                            abc[1] += dot(e, h);
+                            abc[2] += dot(h, h);
+                        };
+                        let inner =
+                            x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
+                        if inner {
+                            for &o in &offs {
+                                add((i as isize + o) as usize);
+                            }
+                        } else {
+                            for dx in -1i64..=1 {
+                                let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
+                                for dy in -1i64..=1 {
+                                    let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
+                                    for dz in -1i64..=1 {
+                                        if dx == 0 && dy == 0 && dz == 0 {
+                                            continue;
+                                        }
+                                        let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
+                                        add(this.idx(qx, qy, qz));
+                                    }
+                                }
+                            }
+                        }
+                        for a in 0..3 {
+                            out[a] += abc[a] / 26.0;
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        self.disp = disp;
+        let mut t = [0.0f64; 3];
+        for q in parts {
+            for a in 0..3 {
+                t[a] += q[a];
+            }
+        }
+        t
+    }
+
+    /// The energy at positions `p`; with `smooth` the smoothness sum is taken as given (the
+    /// line search's expansion, [`Reg::smoothness_line`]) instead of computed.
+    pub fn energy_with(&mut self, p: &[P3], w: &Weights, smooth: Option<f64>) -> Energy {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
+        let do_smooth = w.l_smoothness != 0.0 && smooth.is_none();
+        // the displacements from the original positions, once per node (the same numbers the
+        // neighbour sums would compute 26 times)
+        let mut disp = std::mem::take(&mut self.disp);
+        if do_smooth {
+            displacements(p, &self.orig, &mut disp);
+        }
         let this = &*self;
+        let dsp = &disp;
+        let offs = neighbour_offsets(ny, nz);
         let parts: Vec<[f64; 4]> = (0..nx)
             .into_par_iter()
             .map(|x| {
@@ -283,24 +366,35 @@ impl<'a> Reg<'a> {
                             neg += 1.0;
                         }
                         // smoothness
-                        if w.l_smoothness != 0.0 {
-                            let d0 = sub(p[i], this.orig[i]);
+                        if do_smooth {
+                            let d0 = dsp[i];
                             let mut s = 0.0f64;
                             let mut cnt = 0u32;
-                            for dx in -1i64..=1 {
-                                let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-                                for dy in -1i64..=1 {
-                                    let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-                                    for dz in -1i64..=1 {
-                                        if dx == 0 && dy == 0 && dz == 0 {
-                                            continue;
+                            let inner =
+                                x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
+                            if inner {
+                                // the same 26 neighbours in the same order, without the clamps
+                                for &o in &offs {
+                                    let e = sub(dsp[(i as isize + o) as usize], d0);
+                                    s += dot(e, e);
+                                }
+                                cnt = 26;
+                            } else {
+                                for dx in -1i64..=1 {
+                                    let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
+                                    for dy in -1i64..=1 {
+                                        let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
+                                        for dz in -1i64..=1 {
+                                            if dx == 0 && dy == 0 && dz == 0 {
+                                                continue;
+                                            }
+                                            let qz =
+                                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
+                                            let q = this.idx(qx, qy, qz);
+                                            let e = sub(dsp[q], d0);
+                                            s += dot(e, e);
+                                            cnt += 1;
                                         }
-                                        let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
-                                        let q = this.idx(qx, qy, qz);
-                                        let dq = sub(p[q], this.orig[q]);
-                                        let e = sub(dq, d0);
-                                        s += dot(e, e);
-                                        cnt += 1;
                                     }
                                 }
                             }
@@ -313,12 +407,16 @@ impl<'a> Reg<'a> {
                 [ll, jac, sm, neg]
             })
             .collect();
+        self.disp = disp;
         let mut e = Energy::default();
         for q in parts {
             e.ll += q[0];
             e.jacobian += q[1];
             e.smoothness += q[2];
             e.negative += q[3] as usize;
+        }
+        if let Some(v) = smooth {
+            e.smoothness = v;
         }
         e.label = self.label_energy;
         e.total =
@@ -344,6 +442,7 @@ impl<'a> Reg<'a> {
         let mut marked = vec![false; self.pos.len()];
         let mut dist = std::mem::take(&mut self.dist);
         self.label_energy = 0.0;
+        let tl = Instant::now();
         if w.l_label != 0.0
             && let Some(atlas) = self.atlas.take()
         {
@@ -361,8 +460,34 @@ impl<'a> Reg<'a> {
             self.atlas = Some(atlas);
             self.counters.label_term_calls += 1;
         }
+        self.counters.term_secs[1] += tl.elapsed().as_secs_f64();
         self.dist = dist;
         self.label_node = marked;
+        let mut disp = std::mem::take(&mut self.disp);
+        if w.l_smoothness != 0.0 {
+            displacements(&self.pos, &self.orig, &mut disp);
+        }
+        let dsp = &disp;
+        let offs = neighbour_offsets(ny, nz);
+        // the Jacobian term's weight of each node's two parallelepipeds, once (the gather below
+        // reads each four times)
+        let jweights: Vec<[f64; 2]> = if w.l_jacobian != 0.0 {
+            (0..self.pos.len())
+                .into_par_iter()
+                .with_min_len(4096)
+                .map(|i| {
+                    let (a1, a2) =
+                        self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
+                    [
+                        jacobian_weight(a1, self.a1o[i], k),
+                        jacobian_weight(a2, self.a2o[i], k),
+                    ]
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let jw = &jweights;
         let this = &*self;
         let p = &this.pos;
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
@@ -393,24 +518,36 @@ impl<'a> Reg<'a> {
                     }
                     // smoothness (step 3)
                     if w.l_smoothness != 0.0 {
-                        let d0 = sub(p[i], this.orig[i]);
+                        let d0 = dsp[i];
                         let mut s = [0.0f64; 3];
                         let mut cnt = 0u32;
-                        for dx in -1i64..=1 {
-                            let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-                            for dy in -1i64..=1 {
-                                let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-                                for dz in -1i64..=1 {
-                                    if dx == 0 && dy == 0 && dz == 0 {
-                                        continue;
+                        let inner =
+                            x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
+                        if inner {
+                            for &o in &offs {
+                                let e = sub(dsp[(i as isize + o) as usize], d0);
+                                for a in 0..3 {
+                                    s[a] += e[a];
+                                }
+                            }
+                            cnt = 26;
+                        } else {
+                            for dx in -1i64..=1 {
+                                let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
+                                for dy in -1i64..=1 {
+                                    let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
+                                    for dz in -1i64..=1 {
+                                        if dx == 0 && dy == 0 && dz == 0 {
+                                            continue;
+                                        }
+                                        let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
+                                        let q = this.idx(qx, qy, qz);
+                                        let e = sub(dsp[q], d0);
+                                        for a in 0..3 {
+                                            s[a] += e[a];
+                                        }
+                                        cnt += 1;
                                     }
-                                    let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
-                                    let q = this.idx(qx, qy, qz);
-                                    let e = sub(sub(p[q], this.orig[q]), d0);
-                                    for a in 0..3 {
-                                        s[a] += e[a];
-                                    }
-                                    cnt += 1;
                                 }
                             }
                         }
@@ -422,7 +559,7 @@ impl<'a> Reg<'a> {
                     }
                     // Jacobian (step 4)
                     if w.l_jacobian != 0.0 {
-                        let gj = this.jacobian_gather(p, x, y, z, k);
+                        let gj = this.jacobian_gather(p, jw, x, y, z);
                         for a in 0..3 {
                             acc[a] += w.l_jacobian * gj[a];
                         }
@@ -431,6 +568,7 @@ impl<'a> Reg<'a> {
                 }
             }
         });
+        self.disp = disp;
         self.counters.term_secs[0] += t0.elapsed().as_secs_f64();
         // step 5: the smoothing, sigma = sqrt(2 a / pi) nodes
         if averages > 0 {
@@ -438,13 +576,18 @@ impl<'a> Reg<'a> {
             let kern = gaussian_kernel(sigma);
             let gd = [nz, ny, nx];
             for a in 0..3 {
-                let comp: Vec<f32> = g.iter().map(|v| v[a] as f32).collect();
+                let comp: Vec<f32> = g
+                    .par_iter()
+                    .with_min_len(4096)
+                    .map(|v| v[a] as f32)
+                    .collect();
                 let c1 = convolve_axis(&comp, gd, &kern, 2);
                 let c2 = convolve_axis(&c1, gd, &kern, 1);
                 let c3 = convolve_axis(&c2, gd, &kern, 0);
-                for (v, s) in g.iter_mut().zip(c3) {
-                    v[a] = s as f64;
-                }
+                g.par_iter_mut()
+                    .zip(c3.par_iter())
+                    .with_min_len(4096)
+                    .for_each(|(v, &s)| v[a] = s as f64);
             }
         }
         // step 6: the borders take their inner neighbour's gradient (faces z, then y, then x)
@@ -479,16 +622,9 @@ impl<'a> Reg<'a> {
 
     /// The Jacobian term's direction at node `(x, y, z)`: `-dE_J/dphi` over the up to eight
     /// parallelepipeds the node belongs to.
-    fn jacobian_gather(&self, p: &[P3], x: usize, y: usize, z: usize, k: f64) -> P3 {
+    fn jacobian_gather(&self, p: &[P3], jw: &[[f64; 2]], x: usize, y: usize, z: usize) -> P3 {
         let [nx, ny, nz] = self.dims;
         let mut out = [0.0f64; 3];
-        let weight = |a: f64, o: f64| -> f64 {
-            if o.is_nan() || o == 0.0 || a.is_nan() {
-                return 0.0;
-            }
-            let e = (k * a / o).min(200.0);
-            (k / o) / (1.0 + larmorx_core::math::exp(e))
-        };
         let add = |out: &mut P3, w: f64, d: P3| {
             for a in 0..3 {
                 out[a] += w * d[a];
@@ -517,8 +653,8 @@ impl<'a> Reg<'a> {
             Some((dot(cross(vy, vz), vx), vx, vy, vz))
         };
         // node as the corner of its own a1
-        if let Some((a, vx, vy, vz)) = a1(x, y, z) {
-            let w = weight(a, self.a1o[self.idx(x, y, z)]);
+        if let Some((_a, vx, vy, vz)) = a1(x, y, z) {
+            let w = jw[self.idx(x, y, z)][0];
             if w != 0.0 {
                 let d = [cross(vy, vz), cross(vz, vx), cross(vx, vy)];
                 add(
@@ -534,26 +670,26 @@ impl<'a> Reg<'a> {
         }
         // node as c+ex of a1 at x-1, as c+ey at y-1, as c+ez at z-1
         if x > 0
-            && let Some((a, _vx, vy, vz)) = a1(x - 1, y, z)
+            && let Some((_a, _vx, vy, vz)) = a1(x - 1, y, z)
         {
-            let w = weight(a, self.a1o[self.idx(x - 1, y, z)]);
+            let w = jw[self.idx(x - 1, y, z)][0];
             add(&mut out, w, cross(vy, vz));
         }
         if y > 0
-            && let Some((a, vx, _vy, vz)) = a1(x, y - 1, z)
+            && let Some((_a, vx, _vy, vz)) = a1(x, y - 1, z)
         {
-            let w = weight(a, self.a1o[self.idx(x, y - 1, z)]);
+            let w = jw[self.idx(x, y - 1, z)][0];
             add(&mut out, w, cross(vz, vx));
         }
         if z > 0
-            && let Some((a, vx, vy, _vz)) = a1(x, y, z - 1)
+            && let Some((_a, vx, vy, _vz)) = a1(x, y, z - 1)
         {
-            let w = weight(a, self.a1o[self.idx(x, y, z - 1)]);
+            let w = jw[self.idx(x, y, z - 1)][0];
             add(&mut out, w, cross(vx, vy));
         }
         // node as the corner of its own a2: d a2 / d c = (vy x vz) - (vz x vx) - (vx x vy)
-        if let Some((a, vx, vy, vz)) = a2(x, y, z) {
-            let w = weight(a, self.a2o[self.idx(x, y, z)]);
+        if let Some((_a, vx, vy, vz)) = a2(x, y, z) {
+            let w = jw[self.idx(x, y, z)][1];
             if w != 0.0 {
                 let (d0, d1, d2) = (cross(vy, vz), cross(vz, vx), cross(vx, vy));
                 add(
@@ -569,21 +705,21 @@ impl<'a> Reg<'a> {
         }
         // node as c-ex of a2 at x+1 (d/d = -(vy x vz)), c-ey at y+1 (vz x vx), c-ez at z+1 (vx x vy)
         if x + 1 < nx
-            && let Some((a, _vx, vy, vz)) = a2(x + 1, y, z)
+            && let Some((_a, _vx, vy, vz)) = a2(x + 1, y, z)
         {
-            let w = weight(a, self.a2o[self.idx(x + 1, y, z)]);
+            let w = jw[self.idx(x + 1, y, z)][1];
             add(&mut out, -w, cross(vy, vz));
         }
         if y + 1 < ny
-            && let Some((a, vx, _vy, vz)) = a2(x, y + 1, z)
+            && let Some((_a, vx, _vy, vz)) = a2(x, y + 1, z)
         {
-            let w = weight(a, self.a2o[self.idx(x, y + 1, z)]);
+            let w = jw[self.idx(x, y + 1, z)][1];
             add(&mut out, w, cross(vz, vx));
         }
         if z + 1 < nz
-            && let Some((a, vx, vy, _vz)) = a2(x, y, z + 1)
+            && let Some((_a, vx, vy, _vz)) = a2(x, y, z + 1)
         {
-            let w = weight(a, self.a2o[self.idx(x, y, z + 1)]);
+            let w = jw[self.idx(x, y, z + 1)][1];
             add(&mut out, w, cross(vx, vy));
         }
         out
@@ -606,6 +742,45 @@ impl<'a> Reg<'a> {
                 *o = v;
             });
     }
+}
+
+/// The Jacobian term's weight of a parallelepiped of volume `a` and original volume `o`:
+/// `(k / o) / (1 + exp(min(k a / o, 200)))`, 0 where it has none.
+#[inline]
+fn jacobian_weight(a: f64, o: f64, k: f64) -> f64 {
+    if o.is_nan() || o == 0.0 || a.is_nan() {
+        return 0.0;
+    }
+    let e = (k * a / o).min(200.0);
+    (k / o) / (1.0 + larmorx_core::math::exp(e))
+}
+
+/// The index offsets of the 26 neighbours in the order of the clamped loops (x, then y, then z
+/// from -1 to 1, the node itself left out).
+fn neighbour_offsets(ny: usize, nz: usize) -> [isize; 26] {
+    let mut o = [0isize; 26];
+    let mut k = 0;
+    for dx in -1isize..=1 {
+        for dy in -1isize..=1 {
+            for dz in -1isize..=1 {
+                if dx == 0 && dy == 0 && dz == 0 {
+                    continue;
+                }
+                o[k] = (dx * ny as isize + dy) * nz as isize + dz;
+                k += 1;
+            }
+        }
+    }
+    o
+}
+
+/// `out[i] = p[i] - orig[i]`.
+fn displacements(p: &[P3], orig: &[P3], out: &mut Vec<P3>) {
+    out.resize(p.len(), [0.0; 3]);
+    out.par_iter_mut()
+        .enumerate()
+        .with_min_len(4096)
+        .for_each(|(i, o)| *o = sub(p[i], orig[i]));
 }
 
 /// `log(1 + exp(e))` (the barrier's value at `e = -k a / a0`), 0 where it is below `1e-13`.

@@ -29,8 +29,8 @@ pub struct RegSettings {
     pub l_ll: f64,
     pub l_jacobian: f64,
     pub exp_k: f64,
-    /// The no-folds rule (registrations 1 and 2).
-    pub no_folds: bool,
+    /// The folding rule (`-NONEG`): 1 no folds (retries), 0 or above unfolding, below 0 neither.
+    pub noneg: i32,
     pub averages: i32,
     pub levels: i32,
     pub niterations: i32,
@@ -72,95 +72,120 @@ impl Reg<'_> {
             .collect()
     }
 
-    /// The searched step (§4.7): candidates `b, 4b, 16b, ...` up to `B`, restarts, and the
-    /// parabola's refinement; 0 when no candidate lowers the RMS.
+    /// How many nodes are negative at positions `p` (§4.4.1).
+    pub fn negative_count(&self, p: &[P3]) -> usize {
+        let [_, ny, nz] = self.dims;
+        (0..p.len())
+            .into_par_iter()
+            .with_min_len(4096)
+            .filter(|&i| {
+                let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
+                (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
+                    || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0)
+            })
+            .count()
+    }
+
+    /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
+    /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
+    /// hundredth while the best is a round's first candidate, then the refinement and the
+    /// parabola's vertex; 0 when nothing lowers the RMS.
     fn searched_step(
         &mut self,
         g: &[P3],
         w: &Weights,
-        base: f64,
-        no_folds: bool,
+        centre: f64,
+        averages: i32,
+        rule: i32,
         scratch: &mut Vec<P3>,
     ) -> f64 {
-        let pos = std::mem::take(&mut self.pos);
-        self.pos = pos;
         let e0 = {
-            let pos = self.pos.clone();
-            self.energy(&pos, w)
+            let pos = std::mem::take(&mut self.pos);
+            let e = self.energy(&pos, w);
+            self.pos = pos;
+            e
         };
-        let r0 = self.rms(&e0);
-        let mut b = base / 2560.0;
-        let mut big = base * 25600.0;
-        let mut restarts = 0;
-        let mut neg_restart = false;
-        let (mut best_dt, mut best_r);
+        let mut r_best = self.rms(&e0);
+        // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
+        let abc = (w.l_smoothness != 0.0).then(|| self.smoothness_line(g));
+        let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
+        let mut dt_best = 0.0f64;
+        let fac = (averages.max(0) as f64).sqrt() + 1.0;
+        let mut b = fac * centre / 2560.0;
+        let mut big = fac * centre * 25600.0;
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
+        let mut round = 0;
         loop {
-            best_dt = 0.0;
-            best_r = r0;
+            round += 1;
             let mut dt = b;
-            let mut first = true;
-            let mut restart_neg = false;
             while dt <= big {
                 self.moved(g, dt, None, scratch);
-                let e = self.energy(scratch, w);
-                if no_folds && e.negative > 0 {
-                    if first && !neg_restart {
-                        neg_restart = true;
-                        restart_neg = true;
-                    }
+                let e = self.energy_with(scratch, w, sm(dt));
+                let r = self.rms(&e);
+                let neg = e.negative > 0;
+                // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
+                // (the same positions, so the same energy; FS-1481)
+                while neg && close(dt, b) {
+                    b /= 10.0;
+                }
+                if neg && rule == 1 {
                     break;
                 }
-                let r = self.rms(&e);
-                if r < best_r {
-                    best_r = r;
-                    best_dt = dt;
+                if r < r_best {
+                    r_best = r;
+                    dt_best = dt;
                 }
-                if best_dt == big {
+                if close(dt_best, big) {
                     big *= 10.0;
                 }
                 dt *= 4.0;
-                first = false;
             }
-            if restart_neg {
-                b /= 10.0;
-                continue;
+            if round >= 11 {
+                break;
             }
-            if best_dt == b && restarts < 10 {
-                b /= 100.0;
-                restarts += 1;
-                continue;
+            big = 10.0 * b;
+            if !close(dt_best, b) {
+                break;
             }
-            break;
-        }
-        if best_dt > 0.0 {
-            let star = best_dt;
-            let mut pairs = vec![(star, best_r)];
-            for k in [0.8, 0.6, 1.2, 1.4] {
-                let t = k * star;
-                self.moved(g, t, None, scratch);
-                let e = self.energy(scratch, w);
-                let r = self.rms(&e);
-                pairs.push((t, r));
-                if r < best_r && (!no_folds || e.negative == 0) {
-                    best_r = r;
-                    best_dt = t;
-                }
-            }
-            if let Some(t) = parabola_minimum(&pairs) {
-                self.moved(g, t, None, scratch);
-                let e = self.energy(scratch, w);
-                let r = self.rms(&e);
-                if r < best_r && (!no_folds || e.negative == 0) {
-                    best_dt = t;
-                }
+            b /= 100.0;
+            if b < 1e-15 {
+                break;
             }
         }
-        best_dt
+        if dt_best == 0.0 {
+            // the refinement around 0 tries the current positions only, and no parabola is fitted
+            return 0.0;
+        }
+        let (star, r_star) = (dt_best, r_best);
+        let mut pairs = [(star, r_star); 5];
+        for (j, k) in [0.8, 0.6, 1.2, 1.4].into_iter().enumerate() {
+            let t = k * star;
+            self.moved(g, t, None, scratch);
+            let e = self.energy_with(scratch, w, sm(t));
+            let r = self.rms(&e);
+            pairs[j + 1] = (t, r);
+            if r < r_best && (e.negative == 0 || rule <= 0) {
+                r_best = r;
+                dt_best = t;
+            }
+        }
+        if let Some(t) = parabola_minimum(&pairs) {
+            self.moved(g, t, None, scratch);
+            let e = self.energy_with(scratch, w, sm(t));
+            let r = self.rms(&e);
+            if r < r_best && (e.negative == 0 || rule <= 0) {
+                dt_best = t;
+            }
+        }
+        dt_best
     }
 
     /// Local unfolding (§4.7): the negative nodes (dilated) take the mean of their 3 x 3 x 3
     /// neighbourhood until none is left. Returns whether none is left.
     fn unfold(&mut self, p: &mut Process, spacing: i32) -> bool {
+        if self.negative_count(&self.pos) == 0 {
+            return true;
+        }
         let mut neg = self.negative_nodes(&self.pos);
         let mut n = neg.iter().filter(|&&v| v).count();
         if n == 0 {
@@ -238,133 +263,214 @@ impl Reg<'_> {
         n == 0
     }
 
-    /// One descent at a fixed blur and averages (§4.6).
+    /// The positions `saved + delta` with `delta = dt g + momentum m` (`m` the last move, when
+    /// there is one), into `self.pos`; the move into `delta`.
+    fn take_step(
+        &mut self,
+        saved: &[P3],
+        g: &[P3],
+        dt: f64,
+        last: Option<(&[P3], f64)>,
+        delta: &mut Vec<P3>,
+    ) {
+        delta.resize(saved.len(), [0.0; 3]);
+        self.pos
+            .par_iter_mut()
+            .zip(delta.par_iter_mut())
+            .enumerate()
+            .with_min_len(4096)
+            .for_each(|(i, (o, d))| {
+                for a in 0..3 {
+                    d[a] = dt * g[i][a];
+                    if let Some((m, k)) = last {
+                        d[a] += k * m[i][a];
+                    }
+                    o[a] = saved[i][a] + d[a];
+                }
+            });
+    }
+
+    /// One descent at a fixed blur and averages (§4.6), with relay 29's exact rule for the
+    /// switches and the end (§4.7).
     pub fn descent(&mut self, p: &mut Process, s: &RegSettings, w: &Weights, averages: i32) {
         self.label_node.iter_mut().for_each(|v| *v = false);
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
-        let pos = self.pos.clone();
+        let pos = std::mem::take(&mut self.pos);
         let e = self.energy(&pos, w);
-        let mut rms = self.rms(&e);
-        line(p, format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms)));
-        let base = ((averages as f64).sqrt() + 1.0) * s.dt;
+        self.pos = pos;
+        let mut rms_last = self.rms(&e);
+        line(
+            p,
+            format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
+        );
+        let base = ((averages.max(0) as f64).sqrt() + 1.0) * s.dt;
         let n = self.pos.len();
-        let mut searched = s.integration != 1;
-        let mut last_dt: Option<f64> = None;
-        let mut mom: Vec<P3> = vec![[0.0; 3]; n];
-        let mut have_mom = false;
+        let both = s.integration == 0;
+        let fixed = s.integration == 1;
+        // the kind of step: searched (true) or momentum / fixed steps (false)
+        let mut searched = !fixed;
+        let mut mom_dt = base;
+        let mut last_searched_dt = 0.0f64;
+        let mut last: Vec<P3> = vec![[0.0; 3]; n];
+        let mut have_last = false;
         let mut small = 0;
-        let mut end_mark = false;
+        let mut end_mark = 0;
         let mut good = false;
         let mut c_prev = 0.0f64;
-        let mut allowance = s.nsmall;
-        let mut tol = s.tol;
         let mut scratch: Vec<P3> = Vec::with_capacity(n);
+        let mut delta: Vec<P3> = Vec::with_capacity(n);
+        let mut saved: Vec<P3> = Vec::with_capacity(n);
         for _step in 0..s.niterations.max(0) {
-            let g = self.gradient(w, averages);
-            let saved = self.pos.clone();
-            let (dt, use_mom) = if searched {
-                let dt = self.searched_step(&g, w, base, s.no_folds, &mut scratch);
-                last_dt = Some(dt);
-                (dt, false)
+            let (tol, allowance) = if both && !searched {
+                (s.tol / 2.0, 2 * s.nsmall)
             } else {
-                let dt = last_dt.filter(|&d| d > 0.0).unwrap_or(base);
-                (dt, have_mom)
+                (s.tol, s.nsmall)
             };
-            self.moved(
+            let was_searched = searched;
+            let g = self.gradient(w, averages);
+            copy_par(&mut saved, &self.pos);
+            let (mut dt, use_last) = if searched {
+                let dt = self.searched_step(&g, w, base, averages, s.noneg, &mut scratch);
+                (dt, false)
+            } else if fixed {
+                (base, have_last)
+            } else {
+                (mom_dt, have_last)
+            };
+            self.take_step(
+                &saved,
                 &g,
                 dt,
-                if use_mom { Some(&mom) } else { None },
-                &mut scratch,
+                if use_last {
+                    Some((&last, s.momentum))
+                } else {
+                    None
+                },
+                &mut delta,
             );
-            std::mem::swap(&mut self.pos, &mut scratch);
-            if s.no_folds && self.negative_nodes(&self.pos).iter().any(|&v| v) {
-                // retried without momentum, then halved up to 50 times
-                let mut t = dt;
+            if s.noneg == 1 && self.negative_count(&self.pos) > 0 {
+                // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 let mut ok = false;
-                for _ in 0..51 {
-                    self.pos.clone_from(&saved);
-                    self.moved(&g, t, None, &mut scratch);
-                    if !self.negative_nodes(&scratch).iter().any(|&v| v) {
-                        std::mem::swap(&mut self.pos, &mut scratch);
+                for h in 0..=51 {
+                    if h > 0 {
+                        dt *= 0.5;
+                    }
+                    self.take_step(&saved, &g, dt, None, &mut delta);
+                    if self.negative_count(&self.pos) == 0 {
                         ok = true;
                         break;
                     }
-                    t *= 0.5;
                 }
                 if !ok {
-                    self.pos.clone_from(&saved);
+                    copy_par(&mut self.pos, &saved);
+                    delta.iter_mut().for_each(|v| *v = [0.0; 3]);
+                }
+                if !searched {
+                    mom_dt = dt;
                 }
             }
-            if !self.unfold(p, s.spacing) {
+            if searched {
+                last_searched_dt = dt;
+            }
+            std::mem::swap(&mut last, &mut delta);
+            have_last = true;
+            if s.noneg >= 0 && !self.unfold(p, s.spacing) {
                 line(
                     p,
                     "---------- unfolding failed - restoring original position --------------------",
                 );
-                self.pos.clone_from(&saved);
+                copy_par(&mut self.pos, &saved);
             }
-            let pos = self.pos.clone();
+            let pos = std::mem::take(&mut self.pos);
             let e = self.energy(&pos, w);
+            self.pos = pos;
             let new_rms = self.rms(&e);
-            let c = 100.0 * (rms - new_rms) / rms;
-            line(p, "");
-            if c <= 0.0 {
-                // undone; marks the descent as about to end
-                self.pos.clone_from(&saved);
-                end_mark = true;
-                have_mom = false;
+            let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
+                0.0
             } else {
-                rms = new_rms;
-                mom.par_iter_mut()
-                    .enumerate()
-                    .with_min_len(4096)
-                    .for_each(|(i, m)| {
-                        *m = [
-                            self.pos[i][0] - saved[i][0],
-                            self.pos[i][1] - saved[i][1],
-                            self.pos[i][2] - saved[i][2],
-                        ];
-                    });
-                have_mom = true;
+                100.0 * (rms_last - new_rms) / rms_last
+            };
+            let improving = c >= c_prev && c.abs() >= f64::from(f32::EPSILON);
+            let mut step_rms = new_rms;
+            if c <= 0.0 {
+                // undone: the saved positions back, the end mark set to 1, the RMS there again
+                copy_par(&mut self.pos, &saved);
+                end_mark = 1;
+                let e = self.energy(&saved, w);
+                step_rms = self.rms(&e);
             }
-            let improving_more = c >= c_prev && c != 0.0;
-            if c >= tol {
-                good = true;
-                end_mark = false;
-                small = 0;
-            } else if !improving_more {
+            let mut ended = false;
+            if c < tol && !improving {
                 small += 1;
-            }
-            if small >= allowance || c <= 0.0 {
-                if !good {
-                    // without a good step since the last switch: a second such event (or a
-                    // step undone, which marks the end itself) ends the descent
-                    if end_mark {
-                        break;
-                    }
-                    end_mark = true;
-                }
-                if s.integration != 0 {
-                    if c <= 0.0 {
-                        break;
-                    }
-                } else {
-                    searched = !searched;
-                    if searched {
-                        allowance = s.nsmall;
-                        tol = s.tol;
+                if small >= allowance || c <= 0.0 {
+                    if both {
+                        if !good {
+                            end_mark += 1;
+                        }
+                        if end_mark >= 2 {
+                            ended = true;
+                        } else {
+                            if searched {
+                                mom_dt = if last_searched_dt.abs() < 1e-15 {
+                                    base
+                                } else {
+                                    last_searched_dt
+                                };
+                                c = 0.0;
+                            }
+                            searched = !searched;
+                            good = false;
+                            small = 0;
+                            have_last = false;
+                        }
                     } else {
-                        allowance = 2;
-                        tol = s.tol / 2.0;
+                        ended = true;
                     }
                 }
+            } else if c >= tol {
+                good = true;
+                end_mark = 0;
                 small = 0;
-                have_mom = false;
-                good = false;
+            }
+            if trace() {
+                eprintln!(
+                    "trace step {} kind {} dt {:.6e} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    _step,
+                    if was_searched { "s" } else { "m" },
+                    dt,
+                    new_rms,
+                    c,
+                    new_rms >= rms_last,
+                    small,
+                    end_mark,
+                    good,
+                    ended
+                );
             }
             c_prev = c;
+            rms_last = step_rms;
+            if ended {
+                break;
+            }
+            line(p, "");
         }
     }
+}
+
+/// `dst := src`, copied on threads.
+fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
+    dst.resize(src.len(), [0.0; 3]);
+    dst.par_chunks_mut(1 << 14)
+        .zip(src.par_chunks(1 << 14))
+        .for_each(|(d, s)| d.copy_from_slice(s));
+}
+
+/// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
+/// diagnostic outside FreeSurfer's output).
+fn trace() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
 }
 
 /// The node set grown by one node in every direction (26 neighbours).
@@ -399,32 +505,34 @@ fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
     out
 }
 
-/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs: its
-/// minimum `-beta / alpha` when `alpha` is finite and not 0.
+/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs, its normal
+/// equations solved in single precision with the closed-form 3 x 3 inverse (§4.7): the vertex
+/// `-beta / alpha` when the determinant is not 0, `alpha` is finite and `|alpha| >= 2^-23`.
 fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
-    // normal equations for [alpha, 2 beta, gamma]
-    let mut m = [[0.0f64; 3]; 3];
-    let mut v = [0.0f64; 3];
+    use larmorx_core::vnl_fixed::{det3, inverse3};
+    let mut m = [[0.0f32; 3]; 3];
+    let mut v = [0.0f32; 3];
     for &(t, r) in pairs {
-        let row = [t * t, t, 1.0];
+        let t = t as f32;
+        let row = [t * t, 2.0 * t, 1.0f32];
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
             }
-            v[i] += row[i] * r;
+            v[i] += row[i] * r as f32;
         }
     }
-    let flat: Vec<f64> = m.iter().flatten().copied().collect();
-    let (_, inv) = crate::model::det_inverse(&flat, 3);
-    let inv = inv?;
-    let sol: Vec<f64> = (0..3)
-        .map(|i| (0..3).map(|j| inv[i * 3 + j] * v[j]).sum())
-        .collect();
-    let (alpha, beta) = (sol[0], sol[1] / 2.0);
-    if !alpha.is_finite() || alpha == 0.0 {
+    if det3(&m) == 0.0 {
         return None;
     }
-    Some(-beta / alpha)
+    let inv = inverse3(&m);
+    let sol: [f32; 3] =
+        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2]);
+    let (alpha, beta) = (sol[0], sol[1]);
+    if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
+        return None;
+    }
+    Some(f64::from(-beta / alpha))
 }
 
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
@@ -493,7 +601,11 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
                     s.niterations,
                     f("%2.2f", s.label_dist),
                     f("%2.1f", sigma),
-                    if s.no_folds { "no" } else { "yes" }
+                    match s.noneg {
+                        r if r > 0 => "no",
+                        0 => "yes",
+                        _ => "yes+",
+                    }
                 ),
             );
             line(p, "");

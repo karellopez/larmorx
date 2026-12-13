@@ -24,8 +24,14 @@ fn line(p: &mut Process, text: impl AsRef<[u8]>) {
 }
 
 /// C's `nint`: rounded half away from zero.
+/// FreeSurfer's rounding (`specs/freesurfer-core.md` §11): `x + 0.5` (`x - 0.5` below 0) in
+/// double, truncated toward zero.
 fn nint(v: f64) -> i64 {
-    v.round() as i64
+    if v >= 0.0 {
+        (v + 0.5) as i64
+    } else {
+        (v - 0.5) as i64
+    }
 }
 
 /// "No prior point" in the inverse map.
@@ -474,25 +480,36 @@ pub fn renormalize(
             .filter(|&i| mr.counts[i] > 0.025)
             .map(|i| at.counts[i] as f64)
             .sum();
-        // 3.7: the fit
-        let mut best_a = 0.025f64;
-        let mut best_v = f64::NEG_INFINITY;
-        let mut k = 0;
-        loop {
-            let a = 0.025 + 0.01 * k as f64;
-            if a > 4.0 + 1e-9 {
-                break;
-            }
+        // 3.7: the fit (`specs/freesurfer-maths.md` §5.6's linear fit: the best starts at the
+        // correlation of scale 1, offset 0; a strictly larger value wins; the grid 0.025 + 0.01 k
+        // in double, FREE: the spec's grid)
+        let corr = |a: f64| -> f64 {
             let mut v = 0.0f64;
             for i in 0..256 {
                 let j = nint(i as f64 * a);
                 if (0..256).contains(&j) {
                     v += at.counts[i] as f64 * mr.counts[j as usize] as f64;
                 }
+            }
+            for i in 0..256 {
                 let j = nint(i as f64 / a);
                 if (0..256).contains(&j) {
                     v += mr.counts[i] as f64 * at.counts[j as usize] as f64;
                 }
+            }
+            v
+        };
+        let mut best_a = 1.0f64;
+        let mut best_v = corr(1.0);
+        let mut k = 0;
+        loop {
+            let a = 0.025 + 0.01 * k as f64;
+            if a > 4.0 + 1e-9 {
+                break;
+            }
+            let v = corr(a);
+            if std::env::var_os("LARMORX_CAREG_FITDUMP").is_some() && (0.5..1.7).contains(&a) {
+                eprintln!("fitdump {l} a {a:.3} v {v:.6}");
             }
             if v > best_v {
                 best_v = v;
@@ -526,6 +543,17 @@ pub fn renormalize(
             ),
         );
         let mut a = best_a;
+        // a diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>[,...]`
+        if let Some(v) = std::env::var_os("LARMORX_CAREG_FORCE_SCALE") {
+            for item in v.to_string_lossy().split(',') {
+                if let Some((fl, fa)) = item.split_once(':')
+                    && fl.parse::<i32>().ok() == Some(l)
+                    && let Ok(fa) = fa.parse::<f64>()
+                {
+                    a = fa;
+                }
+            }
+        }
         if l == 4 || l == 43 {
             a = a.clamp(0.4, 1.5);
         } else if !(0.67..=1.5).contains(&a) {

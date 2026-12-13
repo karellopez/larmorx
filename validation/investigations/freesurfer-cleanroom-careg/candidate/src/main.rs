@@ -2,7 +2,7 @@
 //! The candidate program of `mri_ca_register`'s clean room (spec §6.5): FreeSurfer's command line
 //! after larmorx's own options:
 //!
-//! `fs-careg-candidate [--upstream-defects fix|reproduce] [--n-threads N] [--stage initial|full]
+//! `fs-careg-candidate [--upstream-defects fix|reproduce] [--n-threads N] [--stage initial|reg1|reg2|reg3|full]
 //! <mri_ca_register's arguments>`.
 
 use std::os::unix::ffi::OsStrExt;
@@ -26,10 +26,12 @@ fn main() {
             }
             b"--n-threads" => opts.threads = v.parse().ok(),
             b"--stage" => {
-                opts.stage = if v == "initial" {
-                    Stage::InitialMorph
-                } else {
-                    Stage::Full
+                opts.stage = match v.as_str() {
+                    "initial" => Stage::InitialMorph,
+                    "reg1" => Stage::Registrations(1),
+                    "reg2" => Stage::Registrations(2),
+                    "reg3" => Stage::Registrations(3),
+                    _ => Stage::Full,
                 };
             }
             _ => break,

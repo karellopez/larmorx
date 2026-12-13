@@ -19,9 +19,7 @@ use crate::morph::{self, Morph};
 use crate::reg::{Counters, Gaussians, Reg};
 use crate::renorm;
 
-/// The help's first lines as the official program prints them (spec §2.1 step 3; the rest of
-/// FreeSurfer's help text is an open item of the spec).
-const HELP: &str = "\t\t\t\tHelp\n\nNAME\n\tmri_ca_register\n\nSYNOPSIS\n\tmri_ca_register <invol> <template> <outvol>\n\n";
+use crate::help::HELP;
 
 /// How far a run goes: the whole program, or (while the registration is being written) the
 /// initial morph alone, written as the result.
@@ -31,6 +29,9 @@ pub enum Stage {
     InitialMorph,
     /// The whole program.
     Full,
+    /// The first `n` registrations (1 to 3; the renormalisation after the first included), their
+    /// morph written as the result (a diagnostic).
+    Registrations(u8),
 }
 
 /// A run's options outside FreeSurfer's command line (larmorx's own).
@@ -252,7 +253,11 @@ fn register(
     if s.regularize_mean > 0.0 {
         model::regularize_means(&mut atlas, s.regularize_mean);
     }
-    if opts.stage == Stage::Full {
+    if opts.stage != Stage::InitialMorph {
+        let upto = match opts.stage {
+            Stage::Registrations(n) => n,
+            _ => 4,
+        };
         if !s.align_after || input.frames != 1 {
             p.flush();
             p.put_err(b"mri_ca_register: only recon-all's registration (-align-after, one input) is supported yet\n");
@@ -268,6 +273,10 @@ fn register(
             data: input.frame(0).to_vec(),
         };
         let gauss = Gaussians::new(&atlas);
+        // The renormalisation's structures (§4.9) follow the initial morph's placement (the
+        // affine's): FreeSurfer's fitted scales on recon-all's heads are reproduced from it, not
+        // from the morph after registration 1 (black-box runs, relay 28; HANDOFF item 202).
+        let initial_pos = morph.pos.clone();
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
@@ -279,64 +288,81 @@ fn register(
         reg.atlas = Some(atlas.clone());
         let tol = s.tol.unwrap_or(0.05);
         let l_s = s.l_smoothness.unwrap_or(2.0);
-        let mut rs = RegSettings {
-            tol: tol * 5.0,
-            l_smoothness_base: l_s * 20.0,
-            l_label: s.l_label,
-            l_ll: s.l_log_likelihood,
-            l_jacobian: s.l_jacobian,
-            exp_k: s.exp_k,
-            no_folds: s.noneg == 1,
-            averages: s.averages,
-            levels: s.levels,
-            niterations: s.niterations,
-            sigma: s.sigma,
-            dt: s.dt,
-            momentum: s.momentum,
-            nsmall: s.nsmall,
-            reset_averages: s.reset_averages,
-            min_averages: s.min_averages,
-            label_dist: s.label_dist,
-            integration: s.integration,
-            spacing: morph.spacing,
-        };
-        descent::register(&mut reg, p, &image, &rs);
-        let base = base_name(out_name);
-        if let Err(status) = renorm::renormalize(
-            p,
-            &mut atlas,
-            &image,
-            &reg.pos,
-            &base,
-            input.kind == mgh::kind::UCHAR,
-        ) {
+        'regs: {
+            let mut rs = RegSettings {
+                tol: tol * 5.0,
+                l_smoothness_base: l_s * 20.0,
+                l_label: s.l_label,
+                l_ll: s.l_log_likelihood,
+                l_jacobian: s.l_jacobian,
+                exp_k: s.exp_k,
+                noneg: s.noneg,
+                averages: s.averages,
+                levels: s.levels,
+                niterations: s.niterations,
+                sigma: s.sigma,
+                dt: s.dt,
+                momentum: s.momentum,
+                nsmall: s.nsmall,
+                reset_averages: s.reset_averages,
+                min_averages: s.min_averages,
+                label_dist: s.label_dist,
+                integration: s.integration,
+                spacing: morph.spacing,
+            };
+            descent::register(&mut reg, p, &image, &rs);
+            let base = base_name(out_name);
+            if let Err(status) = renorm::renormalize(
+                p,
+                &mut atlas,
+                &image,
+                // a diagnostic outside FreeSurfer's behaviour: the spec's literal reading (the
+                // morph after registration 1)
+                if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                    &reg.pos
+                } else {
+                    &initial_pos
+                },
+                &base,
+                input.kind == mgh::kind::UCHAR,
+            ) {
+                p.flush();
+                return status;
+            }
+            if upto < 2 {
+                break 'regs;
+            }
+            reg.gauss = Gaussians::new(&atlas);
+            reg.atlas = Some(atlas.clone());
+            reg.label_term = Default::default();
+            line(p, "noneg pre");
+            rs.tol = tol;
+            rs.l_smoothness_base = l_s;
+            descent::register(&mut reg, p, &image, &rs);
+            if upto < 3 {
+                break 'regs;
+            }
+            line(
+                p,
+                "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
+            );
+            line(p, "noneg post");
+            rs.tol = tol * 5.0;
+            rs.noneg = 0;
+            descent::register(&mut reg, p, &image, &rs);
+            if upto < 4 {
+                break 'regs;
+            }
+            line(p, "Starting GCAMcomputeMaxPriorLabels()");
             p.flush();
-            return status;
+            p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+            line(
+                p,
+                "Morphing with label term set to 0 *******************************",
+            );
+            rs.l_label = 0.0;
+            descent::register(&mut reg, p, &image, &rs);
         }
-        reg.gauss = Gaussians::new(&atlas);
-        reg.atlas = Some(atlas.clone());
-        reg.label_term = Default::default();
-        line(p, "noneg pre");
-        rs.tol = tol;
-        rs.l_smoothness_base = l_s;
-        descent::register(&mut reg, p, &image, &rs);
-        line(
-            p,
-            "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
-        );
-        line(p, "noneg post");
-        rs.tol = tol * 5.0;
-        rs.no_folds = false;
-        descent::register(&mut reg, p, &image, &rs);
-        line(p, "Starting GCAMcomputeMaxPriorLabels()");
-        p.flush();
-        p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
-        line(
-            p,
-            "Morphing with label term set to 0 *******************************",
-        );
-        rs.l_label = 0.0;
-        descent::register(&mut reg, p, &image, &rs);
         morph.pos = std::mem::take(&mut reg.pos);
         morph.orig = std::mem::take(&mut reg.orig);
         counters = Some(reg.counters.clone());
@@ -425,7 +451,7 @@ fn timing_lines(p: &mut Process, c: &Counters) {
         format!(
             "Calls to gcamLabelTerm         {} tmin = {}",
             c.label_term_calls,
-            g(0.0)
+            g(c.term_secs[1])
         ),
     );
     line(

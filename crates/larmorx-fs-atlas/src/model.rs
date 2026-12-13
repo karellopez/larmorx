@@ -179,11 +179,16 @@ pub fn regularize_means(atlas: &mut Atlas, m: f64) {
     }
     for c in 0..atlas.class_label.len() {
         let l = atlas.class_label[c] as usize;
-        if l == 0 || wsum[l] == 0.0 {
+        if l == 0 {
             continue;
         }
         for i in 0..n {
-            let global = sum[l * n + i] / wsum[l];
+            // §4.2 step 6: a label whose weights sum below 2^-23 in magnitude is not divided
+            let global = if wsum[l].abs() < f64::from(f32::EPSILON) {
+                sum[l * n + i]
+            } else {
+                sum[l * n + i] / wsum[l]
+            };
             let own = atlas.class_mean[c * n + i] as f64;
             atlas.class_mean[c * n + i] = (m * global + (1.0 - m) * own) as f32;
         }

@@ -49,7 +49,7 @@ use larmorx_freesurfer_mri::mri::{
     mri_alloc_sequence, mri_copy_header, mri_copy_vol_geom_to_mri,
 };
 use larmorx_freesurfer_mri::vol_geom::{self, VolGeom, init_vol_geom, xfm_crs2xyz};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_val, set_plain};
 use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::frames::mri_clone_different_type;
 use larmorx_freesurfer_volume::interpolate_into::mri_interpolate_into_volume;
@@ -1942,7 +1942,7 @@ pub fn gcam_write_mri(
 
 /// `GCAMwriteMRI(gcam, mri, which)` with a volume given: each node's value ([`gcam_write_mri`]'s
 /// kinds) written into `mri` at the node's voxel, frame 0 (`MRIsetVoxVal`: the volume's type),
-/// its header unchanged.
+/// its header unchanged (a plain volume written in place, [`set_plain`]: the same bytes).
 pub(crate) fn gcam_write_mri_into(
     g: &mut Globals,
     err: &mut dyn Write,
@@ -1951,9 +1951,10 @@ pub(crate) fn gcam_write_mri_into(
     which: i32,
 ) -> Result<(), Fatal> {
     let libm = Libm::new(g.mode());
-    for x in 0..gcam.width.max(0) {
-        for y in 0..gcam.height.max(0) {
-            for z in 0..gcam.depth.max(0) {
+    let plain = PlainVoxels::of(mri);
+    for x in 0..gcam.width {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
                 let Some(d) = node_value(&libm, gcam.node(x, y, z), which) else {
                     log::error_exit(
                         g,
@@ -1963,7 +1964,12 @@ pub(crate) fn gcam_write_mri_into(
                     )?;
                     return Ok(());
                 };
-                mri_set_vox_val(g, err, mri, x, y, z, 0, d, 0)?;
+                if !plain
+                    .as_ref()
+                    .is_some_and(|p| set_plain(g, mri, p, x, y, z, 0, d))
+                {
+                    mri_set_vox_val(g, err, mri, x, y, z, 0, d, 0)?;
+                }
             }
         }
     }

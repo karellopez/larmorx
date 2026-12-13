@@ -21,8 +21,10 @@ use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri, mri_alloc, mri_copy_header};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_copy_header};
+use larmorx_freesurfer_mri::voxel::{
+    FrameReader, PlainVoxels, mri_get_vox_val, mri_set_vox_val, set_plain,
+};
 use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::mriset::mri_dilate;
 use larmorx_freesurfer_volume::mrivoxel::mri_voxel_mean;
@@ -54,6 +56,113 @@ fn fresh(r: Ret<Mri>) -> Option<Mri> {
     }
 }
 
+/// A float volume's voxels read straight from its buffer: the values `MRIgetVoxVal` gives inside
+/// the volume (relay 67, speed only).
+struct Floats<'a> {
+    data: &'a [u8],
+    strides: [usize; 4],
+}
+
+impl<'a> Floats<'a> {
+    /// `None` unless `mri` is a float volume of at least `frames` frames whose every voxel inside
+    /// its extent lies in its buffer.
+    fn new(mri: &'a Mri, frames: i32) -> Option<Floats<'a>> {
+        let data = mri.chunk.as_deref()?;
+        let (w, h, d, nf) = (mri.vg.width, mri.vg.height, mri.vg.depth, mri.nframes);
+        if mri.mtype != MRI_FLOAT || w < 1 || h < 1 || d < 1 || nf < frames.max(1) {
+            return None;
+        }
+        let strides = [
+            1usize,
+            usize::try_from(mri.vox_per_row).ok()?,
+            usize::try_from(mri.vox_per_slice).ok()?,
+            usize::try_from(mri.vox_per_vol).ok()?,
+        ];
+        let last = [w, h, d, nf]
+            .iter()
+            .zip(strides)
+            .try_fold(0usize, |a, (&n, st)| {
+                a.checked_add((n as usize - 1).checked_mul(st)?)
+            })?;
+        let end = last.checked_add(1)?.checked_mul(4)?;
+        (end as u64 <= mri.bytes_total && end <= data.len()).then_some(Floats { data, strides })
+    }
+
+    /// The voxel `(x, y, z)` of frame `f`, inside the extent.
+    #[inline(always)]
+    fn get(&self, x: i32, y: i32, z: i32, f: i32) -> f32 {
+        let [_, r, s, v] = self.strides;
+        let o = 4 * (x as usize + y as usize * r + z as usize * s + f as usize * v);
+        f32::from_le_bytes([
+            self.data[o],
+            self.data[o + 1],
+            self.data[o + 2],
+            self.data[o + 3],
+        ])
+    }
+}
+
+/// `MRIgetVoxVal` of a volume's voxels through its frames' readers where it has them (the same
+/// values inside the volume; relay 67, speed only), else [`mri_get_vox_val`].
+struct Reader<'a> {
+    mri: &'a Mri,
+    frames: Vec<Option<FrameReader<'a>>>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(mri: &'a Mri) -> Reader<'a> {
+        let frames = (0..mri.nframes.clamp(0, 3))
+            .map(|f| mri.frame_reader(f))
+            .collect();
+        Reader { mri, frames }
+    }
+
+    #[inline]
+    fn get(
+        &self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        x: i32,
+        y: i32,
+        z: i32,
+        f: i32,
+    ) -> Result<f32, Fatal> {
+        if let Some(v) = self
+            .frames
+            .get(f as usize)
+            .and_then(|r| r.as_ref())
+            .and_then(|r| r.get(x, y, z))
+        {
+            return Ok(v);
+        }
+        mri_get_vox_val(g, err, self.mri, x, y, z, f, 0)
+    }
+}
+
+/// `MRIsetVoxVal` (`mode` 0) of a plain volume in place ([`set_plain`]), else
+/// [`mri_set_vox_val`] (relay 67, speed only).
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn put(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &mut Mri,
+    plain: Option<&PlainVoxels>,
+    x: i32,
+    y: i32,
+    z: i32,
+    f: i32,
+    v: f32,
+) -> Result<(), Fatal> {
+    if let Some(p) = plain
+        && set_plain(g, mri, p, x, y, z, f, v)
+    {
+        return Ok(());
+    }
+    mri_set_vox_val(g, err, mri, x, y, z, f, v, 0)?;
+    Ok(())
+}
+
 /// `GCAMwritePositionsToMRI(gcam, NULL)`: a three-frame float volume of the morph's grid (the
 /// atlas geometry, voxel sizes times the spacing) holding each node's current position (`x`, `y`,
 /// `z`, each converted to `float`). At the node `(Gx, Gy, Gz)`, `voxel (<origx>, <origy>,
@@ -65,14 +174,15 @@ pub fn gcam_write_positions_to_mri(
     gcam: &Gcam,
 ) -> Result<Mri, Fatal> {
     let mut m = atlas_volume(g, out, err, gcam, 3)?;
+    let plain = PlainVoxels::of(&m);
     for x in 0..m.vg.width {
         for y in 0..m.vg.height {
             for z in 0..m.vg.depth {
                 let n = gcam.node(x, y, z);
                 let (px, py, pz) = (n.x, n.y, n.z);
-                mri_set_vox_val(g, err, &mut m, x, y, z, 0, px as f32, 0)?;
-                mri_set_vox_val(g, err, &mut m, x, y, z, 1, py as f32, 0)?;
-                mri_set_vox_val(g, err, &mut m, x, y, z, 2, pz as f32, 0)?;
+                put(g, err, &mut m, plain.as_ref(), x, y, z, 0, px as f32)?;
+                put(g, err, &mut m, plain.as_ref(), x, y, z, 1, py as f32)?;
+                put(g, err, &mut m, plain.as_ref(), x, y, z, 2, pz as f32)?;
                 if x == g.gx && y == g.gy && z == g.gz {
                     let _ = writeln!(
                         out,
@@ -110,12 +220,27 @@ pub fn gcam_read_positions_from_mri(
             "a position volume of another extent than the morph's",
         );
     }
+    if let Some(fl) = Floats::new(mri_pos, 3) {
+        for x in 0..gcam.width {
+            for y in 0..gcam.height {
+                for z in 0..gcam.depth {
+                    let (px, py, pz) = (fl.get(x, y, z, 0), fl.get(x, y, z, 1), fl.get(x, y, z, 2));
+                    let n = gcam.node_mut(x, y, z);
+                    n.x = f64::from(px);
+                    n.y = f64::from(py);
+                    n.z = f64::from(pz);
+                }
+            }
+        }
+        return Ok(());
+    }
+    let rd = Reader::new(mri_pos);
     for x in 0..gcam.width {
         for y in 0..gcam.height {
             for z in 0..gcam.depth {
-                let px = mri_get_vox_val(g, err, mri_pos, x, y, z, 0, 0)?;
-                let py = mri_get_vox_val(g, err, mri_pos, x, y, z, 1, 0)?;
-                let pz = mri_get_vox_val(g, err, mri_pos, x, y, z, 2, 0)?;
+                let px = rd.get(g, err, x, y, z, 0)?;
+                let py = rd.get(g, err, x, y, z, 1)?;
+                let pz = rd.get(g, err, x, y, z, 2)?;
                 let n = gcam.node_mut(x, y, z);
                 n.x = f64::from(px);
                 n.y = f64::from(py);
@@ -163,12 +288,15 @@ fn gcam_replace_warp_at_invalid_nodes(
         },
     };
     let (w, h, dp) = (mri_warp.vg.width, mri_warp.vg.height, mri_warp.vg.depth);
+    let (rd_dilated, rd_warp, plain) = (
+        Reader::new(&dilated),
+        Reader::new(mri_warp),
+        PlainVoxels::of(&d),
+    );
     for x in 0..w {
         for y in 0..h {
             for z in 0..dp {
-                if mri_get_vox_val(g, err, &dilated, x, y, z, 0, 0)? <= 0.0
-                    || gcam.node(x, y, z).invalid <= 0
-                {
+                if rd_dilated.get(g, err, x, y, z, 0)? <= 0.0 || gcam.node(x, y, z).invalid <= 0 {
                     continue;
                 }
                 let mut num = 0;
@@ -185,7 +313,7 @@ fn gcam_replace_warp_at_invalid_nodes(
                             }
                             num += 1;
                             for (f, m) in means.iter_mut().enumerate() {
-                                let v = mri_get_vox_val(g, err, mri_warp, xi, yi, zi, f as i32, 0)?;
+                                let v = rd_warp.get(g, err, xi, yi, zi, f as i32)?;
                                 *m = sse::add64(*m, f64::from(v));
                             }
                         }
@@ -194,7 +322,7 @@ fn gcam_replace_warp_at_invalid_nodes(
                 if num > 0 {
                     for (f, m) in means.iter().enumerate() {
                         let v = sse::div64(*m, f64::from(num)) as f32;
-                        mri_set_vox_val(g, err, &mut d, x, y, z, f as i32, v, 0)?;
+                        put(g, err, &mut d, plain.as_ref(), x, y, z, f as i32, v)?;
                     }
                 }
             }
@@ -269,17 +397,21 @@ pub fn gcam_remove_singularities_and_read_warp_from_mri(
         )?;
         mri_copy(g, out, err, &tmp, Some(mri_warp))?;
         let last_neg = gcam.neg;
+        // FreeSurfer marks a node with an area below 0 in the byte volume (128) just before it
+        // reads the node's mark: the mark is read only there (the next round writes every node's
+        // again), so the port tests the area instead of storing it (relay 67, speed only)
+        let rd_neg = Reader::new(&neg_atlas);
+        let plain = PlainVoxels::of(mri_warp);
         for xp in 0..gcam.width {
             for yp in 0..gcam.height {
                 for zp in 0..gcam.depth {
                     let n = gcam.node(xp, yp, zp);
-                    if n.area1 < 0.0 || n.area2 < 0.0 {
-                        mri_set_vox_val(g, err, &mut neg_atlas, xp, yp, zp, 0, 128.0, 0)?;
-                    }
-                    if mri_get_vox_val(g, err, &neg_atlas, xp, yp, zp, 0, 0)? > 0.0 {
+                    let marked =
+                        n.area1 < 0.0 || n.area2 < 0.0 || rd_neg.get(g, err, xp, yp, zp, 0)? > 0.0;
+                    if marked {
                         for f in 0..3 {
                             let v = mri_voxel_mean(g, err, &tmp, xp, yp, zp, wsize, f)?;
-                            mri_set_vox_val(g, err, mri_warp, xp, yp, zp, f, v, 0)?;
+                            put(g, err, mri_warp, plain.as_ref(), xp, yp, zp, f, v)?;
                         }
                     }
                 }

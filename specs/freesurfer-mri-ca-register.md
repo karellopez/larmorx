@@ -791,7 +791,7 @@ Momentum cleared; `r*` := the RMS at the current positions, `dt*` := 0. Then **r
 
 1. The first round scans `dt = b, 4b, 16b, ...` while `dt ≤ B`, with `b = (√a + 1) · d / 2560` and `B = (√a + 1) ·
    d · 25600`. **In a descent the averaging factor counts twice**: `b = (√a + 1)² dt₀ / 2560`, `B = (√a + 1)² dt₀ ·
-   25600` (with `a` = 256 and `dt₀` = 0.05: `b` = 17² · 0.05 / 2560 ≈ 0.005645; FS-280). Each candidate is applied,
+   25600` (with `a` = 256 and `dt₀` = 0.05: `b` = 17² · 0.05 / 2560 ≈ 0.005645; MUST: it sets the candidates tried). Each candidate is applied,
    its RMS `r` taken, and undone; then, in this order:
    1. it leaves negative nodes and is the round's first candidate (`dt` equal to `b` within 1e-15): `b := b / 10`
       and the **same** candidate is tried again (its folds are the same, so only `b` changes; FS-1481);
@@ -1283,6 +1283,35 @@ diagnostic file, 21 insertions, 101 `-ri`, `-invert-and-save` of a missing morph
 message) through the cache and compares status, standard output and standard error with the candidate's. Expected
 differences: FS-271's crashes (the candidate's message instead), FS-273.
 
+### 6.7 The steps per descent (relay 29)
+
+```sh
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py steps \
+  --head ds000005-sub-01 [--log <a candidate's run folder name, e.g. cand-1, or a file of its output>]
+```
+
+prints, for each of the 48 descents (4 registrations × 6 levels × 2 sub-levels), its registration, level and
+sub-level, FreeSurfer's `init RMS` and its **step count** in the recorded run and in each band run of §6.4 (`p1` to
+`p3`, `t8`), and the candidate's beside them, marked `OUTSIDE` when it lies outside FreeSurfer's counts; then the
+totals. The count is read from the output (§5: one empty line per step, none for the step that ends the descent), so
+a candidate's count is right only if its output follows §5. A diagnostic, not a measure of §6.2: the step counts are
+not judged; the morph and the labels are.
+
+FreeSurfer's own counts **(observed)** move a great deal under the band's perturbations, although the morphs stay
+within §6.4's band:
+
+| Head | Total steps (recorded; perturbed p1, p2, p3; 8 threads) | Per registration 1 / 2 / 3 / 4 (recorded) | Descents with the same count in every run | First descent |
+|---|---|---|---|---|
+| ds000005-sub-01 | 629; 636, 579, 575; 629 | 70 / 423 / 78 / 58 | 6 of 48 | 32; 9, 9, 11; 32 |
+| ds000228-sub-pixar008 | 510; 661, 615, 484; 510 | 91 / 301 / 78 / 40 | 15 of 48 | 22; 26, 22, 22; 22 |
+| ds005003-sub-RS001 | 564; 617, 593, 591 | 82 / 351 / 73 / 58 | 12 of 48 | 22; 14, 38, 26 |
+
+The recorded total equals the recorded `Calls to gcamComputeGradient` (629 on ds000005-sub-01), one gradient per
+step. The widest single descents: registration 2, level 4, second sub-level on ds000005-sub-01 (35; 58, 55, 5) and
+registration 2, level 3, first sub-level on ds000228-sub-pixar008 (62; 120, 16, 7). The candidate of the clean room's
+relay 27 on ds000005-sub-01 (`cand-r27full2`, run before relay 29's §4.7): 831 steps (114 / 502 / 109 / 106), 31 of
+48 descents outside FreeSurfer's counts, its first descent 13 (12 empty lines; as the tool counts them, which assumes §5's rule for the ending step).
+
 ## 7. The speed plan
 
 `compare.py speed --heads <heads> --candidate '<command line>' --threads 1,4,8 --repeats 3` times FreeSurfer's
@@ -1303,19 +1332,21 @@ else ran on the machine.
 | FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule D: kept in both modes; no accepted state of FreeSurfer's runs comes near it (relay 28), its trial states wait for the replica's count | the same |
 | FS-274 | the renormalisation's MR histogram places bin `i` at `(i + 1) b`, one bin above the values it counts: the windows keep `lo − 1` to `hi − 1` (and the top value), the peak's position used in the range checks and printed is one above its value (§4.9 steps 2 and 3.4) | rule D: FreeSurfer's kept in both modes until measured | the same |
 | FS-275 | the label term takes the right white matter's class (41) for every white-matter-like node label other than 2, left ones included; those left nodes then have no such class and are skipped (§4.8 step 1) | rule D: kept in both modes until measured | the same |
-| FS-276 | the label term's regional classifier gives a label whose prior weights sum to 0 undefined (NaN) numbers; such a class never wins, or wins every comparison when it is the first (§4.8 step 1) | rule D: kept in both modes until measured | the same |
+| FS-276 | the label term's regional classifier gives a label whose prior weights sum to 0 undefined (NaN) numbers; such a class never wins, or wins every comparison when it is the first (§4.8 step 1). With §3.3's priors (never 0) the weights sum to 0 only with negative stored priors, which no trained atlas holds: not reached by recon-all (relay 29) | rule D: kept in both modes until measured | the same |
 | FS-277 | the label term's last step sets the displacement to `λ_L · d` with no limit, discarding the ±1 limit of its earlier step (moves of up to `label_dist`, 10 voxels, per gradient before smoothing) (§4.8 step 3) | rule D: kept in both modes until measured | the same |
 | FS-278 | the label term's anterior/posterior check: a node it removes keeps the displacement the earlier steps added (it only stops being a label node), and the manual-point exemption reads a flag from the morph that is never set (§4.8 step 3) | rule D: kept in both modes until measured | the same |
 | FS-279 | the renormalisation builds every input frame's atlas histogram (and the peaks of step 5) from the classes' first-frame means, so a second input frame is fitted against the first frame's intensities (§4.9 step 3.3; not recon-all's one-frame call) | rule A: each frame's own means | the first frame's means for every frame |
 | FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
 | FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
+| FS-1481 | the step search: a first candidate that leaves negative nodes lowers the search's lower bound tenfold but is tried again at the same size (the same folds); under the no-folds rule the search then returns no step, so the descent's step moves nothing although a smaller step might not fold (§4.7's searched step, 1.1) | rule D: kept in both modes until measured (whether recon-all's heads reach it: the replica counts it) | the same |
 
-## 9. Open items (after relay 28 of the spec writer)
+## 9. Open items (after relay 29 of the spec writer)
 
-- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401) are measured by the replica (track A): each correction
+- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481) are measured by the replica (track A): each correction
   switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's
   behaviour, and so does this spec.
 - The methods of the options recon-all does not use (§2.4) are stated by their effects only; a clean room may refuse
   them with a clear message until a later relay of the spec writer states them.
 - More heads in the band (ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16): the same `runs` command; the plan
   and the measures do not change.
+- Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.

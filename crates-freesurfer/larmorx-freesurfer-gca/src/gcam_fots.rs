@@ -272,7 +272,7 @@ pub fn gcam_find_optimal_time_step(
             }
         }
     }
-    // the "#FOTS#" line needs Gdiag, which is 0 here
+    // the "#FOTS#" line needs Gdiag, which is 0 here: it never prints (FS-1405)
     let _ = min_rms;
 
     gcam_compute_metric_properties(g, out, err, env, gcam)?;

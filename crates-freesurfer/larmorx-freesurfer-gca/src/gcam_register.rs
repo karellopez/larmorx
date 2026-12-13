@@ -933,6 +933,7 @@ pub fn gcam_register(
             level -= 1;
         }
         parms.label_dist = label_dist;
+        // the distance coefficient quartered twice (FS-1406, kept)
         if passno < parms.npasses - 1 && parms.scale_smoothness == 0 {
             parms.l_smoothness /= 4.0;
             parms.l_distance /= 4.0;

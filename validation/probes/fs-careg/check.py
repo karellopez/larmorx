@@ -220,7 +220,13 @@ SETS["register"] = ["parm", "levels", "2", "parm", "niterations", "2", "parm", "
                     "register", "hash", "rms",
                     "parm", "levels", "3", "parm", "navgs", "4", "parm", "niterations", "1",
                     "register", "hash"]  # fmt: skip
-SET_ENV: dict[str, dict[str, str]] = {"fotsneg": {"SHOW_NEG": "1"}}
+# One level of two steps with GCAM_CHECK in the environment (gcamCheck: the original properties
+# recomputed and the first node whose original areas are off by more than 1 % printed).
+SETS["levelcheck"] = ["parm", "niterations", "2", "smooth", "2", "level", "hash"]
+SET_ENV: dict[str, dict[str, str]] = {
+    "fotsneg": {"SHOW_NEG": "1"},
+    "levelcheck": {"GCAM_CHECK": "1"},
+}
 
 # The dump's node record: (name, struct format) in order (fscareg.cpp's FIELDS).
 _D1 = "x y z origx origy origz saved_origx saved_origy saved_origz xs ys zs xs2 ys2 zs2"

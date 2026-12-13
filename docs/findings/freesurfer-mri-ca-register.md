@@ -211,3 +211,63 @@ the label term is level at 8 threads and slower at 4 (FreeSurfer's `MRIstdNonzer
 `VLSTcreate` are faster than fs.filter's and fs.volume's generic voxel reads: told to tracks D and
 C). Each registration iteration computes one gradient and about 15 RMS values (energies), so the
 energies are the next speed item.
+
+## The time-step search (relay 66)
+
+`gcamFindOptimalTimeStep` (8020; its `#if` blocks `GCAM_FOTS_OUTPUT` and `GCAM_FOTS_TIMERS` are 0):
+the momentum cleared; `Gx`, `Gy`, `Gz` saved and set to -1 and `Gdiag` to 0 for the search (so no
+node's debugging lines and no `DIAG_SHOW` line print inside it), restored at its end. The first
+minimum is the RMS at step 0. A time step of 0 (`DZERO`) is taken as 1e-6 with `ErrorPrintf`'s
+`orig dt = 0 in gcamFindOptimalTimeStep`, and `parms->dt` keeps that 1e-6 afterwards (track E's
+fact: it reaches only `GCAMremoveNegativeNodes`'s later searches). The coarse scan from `(sqrt(navgs)
++ 1) * dt / 2560` to `(sqrt(navgs) + 1) * dt * 25600` (steps times 4): its suppression of negative
+gradients is switched off (`&& 0`), so each candidate is applied, its RMS taken and undone; a fold
+at the scan's first candidate divides the start by 10 and retries the same candidate (`dt /= 4`, then
+the loop's `*= 4`: exact, powers of two); with `noneg` 1 a fold ends the scan. The parabola through
+the minimum and the steps times 0.8, 0.6, 1.2 and 1.4 is fitted in `float` matrices (`MatrixAlloc`,
+`MatrixTranspose`, `MatrixMultiply`, `MatrixInverse`): the coefficients are read with
+`RVECTOR_ELT` of the 3 x 1 result (`rptr[1][i]`), which is its `i`-th element because the rows are
+contiguous; `finitep` takes a `float` (the coefficient narrowed: exact, it came from a `float`). The
+second of the four refinements tests its RMS before its undo (the others after; no difference). The
+`#FOTS#` line needs `Gdiag`, which is 0 at that point, so it never prints (FS-1405). With
+`gcam_write_grad` above 1 the first ten folded nodes of each folded candidate are listed (`mri_ca_register`
+sets it only to 1, so only the probe reaches it); `SHOW_NEG` prints each folded candidate's count.
+
+Checked on the probe (`check.py --set fots`: the gradient and the search at GCAMinit's positions and
+at the recorded final ones, then a time step of 0 with `gcam_write_grad` 2; `fotsneg`: the search
+with `SHOW_NEG`; results below). At several threads FreeSurfer's RMS values follow its thread count
+(FS-1402), and so may the step it picks; the port's search gives its one-thread answer at any count
+(`--self`: the port at four threads against itself at one).
+
+## A level of the registration and the registration (relay 66)
+
+`GCAMregisterLevel` (4650) and `GCAMregister` (784, with `GCAMregister_pctLoop` 744 and
+`GCAMregisterPipelineAndComputeRMS` 684, which run once: the loop's condition is never reached),
+`GCAMremoveIgnoreZero` (12690), `gcamCheck` (12517, only with `GCAM_CHECK` in the environment:
+it recomputes the original properties, a side effect on the morph), `gcamShowCompressed` and
+`GCAMcountCompressedNodes` (with `DIAG_SHOW`; the count also runs, for its metric properties only,
+before the switched-off regridding branch when `regrid` is above 1: never in `mri_ca_register`, which
+has no option for it), `log_integration_parms`. Notes:
+
+- Each step of a level prints an empty line (`printf("\n")`), and with any `Gdiag` first a `#GCMRL#`
+  line with its timings; the step that ends the level (`n++; break`) prints none. The log lines
+  (`%04d: dt=...`) go to `parms->log_fp`, open only with `DIAG_WRITE` (`-w`, `-write_grad`):
+  `GCAMregister` uses the caller's log or opens `<base_name>.log` and closes it at its end.
+  `Ginvalid` (the log's and `#GCMRL#`'s `invalid=`) is the count of nodes whose `invalid` is not 0
+  after the last metric properties; the port counts it when it prints.
+- On the "both" integration's momentum turn `min_dt` is not set before the step (a stale value),
+  but it is overwritten (`min_dt = parms->dt`) before any use.
+- `GCAMregister`'s "debugging" block (the label-0 node nearest RAS (29.5, 38.75, -48.44), each node's
+  position through `MatrixMultiply`) has no output and no effect: the port skips it.
+- Between passes (`-scale_smoothness 0`, two passes) the distance coefficient is divided by 4 twice
+  (FS-1406; the distance term is not ported yet).
+- `GCAMregister` prints two timings (`#GCAMreg# ... tsec <s>` and `GCAMregister done in <m> min`):
+  each side prints its own; `check.py` masks them.
+- Not ported yet (each ends with FreeSurfer's context and "not ported yet"): relabelling
+  (`GCAMcomputeLabels`, `-relabel`), `gcamRemoveCompressedNodes` (`-uncompress`), the removal of
+  folds left after the time step is halved (`GCAMremoveSingularitiesAndReadWarpFromMRI` and the
+  Jacobian-only descent: needed from the third registration of `mri_ca_register`'s default path,
+  whose logs show `iter 0, gcam->neg = ...`), the snapshots and histograms of `-w`, `gcamConstrainJacobian`,
+  `GCAMregrid`, the distance transforms and binary images, and the gradient's writes (`-write_grad`
+  writes the first ten gradients; `GCAM_YGRAD`, `GCAM_YGRAD_AFTER`).
+

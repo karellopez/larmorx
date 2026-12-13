@@ -21,8 +21,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   file), `jitter <k>` (the probe's own exact move of every node), `metric`, `orig`, `store`,
   `reset`, `maxprior`, `labels`, `energy` (the log-likelihood, Jacobian, smoothness and label
   energies' bits), `llscan` (each node's own log-likelihood energy), `sse`, `rms`,
-  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `parm <name> <value>`
-  (the parameters start as `main()`'s defaults). The file's header comment lists the dump's
+  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `fots` (the time-step
+  search: the step it returns and the time step after it), `level` (one level of the registration
+  on the smoothed input), `register` (the whole registration), `parm <name> <value>` (the
+  parameters start as `main()`'s defaults; `gcam_write_grad` sets the library's global). The file's header comment lists the dump's
   layout.
 - `check.py [--set init] [--runs <prefixes>] [--port <careg_probe>] [--threads N] [--dump]
   [--json out]`: the recorded classic runs' inputs (each run's `mri_ca_register` step:
@@ -38,7 +40,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `careg_probe small <dir>`, `tests/careg/probe.rs`) and prints the official streams' SHA-256,
   which `tests/careg_official.rs` pins (op set `small`). At several threads the lines whose last
   bits follow FreeSurfer's thread count (`smooth`, `sse`: FS-1402) are compared apart (`fs1402`:
-  how many differ). Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
+  how many differ). `--self` compares the port at `--threads` with the port at one thread instead
+  (no official run: for the sets whose steps follow FreeSurfer's thread count through FS-1402,
+  `fots`, `level`, `register`). Each set works in its own folders, so several sets can run at once;
+  `register`'s two timings are masked. Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
 
 ## Measured
 

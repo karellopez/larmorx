@@ -2983,6 +2983,10 @@ defects! {
         "mri_ca_register's label term reads past the deformation's grid (memory contents) when it removes an outlying label distance at a node of the grid's first or last row; larmorx takes the missing neighbour as absent, with a notice";
     FS_1404 = "FS-1404", "FreeSurfer", true,
         "mri_ca_register's label term clears label nodes whose medial and lateral (or front and back) neighbours pull the other way, and means to spare the nodes placed by hand (the -twm temporal white matter points), but clears them too: no effect without -twm (not ported yet); kept";
+    FS_1405 = "FS-1405", "FreeSurfer", true,
+        "mri_ca_register's step search has a diagnostic line ('#FOTS# QuadFit found better minimum ...') that never prints: the diagnostics are off during the search and the line is tested before they come back; larmorx prints nothing either";
+    FS_1406 = "FS-1406", "FreeSurfer", true,
+        "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

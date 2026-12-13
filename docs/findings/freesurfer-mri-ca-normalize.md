@@ -128,3 +128,15 @@ giving the same outputs (replays and the probe):
 - Golden cases (5, the masked head): the official SHA-256 equals `reproduce`'s, on 1 and 3 threads.
 - Speed on ds000005's recorded call, FreeSurfer and the port alternating in one box (other agents running): see the
   table below (medians of 3; outputs the same at every count).
+
+| threads (both sides) | FreeSurfer (s) | port (s) | outputs |
+|---|---|---|---|
+| 1 | 33.1 (32.2, 34.7, 33.1) | 19.8 (19.7, 19.8, 21.9) | the same (norm.mgz, ctrl_pts.mgz without command lines) |
+| 4 | 33.6 (40.4, 33.6, 33.5) | 20.7 (19.4, 20.7, 21.6) | the same |
+| 8 | 33.3 (33.3, 32.6, 34.5) | 20.5 (20.5, 20.7, 19.5) | the same |
+
+`validation/probes/fs-speed/time_ca_normalize.sh <larmorx-freesurfer> 3 1 4 8 -- ds000005-sub-01-classic <work>`
+(log: `validation/probes/fs-speed/time-ca-normalize-r62.log`), 2026-12-13 02:22-02:42, beside track A's relay 66
+and the clean room's relay 27 (load average 16-35 on 32 threads). The port's time is about 60 % of FreeSurfer's at
+each count; FreeSurfer gains nothing from threads here (its parallel loops are a small share), nor does the port.
+Memory (`tests/parity/test_memory_peak.py`, `MRI_CA_NORMALIZE_CASES`): see the record.

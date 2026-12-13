@@ -1,0 +1,10 @@
+1 ca_normalize threads=1 | official rc=0 32.2 | port rc=0 19.7 | same
+1 ca_normalize threads=4 | official rc=0 40.4 | port rc=0 19.4 | same
+1 ca_normalize threads=8 | official rc=0 33.3 | port rc=0 20.5 | same
+2 ca_normalize threads=1 | official rc=0 34.7 | port rc=0 19.8 | same
+2 ca_normalize threads=4 | official rc=0 33.6 | port rc=0 20.7 | same
+2 ca_normalize threads=8 | official rc=0 32.6 | port rc=0 20.7 | same
+3 ca_normalize threads=1 | official rc=0 33.1 | port rc=0 21.9 | same
+3 ca_normalize threads=4 | official rc=0 33.5 | port rc=0 21.6 | same
+3 ca_normalize threads=8 | official rc=0 34.5 | port rc=0 19.5 | same
+TIME-CANORM-DONE

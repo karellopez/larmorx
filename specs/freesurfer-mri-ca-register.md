@@ -18,20 +18,21 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 28 of the spec writer, 2026-12-10).**
+**Status (relay 29 of the spec writer, 2026-12-13).**
 
-| Part | State |
-|---|---|
-| §1 Where it runs | READY |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) |
-| §3 The files | READY (§3.6's format with §4.9) |
-| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) |
-| §5 Standard output | READY |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) |
-| §7 The speed plan | READY |
+| Part | State | Changed in relay 29 (the clean room's items 195 to 201) |
+|---|---|---|
+| §1 Where it runs | READY | |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | **§2.8 the help text, verbatim (196)**; §2.3's `REGULARIZE` rows (201) |
+| §3 The files | READY (§3.6's format with §4.9) | **§3.3 the prior of a label at a prior point (195)**; **§3.8 the label names (197)** |
+| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) | **§4.2 steps 4 and 6 (201, 195)**; **§4.6 and §4.7: the end of a descent as an exact rule (200)**, the step search's range (its scale is `(√a + 1)²`, not `(√a + 1)`), its first candidate's folds, its restarts and the vertex test, the fold retries; §4.8's weights and FS-276 (195); §4.9 steps 3.3 and 11 (195) |
+| §5 Standard output | READY | **the empty line of a step (none for the step that ends a descent), the settings line's `type=` and `neg=` (199), the ten call-count lines (198)** |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) | **§6.7 the steps per descent (the tool's `steps`), FreeSurfer's spread of them** |
+| §7 The speed plan | READY | |
 
 The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
-the candidate.
+the candidate. Relay 29's changes are in bold above; each was read from FreeSurfer's source and, where a run shows it,
+checked on the recorded output.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
 the replica crates (`crates-freesurfer/`), the findings written from FreeSurfer's source (`docs/findings/freesurfer-*.md`),
@@ -85,8 +86,8 @@ unless standard error is said; `%2.2f` and its kin are C's formats.
    program ends there with status 0.
 2. Then every argument that starts with `-` is an option (§2.2), read with the arguments it takes, until the first
    argument that does not start with `-`.
-3. Fewer than three names left: the help (the program's help text, `mri_ca_register.help.xml`, FreeSurfer's,
-   rendered as `specs/freesurfer-core.md`'s help renderer does) on standard output, status 1.
+3. Fewer than three names left: the help text (§2.8, verbatim) on standard output, status 1. The help letters of
+   §2.4 print the same text.
 4. Otherwise the names are `n` input volumes (`n` = the count of names minus 2), the atlas and the output morph; one
    input in recon-all's call. Arguments after the names are not read: the options must come first.
 5. The program then prints `\n== Number of threads available to <argv[0]> for OpenMP = <n> == ` (the space before
@@ -121,7 +122,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 |---|---|---|---|
 | `DIST`, `DISTANCE` | `d` | `l_dist = %2.2f` | the distance term's weight (§4.4; 0 by default) |
 | `GSMOOTH` | `σ` | `smoothing atlas with a Gaussian with sigma = %2.2f mm` | the atlas's classes smoothed with σ (atlas smoothing; method NOT READY) |
-| `REGULARIZE` | `r` | `regularizing variance to be sigma+%2.1fC(noise)` | the covariance regularisation's weight (§4.2 step 4) |
+| `REGULARIZE` | `r` | `regularizing variance to be sigma+%2.1fC(noise)` | the covariance regularisation's weight (§4.2 step 4; 0, the default, or below: no regularisation and no `average std` line) |
 | `TWM` | file | `specifying temporal white matter using control points in <file>` | temporal-lobe white-matter control points (§2.4's note) |
 | `MAX_GRAD` | `g` | `limiting max grad to be %2.2f (scaling gradients that exceed this norm)` | stored; no effect on the registration in 8.2.0 |
 | `LH` | | `removing right hemisphere labels` | the right hemisphere's labels removed from the atlas |
@@ -131,7 +132,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `NOCEREBELLUM` | | `removing cerebellum from atlas` | the labels Brain-Stem (16), Left/Right-Cerebellum-Cortex (8, 47) and -White-Matter (7, 46) removed from the atlas |
 | `write_gca` | file | `writing gca to file name <file>` | the renormalised atlas written there after the renormalisation |
 | `MIN_AVGS` | `n` | `setting min # of averages to %d` | the schedule stops below `n` averages (§4.5) |
-| `REGULARIZE_MEAN` | `m` | `regularizing means to be %2.2f u(global) + %2.2f u(r)` (`m`, `1 - m`) | the mean regularisation's weight (§4.2 step 5) |
+| `REGULARIZE_MEAN` | `m` | `regularizing means to be %2.2f u(global) + %2.2f u(r)` (`m`, `1 - m`) | the mean regularisation's weight (§4.2 step 6; 0, the default, or below: none) |
 | `scale_smoothness` | `k` | `%sscaling smooothness coefficient (default=1), and setting npasses=%d` (`""` or `"not "`, then 2) | scaling of the smoothness weight by the averages (§4.5), and 2 passes |
 | `NOBRIGHT` | | `removing bright non-brain structures...` | bright non-brain voxels removed from the input before the registration |
 | `bigventricles` | | `handling expanded ventricles...` | the ventricles' extra registration before the main one (method NOT READY) |
@@ -145,7 +146,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `SMALL`, `NSMALL` | `n` | `allowing %d small steps before terminating integration` | §4.6's small-step count (default 1) |
 | `FIXED` | | `using fixed time-step integration` | §4.6, fixed steps only |
 | `OPTIMAL` | | `using optimal time-step integration` | §4.6, searched steps only |
-| `NONEG` | `n` | `%s allowing temporary folds during numerical minimization` (`not` when `n` > 0, else empty) | the folding rule (§4.6; default 1) |
+| `NONEG` | `n` | `%s allowing temporary folds during numerical minimization` (`not` when `n` > 0, else empty) | the folding rule (§4.6; default 1; `n` below 0: folds allowed and never unfolded, §5's `neg=yes+`) |
 | `NEG` | `i` | `%s allowing temporary folds during numerical minimization (%d)` (`not` when the rule becomes 1) | the folding rule: `i` 0 gives 1, 1 gives 0, others themselves |
 | `ISIZE`, `IMAGE_SIZE` | `n` | `setting diagnostic image size to %d` | diagnostic images only |
 | `WM` | | `registering white matter in initial pass...` | a first registration on the white-matter labels only |
@@ -155,7 +156,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `RESET_AVGS` | `n` | `resetting metric properties at avgs=%d` | the averages at which the original positions are reset (default 0, §4.5) |
 | `RESET` | | `resetting metric properties...` | the original positions reset to the current ones before the registration and before the last |
 | `VF` | file | `writing vector field to <file>...` | the displacements written as text (§3.7) |
-| `INSERT` | `label intensity x y z whalf` | `inserting label %d (%s) at (%d, %d, %d) with intensity = %d, in %d voxel nbhd` (the label's name, `specs/freesurfer-io.md`'s colour-table names) | a label inserted into the atlas; more than 20: `mri_ca_register: too many insertions (%d) specified` (status 1 after the error text, `ERROR_NOMEMORY`) |
+| `INSERT` | `label intensity x y z whalf` | `inserting label %d (%s) at (%d, %d, %d) with intensity = %d, in %d voxel nbhd` (the label's name, §3.8) | a label inserted into the atlas; more than 20: `mri_ca_register: too many insertions (%d) specified` (status 1 after the error text, `ERROR_NOMEMORY`) |
 | `MASK` | file | `using MR volume <file> to mask input volume...` | §3.2's mask |
 | `THREADS` | `n` | (none) | the OpenMP thread count |
 | `RUSAGE` | file | (none) | nothing written in 8.2.0 |
@@ -277,6 +278,143 @@ writes its name past the table of 100 and the count check then fails to fire in 
 101 `-ri` print their 101 messages and go on, here to the help, status 1); both modes end with the table's error
 above (status 253) at the 101st (rule B; what FreeSurfer does after the write depends on its memory's layout).
 
+### 2.8 The help text (**observed**)
+
+The help (§2.1 step 3, the letters `?`, `H`, `U` of §2.4) prints this text on standard output, then the program ends with status 1. It is FreeSurfer's own help text for the program (its distributed `mri_ca_register` help, as FreeSurfer renders it), reproduced here so that the clean room prints the original's text; §6.6's cases compare it. It is 130 lines, 1,930 bytes, each line ending with a newline (`\n`); its SHA-256 is `b8dbd19efc82b5a5765631caca55dbb8332ea6427d681e7aae8f32f5b8f7f518`. Written below one line per line, with two conventions: `\t` stands for one tab character (the text holds no backslash), and `␣` at the end of a line for one space (five lines end with a space; no line ends with two). The last line is empty. The text is printed as it is, whatever options it names (its option list is not the program's: §2.3 and §2.4 are).
+
+```text
+\t\t\t\tHelp
+
+NAME
+\tmri_ca_register
+
+SYNOPSIS
+\tmri_ca_register <invol> <template> <outvol>
+
+DESCRIPTION
+\tThis generates a multi-dimensional talairach transform from a gca file
+\tand talairach.lta file
+
+POSITIONAL ARGUMENTS
+\tinvol
+\t\tinput volume
+
+\ttemplate
+\t\ttemplate in gca format
+
+\toutvol
+\t\toutput volume in m3d format
+
+REQUIRED FLAGGED ARGUMENTS
+\t**********************************************************************
+\t********************
+
+OPTIONAL FLAGGED ARGUMENTS
+\t-tol
+\t\tdefines convergence of registration
+
+\t-mask
+\t\tspecifies volume to use as a mask
+
+\t-T
+\t\ttransform in lta format
+
+\t-level
+\t\tdefines how many surrounding voxels will be used in␣
+\t\tinterpolations, default is 6
+
+\t-ri
+\t\tallows reading of multiple intensity normalization
+
+\t-align
+
+\t-invert-and-save gcamfile invgcamfile
+
+\t-dist distance
+
+\t-regularize regularize
+
+\t-regularize-mean regularizemean
+
+\t-scale_smoothness smoothness
+
+\t-nobright␣
+
+\t-renormalize_map
+
+\t-renormalize intensity_file
+
+\t-read_lta␣
+
+\t-smoothness smoothness
+
+\t-samples samples
+
+\t-nsmall nsmall
+
+\t-fixed
+
+\t-optimal
+
+\t-noneg noneg
+
+\t-wm
+
+\t-min_avgs <n>
+
+\t-tl
+
+\t-relabel relable
+
+\t-relabel_avgs relable_avgs
+
+\t-reset_avgs reset_avgs
+
+\t-vf vf_fname
+
+\t-diag diagfname
+
+\t-tr tr
+
+\t-te te
+
+\t-example T1 seg
+
+\t-<no>bigventricles
+
+\t-uncompress
+
+\t-secondpassrenorm
+
+\t-threads nompthreads
+
+OUTPUTS
+\toutvol
+\t\tmultidimensional transform in m3d format
+
+EXAMPLE 1
+\tmri_ca_register -levels 6 -mask subject1/mri/brain -T subject1/mri/
+\ttransforms/talairach_one.lta subject1/mri/norm_one.mgh single_one.gca␣
+\tsubject1/mri/transforms/talairach_one.m3d␣
+
+EXAMPLE 2
+\tmri_ca_register -tol 1 -mask subject1/mri/brain -T subject1/mri/
+\ttransforms/talairach_multi.lta subject1/mri/norm_multi.mgh multi_
+\tone.gca subject1/mri/transforms/talairach_multi.m3d
+
+BUGS
+\tNone
+
+REPORTING
+\tReport bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+SEE ALSO
+\t**********************************************************************
+\t******
+
+
+```
+
 ## 3. The files
 
 ### 3.1 The input volumes
@@ -317,7 +455,24 @@ geometry (`specs/freesurfer-mri.md` §3: the centre at voxel (W/2, H/2, D/2)). T
 the atlas's with the voxel sizes times `s_p` and the extents divided by `s_p` (rounded up), the same centre; so prior
 point `p` lies at atlas voxel `s_p · p` when the extents divide evenly (recon-all's). The node grid likewise with
 `s_n`. A prior point's **class** for a label is the class of that label at the node-grid point holding it
-(`floor(s_p · p / s_n)` per axis); the label's **prior** at a prior point is its stored prior there, 0 when absent.
+(`floor(s_p · p / s_n)` per axis).
+
+**The prior of a label at a prior point (MUST; relay 29, the clean room's item 195).** Wherever this spec weighs
+classes or labels by "the prior of a label at a point" (§4.2 step 6, §4.8's regional classifier, §4.9 steps 3.3 and
+11), the prior is `specs/freesurfer-io.md` §132 item 6's rule, never 0:
+
+- a label stored at the prior point: its stored prior, except that a stored prior within `1e-15` of 0 (as a
+  `double`) counts as `1e-10`;
+- a label the point has not stored: `0.1 / t` (single precision), `t` the point's training count (§3.3's per-point
+  count) when it is above 0; `1e-10` when it is 0 or below;
+- a node-grid point's own prior point is `(int)((double) n · s_n / s_p)` per axis, never checked against the prior
+  grid: one outside it is FS-757's case (`specs/freesurfer-io.md` §132 item 6; not with recon-all's atlas, whose
+  grids divide evenly).
+
+(**observed**, the clean room's relay 27 on ds000005-sub-01: with this rule its first `init RMS` is FreeSurfer's,
+0.777579, and all 44 `gca peak` lines of §4.9 equal FreeSurfer's to the printed digits; with 0 for an absent label,
+0.777591, 42 of the peaks' shares differed and label 80's peak stood at 45 instead of 60.) The label assignment of
+§4.3 and the structures of §4.9 step 3.1 use the stored priors themselves (the largest stored prior), not this rule.
 
 ### 3.4 The affine (`-T`)
 
@@ -358,7 +513,7 @@ the header, geometries, type and affine exactly (MUST).
 Written by the renormalisation (§4.9) into the working folder (`talairach.label_intensities.txt` in recon-all's call;
 `saving intensity scales to <file>`; `<base>` the output morph's name without its folder and extension). One line
 per *computed* label (§4.9 steps 3 to 8), in ascending label order: `%d %s %2.2f %2.1f %2.0f` and a newline (the
-label, its name as `specs/freesurfer-volume.md` §23's CMA names spell it, its scale, its offset, its peak `P`);
+label, its name (§3.8), its scale, its offset, its peak `P`);
 recorded: `2 Left_Cerebral_White_Matter 1.04 0.0 107`, `1 Left_Cerebral_Exterior 0.68 0.0  0` (`%2.0f` of 0). With
 recon-all's atlas the labels are those of the three classes of §4.9 step 8 plus 28 and 60 when computed (**observed**:
 47 lines on ds000005-sub-01: 1-5, 7-18, 24, 26, 28, 40-44, 46-54, 58, 60, 72, 75-82, 186, 187). recon-all's
@@ -368,6 +523,70 @@ recon-all's atlas the labels are those of the three classes of §4.9 step 8 plus
 
 Text, one line per node (x outermost): `%f %f %f %f`: the current position minus the original position, and the
 node's class mean (0 without a class).
+
+### 3.8 The label names (MUST; relay 29, the clean room's item 197)
+
+Every line of this program that prints a label's name (§3.6's file, §4.9's lines, `-INSERT`'s message) prints the name FreeSurfer's CMA list gives the label number (an underscore spelling, not the colour table's hyphens). A label the list does not hold prints the **empty** name (so `%s` prints nothing: `9  1.00 0.0 ...` in §3.6's file; **observed**: labels 9, 48, 75, 76, 186 and 187 print empty names in the recorded outputs). The list (329 labels; as text, one `<label> <name>` line per label in ascending order, each ending with a newline, its SHA-256 is `ffed62ff9137e30150f1b6801a4169fac0bc76ccad76418ace43684f8a12a191`):
+
+Below 1000, apart from 500 to 508 and 550 to 558 (below):
+
+| Label | Name | Label | Name | Label | Name | Label | Name |
+|---|---|---|---|---|---|---|---|
+| 0 | `Unknown` | 1 | `Left_Cerebral_Exterior` | 2 | `Left_Cerebral_White_Matter` | 3 | `Left_Cerebral_Cortex` |
+| 4 | `Left_Lateral_Ventricle` | 5 | `Left_Inf_Lat_Vent` | 6 | `Left_Cerebellum_Exterior` | 7 | `Left_Cerebellum_White_Matter` |
+| 8 | `Left_Cerebellum_Cortex` | 10 | `Left_Thalamus` | 11 | `Left_Caudate` | 12 | `Left_Putamen` |
+| 13 | `Left_Pallidum` | 14 | `Third_Ventricle` | 15 | `Fourth_Ventricle` | 16 | `Brain_Stem` |
+| 17 | `Left_Hippocampus` | 18 | `Left_Amygdala` | 19 | `Left_Insula` | 20 | `Left_Operculum` |
+| 21 | `Line_1` | 22 | `Line_2` | 23 | `Line_3` | 24 | `CSF` |
+| 25 | `Left_Lesion` | 26 | `Left_Accumbens_area` | 27 | `Left_Substancia_Nigra` | 28 | `Left_VentralDC` |
+| 29 | `Left_undetermined` | 30 | `Left_vessel` | 31 | `Left_choroid_plexus` | 32 | `Left_F3orb` |
+| 33 | `Left_lOg` | 34 | `Left_aOg` | 35 | `Left_mOg` | 36 | `Left_pOg` |
+| 37 | `Left_Stellate` | 38 | `Left_Porg` | 39 | `Left_Aorg` | 40 | `Right_Cerebral_Exterior` |
+| 41 | `Right_Cerebral_White_Matter` | 42 | `Right_Cerebral_Cortex` | 43 | `Right_Lateral_Ventricle` | 44 | `Right_Inf_Lat_Vent` |
+| 45 | `Right_Cerebellum_Exterior` | 46 | `Right_Cerebellum_White_Matter` | 47 | `Right_Cerebellum_Cortex` | 49 | `Right_Thalamus` |
+| 50 | `Right_Caudate` | 51 | `Right_Putamen` | 52 | `Right_Pallidum` | 53 | `Right_Hippocampus` |
+| 54 | `Right_Amygdala` | 55 | `Right_Insula` | 56 | `Right_Operculum` | 57 | `Right_Lesion` |
+| 58 | `Right_Accumbens_area` | 59 | `Right_Substancia_Nigra` | 60 | `Right_VentralDC` | 61 | `Right_undetermined` |
+| 62 | `Right_vessel` | 63 | `Right_choroid_plexus` | 64 | `Right_F3orb` | 65 | `Right_lOg` |
+| 66 | `Right_aOg` | 67 | `Right_mOg` | 68 | `Right_pOg` | 69 | `Right_Stellate` |
+| 70 | `Right_Porg` | 71 | `Right_Aorg` | 72 | `Fifth_Ventricle` | 73 | `Left_Interior` |
+| 74 | `Right_Interior` | 77 | `WM_hypointensities` | 78 | `Left_WM_hypointensities` | 79 | `Right_WM_hypointensities` |
+| 80 | `non_WM_hypointensities` | 81 | `Left_non_WM_hypointensities` | 82 | `Right_non_WM_hypointensities` | 85 | `Optic_Chiasm` |
+| 87 | `Left_future_WMSA` | 88 | `Right_future_WMSA` | 96 | `Left_Amygdala_Anterior` | 97 | `Right_Amygdala_Anterior` |
+| 98 | `Dura` | 118 | `Epidermis` | 119 | `Conn_Tissue` | 120 | `SC-Fat/Muscle` |
+| 121 | `Cranium` | 122 | `CSF_SA` | 123 | `Muscle` | 124 | `Ear` |
+| 125 | `Fatty_Tissue` | 126 | `Spinal_Cord` | 127 | `Soft_Tissue` | 128 | `Nerve` |
+| 129 | `Bone` | 130 | `Air` | 131 | `Orbit` | 132 | `Tongue` |
+| 133 | `Nasal_Structures` | 134 | `Globe` | 135 | `Teeth` | 189 | `Fat` |
+| 190 | `Bright Unknown` | 191 | `Dark Unknown` | 192 | `Corpus_Callosum` | 201 | `alveus` |
+| 202 | `perforant_pathway` | 203 | `parasubiculum` | 204 | `presubiculum` | 205 | `subiculum` |
+| 206 | `CA1` | 207 | `CA2` | 208 | `CA3` | 209 | `CA4` |
+| 210 | `GC_DG` | 211 | `HATA` | 212 | `fimbria` | 213 | `lateral_ventricle` |
+| 214 | `molecular_layer_HP` | 215 | `hippocampal_fissure` | 216 | `entorhinal_cortex` | 217 | `molecular_layer_subiculum` |
+| 218 | `Amygdala` | 219 | `Cerebral_White_Matter` | 220 | `Cerebral_Cortex` | 221 | `Inf_Lat_Vent` |
+| 250 | `Fornix` | 251 | `CC_Posterior` | 252 | `CC_Mid_Posterior` | 253 | `CC_Central` |
+| 254 | `CC_Mid_Anterior` | 255 | `CC_Anterior` | 400 | `BA17` | 401 | `BA18` |
+| 402 | `BA44` | 403 | `BA45` | 404 | `BA4a` | 405 | `BA4p` |
+| 406 | `BA6` | 407 | `BA2` | 408 | `BAun1` | 409 | `BAun2` |
+| 600 | `Tumor` | 601 | `Cbm_Left_I_IV` | 602 | `Cbm_Right_I_IV` | 603 | `Cbm_Left_V` |
+| 604 | `Cbm_Right_V` | 605 | `Cbm_Left_VI` | 606 | `Cbm_Vermis_VI` | 607 | `Cbm_Right_VI` |
+| 608 | `Cbm_Left_CrusI` | 609 | `Cbm_Vermis_CrusI` | 610 | `Cbm_Right_CrusI` | 611 | `Cbm_Left_CrusII` |
+| 612 | `Cbm_Vermis_CrusII` | 613 | `Cbm_Right_CrusII` | 614 | `Cbm_Left_VIIb` | 615 | `Cbm_Vermis_VIIb` |
+| 616 | `Cbm_Right_VIIb` | 617 | `Cbm_Left_VIIIa` | 618 | `Cbm_Vermis_VIIIa` | 619 | `Cbm_Right_VIIIa` |
+| 620 | `Cbm_Left_VIIIb` | 621 | `Cbm_Vermis_VIIIb` | 622 | `Cbm_Right_VIIIb` | 623 | `Cbm_Left_IX` |
+| 624 | `Cbm_Vermis_IX` | 625 | `Cbm_Right_IX` | 626 | `Cbm_Left_X` | 627 | `Cbm_Vermis_X` |
+| 628 | `Cbm_Right_X` | 999 | `SUSPICIOUS` |  |  |  |  |
+
+From 500 and 550: `500 + k` is `right_<s_k>` and `550 + k` is `left_<s_k>`, `k` = 0 to 8, with `s_k`: 0 `CA2_3`, 1 `alveus`, 2 `CA1`, 3 `fimbria`, 4 `presubiculum`, 5 `hippocampal_fissure`, 6 `CA4_DG`, 7 `subiculum`, 8 `fornix`.
+
+From 1000 and 2000: `1000 + k` is `ctx_lh_<c_k>` and `2000 + k` is `ctx_rh_<c_k>`, `k` = 0 to 35, with `c_k`: 0 `unknown`, 1 `bankssts`, 2 `caudalanteriorcingulate`, 3 `caudalmiddlefrontal`, 4 `corpuscallosum`, 5 `cuneus`, 6 `entorhinal`, 7 `fusiform`, 8 `inferiorparietal`, 9 `inferiortemporal`, 10 `isthmuscingulate`, 11 `lateraloccipital`, 12 `lateralorbitofrontal`, 13 `lingual`, 14 `medialorbitofrontal`, 15 `middletemporal`, 16 `parahippocampal`, 17 `paracentral`, 18 `parsopercularis`, 19 `parsorbitalis`, 20 `parstriangularis`, 21 `pericalcarine`, 22 `postcentral`, 23 `posteriorcingulate`, 24 `precentral`, 25 `precuneus`, 26 `rostralanteriorcingulate`, 27 `rostralmiddlefrontal`, 28 `superiorfrontal`, 29 `superiorparietal`, 30 `superiortemporal`, 31 `supramarginal`, 32 `frontalpole`, 33 `temporalpole`, 34 `transversetemporal`, 35 `insula`.
+
+From 5100: 5100 `Corpus Callosum Forceps Major`, 5101 `Corpus Callosum Forceps Minor`, 5102 `Corpus Callosum - Body`, 5103 `Corpus Callosum - Body - Central`, 5104 `Corpus Callosum - Body - Prefrontal`, 5105 `Corpus Callosum - Body - Premotor`, 5106 `Corpus Callosum - Body - Parietal`, 5107 `Corpus Callosum - Body - Temporal`, 5108 `Corpus Callosum - Genu`, 5109 `Corpus Callosum - Rostrum`, 5110 `Corpus Callosum - Splenium`, 5111 `Anterior Commissure`, 5112 `Middle Cerebellar Peduncle`.
+
+From 5200 and 5300: `5200 + k` is `Left <t_k>` and `5300 + k` is `Right <t_k>`, `k` = 0 to 25, with `t_k`: 0 `Anterior Thalamic Radiation`, 1 `Cingulum - Angular Bundle`, 2 `Cingulum - Cingulate Gyrus`, 3 `Corticospinal Tract`, 4 `Inferior Longitudinal Fasciculus`, 5 `Superior Longitudinal Fasciculus - Parietal`, 6 `Superior Longitudinal Fasciculus - Temporal`, 7 `Uncinate Fasciculus`, 8 `Cingulum Bundle`, 9 `Superior Longitudinal Fasciculus`, 10 `Arcuate Fasciculus`, 11 `Inferior Fronto-Occipital Fasciculus  `, 12 `Fornix`, 13 `Frontal Aslant Tract`, 14 `Optic Radiation`, 15 `Middle Longitudinal Fasciculus`, 16 `Superior Longitudinal Fasciculus - I`, 17 `Superior Longitudinal Fasciculus - II`, 18 `Superior Longitudinal Fasciculus - III`, 19 `Arcuate Fasciculus - Dorsal`, 20 `Arcuate Fasciculus - Ventral`, 21 `Acoustic Radiation`, 22 `Cingulum Bundle - Dorsal`, 23 `Cingulum Bundle - Ventral`, 24 `Extreme Capsule`, 25 `Uncinate Fasciculus`
+ (`t_11` ends with **two spaces**, so 5211 and 5311 do too; 5207 and 5225, 5307 and 5325 share their names).
+
+No other label has a name here (labels such as 9, 48, 75, 76 and 193 to 200 have names in FreeSurfer's colour table, `FreeSurferColorLUT.txt`, but not in this list; 186 and 187 in neither).
 
 ## 4. The method
 

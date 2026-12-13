@@ -1,0 +1,19 @@
+[package]
+name = "larmorx-fs-atlas"
+description = "Clean-room, program-level implementation of FreeSurfer 8.2.0's mri_ca_register (the nonlinear registration to a Gaussian classifier atlas), written from specs/freesurfer-mri-ca-register.md with its own design built for speed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# the messages, exit statuses, version options and the linear transform reader (the same clean room)
+larmorx-fs-core = { path = "../larmorx-fs-core" }
+# gzip streams: the .mgz inputs and the .m3z morph
+flate2.workspace = true
+# threads over independent work, combined in a fixed order (rule 5)
+rayon.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true

@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The label term (spec §4.8): at the hippocampus / white-matter boundary, each white-matter-like
+//! node below a hippocampus node searches its column of the input for where its label lies, and
+//! is pulled there along the row axis.
+//!
+//! Design (FREE): the regional classifiers are built once per node-grid point and kept; labels are
+//! compared by log-density (the same order as the density); the nodes are searched on threads and
+//! their results combined in node order.
+
+use std::collections::HashMap;
+
+use rayon::prelude::*;
+
+use crate::gca::Atlas;
+use crate::image::Image;
+use crate::model::NO_CLASS;
+use crate::reg::{P3, Reg};
+
+fn is_wm_like(l: u16) -> bool {
+    matches!(l, 2 | 41 | 7 | 46 | 186 | 187 | 251..=255 | 28 | 60)
+}
+fn is_hippo(l: u16) -> bool {
+    matches!(l, 17 | 53)
+}
+fn is_csf_like(l: u16) -> bool {
+    matches!(l, 4 | 5 | 43 | 44 | 14 | 15 | 24 | 122)
+}
+fn is_thalamus(l: u16) -> bool {
+    matches!(l, 10 | 49)
+}
+
+/// A regional classifier (one input): per label (ascending), its mean, variance and log-density
+/// constant; `NaN` for a label whose weights sum to 0 (FS-276).
+#[derive(Clone, Debug)]
+pub struct Regional {
+    pub label: Vec<u16>,
+    pub mean: Vec<f64>,
+    pub ivar: Vec<f64>,
+    pub half_logdet: Vec<f64>,
+}
+
+impl Regional {
+    /// The regional classifier at node-grid point `c` (§4.8 step 1), with ventral DC and brain
+    /// stem classes above 90 relabelled `wm`.
+    pub fn new(atlas: &Atlas, c: [usize; 3], wm: u16) -> Regional {
+        let mut acc: Vec<(u16, f64, f64, f64)> = Vec::new();
+        let nd = atlas.node_dims;
+        for i in -1i64..=1 {
+            for j in -1i64..=1 {
+                for k in -1i64..=1 {
+                    let q = [c[0] as i64 + i, c[1] as i64 + j, c[2] as i64 + k];
+                    if (0..3).any(|a| q[a] < 0 || q[a] >= nd[a] as i64) {
+                        continue;
+                    }
+                    let (qx, qy, qz) = (q[0] as usize, q[1] as usize, q[2] as usize);
+                    let n = atlas.node_index(qx, qy, qz);
+                    let pp = atlas.prior_index(
+                        atlas.prior_of_node(qx, 0),
+                        atlas.prior_of_node(qy, 1),
+                        atlas.prior_of_node(qz, 2),
+                    );
+                    for cl in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
+                        let l = atlas.class_label[cl];
+                        let w = atlas.prior_weight(pp, l) as f64;
+                        let m = atlas.class_mean[cl * atlas.ninputs] as f64;
+                        let v = atlas.class_cov[cl * atlas.ncov()] as f64;
+                        match acc.iter_mut().find(|e| e.0 == l) {
+                            Some(e) => {
+                                e.1 += w;
+                                e.2 += w * m;
+                                e.3 += w * v;
+                            }
+                            None => acc.push((l, w, w * m, w * v)),
+                        }
+                    }
+                }
+            }
+        }
+        acc.sort_by_key(|e| e.0);
+        let mut r = Regional {
+            label: Vec::new(),
+            mean: Vec::new(),
+            ivar: Vec::new(),
+            half_logdet: Vec::new(),
+        };
+        for (l, w, sm, sv) in acc {
+            let (m, v) = (sm / w, sv / w);
+            let l = if matches!(l, 16 | 28 | 60) && m > 90.0 {
+                wm
+            } else {
+                l
+            };
+            r.label.push(l);
+            r.mean.push(m);
+            r.ivar.push(1.0 / v);
+            r.half_logdet.push(0.5 * larmorx_core::math::log(v));
+        }
+        r
+    }
+
+    /// The most likely label at `v`: the largest density over the classes in order, a later class
+    /// winning ties; an undefined density never wins, unless it is the first class's (FS-276).
+    pub fn most_likely(&self, v: f64) -> u16 {
+        let mut best_l = 0u16;
+        let mut best = f64::NEG_INFINITY;
+        for i in 0..self.label.len() {
+            let d = v - self.mean[i];
+            let ld = -self.half_logdet[i] - 0.5 * d * d * self.ivar[i];
+            if i == 0 {
+                if ld.is_nan() {
+                    return self.label[0];
+                }
+                best = ld;
+                best_l = self.label[0];
+            } else if ld >= best {
+                best = ld;
+                best_l = self.label[i];
+            }
+        }
+        best_l
+    }
+}
+
+/// The label term's state: the regional classifiers built so far.
+#[derive(Default)]
+pub struct LabelTerm {
+    cache: HashMap<(usize, u16), Regional>,
+}
+
+/// One searched node's result.
+struct Found {
+    node: usize,
+    dist: f64,
+}
+
+impl LabelTerm {
+    #[allow(clippy::too_many_arguments)]
+    /// The label term (§4.8) at the current positions: the label nodes and their distances
+    /// (`dist`), the gradient's `y` components it sets in `g`, and the label energy.
+    pub fn compute(
+        &mut self,
+        reg: &Reg,
+        atlas: &Atlas,
+        g: &mut [P3],
+        dist: &mut [f64],
+        marked: &mut [bool],
+        l_label: f64,
+        label_dist: f64,
+    ) -> f64 {
+        let [nx, ny, nz] = reg.dims;
+        let h = reg.image.dims[1] as f64;
+        let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+        // the nodes searched (step 1)
+        let mut cands = Vec::new();
+        for x in 0..nx {
+            for y in 1..ny.saturating_sub(1) {
+                for z in 0..nz {
+                    let i = idx(x, y, z);
+                    let yy = reg.pos[i][1];
+                    if yy == 0.0
+                        || yy == h - 1.0
+                        || !is_wm_like(reg.label[i])
+                        || !is_hippo(reg.label[idx(x, y - 1, z)])
+                    {
+                        continue;
+                    }
+                    let c = [
+                        atlas.node_of_prior(x, 0),
+                        atlas.node_of_prior(y, 1),
+                        atlas.node_of_prior(z, 2),
+                    ];
+                    let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
+                    let cn = atlas.node_index(c[0], c[1], c[2]);
+                    let Some(gwm) = (atlas.class_start[cn] as usize
+                        ..atlas.class_start[cn + 1] as usize)
+                        .find(|&k| atlas.class_label[k] == wm)
+                    else {
+                        continue;
+                    };
+                    cands.push((i, cn, c, wm, gwm));
+                }
+            }
+        }
+        for &(_, cn, c, wm, _) in &cands {
+            self.cache
+                .entry((cn, wm))
+                .or_insert_with(|| Regional::new(atlas, c, wm));
+        }
+        let cache = &self.cache;
+        let img: &Image = reg.image;
+        let found: Vec<Found> = cands
+            .par_iter()
+            .map(|&(i, cn, _c, wm, gwm)| {
+                let r = &cache[&(cn, wm)];
+                let p = reg.pos[i];
+                let lab = reg.label[i];
+                let at = |yv: f64| img.sample([p[0], yv, p[2]]);
+                let twm_test = |yv: f64| -> bool {
+                    let mut count = 0;
+                    for k in 1..=5 {
+                        let yy = yv - k as f64;
+                        if yy < 0.0 {
+                            break;
+                        }
+                        let l = r.most_likely(at(yy));
+                        if is_wm_like(l) || is_thalamus(l) {
+                            count += 1;
+                        }
+                    }
+                    for k in 1..=5 {
+                        let yy = yv + k as f64;
+                        if yy < 0.0 || yy >= h {
+                            break;
+                        }
+                        let l = r.most_likely(at(yy));
+                        if is_wm_like(l) || is_thalamus(l) {
+                            count += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    count <= 3
+                };
+                let big = label_dist + 1.0;
+                let mut best = big;
+                let mut nv = 0;
+                let mut above = false;
+                let mut t = -label_dist as f32;
+                while (t as f64) <= label_dist {
+                    let tt = t as f64;
+                    let yv = p[1] + tt;
+                    if yv >= h - 1.0 || yv <= 0.0 {
+                        break;
+                    }
+                    let l = r.most_likely(at(yv));
+                    if tt < 0.0 {
+                        if is_csf_like(l) {
+                            nv += 1;
+                        } else if nv < 30 {
+                            nv = 0;
+                        }
+                    }
+                    if is_csf_like(l) && nv > 20 && tt < 0.0 {
+                        best = big;
+                    }
+                    if l == lab {
+                        if tt < 0.0 {
+                            above = true;
+                        }
+                        if tt.abs() < best.abs() && twm_test(yv) {
+                            best = tt;
+                        }
+                    }
+                    t += 0.1;
+                }
+                if nv > 0 && !above {
+                    best = big;
+                }
+                // the refinement by the white matter's own log-density
+                let m = atlas.class_mean[gwm * atlas.ninputs] as f64;
+                let v = atlas.class_cov[gwm * atlas.ncov()] as f64;
+                let logd = |x: f64| -0.5 * larmorx_core::math::log(v) - 0.5 * (x - m) * (x - m) / v;
+                let refine = |from: f64, to: f64| -> Option<f64> {
+                    let mut bt: Option<(f64, f64)> = None;
+                    let mut t = from as f32;
+                    while (t as f64) <= to {
+                        let yv = p[1] + t as f64;
+                        if yv >= h - 1.0 || yv <= 0.0 {
+                            break;
+                        }
+                        let s = logd(at(yv));
+                        if bt.is_none_or(|(_, b)| s > b) {
+                            bt = Some((t as f64, s));
+                        }
+                        t += 0.1;
+                    }
+                    bt.map(|(t, _)| t)
+                };
+                if best > label_dist {
+                    best = refine(-label_dist / 3.0, label_dist / 3.0).unwrap_or(0.0);
+                } else if let Some(t) = refine(best - 1.0, best + 1.0) {
+                    best = t;
+                }
+                Found {
+                    node: i,
+                    dist: best,
+                }
+            })
+            .collect();
+        dist.iter_mut().for_each(|d| *d = 0.0);
+        marked.iter_mut().for_each(|m| *m = false);
+        for f in &found {
+            let d = f.dist;
+            if d.abs() < f32::EPSILON as f64 {
+                continue;
+            }
+            let (x, y, z) = (f.node / (ny * nz), (f.node / nz) % ny, f.node % nz);
+            marked[f.node] = true;
+            dist[f.node] = d;
+            let below = idx(x, y + 1, z);
+            let up = idx(x, y - 1, z);
+            if is_wm_like(reg.label[below]) {
+                marked[below] = true;
+                dist[below] = d;
+                g[below][1] += l_label * d.clamp(-1.0, 1.0);
+            }
+            marked[up] = true;
+            dist[up] = d;
+            g[up][1] += l_label * d.clamp(-1.0, 1.0);
+        }
+        // step 2: the outliers, then the fill
+        let trusted: Vec<bool> = marked.to_vec();
+        let mut trusted = trusted;
+        for _ in 0..100 {
+            let mut sd: Vec<(f32, usize)> = Vec::new();
+            for i in 0..dist.len() {
+                let d = dist[i];
+                if d == 0.0 {
+                    continue;
+                }
+                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                let mut s = 0.0f32;
+                let mut c = 0;
+                for dx in -2i64..=2 {
+                    for dy in -2i64..=2 {
+                        for dz in -2i64..=2 {
+                            let q = [x as i64 + dx, y as i64 + dy, z as i64 + dz];
+                            if q[0] < 0
+                                || q[1] < 0
+                                || q[2] < 0
+                                || q[0] >= nx as i64
+                                || q[1] >= ny as i64
+                                || q[2] >= nz as i64
+                            {
+                                continue;
+                            }
+                            let dq = dist[idx(q[0] as usize, q[1] as usize, q[2] as usize)];
+                            if dq != 0.0 {
+                                let e = (dq - d) as f32;
+                                s += e * e;
+                                c += 1;
+                            }
+                        }
+                    }
+                }
+                let s = (s / c as f32).sqrt();
+                if (0.001..=1e10).contains(&s) {
+                    sd.push((s, i));
+                }
+            }
+            sd.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+            let take = (sd.len() as f64 * 0.05).ceil() as usize;
+            let mut removed = 0;
+            for &(_, i) in sd.iter().take(take) {
+                if !marked[i] {
+                    continue;
+                }
+                let d = dist[i];
+                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                let mut out = false;
+                'q: for dx in -2i64..=2 {
+                    for dy in -2i64..=2 {
+                        for dz in -2i64..=2 {
+                            let q = idx(
+                                (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
+                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
+                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
+                            );
+                            let dq = dist[q];
+                            if dq != 0.0
+                                && (dq - d).abs() > 3.0
+                                && d.abs() > dq.abs()
+                                && dq.signum() != d.signum()
+                            {
+                                out = true;
+                                break 'q;
+                            }
+                        }
+                    }
+                }
+                if out {
+                    removed += 1;
+                    dist[i] = 0.0;
+                    trusted[i] = false;
+                    for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)]
+                        .into_iter()
+                        .flatten()
+                    {
+                        let qi = idx(x, q, z);
+                        if marked[qi] {
+                            dist[qi] = 0.0;
+                            trusted[qi] = false;
+                        }
+                    }
+                }
+            }
+            if removed == 0 {
+                break;
+            }
+        }
+        let mut filled = vec![false; dist.len()];
+        for _ in 0..100 {
+            let snapshot = dist.to_vec();
+            let mut change = 0.0f64;
+            let mut newly = Vec::new();
+            for i in 0..dist.len() {
+                if !marked[i] || trusted[i] || filled[i] {
+                    continue;
+                }
+                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                let mut s = 0.0;
+                let mut c = 0;
+                for dx in -1i64..=1 {
+                    for dy in -1i64..=1 {
+                        for dz in -1i64..=1 {
+                            let q = idx(
+                                (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
+                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
+                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
+                            );
+                            if trusted[q] || filled[q] {
+                                s += snapshot[q];
+                                c += 1;
+                            }
+                        }
+                    }
+                }
+                if c > 0 {
+                    let v = s / c as f64;
+                    change = change.max((v - snapshot[i]).abs());
+                    dist[i] = v;
+                    newly.push(i);
+                }
+            }
+            for i in newly {
+                filled[i] = true;
+            }
+            if change < 0.05 {
+                break;
+            }
+        }
+        // step 3: the gradient
+        let area_ok = |i: usize| {
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            (x + 1 < nx && y + 1 < ny && z + 1 < nz) || (x > 0 && y > 0 && z > 0)
+        };
+        for i in 0..g.len() {
+            if marked[i] && area_ok(i) {
+                g[i][1] += l_label * dist[i].clamp(-1.0, 1.0);
+            }
+        }
+        for x in (0..nx).rev() {
+            for y in 0..ny {
+                for z in 0..nz {
+                    let i = idx(x, y, z);
+                    if !marked[i] || x == 0 || x + 1 >= nx {
+                        continue;
+                    }
+                    let (a, b) = (idx(x - 1, y, z), idx(x + 1, y, z));
+                    if !(marked[a] && marked[b]) {
+                        continue;
+                    }
+                    if g[a][1] * g[b][1] > 0.0 && g[a][1] * g[i][1] < 0.0 {
+                        dist[i] = 0.0;
+                        marked[i] = false;
+                    } else if z > 0 && z + 1 < nz {
+                        let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
+                        if g[b][1] * g[a][1] > 0.0 && g[b][1] * g[i][1] < 0.0 {
+                            dist[i] = 0.0;
+                            marked[i] = false;
+                        }
+                    }
+                }
+            }
+        }
+        let mut energy = 0.0;
+        for i in 0..g.len() {
+            if !marked[i] {
+                continue;
+            }
+            if area_ok(i) {
+                g[i][1] = l_label * dist[i];
+                energy += (l_label * dist[i]).abs();
+            } else {
+                energy += dist[i].abs();
+            }
+        }
+        let _ = NO_CLASS;
+        energy
+    }
+}

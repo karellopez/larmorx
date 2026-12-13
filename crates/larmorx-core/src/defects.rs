@@ -1397,6 +1397,24 @@ defects! {
         "the bounding box of a mask (REGIONgetBoundingBox, REGIONgetBoundingBoxM) is one voxel smaller on each axis than the voxels it should bound: without a pad after the mask (or a negative one) it leaves out the mask's last voxels on that axis, corrected by default for REGIONgetBoundingBox (mri_binarize --bb, mri_mask -BBEQ); with a pad of 1 or more only the far side's last padding voxel, outside the mask, is missing, kept in both modes; REGIONgetBoundingBoxM (mri_mask -bb, -crop, -crop-crs, -BBM) keeps the original's box in both modes for every pad (pipelines rely on it: recon-all's SynthMorph crop and its venous-sinus network's crop, which the corrected box moves by a voxel)";
     FS_270 = "FS-270", "FreeSurfer", true,
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
+    FS_271 = "FS-271", "FreeSurfer", true,
+        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'option <argument> needs more arguments' (status 1) in both modes";
+    FS_272 = "FS-272", "FreeSurfer", true,
+        "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
+    FS_273 = "FS-273", "FreeSurfer", true,
+        "mri_ca_register given more than 100 -ri files writes the 101st name past its table and the count's check then does not fire; larmorx ends with 'too many intensity files specified (max 100)' (status 253) in both modes";
+    FS_274 = "FS-274", "FreeSurfer", true,
+        "mri_ca_register's renormalisation places each bin of its MR histogram one bin above the values it counts, so its windows keep one value lower than they name and the peak printed is one above: kept in both modes until measured";
+    FS_275 = "FS-275", "FreeSurfer", true,
+        "mri_ca_register's label term takes the right white matter's class for every white-matter-like node label other than 2, left ones included, so those left nodes are skipped: kept in both modes until measured";
+    FS_276 = "FS-276", "FreeSurfer", true,
+        "mri_ca_register's label term gives a label whose prior weights sum to 0 undefined (NaN) means and covariances in its regional classifier: such a class never wins, or wins every comparison when it is the first; kept in both modes until measured";
+    FS_277 = "FS-277", "FreeSurfer", true,
+        "mri_ca_register's label term sets a label node's displacement to the weight times its distance with no limit, discarding the +-1 limit of its earlier step: kept in both modes until measured";
+    FS_278 = "FS-278", "FreeSurfer", true,
+        "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
+    FS_279 = "FS-279", "FreeSurfer", true,
+        "mri_ca_register's renormalisation builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,

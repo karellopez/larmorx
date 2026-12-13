@@ -1,0 +1,936 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The command line (spec §2.2 to §2.4): each option is matched by its long name without case, or
+//! by its first character upper-cased as a single letter; each prints its message as it is read
+//! and takes a fixed count of arguments as they come.
+
+use larmorx_fs_core::Process;
+use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::clib::{atof, atoi};
+
+use crate::names::label_name;
+
+/// The settings the command line gives (spec §2.3, §2.4); the defaults are recon-all's
+/// registration's own (§4.5).
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// `-dt`: the base time step.
+    pub dt: f64,
+    /// `-tol`: the tolerance (`None`: 0.05, and 0.25 for `-align-after`'s first registration).
+    pub tol: Option<f64>,
+    /// `-levels`.
+    pub levels: i32,
+    /// `-N`: the steps per level.
+    pub niterations: i32,
+    /// `-A`: the averages at the first level.
+    pub averages: i32,
+    /// `-K`: the Jacobian barrier's sharpness.
+    pub exp_k: f64,
+    /// `-M`: the momentum.
+    pub momentum: f64,
+    /// `-SMOOTH`: the smoothness weight (`None`: 2, and 40 for the first registration).
+    pub l_smoothness: Option<f64>,
+    /// `-LL`: the log-likelihood weight.
+    pub l_log_likelihood: f64,
+    /// `-LABEL`: the label term's weight.
+    pub l_label: f64,
+    /// `-LDIST`: the label term's search distance.
+    pub label_dist: f64,
+    /// `-J`: the Jacobian weight.
+    pub l_jacobian: f64,
+    /// `-S`: the first blurring of each level.
+    pub sigma: f64,
+    /// `-REGULARIZE`.
+    pub regularize: f64,
+    /// `-REGULARIZE_MEAN`.
+    pub regularize_mean: f64,
+    /// `-align-after`: the renormalisation by structure alignment after the first registration.
+    pub align_after: bool,
+    /// `-USEVAR` (true) or `-NOVAR` (false, the default).
+    pub use_variance: bool,
+    /// `-NONEG`/`-NEG`: the folding rule (1 no folds).
+    pub noneg: i32,
+    /// `-SMALL`: small steps before ending the integration.
+    pub nsmall: i32,
+    /// The integration: 0 both (default), 1 fixed, 2 optimal.
+    pub integration: i32,
+    /// `-MIN_AVGS`.
+    pub min_averages: i32,
+    /// `-RESET_AVGS`.
+    pub reset_averages: i32,
+    /// `-Z`: 0 disables the zero nodes' likelihood in the first pass.
+    pub zero_nodes: i32,
+    /// `-MASK`.
+    pub mask: Option<Vec<u8>>,
+    /// `-T`: the file and its voxel-to-voxel matrix (input voxels to atlas voxels).
+    pub transform: Option<(Vec<u8>, [[f32; 4]; 4])>,
+    /// `-THREADS`.
+    pub threads: Option<usize>,
+    /// `-B`: blur the input once before the registration.
+    pub blur: Option<f64>,
+    /// Options accepted whose methods this program does not have yet (they end the run after the
+    /// parsing's messages: spec §2.4).
+    pub unsupported: Vec<String>,
+    /// `-DIAG`'s file (made and left empty).
+    pub diag: Option<Vec<u8>>,
+    /// `-INSERT`'s count.
+    pub insertions: i32,
+    /// `-ri`'s files.
+    pub intensity_files: Vec<Vec<u8>>,
+    /// `-invert-and-save`'s morph and inverse.
+    pub invert_and_save: Option<(Vec<u8>, Vec<u8>)>,
+    /// The names after the options (inputs, atlas, output).
+    pub names: Vec<Vec<u8>>,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            dt: 0.05,
+            tol: None,
+            levels: 6,
+            niterations: 500,
+            averages: 256,
+            exp_k: 20.0,
+            momentum: 0.9,
+            l_smoothness: None,
+            l_log_likelihood: 0.2,
+            l_label: 1.0,
+            label_dist: 10.0,
+            l_jacobian: 1.0,
+            sigma: 2.0,
+            regularize: 0.0,
+            regularize_mean: 0.0,
+            align_after: false,
+            use_variance: false,
+            noneg: 1,
+            nsmall: 1,
+            integration: 0,
+            min_averages: 0,
+            reset_averages: 0,
+            zero_nodes: 1,
+            mask: None,
+            transform: None,
+            threads: None,
+            blur: None,
+            unsupported: Vec::new(),
+            diag: None,
+            insertions: 0,
+            intensity_files: Vec::new(),
+            invert_and_save: None,
+            names: Vec::new(),
+        }
+    }
+}
+
+/// How the parsing ended.
+pub enum Parsed {
+    /// The names were reached (or the arguments ended).
+    Done(Box<Settings>),
+    /// The program ends with this status (its messages printed).
+    Exit(i32),
+    /// The help, then status 1.
+    Help(Box<Settings>),
+}
+
+/// One C-format number.
+fn f(fmt: &str, v: f64) -> String {
+    String::from_utf8_lossy(&sprintf_f64(fmt.as_bytes(), v)).into_owned()
+}
+
+/// The arguments of one option: they come as they are; a missing one is `None`.
+struct Args<'a> {
+    argv: &'a [Vec<u8>],
+    next: usize,
+}
+
+impl Args<'_> {
+    fn take(&mut self) -> Option<Vec<u8>> {
+        let v = self.argv.get(self.next).cloned();
+        self.next += 1;
+        v
+    }
+}
+
+/// A name for a message: the argument or `(null)` (spec §2.2).
+fn shown(a: &Option<Vec<u8>>) -> String {
+    a.as_ref().map_or_else(
+        || "(null)".to_owned(),
+        |v| String::from_utf8_lossy(v).into_owned(),
+    )
+}
+
+/// Parses the options of `argv` (`argv[0]` the program), printing their messages.
+pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
+    let mut s = Settings::default();
+    let mut i = 1;
+    while i < argv.len() && argv[i].first() == Some(&b'-') {
+        let arg = argv[i].clone();
+        let opt = String::from_utf8_lossy(&arg[1..]).into_owned();
+        let name = opt.to_ascii_lowercase();
+        let mut a = Args { argv, next: i + 1 };
+        // FS-271: a number (or a file read at once) missing ends the program in both modes.
+        macro_rules! num {
+            () => {
+                match a.take() {
+                    Some(v) => v,
+                    None => return needs_more(p, &arg),
+                }
+            };
+        }
+        let out = |p: &mut Process, line: String| {
+            p.put_out(line.as_bytes());
+            p.put_out(b"\n");
+        };
+        match name.as_str() {
+            "dist" | "distance" => {
+                let v = atof(&num!());
+                out(p, format!("l_dist = {}", f("%2.2f", v)));
+                s.unsupported.push(opt.clone());
+            }
+            "gsmooth" => {
+                let v = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "smoothing atlas with a Gaussian with sigma = {} mm",
+                        f("%2.2f", v)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "regularize" => {
+                s.regularize = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "regularizing variance to be sigma+{}C(noise)",
+                        f("%2.1f", s.regularize)
+                    ),
+                );
+            }
+            "twm" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!(
+                        "specifying temporal white matter using control points in {}",
+                        shown(&v)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "max_grad" => {
+                let v = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "limiting max grad to be {} (scaling gradients that exceed this norm)",
+                        f("%2.2f", v)
+                    ),
+                );
+            }
+            "lh" => {
+                out(p, "removing right hemisphere labels".into());
+                s.unsupported.push(opt.clone());
+            }
+            "rh" => {
+                out(p, "removing left hemisphere labels".into());
+                s.unsupported.push(opt.clone());
+            }
+            "from_atlas" => out(p, "morphing diagnostics from atlas".into()),
+            "write_grad" => out(p, "writing gradients each iteration".into()),
+            "nocerebellum" => {
+                out(p, "removing cerebellum from atlas".into());
+                s.unsupported.push(opt.clone());
+            }
+            "write_gca" => {
+                let v = a.take();
+                out(p, format!("writing gca to file name {}", shown(&v)));
+                s.unsupported.push(opt.clone());
+            }
+            "min_avgs" => {
+                s.min_averages = atoi(&num!());
+                out(
+                    p,
+                    format!("setting min # of averages to {}", s.min_averages),
+                );
+            }
+            "regularize_mean" => {
+                s.regularize_mean = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "regularizing means to be {} u(global) + {} u(r)",
+                        f("%2.2f", s.regularize_mean),
+                        f("%2.2f", 1.0 - s.regularize_mean)
+                    ),
+                );
+            }
+            "scale_smoothness" => {
+                let k = atoi(&num!());
+                let not = if k != 0 { "" } else { "not " };
+                out(
+                    p,
+                    format!(
+                        "{not}scaling smooothness coefficient (default=1), and setting npasses=2"
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "nobright" => {
+                out(p, "removing bright non-brain structures...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "bigventricles" => {
+                out(p, "handling expanded ventricles...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "nobigventricles" => out(p, "not handling expanded ventricles...".into()),
+            "uncompress" => {
+                out(p, "parms.uncompress=1...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "secondpassrenorm" => {
+                out(p, "performing 2nd-pass renormalization...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "renorm_map" | "renormalize_map" => {
+                out(p, "renormalizing GCA to MAP estimate of means".into());
+                s.unsupported.push(opt.clone());
+            }
+            "read_lta" => {
+                out(p, "reading LTA from <base-name>.lta".into());
+                s.unsupported.push(opt.clone());
+            }
+            "smooth" | "smoothness" => {
+                let v = atof(&num!());
+                s.l_smoothness = Some(v);
+                out(p, format!("l_smoothness = {}", f("%2.2f", v)));
+            }
+            "samples" => {
+                let v = a.take();
+                out(p, format!("writing control points to {}...", shown(&v)));
+            }
+            "small" | "nsmall" => {
+                s.nsmall = atoi(&num!());
+                out(
+                    p,
+                    format!(
+                        "allowing {} small steps before terminating integration",
+                        s.nsmall
+                    ),
+                );
+            }
+            "fixed" => {
+                s.integration = 1;
+                out(p, "using fixed time-step integration".into());
+            }
+            "optimal" => {
+                s.integration = 2;
+                out(p, "using optimal time-step integration".into());
+            }
+            "noneg" => {
+                s.noneg = atoi(&num!());
+                let not = if s.noneg > 0 { "not" } else { "" };
+                out(
+                    p,
+                    format!("{not} allowing temporary folds during numerical minimization"),
+                );
+            }
+            "neg" => {
+                let v = atoi(&num!());
+                s.noneg = match v {
+                    0 => 1,
+                    1 => 0,
+                    o => o,
+                };
+                let not = if s.noneg == 1 { "not" } else { "" };
+                out(
+                    p,
+                    format!("{not} allowing temporary folds during numerical minimization ({v})"),
+                );
+            }
+            "isize" | "image_size" => {
+                let v = atoi(&num!());
+                out(p, format!("setting diagnostic image size to {v}"));
+            }
+            "wm" => {
+                out(p, "registering white matter in initial pass...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "tl" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!("reading temporal lobe atlas from {}...", shown(&v)),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "relabel" => {
+                let v = atoi(&num!());
+                let not = if v != 0 { "" } else { "not " };
+                out(p, format!("{not}relabeling nodes with MAP estimates"));
+                if v != 0 {
+                    s.unsupported.push(opt.clone());
+                }
+            }
+            "relabel_avgs" => {
+                let v = atoi(&num!());
+                out(
+                    p,
+                    format!("relabeling nodes with MAP estimates at avgs={v}"),
+                );
+            }
+            "reset_avgs" => {
+                s.reset_averages = atoi(&num!());
+                out(
+                    p,
+                    format!("resetting metric properties at avgs={}", s.reset_averages),
+                );
+            }
+            "reset" => {
+                out(p, "resetting metric properties...".into());
+                s.unsupported.push(opt.clone());
+            }
+            "vf" => {
+                let v = a.take();
+                out(p, format!("writing vector field to {}...", shown(&v)));
+                s.unsupported.push(opt.clone());
+            }
+            "insert" => {
+                // label intensity x y z whalf
+                let mut v = [0i32; 6];
+                for x in v.iter_mut() {
+                    *x = atoi(&num!());
+                }
+                s.insertions += 1;
+                if s.insertions > 20 {
+                    p.error_printf(
+                        larmorx_fs_core::process::codes::NO_MEMORY,
+                        b"mri_ca_register: too many insertions (20) specified\n",
+                    );
+                    p.flush();
+                    return Parsed::Exit(254);
+                }
+                out(
+                    p,
+                    format!(
+                        "inserting label {} ({}) at ({}, {}, {}) with intensity = {}, in {} voxel nbhd",
+                        v[0],
+                        label_name(v[0]),
+                        v[2],
+                        v[3],
+                        v[4],
+                        v[1],
+                        v[5]
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "mask" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!("using MR volume {} to mask input volume...", shown(&v)),
+                );
+                s.mask = v;
+            }
+            "threads" => {
+                let v = atoi(&num!());
+                s.threads = Some(v.max(1) as usize);
+            }
+            "rusage" => {
+                a.take();
+            }
+            "t2mask" => {
+                let v = a.take();
+                let t = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "using T2 volume {} thresholded at {} to mask input volume...",
+                        shown(&v),
+                        f("%f", t)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "amask" => {
+                let v = a.take();
+                let w = a.take();
+                let t = atof(&num!());
+                out(
+                    p,
+                    format!(
+                        "using aparc+aseg vol {} and T2 volume {} thresholded at {} to mask input volume...",
+                        shown(&v),
+                        shown(&w),
+                        f("%f", t)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "diag" => {
+                let v = num!();
+                let made = std::fs::File::create(crate::mgh::path_of(&v)).is_ok();
+                if !made {
+                    p.errno = 2;
+                    let mut m = b"mri_ca_register: could not open diag file ".to_vec();
+                    m.extend_from_slice(&v);
+                    m.extend_from_slice(b" for writing");
+                    p.error_printf(larmorx_fs_core::process::codes::NO_FILE, &m);
+                    p.flush();
+                    return Parsed::Exit(255);
+                }
+                out(
+                    p,
+                    format!(
+                        "opening diag file {} for writing",
+                        String::from_utf8_lossy(&v)
+                    ),
+                );
+                s.diag = Some(v);
+            }
+            "tr" => {
+                let v = atof(&num!());
+                out(p, format!("using TR={} msec", f("%2.1f", v)));
+            }
+            "te" => {
+                let v = atof(&num!());
+                out(p, format!("using TE={} msec", f("%2.1f", v)));
+            }
+            "alpha" => {
+                let v = atof(&num!());
+                out(p, format!("using alpha={} degrees", f("%2.0f", v)));
+            }
+            "example" => {
+                let t1 = a.take();
+                let seg = a.take();
+                out(
+                    p,
+                    format!(
+                        "using {} and {} as example T1 and segmentations respectively.",
+                        shown(&t1),
+                        shown(&seg)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "fsamples" | "isamples" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!("writing transformed control points to {}...", shown(&v)),
+                );
+            }
+            "nsamples" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!(
+                        "writing  transformed normalization control points to {}...",
+                        shown(&v)
+                    ),
+                );
+            }
+            "contrast" => out(p, "using contrast to find labels...".into()),
+            "renorm" | "renormalize" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!(
+                        "renormalizing using predicted intensity values in {}...",
+                        shown(&v)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "flash" => {
+                out(
+                    p,
+                    "using FLASH forward model to predict intensity values...".into(),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "flash_parms" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!(
+                        "using FLASH forward model and tissue parms in {} to predict intensity values...",
+                        shown(&v)
+                    ),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            "transonly" => out(p, "only computing translation parameters...".into()),
+            "write_mean" => {
+                let v = a.take();
+                out(p, format!("writing gca means to {}...", shown(&v)));
+            }
+            "prior" => {
+                let v = atof(&num!());
+                out(p, format!("using prior threshold {}", f("%2.2f", v)));
+            }
+            "novar" => {
+                s.use_variance = false;
+                out(p, "not using variance estimates".into());
+            }
+            "usevar" => {
+                s.use_variance = true;
+                out(p, "using variance estimates".into());
+            }
+            "dt" => {
+                s.dt = atof(&num!());
+                out(p, format!("dt = {}", f("%2.2e", s.dt)));
+            }
+            "tol" => {
+                let v = atof(&num!());
+                s.tol = Some(v);
+                out(p, format!("tol = {}", f("%2.2e", v)));
+            }
+            "center" => out(p, "using GCA centroid as origin of transform".into()),
+            "noscale" => out(p, "disabling scaling...".into()),
+            "levels" => {
+                let v = atoi(&num!());
+                s.levels = if v < 0 {
+                    3
+                } else if v >= 20 {
+                    20
+                } else {
+                    v
+                };
+                out(p, format!("levels = {v}"));
+            }
+            "likelihood" => {
+                let v = atof(&num!());
+                out(p, format!("l_likelihood = {}", f("%2.2f", v)));
+                if v != 0.0 {
+                    s.unsupported.push(opt.clone());
+                }
+            }
+            "loglikelihood" | "ll" => {
+                s.l_log_likelihood = atof(&num!());
+                out(
+                    p,
+                    format!("l_log_likelihood = {}", f("%2.2f", s.l_log_likelihood)),
+                );
+            }
+            "label" => {
+                s.l_label = atof(&num!());
+                out(p, format!("l_label = {}", f("%2.2f", s.l_label)));
+            }
+            "map" => {
+                let v = atof(&num!());
+                out(p, format!("l_map = {}", f("%2.2f", v)));
+                if v != 0.0 {
+                    s.unsupported.push(opt.clone());
+                }
+            }
+            "ldist" | "label_dist" => {
+                s.label_dist = atof(&num!());
+                out(p, format!("label_dist = {}", f("%2.2f", s.label_dist)));
+            }
+            "reduce" => {
+                let v = atoi(&num!());
+                out(
+                    p,
+                    format!("reducing input images {v} times before aligning..."),
+                );
+            }
+            "debug_node" => {
+                let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
+                out(p, format!("debugging node ({}, {}, {})", v[0], v[1], v[2]));
+            }
+            "snapshots" => {
+                let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
+                out(
+                    p,
+                    format!(
+                        "writing snapshots of planes through ({}, {}, {})",
+                        v[0], v[1], v[2]
+                    ),
+                );
+            }
+            "read_intensities" | "ri" => {
+                let v = num!();
+                if s.intensity_files.len() >= 100 {
+                    // FS-273 (rule B, both modes)
+                    p.error_printf(
+                        larmorx_fs_core::process::codes::UNSUPPORTED,
+                        b"mri_ca_register: too many intensity files specified (max 100)\n",
+                    );
+                    p.flush();
+                    return Parsed::Exit(253);
+                }
+                out(
+                    p,
+                    format!(
+                        "reading intensity scaling from {}...",
+                        String::from_utf8_lossy(&v)
+                    ),
+                );
+                s.intensity_files.push(v);
+                s.unsupported.push(opt.clone());
+            }
+            "debug_voxel" => {
+                let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
+                out(p, format!("debugging voxel ({}, {}, {})", v[0], v[1], v[2]));
+            }
+            "norm" => {
+                let v = a.take();
+                out(
+                    p,
+                    format!("intensity normalizing and writing to {}...", shown(&v)),
+                );
+            }
+            "avgs" => {
+                let v = atoi(&num!());
+                p.put_err(
+                    format!("applying mean filter {v} times to conditional densities...\n")
+                        .as_bytes(),
+                );
+            }
+            "cross-sequence" | "cross_sequence" | "cross-sequence-new" | "cross_sequence_new" => {
+                out(p, "registering sequences, equivalent to:".into());
+                out(p, "\t-renormalize".into());
+                out(p, "\t-avgs 2".into());
+                out(p, "\t-regularize 0.500".into());
+                s.regularize = 0.5;
+                s.unsupported.push(opt.clone());
+            }
+            "align-cross-sequence" | "align" | "align-after" => {
+                out(
+                    p,
+                    "renormalizing sequences with structure alignment, equivalent to:".into(),
+                );
+                out(p, "\t-renormalize".into());
+                out(p, "\t-regularize_mean 0.500".into());
+                out(p, "\t-regularize 0.500".into());
+                s.regularize = 0.5;
+                s.regularize_mean = 0.5;
+                if name == "align-after" {
+                    s.align_after = true;
+                } else {
+                    s.unsupported.push(opt.clone());
+                }
+            }
+            "no-re-init" | "no-reinit" | "no_re_init" => {}
+            "area" => {
+                let v = atof(&num!());
+                out(p, format!("using l_area={}", f("%2.3f", v)));
+                s.unsupported.push(opt.clone());
+            }
+            "rthresh" => {
+                let v = atof(&num!());
+                out(
+                    p,
+                    format!("using compression ratio threshold = {}...", f("%2.3f", v)),
+                );
+            }
+            "invert-and-save" => {
+                let m = num!();
+                let o = num!();
+                s.invert_and_save = Some((m, o));
+                // §2.5: handled while the options are read; options after it are not read.
+                return Parsed::Done(Box::new(s));
+            }
+            "histo-norm" => {
+                out(
+                    p,
+                    "using prior subject histograms for initial GCA renormalization".into(),
+                );
+                s.unsupported.push(opt.clone());
+            }
+            _ => {
+                // the first character alone, upper-cased (§2.2, §2.4)
+                let c = arg.get(1).copied().unwrap_or(0).to_ascii_uppercase();
+                match c {
+                    b'?' | b'H' | b'U' => return Parsed::Help(Box::new(s)),
+                    b'L' => {
+                        let m = a.take();
+                        let l = a.take();
+                        out(
+                            p,
+                            format!(
+                                "reading previously computed atlas xform {} and applying inverse registration {}",
+                                shown(&m),
+                                shown(&l)
+                            ),
+                        );
+                        s.unsupported.push(opt.clone());
+                    }
+                    b'J' => {
+                        s.l_jacobian = atof(&num!());
+                        out(p, format!("using l_jacobian={}", f("%2.3f", s.l_jacobian)));
+                    }
+                    b'A' => {
+                        s.averages = atoi(&num!());
+                        out(
+                            p,
+                            format!("smoothing gradient with {} averages...", s.averages),
+                        );
+                    }
+                    b'Z' => {
+                        s.zero_nodes = atoi(&num!());
+                        let not = if s.zero_nodes == 0 { "" } else { "NOT " };
+                        out(p, format!("{not}disabling zero nodes"));
+                    }
+                    b'F' => {
+                        let v = a.take();
+                        out(
+                            p,
+                            format!("reading manually defined control points from {}", shown(&v)),
+                        );
+                    }
+                    b'X' => {
+                        let v = a.take();
+                        out(
+                            p,
+                            format!("reading previous transform from {}...", shown(&v)),
+                        );
+                        s.unsupported.push(opt.clone());
+                    }
+                    b'K' => {
+                        s.exp_k = atof(&num!());
+                        out(
+                            p,
+                            format!(
+                                "setting exp_k to {} (default={})",
+                                f("%2.2f", s.exp_k),
+                                f("%2.2f", 20.0)
+                            ),
+                        );
+                    }
+                    b'T' => {
+                        let v = num!();
+                        match read_transform(p, &v) {
+                            Ok(m) => {
+                                out(
+                                    p,
+                                    format!(
+                                        "using previously computed transform {}",
+                                        String::from_utf8_lossy(&v)
+                                    ),
+                                );
+                                s.transform = Some((v, m));
+                            }
+                            Err(status) => return Parsed::Exit(status),
+                        }
+                    }
+                    b'B' => {
+                        let v = atof(&num!());
+                        out(
+                            p,
+                            format!("blurring input image with sigma={}", f("%2.3f", v)),
+                        );
+                        s.blur = Some(v);
+                        s.unsupported.push(opt.clone());
+                    }
+                    b'V' => {
+                        // FreeSurfer's diagnostic index: never above 0 here (no effect).
+                        let _ = num!();
+                    }
+                    b'S' => {
+                        s.sigma = atof(&num!());
+                        out(
+                            p,
+                            format!(
+                                "using sigma={} as upper bound on blurring.",
+                                f("%2.3f", s.sigma)
+                            ),
+                        );
+                    }
+                    b'N' => {
+                        s.niterations = atoi(&num!());
+                        out(p, format!("niterations = {}", s.niterations));
+                    }
+                    b'W' => {
+                        let v = atoi(&num!());
+                        out(p, format!("write iterations = {v}"));
+                    }
+                    b'P' => {
+                        let v = atof(&num!());
+                        out(
+                            p,
+                            format!(
+                                "using top {}% wm points as control points....",
+                                f("%2.1f", 100.0 * v)
+                            ),
+                        );
+                    }
+                    b'M' => {
+                        s.momentum = atof(&num!());
+                        out(p, format!("momentum = {}", f("%2.2f", s.momentum)));
+                    }
+                    _ => {
+                        out(
+                            p,
+                            format!("unknown option {}", String::from_utf8_lossy(&arg)),
+                        );
+                        p.flush();
+                        return Parsed::Exit(1);
+                    }
+                }
+            }
+        }
+        i = a.next;
+    }
+    s.names = argv.get(i..).map(|v| v.to_vec()).unwrap_or_default();
+    Parsed::Done(Box::new(s))
+}
+
+/// FS-271: an option given fewer arguments than it takes (rule B, both modes).
+fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
+    let mut m = b"mri_ca_register: option ".to_vec();
+    m.extend_from_slice(arg);
+    m.extend_from_slice(b" needs more arguments\n");
+    p.flush();
+    p.put_err(&m);
+    p.note(
+        &larmorx_core::defects::FS_271,
+        "an option given fewer arguments than it takes ends the program (FreeSurfer reads past the arguments)",
+    );
+    p.flush();
+    Parsed::Exit(1)
+}
+
+/// `-T`'s transform read at once (spec §2.4, §3.4): its first matrix, refused when it is RAS to
+/// RAS; the error's exit status otherwise.
+fn read_transform(p: &mut Process, name: &[u8]) -> Result<[[f32; 4]; 4], i32> {
+    use larmorx_fs_core::mri::lta::lta_type;
+    use larmorx_fs_core::process::codes;
+    use larmorx_fs_core::volume::ltaread::FileSystem;
+    let lta = match p.lta_read_ex(name, &mut FileSystem) {
+        Ok(Some(l)) => l,
+        Ok(None) => {
+            let mut m = b"mri_ca_register: could not read transform file ".to_vec();
+            m.extend_from_slice(name);
+            p.error_printf(codes::BAD_FILE, &m);
+            p.flush();
+            return Err(larmorx_fs_core::messages::exit_status(codes::BAD_FILE));
+        }
+        Err(stop) => {
+            p.flush();
+            return Err(stop.status());
+        }
+    };
+    if lta.kind == lta_type::LINEAR_RAS_TO_RAS {
+        let mut m = b"mri_ca_register: transform ".to_vec();
+        m.extend_from_slice(name);
+        m.extend_from_slice(b" is RAS to RAS, cannot be used\n");
+        p.errno = 0;
+        p.error_printf(codes::BAD_PARM, &m);
+        p.flush();
+        return Err(larmorx_fs_core::messages::exit_status(codes::BAD_PARM));
+    }
+    let mut out = [[0f32; 4]; 4];
+    if let Some(m) = lta.xforms.first().and_then(|x| x.m_l.as_ref()) {
+        for (r, row) in out.iter_mut().enumerate() {
+            for (c, v) in row.iter_mut().enumerate() {
+                *v = m.at(r as i32 + 1, c as i32 + 1);
+            }
+        }
+    }
+    Ok(out)
+}

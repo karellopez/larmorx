@@ -1,0 +1,546 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The program (spec §1 to §5): the command line, the files, the model, the registration and the
+//! messages in their order.
+
+use std::io::Write;
+use std::time::Instant;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Environment, Process};
+
+use crate::cli::{self, Parsed, Settings};
+use crate::descent::{self, RegSettings};
+use crate::gca::Atlas;
+use crate::image::Image;
+use crate::mgh::{self, Volume};
+use crate::model;
+use crate::morph::{self, Morph};
+use crate::reg::{Counters, Gaussians, Reg};
+use crate::renorm;
+
+/// The help's first lines as the official program prints them (spec §2.1 step 3; the rest of
+/// FreeSurfer's help text is an open item of the spec).
+const HELP: &str = "\t\t\t\tHelp\n\nNAME\n\tmri_ca_register\n\nSYNOPSIS\n\tmri_ca_register <invol> <template> <outvol>\n\n";
+
+/// How far a run goes: the whole program, or (while the registration is being written) the
+/// initial morph alone, written as the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The initial morph (§4.3) written without registering.
+    InitialMorph,
+    /// The whole program.
+    Full,
+}
+
+/// A run's options outside FreeSurfer's command line (larmorx's own).
+#[derive(Clone, Debug)]
+pub struct RunOptions {
+    pub mode: UpstreamDefects,
+    /// The thread count (`None`: `-threads`, else `OMP_NUM_THREADS`, else the machine's).
+    pub threads: Option<usize>,
+    pub stage: Stage,
+}
+
+/// The output morph's base name: without its folders and its last extension (§2.1 step 5).
+pub fn base_name(out: &[u8]) -> Vec<u8> {
+    let file = match out.iter().rposition(|&c| c == b'/') {
+        Some(i) => &out[i + 1..],
+        None => out,
+    };
+    match file.iter().rposition(|&c| c == b'.') {
+        Some(i) => file[..i].to_vec(),
+        None => file.to_vec(),
+    }
+}
+
+fn line(p: &mut Process, text: impl AsRef<[u8]>) {
+    p.put_out(text.as_ref());
+    p.put_out(b"\n");
+}
+
+/// The thread count: larmorx's own option, `-threads`, `OMP_NUM_THREADS`, the machine's.
+fn thread_count(opts: &RunOptions, s: &Settings, env: &Environment) -> usize {
+    opts.threads
+        .or(s.threads)
+        .or_else(|| {
+            env.get("OMP_NUM_THREADS")
+                .and_then(|v| std::str::from_utf8(v).ok())
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .filter(|&n| n > 0)
+        })
+        .unwrap_or_else(|| larmorx_core::parallel::resolve_threads(0))
+}
+
+/// Runs the program on `argv` (`argv[0]` the program's name) and returns its exit status.
+pub fn run(
+    argv: &[Vec<u8>],
+    env: Environment,
+    opts: &RunOptions,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> i32 {
+    let start = Instant::now();
+    let env_copy = env.clone();
+    let mut p = Process::new(env, opts.mode, out, err);
+    p.progname = b"mri_ca_register".to_vec();
+    let (removed, left) = p.handle_version_option(argv, b"mri_ca_register");
+    if removed > 0 && left.len() <= 1 {
+        p.flush();
+        return 0;
+    }
+    let s = match cli::parse(&mut p, &left) {
+        Parsed::Exit(status) => {
+            p.flush();
+            return status;
+        }
+        Parsed::Help(_) => {
+            p.put_out(HELP.as_bytes());
+            p.flush();
+            return 1;
+        }
+        Parsed::Done(s) => s,
+    };
+    if let Some((m, inv)) = &s.invert_and_save {
+        let threads = thread_count(opts, &s, &env_copy);
+        let status = larmorx_core::parallel::with_threads(threads, || {
+            crate::invert::invert_and_save(&mut p, m, inv)
+        })
+        .unwrap_or(1);
+        p.flush();
+        return status;
+    }
+    if s.names.len() < 3 {
+        p.put_out(HELP.as_bytes());
+        p.flush();
+        return 1;
+    }
+    if let Some(o) = s.unsupported.first() {
+        p.flush();
+        p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
+        return 1;
+    }
+    let threads = thread_count(opts, &s, &env_copy);
+    let status = larmorx_core::parallel::with_threads(threads, || {
+        register(&mut p, &s, opts, threads, start)
+    });
+    let status = status.unwrap_or(1);
+    p.flush();
+    status
+}
+
+/// Prints a C-style fatal error and gives its exit status.
+fn fatal(p: &mut Process, code: i32, text: &[u8]) -> i32 {
+    p.error_printf(code, text);
+    p.flush();
+    larmorx_fs_core::messages::exit_status(code)
+}
+
+/// Everything after the command line.
+fn register(
+    p: &mut Process,
+    s: &Settings,
+    opts: &RunOptions,
+    threads: usize,
+    start: Instant,
+) -> i32 {
+    let n = s.names.len();
+    let inputs = &s.names[..n - 2];
+    let atlas_name = &s.names[n - 2];
+    let out_name = &s.names[n - 1];
+    line(
+        p,
+        format!("\n== Number of threads available to mri_ca_register for OpenMP = {threads} == "),
+    );
+    line(p, format!("reading {} input volumes...", inputs.len()));
+    let mut base = b"logging results to ".to_vec();
+    base.extend_from_slice(&base_name(out_name));
+    base.extend_from_slice(b".log");
+    line(p, base);
+    // the inputs (§3.1): several become the frames of one volume of the first's type and header
+    let mut input: Option<Volume> = None;
+    for name in inputs {
+        let mut m = b"reading input volume '".to_vec();
+        m.extend_from_slice(name);
+        m.extend_from_slice(b"'...");
+        line(p, m);
+        match mgh::read(name) {
+            Ok(v) => match &mut input {
+                None => input = Some(v),
+                Some(first) => {
+                    first
+                        .data
+                        .extend_from_slice(&v.data[..v.voxels() * v.frames]);
+                    first.frames += v.frames;
+                }
+            },
+            Err(e) => {
+                p.errno = 0;
+                p.error_printf(codes::BAD_FILE, &e.0);
+                let mut t = b"mri_ca_register: could not open input volume ".to_vec();
+                t.extend_from_slice(name);
+                t.extend_from_slice(b".\n");
+                return fatal(p, codes::NO_FILE, &t);
+            }
+        }
+    }
+    let Some(mut input) = input else {
+        return 1;
+    };
+    if let Some(mask_name) = &s.mask {
+        match mgh::read(mask_name) {
+            Ok(mask) => apply_mask(&mut input, &mask),
+            Err(e) => {
+                p.errno = 0;
+                p.error_printf(codes::BAD_FILE, &e.0);
+                let mut t = b"mri_ca_register: could not open mask volume ".to_vec();
+                t.extend_from_slice(mask_name);
+                t.extend_from_slice(b".\n");
+                return fatal(p, codes::NO_FILE, &t);
+            }
+        }
+    }
+    let mut m = b"reading GCA '".to_vec();
+    m.extend_from_slice(atlas_name);
+    m.extend_from_slice(b"'...");
+    line(p, m);
+    let mut atlas = match Atlas::read(atlas_name) {
+        Ok(a) => a,
+        Err(e) => {
+            p.errno = e.errno;
+            p.error_printf(codes::BAD_FILE, &e.message);
+            let mut t = b"mri_ca_register: could not open GCA ".to_vec();
+            t.extend_from_slice(atlas_name);
+            t.extend_from_slice(b".\n");
+            return fatal(p, codes::NO_FILE, &t);
+        }
+    };
+    if atlas.ninputs != input.frames {
+        p.errno = 0;
+        let t = format!(
+            "mri_ca_register: must specify {} inputs, not {} for this atlas\n",
+            atlas.ninputs, input.frames
+        );
+        return fatal(p, codes::BAD_PARM, t.as_bytes());
+    }
+    // §4.2
+    line(p, "freeing gibbs priors...done.");
+    let affine = s.transform.as_ref().map(|(_, m)| *m);
+    let l = affine.map_or_else(
+        || {
+            let mut id = [[0.0f64; 4]; 4];
+            for (i, r) in id.iter_mut().enumerate() {
+                r[i] = 1.0;
+            }
+            id
+        },
+        |m| m.map(|r| r.map(|v| v as f64)),
+    );
+    let l_inv = morph::invert4(&l);
+    if !s.use_variance {
+        model::no_variances(&mut atlas);
+    }
+    if s.regularize > 0.0 {
+        for t in model::regularize_covariances(&mut atlas, s.regularize) {
+            line(p, t);
+        }
+    }
+    let mut morph = initial_morph(&atlas, &l_inv, s.exp_k as f32);
+    let mut counters: Option<Counters> = None;
+    p.flush();
+    p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+    if s.regularize_mean > 0.0 {
+        model::regularize_means(&mut atlas, s.regularize_mean);
+    }
+    if opts.stage == Stage::Full {
+        if !s.align_after || input.frames != 1 {
+            p.flush();
+            p.put_err(b"mri_ca_register: only recon-all's registration (-align-after, one input) is supported yet\n");
+            return 1;
+        }
+        let image = Image {
+            dims: [
+                input.geometry.width as usize,
+                input.geometry.height as usize,
+                input.geometry.depth as usize,
+            ],
+            sizes: input.geometry.sizes.map(|v| v as f64),
+            data: input.frame(0).to_vec(),
+        };
+        let gauss = Gaussians::new(&atlas);
+        let mut reg = Reg::new(
+            morph.dims,
+            std::mem::take(&mut morph.pos),
+            morph.label.clone(),
+            morph.class.clone(),
+            gauss,
+            &image,
+        );
+        reg.atlas = Some(atlas.clone());
+        let tol = s.tol.unwrap_or(0.05);
+        let l_s = s.l_smoothness.unwrap_or(2.0);
+        let mut rs = RegSettings {
+            tol: tol * 5.0,
+            l_smoothness_base: l_s * 20.0,
+            l_label: s.l_label,
+            l_ll: s.l_log_likelihood,
+            l_jacobian: s.l_jacobian,
+            exp_k: s.exp_k,
+            no_folds: s.noneg == 1,
+            averages: s.averages,
+            levels: s.levels,
+            niterations: s.niterations,
+            sigma: s.sigma,
+            dt: s.dt,
+            momentum: s.momentum,
+            nsmall: s.nsmall,
+            reset_averages: s.reset_averages,
+            min_averages: s.min_averages,
+            label_dist: s.label_dist,
+            integration: s.integration,
+            spacing: morph.spacing,
+        };
+        descent::register(&mut reg, p, &image, &rs);
+        let base = base_name(out_name);
+        if let Err(status) = renorm::renormalize(
+            p,
+            &mut atlas,
+            &image,
+            &reg.pos,
+            &base,
+            input.kind == mgh::kind::UCHAR,
+        ) {
+            p.flush();
+            return status;
+        }
+        reg.gauss = Gaussians::new(&atlas);
+        reg.atlas = Some(atlas.clone());
+        reg.label_term = Default::default();
+        line(p, "noneg pre");
+        rs.tol = tol;
+        rs.l_smoothness_base = l_s;
+        descent::register(&mut reg, p, &image, &rs);
+        line(
+            p,
+            "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
+        );
+        line(p, "noneg post");
+        rs.tol = tol * 5.0;
+        rs.no_folds = false;
+        descent::register(&mut reg, p, &image, &rs);
+        line(p, "Starting GCAMcomputeMaxPriorLabels()");
+        p.flush();
+        p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+        line(
+            p,
+            "Morphing with label term set to 0 *******************************",
+        );
+        rs.l_label = 0.0;
+        descent::register(&mut reg, p, &image, &rs);
+        morph.pos = std::mem::take(&mut reg.pos);
+        morph.orig = std::mem::take(&mut reg.orig);
+        counters = Some(reg.counters.clone());
+    } else {
+        morph.orig.clone_from(&morph.pos);
+    }
+    // the morph written (§3.5)
+    let mut m = b"writing output transformation to ".to_vec();
+    m.extend_from_slice(out_name);
+    m.extend_from_slice(b"...");
+    line(p, m);
+    let mut m = b"GCAMwrite(".to_vec();
+    m.extend_from_slice(out_name);
+    m.extend_from_slice(b")");
+    line(p, m);
+    let bytes = morph::m3z_bytes(
+        &morph,
+        &input.geometry,
+        &inputs[0],
+        &atlas.geometry,
+        atlas_name,
+        affine.as_ref(),
+    );
+    if morph::write_m3z(out_name, &bytes).is_err() {
+        p.errno = 0;
+        let mut t = b"mri_ca_register: GCAMwrite(".to_vec();
+        t.extend_from_slice(out_name);
+        t.extend_from_slice(b") failed\n");
+        return fatal(p, codes::BAD_PARM, &t);
+    }
+    if let Some(c) = counters {
+        timing_lines(p, &c);
+    }
+    finish(p, start, threads);
+    0
+}
+
+/// The timing lines after the morph is written (their counts and minutes are this program's).
+fn timing_lines(p: &mut Process, c: &Counters) {
+    let g = |v: f64| {
+        String::from_utf8_lossy(&larmorx_fs_core::clib::printf::sprintf_f64(b"%g", v / 60.0))
+            .into_owned()
+    };
+    line(
+        p,
+        format!(
+            "Calls to gcamLogLikelihoodEnergy {} tmin = {}",
+            c.energy_calls,
+            g(c.energy_secs[0])
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLabelEnergy         {} tmin = {}",
+            c.label_energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamJacobianEnergy      {} tmin = {}",
+            c.energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamSmoothnessEnergy    {} tmin = {}",
+            c.energy_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLogLikelihoodTerm {} tmin = {}",
+            c.gradient_calls,
+            g(c.term_secs[0])
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamLabelTerm         {} tmin = {}",
+            c.label_term_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamJacobianTerm      {} tmin = {}",
+            c.gradient_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamSmoothnessTerm    {} tmin = {}",
+            c.gradient_calls,
+            g(0.0)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamComputeGradient    {} tmin = {}",
+            c.gradient_calls,
+            g(c.gradient_secs)
+        ),
+    );
+    line(
+        p,
+        format!(
+            "Calls to gcamComputeMetricProperties    {} tmin = {}",
+            c.metric_calls,
+            g(c.metric_secs)
+        ),
+    );
+}
+
+/// The run's last lines (§5 item 6).
+fn finish(p: &mut Process, start: Instant, threads: usize) {
+    let secs = start.elapsed().as_secs_f64();
+    let whole = secs as u64;
+    line(
+        p,
+        format!(
+            "mri_ca_register took {} hours, {} minutes and {} seconds.",
+            whole / 3600,
+            (whole % 3600) / 60,
+            whole % 60
+        ),
+    );
+    let peak = p.vm_peak();
+    line(p, format!("#VMPC# mri_ca_register VmPeak  {peak}"));
+    line(
+        p,
+        format!(
+            "FSRUNTIME@ mri_ca_register  {:.4} hours {threads} threads",
+            secs / 3600.0
+        ),
+    );
+}
+
+/// §3.2: every input voxel whose mask voxel is below 5 becomes 0, in every frame.
+fn apply_mask(input: &mut Volume, mask: &Volume) {
+    let n = input.voxels();
+    let mv = mask.frame(0);
+    if mv.len() != n {
+        return;
+    }
+    for f in 0..input.frames {
+        for (v, &m) in input.data[f * n..(f + 1) * n].iter_mut().zip(mv) {
+            if m < 5.0 {
+                *v = 0.0;
+            }
+        }
+    }
+}
+
+/// The initial morph (§4.3): each node at `L^-1` of its prior point's atlas voxel, its label and
+/// class.
+pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph {
+    let dims = atlas.prior_dims;
+    let g = &atlas.geometry;
+    let half = [
+        g.width as f64 / 2.0,
+        g.height as f64 / 2.0,
+        g.depth as f64 / 2.0,
+    ];
+    let phalf = dims.map(|d| d as f64 / 2.0);
+    let sp = atlas.prior_spacing as f64;
+    let n = dims[0] * dims[1] * dims[2];
+    let mut pos = Vec::with_capacity(n);
+    for x in 0..dims[0] {
+        for y in 0..dims[1] {
+            for z in 0..dims[2] {
+                let v = [
+                    sp * (x as f64 - phalf[0]) + half[0],
+                    sp * (y as f64 - phalf[1]) + half[1],
+                    sp * (z as f64 - phalf[2]) + half[2],
+                ];
+                let mut q = [0.0f64; 3];
+                for (r, qr) in q.iter_mut().enumerate() {
+                    *qr =
+                        l_inv[r][0] * v[0] + l_inv[r][1] * v[1] + l_inv[r][2] * v[2] + l_inv[r][3];
+                }
+                pos.push(q);
+            }
+        }
+    }
+    let (label, class) = model::node_labels_and_classes(atlas);
+    Morph {
+        dims,
+        spacing: atlas.prior_spacing as i32,
+        exp_k,
+        orig: pos.clone(),
+        pos,
+        label,
+        class,
+    }
+}

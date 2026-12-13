@@ -52,8 +52,12 @@ part of "done"** for every new replica (at least FreeSurfer's speed at 1, 4 and 
 **Program-level clean rooms** for the heavy programs, a trial first on `mri_ca_register` (its program-level
 specification, `specs/freesurfer-mri-ca-register.md`, by track E: §1 to §4.7 ready since batch 143, the label term,
 the renormalisation and FreeSurfer's measured spread completed in track E's relay 28; the open comparison tool
-`validation/investigations/freesurfer-mri-ca-register-compare/`; then the clean room's trial); if it lands inside the
-spread and is clearly faster:
+`validation/investigations/freesurfer-mri-ca-register-compare/`; then the clean room's trial: its relay 27, batch 146,
+`crates/larmorx-fs-atlas`, the whole program end to end, the same morph at 1, 4 and 8 threads, about 3 to 4 times as
+fast as FreeSurfer's single runs at 1, 4 and 8 threads (402 s against 1,648 s at 8), on ds000005-sub-01 still 16 to
+23 % outside FreeSurfer's spread (mean / 95th percentile 0.753 / 1.857 mm against 0.614 / 1.599; labels 99.673 %
+against 99.716 %); track E's relay 29 answered its questions, the exact end of a descent among them); if it lands
+inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
 

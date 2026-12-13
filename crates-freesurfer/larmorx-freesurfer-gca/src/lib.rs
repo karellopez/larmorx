@@ -41,6 +41,7 @@ pub mod histoscale;
 pub mod likely;
 pub mod ltamatrix;
 pub mod morph;
+pub mod normchan;
 pub mod read;
 pub mod regdat;
 pub mod regional;

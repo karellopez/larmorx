@@ -33,7 +33,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 ``AntsN4BiasFieldCorrectionFs`` (``ANTS_N4_CASES``, 2026-11-30), ``AntsDenoiseImageFs``
 (``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs), the tcsh script
 ``mri_nu_correct.mni`` (``NU_CORRECT_CASES``, 2026-12-10), ``mri_em_register``
-(``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads).
+(``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads), ``mri_ca_normalize``
+(``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4491,3 +4492,96 @@ def test_mri_em_register_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
         keep = [x for x in (o_dir / f).read_bytes().splitlines() if b"created by" not in x]
         mine = [x for x in (r_dir / f).read_bytes().splitlines() if b"created by" not in x]
         assert mine == keep, f"{name} ({mode}) {f}"
+
+
+#: ``mri_ca_normalize`` (queue item 3.3-14, track D's relay 62): recon-all's call on ds000005's
+#: classic recording (``-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz`` with the atlas and the
+#: recording's ``talairach.lta``), one thread, both D13 modes; ``reproduce``'s outputs identical
+#: to FreeSurfer's (``fix`` differs where FS-1461 and GLIBC-07 change it).
+MRI_CA_NORMALIZE_CASES = [
+    (
+        "recon-all",
+        [
+            "-c",
+            "ctrl_pts.mgz",
+            "-mask",
+            "brainmask.mgz",
+            "nu.mgz",
+            "{fsh}/average/RB_all_2020-01-02.gca",
+            "transforms/talairach.lta",
+            "norm.mgz",
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "args"), MRI_CA_NORMALIZE_CASES)
+def test_mri_ca_normalize_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, args):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_ca_normalize" if ws else None
+    mri = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000005-sub-01-classic" / "subjects"
+        / "sub-01" / "mri"
+        if ws
+        else None
+    )  # fmt: skip
+    if exe is None or not exe.is_file() or mri is None or not (mri / "nu.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(fsh=exe.parent.parent) for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            (d / "transforms").mkdir(parents=True)
+            for f in ("nu.mgz", "brainmask.mgz", "transforms/talairach.lta"):
+                shutil.copyfile(mri / f, d / f)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_ca_normalize", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (r"took \d+ minutes and \d+ seconds",),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, "mri_ca_normalize", *words], env, r_dir)
+        assert code == 0
+        print(f"mri_ca_normalize {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_ca_normalize {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            for out in ("norm.mgz", "ctrl_pts.mgz"):
+                c = fsfiles.compare(
+                    o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+                )
+                assert c.same, f"mri_ca_normalize {name} ({mode}) {out}: {c.verdict} {c.detail}"

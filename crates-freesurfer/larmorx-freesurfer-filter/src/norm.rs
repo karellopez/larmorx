@@ -25,7 +25,9 @@ use larmorx_freesurfer_core::sse::{add, div, div64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, Mri};
-use larmorx_freesurfer_mri::voxel::{mri_bounding_box, mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{
+    PlainVoxels, mri_bounding_box, mri_get_vox_val, mri_set_vox_val,
+};
 use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_replace_values};
 
 /// `CONTROL_NONE`, `CONTROL_MARKED`, `CONTROL_TMP`, `CONTROL_NBR` (`mrinorm.h`).
@@ -409,10 +411,19 @@ pub fn mri_build_voronoi_diagram(
         }
     };
     let mut total = 0i32;
+    // a byte control volume laid out in one buffer, of the source's extent: its bytes read
+    // straight (each the value `MRIgetVoxVal` gives; relay 62, speed)
+    let ctrl_bytes = (ctrl.mtype == MRI_UCHAR
+        && PlainVoxels::of(ctrl).is_some()
+        && (Ext::of(ctrl).w, Ext::of(ctrl).h, Ext::of(ctrl).d) == (e.w, e.h, e.d))
+        .then(|| ctrl.chunk.as_deref().expect("a plain volume")[..e.n()].to_vec());
     for z in 0..e.d as i32 {
         for y in 0..e.h as i32 {
             for x in 0..e.w as i32 {
-                let c = mri_get_vox_val(g, err, ctrl, x, y, z, 0, 0)?;
+                let c = match ctrl_bytes.as_ref() {
+                    Some(b) => f32::from(b[e.at(x, y, z)]),
+                    None => mri_get_vox_val(g, err, ctrl, x, y, z, 0, 0)?,
+                };
                 let on = if ver == Ver::Uchar {
                     let c = float_to_int(g, f64::from(c), what);
                     if c > 255 {
@@ -500,11 +511,47 @@ pub fn mri_build_voronoi_diagram(
                 (p / (ec.w * ec.h)) as i32,
             )
         };
+        // the 26 neighbours' offsets in the loops' order (slices, rows, columns), for voxels off
+        // the border of a volume whose index tables are the identity inside it
+        let identity = (0..e.w as i32).all(|i| tc.xi(i) == i && t.xi(i) == i)
+            && (0..e.h as i32).all(|i| tc.yi(i) == i && t.yi(i) == i)
+            && (0..e.d as i32).all(|i| tc.zi(i) == i && t.zi(i) == i)
+            && (ed.w, ed.h, ed.d) == (e.w, e.h, e.d);
+        let (wi, hi, di) = (ec.w as isize, ec.h as isize, ec.d as isize);
+        let mut offs = [0isize; 27];
+        let mut k = 0;
+        for zk in -1..=1isize {
+            for yk in -1..=1isize {
+                for xk in -1..=1isize {
+                    offs[k] = (zk * hi + yk) * wi + xk;
+                    k += 1;
+                }
+            }
+        }
+        let inner = |x: i32, y: i32, z: i32| -> bool {
+            identity
+                && x > 0
+                && (x as isize) < wi - 1
+                && y > 0
+                && (y as isize) < hi - 1
+                && z > 0
+                && (z as isize) < di - 1
+        };
         loop {
             let mut nchanged = 0i32;
             let mut next: Vec<usize> = Vec::new();
             for &p in &frontier {
                 let (x, y, z) = coords(p);
+                if inner(x, y, z) {
+                    for &o in &offs {
+                        let j = (p as isize + o) as usize;
+                        if marked[j] == CONTROL_NONE {
+                            marked[j] = CONTROL_TMP;
+                            next.push(j);
+                        }
+                    }
+                    continue;
+                }
                 for zk in -1..=1 {
                     let zi = tc.zi(z + zk);
                     for yk in -1..=1 {
@@ -532,7 +579,19 @@ pub fn mri_build_voronoi_diagram(
                 let (x, y, z) = coords(p);
                 let mut mean = 0.0f32;
                 let mut n = 0i32;
+                if inner(x, y, z) {
+                    for &o in &offs {
+                        let j = (p as isize + o) as usize;
+                        if marked[j] == CONTROL_MARKED {
+                            n += 1;
+                            mean = add(mean, dv[j]);
+                        }
+                    }
+                }
                 for zk in -1..=1 {
+                    if inner(x, y, z) {
+                        break;
+                    }
                     let zi = t.zi(z + zk);
                     for yk in -1..=1 {
                         let yi = t.yi(y + yk);
@@ -641,14 +700,23 @@ pub fn mri_build_voronoi_diagram(
             }
         }
     }
-    mri_replace_values(
-        g,
-        out,
-        err,
-        Pair::Same(ctrl),
-        CONTROL_TMP as f32,
-        CONTROL_NONE as f32,
-    )?;
+    if ctrl_bytes.is_some() && ctrl.nframes == 1 {
+        // MRIreplaceValues of a byte volume of one frame: each byte equal to CONTROL_TMP
+        for b in ctrl.chunk.as_mut().expect("a plain volume")[..e.n()].iter_mut() {
+            if i32::from(*b) == CONTROL_TMP {
+                *b = CONTROL_NONE as u8;
+            }
+        }
+    } else {
+        mri_replace_values(
+            g,
+            out,
+            err,
+            Pair::Same(ctrl),
+            CONTROL_TMP as f32,
+            CONTROL_NONE as f32,
+        )?;
+    }
     Ok(match fresh {
         Some(m) if !given => Ret::New(m),
         _ => Ret::Given,

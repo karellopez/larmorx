@@ -3677,8 +3677,6 @@ defects! {
         "mri_ca_normalize counts the control points' intensities in histograms sized by the volume's range of values, not by its largest value: an intensity at or above that size (a volume whose smallest value is above 0, or a point outside the volume) is counted past the histogram (memory the program does not own); larmorx's region histograms grow to hold it by default (reproduce: the count dropped), noted";
     FS_1463 = "FS-1463", "FreeSurfer", true,
         "mri_ca_normalize reads a histogram bin outside the histogram when a histogram of the control points' intensities has no peak (the bin before the first: memory the program does not own), and with several inputs leaves the region means of the later inputs as an earlier region set them (never set at first); larmorx uses 0 for both, in both modes, noted";
-    FS_1464 = "FS-1464", "FreeSurfer", true,
-        "mri_ca_normalize -debug_voxel without a control-point volume (-c, -r or -long) maps the voxel through a volume it does not have and crashes; larmorx maps it through the input volume (the same geometry) by default (reproduce: status 139)";
     FS_1465 = "FS-1465", "FreeSurfer", true,
         "mri_ca_normalize with an option missing its value at the end of the arguments reads the end of its arguments: a name prints as (null) before the usage message, a number crashes (status 139); larmorx gives a clear error by default";
     FS_1466 = "FS-1466", "FreeSurfer", true,
@@ -3692,7 +3690,7 @@ defects! {
     FS_1470 = "FS-1470", "FreeSurfer", true,
         "mri_ca_normalize's message for a -t2mask or -amask T2 volume that cannot be read names -mask's volume ((null) without one); larmorx names the T2 volume by default (reproduce: FreeSurfer's message)";
     FS_1471 = "FS-1471", "FreeSurfer", true,
-        "mri_ca_normalize -renorm with a line that does not hold a label and an intensity keeps the numbers of the line before (on the first line, numbers never set); larmorx gives a clear error by default (reproduce: the previous numbers, 0 before the first)";
+        "mri_ca_normalize -renorm with a line after the first that does not hold a label and an intensity keeps the numbers of the line before; larmorx gives a clear error by default (reproduce: the previous numbers)";
     FS_1472 = "FS-1472", "FreeSurfer", true,
         "mri_ca_normalize with an atlas of several inputs copies as many class means into each control point as the class has covariances, past the point's and the class's means (memory the program does not own); larmorx copies the means, in both modes, noted";
     FS_1473 = "FS-1473", "FreeSurfer", true,
@@ -3701,6 +3699,8 @@ defects! {
         "mri_ca_normalize with an option missing two or more values at the end of the arguments reads the environment's strings past its arguments' end as the later values (what it prints and uses then depends on the environment); larmorx gives a clear error by default (reproduce: empty strings)";
     FS_1475 = "FS-1475", "FreeSurfer", true,
         "mri_ca_normalize -seg or -aseg on a volume of odd extent reads its bias field (a voxel short in that direction after it is down- and upsampled) past its end; larmorx uses the field's nearest voxel by default (reproduce: the value read in the field's memory, 1000 past it), noted";
+    FS_1477 = "FS-1477", "FreeSurfer", true,
+        "mri_ca_normalize -renorm with a first line that does not hold a label and an intensity uses numbers never set (memory contents); larmorx gives a clear error by default (reproduce: 0 and 0)";
     FS_1476 = "FS-1476", "FreeSurfer", true,
         "mri_ca_normalize -seg or -aseg on a volume of another type than bytes, shorts, unsigned shorts or floats prints 'unsupported input type' and crashes; larmorx stops with a clear error by default (reproduce: status 139)";
 }

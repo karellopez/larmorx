@@ -17,15 +17,14 @@
 //! outputs, the control-point volume (`-c`); status 0.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-ca-normalize.md`):
-//! FS-1464 (`-debug_voxel` without a control-point volume), FS-1465 and FS-1474 (an option missing
-//! its values), FS-1468 (`-seg` with `-long`), FS-1470 (the T2 volume's message), FS-1471
-//! (`-renorm`'s lines), FS-1473 (an odd number of arguments: an output name missing); those of
+//! FS-1465 and FS-1474 (an option missing its values), FS-1468 (`-seg` with `-long`), FS-1470 (the T2 volume's message), FS-1471 and
+//! FS-1477 (`-renorm`'s lines), FS-1473 (an odd number of arguments: an output name missing); those of
 //! [`super::control`], [`super::seg`] and `larmorx_freesurfer_gca::normchan`.
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1464, FS_1465, FS_1468, FS_1470, FS_1471, FS_1473, FS_1474};
+use larmorx_core::defects::{FS_1465, FS_1468, FS_1470, FS_1471, FS_1473, FS_1474, FS_1477};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -785,10 +784,17 @@ fn read_renormalization(
             f2 = v;
         }
         if a.is_none() || c.is_none() {
-            g.notices.add(
-                &FS_1471,
-                format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it (never set before the first)", i + 1),
-            );
+            if i == 0 {
+                g.notices.add(
+                    &FS_1477,
+                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                );
+            } else {
+                g.notices.add(
+                    &FS_1471,
+                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                );
+            }
             if !g.notices.reproduce() {
                 let _ = r.out.flush();
                 let _ = writeln!(
@@ -1391,7 +1397,7 @@ fn atlas_normalization(
         )?;
     }
     if g.gx >= 0 {
-        debug_voxel(g, r, gca, t, mri_in, mri_ctrl.as_ref())?;
+        debug_voxel(g, r, gca, t)?;
     }
     let ctx = Ctx {
         gca,
@@ -1515,26 +1521,9 @@ fn atlas_normalization(
 
 /// `-debug_voxel`'s line (`main` 563-570): the voxel's prior point and node (`source voxel (x, y,
 /// z) maps to prior (<node>)`: FreeSurfer prints the node's coordinates as the prior's, kept).
-/// FS-1464: FreeSurfer maps the voxel through the control-point volume, which exists only with
-/// `-c`, `-r` or `-long` (else it crashes); by default the input volume (the same geometry).
-fn debug_voxel(
-    g: &mut Globals,
-    r: &mut Run,
-    gca: &Gca,
-    t: &mut Transform,
-    mri_in: &Mri,
-    mri_ctrl: Option<&Mri>,
-) -> Result<(), Fatal> {
-    if mri_ctrl.is_none() {
-        g.notices.add(
-            &FS_1464,
-            format!("{NAME}: -debug_voxel without a control-point volume (-c, -r, -long): FreeSurfer maps the voxel through no volume and crashes"),
-        );
-        if g.notices.reproduce() {
-            return Err(Fatal::Exit(SEGFAULT));
-        }
-    }
-    let _ = mri_ctrl.unwrap_or(mri_in);
+/// FreeSurfer passes the control-point volume, which a linear transform's mapping does not read
+/// (it may not exist: without `-c`, `-r` or `-long`).
+fn debug_voxel(g: &mut Globals, r: &mut Run, gca: &Gca, t: &mut Transform) -> Result<(), Fatal> {
     let tal = template_to_prior_matrix(gca);
     let v = [g.gx, g.gy, g.gz];
     let (_, _p) = larmorx_freesurfer_gca::gca::gca_source_voxel_to_prior(

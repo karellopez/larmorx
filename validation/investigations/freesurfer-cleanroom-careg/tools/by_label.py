@@ -4,6 +4,8 @@ brain, for runs of the open tool's work folders (the band's p1..p3 and candidate
 
     python -P by_label.py --head ds000005-sub-01 --variants p1,p2,p3,cand-r28a [--top 20]
 
+(a variant holding a "/" is a morph file's path).
+
 It reads only the open tool's files (compare.py's readers) and the recorded outputs.
 """
 
@@ -33,17 +35,19 @@ def main() -> int:
     sel = np.nonzero(inside)
     brain[sel] = mask[idx[sel][:, 0], idx[sel][:, 1], idx[sel][:, 2]] > 0
     names = a.variants.split(",")
+    short = [Path(v).name if "/" in v else v for v in names]
     dists = {}
     for v in names:
-        m = compare.read_m3z(compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z")
+        path = Path(v) if "/" in v else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        m = compare.read_m3z(path)
         dists[v] = np.linalg.norm((m["pos"] - ref["pos"]) * sizes, axis=-1)
     labels, counts = np.unique(lab[brain], return_counts=True)
     rows = []
     for l, c in zip(labels, counts):
         m = brain & (lab == l)
         rows.append((int(l), int(c), [float(dists[v][m].mean()) for v in names]))
-    rows.sort(key=lambda r: -r[1] * (r[2][-1] - max(r[2][:-1])))
-    print("label nodes " + " ".join(f"{v:>10}" for v in names) + "   (mean mm in the brain)")
+    rows.sort(key=lambda r: -r[1] * (r[2][-1] - max(r[2][:-1] or [0.0])))
+    print("label nodes " + " ".join(f"{v[-10:]:>10}" for v in short) + "   (mean mm in the brain)")
     for l, c, ms in rows[: a.top]:
         print(f"{l:5d} {c:6d} " + " ".join(f"{x:10.3f}" for x in ms))
     # where along the row axis (y) the last variant's differences lie for the worst label

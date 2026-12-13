@@ -151,36 +151,40 @@ impl LabelTerm {
         let h = reg.image.dims[1] as f64;
         let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
         // the nodes searched (step 1)
-        let mut cands = Vec::new();
-        for x in 0..nx {
-            for y in 1..ny.saturating_sub(1) {
-                for z in 0..nz {
-                    let i = idx(x, y, z);
-                    let yy = reg.pos[i][1];
-                    if yy == 0.0
-                        || yy == h - 1.0
-                        || !is_wm_like(reg.label[i])
-                        || !is_hippo(reg.label[idx(x, y - 1, z)])
-                    {
-                        continue;
+        let cands: Vec<(usize, usize, [usize; 3], u16, usize)> = (0..nx)
+            .into_par_iter()
+            .flat_map_iter(|x| {
+                let mut out = Vec::new();
+                for y in 1..ny.saturating_sub(1) {
+                    for z in 0..nz {
+                        let i = idx(x, y, z);
+                        let yy = reg.pos[i][1];
+                        if yy == 0.0
+                            || yy == h - 1.0
+                            || !is_wm_like(reg.label[i])
+                            || !is_hippo(reg.label[idx(x, y - 1, z)])
+                        {
+                            continue;
+                        }
+                        let c = [
+                            atlas.node_of_prior(x, 0),
+                            atlas.node_of_prior(y, 1),
+                            atlas.node_of_prior(z, 2),
+                        ];
+                        let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
+                        let cn = atlas.node_index(c[0], c[1], c[2]);
+                        let Some(gwm) = (atlas.class_start[cn] as usize
+                            ..atlas.class_start[cn + 1] as usize)
+                            .find(|&k| atlas.class_label[k] == wm)
+                        else {
+                            continue;
+                        };
+                        out.push((i, cn, c, wm, gwm));
                     }
-                    let c = [
-                        atlas.node_of_prior(x, 0),
-                        atlas.node_of_prior(y, 1),
-                        atlas.node_of_prior(z, 2),
-                    ];
-                    let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
-                    let cn = atlas.node_index(c[0], c[1], c[2]);
-                    let Some(gwm) = (atlas.class_start[cn] as usize
-                        ..atlas.class_start[cn + 1] as usize)
-                        .find(|&k| atlas.class_label[k] == wm)
-                    else {
-                        continue;
-                    };
-                    cands.push((i, cn, c, wm, gwm));
                 }
-            }
-        }
+                out
+            })
+            .collect();
         for &(_, cn, c, wm, _) in &cands {
             self.cache
                 .entry((cn, wm))
@@ -287,8 +291,16 @@ impl LabelTerm {
                 }
             })
             .collect();
-        dist.iter_mut().for_each(|d| *d = 0.0);
-        marked.iter_mut().for_each(|m| *m = false);
+        dist.par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|d| *d = 0.0);
+        marked
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|m| *m = false);
+        // the label nodes, ascending (every later step visits only them, in the same order as a
+        // scan of the whole grid would)
+        let mut nodes: Vec<usize> = Vec::new();
         for f in &found {
             let d = f.dist;
             if d.abs() < f32::EPSILON as f64 {
@@ -297,23 +309,28 @@ impl LabelTerm {
             let (x, y, z) = (f.node / (ny * nz), (f.node / nz) % ny, f.node % nz);
             marked[f.node] = true;
             dist[f.node] = d;
+            nodes.push(f.node);
             let below = idx(x, y + 1, z);
             let up = idx(x, y - 1, z);
             if is_wm_like(reg.label[below]) {
                 marked[below] = true;
                 dist[below] = d;
                 g[below][1] += l_label * d.clamp(-1.0, 1.0);
+                nodes.push(below);
             }
             marked[up] = true;
             dist[up] = d;
             g[up][1] += l_label * d.clamp(-1.0, 1.0);
+            nodes.push(up);
         }
+        nodes.sort_unstable();
+        nodes.dedup();
         // step 2: the outliers, then the fill
         let trusted: Vec<bool> = marked.to_vec();
         let mut trusted = trusted;
         for _ in 0..100 {
             let mut sd: Vec<(f32, usize)> = Vec::new();
-            for i in 0..dist.len() {
+            for &i in &nodes {
                 let d = dist[i];
                 if d == 0.0 {
                     continue;
@@ -399,11 +416,15 @@ impl LabelTerm {
             }
         }
         let mut filled = vec![false; dist.len()];
+        // the distances as they stand at each pass's start (only the label nodes' change)
+        let mut snapshot = vec![0.0f64; dist.len()];
         for _ in 0..100 {
-            let snapshot = dist.to_vec();
+            for &i in &nodes {
+                snapshot[i] = dist[i];
+            }
             let mut change = 0.0f64;
             let mut newly = Vec::new();
-            for i in 0..dist.len() {
+            for &i in &nodes {
                 if !marked[i] || trusted[i] || filled[i] {
                     continue;
                 }
@@ -444,37 +465,36 @@ impl LabelTerm {
             let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
             (x + 1 < nx && y + 1 < ny && z + 1 < nz) || (x > 0 && y > 0 && z > 0)
         };
-        for i in 0..g.len() {
+        for &i in &nodes {
             if marked[i] && area_ok(i) {
                 g[i][1] += l_label * dist[i].clamp(-1.0, 1.0);
             }
         }
-        for x in (0..nx).rev() {
-            for y in 0..ny {
-                for z in 0..nz {
-                    let i = idx(x, y, z);
-                    if !marked[i] || x == 0 || x + 1 >= nx {
-                        continue;
-                    }
-                    let (a, b) = (idx(x - 1, y, z), idx(x + 1, y, z));
-                    if !(marked[a] && marked[b]) {
-                        continue;
-                    }
-                    if g[a][1] * g[b][1] > 0.0 && g[a][1] * g[i][1] < 0.0 {
-                        dist[i] = 0.0;
-                        marked[i] = false;
-                    } else if z > 0 && z + 1 < nz {
-                        let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
-                        if g[b][1] * g[a][1] > 0.0 && g[b][1] * g[i][1] < 0.0 {
-                            dist[i] = 0.0;
-                            marked[i] = false;
-                        }
-                    }
+        // the anterior/posterior check: x from the last to the first, then y, then z
+        let mut order = nodes.clone();
+        order.sort_unstable_by_key(|&i| (nx - 1 - i / (ny * nz), i % (ny * nz)));
+        for &i in &order {
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            if !marked[i] || x == 0 || x + 1 >= nx {
+                continue;
+            }
+            let (a, b) = (idx(x - 1, y, z), idx(x + 1, y, z));
+            if !(marked[a] && marked[b]) {
+                continue;
+            }
+            if g[a][1] * g[b][1] > 0.0 && g[a][1] * g[i][1] < 0.0 {
+                dist[i] = 0.0;
+                marked[i] = false;
+            } else if z > 0 && z + 1 < nz {
+                let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
+                if g[b][1] * g[a][1] > 0.0 && g[b][1] * g[i][1] < 0.0 {
+                    dist[i] = 0.0;
+                    marked[i] = false;
                 }
             }
         }
         let mut energy = 0.0;
-        for i in 0..g.len() {
+        for &i in &nodes {
             if !marked[i] {
                 continue;
             }

@@ -543,6 +543,14 @@ pub fn renormalize(
             ),
         );
         let mut a = best_a;
+        // a diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>`
+        if let Some(v) = std::env::var_os("LARMORX_CAREG_FORCE_SCALE")
+            && let Some((fl, fa)) = v.to_string_lossy().split_once(':')
+            && fl.parse::<i32>().ok() == Some(l)
+            && let Ok(fa) = fa.parse::<f64>()
+        {
+            a = fa;
+        }
         if l == 4 || l == 43 {
             a = a.clamp(0.4, 1.5);
         } else if !(0.67..=1.5).contains(&a) {

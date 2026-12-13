@@ -19,9 +19,7 @@ use crate::morph::{self, Morph};
 use crate::reg::{Counters, Gaussians, Reg};
 use crate::renorm;
 
-/// The help's first lines as the official program prints them (spec §2.1 step 3; the rest of
-/// FreeSurfer's help text is an open item of the spec).
-const HELP: &str = "\t\t\t\tHelp\n\nNAME\n\tmri_ca_register\n\nSYNOPSIS\n\tmri_ca_register <invol> <template> <outvol>\n\n";
+use crate::help::HELP;
 
 /// How far a run goes: the whole program, or (while the registration is being written) the
 /// initial morph alone, written as the result.

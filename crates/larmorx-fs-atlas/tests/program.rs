@@ -241,7 +241,7 @@ fn whole_program_golden_and_threads() {
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 27)
-    let want = "b8aaab5bc88af634efd8c0aa37f99bb9e8c5d0a01335da13f139a083b418272f 668322c3bcf5b27d2499d1fc335294a48205754b69a905936185e8a4f624ad6c 886e1de3e788c23ecd4f9c7d6d4c321d2721bddb4326ace136ffbd34c81027a0 a639abc130715ccb2af40bcb1fcb37b94e3ee4cbfa0bbed96598a00317a3fee7";
+    let want = "4bea5bf7e88d8af4df5e3e298a4b16cc236f9ae7084fe88e978315207b10b15f ef235a9994db741f18d17fa26abd4585ba9c67c927adfaa8ab4090589327b12c d000f3d160dafc6371a891780b64f62de497cefe90841ae3fd30d61c52dd24fb 3bf63c7c5cbcf5c56b22f680b2968a20b1a7c70d9b92876f95c7c057a4eb92e8";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

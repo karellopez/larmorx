@@ -20,6 +20,7 @@
 pub mod cli;
 pub mod descent;
 pub mod gca;
+pub mod help;
 pub mod image;
 pub mod invert;
 pub mod label;

@@ -314,6 +314,7 @@ impl Reg<'_> {
             } else {
                 (s.tol, s.nsmall)
             };
+            let was_searched = searched;
             let g = self.gradient(w, averages);
             let saved = self.pos.clone();
             let (mut dt, use_last) = if searched {
@@ -419,6 +420,21 @@ impl Reg<'_> {
                 end_mark = 0;
                 small = 0;
             }
+            if trace() {
+                eprintln!(
+                    "trace step {} kind {} dt {:.6e} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    _step,
+                    if was_searched { "s" } else { "m" },
+                    dt,
+                    new_rms,
+                    c,
+                    new_rms >= rms_last,
+                    small,
+                    end_mark,
+                    good,
+                    ended
+                );
+            }
             c_prev = c;
             rms_last = step_rms;
             if ended {
@@ -427,6 +443,13 @@ impl Reg<'_> {
             line(p, "");
         }
     }
+}
+
+/// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
+/// diagnostic outside FreeSurfer's output).
+fn trace() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some())
 }
 
 /// The node set grown by one node in every direction (26 neighbours).

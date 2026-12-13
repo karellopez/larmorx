@@ -610,17 +610,22 @@ alignment (§4.9; Fischl et al. 2004).
 2. The affine is inverted (§3.4).
 3. **No variances** (the default; `-USEVAR` skips this step): every class's covariance becomes `25 · I` (variance 25,
    standard deviation 5, on the diagonal; 0 off it).
-4. **Covariance regularisation** (`-REGULARIZE r`, `r` 0.5 with `-align-after`): the mean of the diagonal variances
-   over the classes "with enough data" (a class with no training samples and a covariance determinant above 1, or
-   with `ntraining · ninputs > 2.5 · (ninputs (ninputs + 1) / 2 + ninputs)`) is printed as `average std[<r>] =
-   %2.1f` (its square root, per input) and each class's covariance becomes `(1 - r) · Σ + r · diag(mean)`. With step
-   3 every variance stays 25: recon-all prints `average std[0] = 5.0` (**observed**).
+4. **Covariance regularisation** (`-REGULARIZE r`, `r` 0.5 with `-align-after`), **only when `r` is above 0**
+   (relay 29, the clean room's item 201: without `-REGULARIZE` and `-align-after` `r` is 0, and with 0 or below this
+   step does nothing and prints nothing): the mean of the diagonal variances over the classes "with enough data" (a
+   class with no training samples and a covariance determinant above 1, or with `ntraining · ninputs > 2.5 ·
+   (ninputs (ninputs + 1) / 2 + ninputs)`), one mean per input `i` (from 0), is printed as `average std[<i>] =
+   %2.1f` (its square root), one line per input, and each class's covariance becomes `(1 - r) · Σ + r ·
+   diag(mean)`. When no class has enough data no line is printed and the means are 0 (each covariance becomes `(1 -
+   r) · Σ`). With step 3 every variance stays 25: recon-all prints `average std[0] = 5.0` (**observed**).
 5. The morph's nodes are made (§4.3).
-6. **Mean regularisation** (`-REGULARIZE_MEAN m`, `m` 0.5 with `-align-after`): for each label, its global mean is
-   the prior-weighted mean of its classes' means over the node grid (each class weighted by its label's prior at the
-   node's own prior point, `specs`-wise the prior at prior point `floor(s_n n / s_p)`; classes of prior 0 left out);
-   then each class of a label above 0 gets the mean `m · global + (1 - m) · own`. Computed in double precision (FREE
-   beyond that).
+6. **Mean regularisation** (`-REGULARIZE_MEAN m`, `m` 0.5 with `-align-after`), **only when `m` is above 0**: for
+   each label, its global mean is the prior-weighted mean of its classes' means over the node grid (each class
+   weighted by its label's prior at the node-grid point's own prior point, §3.3's rule: never 0, so every class
+   counts, a label the point has not seen with `0.1 / t` or `1e-10`; a label whose weights sum to less than
+   `FLT_EPSILON` (2⁻²³) in magnitude is not divided: its "global mean" is the weighted sum itself, near 0); then each
+   class of a label above 0 gets the mean `m · global + (1 - m) · own`. Computed in double precision (FREE beyond
+   that; MUST the undivided case).
 
 ### 4.3 The initial morph (MUST)
 
@@ -733,15 +738,20 @@ One descent on a fixed blur and averages `a`:
       the step that most lowers the energy, around `dt = (√a + 1) · dt₀`, `dt₀` = 0.05: §4.7) and *momentum* steps
       of the last searched size; `-FIXED` uses only `(√a + 1) · dt₀`, `-OPTIMAL` only the search;
    3. the positions move by the step times the gradient plus the momentum (0.9) times the last move;
-   4. **folds**: with the "no folds" rule, a step that leaves negative nodes is retried from the saved positions
-      without momentum, then with the step halved up to 50 times until no node is negative (none found: the saved
-      positions kept); then (rule 0 or 1) negative nodes are unfolded locally (§4.7; its lines `iter <n>,
-      gcam->neg = <n>` and `after <n> iterations, nbhd size=<n>, neg = <n>`); a fold that cannot be removed restores
-      the saved positions (`---------- unfolding failed - restoring original position --------------------`);
-   5. the RMS after the step, and its percentage change `100 (rms_last − rms) / rms_last`.
+   4. **folds**: with the "no folds" rule (`-NONEG` 1, the default; exactly 1), a step that leaves negative nodes is
+      retried from the saved positions without momentum (the same `dt`), then, while nodes stay negative, with `dt`
+      halved, up to 51 halvings (still negative after the 51st: the saved positions kept); the halved `dt` is the
+      step's size from then on (§4.7's end of a descent: a momentum step's size stays halved for the following
+      momentum steps). Then, with a rule of 0 or above, negative nodes are unfolded locally (§4.7; its lines `iter
+      <n>, gcam->neg = <n>` and `after <n> iterations, nbhd size=<n>, neg = <n>`); a fold that cannot be removed
+      restores the saved positions (`---------- unfolding failed - restoring original position
+      --------------------`). A rule below 0 neither retries nor unfolds; a rule above 1 unfolds but does not retry;
+      the step search's own fold tests are those of §4.7;
+   5. the RMS after the step, and its percentage change `c = 100 (rms_last − rms) / rms_last` (0 when `|rms_last| <
+      FLT_EPSILON`, 2⁻²³).
 3. **Stopping** (MUST): a step whose change is 0 or below is undone (the saved positions restored); small steps
    switch the integration between searched and momentum steps, and the descent ends when neither kind makes progress
-   (§4.7's last paragraph gives the exact rule).
+   (§4.7's last paragraph gives the exact rule, relay 29).
 
 ### 4.7 The gradient's terms, the step search and the unfolding
 
@@ -775,17 +785,39 @@ momentum, `-M`; `Δ_last` cleared at the start of each descent, after a fold ret
 switches); undoing a step subtracts the last `Δ`.
 
 **The searched step** (FreeSurfer's line search; FREE in its mechanics, but the path matters in a non-convex
-problem: a clean room that changes it checks the band): momentum cleared; `r₀` the RMS; candidates `dt = b, 4b, 16b,
-...` up to `B`, with `b = (√a + 1) dt₀ / 2560` and `B = (√a + 1) dt₀ · 25600`, each tried (applied, its RMS taken,
-undone); a candidate that leaves negative nodes ends the scan under the no-folds rule (at the first candidate, the
-scan restarts ten times smaller once); the best candidate so far is kept, and when it is `B`, `B` grows tenfold. While
-the best is the first candidate, the scan restarts with `b` a hundred times smaller (up to ten times). Then the best
-`dt*` is refined: `0.8 dt*`, `0.6 dt*`, `1.2 dt*`, `1.4 dt*` tried, and the parabola `r = α dt² + 2β dt + γ` fitted by
-least squares through the five pairs (`dt*` and those four) gives `−β / α` (when α is finite and not 0), tried too;
-a refinement is kept only when it lowers the RMS and leaves no negative node (or folds are allowed). The step is the
-best `dt` found (0 when none lowered the RMS).
+problem: a clean room that changes it checks the band; relay 29 states it exactly, the values in `double` unless
+said). It is given a centre `d` and the averages `a`: in a descent `d = (√a + 1) dt₀`, in the fold descent its base.
+Momentum cleared; `r*` := the RMS at the current positions, `dt*` := 0. Then **rounds** (at most 11):
 
-**The momentum steps** (the other half of "both" integration) use the last searched `dt` with the momentum.
+1. The first round scans `dt = b, 4b, 16b, ...` while `dt ≤ B`, with `b = (√a + 1) · d / 2560` and `B = (√a + 1) ·
+   d · 25600`. **In a descent the averaging factor counts twice**: `b = (√a + 1)² dt₀ / 2560`, `B = (√a + 1)² dt₀ ·
+   25600` (with `a` = 256 and `dt₀` = 0.05: `b` = 17² · 0.05 / 2560 ≈ 0.005645; FS-280). Each candidate is applied,
+   its RMS `r` taken, and undone; then, in this order:
+   1. it leaves negative nodes and is the round's first candidate (`dt` equal to `b` within 1e-15): `b := b / 10`
+      and the **same** candidate is tried again (its folds are the same, so only `b` changes; FS-1481);
+   2. it leaves negative nodes and the folding rule is exactly 1 (no folds): the round's scan ends here;
+   3. `r < r*` (strictly): `r* := r`, `dt* := dt` (with folds allowed a folding candidate can be the best);
+   4. `dt*` equals `B` (within 1e-15): `B := 10 B` (the scan goes on).
+2. After a round's scan: after the 11th round, the rounds end. Otherwise `B := 10 b` (the round's `b`, after any
+   1.1), and a new round follows only while `dt*` equals `b` (within 1e-15), i.e. the best is the round's first
+   candidate: `b := b / 100` (no round when `b` is then below 1e-15), scanning `b, 4b, ...` while `dt ≤ B` as above,
+   `r*` and `dt*` carried over. (So after 1.1 no new round follows, and a best of 0 ends the rounds.)
+3. **The refinement** around `dt*` (also when it is 0): `0.8 dt*`, `0.6 dt*`, `1.2 dt*`, `1.4 dt*` in this order,
+   each applied, its RMS taken, undone, and kept (`r* := r`, `dt* :=` it) when `r < r*` and no node is negative or the
+   folding rule is 0 or below. Then the parabola `r = α dt² + 2β dt + γ` is fitted by least squares through five
+   pairs: `(dt*, r*)` as they stood before the refinement and the four tried (each with its RMS, kept or not).
+   FreeSurfer solves the 3 × 3 normal equations in single precision with the closed-form inverse
+   (`specs/freesurfer-maths.md` §8.8's inverse of 2 to 4 rows: no fit when its determinant is 0, as when `dt*` is 0). When `α` is finite and
+   `|α| ≥ FLT_EPSILON` (2⁻²³), `dt = −β / α` is tried and kept on the same condition.
+
+The step's size is `dt*` (0 when nothing lowered the RMS: the step then moves nothing, and its change `c` comes from
+the label energy of the new gradient alone, §4.8).
+
+**The momentum steps** (the other half of "both" integration): their size is fixed at the switch from searched
+steps (§4.7's last paragraph): the searched step's `dt` as it ended (after any halving of §4.6 step 4), or `(√a + 1)
+dt₀` when that is below 1e-15 in magnitude. It stays for every following momentum step (halved again by the fold
+retries of §4.6 step 4) until the next switch. Each momentum step moves by `dt · g + 0.9 · Δ_last`; the first after a
+switch has no momentum (cleared at the switch).
 
 **The unfolding** (after every step, both folding rules; MUST that no negative node is left where it can be
 removed, FREE how): when the step leaves negative nodes, `iter 0, gcam->neg = <n>`; then repeatedly, over the node
@@ -817,6 +849,38 @@ was taken since the last switch, a second such event ends the descent; otherwise
 small-step count and the momentum are cleared. A good step (`c ≥ tol`) clears the end mark and the small steps. The
 descent also ends after 500 steps.
 
+**The exact rule** (MUST; relay 29, the clean room's item 200; it replaces the summary above wherever they seem to
+differ). A descent keeps five things: the kind of step `K` (searched at the start; with `-OPTIMAL` always searched,
+with `-FIXED` always fixed steps of `(√a + 1) dt₀` with momentum), a small-step count `s` = 0, an **end mark** `e` = 0
+(a number), a flag `G` = false (a good step since the last switch) and the previous change `c_prev` = 0. Before each
+step, its tolerance `t` and allowance `k` follow `K`: a searched step `t = tol`, `k = n` (`-NSMALL n`, 1 by default); a
+momentum step `t = tol / 2`, `k = 2n` (with `-OPTIMAL` or `-FIXED`: `tol` and `n` throughout). After the step, with
+`c` its change (§4.6 step 2.5), in this order:
+
+1. **Improving**: `c ≥ c_prev` and `|c| ≥ FLT_EPSILON` (2⁻²³).
+2. **Undo**: when `c ≤ 0` the step is not improving; its move is undone (the positions saved before it restored),
+   `e := 1` (**set to 1**, whatever it was), and the RMS at the restored positions is computed again (with the label
+   term's distances of this step's gradient, §4.8): it is `rms_last` for the next step, not the RMS before this step.
+3. **An event**: when `c < t` and the step is not improving: `s := s + 1`; then, when `s ≥ k` or `c ≤ 0`:
+   - with "both" integration (the default): when `G` is false, `e := e + 1`. When `e ≥ 2` **the descent ends** here.
+     Otherwise the kind switches: searched → momentum (the momentum steps' size as above; this step's `c` is taken as 0,
+     so the first momentum step's `c_prev` is 0), or momentum → searched (`c` kept); then `G := false`, `s := 0`, and
+     the momentum is cleared;
+   - with `-OPTIMAL` or `-FIXED`: **the descent ends** here.
+   (`c < t`, not improving, `s < k` and `c > 0`: nothing more.)
+4. **A good step**: otherwise, when `c ≥ t`: `G := true`, `e := 0`, `s := 0`. (A step with `c < t` that is improving
+   changes none of `s`, `e`, `G`.)
+5. `c_prev := c` (0 after a switch from searched to momentum steps) and `rms_last :=` the step's RMS (step 2's when it
+   was undone). The step that ends a descent prints no empty line (§5).
+
+The descent also ends after its 500th step (`-N`), which prints its empty line. What this gives (FreeSurfer's runs,
+§6.7, **observed**): a first step with `c ≤ 0` ends the descent at once (one step; the next sub-level's `init RMS`
+repeats the value, the input being sampled unblurred); a first event without a good step switches the kind, and a
+second event without a good step in between ends the descent; **an undone step after a good step switches the kind
+with the end mark at 1, so the next event without a good step ends the descent** (the rule the clean room's relay 27
+used switched once more there, which lengthens its descents); a good step clears the end mark. The total of steps
+equals the gradients computed (629 on ds000005-sub-01's recorded run: its `Calls to gcamComputeGradient` line, §5).
+
 ### 4.8 The label term (MUST unless marked)
 
 Recomputed at every gradient (§4.7 step 1) while `λ_L` is not 0 (registrations 1 to 3; it does nothing in
@@ -841,9 +905,11 @@ the node above it (`p − e_y`) is labelled hippocampus. For it:
 - **The regional classifier `R`**: the labels of the classes at the up to 27 node-grid points `c + (i, j, k)`, `i, j, k ∈
   {−1, 0, 1}`, inside the node grid; per label, its mean vector and covariance are the averages of that label's
   classes there, each weighted by the label's prior at that node-grid point's own prior point (`floor(s_n n /
-  s_p)`), and its labels kept in ascending number order. A label whose weights sum to 0 gets undefined (NaN) numbers
-  (FS-276). Then every class of `R` labelled 16, 28 or 60 with a first mean above 90 is relabelled `wm` ("ventral DC
-  is indistinguishable from temporal white matter").
+  s_p)`; §3.3's rule, relay 29: a label that prior point has not seen weighs `0.1 / t` or `1e-10`, never 0), the
+  weights summed in single precision, and its labels kept in ascending number order. A label whose weights sum to 0
+  gets undefined (NaN) numbers (FS-276: with §3.3's rule this needs negative stored priors, which no trained atlas
+  holds; recon-all's never reaches it). Then every class of `R` labelled 16, 28 or 60 with a first mean above 90 is
+  relabelled `wm` ("ventral DC is indistinguishable from temporal white matter").
 - **`R`'s most likely label** at a value vector `v`: the label of largest Gaussian density `(2π)^(−n/2) det(Σ)^(−1/2)
   exp(−½ (v − μ)ᵀ Σ⁻¹ (v − μ))` over `R`'s classes in order, a later class winning ties (`≥`); an undefined density
   never wins, except when it is the first class's, which then wins every comparison (FS-276).
@@ -926,7 +992,7 @@ mapping each input voxel to a prior point and its node-grid point (Fischl et al.
    2. **The MR histogram** of `l`: the input's values at the voxels of the eroded `S_l` whose value is not 0 and that
       are not border voxels; `n` their count.
    3. **The atlas histogram** of `l`: 256 bins at the positions 0 to 255; every class of `l` in the node grid adds
-      the prior of `l` at its node-grid point's own prior point (when not 0) to the bin `nint(mean)` of its **first** frame (for every input frame: FS-279) clamped to `[0,
+      the prior of `l` at its node-grid point's own prior point (§3.3's rule: never 0, so every class of `l` adds, `0.1 / t` or `1e-10` where that prior point has not seen `l`) to the bin `nint(mean)` of its **first** frame (for every input frame: FS-279) clamped to `[0,
       255]` (FREE: the summation order). Its peak `g`: the first bin of the largest count above 0; none: the label is
       skipped silently. It is normalised to sum 1 (`specs/freesurfer-maths.md` §5.3's density) and `gca peak =
       %2.5f (%2.0f)` printed (the peak's share and position); the label's **peak** `P_l` = `g`'s position.
@@ -986,7 +1052,7 @@ mapping each input voxel to a prior point and its node-grid point (Fischl et al.
     their mean before and after (ascending; equal means keep the class order); scanning the ranks from the lowest, at
     the first rank whose label differs before and after, with `i` the class at that rank after and `j` the class
     whose label held that rank before: `p_i`, `p_j` the priors of their labels at the node-grid point's own prior point
-    (both below `FLT_EPSILON`: no more corrections at this node); `λ = p_i / (p_i + p_j)`, `δ_j = (μ_j − μ_i) λ`, `δ_i =
+    (§3.3's rule; both below `FLT_EPSILON` in magnitude: no more corrections at this node); `λ = p_i / (p_i + p_j)`, `δ_j = (μ_j − μ_i) λ`, `δ_i =
     (μ_i − μ_j) (1 − λ)` (so both move to their prior-weighted mean `λ μ_i + (1 − λ) μ_j`), except that when both are
     below 1 in magnitude the larger (`δ_j` when `|δ_j| > |δ_i|` and `δ_j` is not 0, else `δ_i` when not 0) becomes ±1;
     `μ_j −= δ_j`, `μ_i −= δ_i` (a non-finite `δ`: no more corrections at this node); re-sort and rescan from the lowest
@@ -1039,20 +1105,48 @@ not, except the unfolding lines, whose count depends on the descent.
    line, `#GCAMreg# pass 0 level1 <ℓ> level2 <0|1> tsec <s> sigma <σ>` *(time)*, the weights line `l_jacobian=%2.2f
    l_label=%2.2f l_log_likelihood=%2.2f l_smoothness=%2.2f ` (`l_label` left out when it is 0; trailing space), the
    settings line `tol=%2.2e, dt=%2.2e, exp_k=%2.1f, momentum=%2.2f, levels=%d, niter=%d, lbl_dist=%2.2f, avgs=%d,
-   sigma=%2.1f,type=%d, relabel=%d, neg=<yes|no>` (`neg=no` with the no-folds rule), an empty line, `blurring input
-   image with Gaussian with sigma=%2.3f...`, `GCAMRegisterLevel(): init RMS <rms>` *(band)*, then per step of the
-   descent the unfolding lines when the step left folds *(band: their count follows the descent)* and an **empty
-   line** (the step's report, whose text FreeSurfer prints only with a diagnostic setting); at the end
-   `GCAMregister done in <m> min` *(time)*.
+   sigma=%2.1f,type=%d, relabel=%d, neg=<yes|no|yes+>` (relay 29, the clean room's item 199: `type=` is the
+   integration chosen on the command line, not the kind of the current step: 2 for "both", the default and
+   recon-all's; 1 with `-FIXED`; 0 with `-OPTIMAL`; `neg=no` when the folding rule is above 0, `yes` when it is 0,
+   `yes+` when it is below 0), an empty line, `blurring input image with Gaussian with sigma=%2.3f...`,
+   `GCAMRegisterLevel(): init RMS <rms>` *(band)*, then per step of the descent the unfolding lines when the step
+   left folds *(band: their count follows the descent)* and an **empty line** (the step's report, whose text
+   FreeSurfer prints only with a diagnostic setting), **except the step that ends the descent by §4.7's rule, which
+   prints no empty line** (relay 29; a descent ended by its 500th step prints 500); at the end `GCAMregister done in
+   <m> min` *(time)*.
 5. Between registrations: `Starting GCAmapRenormalizeWithAlignment() without scales`, §4.9's lines *(band)* and
    `GCAmapRenormalizeWithAlignment() took <m> min` *(time)*; `noneg pre`; the folds line and `noneg post`; `Starting
    GCAMcomputeMaxPriorLabels()`, `Morphing with label term set to 0 *******************************`. §4.9's lines
    are *(band)* in their numbers and also in their count: a label fitted in one run can be rejected in another (a
    different number of `gca peak`/`mri peak`/`linear fit` lines and of `gca peak <Name>` lines), so the tool compares
    §4.9's block by its first and last lines and the labels it fits (§6.2).
-6. `writing output transformation to transforms/talairach.m3z...`, the writer's lines, `mri_ca_register took <h>
-   hours, <m> minutes and <s> seconds.` *(time)*, `#VMPC# mri_ca_register VmPeak  <kB>` (the peak virtual memory; any
-   value), `FSRUNTIME@ mri_ca_register <hours> hours <n> threads` *(time)*.
+6. `writing output transformation to transforms/talairach.m3z...`, the writer's line `GCAMwrite(<name>)` (the name
+   as given), then **ten call-count lines** (relay 29, the clean room's item 198), in this order and spacing, each
+   `Calls to <what> <n> tmin = <m>` with `<n>` an integer (`%d`) and `<m>` minutes (`%g`):
+
+   ```text
+   Calls to gcamLogLikelihoodEnergy <n> tmin = <m>
+   Calls to gcamLabelEnergy         <n> tmin = <m>
+   Calls to gcamJacobianEnergy      <n> tmin = <m>
+   Calls to gcamSmoothnessEnergy    <n> tmin = <m>
+   Calls to gcamLogLikelihoodTerm <n> tmin = <m>
+   Calls to gcamLabelTerm         <n> tmin = <m>
+   Calls to gcamJacobianTerm      <n> tmin = <m>
+   Calls to gcamSmoothnessTerm    <n> tmin = <m>
+   Calls to gcamComputeGradient    <n> tmin = <m>
+   Calls to gcamComputeMetricProperties    <n> tmin = <m>
+   ```
+
+   (one space after `gcamLogLikelihoodEnergy` and `gcamLogLikelihoodTerm`; the other names padded with spaces as
+   shown: 9, 6 and 4 after the other energies' names, 9, 6 and 4 after the other terms', 4 after the last two). Both numbers are
+   *(time)*: any value. In FreeSurfer's runs they count its own computations of the energies' terms, the gradients'
+   terms, the gradients and the parallelepipeds and their minutes (recorded on ds000005-sub-01: `Calls to
+   gcamLogLikelihoodEnergy 4301 tmin = 14.2186`, ..., `Calls to gcamComputeGradient    629 tmin = 48.4066`, `Calls
+   to gcamComputeMetricProperties    6477 tmin = 20.7217`); the gradients' count is the number of descent steps
+   (§4.7's exact rule, §6.7). A clean room prints its own counts and minutes (its computations need not match
+   FreeSurfer's). Then `mri_ca_register took <h> hours, <m> minutes and <s> seconds.` *(time)*, `#VMPC#
+   mri_ca_register VmPeak  <kB>` (the peak virtual memory; any value), `FSRUNTIME@ mri_ca_register <hours> hours <n>
+   threads` *(time)*.
 
 The exact lists (settings lines' values per registration, the writer's lines) are checked by §6's tool: `compare.py
 forms` compares a run's line forms (numbers replaced, the atlas's path masked) with the recorded run's, in order,

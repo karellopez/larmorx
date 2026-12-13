@@ -322,3 +322,83 @@ The port is faster at every count except the registration level at four threads,
 threads on both sides; candidates: the serial loops a step runs, `GCAMremoveStatus` twice, the
 position copies, the label energy, and the metric properties).
 
+
+## The removal of folds (relay 67)
+
+`GCAMregisterLevel` calls `GCAMremoveNegativeNodes` after every step that leaves folded nodes
+(`noneg` 0 or more, as in recon-all's default path: every recorded classic
+log has `iter 0, gcam->neg = <n>` lines, 41 to 85 per run, each removal ending with `neg = 0` after
+0 to 31 rounds). Ported whole in `gcam_unfold.rs`:
+
+- The positions are written to a three-frame float volume of the grid (`GCAMwritePositionsToMRI`)
+  and read back (`GCAMreadPositionsFromMRI`): every position passes through `float` once, so the
+  morph's positions after a removal are `float` values even where no node moved.
+- `GCAMremoveSingularitiesAndReadWarpFromMRI` repeats rounds while folds remain: the folded nodes
+  marked in a byte volume of the grid (`GCAMwriteMRI(GCAM_NEG)`: a node whose original area of one
+  side is above 0 and whose current one is 0 or less), dilated `nbhd` times (`nbhd` starts at the
+  spacing minus 2, 0 for recon-all's atlas); the invalid nodes near them replaced by their valid
+  neighbours' mean warp (`GCAMreplaceWarpAtInvalidNodes`, which dilates the marks once more); then
+  every marked node, and every node with an area below 0, given the mean of its 3 x 3 x 3 block of
+  that warp (`MRIvoxelMean`, cut to the grid). Five rounds without a new lowest count grow `nbhd` by
+  one (back to 1 past 15). The loop ends after 1000 rounds unless the last one removed folds.
+- FreeSurfer also fills two image-sized byte volumes with the folded nodes' current and original
+  positions every round (16 MB each for a 256^3 image, cleared every round); they are only written
+  with `DIAG_WRITE` and `DIAG_VERBOSE_ON`. The port builds neither (that diagnostic is not ported
+  yet), so its memory during a removal is lower.
+- With folds still left, a descent on the Jacobian term alone (every other weight 0, no averaging,
+  time step 0.1, tolerance 0.01, at most 100 steps; the gradient with the input as its own smoothed
+  input). After each step the time step is set back to `parms->orig_dt`, which `mri_ca_register`
+  leaves at 0 until its last registration (`1e-6` there): every later step's search then starts
+  from 0, taken as `1e-6` with its message (FS-1407).
+- The descent's diagnostic `neg @ (x, y, z)` names FreeSurfer's `Gxneg`, `Gyneg`, `Gzneg`: the last
+  node the metric properties counted as negative. On several threads FreeSurfer's threads race for
+  them, but the line prints only when exactly one node is folded, so the value it shows is
+  determined; the port keeps the last node in the order x, y, z (one thread's answer).
+
+Checked against the official functions (the probe's `unfold` and `levelfold` sets): one nudged node
+(removed in the first round), two nudged nodes (the neighbourhood grown once, 7 rounds), a folded
+corner node on an exact lattice (6 rounds), jitter's 16,224 folds on ds000005's recorded positions
+(21 rounds), and two registration levels from nudged folds with `noneg` 1 (the step retried at
+halved time steps first) and 0. The Jacobian-only descent and the `neg @` line are reached by no
+recorded call and by none of the probe's states (each removal ended without folds); they are ported
+from the source, line by line, and wait for a state that reaches them.
+
+## Speed (relay 67)
+
+Relay 66 left one registration level level with FreeSurfer's at four threads. gdb profiles of three
+steps of a level at four threads (`time_pieces.sh`'s set R on ds000005; `validation/probes/fs-speed/
+children.py` lists a function's direct callees in such a profile) gave both sides the same shares
+for the step search (about two thirds) and the gradient (about a quarter), but put the port's metric
+properties at about 3.7 s of the level against FreeSurfer's 2.2 s: relay 63's rounds computed a few
+columns per thread into a buffer, waited for every thread, then stored them. Changes, all with the
+same bits:
+
+- The metric properties in one pass per chunk of columns, one chunk per thread: each node is
+  computed and stored at once, as FreeSurfer's loop does (no node's values depend on another's
+  stored ones); the two columns just outside a chunk, which another thread is changing, are copied
+  first as positions and position-invalid marks, the only things the loop reads of a neighbour and
+  never changes.
+- The same column loop at one thread, with plain arithmetic: the parallelepipeds' volumes are
+  computed with plain operations and a NaN volume (only) again with SSE's NaNs (a NaN anywhere
+  reaches the volume; the unit test builds NaN and infinite positions from their bits and compares
+  every path's areas bit for bit with the node-by-node loop `SHOW_NEG` keeps).
+- The removal of folds reads and writes its plain volumes straight from their buffers (the
+  positions, the byte marks, the warp) and tests a node's negative area instead of storing a mark it
+  reads only at once.
+
+Timings (`time_pieces.sh`, both sides alternating in one boxed loop, 3 rounds, medians, seconds,
+FreeSurfer / port; track C's relay 61, the clean room's trial and the orchestrator ran beside; logs
+`<scratch>/A/rl67/times-t6.log`, load 10 to 13 of 32, and `times-t9.log`, load 9 to 4). M - P is 39
+metric properties on ds000005's recorded positions; R - A three steps of one registration level from
+GCAMinit's positions; U - J the removal of jitter's 16,224 folds on the recorded positions (21
+rounds); A the set-up:
+
+| threads | A | M - P | R - A | U - J |
+|---|---|---|---|---|
+| 1 | 7.42 / 4.02 | 3.72 / 2.74 | 36.47 / 27.82 | 6.38 / 4.55 |
+| 4 | 6.94 / 3.64 | 1.14 / 0.86 | 16.81 / 13.75 | 5.01 / 3.55 |
+| 8 | 7.02 / 3.53 | 1.09 / 0.74 | 14.17 / 10.97 | 4.90 / 3.38 |
+
+The port is now faster at every count in every measured piece. (Under the machine's heavier load
+earlier in the relay, load 30 to 70, the same sets varied by up to a factor two between rounds:
+those runs are not used.)

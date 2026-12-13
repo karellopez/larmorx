@@ -206,6 +206,13 @@ SETS: dict[str, list[str]] = {
         "register",
         "hash",
         "rms",
+        # relay 67: the removal of folds after jitter's folds
+        "jitter",
+        "5",
+        "metric",
+        "unfold",
+        "hash",
+        "rms",
     ],
 }
 
@@ -235,6 +242,23 @@ SETS["register"] = ["parm", "levels", "2", "parm", "niterations", "2", "parm", "
 # One level of two steps with GCAM_CHECK in the environment (gcamCheck: the original properties
 # recomputed and the first node whose original areas are off by more than 1 % printed).
 SETS["levelcheck"] = ["parm", "niterations", "2", "smooth", "2", "level", "hash"]
+# The removal of folds (GCAMremoveNegativeNodes, relay 67) after the probe's own folds: one node
+# nudged (removed in the first round), two nudged (the neighbourhood grown once), a corner node
+# folded on an exact lattice, and jitter's 16,224 folds on ds000005 (21 rounds there).
+SETS["unfold"] = ["pos", "talairach.m3z", "metric",
+                  "nudge", "64", "64", "64", "3", "0", "0", "metric", "unfold", "hash",
+                  "nudge", "64", "64", "64", "3", "2.5", "-1", "nudge", "70", "60", "66", "-2", "3", "1.5",
+                  "metric", "unfold", "hash",
+                  "lattice", "2", "set", "0", "0", "0", "3", "3", "3", "metric", "unfold", "hash",
+                  "pos", "talairach.m3z", "jitter", "1", "metric", "unfold", "hash", "rms"]  # fmt: skip
+# Two levels from nudged folds: with noneg 1 (the step retried at halved time steps, then the folds
+# removed) and with noneg 0 (removed at once).
+SETS["levelfold"] = ["pos", "talairach.m3z",
+                     "nudge", "64", "64", "64", "3", "2.5", "-1", "nudge", "70", "60", "66", "-2", "3", "1.5",
+                     "parm", "l_smoothness", "0.15564202334630353", "parm", "niterations", "2",
+                     "smooth", "2", "level", "hash",
+                     "nudge", "60", "64", "70", "-3", "1", "2", "parm", "noneg", "0", "level", "hash",
+                     "rms"]  # fmt: skip
 SET_ENV: dict[str, dict[str, str]] = {
     "fotsneg": {"SHOW_NEG": "1"},
     "levelcheck": {"GCAM_CHECK": "1"},

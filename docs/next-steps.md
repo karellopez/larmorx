@@ -169,6 +169,9 @@ reset on, **one agent at a time**, to save usage:
   `mri_segment` on threads, 24.2 / 22.2 / 21.5 s against FreeSurfer's 32.5 / 32.8 / 33.7 at 1 / 4 / 8 threads;
   `mri_convert`'s conform 1.28 s against 1.37 at one thread; `mri_segstats` with partial volumes, wmparc 24.8 / 9.1 /
   7.1 s against 115.4 / 44.3 / 48.0 and aseg 13.3 / 6.4 / 5.7 against 59.3 / 17.6 / 12.5.
+  Track A's relay 67 (batch 148): `mri_ca_register`'s removal of folds bit for bit on the probe's folded states; the
+  registration level's pieces now faster than FreeSurfer's at 1, 4 and 8 threads (three steps of a level 27.82 /
+  13.75 / 10.97 s against 36.47 / 16.81 / 14.17); FS-1407. Left: the Jacobian-only descent's check, the program.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

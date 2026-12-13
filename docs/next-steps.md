@@ -153,6 +153,10 @@ reset on, **one agent at a time**, to save usage:
   `MRImask` on plain buffers (recon-all's step 0.52 s against FreeSurfer's 0.53 to 0.57), `mri_make_uchar` 2.65 s
   against 3.06, zlib's match length eight bytes at a time; `MRIerode`/`MRIdilate` on threads, but `mri_segment` still
   30.4 / 32.2 / 32.2 s against FreeSurfer's 30.9 / 31.8 / 31.8 at 1 / 4 / 8 threads (its next item).
+  Track A's relay 66 (batch 147): `mri_ca_register`'s time-step search, a registration level and the registration
+  bit for bit on the recorded heads (one thread; the port's answer the same at 4); the energies faster than FreeSurfer's
+  (9.30 / 4.11 / 3.15 s against 10.11 / 5.65 / 3.70 at 1 / 4 / 8 threads), a registration level faster at 1 and 8
+  threads and level at 4 (its next item); FS-1405, FS-1406.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

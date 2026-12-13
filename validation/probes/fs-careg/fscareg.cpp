@@ -36,7 +36,13 @@
 //   tsmooth | tjac | tll | tlabel   one gradient term (l_smoothness; l_jacobian with ratio_thresh;
 //                      l_log_likelihood on the smoothed input; l_label with label_dist), added to dx, dy, dz
 //   grad               gcamComputeGradient (the parameters as they stand)
-//   parm <name> <value> sets one parameter (the names in set_parm below)
+//   fots               gcamFindOptimalTimeStep on the gradient as it stands; prints `fots` (the step it
+//                      returns) and `dt` (parms' time step after it) as bits
+//   level              GCAMregisterLevel with the smoothed input (the parameters as they stand, no log);
+//                      prints `start_t` and `dt` (bits) after it
+//   register           GCAMregister (the parameters as they stand); prints `start_t` and `dt` (bits) after it
+//   parm <name> <value> sets one parameter (the names in set_parm below; gcam_write_grad sets the
+//                      library's global of that name)
 //
 // Doubles printed as their bits in hex. Both streams are the caller's (check.py keeps them).
 //
@@ -68,6 +74,10 @@
 #include "transform.h"
 
 const char *Progname = "fscareg";
+
+// gcamorph.cpp's own, not in its header
+double gcamFindOptimalTimeStep(GCA_MORPH *gcam, GCA_MORPH_PARMS *parms, MRI *mri);
+extern int gcam_write_grad;
 
 namespace {
 
@@ -314,6 +324,17 @@ void set_parm(const char *name, const char *value)
   else if (!strcmp(name, "integration_type")) parms.integration_type = i;
   else if (!strcmp(name, "constrain_jacobian")) parms.constrain_jacobian = i;
   else if (!strcmp(name, "uncompress")) parms.uncompress = i;
+  else if (!strcmp(name, "niterations")) parms.niterations = i;
+  else if (!strcmp(name, "levels")) parms.levels = i;
+  else if (!strcmp(name, "npasses")) parms.npasses = i;
+  else if (!strcmp(name, "reset_avgs")) parms.reset_avgs = i;
+  else if (!strcmp(name, "enable_zero_passes")) parms.enable_zero_passes = i;
+  else if (!strcmp(name, "scale_smoothness")) parms.scale_smoothness = i;
+  else if (!strcmp(name, "min_avgs")) parms.min_avgs = i;
+  else if (!strcmp(name, "min_sigma")) parms.min_sigma = v;
+  else if (!strcmp(name, "nsmall")) parms.nsmall = i;
+  else if (!strcmp(name, "start_t")) parms.start_t = i;
+  else if (!strcmp(name, "gcam_write_grad")) gcam_write_grad = i;
   else fail("unknown parameter");
 }
 
@@ -474,6 +495,22 @@ int main(int argc, char *argv[])
     else if (!strcmp(op, "grad")) {
       if (!mri_smooth) fail("grad needs smooth first");
       gcamComputeGradient(gcam, mri_inputs, mri_smooth, &parms);
+    }
+    else if (!strcmp(op, "fots")) {
+      double dt = gcamFindOptimalTimeStep(gcam, &parms, mri_inputs);
+      print_bits("fots", dt);
+      print_bits("dt", parms.dt);
+    }
+    else if (!strcmp(op, "level")) {
+      if (!mri_smooth) fail("level needs smooth first");
+      GCAMregisterLevel(gcam, mri_inputs, mri_smooth, &parms);
+      printf("start_t %d\n", parms.start_t);
+      print_bits("dt", parms.dt);
+    }
+    else if (!strcmp(op, "register")) {
+      GCAMregister(gcam, mri_inputs, &parms);
+      printf("start_t %d\n", parms.start_t);
+      print_bits("dt", parms.dt);
     }
     else if (!strcmp(op, "parm")) {
       if (a + 2 >= argc) fail("parm needs a name and a value");

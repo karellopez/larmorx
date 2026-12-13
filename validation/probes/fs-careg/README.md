@@ -21,8 +21,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   file), `jitter <k>` (the probe's own exact move of every node), `metric`, `orig`, `store`,
   `reset`, `maxprior`, `labels`, `energy` (the log-likelihood, Jacobian, smoothness and label
   energies' bits), `llscan` (each node's own log-likelihood energy), `sse`, `rms`,
-  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `parm <name> <value>`
-  (the parameters start as `main()`'s defaults). The file's header comment lists the dump's
+  `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `fots` (the time-step
+  search: the step it returns and the time step after it), `level` (one level of the registration
+  on the smoothed input), `register` (the whole registration), `parm <name> <value>` (the
+  parameters start as `main()`'s defaults; `gcam_write_grad` sets the library's global). The file's header comment lists the dump's
   layout.
 - `check.py [--set init] [--runs <prefixes>] [--port <careg_probe>] [--threads N] [--dump]
   [--json out]`: the recorded classic runs' inputs (each run's `mri_ca_register` step:
@@ -38,7 +40,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `careg_probe small <dir>`, `tests/careg/probe.rs`) and prints the official streams' SHA-256,
   which `tests/careg_official.rs` pins (op set `small`). At several threads the lines whose last
   bits follow FreeSurfer's thread count (`smooth`, `sse`: FS-1402) are compared apart (`fs1402`:
-  how many differ). Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
+  how many differ). `--self` compares the port at `--threads` with the port at one thread instead
+  (no official run: for the sets whose steps follow FreeSurfer's thread count through FS-1402,
+  `fots`, `level`, `register`). Each set works in its own folders, so several sets can run at once;
+  `register`'s two timings are masked. Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
 
 ## Measured
 
@@ -73,3 +78,18 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   SSE); `small` at one and three threads identical. `time_pieces.sh` gained the op sets `G` (three
   gradients) and `L` (three label terms) and an argument naming the sets; its results are in
   `docs/findings/freesurfer-mri-ca-register.md` ("Speed (relay 65)").
+- 2026-12-13 (relay 66): sets `fots` (one gradient and `gcamFindOptimalTimeStep` at GCAMinit's and
+  the recorded final positions, then a time step of 0 with `gcam_write_grad` 2), `fotsneg` (the
+  search with `SHOW_NEG`), `level` (`GCAMregisterLevel`: three steps, then six with a tolerance
+  that makes every step small), `levelcheck` (a level with `GCAM_CHECK`) and `register`
+  (`GCAMregister`: two levels of two blurs, then three levels from four averages) added; `small`
+  extended with the search, two levels and the registration and re-pinned (stdout `c84385b2...`,
+  stderr `5e97c12c...`; the registration's two timings masked). Results, both modes identical in
+  every run: `fots` 12 of 12 at one thread and 12 of 12 with `--self` at four, `fotsneg` 6 of 6,
+  `level` 6 of 6 at one thread and 6 of 6 `--self` at four, `levelcheck` 3 of 3, `register` 3 of 3
+  (ds000005, ds000228, ds002422; the other three heads not run: about 16 minutes each), `init`,
+  `terms`, `grad` at one and four threads 12 of 12 after the energies' speed changes; after the
+  Jacobian energy's correction (a `float` quotient: `docs/findings/freesurfer-mri-ca-register.md`)
+  `small`, `levelcheck`, `init` (12) and `fots` (6) again identical. Timings: the findings' "Speed
+  (relay 66)".
+

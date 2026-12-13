@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -175,7 +176,68 @@ SETS: dict[str, list[str]] = {
         "grad",
         "hash",
         "rms",
+        # relay 66: the time-step search, then two levels of the registration
+        "fots",
+        "hash",
+        "rms",
+        "parm",
+        "niterations",
+        "3",
+        "level",
+        "hash",
+        "parm",
+        "tol",
+        "5",
+        "parm",
+        "niterations",
+        "4",
+        "level",
+        "hash",
+        "rms",
+        "parm",
+        "levels",
+        "2",
+        "parm",
+        "navgs",
+        "4",
+        "parm",
+        "niterations",
+        "2",
+        "register",
+        "hash",
+        "rms",
     ],
+}
+
+# The time-step search (gcamFindOptimalTimeStep, relay 66) on the whole gradient at GCAMinit's
+# positions and at the recorded final ones, then with gcam_write_grad 2 (the folded nodes listed) and
+# a time step of 0 (taken as 1e-6 with its message). At several threads FreeSurfer's RMS values follow
+# its thread count (FS-1402) and so may its steps: compare those with --self.
+SETS["fots"] = ["smooth", "2", "grad", "fots", "hash", "rms",
+                "pos", "talairach.m3z", "metric", "grad", "fots", "hash", "rms",
+                "parm", "dt", "0", "grad", "parm", "gcam_write_grad", "2", "fots", "hash"]  # fmt: skip
+# The same search with SHOW_NEG in the environment (each step's folds and the metric properties'
+# first negative node printed).
+SETS["fotsneg"] = ["pos", "talairach.m3z", "metric", "smooth", "2", "grad", "fots", "hash"]
+# One level of the registration (GCAMregisterLevel) with the first level's coefficients, three
+# steps, then six with a tolerance that makes every step small (the integration types switching and
+# the level ending early).
+SETS["level"] = ["parm", "l_smoothness", "0.15564202334630353", "parm", "tol", "0.25",
+                 "parm", "niterations", "3", "smooth", "2", "level", "hash", "rms",
+                 "parm", "tol", "5", "parm", "niterations", "6", "level", "hash", "rms"]  # fmt: skip
+# The registration's passes and levels (GCAMregister): two levels of two blurs (two steps each),
+# then three levels from four averages (one step each; the last level, at 0 averages, resets the
+# metric properties). Its two timings are masked (TIMES).
+SETS["register"] = ["parm", "levels", "2", "parm", "niterations", "2", "parm", "l_smoothness", "40",
+                    "register", "hash", "rms",
+                    "parm", "levels", "3", "parm", "navgs", "4", "parm", "niterations", "1",
+                    "register", "hash"]  # fmt: skip
+# One level of two steps with GCAM_CHECK in the environment (gcamCheck: the original properties
+# recomputed and the first node whose original areas are off by more than 1 % printed).
+SETS["levelcheck"] = ["parm", "niterations", "2", "smooth", "2", "level", "hash"]
+SET_ENV: dict[str, dict[str, str]] = {
+    "fotsneg": {"SHOW_NEG": "1"},
+    "levelcheck": {"GCAM_CHECK": "1"},
 }
 
 # The dump's node record: (name, struct format) in order (fscareg.cpp's FIELDS).
@@ -246,13 +308,18 @@ def small_case(ws: Path, port: Path) -> tuple[str, dict[str, Path]]:
     return "small", {k: case / k for k in ("small.mgh", "small.gca", "small.lta")}
 
 
+# The set's name in the work folders' names, so that several sets can run at once (relay 66).
+WORK_TAG = [""]
+
+
 def written(ops: list[str]) -> list[str]:
     return [ops[i + 1] for i, op in enumerate(ops[:-1]) if op in ("write", "dump")]
 
 
 def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
-                 threads: int, cache: bool = True) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
-    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"official-t{threads}"
+                 threads: int, cache: bool = True,
+                 extra_env: dict[str, str] | None = None) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
+    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"official-{WORK_TAG[0]}t{threads}"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -260,7 +327,7 @@ def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: li
         shutil.copyfile(src, work / k)
     args = [*head_args(ws, files), *ops]
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "FS_DISABLE_LANG": "1",
-           "OMP_NUM_THREADS": str(threads), **freesurfer_env()}  # fmt: skip
+           "OMP_NUM_THREADS": str(threads), **freesurfer_env(), **(extra_env or {})}  # fmt: skip
     outs = [work / f for f in written(ops)]
     if cache:
         done = oracle_cache.run([str(exe), *args], env=env, cwd=work, outputs=outs,
@@ -276,8 +343,9 @@ def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: li
 
 
 def run_port(port: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
-             threads: int, mode: str) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
-    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"port-{mode}-t{threads}"
+             threads: int, mode: str,
+             extra_env: dict[str, str] | None = None) -> tuple[int, str, str, dict[str, bytes]]:  # fmt: skip
+    work = ws / "oracles" / "inputs" / "fs-careg" / name / f"port-{mode}-{WORK_TAG[0]}t{threads}"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -285,6 +353,7 @@ def run_port(port: Path, ws: Path, name: str, files: dict[str, Path], ops: list[
         shutil.copyfile(src, work / k)
     env = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
     env.update(freesurfer_env())
+    env.update(extra_env or {})
     args = [str(port), mode, str(threads), *head_args(ws, files), *ops]
     p = subprocess.run(args, env=env, cwd=work, capture_output=True, text=True, timeout=3600,
                        check=False)  # fmt: skip
@@ -332,6 +401,15 @@ def masked(text: str, threads: int) -> tuple[str, list[str]]:
     return "".join(keep), [x.rstrip("\n") for x in apart]
 
 
+TIMES = (re.compile(r"(#GCAMreg# .* tsec )\S+"), re.compile(r"(GCAMregister done in )\S+( min)"))
+
+
+def untimed(text: str) -> str:
+    """GCAMregister's two lines of timings with the times taken out (each side prints its own)."""
+    text = TIMES[0].sub(r"\1T", text)
+    return TIMES[1].sub(r"\1T\2", text)
+
+
 def first_line_difference(a: str, b: str) -> str | None:
     la, lb = a.splitlines(), b.splitlines()
     for i, (x, y) in enumerate(zip(la, lb, strict=False)):
@@ -354,13 +432,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="the official test's small inputs instead of the recorded heads",
     )
+    ap.add_argument(
+        "--self",
+        action="store_true",
+        help="compare the port at --threads with the port at one thread (no official run)",
+    )
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
+    if a.self and a.port is None:
+        raise SystemExit("--self needs --port")
     ws = workspace()
     if ws is None:
         raise SystemExit("no workspace with oracles/")
     exe = probe_binary(ws)
     ops = SETS[a.set]
+    WORK_TAG[0] = f"{a.set}-self-" if a.self else f"{a.set}-"
     rows = []
     if a.small:
         if a.port is None:
@@ -368,20 +454,28 @@ def main(argv: list[str] | None = None) -> int:
         cases = [small_case(ws, a.port)]
     else:
         cases = careg_runs(ws, a.runs.split(",") if a.runs else None)
+    xenv = SET_ENV.get(a.set)
     for name, files in cases:
-        off = run_official(exe, ws, name, files, ops, a.threads)
+        if a.self:
+            off = (0, "", "", {})
+        else:
+            off = run_official(exe, ws, name, files, ops, a.threads, extra_env=xenv)
         row: dict = {"run": name, "official_status": off[0]}
         if a.small:
             row["official_sha256"] = {
-                "stdout": hashlib.sha256(off[1].encode()).hexdigest(),
+                "stdout": hashlib.sha256(untimed(off[1]).encode()).hexdigest(),
                 "stderr": hashlib.sha256(off[2].encode()).hexdigest(),
             }
         if off[0] != 0:
             row["official_stderr"] = off[2][-1000:]
         for mode in ("reproduce", "fix") if a.port else ():
-            got = run_port(a.port, ws, name, files, ops, a.threads, mode)
-            o_text, o_apart = masked(off[1], a.threads)
-            p_text, p_apart = masked(got[1], a.threads)
+            got = run_port(a.port, ws, name, files, ops, a.threads, mode, extra_env=xenv)
+            if a.self:
+                off = run_port(a.port, ws, name, files, ops, 1, mode, extra_env=xenv)
+                row[f"{mode}_one_thread_status"] = off[0]
+            mt = 1 if a.self else a.threads
+            o_text, o_apart = masked(untimed(off[1]), mt)
+            p_text, p_apart = masked(untimed(got[1]), mt)
             same = got[0] == off[0] and p_text == o_text and got[3] == off[3]
             if o_apart and mode == "reproduce":
                 row["fs1402"] = sum(x != y for x, y in zip(o_apart, p_apart, strict=False))

@@ -62,6 +62,8 @@ pub(crate) fn slab_rounds<C: Sync + ?Sized, R: Send>(
 pub(crate) struct Window<T> {
     vals: Vec<T>,
     valid: Vec<bool>,
+    /// no node of the window is position-invalid
+    all_valid: bool,
     lo: i32,
     /// `(height + 2) * (depth + 2)`
     pub area: usize,
@@ -77,6 +79,7 @@ impl<T: Copy + Default> Window<T> {
             return Window {
                 vals: Vec::new(),
                 valid: Vec::new(),
+                all_valid: true,
                 lo,
                 area: 0,
                 pd: 0,
@@ -87,6 +90,7 @@ impl<T: Copy + Default> Window<T> {
         let n = (hi - lo + 2) as usize * area;
         let mut vals = vec![T::default(); n];
         let mut valid = vec![false; n];
+        let mut all_valid = true;
         let hd = h as usize * d as usize;
         for xm in lo - 1..hi + 1 {
             let xn = xm.clamp(0, w - 1) as usize;
@@ -97,6 +101,7 @@ impl<T: Copy + Default> Window<T> {
                 for zm in -1..d + 1 {
                     let node = &row[zm.clamp(0, d - 1) as usize];
                     if node.invalid == GCAM_POSITION_INVALID {
+                        all_valid = false;
                         continue;
                     }
                     let i = base + (zm + 1) as usize;
@@ -108,10 +113,18 @@ impl<T: Copy + Default> Window<T> {
         Window {
             vals,
             valid,
+            all_valid,
             lo,
             area,
             pd,
         }
+    }
+
+    /// The values of every node, when no node of the window is position-invalid (`None`
+    /// otherwise).
+    #[inline]
+    pub fn values(&self) -> Option<&[T]> {
+        self.all_valid.then_some(&self.vals[..])
     }
 
     /// The index of node `(x, y, z)` (`x` in the window's columns).
@@ -128,6 +141,13 @@ impl<T: Copy + Default> Window<T> {
         } else {
             None
         }
+    }
+
+    /// The offsets of the first nodes of the 3 x 3 x 3 block's nine rows of three consecutive
+    /// nodes around a node (`x`, then `y` from -1 to 1; each row `z` from -1 to 1).
+    pub fn block_rows(&self) -> [isize; 9] {
+        let (a, p) = (self.area as isize, self.pd as isize);
+        std::array::from_fn(|k| (k as isize / 3 - 1) * a + (k as isize % 3 - 1) * p - 1)
     }
 
     /// The offsets of the 27 nodes of the 3 x 3 x 3 block around a node (`x`, then `y`, then

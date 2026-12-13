@@ -206,3 +206,18 @@ groups them by label (FreeSurfer looks every label up in every node: the same va
 medians); the FLASH mappings use fresh matrices where FreeSurfer reuses its destinations (the same values);
 `compute_T1_PD` works on a copy of the class's means (FreeSurfer normalizes them in place and restores them,
 rounding them twice, in an atlas it then frees). `GCAapplyRenormalization` takes `out` and `ggca_label`.
+
+## mri_ca_register's time-step search and registration level (track A, relay 66)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gcamorph.cpp` 7101-7111, 8008-8325 (`GCAM_FOTS_OUTPUT`, `GCAM_FOTS_TIMERS` 0) | `finitep`, `gcamFindOptimalTimeStep` | `gcam_fots.rs` |
+| `utils/gcamorph.cpp` 4563-4648, 4650-5049, 9636-9650 (its start), 11557-11594, 12451-12460, 12517-12570; `utils/gcamorph.cpp` 237, 3479-3690 (`Ginvalid`'s count) | `log_integration_parms`, `GCAMregisterLevel` (the paths that need code not ported yet end with "not ported yet"), `GCAMremoveNegativeNodes` (nothing without folds), `GCAMcountCompressedNodes`, `gcamShowCompressed`, `gcamCheck` | `gcam_register.rs` |
+| `utils/gcamorph.cpp` 101 | `gcam_write_grad` (a field of fs.core's `Globals`) | `larmorx-freesurfer-core/src/globals.rs` |
+
+Speed only, the same bits (relay 66): `gcam_energy.rs`'s `NodeLabels` (the 27 neighbours' labels of
+`different_neighbor_labels` read from one array of the call's labels, the test stopping at the
+first different one), the smoothness energy's plain operations with SSE's NaN path taken again for
+a node whose sum is a NaN (`smoothness_sse_plain`; `gcam_slabs.rs`'s `Window::values`,
+`block_rows`), the log-likelihood energy's sampler a generic closure, and the log-likelihood term's
+memo of inverse variances hashed by one multiplication (`gcam_terms.rs`'s `BitsHasher`).

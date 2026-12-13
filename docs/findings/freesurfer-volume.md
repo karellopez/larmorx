@@ -1432,3 +1432,16 @@ D's relay 62 and the clean room's relay 28 ran beside them.
 - Replays (the replay tool, the recorded steps of the 12 runs): `mri_segment` and both `mri_normalize` calls
   36 of 36 reproduced at 8 threads (`reproduce`) and 36 of 36 at 3 threads (`fix`); both `mri_segstats` and
   both `mri_convert` calls 48 of 48 at 8 threads and 48 of 48 at 3.
+- Timings (medians; FreeSurfer's program and the port alternating in one box; the machine shared, load average
+  12 rising to 31): `mri_segment` (recorded calls, 3 rounds) at 1 / 4 / 8 threads, ds000005 FreeSurfer 32.5 /
+  32.8 / 33.7 s against the port's 24.2 / 22.2 / 21.5, ds000228 32.0 / 32.2 / 32.2 against 24.1 / 21.9 / 21.4
+  (relay 60: 30.4 / 32.2 / 32.2); the rest of the port's time at 8 threads is serial, most of it in fs.filter
+  (`MRIreclassify`, the thin strands' thickening, the planar holes). `mri_segstats` (ds000005, 3 rounds) at 1 /
+  4 / 8: the wmparc call 115.4 / 44.3 / 48.0 against 24.8 / 9.1 / 7.1 (before: 164.2 / 47.4 / 27.6 against
+  FreeSurfer's 83.3 / 43.2 / 39.0 in track D's relay 61), the aseg call 59.3 / 17.6 / 12.5 against 13.3 / 6.4 /
+  5.7; peak memory unchanged (194 MB). `mri_convert` (one thread: FreeSurfer has none there; 5 rounds), the
+  conform call: ds000005 1.37 against 1.28 s (relay 60: 2.04), ds000228 1.31 against 0.86, ds002422 2.03
+  against 1.35; the first call 0.75 / 0.68, 0.81 / 0.72 and 3.36 / 3.36 (ds002422's, a tie: reading and
+  writing the image).
+- Still to do (next relay): `MRIvol2Vol` and `MRIlrswapSeg` on threads (no recorded recon-all step calls
+  them), the template's mapping in `mri_robust_template`, the voxelwise functions on plain buffers.

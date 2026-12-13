@@ -11,7 +11,7 @@ exit statuses are kept, never their paths), the golden values, the memory figure
 the record with the commit the runs were made from (a clean one: a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-canorm/record.py --probe <s1.json> <s2.json> \\
-        --replay reproduce:<dir> --replay fix:<dir> --memory <memory.log> \\
+        --replay reproduce:<dir> fix:<dir> --memory <memory.log> \\
         --speed <head>:<time.log> ... --golden <official sha> --golden-fix <sha> [--commit <sha>]
 """
 

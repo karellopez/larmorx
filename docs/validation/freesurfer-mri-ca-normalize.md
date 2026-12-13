@@ -9,7 +9,7 @@ Status `experimental`. Generated 2026-12-13 on Linux x86_64 from commit `3da1dba
 
 The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_normalize` call (`-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz RB_all_2020-01-02.gca transforms/talairach.lta norm.mgz`, both streams), replayed with the port at one thread; `norm.mgz`, `ctrl_pts.mgz` (their provenance aside) and the exit status compared:
 
-- `reproduce`: 0 of 0 steps reproduced on 0 runs.
+- `reproduce`: 12 of 12 steps reproduced on 12 runs.
 - `fix`: 0 of 12 steps reproduced on 12 runs (the other 12 differ where the defects the default corrects change them: FS-1461, GLIBC-07).
 
 ## The whole program against the official one

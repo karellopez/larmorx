@@ -319,40 +319,46 @@ fn dilate_plain(
     let (bw, bh) = ((xmax - xmin + 1) as usize, (ymax - ymin + 1) as usize);
     let bd = (zmax - zmin + 1) as usize;
     let plain = PlainVoxels::of(d);
-    let mut vals = vec![0.0f32; bw * bh * bd];
+    // a few slices of the box at a time (two per thread, at least 8): FreeSurfer writes into the
+    // destination and holds no copy, so neither does this beyond those slices (the memory rule)
+    let chunk = (2 * g.threads.max(1)).max(8).min(bd);
+    let mut vals = vec![0.0f32; bw * bh * chunk];
     for f in 0..nf {
-        on_slabs(g.threads, &mut vals, bw * bh, |k0, part| {
-            for (k, sl) in part.chunks_mut(bw * bh).enumerate() {
-                let z = zmin + (k0 + k) as i32;
-                for y in ymin..=ymax {
-                    for x in xmin..=xmax {
-                        let mut max_val = 0.0f64;
-                        for z0 in -1..=1 {
-                            let zi = (z + z0).clamp(0, dd - 1);
-                            for y0 in -1..=1 {
-                                let yi = (y + y0).clamp(0, h - 1);
-                                for x0 in -1..=1 {
-                                    let xi = (x + x0).clamp(0, w - 1);
-                                    let val = f64::from(at(idx(xi, yi, zi, f)));
-                                    if val > max_val {
-                                        max_val = val;
+        for c0 in (0..bd).step_by(chunk) {
+            let n = chunk.min(bd - c0);
+            on_slabs(g.threads, &mut vals[..bw * bh * n], bw * bh, |k0, part| {
+                for (k, sl) in part.chunks_mut(bw * bh).enumerate() {
+                    let z = zmin + (c0 + k0 + k) as i32;
+                    for y in ymin..=ymax {
+                        for x in xmin..=xmax {
+                            let mut max_val = 0.0f64;
+                            for z0 in -1..=1 {
+                                let zi = (z + z0).clamp(0, dd - 1);
+                                for y0 in -1..=1 {
+                                    let yi = (y + y0).clamp(0, h - 1);
+                                    for x0 in -1..=1 {
+                                        let xi = (x + x0).clamp(0, w - 1);
+                                        let val = f64::from(at(idx(xi, yi, zi, f)));
+                                        if val > max_val {
+                                            max_val = val;
+                                        }
                                     }
                                 }
                             }
+                            sl[(y - ymin) as usize * bw + (x - xmin) as usize] = max_val as f32;
                         }
-                        sl[(y - ymin) as usize * bw + (x - xmin) as usize] = max_val as f32;
                     }
                 }
-            }
-        });
-        let mut i = 0;
-        for z in zmin..=zmax {
-            for y in ymin..=ymax {
-                for x in xmin..=xmax {
-                    let v = vals[i];
-                    i += 1;
-                    if !plain.is_some_and(|p| set_plain(g, d, &p, x, y, z, f, v)) {
-                        mri_set_vox_val(g, err, d, x, y, z, f, v, 0)?;
+            });
+            let mut i = 0;
+            for z in zmin + c0 as i32..zmin + (c0 + n) as i32 {
+                for y in ymin..=ymax {
+                    for x in xmin..=xmax {
+                        let v = vals[i];
+                        i += 1;
+                        if !plain.is_some_and(|p| set_plain(g, d, &p, x, y, z, f, v)) {
+                            mri_set_vox_val(g, err, d, x, y, z, f, v, 0)?;
+                        }
                     }
                 }
             }
@@ -3004,6 +3010,7 @@ mod tests {
                         (1, 4, 3, 1, 2),
                         (5, 6, 7, 1, 0),
                         (11, 3, 9, 2, 40),
+                        (4, 3, 37, 2, 5),
                     ] {
                         let mut g = Globals::new(mode);
                         let (mut o, mut e) = (Vec::new(), Vec::new());
@@ -3080,7 +3087,7 @@ mod tests {
                 }
             }
         }
-        assert!(cases >= 160);
+        assert!(cases >= 190);
     }
 
     /// `MRImask`'s loop straight on the buffers ([`mask_plain`]) gives the voxel functions'

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "freesurfer-mri-ca-register-compare"))
-import compare  # noqa: E402
+import compare
 
 
 def main() -> int:
@@ -24,14 +24,20 @@ def main() -> int:
     ref = compare.read_m3z(compare.subject_mri(a.head) / "transforms" / "talairach.m3z")
     lab = np.frombuffer(ref["tags"][12], dtype=">i4").reshape(ref["dims"])
     for v in a.variants.split(","):
-        path = Path(v) if "/" in v else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        path = (
+            Path(v)
+            if "/" in v
+            else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        )
         m = compare.read_m3z(path)
-        for l in (int(x) for x in a.labels.split(",")):
-            sel = lab == l
+        for lb in (int(x) for x in a.labels.split(",")):
+            sel = lab == lb
             dp = (m["pos"] - ref["pos"])[sel].mean(axis=0)
             do = (m["orig"] - ref["orig"])[sel].mean(axis=0)
-            print(f"{Path(v).name[-14:]:14s} label {l:3d} nodes {int(sel.sum()):6d} pos {dp[0]:+.3f} {dp[1]:+.3f} {dp[2]:+.3f}"
-                  f"  orig {do[0]:+.3f} {do[1]:+.3f} {do[2]:+.3f}")
+            print(
+                f"{Path(v).name[-14:]:14s} label {lb:3d} nodes {int(sel.sum()):6d} pos {dp[0]:+.3f} {dp[1]:+.3f} {dp[2]:+.3f}"
+                f"  orig {do[0]:+.3f} {do[1]:+.3f} {do[2]:+.3f}"
+            )
     return 0
 
 

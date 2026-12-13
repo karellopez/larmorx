@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "freesurfer-mri-ca-register-compare"))
-import compare  # noqa: E402
+import compare
 
 
 def main() -> int:
@@ -39,23 +39,35 @@ def main() -> int:
     short = [Path(v).name if "/" in v else v for v in names]
     dists = {}
     for v in names:
-        path = Path(v) if "/" in v else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        path = (
+            Path(v)
+            if "/" in v
+            else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        )
         m = compare.read_m3z(path)
         dists[v] = np.linalg.norm((m["pos"] - ref["pos"]) * sizes, axis=-1)
     labels, counts = np.unique(lab[brain], return_counts=True)
     rows = []
-    for l, c in zip(labels, counts):
-        m = brain & (lab == l)
-        rows.append((int(l), int(c), [float(dists[v][m].mean()) for v in names]))
+    for lab_, c in zip(labels, counts, strict=True):
+        m = brain & (lab == lab_)
+        rows.append((int(lab_), int(c), [float(dists[v][m].mean()) for v in names]))
     rows.sort(key=lambda r: -r[1] * (r[2][-1] - max(r[2][:-1] or [0.0])))
     print("label nodes " + " ".join(f"{v[-10:]:>10}" for v in short) + "   (mean mm in the brain)")
-    print("  all " + f"{int(brain.sum()):6d} " + " ".join(f"{float(dists[v][brain].mean()):10.3f}" for v in names))
-    print("  p95 " + f"{int(brain.sum()):6d} " + " ".join(f"{float(np.percentile(dists[v][brain], 95)):10.3f}" for v in names))
+    print(
+        "  all "
+        + f"{int(brain.sum()):6d} "
+        + " ".join(f"{float(dists[v][brain].mean()):10.3f}" for v in names)
+    )
+    print(
+        "  p95 "
+        + f"{int(brain.sum()):6d} "
+        + " ".join(f"{float(np.percentile(dists[v][brain], 95)):10.3f}" for v in names)
+    )
     if a.labels:
         want = [int(x) for x in a.labels.split(",")]
         rows = sorted((r for r in rows if r[0] in want), key=lambda r: want.index(r[0]))
-    for l, c, ms in rows[: a.top]:
-        print(f"{l:5d} {c:6d} " + " ".join(f"{x:10.3f}" for x in ms))
+    for lb, c, ms in rows[: a.top]:
+        print(f"{lb:5d} {c:6d} " + " ".join(f"{x:10.3f}" for x in ms))
     # where along the row axis (y) the last variant's differences lie for the worst label
     return 0
 

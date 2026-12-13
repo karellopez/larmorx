@@ -11,9 +11,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "freesurfer-mri-ca-register-compare"))
-import compare  # noqa: E402
+import compare
 
-FIT = re.compile(r".*\((\d+)\): linear fit = ([0-9.]+) x \+ 0\.0 \(\d+ voxels, peak = \d+\), gca=([0-9.]+)")
+FIT = re.compile(
+    r".*\((\d+)\): linear fit = ([0-9.]+) x \+ 0\.0 \(\d+ voxels, peak = \d+\), gca=([0-9.]+)"
+)
 
 
 def peaks(lines: list[str]) -> dict[int, str]:
@@ -35,11 +37,14 @@ def main() -> int:
     mine = [peaks(Path(f).read_text(errors="replace").splitlines()) for f in logs]
     labels = sorted(set(ref) | {k for m in mine for k in m})
     print("label FreeSurfer " + " ".join(Path(f).stem[-12:] for f in logs))
-    for l in labels:
-        row = [ref.get(l, "-")] + [m.get(l, "-") for m in mine]
+    for lb in labels:
+        row = [ref.get(lb, "-")] + [m.get(lb, "-") for m in mine]
         mark = "" if all(x == row[0] for x in row[1:]) else "  *"
-        print(f"{l:5d} " + " ".join(f"{x:>10}" for x in row) + mark)
-    print("differ: " + " ".join(str(sum(1 for l in labels if m.get(l) != ref.get(l))) for m in mine))
+        print(f"{lb:5d} " + " ".join(f"{x:>10}" for x in row) + mark)
+    print(
+        "differ: "
+        + " ".join(str(sum(1 for lb in labels if m.get(lb) != ref.get(lb))) for m in mine)
+    )
     return 0
 
 

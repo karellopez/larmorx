@@ -925,7 +925,7 @@ fn on_slabs<T: Send>(
     slab: usize,
     f: impl Fn(usize, &mut [T]) + Sync,
 ) {
-    let n = if slab == 0 { 0 } else { out.len() / slab };
+    let n = out.len().checked_div(slab).unwrap_or(0);
     let t = threads.clamp(1, n.max(1));
     if t == 1 {
         f(0, out);

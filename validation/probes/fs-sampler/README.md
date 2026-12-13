@@ -31,4 +31,6 @@ track A's and the clean room's relays ran beside it; the hashes of the three sid
 `mri_mask-times-r60.json`: the recorded `mri_mask -T 5 brain.mgz brainmask.mgz brain.finalsurfs.mgz`
 step (MRImask's loop straight on the buffers, relay 60) on three heads, one thread, 5 alternating rounds
 (`validation/probes/fs-speed/time_steps.py --base`): FreeSurfer 0.47-0.48 s, the port 0.48-0.49 s
-(before: 0.74-0.75 s); the rest of the port's time is reading and writing the compressed volumes.
+(before: 0.74-0.75 s); the rest of the port's time is reading and writing the compressed volumes. After zlib's
+`longest_match` counted eight bytes at a time (relay 60, `oracles/logs/fs-found-c-r60-tio.log`, 3 rounds): the
+port 0.52-0.53 s against FreeSurfer's 0.53-0.57 (the base 0.79-0.81) on the same three heads.

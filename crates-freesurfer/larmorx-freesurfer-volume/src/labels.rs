@@ -40,7 +40,7 @@ use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::mri::{MRI_SHORT, MRI_UCHAR, Mri, MriRegion};
+use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_SHORT, MRI_UCHAR, Mri, MriRegion};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::{Pair, mri_clone, mri_val_range};
@@ -70,7 +70,8 @@ pub(crate) fn int_of(g: &mut Globals, what: &str, x: f64) -> i32 {
             i32::MIN
         };
     }
-    x.trunc() as i32
+    // inside the range: the conversion truncates (no library call for `trunc`: relay 61)
+    x as i32
 }
 
 /// `MRIsmoothParcellation(mri, count)`: only for shorts (else the error `MRIsmoothParcellation():
@@ -794,8 +795,14 @@ fn label_window(
     whalf: i32,
     max_labels: i32,
     extra: Option<i32>,
+    tables: Option<&mut WindowTables>,
 ) -> Result<BTreeMap<i32, (i32, f32)>, Fatal> {
     const WHAT: &str = "MRIcomputeLabelNbhd";
+    if let Some(t) = tables
+        && let Some(win) = t.window(labels, vals, (x, y, z), whalf, max_labels, extra)
+    {
+        return Ok(win);
+    }
     let mut win: BTreeMap<i32, (i32, f32)> = BTreeMap::new();
     for xk in -whalf..=whalf {
         let xi = index(g, err, WHAT, labels, Axis::X, x + xk)?;
@@ -820,6 +827,126 @@ fn label_window(
     Ok(win)
 }
 
+/// Dense tables for [`label_window`] (relay 61 of track C): each label's count and `float` sum by
+/// label, the labels a window met, and the extra label's (FS-469) apart. A window's voxels read
+/// straight from the buffers where [`label_window`]'s calls could note nothing; its result the same
+/// map, its sums in the same window order.
+struct WindowTables {
+    count: Vec<i32>,
+    sum: Vec<f32>,
+    touched: Vec<i32>,
+}
+
+impl WindowTables {
+    /// Tables of `max_labels` entries, for 1 to 2^22 labels (`None` beyond: the map alone).
+    fn new(max_labels: i32) -> Option<WindowTables> {
+        (1..=1 << 22).contains(&max_labels).then(|| WindowTables {
+            count: vec![0; max_labels as usize],
+            sum: vec![0.0; max_labels as usize],
+            touched: Vec::new(),
+        })
+    }
+
+    /// [`label_window`]'s map from the buffers: `labels` (and `vals`, of the same extent) laid out
+    /// as `MRIalloc` makes them ([`rows::plain_elems`]: `MRIgetVoxVal`'s values), each axis's
+    /// window inside its index table (the clamped indices `index` gives, with no notice), every
+    /// label a whole `int` (no `FS-12` notice). `None`, nothing changed, otherwise.
+    fn window(
+        &mut self,
+        labels: &Mri,
+        vals: Option<&Mri>,
+        (x, y, z): (i32, i32, i32),
+        whalf: i32,
+        max_labels: i32,
+        extra: Option<i32>,
+    ) -> Option<BTreeMap<i32, (i32, f32)>> {
+        if max_labels as usize != self.count.len() || whalf < 0 {
+            return None;
+        }
+        let (ld, _) = rows::plain_elems(labels)?;
+        let lty = labels.mtype;
+        let (w, h, d) = (labels.vg.width, labels.vg.height, labels.vg.depth);
+        let vd = match vals {
+            Some(m) if (m.vg.width, m.vg.height, m.vg.depth) == (w, h, d) => {
+                Some((rows::plain_elems(m)?.0, m.mtype))
+            }
+            Some(_) => return None,
+            None => None,
+        };
+        let axis = |t: &Option<Vec<i32>>, n: i32, c: i32| -> Option<Vec<usize>> {
+            let t = t.as_deref().unwrap_or(&[]);
+            (c - whalf..=c + whalf)
+                .map(|i| {
+                    let k = i64::from(i) + i64::from(MAX_INDEX);
+                    let ok = k >= 0
+                        && k < t.len() as i64
+                        && i64::from(i) < i64::from(n) + i64::from(MAX_INDEX);
+                    if !ok {
+                        return None;
+                    }
+                    let v = Mri::index(t, i);
+                    (0..n).contains(&v).then_some(v as usize)
+                })
+                .collect()
+        };
+        let xs = axis(&labels.xi, w, x)?;
+        let ys = axis(&labels.yi, h, y)?;
+        let zs = axis(&labels.zi, d, z)?;
+        let (wu, hu) = (w as usize, h as usize);
+        let mut extra_slot = (0i32, 0.0f32);
+        let mut whole = true;
+        'all: for &xi in &xs {
+            for &yi in &ys {
+                for &zi in &zs {
+                    let li = xi + wu * (yi + hu * zi);
+                    let v = f64::from(rows::elem_f32(ld, li, lty));
+                    if v.is_nan() || v >= 2147483648.0 || v <= -2147483649.0 {
+                        whole = false;
+                        break 'all;
+                    }
+                    let label = v.trunc() as i32;
+                    let slot = if (0..max_labels).contains(&label) {
+                        let l = label as usize;
+                        if self.count[l] == 0 {
+                            self.touched.push(label);
+                        }
+                        self.count[l] += 1;
+                        &mut self.sum[l]
+                    } else if extra == Some(label) {
+                        extra_slot.0 += 1;
+                        &mut extra_slot.1
+                    } else {
+                        continue;
+                    };
+                    if let Some((vdata, vty)) = vd {
+                        // the value just read is the first operand (its NaN kept)
+                        *slot = add(rows::elem_f32(vdata, li, vty), *slot);
+                    }
+                }
+            }
+        }
+        let mut win = BTreeMap::new();
+        for &l in &self.touched {
+            let l = l as usize;
+            if whole {
+                win.insert(l as i32, (self.count[l], self.sum[l]));
+            }
+            self.count[l] = 0;
+            self.sum[l] = 0.0;
+        }
+        self.touched.clear();
+        if !whole {
+            return None;
+        }
+        if let Some(e) = extra
+            && extra_slot.0 > 0
+        {
+            win.insert(e, extra_slot);
+        }
+        Some(win)
+    }
+}
+
 /// A label's mean in a window of [`label_window`] (`MRIcomputeLabelNbhd`'s `label_means`: the
 /// sum divided by the count in `float`, 0 for a label the window does not hold).
 fn window_mean(win: &BTreeMap<i32, (i32, f32)>, label: i32) -> f32 {
@@ -827,6 +954,70 @@ fn window_mean(win: &BTreeMap<i32, (i32, f32)>, label: i32) -> f32 {
         Some(&(c, s)) if c > 0 => div(s, c as f32),
         _ => 0.0,
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The tests' switch to the voxel loops alone (no prescan, no window tables).
+    static SLOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the tests asked for the voxel loops alone.
+fn slow() -> bool {
+    #[cfg(test)]
+    if SLOW.with(|c| c.get()) {
+        return true;
+    }
+    false
+}
+
+/// [`counted_voxels`] unless the tests asked for the voxel loops alone.
+fn prescan(mri: &Mri, border: &Mri, label: i32) -> Option<Vec<(i32, i32, i32)>> {
+    if slow() {
+        return None;
+    }
+    counted_voxels(mri, border, label)
+}
+
+/// The voxels of `mri` whose label is `label` or that lie on the border (`border`'s frame 0 not 0),
+/// x outermost, then y, then z: the voxels [`mri_voxels_in_label_with_partial_volume_effects`]'
+/// loop does not pass over, found straight from the buffers (relay 61 of track C) where both
+/// volumes are laid out as `MRIalloc` makes them ([`rows::plain_elems`]), of one extent, and every
+/// value of both is a whole `int` (no `FS-12` notice): there the loop's reads of the voxels it
+/// passes over note nothing. `None` otherwise (the loop then visits every voxel).
+fn counted_voxels(mri: &Mri, border: &Mri, label: i32) -> Option<Vec<(i32, i32, i32)>> {
+    let (md, _) = rows::plain_elems(mri)?;
+    let (bd, _) = rows::plain_elems(border)?;
+    let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
+    if (border.vg.width, border.vg.height, border.vg.depth) != (w, h, d) {
+        return None;
+    }
+    let whole = |v: f32| {
+        let x = f64::from(v);
+        (!(x.is_nan() || x >= 2147483648.0 || x <= -2147483649.0)).then_some(x as i32)
+    };
+    let (mty, bty) = (mri.mtype, border.mtype);
+    let (wu, hu, du) = (w as usize, h as usize, d as usize);
+    let mut keys: Vec<u64> = Vec::new();
+    for z in 0..du {
+        for y in 0..hu {
+            let row = wu * (y + hu * z);
+            for x in 0..wu {
+                let l = whole(rows::elem_f32(md, row + x, mty))?;
+                let b = whole(rows::elem_f32(bd, row + x, bty))?;
+                if l == label || b != 0 {
+                    keys.push(((x * hu + y) * du + z) as u64);
+                }
+            }
+        }
+    }
+    keys.sort_unstable();
+    let (hu, du) = (hu as u64, du as u64);
+    Some(
+        keys.into_iter()
+            .map(|k| ((k / du / hu) as i32, (k / du % hu) as i32, (k % du) as i32))
+            .collect(),
+    )
 }
 
 /// Linux's default stack (8 MiB): FreeSurfer's three tables of `maxlabels` entries (4 bytes each)
@@ -899,164 +1090,169 @@ pub fn mri_voxels_in_label_with_partial_volume_effects(
     };
     let mut volume = 0.0f32;
     let mut stack_noted = false;
-    for x in 0..mri.vg.width {
-        for y in 0..mri.vg.height {
-            for z in 0..mri.vg.depth {
-                let v = mri_get_vox_val(g, err, mri, x, y, z, 0, 0)?;
-                let vox_label = int_of(g, WHAT, f64::from(v));
-                let b = mri_get_vox_val(g, err, border_vol, x, y, z, 0, 0)?;
-                let border = int_of(g, WHAT, f64::from(b));
-                if vox_label != label && border == 0 {
-                    continue;
+    let mut tables = WindowTables::new(maxlabels).filter(|_| !slow());
+    // the voxels the loop does not pass over, in its order, found in the buffers' order (relay
+    // 61 of track C); every voxel otherwise
+    let order: Box<dyn Iterator<Item = (i32, i32, i32)>> = match prescan(mri, border_vol, label) {
+        Some(v) => Box::new(v.into_iter()),
+        None => {
+            let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
+            Box::new(
+                (0..w).flat_map(move |x| (0..h).flat_map(move |y| (0..d).map(move |z| (x, y, z)))),
+            )
+        }
+    };
+    for (x, y, z) in order {
+        let v = mri_get_vox_val(g, err, mri, x, y, z, 0, 0)?;
+        let vox_label = int_of(g, WHAT, f64::from(v));
+        let b = mri_get_vox_val(g, err, border_vol, x, y, z, 0, 0)?;
+        let border = int_of(g, WHAT, f64::from(b));
+        if vox_label != label && border == 0 {
+            continue;
+        }
+        if let Some(sb) = segborder
+            && vox_label != label
+            && border != 0
+        {
+            let mut ok = false;
+            for f in 1..sb.nframes {
+                if mri_get_vox_val(g, err, sb, x, y, z, f, 0)? == label as f32 {
+                    ok = true;
+                    break;
                 }
-                if let Some(sb) = segborder
-                    && vox_label != label
-                    && border != 0
-                {
-                    let mut ok = false;
-                    for f in 1..sb.nframes {
-                        if mri_get_vox_val(g, err, sb, x, y, z, f, 0)? == label as f32 {
-                            ok = true;
-                            break;
-                        }
-                    }
-                    if !ok {
-                        continue;
-                    }
-                }
-                // FreeSurfer's three tables of `maxlabels` entries on the stack, every voxel here:
-                // a negative number ends the program at a voxel on the border (the neighbourhoods
-                // clear the tables) and, from -4 down, at any voxel (the stack itself); -1 to -3
-                // leave a voxel off the border counted as usual
-                if maxlabels < 0 && (border != 0 || maxlabels <= -4) {
-                    g.notices.add(
-                        &FS_471,
-                        format!(
-                            "{WHAT} sets aside tables of {maxlabels} labels (FreeSurfer ends here)"
-                        ),
-                    );
-                    log::error_exit(
-                        g,
-                        err,
-                        ERROR_BADPARM,
-                        &format!(
-                            "{WHAT}(): a negative maximum label number {maxlabels} (FreeSurfer crashes here)\n"
-                        ),
-                    )?;
-                    return Ok(volume);
-                }
-                if !stack_noted && 12 * i64::from(maxlabels) > STACK_BYTES {
-                    stack_noted = true;
-                    g.notices.add(
+            }
+            if !ok {
+                continue;
+            }
+        }
+        // FreeSurfer's three tables of `maxlabels` entries on the stack, every voxel here:
+        // a negative number ends the program at a voxel on the border (the neighbourhoods
+        // clear the tables) and, from -4 down, at any voxel (the stack itself); -1 to -3
+        // leave a voxel off the border counted as usual
+        if maxlabels < 0 && (border != 0 || maxlabels <= -4) {
+            g.notices.add(
+                &FS_471,
+                format!("{WHAT} sets aside tables of {maxlabels} labels (FreeSurfer ends here)"),
+            );
+            log::error_exit(
+                g,
+                err,
+                ERROR_BADPARM,
+                &format!(
+                    "{WHAT}(): a negative maximum label number {maxlabels} (FreeSurfer crashes here)\n"
+                ),
+            )?;
+            return Ok(volume);
+        }
+        if !stack_noted && 12 * i64::from(maxlabels) > STACK_BYTES {
+            stack_noted = true;
+            g.notices.add(
                         &FS_471,
                         format!(
                             "{WHAT} sets aside three tables of {maxlabels} labels on the stack, past Linux's default 8 MiB (FreeSurfer ends here); counted all the same"
                         ),
                     );
-                }
-                if border == 0 {
-                    volume = add(volume, vox_vol);
-                    continue;
-                }
-                let at = (x, y, z);
-                let near = label_window(g, err, mri, vals, at, 1, maxlabels, None)?;
-                let outside = vox_label < 0 || vox_label >= maxlabels;
-                let wide = label_window(
-                    g,
-                    err,
-                    mri,
-                    vals,
-                    at,
-                    7,
-                    maxlabels,
-                    outside.then_some(vox_label),
-                )?;
-                let Some(vm) = vals else {
-                    g.notices.add(
+        }
+        if border == 0 {
+            volume = add(volume, vox_vol);
+            continue;
+        }
+        let at = (x, y, z);
+        let near = label_window(g, err, mri, vals, at, 1, maxlabels, None, tables.as_mut())?;
+        let outside = vox_label < 0 || vox_label >= maxlabels;
+        let wide = label_window(
+            g,
+            err,
+            mri,
+            vals,
+            at,
+            7,
+            maxlabels,
+            outside.then_some(vox_label),
+            tables.as_mut(),
+        )?;
+        let Some(vm) = vals else {
+            g.notices.add(
                         &FS_470,
                         format!("{WHAT} weighs a border voxel without an intensity volume (FreeSurfer ends here)"),
                     );
-                    log::error_exit(
-                        g,
-                        err,
-                        ERROR_BADPARM,
-                        &format!(
-                            "{WHAT}(): no intensity volume for the border voxel ({x}, {y}, {z}) (FreeSurfer crashes here)\n"
-                        ),
-                    )?;
-                    return Ok(volume);
-                };
-                let val = mri_get_vox_val(g, err, vm, x, y, z, 0, 0)?;
-                if outside {
-                    g.notices.add(
+            log::error_exit(
+                g,
+                err,
+                ERROR_BADPARM,
+                &format!(
+                    "{WHAT}(): no intensity volume for the border voxel ({x}, {y}, {z}) (FreeSurfer crashes here)\n"
+                ),
+            )?;
+            return Ok(volume);
+        };
+        let val = mri_get_vox_val(g, err, vm, x, y, z, 0, 0)?;
+        if outside {
+            g.notices.add(
                         &FS_469,
                         format!(
                             "{WHAT}: the border voxel ({x}, {y}, {z}) of label {vox_label} (limit {maxlabels}) takes its label's mean in its window"
                         ),
                     );
-                }
-                let mean_label = window_mean(&wide, vox_label);
-                let wide_count = |l: i32| wide.get(&l).map_or(0, |e| e.0);
-                let mut nbr_label = -1;
-                let mut max_count = 0;
+        }
+        let mean_label = window_mean(&wide, vox_label);
+        let wide_count = |l: i32| wide.get(&l).map_or(0, |e| e.0);
+        let mut nbr_label = -1;
+        let mut max_count = 0;
+        for &t in near.keys() {
+            if t == vox_label {
+                continue;
+            }
+            let c = wide_count(t);
+            if c > max_count && mul(sub(window_mean(&wide, t), val), sub(mean_label, val)) < 0.0 {
+                max_count = c;
+                nbr_label = t;
+            }
+        }
+        if vox_label != label && nbr_label != label {
+            continue;
+        }
+        if max_count == 0 {
+            volume = add(volume, vox_vol);
+            if let Some(nl) = nbr_labels.as_deref_mut() {
                 for &t in near.keys() {
                     if t == vox_label {
                         continue;
                     }
                     let c = wide_count(t);
-                    if c > max_count
-                        && mul(sub(window_mean(&wide, t), val), sub(mean_label, val)) < 0.0
-                    {
+                    if c > max_count {
                         max_count = c;
                         nbr_label = t;
                     }
                 }
-                if vox_label != label && nbr_label != label {
-                    continue;
+                mri_set_vox_val(g, err, nl, x, y, z, 0, nbr_label as f32, 0)?;
+                if let Some(mx) = mixing.as_deref_mut() {
+                    mri_set_vox_val(g, err, mx, x, y, z, 0, 1.0, 0)?;
                 }
-                if max_count == 0 {
-                    volume = add(volume, vox_vol);
-                    if let Some(nl) = nbr_labels.as_deref_mut() {
-                        for &t in near.keys() {
-                            if t == vox_label {
-                                continue;
-                            }
-                            let c = wide_count(t);
-                            if c > max_count {
-                                max_count = c;
-                                nbr_label = t;
-                            }
-                        }
-                        mri_set_vox_val(g, err, nl, x, y, z, 0, nbr_label as f32, 0)?;
-                        if let Some(mx) = mixing.as_deref_mut() {
-                            mri_set_vox_val(g, err, mx, x, y, z, 0, 1.0, 0)?;
-                        }
-                    }
+            }
+        } else {
+            let mean_nbr = window_mean(&wide, nbr_label);
+            let mut pv = div(sub(val, mean_nbr), sub(mean_label, mean_nbr));
+            if pv > 1.0 {
+                pv = 1.0;
+            }
+            if pv < 0.0 {
+                continue;
+            }
+            if vox_label != label {
+                pv = sub(1.0, pv);
+            }
+            volume = add(mul(vox_vol, pv), volume);
+            if let Some(mx) = mixing.as_deref_mut() {
+                mri_set_vox_val(g, err, mx, x, y, z, 0, pv, 0)?;
+            }
+            if let Some(nl) = nbr_labels.as_deref_mut() {
+                let l = if vox_label != label {
+                    vox_label
                 } else {
-                    let mean_nbr = window_mean(&wide, nbr_label);
-                    let mut pv = div(sub(val, mean_nbr), sub(mean_label, mean_nbr));
-                    if pv > 1.0 {
-                        pv = 1.0;
-                    }
-                    if pv < 0.0 {
-                        continue;
-                    }
-                    if vox_label != label {
-                        pv = sub(1.0, pv);
-                    }
-                    volume = add(mul(vox_vol, pv), volume);
-                    if let Some(mx) = mixing.as_deref_mut() {
-                        mri_set_vox_val(g, err, mx, x, y, z, 0, pv, 0)?;
-                    }
-                    if let Some(nl) = nbr_labels.as_deref_mut() {
-                        let l = if vox_label != label {
-                            vox_label
-                        } else {
-                            nbr_label
-                        };
-                        mri_set_vox_val(g, err, nl, x, y, z, 0, l as f32, 0)?;
-                    }
-                }
+                    nbr_label
+                };
+                mri_set_vox_val(g, err, nl, x, y, z, 0, l as f32, 0)?;
             }
         }
     }
@@ -1329,4 +1525,213 @@ pub fn mri_clip_bright_wm(
         "MRIclipBrightWM(): nthresh={n}, wmmin={WM_MIN_VAL}, clip={DEFAULT_DESIRED_WHITE_MATTER_VALUE} "
     );
     Ok(NO_ERROR)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::{MRI_FLOAT, mri_alloc_sequence};
+
+    /// [`WindowTables`] give [`label_window`]'s maps, notices and messages: label volumes of
+    /// bytes, shorts and `float`s (fractions, negative labels, labels past the limit, the extra
+    /// label, and in some volumes NaNs, built from their bits, and values beyond the `int` range:
+    /// the voxel loop then), intensity volumes and none, windows of half-widths 1 and 7 inside,
+    /// across the edges and centred outside the volume, both modes, the tables reused from window
+    /// to window (relay 61).
+    #[test]
+    fn the_window_tables_give_the_maps() {
+        let mut seed = 0x6c77_696eu64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 33
+        };
+        let (mut cases, mut fast) = (0, 0);
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for (ty, odd) in [
+                (MRI_UCHAR, false),
+                (MRI_SHORT, false),
+                (MRI_FLOAT, false),
+                (MRI_FLOAT, true),
+            ] {
+                let mut g = Globals::new(mode);
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let (w, h, d) = (17, 16, 15);
+                let mut lab = mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, ty, 1).unwrap();
+                let mut val =
+                    mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_FLOAT, 1).unwrap();
+                let n = (w * h * d) as usize;
+                for i in 0..n {
+                    let r = next();
+                    let l = (r % 9) as i32 - 1 + if r % 13 == 0 { 40 } else { 0 };
+                    let c = lab.chunk.as_mut().unwrap();
+                    match ty {
+                        MRI_UCHAR => c[i] = l.max(0) as u8,
+                        MRI_SHORT => c[2 * i..2 * i + 2].copy_from_slice(&(l as i16).to_le_bytes()),
+                        _ => {
+                            let f = if odd && r % 97 == 0 {
+                                f32::from_bits(0x7fc0_0000 | (r as u32 & 0xff))
+                            } else if odd && r % 89 == 0 {
+                                3.0e9
+                            } else {
+                                l as f32 + (r % 4) as f32 * 0.25
+                            };
+                            c[4 * i..4 * i + 4].copy_from_slice(&f.to_le_bytes());
+                        }
+                    }
+                    let v = (next() % 100_000) as f32 / 7.0;
+                    val.chunk.as_mut().unwrap()[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
+                }
+                let mut tables = WindowTables::new(8);
+                for k in 0..120 {
+                    let at = (
+                        (next() % 23) as i32 - 3,
+                        (next() % 22) as i32 - 3,
+                        (next() % 21) as i32 - 3,
+                    );
+                    let whalf = if k % 3 == 0 { 1 } else { 7 };
+                    let extra = if k % 4 == 0 {
+                        Some(40 + (k % 9) - 1)
+                    } else {
+                        None
+                    };
+                    let vals = if k % 5 == 0 { None } else { Some(&val) };
+                    let run = |t: Option<&mut WindowTables>| {
+                        let mut g = Globals::new(mode);
+                        let mut e = Vec::new();
+                        let r = label_window(&mut g, &mut e, &lab, vals, at, whalf, 8, extra, t);
+                        let r = r.ok().map(|m| {
+                            m.into_iter()
+                                .map(|(l, (c, s))| (l, c, s.to_bits()))
+                                .collect::<Vec<_>>()
+                        });
+                        (r, e, g.notices.as_slice().to_vec())
+                    };
+                    let slow = run(None);
+                    let quick = run(tables.as_mut());
+                    assert_eq!(
+                        slow, quick,
+                        "{mode:?}, type {ty}, odd {odd}, case {k}: {at:?}"
+                    );
+                    cases += 1;
+                    if let Some(t) = tables.as_mut() {
+                        fast += usize::from(t.window(&lab, vals, at, whalf, 8, extra).is_some());
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 960);
+        assert!(fast > 300, "{fast} windows from the tables");
+    }
+
+    /// The prescan ([`counted_voxels`]) and the window tables give the voxel loops' volume, mixing
+    /// coefficients, neighbour labels, messages and notices: segmentations of bytes, shorts and
+    /// `float`s (in some a NaN or a label beyond the `int` range: the loops then), each label with
+    /// and without a given border volume (frames of neighbour labels), labels past the limit
+    /// (FS-469), both modes (relay 61).
+    #[test]
+    fn the_prescan_gives_the_loops_volume() {
+        let mut seed = 0x7076_6f6cu64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 33
+        };
+        let (w, h, d) = (10, 9, 8);
+        let n = (w * h * d) as usize;
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for (ty, odd) in [
+                (MRI_UCHAR, false),
+                (MRI_SHORT, false),
+                (MRI_FLOAT, false),
+                (MRI_FLOAT, true),
+            ] {
+                let mut g = Globals::new(mode);
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let mut seg = mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, ty, 1).unwrap();
+                let mut val =
+                    mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_FLOAT, 1).unwrap();
+                let mut sb =
+                    mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_UCHAR, 3).unwrap();
+                for i in 0..n {
+                    // blobs of labels 1 to 4 (a few 7s: past the limit of 6)
+                    let (x, y, z) = (
+                        i % w as usize,
+                        i / w as usize % h as usize,
+                        i / (w * h) as usize,
+                    );
+                    let mut l = 1 + (x / 5 + y / 4 + z / 5) % 4;
+                    if next() % 41 == 0 {
+                        l = 7;
+                    }
+                    let c = seg.chunk.as_mut().unwrap();
+                    match ty {
+                        MRI_UCHAR => c[i] = l as u8,
+                        MRI_SHORT => c[2 * i..2 * i + 2].copy_from_slice(&(l as i16).to_le_bytes()),
+                        _ => {
+                            let f = if odd && i == n / 2 {
+                                f32::from_bits(0x7fc0_0007)
+                            } else {
+                                l as f32
+                            };
+                            c[4 * i..4 * i + 4].copy_from_slice(&f.to_le_bytes());
+                        }
+                    }
+                    let v = 40.0 * l as f32 + (next() % 300) as f32 / 10.0;
+                    val.chunk.as_mut().unwrap()[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
+                    let b = sb.chunk.as_mut().unwrap();
+                    b[i] = u8::from(next() % 5 == 0);
+                    b[n + i] = (next() % 5) as u8;
+                    b[2 * n + i] = (next() % 5) as u8;
+                }
+                for label in [2, 7] {
+                    for given in [false, true] {
+                        let run = |slow: bool| {
+                            SLOW.with(|c| c.set(slow));
+                            let mut g = Globals::new(mode);
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let mut mix =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_FLOAT, 1)
+                                    .unwrap();
+                            let mut nbr =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, MRI_FLOAT, 1)
+                                    .unwrap();
+                            let r = mri_voxels_in_label_with_partial_volume_effects(
+                                &mut g,
+                                &mut o,
+                                &mut e,
+                                &seg,
+                                Some(&val),
+                                label,
+                                Some(&mut mix),
+                                Some(&mut nbr),
+                                if label == 7 { 8 } else { 6 },
+                                given.then_some(&sb),
+                            );
+                            SLOW.with(|c| c.set(false));
+                            (
+                                r.ok().map(f32::to_bits),
+                                mix.chunk,
+                                nbr.chunk,
+                                o,
+                                e,
+                                g.notices.as_slice().to_vec(),
+                            )
+                        };
+                        assert_eq!(
+                            run(true),
+                            run(false),
+                            "{mode:?}, type {ty}, odd {odd}, label {label}, given {given}"
+                        );
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 32);
+    }
 }

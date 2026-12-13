@@ -267,6 +267,11 @@ fn sample_all(
     let rows = rows4x4(m);
     let plain = plain_layout(src);
     let plain_dest = plain_layout(dest);
+    // a destination of bytes laid out as `MRIalloc` makes it: `store`'s clipping, `nint` and byte
+    // written at the voxel's place directly (relay 61 of track C; `put_plain`'s element)
+    let dense_bytes = dest.mtype == MRI_UCHAR
+        && rows::plain_elems(dest).is_some()
+        && (0..dest.nframes).contains(&(nframes_target - 1));
     // the trilinear corners straight from a source of `MRIalloc`'s layout where all eight lie
     // inside it (`FrameReader`'s values: relay 61 of track C)
     let direct = if resample_type == SAMPLE_TRILINEAR {
@@ -330,7 +335,26 @@ fn sample_all(
                             val = weighted(si_f, sj_f, sk_f, &c);
                         }
                     }
-                    store(g, dest, plain_dest, di, dj, dk, nframe, val);
+                    if dense_bytes {
+                        // `store`'s byte path on a buffer of `MRIalloc`'s layout (relay 61)
+                        let mut v = val;
+                        if f64::from(v) < 0.0 {
+                            v = 0.0;
+                        }
+                        if v > 255.0 {
+                            v = 255.0;
+                        }
+                        let k = nint(g, f64::from(v));
+                        let o = di as usize
+                            + tw as usize
+                                * (dj as usize
+                                    + th as usize * (dk as usize + td as usize * nframe as usize));
+                        if let Some(c) = dest.chunk.as_mut() {
+                            c[o] = k as u8;
+                        }
+                    } else {
+                        store(g, dest, plain_dest, di, dj, dk, nframe, val);
+                    }
                 }
             }
         }

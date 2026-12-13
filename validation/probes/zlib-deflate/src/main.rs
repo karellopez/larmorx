@@ -12,6 +12,8 @@
 //!   zlib-deflate testset <libdir>                      larmorx-core's recorded recipes
 //!   zlib-deflate gzset <libdir> <scratch>              larmorx-io's recorded gzip writer recipes
 //!   zlib-deflate inflate <libdir> <seed> <n>           zlib's decompressor (larmorx_core::zlib::Inflate)
+//!   zlib-deflate speed <libdir> <list> <rounds>        level 6's time: Ubuntu's libz and the port
+//!                                                      alternating on each file's inflated data
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::zlib::{self as z, Deflate, GzHeader};
@@ -1497,6 +1499,70 @@ fn files(dir: &str, list: &str) {
 }
 
 /// The recipes of larmorx-core's recorded digest through zlib itself (`zlib::cases`).
+/// Each gzip file's first member inflated, then compressed at level 6 (raw deflate, as `gzopen`'s
+/// `"wb"`) by Ubuntu's libz (what FreeSurfer's programs load) and by the port, alternating,
+/// `rounds` times each; the medians per file and their sums, the outputs compared (relay 61 of
+/// track C: speed only).
+fn speed(dir: &str, list: &str, rounds: u64) {
+    let (sys, _) = libs(dir);
+    let paths = std::fs::read_to_string(list).unwrap();
+    let med = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (mut tc, mut tp) = (0.0, 0.0);
+    for p in paths.lines().filter(|l| !l.is_empty()) {
+        let file = std::fs::read(p).unwrap();
+        let mut zs = zeroed();
+        // SAFETY: inflateInit2_ on a zeroed stream (gzip wrapper).
+        unsafe {
+            (sys.inflate_init2)(
+                &mut *zs,
+                31,
+                VERSION.as_ptr() as *const c_char,
+                std::mem::size_of::<ZStream>() as c_int,
+            )
+        };
+        let mut data = Vec::new();
+        let mut buf = vec![0u8; 1 << 20];
+        zs.next_in = file.as_ptr();
+        zs.avail_in = file.len() as c_uint;
+        loop {
+            zs.next_out = buf.as_mut_ptr();
+            zs.avail_out = buf.len() as c_uint;
+            // SAFETY: valid buffers.
+            let r = unsafe { (sys.inflate)(&mut *zs, z::Z_NO_FLUSH) };
+            data.extend_from_slice(&buf[..buf.len() - zs.avail_out as usize]);
+            if r == z::Z_STREAM_END {
+                break;
+            }
+            assert_eq!(r, z::Z_OK, "inflate {p}");
+        }
+        // SAFETY: as above.
+        unsafe { (sys.inflate_end)(&mut *zs) };
+        let (mut c, mut q) = (Vec::new(), Vec::new());
+        let mut same = true;
+        for _ in 0..rounds {
+            let t = std::time::Instant::now();
+            let a = raw(Some(&sys), &data, 6);
+            c.push(t.elapsed().as_secs_f64());
+            let t = std::time::Instant::now();
+            let b = raw(None, &data, 6);
+            q.push(t.elapsed().as_secs_f64());
+            same &= a == b;
+        }
+        let (mc, mq) = (med(&mut c), med(&mut q));
+        tc += mc;
+        tp += mq;
+        println!(
+            "{p}: {} bytes, libz {mc:.3} s, port {mq:.3} s{}",
+            data.len(),
+            if same { "" } else { " (OUTPUTS DIFFER)" }
+        );
+    }
+    println!("total: libz {tc:.3} s, port {tp:.3} s");
+}
+
 fn testset(dir: &str) {
     use larmorx_core::zlib::cases;
     let (sys, _) = libs(dir);
@@ -1612,6 +1678,7 @@ fn main() {
         Some("sums") => sums(&a[2], num(3), num(4)),
         Some("gz") => gz(&a[2], num(3), num(4), &a[5]),
         Some("files") => files(&a[2], &a[3]),
+        Some("speed") => speed(&a[2], &a[3], num(4)),
         Some("testset") => testset(&a[2]),
         Some("gzset") => gzset(&a[2], &a[3]),
         Some("inflate") => {

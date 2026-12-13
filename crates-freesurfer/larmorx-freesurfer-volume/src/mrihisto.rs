@@ -37,8 +37,9 @@
 
 use std::collections::HashSet;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use larmorx_core::defects::{FS_12, FS_498, FS_499, FS_500, FS_501, FS_502, FS_965};
+use larmorx_core::defects::{FS_12, FS_498, FS_499, FS_500, FS_501, FS_502, FS_965, Notice};
 use larmorx_freesurfer_core::cstd;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -275,6 +276,99 @@ pub fn mri_histogram_region(
     Ok(ret_of(fresh))
 }
 
+/// A region's bin of value `v`: `(v - min) / bin_size` in `float`, widened (`nint`'s argument).
+fn bin_quotient(v: f32, fmin: f32, bin_size: f32) -> f64 {
+    widen(div(sub(v, fmin), bin_size))
+}
+
+/// `nint(q)` where it lies in the `int` range (no notice); `None` otherwise (a NaN fails both
+/// tests: the general call notes it).
+fn nint_in_range(q: f64) -> Option<i32> {
+    let r = if q < 0.0 { q - 0.5 } else { q + 0.5 };
+    (r > -2147483649.0 && r < 2147483648.0).then_some(r as i32)
+}
+
+/// How many voxels of each byte value frame 0 holds in a region clipped to the volume, with the
+/// smallest and largest value present (relay 61 of track C).
+struct ByteCounts {
+    counts: Box<[u32; 256]>,
+    min: f32,
+    max: f32,
+}
+
+/// The [`ByteCounts`] of `region` in a volume of bytes, read straight from its rows, when the
+/// clipped region is not empty, holds fewer than 2^24 voxels (every count and partial sum of
+/// counts is then exact in `float`) and each of its rows is a run of the buffer: there
+/// `MRIvalRangeRegion` reads the same bytes with no notice and its range is the smallest and
+/// largest value present. `None` otherwise (the general loops then run).
+fn byte_counts(mri: &Mri, region: &MriRegion) -> Option<ByteCounts> {
+    if mri.mtype != MRI_UCHAR {
+        return None;
+    }
+    let (x0, x1, y0, y1, z0, z1) = clip(mri, region);
+    if x0 >= x1 || y0 >= y1 || z0 >= z1 {
+        return None;
+    }
+    let n = i64::from(x1 - x0) * i64::from(y1 - y0) * i64::from(z1 - z0);
+    if n >= 1 << 24 {
+        return None;
+    }
+    let c = mri.chunk.as_deref()?;
+    let len = (x1 - x0) as usize;
+    let mut counts = Box::new([0u32; 256]);
+    for z in z0..z1 {
+        for y in y0..y1 {
+            let o = rows::row_run(
+                mri,
+                i64::from(z),
+                i64::from(y),
+                i64::from(x0),
+                i64::from(x1),
+                1,
+            )?;
+            for &b in &c[o..o + len] {
+                counts[b as usize] += 1;
+            }
+        }
+    }
+    let lo = counts.iter().position(|&k| k > 0)?;
+    let hi = counts.iter().rposition(|&k| k > 0)?;
+    Some(ByteCounts {
+        counts,
+        min: lo as f32,
+        max: hi as f32,
+    })
+}
+
+/// The region histogram's byte tally from [`ByteCounts`]: each value's bin as the voxel loop
+/// computes it (kept below `nbins`), its count added at once (the same integer the loop's
+/// increments reach, exactly). `false`, with nothing changed, when a bin would need `nint`'s
+/// notice or lies outside the histogram (the voxel loop then counts, with its notices).
+fn tally_byte_counts(h: &mut Histogram, c: &ByteCounts, fmin: f32, nbins: i32) -> bool {
+    let mut bins = [0usize; 256];
+    for (v, &k) in c.counts.iter().enumerate() {
+        if k == 0 {
+            continue;
+        }
+        let Some(mut bin) = nint_in_range(bin_quotient(v as f32, fmin, h.bin_size)) else {
+            return false;
+        };
+        if bin >= nbins {
+            bin = nbins - 1;
+        }
+        match usize::try_from(bin) {
+            Ok(i) if bin < h.nbins && i < h.counts.len() => bins[v] = i,
+            _ => return false,
+        }
+    }
+    for (v, &k) in c.counts.iter().enumerate() {
+        if k > 0 {
+            h.counts[bins[v]] += k as f32;
+        }
+    }
+    true
+}
+
 /// FreeSurfer's static `mriHistogramRegion(mri, nbins, histo, region)`: frame 0's histogram over
 /// the region clipped to the volume, of `nint(max - min + 1)` bins when `nbins` is 0, between the
 /// region's minimum and maximum (`HISTOinit`), bin `b`'s value `b bin_size + min` (in `float`);
@@ -291,8 +385,28 @@ pub fn region_histogram(
     histo: Option<&mut Histogram>,
     region: &MriRegion,
 ) -> Result<Ret<Histogram>, Fatal> {
+    // a window of bytes counted once, its range from the counts (relay 61 of track C)
+    region_histogram_from(g, err, mri, nbins, histo, region, byte_counts(mri, region))
+}
+
+/// [`region_histogram`] with the window's byte counts when they were taken ([`byte_counts`]).
+fn region_histogram_from(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    nbins: i32,
+    histo: Option<&mut Histogram>,
+    region: &MriRegion,
+    bytes: Option<ByteCounts>,
+) -> Result<Ret<Histogram>, Fatal> {
     const WHAT: &str = "mriHistogramRegion";
-    let (_, fmin, fmax) = mri_val_range_region(g, err, mri, region)?;
+    let (fmin, fmax) = match &bytes {
+        Some(c) => (c.min, c.max),
+        None => {
+            let (_, fmin, fmax) = mri_val_range_region(g, err, mri, region)?;
+            (fmin, fmax)
+        }
+    };
     let mut nbins = nbins;
     if nbins == 0 {
         nbins = span_bins(g, err, fmin, fmax)?;
@@ -342,6 +456,11 @@ pub fn region_histogram(
         );
         return Ok(Ret::Null);
     }
+    if let Some(c) = &bytes
+        && tally_byte_counts(h, c, fmin, nbins)
+    {
+        return Ok(ret_of(fresh));
+    }
     let size = rows::elem_size(ty);
     for z in z0..z1 {
         for y in y0..y1 {
@@ -357,13 +476,10 @@ pub fn region_histogram(
                 size,
             );
             let mut tally = |g: &mut Globals, v: f32| {
-                let q = widen(div(sub(v, fmin), h.bin_size));
-                let r = if q < 0.0 { q - 0.5 } else { q + 0.5 };
-                // `nint` in the int range (a NaN fails both tests: the general call notes it)
-                let mut bin = if r > -2147483649.0 && r < 2147483648.0 {
-                    r as i32
-                } else {
-                    nint(g, q)
+                let q = bin_quotient(v, fmin, h.bin_size);
+                let mut bin = match nint_in_range(q) {
+                    Some(b) => b,
+                    None => nint(g, q),
                 };
                 if ty == MRI_UCHAR {
                     if bin >= nbins {
@@ -964,7 +1080,6 @@ pub fn mri_histo_segment(
     wsize: i32,
     sigma: f32,
 ) -> Result<Ret<Mri>, Fatal> {
-    const WHAT: &str = "MRIhistoSegment";
     let sigma = if sigma < 0.0 { SMOOTH_SIGMA } else { sigma };
     let mut fresh = None;
     let (src, lab): (Option<&Mri>, &mut Mri) = match p {
@@ -983,155 +1098,79 @@ pub fn mri_histo_segment(
         let s = src.unwrap_or(lab);
         (s.vg.width, s.vg.height, s.vg.depth)
     };
-    let whalf = wsize / 2;
-    let mut region = MriRegion {
-        dx: wsize,
-        dy: wsize,
-        dz: wsize,
-        ..MriRegion::default()
+    let a = SegArgs {
+        wm_low,
+        wm_hi,
+        gray_hi,
+        wsize,
+        whalf: wsize / 2,
+        sigma,
     };
-    let mut histo: Option<Histogram> = None;
-    let mut hsmooth: Option<Histogram> = None;
+    // the voxels on the run's threads where each one's label depends on the source only (relay
+    // 61 of track C); `None` (nothing changed) sends the voxels through FreeSurfer's loop
+    let threaded = match src {
+        Some(s) => segment_threads(g, s, lab, &a),
+        None => None,
+    };
     let (mut nvox, mut nlabeled) = (0i32, 0i32);
-    for z in 0..depth {
-        diag::diag_show_pct_done(g, err, z as f32 / (depth - 1) as f32, 5);
-        for y in 0..height {
-            let (zl, yl) = (i64::from(z), i64::from(y));
-            rows::touch(g, WHAT, lab, zl, yl);
-            rows::touch(g, WHAT, src.unwrap_or(lab), zl, yl);
-            for x in 0..width {
-                let xl = i64::from(x);
-                let label = byte(rows::read(g, WHAT, lab, zl, yl, xl, MRI_UCHAR));
-                let in_val = byte(rows::read(
+    if let Some(slices) = threaded {
+        for z in 0..depth {
+            diag::diag_show_pct_done(g, err, z as f32 / (depth - 1) as f32, 5);
+        }
+        for (z, sl) in slices.into_iter().enumerate() {
+            g.notices.extend(sl.notices);
+            nvox += sl.nvox;
+            nlabeled += sl.nlabeled;
+            for (&i, &v) in sl.at.iter().zip(&sl.labels) {
+                let (y, x) = (i64::from(i / width as u32), i64::from(i % width as u32));
+                rows::write(
                     g,
-                    WHAT,
-                    src.unwrap_or(lab),
-                    zl,
-                    yl,
-                    xl,
+                    HISTO_SEG,
+                    lab,
+                    z as i64,
+                    y,
+                    x,
                     MRI_UCHAR,
-                ));
-                if label != MRI_AMBIGUOUS {
-                    continue;
-                }
-                nvox += 1;
-                region.x = x.wrapping_sub(whalf);
-                region.y = y.wrapping_sub(whalf);
-                region.z = z.wrapping_sub(whalf);
-                let s = src.unwrap_or(lab);
-                match region_histogram(g, err, s, 0, histo.as_mut(), &region)? {
-                    Ret::New(h) => histo = Some(h),
-                    Ret::Given => {}
-                    Ret::Null => histo = None,
-                }
-                let Some(hh) = histo.as_ref() else {
-                    g.notices.add(
-                        &FS_501,
-                        "a missing region histogram smoothed (FreeSurfer crashes)",
-                    );
-                    log::error_exit(
+                    Num::I(i64::from(v)),
+                );
+            }
+        }
+    } else {
+        let mut histo: Option<Histogram> = None;
+        let mut hsmooth: Option<Histogram> = None;
+        for z in 0..depth {
+            diag::diag_show_pct_done(g, err, z as f32 / (depth - 1) as f32, 5);
+            for y in 0..height {
+                let (zl, yl) = (i64::from(z), i64::from(y));
+                rows::touch(g, HISTO_SEG, lab, zl, yl);
+                rows::touch(g, HISTO_SEG, src.unwrap_or(lab), zl, yl);
+                for x in 0..width {
+                    let xl = i64::from(x);
+                    let label = byte(rows::read(g, HISTO_SEG, lab, zl, yl, xl, MRI_UCHAR));
+                    let s = src.unwrap_or(lab);
+                    let in_val = byte(rows::read(g, HISTO_SEG, s, zl, yl, xl, MRI_UCHAR));
+                    if label != MRI_AMBIGUOUS {
+                        continue;
+                    }
+                    nvox += 1;
+                    let new = match segment_voxel(
                         g,
                         err,
-                        ERROR_UNSUPPORTED,
-                        &format!(
-                            "{WHAT}: no region histogram to smooth (FreeSurfer crashes here)\n"
-                        ),
-                    )?;
-                    return Ok(Ret::Null);
-                };
-                if let Ret::New(h) = histo_smooth(g, hh, hsmooth.as_mut(), sigma) {
-                    hsmooth = Some(h);
-                }
-                let hs = hsmooth.as_ref().expect("a smoothed histogram");
-                let peak_value = |g: &mut Globals, b: i32| -> i32 {
-                    let v = usize::try_from(b)
-                        .ok()
-                        .and_then(|i| hs.bins.get(i))
-                        .copied()
-                        .unwrap_or(0.0);
-                    int_of(g, WHAT, f64::from(v))
-                };
-                let mut wm_peak = histo_find_last_peak_in_region(
-                    hs,
-                    PEAK_SEPARATION,
-                    MIN_VOXELS_PCT,
-                    wm_low,
-                    wm_hi.wrapping_sub(PEAK_SEPARATION / 2 + 2),
-                );
-                if wm_peak >= 0 {
-                    wm_peak = peak_value(g, wm_peak);
-                }
-                let gray_lo = GRAY_LOW + PEAK_SEPARATION / 2 + 2;
-                let mut gray_peak = histo_find_last_peak_in_region(
-                    hs,
-                    PEAK_SEPARATION,
-                    MIN_VOXELS_PCT,
-                    gray_lo,
-                    wm_peak.wrapping_sub(PEAK_SEPARATION - 1),
-                );
-                if gray_peak >= 0 {
-                    gray_peak = peak_value(g, gray_peak);
-                }
-                if gray_peak >= 0 && wm_peak >= 0 {
-                    let mut seen = HashSet::new();
-                    while gray_peak > gray_hi {
-                        // white matter is bimodal
-                        wm_peak = gray_peak;
-                        if !seen.insert(wm_peak) {
-                            g.notices.add(
-                                &FS_502,
-                                "the gray-matter peak search came back to a peak it had found (FreeSurfer never ends)",
-                            );
-                            log::error_exit(
-                                g,
-                                err,
-                                ERROR_BADPARM,
-                                &format!(
-                                    "{WHAT}: the gray-matter peak {gray_peak} stays above {gray_hi} (FreeSurfer never ends here)\n"
-                                ),
-                            )?;
-                            return Ok(Ret::Null);
-                        }
-                        gray_peak = histo_find_last_peak_in_region(
-                            hs,
-                            PEAK_SEPARATION,
-                            MIN_VOXELS_PCT,
-                            gray_lo,
-                            wm_peak.wrapping_sub(PEAK_SEPARATION - 1),
-                        );
-                        if gray_peak >= 0 {
-                            gray_peak = peak_value(g, gray_peak);
-                        }
+                        s,
+                        in_val,
+                        [x, y, z],
+                        &a,
+                        &mut histo,
+                        &mut hsmooth,
+                    )? {
+                        Some(new) => new,
+                        None => return Ok(Ret::Null),
+                    };
+                    if new != MRI_AMBIGUOUS {
+                        nlabeled += 1;
                     }
+                    rows::write(g, HISTO_SEG, lab, zl, yl, xl, MRI_UCHAR, Num::I(new));
                 }
-                let mut valley = if wm_peak < 0 || gray_peak < 0 {
-                    -1
-                } else {
-                    histo_find_valley(
-                        g,
-                        hs,
-                        VALLEY_WIDTH,
-                        gray_peak.wrapping_add(VALLEY_WIDTH - 1),
-                        wm_peak.wrapping_sub(VALLEY_WIDTH - 1),
-                    )
-                };
-                if valley >= 0 {
-                    valley = peak_value(g, valley);
-                }
-                if valley > gray_hi {
-                    valley = -1;
-                }
-                let iv = in_val as i32;
-                let new = if valley < 0 || (iv - valley).abs() <= 2 || valley >= gray_hi {
-                    MRI_AMBIGUOUS
-                } else if iv >= valley {
-                    nlabeled += 1;
-                    MRI_WHITE
-                } else {
-                    nlabeled += 1;
-                    MRI_NOT_WHITE
-                };
-                rows::write(g, WHAT, lab, zl, yl, xl, MRI_UCHAR, Num::I(new));
             }
         }
     }
@@ -1150,6 +1189,289 @@ pub fn mri_histo_segment(
         Some(m) => Ret::New(m),
         None => Ret::Given,
     })
+}
+
+/// `MRIhistoSegment`'s name in messages and notices.
+const HISTO_SEG: &str = "MRIhistoSegment";
+
+/// `MRIhistoSegment`'s parameters (`wsize / 2` as `whalf`; `sigma` already 4 when negative).
+struct SegArgs {
+    wm_low: i32,
+    wm_hi: i32,
+    gray_hi: i32,
+    wsize: i32,
+    whalf: i32,
+    sigma: f32,
+}
+
+/// The new label of an ambiguous voxel at `[x, y, z]` of value `in_val` (the source's byte):
+/// [`mri_histo_segment`]'s steps from the region histogram on, with the histograms FreeSurfer
+/// keeps from voxel to voxel; `None` where FreeSurfer would crash or never end (FS-501, FS-502:
+/// the error printed, the segmentation returns `NULL`).
+#[allow(clippy::too_many_arguments)]
+fn segment_voxel(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    s: &Mri,
+    in_val: i64,
+    [x, y, z]: [i32; 3],
+    a: &SegArgs,
+    histo: &mut Option<Histogram>,
+    hsmooth: &mut Option<Histogram>,
+) -> Result<Option<i64>, Fatal> {
+    const WHAT: &str = HISTO_SEG;
+    let region = MriRegion {
+        x: x.wrapping_sub(a.whalf),
+        y: y.wrapping_sub(a.whalf),
+        z: z.wrapping_sub(a.whalf),
+        dx: a.wsize,
+        dy: a.wsize,
+        dz: a.wsize,
+    };
+    match region_histogram(g, err, s, 0, histo.as_mut(), &region)? {
+        Ret::New(h) => *histo = Some(h),
+        Ret::Given => {}
+        Ret::Null => *histo = None,
+    }
+    let Some(hh) = histo.as_ref() else {
+        g.notices.add(
+            &FS_501,
+            "a missing region histogram smoothed (FreeSurfer crashes)",
+        );
+        log::error_exit(
+            g,
+            err,
+            ERROR_UNSUPPORTED,
+            &format!("{WHAT}: no region histogram to smooth (FreeSurfer crashes here)\n"),
+        )?;
+        return Ok(None);
+    };
+    if let Ret::New(h) = histo_smooth(g, hh, hsmooth.as_mut(), a.sigma) {
+        *hsmooth = Some(h);
+    }
+    let hs = hsmooth.as_ref().expect("a smoothed histogram");
+    let peak_value = |g: &mut Globals, b: i32| -> i32 {
+        let v = usize::try_from(b)
+            .ok()
+            .and_then(|i| hs.bins.get(i))
+            .copied()
+            .unwrap_or(0.0);
+        int_of(g, WHAT, f64::from(v))
+    };
+    let (wm_low, wm_hi, gray_hi) = (a.wm_low, a.wm_hi, a.gray_hi);
+    let mut wm_peak = histo_find_last_peak_in_region(
+        hs,
+        PEAK_SEPARATION,
+        MIN_VOXELS_PCT,
+        wm_low,
+        wm_hi.wrapping_sub(PEAK_SEPARATION / 2 + 2),
+    );
+    if wm_peak >= 0 {
+        wm_peak = peak_value(g, wm_peak);
+    }
+    let gray_lo = GRAY_LOW + PEAK_SEPARATION / 2 + 2;
+    let mut gray_peak = histo_find_last_peak_in_region(
+        hs,
+        PEAK_SEPARATION,
+        MIN_VOXELS_PCT,
+        gray_lo,
+        wm_peak.wrapping_sub(PEAK_SEPARATION - 1),
+    );
+    if gray_peak >= 0 {
+        gray_peak = peak_value(g, gray_peak);
+    }
+    if gray_peak >= 0 && wm_peak >= 0 {
+        let mut seen = HashSet::new();
+        while gray_peak > gray_hi {
+            // white matter is bimodal
+            wm_peak = gray_peak;
+            if !seen.insert(wm_peak) {
+                g.notices.add(
+                    &FS_502,
+                    "the gray-matter peak search came back to a peak it had found (FreeSurfer never ends)",
+                );
+                log::error_exit(
+                    g,
+                    err,
+                    ERROR_BADPARM,
+                    &format!(
+                        "{WHAT}: the gray-matter peak {gray_peak} stays above {gray_hi} (FreeSurfer never ends here)\n"
+                    ),
+                )?;
+                return Ok(None);
+            }
+            gray_peak = histo_find_last_peak_in_region(
+                hs,
+                PEAK_SEPARATION,
+                MIN_VOXELS_PCT,
+                gray_lo,
+                wm_peak.wrapping_sub(PEAK_SEPARATION - 1),
+            );
+            if gray_peak >= 0 {
+                gray_peak = peak_value(g, gray_peak);
+            }
+        }
+    }
+    let mut valley = if wm_peak < 0 || gray_peak < 0 {
+        -1
+    } else {
+        histo_find_valley(
+            g,
+            hs,
+            VALLEY_WIDTH,
+            gray_peak.wrapping_add(VALLEY_WIDTH - 1),
+            wm_peak.wrapping_sub(VALLEY_WIDTH - 1),
+        )
+    };
+    if valley >= 0 {
+        valley = peak_value(g, valley);
+    }
+    if valley > gray_hi {
+        valley = -1;
+    }
+    let iv = in_val as i32;
+    Ok(Some(
+        if valley < 0 || (iv - valley).abs() <= 2 || valley >= gray_hi {
+            MRI_AMBIGUOUS
+        } else if iv >= valley {
+            MRI_WHITE
+        } else {
+            MRI_NOT_WHITE
+        },
+    ))
+}
+
+/// One slice of [`segment_threads`]: the ambiguous voxels' places in the slice (`x + y width`)
+/// and new labels, the notices the slice added in order, and its counts of voxels processed and
+/// labelled.
+struct SegSlice {
+    at: Vec<u32>,
+    labels: Vec<u8>,
+    notices: Vec<Notice>,
+    nvox: i32,
+    nlabeled: i32,
+}
+
+/// [`mri_histo_segment`]'s voxels on the run's threads (relay 61 of track C), slice by slice in
+/// increasing order on each thread, each thread with a copy of the program's state and its own
+/// histograms; `None`, with nothing changed, unless the result is the voxel loop's in every bit:
+///
+/// - a source of bytes apart from the labelled volume (`MRIhistoSegment(src, src, ...)` reads the
+///   labels it writes: one thread), of the labelled volume's extent with voxels in both (no row
+///   read or written outside them, so no notice comes from the labels' reads or writes);
+/// - a voxel's label then depends on the source and its own label only, but for the histogram
+///   FreeSurfer keeps from voxel to voxel: of its state only the allocated size can show (a
+///   window of one value, one bin: its bin size is infinite when more than one bin was ever
+///   allocated, NaN when not). A thread that meets such a window before its histogram held two
+///   bins cannot know the loop's state there: `None`;
+/// - nothing written to the error stream, no error, and no state changed but notices: a thread's
+///   notices are kept per slice and added in the slices' order (one notice per defect, the first
+///   detail: the loop's own order, because each thread takes its slices in increasing order).
+fn segment_threads(g: &Globals, s: &Mri, lab: &Mri, a: &SegArgs) -> Option<Vec<SegSlice>> {
+    let (width, height, depth) = (s.vg.width, s.vg.height, s.vg.depth);
+    let threads = g.threads.min(usize::try_from(depth).ok()?);
+    if threads < 2
+        || s.mtype != MRI_UCHAR
+        || (lab.vg.width, lab.vg.height, lab.vg.depth) != (width, height, depth)
+        || s.chunk.is_none()
+        || lab.chunk.is_none()
+        || s.nframes < 1
+        || lab.nframes < 1
+        || width < 1
+        || height < 1
+    {
+        return None;
+    }
+    let state = format!("{g:?}");
+    let next = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let notices = g.notices.clone();
+    let work = |mut gw: Globals| -> Option<Vec<(usize, SegSlice)>> {
+        let mut sink: Vec<u8> = Vec::new();
+        let (mut histo, mut hsmooth): (Option<Histogram>, Option<Histogram>) = (None, None);
+        let mut done = Vec::new();
+        loop {
+            let z = next.fetch_add(1, Ordering::Relaxed);
+            if z >= depth as usize || stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let known = gw.notices.as_slice().len();
+            let mut sl = SegSlice {
+                at: Vec::new(),
+                labels: Vec::new(),
+                notices: Vec::new(),
+                nvox: 0,
+                nlabeled: 0,
+            };
+            let zl = z as i64;
+            for y in 0..height {
+                let yl = i64::from(y);
+                rows::touch(&mut gw, HISTO_SEG, lab, zl, yl);
+                rows::touch(&mut gw, HISTO_SEG, s, zl, yl);
+                for x in 0..width {
+                    let xl = i64::from(x);
+                    let label = byte(rows::read(&mut gw, HISTO_SEG, lab, zl, yl, xl, MRI_UCHAR));
+                    let in_val = byte(rows::read(&mut gw, HISTO_SEG, s, zl, yl, xl, MRI_UCHAR));
+                    if label != MRI_AMBIGUOUS {
+                        continue;
+                    }
+                    sl.nvox += 1;
+                    let wide = histo.as_ref().is_some_and(|h| h.max_bins >= 2);
+                    let new = segment_voxel(
+                        &mut gw,
+                        &mut sink,
+                        s,
+                        in_val,
+                        [x, y, z as i32],
+                        a,
+                        &mut histo,
+                        &mut hsmooth,
+                    );
+                    let one_bin = histo.as_ref().is_some_and(|h| h.nbins == 1);
+                    let Ok(Some(new)) = new else {
+                        stop.store(true, Ordering::Relaxed);
+                        return None;
+                    };
+                    if (one_bin && !wide) || !sink.is_empty() {
+                        stop.store(true, Ordering::Relaxed);
+                        return None;
+                    }
+                    if new != MRI_AMBIGUOUS {
+                        sl.nlabeled += 1;
+                    }
+                    sl.at.push(y as u32 * width as u32 + x as u32);
+                    sl.labels.push(new as u8);
+                }
+            }
+            sl.notices = gw.notices.as_slice()[known..].to_vec();
+            done.push((z, sl));
+        }
+        // no state changed but notices
+        gw.notices = notices.clone();
+        (format!("{gw:?}") == state).then_some(done)
+    };
+    let parts: Vec<Option<Vec<(usize, SegSlice)>>> = std::thread::scope(|sc| {
+        let work = &work;
+        let hs: Vec<_> = (0..threads)
+            .map(|_| {
+                let gw = g.clone();
+                sc.spawn(move || work(gw))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| h.join().expect("a segmentation thread"))
+            .collect()
+    });
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut slices: Vec<Option<SegSlice>> = (0..depth).map(|_| None).collect();
+    for part in parts {
+        for (z, sl) in part? {
+            slices[z] = Some(sl);
+        }
+    }
+    slices.into_iter().collect()
 }
 
 /// A byte read through a `BUFTYPE` pointer.
@@ -1282,5 +1604,220 @@ mod tests {
             }
         }
         assert_eq!(cases, 120);
+    }
+
+    /// A seeded generator of the tests below.
+    fn lcg(seed: u64) -> impl FnMut() -> u64 {
+        let mut seed = seed;
+        move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        }
+    }
+
+    /// The byte window's counts ([`byte_counts`], [`tally_byte_counts`]) give the voxel loop's
+    /// histogram: each region histogram of a volume of bytes against the voxel loop's (and, where
+    /// nothing is noted, against the same values stored as shorts), over windows inside, across and outside the volume (empty),
+    /// bin counts from the range and given, histograms new and given (larger and smaller), volumes
+    /// of one value, of a few and of all 256, both modes (relay 61).
+    #[test]
+    fn the_byte_window_histogram_gives_the_loops_counts() {
+        let mut next = lcg(0x6172_6531);
+        let (mut cases, mut fast) = (0, 0);
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for spread in [1u64, 3, 40, 256] {
+                let mut g = Globals::new(mode);
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let mut b =
+                    mri_alloc_sequence(&mut g, &mut o, &mut e, 11, 9, 7, MRI_UCHAR, 1).unwrap();
+                let mut sh =
+                    mri_alloc_sequence(&mut g, &mut o, &mut e, 11, 9, 7, MRI_SHORT, 1).unwrap();
+                let base = next() % 200;
+                let vals: Vec<u8> = (0..11 * 9 * 7)
+                    .map(|_| ((base + next() % spread) % 256) as u8)
+                    .collect();
+                b.chunk.as_mut().unwrap()[..vals.len()].copy_from_slice(&vals);
+                for (d, &v) in sh
+                    .chunk
+                    .as_mut()
+                    .unwrap()
+                    .as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .zip(&vals)
+                {
+                    *d = i16::from(v).to_le_bytes();
+                }
+                let mut kept: [Option<Histogram>; 3] = [None, None, None];
+                for k in 0..60 {
+                    let r = |n: &mut dyn FnMut() -> u64, lo: i64, span: u64| {
+                        (lo + (n() % span) as i64) as i32
+                    };
+                    let region = MriRegion {
+                        x: r(&mut next, -8, 22),
+                        y: r(&mut next, -8, 20),
+                        z: r(&mut next, -8, 18),
+                        dx: r(&mut next, 0, 14),
+                        dy: r(&mut next, 0, 14),
+                        dz: r(&mut next, 0, 14),
+                    };
+                    let nbins = [0, 0, 5, 300][k % 4];
+                    let given = k % 3 != 0;
+                    let mut run = |m: &Mri, slot: usize| {
+                        let mut g = Globals::new(mode);
+                        let mut e = Vec::new();
+                        let h = if given { kept[slot].as_mut() } else { None };
+                        let r = if slot == 0 {
+                            region_histogram(&mut g, &mut e, m, nbins, h, &region)
+                        } else {
+                            region_histogram_from(&mut g, &mut e, m, nbins, h, &region, None)
+                        };
+                        let r = match r {
+                            Ok(Ret::New(h)) => Some(h),
+                            Ok(Ret::Given) => kept[slot].clone(),
+                            _ => None,
+                        };
+                        if given && r.is_some() {
+                            kept[slot].clone_from(&r);
+                        }
+                        let bits = r.map(|h| {
+                            let n = h.nbins.max(0) as usize;
+                            (
+                                h.nbins,
+                                h.bin_size.to_bits(),
+                                h.counts[..n]
+                                    .iter()
+                                    .map(|v| v.to_bits())
+                                    .collect::<Vec<_>>(),
+                                h.bins[..n].iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                            )
+                        });
+                        (bits, e, g.notices.as_slice().to_vec())
+                    };
+                    let one = run(&b, 0);
+                    let other = run(&b, 1);
+                    // the shorts' loop where no bin falls below the histogram (a NaN bin size)
+                    let shorts = run(&sh, 2);
+                    if one.2.is_empty() && shorts.2.is_empty() {
+                        assert_eq!(one, shorts, "{mode:?}, spread {spread}, case {k}: shorts");
+                    }
+                    assert_eq!(
+                        one, other,
+                        "{mode:?}, spread {spread}, case {k}: {region:?}"
+                    );
+                    cases += 1;
+                    fast += usize::from(byte_counts(&b, &region).is_some());
+                }
+            }
+        }
+        assert_eq!(cases, 480);
+        assert!(fast > 120, "{fast} windows through the counts");
+    }
+
+    /// `MRIhistoSegment` on 2, 3, 5 and 8 threads gives one thread's labels, messages, notices and
+    /// counts (DIAG_SHOW's lines and the heartbeat included): bimodal sources with flat patches (a
+    /// window of one value: the thread's histogram state unknown, so the voxel loop runs), labels
+    /// with ambiguous voxels, new and given label volumes and the source relabelled in place, both
+    /// modes (relay 61).
+    #[test]
+    fn the_threaded_histo_segment_gives_one_threads_labels() {
+        let mut next = lcg(0x6873_6567);
+        let (w, h, d) = (13, 11, 9);
+        let (mut cases, mut threaded, mut changed) = (0, 0, 0);
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for flat in [0u64, 1, 2] {
+                for pair in 0..3 {
+                    for wsize in [5, 7] {
+                        let mut g0 = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut src =
+                            mri_alloc_sequence(&mut g0, &mut o, &mut e, w, h, d, MRI_UCHAR, 1)
+                                .unwrap();
+                        let mut lab =
+                            mri_alloc_sequence(&mut g0, &mut o, &mut e, w, h, d, MRI_UCHAR, 1)
+                                .unwrap();
+                        for (i, v) in src.chunk.as_mut().unwrap().iter_mut().enumerate() {
+                            let z = i / (w * h) as usize;
+                            *v = if flat == 1 && z < 3 || flat == 2 && z >= 6 {
+                                100
+                            } else if next() % 2 == 0 {
+                                (80 + next() % 12) as u8
+                            } else {
+                                (108 + next() % 10) as u8
+                            };
+                        }
+                        for v in lab.chunk.as_mut().unwrap().iter_mut() {
+                            *v = [128u8, 128, 128, 1, 255, 0][(next() % 6) as usize];
+                        }
+                        if pair == 2 {
+                            // the source relabelled in place: its ambiguous voxels are 128s
+                            let mut c = src.chunk.clone();
+                            for v in c.as_mut().unwrap().iter_mut() {
+                                if next() % 3 == 0 {
+                                    *v = 128;
+                                }
+                            }
+                            lab.chunk = c;
+                        }
+                        let run = |threads: usize| {
+                            let mut g = Globals::new(mode);
+                            g.threads = threads;
+                            g.gdiag = DIAG_SHOW | diag::DIAG_HEARTBEAT;
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let mut g1 = Globals::new(mode);
+                            let mut l =
+                                mri_alloc_sequence(&mut g1, &mut o, &mut e, w, h, d, MRI_UCHAR, 1)
+                                    .unwrap();
+                            l.chunk = lab.chunk.clone();
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let p = match pair {
+                                0 => Pair::New(&src),
+                                1 => Pair::Given(&src, &mut l),
+                                _ => Pair::Same(&mut l),
+                            };
+                            let r = mri_histo_segment(
+                                &mut g, &mut o, &mut e, p, 90, 125, 100, wsize, 3.0,
+                            );
+                            let vox = match r {
+                                Ok(Ret::New(m)) => m.chunk,
+                                Ok(Ret::Given) => l.chunk,
+                                _ => None,
+                            };
+                            (vox, o, e, g.notices.as_slice().to_vec())
+                        };
+                        let one = run(1);
+                        if one.0.as_ref() != lab.chunk.as_ref() && pair != 0 {
+                            changed += 1;
+                        }
+                        for t in [2, 3, 5, 8] {
+                            assert_eq!(
+                                one,
+                                run(t),
+                                "{mode:?}, flat {flat}, pair {pair}, wsize {wsize}, {t} threads"
+                            );
+                            cases += 1;
+                        }
+                        if pair == 1 {
+                            let mut g = Globals::new(mode);
+                            g.threads = 4;
+                            let a = SegArgs {
+                                wm_low: 90,
+                                wm_hi: 125,
+                                gray_hi: 100,
+                                wsize,
+                                whalf: wsize / 2,
+                                sigma: 3.0,
+                            };
+                            threaded += usize::from(segment_threads(&g, &src, &lab, &a).is_some());
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 144);
+        assert!(threaded >= 4, "{threaded} calls on threads");
+        assert!(changed >= 8, "{changed} calls relabelled");
     }
 }

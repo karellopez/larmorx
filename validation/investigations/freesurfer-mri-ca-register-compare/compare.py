@@ -867,6 +867,94 @@ def forms(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+#: Lines a step may print besides its empty line (the unfolding, the fold descent, a failed unfolding).
+STEP_LINES = ("iter ", "after ", "starting rms=", "neg @ (", "---------- unfolding failed")
+
+
+def log_descents(lines: list[str]) -> list[dict]:
+    """Each descent of a run's output (the spec's descent section): its registration (1 to 4), its
+    level and sub-level, its initial RMS and its step count. Every step but the one that ends the
+    descent prints an empty line (the spec's standard-output section), so the count is the empty
+    lines after the initial RMS, up to the next other line, plus one (500 empty lines: the limit of
+    500 steps, each printed); the empty line that opens the next sub-level's ``#GCAMreg#`` line is
+    not a step's."""
+    out: list[dict] = []
+    reg, lev = 0, ("?", "?")
+    i = 0
+    while i < len(lines):
+        s = lines[i]
+        if s.startswith("Starting GCAMregister()"):
+            reg += 1
+        m = re.match(r"^#GCAMreg# pass \d+ level1 (\d+) level2 (\d+)", s)
+        if m:
+            lev = (m.group(1), m.group(2))
+        if s.startswith("GCAMRegisterLevel(): init RMS"):
+            blank, j = 0, i + 1
+            while j < len(lines) and (not lines[j].strip() or lines[j].startswith(STEP_LINES)):
+                blank += not lines[j].strip()
+                j += 1
+            if j < len(lines) and lines[j].startswith("#GCAMreg#") and blank:
+                blank -= 1
+            steps = blank if blank >= 500 else blank + 1
+            end = line_form(lines[j]) if j < len(lines) else "<end of output>"
+            out.append(
+                {"reg": reg, "level": lev, "init": s.split()[-1], "steps": steps, "next": end}
+            )
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def steps(args: argparse.Namespace) -> int:
+    """FreeSurfer's step count per descent on one head (the recorded run and the perturbed and
+    threaded runs of the band), and a candidate's beside them (its ``register.log`` or any file
+    holding its standard output): where a candidate's descents end earlier or later than
+    FreeSurfer's own spread."""
+
+    def read(variant: str) -> list[str]:
+        if variant == "recorded":
+            return recorded_log(args.head)
+        return (work(args.head, variant) / "register.log").read_text(errors="replace").splitlines()
+
+    found = sorted(
+        p.name for p in work(args.head, "ref").parent.iterdir()
+        if (p / "register.log").is_file() and not p.name.startswith("cand-"))  # fmt: skip
+    names = args.variants.split(",") if args.variants else ["recorded", *found]
+    runs_ = {v: log_descents(read(v)) for v in names}
+    cand = None
+    if args.log:
+        path = Path(args.log)
+        if not path.is_file():
+            path = work(args.head, args.log) / "register.log"
+        cand = log_descents(path.read_text(errors="replace").splitlines())
+    ref = runs_[names[0]]
+    print(f"{args.head}: {len(ref)} descents in {names[0]}; columns: {', '.join(names)}"
+          + ("; candidate" if cand is not None else ""))  # fmt: skip
+    outside = 0
+    for k, d in enumerate(ref):
+        counts = [r[k]["steps"] if k < len(r) else None for r in runs_.values()]
+        known = [c for c in counts if c is not None]
+        line = (f"{k + 1:2d} reg {d['reg']} level {d['level'][0]}.{d['level'][1]} "
+                f"init {d['init']}: {' '.join('-' if c is None else str(c) for c in counts)}")  # fmt: skip
+        if cand is not None:
+            c = cand[k] if k < len(cand) else None
+            mark = ""
+            if c is None:
+                mark = " (missing)"
+            elif known and not min(known) <= c["steps"] <= max(known):
+                mark = " OUTSIDE"
+                outside += 1
+            line += f" | candidate {'-' if c is None else c['steps']}" + (
+                f" init {c['init']}" if c is not None else "") + mark  # fmt: skip
+        print(line)
+    totals = [sum(d["steps"] for d in r) for r in runs_.values()]
+    print("totals: " + " ".join(str(t) for t in totals)
+          + (f" | candidate {sum(d['steps'] for d in cand)}, {outside} descents outside FreeSurfer's"
+             " range" if cand is not None else ""))  # fmt: skip
+    return 0
+
+
 def heads(_args: argparse.Namespace) -> int:
     for head in HEADS:
         mri = subject_mri(head)
@@ -917,9 +1005,13 @@ def main() -> int:
     f.add_argument("--variants", default="")
     f.add_argument("--against", default="recorded")
     f.add_argument("--show", type=int, default=3)
+    st = sub.add_parser("steps")
+    st.add_argument("--head", default="ds000005-sub-01")
+    st.add_argument("--variants", default="")
+    st.add_argument("--log", default="")
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
-            "speed": speed, "cli": cli, "forms": forms}[a.cmd](a)  # fmt: skip
+            "speed": speed, "cli": cli, "forms": forms, "steps": steps}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

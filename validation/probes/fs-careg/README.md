@@ -23,7 +23,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   energies' bits), `llscan` (each node's own log-likelihood energy), `sse`, `rms`,
   `smooth <sigma>`, `clear`, `tsmooth`, `tjac`, `tll`, `tlabel`, `grad`, `fots` (the time-step
   search: the step it returns and the time step after it), `level` (one level of the registration
-  on the smoothed input), `register` (the whole registration), `parm <name> <value>` (the
+  on the smoothed input), `register` (the whole registration), `unfold` (`GCAMremoveNegativeNodes`:
+  the folds smoothed away, then the Jacobian-only descent if any are left), `lattice <s>` (every
+  node's position its indices times `s`), `set` / `nudge <x> <y> <z> <px> <py> <pz>` (one node's
+  position set to or moved by three numbers), `parm <name> <value>` (the
   parameters start as `main()`'s defaults; `gcam_write_grad` sets the library's global). The file's header comment lists the dump's
   layout.
 - `check.py [--set init] [--runs <prefixes>] [--port <careg_probe>] [--threads N] [--dump]
@@ -92,4 +95,12 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   Jacobian energy's correction (a `float` quotient: `docs/findings/freesurfer-mri-ca-register.md`)
   `small`, `levelcheck`, `init` (12) and `fots` (6) again identical. Timings: the findings' "Speed
   (relay 66)".
-
+- 2026-12-13 (relay 67): ops `unfold`, `lattice`, `set`, `nudge` and sets `unfold` (one nudged node,
+  two nudged nodes, a folded corner node on an exact lattice, jitter's 16,224 folds on ds000005)
+  and `levelfold` (two levels from nudged folds, `noneg` 1 then 0) added; `small` extended with
+  jitter's folds and their removal (24 folds, 9 rounds) and re-pinned (stdout `911c0be0...`; stderr
+  and morph unchanged). Results, both modes identical in every run: `small` 1 of 1, `unfold` 6 of 6
+  at one thread and 3 of 3 `--self` at four, `levelfold` 3 of 3, after the metric properties' new
+  loops `init` 12 of 12 and `grad` 6 of 6 at four threads, `fots` 3 of 3 at one, `level` 3 of 3
+  `--self` at four. The Jacobian-only descent and its `neg @` line were reached by none of these
+  states. Timings: the findings' "Speed (relay 67)".

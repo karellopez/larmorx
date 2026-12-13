@@ -387,13 +387,18 @@ same bits:
   reads only at once.
 
 Timings (`time_pieces.sh`, both sides alternating in one boxed loop, 3 rounds, medians, seconds,
-FreeSurfer / port; tracks C and the clean room's trial and the orchestrator ran beside, load 10 to
-13 of 32; logs `<scratch>/A/rl67/times-t3.log`, `times-t6.log`). M - P is 39 metric properties on
-ds000005's recorded positions (the final code); R - A three steps of a registration level (with the
-first one-pass version; the column loop's plain arithmetic came after):
+FreeSurfer / port; track C's relay 61, the clean room's trial and the orchestrator ran beside; logs
+`<scratch>/A/rl67/times-t6.log`, load 10 to 13 of 32, and `times-t9.log`, load 9 to 4). M - P is 39
+metric properties on ds000005's recorded positions; R - A three steps of one registration level from
+GCAMinit's positions; U - J the removal of jitter's 16,224 folds on the recorded positions (21
+rounds); A the set-up:
 
-| threads | M - P | R - A |
-|---|---|---|
-| 1 | 3.72 / 2.74 | 43.20 / 41.27 |
-| 4 | 1.14 / 0.86 | 24.11 / 19.36 |
-| 8 | 1.09 / 0.74 | 19.42 / 16.08 |
+| threads | A | M - P | R - A | U - J |
+|---|---|---|---|---|
+| 1 | 7.42 / 4.02 | 3.72 / 2.74 | 36.47 / 27.82 | 6.38 / 4.55 |
+| 4 | 6.94 / 3.64 | 1.14 / 0.86 | 16.81 / 13.75 | 5.01 / 3.55 |
+| 8 | 7.02 / 3.53 | 1.09 / 0.74 | 14.17 / 10.97 | 4.90 / 3.38 |
+
+The port is now faster at every count in every measured piece. (Under the machine's heavier load
+earlier in the relay, load 30 to 70, the same sets varied by up to a factor two between rounds:
+those runs are not used.)

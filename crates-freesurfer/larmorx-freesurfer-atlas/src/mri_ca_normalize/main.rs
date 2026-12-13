@@ -65,7 +65,9 @@ use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc_sequence, mri_copy_header, mri_free,
 };
-use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_copy_frame, mri_replace_values};
+use larmorx_freesurfer_volume::arith::{
+    Pair, mri_clone, mri_copy_frame, mri_replace_values, mri_val_range, mri_val_range_frame,
+};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
     Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter,
@@ -1409,10 +1411,16 @@ fn atlas_normalization(
             gcas_norm = copy_ctrl_points_from_volume(g, r, gca, t, m, n - 1)?;
         } else {
             gcas_norm = Vec::new();
+            let (_, fmin, fmax) = mri_val_range(g, r.err, mri_in)?;
+            let mut ranges = Vec::new();
+            for f in 0..gca.ninputs.max(0) {
+                ranges.push(mri_val_range_frame(g, r.err, mri_in, f)?.1);
+            }
             for &label in &NORMALIZATION_STRUCTURES {
                 let name = cma_label_to_name(label);
                 let _ = writeln!(r.out, "finding control points in {name}....");
-                let mut gs = find_control_points(g, r, &ctx, &gcas, n, label, mri_in, t)?;
+                let mut gs =
+                    find_control_points(g, r, &ctx, &gcas, n, label, mri_in, t, (fmin, fmax))?;
                 discard_unlikely_control_points(
                     g,
                     r,
@@ -1421,6 +1429,7 @@ fn atlas_normalization(
                     mri_in,
                     name,
                     o.extra_norm_range,
+                    &ranges,
                 )?;
                 if o.ctrl_point_fname.is_some()
                     && let Some(m) = mri_ctrl.as_mut()

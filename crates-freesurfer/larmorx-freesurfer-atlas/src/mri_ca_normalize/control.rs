@@ -45,7 +45,6 @@ use larmorx_freesurfer_gca::samplesio::{gca_rank_samples, gca_remove_outlying_sa
 use larmorx_freesurfer_gca::transform::{Transform, transform_invert};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc_sequence, mri_copy_header};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
-use larmorx_freesurfer_volume::arith::{mri_val_range, mri_val_range_frame};
 use larmorx_freesurfer_volume::io_frames::mri_write_frame;
 use larmorx_freesurfer_volume::sample::sample_volume_frame;
 
@@ -344,7 +343,7 @@ fn region_means(
 
 /// `find_control_points(gca, gcas, total_samples, &norm_samples, nregions, label, mri_in,
 /// transform, min_prior, ctrl_point_pct, sample_fname)`: the control points of structure `label`
-/// (see the module).
+/// (see the module); `range`: the input's `MRIvalRange`.
 #[allow(clippy::too_many_arguments)]
 pub fn find_control_points(
     g: &mut Globals,
@@ -355,6 +354,7 @@ pub fn find_control_points(
     label: i32,
     mri_in: &Mri,
     t: &mut Transform,
+    range: (f32, f32),
 ) -> Result<Vec<GcaSample>, Fatal> {
     let gca = c.gca;
     let mut mri_ctrl = None;
@@ -374,7 +374,8 @@ pub fn find_control_points(
         fname_only = file_name_remove_extension(sf);
         mri_ctrl = Some(m);
     }
-    let (_, fmin, fmax) = mri_val_range(g, r.err, mri_in)?;
+    // MRIvalRange of the input: the same for the structures of one pass (computed once there)
+    let (fmin, fmax) = range;
     let nbins = larmorx_freesurfer_gca::gca::to_int(
         g,
         f64::from(sse::add(sse::sub(fmax, fmin), 1.0)),
@@ -721,6 +722,7 @@ pub fn discard_unlikely_control_points(
     mri_in: &Mri,
     name: &str,
     extra_norm_range: f64,
+    ranges: &[Option<(f32, f32)>],
 ) -> Result<(), Fatal> {
     let nsamples = gcas.len();
     if nsamples == 0 {
@@ -731,8 +733,11 @@ pub fn discard_unlikely_control_points(
     let mut num = 0i32;
     for n in 0..gca.ninputs.max(0) {
         let mut niter = 0;
-        let (fmin, fmax) = mri_val_range_frame(g, r.err, mri_in, n)?
-            .1
+        // MRIvalRangeFrame of the input: the same for the structures of one pass
+        let (fmin, fmax) = ranges
+            .get(n as usize)
+            .copied()
+            .flatten()
             .unwrap_or((0.0, 0.0));
         let nb = nint(g, f64::from(sse::sub(fmax, fmin))).wrapping_add(1);
         let mut h = histo_init(g, r.err, None, nb, f64::from(fmin), f64::from(fmax))?.unwrap_new();

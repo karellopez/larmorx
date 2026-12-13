@@ -482,7 +482,7 @@ pub fn mri_build_voronoi_diagram(
     // each frontier voxel's mean reads only CONTROL_MARKED voxels, which no step writes)
     let frontier_ok = ctrl.mtype == MRI_UCHAR
         && (ec.w, ec.h, ec.d) == (e.w, e.h, e.d)
-        && matches!(ver, Ver::Uchar | Ver::Float);
+        && matches!(ver, Ver::Uchar | Ver::Float | Ver::Short);
     if frontier_ok {
         let mut frontier: Vec<usize> = Vec::new();
         let mut tmp0: Vec<usize> = Vec::new();
@@ -549,7 +549,8 @@ pub fn mri_build_voronoi_diagram(
                     let q = div(mean, n as f32);
                     dv[ed.at(x, y, z)] = match ver {
                         Ver::Uchar => f32::from(to_byte(g, q, what)),
-                        _ => q,
+                        Ver::Short => f32::from(nint(g, f64::from(q)) as i16),
+                        Ver::Float => q,
                     };
                     nchanged += 1;
                 }

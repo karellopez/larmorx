@@ -252,11 +252,13 @@ fn plain_floats(m: &Mri, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
     plain_voxels(m, MRI_FLOAT, w, h, d, nf)
 }
 
-/// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT` or `MRI_UCHAR`).
+/// [`plain_floats`] of a volume of type `ty` (`MRI_FLOAT`, `MRI_UCHAR` or, for `MRIcopyFrame`'s
+/// byte copy, `MRI_SHORT`: track D's relay 62).
 pub(crate) fn plain_voxels(m: &Mri, ty: i32, w: i32, h: i32, d: i32, nf: i32) -> Option<usize> {
     let size = match ty {
         MRI_FLOAT => 4usize,
         MRI_UCHAR => 1usize,
+        MRI_SHORT => 2usize,
         _ => return None,
     };
     let c = m.chunk.as_deref()?;

@@ -122,9 +122,10 @@ giving the same outputs (replays and the probe):
   speed changes); the default 12/12 differ (FS-1461 and GLIBC-07's `exp` in the histogram smoothing kernel), with
   their notices. Standard output identical to recon-all's log (ds000005 classic; the time line masked).
 - The fs-canorm probe (`validation/probes/fs-canorm/check.py`, the official program through the oracle cache, one
-  thread): seed 1, 88 cases: 75 identical, 12 skipped (undefined in FreeSurfer: FS-1462, FS-1474, FS-1477, FS-615,
-  FS-1463, FS-1472), 1 different (`-debug_voxel` without `-c`: the port's FS-1464, dropped after it); seed 2, 108
-  cases: 85 identical, 23 skipped, 0 different; the default differs only with a notice.
+  thread; from commit 3da1dba2): seed 1, 88 cases: 76 identical, 12 skipped (undefined in FreeSurfer: FS-1462,
+  FS-1474, FS-1477, FS-615, FS-1463, FS-1472; 3 of them identical anyway), 0 different (a first run found the port's
+  FS-1464 wrong: `-debug_voxel` without `-c` does not crash; dropped); seed 2, 108 cases: 85 identical, 23 skipped,
+  0 different; the default differs only with a notice.
 - Golden cases (5, the masked head): the official SHA-256 equals `reproduce`'s, on 1 and 3 threads.
 - Speed on ds000005's recorded call, FreeSurfer and the port alternating in one box (other agents running): see the
   table below (medians of 3; outputs the same at every count).
@@ -139,4 +140,6 @@ giving the same outputs (replays and the probe):
 (log: `validation/probes/fs-speed/time-ca-normalize-r62.log`), 2026-12-13 02:22-02:31, beside track A's relay 66
 and the clean room's relay 27 (load average 16-35 on 32 threads). The port's time is about 60 % of FreeSurfer's at
 each count; FreeSurfer gains nothing from threads here (its parallel loops are a small share), nor does the port.
-Memory (`tests/parity/test_memory_peak.py`, `MRI_CA_NORMALIZE_CASES`): see the record.
+Memory (`tests/parity/test_memory_peak.py`, `MRI_CA_NORMALIZE_CASES`, one thread): 749.1 MiB (`reproduce`), 745.8
+(default) against FreeSurfer's 688.2 (the allowance 765.0): the Voronoi diagram's working copies (the field and its
+marks as full-size `float` and `int` arrays, where FreeSurfer holds one byte array) are the first place to save.

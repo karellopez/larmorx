@@ -23,6 +23,7 @@ Commands (`<out>` holds the build):
     <out>/zlib-deflate files <out> <list>                 # gzip files (one path per line)
     <out>/zlib-deflate testset <out>                      # larmorx-core's recorded recipes
     <out>/zlib-deflate gzset <out> <scratch>              # larmorx-io's recorded gzip recipes
+    <out>/zlib-deflate speed <out> <list> <rounds>        # level 6's time: libz and the port
 
 Run them in a memory box (`scripts/orchestration/boxed.sh 24 ...`). The last line is
 `VERIFY-PASS` or `VERIFY-FAIL`; differences are listed on standard error.
@@ -67,3 +68,7 @@ in `docs/findings/zlib-deflate.md`):
   deflate data is the file's in all 624 (zlib's level 6), 600 byte-identical whole.
 - `testset`: zlib's digest `0x002945f52e85d35d` (96 recipes; `zlib::tests::recipes_give_zlibs_bytes`);
   `gzset`: `0xaf81bfd10cd0fb1b` (40 recipes; `znz::tests::gzip_writer_recipes_give_zlibs_files`).
+- `speed` (relay 61 of track C, speed only; other agents' runs beside it): ds000005 classic's
+  `orig`, `nu`, `norm`, `brain` and `aseg.mgz` inflated (134 MB), level 6 raw deflate, 5 rounds
+  alternating, medians: Ubuntu's libz (what FreeSurfer's programs load) 1.417 s, the port 1.327 s
+  (orig.mgz 0.483 against 0.460 s), the same bytes.

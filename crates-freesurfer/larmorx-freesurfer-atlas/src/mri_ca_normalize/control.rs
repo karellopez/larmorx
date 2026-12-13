@@ -714,6 +714,7 @@ pub fn fill_in_sample_means(g: &mut Globals, gca: &Gca, gcas: &mut [GcaSample]) 
 /// (`<name>: limiting intensities to <lo> --> <hi>`); the samples outside it (or, with several
 /// inputs, whose first input is outside the range) get the unknown label;
 /// `<n> of <total> (<pct>%) samples deleted`.
+#[allow(clippy::too_many_arguments)]
 pub fn discard_unlikely_control_points(
     g: &mut Globals,
     r: &mut Run,

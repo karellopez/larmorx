@@ -342,14 +342,8 @@ fn normalize_channel_from_label(
                 val = sse::mul64(val, f64::from(b));
                 let v = match ty {
                     MRI_UCHAR => {
-                        let c = if val < 0.0 {
-                            0.0
-                        } else if val > 255.0 {
-                            255.0
-                        } else {
-                            val
-                        };
-                        f32::from(nint(g, c) as u8)
+                        // a NaN stays NaN, as FreeSurfer's two comparisons leave it (and `clamp`)
+                        f32::from(nint(g, val.clamp(0.0, 255.0)) as u8)
                     }
                     MRI_SHORT => f32::from(nint(g, val) as i16),
                     MRI_USHRT => f32::from(nint(g, val) as u16),

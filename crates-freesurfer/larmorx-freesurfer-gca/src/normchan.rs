@@ -277,14 +277,9 @@ fn file_point_bias(
     if val.abs() < f64::from(f32::EPSILON) {
         val = 1.0;
     }
-    let mut b = (f64::from(NO_BIAS as f32) * (f64::from(mean) / val)) as f32;
-    // a NaN stays NaN, as FreeSurfer's two comparisons leave it
-    if b < MIN_BIAS {
-        b = MIN_BIAS;
-    }
-    if b > MAX_BIAS {
-        b = MAX_BIAS;
-    }
+    // a NaN stays NaN, as FreeSurfer's two comparisons leave it (and `clamp`)
+    let b =
+        ((f64::from(NO_BIAS as f32) * (f64::from(mean) / val)) as f32).clamp(MIN_BIAS, MAX_BIAS);
     Ok(Some(nint(g, f64::from(b)) as i16))
 }
 
@@ -334,8 +329,8 @@ pub fn gca_normalize_samples_one_channel(
     let nvox = (width.max(0) as usize) * (height.max(0) as usize) * (depth.max(0) as usize);
     let marked: Vec<[i32; 3]> = if fast {
         let bc = bias.chunk.as_mut().expect("a plain volume");
-        for v in bc[..2 * nvox].chunks_exact_mut(2) {
-            v.copy_from_slice(&(NO_BIAS as i16).to_le_bytes());
+        for v in bc[..2 * nvox].as_chunks_mut::<2>().0 {
+            *v = (NO_BIAS as i16).to_le_bytes();
         }
         let cc = ctrl.chunk.as_deref().expect("a plain volume");
         let (w, h) = (width as usize, height as usize);
@@ -583,11 +578,8 @@ pub fn gca_normalize_samples_one_channel(
                 };
                 val = sse::mul64(val, f64::from(b));
                 if mri.mtype == MRI_UCHAR {
-                    if val < 0.0 {
-                        val = 0.0;
-                    } else if val > 255.0 {
-                        val = 255.0;
-                    }
+                    // a NaN stays NaN, as FreeSurfer's two comparisons leave it (and `clamp`)
+                    val = val.clamp(0.0, 255.0);
                 }
                 let v = val as f32;
                 let done =

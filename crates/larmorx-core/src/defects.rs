@@ -2987,6 +2987,8 @@ defects! {
         "mri_ca_register's step search has a diagnostic line ('#FOTS# QuadFit found better minimum ...') that never prints: the diagnostics are off during the search and the line is tested before they come back; larmorx prints nothing either";
     FS_1406 = "FS-1406", "FreeSurfer", true,
         "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
+    FS_1407 = "FS-1407", "FreeSurfer", false,
+        "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in every registration but the last; reached by no recorded call; kept";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

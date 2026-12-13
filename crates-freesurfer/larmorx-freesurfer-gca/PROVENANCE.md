@@ -212,8 +212,10 @@ rounding them twice, in an atlas it then frees). `GCAapplyRenormalization` takes
 | FreeSurfer 8.2.0 | Functions | Module |
 |---|---|---|
 | `utils/gcamorph.cpp` 7101-7111, 8008-8325 (`GCAM_FOTS_OUTPUT`, `GCAM_FOTS_TIMERS` 0) | `finitep`, `gcamFindOptimalTimeStep` | `gcam_fots.rs` |
-| `utils/gcamorph.cpp` 4563-4648, 4650-5049, 9636-9650 (its start), 11557-11594, 12451-12460, 12517-12570; `utils/gcamorph.cpp` 237, 3479-3690 (`Ginvalid`'s count) | `log_integration_parms`, `GCAMregisterLevel` (the paths that need code not ported yet end with "not ported yet"), `GCAMremoveNegativeNodes` (nothing without folds), `GCAMcountCompressedNodes`, `gcamShowCompressed`, `gcamCheck` | `gcam_register.rs` |
+| `utils/gcamorph.cpp` 4563-4648, 4650-5049, 11557-11594, 12451-12460, 12517-12570; `utils/gcamorph.cpp` 237, 3479-3690 (`Ginvalid`'s count) | `log_integration_parms`, `GCAMregisterLevel` (the paths that need code not ported yet end with "not ported yet"), `GCAMcountCompressedNodes`, `gcamShowCompressed`, `gcamCheck` | `gcam_register.rs` |
 | `utils/gcamorph.cpp` 101 | `gcam_write_grad` (a field of fs.core's `Globals`) | `larmorx-freesurfer-core/src/globals.rs` |
+| `utils/gcamorph.cpp` 9636-9714, 15179-15201 (a volume of the morph's grid; another extent is not ported yet), 15551-15583 (the call without a volume), 15962-16006, 16008-16131; 7797-7845 and its end (`GCAMwriteMRI` into a given volume) (relay 67) | `GCAMremoveNegativeNodes` (`MAX_NEG_ITER`), `GCAMreadPositionsFromMRI`, `GCAMwritePositionsToMRI`, `GCAMreplaceWarpAtInvalidNodes`, `GCAMremoveSingularitiesAndReadWarpFromMRI` (the two image-sized diagnostic volumes not built: their files, `DIAG_WRITE` with `DIAG_VERBOSE_ON`, are not ported yet); `gcam_write_mri_into` | `gcam_unfold.rs`; `gcam.rs` |
+| `utils/gcamorph.cpp` 86-88, 3664-3669 (relay 67) | `Gxneg`, `Gyneg`, `Gzneg`: the last node the metric properties count as negative (a field of fs.core's `Globals`, `gcam_neg_node`; on several threads the last in the order x, y, z, one thread's answer) | `larmorx-freesurfer-core/src/globals.rs`, `gcam.rs` |
 
 Speed only, the same bits (relay 66): `gcam_energy.rs`'s `NodeLabels` (the 27 neighbours' labels of
 `different_neighbor_labels` read from one array of the call's labels, the test stopping at the
@@ -221,3 +223,9 @@ first different one), the smoothness energy's plain operations with SSE's NaN pa
 a node whose sum is a NaN (`smoothness_sse_plain`; `gcam_slabs.rs`'s `Window::values`,
 `block_rows`), the log-likelihood energy's sampler a generic closure, and the log-likelihood term's
 memo of inverse variances hashed by one multiplication (`gcam_terms.rs`'s `BitsHasher`).
+
+Speed only, the same bits (relay 67): `gcam.rs`'s metric properties on several threads in one pass
+per chunk of columns (`metric_columns`, `metric_threads`: chunks of at least two columns dealt to the
+threads in turn, the columns just outside each chunk copied first as positions and position-invalid
+marks, which the loop never changes), where relay 63's rounds computed every node into a buffer,
+waited, then stored.

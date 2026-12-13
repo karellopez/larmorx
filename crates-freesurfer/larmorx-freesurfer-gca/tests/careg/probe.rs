@@ -39,10 +39,10 @@ use larmorx_freesurfer_gca::gcam_register::{gcam_register, gcam_register_level};
 use larmorx_freesurfer_gca::gcam_step::{
     gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient,
 };
-use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
+use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::gca_free_gibbs;
 use larmorx_freesurfer_gca::read::gca_read;

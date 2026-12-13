@@ -322,3 +322,43 @@ The port is faster at every count except the registration level at four threads,
 threads on both sides; candidates: the serial loops a step runs, `GCAMremoveStatus` twice, the
 position copies, the label energy, and the metric properties).
 
+
+## The removal of folds (relay 67)
+
+`GCAMregisterLevel` calls `GCAMremoveNegativeNodes` after every step that leaves folded nodes
+(`noneg` 0 or more, as in recon-all's default path: every recorded classic
+log has `iter 0, gcam->neg = <n>` lines, 41 to 85 per run, each removal ending with `neg = 0` after
+0 to 31 rounds). Ported whole in `gcam_unfold.rs`:
+
+- The positions are written to a three-frame float volume of the grid (`GCAMwritePositionsToMRI`)
+  and read back (`GCAMreadPositionsFromMRI`): every position passes through `float` once, so the
+  morph's positions after a removal are `float` values even where no node moved.
+- `GCAMremoveSingularitiesAndReadWarpFromMRI` repeats rounds while folds remain: the folded nodes
+  marked in a byte volume of the grid (`GCAMwriteMRI(GCAM_NEG)`: a node whose original area of one
+  side is above 0 and whose current one is 0 or less), dilated `nbhd` times (`nbhd` starts at the
+  spacing minus 2, 0 for recon-all's atlas); the invalid nodes near them replaced by their valid
+  neighbours' mean warp (`GCAMreplaceWarpAtInvalidNodes`, which dilates the marks once more); then
+  every marked node, and every node with an area below 0, given the mean of its 3 x 3 x 3 block of
+  that warp (`MRIvoxelMean`, cut to the grid). Five rounds without a new lowest count grow `nbhd` by
+  one (back to 1 past 15). The loop ends after 1000 rounds unless the last one removed folds.
+- FreeSurfer also fills two image-sized byte volumes with the folded nodes' current and original
+  positions every round (16 MB each for a 256^3 image, cleared every round); they are only written
+  with `DIAG_WRITE` and `DIAG_VERBOSE_ON`. The port builds neither (that diagnostic is not ported
+  yet), so its memory during a removal is lower.
+- With folds still left, a descent on the Jacobian term alone (every other weight 0, no averaging,
+  time step 0.1, tolerance 0.01, at most 100 steps; the gradient with the input as its own smoothed
+  input). After each step the time step is set back to `parms->orig_dt`, which `mri_ca_register`
+  leaves at 0 until its last registration (`1e-6` there): every later step's search then starts
+  from 0, taken as `1e-6` with its message (FS-1407).
+- The descent's diagnostic `neg @ (x, y, z)` names FreeSurfer's `Gxneg`, `Gyneg`, `Gzneg`: the last
+  node the metric properties counted as negative. On several threads FreeSurfer's threads race for
+  them, but the line prints only when exactly one node is folded, so the value it shows is
+  determined; the port keeps the last node in the order x, y, z (one thread's answer).
+
+Checked against the official functions (the probe's `unfold` and `levelfold` sets): one nudged node
+(removed in the first round), two nudged nodes (the neighbourhood grown once, 7 rounds), a folded
+corner node on an exact lattice (6 rounds), jitter's 16,224 folds on ds000005's recorded positions
+(21 rounds), and two registration levels from nudged folds with `noneg` 1 (the step retried at
+halved time steps first) and 0. The Jacobian-only descent and the `neg @` line are reached by no
+recorded call and by none of the probe's states (each removal ended without folds); they are ported
+from the source, line by line, and wait for a state that reaches them.

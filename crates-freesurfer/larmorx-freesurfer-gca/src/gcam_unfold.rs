@@ -12,6 +12,7 @@
 
 use std::io::Write;
 
+use larmorx_core::defects::FS_1407;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
@@ -347,7 +348,9 @@ pub fn gcam_remove_singularities_and_read_warp_from_mri(
 /// <o - n>, rms=<r> (<pct>%)`, while folds remain, the RMS falls by more than the tolerance (in
 /// percent) and fewer than 100 steps were taken. After more than ten steps in a row with one fold,
 /// `neg @ (<x>, <y>, <z>): invalid = <i>, status = <s>, orig_area = <a0>, area = <a>` for the
-/// last folded node found. The parameters are restored at the end.
+/// last folded node found. The parameters are restored at the end. FS-1407: the time step set
+/// back after each step is `orig_dt`, 0 in every registration of `mri_ca_register` but its last
+/// (kept in both modes, with a notice).
 #[allow(clippy::too_many_arguments)]
 pub fn gcam_remove_negative_nodes(
     g: &mut Globals,
@@ -401,7 +404,15 @@ pub fn gcam_remove_negative_nodes(
         gcam_apply_gradient(g, out, gcam, parms);
         let last_rms = rms;
         rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
+        // FS-1407: `orig_dt` is `parms->orig_dt`, 0 in every registration of mri_ca_register but
+        // its last: the next step's search starts from 0 (kept in both modes)
         parms.dt = orig_dt;
+        if orig_dt.abs() < 1e-15 {
+            g.notices.add(
+                &FS_1407,
+                "the descent that removes the folds left after smoothing: its next step's time-step search starts from 0",
+            );
+        }
         new_neg = gcam.neg;
         let pct_change = sse::div64(sse::mul64(100.0, sse::sub64(last_rms, rms)), last_rms);
         i += 1;

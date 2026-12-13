@@ -206,6 +206,13 @@ SETS: dict[str, list[str]] = {
         "register",
         "hash",
         "rms",
+        # relay 67: the removal of folds after jitter's folds
+        "jitter",
+        "5",
+        "metric",
+        "unfold",
+        "hash",
+        "rms",
     ],
 }
 

@@ -73,7 +73,12 @@ fn morph(g: &mut Globals) -> Gcam {
 /// The negative nodes' count and the last of them (`Gxneg`, `Gyneg`, `Gzneg`).
 type Neg = (i32, (i32, i32, i32));
 
-fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, Neg, Vec<u8>) {
+fn run(
+    threads: usize,
+    show_neg: bool,
+    original: bool,
+    nans: bool,
+) -> (Vec<GcamNode>, Neg, Vec<u8>) {
     let mut g = Globals::new(UpstreamDefects::Fix);
     g.threads = threads;
     let mut env = Environment::default();
@@ -81,6 +86,9 @@ fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, Neg, V
         env.set("SHOW_NEG", "1");
     }
     let mut gc = morph(&mut g);
+    if nans {
+        with_nans(&mut gc);
+    }
     let (mut o, mut e) = (Vec::new(), Vec::new());
     if original {
         gcam_compute_original_properties(&mut g, &mut o, &mut e, &env, &mut gc).unwrap();
@@ -92,16 +100,81 @@ fn run(threads: usize, show_neg: bool, original: bool) -> (Vec<GcamNode>, Neg, V
     (gc.nodes, neg, o)
 }
 
+/// Some positions made NaN (quiet and signalling, either sign, with payloads) or infinite, from
+/// their bits (relay 67: the metric's plain arithmetic computes a NaN volume again with SSE's
+/// NaNs).
+fn with_nans(gc: &mut Gcam) {
+    let bad = [
+        f64::from_bits(0x7ff0_0000_0000_0001),
+        f64::from_bits(0xfff8_0000_0000_1234),
+        f64::from_bits(0x7ff4_0000_0000_0000),
+        f64::from_bits(0x7ff0_0000_0000_0000),
+        f64::from_bits(0xfff0_0000_0000_0000),
+        f64::from_bits(0x47ef_ffff_e000_0000),
+    ];
+    let mut r = Lcg(0x00ba_d0ff);
+    for (i, n) in gc.nodes.iter_mut().enumerate() {
+        if r.next().is_multiple_of(7) {
+            let v = bad[i % bad.len()];
+            match (i / bad.len()) % 3 {
+                0 => n.x = v,
+                1 => n.y = v,
+                _ => n.z = v,
+            }
+        }
+    }
+}
+
+/// The areas' bits, the validity marks and the count and last negative node.
+fn area_bits(nodes: &[GcamNode]) -> Vec<[u32; 4]> {
+    nodes
+        .iter()
+        .map(|n| {
+            [
+                n.area.to_bits(),
+                n.area1.to_bits(),
+                n.area2.to_bits(),
+                n.invalid as u32,
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn nan_and_infinite_positions_give_sse_bits_on_every_path() {
+    let (sse_path, neg, _) = run(1, true, false, true);
+    assert!(
+        sse_path.iter().any(|n| n.area1.is_nan()),
+        "the morph makes NaN areas"
+    );
+    for t in [1, 2, 3, 8] {
+        let (nodes, n, _) = run(t, false, false, true);
+        assert_eq!(n, neg, "{t} threads");
+        assert_eq!(area_bits(&nodes), area_bits(&sse_path), "{t} threads");
+    }
+}
+
+#[test]
+fn the_metric_properties_with_show_neg_are_those_without() {
+    // relay 67: SHOW_NEG keeps the node-by-node loop, the rest goes through the columns' loop
+    for original in [false, true] {
+        let (with, n1, _) = run(1, true, original, false);
+        let (without, n2, _) = run(1, false, original, false);
+        assert_eq!(n1, n2);
+        assert!(with == without);
+    }
+}
+
 #[test]
 fn the_metric_properties_have_one_answer_for_any_thread_count() {
     for original in [false, true] {
         for show_neg in [false, true] {
-            let (one, neg, lines) = run(1, show_neg, original);
+            let (one, neg, lines) = run(1, show_neg, original, false);
             assert!(neg.0 > 0, "the morph has negative nodes");
             assert!(original || neg.1.0 >= 0, "the last negative node is kept");
             assert_eq!(lines.is_empty(), !show_neg);
             for t in [2, 3, 5, 8] {
-                let (nodes, n, l) = run(t, show_neg, original);
+                let (nodes, n, l) = run(t, show_neg, original, false);
                 assert_eq!(n, neg, "{t} threads");
                 assert_eq!(l, lines, "{t} threads");
                 // bits, not values: the areas compared as stored

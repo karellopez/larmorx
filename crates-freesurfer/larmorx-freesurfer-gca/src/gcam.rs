@@ -1000,8 +1000,13 @@ pub fn gcam_compute_metric_properties(
     }
     let show_neg = env.get("SHOW_NEG").is_some();
     let nt = g.threads.clamp(1, width.max(1) as usize);
-    if !show_neg && nt > 1 && gcam.count() > 0 {
-        let (neg, last) = metric_threads(gcam, nt);
+    if !show_neg && gcam.count() > 0 {
+        let dims = (width, height, depth);
+        let (neg, last) = if nt > 1 {
+            metric_threads(gcam, nt)
+        } else {
+            metric_columns(dims, 0, &mut gcam.nodes, &[], &[])
+        };
         gcam.neg = neg;
         if let Some(p) = last {
             g.gcam_neg_node = p;
@@ -1138,46 +1143,56 @@ fn node_metric(
     at: impl Fn(i32, i32, i32) -> Pos,
 ) -> Metric {
     let (width, height, depth) = dims;
-    let mut m = Metric::default();
     if n.position_invalid {
-        m.flags = M_SKIP;
-        return m;
+        return Metric {
+            flags: M_SKIP,
+            ..Metric::default()
+        };
     }
+    let up = (i < width - 1 && j < height - 1 && k < depth - 1)
+        .then(|| [at(i + 1, j, k), at(i, j + 1, k), at(i, j, k + 1)]);
+    let down =
+        (i > 0 && j > 0 && k > 0).then(|| [at(i - 1, j, k), at(i, j - 1, k), at(i, j, k - 1)]);
+    metric_of(n, up, down)
+}
+
+/// The metric values of a node whose position is valid, `n`, from its neighbours after it (`up`:
+/// the next in x, y and z) and before it (`down`: the previous ones); `None` where the grid ends
+/// on that side (the area is then 0).
+#[inline(always)]
+fn metric_of(n: Pos, up: Option<[Pos; 3]>, down: Option<[Pos; 3]>) -> Metric {
+    let mut m = Metric::default();
     let mut num = 0;
     let mut area = 0f32;
-    if i < width - 1 && j < height - 1 && k < depth - 1 {
-        let ni = at(i + 1, j, k);
-        let nj = at(i, j + 1, k);
-        let nk = at(i, j, k + 1);
-        if !ni.position_invalid && !nj.position_invalid && !nk.position_invalid {
-            num += 1;
-            let a1 = triple(sub_pos(nj, n), sub_pos(nk, n), sub_pos(ni, n));
-            if a1 <= 0.0 {
-                m.flags |= M_BAD;
+    match up {
+        Some([ni, nj, nk]) => {
+            if !ni.position_invalid && !nj.position_invalid && !nk.position_invalid {
+                num += 1;
+                let a1 = triple(sub_pos(nj, n), sub_pos(nk, n), sub_pos(ni, n));
+                if a1 <= 0.0 {
+                    m.flags |= M_BAD;
+                }
+                m.area1 = a1;
+                m.flags |= M_A1;
+                area = sse::add64(f64::from(area), f64::from(a1)) as f32;
             }
-            m.area1 = a1;
-            m.flags |= M_A1;
-            area = sse::add64(f64::from(area), f64::from(a1)) as f32;
         }
-    } else {
-        m.flags |= M_A1;
+        None => m.flags |= M_A1,
     }
-    if i > 0 && j > 0 && k > 0 {
-        let ni = at(i - 1, j, k);
-        let nj = at(i, j - 1, k);
-        let nk = at(i, j, k - 1);
-        if !ni.position_invalid && !nj.position_invalid && !nk.position_invalid {
-            num += 1;
-            let a2 = triple(sub_pos(nj, n), sub_pos(nk, n), sub_pos(n, ni));
-            m.area2 = a2;
-            m.flags |= M_A2;
-            if a2 <= 0.0 {
-                m.flags |= M_BAD;
+    match down {
+        Some([ni, nj, nk]) => {
+            if !ni.position_invalid && !nj.position_invalid && !nk.position_invalid {
+                num += 1;
+                let a2 = triple(sub_pos(nj, n), sub_pos(nk, n), sub_pos(n, ni));
+                m.area2 = a2;
+                m.flags |= M_A2;
+                if a2 <= 0.0 {
+                    m.flags |= M_BAD;
+                }
+                area = sse::add64(f64::from(area), f64::from(a2)) as f32;
             }
-            area = sse::add64(f64::from(area), f64::from(a2)) as f32;
         }
-    } else {
-        m.flags |= M_A2;
+        None => m.flags |= M_A2,
     }
     if num > 0 {
         m.area = sse::div(area, num as f32);
@@ -1185,6 +1200,156 @@ fn node_metric(
         m.flags |= M_NONE;
     }
     m
+}
+
+/// What the metric properties read of a node: its position and whether that is invalid (a node of
+/// the morph, or a copy of one, [`Pos`]).
+trait Place {
+    fn xyz(&self) -> (f64, f64, f64);
+    fn position_invalid(&self) -> bool;
+}
+
+impl Place for GcamNode {
+    #[inline(always)]
+    fn xyz(&self) -> (f64, f64, f64) {
+        (self.x, self.y, self.z)
+    }
+    #[inline(always)]
+    fn position_invalid(&self) -> bool {
+        self.invalid == GCAM_POSITION_INVALID
+    }
+}
+
+impl Place for Pos {
+    #[inline(always)]
+    fn xyz(&self) -> (f64, f64, f64) {
+        (self.x, self.y, self.z)
+    }
+    #[inline(always)]
+    fn position_invalid(&self) -> bool {
+        self.position_invalid
+    }
+}
+
+/// `GCAMN_SUB(a, b, v)` of two places ([`sub_pos`]).
+#[inline(always)]
+fn sub_place(a: &impl Place, b: &impl Place) -> [f32; 3] {
+    let ((ax, ay, az), (bx, by, bz)) = (a.xyz(), b.xyz());
+    [
+        sse::sub64(ax, bx) as f32,
+        sse::sub64(ay, by) as f32,
+        sse::sub64(az, bz) as f32,
+    ]
+}
+
+/// The volume of the parallelepiped `(n, a, b, c)`, `VectorTripleProduct(b - n, c - n, a - n)` with
+/// `sign` 1, or of `(n, a, b, c)` with the first edge reversed, `(b - n, c - n, n - a)`, with
+/// `sign` -1: first in plain arithmetic, which gives the same numbers as the official build's and
+/// differs only in a NaN's bits; a NaN result is computed again with SSE's NaNs ([`sub_place`],
+/// [`triple`]) (relay 67, speed only: a NaN anywhere reaches the result).
+#[inline(always)]
+fn volume(n: &impl Place, a: &impl Place, b: &impl Place, c: &impl Place, sign: bool) -> f32 {
+    let ((nx, ny, nz), (ax, ay, az), (bx, by, bz), (cx, cy, cz)) =
+        (n.xyz(), a.xyz(), b.xyz(), c.xyz());
+    let (x1, y1, z1) = ((bx - nx) as f32, (by - ny) as f32, (bz - nz) as f32);
+    let (x2, y2, z2) = ((cx - nx) as f32, (cy - ny) as f32, (cz - nz) as f32);
+    let (x3, y3, z3) = if sign {
+        ((ax - nx) as f32, (ay - ny) as f32, (az - nz) as f32)
+    } else {
+        ((nx - ax) as f32, (ny - ay) as f32, (nz - az) as f32)
+    };
+    // `triple_product`'s operand order
+    let t1 = (y1 * z2 - z1 * y2) * x3;
+    let t2 = (z1 * x2 - x1 * z2) * y3;
+    let s = t2 + t1;
+    let v = (x1 * y2 - y1 * x2) * z3 + s;
+    if !v.is_nan() {
+        return v;
+    }
+    if sign {
+        triple(sub_place(b, n), sub_place(c, n), sub_place(a, n))
+    } else {
+        triple(sub_place(b, n), sub_place(c, n), sub_place(n, a))
+    }
+}
+
+/// One column (`x`) of [`metric_columns`]: `cur` its nodes, `prev` and `next` the columns before
+/// and after it (`None` where the grid ends; the chunk's own nodes or copies), `d` the depth. The
+/// nodes are read and stored as FreeSurfer's loop does (no node's values depend on another's
+/// stored ones); the number of negative nodes and the last of them (`(j, k)`).
+#[inline(always)]
+fn metric_column<A: Place, B: Place>(
+    cur: &mut [GcamNode],
+    prev: Option<&[A]>,
+    next: Option<&[B]>,
+    d: usize,
+) -> (i32, Option<(usize, usize)>) {
+    let h = cur.len() / d.max(1);
+    let (mut neg, mut last) = (0, None);
+    for j in 0..h {
+        for k in 0..d {
+            let jk = j * d + k;
+            let m = {
+                let cur = &*cur;
+                let n = &cur[jk];
+                if n.invalid == GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let mut m = Metric::default();
+                let mut num = 0;
+                let mut area = 0f32;
+                match next {
+                    Some(nx) if j + 1 < h && k + 1 < d => {
+                        let (ni, nj, nk) = (&nx[jk], &cur[jk + d], &cur[jk + 1]);
+                        if !ni.position_invalid()
+                            && !nj.position_invalid()
+                            && !nk.position_invalid()
+                        {
+                            num += 1;
+                            let a1 = volume(n, ni, nj, nk, true);
+                            if a1 <= 0.0 {
+                                m.flags |= M_BAD;
+                            }
+                            m.area1 = a1;
+                            m.flags |= M_A1;
+                            area = sse::add64(f64::from(area), f64::from(a1)) as f32;
+                        }
+                    }
+                    _ => m.flags |= M_A1,
+                }
+                match prev {
+                    Some(pv) if j > 0 && k > 0 => {
+                        let (ni, nj, nk) = (&pv[jk], &cur[jk - d], &cur[jk - 1]);
+                        if !ni.position_invalid()
+                            && !nj.position_invalid()
+                            && !nk.position_invalid()
+                        {
+                            num += 1;
+                            let a2 = volume(n, ni, nj, nk, false);
+                            m.area2 = a2;
+                            m.flags |= M_A2;
+                            if a2 <= 0.0 {
+                                m.flags |= M_BAD;
+                            }
+                            area = sse::add64(f64::from(area), f64::from(a2)) as f32;
+                        }
+                    }
+                    _ => m.flags |= M_A2,
+                }
+                if num > 0 {
+                    m.area = sse::div(area, num as f32);
+                } else {
+                    m.flags |= M_NONE;
+                }
+                m
+            };
+            if m.apply(&mut cur[jk]) {
+                neg += 1;
+                last = Some((j, k));
+            }
+        }
+    }
+    (neg, last)
 }
 
 /// [`gcam_compute_metric_properties`] of the columns `x0..x0 + nodes.len() / plane` (`nodes`
@@ -1200,42 +1365,38 @@ fn metric_columns(
     after: &[Pos],
 ) -> (i32, Option<(i32, i32, i32)>) {
     let (_, height, depth) = dims;
-    let (h, d) = (height as usize, depth as usize);
-    let plane = h * d;
-    let x1 = x0 + (nodes.len() / plane.max(1)) as i32;
+    let d = depth.max(0) as usize;
+    let plane = height.max(0) as usize * d;
+    if plane == 0 {
+        return (0, None);
+    }
+    let ncols = nodes.len() / plane;
     let (mut neg, mut last) = (0, None);
-    for i in x0..x1 {
-        for j in 0..height {
-            for k in 0..depth {
-                let me = ((i - x0) as usize * h + j as usize) * d + k as usize;
-                let m = {
-                    let nodes = &*nodes;
-                    let at = |a: i32, b: i32, c: i32| {
-                        let jk = b as usize * d + c as usize;
-                        if a < x0 {
-                            before[jk]
-                        } else if a >= x1 {
-                            after[jk]
-                        } else {
-                            Pos::of(&nodes[(a - x0) as usize * plane + jk])
-                        }
-                    };
-                    node_metric(dims, Pos::of(&nodes[me]), i, j, k, at)
-                };
-                if m.apply(&mut nodes[me]) {
-                    neg += 1;
-                    last = Some((i, j, k));
-                }
-            }
+    for li in 0..ncols {
+        let (head, tail) = nodes.split_at_mut(li * plane);
+        let (cur, rest) = tail.split_at_mut(plane);
+        let prev_nodes = (li > 0).then(|| &head[(li - 1) * plane..]);
+        let next_nodes = (li + 1 < ncols).then(|| &rest[..plane]);
+        let prev_copy = (li == 0 && !before.is_empty()).then_some(before);
+        let next_copy = (li + 1 == ncols && !after.is_empty()).then_some(after);
+        let (n, l) = match (prev_copy, next_copy) {
+            (None, None) => metric_column(cur, prev_nodes, next_nodes, d),
+            (Some(p), None) => metric_column(cur, Some(p), next_nodes, d),
+            (None, Some(nx)) => metric_column(cur, prev_nodes, Some(nx), d),
+            (Some(p), Some(nx)) => metric_column(cur, Some(p), Some(nx), d),
+        };
+        neg += n;
+        if let Some((j, k)) = l {
+            last = Some((x0 + li as i32, j as i32, k as i32));
         }
     }
     (neg, last)
 }
 
-/// The columns of one chunk of [`metric_threads`]: about four chunks per thread, dealt to the
-/// threads in turn (the brain's columns shared among them), at least two columns each.
+/// The columns of one chunk of [`metric_threads`]: one chunk per thread (every node costs about the
+/// same; fewer columns to copy), at least two columns each.
 fn metric_chunk_columns(width: i32, nt: usize) -> usize {
-    (width.max(1) as usize).div_ceil(nt * 4).max(2)
+    (width.max(1) as usize).div_ceil(nt).max(2)
 }
 
 /// One chunk of [`metric_threads`]: its first column, its nodes, the columns just outside it.
@@ -1245,8 +1406,8 @@ type MetricChunk<'a> = (i32, &'a mut [GcamNode], &'a [Pos], &'a [Pos]);
 /// last of them.
 type ChunkResult = (i32, i32, Option<(i32, i32, i32)>);
 
-/// [`gcam_compute_metric_properties`] on `nt` threads (no `SHOW_NEG`): chunks of columns dealt to
-/// the threads in turn, each computed and stored in one pass ([`metric_columns`]) after the
+/// [`gcam_compute_metric_properties`] on `nt` threads (no `SHOW_NEG`): chunks of columns, one per
+/// thread, each computed and stored in one pass ([`metric_columns`]) after the
 /// columns just outside it are copied (each node's values depend only on positions and
 /// position-invalid marks, which the loop does not change: the same values as one thread's); the
 /// number of negative nodes (a sum of counts) and the last of them in the order x, y, z (one

@@ -3,14 +3,14 @@
 // 2026 Karel Lopez Vilaret.
 //! `mri_ca_register`'s first pieces (track A's relay 64: `GCAMinit` from an atlas, the energies,
 //! `gcamComputeSSE`, the smoothness, Jacobian and log-likelihood terms, the integration step; relay
-//! 65: the gradient; relay 66: the time-step search and two levels of the registration) against
-//! FreeSurfer 8.2.0's official code on every platform: the SHA-256 of the official build's standard
-//! output, standard error and written morph for the fs-careg probe's small synthetic case
-//! (`tests/careg/probe.rs`'s [`probe::small_inputs`], op set `small`), recorded by
-//! `validation/probes/fs-careg/check.py --small --set small` on Linux x64 from the unit oracle's
-//! build at one thread (track A's relay 64, 2026-12-10; re-pinned as the set grew by relay 65,
-//! 2026-12-10, and relay 66, 2026-12-13), against the port's in both modes at 1, 2, 3 and 8 threads
-//! (one answer for any count).
+//! 65: the gradient; relay 66: the time-step search and two levels of the registration; relay 67:
+//! the removal of folds) against FreeSurfer 8.2.0's official code on every platform: the SHA-256 of
+//! the official build's standard output, standard error and written morph for the fs-careg probe's
+//! small synthetic case (`tests/careg/probe.rs`'s [`probe::small_inputs`], op set `small`),
+//! recorded by `validation/probes/fs-careg/check.py --small --set small` on Linux x64 from the unit
+//! oracle's build at one thread (track A's relay 64, 2026-12-10; re-pinned as the set grew by relay
+//! 65, 2026-12-10, and relays 66 and 67, 2026-12-13), against the port's in both modes at 1, 2, 3
+//! and 8 threads (one answer for any count).
 
 #[path = "careg/probe.rs"]
 mod probe;
@@ -110,6 +110,13 @@ const OPS: &[&str] = &[
     "niterations",
     "2",
     "register",
+    "hash",
+    "rms",
+    // relay 67: the removal of folds after jitter's folds
+    "jitter",
+    "5",
+    "metric",
+    "unfold",
     "hash",
     "rms",
 ];

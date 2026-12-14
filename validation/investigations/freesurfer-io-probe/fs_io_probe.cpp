@@ -47,6 +47,10 @@
 #include "matrix.h"
 #include "mri.h"
 #include "tags.h"
+#include "mri_identify.h"
+#include "DICOMRead.h"
+#include "Bruker.h"
+#include "signa.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -1629,8 +1633,187 @@ static void bcs()
   putmat(mri->bvecs);
 }
 
+// ---- part 4: the volume format probe (§25-32) ---------------------------------------------------
+
+static int rm_entry(const char *p, const struct stat *, int flag, struct FTW *);
+
+// the case's files: `-` none, or entries separated by commas, made in this order after the folder w
+// (in fx) is emptied and made again: F<name>:<size>[+<offset>:<bytes>]... a file of <size> zero bytes
+// with <bytes> written from <offset> on (bytes past <size> dropped); U<name>:... the same, then made
+// unreadable (mode 0); D<name> a folder; L<name>:<target> a symbolic link. Names, targets and bytes
+// as hex digits (no leading x), names relative to fx (w/... for the case's own files).
+static void make_case(const std::string &spec)
+{
+  nftw("w", rm_entry, 16, FTW_DEPTH | FTW_PHYS);
+  if (mkdir("w", 0700) != 0) bad("cannot make w");
+  if (spec == "-") return;
+  size_t p = 0;
+  while (p < spec.size()) {
+    size_t q = spec.find(',', p);
+    if (q == std::string::npos) q = spec.size();
+    std::string e = spec.substr(p, q - p);
+    p = q + 1;
+    if (e.empty()) continue;
+    char k = e[0];
+    size_t c = e.find(':');
+    std::string name = unhex(e.substr(1, c == std::string::npos ? std::string::npos : c - 1).c_str());
+    if (k == 'D') {
+      if (mkdir(name.c_str(), 0700) != 0) bad("cannot make a case folder");
+      continue;
+    }
+    if (c == std::string::npos) bad("a case entry needs :");
+    if (k == 'L') {
+      if (symlink(unhex(e.c_str() + c + 1).c_str(), name.c_str()) != 0) bad("cannot make a case link");
+      continue;
+    }
+    if (k != 'F' && k != 'U') bad("unknown case entry");
+    size_t plus = e.find('+', c);
+    long size = strtol(e.substr(c + 1, plus == std::string::npos ? std::string::npos : plus - c - 1).c_str(), NULL, 10);
+    std::string b((size_t)size, '\0');
+    while (plus != std::string::npos) {
+      size_t c2 = e.find(':', plus);
+      if (c2 == std::string::npos) bad("a case write needs :");
+      size_t nx = e.find('+', plus + 1);
+      long off = strtol(e.substr(plus + 1, c2 - plus - 1).c_str(), NULL, 10);
+      std::string h = unhex(e.substr(c2 + 1, nx == std::string::npos ? std::string::npos : nx - c2 - 1).c_str());
+      for (size_t i = 0; i < h.size(); i++)
+        if (off + (long)i < size) b[(size_t)off + i] = h[i];
+      plus = nx;
+    }
+    spit(name.c_str(), b);
+    if (k == 'U') chmod(name.c_str(), 0);
+  }
+}
+
+// isx T S files: the format test named T of the name S; its answer and errno
+static void isx()
+{
+  std::string t = tok();
+  std::string s = getx();
+  make_case(tok());
+  char *n = (char *)s.c_str();
+  errno = 0;
+  int r;
+  if (t == "cor") r = is_cor(n);
+  else if (t == "brik") r = is_brik(n);
+  else if (t == "siemens") r = is_siemens(n);
+  else if (t == "genesis") r = is_genesis(n);
+  else if (t == "gelx") r = is_ge_lx(n);
+  else if (t == "analyze") r = is_analyze(n);
+  else if (t == "mnc") r = is_mnc(n);
+  else if (t == "mgh") r = is_mgh(n);
+  else if (t == "bshort") r = is_bshort(n);
+  else if (t == "bfloat") r = is_bfloat(n);
+  else if (t == "bhdr") r = is_bhdr(n);
+  else if (t == "sdt") r = is_sdt(n);
+  else if (t == "gdf") r = is_gdf(n);
+  else if (t == "otl") r = is_otl(n);
+  else if (t == "ximg") r = is_ximg(n);
+  else if (t == "nifti1") r = is_nifti1(n);
+  else if (t == "nii") r = is_nii(n);
+  else if (t == "nrrd") r = is_nrrd(n);
+  else if (t == "curv") r = IDisCurv(n);
+  else if (t == "signa") r = is_signa(n);
+  else if (t == "bruker") r = is_bruker(n);
+  else bad("unknown format test");
+  puti(r);
+  puti(errno);
+}
+
+// idf H S files: the stem and name helper H of the string S; its answer and errno
+static void idf()
+{
+  std::string h = tok();
+  std::string s = getx();
+  make_case(tok());
+  char *n = (char *)s.c_str();
+  errno = 0;
+  if (h == "stem" || h == "ext" || h == "name" || h == "bstem" || h == "bfirst" || h == "bprecs") {
+    char *r = h == "stem" ? IDstemFromName(n)
+              : h == "ext" ? IDextensionFromName(n)
+              : h == "name" ? IDnameFromStem(n)
+              : h == "bstem" ? bhdr_stem(n)
+              : h == "bfirst" ? bhdr_firstslicefname(n)
+                              : bhdr_precisionstring(n);
+    puts_(r);
+    free(r);
+  }
+  else if (h == "type")
+    puti(IDtypeFromStem(n));
+  else if (h == "bprec")
+    puti(bhdr_precision(n));
+  else if (h == "bruk0" || h == "bruk1") {
+    // five name buffers the call fills (zeroed first)
+    static char f[5][4096];
+    memset(f, 0, sizeof f);
+    puti(checkBrukerFiles(n, f[0], f[1], f[2], f[3], f[4], h == "bruk1" ? 1 : 0));
+    for (int k = 0; k < 5; k++) puts_(f[k]);
+  }
+  else
+    bad("unknown stem helper");
+  puti(errno);
+}
+
 static void call(const std::string &c)
 {
+  if (c == "sty") {
+    std::string s = getx();
+    puti(string_to_type(s.c_str()));
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+  if (c == "tts") {
+    char *r = type_to_string((int)geti());
+    puts_(r);
+    free(r);
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+  if (c == "mgvn") {
+    MRIIO_Strip_Pound = (int)geti();
+    std::string s = getx();
+    static char buf[1 << 16];
+    MRIgetVolumeName(s.c_str(), buf);
+    puts_(buf);
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+  if (c == "mid") {
+    std::string s = getx();
+    make_case(tok());
+    errno = 0;
+    puti(mri_identify(s.c_str()));
+    puti(errno);
+    fflush(stdout);
+    COND_DumpConditions();
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+  if (c == "dcm") {
+    // Q: the calls in order, one letter each: d IsDICOM, s IsSiemensDICOM, m mri_identify
+    std::string q = tok();
+    std::string s = getx();
+    make_case(tok());
+    for (char k : q) {
+      errno = 0;
+      int r = k == 'd' ? IsDICOM(s.c_str()) : k == 's' ? IsSiemensDICOM(s.c_str()) : k == 'm' ? mri_identify(s.c_str()) : -99;
+      if (r == -99) bad("unknown dcm call");
+      puti(r);
+      puti(errno);
+    }
+    fflush(stdout);
+    COND_DumpConditions();
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+  if (c == "isx" || c == "idf") {
+    if (c == "isx")
+      isx();
+    else
+      idf();
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
   if (c == "tagwc")
     tagwc();
   else if (c == "tagwz")

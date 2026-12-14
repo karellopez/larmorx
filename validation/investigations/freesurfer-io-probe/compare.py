@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -145,6 +145,9 @@ SLOT2 = "FS-49,FS-167,FS-192"
 #: Part 3 (§24): the defects whose correction holds in both modes (FreeSurfer's result there is memory
 #: contents, an address, a crash or a size beyond the probe's memory)
 BOTH3 = "FS-200,FS-201,FS-202,FS-203,FS-204,FS-205,FS-207,FS-209,FS-211,FS-214,FS-216,FS-217,FS-219"
+#: Part 4 (§33): the defects whose correction holds in both modes (FreeSurfer's result there is undefined:
+#: a name past its buffers, a value written past its room, a crash)
+BOTH4 = "FS-221,FS-227,FS-228"
 
 
 @dataclass
@@ -2344,6 +2347,673 @@ class Gen:
             L.append(f"bcs 2 1 {cs([bad, *odd[1:]])} {grads}")
         return [Batch("irules3", "irules3", L, both=BOTH3)]
 
+    # -- part 4 (§25-33): the volume format probe
+
+    #: §26's extension words and a few others
+    FMT_EXTS: ClassVar[list[str]] = [
+        *[
+            "gz",
+            "ae",
+            "sae",
+            "csae",
+            "m3z",
+            "m3d",
+            "cor",
+            "minc",
+            "mnc",
+            "spm",
+            "analyze",
+            "analyze3d",
+            "analyze4d",
+            "img",
+            "mgh",
+            "mgz",
+            "gca",
+        ],
+        *[
+            "signa",
+            "ge",
+            "genesis",
+            "gelx",
+            "lx",
+            "bshort",
+            "bfloat",
+            "bhdr",
+            "siemens",
+            "ima",
+            "dicom",
+            "siemens_dicom",
+            "brik",
+            "afni",
+        ],
+        *[
+            "sdt",
+            "varian",
+            "otl",
+            "outline",
+            "gdf",
+            "bruker",
+            "ximg",
+            "nifti1",
+            "nii",
+            "nrrd",
+            "mat",
+            "svs",
+            "tif",
+            "tiff",
+            "jpg",
+            "jpeg",
+            "pgm",
+        ],
+        *[
+            "ppm",
+            "pbm",
+            "rgb",
+            "curv",
+            "gii",
+            "vtk",
+            "label",
+            "annot",
+            "npy",
+            "hdr",
+            "txt",
+            "w",
+            "spr",
+            "MR",
+            "BRIK",
+            "x",
+        ],
+    ]
+    #: the format tests of §28-31 by the probe's names
+    FMT_TESTS: ClassVar[list[str]] = [
+        *[
+            "cor",
+            "brik",
+            "siemens",
+            "genesis",
+            "gelx",
+            "analyze",
+            "mnc",
+            "mgh",
+            "bshort",
+            "bfloat",
+            "bhdr",
+            "sdt",
+            "gdf",
+            "otl",
+        ],
+        *["ximg", "nifti1", "nii", "nrrd", "curv", "signa", "bruker"],
+    ]
+    #: the contents a case file may hold (fmt_content)
+    FMT_KINDS: ClassVar[list[str]] = [
+        *[
+            "zero",
+            "nii",
+            "nii_bad",
+            "nifti1",
+            "nifti1_bad",
+            "analyze",
+            "analyze_bad",
+            "genesis",
+            "genesis_bad",
+            "gelx",
+        ],
+        *[
+            "minc",
+            "minc_bad",
+            "nrrd",
+            "nrrd_bad",
+            "curv",
+            "curv_bad",
+            "siemens",
+            "siemens_bad",
+            "signa",
+            "signa_bad",
+        ],
+        *["dicom", "dicom_bad", "text"],
+    ]
+
+    @staticmethod
+    def cases_of(r: random.Random, s: str) -> list[str]:
+        """A word as written, upper-case and in a random mix of cases."""
+        return [s, s.upper(), "".join(c.upper() if r.random() < 0.5 else c for c in s)]
+
+    def fmt_content(self, r: random.Random, kind: str) -> tuple[int, dict[int, bytes]]:
+        """A case file's size and its non-zero bytes for a content kind (§28's tests: right or
+        broken by one check, or cut)."""
+        cut = r.random() < 0.15
+        if kind == "zero":
+            return r.choice([0, 1, 3, 348, 400]), {}
+        if kind == "text":
+            return 40, {0: bytes(r.choice(b"abcNRDFIMG \n") for _ in range(40))}
+        if kind in ("nii", "nii_bad", "nifti1", "nifti1_bad"):
+            magic = b"n+1\0" if kind.startswith("nii") else b"ni1\0"
+            if kind.endswith("bad"):
+                magic = r.choice([b"n+2\0", b"ni1\0" if magic[1] == 0x2B else b"n+1\0", b"n+1 "])
+            return (r.randint(344, 347) if cut else r.choice([348, 352, 400])), {344: magic}
+        if kind in ("analyze", "analyze_bad"):
+            size = 348
+            w = {0: be32(348), 32: be32(16384), 38: b"r"}
+            if kind == "analyze_bad":
+                k = r.randint(0, 3)
+                if k == 0:
+                    w[0] = be32(r.choice([347, 349, 0, 1 << 24]))
+                elif k == 1:
+                    w[32] = be32(r.choice([16383, 0, 0x4000 << 16]))
+                elif k == 2:
+                    w[38] = r.choice([b"R", b"\0", b"s"])
+                else:
+                    size = r.choice([352, 400])
+            return (r.randint(1, 347) if cut else size), w
+        if kind in ("genesis", "genesis_bad"):
+            m = b"IMGF" if kind == "genesis" else r.choice([b"IMGG", b"FGMI", b"imgf"])
+            return (r.randint(0, 3) if cut else r.choice([4, 64])), {0: m}
+        if kind == "gelx":
+            m = r.choice([b"IMGF", b"IMGF", b"IMGE"])
+            return (r.randint(3200, 3231) if cut else r.choice([3232, 4000])), {3228: m}
+        if kind in ("minc", "minc_bad"):
+            m = b"CDF" if kind == "minc" else r.choice([b"CDG", b"cdf", b"HDF"])
+            return (r.randint(0, 2) if cut else r.choice([3, 64])), {0: m + b"\x01"}
+        if kind in ("nrrd", "nrrd_bad"):
+            m = b"NRRD" if kind == "nrrd" else r.choice([b"NRRE", b"nrrd", b"NRR\0"])
+            return (r.randint(0, 3) if cut else r.choice([4, 64])), {0: m + b"0004"}
+        if kind in ("curv", "curv_bad"):
+            m = b"\xff\xff\xff" if kind == "curv" else r.choice([b"\xff\xff\xfe", b"\xfe\xff\xff"])
+            return (r.randint(0, 2) if cut else r.choice([3, 4, 64])), {0: m}
+        if kind in ("siemens", "siemens_bad"):
+            w = {5790: b"SL", 5802: b"SP", 5838: b"FoV"}
+            if kind == "siemens_bad":
+                off = r.choice([5790, 5802, 5838])
+                w[off] = r.choice([b"S\0", b"Sl", b"FOV", b"\0P", b"Fo\0"])[: len(w[off])]
+            return (r.randint(5780, 5840) if cut else r.choice([5841, 6000])), w
+        if kind in ("signa", "signa_bad"):
+            w = self.signa_fields(r, kind == "signa_bad")
+            return (r.randint(14000, 14335) if cut else r.choice([14336, 14400])), w
+        if kind in ("dicom", "dicom_bad"):
+            b = self.dicom_file(r, kind == "dicom_bad")
+            return len(b), {0: b}
+        raise ValueError(kind)
+
+    @staticmethod
+    def dg_float(v: float) -> bytes:
+        """A Data General float (§31: sign, exponent excess 64 in powers of 16, 24-bit fraction)
+        holding v, big-endian."""
+        if v == 0:
+            return b"\0\0\0\0"
+        s = 0x80000000 if v < 0 else 0
+        a = abs(v)
+        e = 64
+        while a >= 1:
+            a /= 16
+            e += 1
+        while a < 1 / 16:
+            a *= 16
+            e -= 1
+        f = min(int(a * (1 << 24) + 0.5), (1 << 24) - 1)
+        return be32(s | ((e & 0x7F) << 24) | f)
+
+    def signa_fields(self, r: random.Random, broken: bool) -> dict[int, bytes]:
+        """A GE Signa header's fields (§31; byte offset twice the word offset): plausible values,
+        or one of them out of range, odd bytes or raw bits."""
+        ints = {"x": 2697, "y": 2698, "ialloc": 2250}
+        floats = {"tr": 2642, "te": 2646, "ti": 2648, "sx": 2612, "ex": 2614, "sy": 2616}
+        floats |= {"ey": 2618, "sz": 2620, "ez": 2622, "psiz": 2699, "fov": 2199}
+        iv = {"x": 256, "y": 256, "ialloc": r.randint(0, 200)}
+        fv = {"tr": 2000e3, "te": 30e3, "ti": 900e3, "psiz": 0.9375e3, "fov": 240e3}
+        for k in ("sx", "ex", "sy", "ey", "sz", "ez"):
+            fv[k] = r.choice([-120.0, 0.0, 95.5, 1e-3]) * 1e3
+        raw: dict[str, bytes] = {}
+        if broken:
+            for _ in range(r.randint(1, 2)):
+                k = r.choice([*ints, *floats])
+                if k in ints:
+                    raw[k] = r.choice(
+                        [
+                            b"\x00\x02",
+                            b"(\x00",
+                            b"\x00\x80",
+                            b"\x01\xff",
+                            b"\xff\x7f",
+                            bytes([r.randrange(256), r.randrange(256)]),
+                        ]
+                    )
+                else:
+                    raw[k] = r.choice(
+                        [
+                            self.dg_float(r.choice([0, -1, 1e-4, 2e9, 3e5, 1.5e8, 1e7, -5e3])),
+                            be32(r.getrandbits(32)),
+                            be32(0x7F000000 | r.getrandbits(24)),
+                            be32(0x40000000),
+                        ]
+                    )
+        w: dict[int, bytes] = {}
+        for k, off in ints.items():
+            w[2 * off] = raw.get(k, struct.pack(">h", iv[k]))
+        for k, off in floats.items():
+            w[2 * off] = raw.get(k, self.dg_float(fv[k]))
+        return w
+
+    DCM_UIDS: ClassVar[dict[str, bytes]] = {
+        "il": b"1.2.840.10008.1.2\0",
+        "el": b"1.2.840.10008.1.2.1\0",
+        "eb": b"1.2.840.10008.1.2.2\0",
+    }
+    DCM_LONG: ClassVar[frozenset[str]] = frozenset({"OB", "OW", "OF", "SQ", "UT", "UN"})
+
+    @classmethod
+    def dcm_elem(
+        cls, g: int, e: int, vr: str, val: bytes, ts: str, length: int | None = None
+    ) -> bytes:
+        """One data element in the transfer syntax ts (il, ib implicit; el, eb explicit; b: big
+        endian); length overrides the value's own length (0xFFFFFFFF: undefined)."""
+        o = ">" if ts[1] == "b" else "<"
+        n = len(val) if length is None else length
+        tag = struct.pack(o + "HH", g, e)
+        if ts[0] == "e":
+            if vr in cls.DCM_LONG:
+                return tag + vr.encode() + b"\0\0" + struct.pack(o + "I", n) + val
+            return tag + vr.encode() + struct.pack(o + "H", n & 0xFFFF) + val
+        return tag + struct.pack(o + "I", n) + val
+
+    def dicom_file(self, r: random.Random, broken: bool) -> bytes:
+        """A DICOM file: part 10 (preamble, DICM, the meta group) in one of the three transfer
+        syntaxes, or a bare data set (implicit little or big endian, or explicit); its Manufacturer
+        (0008,0070) of many values and representations, or none; broken: cut or one byte changed."""
+        part10 = r.random() < 0.6
+        ts = r.choice(["il", "el", "eb"]) if part10 else r.choice(["il", "ib", "el"])
+        val = r.choice(
+            [
+                b"SIEMENS",
+                b"SIEMENS ",
+                b"Siemens",
+                b"SIEMENS\x00",
+                b"SIEMENS  ",
+                b"GE MEDICAL SYSTEMS ",
+                b"",
+                b"SIEMENS\x00X",
+                b"SIEMENSX",
+                b"Philips Medical Systems ",
+                b"SIEMEN",
+            ]
+        )
+        vr = "LO"
+        length = None
+        if ts[0] == "e" and r.random() < 0.45:
+            vr = r.choice(
+                [
+                    "SH",
+                    "CS",
+                    "PN",
+                    "UN",
+                    "OB",
+                    "ST",
+                    "UT",
+                    "US",
+                    "SS",
+                    "UL",
+                    "SL",
+                    "FL",
+                    "FD",
+                    "AT",
+                    "SQ",
+                    "OW",
+                    "DS",
+                    "IS",
+                    "AE",
+                    "UI",
+                    "LT",
+                    "DA",
+                    "TM",
+                    "OT",
+                    "XX",
+                    "AS",
+                    "DT",
+                ]
+            )
+            if vr in ("US", "SS"):
+                val = r.choice([b"SI", b"SIEMENS ", b"\x01\x02"])
+            elif vr in ("UL", "SL", "FL", "AT"):
+                val = r.choice([b"SIEM", b"SIEMENS ", b"\x01\x02\x03\x04"])
+            elif vr == "FD":
+                val = r.choice([b"SIEMENS\0", b"SIEMENS \0\0"])
+            elif vr == "SQ":
+                item = self.dcm_elem(0xFFFE, 0xE000, "", b"", "il", 0) if r.random() < 0.5 else b""
+                val = item
+                if r.random() < 0.4:
+                    length = 0xFFFFFFFF
+                    val = item + self.dcm_elem(0xFFFE, 0xE0DD, "", b"", "il", 0)
+        if len(val) % 2 and r.random() < 0.8:
+            val += b" "
+        if vr in ("OB", "UN") and r.random() < 0.2:
+            length = 0xFFFFFFFF
+        ds = self.dcm_elem(0x0008, 0x0016, "UI", b"1.2.840.10008.5.1.4.1.1.4\0", ts)
+        ds += self.dcm_elem(0x0008, 0x0060, "CS", b"MR", ts)
+        manuf = self.dcm_elem(0x0008, 0x0070, vr, val, ts, length)
+        if r.random() < 0.85:
+            ds += manuf
+        ds += self.dcm_elem(0x0010, 0x0010, "PN", b"A^B ", ts)
+        if r.random() < 0.1:  # an element out of order
+            ds += self.dcm_elem(0x0008, 0x0080, "LO", b"X ", ts)
+        ds += self.dcm_elem(
+            0x0028, 0x0010, "US", struct.pack(">H" if ts[1] == "b" else "<H", 4), ts
+        )
+        if part10:
+            meta = self.dcm_elem(0x0002, 0x0001, "OB", b"\0\1", "el")
+            meta += self.dcm_elem(0x0002, 0x0002, "UI", b"1.2.840.10008.5.1.4.1.1.4\0", "el")
+            meta += self.dcm_elem(0x0002, 0x0003, "UI", b"1.2.3.4\0", "el")
+            meta += self.dcm_elem(0x0002, 0x0010, "UI", self.DCM_UIDS[ts], "el")
+            meta += self.dcm_elem(0x0002, 0x0012, "UI", b"1.2.3\0", "el")
+            glen = self.dcm_elem(0x0002, 0x0000, "UL", struct.pack("<I", len(meta)), "el")
+            b = bytes(128) + b"DICM" + glen + meta + ds
+        else:
+            b = ds
+        if broken:
+            if r.random() < 0.5:
+                b = b[: r.randint(0, len(b) - 1)]
+            else:
+                i = r.randrange(len(b))
+                b = b[:i] + bytes([b[i] ^ (1 << r.randrange(8))]) + b[i + 1 :]
+        return b
+
+    @staticmethod
+    def fent(kind: str, name: str, size: int = 0, w: dict[int, bytes] | None = None) -> str:
+        """A case entry of the probe (README.md, part 4's files)."""
+        s = kind + name.encode("latin-1").hex()
+        if kind == "D":
+            return s
+        s += f":{size}"
+        for off, b in sorted((w or {}).items()):
+            s += f"+{off}:{b.hex()}"
+        return s
+
+    def fmt_name(self, r: random.Random) -> str:
+        """A name in the case folder: a stem (some in a folder with a dot, some starting COR- or
+        I.) with an extension of §26 in some case, a gzip ending, or none."""
+        stem = r.choice(
+            ["w/a", "w/a", "w/b.c", "w/s.d/a", "w/COR-1", "w/I.5", "w/brainnii", "w/x_000"]
+        )
+        k = r.random()
+        if k < 0.1:
+            return stem
+        if k < 0.2:
+            return stem + r.choice([".mgh.gz", ".nii.gz", ".mnc.gz", ".MNC.GZ", ".gz", ".img.gz"])
+        return stem + "." + r.choice(self.cases_of(r, r.choice(self.FMT_EXTS)))
+
+    def fmt_case(self, r: random.Random, name: str, kind: str | None = None) -> str:
+        """The case's files for a name: nothing, a folder, a link, an unreadable file, or a file of
+        some content (with the folders its name needs and sometimes companions)."""
+        ents = []
+        parts = name.split("/")
+        for i in range(2, len(parts)):
+            ents.append(self.fent("D", "/".join(parts[:i])))
+        k = r.random() if kind is None else 1.0
+        if k < 0.1:
+            return ",".join(ents) if ents else "-"
+        if k < 0.17:
+            ents.append(self.fent("D", name))
+            return ",".join(ents)
+        if k < 0.2:
+            up = "../" * (len(parts) - 1)
+            target = up + r.choice(["d", "nowhere", "f"])
+            ents.append("L" + name.encode().hex() + ":" + target.encode().hex())
+            return ",".join(ents)
+        kind = kind or r.choice(self.FMT_KINDS)
+        size, w = self.fmt_content(r, kind)
+        ents.append(self.fent("U" if r.random() < 0.04 else "F", name, size, w))
+        stem = name.rsplit(".", 1)[0] if "." in name.split("/")[-1] else name
+        if r.random() < 0.3:  # companions: .hdr of a pair or of ANALYZE, .spr of Varian
+            ck = r.choice(["nifti1", "nifti1_bad", "analyze", "analyze_bad", "zero"])
+            cs, cw = self.fmt_content(r, ck)
+            for comp in r.sample([stem + ".hdr", name + ".hdr", stem + ".spr", name + ".spr"], 2):
+                if comp != name:
+                    ents.append(self.fent("F", comp, cs, cw))
+        return ",".join(ents)
+
+    def ifmt(self) -> list[Batch]:
+        """§26: the format numbers of every extension word in three cases and of odd strings
+        (non-ASCII letters, 1,023 to 1,030 bytes), their words for -3 to 37, and the volume name
+        of names with several @ and #, with the switch on and off."""
+        r = self.rng("ifmt")
+        L = []
+        for e in [*self.FMT_EXTS, "", "nii.gz", "mgh.gz", "NIFTI1", "Nii", " nii", "nii "]:
+            for v in self.cases_of(r, e):
+                L.append(f"sty {xs(v)}")
+        for _ in range(60):
+            n = r.randint(0, 12)
+            s = bytes(r.choice(b"aeimngz.dcoAEIMNGZ_\xc9\xe9\xff 3") for _ in range(n))
+            L.append(f"sty {xs(s)}")
+        for n in (1023, 1024, 1030):
+            L.append(f"sty {xs(b'n' * n)}")
+        for t in range(-3, 38):
+            L.append(f"tts {t}")
+        for t in (99, -100, 2147483647, -2147483648):
+            L.append(f"tts {t}")
+        for _ in range(120):
+            n = r.randint(0, 14)
+            s = "".join(r.choice("a.b@#/xmgz1") for _ in range(n))
+            L.append(f"mgvn {r.choice([0, 1])} {xs(s)}")
+        L.append(f"mgvn 1 {xs('a' * 1030 + '@1#2')}")
+        L.append(f"mgvn 0 {xs('')}")
+        return [Batch("ifmt", "ifmt", L, both=BOTH4)]
+
+    def iident(self) -> list[Batch]:
+        """§27-30: mri_identify of names in the case folder (every extension in several cases, gzip
+        endings, none, folders with a dot) whose file is absent, a folder, a link, unreadable or of a
+        format's content right or broken, with companions; each format test on cases made for it;
+        the stem and .bhdr helpers; Bruker's study folders complete or cut, with messages."""
+        r = self.rng("iident")
+        L = []
+        for _ in range(450):
+            name = self.fmt_name(r)
+            L.append(f"mid {xs(name)} {self.fmt_case(r, name)}")
+        own = {"cor": None, "brik": None, "siemens": "siemens", "genesis": "genesis"}
+        own |= {"gelx": "gelx", "analyze": "analyze", "mnc": "minc", "nifti1": "nifti1"}
+        own |= {"nii": "nii", "nrrd": "nrrd", "curv": "curv", "signa": "signa"}
+        for _ in range(350):
+            t = r.choice(self.FMT_TESTS)
+            name = self.fmt_name(r)
+            kind = own.get(t)
+            if kind and r.random() < 0.5:
+                kind = r.choice(
+                    [kind, kind + "_bad"] if kind + "_bad" in self.FMT_KINDS else [kind]
+                )
+            else:
+                kind = None
+            if t == "bruker":
+                L.append(f"isx bruker {xs(name)} {self.bruker_case(r, name)}")
+                continue
+            L.append(f"isx {t} {xs(name)} {self.fmt_case(r, name, kind)}")
+        for _ in range(250):
+            h = r.choice(["stem", "ext", "name", "type", "bstem", "bfirst", "bprecs", "bprec"])
+            if h in ("stem", "ext"):
+                s = r.choice(["w/a", "a", "ab", "abc", "brainnii", "x.w", ".w", "a.bhdr"])
+                s += r.choice(["", ".nii", ".nii.gz", ".mgz", ".mgh", ".img", ".bhdr", ".w"])
+                s += r.choice(["", "", "_000.bfloat", "_000.bshort", "nii", ".NII"])
+                L.append(f"idf {h} {xs(s)} -")
+                continue
+            stem = r.choice(["w/a", "w/s.d/a", "w/a_000", "w/"])
+            if h in ("bstem", "bfirst", "bprecs", "bprec"):
+                arg = stem + r.choice([".bhdr", ".bhdr", ".BHDR", ".bhd", ""])
+            else:
+                arg = stem
+            ents = ["D" + b"w/s.d".hex()] if "s.d" in stem else []
+            for suf in r.sample(
+                [
+                    ".nii",
+                    ".nii.gz",
+                    ".mgh",
+                    ".mgz",
+                    ".img",
+                    ".bhdr",
+                    "_000.bfloat",
+                    "_000.bshort",
+                    ".w",
+                ],
+                r.randint(0, 3),
+            ):
+                kind = "U" if r.random() < 0.15 else "F"
+                if r.random() < 0.1:
+                    ents.append("D" + (stem + suf).encode().hex())
+                else:
+                    ents.append(self.fent(kind, stem + suf, 4, {0: b"data"}))
+            L.append(f"idf {h} {xs(arg)} {','.join(ents) if ents else '-'}")
+        for _ in range(120):
+            name = r.choice(["w/b", "w/b/", "w/s.d/b", "w/f", "w/nob", "w/b.bruker"])
+            h = r.choice(["bruk0", "bruk1"])
+            L.append(f"idf {h} {xs(name)} {self.bruker_case(r, name)}")
+        for _ in range(40):
+            name = r.choice(["w/b", "w/s.d/b", "w/b.bruker", "w/b.BRUKER", "w/b.cor"])
+            L.append(f"mid {xs(name)} {self.bruker_case(r, name)}")
+        # the tests that read a companion: ANALYZE's and the NIfTI-1 pair's .hdr, Varian's .spr
+        for _ in range(160):
+            t = r.choice(["analyze", "nifti1", "sdt", "analyze", "nifti1"])
+            stem = r.choice(["w/a", "w/s.d/a", "w/a.b"])
+            name = stem + r.choice(["", "", ".img", ".hdr", ".IMG", ".nii", ".sdt"])
+            ents = ["D" + b"w/s.d".hex()] if "s.d" in stem else []
+            mk = r.choice(["zero", "nifti1", "analyze", "nii", "absent"])
+            if mk != "absent":
+                size, w = self.fmt_content(r, mk)
+                ents.append(self.fent("F", name, size, w))
+            last = name.split("/")[-1]
+            if t == "sdt":
+                comp = name.rsplit(".", 1)[0] + ".spr" if "." in last else name + ".spr"
+                if "." in name and "." not in last:
+                    comp = name[: name.rfind(".")] + ".spr"
+                ck = "zero"
+            else:
+                base = name[:-4] if name[-4:] in (".img", ".hdr") else name
+                comp = r.choice([base + ".hdr", name + ".hdr"])
+                ck = r.choice(["analyze", "analyze_bad", "nifti1", "nifti1_bad", "zero"])
+            if comp != name and r.random() < 0.9:
+                size, w = self.fmt_content(r, ck)
+                ents.append(self.fent("U" if r.random() < 0.05 else "F", comp, size, w))
+            cmd = "mid" if r.random() < 0.35 else f"isx {t}"
+            L.append(f"{cmd} {xs(name)} {','.join(ents) if ents else '-'}")
+        L.append(f"mid {xs('w/' + 'a' * 1030 + '.nii')} -")
+        L.append(f"isx analyze {xs('w/' + 'a' * 1018)} -")
+        return [Batch("iident", "iident", L, both=BOTH4)]
+
+    def bruker_case(self, r: random.Random, name: str) -> str:
+        """A Bruker study folder at name (trailing slashes dropped): complete, or cut before one of
+        its five files, or the name a file or absent."""
+        base = name.rstrip("/")
+        ents = []
+        parts = base.split("/")
+        for i in range(2, len(parts)):
+            ents.append(self.fent("D", "/".join(parts[:i])))
+        k = r.random()
+        if k < 0.1:
+            return ",".join(ents) if ents else "-"
+        if k < 0.18:
+            ents.append(self.fent("F", base, 3, {0: b"abc"}))
+            return ",".join(ents)
+        ents += [
+            self.fent("D", base),
+            self.fent("D", base + "/pdata"),
+            self.fent("D", base + "/pdata/1"),
+        ]
+        files = ["method", "acqp", "pdata/1/2dseq", "pdata/1/d3proc", "pdata/1/reco"]
+        keep = len(files) if r.random() < 0.4 else r.randint(0, 4)
+        for i, f in enumerate(files):
+            if i < keep or r.random() < 0.15:
+                if r.random() < 0.08:
+                    ents.append(self.fent("D", base + "/" + f))
+                else:
+                    ents.append(self.fent("U" if r.random() < 0.05 else "F", base + "/" + f, 2))
+        return ",".join(ents)
+
+    def isig(self) -> list[Batch]:
+        """§31: GE Signa's header test, and mri_identify, on plausible headers, fields out of range,
+        integers whose second byte is 0x80 or more, raw float bits (infinite, NaN, zero fraction),
+        cut files and folders."""
+        r = self.rng("isig")
+        L = []
+        for _ in range(260):
+            name = r.choice(["w/s", "w/s.signa", "w/s.SIGNA", "w/s.txt", "w/s.MR"])
+            k = r.random()
+            if k < 0.06:
+                case = self.fent("D", name)
+            else:
+                kind = "signa" if k < 0.35 else "signa_bad"
+                size, w = self.fmt_content(r, kind)
+                case = self.fent("F", name, size, w)
+            cmd = "mid" if r.random() < 0.3 else "isx signa"
+            L.append(f"{cmd} {xs(name)} {case}")
+        return [Batch("isig", "isig", L, both=BOTH4)]
+
+    def idcm(self) -> list[Batch]:
+        """§32: IsDICOM, IsSiemensDICOM and mri_identify in sequences (so the kept answer is used) on
+        DICOM files of every kind of dicom_file, other files and folders, with and without
+        FS_DICOM_DEBUG."""
+        r = self.rng("idcm")
+        L = []
+        for _ in range(420):
+            name = r.choice(["w/i", "w/i.dcm", "w/i.dicom", "w/i.siemens_dicom", "w/i.IMA"])
+            k = r.random()
+            if k < 0.05:
+                case = self.fent("D", name)
+            elif k < 0.1:
+                case = "-"
+            else:
+                kind = r.choice(["dicom", "dicom", "dicom_bad", "zero", "text", "nii"])
+                size, w = self.fmt_content(r, kind)
+                case = self.fent("U" if r.random() < 0.03 else "F", name, size, w)
+            q = "".join(r.choice("dsm") for _ in range(r.randint(1, 4)))
+            env = "+env=FS_DICOM_DEBUG=1 " if r.random() < 0.3 else ""
+            if r.random() < 0.15:
+                L.append(f"{env}mid {xs(name)} {case}")
+            else:
+                L.append(f"{env}dcm {q} {xs(name)} {case}")
+        return [Batch("idcm", "idcm", L, both=BOTH4)]
+
+    def irules4(self) -> list[Batch]:
+        """Fixed cases of §26-32's rules: each extension's test right and wrong, the order of the
+        content tests where two formats overlap, gzip endings, folders with a format's extension,
+        FS-221 to FS-228's cases."""
+        r = random.Random(4)
+        L = []
+        rights = {
+            "nii": "nii", "img": "nifti1", "hdr": "analyze", "mnc": "minc", "nrrd": "nrrd",
+            "MR": "genesis", "ge": "genesis", "lx": "gelx", "ima": "siemens", "signa": "signa",
+            "dicom": "dicom", "siemens_dicom": "dicom", "curv": "curv", "mgz": "zero",
+        }  # fmt: skip
+        for ext, kind in rights.items():
+            for k in (kind, kind + "_bad" if kind + "_bad" in self.FMT_KINDS else "zero"):
+                size, w = self.fmt_content(r, k)
+                L.append(f"mid {xs('w/a.' + ext)} {self.fent('F', 'w/a.' + ext, size, w)}")
+                L.append(f"mid {xs('w/a')} {self.fent('F', 'w/a', size, w)}")
+        # two formats in one file: the first test of §27 step 3 wins
+        g = {0: b"IMGF", 3228: b"IMGF"}
+        L.append(f"mid {xs('w/a')} {self.fent('F', 'w/a', 3232, g)}")
+        sig = self.signa_fields(r, False)
+        for extra in ({0: b"\xff\xff\xff"}, {0: b"NRRD"}, {3228: b"IMGF"}, {}):
+            L.append(f"mid {xs('w/a')} {self.fent('F', 'w/a', 14336, sig | extra)}")
+        for nm in ("w/a.mgh.gz", "w/a.nii.gz", "w/a.mnc.gz", "w/a.gz", "w/a.img.gz", ".gz"):
+            L.append(f"mid {xs(nm)} -")
+            L.append(f"isx mnc {xs(nm)} -")
+        for nm in ("w/x.mgz", "w/x.nii", "w/x.bruker", "w/x.cor", "w/x"):
+            L.append(f"mid {xs(nm)} {self.fent('D', nm)}")
+        for nm in (".mgh", ".mgz", ".mgh.gz", "a.mgh", "a.mgz", "mgh", "a.MGH"):
+            L.append(f"isx mgh {xs(nm)} -")
+        for nm in ("brainnii", "brain.nii", "xmgz", "x.bhdr", "ab", "abcd", "w_000.bfloat"):
+            L.append(f"idf ext {xs(nm)} -")
+            L.append(f"idf stem {xs(nm)} -")
+        for nm in ("I.001", "I.", "w/I.5", "x.MR", "x.mr", "COR-", "w/COR-x"):
+            L.append(f"isx genesis {xs(nm)} -")
+            L.append(f"isx cor {xs(nm)} {self.fent('F', 'w/COR-x', 1) if 'COR' in nm else '-'}")
+        for t in self.FMT_TESTS:
+            L.append(f"isx {t} {xs('w/nowhere/x')} -")
+            L.append(f"isx {t} {xs('w')} -")
+            L.append(f"isx {t} {xs('w/u')} {self.fent('U', 'w/u', 400)}")
+        b = "w/b"
+        full = self.bruker_case(random.Random(1), b)
+        L.append(f"idf bruk1 {xs(b)} {full}")
+        for nm in ("w/nob", "w/f"):
+            L.append(f"idf bruk1 {xs(nm)} {self.fent('F', 'w/f', 1)}")
+        L.append(f"mid {xs('w/' + 'n' * 1030)} -")
+        L.append(f"idf name {xs('w/' + 'n' * 2000)} -")
+        return [Batch("irules4", "irules4", L, both=BOTH4)]
+
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
     """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
@@ -2472,6 +3142,11 @@ GROUPS = [
     "igii",
     "idti",
     "irules3",
+    "ifmt",
+    "iident",
+    "isig",
+    "idcm",
+    "irules4",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

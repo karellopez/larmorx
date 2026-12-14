@@ -12,10 +12,11 @@ S="$U/src/fs-shadow"
 I="$U/itk-4.13.2"
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=${3:-$HERE/fs_io_probe.cpp}
+# part 4 (from larmorx 5cd8372e) also takes the dicom package's headers (the DICOM reader's declarations)
 "$U/toolchain/bin/g++" -fopenmp -fno-builtin -O3 -DNDEBUG -std=c++11 -fPIC \
   -DHAVE_OPENMP -DHAVE_ZLIB -DLinux \
   -I"$S/include" -I"$B/include" -I"$S/packages/minc" -I"$S/packages/netcdf" -I"$S/packages/nifti" \
-  -I"$S/packages/gifti" -isystem "$I/include/ITK-4.13" \
+  -I"$S/packages/gifti" -I"$S/packages/dicom" -isystem "$I/include/ITK-4.13" \
   -c "$SRC" -o "$OUT.o"
 # part 3: gifti_statics.cpp (two calls by name of GIFTI helpers the library does not export) built
 # with the library's GIFTI source file's own compile command from the unit oracle's build (its

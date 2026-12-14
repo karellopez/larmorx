@@ -18,20 +18,21 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 29 of the spec writer, 2026-12-13).**
+**Status (relay 30 of the spec writer, 2026-12-14).**
 
-| Part | State | Changed in relay 29 (the clean room's items 195 to 201) |
-|---|---|---|
-| §1 Where it runs | READY | |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | **§2.8 the help text, verbatim (196)**; §2.3's `REGULARIZE` rows (201) |
-| §3 The files | READY (§3.6's format with §4.9) | **§3.3 the prior of a label at a prior point (195)**; **§3.8 the label names (197)** |
-| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) | **§4.2 steps 4 and 6 (201, 195)**; **§4.6 and §4.7: the end of a descent as an exact rule (200)**, the step search's range (its scale is `(√a + 1)²`, not `(√a + 1)`), its first candidate's folds, its restarts and the vertex test, the fold retries; §4.8's weights and FS-276 (195); §4.9 steps 3.3 and 11 (195) |
-| §5 Standard output | READY | **the empty line of a step (none for the step that ends a descent), the settings line's `type=` and `neg=` (199), the ten call-count lines (198)** |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) | **§6.7 the steps per descent (the tool's `steps`), FreeSurfer's spread of them** |
-| §7 The speed plan | READY | |
+| Part | State | Changed in relay 29 (the clean room's items 195 to 201) | Changed in relay 30 (the clean room's items 202 to 206, track A's note) |
+|---|---|---|---|
+| §1 Where it runs | READY | | |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | §2.8 the help text, verbatim (196); §2.3's `REGULARIZE` rows (201) | |
+| §3 The files | READY (§3.6's format with §4.9) | §3.3 the prior of a label at a prior point (195); §3.8 the label names (197) | |
+| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) | §4.2 steps 4 and 6 (201, 195); §4.6 and §4.7: the end of a descent as an exact rule (200), the step search's range (its scale is `(√a + 1)²`, not `(√a + 1)`), its first candidate's folds, its restarts and the vertex test, the fold retries; §4.8's weights and FS-276 (195); §4.9 steps 3.3 and 11 (195) | **§4.9's map: the affine's placement, not registration 1's morph (202, FS-1482)**, with §4.10's scope; **§4.9 step 3.7: the fit's grid in double, `a = 1` first, the scale stored as a float (204)**; **§4.7: the unfolding's rounds exactly, its printed count (rounds − 1), its means from a copy (203)**; **§4.7: the momentum steps re-checked: the whole last move, the size, the change's reference (206)**; **§4.8: FS-275's direction confirmed, nothing else differs between the hemispheres (205)**; **§4.4: the volumes and the barrier's ratio in single precision (track A's note)**, §4.4.1's negative node |
+| §5 Standard output | READY | the empty line of a step (none for the step that ends a descent), the settings line's `type=` and `neg=` (199), the ten call-count lines (198) | |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) | §6.7 the steps per descent (the tool's `steps`), FreeSurfer's spread of them | |
+| §7 The speed plan | READY | | |
+| §8 Defects | READY | | **FS-1482** |
 
 The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
-the candidate. Relay 29's changes are in bold above; each was read from FreeSurfer's source and, where a run shows it,
+the candidate. Relay 30's changes are in bold above; each was read from FreeSurfer's source and, where a run shows it,
 checked on the recorded output.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
@@ -681,7 +682,19 @@ section says).
 the grid and valid: `a₁ = (v_y × v_z) · v_x` with `v_x = φ(p + e_x) − φ(p)` (and so on). For a node with all three
 previous neighbours valid: `a₂` the same with `v_x = φ(p) − φ(p − e_x)`, `v_y = φ(p − e_y) − φ(p)`, `v_z = φ(p −
 e_z) − φ(p)`. The node's **area** is the mean of those it has; a node with neither is area-invalid. A node is
-**negative** when one of its volumes is 0 or below while its original one is above 0; `neg` counts them.
+**negative** when one of its volumes is 0 or below while its original one is above 0; `neg` counts them (exactly,
+relay 30: the node is valid, neither area- nor position-invalid, one of the volumes it has is 0 or below, and its
+original **area**, the mean of its original volumes, is above 0; with the affine's placement every volume of a node
+has the same original value, so the two readings agree).
+
+**Precision** (FREE; relay 30, from track A's port): FreeSurfer keeps the volumes in single precision. Each edge
+vector's components are the differences of the positions rounded to single precision; the triple product is taken in
+single precision (`v_x · (v_y × v_z)`, the dot product summed over `v_x`'s x, y, z components in that order); the
+area is the single-precision mean; and **the ratio `a / a⁰` of the barrier (`E_J`) and of its gradient (§4.7 step 4)
+is a single-precision quotient** (the stored volume over the stored original volume, rounded to single precision),
+from which `f` and its derivative are evaluated in double (the gradient's factor `(k / a⁰) / (1 + exp(…))` stored in
+single precision again). A clean room may compute all of it in double: §6.4's band is far wider than these last
+bits.
 
 **FS-272**: in `E_J`, a node with `−k a₁/a₁⁰ > 200` (a parallelepiped inverted to −10 times its original volume)
 adds nothing for `a₁` but 200 for `a₂` (the barrier's value there is about `−k a / a⁰`, so FreeSurfer under-weights
@@ -819,14 +832,51 @@ dt₀` when that is below 1e-15 in magnitude. It stays for every following momen
 retries of §4.6 step 4) until the next switch. Each momentum step moves by `dt · g + 0.9 · Δ_last`; the first after a
 switch has no momentum (cleared at the switch).
 
+Re-checked against FreeSurfer's source (MUST; relay 30, the clean room's item 206):
+
+- **The size** is the size the switching step itself used: that searched step's `dt*` (for instance `0.8 dt*` when the
+  refinement kept `0.8 dt*`), after any halving by its fold retries; then constant over the momentum steps, except
+  that each fold retry of a momentum step halves it for the rest of them.
+- **`Δ_last` is the node's whole previous move**: the previous step's `Δ` itself, its own momentum part included (not
+  `dt` times the previous gradient). Along a steady direction the moves therefore grow geometrically toward ten times
+  `dt · g` (`Σ 0.9ᵏ`: the 5th momentum step about 4.1 times, the 10th about 6.5 times the first one's `dt · g`).
+  `Δ_last` is cleared at the start of each descent, by the search (so a searched step moves `dt* · g`), at every
+  switch, and by a fold retry; an undone step is always followed by the descent's end or a switch, which clears it.
+  The unfolding's corrections are not part of `Δ_last` (only the step's own move is). FREE: FreeSurfer keeps `Δ` per
+  node in single precision and forms `dt · g + 0.9 · Δ_last` in single precision (`0.9` as the nearest float).
+- **The change** `c = 100 (rms_last − rms) / rms_last` is measured against the RMS just before the step: `rms_last`
+  is the RMS as the previous step ended (with that step's label distances; after an undone step, the RMS recomputed
+  at the restored positions), `rms` the RMS after this step with the label distances of this step's own gradient. The
+  same for searched and momentum steps; a momentum step's tolerance is `tol / 2` and its allowance `2n` (the exact
+  rule below).
+- Every momentum step computes its own gradient at the current positions (§4.7 steps 1 to 6, the label term included).
+
 **The unfolding** (after every step, both folding rules; MUST that no negative node is left where it can be
-removed, FREE how): when the step leaves negative nodes, `iter 0, gcam->neg = <n>`; then repeatedly, over the node
-grid: the negative nodes (dilated `max(0, s_p − 2)` times: none for recon-all's spacing 2, more after no progress)
-each take the mean of the current positions in their 3 × 3 × 3 node neighbourhood (the positions of position-invalid
-nodes first replaced from their neighbours'), and the parallelepipeds are recomputed; after five rounds without fewer
-negative nodes than the fewest so far the neighbourhood grows by one (past 15 it starts again at 1); this stops when
-none is left, or after 1,000 rounds unless the count is still falling; `after <rounds> iterations, nbhd size=<n>, neg
-= <n>`. Nodes still negative then: **the fold descent**, a descent on the Jacobian term alone (not reached on the
+removed; FREE how, but FreeSurfer's rule follows exactly, relay 30, the clean room's item 203): when the step leaves
+negative nodes (§4.4.1's count `n`), `iter 0, gcam->neg = <n>`; then **rounds**, each in this order:
+
+1. **The mask**: the nodes that are not position-invalid and have a volume `a₁ ≤ 0` with `a₁⁰ > 0` or `a₂ ≤ 0` with
+   `a₂⁰ > 0`, dilated `h` times by the 3 × 3 × 3 neighbourhood (`h` starts at `max(0, s_p − 2)`: 0 for recon-all's
+   spacing 2).
+2. **Invalid nodes**: every area- or position-invalid node inside the mask dilated once more takes the mean of the
+   positions of the valid nodes among its 26 neighbours inside the grid (none: unchanged).
+3. **The means, from a copy**: with the positions as they stand after 2 copied first, every node of the mask, and
+   every node with a volume below 0 (`a₁ < 0` or `a₂ < 0`, whatever its original), takes the mean of the **copy's**
+   positions over its 3 × 3 × 3 neighbourhood clipped to the grid (itself and invalid nodes included; divided by the
+   number of nodes in the clipped window). All means read the copy: the nodes move together, not one after another
+   in grid order. FREE: the precision (FreeSurfer's sums are single precision, and every node's position passes
+   through single precision when an unfolding starts).
+4. The volumes and `n` are recomputed (§4.4.1).
+5. **Progress**: `n` below the fewest so far `m` (at the start, the count on entry) sets `m := n` and the no-progress
+   count to 0; otherwise the no-progress count grows by one, and at the **sixth** consecutive round without progress
+   `h := h + 1` (past 15: `h := 1`), `m := n + 1` and the no-progress count restarts at 0.
+6. Another round follows while `n > 0` and (fewer than 1,000 rounds have been made, or this round lowered `n`).
+
+Then `after <r> iterations, nbhd size=<h>, neg = <n>`, where `<r>` is **the number of rounds made minus one** when no
+negative node is left (a single round that removes the folds prints `after 0 iterations`), and the number of rounds
+when nodes remain (only past 1,000 rounds). **Observed** (ds000005-sub-01's recorded run): 58 unfoldings, every one
+ending at `neg = 0`; the 9 that started with 1 or 2 negative nodes printed `after 0 iterations, nbhd size=0`;
+`nbhd size=1` or `2` appears only where 9 or more rounds were printed. Nodes still negative then: **the fold descent**, a descent on the Jacobian term alone (not reached on the
 recorded heads: no such line in their logs **(observed)**): every other weight 0, `λ_J` 1, no averaging (`a` = 0),
 folds allowed in its search; `starting rms=%2.3f, neg=%d, removing folds in lattice....` (the RMS of §4.4 with those
 weights); then rounds: the gradient (§4.7's steps 4 and 6 only), a searched step (the line search above with `a` = 0, its base `dt₀` 0.1 in the first round and 1e-6
@@ -901,7 +951,14 @@ the node above it (`p − e_y`) is labelled hippocampus. For it:
 
 - `c` its prior point's node-grid point (§3.3); `wm` = 2 when the node's label is 2, else 41, also for the left
   white-matter-like labels other than 2 (FS-275); `g_wm` = the class of `wm` at `c` itself (no nearest-class
-  search); none: the node is not searched further.
+  search); none: the node is not searched further. **FS-275's direction, confirmed** (relay 30, the clean room's
+  item 205): `wm` is 2 only for a node labelled 2; every other label of `W` takes 41, the left ones (7, 28, 186) as
+  much as the right ones (41, 46, 60, 187) and the corpus callosum's (251 to 255). So in the left hemisphere only
+  nodes labelled 2 are searched (a left node of another label goes on only where 41 happens to have a class at its
+  `c`), while in the right one nodes labelled 41, 46, 60 and 187 are. The hippocampus above may be either 17 or 53.
+  **Nothing else in this section depends on the hemisphere**: the regional classifier (whose 16, 28 and 60 classes
+  become the node's own `wm`), the scan, the temporal-white-matter test, the refinement, the outliers and the
+  gradient treat both alike.
 - **The regional classifier `R`**: the labels of the classes at the up to 27 node-grid points `c + (i, j, k)`, `i, j, k ∈
   {−1, 0, 1}`, inside the node grid; per label, its mean vector and covariance are the averages of that label's
   classes there, each weighted by the label's prior at that node-grid point's own prior point (`floor(s_n n /
@@ -973,8 +1030,29 @@ above, when manual) are never removed as outliers (step 2).
 
 ### 4.9 The renormalisation by structure alignment (`-align-after`; MUST unless marked)
 
-After registration 1 (`Starting GCAmapRenormalizeWithAlignment() without scales`), with the morph's inverse (§4.10)
-mapping each input voxel to a prior point and its node-grid point (Fischl et al. 2004). Messages in this order:
+After registration 1 (`Starting GCAmapRenormalizeWithAlignment() without scales`), each input voxel mapped to a prior
+point and its node-grid point (Fischl et al. 2004).
+
+**The map (MUST; relay 30, the clean room's item 202).** In recon-all's call the map is **the affine's placement**,
+not the morph registration 1 made: FreeSurfer makes a map from input voxels to the atlas when it makes the initial
+morph (§4.3), each input voxel `v` going to the atlas voxel `L · v` (§3.4's `L`, input voxel to atlas voxel;
+continuous), and its request for the morph's inverse after registration 1 finds that map already made and keeps it
+(FS-1482, §8). So the prior point of `v` is `nint` of `L · v` over `s_p` through the atlas's coordinates (§3.3; with
+recon-all's atlas `nint(L · v / s_p)` per axis, `nint` rounding halves away from zero), clamped to the prior grid (a
+voxel whose prior point lies outside the grid before the clamp belongs to no structure), and its node-grid point is
+that prior point's (§3.3). FREE: the precision (FreeSurfer holds the map in single precision, as `L · v / s_p` times
+`s_p`). Registration 1's morph therefore plays no part in this step: the structures, histograms and fits depend only
+on the input, its mask, `L` and the atlas; registration 1's morph is the start of registration 2 (§4.5). **Observed**
+(the clean room's relay 28): computed through this map, the scales match FreeSurfer's printed ones to about ±0.01 on
+the three heads of §6.4 (ds005003-sub-RS001: 7 and 46 at 0.86, 43 at 1.57, 8 at 1.34, 47 at 1.33, 18 at 1.32, 13 at
+0.96; ds000228-sub-pixar008: 13 at 0.93, 28 at 1.01; ds000005-sub-01: 10 at 1.065, printed `1.07`), while computed
+through registration 1's morph they differ by up to about 0.2 (ds005003's cerebellar white matter 1.07 against
+FreeSurfer's 0.86). Their weight: forcing only ds000005-sub-01's left thalamus scale to FreeSurfer's moved the clean
+room's whole morph from 0.70 / 2.10 mm to 0.57 / 1.52 mm (mean / 95th percentile of §6.2), inside the band. With `-L` (not
+recon-all's) the morph is read from a file and no such map exists: the renormalisation then uses §4.10's inverse of
+the morph as registration 1 left it.
+
+Messages in this order:
 
 1. `renormalizing by structure alignment....`. A voxel of the (masked) input is a *border voxel* when one of its 6
    neighbours (indices clamped) differs from it by 15 or more (frame 0).
@@ -1008,9 +1086,18 @@ mapping each input voxel to a prior point and its node-grid point (Fischl et al.
       arbitrary fit (label #<l>), peak_threshold=0.010000, h_mri->counts[<m>]=%.6f` (`m` −1 and 0 when none).
    6. **The overlap** `o`: the sum of the atlas histogram's shares over the bins (by index) where the MR histogram's
       share exceeds 0.025. (This program's threshold is −1: no label is rejected by it.)
-   7. **The fit**: the scale `a` on the grid 0.025, 0.035, ... up to 4 (step 0.01), offset 0, that maximises `Σ_i
-      A_i · M_{nint(i a)} + Σ_j M_j · A_{nint(j / a)}` (`A`, `M` the atlas and MR shares by bin index, 0 outside;
-      `specs/freesurfer-maths.md` §5.6's linear fit; a strictly larger value wins, so ties keep the smaller `a`). With
+   7. **The fit**: the scale `a`, offset 0, that maximises `C(a) = Σ_i A_i · M_{nint(i a)} + Σ_j M_j ·
+      A_{nint(j / a)}` (`A`, `M` the atlas and MR shares by bin index, 0 outside; `specs/freesurfer-maths.md` §5.6's
+      linear fit). **Exactly** (MUST; relay 30, the clean room's item 204): `C(1)` first (`a = 1`, which is not on
+      the grid, is the first best); then the grid `a = 0.025`, `a := a + 0.01` while `a ≤ 4`, each sum rounded to
+      double (398 values: the `k`-th is `0.025 + 0.01 k` accumulated, the last about 3.995; e.g. the grid's 1.065 is
+      the double `1.0650000000000006` and its 1.045 `1.0450000000000006`); a value of `C` strictly larger than the
+      best so far wins, so ties keep the earlier (`a = 1` before the grid, then the smaller `a`). The products `i a`
+      and quotients `j / a` and the sums are in double, `nint` rounding halves away from zero (`(int)(x + 0.5)` for
+      `x ≥ 0`). The winning `a` is then **stored in single precision**, and that float is what is printed and used
+      from here on (`P_l · a`, the class means of step 11): the grid's 1.065 becomes `1.06500006` (printed `1.07`) and
+      its 1.045 becomes `1.04499996` (printed `1.04`) (**observed** in the recorded output of ds000005-sub-01:
+      `Left_Thalamus (10): linear fit = 1.07 x + 0.0`, `Left_Cerebral_White_Matter (2): linear fit = 1.04 x + 0.0`). With
       `val = P_l · a`: when `val` or the MR peak's position lies outside `[lo, hi]`: `<Name>: unreasonable value
       (%2.1f/%2.1f), not in range [%2.0f, %2.0f] - rejecting` (val, the MR peak's position, lo, hi); next label.
       Otherwise `l` is computed and `<Name> (<l>): linear fit = %2.2f x + %2.1f (<n> voxels, overlap=%2.3f)`; then
@@ -1065,9 +1152,9 @@ What moves the result (MUST): the alignment list and its windows, the rejections
 copy rules and class means, the too-bright rule and the order keeping; FREE: how the histograms are built and searched
 (within the band: the scales printed with two decimals should agree on recon-all's heads).
 
-### 4.10 The morph's inverse (§4.9, `-invert-and-save`)
+### 4.10 The morph's inverse (`-invert-and-save`; §4.9 with `-L` only)
 
-Three `float` volumes on the input's grid (its extents) hold, per voxel, a prior-grid index `(i, j, k)` (the node
+Not used in recon-all's call (relay 30: §4.9 uses the affine's map there, FS-1482). Three `float` volumes on the input's grid (its extents) hold, per voxel, a prior-grid index `(i, j, k)` (the node
 coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x:
 FREE) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
 to 0, at or past an extent to the extent − 1); each voxel with weight is divided by its weight and is a *control*
@@ -1339,10 +1426,11 @@ else ran on the machine.
 | FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
 | FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
 | FS-1481 | the step search: a first candidate that leaves negative nodes lowers the search's lower bound tenfold but is tried again at the same size (the same folds); under the no-folds rule the search then returns no step, so the descent's step moves nothing although a smaller step might not fold (§4.7's searched step, 1.1) | rule D: kept in both modes until measured (whether recon-all's heads reach it: the replica counts it) | the same |
+| FS-1482 | the renormalisation by structure alignment (§4.9) is meant to use the morph registration 1 made (the program asks for that morph's inverse after registration 1, and runs registration 1 with a twentyfold smoothness to make it smooth for this use), but the map from input voxels to the atlas made with the initial morph is still there, so the request keeps it: the structures, histograms and scales come from the affine's placement (§4.9's map; with `-L` the morph's inverse is used) | rule D: kept in both modes (the affine's map) until measured: whether the registered morph's structures give better scales and labels on the recorded heads (the clean room's relay 28: they change scales by up to about 0.2) | the same |
 
-## 9. Open items (after relay 29 of the spec writer)
+## 9. Open items (after relay 30 of the spec writer)
 
-- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481) are measured by the replica (track A): each correction
+- The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481, FS-1482) are measured by the replica (track A): each correction
   switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's
   behaviour, and so does this spec.
 - The methods of the options recon-all does not use (§2.4) are stated by their effects only; a clean room may refuse

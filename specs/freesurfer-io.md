@@ -1237,6 +1237,12 @@ file, 13 without permission, 36 for a name too long); a read of a folder sets 21
 bytes or more (or as this section says) overflows FreeSurfer's buffers (FS-221): FreeSurfer's
 answer is then undefined; both modes use the whole name.
 
+- **Threads.** FreeSurfer 8.2.0 runs none of part 4's functions on several threads (no OpenMP in the
+  format names, `mri_identify` and its tests, the stem helpers, the Bruker and Signa tests or the DICOM
+  probe and the CTN reader it calls); a clean room runs them on one thread, its results independent of
+  any thread count. (The kept DICOM answer of §32 is process-wide state: a clean room that calls these
+  functions from several threads keeps it per process, as FreeSurfer does.)
+
 ## 26. Format numbers and extensions
 
 The formats' numbers: unknown -1, gzip -2 (only as an intermediate), COR 0, MINC 1, ANALYZE 2,

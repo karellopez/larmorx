@@ -55,7 +55,7 @@ TIMES = (
     (re.compile(r"( tmin = )\S+"), r"\1<T>"),
     (re.compile(r"(mri_ca_register took )\d+ hours, \d+ minutes and \d+ seconds\."), r"\1<T>"),
     (re.compile(r"#VMPC# mri_ca_register VmPeak +\d+"), "#VMPC# <M>"),
-    (re.compile(r"(FSRUNTIME@ mri_ca_register +)\S+( hours)"), r"\1<T>\2"),
+    (re.compile(r"(FSRUNTIME@ mri_ca_register +)\S+ hours \d+ threads"), r"\1<T> hours <N> threads"),
     (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
 )
 

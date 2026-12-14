@@ -587,4 +587,10 @@ means, the pallidum's rescaling); `tests/mri_ca_register_official.rs` pins the o
 `renorm-align-short` (standard output, standard error, morph, label intensities) in both modes at 1,
 2 and 5 threads. ds000005's head with `-nobigventricles -align-after -levels 1 -n 1 -write_gca`: the
 label intensities, the renormalized atlas and the morph identical (after the fix above).
+**recon-all's whole call** (the replay tool, step 15 of ds000005-sub-01-classic-1thread: the full
+schedule, three registrations after the first, the renormalization between): `talairach.m3z` and
+`talairach.label_intensities.txt` identical to the recording in `reproduce` and in `fix`, the port at
+8 threads in 1,223 s (`fix`: 1,972 s, with more of other agents' work beside it) (the recording: FreeSurfer at one thread, 6,823 s; at 8 threads FreeSurfer gives the same
+morph in 1,648 s, the spec's §6.4: not a timing pair, other agents' work beside both), its largest
+resident memory 1,272,100 kB (`fix` 1,283,068 kB; the recording's FreeSurfer at one thread: 1,327,528 kB).
 

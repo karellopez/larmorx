@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 3)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 4)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -7,7 +7,9 @@ the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that
 and its part 2 (§10 to §18: the tags on C streams and znz files, the matrix tags, the binary colour
 tables, a volume geometry's stored form, the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
 their lengths) and its part 3 (§19 to §24: NumPy `.npy` files read as volumes, two GIFTI helpers, the
-b-value and gradient files, pulse-sequence names and gradient spaces of diffusion data).
+b-value and gradient files, pulse-sequence names and gradient spaces of diffusion data) and its part 4 (§25
+to §33: the volume formats' numbers and words, `mri_identify` and its format tests, the stem helpers,
+Bruker's study folders, GE Signa's header test and the DICOM format probe).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -20,7 +22,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18 and §24: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24 and §33: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -134,8 +136,29 @@ colour table and a frame by `,` (a frame's matrix keeps its `/`).
 | `psn S` | `DTIparsePulseSeqName(S, &b, &n)` of the string (a C string: it ends at its first NUL byte), `b` preset to the bits `7ff8deadbeef0001` and `n` to -7777 [§23] | its result, the bits of `b` and `n` |
 | `bcs c d f×9 M` | a header-only volume (1 × 1 × 1, bytes, 1 frame) whose gradient space is `c`, direction cosines `x_r x_a x_s y_r y_a y_s z_r z_a z_s` the nine floats (bits) and gradients the matrix `M` (part 3's; `null` for none); `DTIbvecChangeSpace(volume, d)`; `Gdiag_no` from the line's `+gdiagno=<n>` (-1 without) [§23] | its result, the volume's gradient space after it and its gradients (the matrix, or `null`) |
 
-`errno` is set to 0 after the probe's own file set-up (the removal of `o.bin`, which may fail) and before the first
-FreeSurfer call of a command; within a command it is what the calls leave.
+### Commands of part 4
+
+Part 4's commands that read files take a last argument `F`, **the case's files**: `-` for none, or entries
+separated by commas, made in this order after the folder `w` (in `fx`) is removed and made again (empty):
+`F<name>:<size>[+<offset>:<bytes>]...` a file of `<size>` zero bytes with `<bytes>` written from `<offset>` on
+(bytes past `<size>` dropped), `U<name>:...` the same file then made unreadable (mode 0), `D<name>` a folder,
+`L<name>:<target>` a symbolic link; names, targets and bytes as hex digits without the leading `x` of strings
+(names relative to `fx`: `w/...` for the case's own files; a link's target relative to the link's folder). The
+names a command is given are relative to `fx` too.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `sty S` | `string_to_type(S)` [§26] | the number |
+| `tts n` | `type_to_string(n)` [§26] | the string |
+| `mgvn k S` | the switch `MRIIO_Strip_Pound` set to `k`; `MRIgetVolumeName(S, buffer)` (a buffer of 64 KiB) [§26] | the string |
+| `mid S F` | the case's files `F`; `mri_identify(S)` [§27-32]; then `COND_DumpConditions()` (the DICOM reader's condition stack, on standard error) | the number and `errno` |
+| `isx T S F` | the case's files `F`; the format test `T` of the name `S`: `cor` `brik` `siemens` `genesis` `gelx` (`is_ge_lx`) `analyze` `mnc` `mgh` `bshort` `bfloat` `bhdr` `sdt` `gdf` `otl` `ximg` `nifti1` `nii` `nrrd` `curv` (`IDisCurv`) `signa` `bruker` (each `is_<T>` unless named) [§28, §30, §31] | its answer and `errno` |
+| `idf H S F` | the case's files `F`; the helper `H` of the string `S`: `stem` `IDstemFromName`, `ext` `IDextensionFromName`, `name` `IDnameFromStem`, `type` `IDtypeFromStem`, `bstem` `bhdr_stem`, `bfirst` `bhdr_firstslicefname`, `bprecs` `bhdr_precisionstring`, `bprec` `bhdr_precision`, `bruk0`/`bruk1` `checkBrukerFiles(S, five name buffers zeroed first, 0 or 1)` [§29, §30] | its answer (a string, `null` or a number; `bruk`: the number and the five buffers' strings) and `errno` |
+| `dcm Q S F` | the case's files `F`; the calls of `Q` in order, one letter each: `d` `IsDICOM(S)`, `s` `IsSiemensDICOM(S)`, `m` `mri_identify(S)` (in one process, so the kept answer of §32 is used); then `COND_DumpConditions()` [§32] | each call's answer and the `errno` after it |
+
+`errno` is set to 0 after the probe's own file set-up (the removal of `o.bin`, which may fail; part 4's case
+files) and before the first FreeSurfer call of a command; within a command it is what the calls leave.
+`FS_DICOM_DEBUG` is set by the line's `+env=FS_DICOM_DEBUG=1`.
 
 ## The licence check
 
@@ -184,7 +207,9 @@ line where the candidate noted FS-178, FS-180, FS-181, FS-183, FS-185, FS-187, F
 there is memory contents, a crash or the machine's memory, the spec's §18.3; FS-189 added by the spec finisher's relay
 26, after the clean room's item 176), in part 3's groups on a line where it noted FS-200, FS-201, FS-202, FS-203,
 FS-204, FS-205, FS-207, FS-209, FS-211, FS-214, FS-216, FS-217 or FS-219 (the spec's §24.3: memory contents, an
-address, a crash or a size beyond the probe's memory in FreeSurfer), and on a line where
+address, a crash or a size beyond the probe's memory in FreeSurfer), in part 4's groups on a line where it noted
+FS-221, FS-227 or FS-228 (the spec's §33: a name past FreeSurfer's buffers, a value written past its room, a crash),
+and on a line where
 it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
 by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
 of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the
@@ -274,6 +299,33 @@ Part 3's groups (relay 26 of the spec finisher):
   missing and narrow matrices and special floats (FS-217, FS-218); 41 pulse-sequence names (FS-219); the space
   changes' every pair of spaces with `Gdiag_no` 0 and 1, singular cosines, narrow and wide gradients (FS-220) and
   gradients or cosines with infinities and NaNs.
+- `ifmt` (443, §26): `string_to_type` of every extension word of §26's table and a few others, each as written,
+  upper-case and in a random mix of cases; 60 odd strings (non-ASCII letters, dots, spaces); 1,023, 1,024 and
+  1,030 bytes (FS-221); `type_to_string` of -3 to 37 and four far numbers; `MRIgetVolumeName` of 120 names of
+  `a . b @ # / x mgz 1` pieces with the switch on and off, an empty name and one of 1,034 bytes.
+- `iident` (1,372, §27-30): `mri_identify` of names in the case folder (stems in `w`, in a folder with a dot, starting
+  `COR-` or `I.`; every extension word in three cases, gzip endings, none) whose file is absent, a folder, a link (to
+  a file, a folder, nowhere), unreadable, or holds a format's content right, broken by one check or cut (NIfTI single
+  and pair, ANALYZE, Genesis, GE LX, MINC, NRRD, curvature, Siemens, Signa, DICOM, zeros, text), with `.hdr` and
+  `.spr` companions; each format test on such cases (half of them made for it); the stem, extension and name helpers
+  and the `.bhdr` helpers on stems with zero to three of their files (some unreadable or folders); Bruker's study
+  folders complete or cut before each of their files, with and without messages, and `mri_identify` of them; the
+  companion tests (ANALYZE's and the pair's `.hdr`, Varian's `.spr`, a folder's dot included); a name of 1,036 bytes
+  and an ANALYZE stem of 1,020 (FS-221).
+- `isig` (260, §31): GE Signa's header test and `mri_identify` on plausible headers, one or two fields out of range,
+  integers whose second byte is 0x80 or more, raw float bits (infinite and NaN exponents, a zero fraction), files cut
+  short and folders.
+- `idcm` (420, §32): one to four calls of `IsDICOM`, `IsSiemensDICOM` and `mri_identify` in one process (so the kept
+  answer is used), or `mri_identify` alone, with `FS_DICOM_DEBUG` on 30 % of the lines, on DICOM files (part 10 in
+  the three transfer syntaxes or a bare data set in implicit little or big endian or explicit little endian; the
+  Manufacturer of 11 values in 28 representations (LO and 27 others in the explicit syntaxes, one of them, `XX`, not
+  DICOM's), of undefined length, a sequence, or missing; an element out of
+  order), broken ones (cut, one bit changed), other files, unreadable files, folders and missing names.
+- `irules4` (fixed): each extension that has a test with right and wrong content, by name and without extension;
+  files that hold two formats (Genesis and GE LX, curvature, NRRD and GE LX beside a Signa header); gzip endings
+  with the file absent (`mri_identify` and the MINC test); folders with a format's extension; the MGH test's names
+  (FS-223); the extension and stem helpers' short and dotless names (FS-226); Genesis and COR names; every test on a
+  missing name, a folder and an unreadable file; Bruker's messages; names of 1,032 and 2,002 bytes (FS-221).
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
@@ -298,3 +350,14 @@ Part 3's groups (relay 26 of the spec finisher):
   `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the runs with the absolute batch name, whose hashes of `iread`,
   `irules1`, `itags` and `irules2` depended on the scratch folder's name, in `fs-io-probe-r26-final-abspath-2026-12-09.log`
   and `fs-io-probe-r26-final-stale-cache-2026-12-09.log`).
+- Relay 30 of the spec finisher (2026-12-14), the prebuilt probe from `5cd8372e` (parts 1 to 4): `refs` (seed 7) the
+  hashes of the spec's §9.2, §18.2, §24.2 and §33.2 (10,639 calls: part 1's 2,601 with 316 memory or crash lines, part
+  2's 3,361 with 529, part 3's 2,001 with 399, part 4's 2,676 with 7), the same through the oracle-output cache (once
+  with every entry re-run, then from it twice) and twice without it; seed 13 without the cache (the hashes in the same
+  sections); the probe as its own candidate: no unexplained difference in either mode (10,600 lines identical and 39
+  different on memory lines only with `--mode reproduce`, 10,601 and 38 with `--mode fix`) (log
+  `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`). Parts 1 to 3's cases are unchanged (every line, seeds 7 and
+  13); `iread`, `irules1`, `itags` and `irules2` changed only on memory lines and on two numbers cut by the end of a
+  file. The hashes hold for the prebuilt probe at its own path: a copy run from a path of another length changes
+  memory lines (the program's name lies on the stack below its arguments); the build from `7031ec4c`, run from a
+  path of the official one's length, gave relay 26's hashes exactly.

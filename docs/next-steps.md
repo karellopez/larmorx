@@ -59,7 +59,10 @@ fast as FreeSurfer's single runs at 1, 4 and 8 threads (402 s against 1,648 s at
 against 99.716 %); track E's relay 29 answered its questions, the exact end of a descent among them; its relay 28,
 batch 148: about 8 to 9 times as fast as FreeSurfer's single runs at 1, 4 and 8 threads (185 s against 1,648 s at 8),
 still outside the spread on the three heads, mean / 95th percentile 0.746 / 2.297, 0.738 / 2.237 and 0.581 / 1.755 mm;
-its black-box runs show FreeSurfer's renormalisation following the initial placement, five questions to track E); if it lands
+its black-box runs show FreeSurfer's renormalisation following the initial placement, five questions to track E;
+track E's relay 30, batch 149, answered them: the renormalisation maps through the affine's placement, not the first
+registration's morph (FS-1482, rule D: kept in both modes until measured), the fit's grid and the scale kept as a
+float, the unfolding's rounds and printed count, FS-275's direction, the momentum step as the whole previous move); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".

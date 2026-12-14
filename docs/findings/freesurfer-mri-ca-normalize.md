@@ -167,3 +167,8 @@ marks as full-size `float` and `int` arrays, where FreeSurfer holds one byte arr
   `fs_filter_official`'s 1,880 official hashes in debug and release, plain and under the AArch64 NaN emulation, on
   Windows x64, and the replays below. `mri_ca_normalize`'s peak on recon-all's call (`tests/parity/test_memory_peak.py`,
   one thread): 587.8 MiB with `reproduce`, 585.0 by default (749.1 and 745.8 before), against FreeSurfer's 688.2.
+- **Speed after the change** (`validation/probes/fs-speed/time-ca-normalize-r63.log`, ds000005's recorded call, both
+  programs alternating in one box, beside two other agents): medians 16.5 / 16.3 / 15.2 s against FreeSurfer's 32.8 /
+  33.2 / 31.9 s at 1 / 4 / 8 threads, the same outputs at every count (relay 62: 19.8 / 20.7 / 20.5 s). The closed
+  probe `validation/probes/fs-canorm/` again: seed 1 88 cases, 76 identical, 12 undefined, 0 different; seed 2 108,
+  85, 23, 0. The record `docs/validation/freesurfer-mri-ca-normalize` redone from these runs.

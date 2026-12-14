@@ -472,8 +472,8 @@ left; the mask is read and closed again for every input; a forced sample of labe
   lines aside) in `reproduce`; standard output as recon-all's log (the time masked). The default differs by FS-1461
   and GLIBC-07 (the histogram smoothing's `exp`): on ds000005 about 4 % of the brain's voxels by 1 (the replica,
   relay 62).
-- **Speed** at 1, 4 and 8 threads on the recorded call (the replica: about 20 s where FreeSurfer takes 33 s, the
-  same at each count). **Memory** near FreeSurfer's (about 690 MiB on that call).
+- **Speed** at 1, 4 and 8 threads on the recorded call (the replica: about 16 s where FreeSurfer takes 32-33 s, the
+  same at each count). **Memory** near FreeSurfer's (about 690 MiB on that call; the replica 588 MiB).
 
 ## 15. The help text **(observed)**
 

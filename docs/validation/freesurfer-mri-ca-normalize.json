@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.3-14 (mri_ca_normalize, the whole program)",
- "commit": "3da1dba2",
- "date": "2026-12-13",
+ "commit": "8c01fe39f08c",
+ "date": "2026-12-14",
  "platform": "Linux x86_64",
  "probe": [
   {
@@ -212,13 +212,13 @@
   {
    "case": "recon-all",
    "mode": "reproduce",
-   "larmorx_mib": 749.1,
+   "larmorx_mib": 587.8,
    "freesurfer_mib": 688.2
   },
   {
    "case": "recon-all",
    "mode": "fix",
-   "larmorx_mib": 745.8,
+   "larmorx_mib": 585.0,
    "freesurfer_mib": 688.2
   }
  ],
@@ -228,21 +228,21 @@
    "threads": {
     "1": {
      "runs": 3,
-     "official_median_s": 33.1,
-     "port_median_s": 19.8
+     "official_median_s": 32.8,
+     "port_median_s": 16.5
     },
     "4": {
      "runs": 3,
-     "official_median_s": 33.6,
-     "port_median_s": 20.7
+     "official_median_s": 33.2,
+     "port_median_s": 16.3
     },
     "8": {
      "runs": 3,
-     "official_median_s": 33.3,
-     "port_median_s": 20.5
+     "official_median_s": 31.9,
+     "port_median_s": 15.2
     }
    }
   }
  ],
- "memory_speed_measured": "memory and speed measured on the program of commits 3da1dba2 (memory) and 104e4053 (speed: the same code before clippy's rewrites)"
+ "memory_speed_measured": "the runs, the memory and the speed from the program of 068265c5 (the same Rust code as this commit)"
 }

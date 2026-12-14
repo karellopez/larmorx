@@ -1285,6 +1285,19 @@ pub fn mri_lrswap_seg(
     lh: &Matrix,
     rh: &Matrix,
 ) -> Result<Option<Mri>, Fatal> {
+    lrswap_seg(g, out, err, seg, lh, rh, true)
+}
+
+/// [`mri_lrswap_seg`]; `fast` false keeps FreeSurfer's loop (the tests compare).
+fn lrswap_seg(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    seg: &Mri,
+    lh: &Matrix,
+    rh: &Matrix,
+    fast: bool,
+) -> Result<Option<Mri>, Fatal> {
     if lh.rows != rh.rows {
         let _ = writeln!(
             out,
@@ -1300,7 +1313,7 @@ pub fn mri_lrswap_seg(
     if seg.ct.is_some() {
         swap.ct = ctab_deep_copy(g, err, seg.ct.as_ref());
     }
-    if let Some(nswaps) = lrswap_threads(g, seg, lh, rh, &mut swap) {
+    if let Some(nswaps) = lrswap_threads(g, seg, lh, rh, &mut swap).filter(|_| fast) {
         let _ = writeln!(out, "MRIlrswapSeg(): nswaps {nswaps}");
         return Ok(Some(swap));
     }
@@ -1340,14 +1353,13 @@ pub fn mri_lrswap_seg(
 /// `MRIsetVoxVal` converts them) into its slices' bytes; the counts summed as integers (any
 /// order: the same sum). The one-thread answer at any count: the lists are read and their labels
 /// converted once first, and the first message, notice or error there or at a voxel sends the call
-/// to the serial loop (`None`, the clone's voxels then all written again); `None` too for one
-/// thread or another clone.
+/// to the serial loop (`None`, the clone's voxels then all written again); `None` too for another
+/// clone. One thread runs the same steps in the caller's thread (the lists read once: speed).
 fn lrswap_threads(g: &Globals, seg: &Mri, lh: &Matrix, rh: &Matrix, swap: &mut Mri) -> Option<i32> {
     const WHAT: &str = "MRIlrswapSeg";
     let (w, h, d) = (seg.vg.width, seg.vg.height, seg.vg.depth);
-    let threads = g.threads.min(usize::try_from(d).ok()?);
-    if threads < 2 || w < 1 || h < 1 || (swap.vg.width, swap.vg.height, swap.vg.depth) != (w, h, d)
-    {
+    let threads = g.threads.clamp(1, usize::try_from(d).ok()?.max(1));
+    if d < 1 || w < 1 || h < 1 || (swap.vg.width, swap.vg.height, swap.vg.depth) != (w, h, d) {
         return None;
     }
     // the lists as the loop reads them (both entries at each n) and the labels a swap gives
@@ -1371,6 +1383,9 @@ fn lrswap_threads(g: &Globals, seg: &Mri, lh: &Matrix, rh: &Matrix, swap: &mut M
     let planes: Vec<&mut [u8]> = chunk[..plane * d as usize].chunks_mut(plane).collect();
     let queue = Mutex::new(planes.into_iter().enumerate());
     let stop = AtomicBool::new(false);
+    // the labels read straight from a volume laid out as allocated (`MRIgetVoxVal`'s value)
+    let sp = rows::plain_elems(seg).filter(|_| seg.nframes >= 1);
+    let sty = seg.mtype;
     let work = |mut gw: Globals| -> Option<i32> {
         let known = gw.notices.as_slice().len();
         let mut err: Vec<u8> = Vec::new();
@@ -1385,7 +1400,13 @@ fn lrswap_threads(g: &Globals, seg: &Mri, lh: &Matrix, rh: &Matrix, swap: &mut M
             };
             for r in 0..h {
                 for c in 0..w {
-                    let id = voxel_label(&mut gw, &mut err, seg, (c, r, s as i32, 0), WHAT);
+                    let id = match sp {
+                        Some((b, _)) => {
+                            let i = (s * h as usize + r as usize) * w as usize + c as usize;
+                            Ok(label_of(&mut gw, rows::elem_f32(b, i, sty), WHAT))
+                        }
+                        None => voxel_label(&mut gw, &mut err, seg, (c, r, s as i32, 0), WHAT),
+                    };
                     let Ok(id) = id else {
                         stop.store(true, Ordering::Relaxed);
                         return None;
@@ -1416,18 +1437,22 @@ fn lrswap_threads(g: &Globals, seg: &Mri, lh: &Matrix, rh: &Matrix, swap: &mut M
         }
         (format!("{gw:?}") == state).then_some(nswaps)
     };
-    let counts: Vec<Option<i32>> = std::thread::scope(|sc| {
-        let work = &work;
-        let hs: Vec<_> = (0..threads)
-            .map(|_| {
-                let gw = g.clone();
-                sc.spawn(move || work(gw))
-            })
-            .collect();
-        hs.into_iter()
-            .map(|h| h.join().expect("a swapping thread"))
-            .collect()
-    });
+    let counts: Vec<Option<i32>> = if threads == 1 {
+        vec![work(g.clone())]
+    } else {
+        std::thread::scope(|sc| {
+            let work = &work;
+            let hs: Vec<_> = (0..threads)
+                .map(|_| {
+                    let gw = g.clone();
+                    sc.spawn(move || work(gw))
+                })
+                .collect();
+            hs.into_iter()
+                .map(|h| h.join().expect("a swapping thread"))
+                .collect()
+        })
+    };
     if stop.load(Ordering::Relaxed) {
         return None;
     }
@@ -2030,7 +2055,7 @@ mod tests {
         }
     }
 
-    /// `MRIlrswapSeg` on 2, 3, 5 and 8 threads gives one thread's clone (voxels, every frame),
+    /// `MRIlrswapSeg` on 1, 2, 3, 5 and 8 threads gives FreeSurfer's loop's clone (voxels, every frame),
     /// count line and notices: label volumes of bytes, shorts, unsigned shorts, ints, floats (NaN
     /// and values beyond the `int` range among them, built from their bits: FS-311's notices)
     /// and 64-bit integers, one and two frames, lists of 0 to 4 rows, one list holding fewer
@@ -2099,7 +2124,8 @@ mod tests {
                             let mut g = Globals::new(mode);
                             g.threads = threads;
                             let (mut o, mut e) = (Vec::new(), Vec::new());
-                            let r = mri_lrswap_seg(&mut g, &mut o, &mut e, &seg, &lh, &rh);
+                            // 0: FreeSurfer's loop
+                            let r = lrswap_seg(&mut g, &mut o, &mut e, &seg, &lh, &rh, threads > 0);
                             let vox = match r {
                                 Ok(Some(m)) => Ok(m.chunk),
                                 Ok(None) => Ok(None),
@@ -2107,8 +2133,8 @@ mod tests {
                             };
                             (vox, o, e, g.notices.as_slice().to_vec())
                         };
-                        let one = run(1);
-                        for t in [2, 3, 5, 8] {
+                        let one = run(0);
+                        for t in [1, 2, 3, 5, 8] {
                             assert_eq!(
                                 one,
                                 run(t),

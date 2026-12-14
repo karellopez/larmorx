@@ -46,6 +46,11 @@ reading and checks and every linear path; part 2 (relay 54), the morphs and thei
   `mri_ca_register`'s `talairach.m3z`: `norm.mgz` and `aseg.mgz` (nearest) onto the atlas, `norm.mgz`
   through `--gcam`, the morphed `norm.mgz` (made by the official program) back onto the head.
 - `record.py`: `docs/validation/freesurfer-mri-vol2vol.{json,md}`.
+- `threads_carry.py --port <larmorx-freesurfer>` (relay 62 of track C): `MRIvol2Vol`'s per-thread value vectors on a
+  source its samplers refuse (an `MRI_TENSOR` MGH volume), the official program at `OMP_NUM_THREADS` 1, 2, 4 and 8
+  (through the oracle-output cache; the sinc calls never cached) and the port at `--n-threads` 1, 2, 4 and 8 in both
+  modes: each output's voxel digest, the voxels not 0 and the error lines (`docs/findings/freesurfer-mri-vol2vol.md`
+  §7). `real.py` with a wrapper that adds `--n-threads <n>` runs the real calls on threads.
 
 ## Results (relay 54: the whole program; the record `docs/validation/freesurfer-mri-vol2vol.md`)
 

@@ -124,6 +124,56 @@ def mask(s: str, d: Path | None = None) -> str:
     return "\n".join(lines)
 
 
+PIN_PREFIXES = ("GCAMregister done in ", "mri_ca_register took ", "#VMPC# ", "FSRUNTIME@ ",
+                "== Number of threads available to ")  # fmt: skip
+
+
+def pin_mask(text: str) -> str:
+    """The masking of ``tests/mri_ca_register_official.rs`` (its ``masked``): each line that prints
+    a time, the peak memory or the thread count cut where the number starts, then ``<>``."""
+    out = []
+    for line in text.splitlines(keepends=True):
+        cut = None
+        if line.startswith("#GCAMreg# "):
+            k = line.rfind(" tsec ")
+            cut = k + 6 if k >= 0 else None
+        elif " tmin = " in line:
+            cut = line.find(" tmin = ") + 8
+        else:
+            cut = next((len(p) for p in PIN_PREFIXES if line.startswith(p)), None)
+        out.append(line if cut is None else line[:cut] + "<>\n")
+    return "".join(out)
+
+
+def pins(ws: Path) -> None:
+    """The official program's SHA-256 pins of the test ``mri_ca_register_official`` (case
+    ``default`` on the small inputs, at one thread, through the oracle cache)."""
+    _, files = small_case(ws, EXAMPLE)
+    root = ws / "oracles" / "inputs" / "fs-careg-program"
+    d = prepare(root, "pins-official", files)
+    exe = ws / FS_HOME / "bin" / "mri_ca_register"
+    env = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
+           "OMP_NUM_THREADS": "1", "FS_DISABLE_LANG": "1", "USER": "larmorx", "TZ": "UTC0",
+           **freesurfer_env()}  # fmt: skip
+    done = oracle_cache.run(
+        [exe.name, *SMALL["default"]],
+        env=env,
+        cwd=d,
+        outputs=[d],
+        policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer",
+                                   volatile=tuple(t.pattern for t, _ in TIMES)),  # fmt: skip
+        timeout=3600,
+        runner="fs-careg-program",
+        inputs=[d / k for k in files],
+    )
+    so = done.stdout if isinstance(done.stdout, str) else done.stdout.decode()
+    se = done.stderr if isinstance(done.stderr, str) else done.stderr.decode()
+    print("status", done.returncode)
+    print("stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
+    print("stderr", hashlib.sha256(se.encode()).hexdigest())
+    print("m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+
+
 def written(d: Path, inputs: set[str]) -> dict[str, str]:
     out = {}
     for p in sorted(d.rglob("*")):
@@ -222,10 +272,14 @@ def main(argv: list[str] | None = None) -> int:
                     help="the heads' options before -T/-mask (default: a short registration)")  # fmt: skip
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--pins", action="store_true", help="print the official test's pins and stop")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
         raise SystemExit("no workspace")
+    if a.pins:
+        pins(ws)
+        return 0
     root = ws / "oracles" / "inputs" / "fs-careg-program"
     cases: list[tuple[str, list[str], dict[str, Path]]] = []
     if a.cases == "small":

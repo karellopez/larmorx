@@ -1009,7 +1009,7 @@ fn bytes_inside(src: &Mri, d: &Mri) -> bool {
 /// Whether `m`'s index tables clamp every index from -1 to the extent to the nearest voxel on the
 /// three axes (each access of a 3 x 3 x 3 neighbourhood then lies inside the volume, with no
 /// notice).
-fn tables_clamp(m: &Mri) -> bool {
+pub(crate) fn tables_clamp(m: &Mri) -> bool {
     let clamps = |t: &Option<Vec<i32>>, n: i32| {
         let t = t.as_deref().unwrap_or(&[]);
         let k0 = i64::from(MAX_INDEX) - 1;

@@ -1202,6 +1202,14 @@ fn bright_non_wm(
     let t1_plain = matches!(t1.mtype, MRI_UCHAR | MRI_FLOAT)
         && crate::arith::plain_voxels(t1, t1.mtype, w, h, d, 1).is_some();
     let t1_size = rows::elem_size(t1.mtype);
+    // the white matter's bytes in one buffer of the T1's extent and the T1's index tables
+    // clamping: the 27 neighbours read straight (relay 62 of track C)
+    let wm_flat = (wm.mtype == MRI_UCHAR
+        && crate::arith::plain_voxels(wm, MRI_UCHAR, w, h, d, 1).is_some()
+        && t1.chunk.is_some()
+        && crate::mriset::tables_clamp(t1))
+    .then(|| wm.chunk.as_deref())
+    .flatten();
     for z in 0..d {
         for y in 0..h {
             // pwm = &MRIvox(mri_wm, 0, y, z): the row pointer is read
@@ -1226,17 +1234,22 @@ fn bright_non_wm(
                     continue;
                 }
                 let mut nwhite = 0;
-                for xk in -1..=1 {
-                    let xi = index(g, err, WHAT, t1, Axis::X, x + xk)?;
-                    for yk in -1..=1 {
-                        let yi = index(g, err, WHAT, t1, Axis::Y, y + yk)?;
-                        for zk in -1..=1 {
-                            let zi = index(g, err, WHAT, t1, Axis::Z, z + zk)?;
-                            if i32::from(vox_byte(g, WHAT, wm, xi, yi, zi)) >= WM_MIN_VAL {
-                                nwhite += 1;
+                if let Some(wc) = wm_flat {
+                    for xk in -1..=1 {
+                        let xi = (x + xk).clamp(0, w - 1) as usize;
+                        for yk in -1..=1 {
+                            let yi = (y + yk).clamp(0, h - 1) as usize;
+                            for zk in -1..=1 {
+                                let zi = (z + zk).clamp(0, d - 1) as usize;
+                                let b = wc[(zi * h as usize + yi) * w as usize + xi];
+                                if i32::from(b) >= WM_MIN_VAL {
+                                    nwhite += 1;
+                                }
                             }
                         }
                     }
+                } else {
+                    nwhite = neighbours_white(g, err, t1, wm, (x, y, z))?;
                 }
                 // aMIN_WHITE = (3 * 3 * 3 - 1) / 2 = 13
                 if nwhite < 13 {
@@ -1254,6 +1267,42 @@ fn bright_non_wm(
             }
         }
     }
+    bright_rest(g, out, err, t1, labeled)
+}
+
+/// [`bright_non_wm`]'s neighbour count through the index tables and the white matter's rows.
+fn neighbours_white(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    t1: &Mri,
+    wm: &Mri,
+    (x, y, z): (i32, i32, i32),
+) -> Result<i32, Fatal> {
+    const WHAT: &str = "MRIfindBrightNonWM";
+    let mut nwhite = 0;
+    for xk in -1..=1 {
+        let xi = index(g, err, WHAT, t1, Axis::X, x + xk)?;
+        for yk in -1..=1 {
+            let yi = index(g, err, WHAT, t1, Axis::Y, y + yk)?;
+            for zk in -1..=1 {
+                let zi = index(g, err, WHAT, t1, Axis::Z, z + zk)?;
+                if i32::from(vox_byte(g, WHAT, wm, xi, yi, zi)) >= WM_MIN_VAL {
+                    nwhite += 1;
+                }
+            }
+        }
+    }
+    Ok(nwhite)
+}
+
+/// [`bright_non_wm`] after the labelling: the closing, the dilations, the shell and the count.
+fn bright_rest(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    t1: &Mri,
+    mut labeled: Mri,
+) -> Result<Option<Mri>, Fatal> {
     mri_close(g, out, err, Pair::Same(&mut labeled))?;
     let tmp = mri_dilate_thresh_label(g, out, err, Pair::New(&labeled), t1, BRIGHT_LABEL, 1, 100)?;
     let Some(mut tmp) = tmp.into_new() else {

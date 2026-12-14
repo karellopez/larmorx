@@ -15,8 +15,10 @@ by part 2's commands; §17.1 gathers the rules of numbers cut by the end of the 
 relay 26 (2026-12-09) with the answers to the clean room's items 176 to 181 (§13's FS-189 allowed in both modes,
 §13's count of 0, §14's lengths with `addtaglength`, §17's `read_tagid_len` and frames' line). **Part 3 (§19-24) by
 its relay 26 (2026-12-09)**, the same way (§24's plan on the same probe, rebuilt with part 3's commands; parts 1 and
-2's hashes checked on the rebuilt probe, §9.2 and §18.2). Each part says which of its functions FreeSurfer runs on
-threads (§1, §10, §19: none). Only the
+2's hashes checked on the rebuilt probe, §9.2 and §18.2). **Part 4 (§25-33) by its relay 30 (2026-12-14)**, the same
+way (§33's plan on the same probe, rebuilt with part 4's commands and its case files; parts 1 to 3's hashes checked on
+the rebuilt probe, §9.2, §18.2 and §24.2; §31's integer and float fields stated). Each part says which of its
+functions FreeSurfer runs on threads (§1, §10, §19, §25: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -347,22 +349,34 @@ whose FreeSurfer result takes memory it never wrote (numbers cut by the end of t
 with it, so relay 25's hashes held for its own scratch folder only; the hashes below are the same for any scratch
 folder (**(observed)**: two folders of very different name lengths). The hash is the SHA-256 of the group's plain lines, each memory line and each line
 where FreeSurfer crashed as `<memory>`. **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64, zlib
-1.2.11), through the oracle-output cache, from it and twice without it (2026-12-09, the prebuilt probe from commit
-7031ec4c, the batch given relatively, log `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the earlier relays'
+1.2.11), through the oracle-output cache, from it and twice without it (2026-12-14, the prebuilt probe from commit
+5cd8372e, the batch given relatively, log `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`; the earlier relays'
 hashes in the notes below):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `iread` | 2 | 400 | 59 | 0 | 0 | `5e816e15abade20ba5e9cc935f1992f657fa73a61910af654378b0a988c48255` |
+| `iread` | 2 | 400 | 77 | 0 | 0 | `8b94fe411dcfffb7888248e1f921ab42949e1e7efad6884f56b3bad4205ab854` |
 | `izread` | 1, 3 | 400 | 82 | 0 | 0 | `0769dab37b20bc955932bf6c3426a00148c959b5712f1cbfa174bce6c63bc7fd` |
 | `iwrite` | 4 | 300 | 0 | 0 | 0 | `1bd0ad1e17134a357d6fd568d4ee443599553b064d741177c868c3f289818f69` |
 | `inames` | 5 | 300 | 0 | 0 | 0 | `c7d2935c74350eb8b64a6a63effc7d9f8883b335dc9d4295e07d87c850f2f961` |
 | `ifiles` | 6 | 150 | 19 | 0 | 0 | `c1d2897dce5b12e68ec69adacafc19a035228fb5354347517e8ece32c03bd5f7` |
 | `itsv` | 7 | 340 | 30 | 0 | 0 | `69698f983d9d32dd1182553fe6500e0f21145ea388ec9cbfecbb0ca4b8bbbde5` |
 | `iswap` | 8 | 150 | 47 | 0 | 0 | `871829dce858fddc1b585ac589a8881315de16ec0a00a7b4731e9162b81f4f61` |
-| `irules1` | 2 to 8 | 496 | 64 | 5 | 0 | `9b434101abe28d1a2b441e56158470fd04c2322a21fa0af92bb2f187520bf214` |
+| `irules1` | 2 to 8 | 496 | 61 | 5 | 0 | `3779b25d2041b06c69c9238b66f1fc741332fd13d08d6e81b81b8129d00668b0` |
 | `irules1b` | 1, 7 | 65 | 0 | 0 | 0 | `a801ee8bbbfac8d616de688a0907aceadfb11ab3b612a1283af00d6d4b541fc1` |
-| all | | 2,601 | 301 | 5 | 0 | |
+| all | | 2,601 | 316 | 5 | 0 | |
+
+**Relay 30's probe** (2026-12-14: the probe rebuilt from commit 5cd8372e with part 4's commands): the cases of the
+nine groups are unchanged (every line of their batches, seeds 7 and 13), and so are seven of their hashes; `iread`
+and `irules1` changed (from relay 26's `5e816e15...`, 59 memory or crash, and `9b434101...`, 64) only on memory lines
+(77 and 15 lines differ between the two probes, each one a line whose four runs differ) **(observed)**: the rebuilt
+probe's own code leaves other bytes where FreeSurfer reads memory it never wrote. With `--seed 13` `iread` is
+`0c6c942b...` (82 memory or crash); the other seeded groups' seed-13 hashes are unchanged. **The probe's own path
+counts too (observed):** the hashes hold for the prebuilt probe at its own path; a copy of it run from a path of
+another length changes memory lines (the program's name lies on the stack below its arguments, as the batch's name
+did before relay 26), and the build from 7031ec4c, run from a path of the official one's length (92 bytes), gave
+relay 26's hashes of `iread`, `irules1`, `itags` and `irules2` exactly. A candidate is compared with the probe at its
+own path, so the comparison is not affected.
 
 **Relay 26's probe and loop** (2026-12-09: the probe rebuilt from commit 7031ec4c with part 3's commands, the batch
 given relatively): the cases of the nine groups are unchanged (every line of their batches, seeds 7 and 13), and so
@@ -382,8 +396,8 @@ many of those lines, which are then hashed with their values (they are compared 
 added by the same relay, with the answers to the clean room's items 166 to 168 (§1's gzip wrapper, §7's `ERANGE` for
 doubles and its print of a table without names).
 
-With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache, the same day: `iread`
-`9b087a72...` (67 memory or crash), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
+With `--seed 13` (other cases of the seeded groups, the same fixed ones), without the cache: `iread`
+`0c6c942b...` (82 memory or crash; relay 26's `9b087a72...`, 67), `izread` `aef3f6ff...` (98), `iwrite` `ce0d69b7...`, `inames` `e8c6bd88...`,
 `itsv` `54df8feb...` (23), `iswap` `8a6b340d...` (46), `ifiles`, `irules1` and `irules1b` as above (**(observed)**). The five exits
 are `lcalloc`'s allocations that cannot be had (FS-174: status 0 after `Cannot calloc()`).
 
@@ -806,26 +820,31 @@ encodings of matrices, geometries, colour tables and frames). Before the first F
 
 `compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
 lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
-it (2026-12-09, the prebuilt probe from commit 7031ec4c, the batch given relatively, log
-`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; relay 25's of 2026-11-30 in the note below the table):
+it (2026-12-14, the prebuilt probe from commit 5cd8372e, the batch given relatively, log
+`oracles/logs/fs-io-probe-r30-final-2026-12-14.log`; relays 25's and 26's in the notes below the table):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `itags` | 11, 12 | 500 | 73 | 54 | 0 | `e7b4ba19cd808a87473e18f459fb66fb5b23eaf36a0905ca2b842cc44b060a8d` |
+| `itags` | 11, 12 | 500 | 79 | 54 | 0 | `c9c60c2eff27acacc49a5e9b9b699b7349941e1e05da1bddc75ffa24cc69aeda` |
 | `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
 | `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
 | `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
-| `irules2` | 11 to 17 | 1,706 | 365 | 15 | 0 | `2f2f1e307d258ec4fd0746d376fd71b13fe24c358b036fe96d980a8249a10cfd` |
-| all | | 3,361 | 519 | 74 | 0 | |
+| `irules2` | 11 to 17 | 1,706 | 369 | 15 | 0 | `65e684dc518f07f0eaab9edadd3c5a102d6f2955588d000af9690d51b4ee31f0` |
+| all | | 3,361 | 529 | 74 | 0 | |
+
+Relay 30 (the probe rebuilt with part 4's commands, §9.2's note): `ictab`, `ivgs` and `ifst` unchanged; `itags` (from
+relay 26's `e7b4ba19...`, 73) and `irules2` (from `2f2f1e30...`, 365) changed on memory lines (11 and 75 lines differ
+between the two probes) and on 2 lines of `irules2` where FreeSurfer completes a number cut by the end of the file
+from memory it never wrote (a float read past the end; FS-49, FS-167, FS-192, allowed as §18.3 says) **(observed)**.
 
 Relay 26 (the rebuilt probe, the batch given relatively): `ictab`, `ivgs` and `ifst` unchanged; `itags` (from relay
 25's `f44190d4...`, 75) and `irules2` (from `77864849...`, 363) changed only on lines where FreeSurfer completes a number
 cut by the end of the file from memory it never wrote (FS-49, FS-167, FS-192: a tag's length, a colour table's numbers;
 allowed in both modes unless the notice says `as in FreeSurfer`, §18.3), as §9.2's note says.
 
-With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, the same day: `itags`
-`d2aa2d65...` (79 memory or crash, 67 exits), `ictab` `7cc8f1a6...` (62), `ivgs` `d2a2d7c9...` (17), `ifst`
-`49cb9dce...` (15, 4 exits), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
+With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, 2026-12-14: `itags`
+`e972e019...` (88 memory or crash, 67 exits; relay 26's `d2aa2d65...`, 79), `ictab` `7cc8f1a6...` (62), `ivgs`
+`d2a2d7c9...` (17), `ifst` `f176b0d8...` (16, 4 exits; relay 26's `49cb9dce...`, 15), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
 or `skip_tag`'s message: negative lengths, and lengths beyond the probe's 1 GiB of address space, FS-178).
 
 The groups (README.md says what each case is): `itags` (§11, §12: tag writers on both streams, tag streams read on
@@ -1150,7 +1169,8 @@ and 2's cases are unchanged and their hashes (§9.2, §18.2) were checked on it 
 `compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)** on the
 reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-09, log
-`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`):
+`oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the same on relay 30's rebuilt probe, seeds 7 and 13, 2026-12-14,
+log `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
@@ -1225,11 +1245,17 @@ own (CLAUDE.md rule 10).
 
 ## 25. Conventions of part 4
 
-Part 4 (queue item 3.1-27's first piece, with the pieces it needs taken early: the rest of
-`mri_identify.cpp` from 3.1-28, `MRIgetVolumeName` from `mriio.cpp`, GE Signa's header test from
-`signa.cpp`, the DICOM format probe from `DICOMRead.cpp`): the volume format probe. §1's conventions
-hold. A name's **extension** is what follows its last `.` anywhere in the name (a dot in a
-folder's name counts: `a.b/c` has the extension `b/c`); "case-insensitive" compares ASCII letters
+Part 4 (queue item 3.1-27's first piece, with the pieces it needs taken early from 3.1-28 and the
+volume and DICOM readers): the volume format probe: the formats' numbers and words, the volume name,
+`mri_identify` and its format tests, the stem helpers, Bruker's study folders, GE Signa's header
+test and the DICOM format probe. §1's conventions hold.
+
+Made ready for the clean room by the spec finisher's relay 30 (2026-12-14): §33's black-box plan with
+the open probe's part-4 commands, a read-through as a clean-room reader (§31's integer and float
+fields stated, §32's DICOM reader named by its open module), the defects' texts in
+`larmorx_core::defects` (FS-221 to FS-228) checked.
+
+A name's **extension** is what follows its last `.` anywhere in the name (a dot in a folder's name counts: `a.b/c` has the extension `b/c`); "case-insensitive" compares ASCII letters
 only. **`errno`** is part of every result (later messages print it): a test that cannot open a file
 for reading sets `errno` to 0 unless this section says it keeps the open's error; a failed status
 query (`stat`) keeps its error (2 for a missing file or an empty name, 20 for a name through a
@@ -1390,7 +1416,7 @@ pixel size and the field of view are **floats** (two words from that byte offset
 
 ## 32. The DICOM format probe
 
-**FreeSurfer's DICOM reader** is CTN 3.0.6's (`larmorx_io::dicom`, queue item 3.1-16's spec) with
+**FreeSurfer's DICOM reader** is CTN 3.0.6's (the main package's port of it, `larmorx_io::dicom`, open to a clean room) with
 FreeSurfer's two changes: the "Data Element ... longer" message's longer text and FS-94's swap. The
 reader keeps a process-wide condition stack; `COND_DumpConditions` prints it to standard error, bottom
 first, each entry's code as 8 hexadecimal columns (`%8x`), a space, its text's bytes as they are and
@@ -1433,28 +1459,88 @@ first group 0008, its first element of that tag):
   unrecognized` (standard error), then FreeSurfer crashes (FS-228); both modes answer 0. An
   element of undefined length (its value never read): FreeSurfer crashes (FS-228); both modes 0.
 
-## 33. Validation plan (part 4)
+## 33. Validation plan (part 4, black box)
 
-- The probe's commands (`validation/probes/fs-io/`, the official build's functions called by name
-  in `fsio`, each case in its own process inside a fixture folder; the case's files made in its
-  `w` folder first): `sty` (every extension in three cases, odd strings, one of 1,030 bytes), `tts`
-  (-3 to 37), `mgvn` (both switch values; names with several `@` and `#`), `mid` (names in `w` and
-  in a sub-folder with a dot, every extension in several cases, `.gz` endings, no extension; the
-  file absent, a folder (a COR folder, a Bruker study complete or cut at each of its files), or
-  holding a format's header right or broken: NIfTI single and pair, ANALYZE headers of every check,
-  GE Genesis and LX, MINC, NRRD, curvature, Siemens, GE Signa (plausible headers, fields out of
-  range, second bytes of 0x80 or more, cut files), DICOM part 10 and bare in the three transfer
-  syntaxes with a Manufacturer of many values and representations, cut or with one byte changed;
-  companion `.hdr` and `.spr` files; with and without `FS_DICOM_DEBUG`), `isx` (each test on cases
-  made for it), `idf` (the stem and extension helpers on stems with each of their files, the `.bhdr`
-  helpers, `checkBrukerFiles` with its messages), `dcm` (`IsDICOM`, `IsSiemensDICOM` and
-  `mri_identify` in ten sequences, so the kept answer is used). Each prints its results, `errno`
-  and (`mid`, `dcm`) the condition stack. Lines where FreeSurfer crashes or overflows (FS-221,
-  FS-227, FS-228) are counted, not compared.
-- Measured on the replica (2026-11-13): seed 7, 72,000 cases of the 36 commands (2,000 each):
-  `reproduce` identical on 65,077 of 65,077 comparable lines; piece 4's 14,000 cases: 13,914
-  identical, 86 not compared (FreeSurfer's crashes: FS-221, FS-227, FS-228); `fix` differs only with a
-  notice. Seed 1, 3,600 portable cases: 3,243 identical, 357 not compared.
+Made ready for the clean room by the spec finisher's relay 30 (2026-12-14). The replica's own checks are not part
+of this plan.
+
+### 33.1 The probe
+
+Part 4's commands on the same prebuilt probe as parts 1 to 3 (§9.1; the probe folder's README, "Commands of part 4",
+says what each takes and prints): `sty`, `tts` and `mgvn` (§26: the number, the word, the volume name), `mid` (§27:
+the format's number and `errno`, then the DICOM reader's condition stack on standard error), `isx` (§28, §30, §31:
+a test's answer and `errno`), `idf` (§29, §30: the stem and name helpers, the `.bhdr` helpers, `checkBrukerFiles`
+with its five names and its messages) and `dcm` (§32: `IsDICOM`, `IsSiemensDICOM` and `mri_identify` in one process,
+so the kept answer is used; each answer and `errno`, then the stack). A command that reads files first makes the
+case's files in the fixture's folder `w` (files of given bytes, unreadable files, folders, links: the README), and
+every name is relative to the fixture folder (a case folder named with a dot is part of §25's extension rule).
+`FS_DICOM_DEBUG` is set by a line's `+env=FS_DICOM_DEBUG=1`. No command reaches FreeSurfer's licence check (the
+probe's binary does not contain it). The probe was rebuilt for part 4 (from commit 5cd8372e, sha256 `9701ac88...`;
+the build adds the DICOM package's headers); parts 1 to 3's cases are unchanged and their hashes (§9.2, §18.2,
+§24.2) were checked on it: the hashes of 14 of their 18 groups are unchanged; `iread`, `irules1`, `itags` and
+`irules2` changed only on memory lines and, in `irules2`, on two numbers cut by the end of a file (§9.2's and §18.2's
+notes, which also say why the hashes hold for the probe at its own path only).
+
+### 33.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)** on the
+reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
+`LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-14, log
+`oracles/logs/fs-io-probe-r30-final-2026-12-14.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ifmt` | 26 | 443 | 2 | 0 | 0 | `a8a67779f9e74cbe274126f1d8dd03fb52371e88662552e56de354a41d401905` |
+| `iident` | 27 to 30 | 1,372 | 2 | 0 | 0 | `238261617fbbeb3c54e270c4c0ccd57bde240df2b4cb081e88f2d67628bbb7ff` |
+| `isig` | 31 | 260 | 0 | 0 | 0 | `206d43254befeb1164d2b2f905c7b737b363822b9588ee808260abecfbc67f58` |
+| `idcm` | 32 | 420 | 1 | 0 | 0 | `1c1de60d6a7063fd6e1b333f9105967ff4203dd3fc9c986b51ad6cad2494bec0` |
+| `irules4` | 26 to 32 | 181 | 2 | 0 | 0 | `8c56cd7087d5d69bba3387dc7574b59c398df6be0de3946c89ac462c361756d4` |
+| all | | 2,676 | 7 | 0 | 0 | |
+
+With `--seed 13`, without the cache, the same day: `ifmt` `51aa3914...` (2 memory or crash), `iident`
+`9b74cbe0...` (2), `isig` `f941a88a...` (0), `idcm` `347eb645...` (0), `irules4` as above (**(observed)**). The groups are the README's: `ifmt` (§26), `iident` (§27 to §30), `isig` (§31), `idcm` (§32) and the
+fixed cases of `irules4` (each extension's test right and wrong, two formats in one file, gzip endings, folders with a
+format's extension, FS-221 to FS-228). The memory and crash lines are FreeSurfer's overflows of its name buffers
+(FS-221: in these groups six names of 1,024 bytes or more, where the C library's checks of a buffer's or the stack's
+overflow end the program, `CRASH 6`) and `IsSiemensDICOM`'s crash on a Manufacturer of a representation it does not
+handle (FS-228: a segmentation fault after `AllocElementData: 12 unrecognized`, `CRASH 11`); FS-227's lines came out
+the same in the four runs and are compared like the others.
+
+### 33.3 The comparison
+
+`compare.py compare` as §18.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout). A difference is allowed on a line where FreeSurfer did not finish and the
+candidate did; on a memory line; with `--mode fix` on a line where the candidate noted a defect; and in both modes on
+a line where it noted FS-221, FS-227 or FS-228 (FreeSurfer's result there is undefined: a name past its buffers, a
+value written past its room, a crash). Every other line is compared in both modes: the numbers, the words, the names,
+`errno`, every message byte for byte (the INFO lines of a gzip name, Bruker's messages, the DICOM probe's debugging
+lines, the warnings and the condition stack); in `--mode reproduce` also FS-223's MGH test, FS-226's extensions
+without a dot and FS-225's Signa integers (FS-222 and FS-224 change no answer: the same in both modes). The probe as its own candidate: no unexplained
+difference in either mode; part 4's 2,676 lines identical in both; the whole loop (parts 1 to 4, 10,639 calls) with
+`--mode reproduce` 10,600 lines identical and 39 different only on memory lines, with `--mode fix` 10,601 and 38
+(**(observed)**, the same log).
+
+### 33.4 The defects of part 4 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-221 | names of 1,024 bytes or more past FreeSurfer's buffers (§25; Bruker's full names from 512, the stem helpers' from 2,000) | the whole name used | the same | crash and memory lines; allowed in both modes |
+| FS-222 | the MINC test reads one byte before a name whose only dot is its first (§28) | no read | the same (the answer is never changed) | compared |
+| FS-223 | the MGH test compares the whole name (§28) | names ending in `.mgh`, `.mgz`, `.mgh.gz` | only those three names themselves | compared in `reproduce`; `fix` with a notice |
+| FS-224 | the Signa test leaves a short file open (§31) | closed | the same (no answer changes) | not observable per call |
+| FS-225 | a Signa integer whose second byte is 0x80 or more (§31) | the two bytes as a signed 16-bit number | FreeSurfer's (that byte minus 256) | compared in `reproduce`; `fix` with a notice |
+| FS-226 | the volume extension helper without a dot (§29) | a dot needed | none needed | compared in `reproduce`; `fix` with a notice |
+| FS-227 | a numeric Manufacturer holding more bytes than its room (§32) | read as text | the same | compared where the four runs agree; allowed in both modes |
+| FS-228 | a Manufacturer of another representation, or of undefined length (§32) | 0 | the same | crash lines; allowed in both modes |
+
+### 33.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: FS-224's exhaustion of
+file descriptors by a program that tests many short files (each probe call is its own process), names of 1,024 bytes
+or more beyond the few the groups hold (FreeSurfer's results there are undefined), the CTN reader's behaviour beyond
+the paths these files reach (the main package's port, `larmorx_io::dicom`, has its own tests), a working folder whose own name
+holds a dot, other platforms' `errno` values and messages (Linux's are the reference). Golden cases for the other
+platforms are the clean room's own (CLAUDE.md rule 10).
 
 ## 34. Conventions of part 5
 

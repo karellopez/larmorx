@@ -350,3 +350,14 @@ Part 3's groups (relay 26 of the spec finisher):
   `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the runs with the absolute batch name, whose hashes of `iread`,
   `irules1`, `itags` and `irules2` depended on the scratch folder's name, in `fs-io-probe-r26-final-abspath-2026-12-09.log`
   and `fs-io-probe-r26-final-stale-cache-2026-12-09.log`).
+- Relay 30 of the spec finisher (2026-12-14), the prebuilt probe from `5cd8372e` (parts 1 to 4): `refs` (seed 7) the
+  hashes of the spec's §9.2, §18.2, §24.2 and §33.2 (10,639 calls: part 1's 2,601 with 316 memory or crash lines, part
+  2's 3,361 with 529, part 3's 2,001 with 399, part 4's 2,676 with 7), the same through the oracle-output cache (once
+  with every entry re-run, then from it twice) and twice without it; seed 13 without the cache (the hashes in the same
+  sections); the probe as its own candidate: no unexplained difference in either mode (10,600 lines identical and 39
+  different on memory lines only with `--mode reproduce`, 10,601 and 38 with `--mode fix`) (log
+  `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`). Parts 1 to 3's cases are unchanged (every line, seeds 7 and
+  13); `iread`, `irules1`, `itags` and `irules2` changed only on memory lines and on two numbers cut by the end of a
+  file. The hashes hold for the prebuilt probe at its own path: a copy run from a path of another length changes
+  memory lines (the program's name lies on the stack below its arguments); the build from `7031ec4c`, run from a
+  path of the official one's length, gave relay 26's hashes exactly.

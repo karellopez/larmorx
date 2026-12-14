@@ -580,6 +580,10 @@ impl Reg<'_> {
             } else {
                 0
             };
+            if experiment("UNFOLDCLR") && s.noneg >= 0 && self.negative_count(&self.pos) > 0 {
+                // an experiment: a step that folds leaves no momentum to the next one
+                have_last = false;
+            }
             if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w, s.fold_dt) {
                 line(
                     p,

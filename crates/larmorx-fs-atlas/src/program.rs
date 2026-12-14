@@ -273,10 +273,9 @@ fn register(
             data: input.frame(0).to_vec(),
         };
         let gauss = Gaussians::new(&atlas);
-        // The renormalisation's structures (§4.9) follow the initial morph's placement (the
-        // affine's): FreeSurfer's fitted scales on recon-all's heads are reproduced from it, not
-        // from the morph after registration 1 (black-box runs, relay 28; HANDOFF item 202).
-        let initial_pos = morph.pos.clone();
+        // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map,
+        // made before registration 1 (in both modes, rule D until measured).
+        let affine_map = renorm::affine_prior_points(&atlas, &l, image.dims);
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
@@ -312,17 +311,21 @@ fn register(
             };
             descent::register(&mut reg, p, &image, &rs);
             let base = base_name(out_name);
+            // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of the
+            // morph after registration 1)
+            let registered_map;
+            let map: &[u32] = if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                registered_map =
+                    renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
+                &registered_map
+            } else {
+                &affine_map
+            };
             if let Err(status) = renorm::renormalize(
                 p,
                 &mut atlas,
                 &image,
-                // a diagnostic outside FreeSurfer's behaviour: the spec's literal reading (the
-                // morph after registration 1)
-                if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
-                    &reg.pos
-                } else {
-                    &initial_pos
-                },
+                map,
                 &base,
                 input.kind == mgh::kind::UCHAR,
             ) {
@@ -338,6 +341,7 @@ fn register(
             line(p, "noneg pre");
             rs.tol = tol;
             rs.l_smoothness_base = l_s;
+            start_from(&mut reg, 2);
             descent::register(&mut reg, p, &image, &rs);
             if upto < 3 {
                 break 'regs;
@@ -349,6 +353,7 @@ fn register(
             line(p, "noneg post");
             rs.tol = tol * 5.0;
             rs.noneg = 0;
+            start_from(&mut reg, 3);
             descent::register(&mut reg, p, &image, &rs);
             if upto < 4 {
                 break 'regs;
@@ -361,6 +366,8 @@ fn register(
                 "Morphing with label term set to 0 *******************************",
             );
             rs.l_label = 0.0;
+            descent::eval_diagnostic(&mut reg, &rs);
+            start_from(&mut reg, 4);
             descent::register(&mut reg, p, &image, &rs);
         }
         morph.pos = std::mem::take(&mut reg.pos);
@@ -398,6 +405,27 @@ fn register(
     }
     finish(p, start, threads);
     0
+}
+
+/// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts
+/// registration `k` (2 to 4) from that morph file's positions (the original positions kept).
+fn start_from(reg: &mut Reg, k: u32) {
+    let Some(v) = std::env::var_os("LARMORX_CAREG_START") else {
+        return;
+    };
+    let v = v.to_string_lossy().into_owned();
+    let Some((kk, file)) = v.split_once(':') else {
+        return;
+    };
+    if kk.parse::<u32>().ok() != Some(k) {
+        return;
+    }
+    if let Some(m) = crate::invert::read_morph(file.as_bytes())
+        && m.pos.len() == reg.pos.len()
+    {
+        reg.pos = m.pos;
+        eprintln!("trace start registration {k} from {file}");
+    }
 }
 
 /// The timing lines after the morph is written (their counts and minutes are this program's).

@@ -37,6 +37,37 @@ fn nint(v: f64) -> i64 {
 /// "No prior point" in the inverse map.
 pub const NONE: u32 = u32::MAX;
 
+/// The affine's map (§4.9 "The map", FS-1482): each input voxel `v` (x fastest) goes to the atlas
+/// voxel `L v` and to the prior point `nint((L v - c) / s_p + c_p)` per axis (`c` the atlas
+/// volume's centre voxel, `c_p` the prior grid's: `nint(L v / s_p)` with recon-all's atlas),
+/// [`NONE`] where that point lies outside the prior grid.
+pub fn affine_prior_points(atlas: &Atlas, l: &[[f64; 4]; 4], img: [usize; 3]) -> Vec<u32> {
+    let [w, h, d] = img;
+    let dims = atlas.prior_dims;
+    let [_, ny, nz] = dims;
+    let g = &atlas.geometry;
+    let half = [g.width, g.height, g.depth].map(|v| v as f64 / 2.0);
+    let phalf = dims.map(|v| v as f64 / 2.0);
+    let sp = f64::from(atlas.prior_spacing);
+    (0..w * h * d)
+        .into_par_iter()
+        .with_min_len(4096)
+        .map(|o| {
+            let v = [(o % w) as f64, ((o / w) % h) as f64, (o / (w * h)) as f64];
+            let mut q = [0i64; 3];
+            for (r, qr) in q.iter_mut().enumerate() {
+                let a = l[r][0] * v[0] + l[r][1] * v[1] + l[r][2] * v[2] + l[r][3];
+                *qr = nint((a - half[r]) / sp + phalf[r]);
+            }
+            if (0..3).any(|a| q[a] < 0 || q[a] >= dims[a] as i64) {
+                NONE
+            } else {
+                ((q[0] as usize * ny + q[1] as usize) * nz + q[2] as usize) as u32
+            }
+        })
+        .collect()
+}
+
 /// The morph's inverse (§4.10): each input voxel's prior point (x outermost index into the prior
 /// grid), [`NONE`] where it falls outside the prior grid before the clamp.
 pub fn inverse_prior_points(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Vec<u32> {
@@ -265,13 +296,15 @@ pub struct Scales {
     pub computed: Vec<bool>,
 }
 
-/// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame byte input.
-/// Returns the exit status of a failure (the intensity file not made).
+/// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame byte input,
+/// `inv` each input voxel's prior point (x fastest; [`NONE`]: no structure): the affine's map
+/// ([`affine_prior_points`]) in recon-all's call, a morph's inverse ([`inverse_prior_points`])
+/// with `-L`. Returns the exit status of a failure (the intensity file not made).
 pub fn renormalize(
     p: &mut Process,
     atlas: &mut Atlas,
     input: &Image,
-    pos: &[P3],
+    inv: &[u32],
     base: &[u8],
     byte_input: bool,
 ) -> Result<(), i32> {
@@ -302,7 +335,6 @@ pub fn renormalize(
             n.iter().any(|&q| (q - v).abs() >= 15.0)
         })
         .collect();
-    let inv = inverse_prior_points(pos, atlas.prior_dims, input.dims);
     let maxlab = crate::model::max_prior_labels(atlas);
     let nlabels = atlas
         .class_label
@@ -480,9 +512,10 @@ pub fn renormalize(
             .filter(|&i| mr.counts[i] > 0.025)
             .map(|i| at.counts[i] as f64)
             .sum();
-        // 3.7: the fit (`specs/freesurfer-maths.md` §5.6's linear fit: the best starts at the
-        // correlation of scale 1, offset 0; a strictly larger value wins; the grid 0.025 + 0.01 k
-        // in double, FREE: the spec's grid)
+        // 3.7: the fit (`specs/freesurfer-maths.md` §5.6's linear fit): the best starts at the
+        // correlation of scale 1, offset 0; a strictly larger value wins; the grid accumulated in
+        // double from 0.025 by 0.01 while at most 4 (each sum rounded: the exact values decide
+        // which bin `nint(i a)` takes at a half); the winner stored in single precision
         let corr = |a: f64| -> f64 {
             let mut v = 0.0f64;
             for i in 0..256 {
@@ -501,12 +534,8 @@ pub fn renormalize(
         };
         let mut best_a = 1.0f64;
         let mut best_v = corr(1.0);
-        let mut k = 0;
-        loop {
-            let a = 0.025 + 0.01 * k as f64;
-            if a > 4.0 + 1e-9 {
-                break;
-            }
+        let mut a = 0.025f64;
+        while a <= 4.0 {
             let v = corr(a);
             if std::env::var_os("LARMORX_CAREG_FITDUMP").is_some() && (0.5..1.7).contains(&a) {
                 eprintln!("fitdump {l} a {a:.3} v {v:.6}");
@@ -515,8 +544,9 @@ pub fn renormalize(
                 best_v = v;
                 best_a = a;
             }
-            k += 1;
+            a += 0.01;
         }
+        let best_a = f64::from(best_a as f32);
         let name = label_name(l);
         let val = sc.peak[l as usize] * best_a;
         if val < lo || val > hi || mr.pos[m] < lo || mr.pos[m] > hi {

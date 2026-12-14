@@ -33,13 +33,12 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the help text (`help.rs`: §2.8's 130 lines) | §2.1, §2.8 | 28 |
 | the input's samplers, gradient and Gaussian blur (`image.rs`; `specs/freesurfer-volume.md` §15, §18, §28, `specs/freesurfer-filter.md` §9) | §4.4, §4.5, §4.7 | 27 |
 | the energies, the gradient's terms, its smoothing and borders (`reg.rs`) | §4.4, §4.7 | 27 |
-| the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`; relay 28: §4.7's exact end rule, the search's range and rounds, the parabola in single precision) | §4.5 to §4.7 | 27, 28 |
+| the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`; relay 28: §4.7's exact end rule, the search's range and rounds, the parabola in single precision; relay 29: the unfolding's exact rounds, the fold descent, §4.4.1's negative count by the original area) | §4.4.1, §4.5 to §4.7 | 27, 28, 29 |
 | the label term (`label.rs`) | §4.8 | 27 |
-| the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3) | §4.9, §4.10, §3.6 | 27 |
+| the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3; relay 29: the affine's map of §4.9 (FS-1482), the fit's grid accumulated in double and its scale stored as a float) | §4.9, §4.10, §3.6 | 27, 29 |
 | `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
 
-Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the fold descent (§4.7, not reached on the recorded heads),
-the methods of the options §2.4 lists as not stated and of the stated ones this relay refuses (`-LH`, `-RH`,
+Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists as not stated and of the stated ones this relay refuses (`-LH`, `-RH`,
 `-NOCEREBELLUM`, `-write_gca`, `-VF`, `-RESET`, `-scale_smoothness`, `-secondpassrenorm`, `-read_lta`, `-ri`'s
 files, `-B`), several inputs, the old atlas layout (version below 4), an atlas's colour table tag.
 
@@ -47,7 +46,14 @@ files, `-B`), several inputs, the old atlas layout (version below 4), an atlas's
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
 `0.1 / total`; the spec's §3.3 since its relay 29).
 
-**Observed, not yet in the spec** (relay 28, an item for the spec writer): the renormalisation's structures (§4.9)
-are taken from the initial morph's placement (the affine's), not from the morph after registration 1: that
-reproduces FreeSurfer's fitted scales on the three heads of the spec's §6.4 to about 0.01, where the morph after
-registration 1 does not (ds005003-sub-RS001's cerebellar white matter 1.07 against FreeSurfer's 0.86).
+The renormalisation's structures (§4.9) come from the affine's map (FS-1482, the spec's relay 30; observed first by
+this clean room's relay 28): computed so, the fitted peaks equal FreeSurfer's recorded ones on ds000005-sub-01 and
+ds000228-sub-pixar008 and all but one label of ds005003-sub-RS001.
+
+Diagnostics outside FreeSurfer's behaviour (environment variables; standard error only): `LARMORX_CAREG_TRACE` (a line
+per descent step and per gradient), `LARMORX_CAREG_FITDUMP`, `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>`,
+`LARMORX_CAREG_RENORM_REGISTERED` (the renormalisation through registration 1's morph, FS-1482's intent),
+`LARMORX_CAREG_START=<k>:<morph>` (registration `k` from a morph file's positions), `LARMORX_CAREG_EVAL=<morph>` (the
+energies at a morph file's original and final positions, then the end), `LARMORX_CAREG_X=MOMTOL|MOMBASE|NOQUAD` (momentum
+steps with the searched steps' tolerance, or of the base size; the line search's smoothness evaluated in full rather
+than as its quadratic in `dt`: experiments of relay 29).

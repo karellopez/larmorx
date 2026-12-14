@@ -1491,14 +1491,25 @@ threads, the threads changing nothing, §6.4; track A's replica running beside i
 | labels | (band) | agree 99.780 %; 4 structures just below their band (17: 0.9498; 58: 0.9180; 63: 0.8744; 77: 0.8479) | agree 99.612 %, smallest Dice 0.7101 |
 | folds of the final morph | none | none (smallest ratio 0.026) | |
 
-Without the limit, FreeSurfer's own program does what the clean room's candidate did: much longer descents in
-registration 2's coarse levels (its momentum phases), a lower RMS there, a higher one from registration 3 on, and a
-result outside FreeSurfer's band. In registration 2's first levels its step counts and `init RMS` nearly equal the
-candidate's. So the length limit is MUST (FreeSurfer leaves its own band without it), and it accounts for most of
-the candidate's extra steps (265 of its 342) but only part of its higher final energy (0.0041 of 0.0252) and of its
-distance from the recorded morph (FreeSurfer without the limit: 0.45 mm; the candidate: 1.05 mm): a clean room with
-the limit checks the band again (§6.3) before looking further; `steps` beside a FreeSurfer run then shows where its
-descents still part.
+| ds000005-sub-01 | FreeSurfer (recorded; t8 the same) | FreeSurfer without the limit | the clean room's relay-29 candidate (`cand-r29b-ds000005`) |
+|---|---|---|---|
+| gradients (= steps) | 629 (band runs 575 to 636) | 648 | 788 |
+| likelihood energies | 4,301 | 4,416 | 4,621 |
+| last descent's `init RMS` | 0.384602 (band runs 0.3804 to 0.3870) | 0.386252 | 0.397504 |
+| displacement in the brain, mean / p95 | (band 0.6140 / 1.5990 mm) | 0.4593 / 1.2738 mm: inside | 0.7987 / 2.5486 mm |
+| labels | (band) | agree 99.772 %; one structure just below its band (17: 0.9415 against 0.9472) | agree 99.672 %, smallest Dice 0.7378 |
+| unfolding lines (§5) | 116 | 40 | |
+
+On ds000228-sub-pixar008, without the limit FreeSurfer's own program does what the clean room's candidate did: much
+longer descents in registration 2's coarse levels (its momentum phases), a lower RMS there, a higher one from
+registration 3 on, and a result outside FreeSurfer's band; in registration 2's first levels its step counts and
+`init RMS` nearly equal the candidate's. On ds000005-sub-01 the limit changes less (19 more steps, the morph within
+the band, the left hippocampus just below). So the length limit is MUST (FreeSurfer leaves its own band without it on
+one head of two), and it accounts for most of the candidate's extra steps on ds000228 (265 of its 342) but for little
+of them on ds000005 (19 of 159), and for only part of its higher final energy (0.0041 of 0.0252; 0.0017 of 0.0129)
+and of its distance from the recorded morph (FreeSurfer without the limit 0.45 and 0.46 mm; the candidate 1.05 and
+0.80 mm): a clean room with the limit checks the band again (§6.3) before looking further; `steps` beside a
+FreeSurfer run then shows where its descents still part.
 
 ## 7. The speed plan
 

@@ -197,7 +197,8 @@ With `-seg f` (the volume read here: `<prog>: could not read segmentation volume
 2. The destination: a zero volume like the combined volume. Each frame `f` normalised from the mask (below) into the
    destination's frame `f`, reading the combined volume.
 3. The gentle control points (`freesurfer-filter.md` §26) of the destination with WM 110, 20 above, 10 below, into
-   the mask (the mask's voxels equal to 1 stay; the result binarised). Then every voxel of the mask that rounds
+   the mask (the mask's voxels equal to 1 stay; the result binarised; a mask of another type than bytes, as from a
+   `float` segmentation, is read and written byte by byte: FS-587). Then every voxel of the mask that rounds
    (`nint`) to a nonzero value and whose segmentation label is none of 2, 41, 7, 46, 16, 28, 60 becomes 0.
 4. Each frame normalised again from this mask, in place in the destination. The destination replaces the combined
    volume. `-seg` stops here (§11: the outputs); `-aseg` goes on to §7.
@@ -427,7 +428,8 @@ Each input's frame of the combined volume: `writing normalized volume to <output
 TE set to that input's (§3), frame `i` written (`specs/freesurfer-io.md` §88; it carries the command line); failure:
 `<prog>: could not write normalized volume to <output>` (`ERROR_BADFILE`). FS-1473's missing name (`reproduce`):
 FreeSurfer crashes here, status 139, after the earlier outputs. Then `-C`: `writing control points to <f>` and the
-control-point volume written (all its frames; `-R`'s or `-long`'s volume as read or built when they gave it). Then
+control-point volume written (all its frames; `-R`'s or `-long`'s volume as read or built when they gave it; with
+`-N 0` a volume of no frames: `specs/freesurfer-io.md`'s writer, FS-441). Then
 `freeing GCA...` and `done.` on one line, `normalization took <m> minutes and <s> seconds.` (`s` = `nint((float) ms /
 1000.0f)` of the run's milliseconds from just before the atlas's line, `m = s / 60`, `s % 60`); status 0.
 

@@ -164,5 +164,6 @@ marks as full-size `float` and `int` arrays, where FreeSurfer holds one byte arr
   `mri_em_register -norm` and `GCAMinvert`) kept the source and the destination as full-size `float` arrays and the
   marks as `int`s (about 220 MB for a 256^3 field); it now keeps the destination's values in its own type, reads the
   source where needed and keeps the marks as bytes (FreeSurfer's one byte array), with the same bits:
-  `fs_filter_official`'s 1,880 official hashes in debug and release, plain and under the AArch64 NaN emulation, and
-  the replays below.
+  `fs_filter_official`'s 1,880 official hashes in debug and release, plain and under the AArch64 NaN emulation, on
+  Windows x64, and the replays below. `mri_ca_normalize`'s peak on recon-all's call (`tests/parity/test_memory_peak.py`,
+  one thread): 587.8 MiB with `reproduce`, 585.0 by default (749.1 and 745.8 before), against FreeSurfer's 688.2.

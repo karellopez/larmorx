@@ -296,6 +296,116 @@ impl Reg<'_> {
         n == 0
     }
 
+    /// The fold descent (§4.7, after an unfolding that leaves negative nodes): rounds of a
+    /// searched step on the Jacobian term alone (no averaging, folds allowed in the search, the
+    /// centre 0.1 in the first round and 1e-6 later) until no node is negative, the change is at
+    /// most 0.01 % or 100 rounds are made. The label state is cleared as every gradient clears it.
+    /// Returns whether no negative node is left.
+    pub(crate) fn fold_descent(&mut self, p: &mut Process, w: &Weights) -> bool {
+        let wj = Weights {
+            l_ll: 0.0,
+            l_jacobian: 1.0,
+            l_smoothness: 0.0,
+            l_label: 0.0,
+            exp_k: w.exp_k,
+        };
+        let mut neg = self.negative_count(&self.pos);
+        self.label_node.iter_mut().for_each(|v| *v = false);
+        self.label_energy = 0.0;
+        let rms_at = |reg: &mut Self| {
+            let pos = std::mem::take(&mut reg.pos);
+            let e = reg.energy(&pos, &wj);
+            reg.pos = pos;
+            reg.rms(&e)
+        };
+        let mut rms = rms_at(self);
+        line(
+            p,
+            format!(
+                "starting rms={}, neg={neg}, removing folds in lattice....",
+                f("%2.3f", rms)
+            ),
+        );
+        let mut scratch: Vec<P3> = Vec::with_capacity(self.pos.len());
+        let mut ones = 0;
+        for round in 0..100 {
+            if neg == 0 {
+                break;
+            }
+            let g = self.gradient(&wj, 0);
+            let centre = if round == 0 { 0.1 } else { 1e-6 };
+            let dt = self.searched_step(&g, &wj, centre, 0, 0, &mut scratch);
+            let gp = &g;
+            self.pos
+                .par_iter_mut()
+                .enumerate()
+                .with_min_len(4096)
+                .for_each(|(i, o)| {
+                    for a in 0..3 {
+                        o[a] += dt * gp[i][a];
+                    }
+                });
+            let new_neg = self.negative_count(&self.pos);
+            let new_rms = rms_at(self);
+            let c = if rms.abs() < f64::from(f32::EPSILON) {
+                0.0
+            } else {
+                100.0 * (rms - new_rms) / rms
+            };
+            line(
+                p,
+                format!(
+                    "iter {round}, dt={}: new neg {new_neg}, old_neg {neg}, delta {}, rms={} ({}%)",
+                    f("%2.6f", dt),
+                    neg as i64 - new_neg as i64,
+                    f("%2.3f", new_rms),
+                    f("%2.3f", c)
+                ),
+            );
+            ones = if neg == 1 && new_neg == 1 {
+                ones + 1
+            } else {
+                0
+            };
+            if ones > 10
+                && let Some(i) = self.last_negative()
+            {
+                let [_, ny, nz] = self.dims;
+                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                let (a1, a2) = self.node_volumes(&self.pos, x, y, z);
+                let mean = |u: f64, v: f64| match (u.is_nan(), v.is_nan()) {
+                    (false, false) => 0.5 * (u + v),
+                    (false, true) => u,
+                    (true, false) => v,
+                    (true, true) => 0.0,
+                };
+                line(
+                    p,
+                    format!(
+                        "neg @ ({x}, {y}, {z}): invalid = 0, status = 0, orig_area = {}, area = {}",
+                        f("%f", mean(self.a1o[i], self.a2o[i])),
+                        f("%f", mean(a1, a2))
+                    ),
+                );
+            }
+            neg = new_neg;
+            rms = new_rms;
+            if c <= 0.01 {
+                break;
+            }
+        }
+        neg == 0
+    }
+
+    /// The last negative node in grid order (§4.4.1), if any.
+    fn last_negative(&self) -> Option<usize> {
+        let [_, ny, nz] = self.dims;
+        (0..self.pos.len()).rev().find(|&i| {
+            let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
+            crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
+        })
+    }
+
     /// Whether node `i` has neither parallelepiped (§4.4.1: area-invalid).
     fn area_invalid(&self, i: usize) -> bool {
         self.a1o[i].is_nan() && self.a2o[i].is_nan()
@@ -415,7 +525,7 @@ impl Reg<'_> {
             }
             std::mem::swap(&mut last, &mut delta);
             have_last = true;
-            if s.noneg >= 0 && !self.unfold(p, s.spacing) {
+            if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w) {
                 line(
                     p,
                     "---------- unfolding failed - restoring original position --------------------",
@@ -845,6 +955,117 @@ mod tests {
         // recorded on Linux x64 (relay 29): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
         // dilated once; 40 nodes in 2 rounds
         let want = "0004b2442b242e5ef8c2fd1e5da64dac4ddc9124e6718158d5bf338188b597a4";
+        if want != "RECORD" {
+            assert_eq!(got, want);
+        } else {
+            eprintln!("GOLDEN {got}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod fold_tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+    use crate::model::NO_CLASS;
+    use crate::reg::Gaussians;
+
+    #[derive(Clone, Default)]
+    struct Buf(Arc<Mutex<Vec<u8>>>);
+    impl Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The fold descent (§4.7) on its own, on a 6^3 node grid with one node pushed through
+    /// its neighbours: its lines' forms, fewer negative nodes at its end, and the SHA-256 of the
+    /// positions and the lines (golden).
+    #[test]
+    fn fold_descent_rounds() {
+        let image = Image {
+            dims: [16, 16, 16],
+            sizes: [1.0; 3],
+            data: vec![0.0; 4096],
+        };
+        let pos: Vec<P3> = (0..216)
+            .map(|i| {
+                [
+                    2.0 * (i / 36) as f64,
+                    2.0 * ((i / 6) % 6) as f64,
+                    2.0 * (i % 6) as f64,
+                ]
+            })
+            .collect();
+        let gauss = Gaussians {
+            mean: Vec::new(),
+            ivar: Vec::new(),
+            logdet: Vec::new(),
+        };
+        let mut reg = Reg::new(
+            [6, 6, 6],
+            pos,
+            vec![0; 216],
+            vec![NO_CLASS; 216],
+            gauss,
+            &image,
+        );
+        // the planes x = 2 and x = 3 swapped over most of the grid
+        for y in 0..5 {
+            for z in 1..6 {
+                reg.pos.swap((2 * 6 + y) * 6 + z, (3 * 6 + y) * 6 + z);
+            }
+        }
+        let before = reg.negative_count(&reg.pos);
+        let out = Buf::default();
+        let mut p = Process::new(
+            Environment::new(),
+            UpstreamDefects::Fix,
+            Box::new(out.clone()),
+            Box::new(Buf::default()),
+        );
+        let w = Weights {
+            l_ll: 0.2,
+            l_jacobian: 1.0,
+            l_smoothness: 2.0,
+            l_label: 0.0,
+            exp_k: 20.0,
+        };
+        let done = reg.fold_descent(&mut p, &w);
+        p.flush();
+        let after = reg.negative_count(&reg.pos);
+        assert!(after < before && done == (after == 0));
+        let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines[0].starts_with("starting rms=")
+                && lines[0].ends_with("removing folds in lattice....")
+        );
+        assert!(lines[1].starts_with("iter 0, dt=") && lines[1].contains(": new neg "));
+        let mut hasher = Sha256::new();
+        for v in &reg.pos {
+            for c in v {
+                hasher.update(c.to_bits().to_le_bytes());
+            }
+        }
+        hasher.update(text.as_bytes());
+        let got: String = hasher
+            .finalize()
+            .iter()
+            .map(|v| format!("{v:02x}"))
+            .collect();
+        // recorded on Linux x64 (relay 29): 40 negative nodes removed in one round
+        let want = "9cb40aa261a35c00472deff646b806e3a48673e6874fe3a20e8a942df3796ab2";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

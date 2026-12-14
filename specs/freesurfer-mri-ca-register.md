@@ -1466,6 +1466,40 @@ registration 2, level 3, first sub-level on ds000228-sub-pixar008 (62; 120, 16, 
 relay 27 on ds000005-sub-01 (`cand-r27full2`, run before relay 29's §4.7): 831 steps (114 / 502 / 109 / 106), 31 of
 48 descents outside FreeSurfer's counts, its first descent 13 (12 empty lines; as the tool counts them, which assumes §5's rule for the ending step).
 
+### 6.8 FreeSurfer without the length limit (relay 31, the clean room's item 207)
+
+```sh
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py experiment \
+  --head ds000228-sub-pixar008 --tag maxgrad-off --extra='-MAX_GRAD 1e30' --threads 8
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py steps \
+  --head ds000228-sub-pixar008 --variants recorded,t8,exp-maxgrad-off [--log <a candidate's run>]
+```
+
+runs FreeSurfer's own program on the head's own inputs with the length limit of §4.7 step 5 out of reach (`-MAX_GRAD
+1e30`, a documented option; nothing else changed) and measures it like a candidate. **Observed** (2026-12-14, eight
+threads, the threads changing nothing, §6.4; track A's replica running beside it):
+
+| ds000228-sub-pixar008 | FreeSurfer (recorded; t8 the same) | FreeSurfer without the limit | the clean room's relay-29 candidate (`cand-r29b-ds000228`) |
+|---|---|---|---|
+| gradients (`Calls to gcamComputeGradient`, = steps) | 510 | 775 | 852 |
+| likelihood energies (`Calls to gcamLogLikelihoodEnergy`) | 3,759 | 3,982 | 4,138 |
+| last descent's `init RMS` | 0.400068 (band runs 0.3996 to 0.4016) | 0.40414 | 0.425264 |
+| registration 2, first four descents: steps | 39, 29, 33, 9 | 97, 20, 133, 47 | 86, 16, 126, 58 |
+| registration 2, descents 2 to 4: `init RMS` | 0.6728, 0.6632, 0.6037 | 0.6589, 0.6570, 0.5752 | 0.6578, 0.6568, 0.5731 |
+| registration 4, first descent: `init RMS` | 0.4149 | 0.4324 | 0.4409 |
+| displacement in the brain against the recorded morph, mean / p95 | (band 0.4219 / 1.4536 mm) | **0.4506 / 1.5232 mm: outside** | 1.0533 / 2.8732 mm (measured here from its run folder) |
+| labels | (band) | agree 99.780 %; 4 structures just below their band (17: 0.9498; 58: 0.9180; 63: 0.8744; 77: 0.8479) | agree 99.612 %, smallest Dice 0.7101 |
+| folds of the final morph | none | none (smallest ratio 0.026) | |
+
+Without the limit, FreeSurfer's own program does what the clean room's candidate did: much longer descents in
+registration 2's coarse levels (its momentum phases), a lower RMS there, a higher one from registration 3 on, and a
+result outside FreeSurfer's band. In registration 2's first levels its step counts and `init RMS` nearly equal the
+candidate's. So the length limit is MUST (FreeSurfer leaves its own band without it), and it accounts for most of
+the candidate's extra steps (265 of its 342) but only part of its higher final energy (0.0041 of 0.0252) and of its
+distance from the recorded morph (FreeSurfer without the limit: 0.45 mm; the candidate: 1.05 mm): a clean room with
+the limit checks the band again (§6.3) before looking further; `steps` beside a FreeSurfer run then shows where its
+descents still part.
+
 ## 7. The speed plan
 
 `compare.py speed --heads <heads> --candidate '<command line>' --threads 1,4,8 --repeats 3` times FreeSurfer's
@@ -1498,7 +1532,11 @@ else ran on the machine.
 | FS-1481 | the step search: a first candidate that leaves negative nodes lowers the search's lower bound tenfold but is tried again at the same size (the same folds); under the no-folds rule the search then returns no step, so the descent's step moves nothing although a smaller step might not fold (§4.7's searched step, 1.1) | rule D: kept in both modes until measured (whether recon-all's heads reach it: the replica counts it) | the same |
 | FS-1482 | the renormalisation by structure alignment (§4.9) is meant to use the morph registration 1 made (the program asks for that morph's inverse after registration 1, and runs registration 1 with a twentyfold smoothness to make it smooth for this use), but the map from input voxels to the atlas made with the initial morph is still there, so the request keeps it: the structures, histograms and scales come from the affine's placement (§4.9's map; with `-L` the morph's inverse is used) | rule D: kept in both modes (the affine's map) until measured: whether the registered morph's structures give better scales and labels on the recorded heads (the clean room's relay 28: they change scales by up to about 0.2) | the same |
 
-## 9. Open items (after relay 30 of the spec writer)
+## 9. Open items (after relay 31 of the spec writer)
+
+- Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit). A clean
+  room that stays outside the band with an unexplained cause can test a hypothesis on FreeSurfer's own program with
+  §6.8's `experiment` (one documented option changed) before asking the spec writer.
 
 - The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481, FS-1482) are measured by the replica (track A): each correction
   switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's

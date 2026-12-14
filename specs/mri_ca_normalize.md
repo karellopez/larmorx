@@ -84,7 +84,7 @@ So `-uns` or `-hello` give the help, `-n`, `-nfoo` set the passes, `-r`, `-rx` r
 `-` is an unknown option (`unknown option -`). Later options win over earlier ones of the same kind (one value each).
 
 **The help** (`--help`, `--usage`, `-?`, `-h`, `-u` and the letters above): FreeSurfer's help file for this program,
-rendered as `specs/freesurfer-core.md`'s help, status 0. Its text is recorded by the probe's help cases (§14).
+rendered as `specs/freesurfer-core.md`'s help, status 0; the text is §15's **(observed)**.
 
 **An option without its values.** An option whose values run past the end of the arguments: FreeSurfer reads its
 argument list's end marker as the first missing value (a name then prints `(null)`; `atof`/`atoi` of it and the
@@ -175,7 +175,10 @@ Without `-seg`:
 
 The histogram scaling is `specs/mri_em_register.md` §4a's, in its brain-only form (mri_em_register's default
 without `-skull`): the real-data threshold is at most a quarter of the frame's largest value. Its messages: `resetting
-wm mean[0]: <old> --> <new>`, ..., `scaling channel <i> by %g`.
+wm mean[0]: <old> --> <new>`, ..., `scaling channel <i> by %g`. An atlas with no class of the white matter or cortex
+label it measures (`-lh -rh` together remove both hemispheres) has an empty label histogram: FreeSurfer reads the
+bin before its histogram (FS-22, memory contents; **(observed)** the official program then goes on and ends with
+status 0); both modes read 0, noted.
 
 Then `-example t1 seg`: the segmentation, then the T1 read (`<prog>: could not read example segmentation from <seg>`,
 `<prog>: could not read example T1 from <t1>`, `ERROR_NOFILE`), `scaling atlas intensities using specified
@@ -262,7 +265,9 @@ points...`.
 The inverse made; with a voxel-to-voxel transform `INFO: compute sample coordinates transform`, the transform's
 matrix as `specs/freesurfer-maths.md` §8.6's print gives it (5 decimals), `INFO: transform used`; then each sample whose prior point maps strictly inside the combined volume takes that voxel (the
 others keep theirs). A transform that is not voxel to voxel: no lines, and the first mapping ends the program with
-`GCApriorToSourceVoxelFloat: needs vox-to-vox transform` (`ERROR_BADPARM`).
+`GCApriorToSourceVoxelFloat: needs vox-to-vox transform` (`ERROR_BADPARM`; as every such error, after the C
+library's message for the last error number: **(observed)** with the probe's RAS-to-RAS transform `Numerical result
+out of range`, left by an earlier `exp` that underflowed, `specs/freesurfer-core.md` §2).
 
 ### 6.4 The class means regularised (`-long`)
 
@@ -461,3 +466,142 @@ left; the mask is read and closed again for every input; a forced sample of labe
   relay 62).
 - **Speed** at 1, 4 and 8 threads on the recorded call (the replica: about 20 s where FreeSurfer takes 33 s, the
   same at each count). **Memory** near FreeSurfer's (about 690 MiB on that call).
+
+## 15. The help text **(observed)**
+
+The official program's standard output for `-u` (the same for `--help`, `--usage`, `-h`, `-?`, `-uns`), status 0,
+between the lines of `~~~` (tabs as in the output):
+
+~~~
+				Help
+
+NAME
+	mri_ca_normalize
+
+SYNOPSIS
+	mri_ca_normalize [<options>] <inbrain1> <inbrain2> ... <atlas> <xform>
+	<output1> <output2> ...
+
+DESCRIPTION
+	This program creates a normalized volume using the brain volume and an
+	input gca file.
+
+POSITIONAL ARGUMENTS
+	inbrain1
+		input volume
+
+	inbrain2
+		input volume
+
+	atlas
+		atlas file in gca format
+
+	xform
+		tranform file in lta format
+
+	output1
+		output volume
+
+	output2
+		output volume
+
+REQUIRED FLAGGED ARGUMENTS
+	None
+
+OPTIONAL FLAGGED ARGUMENTS
+	-seg <filename>
+		aseg file, to help normalization
+
+	-sigma <bias sigma>
+		smoothing sigma for bias field if control points specified 
+		(def=4)
+
+	-fsamples <filename>
+		write control points to filename
+
+	-dilate <niters>
+		dilate the brain mask niters times before masking
+
+	-nsamples <filename>
+		write transformed normalization control points to filename
+
+	-mask <mri_vol>
+		use mri_vol to mask input
+
+	-f <filename>
+		define control points from filename
+
+	-fonly <filename>
+		only use control points from filename
+
+	-diag <filename>
+		write to log file
+
+	-debug_voxel <x> <y> <z>
+		debug voxel
+
+	-debug_node <x> <y> <z>
+		debug node
+
+	-tr <float n>
+		set TR in msec
+
+	-te <float n>
+		set TE in msec
+
+	-alpha <float n>
+		set alpha in radians
+
+	-example <mri_vol> <segmentation>
+		use T1 (mri_vol) and segmentation as example
+
+	-novar
+		do not use variance estimates
+
+	-renorm <norm text file>
+		renormalize using predicted intensity values in mri_vol
+
+	-extra_norm <pctl>
+		use 1+pct and 1-pct to widen the range of T1 values and reduce
+		the number of rejected control points
+
+	-flash
+		use FLASH forward model to predict intensity values
+
+	-prior <float t>
+		use prior threshold t (default=.6)
+
+	-w
+		write normalized volume each nregion iteration to 
+		norm(n).mgh(see -n)
+
+	-n <int n>
+		use n regions/struct for normalization
+
+	-v <int n>
+		used for debugging and diagnostics
+
+	-p <float p>
+		use top p percent(default=.25) white matter points as control 
+		points
+
+OUTPUTS
+	outvol
+		output volume in either mgh or mgz format
+
+EXAMPLE 1
+	mri_ca_normalize -mask -p 0.25 subject1/mri/brain subject1/mri/nu 
+	single_one.gca subject1/mri/transforms/talairach_one.lta subject1/mri/
+	norm_one.mgh
+
+BUGS
+	None
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+SEE ALSO
+	**********************************************************************
+
+
+~~~

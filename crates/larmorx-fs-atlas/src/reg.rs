@@ -70,6 +70,15 @@ pub struct Weights {
     pub l_smoothness: f64,
     pub l_label: f64,
     pub exp_k: f64,
+    /// The length limit of every node's direction (§4.7 step 5, `-MAX_GRAD`).
+    pub max_grad: f64,
+}
+
+/// §4.4's "unknown" labels: 0, 190, 191 and 255 (the likelihood's left-out neighbourhoods and the
+/// skull-strip limit of §4.7 step 2).
+#[inline]
+pub(crate) fn is_unknown(label: u16) -> bool {
+    matches!(label, 0 | 190 | 191 | 255)
 }
 
 /// Counters for the timing lines at the end of the run.
@@ -96,7 +105,8 @@ pub struct Reg<'a> {
     pub a2o: Vec<f64>,
     pub label: Vec<u16>,
     pub class: Vec<u32>,
-    /// Label-0 nodes whose 26 neighbours are label 0 too: left out of the likelihood.
+    /// Unknown nodes (0, 190, 191, 255) whose 26 neighbours have their own label: left out of the
+    /// likelihood.
     pub skip: Vec<bool>,
     /// The label term's nodes (the likelihood skips them) and their distances.
     pub label_node: Vec<bool>,
@@ -181,7 +191,8 @@ impl<'a> Reg<'a> {
         (x * self.dims[1] + y) * self.dims[2] + z
     }
 
-    /// The label-0 nodes whose 26 neighbours (clamped) are label 0.
+    /// The unknown nodes (§4.4: 0, 190, 191, 255) whose 26 neighbours (clamped) all have the
+    /// node's own label.
     fn zero_neighbourhoods(&self) -> Vec<bool> {
         let [nx, ny, nz] = self.dims;
         let mut out = vec![false; self.label.len()];
@@ -190,6 +201,10 @@ impl<'a> Reg<'a> {
             .for_each(|(x, slab)| {
                 for y in 0..ny {
                     for z in 0..nz {
+                        let own = self.label[self.idx(x, y, z)];
+                        if !is_unknown(own) {
+                            continue;
+                        }
                         let mut all = true;
                         'n: for dx in -1i64..=1 {
                             for dy in -1i64..=1 {
@@ -199,7 +214,7 @@ impl<'a> Reg<'a> {
                                         (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
                                         (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
                                     );
-                                    if self.label[q] != 0 {
+                                    if self.label[q] != own {
                                         all = false;
                                         break 'n;
                                     }
@@ -429,7 +444,13 @@ impl<'a> Reg<'a> {
         if let Some(v) = smooth {
             e.smoothness = v;
         }
-        e.label = self.label_energy;
+        // the label energy of the last gradient's marks, when the label term is weighted (the fold
+        // descent's RMS holds none, §4.7)
+        e.label = if w.l_label != 0.0 {
+            self.label_energy
+        } else {
+            0.0
+        };
         e.total =
             w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
         self.counters.energy_calls += 1;
@@ -442,21 +463,27 @@ impl<'a> Reg<'a> {
         (e.total / self.pos.len() as f64).sqrt()
     }
 
-    /// The descent's direction (§4.7 steps 2 to 6) at the current positions, the gradient
-    /// smoothed with `averages`.
+    /// The descent's direction (§4.7 steps 1 to 7) at the current positions: the terms, each
+    /// node's length limited, the whole smoothed with `averages`.
     pub fn gradient(&mut self, w: &Weights, averages: i32) -> Vec<P3> {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
         let mut g: Vec<P3> = vec![[0.0; 3]; self.pos.len()];
-        // the label term first (§4.7 step 1, §4.8)
-        let mut marked = vec![false; self.pos.len()];
+        // the label term first (§4.7 step 1, §4.8); with its weight 0 the marks, distances and
+        // energy stay as the last weighted gradient left them (§4.7's fold descent)
+        let labelled = w.l_label != 0.0;
+        let mut marked = if labelled {
+            vec![false; self.pos.len()]
+        } else {
+            std::mem::take(&mut self.label_node)
+        };
         let mut dist = std::mem::take(&mut self.dist);
-        self.label_energy = 0.0;
+        if labelled {
+            self.label_energy = 0.0;
+        }
         let tl = Instant::now();
-        if w.l_label != 0.0
-            && let Some(atlas) = self.atlas.take()
-        {
+        if labelled && let Some(atlas) = self.atlas.take() {
             let mut lt = std::mem::take(&mut self.label_term);
             self.label_energy = lt.compute(
                 self,
@@ -541,7 +568,7 @@ impl<'a> Reg<'a> {
                             (0.0, 0.25)
                         };
                         let mut e = (mu - v).clamp(-1000.0, 1000.0) * ivar;
-                        if this.label[i] == 0 && v == 0.0 {
+                        if is_unknown(this.label[i]) && v == 0.0 {
                             e = e.min(0.5);
                         }
                         let gr = this.blurred.gradient(p[i]);
@@ -600,13 +627,21 @@ impl<'a> Reg<'a> {
                             acc[a] += w.l_jacobian * gj[a];
                         }
                     }
+                    // the length limit (step 5): a longer direction scaled to `max_grad`
+                    let len = dot(acc, acc).sqrt();
+                    if len > w.max_grad {
+                        let k = w.max_grad / len;
+                        for v in &mut acc {
+                            *v *= k;
+                        }
+                    }
                     slab[y * nz + z] = acc;
                 }
             }
         });
         self.disp = disp;
         self.counters.term_secs[0] += t0.elapsed().as_secs_f64();
-        // step 5: the smoothing, sigma = sqrt(2 a / pi) nodes
+        // step 6: the smoothing, sigma = sqrt(2 a / pi) nodes
         if averages > 0 {
             let sigma = (2.0 * averages as f64 / std::f64::consts::PI).sqrt();
             let kern = gaussian_kernel(sigma);
@@ -626,7 +661,7 @@ impl<'a> Reg<'a> {
                     .for_each(|(v, &s)| v[a] = s as f64);
             }
         }
-        // step 6: the borders take their inner neighbour's gradient (faces z, then y, then x)
+        // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x)
         for x in 0..nx {
             for y in 0..ny {
                 let (a, b) = (self.idx(x, y, 0), self.idx(x, y, 1));

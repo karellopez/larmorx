@@ -273,10 +273,9 @@ fn register(
             data: input.frame(0).to_vec(),
         };
         let gauss = Gaussians::new(&atlas);
-        // The renormalisation's structures (§4.9) follow the initial morph's placement (the
-        // affine's): FreeSurfer's fitted scales on recon-all's heads are reproduced from it, not
-        // from the morph after registration 1 (black-box runs, relay 28; HANDOFF item 202).
-        let initial_pos = morph.pos.clone();
+        // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map,
+        // made before registration 1 (in both modes, rule D until measured).
+        let affine_map = renorm::affine_prior_points(&atlas, &l, image.dims);
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
@@ -312,17 +311,21 @@ fn register(
             };
             descent::register(&mut reg, p, &image, &rs);
             let base = base_name(out_name);
+            // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of the
+            // morph after registration 1)
+            let registered_map;
+            let map: &[u32] = if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                registered_map =
+                    renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
+                &registered_map
+            } else {
+                &affine_map
+            };
             if let Err(status) = renorm::renormalize(
                 p,
                 &mut atlas,
                 &image,
-                // a diagnostic outside FreeSurfer's behaviour: the spec's literal reading (the
-                // morph after registration 1)
-                if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
-                    &reg.pos
-                } else {
-                    &initial_pos
-                },
+                map,
                 &base,
                 input.kind == mgh::kind::UCHAR,
             ) {

@@ -58,20 +58,6 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
 }
 
 impl Reg<'_> {
-    /// The nodes left negative at positions `p` (§4.4.1).
-    pub fn negative_nodes(&self, p: &[P3]) -> Vec<bool> {
-        let [_, ny, nz] = self.dims;
-        (0..p.len())
-            .into_par_iter()
-            .with_min_len(4096)
-            .map(|i| {
-                let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
-                (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
-                    || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0)
-            })
-            .collect()
-    }
-
     /// How many nodes are negative at positions `p` (§4.4.1).
     pub fn negative_count(&self, p: &[P3]) -> usize {
         let [_, ny, nz] = self.dims;
@@ -180,87 +166,138 @@ impl Reg<'_> {
         dt_best
     }
 
-    /// Local unfolding (§4.7): the negative nodes (dilated) take the mean of their 3 x 3 x 3
-    /// neighbourhood until none is left. Returns whether none is left.
+    /// Local unfolding (§4.7, relay 30's exact rounds): the mask (the negative volumes, dilated
+    /// `h` times), the area-invalid nodes near it to their valid neighbours' mean, then the mask's
+    /// nodes and every node with a volume below 0 to the 3 x 3 x 3 mean (clipped to the grid) of
+    /// the positions as they stood, all at once. Returns whether no negative node is left.
     fn unfold(&mut self, p: &mut Process, spacing: i32) -> bool {
-        if self.negative_count(&self.pos) == 0 {
-            return true;
-        }
-        let mut neg = self.negative_nodes(&self.pos);
-        let mut n = neg.iter().filter(|&&v| v).count();
+        let mut n = self.negative_count(&self.pos);
         if n == 0 {
             return true;
         }
         line(p, format!("iter 0, gcam->neg = {n}"));
         let [nx, ny, nz] = self.dims;
-        let mut rounds = 0usize;
-        let mut nbhd = 0i32;
+        let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+        let mut h = (spacing - 2).max(0);
         let mut fewest = n;
         let mut stale = 0;
-        let mut last = n;
-        while n > 0 {
-            let dil = (spacing - 2).max(0) + nbhd;
-            let mut set = neg.clone();
-            for _ in 0..dil {
-                set = dilate(&set, self.dims);
-            }
-            let pos = &self.pos;
-            let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
-            let moves: Vec<(usize, P3)> = (0..pos.len())
+        let mut rounds = 0usize;
+        let mut copy: Vec<P3> = Vec::with_capacity(self.pos.len());
+        loop {
+            let before = n;
+            // 1. the mask, and the nodes with a volume below 0 (whatever their originals)
+            let (mut mask, below): (Vec<bool>, Vec<bool>) = (0..self.pos.len())
                 .into_par_iter()
                 .with_min_len(4096)
-                .filter(|&i| set[i])
                 .map(|i| {
+                    let (a1, a2) =
+                        self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
+                    (
+                        (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
+                            || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0),
+                        a1 < 0.0 || a2 < 0.0,
+                    )
+                })
+                .unzip();
+            for _ in 0..h {
+                mask = dilate(&mask, self.dims);
+            }
+            // 2. the area-invalid nodes (neither volume) inside the mask dilated once more
+            let near = dilate(&mask, self.dims);
+            for i in 0..self.pos.len() {
+                if !near[i] || !self.area_invalid(i) {
+                    continue;
+                }
+                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                let mut sum = [0.0f64; 3];
+                let mut cnt = 0usize;
+                for dx in -1i64..=1 {
+                    for dy in -1i64..=1 {
+                        for dz in -1i64..=1 {
+                            let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
+                            if (dx, dy, dz) == (0, 0, 0)
+                                || a < 0
+                                || b < 0
+                                || c < 0
+                                || a >= nx as i64
+                                || b >= ny as i64
+                                || c >= nz as i64
+                            {
+                                continue;
+                            }
+                            let q = idx(a as usize, b as usize, c as usize);
+                            if self.area_invalid(q) {
+                                continue;
+                            }
+                            for k in 0..3 {
+                                sum[k] += self.pos[q][k];
+                            }
+                            cnt += 1;
+                        }
+                    }
+                }
+                if cnt > 0 {
+                    self.pos[i] = sum.map(|v| v / cnt as f64);
+                }
+            }
+            // 3. the means, from a copy
+            copy_par(&mut copy, &self.pos);
+            let src = &copy;
+            self.pos
+                .par_iter_mut()
+                .enumerate()
+                .with_min_len(4096)
+                .filter(|(i, _)| mask[*i] || below[*i])
+                .for_each(|(i, o)| {
                     let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                    let mut s = [0.0f64; 3];
-                    let mut c = 0.0;
-                    for dx in -1i64..=1 {
-                        for dy in -1i64..=1 {
-                            for dz in -1i64..=1 {
-                                let q = idx(
-                                    (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
-                                    (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
-                                    (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
-                                );
-                                for a in 0..3 {
-                                    s[a] += pos[q][a];
+                    let mut sum = [0.0f64; 3];
+                    let mut cnt = 0usize;
+                    for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                        for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
+                            for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
+                                let q = src[idx(a, b, c)];
+                                for k in 0..3 {
+                                    sum[k] += q[k];
                                 }
-                                c += 1.0;
+                                cnt += 1;
                             }
                         }
                     }
-                    (i, [s[0] / c, s[1] / c, s[2] / c])
-                })
-                .collect();
-            for (i, v) in moves {
-                self.pos[i] = v;
-            }
+                    *o = sum.map(|v| v / cnt as f64);
+                });
+            // 4. the count again; 5. progress
+            n = self.negative_count(&self.pos);
             rounds += 1;
-            neg = self.negative_nodes(&self.pos);
-            n = neg.iter().filter(|&&v| v).count();
             if n < fewest {
                 fewest = n;
                 stale = 0;
             } else {
                 stale += 1;
-                if stale >= 5 {
-                    nbhd += 1;
-                    if nbhd > 15 {
-                        nbhd = 1;
+                if stale >= 6 {
+                    h += 1;
+                    if h > 15 {
+                        h = 1;
                     }
+                    fewest = n + 1;
                     stale = 0;
                 }
             }
-            if rounds >= 1000 && n >= last {
+            // 6. another round while nodes remain (past 1,000 rounds only while the count falls)
+            if n == 0 || (rounds >= 1000 && n >= before) {
                 break;
             }
-            last = n;
         }
+        let printed = if n == 0 { rounds - 1 } else { rounds };
         line(
             p,
-            format!("after {rounds} iterations, nbhd size={nbhd}, neg = {n}"),
+            format!("after {printed} iterations, nbhd size={h}, neg = {n}"),
         );
         n == 0
+    }
+
+    /// Whether node `i` has neither parallelepiped (§4.4.1: area-invalid).
+    fn area_invalid(&self, i: usize) -> bool {
+        self.a1o[i].is_nan() && self.a2o[i].is_nan()
     }
 
     /// The positions `saved + delta` with `delta = dt g + momentum m` (`m` the last move, when

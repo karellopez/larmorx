@@ -28,6 +28,8 @@
 //! volume (FreeSurfer then reads its unset transform).
 
 use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::{FS_482, FS_504};
 use larmorx_freesurfer_core::diag::DIAG_VERBOSE;
@@ -43,11 +45,15 @@ use larmorx_freesurfer_core::sse::{add, add64, div64, mul, sub};
 use larmorx_freesurfer_core::utils::{nint, nint2};
 use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, Lta, lta_alloc, lta_copy};
 use larmorx_freesurfer_mri::mri::{
-    MRI_FLOAT, Mri, mri_alloc_sequence, mri_copy_header, use_vol_geom_to_mri,
+    MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc_sequence, mri_copy_header,
+    use_vol_geom_to_mri,
 };
 use larmorx_freesurfer_mri::tkreg::{tkreg_mtx, xfm_crs2xyz_tkreg};
 use larmorx_freesurfer_mri::vol_geom::{VolGeom, xfm_crs2xyz};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{
+    PlainVoxels, int_voxel_value, mri_get_vox_val, mri_set_vox_val, set_plain, short_voxel_value,
+    uchar_voxel_value, ushort_voxel_value,
+};
 
 use crate::arith::{mri_clear, mri_extract_region};
 use crate::bspline::{MriBspline, mri_sample_bspline, mri_to_bspline};
@@ -56,6 +62,7 @@ use crate::labels::int_of;
 use crate::ltaops::{lta_change_type, lta_fill_inverse, lta_mri_is_source, lta_mri_is_target};
 use crate::region::{region_get_bounding_box, region_print};
 use crate::resize::{mri_upsample_n, mri_upsample_n_conserve};
+use crate::rows;
 use crate::sample::{
     SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_SINC, SAMPLE_TRILINEAR, sampled_type,
     sinc_sample_volume,
@@ -74,15 +81,36 @@ enum Sum {
 
 /// Row `r` of `Vt2s (ct, rt, st, 1)` in `float`.
 fn row(m: &Matrix, r: i32, ct: i32, rt: i32, st: i32, sum: Sum) -> f32 {
-    let p1 = mul(m.relt(r, 1), ct as f32);
-    let p2 = mul(m.relt(r, 2), rt as f32);
-    let p3 = mul(m.relt(r, 3), st as f32);
+    let e = [m.relt(r, 1), m.relt(r, 2), m.relt(r, 3), m.relt(r, 4)];
+    row_of(&e, ct, rt, st, sum)
+}
+
+/// [`row`] of a row's four elements.
+#[inline(always)]
+fn row_of(e: &[f32; 4], ct: i32, rt: i32, st: i32, sum: Sum) -> f32 {
+    let p1 = mul(e[0], ct as f32);
+    let p2 = mul(e[1], rt as f32);
+    let p3 = mul(e[2], st as f32);
     let s = match sum {
         Sum::P12P3 => add(add(p1, p2), p3),
         Sum::P3P12 => add(p3, add(p1, p2)),
         Sum::P3P21 => add(p3, add(p2, p1)),
     };
-    add(s, m.relt(r, 4))
+    add(s, e[3])
+}
+
+/// Rows 1 to 3 of `Vt2s` read once (relay 62 of track C), when the matrix has them all;
+/// `None` otherwise (the voxel loop then reads them per voxel, as FreeSurfer, and stops where a
+/// read is outside the matrix).
+fn rows_of(m: &Matrix) -> Option<[[f32; 4]; 3]> {
+    let mut e = [[0.0f32; 4]; 3];
+    for (r, er) in (1..=3).zip(e.iter_mut()) {
+        for (c, v) in (1..=4).zip(er.iter_mut()) {
+            m.relt_index(r, c)?;
+            *v = m.relt(r, c);
+        }
+    }
+    Some(e)
 }
 
 /// `Vt2s` when the caller gave none: `inv(vox2ras(src)) * vox2ras(targ)` (both scanner
@@ -216,20 +244,39 @@ pub fn mri_vol2vol(
     let Some(m) = m else {
         return no_matrix(g, err, "MRIvol2Vol");
     };
+    let rows = rows_of(m);
+    if let Some(rows) = &rows {
+        let call = Vol2VolCall {
+            src,
+            rows,
+            thin,
+            interp,
+            sinchw,
+            bspline: bspline.as_ref(),
+        };
+        if vol2vol_threads(g, &call, targ) {
+            return Ok(0);
+        }
+    }
+    let rowf = |r: i32, ct: i32, rt: i32, st: i32, sum: Sum| match &rows {
+        Some(e) => row_of(&e[r as usize - 1], ct, rt, st, sum),
+        None => row(m, r, ct, rt, st, sum),
+    };
+    let plain = PlainVoxels::of(targ);
     for ct in 0..targ.vg.width {
         for rt in 0..targ.vg.height {
             for st in 0..targ.vg.depth {
-                let fcs = row(m, 1, ct, rt, st, Sum::P12P3);
+                let fcs = rowf(1, ct, rt, st, Sum::P12P3);
                 let ics = nintf(g, fcs);
                 if ics < 0 || ics >= src.vg.width {
                     continue;
                 }
-                let frs = row(m, 2, ct, rt, st, Sum::P12P3);
+                let frs = rowf(2, ct, rt, st, Sum::P12P3);
                 let irs = nintf(g, frs);
                 if irs < 0 || irs >= src.vg.height {
                     continue;
                 }
-                let fss = row(m, 3, ct, rt, st, Sum::P3P21);
+                let fss = rowf(3, ct, rt, st, Sum::P3P21);
                 let iss = nintf(g, fss);
                 if iss < 0 || iss >= src.vg.depth {
                     continue;
@@ -248,12 +295,185 @@ pub fn mri_vol2vol(
                     "MRIvol2vol",
                 )?;
                 for f in 0..src.nframes {
-                    mri_set_vox_val(g, err, targ, ct, rt, st, f, valvect[f as usize], 0)?;
+                    let v = valvect[f as usize];
+                    if !plain
+                        .as_ref()
+                        .is_some_and(|p| set_plain(g, targ, p, ct, rt, st, f, v))
+                    {
+                        mri_set_vox_val(g, err, targ, ct, rt, st, f, v, 0)?;
+                    }
                 }
             }
         }
     }
     Ok(0)
+}
+
+/// What [`mri_vol2vol`]'s voxels read: the source, the rows of `Vt2s`, `nint2` for a thin source,
+/// the method, the sinc half-width and the B-spline.
+struct Vol2VolCall<'a> {
+    src: &'a Mri,
+    rows: &'a [[f32; 4]; 3],
+    thin: bool,
+    interp: i32,
+    sinchw: i32,
+    bspline: Option<&'a MriBspline>,
+}
+
+/// [`mri_vol2vol`]'s voxels on `g.threads` threads (FreeSurfer's loop is OpenMP's, over the
+/// target's columns, at `assume_reproducible`; relay 62 of track C): a target laid out as
+/// `MRIalloc` makes it ([`rows::plain_elems`]: bytes, shorts, unsigned shorts, ints or floats),
+/// its slices handed out in turn, each thread with a copy of the state writing the values it
+/// samples (converted as `MRIsetVoxVal` converts them) into its slices' bytes. The one-thread
+/// answer at any count: a voxel's value depends on its point alone once its sampler wrote every
+/// frame, which it does unless it prints an error; so the first voxel with a message, a notice
+/// or an error stops every thread and `false` sends the call to the serial loop, which then
+/// writes every voxel the threads wrote (the same points pass the same tests) with its messages,
+/// notices and FreeSurfer's carry-over of the previous voxel's values. `false` too, with nothing
+/// written, for one thread, another target or an unknown method.
+fn vol2vol_threads(g: &Globals, call: &Vol2VolCall, targ: &mut Mri) -> bool {
+    let src = call.src;
+    let (w, h, d) = (targ.vg.width, targ.vg.height, targ.vg.depth);
+    let nf = src.nframes;
+    let ty = targ.mtype;
+    let threads = g.threads.min(usize::try_from(d).unwrap_or(0));
+    let known_method = matches!(
+        call.interp,
+        SAMPLE_NEAREST | SAMPLE_TRILINEAR | SAMPLE_CUBIC_BSPLINE | SAMPLE_SINC
+    );
+    if threads < 2 || !known_method || nf < 1 || targ.nframes != nf {
+        return false;
+    }
+    let Some((total, size)) = rows::plain_elems(targ).map(|(c, size)| (c.len(), size)) else {
+        return false;
+    };
+    let plane = w as usize * h as usize * size;
+    let Some(chunk) = targ.chunk.as_mut() else {
+        return false;
+    };
+    // the plane of frame f of slice st is plane f d + st: each slice's frames to one thread
+    let mut planes: Vec<Vec<&mut [u8]>> = (0..d).map(|_| Vec::new()).collect();
+    for (i, p) in chunk[..total].chunks_mut(plane).enumerate() {
+        planes[i % d as usize].push(p);
+    }
+    let queue = Mutex::new(planes.into_iter().enumerate());
+    let state = format!("{g:?}");
+    let stop = AtomicBool::new(false);
+    let work = |mut gw: Globals| -> bool {
+        let known = gw.notices.as_slice().len();
+        let (mut out, mut err) = (Vec::<u8>::new(), Vec::<u8>::new());
+        let mut valvect = vec![0.0f32; nf as usize];
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let next = queue.lock().map(|mut q| q.next());
+            let Ok(Some((st, mut fr))) = next else {
+                break;
+            };
+            let st = st as i32;
+            for rt in 0..h {
+                for ct in 0..w {
+                    let ok = vol2vol_voxel(
+                        &mut gw,
+                        &mut out,
+                        &mut err,
+                        call,
+                        (ct, rt, st),
+                        &mut valvect,
+                    );
+                    let mut fine = ok.is_ok() && out.is_empty() && err.is_empty();
+                    if fine && let Ok(true) = ok {
+                        let i = (rt as usize * w as usize + ct as usize) * size;
+                        for (p, &v) in fr.iter_mut().zip(&valvect) {
+                            store_as(&mut gw, ty, v, &mut p[i..i + size]);
+                        }
+                    }
+                    fine &= gw.notices.as_slice().len() == known;
+                    if !fine {
+                        stop.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                }
+            }
+        }
+        format!("{gw:?}") == state
+    };
+    let done: Vec<bool> = std::thread::scope(|sc| {
+        let work = &work;
+        let hs: Vec<_> = (0..threads)
+            .map(|_| {
+                let gw = g.clone();
+                sc.spawn(move || work(gw))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| h.join().expect("a resampling thread"))
+            .collect()
+    });
+    !stop.load(Ordering::Relaxed) && done.into_iter().all(|ok| ok)
+}
+
+/// One target voxel of [`mri_vol2vol`] on a thread: `Ok(true)` with its frames in `valvect`,
+/// `Ok(false)` for a point whose nearest voxel is outside the source (the voxel left as it was).
+fn vol2vol_voxel(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    call: &Vol2VolCall,
+    (ct, rt, st): (i32, i32, i32),
+    valvect: &mut [f32],
+) -> Result<bool, Fatal> {
+    let src = call.src;
+    let nintf = |g: &mut Globals, x: f32| {
+        if call.thin {
+            nint2(g, f64::from(x))
+        } else {
+            nint(g, f64::from(x))
+        }
+    };
+    let fcs = row_of(&call.rows[0], ct, rt, st, Sum::P12P3);
+    let ics = nintf(g, fcs);
+    if ics < 0 || ics >= src.vg.width {
+        return Ok(false);
+    }
+    let frs = row_of(&call.rows[1], ct, rt, st, Sum::P12P3);
+    let irs = nintf(g, frs);
+    if irs < 0 || irs >= src.vg.height {
+        return Ok(false);
+    }
+    let fss = row_of(&call.rows[2], ct, rt, st, Sum::P3P21);
+    let iss = nintf(g, fss);
+    if iss < 0 || iss >= src.vg.depth {
+        return Ok(false);
+    }
+    sample_voxel(
+        g,
+        out,
+        err,
+        src,
+        (fcs, frs, fss),
+        (ics, irs, iss),
+        call.interp,
+        call.sinchw,
+        call.bspline,
+        valvect,
+        "MRIvol2vol",
+    )?;
+    Ok(true)
+}
+
+/// The bytes `MRIsetVoxVal` stores for `v` in a voxel of type `ty` within the extent of a
+/// [`rows::plain_elems`] volume (the value clipped to the type's range and rounded by `nint` for
+/// the integer types, with their notices; a `float` as it is), into `p`.
+fn store_as(g: &mut Globals, ty: i32, v: f32, p: &mut [u8]) {
+    match ty {
+        MRI_UCHAR => p[0] = uchar_voxel_value(g, v),
+        MRI_SHORT => p.copy_from_slice(&short_voxel_value(g, v).to_le_bytes()),
+        MRI_USHRT => p.copy_from_slice(&ushort_voxel_value(g, v).to_le_bytes()),
+        MRI_INT => p.copy_from_slice(&int_voxel_value(g, v).to_le_bytes()),
+        _ => p.copy_from_slice(&v.to_le_bytes()),
+    }
 }
 
 /// FreeSurfer dereferences a matrix its products failed to make (a crash): a port error.

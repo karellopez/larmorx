@@ -832,3 +832,160 @@ pub fn small_inputs(dir: &Path) {
     let lta = "# transform file small.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n0.98 0.05 -0.02 1.5\n-0.04 1.02 0.03 -2.25\n0.01 -0.03 0.97 0.75\n0 0 0 1\nsrc volume info\nvalid = 1  # volume info valid\nfilename = small.mgh\nvolume = 24 20 18\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\ndst volume info\nvalid = 1  # volume info valid\nfilename = small.gca\nvolume = 20 16 16\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n";
     std::fs::write(dir.join("small.lta"), lta).expect("the transform");
 }
+
+/// The tissue of a point of the renormalization case's prior grid (16 x 16 x 16): 0 outside, then by
+/// rows of the second axis on each side (the first axis below 8 the left): cortex, white matter, the
+/// deep grey (left thalamus and pallidum, right caudate and putamen), lateral ventricle and
+/// hippocampus.
+pub fn renorm_label(xp: i32, yp: i32, zp: i32) -> i32 {
+    if !(1..=14).contains(&xp) || !(1..=14).contains(&yp) || !(1..=14).contains(&zp) {
+        return 0;
+    }
+    let left = xp < 8;
+    let front = zp < 8;
+    match yp {
+        1..=3 => if left { 3 } else { 42 },
+        4..=8 => if left { 2 } else { 41 },
+        9..=11 => match (left, front) {
+            (true, true) => 10,
+            (true, false) => 13,
+            (false, true) => 50,
+            (false, false) => 51,
+        },
+        _ => match (left, front) {
+            (true, true) => 4,
+            (false, true) => 43,
+            (true, false) => 17,
+            (false, false) => 53,
+        },
+    }
+}
+
+/// The renormalization case (`renorm.gca`, `renorm.mgh`, `renorm.lta`; relay 69, for
+/// `mri_ca_register -align-after`), written into `dir`: an atlas of a 32 x 32 x 32 volume of 1 mm
+/// (prior grid 16^3, spacing 2; node grid 8^3, spacing 4; one input) whose priors follow
+/// [`renorm_label`] (most with the structure at 0.7 and 0 at 0.3, some tied at 0.5, some points
+/// without labels), each node with a class of every label (the right cortex missing at some),
+/// means near the image's; the image (bytes, 32^3) of the same layout with each tissue's intensity
+/// varying by integer arithmetic; a transform close to the identity.
+pub fn renorm_inputs(dir: &Path) {
+    let i = |d: &mut Vec<u8>, v: i32| d.extend_from_slice(&v.to_be_bytes());
+    let f = |d: &mut Vec<u8>, v: f32| d.extend_from_slice(&v.to_be_bytes());
+    const LABELS: [(i32, f32); 13] = [
+        (0, 5.0),
+        (2, 100.0),
+        (3, 60.0),
+        (4, 18.0),
+        (10, 85.0),
+        (13, 95.0),
+        (17, 60.0),
+        (41, 102.0),
+        (42, 61.0),
+        (43, 17.0),
+        (50, 70.0),
+        (51, 80.0),
+        (53, 61.0),
+    ];
+    let mut d = Vec::new();
+    f(&mut d, 5.0);
+    f(&mut d, 2.0);
+    f(&mut d, 4.0);
+    for v in [16, 16, 16, 8, 8, 8, 1, 1] {
+        i(&mut d, v);
+    }
+    for x in 0..8 {
+        for y in 0..8 {
+            for z in 0..8 {
+                let labels: Vec<(i32, f32)> = LABELS
+                    .iter()
+                    .copied()
+                    .filter(|&(l, _)| !(l == 42 && (x + y + z) % 7 == 0))
+                    .collect();
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for (l, m) in labels {
+                    i(&mut d, l);
+                    f(&mut d, m + ((x + y + z) % 3 - 1) as f32);
+                    f(&mut d, (20 + (x + 2 * y + z) % 5) as f32);
+                }
+            }
+        }
+    }
+    for x in 0..16 {
+        for y in 0..16 {
+            for z in 0..16 {
+                let l = renorm_label(x, y, z);
+                let labels: Vec<(i32, f32)> = if (x * 5 + y * 3 + z) % 23 == 0 {
+                    vec![]
+                } else if l == 0 {
+                    vec![(0, 1.0)]
+                } else if (x + y + z) % 9 == 0 {
+                    vec![(0, 0.5), (l, 0.5)]
+                } else {
+                    vec![(l, 0.7), (0, 0.3)]
+                };
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for (l, p) in labels {
+                    i(&mut d, l);
+                    f(&mut d, p);
+                }
+            }
+        }
+    }
+    i(&mut d, 0xab2c);
+    i(&mut d, 3);
+    for v in [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
+        f(&mut d, v);
+    }
+    for v in [32, 32, 32] {
+        i(&mut d, v);
+    }
+    for _ in 0..3 {
+        f(&mut d, 1.0);
+    }
+    std::fs::write(dir.join("renorm.gca"), d).expect("the atlas");
+    let n = 32i32;
+    let mut m = Vec::new();
+    for v in [1, n, n, n, 1, 0, 0] {
+        i(&mut m, v);
+    }
+    m.extend_from_slice(&1i16.to_be_bytes());
+    for v in [
+        1.0, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ] {
+        f(&mut m, v);
+    }
+    m.resize(284, 0);
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let v = (x * 3 + y * 5 + z * 7) % 5;
+                let base = match renorm_label(x / 2, y / 2, z / 2) {
+                    0 => 0,
+                    2 | 41 => 104,
+                    3 | 42 => 62,
+                    10 => 88,
+                    13 => 102,
+                    50 => 72,
+                    51 => 85,
+                    4 | 43 => 16,
+                    _ => 64,
+                };
+                m.push(if base == 0 { 0 } else { (base + v) as u8 });
+            }
+        }
+    }
+    std::fs::write(dir.join("renorm.mgh"), m).expect("the image");
+    let geom = |name: &str| {
+        format!(
+            "valid = 1  # volume info valid\nfilename = {name}\nvolume = 32 32 32\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n"
+        )
+    };
+    let lta = format!(
+        "# transform file renorm.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n0 0 0 1\nsrc volume info\n{}dst volume info\n{}",
+        geom("renorm.mgh"),
+        geom("renorm.gca")
+    );
+    std::fs::write(dir.join("renorm.lta"), lta).expect("the transform");
+}

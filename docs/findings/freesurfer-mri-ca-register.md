@@ -473,13 +473,16 @@ by no recorded call (recon-all's atlas is not a FLASH or parameter atlas).
 ends the program (nothing reads it: no visible effect; the port prints the same message).
 
 **Checked** (`validation/probes/fs-careg/program.py`, the official `mri_ca_register` through the
-oracle cache at one thread, the port in both modes): the small case's 33 command lines (the help,
+oracle cache at one thread, the port in both modes): the small case's 35 command lines (the help,
 an unknown option, missing files, the default path, the identity transform, `-mask`, `-reset`,
 `-wm`, `-vf`, `-label 0`, `-B`, `-regularize`/`-regularize_mean`, `-rh`, `-lh`, `-nocerebellum`,
 `-usevar`, every coefficient option, `-fixed`, `-optimal`, `-noneg`, `-neg`, the printing options,
-FS-1408's two forms, `-threads`): 32 identical in `reproduce` (stdout with the times masked, stderr,
+FS-1408's two forms, `-threads`, `-invert-and-save` of a morph and of a missing file): 34 identical in
+`reproduce` at one thread and at four (stdout with the times masked, stderr,
 status, every file), `-align-after` not ported yet; `fix` identical but where a correction is noted
 (FS-435's help text, FS-01's NUL byte, FS-1408). The recorded heads with recon-all's call but
-`-align-after` and a short schedule: ds000005 `-levels 1 -n 1` (port at 1 thread) identical; see the
-NOTES of relay 68 for the three heads at 4 threads. The test `tests/mri_ca_register_official.rs`
+`-align-after` and a short schedule: ds000005 `-levels 1 -n 1` (port at 1 thread) identical;
+ds000228, ds004173 and ds005454 `-levels 2 -n 4` with the port at 4 threads: the morph identical to
+the official program's at one thread in both modes, standard output identical but for `FSRUNTIME@`'s
+thread count (masked since). The test `tests/mri_ca_register_official.rs`
 pins the official program's outputs on the small case (both modes, 1, 2 and 5 threads).

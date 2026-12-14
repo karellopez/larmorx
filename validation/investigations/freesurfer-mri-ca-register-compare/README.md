@@ -29,6 +29,9 @@ python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short comma
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
 python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8 --repeats 3
+# FreeSurfer itself with one documented setting changed (spec section 6.8): variant exp-<tag>
+python -P $T experiment --head ds000228-sub-pixar008 --tag maxgrad-off --extra='-MAX_GRAD 1e30' --threads 8
+python -P $T steps --head ds000228-sub-pixar008 --variants recorded,t8,exp-maxgrad-off
 ```
 
 Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...`): FreeSurfer's program needs about
@@ -57,6 +60,13 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   one that ends a descent prints an empty line (spec §5), so the count is the empty lines plus one. A diagnostic: the
   counts are not judged.
 - **`speed`**: FreeSurfer (never served from the cache) and the candidate in turns at each thread count; medians.
+- **`experiment`**: FreeSurfer's own program through the cache with `--extra` options (one of its documented options,
+  given before recon-all's arguments; write it as `--extra='-OPTION value'`) on a head's own inputs, in
+  `exp-<tag>/mri/` (the options kept in `exp-<tag>/EXTRA.txt`), then `mri_ca_label` on its morph; its measures beside
+  the band as a candidate's, the gradients and likelihood energies it counted (its `Calls to` lines) and its last
+  descent's `init RMS` beside the recorded run's, and its line forms. `band` and `steps` leave `exp-` runs out of the
+  band and of their default columns (name one with `steps --variants`). It shows what one setting does to
+  FreeSurfer's own result (the spec's §6.8: the gradient's length limit switched off).
 
 ## Results (the reference machine)
 

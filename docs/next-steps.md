@@ -66,7 +66,10 @@ float, the unfolding's rounds and printed count, FS-275's direction, the momentu
 its relay 29, batch 150, applied them and wrote the fold descent: the fitted peaks now FreeSurfer's on nearly every
 label, ds005003 inside the spread (0.470 / 1.386 mm), ds000005 0.799 / 2.549 and ds000228 1.053 / 2.873 still outside;
 its energy agrees with FreeSurfer's at FreeSurfer's own morph, but FreeSurfer's descent ends in a lower minimum with
-half the momentum steps, two questions to track E); if it lands
+half the momentum steps, two questions to track E; track E's relay 31, batch 151, found the cause in the spec: FreeSurfer
+limits each node's gradient to a length of 0.3 before the smoothing (`-MAX_GRAD`, which the spec had called "no
+effect"); FreeSurfer's own program without the limit, measured, leaves its spread on ds000228 and stays inside on
+ds000005, so the limit is one missing piece, not the only one); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".

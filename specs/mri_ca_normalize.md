@@ -184,7 +184,8 @@ Then `-example t1 seg`: the segmentation, then the T1 read (`<prog>: could not r
 `<prog>: could not read example T1 from <t1>`, `ERROR_NOFILE`), `scaling atlas intensities using specified
 examples...`, the segmentation's border planes (1 voxel) erased and the atlas renormalised to the example
 (`specs/mri_em_register.md` §2's `-example`). Then `-flash f`: the FLASH renormalisation of §2a's `-flash_parms`
-with the combined volume's first input's TR and flip angle (its messages, going on after its errors).
+with the combined volume's TR and flip angle (the first input's, after `-tr` and `-alpha`; its messages, going
+on after its errors).
 
 ## 5. The segmentation's normalisation (`-seg`, `-aseg`)
 

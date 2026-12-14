@@ -30,7 +30,7 @@ fn cross(a: P3, b: P3) -> P3 {
     ]
 }
 #[inline]
-fn dot(a: P3, b: P3) -> f64 {
+pub(crate) fn dot(a: P3, b: P3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
@@ -112,6 +112,20 @@ pub struct Reg<'a> {
     pub dist: Vec<f64>,
     /// Scratch: the displacements from the original positions.
     disp: Vec<P3>,
+}
+
+/// §4.4.1's negative node, from its volumes `a1`, `a2` and their originals (`NaN`: the node has
+/// no such volume): it has a volume, one of its volumes is 0 or below, and its original area (the
+/// mean of its original volumes) is above 0.
+#[inline]
+pub(crate) fn is_negative(a1: f64, a2: f64, o1: f64, o2: f64) -> bool {
+    let area0 = match (a1.is_nan(), a2.is_nan()) {
+        (false, false) => 0.5 * (o1 + o2),
+        (false, true) => o1,
+        (true, false) => o2,
+        (true, true) => return false,
+    };
+    area0 > 0.0 && (a1 <= 0.0 || a2 <= 0.0)
 }
 
 /// The outcome of one energy evaluation.
@@ -351,18 +365,15 @@ impl<'a> Reg<'a> {
                         // Jacobian barrier
                         let (a1, a2) = this.node_volumes(p, x, y, z);
                         let (o1, o2) = (this.a1o[i], this.a2o[i]);
-                        let mut negative = false;
                         if !a1.is_nan() && !o1.is_nan() && o1 != 0.0 {
                             let e = -k * a1 / o1;
                             jac += if e > 200.0 { 0.0 } else { barrier(e) };
-                            negative |= a1 <= 0.0 && o1 > 0.0;
                         }
                         if !a2.is_nan() && !o2.is_nan() && o2 != 0.0 {
                             let e = -k * a2 / o2;
                             jac += if e > 200.0 { 200.0 } else { barrier(e) };
-                            negative |= a2 <= 0.0 && o2 > 0.0;
                         }
-                        if negative {
+                        if is_negative(a1, a2, o1, o2) {
                             neg += 1.0;
                         }
                         // smoothness
@@ -461,6 +472,15 @@ impl<'a> Reg<'a> {
             self.counters.label_term_calls += 1;
         }
         self.counters.term_secs[1] += tl.elapsed().as_secs_f64();
+        if std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()) {
+            // a diagnostic: the label nodes, their energy and the label part of the gradient
+            let nodes = marked.iter().filter(|&&v| v).count();
+            let gl: f64 = g.iter().map(|v| dot(*v, *v).sqrt()).sum();
+            eprintln!(
+                "trace label nodes {nodes} energy {:.3} grad {:.3}",
+                self.label_energy, gl
+            );
+        }
         self.dist = dist;
         self.label_node = marked;
         let mut disp = std::mem::take(&mut self.disp);

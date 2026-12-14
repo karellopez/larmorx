@@ -15,6 +15,7 @@ pub struct MorphFile {
     pub dims: [usize; 3],
     pub spacing: i32,
     pub pos: Vec<P3>,
+    pub orig: Vec<P3>,
     pub image: (Geometry, Vec<u8>),
     pub atlas: (Geometry, Vec<u8>),
 }
@@ -63,8 +64,10 @@ pub fn read_morph(name: &[u8]) -> Option<MorphFile> {
     let dims = dims.map(|d| d as usize);
     let n = dims[0] * dims[1] * dims[2];
     let mut pos = Vec::with_capacity(n);
+    let mut orig = Vec::with_capacity(n);
     for k in 0..n {
         let o = 24 + 36 * k;
+        orig.push([f(o)? as f64, f(o + 4)? as f64, f(o + 8)? as f64]);
         pos.push([f(o + 12)? as f64, f(o + 16)? as f64, f(o + 20)? as f64]);
     }
     let mut o = 24 + 36 * n;
@@ -89,6 +92,7 @@ pub fn read_morph(name: &[u8]) -> Option<MorphFile> {
         dims,
         spacing,
         pos,
+        orig,
         image,
         atlas,
     })

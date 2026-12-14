@@ -8,6 +8,8 @@ use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use rayon::prelude::*;
 
+use crate::reg::dot;
+
 use crate::image::{Image, blur};
 use crate::reg::{P3, Reg, Weights};
 
@@ -66,8 +68,7 @@ impl Reg<'_> {
             .with_min_len(4096)
             .filter(|&i| {
                 let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
-                (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
-                    || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0)
+                crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
             })
             .count()
     }
@@ -359,7 +360,7 @@ impl Reg<'_> {
         let mut delta: Vec<P3> = Vec::with_capacity(n);
         let mut saved: Vec<P3> = Vec::with_capacity(n);
         for _step in 0..s.niterations.max(0) {
-            let (tol, allowance) = if both && !searched {
+            let (tol, allowance) = if both && !searched && !experiment("MOMTOL") {
                 (s.tol / 2.0, 2 * s.nsmall)
             } else {
                 (s.tol, s.nsmall)
@@ -386,10 +387,12 @@ impl Reg<'_> {
                 },
                 &mut delta,
             );
+            let mut retries = -1i32;
             if s.noneg == 1 && self.negative_count(&self.pos) > 0 {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 let mut ok = false;
                 for h in 0..=51 {
+                    retries = h;
                     if h > 0 {
                         dt *= 0.5;
                     }
@@ -449,7 +452,8 @@ impl Reg<'_> {
                             ended = true;
                         } else {
                             if searched {
-                                mom_dt = if last_searched_dt.abs() < 1e-15 {
+                                mom_dt = if last_searched_dt.abs() < 1e-15 || experiment("MOMBASE")
+                                {
                                     base
                                 } else {
                                     last_searched_dt
@@ -471,11 +475,23 @@ impl Reg<'_> {
                 small = 0;
             }
             if trace() {
+                // the mean length of the step's whole move and of its gradient part
+                let (mv, gp) = last
+                    .par_iter()
+                    .zip(g.par_iter())
+                    .map(|(d, q)| (dot(*d, *d).sqrt(), dt.abs() * dot(*q, *q).sqrt()))
+                    .reduce(|| (0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
                 eprintln!(
-                    "trace step {} kind {} dt {:.6e} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    "trace move {:.6e} grad {:.6e}",
+                    mv / n as f64,
+                    gp / n as f64
+                );
+                eprintln!(
+                    "trace step {} kind {} dt {:.6e} retries {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
                     _step,
                     if was_searched { "s" } else { "m" },
                     dt,
+                    retries,
                     new_rms,
                     c,
                     new_rms >= rms_last,
@@ -508,6 +524,19 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
 fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
+}
+
+/// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
+/// FreeSurfer's behaviour).
+fn experiment(name: &str) -> bool {
+    static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    X.get_or_init(|| {
+        std::env::var("LARMORX_CAREG_X")
+            .map(|v| v.split(',').map(str::to_owned).collect())
+            .unwrap_or_default()
+    })
+    .iter()
+    .any(|v| v == name)
 }
 
 /// The node set grown by one node in every direction (26 neighbours).
@@ -570,6 +599,48 @@ fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
         return None;
     }
     Some(f64::from(-beta / alpha))
+}
+
+/// A diagnostic outside FreeSurfer's behaviour (`LARMORX_CAREG_EVAL=<morph>`, before
+/// registration 4): the energies at a morph file's ORIGINAL positions (for FreeSurfer's final
+/// morph: its positions at registration 4's last level, before the reset) with the weights of
+/// the level of averages 1, then after the reset, then at the file's current positions; printed
+/// on standard error, and the program ends.
+pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
+    let Some(v) = std::env::var_os("LARMORX_CAREG_EVAL") else {
+        return;
+    };
+    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes()) else {
+        eprintln!("eval: the morph does not read");
+        std::process::exit(2);
+    };
+    reg.label_node.iter_mut().for_each(|v| *v = false);
+    reg.label_energy = 0.0;
+    let show = |reg: &mut Reg, what: &str, w: &Weights| {
+        let pos = std::mem::take(&mut reg.pos);
+        let e = reg.energy(&pos, w);
+        reg.pos = pos;
+        eprintln!(
+            "eval {what}: rms {:.6} ll {:.3} jacobian {:.3} smoothness {:.3} label {:.3} negative {}",
+            reg.rms(&e),
+            e.ll,
+            e.jacobian,
+            e.smoothness,
+            e.label,
+            e.negative
+        );
+    };
+    for a in [256, 64, 16, 4, 1] {
+        reg.pos.clone_from(&m.orig);
+        let w = weights(s, s.l_smoothness_base / (a as f64 + 1.0));
+        show(reg, &format!("orig positions, averages {a}"), &w);
+    }
+    reg.reset_metric();
+    let w = weights(s, s.l_smoothness_base);
+    show(reg, "orig positions after the reset", &w);
+    reg.pos.clone_from(&m.pos);
+    show(reg, "final positions after the reset", &w);
+    std::process::exit(0);
 }
 
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
@@ -673,4 +744,111 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             f("%g", t0.elapsed().as_secs_f64() / 60.0)
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+    use crate::model::NO_CLASS;
+    use crate::reg::Gaussians;
+
+    #[derive(Clone, Default)]
+    struct Buf(Arc<Mutex<Vec<u8>>>);
+    impl Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The unfolding (§4.7, relay 30's rounds) on a 6^3 node grid of spacing 2 with one node
+    /// pushed through its neighbours: inside the grid, and next to its edge (where the mask
+    /// dilated once more reaches nodes without parallelepipeds); no negative node is left, the
+    /// lines' forms, and the SHA-256 of the positions and the lines (golden).
+    #[test]
+    fn unfolding_rounds() {
+        let image = Image {
+            dims: [16, 16, 16],
+            sizes: [1.0; 3],
+            data: vec![0.0; 4096],
+        };
+        let dims = [6usize, 6, 6];
+        let mut hasher = Sha256::new();
+        // the folds: one node far through its neighbours inside, one next to the edge, and the
+        // planes x = 2 and x = 3 swapped over most of the grid (many rounds, the mask dilated)
+        for case in 0..3 {
+            let pos: Vec<P3> = (0..216)
+                .map(|i| {
+                    [
+                        2.0 * (i / 36) as f64,
+                        2.0 * ((i / 6) % 6) as f64,
+                        2.0 * (i % 6) as f64,
+                    ]
+                })
+                .collect();
+            let gauss = Gaussians {
+                mean: Vec::new(),
+                ivar: Vec::new(),
+                logdet: Vec::new(),
+            };
+            let mut reg = Reg::new(dims, pos, vec![0; 216], vec![NO_CLASS; 216], gauss, &image);
+            let at = |x: usize, y: usize, z: usize| (x * 6 + y) * 6 + z;
+            match case {
+                0 => reg.pos[at(2, 2, 2)] = [9.0, 9.5, 8.75],
+                1 => reg.pos[at(1, 4, 1)] = [6.5, 2.25, 7.0],
+                _ => {
+                    for y in 0..5 {
+                        for z in 1..6 {
+                            reg.pos.swap(at(2, y, z), at(3, y, z));
+                        }
+                    }
+                }
+            }
+            assert!(reg.negative_count(&reg.pos) > 0);
+            let out = Buf::default();
+            let mut p = Process::new(
+                Environment::new(),
+                UpstreamDefects::Fix,
+                Box::new(out.clone()),
+                Box::new(Buf::default()),
+            );
+            assert!(reg.unfold(&mut p, 2));
+            p.flush();
+            assert_eq!(reg.negative_count(&reg.pos), 0);
+            let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines.len(), 2, "{text}");
+            assert!(lines[0].starts_with("iter 0, gcam->neg = "), "{text}");
+            assert!(lines[1].starts_with("after ") && lines[1].contains(", nbhd size="));
+            for v in &reg.pos {
+                for c in v {
+                    hasher.update(c.to_bits().to_le_bytes());
+                }
+            }
+            hasher.update(text.as_bytes());
+        }
+        let got: String = hasher
+            .finalize()
+            .iter()
+            .map(|v| format!("{v:02x}"))
+            .collect();
+        // recorded on Linux x64 (relay 29): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
+        // dilated once; 40 nodes in 2 rounds
+        let want = "0004b2442b242e5ef8c2fd1e5da64dac4ddc9124e6718158d5bf338188b597a4";
+        if want != "RECORD" {
+            assert_eq!(got, want);
+        } else {
+            eprintln!("GOLDEN {got}");
+        }
+    }
 }

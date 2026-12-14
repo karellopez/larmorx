@@ -341,6 +341,7 @@ fn register(
             line(p, "noneg pre");
             rs.tol = tol;
             rs.l_smoothness_base = l_s;
+            start_from(&mut reg, 2);
             descent::register(&mut reg, p, &image, &rs);
             if upto < 3 {
                 break 'regs;
@@ -352,6 +353,7 @@ fn register(
             line(p, "noneg post");
             rs.tol = tol * 5.0;
             rs.noneg = 0;
+            start_from(&mut reg, 3);
             descent::register(&mut reg, p, &image, &rs);
             if upto < 4 {
                 break 'regs;
@@ -364,6 +366,8 @@ fn register(
                 "Morphing with label term set to 0 *******************************",
             );
             rs.l_label = 0.0;
+            descent::eval_diagnostic(&mut reg, &rs);
+            start_from(&mut reg, 4);
             descent::register(&mut reg, p, &image, &rs);
         }
         morph.pos = std::mem::take(&mut reg.pos);
@@ -401,6 +405,27 @@ fn register(
     }
     finish(p, start, threads);
     0
+}
+
+/// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts
+/// registration `k` (2 to 4) from that morph file's positions (the original positions kept).
+fn start_from(reg: &mut Reg, k: u32) {
+    let Some(v) = std::env::var_os("LARMORX_CAREG_START") else {
+        return;
+    };
+    let v = v.to_string_lossy().into_owned();
+    let Some((kk, file)) = v.split_once(':') else {
+        return;
+    };
+    if kk.parse::<u32>().ok() != Some(k) {
+        return;
+    }
+    if let Some(m) = crate::invert::read_morph(file.as_bytes())
+        && m.pos.len() == reg.pos.len()
+    {
+        reg.pos = m.pos;
+        eprintln!("trace start registration {k} from {file}");
+    }
 }
 
 /// The timing lines after the morph is written (their counts and minutes are this program's).

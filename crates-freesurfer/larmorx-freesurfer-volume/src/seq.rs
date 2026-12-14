@@ -264,6 +264,15 @@ pub fn sample_seq_volume(
         return Ok(NO_ERROR);
     }
     let c = Corners::of(mri, x, y, z);
+    if firstframe >= 0
+        && lastframe < mri.nframes
+        && let Some((buf, _)) = rows::plain_elems(mri)
+    {
+        // a volume laid out as `MRIalloc` makes it: every corner of every frame `In` its row (no
+        // notice), read straight from the buffer; the same values and sums (relay 62 of track C)
+        seq_plain(buf, mri, &c, valvect, firstframe, lastframe);
+        return Ok(NO_ERROR);
+    }
     let d = i64::from(mri.vg.depth);
     for f in firstframe..=lastframe {
         if !sampled_type(mri.mtype) {
@@ -292,6 +301,74 @@ pub fn sample_seq_volume(
         valvect[f as usize] = s as f32;
     }
     Ok(NO_ERROR)
+}
+
+/// [`sample_seq_volume`]'s frames of a [`rows::plain_elems`] volume (`buf`, a sampled type):
+/// each frame's eight corners in [`Corners::eight`]'s order, `w v` each, summed left to right.
+fn seq_plain(
+    buf: &[u8],
+    mri: &Mri,
+    c: &Corners,
+    valvect: &mut [f32],
+    firstframe: i32,
+    lastframe: i32,
+) {
+    fn frames<const N: usize>(
+        buf: &[u8],
+        mri: &Mri,
+        c: &Corners,
+        valvect: &mut [f32],
+        (firstframe, lastframe): (i32, i32),
+        get: impl Fn([u8; N]) -> f64,
+    ) {
+        let (w, h, d) = (
+            mri.vg.width as usize,
+            mri.vg.height as usize,
+            mri.vg.depth as usize,
+        );
+        let eight = c.eight();
+        let mut at = [(0usize, 0.0f64); 8];
+        for (a, (xi, yi, zi, wt)) in at.iter_mut().zip(eight) {
+            *a = (((zi as usize) * h + yi as usize) * w + xi as usize, wt);
+        }
+        let plane = w * h * d;
+        for f in firstframe..=lastframe {
+            let base = f as usize * plane;
+            let v: [f64; 8] = std::array::from_fn(|k| {
+                let o = (base + at[k].0) * N;
+                get(buf[o..o + N].try_into().expect("an element"))
+            });
+            // plain arithmetic first (the same numbers wherever no NaN arises); a NaN summed
+            // again with SSE's NaN rules, which choose its bits
+            let mut s = at[0].1 * v[0];
+            for k in 1..8 {
+                s += at[k].1 * v[k];
+            }
+            if s.is_nan() {
+                s = mul64(at[0].1, v[0]);
+                for k in 1..8 {
+                    s = add64(s, mul64(at[k].1, v[k]));
+                }
+            }
+            valvect[f as usize] = s as f32;
+        }
+    }
+    let fl = (firstframe, lastframe);
+    match mri.mtype {
+        MRI_UCHAR => frames::<1>(buf, mri, c, valvect, fl, |b| f64::from(b[0])),
+        MRI_SHORT => frames::<2>(buf, mri, c, valvect, fl, |b| {
+            f64::from(i16::from_le_bytes(b))
+        }),
+        MRI_USHRT => frames::<2>(buf, mri, c, valvect, fl, |b| {
+            f64::from(u16::from_le_bytes(b))
+        }),
+        MRI_INT => frames::<4>(buf, mri, c, valvect, fl, |b| {
+            f64::from(i32::from_le_bytes(b))
+        }),
+        _ => frames::<4>(buf, mri, c, valvect, fl, |b| {
+            f64::from(f32::from_le_bytes(b))
+        }),
+    }
 }
 
 /// `MRIsampleSeqVolumeType(mri, x, y, z, valvect, firstframe, lastframe, type)`:

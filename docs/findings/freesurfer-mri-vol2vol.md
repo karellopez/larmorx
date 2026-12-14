@@ -205,3 +205,36 @@ case with `DIAG_NO` or `--gdiagno` other than `0` or `-1`.
 - The real heads (`real.py`'s classic calls): `--morph` of `norm.mgz` 4.9 s against FreeSurfer's
   2.7 s (548 against 582 MB), `--inv-morph` 28.9 s against 28.2 s (1,090 against 1,832 MB), outputs
   identical (ds000005 classic).
+
+## 7. Threads and speed (relay 62 of track C)
+
+- FreeSurfer runs `MRIvol2Vol`'s loop over the target's columns on OpenMP's threads (`if_ROMP(assume_reproducible)`,
+  on by default; `OMP_NUM_THREADS`), each thread with one value vector made once (zeroed) and reused from voxel to
+  voxel. A voxel's vector is not fully written only where its sampler refuses the source's type (`MRIsampleSeqVolume`
+  for trilinear, `MRIsincSampleVolume` for sinc), and then FreeSurfer's output could depend on which voxels a thread
+  sampled before. Measured (`validation/probes/fs-vol2vol/threads_carry.py`: an `MRI_TENSOR` MGH source of 6 x 5 x 4
+  voxels and 9 frames, `--regheader`, `--interp trilin` and `--interp sinc 3`, `OMP_NUM_THREADS` 1, 2, 4 and 8): every
+  run's voxels are 0 (observed), identical at every count, with 120 (trilinear) and 1,080 (sinc) `unsupported type`
+  lines; the samplers refuse before any value is written, so no vector holds a sampled value. The port gives the
+  same at `--n-threads` 1, 2, 4 and 8 in both modes.
+- The port runs the loop on larmorx's thread count with one answer for any count: the target's slices handed out in
+  turn, each thread with a copy of the state, each voxel's values stored as `MRIsetVoxVal` stores them; the first
+  message, notice or error sends the whole call to the serial loop (which then gives the one-thread carry-over).
+  `MRIlrswapSeg` (`mri_convert --left-right-swap-label-table`, always parallel in FreeSurfer, its count a
+  reduction) likewise. Thread tests at 2, 3, 5 and 8 threads (fs.volume `vol2vol.rs`, `cma.rs`); the real calls
+  (`real.py`: 96 calls on 12 runs) identical in both modes with the port at 8 and at 3 threads.
+- Timings (ds000005's v8 volumes, `validation/probes/fs-speed/time_vol2vol_threads.sh`, 3 rounds, both sides
+  alternating in one box, medians, FreeSurfer against the port, `fix`; track A's and the spec writer's relays ran
+  beside): at 1 / 4 / 8 threads the vsinus prior through its `.lta` 0.98 / 0.74 / 0.71 s against 0.85 / 0.44 / 0.40;
+  `--interp nearest` 0.80 / 0.55 / 0.49 against 0.53 / 0.25 / 0.23; trilinear 1.56 / 1.42 / 1.43 against 1.59 / 1.34 /
+  1.30 (with the CRC change below, 5 rounds at 1 thread: 1.534 against 1.501); `--cubic` 3.27 / 1.93 / 1.67 against
+  3.22 / 1.58 / 1.47; `--interp sinc 3` (`--regheader`) 3.62 / 1.54 / 1.28 against 2.92 / 1.33 / 1.05; every output's
+  header and voxels identical to FreeSurfer's. The one slower figure: `--interp sinc 3` through the oblique vsinus
+  `.lta` at 1 thread, 5.12 against 6.14 s (4 and 8 threads: 2.13 / 1.40 against 1.74 / 1.07): the sinc weights'
+  `sin` and `cos` (36 per voxel) are larmorx's correctly rounded ones by default, and CORE-MATH's pinned `cos` is its
+  older algorithm, about twice its `sin`'s cost; `reproduce` (glibc's bits) takes 5.18 s. A faster correctly rounded
+  `cos` is a library item (`larmorx_core::math`).
+- What changed (bit for bit): the sinc sampler's weights normalised once per axis and kept per axis for the next
+  point (11.9 to 2.9 s on the aligned call); `MRIsampleSeqVolume`, the sinc window and the B-spline window read a
+  plain buffer straight and sum in plain arithmetic, again with SSE's NaN rules only when the sum is a NaN; the
+  output's gzip CRC eight bytes at a time (`larmorx_core::zlib`).

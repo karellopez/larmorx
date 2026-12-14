@@ -712,6 +712,20 @@ fn voxelwise_into(
     frames_first: bool,
     op: impl Fn(&Mri, f32) -> f32,
 ) -> Result<(), Fatal> {
+    if plain_voxelwise(g, v, frames_first, &op) {
+        return Ok(());
+    }
+    voxelwise_loop(g, err, v, frames_first, op)
+}
+
+/// [`voxelwise_into`]'s loops through `MRIgetVoxVal` and `MRIsetVoxVal`.
+fn voxelwise_loop(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    v: &mut Vols,
+    frames_first: bool,
+    op: impl Fn(&Mri, f32) -> f32,
+) -> Result<(), Fatal> {
     let (w, h, d, nf) = (
         v.a().vg.width,
         v.a().vg.height,
@@ -745,6 +759,66 @@ fn voxelwise_into(
         }
     }
     Ok(())
+}
+
+/// [`voxelwise_into`] when the source and the destination are [`rows::plain_elems`] volumes of
+/// the same extent and frames (bytes, shorts, unsigned shorts, ints or floats): each voxel in the
+/// loop's order read as `MRIgetVoxVal` reads it, mapped, and stored as `MRIsetVoxVal` stores it
+/// (its notices in the same order; the destination read before it is written where it is the
+/// source). `false`, with nothing done, otherwise (relay 62 of track C, speed only).
+fn plain_voxelwise(
+    g: &mut Globals,
+    v: &mut Vols,
+    frames_first: bool,
+    op: &impl Fn(&Mri, f32) -> f32,
+) -> bool {
+    let (a, d) = (v.a(), v.dref());
+    let (w, h, dd, nf) = (a.vg.width, a.vg.height, a.vg.depth, a.nframes);
+    if (d.vg.width, d.vg.height, d.vg.depth, d.nframes) != (w, h, dd, nf) {
+        return false;
+    }
+    let (Some((sl, ss)), Some((dl, ds))) = (
+        rows::plain_elems(a).map(|(c, s)| (c.len(), s)),
+        rows::plain_elems(d).map(|(c, s)| (c.len(), s)),
+    ) else {
+        return false;
+    };
+    if sl / ss != dl / ds {
+        return false;
+    }
+    let n = sl / ss;
+    let (sty, dty) = (a.mtype, d.mtype);
+    // the operations never read the volume they are given (their closures ignore it), so the
+    // destination's voxels can be taken out while its header is passed
+    let (src, _, dst) = v.split();
+    let mut chunk = dst.chunk.take().expect("voxels");
+    let sc = src.map(|m| &m.chunk.as_ref().expect("voxels")[..sl]);
+    let step = |g: &mut Globals, chunk: &mut [u8], i: usize| {
+        let val = match sc {
+            Some(c) => rows::elem_f32(c, i, sty),
+            None => rows::elem_f32(chunk, i, dty),
+        };
+        let r = op(dst, val);
+        rows::store_as(g, dty, r, &mut chunk[i * ds..(i + 1) * ds]);
+    };
+    if frames_first {
+        for i in 0..n {
+            step(g, &mut chunk[..dl], i);
+        }
+    } else {
+        let (wu, hu, du, nu) = (w as usize, h as usize, dd as usize, nf as usize);
+        for z in 0..du {
+            for y in 0..hu {
+                for x in 0..wu {
+                    for f in 0..nu {
+                        step(g, &mut chunk[..dl], ((f * du + z) * hu + y) * wu + x);
+                    }
+                }
+            }
+        }
+    }
+    dst.chunk = Some(chunk);
+    true
 }
 
 /// A volume made with `MRIallocSequence` of the source's extent, type and frames (`nframes`), with
@@ -2284,5 +2358,101 @@ mod val_range_tests {
                 }
             }
         }
+    }
+
+    /// The voxelwise functions' buffer path ([`plain_voxelwise`]) gives their loops' voxels,
+    /// messages and notices ([`voxelwise_loop`]): every direct type as source and destination
+    /// (the integer stores' clipping and `nint` of NaN, built from its bits, with FS-12), a new
+    /// destination, a given one and the source itself, frames first or last, one and two
+    /// frames, both modes (relay 62 of track C).
+    #[test]
+    fn the_buffer_voxelwise_gives_the_loops_voxels() {
+        let mut seed = 0x766f_7877u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        let types = [MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT];
+        let (w, h, d) = (5, 4, 3);
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for &st in &types {
+                for &dt in &types {
+                    for nf in [1, 2] {
+                        let k = cases;
+                        let mut g0 = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut src =
+                            mri_alloc_sequence(&mut g0, &mut o, &mut e, w, h, d, st, nf).unwrap();
+                        let size = src.bytes_per_vox;
+                        for c in src.chunk.as_mut().unwrap().chunks_mut(size) {
+                            let r = next();
+                            if st == MRI_FLOAT {
+                                let bits: u32 = match r % 9 {
+                                    0 => 0x7fc0_0011,
+                                    1 => 0x4f80_0000,
+                                    _ => (((r >> 8) % 70_000) as f32 - 3000.5).to_bits(),
+                                };
+                                c.copy_from_slice(&bits.to_le_bytes());
+                            } else {
+                                for b in c.iter_mut() {
+                                    *b = next() as u8;
+                                }
+                            }
+                        }
+                        let (thr, lo, hi) = [
+                            (100.0f32, 1.0f32, 254.5f32),
+                            (0.0, f32::from_bits(0x7fc0_0022), 40000.0),
+                            (-5.0, -70000.0, 3.0e9),
+                        ][k % 3];
+                        let op = move |_: &Mri, val: f32| {
+                            if f64::from(val) < f64::from(thr) {
+                                lo
+                            } else {
+                                hi
+                            }
+                        };
+                        let frames_first = k % 2 == 0;
+                        let run = |plain: bool, place: usize| {
+                            let mut g = Globals::new(mode);
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let mut copy =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, st, nf)
+                                    .unwrap();
+                            copy.chunk = src.chunk.clone();
+                            let mut given =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, w, h, d, dt, nf)
+                                    .unwrap();
+                            let p = match place {
+                                0 => Pair::Given(&src, &mut given),
+                                _ => Pair::Same(&mut copy),
+                            };
+                            let (mut v, _) = Vols::of_pair(p);
+                            let done = if plain {
+                                plain_voxelwise(&mut g, &mut v, frames_first, &op)
+                            } else {
+                                voxelwise_loop(&mut g, &mut e, &mut v, frames_first, op).is_ok()
+                            };
+                            let vox = v.dref().chunk.clone();
+                            (done, vox, o, e, g.notices.as_slice().to_vec())
+                        };
+                        for place in [0, 1] {
+                            if place == 1 && dt != st {
+                                continue;
+                            }
+                            assert_eq!(
+                                run(true, place),
+                                run(false, place),
+                                "{mode:?}, {st} -> {dt}, {nf} frames, case {k}, place {place}"
+                            );
+                        }
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 100);
     }
 }

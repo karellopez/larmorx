@@ -182,6 +182,12 @@ reset on, **one agent at a time**, to save usage:
   renormalisation by structure alignment, which is next) bit for bit against the official program on 34 of 35 command
   lines of a small case (the 35th is `-align-after`) and on four recorded heads with a short schedule; FS-1408..FS-1411.
   Left: the renormalisation for a morph (FS-1482's check), the fold descent's check, the whole program's timing.
+  Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
+  prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
+  3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,
+  `mri_robust_template`'s fMRIPrep call 46.5 / 43.6 / 43.7 against 51.6 / 50.6 / 51.0, `mri_segment` 23.7 / 19.7 / 20.5
+  against 32.4 / 30.3 / 32.1. Still slower: `mri_vol2vol --interp sinc 3` through an oblique transform at one thread
+  (6.1 against 5.1 s, the correctly rounded cosine).
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

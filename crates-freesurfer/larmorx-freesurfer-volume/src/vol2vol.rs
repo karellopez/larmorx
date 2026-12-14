@@ -28,6 +28,8 @@
 //! volume (FreeSurfer then reads its unset transform).
 
 use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::{FS_482, FS_504};
 use larmorx_freesurfer_core::diag::DIAG_VERBOSE;
@@ -47,7 +49,7 @@ use larmorx_freesurfer_mri::mri::{
 };
 use larmorx_freesurfer_mri::tkreg::{tkreg_mtx, xfm_crs2xyz_tkreg};
 use larmorx_freesurfer_mri::vol_geom::{VolGeom, xfm_crs2xyz};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_val, set_plain};
 
 use crate::arith::{mri_clear, mri_extract_region};
 use crate::bspline::{MriBspline, mri_sample_bspline, mri_to_bspline};
@@ -56,9 +58,10 @@ use crate::labels::int_of;
 use crate::ltaops::{lta_change_type, lta_fill_inverse, lta_mri_is_source, lta_mri_is_target};
 use crate::region::{region_get_bounding_box, region_print};
 use crate::resize::{mri_upsample_n, mri_upsample_n_conserve};
+use crate::rows;
 use crate::sample::{
-    SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_SINC, SAMPLE_TRILINEAR, sampled_type,
-    sinc_sample_volume,
+    SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_SINC, SAMPLE_TRILINEAR, SincWeights, sampled_type,
+    sinc_sample_volume_cached,
 };
 use crate::seq::{sample_seq_volume, trilin_kernel};
 use crate::vgeom::get_vol_geom;
@@ -74,15 +77,36 @@ enum Sum {
 
 /// Row `r` of `Vt2s (ct, rt, st, 1)` in `float`.
 fn row(m: &Matrix, r: i32, ct: i32, rt: i32, st: i32, sum: Sum) -> f32 {
-    let p1 = mul(m.relt(r, 1), ct as f32);
-    let p2 = mul(m.relt(r, 2), rt as f32);
-    let p3 = mul(m.relt(r, 3), st as f32);
+    let e = [m.relt(r, 1), m.relt(r, 2), m.relt(r, 3), m.relt(r, 4)];
+    row_of(&e, ct, rt, st, sum)
+}
+
+/// [`row`] of a row's four elements.
+#[inline(always)]
+fn row_of(e: &[f32; 4], ct: i32, rt: i32, st: i32, sum: Sum) -> f32 {
+    let p1 = mul(e[0], ct as f32);
+    let p2 = mul(e[1], rt as f32);
+    let p3 = mul(e[2], st as f32);
     let s = match sum {
         Sum::P12P3 => add(add(p1, p2), p3),
         Sum::P3P12 => add(p3, add(p1, p2)),
         Sum::P3P21 => add(p3, add(p2, p1)),
     };
-    add(s, m.relt(r, 4))
+    add(s, e[3])
+}
+
+/// Rows 1 to 3 of `Vt2s` read once (relay 62 of track C), when the matrix has them all;
+/// `None` otherwise (the voxel loop then reads them per voxel, as FreeSurfer, and stops where a
+/// read is outside the matrix).
+fn rows_of(m: &Matrix) -> Option<[[f32; 4]; 3]> {
+    let mut e = [[0.0f32; 4]; 3];
+    for (r, er) in (1..=3).zip(e.iter_mut()) {
+        for (c, v) in (1..=4).zip(er.iter_mut()) {
+            m.relt_index(r, c)?;
+            *v = m.relt(r, c);
+        }
+    }
+    Some(e)
 }
 
 /// `Vt2s` when the caller gave none: `inv(vox2ras(src)) * vox2ras(targ)` (both scanner
@@ -131,6 +155,7 @@ fn sample_voxel(
     bspline: Option<&MriBspline>,
     valvect: &mut [f32],
     who: &str,
+    cache: &mut SincWeights,
 ) -> Result<(), Fatal> {
     let (x, y, z) = (f64::from(fcs), f64::from(frs), f64::from(fss));
     if interp == SAMPLE_TRILINEAR {
@@ -148,7 +173,7 @@ fn sample_voxel(
             }
             SAMPLE_SINC => {
                 let mut rval = 0.0f64;
-                sinc_sample_volume(g, err, src, x, y, z, sinchw, &mut rval)?;
+                sinc_sample_volume_cached(g, err, src, (x, y, z), sinchw, &mut rval, cache)?;
                 rval as f32
             }
             _ => {
@@ -216,20 +241,40 @@ pub fn mri_vol2vol(
     let Some(m) = m else {
         return no_matrix(g, err, "MRIvol2Vol");
     };
+    let rows = rows_of(m);
+    if let Some(rows) = &rows {
+        let call = Vol2VolCall {
+            src,
+            rows,
+            thin,
+            interp,
+            sinchw,
+            bspline: bspline.as_ref(),
+        };
+        if vol2vol_threads(g, &call, targ) {
+            return Ok(0);
+        }
+    }
+    let rowf = |r: i32, ct: i32, rt: i32, st: i32, sum: Sum| match &rows {
+        Some(e) => row_of(&e[r as usize - 1], ct, rt, st, sum),
+        None => row(m, r, ct, rt, st, sum),
+    };
+    let plain = PlainVoxels::of(targ);
+    let mut cache = SincWeights::default();
     for ct in 0..targ.vg.width {
         for rt in 0..targ.vg.height {
             for st in 0..targ.vg.depth {
-                let fcs = row(m, 1, ct, rt, st, Sum::P12P3);
+                let fcs = rowf(1, ct, rt, st, Sum::P12P3);
                 let ics = nintf(g, fcs);
                 if ics < 0 || ics >= src.vg.width {
                     continue;
                 }
-                let frs = row(m, 2, ct, rt, st, Sum::P12P3);
+                let frs = rowf(2, ct, rt, st, Sum::P12P3);
                 let irs = nintf(g, frs);
                 if irs < 0 || irs >= src.vg.height {
                     continue;
                 }
-                let fss = row(m, 3, ct, rt, st, Sum::P3P21);
+                let fss = rowf(3, ct, rt, st, Sum::P3P21);
                 let iss = nintf(g, fss);
                 if iss < 0 || iss >= src.vg.depth {
                     continue;
@@ -246,14 +291,179 @@ pub fn mri_vol2vol(
                     bspline.as_ref(),
                     &mut valvect,
                     "MRIvol2vol",
+                    &mut cache,
                 )?;
                 for f in 0..src.nframes {
-                    mri_set_vox_val(g, err, targ, ct, rt, st, f, valvect[f as usize], 0)?;
+                    let v = valvect[f as usize];
+                    if !plain
+                        .as_ref()
+                        .is_some_and(|p| set_plain(g, targ, p, ct, rt, st, f, v))
+                    {
+                        mri_set_vox_val(g, err, targ, ct, rt, st, f, v, 0)?;
+                    }
                 }
             }
         }
     }
     Ok(0)
+}
+
+/// What [`mri_vol2vol`]'s voxels read: the source, the rows of `Vt2s`, `nint2` for a thin source,
+/// the method, the sinc half-width and the B-spline.
+struct Vol2VolCall<'a> {
+    src: &'a Mri,
+    rows: &'a [[f32; 4]; 3],
+    thin: bool,
+    interp: i32,
+    sinchw: i32,
+    bspline: Option<&'a MriBspline>,
+}
+
+/// [`mri_vol2vol`]'s voxels on `g.threads` threads (FreeSurfer's loop is OpenMP's, over the
+/// target's columns, at `assume_reproducible`; relay 62 of track C): a target laid out as
+/// `MRIalloc` makes it ([`rows::plain_elems`]: bytes, shorts, unsigned shorts, ints or floats),
+/// its slices handed out in turn, each thread with a copy of the state writing the values it
+/// samples (converted as `MRIsetVoxVal` converts them) into its slices' bytes. The one-thread
+/// answer at any count: a voxel's value depends on its point alone once its sampler wrote every
+/// frame, which it does unless it prints an error; so the first voxel with a message, a notice
+/// or an error stops every thread and `false` sends the call to the serial loop, which then
+/// writes every voxel the threads wrote (the same points pass the same tests) with its messages,
+/// notices and FreeSurfer's carry-over of the previous voxel's values. `false` too, with nothing
+/// written, for one thread, another target or an unknown method.
+fn vol2vol_threads(g: &Globals, call: &Vol2VolCall, targ: &mut Mri) -> bool {
+    let src = call.src;
+    let (w, h, d) = (targ.vg.width, targ.vg.height, targ.vg.depth);
+    let nf = src.nframes;
+    let ty = targ.mtype;
+    let threads = g.threads.min(usize::try_from(d).unwrap_or(0));
+    let known_method = matches!(
+        call.interp,
+        SAMPLE_NEAREST | SAMPLE_TRILINEAR | SAMPLE_CUBIC_BSPLINE | SAMPLE_SINC
+    );
+    if threads < 2 || !known_method || nf < 1 || targ.nframes != nf {
+        return false;
+    }
+    let Some((total, size)) = rows::plain_elems(targ).map(|(c, size)| (c.len(), size)) else {
+        return false;
+    };
+    let plane = w as usize * h as usize * size;
+    let Some(chunk) = targ.chunk.as_mut() else {
+        return false;
+    };
+    // the plane of frame f of slice st is plane f d + st: each slice's frames to one thread
+    let mut planes: Vec<Vec<&mut [u8]>> = (0..d).map(|_| Vec::new()).collect();
+    for (i, p) in chunk[..total].chunks_mut(plane).enumerate() {
+        planes[i % d as usize].push(p);
+    }
+    let queue = Mutex::new(planes.into_iter().enumerate());
+    let state = format!("{g:?}");
+    let stop = AtomicBool::new(false);
+    let work = |mut gw: Globals| -> bool {
+        let known = gw.notices.as_slice().len();
+        let (mut out, mut err) = (Vec::<u8>::new(), Vec::<u8>::new());
+        let mut valvect = vec![0.0f32; nf as usize];
+        let mut cache = SincWeights::default();
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let next = queue.lock().map(|mut q| q.next());
+            let Ok(Some((st, mut fr))) = next else {
+                break;
+            };
+            let st = st as i32;
+            for rt in 0..h {
+                for ct in 0..w {
+                    let ok = vol2vol_voxel(
+                        &mut gw,
+                        &mut out,
+                        &mut err,
+                        call,
+                        (ct, rt, st),
+                        &mut valvect,
+                        &mut cache,
+                    );
+                    let mut fine = ok.is_ok() && out.is_empty() && err.is_empty();
+                    if fine && let Ok(true) = ok {
+                        let i = (rt as usize * w as usize + ct as usize) * size;
+                        for (p, &v) in fr.iter_mut().zip(&valvect) {
+                            rows::store_as(&mut gw, ty, v, &mut p[i..i + size]);
+                        }
+                    }
+                    fine &= gw.notices.as_slice().len() == known;
+                    if !fine {
+                        stop.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                }
+            }
+        }
+        format!("{gw:?}") == state
+    };
+    let done: Vec<bool> = std::thread::scope(|sc| {
+        let work = &work;
+        let hs: Vec<_> = (0..threads)
+            .map(|_| {
+                let gw = g.clone();
+                sc.spawn(move || work(gw))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| h.join().expect("a resampling thread"))
+            .collect()
+    });
+    !stop.load(Ordering::Relaxed) && done.into_iter().all(|ok| ok)
+}
+
+/// One target voxel of [`mri_vol2vol`] on a thread: `Ok(true)` with its frames in `valvect`,
+/// `Ok(false)` for a point whose nearest voxel is outside the source (the voxel left as it was).
+fn vol2vol_voxel(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    call: &Vol2VolCall,
+    (ct, rt, st): (i32, i32, i32),
+    valvect: &mut [f32],
+    cache: &mut SincWeights,
+) -> Result<bool, Fatal> {
+    let src = call.src;
+    let nintf = |g: &mut Globals, x: f32| {
+        if call.thin {
+            nint2(g, f64::from(x))
+        } else {
+            nint(g, f64::from(x))
+        }
+    };
+    let fcs = row_of(&call.rows[0], ct, rt, st, Sum::P12P3);
+    let ics = nintf(g, fcs);
+    if ics < 0 || ics >= src.vg.width {
+        return Ok(false);
+    }
+    let frs = row_of(&call.rows[1], ct, rt, st, Sum::P12P3);
+    let irs = nintf(g, frs);
+    if irs < 0 || irs >= src.vg.height {
+        return Ok(false);
+    }
+    let fss = row_of(&call.rows[2], ct, rt, st, Sum::P3P21);
+    let iss = nintf(g, fss);
+    if iss < 0 || iss >= src.vg.depth {
+        return Ok(false);
+    }
+    sample_voxel(
+        g,
+        out,
+        err,
+        src,
+        (fcs, frs, fss),
+        (ics, irs, iss),
+        call.interp,
+        call.sinchw,
+        call.bspline,
+        valvect,
+        "MRIvol2vol",
+        cache,
+    )?;
+    Ok(true)
 }
 
 /// FreeSurfer dereferences a matrix its products failed to make (a crash): a port error.
@@ -431,6 +641,7 @@ pub fn mri_vol2vol_vsm_env(
     }
     let sinchw = nint(g, f64::from(param));
     let mut valvect = vec![0.0f32; src.nframes.max(0) as usize];
+    let mut cache = SincWeights::default();
     let bspline = if interp == SAMPLE_CUBIC_BSPLINE {
         Some(mri_to_bspline(g, out, err, src, None, 3)?)
     } else {
@@ -564,6 +775,7 @@ pub fn mri_vol2vol_vsm_env(
                     bspline.as_ref(),
                     &mut valvect,
                     "MRIvol2volVSM",
+                    &mut cache,
                 )?;
                 for f in 0..src.nframes {
                     mri_set_vox_val(g, err, targ, ct, rt, st, f, valvect[f as usize], 0)?;
@@ -1053,4 +1265,178 @@ pub fn mri_vol2vol_fill(
         Some(m) => Ret::New(m),
         None => Ret::Given,
     })
+}
+
+#[cfg(test)]
+mod thread_tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::{
+        MRI_INT, MRI_LONG, MRI_RGB, MRI_SHORT, MRI_UCHAR, MRI_USHRT,
+    };
+
+    fn lcg(seed: u64) -> impl FnMut() -> u64 {
+        let mut x = seed;
+        move || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            x >> 33
+        }
+    }
+
+    /// `MRIvol2Vol` on 2, 3, 5 and 8 threads gives one thread's voxels (those the loop skips
+    /// left as they were), return value, messages and notices: sources of every sampled type,
+    /// a 64-bit one (FS-298's notice), an RGB one (the samplers refuse it: an error per voxel
+    /// and the carry-over), targets of bytes, shorts, unsigned shorts, ints, floats and 64-bit
+    /// integers, NaNs and infinities in float sources (built from their bits: the integer
+    /// targets' `nint` notices), nearest, trilinear, cubic B-spline, sinc and an unknown method
+    /// (its exit), one and two frames, a thin source (`nint2`), oblique and axis-aligned
+    /// matrices, one with a NaN element, both modes (relay 62 of track C).
+    #[test]
+    fn the_threaded_vol2vol_gives_one_threads_voxels() {
+        let mut next = lcg(0x7632_7600);
+        let src_types = [
+            MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_LONG, MRI_FLOAT, MRI_RGB,
+        ];
+        let targ_types = [
+            MRI_FLOAT, MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_LONG,
+        ];
+        let interps = [
+            SAMPLE_NEAREST,
+            SAMPLE_TRILINEAR,
+            SAMPLE_CUBIC_BSPLINE,
+            SAMPLE_SINC,
+            7,
+        ];
+        let (mut cases, mut threaded) = (0, 0);
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for (si, &sty) in src_types.iter().enumerate() {
+                for (ii, &interp) in interps.iter().enumerate() {
+                    for nf in [1, 2] {
+                        let k = cases;
+                        let tty = targ_types[(si + ii + nf as usize + k) % targ_types.len()];
+                        let thin = k % 5 == 3;
+                        let (sw, sh, sd) = if thin { (7, 6, 1) } else { (7, 6, 5) };
+                        let (tw, th, td) = (6, 5, 7);
+                        let mut g0 = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut src =
+                            mri_alloc_sequence(&mut g0, &mut o, &mut e, sw, sh, sd, sty, nf)
+                                .unwrap();
+                        let small_long = k % 2 == 0;
+                        let bytes = src.chunk.as_mut().unwrap();
+                        match sty {
+                            MRI_FLOAT => {
+                                for c in bytes.chunks_mut(4) {
+                                    let r = next();
+                                    let bits: u32 = match r % 23 {
+                                        0 => 0x7fc0_1234,
+                                        1 => 0xff80_0000,
+                                        2 => 0x7fa0_0001,
+                                        _ => ((r % 4000) as f32 - 500.0).to_bits(),
+                                    };
+                                    c.copy_from_slice(&bits.to_le_bytes());
+                                }
+                            }
+                            MRI_LONG if small_long => {
+                                for c in bytes.chunks_mut(8) {
+                                    let v = (next() % 3000) as i64 - 1000;
+                                    c.copy_from_slice(&v.to_le_bytes());
+                                }
+                            }
+                            _ => {
+                                for b in bytes.iter_mut() {
+                                    *b = next() as u8;
+                                }
+                            }
+                        }
+                        let mut m = Matrix::real(4, 4);
+                        let aligned = k % 3 == 0;
+                        for r in 1..=4 {
+                            for c in 1..=4 {
+                                let v = if r == 4 {
+                                    if c == 4 { 1.0 } else { 0.0 }
+                                } else if c == 4 {
+                                    (next() % 300) as f32 / 100.0 - 1.0
+                                } else if aligned {
+                                    if (r + k as i32) % 3 + 1 == c {
+                                        1.0
+                                    } else {
+                                        0.0
+                                    }
+                                } else if r == c {
+                                    0.8 + (next() % 40) as f32 / 100.0
+                                } else {
+                                    (next() % 60) as f32 / 100.0 - 0.3
+                                };
+                                m.set_relt(r, c, v);
+                            }
+                        }
+                        if k % 11 == 7 {
+                            m.set_relt(2, 3, f32::from_bits(0x7fc0_0042));
+                        }
+                        let fill: Vec<u8> =
+                            (0..tw * th * td * nf * 8).map(|_| next() as u8).collect();
+                        let run = |threads: usize| {
+                            let mut g = Globals::new(mode);
+                            g.threads = threads;
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let mut t =
+                                mri_alloc_sequence(&mut g, &mut o, &mut e, tw, th, td, tty, nf)
+                                    .unwrap();
+                            let n = t.chunk.as_ref().unwrap().len();
+                            t.chunk.as_mut().unwrap().copy_from_slice(&fill[..n]);
+                            let r = mri_vol2vol(
+                                &mut g,
+                                &mut o,
+                                &mut e,
+                                &src,
+                                &mut t,
+                                Some(&m),
+                                interp,
+                                3.0,
+                            );
+                            let r = match r {
+                                Ok(v) => format!("Ok({v})"),
+                                Err(f) => format!("{f:?}"),
+                            };
+                            (r, t.chunk, o, e, g.notices.as_slice().to_vec())
+                        };
+                        let one = run(1);
+                        for t in [2, 3, 5, 8] {
+                            assert_eq!(
+                                one,
+                                run(t),
+                                "{mode:?}, source type {sty}, target type {tty}, method {interp}, {nf} frames, case {k}, {t} threads"
+                            );
+                        }
+                        // whether the threads wrote the voxels themselves (no message, notice or
+                        // error on the way)
+                        let mut g = Globals::new(mode);
+                        g.threads = 4;
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut t = mri_alloc_sequence(&mut g, &mut o, &mut e, tw, th, td, tty, nf)
+                            .unwrap();
+                        let bspline = (interp == SAMPLE_CUBIC_BSPLINE).then(|| {
+                            mri_to_bspline(&mut g, &mut o, &mut e, &src, None, 3).unwrap()
+                        });
+                        let rows = rows_of(&m).unwrap();
+                        let call = Vol2VolCall {
+                            src: &src,
+                            rows: &rows,
+                            thin,
+                            interp,
+                            sinchw: 3,
+                            bspline: bspline.as_ref(),
+                        };
+                        threaded += usize::from(vol2vol_threads(&g, &call, &mut t));
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 140);
+        assert!(threaded > 40, "{threaded} calls on threads");
+    }
 }

@@ -1160,6 +1160,20 @@ fn change_type(
         let mut dest = mri_alloc_sequence(g, out, err, w, h, d, dest_type, nf)?;
         mri_copy_header(g, out, err, src, Some(&mut dest))?;
         dest.mtype = dest_type;
+        // two volumes laid out as allocated (bytes, shorts, unsigned shorts, ints or floats): the
+        // voxels in the loops' order, read and stored as the two functions do (relay 62 of track C)
+        if let Some((sc, ss)) = rows::plain_elems(src).filter(|_| fast)
+            && let Some((dl, ds)) = rows::plain_elems(&dest).map(|(c, s)| (c.len(), s))
+            && sc.len() / ss == dl / ds
+        {
+            let mut chunk = dest.chunk.take().expect("the voxels");
+            for i in 0..dl / ds {
+                let val = rows::elem_f32(sc, i, st);
+                rows::store_as(g, dest_type, val, &mut chunk[i * ds..(i + 1) * ds]);
+            }
+            dest.chunk = Some(chunk);
+            return Ok(Some(dest));
+        }
         for frame in 0..nf {
             for k in 0..d {
                 for j in 0..h {

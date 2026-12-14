@@ -825,6 +825,12 @@ Original code (Apache-2.0).
   last two of the best match's length and the first two (zlib's four byte tests: the same candidates pass; the
   zlib-deflate probe again as Ubuntu's libz, its digests unchanged). Its `speed` mode: level 6 on five recorded
   volumes, the port 1.33 s against Ubuntu's libz 1.42 s.
+- Relay 62 of track C (speed, the same output): `crc32` takes eight bytes at a time through eight tables (the
+  standard method for the reflected polynomial; table `k` advances a byte's CRC by `k` zero bytes; zlib 1.2.11's
+  `crc32.c` takes four at a time with four such tables), the last up to seven one at a time: the CRC is the
+  polynomial's remainder whatever the method (test `crc32_by_eight_bytes_is_the_byte_loops_crc`: every length
+  from 0 to 80 at eight offsets and four running values, a 100,003-byte buffer whole and in 997-byte parts,
+  `123456789`'s `cbf43926`). An MGZ of 23.6 MB: the byte loop took about 50 ms of the write.
 - Kept from the C: every state, the window and its high-water zeroing, the hash chains (16-bit
   positions), the pending buffer with the symbol buffer inside it at `lit_bufsize`, `ct_data`'s
   two unions as two fields, unsigned wrapping where zlib's `ulg`/`uInt` wrap (`opt_len`,

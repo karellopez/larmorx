@@ -97,8 +97,8 @@ strings).
 <transform file> <output1> <output2> ...` and a newline, as `specs/freesurfer-core.md`'s error (`ERROR_BADPARM`,
 status 252; `<prog>` the program's name as invoked). The input count is `(k - 1) / 2` (integer division, `k` the
 count of arguments after the options); prints `reading <n> input volume` and `s` when `n` is above 1. The inputs are
-the first `n` arguments, then the atlas, the transform, then the `n` outputs. With an even `k` the last output's
-name is missing (FS-1473): by default `<prog>: <k> arguments after the options: expected the inputs, the atlas, the
+the first `n` arguments, then the atlas, the transform, then the `n` outputs. With an odd `k` (5, 7, ...) the last
+output's name is missing (FS-1473): by default `<prog>: <k> arguments after the options: expected the inputs, the atlas, the
 transform and as many outputs as inputs` on standard error, status 1, before anything is read; `reproduce`: the run
 goes on and ends with status 139 when it writes that output (§11).
 
@@ -320,7 +320,7 @@ Given the pass's region count `n` and the structure's label `L`:
 2. Their bounding box (the smallest and largest voxel coordinates; from 1000000 and -1): `bounding box (%d, %d, %d)
    --> (%d, %d, %d)`.
 3. A histogram of `nbins = (int)(max - min + 1)` bins (`min`, `max` the combined volume's value range over all its
-   frames, `float`), and a second one for its smoothing.
+   frames, `freesurfer-volume.md` §8, `float`), and a second one for its smoothing.
 4. For each region `(rx, ry, rz)` (x outermost, then y, then z; each 0 to `n - 1`), with `s` = 1 at first:
    1. The region's samples: each structure sample in order whose region `((int)(n (x - xmin) / (xmax - xmin + 1)), ...)`
       (integer arithmetic) is this one, whose prior is at least `-prior`'s (as `double`), and:
@@ -378,7 +378,8 @@ Given the pass's region count `n` and the structure's label `L`:
 For the structure's control points (none: nothing printed), `lo = (1 - e) × 0.8 × WM` and `hi = (1 + e) × 1.2 × WM`
 (`e` = `-extra_norm`, 0 by default: 88 and 132; `double`, left to right). For each input `r` in order:
 
-1. A histogram of `nint(max - min) + 1` bins over `[min, max]` (`max`, `min` the frame's value range, `float`;
+1. A histogram of `nint(max - min) + 1` bins over `[min, max]` (`max`, `min` the frame's value range,
+   `freesurfer-volume.md` §8, `float`;
    §5.2's initialisation: `bin_size = (max - min) / (nbins - 1)`); each point's value `v` in frame `r` (with `r` above 0
    only the points whose frame-0 value lies within `[lo, hi]`) counted in bin `nint(v - min)`. Smoothed with sigma 2.
 2. Repeated: the peak (one input: the last peak with a window of 7 and 0.15 of the largest count; several: the highest
@@ -419,8 +420,9 @@ several frames, unreachable here, normalises each frame alone):
    field of the volume's extent (FS-1466: FreeSurfer's last plane is then 0; by default the field's last plane
    repeated; `reproduce` 0); the Gaussian of 2. With file points: the soap bubble (§24, 10 passes, no change limit) and
    the Gaussian of `-sigma` (at most 100 taps).
-7. Each voxel: `b = (float) field / 1000`, `v × b` (`double`); bytes clamped to 0..255; written with the volume
-   spec's voxel setter (`freesurfer-mri.md` §5: clipped to the type's range, `nint` for integer types).
+7. Each voxel: `b = (float) field / 1000`, `v × b` (`double`); bytes clamped to 0..255 (in `double`); the value
+   narrowed to `float` and written with the volume spec's voxel setter (`freesurfer-mri.md` §5: clipped to the type's
+   range, `nint` of the `float` for integer types).
 
 ## 11. The outputs
 

@@ -104,6 +104,8 @@ SMALL: dict[str, list[str]] = {
     "missing": ["-levels"],
     "missingstr": ["-mask"],
     "threads": ["-threads", "1", *S],
+    "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
+    "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
 
 
@@ -284,6 +286,14 @@ def main(argv: list[str] | None = None) -> int:
     cases: list[tuple[str, list[str], dict[str, Path]]] = []
     if a.cases == "small":
         _, files = small_case(ws, EXAMPLE)
+        # a morph to invert (-invert-and-save): GCAMinit's, written by the port's probe (bit for bit
+        # the official one: tests/careg_official.rs)
+        init = files["small.mgh"].parent / "init.m3z"
+        if not init.is_file():
+            subprocess.run([str(EXAMPLE), "fix", "1", "small.mgh", "-", "small.gca", "small.lta",
+                            "write", "init.m3z"], cwd=init.parent, check=True,
+                           capture_output=True)  # fmt: skip
+        files = {**files, "init.m3z": init}
         only = set(a.only.split(",")) if a.only else None
         for name, args in SMALL.items():
             if only is None or name in only:

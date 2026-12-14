@@ -36,6 +36,8 @@
 
 use std::io::Write;
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::{FS_311, FS_312, FS_313, FS_314, FS_315};
 use larmorx_freesurfer_core::cstd::fmt_f;
@@ -51,6 +53,7 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::mri_clone;
+use crate::rows;
 
 /// A label as `cma.h`'s macros take it: `int`, `float` or `double`; the macros compare it with
 /// the integer label numbers (every one below 32768) converted to its type.
@@ -1272,7 +1275,8 @@ fn list_entry(g: &mut Globals, err: &mut dyn Write, m: &Matrix, n: i32) -> Resul
 /// one equal to `rh`'s takes `lh`'s, `lh` tested first at each n; others keep theirs);
 /// `MRIlrswapSeg(): nswaps <count>` on standard output. Lists of different row counts: `None` after
 /// `ERROR: MRIlrswapSeg(): lh=<rows> != rh=<rows>`. FreeSurfer's loop runs in threads; the voxels
-/// are independent and the count a sum of integers, so the result does not depend on them.
+/// are independent and the count a sum of integers, so the result does not depend on them: here
+/// on `g.threads` threads too ([`lrswap_threads`]).
 pub fn mri_lrswap_seg(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -1295,6 +1299,10 @@ pub fn mri_lrswap_seg(
     mri_copy_pulse_parameters(seg, &mut swap);
     if seg.ct.is_some() {
         swap.ct = ctab_deep_copy(g, err, seg.ct.as_ref());
+    }
+    if let Some(nswaps) = lrswap_threads(g, seg, lh, rh, &mut swap) {
+        let _ = writeln!(out, "MRIlrswapSeg(): nswaps {nswaps}");
+        return Ok(Some(swap));
     }
     let mut nswaps = 0i32;
     for c in 0..seg.vg.width {
@@ -1323,6 +1331,109 @@ pub fn mri_lrswap_seg(
     }
     let _ = writeln!(out, "MRIlrswapSeg(): nswaps {nswaps}");
     Ok(Some(swap))
+}
+
+/// [`mri_lrswap_seg`]'s voxels on `g.threads` threads (FreeSurfer's loop is OpenMP's, over the
+/// columns, always parallel, the swaps counted by a reduction; relay 62 of track C): a clone laid
+/// out as `MRIalloc` makes it ([`rows::plain_elems`]), its first frame's slices handed out in
+/// turn, each thread with a copy of the state writing the swapped labels (converted as
+/// `MRIsetVoxVal` converts them) into its slices' bytes; the counts summed as integers (any
+/// order: the same sum). The one-thread answer at any count: the lists are read and their labels
+/// converted once first, and the first message, notice or error there or at a voxel sends the call
+/// to the serial loop (`None`, the clone's voxels then all written again); `None` too for one
+/// thread or another clone.
+fn lrswap_threads(g: &Globals, seg: &Mri, lh: &Matrix, rh: &Matrix, swap: &mut Mri) -> Option<i32> {
+    const WHAT: &str = "MRIlrswapSeg";
+    let (w, h, d) = (seg.vg.width, seg.vg.height, seg.vg.depth);
+    let threads = g.threads.min(usize::try_from(d).ok()?);
+    if threads < 2 || w < 1 || h < 1 || (swap.vg.width, swap.vg.height, swap.vg.depth) != (w, h, d)
+    {
+        return None;
+    }
+    // the lists as the loop reads them (both entries at each n) and the labels a swap gives
+    let state = format!("{g:?}");
+    let mut gl = g.clone();
+    let mut sink: Vec<u8> = Vec::new();
+    let mut pairs = Vec::new();
+    for n in 1..=lh.rows {
+        let l = list_entry(&mut gl, &mut sink, lh, n).ok()?;
+        let r = list_entry(&mut gl, &mut sink, rh, n).ok()?;
+        pairs.push((l, r, label_of(&mut gl, r, WHAT), label_of(&mut gl, l, WHAT)));
+    }
+    if !sink.is_empty() || format!("{gl:?}") != state {
+        return None;
+    }
+    let ty = swap.mtype;
+    let (_, size) = rows::plain_elems(swap).map(|(c, size)| (c.len(), size))?;
+    let plane = w as usize * h as usize * size;
+    let chunk = swap.chunk.as_mut()?;
+    // frame 0's planes are the buffer's first `depth`
+    let planes: Vec<&mut [u8]> = chunk[..plane * d as usize].chunks_mut(plane).collect();
+    let queue = Mutex::new(planes.into_iter().enumerate());
+    let stop = AtomicBool::new(false);
+    let work = |mut gw: Globals| -> Option<i32> {
+        let known = gw.notices.as_slice().len();
+        let mut err: Vec<u8> = Vec::new();
+        let mut nswaps = 0i32;
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            let next = queue.lock().map(|mut q| q.next());
+            let Ok(Some((s, p))) = next else {
+                break;
+            };
+            for r in 0..h {
+                for c in 0..w {
+                    let id = voxel_label(&mut gw, &mut err, seg, (c, r, s as i32, 0), WHAT);
+                    let Ok(id) = id else {
+                        stop.store(true, Ordering::Relaxed);
+                        return None;
+                    };
+                    let mut id2 = -1;
+                    for &(l, rv, to_r, to_l) in &pairs {
+                        if id as f32 == l {
+                            id2 = to_r;
+                            nswaps = nswaps.wrapping_add(1);
+                            break;
+                        } else if id as f32 == rv {
+                            id2 = to_l;
+                            nswaps = nswaps.wrapping_add(1);
+                            break;
+                        }
+                    }
+                    if id2 == -1 {
+                        id2 = id;
+                    }
+                    let i = (r as usize * w as usize + c as usize) * size;
+                    rows::store_as(&mut gw, ty, id2 as f32, &mut p[i..i + size]);
+                    if !err.is_empty() || gw.notices.as_slice().len() != known {
+                        stop.store(true, Ordering::Relaxed);
+                        return None;
+                    }
+                }
+            }
+        }
+        (format!("{gw:?}") == state).then_some(nswaps)
+    };
+    let counts: Vec<Option<i32>> = std::thread::scope(|sc| {
+        let work = &work;
+        let hs: Vec<_> = (0..threads)
+            .map(|_| {
+                let gw = g.clone();
+                sc.spawn(move || work(gw))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| h.join().expect("a swapping thread"))
+            .collect()
+    });
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    counts
+        .into_iter()
+        .try_fold(0i32, |a, n| n.map(|n| a.wrapping_add(n)))
 }
 
 /// `MRIfixAsegWithRibbon(aseg, ribbon, asegfixed)`: `aseg` copied (`MRIcopy`, into `asegfixed`
@@ -1917,5 +2028,108 @@ mod tests {
             assert_eq!((s, c), (supra, ctx), "{mode:?}");
             assert!(g.notices.contains(&FS_312) && g.notices.contains(&FS_313));
         }
+    }
+
+    /// `MRIlrswapSeg` on 2, 3, 5 and 8 threads gives one thread's clone (voxels, every frame),
+    /// count line and notices: label volumes of bytes, shorts, unsigned shorts, ints, floats (NaN
+    /// and values beyond the `int` range among them, built from their bits: FS-311's notices)
+    /// and 64-bit integers, one and two frames, lists of 0 to 4 rows, one list holding fewer
+    /// numbers than its rows (FS-315), both modes (relay 62 of track C).
+    #[test]
+    fn the_threaded_lrswap_gives_one_threads_clone() {
+        use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_LONG, MRI_SHORT, MRI_USHRT};
+        let mut x: u64 = 0x6c72_7377;
+        let mut next = move || {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            x >> 33
+        };
+        let (w, h, d) = (9, 7, 6);
+        let (mut cases, mut threaded) = (0, 0);
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for ty in [
+                MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_INT, MRI_FLOAT, MRI_LONG,
+            ] {
+                for nf in [1, 2] {
+                    for rows in 0..5 {
+                        let k = cases;
+                        let mut g0 = Globals::new(mode);
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut seg =
+                            mri_alloc_sequence(&mut g0, &mut o, &mut e, w, h, d, ty, nf).unwrap();
+                        let size = seg.bytes_per_vox;
+                        let odd = k % 4 == 1;
+                        for c in seg.chunk.as_mut().unwrap().chunks_mut(size) {
+                            let v = (next() % 12) as i64;
+                            match ty {
+                                MRI_FLOAT => {
+                                    let r = next() % 40;
+                                    let bits = if odd && r == 0 {
+                                        0x7fc0_0007
+                                    } else if odd && r == 1 {
+                                        0x5000_0000
+                                    } else {
+                                        (v as f32).to_bits()
+                                    };
+                                    c.copy_from_slice(&bits.to_le_bytes());
+                                }
+                                _ => {
+                                    let b = v.to_le_bytes();
+                                    c.copy_from_slice(&b[..size]);
+                                }
+                            }
+                        }
+                        let mut lh = Matrix::real(1, rows.max(1));
+                        let mut rh = Matrix::real(1, rows.max(1));
+                        for n in 1..=rows {
+                            lh.set_relt(1, n, (next() % 12) as f32);
+                            rh.set_relt(1, n, (next() % 12) as f32);
+                        }
+                        lh.rows = rows;
+                        rh.rows = rows;
+                        if k % 7 == 3 && rows > 0 {
+                            // a list of fewer numbers than its rows
+                            let mut short = Matrix::real(1, 1);
+                            short.set_relt(1, 1, 3.0);
+                            short.rows = rows;
+                            rh = short;
+                        }
+                        let run = |threads: usize| {
+                            let mut g = Globals::new(mode);
+                            g.threads = threads;
+                            let (mut o, mut e) = (Vec::new(), Vec::new());
+                            let r = mri_lrswap_seg(&mut g, &mut o, &mut e, &seg, &lh, &rh);
+                            let vox = match r {
+                                Ok(Some(m)) => Ok(m.chunk),
+                                Ok(None) => Ok(None),
+                                Err(f) => Err(format!("{f:?}")),
+                            };
+                            (vox, o, e, g.notices.as_slice().to_vec())
+                        };
+                        let one = run(1);
+                        for t in [2, 3, 5, 8] {
+                            assert_eq!(
+                                one,
+                                run(t),
+                                "{mode:?}, type {ty}, {nf} frames, {rows} rows, case {k}, {t} threads"
+                            );
+                        }
+                        let mut g = Globals::new(mode);
+                        g.threads = 4;
+                        let (mut o, mut e) = (Vec::new(), Vec::new());
+                        let mut swap = mri_clone(&mut g, &mut o, &mut e, &seg, None)
+                            .unwrap()
+                            .into_new()
+                            .unwrap();
+                        threaded +=
+                            usize::from(lrswap_threads(&g, &seg, &lh, &rh, &mut swap).is_some());
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 120);
+        assert!(threaded > 50, "{threaded} calls on threads");
     }
 }

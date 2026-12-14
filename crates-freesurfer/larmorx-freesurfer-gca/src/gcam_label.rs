@@ -20,7 +20,7 @@ use std::io::Write;
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
@@ -683,6 +683,29 @@ fn final_update(gcam: &mut Gcam, dist: &Mri, l_label: f64) -> i32 {
     num
 }
 
+/// `gcamLabelTerm`: the work below with its call counted, as gcamorph.h's `gcamLabelTerm_nCalls` and
+/// `gcamLabelTerm_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_label_term(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    l_label: f64,
+    label_dist: f64,
+    mri_twm: Option<&Mri>,
+) -> Result<(), Fatal> {
+    let calls_t = std::time::Instant::now();
+    if dzero(l_label) {
+        return gcam_label_term_work(g, out, err, gcam, gca, mri, l_label, label_dist, mri_twm);
+    }
+    gcam_label_term_work(g, out, err, gcam, gca, mri, l_label, label_dist, mri_twm)?;
+    g.gcam_calls.add(gcam_call::LABEL_TERM, calls_t);
+    Ok(())
+}
+
 /// `gcamLabelTerm(gcam, mri, l_label, label_dist, mri_twm)`: nothing when the coefficient is 0
 /// (`DZERO`). A distance volume on the morph's grid (its voxel size the spacing), the nodes' label
 /// status reset, [`main_loop`], [`remove_label_outliers`] (block 5, threshold 3; with
@@ -692,7 +715,7 @@ fn final_update(gcam: &mut Gcam, dist: &Mri, l_label: f64) -> i32 {
 /// distance files end the program as not ported yet. One input or more (the class densities
 /// through the atlas's covariances).
 #[allow(clippy::too_many_arguments)]
-pub fn gcam_label_term(
+fn gcam_label_term_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,

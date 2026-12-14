@@ -36,6 +36,13 @@ each ported file is audited for third-party code first).
 | `mri_ca_normalize/mri_ca_normalize.cpp` 213-239, 1693-1763, 1976-2177 | `-long`'s control-point volume, `normalize_from_segmentation_volume`, `normalizeChannelFromLabel` (FS-1475, FS-1476); `normalizeFromLabel` (1766-1975) is not reached (its call is commented out) and not ported | `src/mri_ca_normalize/seg.rs` |
 | the fs.gca functions it adds (`GCAcomputeSampleCoords`, `GCAnormalizeSamplesOneChannel`, `GCAnormalizeSamplesAllChannels`, `GCAregularizeConditionalDensities`) | fs.gca's PROVENANCE | `larmorx-freesurfer-gca/src/normchan.rs` |
 
+### `mri_ca_register` (queue item 3.3-17's program, track A's relay 68)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `mri_ca_register/mri_ca_register.cpp` 64-176, 177-1645, 1647-2344, 2346-2350, 2352-2382; `mri_ca_register/mri_ca_register.help.xml` (FreeSurfer's file, copied unchanged) | `main` (the inputs, the atlas's edits and mappings, `GCAMinit`, the registrations, `-align-after`'s schedule, the last registration without the label term, `GCAMwrite`, the call counts; FS-1409), `get_option` (every option; FS-1408; `-invert-and-save`), `print_help`, `write_vector_field` (FS-1410) | `src/mri_ca_register/main.rs` |
+| the registration itself (`GCAMinit`, `GCAMregister` and what they call) and gcamorph.h's call counters | fs.gca's and fs.core's PROVENANCE | `larmorx-freesurfer-gca/src/gcam*.rs`, `larmorx-freesurfer-core/src/globals.rs` |
+
 Third-party code in these files: none (their only borrowed piece, FreeSurfer's L-BFGS through `OpenDFPMin`, is
 fs.core's port of `numerics.cpp`, `fs_lbfgs.cpp` and VXL's netlib routine).
 
@@ -54,3 +61,12 @@ values read are the same on every path: docs/findings/freesurfer-mri-ca-normaliz
 `MRIvalRangeFrame` are computed once per pass instead of once per structure (the same volume); standard output is
 kept as the C library buffers it (`Cout`). Every option is ported; a morph transform is not ported yet (the atlas
 normalization's morph paths, with `mri_ca_register`'s).
+
+`mri_ca_register`: standard output is kept as the C library buffers it (`Cout`); the call counters are atomic (a
+function that reads the globals without changing them counts too), their times in microseconds (FreeSurfer's
+`Timer` milliseconds; the program prints minutes with `%g`). Paths not ported yet end with FreeSurfer's context
+and "is not ported yet" (`ERROR_BADPARM`): `-align-after`'s and `-align`'s renormalization by structure alignment
+(`GCAmapRenormalizeWithAlignment`, `GCAcomputeRenormalizationWithAlignment`, `GCAseqRenormalizeWithAlignment`),
+`-renorm_map`, `-cross-sequence(-new)`, `-histo-norm`, `-renorm`, `-read_intensities`, `-twm`, `-gsmooth`,
+`-nobright`, `-bigventricles`, `-Z 0`, `-X`/`-L`, `-W`, an atlas with gradient inputs
+(docs/findings/freesurfer-mri-ca-register.md, "The program (relay 68)").

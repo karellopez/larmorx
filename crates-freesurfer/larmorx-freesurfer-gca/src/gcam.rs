@@ -856,6 +856,9 @@ pub fn gcam_read(
     // same values (made only for `SHOW_NEG`'s lines; relay 63, speed only)
     if env.get("SHOW_NEG").is_some() {
         gcam_compute_metric_properties(g, out, err, env, &mut gcam)?;
+    } else {
+        // the skipped call still counts (gcamComputeMetricProperties_nCalls; relay 68)
+        g.gcam_calls.add_call(gcam_call::METRIC);
     }
     gcam_copy_node_positions(
         g,
@@ -886,6 +889,9 @@ pub fn gcam_compute_original_properties(
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
     if env.get("SHOW_NEG").is_some() {
         gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    } else {
+        // the skipped call still counts (gcamComputeMetricProperties_nCalls; relay 68)
+        g.gcam_calls.add_call(gcam_call::METRIC);
     }
     store_metric(g, gcam);
     gcam_copy_node_positions(g, err, gcam, SAVED_POSITIONS, CURRENT_POSITIONS);

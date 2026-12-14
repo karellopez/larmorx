@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: Apache-2.0
+"""mri_ca_register's program against FreeSurfer 8.2.0's official ``mri_ca_register``, case by case
+(track A's relay 68).
+
+CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica and names its paths).
+
+Each case is a command line run in a folder of its own on the small case's inputs
+(``careg_probe small``: ``small.mgh``, ``small.gca``, ``small.lta``) or on a recorded head's
+(``norm.mgz``, ``brainmask.mgz``, ``talairach.lta`` and the atlas, as ``check.py`` copies them):
+the official program (``$FREESURFER_HOME/bin/mri_ca_register``) through the oracle-output cache at
+one thread, the port (``larmorx-freesurfer --n-threads <N> --upstream-defects <mode> freesurfer
+mri_ca_register``) in both modes. Compared: the exit status, both streams (the times, the peak
+memory and the thread count's line masked) and every file the case writes (byte for byte).
+``reproduce`` must give FreeSurfer's on every case but those the port ends with "is not ported
+yet" (counted); ``fix`` may differ only where a defect it corrects is noted. No case sets a
+diagnostic level or ``-diag`` (the licence check prints the licence file above level 0).
+
+    python -P validation/probes/fs-careg/program.py --cases small [--threads N] [--json out.json]
+    python -P validation/probes/fs-careg/program.py --cases heads --runs ds000005 [--threads N]
+
+Run it inside ``scripts/orchestration/boxed.sh`` (a head's run holds the atlas and the morph: about
+3 GiB per side).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+sys.path.insert(0, str(HERE))
+
+from check import careg_runs, small_case  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+
+GCA = "average/RB_all_2020-01-02.gca"
+PORT = REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
+EXAMPLE = REPO / "crates-freesurfer" / "target" / "release" / "examples" / "careg_probe"
+
+#: the lines whose numbers are times, the peak memory or the machine's thread count
+TIMES = (
+    (re.compile(r"(#GCAMreg# .* tsec )\S+"), r"\1<T>"),
+    (re.compile(r"(GCAMregister done in )\S+( min)"), r"\1<T>\2"),
+    (re.compile(r"( tmin = )\S+"), r"\1<T>"),
+    (re.compile(r"(mri_ca_register took )\d+ hours, \d+ minutes and \d+ seconds\."), r"\1<T>"),
+    (re.compile(r"#VMPC# mri_ca_register VmPeak +\d+"), "#VMPC# <M>"),
+    (re.compile(r"(FSRUNTIME@ mri_ca_register +)\S+( hours)"), r"\1<T>\2"),
+    (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
+)
+
+S = ["-T", "small.lta", "small.mgh", "small.gca", "out.m3z"]
+#: the small case's command lines (the files are the small case's; ``out.m3z`` is written)
+SMALL: dict[str, list[str]] = {
+    "noargs": [],
+    "help": ["-?"],
+    "u": ["-u"],
+    "unknown": ["-qqq", *S],
+    "few": ["small.mgh", "small.gca"],
+    "noinput": ["-T", "small.lta", "nothere.mgh", "small.gca", "out.m3z"],
+    "nogca": ["-T", "small.lta", "small.mgh", "nothere.gca", "out.m3z"],
+    "notransform": ["-T", "nothere.lta", "small.mgh", "small.gca", "out.m3z"],
+    "nomask": ["-mask", "nothere.mgz", *S],
+    "default": ["-nobigventricles", *S],
+    "identity": ["small.mgh", "small.gca", "out.m3z"],
+    "short": ["-levels", "2", "-n", "3", *S],
+    "mask": ["-mask", "small.mgh", *S],
+    "reset": ["-reset", *S],
+    "wm": ["-wm", *S],
+    "vf": ["-vf", "vf.txt", *S],
+    "label0": ["-label", "0", *S],
+    "blur": ["-B", "1", *S],
+    "regul": ["-regularize", "0.5", "-regularize_mean", "0.5", *S],
+    "rh": ["-rh", *S],
+    "lh": ["-lh", *S],
+    "nocb": ["-nocerebellum", *S],
+    "usevar": ["-usevar", *S],
+    "parms": ["-smooth", "4", "-ll", "0.5", "-dt", "0.1", "-tol", "0.1", "-momentum", "0.5",
+              "-A", "64", "-min_avgs", "2", "-nsmall", "2", "-rthresh", "0.2", "-J", "2",
+              "-K", "10", "-S", "1.5", "-max_grad", "0.5", *S],  # fmt: skip
+    "fixed": ["-fixed", "-levels", "2", *S],
+    "optimal": ["-optimal", "-levels", "2", *S],
+    "noneg0": ["-noneg", "0", "-levels", "2", *S],
+    "neg1": ["-neg", "1", "-levels", "2", *S],
+    "prints": ["-nobright", "-uncompress", "-secondpassrenorm", "-read_lta", "-samples", "s.txt",
+               "-fsamples", "f.txt", "-nsamples", "n.txt", "-contrast", "-transonly",
+               "-write_mean", "m.mgz", "-prior", "0.25", "-novar", "-center", "-noscale",
+               "-likelihood", "0.5", "-map", "0.5", "-ldist", "5", "-reduce", "2", "-norm",
+               "n.mgz", "-avgs", "1", "-no-re-init", "-area", "0", "-F", "c.txt", "-P", "0.5",
+               "-rusage", "r.txt", "-isize", "64", "-relabel", "0", "-reset_avgs", "0",
+               "-debug_node", "1", "2", "3", "-snapshots", "1", "2", "3", "-tr", "20", "-te",
+               "5", "-alpha", "30", "-help"],  # fmt: skip
+    "align": ["-align-after", *S],
+    "missing": ["-levels"],
+    "missingstr": ["-mask"],
+    "threads": ["-threads", "1", *S],
+}
+
+
+def escape(b: bytes) -> str:
+    return b.decode("utf-8", "surrogateescape").encode("unicode_escape").decode("ascii")
+
+
+def mask(s: str, d: Path | None = None) -> str:
+    if d is not None:
+        s = s.replace(str(d), "<DIR>")
+    lines = []
+    for line in s.split("\n"):
+        if line.startswith("== Number of threads available to "):
+            line = "== Number of threads available to <N> =="
+        for t, rep in TIMES:
+            line = t.sub(rep, line)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def written(d: Path, inputs: set[str]) -> dict[str, str]:
+    out = {}
+    for p in sorted(d.rglob("*")):
+        n = str(p.relative_to(d))
+        if n in inputs or p.is_dir():
+            continue
+        out[n] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+    return out
+
+
+def prepare(root: Path, name: str, files: dict[str, Path]) -> Path:
+    d = root / name
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    for k, src in files.items():
+        shutil.copyfile(src, d / k)
+    return d
+
+
+def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path]) -> dict:
+    exe = ws / FS_HOME / "bin" / "mri_ca_register"
+    env = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
+           "OMP_NUM_THREADS": "1", "FS_DISABLE_LANG": "1", "USER": "larmorx", "TZ": "UTC0",
+           **freesurfer_env()}  # fmt: skip
+    if any("diag" in a.lower() for a in args) or any(a in ("-V", "-v") for a in args):
+        raise SystemExit("a diagnostic option would print the licence file")
+    done = oracle_cache.run(
+        [exe.name, *args],
+        env=env,
+        cwd=d,
+        outputs=[d],
+        policy=oracle_cache.Policy(
+            threads=1,
+            family="freesurfer",
+            formats="freesurfer",
+            volatile=tuple(t.pattern for t, _ in TIMES),
+        ),
+        timeout=4 * 3600,
+        runner="fs-careg-program",
+        inputs=[d / k for k in files],
+    )
+    rc = done.returncode
+    return {
+        "status": "TIMEOUT" if rc is None else rc & 0xFF if rc >= 0 else f"CRASH {-rc}",
+        "stdout": mask(done.stdout if isinstance(done.stdout, str) else done.stdout.decode(), d),
+        "stderr": mask(done.stderr if isinstance(done.stderr, str) else done.stderr.decode(), d),
+        "files": written(d, set(files)),
+    }
+
+
+def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, threads: int) -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in ("FSLDIR", "OMP_NUM_THREADS")}
+    env.update(freesurfer_env())
+    env["FS_DISABLE_LANG"] = "1"
+    cmd = [str(PORT), "--n-threads", str(threads), "--upstream-defects", mode, "freesurfer",
+           "mri_ca_register", *args]  # fmt: skip
+    p = subprocess.run(cmd, env=env, cwd=d, capture_output=True, timeout=4 * 3600, check=False)
+    # the port gives a crash of the original as 128 + its signal
+    crash = {139: "CRASH 11", 134: "CRASH 6", 136: "CRASH 8"}
+    rc = p.returncode
+    # the run's notices (the defects the port noted) after the program's own standard error
+    err, notes = [], []
+    for line in p.stderr.decode("utf-8", "surrogateescape").split("\n"):
+        (notes if line.startswith("larmorx: upstream defect ") else err).append(line)
+    return {
+        "status": crash.get(rc, rc & 0xFF) if rc >= 0 else f"CRASH {-rc}",
+        "stdout": mask(p.stdout.decode("utf-8", "surrogateescape"), d),
+        "stderr": mask("\n".join(err), d),
+        "files": written(d, set(files)),
+        "notes": sorted({n.split()[3] for n in notes if len(n.split()) > 3}),
+    }
+
+
+def first_difference(a: dict, b: dict) -> str | None:
+    if a["status"] != b["status"]:
+        return f"status {a['status']} != {b['status']}"
+    for k in ("stdout", "stderr"):
+        la, lb = a[k].split("\n"), b[k].split("\n")
+        for i, (x, y) in enumerate(zip(la, lb, strict=False)):
+            if x != y:
+                return f"{k} line {i + 1}: {x!r} != {y!r}"
+        if len(la) != len(lb):
+            return f"{k} lines {len(la)} != {len(lb)}"
+    if a["files"] != b["files"]:
+        return f"files {a['files']} != {b['files']}"
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--cases", choices=("small", "heads"), default="small")
+    ap.add_argument("--only", help="comma-separated case names (small cases)")
+    ap.add_argument("--runs", help="comma-separated run name prefixes (heads)")
+    ap.add_argument("--args", default="-nobigventricles -levels 1 -n 1",
+                    help="the heads' options before -T/-mask (default: a short registration)")  # fmt: skip
+    ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--json", type=Path)
+    a = ap.parse_args(argv)
+    ws = workspace()
+    if ws is None:
+        raise SystemExit("no workspace")
+    root = ws / "oracles" / "inputs" / "fs-careg-program"
+    cases: list[tuple[str, list[str], dict[str, Path]]] = []
+    if a.cases == "small":
+        _, files = small_case(ws, EXAMPLE)
+        only = set(a.only.split(",")) if a.only else None
+        for name, args in SMALL.items():
+            if only is None or name in only:
+                cases.append((f"small-{name}", args, files))
+    else:
+        for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
+            f = {k: v for k, v in files.items() if k != "talairach.m3z"}
+            args = [*a.args.split(), "-T", "talairach.lta", "-mask", "brainmask.mgz", "norm.mgz",
+                    str(ws / FS_HOME / GCA), "out.m3z"]  # fmt: skip
+            cases.append((run, args, f))
+    results = []
+    counts = {"cases": 0, "official_ok": 0, "reproduce_identical": 0, "fix_identical": 0,
+              "not_ported": 0, "fix_noted": 0}  # fmt: skip
+    for name, args, files in cases:
+        counts["cases"] += 1
+        d = prepare(root, f"{name}-official", files)
+        off = run_official(ws, d, args, files)
+        counts["official_ok"] += 1
+        row = {"case": name, "args": args, "official": off["status"]}
+        for mode in ("reproduce", "fix"):
+            d = prepare(root, f"{name}-{mode}-t{a.threads}", files)
+            port = run_port(d, args, files, mode, a.threads)
+            diff = first_difference(off, port)
+            if diff and "is not ported yet" in port["stderr"]:
+                row[mode] = "not ported"
+                if mode == "reproduce":
+                    counts["not_ported"] += 1
+                continue
+            if diff is None:
+                counts[f"{mode}_identical"] += 1
+                row[mode] = "identical" + (f" (notes {','.join(port['notes'])})" if port["notes"] else "")
+            elif mode == "fix" and port["notes"]:
+                counts["fix_noted"] += 1
+                row[mode] = f"noted: {diff}"
+            else:
+                row[mode] = diff
+                print(f"DIFF {name} {mode}: {diff}")
+        results.append(row)
+        print(f"case {name}: official {off['status']}, reproduce {row['reproduce']}, "
+              f"fix {row['fix']}")  # fmt: skip
+    summary = {"cases": a.cases, "threads": a.threads, **counts}
+    if a.json:
+        a.json.write_text(json.dumps({"summary": summary, "cases": results}, indent=1) + "\n")
+    print(json.dumps(summary))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

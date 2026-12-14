@@ -43,7 +43,7 @@ use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_va
 use larmorx_freesurfer_volume::bspline::{MriBspline, mri_sample_bspline, mri_to_bspline};
 use larmorx_freesurfer_volume::coords::index_not_in_volume;
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
-use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume, sample_volume_frame_type};
+use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume, sample_volume_frame_type};
 
 use crate::gca::{Gca, gca_tal_to_prior_real_clamped, voxel_to_prior_matrix};
 use crate::gcam::{Gcam, gcam_compute_metric_properties, gcam_invert};
@@ -196,10 +196,11 @@ pub fn gcam_morph_to_atlas(
     } else {
         None
     };
-    // a byte source sampled trilinearly: fs.volume's byte sampler (`MRIsampleVolumeFrame`'s bits
-    // straight from the buffer; relay 63, speed only)
+    // a source of bytes, shorts, unsigned shorts, ints or floats sampled trilinearly: fs.volume's
+    // volume sampler (`MRIsampleVolumeFrame`'s bits straight from the buffer; relays 63 and 68,
+    // speed only)
     let bytes = if sample_type == SAMPLE_TRILINEAR && bspline.is_none() {
-        ByteSampler::new(src)
+        VolumeSampler::new(src)
     } else {
         None
     };
@@ -237,7 +238,7 @@ pub fn gcam_morph_to_atlas(
 struct MorphCtx<'a> {
     src: &'a Mri,
     gcam: &'a Gcam,
-    bytes: Option<ByteSampler<'a>>,
+    bytes: Option<VolumeSampler<'a>>,
     bspline: Option<&'a MriBspline>,
     off: (f64, f64, f64),
     frames: (i32, i32),

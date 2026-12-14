@@ -14,6 +14,9 @@ outputs there, the reference). Commands:
 - ``band``: the measures of those runs against the reference, per head (``band.json``);
 - ``candidate``: a candidate program on a head's inputs, its labels, its measures beside the band;
 - ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
+- ``experiment``: FreeSurfer itself with extra options before recon-all's arguments (variant
+  ``exp-<tag>``): what one documented setting changes, measured like a candidate (and its step
+  counts with ``steps --variants recorded,exp-<tag>``);
 - ``job``: one run (the ``runs`` command starts these).
 
     python -P compare.py heads
@@ -22,6 +25,8 @@ outputs there, the reference). Commands:
     python -P compare.py band [--write]
     python -P compare.py candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1
     python -P compare.py speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8
+    python -P compare.py experiment --head ds000228-sub-pixar008 --tag maxgrad-off \\
+        --extra '-MAX_GRAD 1e30' --threads 8
 """
 
 from __future__ import annotations
@@ -232,12 +237,14 @@ def xfm_input(head: str) -> list[Path]:
     return [p] if p.is_file() else []
 
 
-def register(head: str, variant: str, threads: int, seed: int | None) -> dict:
+def register(
+    head: str, variant: str, threads: int, seed: int | None, extra: tuple[str, ...] = ()
+) -> dict:
     mri = prepare(head, variant, seed)
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     t0 = time.monotonic()
     done = oracle_cache.run(
-        ["mri_ca_register", *fill(ARGS)],
+        ["mri_ca_register", *extra, *fill(ARGS)],
         env=official_env(threads, mri.parent),
         cwd=mri,
         outputs=[mri],
@@ -496,7 +503,7 @@ def band(args: argparse.Namespace) -> int:
                      "reference_folds": fold_measures(
                          read_m3z(subject_mri(head) / "transforms" / "talairach.m3z"))}  # fmt: skip
         for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "ref"):
-            if d.name.startswith("cand"):
+            if d.name.startswith(("cand", "exp-")):  # candidates and experiments: not the band
                 continue
             m = variant_measures(head, d.name)
             if m is not None:
@@ -601,6 +608,55 @@ def candidate(args: argparse.Namespace) -> int:
     print("  line forms: " + compare_forms(log_forms(recorded_log(head)), mine)[1][0])
     if args.json:
         Path(args.json).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
+    return 0
+
+
+def log_summary(lines: list[str]) -> list[str]:
+    """A run's own counts from its output: the gradients and the energies computed (its ``Calls to``
+    lines, the spec's standard-output section), and the last descent's initial RMS."""
+    calls = {}
+    for s in lines:
+        m = re.match(r"^Calls to (\w+) +(\d+)", s)
+        if m:
+            calls[m.group(1)] = int(m.group(2))
+    inits = [s.split()[-1] for s in lines if s.startswith("GCAMRegisterLevel(): init RMS")]
+    return [
+        f"gradients {calls.get('gcamComputeGradient', '-')}, likelihood energies "
+        f"{calls.get('gcamLogLikelihoodEnergy', '-')}, descents {len(inits)}, last init RMS "
+        f"{inits[-1] if inits else '-'}"
+    ]
+
+
+def experiment(args: argparse.Namespace) -> int:
+    """FreeSurfer's own program with ``--extra`` options before recon-all's arguments, through the
+    cache (variant ``exp-<tag>``), its labels, and its measures beside the band, as a candidate's."""
+    head, variant = args.head, f"exp-{args.tag}"
+    extra = tuple(shlex.split(args.extra))
+    r = register(head, variant, args.threads, None, extra)
+    d = work(head, variant)
+    (d / "EXTRA.txt").write_text(" ".join(extra) + "\n")
+    print(f"FreeSurfer with {' '.join(extra)}: exit {r['status']} "
+          f"({'served' if r['served'] else 'run'}, {r['seconds']} s at {args.threads} threads)")  # fmt: skip
+    morph = d / "mri" / "transforms" / "talairach.m3z"
+    if r["status"] != 0 or not morph.is_file():
+        print("no morph written")
+        return 1
+    lr = label(head, morph, d / "label")
+    print(f"labels: exit {lr['status']} ({'served' if lr['served'] else 'run'})")
+    m = variant_measures(head, variant)
+    if m is None:
+        return 1
+    b = None
+    if BAND_FILE.is_file():
+        b = json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
+    for line in judge(m, b):
+        print("  " + line)
+    mine = (d / "register.log").read_text(errors="replace").splitlines()
+    for line in log_summary(recorded_log(head)):
+        print("  recorded: " + line)
+    for line in log_summary(mine):
+        print(f"  {variant}: " + line)
+    print("  line forms: " + compare_forms(log_forms(recorded_log(head)), log_forms(mine))[1][0])
     return 0
 
 
@@ -919,7 +975,7 @@ def steps(args: argparse.Namespace) -> int:
 
     found = sorted(
         p.name for p in work(args.head, "ref").parent.iterdir()
-        if (p / "register.log").is_file() and not p.name.startswith("cand-"))  # fmt: skip
+        if (p / "register.log").is_file() and not p.name.startswith(("cand-", "exp-")))  # fmt: skip
     names = args.variants.split(",") if args.variants else ["recorded", *found]
     runs_ = {v: log_descents(read(v)) for v in names}
     cand = None
@@ -1009,9 +1065,15 @@ def main() -> int:
     st.add_argument("--head", default="ds000005-sub-01")
     st.add_argument("--variants", default="")
     st.add_argument("--log", default="")
+    x = sub.add_parser("experiment")
+    x.add_argument("--head", required=True)
+    x.add_argument("--tag", required=True)
+    x.add_argument("--extra", required=True)
+    x.add_argument("--threads", type=int, default=8)
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
-            "speed": speed, "cli": cli, "forms": forms, "steps": steps}[a.cmd](a)  # fmt: skip
+            "speed": speed, "cli": cli, "forms": forms, "steps": steps,
+            "experiment": experiment}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

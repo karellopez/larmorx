@@ -18,7 +18,7 @@ use std::io::Write;
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW};
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, vector_dot};
@@ -27,7 +27,7 @@ use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_volume::cma::is_unknown;
-use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume_frame};
+use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame};
 
 use crate::covar::load_covariance_matrix;
 use crate::gca::{Gc1d, Gca};
@@ -286,6 +286,20 @@ fn smoothness_chunk(
     (terms, text)
 }
 
+/// `gcamSmoothnessEnergy`: the work below with its call counted, as gcamorph.h's `gcamSmoothnessEnergy_nCalls` and
+/// `gcamSmoothnessEnergy_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_smoothness_energy(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+) -> f64 {
+    let calls_t = std::time::Instant::now();
+    let r = gcam_smoothness_energy_work(g, out, err, gcam);
+    g.gcam_calls.add(gcam_call::SMOOTHNESS_ENERGY, calls_t);
+    r
+}
+
 /// `gcamSmoothnessEnergy(gcam, mri)` (`FASTER_gcamSmoothnessEnergy`, defined in
 /// `faster_variants.h`: `gcamSmoothnessEnergy_new`): each node's displacement (current minus
 /// original position, in `double`) stored as `float`; for each node not position-invalid, the
@@ -297,7 +311,7 @@ fn smoothness_chunk(
 /// `<file>:6437 width:<w> too small for parallelism` on standard error once per process. With
 /// `Gx`, `Gy`, `Gz` at a node, `E_smoo: node(<x>,<y>,<z>) smoothness sse <s> (<n> nbrs)` on
 /// standard output.
-pub fn gcam_smoothness_energy(
+fn gcam_smoothness_energy_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -364,12 +378,26 @@ fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f6
     }
 }
 
+/// `gcamJacobianEnergy`: the work below with its call counted, as gcamorph.h's `gcamJacobianEnergy_nCalls` and
+/// `gcamJacobianEnergy_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_jacobian_energy(
+    g: &Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> f64 {
+    let calls_t = std::time::Instant::now();
+    let r = gcam_jacobian_energy_work(g, out, gcam, mri);
+    g.gcam_calls.add(gcam_call::JACOBIAN_ENERGY, calls_t);
+    r
+}
+
 /// `gcamJacobianEnergy(gcam, mri)`: for each valid node, for each of its two areas whose original
 /// area is not 0 (`FZERO`), `log(1 + exp(-exp_k * area / orig_area))` times the volume's slice
 /// thickness (1 without a volume); an exponent above `MAX_EXP` gives 0 for the first area and
 /// `MAX_EXP` for the second. A reproducible sum over `x` ([`romp_sum`]). With `Gx`, `Gy`, `Gz` at
 /// a node, `E_jaco: node(<x>,<y>,<z>): area1=<a>, error=<e>` (and `area2=`) on standard output.
-pub fn gcam_jacobian_energy(
+fn gcam_jacobian_energy_work(
     g: &Globals,
     out: &mut dyn Write,
     gcam: &Gcam,
@@ -482,15 +510,31 @@ fn ll_text(gcam: &Gcam, gca: &Gca, x: i32, y: i32, z: i32, v: f32) -> String {
     )
 }
 
+/// `gcamLogLikelihoodEnergy`: the work below with its call counted, as gcamorph.h's `gcamLogLikelihoodEnergy_nCalls` and
+/// `gcamLogLikelihoodEnergy_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_log_likelihood_energy(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+    gca: &Gca,
+    mri: &Mri,
+) -> Result<f64, Fatal> {
+    let calls_t = std::time::Instant::now();
+    let r = gcam_log_likelihood_energy_work(g, out, err, gcam, gca, mri)?;
+    g.gcam_calls.add(gcam_call::LL_ENERGY, calls_t);
+    Ok(r)
+}
+
 /// `gcamLogLikelihoodEnergy(gcam, mri)`: for each node not position-invalid, not ignoring the
 /// likelihood (`GCAM_IGNORE_LIKELIHOOD`, `GCAM_NEVER_USE_LIKELIHOOD`), and not an unknown label
 /// whose whole 3 x 3 x 3 block shares its label: [`ll_node`]'s term. A reproducible sum over `x`
-/// ([`romp_sum_try`]; a byte input is read straight from its buffer on the threads, fs.volume's
-/// [`ByteSampler`]). With `Gx`, `Gy`, `Gz` at a node, `E_like: node(<x>,<y>,<z>) ->
+/// ([`romp_sum_try`]; an input of bytes, shorts, ints or floats is read straight from its buffer on
+/// the threads, fs.volume's [`VolumeSampler`]). With `Gx`, `Gy`, `Gz` at a node, `E_like: node(<x>,<y>,<z>) ->
 /// (<x>,<y>,<z>), target=<m>+-<s>, val=<v>` on standard output. One input only (FreeSurfer's
 /// `GCAmahDist` of several inputs keeps its matrices in statics shared by the threads: not ported
 /// yet).
-pub fn gcam_log_likelihood_energy(
+fn gcam_log_likelihood_energy_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -508,7 +552,7 @@ pub fn gcam_log_likelihood_energy(
     }
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    let bytes = ByteSampler::new(mri);
+    let bytes = VolumeSampler::new(mri);
     let labels = NodeLabels::new(gcam);
     let labels = &labels;
     let fast = |x: i32, s: &mut f64, t: &mut String| -> bool {
@@ -622,7 +666,11 @@ pub fn gcam_compute_sse(
     check_gcam(out, gcam);
     let mut label_sse = 0.0;
     if !dzero(parms.l_label) {
-        label_sse = sse::mul64(parms.l_label, gcam_label_energy(gcam));
+        // gcamLabelEnergy counts its calls (gcamorph.h's gcamLabelEnergy_nCalls; relay 68)
+        let calls_t = std::time::Instant::now();
+        let e = gcam_label_energy(gcam);
+        g.gcam_calls.add(gcam_call::LABEL_ENERGY, calls_t);
+        label_sse = sse::mul64(parms.l_label, e);
     }
     check_gcam(out, gcam);
     let mut j_sse = 0.0;

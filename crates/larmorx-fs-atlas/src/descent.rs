@@ -546,6 +546,40 @@ impl Reg<'_> {
             }
             std::mem::swap(&mut last, &mut delta);
             have_last = true;
+            // a diagnostic: the negative nodes the step left (before any unfolding)
+            let folds = if trace() {
+                let n = self.negative_count(&self.pos);
+                if n > 0 {
+                    // the folded nodes' labels and how many lie within two nodes of a label node
+                    let [nx, ny, nz] = self.dims;
+                    let mut labels = std::collections::BTreeMap::<u16, usize>::new();
+                    let mut near = 0usize;
+                    for i in 0..self.pos.len() {
+                        let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                        let (a1, a2) = self.node_volumes(&self.pos, x, y, z);
+                        if !crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i]) {
+                            continue;
+                        }
+                        *labels.entry(self.label[i]).or_default() += 1;
+                        let mut hit = false;
+                        for qx in x.saturating_sub(2)..(x + 3).min(nx) {
+                            for qy in y.saturating_sub(2)..(y + 3).min(ny) {
+                                for qz in z.saturating_sub(2)..(z + 3).min(nz) {
+                                    hit |= self.label_node[(qx * ny + qy) * nz + qz];
+                                }
+                            }
+                        }
+                        near += usize::from(hit);
+                    }
+                    let mut top: Vec<(usize, u16)> = labels.iter().map(|(&l, &c)| (c, l)).collect();
+                    top.sort_unstable_by(|a, b| b.cmp(a));
+                    top.truncate(4);
+                    eprintln!("trace folds {n} near-label-nodes {near} labels {top:?}");
+                }
+                n
+            } else {
+                0
+            };
             if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w, s.fold_dt) {
                 line(
                     p,
@@ -566,9 +600,25 @@ impl Reg<'_> {
             let mut step_rms = new_rms;
             if c <= 0.0 {
                 // undone: the saved positions back, the end mark set to 1, the RMS there again
-                copy_par(&mut self.pos, &saved);
+                if experiment("UNDOSUB") {
+                    // an experiment: the step's move subtracted (the unfolding's corrections kept)
+                    let lp = &last;
+                    self.pos
+                        .par_iter_mut()
+                        .zip(lp.par_iter())
+                        .with_min_len(4096)
+                        .for_each(|(o, d)| {
+                            for a in 0..3 {
+                                o[a] -= d[a];
+                            }
+                        });
+                } else {
+                    copy_par(&mut self.pos, &saved);
+                }
                 end_mark = 1;
-                let e = self.energy(&saved, w);
+                let pos = std::mem::take(&mut self.pos);
+                let e = self.energy(&pos, w);
+                self.pos = pos;
                 step_rms = self.rms(&e);
             }
             let mut ended = false;
@@ -618,11 +668,12 @@ impl Reg<'_> {
                     gp / n as f64
                 );
                 eprintln!(
-                    "trace step {} kind {} dt {:.6e} retries {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    "trace step {} kind {} dt {:.6e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
                     _step,
                     if was_searched { "s" } else { "m" },
                     dt,
                     retries,
+                    folds,
                     new_rms,
                     c,
                     new_rms >= rms_last,

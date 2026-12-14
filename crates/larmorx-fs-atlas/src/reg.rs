@@ -551,6 +551,12 @@ impl<'a> Reg<'a> {
             Vec::new()
         };
         let jw = &jweights;
+        // an experiment outside FreeSurfer's behaviour: LARMORX_CAREG_JACSCALE=<f> scales the
+        // Jacobian term's direction (a sensitivity check of the folds)
+        let jac_scale = std::env::var("LARMORX_CAREG_JACSCALE")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(1.0);
         let this = &*self;
         let p = &this.pos;
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
@@ -624,7 +630,7 @@ impl<'a> Reg<'a> {
                     if w.l_jacobian != 0.0 {
                         let gj = this.jacobian_gather(p, jw, x, y, z);
                         for a in 0..3 {
-                            acc[a] += w.l_jacobian * gj[a];
+                            acc[a] += w.l_jacobian * jac_scale * gj[a];
                         }
                     }
                     // the length limit (step 5): a longer direction scaled to `max_grad`

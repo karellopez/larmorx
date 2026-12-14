@@ -188,6 +188,12 @@ reset on, **one agent at a time**, to save usage:
   `mri_robust_template`'s fMRIPrep call 46.5 / 43.6 / 43.7 against 51.6 / 50.6 / 51.0, `mri_segment` 23.7 / 19.7 / 20.5
   against 32.4 / 30.3 / 32.1. Still slower: `mri_vol2vol --interp sinc 3` through an oblique transform at one thread
   (6.1 against 5.1 s, the correctly rounded cosine).
+  Track D's relay 63 (batch 150): `mri_ca_normalize`'s spec (`specs/mri_ca_normalize.md`, behaviour only, its atlas
+  pieces included) and its open probe (`validation/investigations/freesurfer-mri-ca-normalize-probe/`: its own small
+  atlas and heads, the official program through the oracle cache, `--heads`; the replica as candidate: 122 and 125
+  cases, none different); its ordinary clean room can start from them. The Voronoi diagram's working copies in the
+  destination's type: `mri_ca_normalize`'s peak 587.8 MiB (was 749.1; FreeSurfer 688.2), 16.5 / 16.3 / 15.2 s against
+  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

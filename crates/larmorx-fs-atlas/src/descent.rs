@@ -94,7 +94,7 @@ impl Reg<'_> {
         };
         let mut r_best = self.rms(&e0);
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
-        let abc = (w.l_smoothness != 0.0).then(|| self.smoothness_line(g));
+        let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
         let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
         let mut dt_best = 0.0f64;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;

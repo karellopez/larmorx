@@ -54,5 +54,6 @@ Diagnostics outside FreeSurfer's behaviour (environment variables; standard erro
 per descent step and per gradient), `LARMORX_CAREG_FITDUMP`, `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>`,
 `LARMORX_CAREG_RENORM_REGISTERED` (the renormalisation through registration 1's morph, FS-1482's intent),
 `LARMORX_CAREG_START=<k>:<morph>` (registration `k` from a morph file's positions), `LARMORX_CAREG_EVAL=<morph>` (the
-energies at a morph file's original and final positions, then the end), `LARMORX_CAREG_X=MOMTOL|MOMBASE` (momentum
-steps with the searched steps' tolerance, or of the base size: experiments of relay 29).
+energies at a morph file's original and final positions, then the end), `LARMORX_CAREG_X=MOMTOL|MOMBASE|NOQUAD` (momentum
+steps with the searched steps' tolerance, or of the base size; the line search's smoothness evaluated in full rather
+than as its quadratic in `dt`: experiments of relay 29).

@@ -476,9 +476,25 @@ impl<'a> Reg<'a> {
             // a diagnostic: the label nodes, their energy and the label part of the gradient
             let nodes = marked.iter().filter(|&&v| v).count();
             let gl: f64 = g.iter().map(|v| dot(*v, *v).sqrt()).sum();
+            // the marked hippocampus nodes per side: count, mean distance, mean |distance|
+            let side = |lab: u16| {
+                let (mut n, mut s, mut a) = (0usize, 0.0f64, 0.0f64);
+                for i in 0..marked.len() {
+                    if marked[i] && self.label[i] == lab {
+                        n += 1;
+                        s += dist[i];
+                        a += dist[i].abs();
+                    }
+                }
+                let d = n.max(1) as f64;
+                format!("{n} {:.3} {:.3}", s / d, a / d)
+            };
             eprintln!(
-                "trace label nodes {nodes} energy {:.3} grad {:.3}",
-                self.label_energy, gl
+                "trace label nodes {nodes} energy {:.3} grad {:.3} left17 {} right53 {}",
+                self.label_energy,
+                gl,
+                side(17),
+                side(53)
             );
         }
         self.dist = dist;

@@ -392,6 +392,23 @@ pub fn mri_union(
         need_voxels(g, err, WHAT, m)?;
     }
     let (w, h, d) = (v.a().vg.width, v.a().vg.height, v.a().vg.depth);
+    // three byte volumes of one extent and one frame: each byte the larger of the two, the
+    // destination read before it is written where it is a source (relay 62 of track C)
+    if let Some(n) = dense_bytes(v.a(), w, h, d)
+        && dense_bytes(v.b(), w, h, d).is_some()
+        && dense_bytes(v.dref(), w, h, d).is_some()
+    {
+        let (a, b, dst) = v.split();
+        let a = a.map(|m| &m.chunk.as_ref().expect("voxels")[..n]);
+        let b = b.map(|m| &m.chunk.as_ref().expect("voxels")[..n]);
+        let dc = &mut dst.chunk.as_mut().expect("voxels")[..n];
+        for i in 0..n {
+            let x = a.map_or(dc[i], |a| a[i]);
+            let y = b.map_or(dc[i], |b| b[i]);
+            dc[i] = x.max(y);
+        }
+        return Ok(v.done());
+    }
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
@@ -600,6 +617,25 @@ pub fn mri_xor(
     check_dims(g, err, v.a(), v.b())?;
     clone_into(g, out, err, &mut v)?;
     let (w, h, d) = (v.a().vg.width, v.a().vg.height, v.a().vg.depth);
+    // three byte volumes of one extent and one frame: a byte is its own int, the store of 0 or 1
+    // the byte itself; the destination read before it is written where it is a source (relay 62
+    // of track C)
+    if let Some(n) = dense_bytes(v.a(), w, h, d)
+        && dense_bytes(v.b(), w, h, d).is_some()
+        && dense_bytes(v.dref(), w, h, d).is_some()
+    {
+        let (a, b, dst) = v.split();
+        let a = a.map(|m| &m.chunk.as_ref().expect("voxels")[..n]);
+        let b = b.map(|m| &m.chunk.as_ref().expect("voxels")[..n]);
+        let dc = &mut dst.chunk.as_mut().expect("voxels")[..n];
+        let on = |x: u8| (t1..=t2).contains(&i32::from(x));
+        for i in 0..n {
+            let x = a.map_or(dc[i], |a| a[i]);
+            let y = b.map_or(dc[i], |b| b[i]);
+            dc[i] = u8::from(on(x) ^ on(y));
+        }
+        return Ok(v.done());
+    }
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
@@ -1534,6 +1570,65 @@ fn mri_dilate_thresh_label_any(
         let t = tmp.as_ref().expect("the copy");
         let [mut xmin, mut xmax, mut ymin, mut ymax, mut zmin, mut zmax] =
             label_box(g, what, v.a(), label);
+        let (w, h, d) = (t.vg.width, t.vg.height, t.vg.depth);
+        // the copy, the values and the destination byte volumes of one extent and one frame, the
+        // copy's index tables clamping: the same steps on their bytes (relay 62 of track C)
+        if let Some(n) = dense_bytes(t, w, h, d)
+            && dense_bytes(mri_val, w, h, d).is_some()
+            && dense_bytes(v.dref(), w, h, d).is_some()
+            && tables_clamp(t)
+        {
+            let tc = &t.chunk.as_ref().expect("voxels")[..n];
+            let vc = &mri_val.chunk.as_ref().expect("voxels")[..n];
+            let dc = &mut v.d().chunk.as_mut().expect("voxels")[..n];
+            let at = |x: i32, y: i32, z: i32| ((z * h + y) * w + x) as usize;
+            let mut nadded = 0;
+            let mut z = zmin;
+            while z <= zmax {
+                let mut y = ymin;
+                while y <= ymax {
+                    let mut x = xmin;
+                    while x <= xmax {
+                        let mut out_val = tc[at(x, y, z)];
+                        let vv = i32::from(vc[at(x, y, z)]);
+                        if (!inv && vv >= thresh) || (inv && vv <= thresh) {
+                            let (mut xi, mut yi, mut zi) = (0, 0, 0);
+                            for z0 in -1..=1 {
+                                zi = (z + z0).clamp(0, d - 1);
+                                for y0 in -1..=1 {
+                                    yi = (y + y0).clamp(0, h - 1);
+                                    for x0 in -1..=1 {
+                                        xi = (x + x0).clamp(0, w - 1);
+                                        if i32::from(tc[at(xi, yi, zi)]) == label {
+                                            out_val = label as u8;
+                                        }
+                                    }
+                                }
+                            }
+                            if i32::from(out_val) == label {
+                                xmin = xmin.min(xi);
+                                xmax = xmax.max(xi);
+                                ymin = ymin.min(yi);
+                                ymax = ymax.max(yi);
+                                zmin = zmin.min(zi);
+                                zmax = zmax.max(zi);
+                                if i32::from(dc[at(x, y, z)]) != label {
+                                    nadded += 1;
+                                }
+                            }
+                        }
+                        dc[at(x, y, z)] = out_val;
+                        x += 1;
+                    }
+                    y += 1;
+                }
+                z += 1;
+            }
+            if nadded == 0 {
+                break;
+            }
+            continue;
+        }
         let mut nadded = 0;
         let mut z = zmin;
         while z <= zmax {
@@ -3372,5 +3467,131 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// `MRIunion`, `MRIxor` and the two threshold-limited label dilations of one-frame byte
+    /// volumes (their byte fast paths) give the bytes, messages and notices of the same volumes
+    /// in two frames (the general loops, frame 0 compared): seeded sparse labels, every aliasing
+    /// of the destination, thresholds inside and at the ends, both modes (relay 62 of track C).
+    #[test]
+    fn byte_fast_paths_give_the_general_loops_bytes() {
+        let mut seed = 0x6279_7465_7331u64;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            seed >> 33
+        };
+        let (w, h, d) = (11, 9, 7);
+        let n = (w * h * d) as usize;
+        let mut cases = 0;
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for k in 0..12 {
+                let a: Vec<u8> = (0..n)
+                    .map(|_| match next() % 9 {
+                        0 => 130,
+                        1 => 100,
+                        2 => (next() % 256) as u8,
+                        _ => 0,
+                    })
+                    .collect();
+                let b: Vec<u8> = (0..n).map(|_| (next() % 256) as u8).collect();
+                let mk = |g: &mut Globals, nf: i32, bytes: &[u8]| {
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let mut m =
+                        mri_alloc_sequence(g, &mut o, &mut e, w, h, d, MRI_UCHAR, nf).unwrap();
+                    m.chunk.as_mut().unwrap()[..n].copy_from_slice(bytes);
+                    m
+                };
+                let (t1, t2) = [(1, 255), (100, 130), (0, 0), (130, 130)][k % 4];
+                let (label, thresh, niter, inv) =
+                    [(130, 100, 1, false), (130, 0, 3, true), (100, 50, 2, false)][k % 3];
+                let run = |nf: i32| {
+                    let mut g = Globals::new(mode);
+                    let (mut o, mut e) = (Vec::new(), Vec::new());
+                    let (ma, mb) = (mk(&mut g, nf, &a), mk(&mut g, nf, &b));
+                    let mut res: Vec<Vec<u8>> = Vec::new();
+                    let first = |m: &Mri| m.chunk.as_ref().unwrap()[..n].to_vec();
+                    // union and xor: new, given, first, second
+                    for which in 0..4 {
+                        let mut c = mk(&mut g, nf, &a);
+                        let mut dd = mk(&mut g, nf, &b);
+                        let mut given = mk(&mut g, nf, &vec![7u8; n]);
+                        let r = match which {
+                            0 => mri_union(&mut g, &mut o, &mut e, Tri::New(&ma, &mb)),
+                            1 => {
+                                mri_union(&mut g, &mut o, &mut e, Tri::Given(&ma, &mb, &mut given))
+                            }
+                            2 => mri_union(&mut g, &mut o, &mut e, Tri::First(&mut c, &mb)),
+                            _ => mri_union(&mut g, &mut o, &mut e, Tri::Second(&ma, &mut dd)),
+                        }
+                        .unwrap();
+                        res.push(match (which, r) {
+                            (0, Ret::New(m)) => first(&m),
+                            (1, _) => first(&given),
+                            (2, _) => first(&c),
+                            _ => first(&dd),
+                        });
+                        let mut c = mk(&mut g, nf, &a);
+                        let mut dd = mk(&mut g, nf, &b);
+                        let mut given = mk(&mut g, nf, &vec![7u8; n]);
+                        let r = match which {
+                            0 => mri_xor(&mut g, &mut o, &mut e, Tri::New(&ma, &mb), t1, t2),
+                            1 => mri_xor(
+                                &mut g,
+                                &mut o,
+                                &mut e,
+                                Tri::Given(&ma, &mb, &mut given),
+                                t1,
+                                t2,
+                            ),
+                            2 => mri_xor(&mut g, &mut o, &mut e, Tri::First(&mut c, &mb), t1, t2),
+                            _ => mri_xor(&mut g, &mut o, &mut e, Tri::Second(&ma, &mut dd), t1, t2),
+                        }
+                        .unwrap();
+                        res.push(match (which, r) {
+                            (0, Ret::New(m)) => first(&m),
+                            (1, _) => first(&given),
+                            (2, _) => first(&c),
+                            _ => first(&dd),
+                        });
+                    }
+                    // the dilations: new and in place
+                    let r = mri_dilate_thresh_label_any(
+                        &mut g,
+                        &mut o,
+                        &mut e,
+                        Pair::New(&ma),
+                        &mb,
+                        label,
+                        niter,
+                        thresh,
+                        inv,
+                    )
+                    .unwrap();
+                    if let Ret::New(m) = r {
+                        res.push(first(&m));
+                    }
+                    let mut c = mk(&mut g, nf, &a);
+                    mri_dilate_thresh_label_any(
+                        &mut g,
+                        &mut o,
+                        &mut e,
+                        Pair::Same(&mut c),
+                        &mb,
+                        label,
+                        niter,
+                        thresh,
+                        inv,
+                    )
+                    .unwrap();
+                    res.push(first(&c));
+                    (res, o, e, g.notices.as_slice().to_vec())
+                };
+                assert_eq!(run(1), run(2), "{mode:?}, case {k}");
+                cases += 1;
+            }
+        }
+        assert_eq!(cases, 24);
     }
 }

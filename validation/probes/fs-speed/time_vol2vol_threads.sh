@@ -23,7 +23,8 @@ CASES=(
  "nearest|--mov $V8/mri/aseg.mgz --targ $V8/mri/rawavg.mgz --regheader --interp nearest --o @O.mgz"
  "trilin|--mov $V8/mri/nu.mgz --targ $V8/mri/rawavg.mgz --regheader --o @O.mgz"
  "cubic|--mov $V8/mri/nu.mgz --targ $V8/mri/rawavg.mgz --regheader --cubic --o @O.mgz"
- "sinc|--mov $V8/mri/nu.mgz --targ $V8/mri/rawavg.mgz --regheader --interp sinc --o @O.mgz"
+ "sinc|--mov $V8/mri/nu.mgz --targ $V8/mri/rawavg.mgz --regheader --interp sinc 3 --o @O.mgz"
+ "sinc-lta|--mov $V8/mri/nu.mgz --lta $V8/mri/transforms/synthmorph.1.0mm.1.0mm/reg.targ_to_invol.lta --targ $FSH/average/vsinus.no-sp.prior.mni152.1.0mm.mgz --inv --interp sinc 3 --o @O.mgz"
 )
 t() { local s e rc; s=$(date +%s.%N); "$@" > out.txt 2>&1; rc=$?; e=$(date +%s.%N); printf "rc=%s %.3f" "$rc" "$(echo "$e - $s" | bc)"; }
 LOG=times.txt; : > "$LOG"

@@ -48,6 +48,21 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `fots`, `level`, `register`). Each set works in its own folders, so several sets can run at once;
   `register`'s two timings are masked. Run it inside `boxed.sh` (12 GiB; 20 GiB at four threads).
 
+- `program.py` (relay 68): the whole program, `mri_ca_register` (the official program
+  `$FREESURFER_HOME/bin/mri_ca_register` through the oracle cache at one thread) against
+  `larmorx-freesurfer freesurfer mri_ca_register` (the release build) in both modes, case by case
+  in folders of their own under `<workspace>/oracles/inputs/fs-careg-program/`: the exit status,
+  both streams (times, peak memory and the thread count's line masked; the port's notices taken
+  apart) and every file written. `--cases small` runs 33 command lines on the small case
+  (`SMALL` in the script); `--cases heads [--runs ...] [--args "..."]` runs recon-all's call
+  without `-align-after` (default `-nobigventricles -levels 1 -n 1`) on the recorded heads;
+  `--pins` prints the official SHA-256 values `tests/mri_ca_register_official.rs` (the atlas
+  crate's) pins. No case passes `-diag` or `-V` (the licence check). Run it inside `boxed.sh`
+  (6 GiB for the small cases, 9 GiB for a head).
+
+      python -P validation/probes/fs-careg/program.py --cases small [--only default,mask] [--threads N]
+      python -P validation/probes/fs-careg/program.py --cases heads --runs ds000005 --args "-nobigventricles -levels 2 -n 4" --threads 4
+
 ## Measured
 
 - 2026-12-10 (relay 64): sets `init` (GCAMinit's state, its `.m3z`, the energies at the start and

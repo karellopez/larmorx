@@ -19,12 +19,12 @@ use std::io::Write;
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW, verbose_on};
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_volume::cma::is_unknown;
-use larmorx_freesurfer_volume::sample::{ByteSampler, sample_volume_frame};
+use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame};
 
 use crate::covar::load_inverse_covariance_matrix;
 use crate::gca::Gca;
@@ -109,13 +109,25 @@ fn grad_of(n: &GcamNode) -> [f32; 3] {
     [n.dx, n.dy, n.dz]
 }
 
+/// `gcamSmoothnessTerm`: the work below with its call counted, as gcamorph.h's `gcamSmoothnessTerm_nCalls` and
+/// `gcamSmoothnessTerm_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_smoothness_term(g: &Globals, out: &mut dyn Write, gcam: &mut Gcam, l_smoothness: f64) {
+    let calls_t = std::time::Instant::now();
+    if dzero(l_smoothness) {
+        return gcam_smoothness_term_work(g, out, gcam, l_smoothness);
+    }
+    g.gcam_calls.add_call(gcam_call::SMOOTHNESS_TERM);
+    gcam_smoothness_term_work(g, out, gcam, l_smoothness);
+    g.gcam_calls.add_time(gcam_call::SMOOTHNESS_TERM, calls_t);
+}
+
 /// `gcamSmoothnessTerm(gcam, mri, l_smoothness)`: nothing when the coefficient is 0 (`DZERO`).
 /// Each node not position-invalid moves towards its neighbours' displacements: the sum over its
 /// 26 neighbours (indices clamped to the grid, position-invalid ones skipped) of their
 /// displacement minus its own, times `l_smoothness`, over their number, added to its gradient.
 /// With `Gx`, `Gy`, `Gz` at a node, `l_smoo: node(<x>,<y>,<z>): V=(..)` and `... DX=(..)` on
 /// standard output (and each neighbour's with `DIAG_SHOW` and `DIAG_VERBOSE`).
-pub fn gcam_smoothness_term(g: &Globals, out: &mut dyn Write, gcam: &mut Gcam, l_smoothness: f64) {
+fn gcam_smoothness_term_work(g: &Globals, out: &mut dyn Write, gcam: &mut Gcam, l_smoothness: f64) {
     if dzero(l_smoothness) {
         return;
     }
@@ -474,6 +486,24 @@ pub fn gcam_jacobian_term_at_node(
     out
 }
 
+/// `gcamJacobianTerm`: the work below with its call counted, as gcamorph.h's `gcamJacobianTerm_nCalls` and
+/// `gcamJacobianTerm_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_jacobian_term(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    l_jacobian: f64,
+    ratio_thresh: f64,
+) {
+    let calls_t = std::time::Instant::now();
+    if dzero(l_jacobian) {
+        return gcam_jacobian_term_work(g, out, err, gcam, l_jacobian, ratio_thresh);
+    }
+    gcam_jacobian_term_work(g, out, err, gcam, l_jacobian, ratio_thresh);
+    g.gcam_calls.add(gcam_call::JACOBIAN_TERM, calls_t);
+}
+
 /// `gcamJacobianTerm(gcam, mri, l_jacobian, ratio_thresh)`: nothing when the coefficient is 0
 /// (`DZERO`). With `DIAG_VERBOSE`, `  <n> nodes compressed more than <t>` on standard output (the
 /// nodes not position-invalid whose area over a non-zero original area is below `ratio_thresh`);
@@ -482,7 +512,7 @@ pub fn gcam_jacobian_term_at_node(
 /// [`gcam_jacobian_term_at_node`] to its gradient. FreeSurfer's limit on a gradient much larger
 /// than the largest gradient so far (`jac_scale` times it, for norms above 1) never applies in
 /// its OpenMP build: the largest gradient is always read as 0 (FS-1401, kept: both modes).
-pub fn gcam_jacobian_term(
+fn gcam_jacobian_term_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -564,6 +594,37 @@ fn mul1(a: f32, b: f32) -> f32 {
     sse::add(0.0, sse::mul(a, b))
 }
 
+/// `gcamLogLikelihoodTerm`: the work below with its call counted, as gcamorph.h's `gcamLogLikelihoodTerm_nCalls` and
+/// `gcamLogLikelihoodTerm_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_log_likelihood_term(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    mri_smooth: &Mri,
+    l_log_likelihood: f64,
+) -> Result<(), Fatal> {
+    let calls_t = std::time::Instant::now();
+    if dzero(l_log_likelihood) {
+        return gcam_log_likelihood_term_work(
+            g,
+            out,
+            err,
+            gcam,
+            gca,
+            mri,
+            mri_smooth,
+            l_log_likelihood,
+        );
+    }
+    gcam_log_likelihood_term_work(g, out, err, gcam, gca, mri, mri_smooth, l_log_likelihood)?;
+    g.gcam_calls.add(gcam_call::LL_TERM, calls_t);
+    Ok(())
+}
+
 /// `gcamLogLikelihoodTerm(gcam, mri, mri_smooth, l_log_likelihood)` (one input): nothing when the
 /// coefficient is 0 (`DZERO`). For each node not position-invalid, not ignoring the likelihood,
 /// and not an unknown label whose whole 3 x 3 x 3 block shares its label: the input's value at
@@ -577,7 +638,7 @@ fn mul1(a: f32, b: f32) -> f32 {
 /// output (FreeSurfer prints the gradient as `vox` and the position as `dI`). Several inputs end
 /// the program as not ported yet.
 #[allow(clippy::too_many_arguments)]
-pub fn gcam_log_likelihood_term(
+fn gcam_log_likelihood_term_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -622,8 +683,8 @@ pub fn gcam_log_likelihood_term(
     }
     let inv_none = sse::mul(1.0, (1.0f64 / GCAM_MIN_VAR) as f32);
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    let bytes = ByteSampler::new(mri);
-    let smooth_bytes = ByteSampler::new(mri_smooth);
+    let bytes = VolumeSampler::new(mri);
+    let smooth_bytes = VolumeSampler::new(mri_smooth);
     let labels = NodeLabels::new(gcam);
     let labels = &labels;
     let (xs, ys, zs) = (

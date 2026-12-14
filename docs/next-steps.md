@@ -59,7 +59,10 @@ fast as FreeSurfer's single runs at 1, 4 and 8 threads (402 s against 1,648 s at
 against 99.716 %); track E's relay 29 answered its questions, the exact end of a descent among them; its relay 28,
 batch 148: about 8 to 9 times as fast as FreeSurfer's single runs at 1, 4 and 8 threads (185 s against 1,648 s at 8),
 still outside the spread on the three heads, mean / 95th percentile 0.746 / 2.297, 0.738 / 2.237 and 0.581 / 1.755 mm;
-its black-box runs show FreeSurfer's renormalisation following the initial placement, five questions to track E); if it lands
+its black-box runs show FreeSurfer's renormalisation following the initial placement, five questions to track E;
+track E's relay 30, batch 149, answered them: the renormalisation maps through the affine's placement, not the first
+registration's morph (FS-1482, rule D: kept in both modes until measured), the fit's grid and the scale kept as a
+float, the unfolding's rounds and printed count, FS-275's direction, the momentum step as the whole previous move); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
@@ -175,6 +178,10 @@ reset on, **one agent at a time**, to save usage:
   Track A's relay 67 (batch 148): `mri_ca_register`'s removal of folds bit for bit on the probe's folded states; the
   registration level's pieces now faster than FreeSurfer's at 1, 4 and 8 threads (three steps of a level 27.82 /
   13.75 / 10.97 s against 36.47 / 16.81 / 14.17); FS-1407. Left: the Jacobian-only descent's check, the program.
+  Track A's relay 68 (batch 149): `mri_ca_register`'s program (every option, recon-all's path up to the
+  renormalisation by structure alignment, which is next) bit for bit against the official program on 34 of 35 command
+  lines of a small case (the 35th is `-align-after`) and on four recorded heads with a short schedule; FS-1408..FS-1411.
+  Left: the renormalisation for a morph (FS-1482's check), the fold descent's check, the whole program's timing.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

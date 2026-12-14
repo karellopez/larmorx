@@ -16,7 +16,8 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
 
 use larmorx_core::defects::{Notices, UpstreamDefects};
 use larmorx_core::drand48::Drand48;
@@ -142,6 +143,10 @@ pub struct Globals {
     /// gcamorph.cpp's `static int Gxneg, Gyneg, Gzneg` (-1 at start): the last node
     /// `gcamComputeMetricProperties` counted as negative (`GCAMremoveNegativeNodes` prints it).
     pub gcam_neg_node: (i32, i32, i32),
+    /// gcamorph.h's call counters and times of ten GCA-morph functions (`gcamLogLikelihoodEnergy_nCalls`,
+    /// `..._tsec` and the others; [`GcamCalls`]): `mri_ca_register` prints them at its end. Shared
+    /// by the copies of the globals that threads take (as FreeSurfer's globals are).
+    pub gcam_calls: Arc<GcamCalls>,
     /// `imageio.cpp`'s `static bool FS_TIFF_DEBUG`: true once a TIFF image was read with
     /// `FS_TIFF_DEBUG` in the environment (for the rest of the process).
     pub fs_tiff_debug: bool,
@@ -154,6 +159,69 @@ pub struct Globals {
     pub threads: usize,
     /// D13's choice and the notices of the defects that changed this run's results.
     pub notices: Notices,
+}
+
+/// The functions whose calls gcamorph.h counts, in the order `mri_ca_register` prints them.
+pub mod gcam_call {
+    /// `gcamLogLikelihoodEnergy`.
+    pub const LL_ENERGY: usize = 0;
+    /// `gcamLabelEnergy`.
+    pub const LABEL_ENERGY: usize = 1;
+    /// `gcamJacobianEnergy`.
+    pub const JACOBIAN_ENERGY: usize = 2;
+    /// `gcamSmoothnessEnergy`.
+    pub const SMOOTHNESS_ENERGY: usize = 3;
+    /// `gcamLogLikelihoodTerm`.
+    pub const LL_TERM: usize = 4;
+    /// `gcamLabelTerm`.
+    pub const LABEL_TERM: usize = 5;
+    /// `gcamJacobianTerm`.
+    pub const JACOBIAN_TERM: usize = 6;
+    /// `gcamSmoothnessTerm`.
+    pub const SMOOTHNESS_TERM: usize = 7;
+    /// `gcamComputeGradient`.
+    pub const GRADIENT: usize = 8;
+    /// `gcamComputeMetricProperties`.
+    pub const METRIC: usize = 9;
+}
+
+/// gcamorph.h's `int gcam*_nCalls` and `double gcam*_tsec` (0 at start): each counted function
+/// adds one call and its time when it finishes its work (not on its early returns), indexed by
+/// [`gcam_call`]. Atomic, so that a function that reads the globals without changing them counts
+/// too; the times are microseconds (FreeSurfer's `Timer` gives milliseconds; the program prints
+/// minutes with `%g`).
+#[derive(Debug, Default)]
+pub struct GcamCalls {
+    n: [AtomicU64; 10],
+    usec: [AtomicU64; 10],
+}
+
+impl GcamCalls {
+    /// One call of function `which` that started at `since`.
+    pub fn add(&self, which: usize, since: Instant) {
+        self.n[which].fetch_add(1, Ordering::Relaxed);
+        let us = u64::try_from(since.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.usec[which].fetch_add(us, Ordering::Relaxed);
+    }
+
+    /// One call of function `which`, its time added later by [`GcamCalls::add_time`]
+    /// (`gcamSmoothnessTerm` counts before its work, times after it).
+    pub fn add_call(&self, which: usize) {
+        self.n[which].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The time of a call [`GcamCalls::add_call`] counted.
+    pub fn add_time(&self, which: usize, since: Instant) {
+        let us = u64::try_from(since.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.usec[which].fetch_add(us, Ordering::Relaxed);
+    }
+
+    /// Function `which`'s calls (as C's `int`) and seconds so far.
+    pub fn get(&self, which: usize) -> (i32, f64) {
+        let n = self.n[which].load(Ordering::Relaxed);
+        let us = self.usec[which].load(Ordering::Relaxed);
+        (n as i32, us as f64 / 1e6)
+    }
 }
 
 /// The state of the C library's standard error that decides what `perror` leaves in `errno`
@@ -263,6 +331,7 @@ impl Globals {
             gcam_smooth_width_reported: false,
             gcam_write_grad: 0,
             gcam_neg_node: (-1, -1, -1),
+            gcam_calls: Arc::new(GcamCalls::default()),
             fs_tiff_debug: false,
             stderr: StderrState::default(),
             threads: 1,

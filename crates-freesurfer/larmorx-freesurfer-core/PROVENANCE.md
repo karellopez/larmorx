@@ -249,3 +249,9 @@ checked for track C: unchanged.
   real vector for loops over many voxels (speed only: the same `dot_float` on the same values, the rows
   read once). `utils.rs`: `nint`'s conversion inline, `x as i32` for `x.trunc() as i32` within the int
   range (the same values, no `trunc` call).
+
+## Relay 68 (track A)
+
+- `globals.rs`: `GcamCalls` and `gcam_call` (`include/gcamorph.h` 50 and the counters' definitions it
+  declares: `gcamLogLikelihoodEnergy_nCalls` and `_tsec` and the nine others, 0 at start), shared by the
+  copies of the globals that threads take; `mri_ca_register` prints them at its end.

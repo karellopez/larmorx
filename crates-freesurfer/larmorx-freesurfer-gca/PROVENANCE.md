@@ -233,6 +233,16 @@ parallelepipeds' volumes in plain arithmetic with a NaN volume computed again wi
 straight from their buffers (`Floats`, `Reader`, `put`) and tests a node's negative area instead of
 storing the byte mark FreeSurfer reads only at once.
 
+Relay 68: `utils/gcamorph.cpp` 1910-2079, 2243-2397, 2566-2706, 3491-3699, 3716-3857, 5753-5869,
+6007-6111, 6238-6260, 8307-8343, 9042-9112 and `include/gcamorph.h` 50 (the ten call counters and
+times, `gcamLogLikelihoodEnergy_nCalls` to `gcamComputeMetricProperties_nCalls`: each counted function
+a thin wrapper of its work, counting when the work is done, never on its early returns; the label
+energy counted where `gcamComputeSSE` calls it; the metric computations the port skips for speed
+(`GCAMcomputeOriginalProperties`' and `GCAMread`'s second, relay 63) still counted). The morph's
+samplers (`gcam_energy.rs`, `gcam_terms.rs`, `morph.rs`) take fs.volume's `VolumeSampler` (track C's
+relay 60) for volumes of bytes, shorts, ints and floats where relay 63 took its byte sampler (speed
+only, the same bits).
+
 ## Track D's relay 62: what `mri_ca_normalize` needs (queue item 3.3-14, a new file)
 
 | FreeSurfer 8.2.0 | Functions | Module |

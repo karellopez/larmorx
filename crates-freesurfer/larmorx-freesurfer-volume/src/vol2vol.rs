@@ -64,8 +64,8 @@ use crate::region::{region_get_bounding_box, region_print};
 use crate::resize::{mri_upsample_n, mri_upsample_n_conserve};
 use crate::rows;
 use crate::sample::{
-    SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_SINC, SAMPLE_TRILINEAR, sampled_type,
-    sinc_sample_volume,
+    SAMPLE_CUBIC_BSPLINE, SAMPLE_NEAREST, SAMPLE_SINC, SAMPLE_TRILINEAR, SincWeights, sampled_type,
+    sinc_sample_volume_cached,
 };
 use crate::seq::{sample_seq_volume, trilin_kernel};
 use crate::vgeom::get_vol_geom;
@@ -159,6 +159,7 @@ fn sample_voxel(
     bspline: Option<&MriBspline>,
     valvect: &mut [f32],
     who: &str,
+    cache: &mut SincWeights,
 ) -> Result<(), Fatal> {
     let (x, y, z) = (f64::from(fcs), f64::from(frs), f64::from(fss));
     if interp == SAMPLE_TRILINEAR {
@@ -176,7 +177,7 @@ fn sample_voxel(
             }
             SAMPLE_SINC => {
                 let mut rval = 0.0f64;
-                sinc_sample_volume(g, err, src, x, y, z, sinchw, &mut rval)?;
+                sinc_sample_volume_cached(g, err, src, (x, y, z), sinchw, &mut rval, cache)?;
                 rval as f32
             }
             _ => {
@@ -263,6 +264,7 @@ pub fn mri_vol2vol(
         None => row(m, r, ct, rt, st, sum),
     };
     let plain = PlainVoxels::of(targ);
+    let mut cache = SincWeights::default();
     for ct in 0..targ.vg.width {
         for rt in 0..targ.vg.height {
             for st in 0..targ.vg.depth {
@@ -293,6 +295,7 @@ pub fn mri_vol2vol(
                     bspline.as_ref(),
                     &mut valvect,
                     "MRIvol2vol",
+                    &mut cache,
                 )?;
                 for f in 0..src.nframes {
                     let v = valvect[f as usize];
@@ -363,6 +366,7 @@ fn vol2vol_threads(g: &Globals, call: &Vol2VolCall, targ: &mut Mri) -> bool {
         let known = gw.notices.as_slice().len();
         let (mut out, mut err) = (Vec::<u8>::new(), Vec::<u8>::new());
         let mut valvect = vec![0.0f32; nf as usize];
+        let mut cache = SincWeights::default();
         loop {
             if stop.load(Ordering::Relaxed) {
                 return false;
@@ -381,6 +385,7 @@ fn vol2vol_threads(g: &Globals, call: &Vol2VolCall, targ: &mut Mri) -> bool {
                         call,
                         (ct, rt, st),
                         &mut valvect,
+                        &mut cache,
                     );
                     let mut fine = ok.is_ok() && out.is_empty() && err.is_empty();
                     if fine && let Ok(true) = ok {
@@ -423,6 +428,7 @@ fn vol2vol_voxel(
     call: &Vol2VolCall,
     (ct, rt, st): (i32, i32, i32),
     valvect: &mut [f32],
+    cache: &mut SincWeights,
 ) -> Result<bool, Fatal> {
     let src = call.src;
     let nintf = |g: &mut Globals, x: f32| {
@@ -459,6 +465,7 @@ fn vol2vol_voxel(
         call.bspline,
         valvect,
         "MRIvol2vol",
+        cache,
     )?;
     Ok(true)
 }
@@ -651,6 +658,7 @@ pub fn mri_vol2vol_vsm_env(
     }
     let sinchw = nint(g, f64::from(param));
     let mut valvect = vec![0.0f32; src.nframes.max(0) as usize];
+    let mut cache = SincWeights::default();
     let bspline = if interp == SAMPLE_CUBIC_BSPLINE {
         Some(mri_to_bspline(g, out, err, src, None, 3)?)
     } else {
@@ -784,6 +792,7 @@ pub fn mri_vol2vol_vsm_env(
                     bspline.as_ref(),
                     &mut valvect,
                     "MRIvol2volVSM",
+                    &mut cache,
                 )?;
                 for f in 0..src.nframes {
                     mri_set_vox_val(g, err, targ, ct, rt, st, f, valvect[f as usize], 0)?;

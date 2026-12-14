@@ -1250,7 +1250,93 @@ pub fn sinc_sample_volume(
     hw: i32,
     pval: &mut f64,
 ) -> Result<i32, Fatal> {
-    sinc(g, err, "MRIsincSampleVolume", mri, x, y, z, 0, hw, pval)
+    let mut cache = SincWeights::default();
+    sinc(
+        g,
+        err,
+        "MRIsincSampleVolume",
+        mri,
+        x,
+        y,
+        z,
+        0,
+        hw,
+        pval,
+        &mut cache,
+    )
+}
+
+/// [`sinc_sample_volume`] keeping each axis's last weights in `cache` (a caller sampling many
+/// points, most sharing a coordinate with the point before: `MRIvol2Vol`'s voxels; the same
+/// value, relay 62 of track C).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sinc_sample_volume_cached(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    (x, y, z): (f64, f64, f64),
+    hw: i32,
+    pval: &mut f64,
+    cache: &mut SincWeights,
+) -> Result<i32, Fatal> {
+    sinc(
+        g,
+        err,
+        "MRIsincSampleVolume",
+        mri,
+        x,
+        y,
+        z,
+        0,
+        hw,
+        pval,
+        cache,
+    )
+}
+
+/// One axis's normalised sinc weights and what they are of: the coordinate's bits, the window,
+/// the full width's bits and the mathematics' mode.
+#[derive(Clone)]
+struct AxisWeights {
+    key: Option<(u64, i32, i32, u64, bool)>,
+    c: [f64; 128],
+}
+
+impl Default for AxisWeights {
+    fn default() -> Self {
+        AxisWeights {
+            key: None,
+            c: [0.0; 128],
+        }
+    }
+}
+
+impl AxisWeights {
+    /// The weights `ham_sinc(v - j, fw)` of the window `s` (at most 128) divided by their sum
+    /// (summed `w + sum` in the window's order), unless they are already those of the key.
+    fn fill(&mut self, libm: &Libm, v: f64, s: std::ops::Range<i32>, fw: f64) {
+        let key = Some((v.to_bits(), s.start, s.end, fw.to_bits(), libm.is_glibc()));
+        if self.key == key {
+            return;
+        }
+        let n = s.len();
+        let mut sum = 0.0f64;
+        for (c, j) in self.c.iter_mut().zip(s) {
+            let w = ham_sinc(libm, v - f64::from(j), fw);
+            *c = w;
+            sum = add64(w, sum);
+        }
+        for w in &mut self.c[..n] {
+            *w = div64(*w, sum);
+        }
+        self.key = key;
+    }
+}
+
+/// The last weights of each axis of [`sinc`] (a pure function of its key).
+#[derive(Clone, Default)]
+pub(crate) struct SincWeights {
+    axes: [AxisWeights; 3],
 }
 
 /// `MRIsincSampleVolumeFrame(mri, x, y, z, frame, hw, &val)`: a point unambiguously outside gives
@@ -1285,6 +1371,7 @@ pub fn sinc_sample_volume_frame(
         frame,
         hw,
         pval,
+        &mut SincWeights::default(),
     )
 }
 
@@ -1300,6 +1387,7 @@ fn sinc(
     frame: i32,
     hw: i32,
     pval: &mut f64,
+    cache: &mut SincWeights,
 ) -> Result<i32, Fatal> {
     if index_not_in_volume(mri, x, y, z) == 1 {
         *pval = mri.outside_val;
@@ -1346,49 +1434,55 @@ fn sinc(
     }
     let libm = Libm::quiet(g.mode());
     let fw = f64::from(hw.wrapping_mul(2));
-    let coeffs = |v: f64, s: std::ops::Range<i32>| {
-        let mut c = Vec::with_capacity(s.len());
-        let mut sum = 0.0f64;
-        for j in s {
-            let k = ham_sinc(&libm, v - f64::from(j), fw);
-            c.push(k);
-            sum = add64(k, sum);
-        }
-        (c, sum)
+    // each axis's weights normalised by their sum once (FreeSurfer divides at every use: the same
+    // quotients), kept for the next point with the same coordinate and window (relay 62 of track
+    // C, speed only)
+    let [ax, ay, az] = &mut cache.axes;
+    ax.fill(&libm, x, sx.clone(), fw);
+    ay.fill(&libm, y, sy.clone(), fw);
+    az.fill(&libm, z, sz.clone(), fw);
+    let (cx, cy, cz) = (&ax.c, &ay.c, &az.c);
+    let plain = if (0..mri.nframes).contains(&frame) {
+        rows::plain_elems(mri)
+    } else {
+        None
     };
-    let (cx, cxs) = coeffs(x, sx.clone());
-    let (cy, cys) = coeffs(y, sy.clone());
-    let (cz, czs) = coeffs(z, sz.clone());
-    let base = i64::from(frame) * i64::from(d);
-    let mut sum_z = 0.0f64;
-    for (kz, jz) in sz.enumerate() {
-        let mut sum_y = 0.0f64;
-        for (ky, jy) in sy.clone().enumerate() {
-            let mut sum_x = 0.0f64;
-            for (kx, jx) in sx.clone().enumerate() {
-                if !sampled_type(mri.mtype) {
-                    log::error_printf(
+    let sum_z = if let Some((buf, _)) = plain {
+        // every voxel of the window `In` its row (no notice): read straight from the buffer
+        sinc_plain(buf, mri, frame, (&sx, &sy, &sz), (cx, cy, cz))
+    } else {
+        let base = i64::from(frame) * i64::from(d);
+        let mut sum_z = 0.0f64;
+        for (kz, jz) in sz.enumerate() {
+            let mut sum_y = 0.0f64;
+            for (ky, jy) in sy.clone().enumerate() {
+                let mut sum_x = 0.0f64;
+                for (kx, jx) in sx.clone().enumerate() {
+                    if !sampled_type(mri.mtype) {
+                        log::error_printf(
+                            g,
+                            err,
+                            ERROR_UNSUPPORTED,
+                            &format!("{what}: unsupported type {}", mri.mtype),
+                        );
+                        return Ok(ERROR_UNSUPPORTED);
+                    }
+                    let v = vox(
                         g,
-                        err,
-                        ERROR_UNSUPPORTED,
-                        &format!("{what}: unsupported type {}", mri.mtype),
+                        what,
+                        mri,
+                        base + i64::from(jz),
+                        i64::from(jy),
+                        i64::from(jx),
                     );
-                    return Ok(ERROR_UNSUPPORTED);
+                    sum_x = add64(sum_x, mul64(v, cx[kx]));
                 }
-                let v = vox(
-                    g,
-                    what,
-                    mri,
-                    base + i64::from(jz),
-                    i64::from(jy),
-                    i64::from(jx),
-                );
-                sum_x = add64(sum_x, mul64(v, div64(cx[kx], cxs)));
+                sum_y = add64(sum_y, mul64(sum_x, cy[ky]));
             }
-            sum_y = add64(sum_y, mul64(sum_x, div64(cy[ky], cys)));
+            sum_z = add64(sum_z, mul64(sum_y, cz[kz]));
         }
-        sum_z = add64(sum_z, mul64(sum_y, div64(cz[kz], czs)));
-    }
+        sum_z
+    };
     let ty = mri.mtype;
     *pval = if (ty == MRI_UCHAR || ty == MRI_SHORT) && sum_z < 0.0 {
         0.0
@@ -1400,6 +1494,68 @@ fn sinc(
         sum_z
     };
     Ok(NO_ERROR)
+}
+
+/// [`sinc`]'s sum over the window `sx sy sz` of frame `frame` of a [`rows::plain_elems`] volume
+/// (`buf`, a sampled type) with the normalised weights `cx cy cz`: the same terms in the same
+/// order.
+fn sinc_plain(
+    buf: &[u8],
+    mri: &Mri,
+    frame: i32,
+    (sx, sy, sz): (
+        &std::ops::Range<i32>,
+        &std::ops::Range<i32>,
+        &std::ops::Range<i32>,
+    ),
+    (cx, cy, cz): (&[f64; 128], &[f64; 128], &[f64; 128]),
+) -> f64 {
+    fn sum<const N: usize>(
+        buf: &[u8],
+        mri: &Mri,
+        frame: i32,
+        (sx, sy, sz): (
+            &std::ops::Range<i32>,
+            &std::ops::Range<i32>,
+            &std::ops::Range<i32>,
+        ),
+        (cx, cy, cz): (&[f64; 128], &[f64; 128], &[f64; 128]),
+        get: impl Fn([u8; N]) -> f64,
+    ) -> f64 {
+        let (w, h, d) = (
+            mri.vg.width as usize,
+            mri.vg.height as usize,
+            mri.vg.depth as usize,
+        );
+        let base = frame as usize * d;
+        let (x0, nx) = (sx.start as usize, sx.len());
+        let wx = &cx[..nx];
+        let mut sum_z = 0.0f64;
+        for (kz, jz) in sz.clone().enumerate() {
+            let mut sum_y = 0.0f64;
+            for (ky, jy) in sy.clone().enumerate() {
+                let row = (((base + jz as usize) * h + jy as usize) * w + x0) * N;
+                let mut sum_x = 0.0f64;
+                for (k, &wt) in wx.iter().enumerate() {
+                    let o = row + k * N;
+                    let v = get(buf[o..o + N].try_into().expect("an element"));
+                    sum_x = add64(sum_x, mul64(v, wt));
+                }
+                sum_y = add64(sum_y, mul64(sum_x, cy[ky]));
+            }
+            sum_z = add64(sum_z, mul64(sum_y, cz[kz]));
+        }
+        sum_z
+    }
+    let s = (sx, sy, sz);
+    let c = (cx, cy, cz);
+    match mri.mtype {
+        MRI_UCHAR => sum::<1>(buf, mri, frame, s, c, |b| f64::from(b[0])),
+        MRI_SHORT => sum::<2>(buf, mri, frame, s, c, |b| f64::from(i16::from_le_bytes(b))),
+        MRI_USHRT => sum::<2>(buf, mri, frame, s, c, |b| f64::from(u16::from_le_bytes(b))),
+        MRI_INT => sum::<4>(buf, mri, frame, s, c, |b| f64::from(i32::from_le_bytes(b))),
+        _ => sum::<4>(buf, mri, frame, s, c, |b| f64::from(f32::from_le_bytes(b))),
+    }
 }
 
 #[cfg(test)]

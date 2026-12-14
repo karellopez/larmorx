@@ -3015,6 +3015,16 @@ defects! {
         "mri_ca_register -vf with a file it cannot open (a missing folder, no permission) writes the vector field through a null stream and crashes; corrected: a clear error, status 1";
     FS_1411 = "FS-1411", "FreeSurfer", true,
         "mri_ca_register's -TR, -TE and -alpha change the inputs' parameters after the program has kept the files' values for the FLASH model of a parameter or FLASH atlas, so the model uses the files' values; corrected: the given values (as mri_ca_normalize uses them)";
+    FS_1412 = "FS-1412", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) renormalizing the atlas by structure on an image of a type whose value range FreeSurfer does not compute (64-bit integers, for one) builds the image's histograms from a range of memory contents; corrected: the image's own range";
+    FS_1413 = "FS-1413", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) with FS_USE_HISTO_COMBOS set: a combined histogram or a label's atlas histogram without a peak is read before its first bin (memory contents); larmorx reads 0 there, so the label's fit is rejected";
+    FS_1414 = "FS-1414", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a label outside the label table in the file norm_offset.plt is written outside FreeSurfer's tables; larmorx stops with a clear error, status 1";
+    FS_1415 = "FS-1415", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
+    FS_1416 = "FS-1416", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

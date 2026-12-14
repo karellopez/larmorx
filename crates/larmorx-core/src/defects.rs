@@ -3007,6 +3007,12 @@ defects! {
         "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_1407 = "FS-1407", "FreeSurfer", false,
         "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in every registration but the last; reached by no recorded call; kept";
+    FS_1408 = "FS-1408", "FreeSurfer", true,
+        "mri_ca_register given an option without its value(s) (the option last on the command line) reads past its arguments: a value it converts or opens there crashes it, a name it only keeps is printed as (null) and the program then shows its help (status 1); corrected: a clear error, status 1";
+    FS_1409 = "FS-1409", "FreeSurfer", true,
+        "mri_ca_register's message for a T2 volume it cannot read (-t2mask, -amask) names the -mask volume (or (null)) instead of the T2 volume; corrected";
+    FS_1410 = "FS-1410", "FreeSurfer", true,
+        "mri_ca_register -vf with a file it cannot open (a missing folder, no permission) writes the vector field through a null stream and crashes; corrected: a clear error, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

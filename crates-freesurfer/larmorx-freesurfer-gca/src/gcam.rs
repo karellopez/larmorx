@@ -29,7 +29,7 @@ use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::alloc::MACHINE_BYTES;
 use larmorx_freesurfer_core::cstd::{fmt_f, note_glibc07};
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW, DIAG_WRITE, verbose_on};
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOMEMORY, ERROR_UNSUPPORTED, Fatal, NO_ERROR,
 };
@@ -961,6 +961,21 @@ pub fn cma_label_to_name(label: i32) -> &'static str {
         .map_or("", |(_, n)| n)
 }
 
+/// `gcamComputeMetricProperties`: the work below with its call counted, as gcamorph.h's `gcamComputeMetricProperties_nCalls` and
+/// `gcamComputeMetricProperties_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+pub fn gcam_compute_metric_properties(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+) -> Result<i32, Fatal> {
+    let calls_t = std::time::Instant::now();
+    let r = gcam_compute_metric_properties_work(g, out, err, env, gcam)?;
+    g.gcam_calls.add(gcam_call::METRIC, calls_t);
+    Ok(r)
+}
+
 /// `gcamComputeMetricProperties(gcam)`: each node's volume. A node whose position is invalid is
 /// skipped. Otherwise `area` starts at 0; towards the next nodes (when they exist and none of the
 /// three has an invalid position) `area1` is the triple product `(vj x vk) . vi` of the
@@ -982,7 +997,7 @@ pub fn cma_label_to_name(label: i32) -> &'static str {
 /// pass after copies of the columns just outside it are taken (relay 67: the rounds of relay 63
 /// computed, waited and stored separately); the count of negative nodes is a sum. The same values for any thread count; `SHOW_NEG`'s lines on
 /// one thread, in the order x, y, z.
-pub fn gcam_compute_metric_properties(
+fn gcam_compute_metric_properties_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,

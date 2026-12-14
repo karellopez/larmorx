@@ -10,7 +10,7 @@ use std::io::Write;
 
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
@@ -280,6 +280,26 @@ fn unported_terms(parms: &GcamParms) -> Option<&'static str> {
     .map(|(name, _)| name)
 }
 
+/// `gcamComputeGradient`: the work below with its call counted, as gcamorph.h's `gcamComputeGradient_nCalls` and
+/// `gcamComputeGradient_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_compute_gradient(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    mri_smooth: &Mri,
+    parms: &GcamParms,
+) -> Result<(), Fatal> {
+    let calls_t = std::time::Instant::now();
+    gcam_compute_gradient_work(g, out, err, env, gcam, gca, mri, mri_smooth, parms)?;
+    g.gcam_calls.add(gcam_call::GRADIENT, calls_t);
+    Ok(())
+}
+
 /// `gcamComputeGradient(gcam, mri, mri_smooth, parms)`: the gradient cleared, the metric
 /// properties, then the terms in FreeSurfer's order (map, label, area intensity, binary,
 /// expansion, likelihood, distance transform, log-likelihood, multiscale, distance, elastic, area
@@ -288,7 +308,7 @@ fn unported_terms(parms: &GcamParms) -> Option<&'static str> {
 /// the label, log-likelihood, smoothness and Jacobian ones) and the gradient files that
 /// `DIAG_WRITE` asks for end the program as not ported yet.
 #[allow(clippy::too_many_arguments)]
-pub fn gcam_compute_gradient(
+fn gcam_compute_gradient_work(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,

@@ -35,7 +35,8 @@
 //!
 //! Defects: FS-1412 (an image type `MRIvalRangeFrame` does not read leaves the range unset),
 //! FS-1413 (`FS_USE_HISTO_COMBOS` reads the bin before a histogram's first when it has no peak),
-//! FS-1414 to FS-1416 (the `norm_offset.plt` file of `DIAG_VERBOSE`).
+//! FS-1414 to FS-1416 (the `norm_offset.plt` file of `DIAG_VERBOSE`), FS-1417 (kept: every input
+//! fitted against the atlas's histograms of its first input).
 
 // FreeSurfer's index loops kept as written (several arrays indexed together)
 #![allow(clippy::needless_range_loop)]
@@ -45,15 +46,14 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1412, FS_1413, FS_1414, FS_1415, FS_1416};
+use larmorx_core::defects::{FS_1412, FS_1413, FS_1414, FS_1415, FS_1416, FS_1417};
 use larmorx_freesurfer_core::cscan::{Reader, Scanf};
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
-    Histogram, histo_add_into_second, histo_alloc, histo_clear_bins_in_place,
-    histo_clear_in_place, histo_fill_holes, histo_find_highest_peak_in_region,
-    histo_find_linear_fit, histo_linear_scale_in_place, histo_make_pdf_in_place,
-    histo_thresh_sum,
+    Histogram, histo_add_into_second, histo_alloc, histo_clear_bins_in_place, histo_clear_in_place,
+    histo_fill_holes, histo_find_highest_peak_in_region, histo_find_linear_fit,
+    histo_linear_scale_in_place, histo_make_pdf_in_place, histo_thresh_sum,
 };
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix_ops::fzero;
@@ -70,8 +70,8 @@ use larmorx_freesurfer_volume::cma::{
     Left_Pallidum, Left_Putamen, Left_Thalamus, Left_VentralDC, MAX_CMA_LABELS,
     Right_Accumbens_area, Right_Amygdala, Right_Caudate, Right_Cerebellum_Cortex,
     Right_Cerebellum_White_Matter, Right_Cerebral_Cortex, Right_Cerebral_White_Matter,
-    Right_Hippocampus, Right_Inf_Lat_Vent, Right_Lateral_Ventricle, Right_Pallidum,
-    Right_Putamen, Right_Thalamus, Right_VentralDC, Third_Ventricle, is_csf, is_lat_vent,
+    Right_Hippocampus, Right_Inf_Lat_Vent, Right_Lateral_Ventricle, Right_Pallidum, Right_Putamen,
+    Right_Thalamus, Right_VentralDC, Third_Ventricle, is_csf, is_lat_vent,
 };
 use larmorx_freesurfer_volume::mriset::mri_erode;
 use larmorx_freesurfer_volume::sample::sample_volume_frame;
@@ -213,7 +213,11 @@ pub fn mark_possible_borders(
     mri: &Mri,
     border_thresh: f32,
 ) -> Result<Vec<bool>, Fatal> {
-    let (w, h, d) = (mri.vg.width.max(0), mri.vg.height.max(0), mri.vg.depth.max(0));
+    let (w, h, d) = (
+        mri.vg.width.max(0),
+        mri.vg.height.max(0),
+        mri.vg.depth.max(0),
+    );
     let n = w as usize * h as usize * d as usize;
     let mut out = vec![false; n];
     let reader = VoxelReader::new(mri);
@@ -240,7 +244,8 @@ pub fn mark_possible_borders(
                 for (xk, yk, zk) in NBRS {
                     let val = get(g, clamp(x + xk, w), clamp(y + yk, h), clamp(z + zk, d))?;
                     if sse::sub(val, val0).abs() >= border_thresh {
-                        out[x as usize + w as usize * (y as usize + h as usize * z as usize)] = true;
+                        out[x as usize + w as usize * (y as usize + h as usize * z as usize)] =
+                            true;
                         break;
                     }
                 }
@@ -548,10 +553,7 @@ fn structure_histogram(
                 }
                 let mut bin = nint(
                     g,
-                    sse::div64(
-                        sse::sub64(val, f64::from(fmin)),
-                        f64::from(h_mri.bin_size),
-                    ),
+                    sse::div64(sse::sub64(val, f64::from(fmin)), f64::from(h_mri.bin_size)),
                 );
                 if bin >= nbins {
                     bin = nbins - 1;
@@ -646,7 +648,10 @@ fn thresholds(l: i32) -> (f32, f32) {
         Left_Hippocampus | Right_Hippocampus | Left_Amygdala | Right_Amygdala => (50.0, 90.0),
         Left_Cerebral_White_Matter | Right_Cerebral_White_Matter => (90.0, 130.0),
         Left_Putamen | Right_Putamen => (60.0, 107.0),
-        Left_Lateral_Ventricle | Right_Lateral_Ventricle | Third_Ventricle | Fourth_Ventricle
+        Left_Lateral_Ventricle
+        | Right_Lateral_Ventricle
+        | Third_Ventricle
+        | Fourth_Ventricle
         | CSF => (0.0, 55.0),
         Left_Inf_Lat_Vent | Right_Inf_Lat_Vent => (0.0, 65.0),
         _ => (0.0, 256.0),
@@ -733,6 +738,12 @@ pub fn gca_map_renormalize_with_alignment(
             f.computed[l] = 0;
         }
         let _ = writeln!(out, "renormalizing input #{frame}");
+        if frame > 0 {
+            g.notices.add(
+                &FS_1417,
+                "GCAcomputeRenormalizationWithAlignment: an input after the first is fitted against the atlas's histograms of its first input (kept)",
+            );
+        }
         let (fmin, fmax) = value_range(g, err, mri, frame)?;
         let nbins = 256i32;
         let mut h_mri = histo_alloc(g, err, nbins)?;
@@ -1040,7 +1051,12 @@ pub fn gca_map_renormalize_with_alignment(
             set(&mut f, Left_Cerebral_Cortex, mean_gm_scale, mean_gm_offset);
         }
         if f.computed[Left_Cerebellum_Cortex as usize] == 0 {
-            set(&mut f, Left_Cerebellum_Cortex, mean_gm_scale, mean_gm_offset);
+            set(
+                &mut f,
+                Left_Cerebellum_Cortex,
+                mean_gm_scale,
+                mean_gm_offset,
+            );
             let _ = writeln!(
                 out,
                 "setting left cbm cortex = {} x + {}",
@@ -1049,7 +1065,12 @@ pub fn gca_map_renormalize_with_alignment(
             );
         }
         if f.computed[Right_Cerebellum_Cortex as usize] == 0 {
-            set(&mut f, Right_Cerebellum_Cortex, mean_gm_scale, mean_gm_offset);
+            set(
+                &mut f,
+                Right_Cerebellum_Cortex,
+                mean_gm_scale,
+                mean_gm_offset,
+            );
             let _ = writeln!(
                 out,
                 "setting right cbm cortex = {} x + {}",
@@ -1372,7 +1393,10 @@ fn read_norm_offsets(
 /// `<gca.cpp>:15916 Did not fscanf 3 items` and `exit(1)`.
 fn did_not_fscanf(out: &mut dyn Write, err: &mut dyn Write) -> Result<(), Fatal> {
     let _ = out.flush();
-    let _ = writeln!(err, "{BUILD_ROOT}/utils/gca.cpp:15916 Did not fscanf 3 items");
+    let _ = writeln!(
+        err,
+        "{BUILD_ROOT}/utils/gca.cpp:15916 Did not fscanf 3 items"
+    );
     Err(Fatal::Exit(1))
 }
 

@@ -3023,6 +3023,8 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a label outside the label table in the file norm_offset.plt is written outside FreeSurfer's tables; larmorx stops with a clear error, status 1";
     FS_1415 = "FS-1415", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
+    FS_1417 = "FS-1417", "FreeSurfer", true,
+        "mri_ca_register -align-after (and mri_ca_label) renormalizing an atlas of several inputs fits each input's image histograms against the atlas's histograms of its first input; kept in both modes (no multi-input atlas to measure against)";
     FS_1416 = "FS-1416", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,

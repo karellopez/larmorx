@@ -844,8 +844,20 @@ pub fn renorm_label(xp: i32, yp: i32, zp: i32) -> i32 {
     let left = xp < 8;
     let front = zp < 8;
     match yp {
-        1..=3 => if left { 3 } else { 42 },
-        4..=8 => if left { 2 } else { 41 },
+        1..=3 => {
+            if left {
+                3
+            } else {
+                42
+            }
+        }
+        4..=8 => {
+            if left {
+                2
+            } else {
+                41
+            }
+        }
         9..=11 => match (left, front) {
             (true, true) => 10,
             (true, false) => 13,

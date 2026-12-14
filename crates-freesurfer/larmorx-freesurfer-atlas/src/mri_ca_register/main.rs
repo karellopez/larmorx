@@ -20,8 +20,9 @@
 //! (`GCAMwrite`); the call counts and times; status 0.
 //!
 //! Paths not ported yet end with FreeSurfer's context and "is not ported yet" (the list in
-//! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"); the renormalization
-//! by structure alignment (`GCAmapRenormalizeWithAlignment`) among them for now.
+//! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
+//! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
+//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) is not ported yet.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-1408 (an option without its values),

@@ -211,3 +211,46 @@ fn inflate_messages_and_sync() {
     assert_eq!(inf.inflate(&[], &mut out, Z_PARTIAL_FLUSH).0, Z_BUF_ERROR);
     assert_eq!(inf.msg, None);
 }
+
+/// `crc32` eight bytes at a time gives the byte loop's CRC (zlib's `crc32_z` one byte at a time):
+/// every length from 0 to 80 at every start offset 0 to 7, several running values, and a long
+/// buffer split at odd places (relay 62 of track C).
+#[test]
+fn crc32_by_eight_bytes_is_the_byte_loops_crc() {
+    fn crc32_bytes(crc: u64, buf: &[u8]) -> u64 {
+        let mut c = (crc as u32) ^ 0xffff_ffff;
+        for &b in buf {
+            c = super::CRC_TABLE[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8);
+        }
+        u64::from(c ^ 0xffff_ffff)
+    }
+    let mut x: u64 = 0x6372_6333_3200;
+    let data: Vec<u8> = (0..100_003)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (x >> 33) as u8
+        })
+        .collect();
+    for start in 0..8 {
+        for len in 0..=80 {
+            for crc in [0u64, 1, 0xffff_ffff, 0x1234_5678] {
+                let b = &data[start..start + len];
+                assert_eq!(
+                    super::crc32(crc, Some(b)),
+                    crc32_bytes(crc, b),
+                    "{start} {len} {crc}"
+                );
+            }
+        }
+    }
+    let whole = crc32_bytes(0, &data);
+    assert_eq!(super::crc32(0, Some(&data)), whole);
+    let mut c = 0;
+    for part in data.chunks(997) {
+        c = super::crc32(c, Some(part));
+    }
+    assert_eq!(c, whole);
+    assert_eq!(super::crc32(0, Some(b"123456789")), 0xcbf4_3926);
+}

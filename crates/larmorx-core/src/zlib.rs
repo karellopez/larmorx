@@ -167,13 +167,49 @@ const CRC_TABLE: [u32; 256] = {
     t
 };
 
-/// `crc32_z(crc, buf, len)`; with no buffer (`None`) the initial value 0.
+/// [`CRC_TABLE`] and seven more: table `k` advances a byte's CRC by `k` more zero bytes (the
+/// tables of the standard eight-bytes-at-a-time method; zlib 1.2.11 takes four at a time with
+/// four such tables).
+const CRC_TABLES: [[u32; 256]; 8] = {
+    let mut t = [[0u32; 256]; 8];
+    t[0] = CRC_TABLE;
+    let mut k = 1;
+    while k < 8 {
+        let mut n = 0;
+        while n < 256 {
+            let p = t[k - 1][n];
+            t[k][n] = (p >> 8) ^ CRC_TABLE[(p & 0xff) as usize];
+            n += 1;
+        }
+        k += 1;
+    }
+    t
+};
+
+/// `crc32_z(crc, buf, len)`; with no buffer (`None`) the initial value 0. The CRC is the
+/// polynomial's remainder, whatever the method: eight bytes at a time through [`CRC_TABLES`], the
+/// last up to seven one at a time (relay 62 of track C: about four times the byte loop's speed;
+/// the same value, `crc32_bytes` in the tests).
 pub fn crc32(crc: u64, buf: Option<&[u8]>) -> u64 {
     let Some(buf) = buf else {
         return 0;
     };
+    let t = &CRC_TABLES;
     let mut c = (crc as u32) ^ 0xffff_ffff;
-    for &b in buf {
+    let mut chunks = buf.chunks_exact(8);
+    for b in &mut chunks {
+        let lo = c ^ u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let hi = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
+        c = t[7][(lo & 0xff) as usize]
+            ^ t[6][((lo >> 8) & 0xff) as usize]
+            ^ t[5][((lo >> 16) & 0xff) as usize]
+            ^ t[4][(lo >> 24) as usize]
+            ^ t[3][(hi & 0xff) as usize]
+            ^ t[2][((hi >> 8) & 0xff) as usize]
+            ^ t[1][((hi >> 16) & 0xff) as usize]
+            ^ t[0][(hi >> 24) as usize];
+    }
+    for &b in chunks.remainder() {
         c = CRC_TABLE[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8);
     }
     u64::from(c ^ 0xffff_ffff)

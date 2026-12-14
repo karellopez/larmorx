@@ -2678,6 +2678,20 @@ pub fn mri_copy_label(
     if src.mtype == MRI_UCHAR && dst.mtype == MRI_UCHAR {
         need_voxels(g, err, WHAT, src)?;
         need_voxels(g, err, WHAT, dst)?;
+        // two byte volumes of one extent and one frame: their bytes straight (relay 62 of track C)
+        if let Some(n) = dense_bytes(src, w, h, d)
+            && dense_bytes(dst, w, h, d).is_some()
+        {
+            let sc = &src.chunk.as_ref().expect("voxels")[..n];
+            let dc = &mut dst.chunk.as_mut().expect("voxels")[..n];
+            for (s, o) in sc.iter().zip(dc.iter_mut()) {
+                if i32::from(*s) == label {
+                    *o = label as u8;
+                    nvox += 1;
+                }
+            }
+            return Ok(nvox);
+        }
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {

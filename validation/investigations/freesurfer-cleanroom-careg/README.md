@@ -19,9 +19,17 @@ renormalisation's fit objective near the scales 0.5 to 1.7), `LARMORX_CAREG_FORC
 label's fitted scale replaced), `LARMORX_CAREG_RENORM_REGISTERED=1` (the renormalisation from the morph after
 registration 1, the spec's literal reading, instead of the initial placement FreeSurfer's scales follow).
 
+Relay 29 adds `LARMORX_CAREG_START=<k>:<morph>` (registration `k` from a morph file's positions),
+`LARMORX_CAREG_EVAL=<morph>` (with `-N 0`: the energies at a morph file's original and final positions, then the end),
+`LARMORX_CAREG_X=MOMTOL|MOMBASE|NOQUAD` (experiments: momentum steps with the searched tolerance, momentum steps of the
+base size, the line search's smoothness in full) and, in the trace, each step's move and gradient lengths, its fold
+retries and the label nodes per hemisphere.
+
 `tools/` (relay 28): `by_label.py` (a morph's displacement from FreeSurfer's reference per node label, mean and 95th
 percentile in the brain, for the tool's work folders or morph paths) and `label_shift.py` (the mean displacement
-vector of given labels, current and original positions).
+vector of given labels, current and original positions); `fits.py` (the renormalisation's fitted peaks against
+FreeSurfer's recorded run); relay 29: `init_rms.py` (every descent's `init RMS` in FreeSurfer's recorded and band runs
+beside candidate logs).
 
 ## Build and run (on the reference machine)
 
@@ -53,3 +61,6 @@ Every command that runs an original program or uses the oracle cache starts with
 | 28 | the renormalisation's structures from the initial (affine) placement instead of the morph after registration 1 | FreeSurfer's fitted peaks (`gca=`) reproduced on all but 2 to 3 labels per head (`tools/fits.py`); label intensities largest difference 1, 1 and 3 (before: 3, 11 and 18) |
 | 28 | the whole program, 6 threads, beside two other agents (179 to 216 s) | ds000005-sub-01: 0.746 / 2.297 mm (band 0.614 / 1.599), 6 structures below; ds000228-sub-pixar008: 0.738 / 2.237 (0.422 / 1.454), 9 below; ds005003-sub-RS001: 0.581 / 1.755 (0.507 / 1.702), 9 below; all: fixed fields equal, no negative node, the 325 forms, the same 26 fitted labels. OUTSIDE on all three; the left hippocampus (17) below its band on all three |
 | 28 | diagnostics | ds000005 with FreeSurfer's 26 fitted scales forced: 0.467 / 1.399 (inside); the two renormalisations (scales equal but for 53 and 54) differ by 0.7 mm after registration 2: the descent is the remaining gap (its momentum phases in the low-smoothness levels run 2 to 3 times FreeSurfer's steps) |
+| 29 | the spec's answers 202-206: the renormalisation through the affine's exact map (FS-1482), the fit's grid accumulated in double with the scale stored as a float, the unfolding's exact rounds; §4.4.1's count by the original area; the fold descent | the fitted peaks equal FreeSurfer's on every label of ds000005-sub-01 and ds000228-sub-pixar008, all but one (50: 80.1 / 80.2) of ds005003-sub-RS001; label intensities: largest difference 0 on all three |
+| 29 | the whole program, 6 threads, beside two other agents (214 to 232 s) | ds000005-sub-01: 0.799 / 2.549 mm (band 0.614 / 1.599), 3 structures below (17, 18, 77); ds000228-sub-pixar008: 1.053 / 2.873 (0.422 / 1.454), 24 below; ds005003-sub-RS001: 0.470 / 1.386 (0.507 / 1.702) INSIDE, 5 structures below (5, 15, 17 0.852, 31, 62); all: fixed fields equal, no negative node, the 325 forms, the same 26 fitted labels |
+| 29 | diagnostics | the clean room's energy at FreeSurfer's final morph of ds000228-sub-pixar008: 0.3964 (after the reset; at its original positions 0.4071 against FreeSurfer's printed 0.4073): FreeSurfer's final state is a lower minimum of the same energy (its four runs end at `init RMS` 0.399 to 0.402, the candidate at 0.425); the `init RMS` sequence stays in FreeSurfer's spread through registration 1 and parts in registration 2. FreeSurfer's `Calls to` lines imply as many searched steps as the candidate's but half the momentum steps (the spec writer's item 207) |

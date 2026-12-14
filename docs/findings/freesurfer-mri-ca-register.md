@@ -594,3 +594,22 @@ schedule, three registrations after the first, the renormalization between): `ta
 morph in 1,648 s, the spec's §6.4: not a timing pair, other agents' work beside both), its largest
 resident memory 1,272,100 kB (`fix` 1,283,068 kB; the recording's FreeSurfer at one thread: 1,327,528 kB).
 
+## Speed (relay 69)
+
+`validation/probes/fs-speed/time_ca_register.sh` (FreeSurfer and the port alternately, in one memory box, the
+morph and the label intensities compared after each pair: the same in all nine) on ds000005's recorded call with a
+short schedule (`-levels 1 -n 1` before recon-all's options: the renormalization whole, the registrations cut
+short), three rounds, 2026-12-14 13:52-14:25, other agents' work beside it (load average 8 to 14 on 32 threads);
+seconds, medians in bold:
+
+| threads | FreeSurfer | the port |
+|---|---|---|
+| 1 | 194.0, 156.7, 222.2: **194.0** | 57.9, 49.5, 63.7: **57.9** |
+| 4 | 152.5, 179.0, 187.0: **179.0** | 30.5, 33.8, 35.4: **33.8** |
+| 8 | 147.8, 180.9, 175.2: **175.2** | 26.0, 34.7, 31.2: **31.2** |
+
+FreeSurfer's renormalization runs on one thread (2.18 minutes in the last 8-thread run, most of its time on this
+schedule); the port's took 1.3 seconds there (the priors through the morph once, on the threads; the structures on
+their bounding boxes; no `MRIsegment`). The whole recorded call (the full schedule) is timed in the next relay: the
+replay above gives the port 1,223 s at 8 threads, FreeSurfer's 8-thread run 1,648 s (§6.4 of the spec), not a pair.
+

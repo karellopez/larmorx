@@ -14,7 +14,10 @@ specs (the atlas file's layout is `specs/freesurfer-io.md` §132's). The behavio
   oracle-output cache (`docs/validation/oracle-cache.md`; every file of the case's folder, and an atlas named by its
   absolute path, is an input of the key). **No case gives a diagnostic setting**: neither `-v` (a debugging number)
   nor `-diag`, nor any `DIAG*`/`diag` variable: the official program's licence check prints the licence file from a
-  diagnostic level of 1; the probe refuses such a case. Run it with standard input from `/dev/null`.
+  diagnostic level of 1; the probe refuses such a case. Run it with standard input from `/dev/null`. Every side gets
+  `FS_PROBE_ARGS` (the case's arguments; FreeSurfer does not read it): an `FS*` variable is part of the cache's key,
+  and the cache keys a file argument by its content, not by its name, so without it a case naming the same file
+  another way (`talairach.lta`, `transforms/talairach.lta`) is served the run that printed the other name.
 - The candidate: `--candidate '<command line>'`, the program to check, given the case's arguments after its own;
   `{mode}` in it becomes `reproduce` (FreeSurfer's results, which it must give) and then `fix` (the default, which
   may differ only where it prints a `larmorx: upstream defect` notice).
@@ -77,4 +80,14 @@ Every run in a memory box (`scripts/orchestration/boxed.sh 22 ...`; the heads' c
 
 ## Results (observed)
 
-See below; filled by the run that made this folder.
+The replica (`larmorx-freesurfer`, track D's relay 63, from 068265c5 with this folder's final script), every run in a
+box, 2026-12-14 (log `oracles/logs/freesurfer-canorm-open-probe-r63c.log`):
+
+- seed 1 with `--heads`: 122 cases (115 synthetic, 7 on the heads); `reproduce` 104 identical, 0 different, 18
+  counted (FS-1462 12, FS-22 2, FS-52 2, FS-1463, FS-1472, FS-1474, FS-1477, FS-615: a case may note several); `fix`
+  12 identical, 92 with a notice, 0 without.
+- seed 2: 125 cases; `reproduce` 100 identical, 0 different, 25 counted; `fix` 11 identical, 89 with a notice, 0
+  without.
+- The first run (the replica before 068265c5) found two differences: `-lh -rh` ended the replica with a panic (status
+  101; FreeSurfer reads before an empty histogram's bins and ends with status 0: now FS-22, counted) and a head case
+  served another spelling's cache entry (now `FS_PROBE_ARGS`).

@@ -407,7 +407,7 @@ several frames, unreachable here, normalises each frame alone):
    60, 7, 46 or 16, the one whose prior at that point is largest (`>=`, so the last of equal ones; from 0); none: left
    at 1000; else `v` (1 when within `FLT_EPSILON` of 0), `b = (float)(1000 × ((double) mean_r / v))` (the class's
    mean `r`; the quotient and the product in `double`), clamped to `[750, 1250]`, `(short) nint(b)`.
-4. The inverse transform made. Each point (in order) whose voxel lies in the volume: label 29 or 61 become 0 (the
+4. The inverse transform made. Each point (in order; none with `-fonly`) whose voxel lies in the volume: label 29 or 61 become 0 (the
    point keeps it for the later inputs); a label above 0 marks the voxel and sets its bias `(short) nint(b)`, `b =
    (float)(1000 × ((double) mean_r / v))` (`v` as above, 1 for 0; no clamp); a label of 0 or below unmarks the
    voxel.
@@ -459,6 +459,9 @@ left; the mask is read and closed again for every input; a forced sample of labe
   through the oracle-output cache) and a candidate in both modes on every option above, the command line's failures
   and seeded combinations; `--heads` adds recon-all's call on the recorded heads. Never a diagnostic setting:
   `-v`/`-V`, `DIAG*` (the licence check prints the licence file from a diagnostic level of 1), nor `-diag`.
+  **(observed)** the replica, 2026-12-14: seed 1 with the heads 122 cases (104 identical, 18 counted as undefined in
+  FreeSurfer), seed 2 125 cases (100 identical, 25 counted); none different, the default's differences all with a
+  notice (the probe's README).
 - **recon-all's recorded calls** (six classic, six v8 runs: `mri_ca_normalize -c ctrl_pts.mgz -mask brainmask.mgz
   nu.mgz <atlas> transforms/talairach.lta norm.mgz`): `norm.mgz` and `ctrl_pts.mgz` byte for byte (their command
   lines aside) in `reproduce`; standard output as recon-all's log (the time masked). The default differs by FS-1461

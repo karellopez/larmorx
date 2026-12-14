@@ -532,6 +532,10 @@ def run_case(
         before = prepare(src, d, case)
         e = dict(env)
         e.update(case.env)
+        # the case's own arguments in the oracle cache's key (an ``FS*`` variable, which the official program does
+        # not read): the cache keys a file argument by its content, so the same file under another name would be
+        # served the run that printed the other name
+        e["FS_PROBE_ARGS"] = " ".join(case.args)
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
             given += [Path(a) for a in case.args if a.startswith("/") and Path(a).is_file()]

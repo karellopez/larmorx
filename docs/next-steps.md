@@ -189,6 +189,12 @@ reset on, **one agent at a time**, to save usage:
   renormalisation by structure alignment, which is next) bit for bit against the official program on 34 of 35 command
   lines of a small case (the 35th is `-align-after`) and on four recorded heads with a short schedule; FS-1408..FS-1411.
   Left: the renormalisation for a morph (FS-1482's check), the fold descent's check, the whole program's timing.
+  Track A's relay 69 (batch 151): the renormalisation by structure alignment for a morph, ported (each voxel's prior
+  once, each structure on its bounding box): recon-all's whole `mri_ca_register` call on ds000005 identical to the
+  recording in both modes; 40 of 40 small command lines identical; peak memory 1,206 MiB against FreeSurfer's 1,277;
+  a short schedule 58 / 34 / 31 s against 194 / 179 / 175 at 1 / 4 / 8 threads (the renormalisation 1.3 s against
+  131); FS-1412..FS-1417. Left: the other heads, the whole call's timing, FS-1482's measurement, the fold descent's
+  check, FS-1408 retired in favour of FS-271 (the orchestrator, 2026-12-14), the validation record.
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

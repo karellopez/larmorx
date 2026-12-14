@@ -511,11 +511,14 @@ impl Degrees for f64 {
     }
 }
 
-/// `LABEL_PROB` and `compare_sort_probabilities`' order (by probability, the smaller first).
+/// `LABEL_PROB` and `compare_sort_probabilities`' order (by probability, the smaller first). Its
+/// probability is a `float` (`include/gca.h`): `GCAapplyRenormalization`'s `double` means are
+/// ranked as `float`s (relay 69 of track A: ranked as `double`s, two means within a `float`'s
+/// precision kept another order and the order's repair moved them differently).
 #[derive(Clone, Copy, Debug)]
 struct LabelProb {
     label: i32,
-    prob: f64,
+    prob: f32,
     index: usize,
 }
 
@@ -619,7 +622,7 @@ pub fn gca_apply_renormalization(
                 let mut ranks_before: Vec<LabelProb> = (0..nl)
                     .map(|i| LabelProb {
                         label: labels[i],
-                        prob: means_before[i],
+                        prob: means_before[i] as f32,
                         index: i,
                     })
                     .collect();
@@ -637,7 +640,7 @@ pub fn gca_apply_renormalization(
                 let mut ranks_after: Vec<LabelProb> = (0..nl)
                     .map(|i| LabelProb {
                         label: labels[i],
-                        prob: means_after[i],
+                        prob: means_after[i] as f32,
                         index: i,
                     })
                     .collect();
@@ -685,9 +688,9 @@ pub fn gca_apply_renormalization(
                             break;
                         }
                         means_after[ind_j] = sse::sub64(means_after[ind_j], delta_j);
-                        ranks_after[j].prob = means_after[ind_j];
+                        ranks_after[j].prob = means_after[ind_j] as f32;
                         means_after[ind_i] = sse::sub64(means_after[ind_i], delta_i);
-                        ranks_after[iu].prob = means_after[ind_i];
+                        ranks_after[iu].prob = means_after[ind_i] as f32;
                         // the diagnostic node's line (FreeSurfer prints the means at the ranks'
                         // positions and delta_i twice)
                         if xn == g.gx

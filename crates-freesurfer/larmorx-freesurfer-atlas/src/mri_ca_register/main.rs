@@ -20,8 +20,9 @@
 //! (`GCAMwrite`); the call counts and times; status 0.
 //!
 //! Paths not ported yet end with FreeSurfer's context and "is not ported yet" (the list in
-//! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"); the renormalization
-//! by structure alignment (`GCAmapRenormalizeWithAlignment`) among them for now.
+//! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
+//! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
+//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) is not ported yet.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-1408 (an option without its values),
@@ -78,6 +79,7 @@ use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::{gca_free_gibbs, gca_histo_scale_image_intensities};
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
+use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
 };
@@ -1954,7 +1956,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             "Starting GCAmapRenormalizeWithAlignment() without scales"
         );
         let mytimer = Timer::new();
-        map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam)?;
+        let base_name = parms.base_name.clone();
+        map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
         let _ = writeln!(
             r.out,
             "GCAmapRenormalizeWithAlignment() took {} min",
@@ -2095,21 +2098,32 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
 }
 
 /// `GCAmapRenormalizeWithAlignment(gcam->gca, mri_inputs, transform, parms.log_fp,
-/// parms.base_name, NULL, 0)` with the morph as the transform (inverted before): the atlas's
-/// classes renormalized by structure alignment (gca.cpp's `GCAcomputeRenormalizationWithAlignment`).
-/// Not ported yet (relay 69's first item).
+/// parms.base_name, NULL, 0)` with the morph as the transform (inverted before: its index
+/// volumes, GCAMinit's): the atlas's classes renormalized by structure alignment
+/// (fs.gca's [`gca_map_renormalize_with_alignment`]; `parms.log_fp` is open only with
+/// `DIAG_WRITE`, not ported yet), `<base>.label_intensities.txt` written in the run's folder.
 fn map_renormalize_with_alignment(
     g: &mut Globals,
     r: &mut Run,
-    _gca: &mut Gca,
-    _mri: &Mri,
-    _gcam: &mut Gcam,
+    gca: &mut Gca,
+    mri: &Mri,
+    gcam: &mut Gcam,
+    base_name: &str,
 ) -> Result<(), Fatal> {
-    Err(not_ported(
+    gca_map_renormalize_with_alignment(
         g,
-        r,
-        "-align-after (GCAmapRenormalizeWithAlignment)",
-    ))
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        gca,
+        mri,
+        gcam,
+        None,
+        Some(base_name),
+        -1,
+    )?;
+    Ok(())
 }
 
 /// `-invert-and-save <morph> <inverse>` (`get_option`): the morph read (`GCAMread`; status 1

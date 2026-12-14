@@ -32,6 +32,10 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
   volumes at each thread count (the vsinus prior, nearest, trilinear, cubic, sinc with a half-width of 3 on the
   aligned and the oblique transform), the medians per call, side and count, and each output's header and voxels
   against FreeSurfer's (relay 62 of track C: `docs/findings/freesurfer-mri-vol2vol.md` §7).
+- `time_ca_register.sh <larmorx-freesurfer> <rounds> <threads...> -- <head> <work> [<options>]`: `mri_ca_register`'s
+  recorded call (recon-all's, the classic stream) with the options given first (`-levels 1 -n 1`: a short
+  schedule) on one recorded head, FreeSurfer and the port (reproduce) alternately at each thread count, with the
+  morph and the label intensities compared (track A's relay 69).
 - `step_folder.py <run> <step> <dest> <threads>`: one recorded step's folder rebuilt with a `run.sh` (the
   step's environment and folder; `run.sh fs` runs FreeSurfer's program, `run.sh port <bin>` the port) to profile
   either side with `sample.sh` (relay 61 of track C).

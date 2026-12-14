@@ -48,6 +48,7 @@ pub mod normchan;
 pub mod read;
 pub mod regdat;
 pub mod regional;
+pub mod renorm_align;
 pub mod samples;
 pub mod samplesio;
 pub mod surftransform;

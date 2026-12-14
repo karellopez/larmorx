@@ -57,7 +57,8 @@ def mgh(path: Path, mtype: int, frames: list[list[float]]) -> None:
 
 def voxels(path: Path) -> tuple[str, int]:
     """The SHA-256 of an MGH output's voxels and how many are not 0 (floats)."""
-    raw = gzip.open(path).read()
+    with gzip.open(path) as fh:
+        raw = fh.read()
     w, h, d, nf, ty = struct.unpack(">5i", raw[4:24])
     n = w * h * d * nf
     vals = struct.unpack(f">{n}f", raw[284 : 284 + 4 * n]) if ty == 3 else ()

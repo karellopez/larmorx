@@ -196,8 +196,8 @@ pub fn crc32(crc: u64, buf: Option<&[u8]>) -> u64 {
     };
     let t = &CRC_TABLES;
     let mut c = (crc as u32) ^ 0xffff_ffff;
-    let mut chunks = buf.chunks_exact(8);
-    for b in &mut chunks {
+    let (chunks, rest) = buf.as_chunks::<8>();
+    for b in chunks {
         let lo = c ^ u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         let hi = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
         c = t[7][(lo & 0xff) as usize]
@@ -209,7 +209,7 @@ pub fn crc32(crc: u64, buf: Option<&[u8]>) -> u64 {
             ^ t[1][((hi >> 16) & 0xff) as usize]
             ^ t[0][(hi >> 24) as usize];
     }
-    for &b in chunks.remainder() {
+    for &b in rest {
         c = CRC_TABLE[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8);
     }
     u64::from(c ^ 0xffff_ffff)

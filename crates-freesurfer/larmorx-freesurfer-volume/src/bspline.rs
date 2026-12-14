@@ -1045,9 +1045,9 @@ fn window_sum_flat(
                     for i in 0..=ni {
                         w += at(rj + win.xi[i] as usize) * win.xw[i];
                     }
-                    w2 = w * win.yw[j] + w2;
+                    w2 += w * win.yw[j];
                 }
-                interpolated = w2 * win.zw[k] + interpolated;
+                interpolated += w2 * win.zw[k];
             }
             if interpolated.is_nan() {
                 interpolated = 0.0f64;

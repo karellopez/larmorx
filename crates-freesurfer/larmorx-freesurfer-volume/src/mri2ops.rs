@@ -1208,7 +1208,7 @@ fn bright_non_wm(
         && crate::arith::plain_voxels(wm, MRI_UCHAR, w, h, d, 1).is_some()
         && t1.chunk.is_some()
         && crate::mriset::tables_clamp(t1))
-    .then(|| wm.chunk.as_deref())
+    .then_some(wm.chunk.as_deref())
     .flatten();
     for z in 0..d {
         for y in 0..h {

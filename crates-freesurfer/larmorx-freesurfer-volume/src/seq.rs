@@ -334,12 +334,21 @@ fn seq_plain(
         let plane = w * h * d;
         for f in firstframe..=lastframe {
             let base = f as usize * plane;
-            let mut s = 0.0f64;
-            for (k, &(i, wt)) in at.iter().enumerate() {
-                let o = (base + i) * N;
-                let v = get(buf[o..o + N].try_into().expect("an element"));
-                let t = mul64(wt, v);
-                s = if k == 0 { t } else { add64(s, t) };
+            let v: [f64; 8] = std::array::from_fn(|k| {
+                let o = (base + at[k].0) * N;
+                get(buf[o..o + N].try_into().expect("an element"))
+            });
+            // plain arithmetic first (the same numbers wherever no NaN arises); a NaN summed
+            // again with SSE's NaN rules, which choose its bits
+            let mut s = at[0].1 * v[0];
+            for k in 1..8 {
+                s += at[k].1 * v[k];
+            }
+            if s.is_nan() {
+                s = mul64(at[0].1, v[0]);
+                for k in 1..8 {
+                    s = add64(s, mul64(at[k].1, v[k]));
+                }
             }
             valvect[f as usize] = s as f32;
         }

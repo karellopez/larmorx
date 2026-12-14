@@ -1557,6 +1557,25 @@ fn sinc_plain(
         let base = frame as usize * d;
         let (x0, nx) = (sx.start as usize, sx.len());
         let wx = &cx[..nx];
+        // plain arithmetic first: the same numbers wherever no NaN arises (SSE's NaN rules only
+        // choose a NaN's bits; a NaN anywhere makes the sum one); a NaN summed again with them
+        let mut sum_z = 0.0f64;
+        for (kz, jz) in sz.clone().enumerate() {
+            let mut sum_y = 0.0f64;
+            for (ky, jy) in sy.clone().enumerate() {
+                let row = (((base + jz as usize) * h + jy as usize) * w + x0) * N;
+                let mut sum_x = 0.0f64;
+                for (k, &wt) in wx.iter().enumerate() {
+                    let o = row + k * N;
+                    sum_x += get(buf[o..o + N].try_into().expect("an element")) * wt;
+                }
+                sum_y += sum_x * cy[ky];
+            }
+            sum_z += sum_y * cz[kz];
+        }
+        if !sum_z.is_nan() {
+            return sum_z;
+        }
         let mut sum_z = 0.0f64;
         for (kz, jz) in sz.clone().enumerate() {
             let mut sum_y = 0.0f64;

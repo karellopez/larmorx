@@ -1370,7 +1370,9 @@ The file opens (`"rb"`; a failure keeps its `errno`) and gives 14,336 bytes (els
 words; the fields are at word offsets (the series block starts at word 2,048, the image block at
 2,560): image x 2,697, y 2,698, TR 2,642, TE 2,646, TI 2,648, start x 2,612, end x 2,614, start y
 2,616, end y 2,618, start z 2,620, end z 2,622, pixel size 2,699; series: field of view 2,199,
-images allocated 2,250.
+images allocated 2,250. (Relay 30 of the spec finisher:) x, y and images allocated are **integers**
+(one word, at byte offset twice the word offset); TR, TE, TI, the six start and end positions, the
+pixel size and the field of view are **floats** (two words from that byte offset).
 
 - **Integers** are the two bytes big-endian as a signed 16-bit number. FS-225 (rule A): FreeSurfer
   sign-extends the second byte, so a value whose second byte is 0x80 or more reads as (that byte -

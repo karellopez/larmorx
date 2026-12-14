@@ -15,7 +15,7 @@ SRC=${3:-$HERE/fs_io_probe.cpp}
 "$U/toolchain/bin/g++" -fopenmp -fno-builtin -O3 -DNDEBUG -std=c++11 -fPIC \
   -DHAVE_OPENMP -DHAVE_ZLIB -DLinux \
   -I"$S/include" -I"$B/include" -I"$S/packages/minc" -I"$S/packages/netcdf" -I"$S/packages/nifti" \
-  -I"$S/packages/gifti" -isystem "$I/include/ITK-4.13" \
+  -I"$S/packages/gifti" -I"$S/packages/dicom" -isystem "$I/include/ITK-4.13" \
   -c "$SRC" -o "$OUT.o"
 # part 3: gifti_statics.cpp (two calls by name of GIFTI helpers the library does not export) built
 # with the library's GIFTI source file's own compile command from the unit oracle's build (its

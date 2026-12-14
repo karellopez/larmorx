@@ -2,7 +2,7 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `MRIsampleVolumeFrame` timed on a seeded volume (relay 60 of track C): the port's general
-//! sampler ([`sample_volume_frame`]) and its [`VolumeSampler`], against FreeSurfer's own
+//! sampler ([`sample_volume_frame_general`]) and its [`VolumeSampler`], against FreeSurfer's own
 //! (`validation/probes/fs-sampler/fssample.cpp`, the same volume and points):
 //! `sampler_bench <uchar|short|int|float> <n> <samples> <rounds> [random|grid]` prints, per round,
 //! the seconds and the FNV-1a hash of the values' bits of each (`grid`: every voxel moved by a
@@ -13,7 +13,7 @@ use std::time::Instant;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, mri_alloc_sequence};
-use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame};
+use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame_general};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -86,7 +86,7 @@ fn main() {
         let mut h = 0xcbf29ce484222325u64;
         for q in p.as_chunks::<3>().0 {
             let mut v = 0.0;
-            sample_volume_frame(&mut g, &mut err, &m, q[0], q[1], q[2], 0, &mut v);
+            sample_volume_frame_general(&mut g, &mut err, &m, q[0], q[1], q[2], 0, &mut v);
             h = fnv(h, v);
         }
         let e = t0.elapsed().as_secs_f64();

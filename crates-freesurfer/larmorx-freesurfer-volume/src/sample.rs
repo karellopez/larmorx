@@ -252,6 +252,12 @@ pub fn sample_volume(
     z: f64,
     pval: &mut f64,
 ) -> i32 {
+    // a volume the fast sampler reads straight: its bits, no state touched (relay 62 of track C:
+    // mri_segment's plane fits call this per point)
+    if let Some(v) = VolumeSampler::new(mri).and_then(|s| s.try_sample(mri, x, y, z, 0)) {
+        *pval = v;
+        return NO_ERROR;
+    }
     if whole(x) && whole(y) && whole(z) {
         let (r, v) = sample_volume_nearest(g, err, mri, x, y, z);
         *pval = v;
@@ -269,6 +275,27 @@ pub fn sample_volume(
 /// `MRIsampleVolumeFrame: unsupported type <t>` (`pval` unchanged).
 #[allow(clippy::too_many_arguments)]
 pub fn sample_volume_frame(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    x: f64,
+    y: f64,
+    z: f64,
+    frame: i32,
+    pval: &mut f64,
+) -> i32 {
+    // a volume the fast sampler reads straight: its bits, no state touched (relay 62 of track C)
+    if let Some(v) = VolumeSampler::new(mri).and_then(|s| s.try_sample(mri, x, y, z, frame)) {
+        *pval = v;
+        return NO_ERROR;
+    }
+    sample_volume_frame_general(g, err, mri, x, y, z, frame, pval)
+}
+
+/// [`sample_volume_frame`] without its fast path ([`VolumeSampler`]): every point through the
+/// general reads (the samplers' tests and benchmarks compare against it).
+#[allow(clippy::too_many_arguments)]
+pub fn sample_volume_frame_general(
     g: &mut Globals,
     err: &mut dyn Write,
     mri: &Mri,
@@ -362,7 +389,7 @@ impl<'a> ByteSampler<'a> {
                 *pval = v;
                 NO_ERROR
             }
-            None => sample_volume_frame(g, err, mri, x, y, z, frame, pval),
+            None => sample_volume_frame_general(g, err, mri, x, y, z, frame, pval),
         }
     }
 
@@ -625,7 +652,7 @@ impl<'a> VolumeSampler<'a> {
                 *pval = v;
                 NO_ERROR
             }
-            None => sample_volume_frame(g, err, mri, x, y, z, frame, pval),
+            None => sample_volume_frame_general(g, err, mri, x, y, z, frame, pval),
         }
     }
 
@@ -1628,7 +1655,8 @@ mod byte_sampler_tests {
                     let (mut g1, mut g2) = (Globals::new(mode), Globals::new(mode));
                     let (mut e1, mut e2) = (Vec::new(), Vec::new());
                     let (mut v1, mut v2) = (12.5, 12.5);
-                    let r1 = sample_volume_frame(&mut g1, &mut e1, &m, px, py, pz, f, &mut v1);
+                    let r1 =
+                        sample_volume_frame_general(&mut g1, &mut e1, &m, px, py, pz, f, &mut v1);
                     let r2 = b.sample(&mut g2, &mut e2, &m, px, py, pz, f, &mut v2);
                     assert_eq!(
                         (r1, v1.to_bits(), e1, g1.notices.as_slice().to_vec()),
@@ -1907,7 +1935,8 @@ mod byte_sampler_tests {
                     let (mut g1, mut g2) = (Globals::new(mode), Globals::new(mode));
                     let (mut e1, mut e2) = (Vec::new(), Vec::new());
                     let (mut v1, mut v2) = (12.5, 12.5);
-                    let r1 = sample_volume_frame(&mut g1, &mut e1, &m, px, py, pz, f, &mut v1);
+                    let r1 =
+                        sample_volume_frame_general(&mut g1, &mut e1, &m, px, py, pz, f, &mut v1);
                     let r2 = s.sample(&mut g2, &mut e2, &m, px, py, pz, f, &mut v2);
                     assert_eq!(
                         (r1, v1.to_bits(), e1, g1.notices.as_slice().to_vec()),

@@ -26,12 +26,12 @@
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-1408 (an option without its values),
 //! FS-1409 (the T2 volume's message names the mask), FS-1410 (`-vf` into a file that cannot be
-//! opened).
+//! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1408, FS_1409, FS_1410};
+use larmorx_core::defects::{FS_1408, FS_1409, FS_1410, FS_1411};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -1384,6 +1384,12 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let mut trs = vec![0f64; ninputs];
     let mut fas = vec![0f64; ninputs];
     let mut tes = vec![0f64; ninputs];
+    // the inputs' parameters after -TR, -TE and -alpha (FS-1411)
+    let mut given = [
+        vec![0f64; ninputs],
+        vec![0f64; ninputs],
+        vec![0f64; ninputs],
+    ];
     let mut mri_inputs: Option<Mri> = None;
     for input in 0..ninputs {
         let in_fname = argv[at + input].clone();
@@ -1477,6 +1483,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         if o.te > 0.0 {
             tmp.te = o.te as f32;
         }
+        given[0][input] = f64::from(tmp.tr);
+        given[1][input] = tmp.flip_angle;
+        given[2][input] = f64::from(tmp.te);
         if input == 0 {
             let v = &tmp.vg;
             let mut m = mri_alloc_sequence(
@@ -1530,6 +1539,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         return Err(not_ported(g, r, "-gsmooth (GCAsmooth)"));
     }
     // the atlas mapped to the inputs
+    let flash = o.map_to_flash || gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH;
+    if flash && [&trs, &fas, &tes] != [&given[0], &given[1], &given[2]] {
+        // FS-1411: FreeSurfer keeps each input's parameters before -TR, -TE and -alpha change them
+        g.notices.add(
+            &FS_1411,
+            format!("{NAME}: -TR, -TE or -alpha given: FreeSurfer's FLASH model of the atlas uses the files' parameters instead"),
+        );
+        if !g.notices.reproduce() {
+            [trs, fas, tes] = given;
+        }
+    }
     if o.map_to_flash || gca.gtype == GCA_PARAM {
         let _ = writeln!(
             r.out,

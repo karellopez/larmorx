@@ -11,7 +11,6 @@
 //! count).
 
 #[path = "../../larmorx-freesurfer-gca/tests/careg/probe.rs"]
-#[allow(dead_code)]
 mod probe;
 
 use larmorx_core::defects::UpstreamDefects;

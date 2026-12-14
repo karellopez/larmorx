@@ -3013,6 +3013,8 @@ defects! {
         "mri_ca_register's message for a T2 volume it cannot read (-t2mask, -amask) names the -mask volume (or (null)) instead of the T2 volume; corrected";
     FS_1410 = "FS-1410", "FreeSurfer", true,
         "mri_ca_register -vf with a file it cannot open (a missing folder, no permission) writes the vector field through a null stream and crashes; corrected: a clear error, status 1";
+    FS_1411 = "FS-1411", "FreeSurfer", true,
+        "mri_ca_register's -TR, -TE and -alpha change the inputs' parameters after the program has kept the files' values for the FLASH model of a parameter or FLASH atlas, so the model uses the files' values; corrected: the given values (as mri_ca_normalize uses them)";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

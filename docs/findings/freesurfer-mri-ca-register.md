@@ -402,3 +402,84 @@ rounds); A the set-up:
 The port is now faster at every count in every measured piece. (Under the machine's heavier load
 earlier in the relay, load 30 to 70, the same sets varied by up to a factor two between rounds:
 those runs are not used.)
+
+## The program (relay 68)
+
+`crates-freesurfer/larmorx-freesurfer-atlas/src/mri_ca_register/main.rs` translates `main` (177-1645),
+`get_option` (1647-2344, every option), `print_help` and `write_vector_field`, registered as
+`larmorx-freesurfer freesurfer mri_ca_register`. The default path as `main` runs it: each input read
+(`-mask`: `MRImask` for the values 0 to 4 of the mask, the mask read again for each input; `-t2mask`,
+`-amask`), copied into a volume of `ninputs` frames (the first input's header); `GCAread`; `-lh`, `-rh`
+(`-rh` also sets `Gvx = nint(0.4 width)`, which turns on the `-debug_voxel` mapping line later),
+`-nocerebellum`; the FLASH and parameter atlases' mappings (`GCAcreateFlashGCAfrom...`,
+`GCAhistoScaleImageIntensities`); `GCAfreeGibbs`; `-example`; `-flash_parms`; `-T`'s transform
+inverted (`TransformInvert`) or the identity; `GCAunifyVariance` (`-novar`, the default); `-B`;
+`-regularize`; `GCAMalloc` on the atlas's prior grid; `-debug_voxel`; `-insert`; `-TL`; `GCAMinit`
+(relabelling when `relabel_avgs >= navgs`); `-wm`; `-regularize_mean`; `-reset`; `-align-after`'s
+coefficients (`tol` times 5, `l_smoothness` times 20); `gcamComputeMetricProperties`; `GCAMregister`;
+`-align-after`'s part (below); with `l_label > 0` the most likely labels again
+(`GCAMcomputeMaxPriorLabels`), `-reset`, `l_label = 0` and a last `GCAMregister`; `-vf`; `GCAMwrite`;
+the ten call counts and times, the time taken, `#VMPC#`, `FSRUNTIME@`.
+
+`-align-after` (recon-all's call) is the `-align` family's option: it sets `regularize = 0.5`,
+`regularize_mean = 0.5`, `ratio_thresh = 1e-6` and `reinit` (unused without `-align`), so recon-all's
+call runs `GCAregularizeCovariance(gca, 0.5)` before the morph is made and
+`GCAregularizeConditionalDensities(gca, 0.5)` after `GCAMinit` (the nodes keep pointers to the
+atlas's classes: the regularized means reach the registration). After the first registration it
+inverts the morph (`TransformInvert` of a `MORPH_3D_TYPE` transform: `GCAMinvert`), renormalizes the
+atlas by structure alignment (`GCAmapRenormalizeWithAlignment`, gca.cpp 14552 ->
+`GCAcomputeRenormalizationWithAlignment` 15145-16273: with a morph it does not align, it builds each
+structure's most likely volume through the morph, erodes it and fits the histograms; it writes
+`<base>.label_intensities.txt`), then with `noneg < 2` two more registrations: `tol / 5`,
+`l_smoothness / 20` ("noneg pre"), then folds allowed (`noneg = 0`, `tol = 0.25`, `orig_dt = 1e-6`,
+`navgs = 256`, "noneg post"). **Not ported yet**: the renormalization (the port's
+`map_renormalize_with_alignment` ends with "is not ported yet"): relay 69's first item.
+
+Also not ported yet, each ending with FreeSurfer's context and "is not ported yet" (`ERROR_BADPARM`):
+`-align` and `-secondpassrenorm` (the same renormalization before the registration),
+`-renorm_map`/`-cross-sequence` (`GCAmapRenormalize`), `-cross-sequence-new`
+(`GCAmapRenormalizeByClass`), `-histo-norm` (`GCAmapRenormalizeWithHistograms`), `-renorm` (read
+twice: before and after `GCAMinit`, `GCArenormalizeIntensities` both times), `-read_intensities`
+(`GCAreadLabelIntensities`), `-twm`, `-gsmooth` (`GCAsmooth`), `-nobright` (`remove_bright_stuff`),
+`-bigventricles` (`GCAMregisterVentricles`), `-Z 0` (`GCAMignoreZero`), `-X` and `-L` (a previous
+morph), `-W` (the target volumes and snapshots), an atlas with gradient inputs (`GCA_XGRAD` ...). The
+options that only set a value nothing reads (`-samples`, `-fsamples`, `-nsamples`, `-contrast`,
+`-transonly`, `-write_mean`, `-prior`, `-center`, `-noscale`, `-reduce`, `-norm`, `-avgs`, `-F`, `-P`,
+`-rusage`, `-no-re-init`) print their lines and are complete.
+
+gcamorph.h's call counters (`gcamLogLikelihoodEnergy_nCalls` and nine others, with their times): each
+counted function adds a call when its work is done (`gcamLogLikelihoodTerm`, `gcamJacobianTerm`,
+`gcamSmoothnessTerm` and `gcamLabelTerm` not on their early returns for a zero coefficient;
+`gcamSmoothnessTerm` counts before its work); the port counts the metric computations it skips for
+speed (relay 63: `GCAMcomputeOriginalProperties`' and `GCAMread`'s second one) as FreeSurfer makes
+them: the small case's count is 1,140 on both sides (1,139 before that correction).
+
+Defects (rows in track A's HANDOFF): **FS-1408** (e, option parsing; corrected: a clear error, status
+1): an option last on the command line without its values: `get_option` reads `argv[2]` (the null
+pointer after the arguments) and beyond it the environment's strings; `atof`, `atoi`, `sscanf` of the
+null pointer and `TransformRead` of it crash (SIGSEGV), a name only kept is printed as `(null)` by
+glibc's `printf`, and the arguments having run out, `main` shows the help and exits 1 (`reproduce`
+does both; the values past the null pointer, the environment's strings, are taken as `(null)`).
+`-diag` with no value is taken as a crash (FreeSurfer's `fopen(NULL)` fails with `EFAULT` and
+`ErrorExit` prints `(null)`; no probe case runs `-diag`). **FS-1409** (f; corrected): a T2 volume that
+cannot be read is named by the `-mask` file's name in the message (`mask_fname`, `(null)` without
+`-mask`). **FS-1410** (a; corrected: a clear error, status 1): `-vf` into a file `fopen` cannot open
+writes through a null `FILE *` (a crash). **FS-1411** (c, rule A; corrected): each input's TR, flip
+angle and TE are kept for the FLASH model before `-TR`, `-TE` and `-alpha` override them, so the
+options change only the inputs' header (`mri_ca_normalize` fills them after its override); reached
+by no recorded call (recon-all's atlas is not a FLASH or parameter atlas).
+
+`-read_intensities` beyond 100 files stores the 101st name one past its table before `ErrorExit`
+ends the program (nothing reads it: no visible effect; the port prints the same message).
+
+**Checked** (`validation/probes/fs-careg/program.py`, the official `mri_ca_register` through the
+oracle cache at one thread, the port in both modes): the small case's 33 command lines (the help,
+an unknown option, missing files, the default path, the identity transform, `-mask`, `-reset`,
+`-wm`, `-vf`, `-label 0`, `-B`, `-regularize`/`-regularize_mean`, `-rh`, `-lh`, `-nocerebellum`,
+`-usevar`, every coefficient option, `-fixed`, `-optimal`, `-noneg`, `-neg`, the printing options,
+FS-1408's two forms, `-threads`): 32 identical in `reproduce` (stdout with the times masked, stderr,
+status, every file), `-align-after` not ported yet; `fix` identical but where a correction is noted
+(FS-435's help text, FS-01's NUL byte, FS-1408). The recorded heads with recon-all's call but
+`-align-after` and a short schedule: ds000005 `-levels 1 -n 1` (port at 1 thread) identical; see the
+NOTES of relay 68 for the three heads at 4 threads. The test `tests/mri_ca_register_official.rs`
+pins the official program's outputs on the small case (both modes, 1, 2 and 5 threads).

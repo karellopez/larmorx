@@ -12,7 +12,11 @@ outputs there, the reference). Commands:
 - ``runs``: FreeSurfer's runs that measure its spread (perturbed inputs, other thread counts), as
   jobs under a thread budget, each followed by ``mri_ca_label`` on the head's own ``norm.mgz``;
 - ``band``: the measures of those runs against the reference, per head (``band.json``);
-- ``candidate``: a candidate program on a head's inputs, its labels, its measures beside the band;
+- ``candidate``: a candidate program on a head's inputs (recorded or a perturbed realisation), its
+  labels, its measures beside the band;
+- ``trial``: the several-runs rule (the spec's §6.3): a candidate's four runs per head (recorded
+  inputs and ``p1`` to ``p3``), judged by their mean against the band (``--freesurfer``: FreeSurfer's
+  own runs, the rule's self-check);
 - ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
 - ``experiment``: FreeSurfer itself with extra options before recon-all's arguments (variant
   ``exp-<tag>``): what one documented setting changes, measured like a candidate (and its step
@@ -23,7 +27,9 @@ outputs there, the reference). Commands:
     python -P compare.py runs --heads ds000005-sub-01,ds000228-sub-pixar008 --seeds 1,2,3 \\
         --threads 4 --t8 ds000005-sub-01 --budget 8 --log <log>
     python -P compare.py band [--write]
-    python -P compare.py candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1
+    python -P compare.py candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 \\
+        [--realisation p1]
+    python -P compare.py trial --tag <tag> [--candidate '<command line>' --threads 8] [--freesurfer]
     python -P compare.py speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8
     python -P compare.py experiment --head ds000228-sub-pixar008 --tag maxgrad-off \\
         --extra '-MAX_GRAD 1e30' --threads 8
@@ -579,36 +585,183 @@ def judge(m: dict, b: dict | None) -> list[str]:
     return lines
 
 
-def candidate(args: argparse.Namespace) -> int:
-    head, tag = args.head, f"cand-{args.tag}"
-    mri = prepare(head, tag, None)
+#: The inputs a candidate runs on for the several-runs rule (the spec's §6.3): the head's recorded
+#: inputs and the band's three perturbed realisations of ``norm.mgz`` (seeds 1, 2 and 3, §6.4).
+REALISATIONS = ("recorded", "p1", "p2", "p3")
+#: The heads with a measured band (the spec's §6.4).
+TRIAL_HEADS = ("ds000005-sub-01", "ds000228-sub-pixar008", "ds005003-sub-RS001")
+
+
+def cand_variant(tag: str, realisation: str) -> str:
+    """A candidate run's work folder: ``cand-<tag>`` on the recorded inputs, ``cand-<tag>-p<k>`` on
+    the perturbed realisation ``p<k>``."""
+    return f"cand-{tag}" if realisation == "recorded" else f"cand-{tag}-{realisation}"
+
+
+def realisation_seed(realisation: str) -> int | None:
+    if realisation == "recorded":
+        return None
+    if realisation not in REALISATIONS:
+        raise SystemExit(f"unknown realisation {realisation} (one of {', '.join(REALISATIONS)})")
+    return int(realisation[1:])
+
+
+def run_candidate(head: str, variant: str, seed: int | None, command: str, threads: int) -> bool:
+    """The candidate on a head's inputs (``norm.mgz`` perturbed with ``seed``) in ``<variant>/mri/``
+    with recon-all's arguments after its own, then FreeSurfer's ``mri_ca_label`` on its morph.
+    Whether a morph and its labels were made."""
+    mri = prepare(head, variant, seed)
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
-    env = official_env(args.threads, mri.parent)
+    env = official_env(threads, mri.parent)
     env["PATH"] = "/usr/bin:/bin"
-    cmd = [*shlex.split(args.candidate), *fill(ARGS)]
+    cmd = [*shlex.split(command), *fill(ARGS)]
     t0 = time.monotonic()
     p = subprocess.run(cmd, cwd=mri, env=env, capture_output=True, text=True, timeout=12 * 3600)
     secs = time.monotonic() - t0
     (mri.parent / "register.log").write_text(p.stdout + p.stderr)
-    print(f"candidate: exit {p.returncode}, {secs:.1f} s at {args.threads} threads")
+    (mri.parent / "CANDIDATE.txt").write_text(
+        f"command {command}\nthreads {threads}\nseed {seed}\nexit {p.returncode}\nseconds {secs:.1f}\n"
+    )
+    print(f"{head} {variant}: candidate exit {p.returncode}, {secs:.1f} s at {threads} threads",
+          flush=True)  # fmt: skip
     morph = mri / "transforms" / "talairach.m3z"
     if p.returncode != 0 or not morph.is_file():
-        print("no morph written")
-        return 1
+        print("  no morph written")
+        return False
     r = label(head, morph, mri.parent / "label")
-    print(f"labels: exit {r['status']} ({'served' if r['served'] else 'run'})")
-    m = measures(head, morph, mri.parent / "label" / "mri" / "aseg.auto_noCCseg.mgz",
-                 mri / "talairach.label_intensities.txt")  # fmt: skip
-    b = None
-    if BAND_FILE.is_file():
-        b = json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
-    for line in judge(m, b):
+    print(f"  labels: exit {r['status']} ({'served' if r['served'] else 'run'})", flush=True)
+    return r["status"] == 0
+
+
+def head_band(head: str) -> dict | None:
+    if not BAND_FILE.is_file():
+        return None
+    return json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
+
+
+def candidate(args: argparse.Namespace) -> int:
+    head = args.head
+    variant = cand_variant(args.tag, args.realisation)
+    if not run_candidate(head, variant, realisation_seed(args.realisation), args.candidate,
+                         args.threads):  # fmt: skip
+        return 1
+    m = variant_measures(head, variant)
+    if m is None:
+        return 1
+    for line in judge(m, head_band(head)):
         print("  " + line)
-    mine = log_forms((mri.parent / "register.log").read_text(errors="replace").splitlines())
+    mine = log_forms(
+        (work(head, variant) / "register.log").read_text(errors="replace").splitlines()
+    )
     print("  line forms: " + compare_forms(log_forms(recorded_log(head)), mine)[1][0])
     if args.json:
         Path(args.json).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
     return 0
+
+
+def freesurfer_runs(head: str) -> dict[str, tuple[dict, list[str]]]:
+    """FreeSurfer's own four runs as a candidate's (the rule's self-check): on the recorded inputs
+    its recorded morph (distance 0), on ``p1`` to ``p3`` the band's runs; each with its output."""
+    out: dict[str, tuple[dict, list[str]]] = {}
+    mri = subject_mri(head)
+    aseg = work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz"
+    if aseg.is_file():
+        m = measures(head, mri / "transforms" / "talairach.m3z", aseg,
+                     mri / "talairach.label_intensities.txt")  # fmt: skip
+        out["recorded"] = (m, recorded_log(head))
+    for r in REALISATIONS[1:]:
+        m = variant_measures(head, r)
+        if m is not None:
+            log = (work(head, r) / "register.log").read_text(errors="replace").splitlines()
+            out[r] = (m, log)
+    return out
+
+
+def trial_judge(
+    head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None
+) -> tuple[bool, list[str]]:
+    """The several-runs rule (the spec's §6.3) on one head: per measure the mean over the runs
+    against the band's limit (its largest displacement, its smallest Dice per structure, each
+    widened to PLAN.md's floor); per run the fixed fields, the folds and the line forms."""
+    lines = []
+    missing = [r for r in REALISATIONS if r not in runs]
+    lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
+    lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
+    ref_forms = log_forms(recorded_log(head))
+    run_ok = True
+    for r in REALISATIONS:
+        if r not in runs:
+            lines.append(f"{r}: MISSING")
+            continue
+        m, log = runs[r]
+        f, g, lab = m["morph"], m["folds"], m["labels"]
+        fixed = (f["header_same"] and f["geometries_same"] and f["type_same"] and f["affine_same"]
+                 and f["node_coords_differ"] == 0)  # fmt: skip
+        differ = compare_forms(ref_forms, log_forms(log))[0]
+        ok = fixed and g["negative_nodes"] == 0 and not differ
+        run_ok &= ok
+        lines.append(f"{r}: mean {f['brain']['mean_mm']:.4f} p95 {f['brain']['p95_mm']:.4f} mm; "
+                     f"agree {lab['agree']:.5f} Dice min {lab['dice_min']:.4f}; fixed fields "
+                     f"{'same' if fixed else 'DIFFER'}, negative nodes {g['negative_nodes']}, line "
+                     f"forms {'same' if not differ else 'DIFFER'}")  # fmt: skip
+    if missing:
+        lines.append(f"verdict: INCOMPLETE ({len(runs)} of {len(REALISATIONS)} runs)")
+        return False, lines
+    vals = [v for v, _ in runs.values()]
+    mean_mean = float(np.mean([v["morph"]["brain"]["mean_mm"] for v in vals]))
+    mean_p95 = float(np.mean([v["morph"]["brain"]["p95_mm"] for v in vals]))
+    keys = sorted(set().union(*(v["labels"]["dice"] for v in vals)), key=int)
+    # A structure absent from a run's labels and its reference's agrees there (Dice 1).
+    dice = {k: float(np.mean([v["labels"]["dice"].get(k, 1.0) for v in vals])) for k in keys}
+    outside = []
+    for k, x in dice.items():
+        lim = min(FLOOR["dice"], b["dice"].get(k, 1.0) if b else 1.0)
+        if x < lim:
+            outside.append(f"{k}: {x:.4f} < {lim:.4f}")
+    ok_mean, ok_p95 = mean_mean <= lim_mean, mean_p95 <= lim_p95
+    lines.append(f"mean of the {len(vals)} runs: displacement mean {mean_mean:.4f} mm (limit {lim_mean:.4f}) "
+                 f"{'ok' if ok_mean else 'OUTSIDE'}; p95 {mean_p95:.4f} mm (limit {lim_p95:.4f}) "
+                 f"{'ok' if ok_p95 else 'OUTSIDE'}; structures below their limit {len(outside)}"
+                 + (f" ({'; '.join(outside)})" if outside else ""))  # fmt: skip
+    ok = ok_mean and ok_p95 and not outside and run_ok
+    lines.append(f"verdict: {'PASS' if ok else 'FAIL'}" + ("" if run_ok else " (a run's fixed fields, "
+                                                                 "folds or line forms)"))  # fmt: skip
+    return ok, lines
+
+
+def trial(args: argparse.Namespace) -> int:
+    """The several-runs rule (the spec's §6.3) for a candidate ``--tag`` on each head: its runs on the
+    recorded inputs and on ``p1`` to ``p3`` (made first with ``--candidate`` where missing), each
+    measured against FreeSurfer's recorded morph, judged by their mean; ``--freesurfer`` judges
+    FreeSurfer's own runs the same way (the rule's self-check)."""
+    heads = args.heads.split(",") if args.heads else list(TRIAL_HEADS)
+    result: dict = {}
+    passed = 0
+    for head in heads:
+        if args.freesurfer:
+            runs = freesurfer_runs(head)
+        else:
+            runs = {}
+            for r in REALISATIONS:
+                variant = cand_variant(args.tag, r)
+                m = variant_measures(head, variant)
+                if m is None and args.candidate:
+                    run_candidate(head, variant, realisation_seed(r), args.candidate, args.threads)
+                    m = variant_measures(head, variant)
+                if m is not None:
+                    log = (work(head, variant) / "register.log").read_text(errors="replace")
+                    runs[r] = (m, log.splitlines())
+        ok, lines = trial_judge(head, runs, head_band(head))
+        passed += ok
+        who = "FreeSurfer" if args.freesurfer else f"cand-{args.tag}"
+        print(f"{head} ({who}):")
+        for line in lines:
+            print("  " + line)
+        result[head] = {"pass": ok, "runs": {r: v for r, (v, _) in runs.items()}}
+    print(f"heads passed: {passed} of {len(heads)}")
+    if args.json:
+        Path(args.json).write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+    return 0 if passed == len(heads) else 1
 
 
 def log_summary(lines: list[str]) -> list[str]:
@@ -1045,7 +1198,15 @@ def main() -> int:
     c.add_argument("--candidate", required=True)
     c.add_argument("--threads", type=int, default=1)
     c.add_argument("--tag", default="1")
+    c.add_argument("--realisation", default="recorded", choices=REALISATIONS)
     c.add_argument("--json", default="")
+    tr = sub.add_parser("trial")
+    tr.add_argument("--heads", default="")
+    tr.add_argument("--tag", default="1")
+    tr.add_argument("--candidate", default="")
+    tr.add_argument("--threads", type=int, default=1)
+    tr.add_argument("--freesurfer", action="store_true")
+    tr.add_argument("--json", default="")
     s = sub.add_parser("speed")
     s.add_argument("--heads", required=True)
     s.add_argument("--candidate", required=True)
@@ -1073,7 +1234,7 @@ def main() -> int:
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
             "speed": speed, "cli": cli, "forms": forms, "steps": steps,
-            "experiment": experiment}[a.cmd](a)  # fmt: skip
+            "experiment": experiment, "trial": trial}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

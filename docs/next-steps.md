@@ -112,7 +112,7 @@ reset on, **one agent at a time**, to save usage:
   trees, `mrisp.cpp` and fs.deform's integration parameters, 3.7-14's DICOM series); glibc's double `acos` stays
   correctly rounded in `reproduce` too, as the user decided for FSL on 2026-11-04 (GLIBC-07: one unit in the last
   place on 0.05 % of arguments, no LGPL data in larmorx). Its clean rooms trail: fs.core, fs.maths, fs.mri and
-  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io, fs.labels, fs.filter and fs.surfio, each when track E
+  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io (its spec ready through part 5, §34-39, track E's relay 32, batch 152), fs.labels, fs.filter and fs.surfio, each when track E
   has made its spec ready.
 - **Wave 3.2 (the volume programs, `docs/freesurfer/queue.md` 3.2-01 to 3.2-41), by track** (the orchestrator,
   2026-11-18): **A** `mri_convert` (3.2-04 to 07), `mri_info`, `lta_convert`, `mri_add_xform_to_header`,

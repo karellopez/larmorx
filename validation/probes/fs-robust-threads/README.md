@@ -6,7 +6,7 @@ runs OpenMP's threads, one answer for any count, and every speed figure at the s
 both sides.
 
 - `threads.py [--programs register,register-ls,template,template2,coreg] [--counts 1,4,8]
-  [--sides official,port] [--repeats 2] [--json out.json]`: recorded calls (fMRIPrep's
+  [--sides official,port] [--repeats 2] [--json out.json] [--bin <larmorx-freesurfer>]`: recorded calls (fMRIPrep's
   `mri_robust_register` on ds000228-sub-pixar008's classic recording, the same with `--cost LS
   --powelltol 0.1`, sMRIPrep's `--longitudinal` `mri_robust_template` on ds004173-sub-603309's three
   T1w images, fMRIPrep's on ds005454-sub-16's two, fMRIPrep's `mri_coreg` on ds000228-sub-pixar008)

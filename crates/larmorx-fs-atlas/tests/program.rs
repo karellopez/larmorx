@@ -202,8 +202,12 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
     (sha(&morph), sha(&intens), sha(kept.as_bytes()), status)
 }
 
+/// The tests change the working directory (the program's names are relative): one at a time.
+static CWD: Mutex<()> = Mutex::new(());
+
 #[test]
 fn whole_program_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
@@ -245,10 +249,112 @@ fn whole_program_golden_and_threads() {
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 31: a reset that keeps the barrier's original volumes)
-    let want = "c139f4466302943adf888dce2cbddcc0710bacfb723d8ba3a7d9a6dcb9bc91ac 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d e5feacc8b705e4b1b4783d8da8a2e6cebe53038969f631f08bcb1009fdaf8ad9 afef0126d4458437a5f05165582a4c43e47f8ebbeee040aba998d20cb9914181";
+    let want = "6202abe7a52edb40083d8cec8cab0bef417c0444613939a6996b43848f9cb628 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 9fe01d3db8fb7fbcbbada16f42c62b2a8a4bcbd960ec73048bf16c6a6c208214 225b46d930cd3510522fa12893b3671cc585f5f00218a1d5e11a784e998ac0e9";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
         eprintln!("GOLDEN {got}");
+    }
+}
+
+/// The options recon-all does not use (spec §4.11) in one run: their files and messages hashed,
+/// the same at 1 and 3 threads.
+fn run_options(dir: &std::path::Path, threads: usize, mode: UpstreamDefects) -> (String, i32) {
+    let a = |s: &str| s.as_bytes().to_vec();
+    let argv: Vec<Vec<u8>> = [
+        "mri_ca_register",
+        "-nobigventricles",
+        "-align-after",
+        "-levels",
+        "2",
+        "-LH",
+        "-NOCEREBELLUM",
+        "-B",
+        "0.7",
+        "-scale_smoothness",
+        "0",
+        "-RESET",
+        "-ri",
+        "ri.txt",
+        "-write_gca",
+        "out.gcz",
+        "-VF",
+        "vf.txt",
+        "-mask",
+        "brainmask.mgh",
+        "norm.mgh",
+        "atlas.gca",
+        "opt.m3d",
+    ]
+    .iter()
+    .map(|s| a(s))
+    .collect();
+    let out = Buf::default();
+    let opts = RunOptions {
+        mode,
+        threads: Some(threads),
+        stage: Stage::Full,
+    };
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        Box::new(Buf::default()),
+    );
+    let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
+    let kept: String = text
+        .lines()
+        .filter(|l| {
+            !(l.contains("tsec")
+                || l.contains(" min")
+                || l.contains("took")
+                || l.starts_with("#VMPC#")
+                || l.starts_with("FSRUNTIME@")
+                || l.starts_with("Calls to")
+                || l.contains("Number of threads"))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    if std::env::var_os("LARMORX_FS_ATLAS_SHOW").is_some() {
+        eprintln!("{kept}");
+    }
+    let files: Vec<String> = ["opt.m3d", "opt.label_intensities.txt", "out.gcz", "vf.txt"]
+        .iter()
+        .map(|f| sha(&std::fs::read(dir.join(f)).unwrap_or_default()))
+        .collect();
+    (
+        format!("{} {}", files.join(" "), sha(kept.as_bytes())),
+        status,
+    )
+}
+
+#[test]
+fn stated_options_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-opt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::fs::write(
+        dir.join("ri.txt"),
+        "2 Left-Cerebral-White-Matter 1.04 0.5 110\n17 Left-Hippocampus 0.97 1.0 76\n",
+    )
+    .unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let first = run_options(&dir, 1, UpstreamDefects::Fix);
+    assert_eq!(first.1, 0, "the run failed");
+    assert_eq!(
+        run_options(&dir, 3, UpstreamDefects::Fix),
+        first,
+        "3 threads differ from 1"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let want = "40e76c26443f1f5989e3c74d9fd1674a1214808422799ca8f2011db96d2efd60 fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 bd226166b731def247c5bc9eda32baf5c7c704f290b9a7f214025b1c7d7b2f0b 4d54914d87163ac66828eeb80a207b9f4d1a660a78869f176438ef6a8c53be8a 2fe71e07824aca080f3f027459e2c9cfe480d0f1a7a05c84b5fe7af157ef373b";
+    if want != "RECORD" {
+        assert_eq!(first.0, want);
+    } else {
+        eprintln!("GOLDEN-OPTIONS {}", first.0);
     }
 }

@@ -28,6 +28,7 @@ pub mod mgh;
 pub mod model;
 pub mod morph;
 pub mod names;
+pub mod options;
 pub mod program;
 pub mod reg;
 pub mod renorm;

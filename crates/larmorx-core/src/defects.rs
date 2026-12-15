@@ -1415,6 +1415,12 @@ defects! {
         "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
     FS_279 = "FS-279", "FreeSurfer", true,
         "mri_ca_register's renormalisation builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means";
+    FS_280 = "FS-280", "FreeSurfer", true,
+        "mri_ca_register -VF with a file that cannot be made writes the vector field through no stream, a crash after the last registration, before the morph is written; larmorx ends there with 'could not open vector field file <file> for writing' (status 255) in both modes";
+    FS_1483 = "FS-1483", "FreeSurfer", true,
+        "mri_ca_register -ri: a line whose label, scale and offset do not all read keeps the previous line's values for the fields not read (on a file's first line, values never set: memory contents), and a label outside 0 to 5,307 is written outside the tables; corrected: a clear error, status 1 (reproduce keeps the previous line's values on a later line)";
+    FS_1484 = "FS-1484", "FreeSurfer", true,
+        "mri_ca_register -scale_smoothness 0 divides the distance weight by 16 after each pass but the last while the smoothness and elastic weights are divided by 4, and does not restore the distance weight at the registration's end, so each later registration starts from the reduced weight (only with -DIST): kept in both modes until measured";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,

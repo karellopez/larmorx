@@ -874,7 +874,7 @@ fn erode(s: &[bool], dims: [usize; 3]) -> Vec<bool> {
 }
 
 /// Step 11: each class's mean `max(0, mu s + o)`, then the order of the means kept per node.
-fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
+pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
     let n = atlas.ninputs;
     let nn = atlas.nodes();
     let [nx, ny, nz] = atlas.node_dims;

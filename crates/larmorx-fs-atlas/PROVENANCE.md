@@ -37,10 +37,12 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the label term (`label.rs`) | §4.8 | 27 |
 | the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3; relay 29: the affine's map of §4.9 (FS-1482), the fit's grid accumulated in double and its scale stored as a float; relay 31: step 11's ranks on the means in single precision, step 2's bin size in single precision) | §4.9, §4.10, §3.6 | 27, 29, 31 |
 | `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
+| the other stated options (relay 32, the spec's relay 33): `-LH`, `-RH` and `-NOCEREBELLUM`'s removals (`model.rs`), `-RH`'s mapping line, `-ri`'s label scales (FS-1483), `-write_gca`'s atlas and `-VF`'s vector field (FS-280) (`options.rs`), `-B`'s blur in the input's type (`image.rs`), `-scale_smoothness`'s two passes (FS-1484: `-DIST` refused, so only the smoothness weight; `descent.rs`), `-RESET`'s two resets and `EXIT_AFTER_INT` (`program.rs`) | §4.11, §3.7, §4.9 step 10 | 32 |
 
-Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists as not stated and of the stated ones this relay refuses (`-LH`, `-RH`,
-`-NOCEREBELLUM`, `-write_gca`, `-VF`, `-RESET`, `-scale_smoothness`, `-secondpassrenorm`, `-read_lta`, `-ri`'s
-files, `-B`), several inputs, the old atlas layout (version below 4), an atlas's colour table tag.
+Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists
+as not stated (`-secondpassrenorm` and `-read_lta`, which need `-align`, included), several inputs (so FS-279's
+frames are not reached), the old atlas layout (version below 4), an atlas's colour table tag (so `-write_gca` never
+writes one).
 
 
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
@@ -54,7 +56,8 @@ Diagnostics outside FreeSurfer's behaviour (environment variables; standard erro
 per descent step and per gradient), `LARMORX_CAREG_FITDUMP`, `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>`,
 `LARMORX_CAREG_RENORM_REGISTERED` (the renormalisation through registration 1's morph, FS-1482's intent),
 `LARMORX_CAREG_START=<k>:<morph>` (registration `k` from a morph file's positions), `LARMORX_CAREG_EVAL=<morph>` (the
-energies at a morph file's original and final positions, then the end), `LARMORX_CAREG_X=MOMTOL|MOMBASE|NOQUAD|UNDOSUB|UNFOLDCLR` (momentum
+energies at a morph file's original and final positions, then the end), `LARMORX_CAREG_X=MOMTOL|MOMBASE|NOQUAD|UNDOSUB|UNFOLDCLR|ONESUB` (momentum
 steps with the searched steps' tolerance, or of the base size; the line search's smoothness evaluated in full rather
 than as its quadratic in `dt`: experiments of relay 29; an undone step that subtracts its move, keeping an
-unfolding's corrections, and UNFOLDCLR, no momentum after a step that folds: relay 30), `LARMORX_CAREG_JACSCALE=<f>` (the Jacobian term's direction scaled; relay 30).
+unfolding's corrections, and UNFOLDCLR, no momentum after a step that folds: relay 30; ONESUB, one blur sub-level
+per level, as FreeSurfer's runs with `-N 1` or `-N 2` show: relay 32), `LARMORX_CAREG_JACSCALE=<f>` (the Jacobian term's direction scaled; relay 30).

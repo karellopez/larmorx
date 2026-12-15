@@ -151,13 +151,14 @@ impl Atlas {
         }
     }
 
-    /// The class of `label` at node `n`, if any (the last such class).
+    /// The class of `label` at node `n`, if any: the first such class in the stored order (spec
+    /// §4.11; a node holds several classes of one label only after `-LH`/`-RH`'s removals).
     pub fn class_of(&self, n: usize, label: u16) -> Option<usize> {
         let (a, b) = (
             self.class_start[n] as usize,
             self.class_start[n + 1] as usize,
         );
-        (a..b).rev().find(|&c| self.class_label[c] == label)
+        (a..b).find(|&c| self.class_label[c] == label)
     }
 
     /// The covariance count per class.

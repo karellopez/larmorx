@@ -348,8 +348,13 @@ log has `iter 0, gcam->neg = <n>` lines, 41 to 85 per run, each removal ending w
 - With folds still left, a descent on the Jacobian term alone (every other weight 0, no averaging,
   time step 0.1, tolerance 0.01, at most 100 steps; the gradient with the input as its own smoothed
   input). After each step the time step is set back to `parms->orig_dt`, which `mri_ca_register`
-  leaves at 0 until its last registration (`1e-6` there): every later step's search then starts
-  from 0, taken as `1e-6` with its message (FS-1407).
+  leaves at 0 in the registrations before negative nodes are allowed (registrations 1 and 2 of
+  recon-all's call, the second being `noneg pre`; `1e-6` from `noneg post` on, and the label-0
+  registration keeps it): every later step's search then starts from 0, taken as `1e-6` with its
+  message (FS-1407). With recon-all's arguments those two registrations run with `noneg` set, whose
+  retries leave no folded node after a step (or restore a state with none), so
+  `GCAMremoveNegativeNodes` returns at once there: no recon-all call reaches FS-1407 (track E's
+  R31.3, checked in mri_ca_register.cpp 1415-1531 and gcamorph.cpp 9638-9655, relay 70).
 - The descent's diagnostic `neg @ (x, y, z)` names FreeSurfer's `Gxneg`, `Gyneg`, `Gzneg`: the last
   node the metric properties counted as negative. On several threads FreeSurfer's threads race for
   them, but the line prints only when exactly one node is folded, so the value it shows is
@@ -454,8 +459,10 @@ counted function adds a call when its work is done (`gcamLogLikelihoodTerm`, `gc
 speed (relay 63: `GCAMcomputeOriginalProperties`' and `GCAMread`'s second one) as FreeSurfer makes
 them: the small case's count is 1,140 on both sides (1,139 before that correction).
 
-Defects (rows in track A's HANDOFF): **FS-1408** (e, option parsing; corrected: a clear error, status
-1): an option last on the command line without its values: `get_option` reads `argv[2]` (the null
+Defects (rows in track A's HANDOFF): **FS-271** (registered as FS-1408 until 2026-12-14, when the
+orchestrator retired FS-1408 as the same case as track E's FS-271; e, option parsing; corrected: a clear
+error, status 1, `mri_ca_register: option <argument> needs more arguments` since relay 70, the clean
+room's wording): an option last on the command line without its values: `get_option` reads `argv[2]` (the null
 pointer after the arguments) and beyond it the environment's strings; `atof`, `atoi`, `sscanf` of the
 null pointer and `TransformRead` of it crash (SIGSEGV), a name only kept is printed as `(null)` by
 glibc's `printf`, and the arguments having run out, `main` shows the help and exits 1 (`reproduce`
@@ -477,10 +484,10 @@ oracle cache at one thread, the port in both modes): the small case's 35 command
 an unknown option, missing files, the default path, the identity transform, `-mask`, `-reset`,
 `-wm`, `-vf`, `-label 0`, `-B`, `-regularize`/`-regularize_mean`, `-rh`, `-lh`, `-nocerebellum`,
 `-usevar`, every coefficient option, `-fixed`, `-optimal`, `-noneg`, `-neg`, the printing options,
-FS-1408's two forms, `-threads`, `-invert-and-save` of a morph and of a missing file): 34 identical in
+FS-271's two forms, `-threads`, `-invert-and-save` of a morph and of a missing file): 34 identical in
 `reproduce` at one thread and at four (stdout with the times masked, stderr,
 status, every file), `-align-after` not ported yet; `fix` identical but where a correction is noted
-(FS-435's help text, FS-01's NUL byte, FS-1408). The recorded heads with recon-all's call but
+(FS-435's help text, FS-01's NUL byte, FS-271, then registered as FS-1408). The recorded heads with recon-all's call but
 `-align-after` and a short schedule: ds000005 `-levels 1 -n 1` (port at 1 thread) identical;
 ds000228, ds004173 and ds005454 `-levels 2 -n 4` with the port at 4 threads: the morph identical to
 the official program's at one thread in both modes, standard output identical but for `FSRUNTIME@`'s

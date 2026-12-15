@@ -1398,7 +1398,7 @@ defects! {
     FS_270 = "FS-270", "FreeSurfer", true,
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
     FS_271 = "FS-271", "FreeSurfer", true,
-        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'option <argument> needs more arguments' (status 1) in both modes";
+        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1), in both modes for the clean room; the replica's reproduce mode gives FreeSurfer's crash (status 139) or its (null) and help (status 1)";
     FS_272 = "FS-272", "FreeSurfer", true,
         "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
     FS_273 = "FS-273", "FreeSurfer", true,
@@ -3006,9 +3006,7 @@ defects! {
     FS_1406 = "FS-1406", "FreeSurfer", true,
         "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_1407 = "FS-1407", "FreeSurfer", false,
-        "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in every registration but the last; reached by no recorded call; kept";
-    FS_1408 = "FS-1408", "FreeSurfer", true,
-        "mri_ca_register given an option without its value(s) (the option last on the command line) reads past its arguments: a value it converts or opens there crashes it, a name it only keeps is printed as (null) and the program then shows its help (status 1); corrected: a clear error, status 1";
+        "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in the registrations before negative nodes are allowed (the first two in recon-all's call); with recon-all's arguments those registrations leave no folds, so no recon-all call reaches it; kept";
     FS_1409 = "FS-1409", "FreeSurfer", true,
         "mri_ca_register's message for a T2 volume it cannot read (-t2mask, -amask) names the -mask volume (or (null)) instead of the T2 volume; corrected";
     FS_1410 = "FS-1410", "FreeSurfer", true,

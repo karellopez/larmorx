@@ -24,6 +24,7 @@ Later parts of the spec add their commands to the same probe.
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
 | `compare.py` | the comparison loop of the spec's §9, §18, §24, §33 and §39: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -222,7 +223,8 @@ The candidate is a program that takes the probe's commands (`<candidate> batch <
 working folder, making the same fixture) and prints the same lines; it runs with
 `LARMORX_UPSTREAM_DEFECTS` set to the mode (and, as the probe, without address-space randomization), and each defect it notes on a line is a line of its standard
 error `upstream defect <ID> ...` (taken out before the comparison). A difference is allowed: on a line where
-FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did; on a **memory** line (the probe's four
+FreeSurfer did not finish (`TIMEOUT`, `CRASH`) and the candidate did (or did not either: such a line is counted apart as
+"neither finished", since relay 32; a candidate that crashes or does not end is its own defect); on a **memory** line (the probe's four
 runs differ there); in `--mode fix` on a line where the candidate noted a defect; and in both modes on a line
 where the candidate noted FS-49 or FS-167 in the groups `iread`, `izread`, `irules1` and `irules1b` (the bytes a number
 cut by the end of the file takes from memory: in the probe what its own earlier calls left at the same
@@ -414,3 +416,15 @@ Part 3's groups (relay 26 of the spec finisher):
   file. The hashes hold for the prebuilt probe at its own path: a copy run from a path of another length changes
   memory lines (the program's name lies on the stack below its arguments); the build from `7031ec4c`, run from a
   path of the official one's length, gave relay 26's hashes exactly.
+- Relay 32 of the spec finisher (2026-12-15), the prebuilt probe from `58f76e4d` (parts 1 to 5): `refs` (seed 7) the
+  hashes of the spec's §9.2, §18.2, §24.2, §33.2 and §39.2 (13,199 calls: part 5's 2,560 with 558 memory or crash
+  lines, 125 exits and 94 timeouts), the same through the oracle-output cache (once with every entry re-run, then from
+  it twice) and twice without it; seed 13 without the cache (the hashes in the same sections) (log
+  `oracles/logs/fs-io-probe-r32-final-2026-12-15.log`). Parts 1 to 4's cases are unchanged; 20 of their 23 hashes too;
+  `itags`, `ifst` and `irules2` changed only on memory lines (`dump_diff.py` on the dumps of relay 30's build, run from
+  a path of the official one's length, which gives relay 30's hashes exactly, and of the new build). The probe as its
+  own candidate first differed on 1 (`--mode reproduce`) and 3 (`--mode fix`) lines of `imatz` where FreeSurfer, going
+  on from memory it never wrote, crashed in the reference runs and crashed or timed out otherwise in the candidate's
+  run; since then a line where neither finished is counted apart ("neither finished"), and the probe as its own
+  candidate has no unexplained difference in either mode (13,013 lines identical, 20 neither finished, 166 memory
+  lines, in both modes; log `oracles/logs/fs-io-probe-r32-self-2026-12-15.log`).

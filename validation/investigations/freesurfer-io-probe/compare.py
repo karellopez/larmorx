@@ -3831,8 +3831,16 @@ def main() -> int:
                 continue
             phead = pres.split(b" ", 1)[0]
             qhead = res.split(b" ", 1)[0]
-            if phead in (b"TIMEOUT", b"CRASH") and qhead not in (b"TIMEOUT", b"CRASH"):
-                t["FreeSurfer did not finish"] += 1
+            if phead in (b"TIMEOUT", b"CRASH"):
+                # FreeSurfer gave no result: a difference is allowed. Where the candidate did not finish
+                # either (relay 32: lines where FreeSurfer goes on from memory it never wrote end by a
+                # crash or by the alarm as that memory and the timing go, and the four runs can agree by
+                # chance), the line is counted apart: a candidate that crashes or does not end is a
+                # defect of the candidate, for its own tests (the spec's §39.3)
+                if qhead in (b"TIMEOUT", b"CRASH"):
+                    t["neither finished"] += 1
+                else:
+                    t["FreeSurfer did not finish"] += 1
                 noted.update(ids)
                 continue
             if mem:
@@ -3861,13 +3869,14 @@ def main() -> int:
                 print(f"DIFFERS: {b.group}: {src[:160]}")
                 print(f"    probe     {p[:200]!r}\n    candidate {q[:200]!r}")
     print(
-        f"mode {a.mode}: group, calls: identical, FreeSurfer did not finish, memory, defect "
-        "corrected, unexplained"
+        f"mode {a.mode}: group, calls: identical, FreeSurfer did not finish, neither finished, memory, "
+        "defect corrected, unexplained"
     )
     for g in groups:
         t = tally.get(g, Counter())
         print(
             f"  {g:10s} {t['calls']:6d}: {t['identical']:6d} {t['FreeSurfer did not finish']:4d} "
+            f"{t['neither finished']:4d} "
             f"{t['memory']:5d} {t['defect corrected']:5d} {t['unexplained']:5d}"
         )
     if noted:

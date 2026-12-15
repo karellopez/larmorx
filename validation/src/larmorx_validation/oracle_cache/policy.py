@@ -437,6 +437,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_robust_template",
     "mri_segment",
     "mri_segstats",
+    "mri_tessellate",
     "mri_vol2vol",
     "mris_calc",
     "seg2cc",

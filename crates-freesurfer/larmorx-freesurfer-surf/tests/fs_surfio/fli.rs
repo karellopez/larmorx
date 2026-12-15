@@ -1485,6 +1485,10 @@ pub(super) fn flr_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fa
                 None,
                 std::f64::consts::PI * radius * radius,
             )?;
+            // relay 64 of track D: fssurfio never frees the surface (its child process ends); the
+            // port leaves it too, so a timed read (fs-speed's time_surf_read_threads.sh) holds the
+            // same work on both sides
+            std::mem::forget(s);
             let Some(m) = m else {
                 o.s("NULL");
                 return Ok(());

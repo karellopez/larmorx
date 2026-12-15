@@ -485,6 +485,21 @@ medians; the digests `5b9eb12a459b1141` and `2fdad0189bd6eb85` unchanged): `MRIS
 0.436 s, `MRISreadOverAlloc` 0.320 -> 0.279 s, the normals 0.069 -> 0.045 s, the distances 0.0085
 -> 0.0065 s.
 
+Measured 2026-12-15 (relay 64 of track D, the surface normals on threads, the same answers):
+`MRIScomputeNormals`' face loop and each round's vertex loop (the surface's and the copy's) run on the run's
+threads, as FreeSurfer's OpenMP loops (`tests/normals_threads.rs`: 1, 2, 3, 5 and 8 threads give the same bits).
+`validation/probes/fs-speed/time_surf_read_threads.sh` (`flr dvs <surface> 0 0000000000000000` of ds000005's
+classic `lh`/`rh` `white` and `pial`, four reads per run, `fssurfio` with `OMP_NUM_THREADS` and `fs_surfio_probe`
+with `FS_SURFIO_PROBE_THREADS` alternating, 5 rounds, beside two other agents): medians FreeSurfer 2.40 / 1.84 /
+1.66 s, the port 3.24 / 2.82 / 2.68 s at 1 / 4 / 8 threads, the outputs the same. The port is slower at every
+count: FreeSurfer also runs `MRISMP_computeTriangleProperties`' face loop, `mrisComputeVertexDistancesWkr`'s three
+loops and `MRISMP_computeAvgInterVertexDist` on OpenMP's threads (a gdb profile at one thread: 37 % of its samples
+under `GOMP_parallel`), and at one thread the port is about 35 % slower in every part alike (a vertex's topology
+takes 112 bytes against FreeSurfer's 48, a vertex 496 against 464: `sizeof` through the unit oracle's headers). The
+port's probe also freed each surface (about 0.25 s; `fssurfio` never frees it): `flr dvs` now leaves it too.
+`fs_read_timing <surface> [rounds] [threads]` on ds000005's classic `lh.pial`: the normals 0.054 s at one thread,
+about 0.015 s at eight.
+
 Measured 2026-11-16 (relay 40 of track D, 58 commands): `vls` (`mrisurf_vals.cpp`'s marks,
 settings, rip flags, face tests, averages, medians, Gaussian, mode and soap-bubble filters and the
 long-range sampling: `MRISsampleDistances` and `MRISsampleAtEachDistance` with `FREESURFER_SEED`,

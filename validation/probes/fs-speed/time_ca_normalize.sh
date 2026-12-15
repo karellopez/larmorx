@@ -11,6 +11,7 @@
 # times; one line per run pair: round, threads, each side's status and seconds, and whether the two outputs
 # (norm.mgz, ctrl_pts.mgz: decompressed, their command lines left out) are the same (track D's relay 62). Run it
 # inside a memory box (scripts/orchestration/boxed.sh); no diagnostic level is set on the official program.
+# XFORM=talairach.m3z: the head's nonlinear morph in place of talairach.lta (a classic head; relay 64).
 set -u
 B=$1; N=$2; shift 2
 TH=()
@@ -26,9 +27,9 @@ export FREESURFER_HOME=$FSH FS_LICENSE=${FS_LICENSE:-/usr/local/freesurfer/licen
 prep() {
   rm -rf "$T/$1"; mkdir -p "$T/$1/transforms"
   cp "$MRI/nu.mgz" "$MRI/brainmask.mgz" "$T/$1/"
-  cp "$MRI/transforms/talairach.lta" "$T/$1/transforms/"
+  cp "$MRI/transforms/${XFORM:-talairach.lta}" "$T/$1/transforms/"
 }
-ARGS="-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz $FSH/average/RB_all_2020-01-02.gca transforms/talairach.lta norm.mgz"
+ARGS="-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz $FSH/average/RB_all_2020-01-02.gca transforms/${XFORM:-talairach.lta} norm.mgz"
 t() { local s e rc; s=$(date +%s.%N); "$@" > out.txt 2> err.txt; rc=$?; e=$(date +%s.%N); printf "rc=%s %.1f" "$rc" "$(echo "$e - $s" | bc)"; }
 same() {
   python3 - "$1" "$2" <<'PY'

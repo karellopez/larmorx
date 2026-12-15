@@ -36,13 +36,18 @@ use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{file_name_remove_extension, nint};
-use larmorx_freesurfer_gca::gca::{Gca, VERY_UNLIKELY, gca_source_voxel_to_prior, get_prior};
+use larmorx_freesurfer_gca::gca::{
+    Gca, VERY_UNLIKELY, gca_prior_to_node, gca_source_voxel_to_prior, get_prior,
+};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
+use larmorx_freesurfer_gca::p2s::{gca_compute_log_sample_probability, prior_to_source};
 use larmorx_freesurfer_gca::samples::{
-    GcaSample, LogProbability, gca_find_prior_gc_in, gca_find_source_gc, template_to_prior_matrix,
+    GcaSample, LogProbability, gca_find_gc, gca_find_prior_gc_in, gca_find_source_gc,
+    template_to_prior_matrix,
 };
 use larmorx_freesurfer_gca::samplesio::{gca_rank_samples, gca_remove_outlying_samples};
 use larmorx_freesurfer_gca::transform::{Transform, transform_invert};
+use larmorx_freesurfer_mri::lta::MORPH_3D_TYPE;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc_sequence, mri_copy_header};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::io_frames::mri_write_frame;
@@ -151,15 +156,25 @@ fn uniform_region(
     r: &mut Run,
     gca: &Gca,
     tal: &larmorx_freesurfer_core::affine::AffineMatrix,
-    m_l: &Matrix,
+    map: &SourceMap,
+    t: &mut Transform,
     mri: &Mri,
     v: [i32; 3],
     wsize: i32,
     label: i32,
     nsigma: f32,
-) -> bool {
-    let Some(gc) = gca_find_source_gc(g, gca, tal, m_l, v, label) else {
-        return false;
+) -> Result<bool, Fatal> {
+    let gc = match map {
+        SourceMap::Matrix(m_l) => gca_find_source_gc(g, gca, tal, m_l, v, label),
+        SourceMap::Morph => {
+            // `GCAsourceVoxelToNode` through the morph (`TransformSample`), relay 64 of track D
+            let (_, p) = gca_source_voxel_to_prior(g, r.out, r.err, r.env, gca, tal, t, v)?;
+            let n = gca_prior_to_node(g, gca, p);
+            gca_find_gc(gca, n[0], n[1], n[2], label)
+        }
+    };
+    let Some(gc) = gc else {
+        return Ok(false);
     };
     let ni = gca.ninputs.max(0) as usize;
     let whalf = (wsize - 1) / 2;
@@ -197,21 +212,33 @@ fn uniform_region(
                         max_val = val;
                     }
                     if (val - val0).abs() > thresh || (max_val - min_val).abs() > thresh {
-                        return false;
+                        return Ok(false);
                     }
                 }
             }
         }
     }
-    true
+    Ok(true)
 }
 
-/// The voxel-to-voxel matrix of the program's transform (`GCAfindSourceGC`'s).
-fn forward_matrix(t: &Transform) -> Matrix {
-    t.lta().xforms[0]
-        .m_l
-        .clone()
-        .expect("a linear transform read from a file has its matrix")
+/// How `GCAfindSourceGC` maps a source voxel to the atlas: a voxel-to-voxel transform's matrix,
+/// or a morph (through the transform itself: `TransformSample`).
+enum SourceMap {
+    Matrix(Matrix),
+    Morph,
+}
+
+/// [`SourceMap`] of the program's transform.
+fn source_map(t: &Transform) -> SourceMap {
+    if t.ttype == MORPH_3D_TYPE {
+        return SourceMap::Morph;
+    }
+    SourceMap::Matrix(
+        t.lta().xforms[0]
+            .m_l
+            .clone()
+            .expect("a linear transform read from a file has its matrix"),
+    )
 }
 
 /// `hsmooth->bins[b]` (FS-1463: a bin outside the histogram, -1 when no peak was found, reads
@@ -427,7 +454,7 @@ pub fn find_control_points(
             }
         }
     }
-    let m_l = forward_matrix(t);
+    let map = source_map(t);
     let ni = gca.ninputs.max(0) as usize;
     let mut means = vec![0.0f64; ni];
     let mut gcas_norm: Vec<GcaSample> = Vec::new();
@@ -494,13 +521,14 @@ pub fn find_control_points(
                             r,
                             gca,
                             &tal,
-                            &m_l,
+                            &map,
+                            t,
                             mri_in,
                             [xv, yv, zv],
                             image_wsize,
                             lab,
                             nsigma as f32,
-                        ) {
+                        )? {
                             let mut found = false;
                             'search: for xk in -1..=1 {
                                 for yk in -1..=1 {
@@ -510,13 +538,14 @@ pub fn find_control_points(
                                             r,
                                             gca,
                                             &tal,
-                                            &m_l,
+                                            &map,
+                                            t,
                                             mri_in,
                                             [xv + xk, yv + yk, zv + zk],
                                             image_wsize,
                                             lab,
                                             nsigma as f32,
-                                        ) {
+                                        )? {
                                             // a neighbouring voxel is uniform: the sample moves
                                             // there (FS-1461: FreeSurfer's slice offset is the
                                             // row's)
@@ -593,18 +622,36 @@ pub fn find_control_points(
                         s.means[k] = means[k] as f32;
                     }
                 }
-                transform_invert(g, r.out, r.err, r.env, r.dir, t, Some(mri_in))?;
-                let inv = t.lta().inv_xforms[0].m_l.clone().expect("a filled inverse");
-                lp.compute(
-                    g,
-                    r.out,
-                    r.err,
-                    gca,
-                    &mut region,
-                    mri_in,
-                    &inv,
-                    DEFAULT_CLAMP,
-                )?;
+                if t.ttype == MORPH_3D_TYPE {
+                    // relay 64 of track D: the samples' log probability through the morph
+                    let m = prior_to_source(
+                        g, r.out, r.err, r.env, r.dir, t, mri_in, c.p2t, false, true,
+                    )?;
+                    gca_compute_log_sample_probability(
+                        g,
+                        r.out,
+                        r.err,
+                        c.libm,
+                        gca,
+                        &mut region,
+                        mri_in,
+                        &m,
+                        DEFAULT_CLAMP,
+                    )?;
+                } else {
+                    transform_invert(g, r.out, r.err, r.env, r.dir, t, Some(mri_in))?;
+                    let inv = t.lta().inv_xforms[0].m_l.clone().expect("a filled inverse");
+                    lp.compute(
+                        g,
+                        r.out,
+                        r.err,
+                        gca,
+                        &mut region,
+                        mri_in,
+                        &inv,
+                        DEFAULT_CLAMP,
+                    )?;
+                }
                 let ordered = gca_rank_samples(&region);
                 gca_remove_outlying_samples(
                     g,

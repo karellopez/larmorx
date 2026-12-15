@@ -206,7 +206,7 @@ reset on, **one agent at a time**, to save usage:
   atlas and heads, the official program through the oracle cache, `--heads`; the replica as candidate: 122 and 125
   cases, none different); its ordinary clean room can start from them. The Voronoi diagram's working copies in the
   destination's type: `mri_ca_normalize`'s peak 587.8 MiB (was 749.1; FreeSurfer 688.2), 16.5 / 16.3 / 15.2 s against
-  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits.
+  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits. Track D's relay 64 (batch 152): `mri_ca_normalize` with a nonlinear morph (`.m3z`): FreeSurfer's morph paths (fs.gca's `p2s.rs`), bit for bit on the six classic heads' morphs and four options, the spec's §6.1 with the morph's crossings, 33.5 / 30.1 / 29.7 s against FreeSurfer's 55.0 / 52.2 / 51.5 at 1 / 4 / 8 threads, 1,347.5 MiB against 1,417.1; the surface normals on threads as FreeSurfer's, the same bits; a surface read still slower (3.24 / 2.82 / 2.68 s against 2.40 / 1.84 / 1.66: FreeSurfer runs three more of its loops on threads, and the replica's vertex records are larger), track D's next relay.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

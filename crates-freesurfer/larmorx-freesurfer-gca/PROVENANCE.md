@@ -266,4 +266,16 @@ one pass over the nodes. `src/histoscale.rs` (track C's relay 57, edited by trac
 | `utils/gca.cpp` 11223-11290 | `GCAregularizeConditionalDensities` (FS-1467) | `src/normchan.rs` |
 
 Changes: the one-channel normalization's loops read and write the control and bias volumes' buffers in the loops'
-order where they are laid out in one buffer (the same values); a morph transform is not ported yet.
+order where they are laid out in one buffer (the same values); a morph transform since relay 64 (below).
+
+## Track D's relay 64: the prior points through a morph (`mri_ca_normalize` with a `.m3z`; a new file)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 1236-1339, 1422-1459 | `GCApriorToSourceVoxelFloat`, `GCApriorToSourceVoxel` (a voxel-to-voxel linear transform's rows or a morph: `GCApriorToVoxelReal` 1000-1022, then `TransformSampleInverse`, its code dropped) | `src/p2s.rs` |
+| `utils/gca.cpp` 3995-4165 | `GCAcomputeLogSampleProbability`'s morph path (per sample `GCApriorToSourceVoxel`; the 128 reproducible ranges in order) | `src/p2s.rs` |
+
+`p2s.rs`' `prior_to_source` is what each mapping function does first (`TransformInvert`, then the rows of
+`GCAgetPriorToSourceVoxelMatrix` or the morph). `normchan.rs`' `GCAcomputeSampleCoords` and `samplesio.rs`' five
+mapping functions (track C's file: its private rows helper replaced) take it, so a morph maps there too; the linear
+transform's bits are unchanged. `(int)` of the template point is x86-64's conversion (`double_to_int_x86`).

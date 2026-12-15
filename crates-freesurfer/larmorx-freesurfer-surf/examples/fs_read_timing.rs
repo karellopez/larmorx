@@ -4,7 +4,7 @@
 //! The time each part of `MRISread` takes on a recorded surface (relay 60 of track A, the
 //! surface reads' speed; `validation/probes/fs-surfio/README.md`):
 //!
-//!     fs_read_timing <surface> [rounds]
+//!     fs_read_timing <surface> [rounds] [threads]
 //!
 //! prints the median seconds over the rounds (default 5) of: the triangle file's read
 //! (`mrisReadTriangleFile`); `MRISreadOverAlloc` whole; `MRISread` whole (so the 3-hop
@@ -61,11 +61,13 @@ fn digest(m: &Mris) -> u64 {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     assert!(
-        args.len() == 2 || args.len() == 3,
-        "usage: fs_read_timing <surface> [rounds]"
+        (2..=4).contains(&args.len()),
+        "usage: fs_read_timing <surface> [rounds] [threads]"
     );
     let rounds: usize = args.get(2).map_or(5, |r| r.parse().expect("rounds"));
     let mut g = Globals::new(UpstreamDefects::Reproduce);
+    // relay 64 of track D: the loops FreeSurfer runs on OpenMP's threads (the normals) on these
+    g.threads = args.get(3).map_or(1, |t| t.parse().expect("threads"));
     let mut sg = SurfGlobals::default();
     let env = Environment::from_pairs(vec![("SURFER_SIDEDOOR".to_owned(), "1".to_owned())]);
     let (mut out, mut err) = (std::io::sink(), std::io::stderr());

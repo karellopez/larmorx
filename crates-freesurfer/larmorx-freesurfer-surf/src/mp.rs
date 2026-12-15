@@ -50,7 +50,7 @@ use crate::coords::{Io, centre};
 use crate::dist;
 use crate::facenorm;
 use crate::mp_faster;
-use crate::mp_slow;
+use crate::mp_slow::{self, FaceStep};
 use crate::mris::Mris;
 use crate::mris_mp::MrisMp;
 use crate::topology::vertex_vsize;
@@ -1103,48 +1103,75 @@ fn mp_compute_normals(
     mris: &Mris,
 ) -> Vec<usize> {
     let nv = usz(mp.nvertices);
-    let nf = usz(mp.nfaces);
-    for k in 0..nf {
-        let v = mp_face(mp, k);
-        if shared(&mp.f_ripflag, "f_ripflag")[k] != 0 {
-            for n in 0..3 {
-                arr_mut(&mut mp.v_border, "v_border")[vix(v[n])] = 1;
+    // relay 64 of track D: FreeSurfer runs the face loop and each round's vertex loop on OpenMP's
+    // threads (their iterations never meet); the values are computed on the run's threads and
+    // stored in order ([`crate::par::map_store`]), the one thread's result at any count
+    crate::par::map_store(
+        g.threads,
+        usz(mp.nfaces),
+        mp,
+        |m, k| {
+            let v = mp_face(m, k);
+            if shared(&m.f_ripflag, "f_ripflag")[k] != 0 {
+                FaceStep::Border
+            } else {
+                let rip = shared(&m.v_ripflag, "v_ripflag");
+                if (0..3).any(|vi| rip[vix(v[vi])] == 0) {
+                    FaceStep::Normal(face_area_normal(mp_face_xyz(m, k)))
+                } else {
+                    FaceStep::Keep
+                }
             }
-        } else {
-            let rip = shared(&mp.v_ripflag, "v_ripflag");
-            if (0..3).any(|vi| rip[vix(v[vi])] == 0) {
-                mp_set_face_area_normal(mp, k);
+        },
+        |m, k, step| match step {
+            FaceStep::Border => {
+                let v = mp_face(m, k);
+                for n in 0..3 {
+                    arr_mut(&mut m.v_border, "v_border")[vix(v[n])] = 1;
+                }
             }
-        }
-    }
+            FaceStep::Normal(n) => mp_set_face_norm(m, k, n),
+            FaceStep::Keep => {}
+        },
+    );
     let mut pending: Vec<usize> = (0..nv)
         .filter(|&k| shared(&mp.v_ripflag, "v_ripflag")[k] == 0)
         .collect();
     let mut trial = 0;
     while trial < 5 && !pending.is_empty() {
         let mut next: Vec<usize> = Vec::new();
-        for &k in &pending {
-            let r = {
-                let m: &MrisMp = mp;
+        crate::par::map_store(
+            g.threads,
+            pending.len(),
+            mp,
+            |m, p| {
                 let frip = shared(&m.f_ripflag, "f_ripflag");
-                vertex_normal(sg, mris, k, &|f| frip[f] != 0, &|f| mp_face(m, f), &|v| {
-                    mp_xyz(m, v)
-                })
-            };
-            match r {
-                Some((snorm, area)) => {
-                    let area = vertex_area_share(sg, area);
-                    arr_mut(&mut mp.v_area, "v_area")[k] = area;
-                    if arr(&mp.v_origarea, "v_origarea")[k] < 0.0 {
-                        arr_mut(&mut mp.v_origarea, "v_origarea")[k] = area;
+                vertex_normal(
+                    sg,
+                    mris,
+                    pending[p],
+                    &|f| frip[f] != 0,
+                    &|f| mp_face(m, f),
+                    &|v| mp_xyz(m, v),
+                )
+            },
+            |m, p, r| {
+                let k = pending[p];
+                match r {
+                    Some((snorm, area)) => {
+                        let area = vertex_area_share(sg, area);
+                        arr_mut(&mut m.v_area, "v_area")[k] = area;
+                        if arr(&m.v_origarea, "v_origarea")[k] < 0.0 {
+                            arr_mut(&mut m.v_origarea, "v_origarea")[k] = area;
+                        }
+                        arr_mut(&mut m.v_nx, "v_nx")[k] = snorm[0];
+                        arr_mut(&mut m.v_ny, "v_ny")[k] = snorm[1];
+                        arr_mut(&mut m.v_nz, "v_nz")[k] = snorm[2];
                     }
-                    arr_mut(&mut mp.v_nx, "v_nx")[k] = snorm[0];
-                    arr_mut(&mut mp.v_ny, "v_ny")[k] = snorm[1];
-                    arr_mut(&mut mp.v_nz, "v_nz")[k] = snorm[2];
+                    None => next.push(k),
                 }
-                None => next.push(k),
-            }
-        }
+            },
+        );
         if next.is_empty() {
             pending.clear();
             break;

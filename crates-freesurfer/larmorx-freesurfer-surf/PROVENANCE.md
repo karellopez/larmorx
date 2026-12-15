@@ -166,3 +166,10 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   computed in plain arithmetic first and again with SSE's NaN rules when a NaN came out (without a
   NaN the operations and their order are the same); `MRISread` 0.494 -> 0.436 s on ds000005's
   `lh.pial`.
+- Threads (relay 64 of track D, the user's rule of 2026-11-30): `MRIScomputeNormals`' face loop and
+  each round's vertex loop (the surface's, `mp_slow`, and the copy's, `mp`), which FreeSurfer runs
+  on OpenMP's threads, run on the run's threads (`Globals::threads`; `src/par.rs`: each value
+  computed from a state no iteration writes, the values stored in increasing order on one thread),
+  the one thread's bits at any count (`tests/normals_threads.rs`, 1 to 8 threads, mutation-checked).
+  FreeSurfer's other OpenMP loops on `MRISread`'s path (the triangle properties' face loop, the
+  vertex distances' three loops, the average inter-vertex distance) still run on one thread here.

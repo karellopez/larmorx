@@ -56,7 +56,10 @@ With `--heads` it adds 7 cases on two recorded heads (`ds000005-sub-01-classic`,
 `nu.mgz`, `brainmask.mgz` and `transforms/talairach.lta`, copied into
 `<workspace>/oracles/inputs/fs-canorm-open/heads/`, with FreeSurfer's atlas `RB_all_2020-01-02.gca`): recon-all's
 call on both, and on the first `-n 2`, `-prior 0.5`, `-extra_norm 0.1`, `-noedit 1 -dilate 1`, `-fsamples` with
-`-n 1`.
+`-n 1`. Then 10 cases with a nonlinear morph in place of the linear transform (cases 1007 to 1016: each classic
+head's `transforms/talairach.m3z`, copied with the rest): recon-all's call on the six classic heads (`ds000005`,
+`ds000228`, `ds002422`, `ds004173`, `ds005003`, `ds005454`), and on `ds000005` `-n 2`, `-fsamples` with `-n 1`,
+`-nsamples` with `-n 1`, `-debug_voxel 120 110 130` with `-n 1`.
 
 Each case runs in a folder of its own (a copy of its input folder) for the official program and for each mode of the
 candidate. Compared: the exit status (a signal `n` as `128 + n`), standard output and standard error (the time in
@@ -88,6 +91,11 @@ box, 2026-12-14 (log `oracles/logs/freesurfer-canorm-open-probe-r63c.log`):
   12 identical, 92 with a notice, 0 without.
 - seed 2: 125 cases; `reproduce` 100 identical, 0 different, 25 counted; `fix` 11 identical, 89 with a notice, 0
   without.
+- The morph's cases (the replica of track D's relay 64, `--only 1007,...,1016`, 2026-12-15, log
+  `oracles/logs/freesurfer-canorm-open-probe-r64-morph.log`): 10 cases, `reproduce` 10 identical (exit status,
+  standard output and error, `norm.mgz`, `ctrl_pts.mgz` and every samples' volume); `fix` 2 identical, 8 with a
+  notice (FS-1461, FS-1469, FS-225, GLIBC-07), 0 without. The official program takes about 54 s on `ds000005`'s
+  morph at one thread (the linear call about 33 s).
 - The first run (the replica before 068265c5) found two differences: `-lh -rh` ended the replica with a panic (status
   101; FreeSurfer reads before an empty histogram's bins and ends with status 0: now FS-22, counted) and a head case
   served another spelling's cache entry (now `FS_PROBE_ARGS`).

@@ -20,6 +20,7 @@ mod cbrtf;
 mod cbrtf_glibc;
 mod choice;
 mod cos;
+mod cos_dint;
 pub(crate) mod dint;
 mod exp;
 mod exp_glibc;

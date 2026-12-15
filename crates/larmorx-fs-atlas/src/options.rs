@@ -257,8 +257,8 @@ pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
 }
 
 /// `-write_gca <file>` (spec §4.11): `writing normalized gca to <file>...` and the atlas written
-/// (zlib-compressed when the name holds `.gcz`); a file that cannot be made prints its C-style
-/// error and the program goes on.
+/// (compressed as a gzip stream when the name holds `.gcz`, as FreeSurfer's file is: relay 32); a
+/// file that cannot be made prints its C-style error and the program goes on.
 pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8]) {
     let mut m = b"writing normalized gca to ".to_vec();
     m.extend_from_slice(name);
@@ -269,7 +269,7 @@ pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8]) {
     let ok = std::fs::File::create(path_of(name)).is_ok_and(|fh| {
         let w = std::io::BufWriter::new(fh);
         if zlib {
-            let mut z = flate2::write::ZlibEncoder::new(w, flate2::Compression::default());
+            let mut z = flate2::write::GzEncoder::new(w, flate2::Compression::default());
             z.write_all(&bytes)
                 .and_then(|_| z.finish())
                 .and_then(|mut w| w.flush())

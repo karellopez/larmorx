@@ -945,8 +945,11 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             if !dj.is_finite() || !di.is_finite() {
                 break 'fix;
             }
-            new[j] -= dj;
-            new[i] -= di;
+            // each corrected mean kept in single precision (relay 32, measured on FreeSurfer's
+            // written atlas: two means corrected to the same value are then equal, so no further
+            // +-1 move separates them)
+            new[j] = (new[j] - dj) as f32 as f64;
+            new[i] = (new[i] - di) as f32 as f64;
             corrections += 1;
         }
         for (k, &c) in cls.iter().enumerate() {

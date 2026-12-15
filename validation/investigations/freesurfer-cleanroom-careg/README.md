@@ -31,7 +31,13 @@ vector of given labels, current and original positions); `fits.py` (the renormal
 FreeSurfer's recorded run); relay 29: `init_rms.py` (every descent's `init RMS` in FreeSurfer's recorded and band runs
 beside candidate logs); relay 31: `pairs.py` (the distances between every pair of a head's morphs, FreeSurfer's and
 the candidate's) and `matched.py` (a trial's four runs each against FreeSurfer's run on the same inputs, beside the
-spec's §6.3 rule, which measures every run against FreeSurfer's recorded run).
+spec's §6.3 rule, which measures every run against FreeSurfer's recorded run); relay 32: `first_steps.py` (FreeSurfer
+and the candidate with `-levels 1 -N k` and the same options, their `init RMS` lines side by side: where their steps
+part) and `fields.py` (two morphs' displacement fields per shell of distance from the brain mask's edge).
+
+Relay 32 adds `LARMORX_CAREG_UFLOOR=<f>` (the likelihood direction over `max(|gradient|, f)`, 0.5 by default as
+measured on FreeSurfer's program; 0 gives the spec's unit vector) and `LARMORX_CAREG_X=ONESUB` (one blur sub-level per
+level, as FreeSurfer's runs with a small `-N` show).
 
 ## Build and run (on the reference machine)
 

@@ -186,9 +186,11 @@ impl Atlas {
                 return Err(msg(tail, errno));
             }
         };
-        let bytes = if name.windows(4).any(|w| w == b".gcz") {
+        // a `.gcz` name is read through zlib's gzip streams, which read plain data as it is
+        // (relay 32: FreeSurfer's `-write_gca` writes gzip there, observed)
+        let bytes = if name.windows(4).any(|w| w == b".gcz") && raw.starts_with(&[0x1f, 0x8b]) {
             let mut out = Vec::new();
-            match flate2::read::ZlibDecoder::new(&raw[..]).read_to_end(&mut out) {
+            match flate2::read::MultiGzDecoder::new(&raw[..]).read_to_end(&mut out) {
                 Ok(_) => out,
                 Err(_) => raw,
             }

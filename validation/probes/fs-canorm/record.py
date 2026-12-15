@@ -12,7 +12,8 @@ the record with the commit the runs were made from (a clean one: a record stampe
 
     python -P validation/probes/fs-canorm/record.py --probe <s1.json> <s2.json> \\
         --replay reproduce:<dir> fix:<dir> --memory <memory.log> \\
-        --speed <head>:<time.log> ... --golden <official sha> --golden-fix <sha> [--commit <sha>]
+        --speed <head>:<time.log> ... --golden <official sha> --golden-fix <sha> [--commit <sha>] \\
+        [--morph <open probe's morph cases, compare.py --json>]
 """
 
 from __future__ import annotations
@@ -91,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
-    ap.add_argument("--prelude", type=int, default=68, help="the prelude's case count")
+    ap.add_argument("--prelude", type=int, default=73, help="the prelude's case count")
+    ap.add_argument(
+        "--morph",
+        type=Path,
+        help="the open probe's morph cases (compare.py --heads --only 1007,...,1016 --json; relay 64)",
+    )
     ap.add_argument(
         "--measured",
         default="",
@@ -135,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         "speed": speeds,
         "memory_speed_measured": a.measured,
     }
+    if a.morph:
+        mj = json.loads(a.morph.read_text(encoding="utf-8"))
+        rec["morph"] = {"cases": mj["cases"], "verdicts": mj["verdicts"]}
     out = REPO / "docs" / "validation" / f"{NAME}.json"
     out.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
 
@@ -143,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit "
         f"`{rec['commit']}` with `validation/probes/fs-canorm/record.py` (queue item 3.3-14: the "
-        "whole program, every option; a morph transform is not ported yet).",
+        "whole program, every option, with a voxel-to-voxel transform or a nonlinear morph).",
         "",
         "- **Replica:** crates-freesurfer/larmorx-freesurfer-atlas (src/mri_ca_normalize/) on the "
         "atlas functions of larmorx-freesurfer-gca (normchan.rs and track C's samples, outliers, "
@@ -213,21 +222,38 @@ def main(argv: list[str] | None = None) -> int:
             f"`fix` {p['fix_differ'] - p['fix_differ_without_notice']} different with a notice, "
             f"{p['fix_differ_without_notice']} without."
         )
+    if a.morph:
+        v = rec["morph"]["verdicts"]
+        md += [
+            "",
+            "## A nonlinear morph",
+            "",
+            "The open probe `validation/investigations/freesurfer-mri-ca-normalize-probe/compare.py "
+            "--heads` (cases 1007 to 1016): recon-all's call with each classic head's "
+            "`transforms/talairach.m3z` in place of the linear transform on the six reference heads, "
+            "and on ds000005 `-n 2`, `-fsamples`, `-nsamples` and `-debug_voxel`; the official program "
+            "through the oracle-output cache: "
+            f"{rec['morph']['cases']} cases, `reproduce` {v.get('identical', 0)} identical, "
+            f"{v.get('different', 0)} different; `fix` {v.get('fix-identical', 0)} identical, "
+            f"{v.get('fix-explained', 0)} different with a notice, {v.get('fix-unexplained', 0)} "
+            "without.",
+        ]
     md += [
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-atlas/tests/mri_ca_normalize_golden.rs`: 5 cases on the "
+        "`crates-freesurfer/larmorx-freesurfer-atlas/tests/mri_ca_normalize_golden.rs`: 7 cases on the "
         "probe's masked head (recon-all's call with `-c`, a float input with two regions, `-f`'s "
-        "control points with `-fsamples`, `-aseg`, `-r`'s precomputed control points), on every "
-        "platform and at 1 and 3 threads: "
+        "control points with `-fsamples`, `-aseg`, `-r`'s precomputed control points; then through a "
+        "nonlinear morph of the atlas's nodes recon-all's call and the float input with `-fsamples`), "
+        "on every platform and at 1 and 3 threads: "
         f"`reproduce` `{a.golden}` (the official program's value on the same inputs, `check.py "
         f"--golden`), `fix` `{a.golden_fix}`.",
         "",
         "## Memory",
         "",
         "`tests/parity/test_memory_peak.py` (`MRI_CA_NORMALIZE_CASES`: recon-all's call on ds000005, "
-        "one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB)"
+        "and the same with its nonlinear morph, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB)"
         + (f"; {a.measured}" if a.measured else "")
         + ":",
         "",
@@ -241,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call, both programs "
+        "`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call (with `XFORM=talairach.m3z` "
+        "the head's nonlinear morph), both programs "
         "alternating in one memory box, the same thread count on both sides (FreeSurfer's "
         "`OMP_NUM_THREADS`), medians in seconds (other agents ran beside them)"
         + (f"; {a.measured}" if a.measured else "")

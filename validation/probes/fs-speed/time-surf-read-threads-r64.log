@@ -1,0 +1,16 @@
+1 surf_read threads=1 | official rc=0 2.58 | port rc=0 3.23 | same
+1 surf_read threads=4 | official rc=0 1.84 | port rc=0 2.82 | same
+1 surf_read threads=8 | official rc=0 1.70 | port rc=0 2.87 | same
+2 surf_read threads=1 | official rc=0 2.38 | port rc=0 3.21 | same
+2 surf_read threads=4 | official rc=0 1.68 | port rc=0 2.79 | same
+2 surf_read threads=8 | official rc=0 1.86 | port rc=0 2.68 | same
+3 surf_read threads=1 | official rc=0 2.30 | port rc=0 3.24 | same
+3 surf_read threads=4 | official rc=0 1.87 | port rc=0 2.92 | same
+3 surf_read threads=8 | official rc=0 1.62 | port rc=0 2.68 | same
+4 surf_read threads=1 | official rc=0 2.40 | port rc=0 3.35 | same
+4 surf_read threads=4 | official rc=0 1.91 | port rc=0 2.88 | same
+4 surf_read threads=8 | official rc=0 1.66 | port rc=0 2.90 | same
+5 surf_read threads=1 | official rc=0 2.47 | port rc=0 3.36 | same
+5 surf_read threads=4 | official rc=0 1.64 | port rc=0 2.79 | same
+5 surf_read threads=8 | official rc=0 1.44 | port rc=0 2.34 | same
+TIME-SURF-READ-DONE

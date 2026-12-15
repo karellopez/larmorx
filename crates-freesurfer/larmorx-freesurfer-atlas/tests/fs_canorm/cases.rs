@@ -20,6 +20,8 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_atlas::mri_ca_normalize::main::run_with;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_gca::gcam::gcam_alloc;
+use larmorx_freesurfer_gca::gcam_write::{gcam_init_vol_geom, m3z_write};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_UCHAR, mri_alloc_sequence, mri_copy_header};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
@@ -92,6 +94,41 @@ pub fn canorm_files(g: &mut Gen) -> Vec<(String, Vec<u8>)> {
     }
     v.push(("ctrl_in.mgz".to_owned(), write_as(&mut c, "ctrl_in.mgz")));
     v
+}
+
+/// [`canorm_files`] and a nonlinear morph (`morph.m3z`, relay 64 of track D): the atlas's 8^3
+/// nodes (spacing 4) of the head's grid, each at its atlas voxel moved as `init.lta`'s inverse
+/// moves it (2, -1, 1 voxels) and by -2 to 2 eighths of a voxel per axis (integer arithmetic),
+/// the image and atlas geometries the head's, written as FreeSurfer's morph file.
+pub fn morph_files(fs: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
+    let mut g = Gen::new(29);
+    let geom = head(&mut g, [2, -1, 1], MRI_UCHAR, 0, 16);
+    let mut fg = Globals::new(UpstreamDefects::Fix);
+    let mut e: Vec<u8> = Vec::new();
+    let mut m = gcam_alloc(&mut fg, &mut e, 8, 8, 8).expect("a morph");
+    m.spacing = 4;
+    gcam_init_vol_geom(&mut m, &geom, &geom);
+    let d = |a: i32| f64::from(a % 5 - 2) * 0.125;
+    for i in 0..8 {
+        for j in 0..8 {
+            for k in 0..8 {
+                let n = m.node_mut(i, j, k);
+                (n.origx, n.origy, n.origz) =
+                    (f64::from(4 * i), f64::from(4 * j), f64::from(4 * k));
+                n.x = f64::from(4 * i + 2) + d(i * 7 + j * 3 + k * 5);
+                n.y = f64::from(4 * j - 1) + d(i * 3 + j * 5 + k * 7);
+                n.z = f64::from(4 * k + 1) + d(i * 5 + j * 7 + k * 3);
+            }
+        }
+    }
+    let t = tempfile::tempdir().expect("a temporary folder");
+    m3z_write(&mut fg, &mut e, Some(t.path()), &m, "morph.m3z");
+    let mut fx = fs.to_vec();
+    fx.push((
+        "morph.m3z".to_owned(),
+        std::fs::read(t.path().join("morph.m3z")).expect("the morph written"),
+    ));
+    fx
 }
 
 /// The cases every run makes, in order: the command line, then every option on the head.
@@ -229,6 +266,55 @@ pub fn prelude() -> Vec<String> {
     ] {
         out.push(line(&[], &fq, &[], &s(a)));
     }
+    // a nonlinear morph in place of the linear transform (relay 64 of track D)
+    let fm = morph_files(&fs);
+    for a in [
+        &[
+            "-c",
+            "ctrl.mgz",
+            "-mask",
+            "mask.mgz",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-fsamples",
+            "fs.mgz",
+            "-nsamples",
+            "ns.mgz",
+            "-n",
+            "1",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &["-n", "2", "inf.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
+        &[
+            "-debug_voxel",
+            "10",
+            "12",
+            "14",
+            "-n",
+            "1",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-f",
+            "control.dat",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+    ] {
+        out.push(line(&[], &fm, &[], &s(a)));
+    }
     out
 }
 
@@ -276,7 +362,7 @@ pub fn generate(seed: u64, n: usize) -> Vec<String> {
 }
 
 /// The golden cases (`tests/mri_ca_normalize_golden.rs`): recon-all's call, the float input, and
-/// the file, segmentation and precomputed control points.
+/// the file, segmentation and precomputed control points; then two with a nonlinear morph.
 pub fn golden_cases() -> Vec<String> {
     let mut g = Gen::new(11);
     let fs = canorm_files(&mut g);
@@ -319,14 +405,41 @@ pub fn golden_cases() -> Vec<String> {
         ],
     ];
     // every case on the masked head (recon-all's -mask: its background 0, FS-1462 not reached)
-    cases
+    let mut out: Vec<String> = cases
         .iter()
         .map(|a| {
             let mut v = s(&["-mask", "mask.mgz"]);
             v.extend(s(a));
             line(&[], &fs, &[], &v)
         })
-        .collect()
+        .collect();
+    // relay 64 of track D: a nonlinear morph (recon-all's call; the float input with the samples)
+    let fm = morph_files(&fs);
+    for a in [
+        &[
+            "-c",
+            "ctrl.mgz",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-fsamples",
+            "fs.mgz",
+            "-n",
+            "1",
+            "inf.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+    ] {
+        let mut v = s(&["-mask", "mask.mgz"]);
+        v.extend(s(a));
+        out.push(line(&[], &fm, &[], &v));
+    }
+    out
 }
 
 // ------------------------------------------------------------------ running a case

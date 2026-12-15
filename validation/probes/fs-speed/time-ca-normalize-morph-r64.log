@@ -1,0 +1,12 @@
+ 09:59:55 up 5 days, 18:37,  2 users,  load average: 7,33, 7,83, 7,80
+1 ca_normalize threads=1 | official rc=0 55.0 | port rc=0 33.6 | same
+1 ca_normalize threads=4 | official rc=0 52.2 | port rc=0 29.5 | same
+1 ca_normalize threads=8 | official rc=0 51.5 | port rc=0 29.7 | same
+2 ca_normalize threads=1 | official rc=0 55.5 | port rc=0 33.5 | same
+2 ca_normalize threads=4 | official rc=0 51.9 | port rc=0 30.1 | same
+2 ca_normalize threads=8 | official rc=0 50.8 | port rc=0 30.2 | same
+3 ca_normalize threads=1 | official rc=0 53.7 | port rc=0 33.0 | same
+3 ca_normalize threads=4 | official rc=0 52.6 | port rc=0 30.2 | same
+3 ca_normalize threads=8 | official rc=0 51.6 | port rc=0 29.6 | same
+TIME-CANORM-DONE
+ 10:13:19 up 5 days, 18:51,  2 users,  load average: 7,63, 7,16, 7,35

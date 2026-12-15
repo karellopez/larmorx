@@ -620,3 +620,41 @@ schedule); the port's took 1.3 seconds there (the priors through the morph once,
 their bounding boxes; no `MRIsegment`). The whole recorded call (the full schedule) is timed in the next relay: the
 replay above gives the port 1,223 s at 8 threads, FreeSurfer's 8-thread run 1,648 s (§6.4 of the spec), not a pair.
 
+
+## Speed (relay 70)
+
+Where the whole recorded call spent its time. A sampling profile of the port on recon-all's call on ds000005 at 8
+threads (gdb runs the program and stops it once a second; each stop records the live threads and the main thread's
+stack; the scripts are kept in `validation/probes/fs-speed/`: `gsample.sh`, `gscat.py`): 1,224 s, 3.73 threads busy
+on average, 57 % of the samples with one thread alive. The serial parts, as shares of the samples: the label term
+23 % (in each of its up to 100 outlier passes `MRIstdNonzero` with a 5-voxel window and `VLSTcreate` over the whole
+128^3 distance volume, which holds a few hundred label nodes; and five scans of the 2.1 million nodes), the gradient
+smoothing's `GCAMwriteMRI` and `gcamReadMRI` 12 % (the convolution itself already on threads), the node-label array
+of the likelihood energy and the label energy's scan 9 %, the unfolding's position volumes 7 %, the likelihood
+term's table of class variances 2 %, the gradient limit 2 %. FreeSurfer runs all of these on one thread too (none
+of them is an OpenMP loop at its default ROMP level); its threads are in the energies, the terms, the metric
+properties and the convolution, as the port's were.
+
+The same values, computed faster (speed only, each bit for bit; `parts`/`parts_mut` in fs.gca's `gcam_slabs.rs` cut
+the nodes into whole columns of `x`, one part per thread, the results taken in order):
+
+- The label term's outlier passes compute the standard deviation and the voxel list at the distance volume's
+  nonzero voxels only (`label_std_list`): `MRIstdNonzero` leaves every other voxel of its new volume at 0, which
+  `VLSTcreate`'s range [0.001, 1e10] leaves out, so the list holds the same voxels in the same order with the same
+  values, and `VLSTsort` (the C library's `qsort`) gets the same input.
+- The label term's main loop finds its nodes on the threads (clearing `GCAM_MANUAL_LABEL` at every node; the tests
+  read labels and positions, which the loop does not change) and then works on them in node order on one thread
+  (each node's work reads the status its neighbours' work set); `post_ant_consistency` likewise (a node's status
+  changes only when the loop reaches it), its loop order kept (`x` from the last); `copy_deltas`, `final_update`
+  (the counts added), the status reset and the control marks of the outlier passes on the threads.
+- The gradient smoothing writes each gradient field into the float volume and reads the smoothed one back on the
+  threads (each voxel and each node written once).
+- The likelihood energy's and term's node labels, the label energy (each part keeps its terms in order; the `float`
+  sum is then taken in node order on one thread), the likelihood term's class variances (each part's in its order
+  of first appearance, the parts in order: the table filled in the serial order), the gradient limit (each part's
+  first largest norm, the parts' compared in order with the same strict test: the serial loop's first largest
+  norm) and the unfolding's position read-back.
+
+On the same call (0f4aae99's build, the port alone in its box, other agents' work beside it): 898.8 s at 8 threads
+(5.6 threads busy), `talairach.m3z` and the label intensities identical to the recording; the release tests and
+`program.py`'s 40 small cases at 4 threads as before (40 identical in `reproduce`).

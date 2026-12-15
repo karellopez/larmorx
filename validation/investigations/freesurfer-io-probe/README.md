@@ -160,6 +160,30 @@ names a command is given are relative to `fx` too.
 files) and before the first FreeSurfer call of a command; within a command it is what the calls leave.
 `FS_DICOM_DEBUG` is set by the line's `+env=FS_DICOM_DEBUG=1`.
 
+### Commands of part 5
+
+A **matrix to write** is `m<rows>/<cols>/<bits>...` (real: each element's float bits, row by row) or
+`c<rows>/<cols>/<real bits>/<imaginary bits>...` (complex: each element's two parts, row by row). A **matrix
+printed** is `null`, or its type (1 real, 2 complex), rows and columns and its elements' bits row by row (a complex
+element's real then imaginary part); one of more than 65,536 elements as `fnv<FNV-1a 64>` of those bits' bytes
+(little-endian, in the same order). A data file `D` is `x<hex>` (written to `d.bin` first) or `@<fixture name>`.
+A file name to write `S` is a string (relative to `fx`): `o.mat` (removed before the call and after its bytes are
+printed), `d` (a folder), `missing/o.mat`, `ro/o.mat`, `nr` (the unreadable file: its bytes, `x`, are printed; the
+fixture's own files are never removed). `Gdiag` and `Gdiag_no` by the line's `+gdiag=` and `+gdiagno=` (`DIAG_SHOW`
+is `40`, `DIAG_VERBOSE` `10000000`).
+
+| Command | Calls | Prints |
+|---|---|---|
+| `mvm cv rv sv ncv nrv ncm nrm k` | `VolSS2MosSS(cv, rv, sv, ncv, nrv, ncm, nrm, &cm, &rm, k ? &oob : NULL)` [§35] | the return, `cm`, `rm` (-7 where untouched) and `oob` (7 where untouched or not given) |
+| `mmv cm rm ncm nrm ncv nrv nsv k` | `MosSS2VolSS(cm, rm, ncm, nrm, ncv, nrv, nsv, &cv, &rv, &sv, k ? &oob : NULL)` [§35] | the return, `cv`, `rv`, `sv`, `oob` (as `mvm`) |
+| `mck` | `CheckMosaic()` [§35] (its lines on standard output) | the return |
+| `mip` | `Matlab_Install_printf` of a function of the probe's [§38] | the return |
+| `mlw N M S` | `MatlabWrite(M, S, N)`, `N` a string or `null` [§36] | the return, `errno`, the file's bytes (`nofile` when it is not a regular file) |
+| `mfw N r c b... S` | `MatFileWrite(S, floats, r, c, N)` with the `max(0, r c)` float bits `b` [§36] | as `mlw` |
+| `mlr k D` | `MatlabRead(D)` (`k` 1) or `MatlabRead2(D)` (`k` 2) [§37] | the matrix and `errno` |
+| `mfr t D` | `MatFileRead(D, t)` [§38] | `null`, or the structure's type, rows, columns, imaginary flag, name length and version and its data (`t` 0: rows × columns bytes; `t` 4: rows × columns floats, as bytes; `x` when that count is 0 or below; more than 65,536 bytes as `fnv<FNV-1a 64>`; `data` for another `t`; `null` when there is none); then `errno` |
+| `mrc V D` | `ReadMatlabFileContents(D)`: `null`, or the count of variables, `MLFCprint(stdout, …)`'s return (its lines on standard output) and `MLFCfree`'s; then, when `V` is not `null`, `ReadMatlabFileVariable(D, V)` [§38] | those, the matrix and `errno` |
+
 ## The licence check
 
 No command of this probe reaches FreeSurfer's licence check (which prints the licence file's lines at any

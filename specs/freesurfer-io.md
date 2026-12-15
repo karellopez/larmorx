@@ -1552,7 +1552,9 @@ FS-01's byte) as in §1. A **`long32`** is a 32-bit signed integer; FreeSurfer p
 as the unsigned value of its 32 bits (-1 prints `4294967295`). **`errno`** is part of every result,
 as in §25: an allocation that fails sets 12. "Memory never written" and "memory contents" mark values
 FreeSurfer takes from memory; larmorx uses 0 there in both modes and notes the defect named and
-FS-245 (the result depends on memory contents: never compared).
+FS-245 (the result depends on memory contents: never compared). The diagnostic settings the readers
+look at are the bits of `Gdiag`, `DIAG_SHOW` (`0x40`) and `DIAG_VERBOSE` (`0x10000000`), and the index
+`Gdiag_no` (-1 when unset). No function of this part runs on threads (one answer for any thread count).
 
 ## 35. Mosaics
 
@@ -1706,9 +1708,9 @@ than the machine allows: FS-243 (larmorx refuses above 256 MiB of numbers as suc
   name equals `varname`; `ERROR: varname <varname> not found in <fname>\n` (standard output) and
   `NULL`.
 - `MLFCprint(fp, mlfc)`: `mfile: <fname>\n`, `number of variables: <n>\n`, then for each `n = <i>
-  ---------------------\n`, its name and a new line, and `MatrixPrint(fp, matrix)` (§ fs.core's
-  matrix printing, precision 5); 0. `MLFCfree`: 0. `Matlab_Install_printf`: keeps a function it never
-  calls; 0.
+  ---------------------\n`, its name and a new line, and the matrix printed to `fp` as
+  `specs/freesurfer-maths.md` §8.6's `MatrixPrint` prints it (5 decimals); 0. `MLFCfree`: 0.
+  `Matlab_Install_printf`: keeps a function it never calls; 0.
 
 ## 39. Validation plan (part 5)
 

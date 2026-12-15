@@ -371,6 +371,9 @@ hashes in the notes below):
 | `irules1b` | 1, 7 | 65 | 0 | 0 | 0 | `a801ee8bbbfac8d616de688a0907aceadfb11ab3b612a1283af00d6d4b541fc1` |
 | all | | 2,601 | 316 | 5 | 0 | |
 
+**Relay 33's probe** (2026-12-15: the probe rebuilt from commit 4b0bd026 with part 6's commands): the nine groups'
+cases and hashes are unchanged, seeds 7 and 13 **(observed**, log `oracles/logs/fs-io-probe-r33-final-2026-12-15.log`**)**.
+
 **Relay 32's probe** (2026-12-15: the probe rebuilt from commit 58f76e4d with part 5's commands): the nine groups'
 cases and hashes are unchanged, seeds 7 and 13 **(observed)**.
 
@@ -829,17 +832,26 @@ encodings of matrices, geometries, colour tables and frames). Before the first F
 
 `compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
 lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
-it (2026-12-15, the prebuilt probe from commit 58f76e4d, the batch given relatively, log
-`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`; relays 25's, 26's and 30's in the notes below the table):
+it (2026-12-15, the prebuilt probe from commit 4b0bd026, the batch given relatively, log
+`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`; relays 25's, 26's, 30's and 32's in the notes below the table):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
-| `itags` | 11, 12 | 500 | 77 | 54 | 0 | `49a5a5a6870cfacba013e8e3e1aff6f720660325f763052ece3e9171715d1581` |
+| `itags` | 11, 12 | 500 | 79 | 54 | 0 | `c9c60c2eff27acacc49a5e9b9b699b7349941e1e05da1bddc75ffa24cc69aeda` |
 | `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
 | `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
-| `ifst` | 14, 16, 17 | 450 | 17 | 5 | 0 | `d539ff3a24de0648073356c8341a539c5bc39265481f26b8d4c5a8c6cba1f9e1` |
-| `irules2` | 11 to 17 | 1,706 | 367 | 15 | 0 | `ad6482c9be49fe5eba244642574137e49af547099b4843e5ec7091b1013b28b3` |
-| all | | 3,361 | 524 | 74 | 0 | |
+| `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
+| `irules2` | 11 to 17 | 1,706 | 369 | 15 | 0 | `6a1c7fe45d056fca8dc76520c0ac01130e1af75acfce2700450bdc7eea3d8cc1` |
+| all | | 3,361 | 529 | 74 | 0 | |
+
+Relay 33 (the probe rebuilt with part 6's commands, from commit 4b0bd026): `ictab` and `ivgs` unchanged; `itags` and
+`ifst` back to relay 30's hashes and `irules2` `6a1c7fe4...` (369), from relay 32's `49a5a5a6...` (77), `d539ff3a...`
+(17) and `ad6482c9...` (367): 8, 5 and 87 lines differ between the two probes, each a memory line in both or in one of
+them, except 2 `fsr` lines of `irules2` where a scan-parameters tag ends inside its flip angle and FreeSurfer completes
+the double with 7 bytes of its stack, which hold an address the rebuild moved (§17.1's cut number, FS-167: a slot line
+of §18.3; its four runs agree, so it is no memory line); relay 32's probe run from a path of the official one's length
+gives relay 32's hashes exactly (`dump_diff.py`) **(observed)**. With `--seed 13` only `itags` changed
+(`e972e019...`, 88 memory or crash, 67 exits, relay 30's again).
 
 Relay 32 (the probe rebuilt with part 5's commands, from commit 58f76e4d): `ictab` and `ivgs` unchanged; `itags` (from
 relay 30's `c9c60c2e...`, 79 memory or crash), `ifst` (`3cc5bc14...`, 18) and `irules2` (`65e684dc...`, 369) changed
@@ -859,7 +871,7 @@ cut by the end of the file from memory it never wrote (FS-49, FS-167, FS-192: a 
 allowed in both modes unless the notice says `as in FreeSurfer`, §18.3), as §9.2's note says.
 
 With `--seed 13` (other cases of the seeded groups, `irules2` the same), without the cache, 2026-12-15: `itags`
-`a9f68b6b...` (82 memory or crash, 67 exits; relay 30's `e972e019...`, 88; relay 26's `d2aa2d65...`, 79), `ictab` `7cc8f1a6...` (62), `ivgs`
+`e972e019...` (88 memory or crash, 67 exits, as relay 30's; relay 32's `a9f68b6b...`, 82; relay 26's `d2aa2d65...`, 79), `ictab` `7cc8f1a6...` (62), `ivgs`
 `d2a2d7c9...` (17), `ifst` `f176b0d8...` (16, 4 exits; relay 26's `49cb9dce...`, 15), `irules2` as above (**(observed)**). The 74 exits are skips whose length cannot be allocated (status 254 after `TAGskip`'s, `znzTAGskip`'s
 or `skip_tag`'s message: negative lengths, and lengths beyond the probe's 1 GiB of address space, FS-178).
 
@@ -1186,8 +1198,9 @@ and 2's cases are unchanged and their hashes (§9.2, §18.2) were checked on it 
 reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-09, log
 `oracles/logs/fs-io-probe-r26-final-2026-12-09.log`; the same on relay 30's rebuilt probe, seeds 7 and 13, 2026-12-14,
-log `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`, and on relay 32's, 2026-12-15, log
-`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`):
+log `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`, on relay 32's, 2026-12-15, log
+`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`, and on relay 33's, 2026-12-15, log
+`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
@@ -1504,7 +1517,7 @@ notes, which also say why the hashes hold for the probe at its own path only).
 reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-14, log
 `oracles/logs/fs-io-probe-r30-final-2026-12-14.log`; the same on relay 32's rebuilt probe, seeds 7 and 13, 2026-12-15, log
-`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`):
+`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`, and on relay 33's, log `oracles/logs/fs-io-probe-r33-final-2026-12-15.log`):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
@@ -1752,14 +1765,14 @@ of a matrix they could not allocate (§37, FS-243), which with a size of 2^24 ro
 time (`TIMEOUT`). No command reaches FreeSurfer's licence check (the probe's binary does not contain it). The probe
 was rebuilt for part 5 (from commit 58f76e4d, sha256 `246da1af...`; the build adds part 5's calls); parts 1 to 4's cases are unchanged and their hashes were checked on it
 (§9.2, §18.2, §24.2, §33.2): the hashes of 20 of their 23 groups are unchanged; `itags`, `ifst` and `irules2` changed only
-on memory lines (§18.2's note).
+on memory lines (§18.2's note). The probe was rebuilt again for part 6 (§47.1).
 
 ### 39.2 The groups and their reference hashes
 
 `compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)**
 on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry
 re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-15, log
-`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`):
+`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`; relay 33's rebuilt probe in the note below the table):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
@@ -1770,6 +1783,17 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 | `imatz` | 37 | 300 | 135 | 43 | 42 | `262acbbc3680c882a57b3155b02fabaa33b282cdb3615a4a84de174048355bdd` |
 | `irules5` | 35 to 38 | 457 | 131 | 2 | 40 | `f7e56f682f39578077fdf32858ac2a36a17dc88ced1d56f53c42f2952defaa13` |
 | all | | 2,560 | 558 | 125 | 94 | |
+
+**Relay 33's probe** (2026-12-15, rebuilt from commit 4b0bd026 with part 6's commands; log
+`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`, beside two other agents' work): `imos`, `imatw`, `imat5` and
+`irules5` unchanged at seeds 7 and 13; **`imat4` and `imatz` varied from pass to pass**: `imat4` `2ed4cbb4...` (89
+memory or crash, 15 exits, 12 timeouts) through the cache and in the second run without it, `196bb885...` (90, 15, 12)
+in the first; `imatz` `09cf73ee...` (126, 43, 53) and `07465ce9...` (127, 43, 52); at seed 13 `bedec0d6...` (87, 17,
+12) and `a3287433...` (119, 51, 52) **(observed)**. Their cases are the same: a few of their readings take about the
+alarm's second (§39.1), so whether they end before it depends on the machine's load, and so does the line's result and
+the hash. The hashes above hold on a quiet machine (relay 32's passes agreed); under load, compare a candidate rather
+than the hash: a line where FreeSurfer did not finish allows any candidate result, and a candidate that does not finish
+where FreeSurfer did is a difference to look at (its own speed, or the load: run that line again alone).
 
 With `--seed 13`, without the cache, the same day: `imos` `cc2c1095...` (13 memory or crash), `imatw` `c6296776...`
 (0), `imat4` `a4af4d44...` (87 memory or crash, 17 exits, 11 timeouts), `imat5` `263962d2...` (138, 80, 4), `imatz`
@@ -2096,7 +2120,9 @@ standard error, so the lines do not depend on where the loop runs. `MRIreadType`
 environment a call that reaches it would end with `FREESURFER_HOME is not defined` without reading a licence (no line
 of part 6 does, **(observed)**). The probe was rebuilt for part 6 (from commit 4b0bd026, sha256 `f9d21822...`; the
 build adds part 6's calls and the `G` entries); parts 1 to 5's cases are unchanged and their hashes were checked on
-it (§9.2, §18.2, §24.2, §33.2, §39.2): @@OLDPARTS@@
+it (§9.2, §18.2, §24.2, §33.2, §39.2): 24 of their 29 hashes are unchanged at seed 7; `itags`, `ifst` and `irules2`
+changed on memory lines and on two lines of a number cut by the end of the file (§18.2's note); `imat4` and `imatz`
+varied from pass to pass with the machine's load (§39.2's note).
 
 ### 47.2 The groups and their reference hashes
 
@@ -2162,7 +2188,13 @@ values, `errno`, every message byte for byte (the readers' errors and the NUL by
 warnings of the NIfTI-only tags, `DIAG_INFO`'s and `DIAG_SHOW`'s lines, `.xfm` reader's errors); in `--mode
 reproduce` also FreeSurfer's readings of FS-1485 (`fix` with a notice). The probe as its own candidate: no
 unexplained difference in either mode; part 6's 1,694 lines 1,688 identical and 6 different on memory lines only, the same in both
-modes (**(observed)**, 2026-12-15, log `oracles/logs/fs-io-probe-r33-part6-final-2026-12-15.log`); @@SELFALL@@
+modes (**(observed)**, 2026-12-15, log `oracles/logs/fs-io-probe-r33-part6-final-2026-12-15.log`); the whole loop (parts 1 to 6, 14,893 calls, log `oracles/logs/fs-io-probe-r33-final-2026-12-15.log`) with
+`--mode fix` 14,702 identical, 21 neither finished, 170 memory lines and no unexplained difference; with `--mode
+reproduce` 14,552 identical, 23 neither finished, 316 memory lines and 2 lines whose FreeSurfer result depends on the
+environment's size in a way the four reference runs did not reveal (a `ctr` of `irules2`: FS-189's structure 3 of a
+count of 3, a table in the candidate's run and `Duplicate structure 3` in the reference's; an `mlr 2` of `imat4` with
+`DIAG_SHOW`: FS-245's bytes past a name's end): a candidate notes those defects there and the lines are allowed (§18.3,
+§39.3); the probe as its own candidate notes nothing.
 
 ### 47.4 The defects of part 6 (index)
 

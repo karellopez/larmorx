@@ -24,7 +24,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33 and §39: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39 and §47: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -465,3 +465,16 @@ Part 3's groups (relay 26 of the spec finisher):
   run; since then a line where neither finished is counted apart ("neither finished"), and the probe as its own
   candidate has no unexplained difference in either mode (13,013 lines identical, 20 neither finished, 166 memory
   lines, in both modes; log `oracles/logs/fs-io-probe-r32-self-2026-12-15.log`).
+- Relay 33 of the spec finisher (2026-12-15), the prebuilt probe from `4b0bd026` (parts 1 to 6): part 6's five groups
+  (1,694 calls: `imgh` 500 with 79 memory or crash lines and 54 exits, `itag6` 400 with 14 and 46, `ixfm` 300, `ireg`
+  300, `irules6` 194 with 8 and 10) the same through the oracle-output cache (once with every entry re-run, then from it
+  twice) and twice without it; seed 13 without the cache (the spec's §47.2); the probe as its own candidate on them: no
+  unexplained difference in either mode (log `oracles/logs/fs-io-probe-r33-part6-final-2026-12-15.log`). Parts 1 to 5
+  on the rebuilt probe (log `oracles/logs/fs-io-probe-r33-final-2026-12-15.log`): 24 of their 29 hashes unchanged;
+  `itags`, `ifst` and `irules2` changed on memory lines and on 2 `fsr` lines of a number cut by the end of the file,
+  which FreeSurfer completes from its stack (`dump_diff.py` against relay 32's build run from a path of the official
+  one's length, which gives relay 32's hashes exactly); `imat4` and `imatz` varied from pass to pass, beside two other
+  agents' work: a few of their readings take about the alarm's second. The probe as its own candidate over all six
+  parts: no unexplained line with `--mode fix`; with `--mode reproduce` 2 lines whose result depends on the
+  environment's size (FS-189's `ctr`, FS-245's `mlr 2`), allowed for a candidate that notes those defects (the
+  spec's §47.3).

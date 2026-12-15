@@ -3608,7 +3608,9 @@ class Gen:
                     b += be32(30) + be32(len(raw) + 1) + raw
                 if nm == "w/d/t.xfm":
                     self._add(files, "D" + b"w/d".hex())
-                if nm not in ("w/missing.xfm", "w"):
+                if (
+                    nm not in ("w/missing.xfm", "w") and len(nm) < 200
+                ):  # a long name: no such file can exist
                     self._add(files, self._sized(self.fent("F", nm, 0, {0: self.xfm_text(r)})))
                 if r.random() < 0.3:
                     self._add(files, "D" + b"w/transforms".hex())

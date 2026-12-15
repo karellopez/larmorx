@@ -354,7 +354,8 @@ pub fn renormalize(
     // the MR histogram's bins (step 2)
     let vmin = data.iter().copied().fold(f32::INFINITY, f32::min) as f64;
     let vmax = data.iter().copied().fold(f32::NEG_INFINITY, f32::max) as f64;
-    let mut b = (vmax - vmin) / 255.0;
+    // the bin size held in single precision (step 2)
+    let mut b = ((vmax - vmin) / 255.0) as f32 as f64;
     if byte_input && b < 1.0 {
         b = 1.0;
     }
@@ -902,15 +903,25 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             .zip(&old)
             .map(|(&c, &m)| (m * sc.scale[lab(c)] + sc.offset[lab(c)]).max(0.0))
             .collect();
-        let order = |v: &[f64]| -> Vec<usize> {
-            let mut idx: Vec<usize> = (0..v.len()).collect();
-            idx.sort_by(|&i, &j| v[i].total_cmp(&v[j]));
+        // the ranks (relay 32, MUST): a stable sort of the means rounded to single precision,
+        // from the class order at the first sort and from the previous ranking at each re-sort
+        let order = |v: &[f64], from: &[usize]| -> Vec<usize> {
+            let mut idx = from.to_vec();
+            idx.sort_by(|&i, &j| {
+                (v[i] as f32)
+                    .partial_cmp(&(v[j] as f32))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             idx
         };
-        let before = order(&old);
+        let classes: Vec<usize> = (0..cls.len()).collect();
+        let before = order(&old, &classes);
+        let mut after = order(&new, &classes);
         let mut corrections = 0;
         'fix: while corrections < 11 {
-            let after = order(&new);
+            if corrections > 0 {
+                after = order(&new, &after);
+            }
             let Some(r) = (0..cls.len()).find(|&r| lab(cls[before[r]]) != lab(cls[after[r]]))
             else {
                 break;

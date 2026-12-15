@@ -195,6 +195,12 @@ reset on, **one agent at a time**, to save usage:
   a short schedule 58 / 34 / 31 s against 194 / 179 / 175 at 1 / 4 / 8 threads (the renormalisation 1.3 s against
   131); FS-1412..FS-1417. Left: the other heads, the whole call's timing, FS-1482's measurement, the fold descent's
   check, FS-1408 retired in favour of FS-271 (the orchestrator, 2026-12-14), the validation record.
+  Track A's relay 70 (batch 154): FS-1408 retired in favour of FS-271 (the replica's default message now the clean
+  room's) and FS-1417 in favour of FS-279 (each input against its own channel's means by default, rule A); the serial
+  node scans of the label term, the gradient smoothing and the energies on threads, the same bits (1,224 s to 899 s
+  alone at 8 threads): recon-all's whole call on ds000005 1,006.6 s against FreeSurfer's 1,790.2 s at 8 threads and
+  1,313.7 s against 1,978.9 s at 4 (medians of 3, other jobs beside them, the same morph in every pair). Left: the
+  1-thread timing, the other heads, FS-1482's rule D, the fold descent's check, the validation record (relay 71).
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

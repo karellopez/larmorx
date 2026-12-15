@@ -1398,7 +1398,7 @@ defects! {
     FS_270 = "FS-270", "FreeSurfer", true,
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
     FS_271 = "FS-271", "FreeSurfer", true,
-        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'option <argument> needs more arguments' (status 1) in both modes";
+        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1), in both modes for the clean room; the replica's reproduce mode gives FreeSurfer's crash (status 139) or its (null) and help (status 1)";
     FS_272 = "FS-272", "FreeSurfer", true,
         "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
     FS_273 = "FS-273", "FreeSurfer", true,
@@ -1414,7 +1414,7 @@ defects! {
     FS_278 = "FS-278", "FreeSurfer", true,
         "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
     FS_279 = "FS-279", "FreeSurfer", true,
-        "mri_ca_register's renormalisation builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means";
+        "mri_ca_register's renormalisation (and mri_ca_label's) builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means (reproduce: the first frame's); for an image of bytes the frames after the first never reach a fit in either mode (only the first frame survives the structures' erosion)";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,
@@ -3006,9 +3006,7 @@ defects! {
     FS_1406 = "FS-1406", "FreeSurfer", true,
         "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_1407 = "FS-1407", "FreeSurfer", false,
-        "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in every registration but the last; reached by no recorded call; kept";
-    FS_1408 = "FS-1408", "FreeSurfer", true,
-        "mri_ca_register given an option without its value(s) (the option last on the command line) reads past its arguments: a value it converts or opens there crashes it, a name it only keeps is printed as (null) and the program then shows its help (status 1); corrected: a clear error, status 1";
+        "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in the registrations before negative nodes are allowed (the first two in recon-all's call); with recon-all's arguments those registrations leave no folds, so no recon-all call reaches it; kept";
     FS_1409 = "FS-1409", "FreeSurfer", true,
         "mri_ca_register's message for a T2 volume it cannot read (-t2mask, -amask) names the -mask volume (or (null)) instead of the T2 volume; corrected";
     FS_1410 = "FS-1410", "FreeSurfer", true,
@@ -3023,8 +3021,6 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a label outside the label table in the file norm_offset.plt is written outside FreeSurfer's tables; larmorx stops with a clear error, status 1";
     FS_1415 = "FS-1415", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
-    FS_1417 = "FS-1417", "FreeSurfer", true,
-        "mri_ca_register -align-after (and mri_ca_label) renormalizing an atlas of several inputs fits each input's image histograms against the atlas's histograms of its first input; kept in both modes (no multi-input atlas to measure against)";
     FS_1416 = "FS-1416", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,

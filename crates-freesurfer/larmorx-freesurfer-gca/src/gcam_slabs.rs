@@ -164,3 +164,60 @@ impl<T: Copy + Default> Window<T> {
         })
     }
 }
+
+/// Runs `f(first, part)` on `items` cut into at most `threads` consecutive parts of whole `unit`s
+/// of items (`first`: the part's first item), the first part on the calling thread and the others
+/// on scoped threads; the results in the parts' order (relay 70: the node scans of the energies
+/// and terms, speed only: each part reads and writes its own items).
+pub(crate) fn parts_mut<T: Send, R: Send>(
+    threads: usize,
+    items: &mut [T],
+    unit: usize,
+    f: impl Fn(usize, &mut [T]) -> R + Sync,
+) -> Vec<R> {
+    let unit = unit.max(1);
+    let units = items.len().div_ceil(unit);
+    let nt = threads.clamp(1, units.max(1));
+    if nt == 1 {
+        return vec![f(0, items)];
+    }
+    let per = units.div_ceil(nt) * unit;
+    let f = &f;
+    std::thread::scope(|s| {
+        let mut it = items.chunks_mut(per).enumerate();
+        let (_, first) = it.next().expect("a part");
+        let hs: Vec<_> = it
+            .map(|(k, part)| s.spawn(move || f(k * per, part)))
+            .collect();
+        let mut out = vec![f(0, first)];
+        out.extend(hs.into_iter().map(|h| h.join().expect("a morph thread")));
+        out
+    })
+}
+
+/// [`parts_mut`] for items only read.
+pub(crate) fn parts<T: Sync, R: Send>(
+    threads: usize,
+    items: &[T],
+    unit: usize,
+    f: impl Fn(usize, &[T]) -> R + Sync,
+) -> Vec<R> {
+    let unit = unit.max(1);
+    let units = items.len().div_ceil(unit);
+    let nt = threads.clamp(1, units.max(1));
+    if nt == 1 {
+        return vec![f(0, items)];
+    }
+    let per = units.div_ceil(nt) * unit;
+    let f = &f;
+    std::thread::scope(|s| {
+        let mut it = items.chunks(per).enumerate();
+        let (_, first) = it.next().expect("a part");
+        let hs: Vec<_> = it
+            .map(|(k, part)| s.spawn(move || f(k * per, part)))
+            .collect();
+        let mut out = vec![f(0, first)];
+        out.extend(hs.into_iter().map(|h| h.join().expect("a morph thread")));
+        out
+    })
+}

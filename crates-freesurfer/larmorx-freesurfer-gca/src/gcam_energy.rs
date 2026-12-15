@@ -34,7 +34,7 @@ use crate::gca::{Gc1d, Gca};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
 use crate::gcam_init::gc_of;
 use crate::gcam_parms::GcamParms;
-use crate::gcam_slabs::{Window, slab_rounds};
+use crate::gcam_slabs::{Window, parts, parts_mut, slab_rounds};
 
 /// `GCAM_IGNORE_LIKELIHOOD`, `GCAM_LABEL_NODE`, `GCAM_NEVER_USE_LIKELIHOOD` (`include/gcamorph.h`).
 pub const GCAM_USE_LIKELIHOOD: i32 = 0x0000;
@@ -147,9 +147,16 @@ pub(crate) struct NodeLabels {
 
 impl NodeLabels {
     /// The labels of `gcam`'s nodes.
-    pub(crate) fn new(gcam: &Gcam) -> NodeLabels {
+    pub(crate) fn new(gcam: &Gcam, threads: usize) -> NodeLabels {
+        let mut labels = vec![0i32; gcam.nodes.len()];
+        // the nodes read on the run's threads (relay 70; speed only)
+        parts_mut(threads, &mut labels, 1, |first, part| {
+            for (l, n) in part.iter_mut().zip(&gcam.nodes[first..]) {
+                *l = n.label;
+            }
+        });
         NodeLabels {
-            labels: gcam.nodes.iter().map(|n| n.label).collect(),
+            labels,
             w: gcam.width,
             h: gcam.height,
             d: gcam.depth,
@@ -444,12 +451,21 @@ fn gcam_jacobian_energy_work(
 /// `gcamLabelEnergy(gcam, mri, label_dist)`: the sum in `float` of `|label_dist|` over the nodes
 /// with `GCAM_LABEL_NODE` set that are not position-invalid (serial).
 pub fn gcam_label_energy(gcam: &Gcam) -> f64 {
+    gcam_label_energy_threads(gcam, 1)
+}
+
+/// [`gcam_label_energy`] with the nodes scanned on `threads` threads, each part keeping its label
+/// nodes' terms in order, then summed in node order on one thread (relay 70; the same `float` sum).
+pub fn gcam_label_energy_threads(gcam: &Gcam, threads: usize) -> f64 {
+    let terms = parts(threads, &gcam.nodes, 1, |_, part| {
+        part.iter()
+            .filter(|n| n.status & GCAM_LABEL_NODE != 0 && n.invalid != GCAM_POSITION_INVALID)
+            .map(|n| n.label_dist.abs())
+            .collect::<Vec<f32>>()
+    });
     let mut s = 0.0f32;
-    for n in &gcam.nodes {
-        if n.status & GCAM_LABEL_NODE == 0 || n.invalid == GCAM_POSITION_INVALID {
-            continue;
-        }
-        s = sse::add(s, n.label_dist.abs());
+    for t in terms.iter().flatten() {
+        s = sse::add(s, *t);
     }
     f64::from(s)
 }
@@ -553,7 +569,7 @@ fn gcam_log_likelihood_energy_work(
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let bytes = VolumeSampler::new(mri);
-    let labels = NodeLabels::new(gcam);
+    let labels = NodeLabels::new(gcam, g.threads);
     let labels = &labels;
     let fast = |x: i32, s: &mut f64, t: &mut String| -> bool {
         let Some(b) = bytes else {
@@ -668,7 +684,7 @@ pub fn gcam_compute_sse(
     if !dzero(parms.l_label) {
         // gcamLabelEnergy counts its calls (gcamorph.h's gcamLabelEnergy_nCalls; relay 68)
         let calls_t = std::time::Instant::now();
-        let e = gcam_label_energy(gcam);
+        let e = gcam_label_energy_threads(gcam, g.threads);
         g.gcam_calls.add(gcam_call::LABEL_ENERGY, calls_t);
         label_sse = sse::mul64(parms.l_label, e);
     }

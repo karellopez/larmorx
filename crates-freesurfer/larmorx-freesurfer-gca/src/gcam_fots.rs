@@ -137,6 +137,9 @@ pub fn gcam_find_optimal_time_step(
     let mut start_dt = scale * orig_dt / 2560.0;
     let mut max_dt = scale * orig_dt * 25600.0;
     let show_neg = env.get("SHOW_NEG").is_some();
+    // FS-1481's count (R29.4; a measuring setting, not an option): with LARMORX_MEASURE_FS1481 set,
+    // one line on standard error each time the range's first step folds the morph (relay 70)
+    let measure_1481 = env.get("LARMORX_MEASURE_FS1481").is_some();
 
     let mut i = 0;
     loop {
@@ -182,6 +185,13 @@ pub fn gcam_find_optimal_time_step(
                 );
             }
             if gcam.neg > 0 && dequal(parms.dt, start_dt) {
+                if measure_1481 {
+                    let _ = writeln!(
+                        err,
+                        "FS-1481 measure: the first step folds {} nodes (noneg {}, dt {:e}, the search's best so far {:e})",
+                        gcam.neg, parms.noneg, parms.dt, min_dt
+                    );
+                }
                 start_dt *= 0.1;
                 parms.dt /= 4.0;
                 parms.dt *= 4.0;

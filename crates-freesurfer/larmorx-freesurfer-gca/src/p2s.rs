@@ -3,7 +3,7 @@
 // 2026 Karel Lopez Vilaret.
 //! The atlas's prior points to the image through a program's transform, a voxel-to-voxel linear
 //! transform or a morph (track D's relay 64: `mri_ca_normalize` with a `.m3z`): FreeSurfer 8.2.0's
-//! `GCApriorToSourceVoxelFloat` and `GCApriorToSourceVoxel` (`utils/gca.cpp` 1236-1460). A linear
+//! `GCApriorToSourceVoxelFloat` and `GCApriorToSourceVoxel` (`utils/gca.cpp` 1236-1459). A linear
 //! transform maps a prior point by the prior-to-source matrix
 //! ([`crate::samples::prior_to_source_matrix`]); a morph maps it to the atlas's template volume
 //! (`GCApriorToVoxelReal(gca, gca->mri_tal__, ...)`: the prior-to-template matrix through

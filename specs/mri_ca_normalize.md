@@ -2,8 +2,8 @@
 
 Status: complete for the replica's scope (queue item 3.3-14: the command line, the atlas's edits, the inputs, the
 segmentation-driven and the atlas-driven normalisations, what it prints and writes, every message, the exit statuses,
-the defects with their switches and the validation plan, §14). A morph transform (a `.m3z` file) is not covered yet:
-it comes with `mri_ca_register`'s morph paths. Written by the replica's author (track D, relay 63) as the spec writer:
+the defects with their switches and the validation plan, §14), a voxel-to-voxel transform or a nonlinear morph (a
+`.m3z` file, §6.1; track D's relay 64). Written by the replica's author (track D, relays 63 and 64) as the spec writer:
 behaviour, maths, conventions and messages, for the clean room, which works from this file, the library modules'
 specs and black-box runs of the official program only:
 
@@ -233,8 +233,11 @@ FreeSurfer's field memory holds there).
 ### 6.1 Voxels and prior points
 
 The transform is an array of one voxel-to-voxel transform (`specs/freesurfer-io.md` §144) from the input's voxels to
-the atlas template's; its inverse is computed when it is first needed (§144 item 4; no message). The prior grid and
-the template: `specs/freesurfer-mri-ca-register.md` §3.3.
+the atlas template's, or a GCA morph (a `.m3z` file: §142, §144 item 2); its inverse is computed when it is first
+needed (§144 item 4; no message): a morph's inverse index volumes on the combined volume's grid (its image's extent
+must be the input's, else the program ends with item 4's message). The prior grid and the template:
+`specs/freesurfer-mri-ca-register.md` §3.3. The rules below are the voxel-to-voxel transform's; **a morph** changes
+only how a point crosses between the input and the template (the parts marked *Morph*).
 
 - **A voxel to its prior point:** the voxel through the transform's matrix (§144 item 9: `float` coordinates through
   the first three rows in `float`, widened to `double`), narrowed to `float`; that template point to the prior grid
@@ -242,12 +245,20 @@ the template: `specs/freesurfer-mri-ca-register.md` §3.3.
   template's voxel-to-RAS matrix, both `float`, multiplied in `float`, applied in `float`), each coordinate rounded
   (`nint`). A point outside the prior grid is clamped into it and is "outside" (no prior there where the rule says
   so). **Its node:** the clamped prior point's node (`(int)((double) p × prior spacing / node spacing)` per axis), never
-  outside.
+  outside. *Morph:* the voxel's coordinates (as `float`s) through the morph (§144 item 6: its inverse index volumes
+  sampled trilinearly, times the spacing), that template point to the prior grid as above.
 - **A prior point to a voxel:** the matrix `M` = the inverse transform's matrix times (the template's RAS-to-voxel
   matrix times the prior grid's voxel-to-RAS matrix), each product as `specs/freesurfer-maths.md` §2.5's (`float`
   matrices); `(xp, yp, zp, 1)` through `M` (§2.5) gives `float` coordinates. **Mapped strictly:** outside when a
   coordinate is below 0 or above the extent minus 1 (as `float`), the voxel `nint` of each coordinate. **Mapped by
-  rounding:** the voxel `nint` of each coordinate, outside when that index lies outside the volume.
+  rounding:** the voxel `nint` of each coordinate, outside when that index lies outside the volume. *Morph:* the prior
+  point to the template's voxel (the template's RAS-to-voxel matrix times the prior grid's voxel-to-RAS matrix, as
+  above, applied as §144 item 9 applies a matrix: `float` coordinates through its first three rows in `float`, widened
+  to `double`), each coordinate converted to `int` (truncated toward zero; NaN or a value outside the `int` range gives
+  the smallest `int`, as the official x86-64 build converts), that atlas voxel through the morph (§144 item 7: its
+  node's position, the node's validity **ignored**), its `float` coordinates mapped strictly or by
+  rounding as above. A morph of spacing 0 or without nodes ends the program at the first point mapped (§144's FS-857
+  and FS-861, both modes).
 - **The prior of a label at a point** (and "no point": 1e-10): `specs/freesurfer-mri-ca-register.md` §3.3's rule
   (never 0).
 - **A class at a voxel or a prior point:** the class of that label at the node (none when the node has no class of
@@ -265,8 +276,8 @@ points...`.
 ### 6.3 The sample coordinates
 
 The inverse made; with a voxel-to-voxel transform `INFO: compute sample coordinates transform`, the transform's
-matrix as `specs/freesurfer-maths.md` §8.6's print gives it (5 decimals), `INFO: transform used`; then each sample whose prior point maps strictly inside the combined volume takes that voxel (the
-others keep theirs). A transform that is not voxel to voxel: no lines, and the first mapping ends the program with
+matrix as `specs/freesurfer-maths.md` §8.6's print gives it (5 decimals), `INFO: transform used` (a morph: only `INFO: transform used`); then each sample whose prior point maps strictly
+inside the combined volume takes that voxel (the others keep theirs). A transform that is not voxel to voxel: no lines, and the first mapping ends the program with
 `GCApriorToSourceVoxelFloat: needs vox-to-vox transform` (`ERROR_BADPARM`; as every such error, after the C
 library's message for the last error number: **(observed)** with the probe's RAS-to-RAS transform `Numerical result
 out of range`, left by an earlier `exp` that underflowed, `specs/freesurfer-core.md` §2).
@@ -462,11 +473,14 @@ left; the mask is read and closed again for every input; a forced sample of labe
   `float` head, a mask, a T2-like volume, a segmentation, voxel-to-voxel and RAS-to-RAS transforms, a control-point
   file, control-point volumes, renormalisation files; runs the official program (`FS_DISABLE_LANG=1`, one thread,
   through the oracle-output cache) and a candidate in both modes on every option above, the command line's failures
-  and seeded combinations; `--heads` adds recon-all's call on the recorded heads. Never a diagnostic setting:
+  and seeded combinations; `--heads` adds recon-all's call on the recorded heads, and the same call with each
+  classic head's nonlinear morph (`transforms/talairach.m3z`) in place of the linear transform, with four of the
+  options on one head. Never a diagnostic setting:
   `-v`/`-V`, `DIAG*` (the licence check prints the licence file from a diagnostic level of 1), nor `-diag`.
   **(observed)** the replica, 2026-12-14: seed 1 with the heads 122 cases (104 identical, 18 counted as undefined in
   FreeSurfer), seed 2 125 cases (100 identical, 25 counted); none different, the default's differences all with a
-  notice (the probe's README).
+  notice (the probe's README). **(observed)** 2026-12-15, the morph's 10 cases: all identical; the default's
+  differences all with a notice.
 - **recon-all's recorded calls** (six classic, six v8 runs: `mri_ca_normalize -c ctrl_pts.mgz -mask brainmask.mgz
   nu.mgz <atlas> transforms/talairach.lta norm.mgz`): `norm.mgz` and `ctrl_pts.mgz` byte for byte (their command
   lines aside) in `reproduce`; standard output as recon-all's log (the time masked). The default differs by FS-1461

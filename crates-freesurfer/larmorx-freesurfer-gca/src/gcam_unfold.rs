@@ -37,6 +37,7 @@ use crate::gcam::{
 use crate::gcam_fots::gcam_find_optimal_time_step;
 use crate::gcam_gradient::{gcam_compute_gradient, gcam_compute_rms};
 use crate::gcam_parms::GcamParms;
+use crate::gcam_slabs::parts_mut;
 use crate::gcam_step::gcam_apply_gradient;
 
 /// `MAX_NEG_ITER`: the Jacobian-only steps of [`gcam_remove_negative_nodes`] at most.
@@ -221,16 +222,21 @@ pub fn gcam_read_positions_from_mri(
         );
     }
     if let Some(fl) = Floats::new(mri_pos, 3) {
-        for x in 0..gcam.width {
-            for y in 0..gcam.height {
-                for z in 0..gcam.depth {
-                    let (px, py, pz) = (fl.get(x, y, z, 0), fl.get(x, y, z, 1), fl.get(x, y, z, 2));
-                    let n = gcam.node_mut(x, y, z);
-                    n.x = f64::from(px);
-                    n.y = f64::from(py);
-                    n.z = f64::from(pz);
+        // the columns of x on the run's threads, each node from its own voxel (relay 70; speed
+        // only)
+        let du = gcam.depth.max(0) as usize;
+        let col = gcam.height.max(0) as usize * du;
+        if col > 0 {
+            let fl = &fl;
+            parts_mut(g.threads, &mut gcam.nodes, col, |first, part| {
+                for (k, n) in part.iter_mut().enumerate() {
+                    let (x, r) = (((first + k) / col) as i32, (first + k) % col);
+                    let (y, z) = ((r / du) as i32, (r % du) as i32);
+                    n.x = f64::from(fl.get(x, y, z, 0));
+                    n.y = f64::from(fl.get(x, y, z, 1));
+                    n.z = f64::from(fl.get(x, y, z, 2));
                 }
-            }
+            });
         }
         return Ok(());
     }

@@ -109,8 +109,7 @@ itself start with `-`. **FS-271**: an option given fewer arguments than it takes
 FreeSurfer reads past the arguments. Where the missing argument is a number or a file read at once (`-T`, `-DIAG`,
 `-invert-and-save`) it crashes (**(observed)**: `-dt` alone and `-T` alone end with signal 11 and print nothing);
 both modes print the messages up to there and end with `mri_ca_register: option <argument> needs more arguments`
-(standard error, status 1; the replica registers the same case as **FS-1408**, with its own wording of the
-message). A missing name the option only keeps prints as `(null)` and the program goes on as
+(standard error, status 1). A missing name the option only keeps prints as `(null)` and the program goes on as
 FreeSurfer's does (**(observed)**: `-mask` alone prints `using MR volume (null) to mask input volume...`, then the
 help, status 1; `-L a.m3z` prints `reading previously computed atlas xform a.m3z and applying inverse registration
 (null)`, then the help). Numbers are read as C's `atof` and `atoi` read them (no error: text that is no number
@@ -155,8 +154,8 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `TL` | file | `reading temporal lobe atlas from <file>...` | a first registration with a temporal-lobe atlas |
 | `RELABEL` | `r` | `%srelabeling nodes with MAP estimates` (`""` or `"not "`) | relabelling during the descent (§4.5) |
 | `RELABEL_AVGS` | `n` | `relabeling nodes with MAP estimates at avgs=%d` | the averages from which nodes are relabelled (default -1: never) |
-| `RESET_AVGS` | `n` | `resetting metric properties at avgs=%d` | the averages at which the original positions are reset (default 0, §4.5) |
-| `RESET` | | `resetting metric properties...` | the original positions reset to the current ones before the registration and before the last |
+| `RESET_AVGS` | `n` | `resetting metric properties at avgs=%d` | the averages at which the original positions are reset (default 0, §4.5; the original volumes of §4.4's barrier are never reset, relay 32) |
+| `RESET` | | `resetting metric properties...` | the original positions reset to the current ones before the registration and before the last (the original volumes stay, §4.4) |
 | `VF` | file | `writing vector field to <file>...` | the displacements written as text (§3.7) |
 | `INSERT` | `label intensity x y z whalf` | `inserting label %d (%s) at (%d, %d, %d) with intensity = %d, in %d voxel nbhd` (the label's name, §3.8) | a label inserted into the atlas; more than 20: `mri_ca_register: too many insertions (%d) specified` (status 1 after the error text, `ERROR_NOMEMORY`) |
 | `MASK` | file | `using MR volume <file> to mask input volume...` | §3.2's mask |
@@ -669,8 +668,14 @@ section says).
   The energy uses the input itself; the gradient uses the input blurred by the level's σ (§4.5).
 - **Jacobian barrier** `E_J = Σ_p t · [ f(a₁(p) / a₁⁰(p)) + f(a₂(p) / a₂⁰(p)) ]` with `f(r) = log(1 + exp(−k r))`,
   `k` = `exp_k` (20 by default; `-K`), `t` the input's slice thickness (1 mm in recon-all's), where `a₁` and `a₂` are
-  the node's two signed parallelepiped volumes (§4.4.1) and `a⁰` the same at the original positions; a term whose
-  original volume is 0 is left out. Where `−k r > 200` FreeSurfer takes `f = 0` for `a₁` and `f = 200` for `a₂`
+  the node's two signed parallelepiped volumes (§4.4.1) and `a⁰` the **original volumes**: the same volumes at the
+  nodes' positions when the morph is made (the affine's placement, §4.3), computed once and **never recomputed** in
+  recon-all's call (MUST; relay 32, the clean room's item 210). The resets of §4.5 step 2 (and `-reset`, §2.3) change
+  the original positions `φ⁰` (the smoothness term's reference, below, and the file's original positions, §3.5), not
+  these volumes; no unfolding, fold descent, registration or relabelling changes them. So the barrier always measures
+  a cell against its size under the affine: with the affine's placement every parallelepiped's original volume is the
+  same number up to rounding (FREE: computed per node from the initial positions, as FreeSurfer does in single
+  precision, or once from the affine). A term whose original volume is 0 is left out. Where `−k r > 200` FreeSurfer takes `f = 0` for `a₁` and `f = 200` for `a₂`
   (FS-272, below).
 - **Smoothness** `E_S = Σ_p (1 / n_p) Σ_q |d(q) − d(p)|²`, `d(p) = φ(p) − φ⁰(p)` the displacement from the original
   position, `q` over the 26 neighbours of `p` with each index clamped to the grid (so a border node counts itself in
@@ -733,7 +738,11 @@ later searches start from 1e-6 in every registration anyway.)
 2. **Levels** `ℓ` = 5, 4, 3, 2, 1, 0 (six by default, `-LEVELS`). The gradient's averages `a` start at 256 (`-A`) and
    are divided by 4 (integer division) after each level: 256, 64, 16, 4, 1, 0. At the start of the level where `a`
    equals the reset averages (0 by default: the last), `resetting metric properties...`: the current positions become
-   the original positions (`φ⁰ := φ`) and the original parallelepipeds are recomputed from them. Then the level's
+   the original positions (`φ⁰ := φ`: the smoothness term's reference from then on, §4.4, and what the file holds as
+   original positions, §3.5). **The original volumes `a⁰` of the barrier are not recomputed** (MUST; relay 32, the
+   clean room's item 210; this spec said they were until relay 32): they stay the affine placement's (§4.4), in every
+   registration, so a cell that registrations 1 and 2 compressed is still measured against its affine size in
+   registrations 3 and 4. Then the level's
    smoothness weight `λ_S = λ_S(base) / (a + 1)` (`setting smoothness cost coefficient to %2.3f`: 0.156, 0.615,
    2.353, 8.000, 20.000, 40.000 for base 40; 0.008, 0.031, 0.118, 0.400, 1.000, 2.000 for base 2, **observed**).
 3. Within a level, **sub-levels** of blur: σ starts at 2 (`-S`) and is divided by 4 after each, while it is at least
@@ -768,7 +777,8 @@ One descent on a fixed blur and averages `a`:
       the step search's own fold tests are those of §4.7;
    5. the RMS after the step, and its percentage change `c = 100 (rms_last − rms) / rms_last` (0 when `|rms_last| <
       FLT_EPSILON`, 2⁻²³).
-3. **Stopping** (MUST): a step whose change is 0 or below is undone (the saved positions restored); small steps
+3. **Stopping** (MUST): a step whose change is 0 or below is undone (the positions saved before its move restored,
+   an unfolding's corrections after the move included: §4.7's "Taking a move back"); small steps
    switch the integration between searched and momentum steps, and the descent ends when neither kind makes progress
    (§4.7's last paragraph gives the exact rule, relay 29).
 
@@ -813,7 +823,27 @@ whose direction is FreeSurfer's own (MUST: it decides where the registration goe
 
 **A step** of size `dt` moves every node that is not position-invalid by `Δ(p) = dt · g(p) + 0.9 · Δ_last(p)` (the
 momentum, `-M`; `Δ_last` cleared at the start of each descent, after a fold retry and when the integration
-switches); undoing a step subtracts the last `Δ`.
+switches).
+
+**Taking a move back** (MUST; relay 32, the clean room's item 209; this paragraph replaces the earlier "undoing a step
+subtracts the last `Δ`"), two ways:
+
+- **Restoring the saved positions**: the positions of every node are saved just before a step's move (after its
+  search), and three events put them back: a step that is **undone** (§4.6 step 3, its change `c ≤ 0`), an unfolding
+  that leaves negative nodes (§4.6 step 4, `unfolding failed`), and the no-folds rule's 51st halving that still folds.
+  Whatever moved the nodes after the step's move (the unfolding's rounds, the fold descent) is dropped with it: the
+  nodes are exactly where they were before the step. After an undone step the RMS is computed again at the restored
+  positions, and that value is the next step's `rms_last` (§4.7's exact rule, item 2: with the label distances of the
+  undone step's gradient). A restore leaves `Δ_last` as it was (the restored step's own move); after an undone step
+  this does not matter, because a switch or the descent's end, which clear it, always follows (the exact rule).
+- **Subtracting the move** (`φ := φ − Δ`, which also clears `Δ_last`): only the step search's trial candidates (§4.7,
+  each applied, its RMS taken, taken back) and the no-folds rule's halvings (§4.6 step 4: each halved retry takes the
+  previous retry back this way). FREE: in double precision `φ + Δ − Δ` can differ from `φ` in its last bit.
+
+(The clean room's experiment of subtracting instead of restoring an undone step lowered its single-run mean
+distances by 0.12, 0.01 and 0.001 mm on three heads, 0.4855 to 0.366 mm on ds000228-sub-pixar008, with its fold
+counts unchanged: within what any small change does to a single run, which §6.3's several-runs rule absorbs.
+FreeSurfer restores.)
 
 **The searched step** (FreeSurfer's line search; FREE in its mechanics, but the path matters in a non-convex
 problem: a clean room that changes it checks the band; relay 29 states it exactly, the values in `double` unless
@@ -995,6 +1025,38 @@ equals the gradients computed (629 on ds000005-sub-01's recorded run: its `Calls
   of this spec is the missing **length limit** (§4.7 step 5; this spec's §2.3 row called `-MAX_GRAD` "no effect"
   until relay 31): §6.8 measures FreeSurfer's own program without it.
 
+**What keeps FreeSurfer's folds and flat cells few in registrations 2 to 4** (MUST; relay 32, the clean room's item
+210: a candidate with the length limit made about twice FreeSurfer's unfoldings and about ten times its cells below
+0.2 of the median volume, growing from registration to registration). Read from FreeSurfer's source, point by point:
+
+- **The original volumes** (the likely main cause; this spec's own error until relay 32): FreeSurfer's barrier
+  measures every cell against its volume under the affine for the whole program (§4.4's `a⁰`, §4.5 step 2): the
+  resets at each registration's last level change the original positions only. A barrier re-based at each reset
+  measures a cell already compressed to a fraction `q` of its affine size as `1`, so it lets the cell shrink to about
+  `0.2 q` before resisting as FreeSurfer's does at 0.2 (`f(r) = log(1 + exp(−20 r))`: 0.018 at `r` = 0.2, 0.127 at
+  0.1, 0.693 at 0), and each later reset compounds it: no flat cells after registration 1, more after each later
+  one, folds sooner in registration 3, all as the candidate measured. FreeSurfer's cells compressed in registrations
+  1 and 2 keep their barrier in registrations 3 and 4.
+- **No other test on a step**: nothing limits a node's move, `dt` or the momentum. §4.7 step 5 limits the
+  direction `g` only; the move `dt · g + 0.9 Δ_last` has no limit of its own. With folds allowed (registrations 3
+  and 4) a step that folds is kept and unfolded (§4.6 step 4), never retried or shortened.
+- **The momentum after an unfolding**: the unfolding does not change `Δ_last`. The next momentum step adds 0.9 times
+  the step's own move (as it was before the unfolding) at every node, the nodes the unfolding moved included. After
+  a fold descent (not reached on the recorded heads) `Δ_last` is the fold descent's last round's move (its search
+  clears the momentum, its move sets it: `dt* · g` of its own gradient).
+- **The step search with folds allowed**: a candidate's RMS is §4.4's four weighted energies and nothing else; a
+  negative node counts only through the barrier (`f(r)` ≈ `−k r` for `r` well below 0; FS-272's limit beyond
+  `−k r` = 200). Its fold tests are §4.7's: 1.1 (a first candidate that folds: `b := b / 10`, the same candidate
+  again) applies with folds allowed too; 1.2 only under the no-folds rule; the refinement keeps a folding candidate
+  when the folding rule is 0 or below.
+- **Neither an unfolding nor a reset changes the original volumes** (the first point); the unfolding changes positions
+  only (§4.7's unfolding), a reset the original positions only.
+- **The positions' precision**: double precision throughout. A step's move is formed in single precision (`dt · g +
+  0.9 Δ_last` from single-precision numbers) and added to the double position; the unfolding rounds every node's
+  position to single precision when it starts (each time a step leaves negative nodes) and its means are
+  single-precision; the volumes are single precision (§4.4.1). FREE: double precision throughout is well within the
+  band (whose perturbations, one unit of the input's last digit, move far more).
+
 ### 4.8 The label term (MUST unless marked)
 
 Recomputed at every gradient (§4.7 step 1) while `λ_L` is not 0 (registrations 1 to 3; it does nothing in
@@ -1119,12 +1181,19 @@ the morph as registration 1 left it.
 Messages in this order:
 
 1. `renormalizing by structure alignment....`. A voxel of the (masked) input is a *border voxel* when one of its 6
-   neighbours (indices clamped) differs from it by 15 or more (frame 0).
+   neighbours (indices clamped) differs from it by 15 or more (frame 0; the difference of the two values in single
+   precision). Border voxels never enter a histogram (step 3.2).
 2. Per input frame (recon-all: one) `renormalizing input #<f>`; every label's scale 1, offset 0, not *computed*. The
    frame's value range `[v_min, v_max]` (all voxels) gives the **MR histogram**: 256 bins of size `b = (v_max −
-   v_min) / 255` (raised to 1 for byte and 16-bit inputs when below 1); a value `v` counts in bin `nint((v − v_min) /
-   b)` clamped to `[0, 255]`; bin `i` stands at the position `(i + 1) · b` (FS-274: one bin above the values it
-   counts when `v_min` is 0; with recon-all's bytes, bin `i` counts the value `i` and stands at `i + 1`).
+   v_min) / 255` (raised to 1 for byte and 16-bit inputs when below 1; `b` held in single precision); a value `v`
+   counts in bin `nint((v − v_min) / b)` (the quotient in double) clamped to `[0, 255]`; bin `i` stands at the
+   position `(i + 1) · b` (FS-274: one bin above the values it counts when `v_min` is 0; with recon-all's bytes, bin
+   `i` counts the value `i` and stands at `i + 1`). An input type whose range FreeSurfer does not compute (64-bit
+   integers, for one; not recon-all's): FS-1412. **Several frames** (not recon-all's; relay 32, track A's facts):
+   steps 2 to 11 run for frame 0 to the end, its class means changed (step 11), before frame 1's step 2 begins, so
+   frame 1's atlas histograms (step 3.3, built from the first frame's means: FS-279) use the means frame 0's step 11
+   changed; the file of step 10 is written again for each frame (the last frame's remains), and `EXIT_AFTER_INT` ends
+   the program after frame 0's.
 3. For each label `l` of the **alignment list**, in this order: 4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7,
    46, 18, 54, 10, 49, 12, 51, 16, 60, 28, 14, 15:
    1. **The structure** `S_l`: the input voxels whose prior point's most probable label (ties: the later stored) is
@@ -1173,7 +1242,9 @@ Messages in this order:
    their windows (step 3.4) are pooled, and those of 18, 54, 17, 53 too; 11 and 50 are refitted on the pooled caudate
    histogram (window [50, 100]), then 18, 54, 17, 53 on the pooled one (window [50, 90]), each as step 3.7 (its own
    atlas histogram; the pooled histogram's peak) with the lines `<Name> (<l>): linear fit = %2.2f x + %2.1f (peak =
-   %2.0f), gca=%2.1f` or the rejection line; a fit there makes the label computed.
+   %2.0f), gca=%2.1f` or the rejection line; a fit there makes the label computed. A pooled histogram or a label's
+   atlas histogram without a peak: FS-1413 (that label's fit is rejected). (**Observed** by track A on its
+   renormalisation case: the same output with and without the variable.)
 5. Every label not computed (all label numbers in ascending order): scale 1, offset 0; its atlas histogram's peak,
    when it has one: `gca peak <Name> = %2.5f (%2.0f)` and `P_l` := that position (labels without one print nothing
    and keep `P_l`, 0 when never set).
@@ -1197,10 +1268,14 @@ Messages in this order:
    %2.3f) to %2.1f (was %2.1f)` (`P' / P`, the old scale, `P'`, `P`); its scale times `P' / P`; `P := P'`.
 10. `saving intensity scales to <base>.label_intensities.txt` and the file (§3.6); it cannot be made: `mri_ca_register:
     could not open intensity tracking file <file>` (status 255). With the environment variable `EXIT_AFTER_INT` set the
-    program ends here, status 0.
+    program ends here, status 0 (**observed**, track A's renormalisation case: right after the file is written).
 11. **The atlas's class means change**, per node-grid point (x outermost, then y, then z): each class's mean `μ`
     becomes `max(0, μ s_l + o_l)` (its label's scale and offset). Then **the order is kept**: the classes sorted by
-    their mean before and after (ascending; equal means keep the class order); scanning the ranks from the lowest, at
+    their mean before and after (ascending; a stable sort: equal values keep the order they stand in, the class order
+    at the first sort, the previous ranking's order at each re-sort). **The ranks compare the means rounded to single
+    precision** (MUST; relay 32, track A's relay 69: two classes whose means round to the same `float` are equal,
+    although their double values differ; ranking the doubles changed two nodes' corrections on ds000005-sub-01), while
+    the means themselves and the corrections below are computed in double; scanning the ranks from the lowest, at
     the first rank whose label differs before and after, with `i` the class at that rank after and `j` the class
     whose label held that rank before: `p_i`, `p_j` the priors of their labels at the node-grid point's own prior point
     (§3.3's rule; both below `FLT_EPSILON` in magnitude: no more corrections at this node); `λ = p_i / (p_i + p_j)`, `δ_j = (μ_j − μ_i) λ`, `δ_i =
@@ -1208,8 +1283,8 @@ Messages in this order:
     below 1 in magnitude the larger (`δ_j` when `|δ_j| > |δ_i|` and `δ_j` is not 0, else `δ_i` when not 0) becomes ±1;
     `μ_j −= δ_j`, `μ_i −= δ_i` (a non-finite `δ`: no more corrections at this node); re-sort and rescan from the lowest
     rank; after the 11th correction no more at this node. Then each class takes its new mean (a label whose scale is
-    below `FLT_EPSILON` in magnitude keeps its old one). Computed in double precision, stored as `float` (FREE beyond
-    that). Registrations 2 to 4 use these means.
+    below `FLT_EPSILON` in magnitude keeps its old one). Computed in double precision, stored as `float` (the ranks'
+    single-precision comparison above is MUST; FREE beyond that). Registrations 2 to 4 use these means.
 12. `GCAmapRenormalizeWithAlignment() took <minutes> min` *(time)*.
 
 What moves the result (MUST): the alignment list and its windows, the rejections, the fit's scale (offset 0), the
@@ -1538,8 +1613,11 @@ else ran on the machine.
 | FS-1401 (track A's) | the Jacobian term's limit (scale a node's Jacobian gradient to the largest gradient length when it is more than 10 times that) never applies: the largest length it uses is always 0 (§4.7 step 4) | rule D: kept in both modes (no limit) until measured | the same |
 | FS-1402 (track A's) | the smoothness energy's sum depends in its last bits on the thread count (strides of the node grid per thread; §4.4) | the one-thread value at every thread count (one answer for any count) | the one-thread value |
 | FS-1407 (track A's) | the fold descent's later rounds search from the program's base step, which is 0 in registrations 1 and 2: the search takes 1e-6 and prints `orig dt = 0 in gcamFindOptimalTimeStep` (standard error) each time (§4.7's fold descent; not reached by recon-all's call, whose first two registrations never keep a fold) | kept (the same step and message) | the same |
-| FS-1408 (track A's) | the same case as FS-271 (an option last without its values), registered by the replica with its own message | as FS-271 | as FS-271 |
 | FS-1411 (track A's) | `-TR`, `-TE` and `-alpha` change the inputs' parameters after the program kept the files' values for a FLASH or parameter atlas's model, so that model uses the files' values (§2.3; not recon-all's atlas) | the given values | the files' values |
+| FS-1412 (track A's) | the renormalisation (§4.9 step 2) on an input of a type whose value range FreeSurfer does not compute (64-bit integers, for one) builds its histograms from a range of memory contents (not recon-all's bytes) | the input's own range | the same (rule A; memory contents are not reproduced) |
+| FS-1413 (track A's) | with `FS_USE_HISTO_COMBOS` set (§4.9 step 4; not recon-all's), a pooled histogram or a label's atlas histogram without a peak is read before its first bin (memory contents) | the value read there is 0, so that label's fit is rejected | the same |
+| FS-1414 to FS-1416 (track A's) | the renormalisation's diagnostic file `norm_offset.plt`, written and read only with a diagnostic level this program's validation never sets (§9): a label outside the label table written outside FreeSurfer's tables (FS-1414), the reading ending the program at the end of the file unless its last line is the last label (FS-1415), a file that cannot be opened written through a null stream (FS-1416) | a clear error, status 1 (FS-1414, FS-1416); the reading stops at the end of the file (FS-1415) | the same |
+| FS-1417 (track A's) | the same case as FS-279 (every input frame fitted against the first frame's means), registered by the replica, which keeps FreeSurfer's behaviour in both modes (no multi-input atlas to measure against) | FS-279's row and FS-1417's differ: the orchestrator keeps one ID and one decision (relay 32's report) | the first frame's means |
 | FS-1481 | the step search: a first candidate that leaves negative nodes lowers the search's lower bound tenfold but is tried again at the same size (the same folds); under the no-folds rule the search then returns no step, so the descent's step moves nothing although a smaller step might not fold (§4.7's searched step, 1.1) | rule D: kept in both modes until measured (whether recon-all's heads reach it: the replica counts it) | the same |
 | FS-1482 | the renormalisation by structure alignment (§4.9) is meant to use the morph registration 1 made (the program asks for that morph's inverse after registration 1, and runs registration 1 with a twentyfold smoothness to make it smooth for this use), but the map from input voxels to the atlas made with the initial morph is still there, so the request keeps it: the structures, histograms and scales come from the affine's placement (§4.9's map; with `-L` the morph's inverse is used) | rule D: kept in both modes (the affine's map) until measured: whether the registered morph's structures give better scales and labels on the recorded heads (the clean room's relay 28: they change scales by up to about 0.2) | the same |
 

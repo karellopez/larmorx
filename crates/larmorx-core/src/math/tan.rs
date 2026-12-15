@@ -41,7 +41,7 @@
 //! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //! SOFTWARE.
 
-use super::cos::{
+use super::cos_dint::{
     C, Dint, MAGIC, S, SC, T, a_mul, add_dint, dint_fromd, dint_tod, eval_pc, eval_pc_fast,
     eval_ps, eval_ps_fast, fast_two_sum, fb, mul_dint, mul_dint_21, reduce, reduce2, s_mul, set_dd,
 };

@@ -183,9 +183,31 @@ fn peak_bin(g: &mut Globals, h: &Histogram, peak: i32) -> f32 {
     0.0
 }
 
-/// `float` `bins[b]` of a histogram as FreeSurfer's `int` (`(int)` truncation).
-fn bin_int(h: &Histogram, b: i32) -> i32 {
-    h.bins[b as usize] as i32
+/// `float` `bins[b]` of a histogram as FreeSurfer's `int` (`(int)` truncation). Its callers
+/// check `0 <= b < nbins` first, as FreeSurfer's do; the read still goes through [`peak_bin`]
+/// (relay 63 of track C), so a bin outside the arrays is FS-22's 0 with its notice, never a
+/// crash.
+fn bin_int(g: &mut Globals, h: &Histogram, b: i32) -> i32 {
+    peak_bin(g, h, b) as i32
+}
+
+/// The real-data threshold's bin and value of `GCAhistoScaleImageIntensities`: the end of the
+/// smoothed histogram's first peak (where it falls below a quarter of the peak), the next valley
+/// when that end lies more than `MAX_PEAK_BINS` bins above the peak, else `MAX_PEAK_BINS - 1`
+/// bins above it; the value of that bin. When the histogram never rises again after its first
+/// peak and its end lies that far above it, the next valley is -1 and FreeSurfer reads the
+/// value before the bins (FS-22: the upper half of the allocator's size word, 0 on x86-64's
+/// glibc; 0 in both modes with the notice, relay 63 of track C; it was a crash of the port).
+fn real_data_threshold_bin(g: &mut Globals, h_smooth: &Histogram) -> (i32, f32) {
+    let mri_peak = histo_find_first_peak(h_smooth, 5, 0.1);
+    let mut min_real_bin = histo_find_end_of_peak(g, h_smooth, mri_peak, 0.25);
+    if min_real_bin - mri_peak > MAX_PEAK_BINS {
+        min_real_bin = histo_find_next_valley(g, h_smooth, mri_peak);
+    }
+    if min_real_bin - mri_peak > MAX_PEAK_BINS {
+        min_real_bin = mri_peak + MAX_PEAK_BINS - 1;
+    }
+    (min_real_bin, peak_bin(g, h_smooth, min_real_bin))
 }
 
 /// `GCAhistoScaleImageIntensities(gca, mri, noskull)`: each input of `mri` scaled so that its
@@ -285,15 +307,7 @@ pub fn gca_histo_scale_image_intensities(
     let h_smooth = histo_smooth(g, &h_mri, None, 2.0)
         .into_new()
         .expect("a new histogram");
-    let mri_peak = histo_find_first_peak(&h_smooth, 5, 0.1);
-    let mut min_real_bin = histo_find_end_of_peak(g, &h_smooth, mri_peak, 0.25);
-    if min_real_bin - mri_peak > MAX_PEAK_BINS {
-        min_real_bin = histo_find_next_valley(g, &h_smooth, mri_peak);
-    }
-    if min_real_bin - mri_peak > MAX_PEAK_BINS {
-        min_real_bin = mri_peak + MAX_PEAK_BINS - 1;
-    }
-    let mut min_real_val = h_smooth.bins[min_real_bin as usize];
+    let (_, mut min_real_val) = real_data_threshold_bin(g, &h_smooth);
     let limit = if noskull { 0.25 } else { 0.5 };
     if f64::from(min_real_val) > limit * f64::from(fmax) {
         min_real_val = (limit * f64::from(fmax)) as f32;
@@ -403,7 +417,7 @@ pub fn gca_histo_scale_image_intensities(
             );
             mri_peak = 0;
         } else {
-            mri_peak = bin_int(&h_mri, mri_peak);
+            mri_peak = bin_int(g, &h_mri, mri_peak);
         }
         let _ = writeln!(out, "before smoothing, mri peak at {mri_peak}");
         let mut h_smooth = histo_smooth(g, &h_mri, None, 2.0)
@@ -451,7 +465,7 @@ pub fn gca_histo_scale_image_intensities(
             );
             mri_peak = 0;
         } else {
-            mri_peak = bin_int(&h_smooth, mri_peak);
+            mri_peak = bin_int(g, &h_smooth, mri_peak);
         }
         let ratio = sse::div(wm_means[r], mri_peak as f32);
         let _ = writeln!(
@@ -799,3 +813,68 @@ pub fn gca_mri(
 
 /// The type of [`gca_mri`]'s new volume (`GCAmri(gca, NULL)`).
 pub const GCA_MRI_TYPE: i32 = MRI_UCHAR;
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::{FS_22, UpstreamDefects};
+    use larmorx_freesurfer_core::globals::Globals;
+    use larmorx_freesurfer_core::histo::{Histogram, histo_alloc};
+
+    use super::{bin_int, peak_bin, real_data_threshold_bin};
+
+    /// A histogram of `n` bins, `bins[b] = b`, with the counts given.
+    fn histo(counts: &[f32]) -> Histogram {
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let mut h = histo_alloc(&mut g, &mut std::io::sink(), counts.len() as i32).unwrap();
+        for (b, &c) in counts.iter().enumerate() {
+            h.bins[b] = b as f32;
+            h.counts[b] = c;
+        }
+        h
+    }
+
+    /// The bins outside the arrays read as FS-22's 0 with the notice, in both modes; the bins
+    /// inside as they are, without it.
+    #[test]
+    fn bins_outside_the_arrays_read_zero() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            let h = histo(&[1.0, 2.0, 3.0]);
+            let mut g = Globals::new(mode);
+            assert_eq!(peak_bin(&mut g, &h, 2), 2.0);
+            assert_eq!(bin_int(&mut g, &h, 1), 1);
+            assert!(!g.notices.contains(&FS_22));
+            for b in [-1, 3, i32::MIN] {
+                let mut g = Globals::new(mode);
+                assert_eq!(peak_bin(&mut g, &h, b).to_bits(), 0.0f32.to_bits());
+                assert_eq!(bin_int(&mut g, &h, b), 0);
+                assert!(g.notices.contains(&FS_22), "{b}");
+            }
+        }
+    }
+
+    /// A smoothed histogram that never rises after its first peak (bin 0) and stays above a
+    /// quarter of it for more than `MAX_PEAK_BINS` bins: no next valley, the threshold's bin is
+    /// -1 (FreeSurfer reads before the bins); 0 with FS-22's notice. With a valley the bin is
+    /// the valley's, without the notice.
+    #[test]
+    fn the_threshold_without_a_valley() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            let counts: Vec<f32> = (0..100).map(|b| (100 - b) as f32).collect();
+            let mut g = Globals::new(mode);
+            let (b, v) = real_data_threshold_bin(&mut g, &histo(&counts));
+            assert_eq!((b, v.to_bits()), (-1, 0.0f32.to_bits()));
+            assert!(g.notices.contains(&FS_22));
+            // a valley at bin 30: the end of the peak (the last bin: every count up to the valley
+            // stays above a quarter) lies more than 40 bins above it, the valley is the bin read;
+            // a valley at bin 60 lies more than 40 bins above it too: bin 39
+            for (valley, want) in [(30usize, 30), (60, 39)] {
+                let mut c = counts.clone();
+                c[valley] = 90.0;
+                let mut g = Globals::new(mode);
+                let (b, v) = real_data_threshold_bin(&mut g, &histo(&c));
+                assert_eq!((b, v), (want, want as f32));
+                assert!(!g.notices.contains(&FS_22));
+            }
+        }
+    }
+}

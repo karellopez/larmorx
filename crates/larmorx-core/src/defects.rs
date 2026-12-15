@@ -3715,6 +3715,16 @@ defects! {
         "mri_em_register mapping a FLASH atlas whose sequences give a signal of 0 (a flip angle of 0) prints a message and stops with status 0, as if it had succeeded; larmorx stops with status 1 by default (reproduce: 0)";
     FS_1450 = "FS-1450", "FreeSurfer", true,
         "with several inputs (multispectral atlases), the atlas samples' covariance matrices are loaded with their lower triangle left 0, so the samples' determinants and Mahalanobis distances (mri_em_register's log probability, its well-fitting count, the sample posteriors it writes) ignore half the covariances; larmorx uses the symmetric matrix by default (reproduce: FreeSurfer's), noted";
+    FS_1337 = "FS-1337", "FreeSurfer", true,
+        "mri_tessellate -seed, -maxv or -max_vertices given as its last argument, without its value, reads past its arguments and crashes (exit status 139; what it printed to a file or pipe is lost): larmorx prints that the option needs its value and the help, exit status 1";
+    FS_1338 = "FS-1338", "FreeSurfer", true,
+        "mri_tessellate without a label value takes the hemisphere from the letter before the first 'h.' of the output's file name; when the name starts with 'h.' it reads the byte before the name (memory the name does not own); larmorx takes it as neither letter, in both modes: the error that the output must name a hemisphere";
+    FS_1339 = "FS-1339", "FreeSurfer", true,
+        "mri_tessellate given a label value that is not a number tessellates the label 0 (the background) without a word: larmorx ends with an error (exit status 1) by default (reproduce: FreeSurfer's)";
+    FS_1340 = "FS-1340", "FreeSurfer", true,
+        "mri_tessellate sizes two of its tables as 600 and 800 times a slice's voxels in int arithmetic: for slices of more than 3,579,139 voxels the size wraps, so the program stops with 'Cannot calloc()' (a negative size) or writes past a table too small (a crash); larmorx's tables are what the program uses by default, noted (reproduce: FreeSurfer's end)";
+    FS_1395 = "FS-1395", "FreeSurfer", true,
+        "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

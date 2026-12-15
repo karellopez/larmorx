@@ -308,6 +308,9 @@ fn register(
                 label_dist: s.label_dist,
                 integration: s.integration,
                 spacing: morph.spacing,
+                max_grad: s.max_grad,
+                // the fold descent's later base step: 0 in registrations 1 and 2 (FS-1407)
+                fold_dt: 0.0,
             };
             descent::register(&mut reg, p, &image, &rs);
             let base = base_name(out_name);
@@ -353,6 +356,7 @@ fn register(
             line(p, "noneg post");
             rs.tol = tol * 5.0;
             rs.noneg = 0;
+            rs.fold_dt = 1e-6;
             start_from(&mut reg, 3);
             descent::register(&mut reg, p, &image, &rs);
             if upto < 4 {
@@ -519,7 +523,8 @@ fn timing_lines(p: &mut Process, c: &Counters) {
 /// The run's last lines (§5 item 6).
 fn finish(p: &mut Process, start: Instant, threads: usize) {
     let secs = start.elapsed().as_secs_f64();
-    let whole = secs as u64;
+    // the elapsed seconds rounded to the nearest, then split (§5 item 6)
+    let whole = secs.round() as u64;
     line(
         p,
         format!(
@@ -534,8 +539,11 @@ fn finish(p: &mut Process, start: Instant, threads: usize) {
     line(
         p,
         format!(
-            "FSRUNTIME@ mri_ca_register  {:.4} hours {threads} threads",
-            secs / 3600.0
+            "FSRUNTIME@ mri_ca_register {} hours {threads} threads",
+            String::from_utf8_lossy(&larmorx_fs_core::clib::printf::sprintf_f64(
+                b"%7.4f",
+                secs / 3600.0
+            ))
         ),
     );
 }

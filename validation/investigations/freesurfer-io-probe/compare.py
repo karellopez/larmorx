@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -148,6 +148,9 @@ BOTH3 = "FS-200,FS-201,FS-202,FS-203,FS-204,FS-205,FS-207,FS-209,FS-211,FS-214,F
 #: Part 4 (§33): the defects whose correction holds in both modes (FreeSurfer's result there is undefined:
 #: a name past its buffers, a value written past its room, a crash)
 BOTH4 = "FS-221,FS-227,FS-228"
+#: part 5: lines where FreeSurfer crashes, its outcome depends on the machine's memory, or it reads memory
+#: it never wrote (the candidate notes FS-245 there): allowed in both modes
+BOTH5 = "FS-13,FS-229,FS-243,FS-245,FS-248"
 
 
 @dataclass
@@ -3014,6 +3017,446 @@ class Gen:
         L.append(f"idf name {xs('w/' + 'n' * 2000)} -")
         return [Batch("irules4", "irules4", L, both=BOTH4)]
 
+    # -- part 5 (§35 to §38): mosaics and MATLAB files
+
+    MOS_SIZES: ClassVar[list[int]] = [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        8,
+        16,
+        32,
+        64,
+        256,
+        0,
+        -1,
+        -8,
+        -(2**31),
+        2**31 - 1,
+        2**20,
+    ]
+
+    def mos_line(self, r: random.Random) -> str:
+        """One mosaic call: image and mosaic sizes (a whole number of tiles, or a few pixels off, or
+        extreme), coordinates inside, at the edges or extreme, the flag's place given or not."""
+
+        def size() -> int:
+            return r.choice(self.MOS_SIZES) if r.random() < 0.25 else r.randint(1, 12)
+
+        ncvol, nrvol = size(), size()
+        k = r.random()
+        if k < 0.6 and 0 < ncvol < 4096 and 0 < nrvol < 4096:
+            ncmos, nrmos = ncvol * r.randint(1, 8), nrvol * r.randint(1, 8)
+        elif k < 0.8 and 0 < ncvol < 4096 and 0 < nrvol < 4096:
+            ncmos = ncvol * r.randint(1, 8) + r.choice([0, 1, -1, 2])
+            nrmos = nrvol * r.randint(1, 8) + r.choice([0, 1, -1, 2])
+        else:
+            ncmos, nrmos = size(), size()
+
+        def coord(n: int) -> int:
+            if r.random() < 0.15:
+                return r.choice([-1, 0, 2**31 - 1, -(2**31), 1000])
+            hi = max(1, min(abs(n), 2**20))
+            return r.choice([0, hi - 1, hi, r.randint(0, hi)])
+
+        flag = 1 if r.random() < 0.8 else 0
+        if r.random() < 0.5:
+            nt = ncmos // ncvol if ncvol and 0 < ncmos < 2**30 else 4
+            nsl = max(1, nt * (nrmos // nrvol if nrvol and 0 < nrmos < 2**30 else 4))
+            return (f"mvm {coord(ncvol)} {coord(nrvol)} {coord(nsl)} {ncvol} {nrvol} {ncmos} "
+                    f"{nrmos} {flag}")  # fmt: skip
+        nsvol = r.choice([size(), r.randint(1, 64)])
+        return (f"mmv {coord(ncmos)} {coord(nrmos)} {ncmos} {nrmos} {ncvol} {nrvol} {nsvol} "
+                f"{flag}")  # fmt: skip
+
+    def imos(self) -> list[Batch]:
+        """§35: 500 calls of VolSS2MosSS and MosSS2VolSS; CheckMosaic and Matlab_Install_printf."""
+        r = self.rng("imos")
+        L = [self.mos_line(r) for _ in range(500)]
+        L += ["mck", "mck", "mip"]
+        return [Batch("imos", "imos", alarm1(L), both="FS-229")]
+
+    @staticmethod
+    def fbits_r(r: random.Random) -> str:
+        return f"{r.choice(FBITS) if r.random() < 0.5 else r.getrandbits(32):08x}"
+
+    WDEST: ClassVar[list[str]] = ["o.mat"] * 8 + ["d", "missing/o.mat", "ro/o.mat", "nr"]
+
+    def imatw(self) -> list[Batch]:
+        """§36: MatlabWrite of named and unnamed, real and complex matrices up to 4 x 4 of any float
+        bits, MatFileWrite of -1 to 4 rows and columns, into a new file, a folder, a missing folder,
+        a read-only folder and an unreadable file; the file's bytes."""
+        r = self.rng("imatw")
+        L = []
+        for _ in range(300):
+            dest = xs(r.choice(self.WDEST))
+            name = "null" if r.random() < 0.2 else xs(self.mat_name(r))
+            if r.random() < 0.7:
+                rows, cols = r.randint(1, 4), r.randint(1, 4)
+                if r.random() < 0.35:
+                    el = "/".join(self.fbits_r(r) for _ in range(2 * rows * cols))
+                    tok = f"c{rows}/{cols}/{el}"
+                else:
+                    el = "/".join(self.fbits_r(r) for _ in range(rows * cols))
+                    tok = f"m{rows}/{cols}/{el}"
+                L.append(f"mlw {name} {tok} {dest}")
+            else:
+                rows, cols = r.randint(-1, 4), r.randint(-1, 4)
+                el = " ".join(self.fbits_r(r) for _ in range(max(0, rows * cols)))
+                nm = xs(self.mat_name(r))
+                L.append(f"mfw {nm} {rows} {cols} {el} {dest}".replace("  ", " "))
+        return [Batch("imatw", "imatw", alarm1(L))]
+
+    @staticmethod
+    def mat_name(r: random.Random) -> bytes:
+        k = r.random()
+        if k < 0.1:
+            return b""
+        if k < 0.3:
+            return bytes([r.choice(b"abcxyzM")])
+        n = r.choice([2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 40])
+        return bytes(r.choice(b"abcdefghijklmnopqrstuvwxyz_0123456789") for _ in range(n))
+
+    @staticmethod
+    def mat_vals(r: random.Random, kind: str, n: int) -> list:
+        """n numbers for an element of kind d (double), f (single), i (int32), u (uint32), h (int16),
+        H (uint16), b (int8), B (uint8)."""
+        out: list = []
+        for _ in range(n):
+            if kind in "df":
+                k = r.random()
+                if k < 0.3:
+                    out.append(float(r.randint(-300, 300)))
+                elif k < 0.45:
+                    out.append(r.choice([0.0, -0.0, 0.5, 1e30, -1e-30, 3.5, 255.5, 127.0, -129.0,
+                                         float("inf"), float("-inf"), float("nan")]))  # fmt: skip
+                else:
+                    out.append(r.uniform(-1e4, 1e4) if kind == "d" else r.uniform(-1e3, 1e3))
+            else:
+                lo, hi = {"i": (-(2**31), 2**31 - 1), "u": (0, 2**32 - 1), "h": (-(2**15), 2**15 - 1),
+                          "H": (0, 2**16 - 1), "b": (-128, 127), "B": (0, 255)}[kind]  # fmt: skip
+                out.append(r.choice([lo, hi, 0, 1, -1 if lo < 0 else 2, r.randint(lo, hi)]))
+        return out
+
+    #: version 4's element digit -> struct letter (0 double, 1 single, 2 int32, 3 int16, 4 uint16, 5 uint8)
+    V4_KIND: ClassVar[dict[int, str]] = {0: "d", 1: "f", 2: "i", 3: "h", 4: "H", 5: "B"}
+
+    def mat4(self, r: random.Random, multi: bool = False) -> bytes:
+        """A MATLAB version 4 file (one variable, or 1 to 5 with ``multi``): type (byte order in its
+        thousands, element in its tens), rows, columns, imaginary flag, name length; the name; the
+        numbers column by column, real then imaginary."""
+        out = b""
+        for _ in range(r.randint(1, 5) if multi else 1):
+            big = r.random() < 0.4
+            o = ">" if big else "<"
+            prec = r.choice([0, 0, 0, 1, 2, 3, 4, 5])
+            rows, cols = r.randint(1, 4), r.randint(1, 4)
+            if r.random() < 0.05:
+                rows, cols = r.choice(
+                    [(0, 3), (3, 0), (-1, 2), (2, -3), (100000, 100000), (1, 300)]
+                )
+            cplx = r.random() < 0.2
+            name = self.mat_name(r)
+            zero = r.random() < 0.9
+            namelen = len(name) + 1
+            if r.random() < 0.05:
+                namelen = r.choice([0, -1, len(name), len(name) + 5, 2**31 - 1])
+            t = (1000 if big else 0) + 10 * prec
+            if r.random() < 0.05:
+                t = r.choice([1, 100, 2000, 999, 1001, 4000, -1, 0x01000000])
+            n = max(0, rows * cols) if rows * cols < 4096 else 16
+            if not big and t not in (0, 1) and r.random() < 0.7:
+                # sizes and name length whose byte-swapped values are small (a reader that takes
+                # this little-endian file for the other order then finds a small matrix, instead
+                # of one of 2^24 rows or more it would take seconds to go through)
+                rs, cs = r.randint(1, 4), r.randint(1, 4)
+                rows, cols = rs << 24, cs << 24
+                namelen = (len(name) + 1) << 24
+                n = rs * cs
+            head = struct.pack(o + "5i", t, rows, cols, 1 if cplx else 0, namelen)
+            kind = self.V4_KIND[prec]
+            vals = self.mat_vals(r, kind, n * (2 if cplx else 1))
+            body = b"".join(struct.pack(o + kind, v) for v in vals)
+            out += head + name + (b"\0" if zero else b"") + body
+        return out
+
+    #: version 5's numbers type -> (struct letter, size); 1 int8 2 uint8 3 int16 4 uint16 5 int32 6
+    #: uint32 7 single 9 double
+    V5_TYPES: ClassVar[dict[int, tuple[str, int]]] = {1: ("b", 1), 2: ("B", 1), 3: ("h", 2), 4: ("H", 2), 5: ("i", 4), 6: ("u", 4),
+                7: ("f", 4), 9: ("d", 8)}  # fmt: skip
+    #: the array class that goes with a numbers type (MATLAB's mxCLASS numbers)
+    V5_CLASS: ClassVar[dict[int, int]] = {1: 8, 2: 9, 3: 10, 4: 11, 5: 12, 6: 13, 7: 7, 9: 6}
+
+    @staticmethod
+    def v5_el(o: str, typ: int, data: bytes, small: bool | None = None) -> bytes:
+        """A data element: the small form (4 bytes or fewer, when ``small`` allows) or a tag and the
+        data padded to 8 bytes."""
+        if small is None:
+            small = len(data) <= 4
+        if small and len(data) <= 4:
+            return struct.pack(o + "I", (len(data) << 16) | typ) + data + b"\0" * (4 - len(data))
+        pad = (-len(data)) % 8
+        return struct.pack(o + "II", typ, len(data)) + data + b"\0" * pad
+
+    def mat5_matrix(self, r: random.Random, big: bool) -> bytes:
+        """A version 5 matrix element (type 14): array flags, dimensions, name, real part, imaginary
+        part; every numbers type, small and normal names and numbers, complex, 1 to 3 dimensions."""
+        o = ">" if big else "<"
+        typ = r.choice([9, 9, 9, 7, 5, 6, 3, 4, 1, 2])
+        letter = self.V5_TYPES[typ][0]
+        cls = self.V5_CLASS[typ] if r.random() < 0.9 else r.choice([6, 7, 9, 2, 1])
+        cplx = r.random() < 0.2
+        nd = r.choices([2, 1, 3], weights=[8, 1, 1])[0]
+        dims = [r.randint(1, 4) for _ in range(nd)]
+        if r.random() < 0.04:
+            dims = r.choice([[0, 3], [100000, 100000], [1, 300], [-1, 2]])
+        n = 1
+        for d in dims:
+            n *= d
+        n = max(0, n) if n < 4096 else 16
+        flags = cls | (0x0800 if cplx else 0)
+        el = self.v5_el(o, 6, struct.pack(o + "II", flags, 0), small=False)
+        el += self.v5_el(o, 5, b"".join(struct.pack(o + "i", d) for d in dims), small=False)
+        name = self.mat_name(r)
+        el += self.v5_el(o, 1, name, small=None if r.random() < 0.8 else False)
+        fmt = o + ("I" if letter == "u" else letter)
+        re_ = b"".join(struct.pack(fmt, v) for v in self.mat_vals(r, letter, n))
+        el += self.v5_el(o, typ, re_, small=None if r.random() < 0.8 else False)
+        if cplx:
+            im = b"".join(struct.pack(fmt, v) for v in self.mat_vals(r, letter, n))
+            el += self.v5_el(o, typ, im)
+        return struct.pack(o + "II", 14, len(el)) + el
+
+    @staticmethod
+    def mat5_header(big: bool) -> bytes:
+        text = b"MATLAB 5.0 MAT-file, Platform: probe, Created on: probe"
+        return text.ljust(116, b" ") + b"\0" * 8 + (b"\x01\x00IM" if not big else b"\x01\x00MI")
+
+    def mat5(self, r: random.Random, compressed: bool = False) -> bytes:
+        big = r.random() < 0.4
+        m = self.mat5_matrix(r, big)
+        o = ">" if big else "<"
+        if compressed:
+            z = zlib.compress(m, r.randint(1, 9))
+            m = struct.pack(o + "II", 15, len(z)) + z
+        return self.mat5_header(big) + m
+
+    @staticmethod
+    def damage(r: random.Random, b: bytes) -> bytes:
+        """The file as built (most often), cut at a random byte, with 1 to 3 bytes changed, or with a
+        first byte 0xff."""
+        k = r.random()
+        if k < 0.55 or not b:
+            return b
+        if k < 0.75:
+            return b[: r.randint(0, len(b) - 1)]
+        if k < 0.93:
+            a = bytearray(b)
+            for _ in range(r.randint(1, 3)):
+                a[r.randrange(len(a))] = r.randrange(256)
+            return bytes(a)
+        return b"\xff" + b[1:]
+
+    @staticmethod
+    def mat_pre(r: random.Random) -> str:
+        """Gdiag 0, DIAG_VERBOSE, DIAG_SHOW or both; Gdiag_no unset (-1), 0 or 1."""
+        g = r.choices(["", "+gdiag=10000000 ", "+gdiag=40 ", "+gdiag=10000040 "],
+                      weights=[6, 2, 1, 1])[0]  # fmt: skip
+        n = r.choices(["", "+gdiagno=0 ", "+gdiagno=1 "], weights=[6, 1, 1])[0]
+        return n + g
+
+    def mat_reads(self, r: random.Random, data: bytes, v5: bool = False) -> str:
+        """A reader's call on the file: MatlabRead or MatlabRead2, MatFileRead (types 0, 4, 1, 3) or
+        ReadMatlabFileContents (no name, `a` or another), the last two mostly on version 4 files
+        (they read version 4 only), every reader on the data file at times replaced by a fixture name."""
+        k = r.random()
+        src = xs(data) if r.random() < 0.97 else "@" + r.choice(["d", "nr", "missing"])
+        if k < (0.85 if v5 else 0.4):
+            return f"{self.mat_pre(r)}mlr {r.choice([1, 2])} {src}"
+        if k < (0.93 if v5 else 0.7):
+            return f"{self.mat_pre(r)}mfr {r.choice([0, 4, 4, 1, 3])} {src}"
+        var = r.choice(["null", xs(b"a"), xs(self.mat_name(r))])
+        return f"{self.mat_pre(r)}mrc {var} {src}"
+
+    def imat4(self) -> list[Batch]:
+        """§37 and §38 on version 4 files: every type in both byte orders, complex, names with and
+        without their zero byte, odd lengths and sizes, several variables; each damaged at times;
+        read by MatlabRead, MatlabRead2, MatFileRead (types 0, 4, 1, 3) and ReadMatlabFileContents
+        (with a variable's name or none)."""
+        r = self.rng("imat4")
+        L = []
+        for _ in range(500):
+            data = self.damage(r, self.mat4(r, multi=r.random() < 0.3))
+            L.append(self.mat_reads(r, data))
+        return [Batch("imat4", "imat4", alarm1(L), both=BOTH5)]
+
+    def imat5(self) -> list[Batch]:
+        """§37 on version 5 files of both orders: every numbers type, small and normal names and
+        numbers, complex, 1 to 3 dimensions; damaged at times."""
+        r = self.rng("imat5")
+        L = []
+        for _ in range(500):
+            data = self.damage(r, self.mat5(r))
+            L.append(self.mat_reads(r, data, v5=True))
+        return [Batch("imat5", "imat5", alarm1(L), both=BOTH5)]
+
+    def imatz(self) -> list[Batch]:
+        """§37 on compressed version 5 files (levels 1 to 9), damaged at times."""
+        r = self.rng("imatz")
+        L = []
+        for _ in range(300):
+            data = self.damage(r, self.mat5(r, compressed=True))
+            L.append(self.mat_reads(r, data, v5=True))
+        return [Batch("imatz", "imatz", alarm1(L), both=BOTH5)]
+
+    def irules5(self) -> list[Batch]:
+        """Fixed cases of §35 to §38: the mosaics' divisions by zero and overflow (FS-229), each
+        version 4 type in both orders (FS-230 to FS-234), the imaginary part of other types (FS-235),
+        version 5's complex bit, small numbers, names of 1 and 8 characters (FS-236 to FS-239), the
+        compressed reader (FS-240) and a stream that decodes to more than 100 times its size, files
+        ending in each header field (FS-241, FS-250), huge sizes (FS-243), MAT_BYTE's conversion
+        (FS-244), three dimensions (FS-246), a complex matrix written (FS-247), 1,001 variables
+        (FS-248), a first byte 0xff (FS-251), and the diagnostic lines of every reader."""
+        L = []
+        r = random.Random(5)
+        for a in [(0, 0, 0, 0, 3, 8, 9), (0, 0, 0, 3, 0, 9, 9), (0, 0, 0, 4, 4, 0, 8),
+                  (0, 0, 0, -1, 1, -(2**31), 1), (0, 0, 0, 1, -1, 1, -(2**31)),
+                  (5, 5, 5, -1, -1, 2**31 - 1, 2**31 - 1), (3, 2, 7, 8, 3, 32, 9),
+                  (7, 2, 11, 8, 3, 32, 9)]:  # fmt: skip
+            for f in (0, 1):
+                L.append(f"mvm {' '.join(map(str, a))} {f}")
+        for a in [(0, 0, 9, 9, 0, 3, 4), (0, 0, 9, 9, 3, 0, 4), (0, 0, -(2**31), 1, -1, 1, 4),
+                  (31, 8, 32, 9, 8, 3, 12), (32, 9, 32, 9, 8, 3, 12), (-1, -1, 32, 9, 8, 3, 12)]:  # fmt: skip
+            for f in (0, 1):
+                L.append(f"mmv {' '.join(map(str, a))} {f}")
+        # version 4: every type in both orders, 2 x 3, with and without an imaginary part
+        for big in (False, True):
+            o = ">" if big else "<"
+            for prec, kind in self.V4_KIND.items():
+                for cplx in (0, 1):
+                    t = (1000 if big else 0) + 10 * prec
+                    vals = self.mat_vals(r, kind, 6 * (2 if cplx else 1))
+                    body = b"".join(struct.pack(o + kind, v) for v in vals)
+                    data = struct.pack(o + "5i", t, 2, 3, cplx, 2) + b"v\0" + body
+                    for c in ("mlr 2", "mfr 4", "mfr 0", "mrc " + xs(b"v")):
+                        L.append(f"{c} {xs(data)}")
+                    L.append(f"+gdiag=10000000 mlr 2 {xs(data)}")
+        # version 4 cut in every field
+        good = struct.pack("<5i", 0, 2, 2, 0, 4) + b"abc\0" + struct.pack("<4d", 1, 2, 3, 4)
+        for cut in (0, 1, 3, 4, 10, 19, 20, 21, 23, 24, 30, 40, len(good) - 1):
+            L.append(f"mlr 2 {xs(good[:cut])}")
+            L.append(f"mfr 4 {xs(good[:cut])}")
+            L.append(f"mrc null {xs(good[:cut])}")
+        L.append(f"mlr 2 {xs(b'')}")
+        ff = b"\xff"
+        L.append(f"mlr 2 {xs(ff + good[1:])}")
+        L.append(f"mrc null {xs(good + ff + good)}")
+        L.append(f"mrc {xs(b'abc')} {xs(good + good)}")
+        L.append(f"mrc {xs(b'zz')} {xs(good)}")
+        # huge and negative sizes
+        for rows, cols in ((100000, 100000), (65536, 65536), (-1, 4), (4, -1), (0, 0), (300, 300)):
+            d = struct.pack("<5i", 0, rows, cols, 0, 2) + b"h\0" + b"\0" * 64
+            L.append(f"mlr 2 {xs(d)}")
+            L.append(f"mfr 0 {xs(d)}")
+        # MAT_BYTE's conversion of numbers beyond a byte
+        vals = [0.0, 127.0, 128.0, 255.0, 256.0, -1.0, -129.0, 3e9, -3e9, float("nan"), 1e300, 0.6]
+        d = (
+            struct.pack("<5i", 0, 1, len(vals), 0, 2)
+            + b"b\0"
+            + struct.pack(f"<{len(vals)}d", *vals)
+        )
+        L.append(f"mfr 0 {xs(d)}")
+        L.append(f"mfr 4 {xs(d)}")
+        L.append(f"mfr 2 {xs(d)}")
+        # 1,001 variables
+        one = struct.pack("<5i", 0, 1, 1, 0, 2) + b"x\0" + struct.pack("<d", 1.0)
+        L.append(f"@10 mrc null {xs(one * 1001)}")
+        L.append(f"mrc null {xs(one * 1000)}")
+        # version 5: each numbers type in both orders, complex, names of 1, 4, 5, 8, 9 characters
+        for big in (False, True):
+            o = ">" if big else "<"
+            for typ in self.V5_TYPES:
+                for nm in (b"a", b"abcd", b"abcde", b"abcdefgh", b"abcdefghi"):
+                    for cplx in (0, 1):
+                        letter = self.V5_TYPES[typ][0]
+                        fmt = o + ("I" if letter == "u" else letter)
+                        vals = self.mat_vals(r, letter, 6)
+                        el = self.v5_el(
+                            o,
+                            6,
+                            struct.pack(o + "II", self.V5_CLASS[typ] | (0x800 * cplx), 0),
+                            small=False,
+                        )
+                        el += self.v5_el(o, 5, struct.pack(o + "2i", 2, 3), small=False)
+                        el += self.v5_el(o, 1, nm)
+                        el += self.v5_el(o, typ, b"".join(struct.pack(fmt, v) for v in vals))
+                        if cplx:
+                            el += self.v5_el(
+                                o, typ, b"".join(struct.pack(fmt, v) for v in vals[::-1])
+                            )
+                        m = struct.pack(o + "II", 14, len(el)) + el
+                        f5 = self.mat5_header(big) + m
+                        zz = zlib.compress(m, 6)
+                        z = self.mat5_header(big) + struct.pack(o + "II", 15, len(zz)) + zz
+                        # verbose for names of 1 and 8 characters (FS-238, FS-239); compressed for
+                        # those two only (FS-240's readings mostly go through matrices too large to
+                        # end within the alarm)
+                        pre = "+gdiag=10000000 " if nm in (b"a", b"abcdefgh") else ""
+                        L.append(f"{pre}mlr 2 {xs(f5)}")
+                        if nm in (b"a", b"abcdefgh"):
+                            L.append(f"{pre}mlr 2 {xs(z)}")
+        # small numbers element, three dimensions, a matrix element of another type
+        o = "<"
+        el = self.v5_el(o, 6, struct.pack("<II", 6, 0), small=False)
+        el3 = el + self.v5_el(o, 5, struct.pack("<3i", 1, 1, 1), small=False)
+        el2 = el + self.v5_el(o, 5, struct.pack("<2i", 1, 1), small=False)
+        tail = self.v5_el(o, 1, b"q") + self.v5_el(o, 7, struct.pack("<f", 2.5))
+        for e in (el2 + tail, el3 + tail):
+            m = struct.pack("<II", 14, len(e)) + e
+            L.append(f"+gdiag=10000000 mlr 2 {xs(self.mat5_header(False) + m)}")
+        m = struct.pack("<II", 5, 8) + b"\0" * 8
+        L.append(f"mlr 2 {xs(self.mat5_header(False) + m)}")
+        # a stream that decodes to more than 100 times its size, and one that does not decode
+        e = (
+            el
+            + self.v5_el(o, 5, struct.pack("<2i", 100, 100), small=False)
+            + self.v5_el(o, 1, b"big")
+            + self.v5_el(o, 9, b"\0" * 80000)
+        )
+        zz = zlib.compress(struct.pack("<II", 14, len(e)) + e, 9)
+        L.append(f"mlr 2 {xs(self.mat5_header(False) + struct.pack('<II', 15, len(zz)) + zz)}")
+        L.append(
+            f"mlr 2 {xs(self.mat5_header(False) + struct.pack('<II', 15, 12) + b'notzlibdata!')}"
+        )
+        # a complex matrix written; the diagnostic lines of every reader
+        L.append(
+            f"mlw {xs(b'z')} c2/2/3f800000/40000000/40400000/40800000/40a00000/40c00000/40e00000/41000000 {xs('o.mat')}"
+        )
+        for pre in (
+            "+gdiagno=1 ",
+            "+gdiagno=0 ",
+            "+gdiag=10000040 ",
+            "+gdiag=40 ",
+            "+gdiag=10000000 +gdiagno=1 ",
+        ):
+            L.append(f"{pre}mlr 1 {xs(good)}")
+            L.append(f"{pre}mfr 4 {xs(good)}")
+            L.append(f"{pre}mrc {xs(b'abc')} {xs(good)}")
+        L.append("mlr 1 @missing")
+        L.append("mfr 4 @d")
+        L.append("mrc null @nr")
+        return [Batch("irules5", "irules5", alarm1(L), both=BOTH5)]
+
+
+def alarm1(lines: list[str]) -> list[str]:
+    """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
+    that goes through a matrix of a size it could not allocate does not end, and every other call
+    takes milliseconds."""
+    return [ln if ln.startswith("@") else "@1 " + ln for ln in lines]
+
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
     """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
@@ -3147,6 +3590,12 @@ GROUPS = [
     "isig",
     "idcm",
     "irules4",
+    "imos",
+    "imatw",
+    "imat4",
+    "imat5",
+    "imatz",
+    "irules5",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -3382,8 +3831,16 @@ def main() -> int:
                 continue
             phead = pres.split(b" ", 1)[0]
             qhead = res.split(b" ", 1)[0]
-            if phead in (b"TIMEOUT", b"CRASH") and qhead not in (b"TIMEOUT", b"CRASH"):
-                t["FreeSurfer did not finish"] += 1
+            if phead in (b"TIMEOUT", b"CRASH"):
+                # FreeSurfer gave no result: a difference is allowed. Where the candidate did not finish
+                # either (relay 32: lines where FreeSurfer goes on from memory it never wrote end by a
+                # crash or by the alarm as that memory and the timing go, and the four runs can agree by
+                # chance), the line is counted apart: a candidate that crashes or does not end is a
+                # defect of the candidate, for its own tests (the spec's §39.3)
+                if qhead in (b"TIMEOUT", b"CRASH"):
+                    t["neither finished"] += 1
+                else:
+                    t["FreeSurfer did not finish"] += 1
                 noted.update(ids)
                 continue
             if mem:
@@ -3412,13 +3869,14 @@ def main() -> int:
                 print(f"DIFFERS: {b.group}: {src[:160]}")
                 print(f"    probe     {p[:200]!r}\n    candidate {q[:200]!r}")
     print(
-        f"mode {a.mode}: group, calls: identical, FreeSurfer did not finish, memory, defect "
-        "corrected, unexplained"
+        f"mode {a.mode}: group, calls: identical, FreeSurfer did not finish, neither finished, memory, "
+        "defect corrected, unexplained"
     )
     for g in groups:
         t = tally.get(g, Counter())
         print(
             f"  {g:10s} {t['calls']:6d}: {t['identical']:6d} {t['FreeSurfer did not finish']:4d} "
+            f"{t['neither finished']:4d} "
             f"{t['memory']:5d} {t['defect corrected']:5d} {t['unexplained']:5d}"
         )
     if noted:

@@ -24,7 +24,10 @@ python -P $T heads                       # the heads and their files
 scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
   --seeds 1,2,3 --threads 4 --t8 ds000005-sub-01,ds000228-sub-pixar008 --budget 8 --log oracles/logs/<log>
 python -P $T band [--write]              # the measures of every finished run against the reference; band.json
-python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--json out.json]
+python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--tag t] [--realisation p1] [--json out.json]
+# the acceptance (spec section 6.3): four runs per head (recorded, p1, p2, p3), judged by their mean
+python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json]
+python -P $T trial --freesurfer          # the same rule on FreeSurfer's own runs (its self-check)
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
@@ -48,7 +51,16 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   intensities; per head the band over the `p<seed>` runs; `--write` keeps it in `band.json`.
 - **`candidate`**: the candidate runs in `cand-<tag>/mri/` with recon-all's arguments after its own (its `PATH`
   without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the band (or
-  PLAN.md §11.3's floor, whichever is wider) with a verdict per measure.
+  PLAN.md §11.3's floor, whichever is wider) with a verdict per measure (one run: a diagnostic). With `--realisation
+  p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`.
+- **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's four
+  runs `cand-<tag>` (recorded inputs) and `cand-<tag>-p1` to `-p3` (made first with `--candidate` where missing,
+  one after the other), each measured against the recorded morph; the means over the four runs of the mean and 95th
+  percentile displacement in the brain and of each structure's Dice against the band's largest displacements and
+  smallest Dice per structure; per run the fixed fields, no negative node and the line forms; `PASS`, `FAIL` or
+  `INCOMPLETE` per head (exit status 0 only when all pass). `--freesurfer` judges FreeSurfer's own runs the same way
+  (relay 32: all three heads pass, the means 0.43 / 1.11, 0.29 / 0.98 and 0.34 / 1.03 mm against the limits 0.61 /
+  1.60, 0.42 / 1.45 and 0.51 / 1.70 mm).
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the

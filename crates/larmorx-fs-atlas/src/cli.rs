@@ -17,6 +17,8 @@ pub struct Settings {
     pub dt: f64,
     /// `-tol`: the tolerance (`None`: 0.05, and 0.25 for `-align-after`'s first registration).
     pub tol: Option<f64>,
+    /// `-MAX_GRAD`: the gradient's length limit per node (§4.7 step 5), single precision.
+    pub max_grad: f64,
     /// `-levels`.
     pub levels: i32,
     /// `-N`: the steps per level.
@@ -86,6 +88,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             dt: 0.05,
+            max_grad: f64::from(0.3f32),
             tol: None,
             levels: 6,
             niterations: 500,
@@ -221,6 +224,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "max_grad" => {
                 let v = atof(&num!());
+                s.max_grad = f64::from(v as f32);
                 out(
                     p,
                     format!(
@@ -436,8 +440,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.mask = v;
             }
             "threads" => {
-                let v = atoi(&num!());
-                s.threads = Some(v.max(1) as usize);
+                // C's sscanf %d: nothing read leaves the count unchanged
+                if let Some(v) = scan_int(&num!()) {
+                    s.threads = Some(v.max(1) as usize);
+                }
             }
             "rusage" => {
                 a.take();
@@ -933,4 +939,10 @@ fn read_transform(p: &mut Process, name: &[u8]) -> Result<[[f32; 4]; 4], i32> {
         }
     }
     Ok(out)
+}
+
+/// C's `sscanf(s, "%d", &n)`: the number read (its low 32 bits), `None` when nothing is read.
+fn scan_int(s: &[u8]) -> Option<i32> {
+    let (v, used) = larmorx_core::cscan::strtol10(s);
+    (used > 0).then_some(v as i32)
 }

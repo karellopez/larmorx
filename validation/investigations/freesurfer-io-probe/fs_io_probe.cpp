@@ -55,6 +55,7 @@
 #include "signa.h"
 #include "mosaic.h"
 #include "matfile.h"
+#include "registerio.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -1670,7 +1671,16 @@ static void make_case(const std::string &spec)
       if (symlink(unhex(e.c_str() + c + 1).c_str(), name.c_str()) != 0) bad("cannot make a case link");
       continue;
     }
-    if (k != 'F' && k != 'U') bad("unknown case entry");
+    if (k != 'F' && k != 'U' && k != 'G') bad("unknown case entry");
+    // G<name>:<cut>:<size>...: the bytes written compressed (zlib's gzip stream, level 6), then the
+    // stream's last <cut> bytes removed (part 6)
+    long cut = 0;
+    if (k == 'G') {
+      size_t c3 = e.find(':', c + 1);
+      if (c3 == std::string::npos) bad("a G entry needs <cut>:<size>");
+      cut = strtol(e.substr(c + 1, c3 - c - 1).c_str(), NULL, 10);
+      c = c3;
+    }
     size_t plus = e.find('+', c);
     long size = strtol(e.substr(c + 1, plus == std::string::npos ? std::string::npos : plus - c - 1).c_str(), NULL, 10);
     std::string b((size_t)size, '\0');
@@ -1683,6 +1693,16 @@ static void make_case(const std::string &spec)
       for (size_t i = 0; i < h.size(); i++)
         if (off + (long)i < size) b[(size_t)off + i] = h[i];
       plus = nx;
+    }
+    if (k == 'G') {
+      gzFile gz = gzopen(name.c_str(), "wb6");
+      if (!gz) bad("cannot make a compressed case file");
+      if (!b.empty() && gzwrite(gz, b.data(), (unsigned)b.size()) != (int)b.size()) bad("gzwrite");
+      gzclose(gz);
+      struct stat st;
+      if (cut > 0 && stat(name.c_str(), &st) == 0)
+        if (truncate(name.c_str(), cut < st.st_size ? st.st_size - cut : 0) != 0) bad("truncate");
+      continue;
     }
     spit(name.c_str(), b);
     if (k == 'U') chmod(name.c_str(), 0);
@@ -1961,8 +1981,202 @@ static void call5(const std::string &c)
     bad("unknown command");
 }
 
+// ---- part 6 (spec writer's relay 33): reading volumes by name, MGH and MGZ, the tags after an MGH
+// volume's data, the .xfm reader, registration files. The fixture's absolute folder is printed as
+// <fx> (in the results and in the call's standard output and error), so the lines do not depend on
+// where the loop runs.
+// mri_read itself (MRIreadType would run FreeSurfer's licence check first: README.md, "The licence
+// check"); FreeSurfer's library exports it without declaring it in a header
+MRI *mri_read(const char *fname, int type, int volume_flag, int start_frame, int end_frame,
+              std::vector<MRI *> *mrivector);
+static std::string FXDIR;  // the fixture's absolute folder (set when the fixture is made)
+static std::string maskfx(const std::string &s)
+{
+  if (FXDIR.empty()) return s;
+  std::string t = s;
+  for (size_t at; (at = t.find(FXDIR)) != std::string::npos;) t.replace(at, FXDIR.size(), "<fx>");
+  return t;
+}
+static void putname6(const char *s) { out(s ? hexbytes(maskfx(s).data(), maskfx(s).size()) : "null"); }
+static void putxf(const Transform *t)
+{
+  if (!t) {
+    out("null");
+    return;
+  }
+  for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++) putbits(&t->m[i][j], 8);
+}
+static void putbytes6(const unsigned char *p, size_t n)
+{
+  if (n > 65536) {
+    char b[40];
+    snprintf(b, sizeof b, "fnv%016" PRIx64, fnv(p, n));
+    out(b);
+  } else
+    out(hexbytes((const char *)p, n));
+}
+// a volume as part 6 prints it (README.md, "Commands of part 6")
+static void putmri6(MRI *m)
+{
+  if (!m) {
+    out("null");
+    return;
+  }
+  puti(m->width);
+  puti(m->height);
+  puti(m->depth);
+  puti(m->nframes);
+  puti(m->type);
+  puti(m->imnr0);
+  puti(m->imnr1);
+  float f[] = {m->xsize, m->ysize, m->zsize, m->x_r, m->x_a, m->x_s, m->y_r, m->y_a,
+               m->y_s,   m->z_r,   m->z_a,   m->z_s, m->c_r, m->c_a, m->c_s};
+  for (float &x : f) putbits(&x, 4);
+  puti(m->ras_good_flag);
+  float g[] = {m->xstart, m->xend, m->ystart, m->yend, m->zstart, m->zend, m->fov, m->thick, m->ps,
+               m->tr,     m->te,   m->ti};
+  for (float &x : g) putbits(&x, 4);
+  putbits(&m->flip_angle, 8);
+  putbits(&m->FieldStrength, 4);
+  puti(m->dof);
+  puti(m->version);
+  puti(m->intent);
+  puti(m->ncmds);
+  for (int i = 0; i < m->ncmds && i < MAX_CMDS; i++) putname6(m->cmdlines[i]);
+  putname6(m->transform_fname);
+  puti(m->free_transform);
+  putxf(m->linear_transform);
+  putxf(m->inverse_linear_transform);
+  putname6(m->pedir);
+  putmat(m->AutoAlign);
+  putmat(m->origRas2Vox);
+  puti(m->warpFieldFormat);
+  puti(m->gcamorphSpacing);
+  putbits(&m->gcamorphExp_k, 8);
+  // the morph's geometries without their four integers (valid, width, height, depth), which a volume
+  // keeps unset unless its file holds a morph geometry (memory never written)
+  for (VOL_GEOM *v : {&m->gcamorph_image_vg, &m->gcamorph_atlas_vg}) {
+    float *f[18] = {&v->xsize, &v->ysize, &v->zsize, &v->x_r, &v->x_a, &v->x_s, &v->y_r, &v->y_a, &v->y_s,
+                    &v->z_r,   &v->z_a,   &v->z_s,   &v->c_r, &v->c_a, &v->c_s, &v->s_r, &v->s_a, &v->s_s};
+    for (int k = 0; k < 18; k++) putbits(f[k], 4);
+    putfield(v->fname, STRLEN);
+  }
+  putmat(m->gcamorphAffine);
+  if (!m->gcamorphLabel)
+    out("null");
+  else {
+    std::vector<unsigned char> b;
+    for (int c = 0; c < m->width; c++)
+      for (int r = 0; r < m->height; r++)
+        for (int k = 0; k < m->depth; k++) {
+          int v = m->gcamorphLabel[c][r][k];
+          unsigned char t[4];
+          memcpy(t, &v, 4);
+          b.insert(b.end(), t, t + 4);
+        }
+    putbytes6(b.data(), b.size());
+  }
+  if (!m->frames)
+    out("null");
+  else
+    for (int i = 0; i < m->nframes; i++) putframe(&m->frames[i]);
+  putct(m->ct);
+  putname6(m->fname);
+  if (!m->i_to_r__)
+    out("null");
+  else
+    for (int i = 0; i < 16; i++) putbits(&m->i_to_r__->mat[i], 4);
+  putmat(m->r_to_i__);
+  if (!m->chunk || !m->ischunked)
+    out("novox");
+  else
+    putbytes6((const unsigned char *)m->chunk, m->bytes_total);
+}
+// a General_transform: its type (7: untouched), its inverse flag, and by type: linear, the
+// matrix and its inverse; concatenated, the count and each part (at most 8) the same way
+static void putgt(const General_transform *g, int depth)
+{
+  puti((int)g->type);
+  puti(g->inverse_flag ? 1 : 0);
+  if (g->type == LINEAR) {
+    putxf(g->linear_transform);
+    putxf(g->inverse_linear_transform);
+  } else if (g->type == CONCATENATED_TRANSFORM) {
+    puti(g->n_transforms);
+    for (int i = 0; i < g->n_transforms && i < 8 && g->transforms && depth < 2; i++)
+      putgt(&g->transforms[i], depth + 1);
+  }
+}
+static void call6(const std::string &c)
+{
+  if (c == "mrh" || c == "mri" || c == "mrd") {
+    int t = c == "mri" ? -1 : (int)geti();
+    MRIIO_Strip_Pound = (int)geti();
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    errno = 0;
+    MRI *m = c == "mrh" ? MRIreadHeader(s.c_str(), t) : c == "mri" ? MRIreadInfo(s.c_str()) : mri_read(s.c_str(), t, TRUE, -1, -1, NULL);
+    putmri6(m);
+    puti(errno);
+    return;
+  }
+  if (c == "mgr") {
+    int v = (int)geti(), fr = (int)geti();
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    errno = 0;
+    putmri6(mghRead(s.c_str(), v, fr));
+    puti(errno);
+    return;
+  }
+  if (c == "xfm") {
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    General_transform g;
+    memset(&g, 0, sizeof g);
+    g.type = (Transform_types)7;
+    errno = 0;
+    puti((int)input_transform_file(s.c_str(), &g));
+    putgt(&g, 0);
+    puti(errno);
+    return;
+  }
+  if (c == "rrr") {
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    char *subject = NULL;
+    float ip = -7, bp = -7, in = -7;
+    MATRIX *R = NULL;
+    int f2i = -7;
+    errno = 0;
+    puti(regio_read_register(s.c_str(), &subject, &ip, &bp, &in, &R, &f2i));
+    putname6(subject);
+    putbits(&ip, 4);
+    putbits(&bp, 4);
+    putbits(&in, 4);
+    putmat(R);
+    puti(f2i);
+    puti(errno);
+    return;
+  }
+  bad("unknown command");
+}
+
 static void call(const std::string &c)
 {
+  if (c == "mrh" || c == "mri" || c == "mrd" || c == "mgr" || c == "xfm" || c == "rrr") {
+    call6(c);
+    return;
+  }
   if (c == "mvm" || c == "mmv" || c == "mck" || c == "mip" || c == "mlw" || c == "mfw" || c == "mlr" ||
       c == "mfr" || c == "mrc") {
     call5(c);
@@ -2207,6 +2421,8 @@ static void make_fixture()
   nftw("fx", rm_entry, 16, FTW_DEPTH | FTW_PHYS);
   if (mkdir("fx", 0700) != 0) bad("cannot make fx");
   if (chdir("fx") != 0) bad("cannot enter fx");
+  char cwd[8192];
+  if (getcwd(cwd, sizeof cwd)) FXDIR = cwd;
   spit("f", "0123456789abcdef");
   if (mkdir("d", 0700) != 0) bad("mkdir d");
   spit("d/i", "i");
@@ -2313,7 +2529,10 @@ static std::string run_line(const Toks &line)
     res = got;
     if (!res.empty() && res.back() == ' ') res.pop_back();
   }
-  // a text of more than 1 MiB is shown by its size alone (bigtext<bytes>)
+  // a text of more than 1 MiB is shown by its size alone (bigtext<bytes>); part 6's lines with the
+  // fixture's absolute folder as <fx>
+  const std::string &cmd = line[first < line.size() ? first : 0];
+  bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {
@@ -2322,6 +2541,7 @@ static std::string run_line(const Toks &line)
       text[i] = "bigtext" + std::to_string((long long)st.st_size);
     else {
       std::string s = slurp(fs[i]);
+      if (p6) s = maskfx(s);
       text[i] = hexbytes(s.data(), s.size());
     }
     remove(fs[i]);

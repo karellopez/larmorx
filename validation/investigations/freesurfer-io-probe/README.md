@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 5)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 6)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -10,7 +10,8 @@ their lengths) and its part 3 (§19 to §24: NumPy `.npy` files read as volumes,
 b-value and gradient files, pulse-sequence names and gradient spaces of diffusion data) and its part 4 (§25
 to §33: the volume formats' numbers and words, `mri_identify` and its format tests, the stem helpers,
 Bruker's study folders, GE Signa's header test and the DICOM format probe) and its part 5 (§34 to §39: mosaics and
-MATLAB `.mat` files written and read).
+MATLAB `.mat` files written and read) and its part 6 (§40 to §47: volumes read by name, MGH and MGZ volumes, the
+tags after an MGH volume's data, FreeSurfer's `.xfm` reader, tkregister's registration files).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -185,6 +186,38 @@ is `40`, `DIAG_VERBOSE` `10000000`).
 | `mlr k D` | `MatlabRead(D)` (`k` 1) or `MatlabRead2(D)` (`k` 2) [§37] | the matrix and `errno` |
 | `mfr t D` | `MatFileRead(D, t)` [§38] | `null`, or the structure's type, rows, columns, imaginary flag, name length and version and its data (`t` 0: rows × columns bytes; `t` 4: rows × columns floats, as bytes; `x` when that count is 0 or below; more than 65,536 bytes as `fnv<FNV-1a 64>`; `data` for another `t`; `null` when there is none); then `errno` |
 | `mrc V D` | `ReadMatlabFileContents(D)`: `null`, or the count of variables, `MLFCprint(stdout, …)`'s return (its lines on standard output) and `MLFCfree`'s; then, when `V` is not `null`, `ReadMatlabFileVariable(D, V)` [§38] | those, the matrix and `errno` |
+
+### Commands of part 6
+
+Part 6's commands take part 4's last argument `F`, the case's files, with one more kind of entry:
+`G<name>:<cut>:<size>[+<offset>:<bytes>]...`, the same bytes written **compressed** (zlib's gzip stream at level 6),
+then the compressed file's last `<cut>` bytes removed (0: whole). A **volume printed** is `null`, or: width, height,
+depth, frames, type, the first and last image numbers; the bits of the voxel sizes, the three direction cosines and
+the centre (15 floats); the RAS flag; the bits of the axes' starts and ends, the field of view, the slice thickness,
+the pixel size, TR, TE, TI (12 floats); the flip angle's bits (double) and the field strength's (float); the degrees
+of freedom, the version and the intent; the count of command lines and each (a string); the talairach transform's
+name (a string), whether the transform is to be freed, the linear transform and its inverse (each `null` or 16 double
+bits, row by row); the phase-encoding direction (a string or `null`); the auto-align and original RAS-to-voxel
+matrices (`null` or rows, columns and float bits); the morph's warp format, spacing and `exp_k` (double bits), its
+two geometries (part 2's form without their four integers, which a volume keeps unset unless its file holds a
+morph geometry: memory never written), its affine (a matrix) and its labels (`null` or their 32-bit integers, x slowest, as
+bytes); the frames (`null`, or each frame in part 2's form); the colour table (part 2's form); the volume's name (a
+string); the voxel-to-RAS matrix (`null` or 16 float bits) and its inverse (a matrix); the voxels (`novox`, or their
+bytes as stored in memory, little-endian; more than 65,536 bytes as `fnv<FNV-1a 64>`). In every string, and in the
+call's standard output and error, the fixture's absolute folder is printed as `<fx>`, so that a line does not depend
+on where the loop runs (the lengths of names that hold that folder still do: no case here builds a name near
+FreeSurfer's 1,024-byte limits from it).
+
+| Command | Calls | Prints |
+|---|---|---|
+| `mrh t k S F` | the frame-list switch `MRIIO_Strip_Pound` set to `k`; the case's files `F`; `MRIreadHeader(S, t)` [§41, §42] | the volume and `errno` |
+| `mri k S F` | the switch to `k`; `MRIreadInfo(S)` [§42] | the volume and `errno` |
+| `mrd t k S F` | the switch to `k`; `mri_read(S, t, 1, -1, -1, NULL)` (with the voxels; the frames from the name) [§41, §42] | the volume and `errno` |
+| `mgr v f S F` | `mghRead(S, v, f)` (`v` 1: with the voxels) [§43, §44] | the volume and `errno` |
+| `xfm S F` | `input_transform_file(S, &g)`, `g` zeroed first with its type set to 7 (untouched) [§45] | the status; `g`'s type, its inverse flag and, for a linear transform, its matrix and inverse (16 double bits each, or `null`); for a concatenated one, the count and each part the same way (at most 8, two levels); then `errno` |
+| `rrr S F` | `regio_read_register(S, &subject, &inplane, &between, &intensity, &R, &method)`, the numbers set to -7 and the pointers to none first [§46] | the result, the subject (a string or `null`), the three numbers' bits, `R` (a matrix or `null`), the method and `errno` |
+
+`MRIreadType` is not called: it runs FreeSurfer's licence check first (§42 says what it adds).
 
 ## The licence check
 

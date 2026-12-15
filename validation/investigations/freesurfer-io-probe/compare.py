@@ -151,6 +151,10 @@ BOTH4 = "FS-221,FS-227,FS-228"
 #: part 5: lines where FreeSurfer crashes, its outcome depends on the machine's memory, or it reads memory
 #: it never wrote (the candidate notes FS-245 there): allowed in both modes
 BOTH5 = "FS-13,FS-229,FS-243,FS-245,FS-248"
+#: part 6 (§47): lines where FreeSurfer crashes, writes past its buffers or reads memory it never wrote
+#: (allowed in both modes), and those of a number cut by the end of the file (§17.1)
+BOTH6 = "FS-76,FS-178,FS-249,FS-253,FS-254,FS-255,FS-256,FS-257,FS-258"
+SLOT6 = "FS-49,FS-167"
 
 
 @dataclass
@@ -3450,6 +3454,434 @@ class Gen:
         L.append("mrc null @nr")
         return [Batch("irules5", "irules5", alarm1(L), both=BOTH5)]
 
+    # -- part 6 (§40-47): volumes read by name, MGH and MGZ, their tags, .xfm files, register.dat
+    #: the bytes per voxel of each MGH type the reader stores (§43), and two it does not
+    MGH_TYPES: ClassVar[dict[int, int]] = {
+        0: 1, 1: 4, 3: 4, 4: 2, 10: 2, 6: 4, 7: 8, 2: 8, 5: 1, 9: 4, 8: 16, 99: 1
+    }  # fmt: skip
+
+    def mgh_voxels(self, r: random.Random, t: int, n: int) -> bytes:
+        """n voxels of type t as an MGH file stores them (big-endian), floats with special values at
+        times."""
+        size = self.MGH_TYPES[t]
+        if t in (3, 6, 7):
+            vals = []
+            for _ in range(n * (2 if t == 7 else 1)):
+                k = r.random()
+                if k < 0.05:
+                    vals.append(r.choice([0x7FC00000, 0x7F800000, 0xFF800000, 0x80000000, 1]))
+                else:
+                    vals.append(f32bits(float(r.randint(-100, 100)) / r.choice([1, 2, 4])))
+            return b"".join(fb(v) for v in vals)
+        return bytes(
+            r.randrange(256) if r.random() < 0.5 else r.choice([0, 1, 2, 255])
+            for _ in range(n * size)
+        )
+
+    def xfm_text(self, r: random.Random) -> bytes:
+        """An MNI .xfm file (§45): linear, concatenated, other types, inverted, singular, damaged."""
+
+        def lin() -> bytes:
+            k = r.random()
+            if k < 0.1:
+                rows = ["0 0 0 0"] * 3
+            elif k < 0.2:
+                rows = ["1 2 3 4", "2 4 6 8", "0 0 1 0"]
+            else:
+                rows = [
+                    " ".join(
+                        str(r.choice([0, 1, -1, 0.5, 1.25, 2, -3.5, 1e-7, 100])) for _ in range(4)
+                    )
+                    for _ in range(3)
+                ]
+                if r.random() < 0.5:
+                    rows = [
+                        f"1 0 0 {r.uniform(-9, 9):g}",
+                        f"0 1 0 {r.uniform(-9, 9):g}",
+                        f"0 0 1 {r.uniform(-9, 9):g}",
+                    ]
+            t = b"Transform_Type = Linear;\n"
+            if r.random() < 0.15:
+                t += b"Invert_Flag = True;\n"
+            return t + b"Linear_Transform =\n " + "\n ".join(rows).encode() + b";\n"
+
+        head = r.choice(
+            [
+                b"MNI Transform File\n",
+                b"MNI Transform File\n% a comment\n\n",
+                b"MNI Transform File",
+                b"MNI Transform",
+                b"Not a transform\n",
+            ]
+        )
+        k = r.random()
+        if k < 0.6:
+            body = lin()
+        elif k < 0.75:
+            body = lin() + lin()
+        elif k < 0.85:
+            body = r.choice(
+                [
+                    b"Transform_Type = Thin_Plate_Spline_Transform;\nNumber_Dimensions = 3;\n",
+                    b"Transform_Type = Grid_Transform;\nDisplacement_Volume = g.mnc;\n",
+                    b"Transform_Type = Bogus;\n",
+                ]
+            )
+        else:
+            body = lin().replace(b"0", r.choice([b"x", b"0.0.1", b"nan", b"inf", b"\x00"]), 1)
+        t = head + body
+        if r.random() < 0.15 and t:
+            t = t[: r.randrange(len(t))]
+        return t
+
+    def reg_text(self, r: random.Random) -> bytes:
+        """A tkregister register.dat (§46): subject, resolutions, intensity, 16 numbers, a method
+        word; values missing, special numbers."""
+
+        def num() -> str:
+            k = r.random()
+            if k < 0.1:
+                return r.choice(["nan", "inf", "-inf", "-0", "1e40", "0x10", "1e-50", "x", "1.5e"])
+            return r.choice(["1", "0", "-1", "0.5", "1.000000", "2.5", "-0.25", "128", "3e1"])
+
+        vals = [r.choice(["subj", "bert", "fsaverage", "s" * 50])]
+        vals += [num() for _ in range(19)]
+        n = r.choice([20, 20, 20, 20, r.randint(0, 21)])
+        words = ["round", "rint", "floor", "tkregister", "tkreg", "TKREG", "Floor", "nearest", ""]
+        t = "\n".join(vals[:n]) + "\n"
+        if n == 20 and r.random() < 0.8:
+            t += r.choice(words) + "\n"
+        return t.encode()
+
+    def mgh_tags(self, r: random.Random, files: list[str]) -> bytes:
+        """0 to 4 tags after an MGH volume's data (§44)."""
+        b = b""
+        for _ in range(r.choice([0, 0, 1, 1, 2, 3, 4])):
+            k = r.choice(
+                [
+                    "cmd",
+                    "cmd",
+                    "pedir",
+                    "fs",
+                    "aa",
+                    "o2v",
+                    "gaff",
+                    "xfm",
+                    "xfm",
+                    "oxfm",
+                    "frames",
+                    "oct",
+                    "warn",
+                    "meta",
+                    "geom",
+                    "lab",
+                    "other",
+                    "zero",
+                ]
+            )
+            if k == "cmd":
+                c = r.choice([b"mri_convert a.mgz b.mgz", b"", b"x" * 300, b"a\x00b"])
+                b += be32(3) + be64(r.choice([len(c), len(c), len(c) + 5, max(0, len(c) - 1)])) + c
+            elif k == "pedir":
+                c = r.choice([b"ROW", b"COL", b"UNKNOWN", b""])
+                b += be32(41) + be64(len(c)) + c
+            elif k == "fs":
+                b += (
+                    be32(43) + be64(r.choice([4, 4, 8, 2])) + fb(f32bits(r.choice([1.5, 3.0, 7.0])))
+                )
+            elif k in ("aa", "o2v", "gaff"):
+                tag = {"aa": 33, "o2v": 44, "gaff": 14}[k]
+                txt = matrix_text([self.fbit(r) for _ in range(16)]).ljust(1600, b"\x00")[:1600]
+                b += be32(tag) + be64(1600) + txt
+            elif k in ("xfm", "oxfm"):
+                nm = r.choice(["w/t.xfm", "w/missing.xfm", "w/d/t.xfm", "w/bad.xfm", "w"])
+                raw = nm.encode() + b"\x00"
+                if k == "xfm":
+                    b += be32(31) + be64(len(raw)) + raw
+                else:
+                    b += be32(30) + be32(len(raw) + 1) + raw
+                if nm == "w/d/t.xfm":
+                    self._add(files, "D" + b"w/d".hex())
+                if nm not in ("w/missing.xfm", "w"):
+                    self._add(files, self._sized(self.fent("F", nm, 0, {0: self.xfm_text(r)})))
+                if r.random() < 0.3:
+                    self._add(files, "D" + b"w/transforms".hex())
+                    self._add(
+                        files,
+                        self._sized(
+                            self.fent("F", "w/transforms/talairach.xfm", 0, {0: self.xfm_text(r)})
+                        ),
+                    )
+            elif k == "frames":
+                nf = r.choice([1, 2])
+                data = b"".join(self.frame_bytes(self.frame(r)[1], False) for _ in range(nf))
+                b += be32(42) + be64(len(data) + r.choice([0, 0, 4])) + data
+            elif k == "oct":
+                _, v, n, fn, ents = self.ctab(r)
+                b += be32(1) + self.ct_bytes(v, n, fn, ents)
+            elif k == "warn":
+                b += be32(r.choice([7, 45, 8])) + be64(8) + bytes(8)
+            elif k == "meta":
+                b += (
+                    be32(13)
+                    + be64(12)
+                    + be32(r.choice([0, 1, 2]))
+                    + be32(r.choice([1, 2]))
+                    + fb(f32bits(20.0))
+                )
+            elif k == "geom":
+                _, ints, fl, field = self.geom(r)
+                sl = r.random() < 0.5
+                g = self.geom_bytes(ints, fl, field, False, sl)
+                b += (be32(10) + g + g) if sl else (be32(15) + be64(2 * len(g)) + g + g)
+            elif k == "lab":
+                b += be32(12)  # the labels: the volume's extent of ints (the file may lack them)
+            elif k == "other":
+                b += be32(r.choice([5, 77, 22, 40])) + be64(r.choice([0, 3, 16])) + bytes(16)
+            else:
+                b += be32(0)
+        return b
+
+    @staticmethod
+    def _add(files: list[str], entry: str) -> None:
+        """A case entry added once: a later entry for the same name is dropped."""
+        key = entry.split(":", 1)[0][1:]
+        if all(e.split(":", 1)[0][1:] != key for e in files):
+            files.append(entry)
+
+    @staticmethod
+    def _sized(entry: str) -> str:
+        """A case entry whose size is its written bytes' (fent with size 0 and one write)."""
+        head, _, rest = entry.partition(":0+0:")
+        if not rest:
+            return entry
+        return f"{head}:{len(bytes.fromhex(rest))}+0:{rest}"
+
+    def mgh_file(self, r: random.Random, files: list[str]) -> bytes:
+        """An MGH file (§43): header, voxels, scan parameters, tags; damaged at times."""
+        dims = [r.choice([1, 2, 2, 3, 4]) for _ in range(3)]
+        if r.random() < 0.06:
+            dims[r.randrange(3)] = r.choice([0, -1, 300])
+        nf = r.choice([1, 1, 1, 2, 3, 0])
+        t = r.choice([0, 0, 3, 3, 1, 4, 10, 6, 7, 2, 5, 9, 99])
+        version = r.choice([1, 1, 1, 1, 0, 2, 0x101, 0x201, -1])
+        ras = r.choice([1, 1, 1, 0, -1, 2])
+        b = b"".join(be32(v) for v in (version, *dims, nf, t, r.choice([1, 0, 5])))
+        b += struct.pack(">h", ras)
+        if ras > 0:
+            fl = [self.fbit(r) for _ in range(15)]
+            if r.random() < 0.6:
+                fl = [f32bits(v) for v in (1, 1, r.choice([1, 2.5]), -1, 0, 0, 0, 0, -1, 0, 1, 0)]
+                fl += [f32bits(r.uniform(-20, 20)) for _ in range(3)]
+            b += b"".join(fb(x) for x in fl)
+        b = b.ljust(284, b"\x00")
+        n = max(0, dims[0]) * max(0, dims[1]) * max(0, dims[2]) * max(0, nf if t != 6 else 9)
+        if n <= 4096:
+            b += self.mgh_voxels(r, t, n)
+        k = r.choice([0, 1, 2, 3, 4, 5, 5, 5])
+        b += b"".join(fb(f32bits(v)) for v in (2000.0, 0.1745, 30.0, 900.0, 256.0)[:k])
+        if k == 5:
+            b += self.mgh_tags(r, files)
+        if r.random() < 0.12 and len(b) > 1:
+            b = b[: r.randrange(1, len(b))]
+        return b
+
+    def mgh_read(self, r: random.Random, name: str, files: list[str]) -> str:
+        """A line reading `name` with one of part 6's commands."""
+        pre = ""
+        k = r.random()
+        if k < 0.1:
+            pre += "+env=FS_SKIP_TAGS=1 "
+        elif k < 0.18:
+            pre += "+env=FS_MGZIO_USEVOXELBUFREAD=1 "
+        g = r.random()
+        if g < 0.08:
+            pre += "+gdiag=10000040 "
+        elif g < 0.16:
+            pre += "+gdiag=10000 "
+        F = ",".join(files) if files else "-"
+        c = r.random()
+        if c < 0.45:
+            v = r.choice([1, 1, 0])
+            fr = r.choice([-1, -1, -1, 0, 1, 2, -2, -3])
+            return f"{pre}mgr {v} {fr} {xs(name.encode())} {F}"
+        if c < 0.65:
+            return f"{pre}mrd {r.choice([-1, 3])} {r.choice([0, 1])} {xs(name.encode())} {F}"
+        if c < 0.85:
+            return f"{pre}mrh {r.choice([-1, 3])} {r.choice([0, 1])} {xs(name.encode())} {F}"
+        return f"{pre}mri {r.choice([0, 1])} {xs(name.encode())} {F}"
+
+    def imgh(self, r_name: str = "imgh", count: int = 500, tags: bool = False) -> list[Batch]:
+        """§41 to §44 on MGH and MGZ files: every type, extents, frames, RAS flags, scan
+        parameters, tags; plain, compressed, cut; read by mgr, mrd, mrh, mri."""
+        r = self.rng(r_name)
+        L = []
+        for _ in range(count):
+            files: list[str] = []
+            data = self.mgh_file(r, files) if not tags else self.mgh_tagged(r, files)
+            z = r.random()
+            if z < 0.45:
+                name = r.choice(["w/a.mgh", "w/a.MGH"])
+                files.insert(0, self._sized(self.fent("F", name, 0, {0: data})))
+            else:
+                name = r.choice(["w/a.mgz", "w/a.mgh.gz", "w/a.MGZ"])
+                cut = r.choice([0, 0, 0, 0, r.randint(1, 30)])
+                files.insert(0, f"G{name.encode().hex()}:{cut}:{len(data)}+0:{data.hex()}")
+            if r.random() < 0.08:
+                name = name + r.choice(
+                    ["#0", "#1:2", "#0:0", "#-1", "#2:1", "#x", "@mgh", "@nii", "#0@mgh"]
+                )
+            L.append(self.mgh_read(r, name, files))
+        return [Batch(r_name, r_name, alarm1(L), both=BOTH6, slot=SLOT6)]
+
+    def mgh_tagged(self, r: random.Random, files: list[str]) -> bytes:
+        """A small whole MGH file always followed by its five scan parameters and tags."""
+        b = b"".join(be32(v) for v in (1, 2, 2, 1, 1, 0, 1)) + struct.pack(">h", 1)
+        b += b"".join(fb(f32bits(v)) for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))
+        b = b.ljust(284, b"\x00") + bytes([1, 2, 3, 4])
+        b += b"".join(fb(f32bits(v)) for v in (2000.0, 0.1745, 30.0, 900.0, 256.0))
+        for _ in range(r.choice([1, 2, 3])):
+            b += self.mgh_tags(r, files)
+        if r.random() < 0.1:
+            b = b[: r.randrange(300, len(b))] if len(b) > 300 else b
+        return b
+
+    def itag6(self) -> list[Batch]:
+        """§44: the tags after an MGH volume's data, each kind, lengths the file lacks; talairach
+        names with .xfm files beside them (right, cut, singular, other types)."""
+        return self.imgh("itag6", 400, tags=True)
+
+    def ixfm(self) -> list[Batch]:
+        """§45: .xfm files read alone (linear, concatenated, inverted, singular, other types,
+        damaged, cut, missing)."""
+        r = self.rng("ixfm")
+        L = []
+        for _ in range(300):
+            nm = r.choice(["w/t.xfm", "w/t.xfm", "w/t", "w/missing.xfm", "w"])
+            F = (
+                "-"
+                if nm in ("w/missing.xfm", "w")
+                else self._sized(self.fent("F", nm, 0, {0: self.xfm_text(r)}))
+            )
+            L.append(f"xfm {xs(nm.encode())} {F}")
+        return [Batch("ixfm", "ixfm", alarm1(L), both=BOTH6)]
+
+    def ireg(self) -> list[Batch]:
+        """§46: register.dat files (0 to 21 values, special numbers, the method words), missing
+        files."""
+        r = self.rng("ireg")
+        L = []
+        for _ in range(300):
+            nm = r.choice(["w/register.dat", "w/register.dat", "w/r.txt", "w/missing.dat"])
+            F = (
+                "-"
+                if nm == "w/missing.dat"
+                else self._sized(self.fent("F", nm, 0, {0: self.reg_text(r)}))
+            )
+            L.append(f"rrr {xs(nm.encode())} {F}")
+        return [Batch("ireg", "ireg", alarm1(L), both=BOTH6)]
+
+    def irules6(self) -> list[Batch]:
+        """Fixed cases of §41 to §46: names (no folder, empty, frames and formats in both orders,
+        bad frames, unknown formats), a volume's frames chosen by name, missing and unreadable files,
+        folders, cut headers (FS-167), the header alone and with voxels, each type once."""
+        L = []
+        one = b"".join(be32(v) for v in (1, 2, 1, 1, 3, 0, 1)) + struct.pack(">h", 0)
+        one = one.ljust(284, b"\x00") + bytes(range(6))
+        whole = self._sized(self.fent("F", "w/a.mgh", 0, {0: one}))
+        nx = xs
+        for nm in [
+            "w/a.mgh",
+            "w/a.mgh#0",
+            "w/a.mgh#1",
+            "w/a.mgh#2",
+            "w/a.mgh#3",
+            "w/a.mgh#0:2",
+            "w/a.mgh#2:0",
+            "w/a.mgh#-1",
+            "w/a.mgh#x",
+            "w/a.mgh#1:",
+            "w/a.mgh#:1",
+            "w/a.mgh#1:x",
+            "w/a.mgh@mgh",
+            "w/a.mgh@mgh#1",
+            "w/a.mgh#1@mgh",
+            "w/a.mgh@bogus",
+            "w/a.mgh@",
+            "w/a.mgh#",
+            "",
+            "w/a.mgh#4294967297",
+            "w/a.xyz",
+            "w/missing.mgh",
+            "w",
+            "nr",
+            "w/a.mgh/",
+            "a.mgh",
+        ]:
+            for k in (0, 1):
+                L.append(f"mrd -1 {k} {nx(nm.encode())} {whole}")
+                L.append(f"mrh -1 {k} {nx(nm.encode())} {whole}")
+        for t in sorted(self.MGH_TYPES):
+            b = b"".join(be32(v) for v in (1, 2, 1, 1, 1, t, 1)) + struct.pack(">h", 1)
+            b += b"".join(fb(f32bits(v)) for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))
+            b = b.ljust(284, b"\x00") + bytes(range(2 * self.MGH_TYPES[t] * (9 if t == 6 else 1)))
+            e = self._sized(self.fent("F", "w/t.mgh", 0, {0: b}))
+            for v, fr in ((1, -1), (0, -1), (1, 0)):
+                L.append(f"mgr {v} {fr} {nx(b'w/t.mgh')} {e}")
+        for cut in (0, 3, 4, 8, 12, 20, 24, 27, 28, 29, 30, 100, 283, 284, 285, 289):
+            e = (
+                self._sized(self.fent("F", "w/c.mgh", 0, {0: one[:cut]}))
+                if cut
+                else self.fent("F", "w/c.mgh", 0)
+            )
+            L.append(f"mgr 1 -1 {nx(b'w/c.mgh')} {e}")
+            ez = (
+                f"G{b'w/c.mgz'.hex()}:0:{cut}+0:{one[:cut].hex()}"
+                if cut
+                else f"G{b'w/c.mgz'.hex()}:0:0"
+            )
+            L.append(f"mgr 1 -1 {nx(b'w/c.mgz')} {ez}")
+        for nm in ("w/a.txt", "w/a.mgh.gz", "w/a.gz", "w/A.MgZ"):
+            L.append(f"mgr 1 -1 {nx(nm.encode())} {self._sized(self.fent('F', nm, 0, {0: one}))}")
+        L.append(f"mgr 1 -1 {nx(b'w/d.mgh')} D{b'w/d.mgh'.hex()}")
+        L.append(f"mrh 3 0 {nx(b'w/u.mgh')} U{b'w/u.mgh'.hex()}:{len(one)}+0:{one.hex()}")
+        for txt in (
+            b"",
+            b"s\n",
+            b"s\n1\n",
+            b"s\n1\n2\n",
+            b"s\n1\n2\n3\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0\n",
+            b"s\n1 2 3\n" + b"1 0 0 0\n" * 4,
+            b"s\n1 2 3\n" + b"1 0 0 0\n" * 4 + b"round\n",
+            b"s\n1 2 3\n" + b"1 0 0 0\n" * 4 + b"tkregister\n",
+            b"s\n1 2 3\n" + b"1 0 0 0\n" * 4 + b"q\n",
+            b"s\n1 2 3\n" + b"1 0 0 0\n" * 4 + b"x" * 999 + b"\n",
+        ):
+            e = (
+                self._sized(self.fent("F", "w/r.dat", 0, {0: txt}))
+                if txt
+                else self.fent("F", "w/r.dat", 0)
+            )
+            L.append(f"rrr {nx(b'w/r.dat')} {e}")
+        L.append(f"rrr {nx(b'w/missing.dat')} -")
+        L.append(f"rrr {nx(b'w')} -")
+        for txt in (
+            b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n",
+            b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n0 0 0 0\n0 0 0 0\n0 0 0 0;\n",
+            b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n"
+            b"Transform_Type = Linear;\nLinear_Transform =\n2 0 0 1\n0 2 0 1\n0 0 2 1;\n",
+            b"MNI Transform File\n",
+            b"",
+        ):
+            for nm in (b"w/t.xfm", b"w/t"):
+                e = (
+                    self._sized(self.fent("F", nm.decode(), 0, {0: txt}))
+                    if txt
+                    else self.fent("F", nm.decode(), 0)
+                )
+                L.append(f"xfm {nx(nm)} {e}")
+        return [Batch("irules6", "irules6", alarm1(L), both=BOTH6, slot=SLOT6)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -3596,6 +4028,11 @@ GROUPS = [
     "imat5",
     "imatz",
     "irules5",
+    "imgh",
+    "itag6",
+    "ixfm",
+    "ireg",
+    "irules6",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -3607,6 +4044,9 @@ NOTICE = re.compile(rb"^upstream defect (\S+) .*$\n?", re.M)
 #: Variables that let FreeSurfer's licence check find a licence file, and its diagnostic level:
 #: never set by a line or a batch (no command of this probe reaches the check: README.md).
 LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
+#: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
+#: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
+LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "rrr", "xfm"})
 
 
 def parse(out: bytes) -> list[bytes]:
@@ -3632,9 +4072,17 @@ def licence_guard(b: Batch) -> None:
     if bad:
         raise SystemExit(f"{b.name}: the batch sets {', '.join(bad)} (the licence check)")
     for ln in b.lines:
+        level = -1
         for tok in re.split(r"[ \t]+", ln.strip(" \t")):
             if tok.startswith("+env=") and tok[5:].split("=", 1)[0] in LICENCE_VARS:
                 raise SystemExit(f"{b.name}: a line sets {tok[5:]} (the licence check)")
+            if tok.startswith("+gdiagno="):
+                m = re.match(r"[ \t\n\v\f\r]*([+-]?\d+)", tok[9:])
+                level = int(m.group(1)) if m else 0
+            elif tok and tok[0] not in "@+":
+                if level > 0 and tok in LICENCE_COMMANDS:
+                    raise SystemExit(f"{b.name}: a diagnostic level on {tok} (the licence check)")
+                break
 
 
 class Runner:

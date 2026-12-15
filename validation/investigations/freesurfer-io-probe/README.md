@@ -221,11 +221,15 @@ FreeSurfer's 1,024-byte limits from it).
 
 ## The licence check
 
-No command of this probe reaches FreeSurfer's licence check (which prints the licence file's lines at any
-diagnostic level above 0 once it finds the file): the probe's binary does not contain it (the volume
-probe's `licence_reach.py` on this probe, after each build, the spec writer's or the orchestrator's step,
-prints no command). The loop still refuses a line or a batch that sets `FREESURFER_HOME`, `FS_LICENSE`
-or `DIAG_NO`.
+FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
+(`FREESURFER_HOME` or `FS_LICENSE` naming it). Parts 1 to 5's commands cannot reach it; part 6's six commands, `mgr`,
+`mrd`, `mrh`, `mri`, `rrr` and `xfm`, can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec
+writer's or the orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a
+volume reader which checks the licence). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
+above 0 (`+gdiagno=`) on one of them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets
+`FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`; the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only,
+so a call that reaches the check ends with `FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence
+file (a candidate makes no licence check, `specs/freesurfer-core.md` §19). No line of part 6 sets `+gdiagno=`.
 
 ## The comparison loop
 

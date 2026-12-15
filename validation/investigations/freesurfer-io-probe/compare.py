@@ -3581,7 +3581,10 @@ class Gen:
             )
             if k == "cmd":
                 c = r.choice([b"mri_convert a.mgz b.mgz", b"", b"x" * 300, b"a\x00b"])
-                b += be32(3) + be64(r.choice([len(c), len(c), len(c) + 5, max(0, len(c) - 1)])) + c
+                n = r.choice([len(c), len(c), len(c) + 5, max(0, len(c) - 1)])
+                if r.random() < 0.03:
+                    n = r.choice([-1, 2**31])  # FS-257's lengths
+                b += be32(3) + be64(n) + c
             elif k == "pedir":
                 c = r.choice([b"ROW", b"COL", b"UNKNOWN", b""])
                 b += be32(41) + be64(len(c)) + c
@@ -3595,6 +3598,9 @@ class Gen:
                 b += be32(tag) + be64(1600) + txt
             elif k in ("xfm", "oxfm"):
                 nm = r.choice(["w/t.xfm", "w/missing.xfm", "w/d/t.xfm", "w/bad.xfm", "w"])
+                if r.random() < 0.05:
+                    # names of 990 to 1,100 bytes (the tag over the 1,024-byte name field; FS-254)
+                    nm = "w/" + "q" * r.randint(984, 1094) + ".xfm"
                 raw = nm.encode() + b"\x00"
                 if k == "xfm":
                     b += be32(31) + be64(len(raw)) + raw

@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "freesurfer-mri-ca-register-compare"))
-import compare  # noqa: E402
+import compare
 
 
 def main() -> int:
@@ -40,7 +40,11 @@ def main() -> int:
         if v == "ref":
             pos[v] = ref["pos"][brain]
             continue
-        path = Path(v) if "/" in v else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        path = (
+            Path(v)
+            if "/" in v
+            else compare.work(a.head, v) / "mri" / "transforms" / "talairach.m3z"
+        )
         pos[v] = compare.read_m3z(path)["pos"][brain]
     short = [Path(v).name[-12:] if "/" in v else v[-12:] for v in names]
     what = "95th percentile" if a.p95 else "mean"

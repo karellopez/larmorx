@@ -1712,30 +1712,116 @@ than the machine allows: FS-243 (larmorx refuses above 256 MiB of numbers as suc
   `specs/freesurfer-maths.md` §8.6's `MatrixPrint` prints it (5 decimals); 0. `MLFCfree`: 0.
   `Matlab_Install_printf`: keeps a function it never calls; 0.
 
-## 39. Validation plan (part 5)
+## 39. Validation plan (part 5, black box)
 
-- The probe's commands: `mvm`, `mmv` (sizes from 1 to 256, 0, -1, -8, -2147483648, 2147483647 and
-  2^20; mosaics a whole number of tiles or a few pixels off; coordinates inside, at the edges and
-  extreme; with and without the out-of-bounds flag), `mck`, `mlw` (named, unnamed, real and complex
-  matrices up to 4 x 4 of any float bits, into a new file, a folder and a missing folder; the
-  file's bytes), `mlr`, `mfr` (types 0, 4, 1, 3), `mrc` (with a variable's name, another, or none):
-  version 4 files of every type and both byte orders, complex, names with and without their zero
-  byte, sizes negative and huge, several variables; version 5 files of both orders with every
-  numbers type, small and normal names and numbers, complex, 1, 2 or 3 dimensions, compressed at
-  levels 1 to 9 and one decoding to more than 100 times its size; each cut at a random byte, with
-  bytes changed or a first byte 0xff; `Gdiag` 0, `DIAG_VERBOSE`, `DIAG_SHOW` and both; `Gdiag_no`
-  -1, 0, 1. Lines where FreeSurfer crashes or its outcome depends on the machine (FS-13, FS-229,
-  FS-243, FS-248) are counted, not compared; those where it reads memory (FS-245, the addresses of
-  `DIAG_SHOW` with `DIAG_VERBOSE`) are compared apart.
-- Measured on the replica (2026-11-13): seed 9, 3,500 cases of the seven commands (500 each):
-  `reproduce` identical on 2,990 of 2,990 comparable lines (308 not compared, 202 compared apart);
-  `fix` differs only with a notice. Seed 1, 4,300 portable cases of the 43 commands: 3,836
-  identical, 464 not compared. `matfile_scipy.py`: the default reads 400 of 400 matrices SciPy wrote
-  (version 4: 136, version 5: 136, compressed: 128) as written; FreeSurfer's reading gets 51, 33 and
-  0 of them right. Seed 7, 86,000 cases of the 43 commands (2,000 each): `reproduce` identical on
-  76,947 of 76,949 comparable lines (the two others: the official build stopped by the probe's
-  5-second alarm under load, identical when run again alone); piece 5's 14,000: 11,902 compared, all
-  identical, 1,276 not compared, 822 compared apart.
+Made ready for the clean room by the spec finisher's relay 32 (2026-12-15). The replica's own checks (§39.6, the
+replica author's record) are not part of this plan.
+
+### 39.1 The probe
+
+Part 5's commands on the same prebuilt probe as parts 1 to 4 (§9.1; the probe folder's README, "Commands of part 5",
+says what each takes and prints): `mvm` and `mmv` (§35: the return, the outputs, `-7` where untouched, and the
+out-of-bounds flag, `7` where untouched or not given), `mck` (§35: `CheckMosaic`'s lines and return), `mip` (§38),
+`mlw` and `mfw` (§36: `MatlabWrite` of a real or complex matrix of any float bits, `MatFileWrite` of a float array
+of -1 to 4 rows and columns, into a new file, a folder, a missing folder, a read-only folder or the unreadable
+file; the return, `errno` and the file's bytes), `mlr` (§37: `MatlabRead` or `MatlabRead2`; the matrix, its type
+and its elements' bits, and `errno`), `mfr` (§38: `MatFileRead` with a type; the structure's fields and its data)
+and `mrc` (§38: `ReadMatlabFileContents`, `MLFCprint` to standard output, `MLFCfree`, then
+`ReadMatlabFileVariable`). The readers' `Gdiag` and `Gdiag_no` are set by a line's `+gdiag=` and `+gdiagno=`
+(§34's bits). A part 5 call has the probe's alarm of 2 seconds: FreeSurfer's readers go on through the numbers
+of a matrix they could not allocate (§37, FS-243), which with a size of 2^24 rows or more does not end in that
+time (`TIMEOUT`). No command reaches FreeSurfer's licence check (the probe's binary does not contain it). The probe
+was rebuilt for part 5 (@@BUILD@@); parts 1 to 4's cases are unchanged and their hashes were checked on it
+(@@OLDPARTS@@).
+
+### 39.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)**
+on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry
+re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-15, log
+`oracles/logs/fs-io-probe-r32-final-2026-12-15.log`):
+
+@@TABLE@@
+
+The groups are the README's: `imos` (§35: 500 calls of `VolSS2MosSS` and `MosSS2VolSS` on image and mosaic sizes
+of 1 to 12 and 0, -1, -8, -2147483648, 2147483647 and 2^20, mosaics a whole number of tiles or a few pixels off,
+coordinates inside, at the edges and extreme, with and without the flag's place; `CheckMosaic` twice;
+`Matlab_Install_printf`), `imatw` (§36: 300 writes, named and unnamed, real and complex matrices up to 4 x 4 of
+any float bits, float arrays of -1 to 4 rows and columns, into each kind of place), `imat4` (§37 and §38 on
+version 4 files: every element type in both byte orders, complex, names with and without their zero byte, odd
+name lengths and sizes, one to five variables; a little-endian file of another element type than double mostly with
+sizes and a name length whose byte-swapped values are small, so that FS-230's reading finds a small matrix; each
+file as built or cut at a random byte, with one to three bytes changed or with a first byte 0xff; every reader,
+`MatFileRead`'s types 0, 4, 1 and 3, `ReadMatlabFileContents` with no name, `a` or another; `Gdiag` 0,
+`DIAG_VERBOSE`, `DIAG_SHOW` or both, `Gdiag_no` unset, 0 or 1), `imat5` (the same on version 5 files of both byte
+orders: every numbers type, small and normal names and numbers, complex, one to three dimensions, sizes of 0, huge
+and negative), `imatz` (the same on compressed version 5 files, levels 1 to 9) and the fixed cases of `irules5`
+(FS-229's sizes; each version 4 type in both orders with and without an imaginary part, read by each reader; a
+version 4 file cut in each field; huge, zero and negative sizes; `MAT_BYTE`'s conversion of numbers beyond a byte;
+1,000 and 1,001 variables; each version 5 numbers type in both orders, complex or not, with names of 1, 4, 5, 8 and
+9 characters, plain, and compressed for the names of 1 and 8 characters; a small numbers element, three dimensions, an element that is no matrix; a
+stream that decodes to more than 100 times its size and one that does not decode; a complex matrix written; every
+reader's diagnostic lines). The memory and crash lines are the readers' lines with `DIAG_SHOW` and `DIAG_VERBOSE`
+together (they print two addresses), FS-229's divisions (`CRASH 8`), FS-243's huge sizes (`CRASH 6` where the
+allocation's failure meets the probe's 1 GiB of address space, `CRASH 11` where a failed allocation is used),
+FS-231's and FS-235's numbers taken from memory, FS-240's decoding past the stream and FS-248's lists.
+
+### 39.3 The comparison
+
+`compare.py compare` as §18.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout). A difference is allowed on a line where FreeSurfer did not finish and the
+candidate did (`CRASH`, `TIMEOUT`); on a memory line; with `--mode fix` on a line where the candidate noted a
+defect; and in both modes on a line where it noted FS-13, FS-229, FS-243, FS-245 or FS-248 (FreeSurfer's result
+there is a crash, depends on the machine's memory, or is memory it never wrote: §34). Every other line is compared
+in both modes: the numbers, the outputs untouched (`-7`, `7`), the written files' bytes, the matrices' types, sizes
+and bits, the structure's fields and data, `errno`, every message byte for byte (the mosaics' errors on standard
+error, `CheckMosaic`'s lines, the readers' errors and diagnostic lines, `MLFCprint`'s lines); in `--mode
+reproduce` also FreeSurfer's readings of FS-230 to FS-240, FS-244, FS-246 and FS-247 (`fix` with a notice) and,
+in both modes, FS-250's and FS-251's (kept). @@SELF@@
+
+### 39.4 The defects of part 5 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-13 | a matrix of a negative size (§37's sizes) | the error `could not allocate <rows> x <cols> matrix`, `errno` 12, no numbers kept | the same | memory or crash lines; allowed in both modes |
+| FS-229 | the mosaics' divisions by 0 and of -2147483648 by -1 (§35) | the error text, nothing written, 1 | the same (the crash is never reproduced) | crash lines; allowed in both modes |
+| FS-230 | every version 4 matrix but little-endian doubles taken for the other byte order (§37) | the byte order by the type's thousands digit | FreeSurfer's | compared in `reproduce`; `fix` with a notice |
+| FS-231 | 16-bit numbers never read (§37) | read | FreeSurfer's failure (a number cut by the end: memory, FS-245) | as FS-230 |
+| FS-232 | 32-bit integers read as 8 bytes (§37) | 4 bytes | FreeSurfer's | as FS-230 |
+| FS-233 | unsigned numbers read as signed (§37) | unsigned | FreeSurfer's | as FS-230 |
+| FS-234 | singles of the other order converted to integers before their swap (§37) | swapped as bytes | FreeSurfer's | as FS-230 |
+| FS-235 | the imaginary part of other types than double (§37) | read in the real part's type | the last double read, 1.0 when compressed (memory never written when none: FS-245) | as FS-230; memory lines apart |
+| FS-236 | version 5's complex bit never seen (§37) | bit 0x0800 | FreeSurfer's | as FS-230 |
+| FS-237 | version 5's small numbers element unsupported (§37) | read | FreeSurfer's | as FS-230 |
+| FS-238 | 8 bytes too many skipped after a name whose length is a multiple of 8 (§37) | the element's own padding | FreeSurfer's | as FS-230 |
+| FS-239 | the verbose line's name cut to one character or printed past its end (§37) | the whole name | FreeSurfer's (past its end: memory, FS-245) | as FS-230 |
+| FS-240 | compressed variables read from the wrong places (§37) | the stream decoded whole | FreeSurfer's (memory where it reads past the stream or a field it never set: FS-245) | as FS-230; memory lines apart |
+| FS-241 | a version 5 file that ends in a variable's header (§37) | `matfile: the file ends in the variable's header` and `NULL` | memory never written: 0 (FS-245) | allowed where noted with FS-245 |
+| FS-242 | the files left open (§38) | closed | the same (no answer changes) | not observable per call |
+| FS-243 | sizes allocated as the file states (§37) | refused above 256 MiB of numbers as a failed allocation | the same | crash and timeout lines; allowed in both modes |
+| FS-244 | `MAT_BYTE`'s bytes of numbers beyond -128 to 127 (§38) | saturated, NaN 0 | FreeSurfer's (the low byte; beyond 32 bits or NaN: 0) | as FS-230 |
+| FS-245 | results that depend on memory contents (§34) | 0 | the same | memory lines; allowed in both modes |
+| FS-246 | three or more dimensions (§37) | `matfile: an array of <n> dimensions is not a matrix` and `NULL` | FreeSurfer's | as FS-230 |
+| FS-247 | a complex matrix written as a real one, its parts interleaved (§36) | a complex matrix | FreeSurfer's | as FS-230 |
+| FS-248 | more than 1,000 variables (§38) | all kept | the same | crash or memory lines; allowed in both modes |
+| FS-250 | `MatFileRead` goes on after a header it could not read (§38) | kept | the same | compared |
+| FS-251 | a byte 0xff taken for the end of the file (§37, §38) | kept | the same | compared |
+
+### 39.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: FS-242's exhaustion of
+file descriptors by a program that reads many files (each probe call is its own process), sizes that fit in memory
+but take more than the probe's 2 seconds to read, other platforms' `errno` values and messages (Linux's are the
+reference), MATLAB's own files beyond the formats these groups build (the clean room may check them against
+`scipy.io`'s writer, as the replica's author did, §39.6). Golden cases for the other platforms are the clean room's own
+(CLAUDE.md rule 10).
+
+### 39.6 What the replica measured (2026-11-13; not part of this plan)
+
+The replica author measured, beside its own checks: the default reads all 400 matrices SciPy's `.mat` writer made
+(version 4: 136, version 5: 136, compressed: 128) as written, while FreeSurfer's reading gets 51, 33 and 0 of them
+right (FS-230 to FS-240). Its comparisons with the official build (86,000 calls of every part, 14,000 of part 5)
+found no difference left unexplained in `reproduce`.
 
 ## 40. Conventions of part 6 (reading volumes and registration files)
 

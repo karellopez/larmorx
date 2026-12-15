@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -3077,7 +3077,7 @@ class Gen:
         r = self.rng("imos")
         L = [self.mos_line(r) for _ in range(500)]
         L += ["mck", "mck", "mip"]
-        return [Batch("imos", "imos", alarm2(L), both="FS-229")]
+        return [Batch("imos", "imos", alarm1(L), both="FS-229")]
 
     @staticmethod
     def fbits_r(r: random.Random) -> str:
@@ -3108,7 +3108,7 @@ class Gen:
                 el = " ".join(self.fbits_r(r) for _ in range(max(0, rows * cols)))
                 nm = xs(self.mat_name(r))
                 L.append(f"mfw {nm} {rows} {cols} {el} {dest}".replace("  ", " "))
-        return [Batch("imatw", "imatw", alarm2(L))]
+        return [Batch("imatw", "imatw", alarm1(L))]
 
     @staticmethod
     def mat_name(r: random.Random) -> bytes:
@@ -3268,12 +3268,15 @@ class Gen:
         n = r.choices(["", "+gdiagno=0 ", "+gdiagno=1 "], weights=[6, 1, 1])[0]
         return n + g
 
-    def mat_reads(self, r: random.Random, data: bytes) -> str:
+    def mat_reads(self, r: random.Random, data: bytes, v5: bool = False) -> str:
+        """A reader's call on the file: MatlabRead or MatlabRead2, MatFileRead (types 0, 4, 1, 3) or
+        ReadMatlabFileContents (no name, `a` or another), the last two mostly on version 4 files
+        (they read version 4 only), every reader on the data file at times replaced by a fixture name."""
         k = r.random()
         src = xs(data) if r.random() < 0.97 else "@" + r.choice(["d", "nr", "missing"])
-        if k < 0.4:
+        if k < (0.85 if v5 else 0.4):
             return f"{self.mat_pre(r)}mlr {r.choice([1, 2])} {src}"
-        if k < 0.7:
+        if k < (0.93 if v5 else 0.7):
             return f"{self.mat_pre(r)}mfr {r.choice([0, 4, 4, 1, 3])} {src}"
         var = r.choice(["null", xs(b"a"), xs(self.mat_name(r))])
         return f"{self.mat_pre(r)}mrc {var} {src}"
@@ -3288,7 +3291,7 @@ class Gen:
         for _ in range(500):
             data = self.damage(r, self.mat4(r, multi=r.random() < 0.3))
             L.append(self.mat_reads(r, data))
-        return [Batch("imat4", "imat4", alarm2(L), both=BOTH5)]
+        return [Batch("imat4", "imat4", alarm1(L), both=BOTH5)]
 
     def imat5(self) -> list[Batch]:
         """§37 on version 5 files of both orders: every numbers type, small and normal names and
@@ -3297,8 +3300,8 @@ class Gen:
         L = []
         for _ in range(500):
             data = self.damage(r, self.mat5(r))
-            L.append(self.mat_reads(r, data))
-        return [Batch("imat5", "imat5", alarm2(L), both=BOTH5)]
+            L.append(self.mat_reads(r, data, v5=True))
+        return [Batch("imat5", "imat5", alarm1(L), both=BOTH5)]
 
     def imatz(self) -> list[Batch]:
         """§37 on compressed version 5 files (levels 1 to 9), damaged at times."""
@@ -3306,8 +3309,8 @@ class Gen:
         L = []
         for _ in range(300):
             data = self.damage(r, self.mat5(r, compressed=True))
-            L.append(self.mat_reads(r, data))
-        return [Batch("imatz", "imatz", alarm2(L), both=BOTH5)]
+            L.append(self.mat_reads(r, data, v5=True))
+        return [Batch("imatz", "imatz", alarm1(L), both=BOTH5)]
 
     def irules5(self) -> list[Batch]:
         """Fixed cases of §35 to §38: the mosaics' divisions by zero and overflow (FS-229), each
@@ -3398,12 +3401,13 @@ class Gen:
                         f5 = self.mat5_header(big) + m
                         zz = zlib.compress(m, 6)
                         z = self.mat5_header(big) + struct.pack(o + "II", 15, len(zz)) + zz
+                        # verbose for names of 1 and 8 characters (FS-238, FS-239); compressed for
+                        # those two only (FS-240's readings mostly go through matrices too large to
+                        # end within the alarm)
+                        pre = "+gdiag=10000000 " if nm in (b"a", b"abcdefgh") else ""
+                        L.append(f"{pre}mlr 2 {xs(f5)}")
                         if nm in (b"a", b"abcdefgh"):
-                            L.append(f"+gdiag=10000000 mlr 2 {xs(f5)}")
-                            L.append(f"+gdiag=10000000 mlr 2 {xs(z)}")
-                        else:
-                            L.append(f"mlr 2 {xs(f5)}")
-                            L.append(f"mlr 2 {xs(z)}")
+                            L.append(f"{pre}mlr 2 {xs(z)}")
         # small numbers element, three dimensions, a matrix element of another type
         o = "<"
         el = self.v5_el(o, 6, struct.pack("<II", 6, 0), small=False)
@@ -3444,14 +3448,14 @@ class Gen:
         L.append("mlr 1 @missing")
         L.append("mfr 4 @d")
         L.append("mrc null @nr")
-        return [Batch("irules5", "irules5", alarm2(L), both=BOTH5)]
+        return [Batch("irules5", "irules5", alarm1(L), both=BOTH5)]
 
 
-def alarm2(lines: list[str]) -> list[str]:
-    """Part 5's lines with the probe's own alarm of 2 seconds (unless a line sets another): a reader
+def alarm1(lines: list[str]) -> list[str]:
+    """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
     that goes through a matrix of a size it could not allocate does not end, and every other call
     takes milliseconds."""
-    return [ln if ln.startswith("@") else "@2 " + ln for ln in lines]
+    return [ln if ln.startswith("@") else "@1 " + ln for ln in lines]
 
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:

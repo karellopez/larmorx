@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 4)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 5)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -9,7 +9,8 @@ tables, a volume geometry's stored form, the tags of an `.mgz` and of FreeSurfer
 their lengths) and its part 3 (§19 to §24: NumPy `.npy` files read as volumes, two GIFTI helpers, the
 b-value and gradient files, pulse-sequence names and gradient spaces of diffusion data) and its part 4 (§25
 to §33: the volume formats' numbers and words, `mri_identify` and its format tests, the stem helpers,
-Bruker's study folders, GE Signa's header test and the DICOM format probe).
+Bruker's study folders, GE Signa's header test and the DICOM format probe) and its part 5 (§34 to §39: mosaics and
+MATLAB `.mat` files written and read).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -22,7 +23,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24 and §33: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33 and §39: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
 the fs.maths probe's guard allocator, `guard_malloc.so` beside it
@@ -350,6 +351,34 @@ Part 3's groups (relay 26 of the spec finisher):
   with the file absent (`mri_identify` and the MINC test); folders with a format's extension; the MGH test's names
   (FS-223); the extension and stem helpers' short and dotless names (FS-226); Genesis and COR names; every test on a
   missing name, a folder and an unreadable file; Bruker's messages; names of 1,032 and 2,002 bytes (FS-221).
+- Part 5's lines carry an alarm of 1 second (`@1`; the 1,001 variables of `irules5` 10): FreeSurfer's `.mat`
+  readers go on through the numbers of a matrix they could not allocate, which with 2^24 rows or more does not end
+  (`TIMEOUT`); every other call takes milliseconds.
+- `imos` (503, §35): `VolSS2MosSS` and `MosSS2VolSS` on image sizes of 1 to 12 and 0, -1, -8, -2147483648,
+  2147483647, 2^20; mosaics a whole number of tiles, a few pixels off, or of such sizes; coordinates inside, at the
+  edges and extreme; the flag's place given on 80 % of the lines; `CheckMosaic` twice; `Matlab_Install_printf`.
+- `imatw` (300, §36): `MatlabWrite` of named and unnamed real and complex matrices of 1 to 4 rows and columns of any
+  float bits and `MatFileWrite` of -1 to 4 rows and columns, into `o.mat`, the folder `d`, a missing folder, the
+  read-only folder and the unreadable file.
+- `imat4` (500, §37 and §38): version 4 files of one to five variables (every element type in both byte orders,
+  complex, names of 0 to 40 characters with and without their zero byte, odd name lengths, sizes of 0, negative and
+  huge; a little-endian file of another type than double mostly with sizes and a name length whose byte-swapped
+  values are small), as built, cut at a random byte, with one to three bytes changed or a first byte 0xff; read by
+  `mlr` (40 %), `mfr` with the types 0, 4, 1, 3 (30 %) and `mrc` with no name, `a` or another (30 %), now and then
+  of a fixture name; `Gdiag` 0, `DIAG_VERBOSE`, `DIAG_SHOW` or both, `Gdiag_no` unset, 0 or 1.
+- `imat5` (500, §37): version 5 files of both byte orders (every numbers type, small and normal names and numbers,
+  complex, one to three dimensions, sizes of 0, negative and huge), damaged as `imat4`'s; read mostly by `mlr`
+  (85 %; `mfr` and `mrc`, which read version 4 only, 15 %).
+- `imatz` (300, §37): the same compressed (one zlib stream per matrix, levels 1 to 9).
+- `irules5` (fixed): FS-229's sizes in both functions with and without the flag; each version 4 element type in
+  both orders with and without an imaginary part, read by `mlr`, `mfr` 4 and 0 and `mrc`, and once verbose; a
+  version 4 file cut in each field, empty, with a first byte 0xff, twice in a row, with a name present or absent;
+  sizes of 100,000 and 65,536 squared, -1, 0 and 300 squared; `MAT_BYTE`'s conversion of 0, 127, 128, 255, 256, -1,
+  -129, ±3e9, NaN, 1e300 and 0.6; 1,000 and 1,001 variables; each version 5 numbers type in both orders, complex or
+  not, with names of 1, 4, 5, 8 and 9 characters, plain, and compressed for the names of 1 and 8 (both verbose); a small numbers
+  element, three dimensions, an element that is no matrix; a stream decoding to more than 100 times its size and
+  one that does not decode; a complex matrix written; every reader's diagnostic lines (`Gdiag_no` 0 and 1,
+  `DIAG_SHOW` with and without `DIAG_VERBOSE`); missing, folder and unreadable names.
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 

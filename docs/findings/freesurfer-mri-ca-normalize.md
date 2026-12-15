@@ -211,3 +211,18 @@ Results (2026-12-15, the replica from 1afe3fe2):
 - The linear call unchanged: the 12 recorded steps REPRODUCED with `reproduce` (the default 12 differ by FS-1461 and
   GLIBC-07, as before); the closed probe `validation/probes/fs-canorm/` seed 1 (88 cases: 76 identical, 12
   undefined, 0 different) and seed 2 with 20 combinations (88: 72, 16, 0).
+- The closed probe with five morph lines in its prelude (recon-all's call, `-fsamples`/`-nsamples`, the float input
+  with `-n 2`, `-debug_voxel`, `-f`'s control points; `morph.m3z`: the probe atlas's 8^3 nodes moved as `init.lta`'s
+  inverse and by eighths of a voxel): seed 1 93 cases (81 identical, 12 undefined, 0 different), seed 2 with 40
+  combinations 113 (90, 23, 0). Golden: 7 cases (two through the morph), the official SHA-256 `d14150f0...` equal to
+  `reproduce`'s at 1 and 3 threads; the default `34ff983d...`.
+- Speed through ds000005's morph (`time_ca_normalize.sh` with `XFORM=talairach.m3z`, both programs alternating in
+  one box, beside track A's relay 70 and track E's relay 32; `validation/probes/fs-speed/time-ca-normalize-morph-r64.log`):
+  medians FreeSurfer 55.0 / 52.2 / 51.5 s, the replica 33.5 / 30.1 / 29.7 s at 1 / 4 / 8 threads, the outputs the
+  same at every count. FreeSurfer's morph call takes about 20 s more than its linear one, the replica's about 14 s
+  more (not profiled; the work the linear call does not have is mainly the morph's inverse index volumes, made once
+  on the input's 256^3 grid by `GCAMinvert`: a Voronoi diagram and 50 soap-bubble passes per index volume).
+- Memory through the morph (`tests/parity/test_memory_peak.py`'s `morph` case, one thread): 1347.5 MiB with
+  `reproduce`, 1347.1 by default, against FreeSurfer's 1417.1 (the linear call 587.8 / 587.4 against 688.2).
+- Track C's functions that now map through `p2s.rs` keep their bits: `mri_em_register`'s golden cases and its
+  replays on ds000005 (classic and v8, three steps, `reproduce`, 8 threads) REPRODUCED.

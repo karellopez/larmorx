@@ -113,7 +113,8 @@ pub fn morph_files(fs: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
         for j in 0..8 {
             for k in 0..8 {
                 let n = m.node_mut(i, j, k);
-                (n.origx, n.origy, n.origz) = (f64::from(4 * i), f64::from(4 * j), f64::from(4 * k));
+                (n.origx, n.origy, n.origz) =
+                    (f64::from(4 * i), f64::from(4 * j), f64::from(4 * k));
                 n.x = f64::from(4 * i + 2) + d(i * 7 + j * 3 + k * 5);
                 n.y = f64::from(4 * j - 1) + d(i * 3 + j * 5 + k * 7);
                 n.z = f64::from(4 * k + 1) + d(i * 5 + j * 7 + k * 3);
@@ -268,11 +269,49 @@ pub fn prelude() -> Vec<String> {
     // a nonlinear morph in place of the linear transform (relay 64 of track D)
     let fm = morph_files(&fs);
     for a in [
-        &["-c", "ctrl.mgz", "-mask", "mask.mgz", "in.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
-        &["-fsamples", "fs.mgz", "-nsamples", "ns.mgz", "-n", "1", "in.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
+        &[
+            "-c",
+            "ctrl.mgz",
+            "-mask",
+            "mask.mgz",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-fsamples",
+            "fs.mgz",
+            "-nsamples",
+            "ns.mgz",
+            "-n",
+            "1",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
         &["-n", "2", "inf.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
-        &["-debug_voxel", "10", "12", "14", "-n", "1", "in.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
-        &["-f", "control.dat", "in.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
+        &[
+            "-debug_voxel",
+            "10",
+            "12",
+            "14",
+            "-n",
+            "1",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-f",
+            "control.dat",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
     ] {
         out.push(line(&[], &fm, &[], &s(a)));
     }
@@ -377,8 +416,24 @@ pub fn golden_cases() -> Vec<String> {
     // relay 64 of track D: a nonlinear morph (recon-all's call; the float input with the samples)
     let fm = morph_files(&fs);
     for a in [
-        &["-c", "ctrl.mgz", "in.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
-        &["-fsamples", "fs.mgz", "-n", "1", "inf.mgz", "atlas.gca", "morph.m3z", "out.mgz"][..],
+        &[
+            "-c",
+            "ctrl.mgz",
+            "in.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
+        &[
+            "-fsamples",
+            "fs.mgz",
+            "-n",
+            "1",
+            "inf.mgz",
+            "atlas.gca",
+            "morph.m3z",
+            "out.mgz",
+        ][..],
     ] {
         let mut v = s(&["-mask", "mask.mgz"]);
         v.extend(s(a));

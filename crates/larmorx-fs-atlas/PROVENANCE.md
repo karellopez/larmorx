@@ -39,6 +39,13 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
 | the other stated options (relay 32, the spec's relay 33): `-LH`, `-RH` and `-NOCEREBELLUM`'s removals (`model.rs`), `-RH`'s mapping line, `-ri`'s label scales (FS-1483), `-write_gca`'s atlas and `-VF`'s vector field (FS-280) (`options.rs`), `-B`'s blur in the input's type (`image.rs`), `-scale_smoothness`'s two passes (FS-1484: `-DIST` refused, so only the smoothness weight; `descent.rs`), `-RESET`'s two resets and `EXIT_AFTER_INT` (`program.rs`) | §4.11, §3.7, §4.9 step 10 | 32 |
 
+Measured on FreeSurfer's own program where the spec's text gave another result (relay 32, black-box runs with
+`-levels 1 -N k` and `-FIXED` through the open tool's runner; for the spec writer to confirm): the likelihood
+direction is the blurred input's gradient over `max(|gradient|, 0.5)` (a unit vector only where the gradient is
+longer than 0.5 per voxel; §4.7 step 2 says the unit vector everywhere), and registrations 3 and 4 start from 256
+averages whatever `-A` gives (§4.5). `LARMORX_CAREG_UFLOOR=<f>` sets another floor (a diagnostic; 0: the unit
+vector).
+
 Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists
 as not stated (`-secondpassrenorm` and `-read_lta`, which need `-align`, included), several inputs (so FS-279's
 frames are not reached), the old atlas layout (version below 4), an atlas's colour table tag (so `-write_gca` never

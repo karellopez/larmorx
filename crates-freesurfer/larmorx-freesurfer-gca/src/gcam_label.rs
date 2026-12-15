@@ -19,19 +19,17 @@ use std::io::Write;
 
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
-use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
+use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
-use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
-use larmorx_freesurfer_filter::conv::mri_std_nonzero;
 use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_FLOAT, Mri, mri_alloc};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebral_White_Matter, Left_Hippocampus, Left_VentralDC,
     Right_Cerebral_White_Matter, Right_VentralDC, is_csf, is_hippo, is_thalamus, is_wm,
 };
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
-use larmorx_freesurfer_volume::voxlist::{SortInto, vlst_create, vlst_sort};
+use larmorx_freesurfer_volume::voxlist::{SortInto, VoxelList, vlst_sort};
 
 use larmorx_core::defects::FS_1403;
 
@@ -39,6 +37,7 @@ use crate::gca::{Gca, GcaNode, gca_prior_to_node};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam};
 use crate::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_LABEL_NODE, GCAM_USE_LIKELIHOOD};
 use crate::gcam_init::{gc_of, gca_find_prior_gc_ref};
+use crate::gcam_slabs::{parts, parts_mut};
 use crate::regional::{
     gca_build_regional_gcan, gca_compute_conditional_log_density, gca_max_likelihood_label,
 };
@@ -82,6 +81,17 @@ pub fn gcam_reset_label_node_status(gcam: &mut Gcam) -> i32 {
     gcam_remove_status(gcam, GCAM_LABEL_NODE);
     gcam_remove_status(gcam, GCAM_IGNORE_LIKELIHOOD);
     0
+}
+
+/// [`gcam_reset_label_node_status`] in one pass over the nodes, on `threads` threads (relay 70;
+/// speed only: both bits cleared at every node).
+fn reset_label_node_status_threads(gcam: &mut Gcam, threads: usize) {
+    let keep = !(GCAM_LABEL_NODE | GCAM_IGNORE_LIKELIHOOD);
+    parts_mut(threads, &mut gcam.nodes, 1, |_, part| {
+        for n in part {
+            n.status &= keep;
+        }
+    });
 }
 
 /// A `float` volume on the morph's grid, its voxels as FreeSurfer stores them (`x` fastest).
@@ -203,12 +213,20 @@ fn main_loop(
     let mut vals = vec![0.0f32; ni.max(1) as usize];
     let mheight = mri.vg.height;
     let (c3, c2) = (3.0 / SAMPLE_DIST, 2.0 / SAMPLE_DIST);
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                let i = gcam.idx(x, y, z);
-                gcam.nodes[i].status &= !GCAM_MANUAL_LABEL;
-                let n = &gcam.nodes[i];
+    // every node's GCAM_MANUAL_LABEL cleared and the nodes the loop works on (their tests read
+    // labels and positions, which the loop does not change) found on the run's threads, one
+    // column of x per unit; then the work on them in node order (relay 70; speed only)
+    let du = d.max(0) as usize;
+    let col = h.max(0) as usize * du;
+    let cands: Vec<Vec<usize>> = if col == 0 {
+        Vec::new()
+    } else {
+        parts_mut(g.threads, &mut gcam.nodes, col, |first, part| {
+            let mut c = Vec::new();
+            for k in 0..part.len() {
+                part[k].status &= !GCAM_MANUAL_LABEL;
+                let y = (((first + k) % col) / du) as i32;
+                let n = &part[k];
                 if n.invalid == GCAM_POSITION_INVALID || y == h - 1 || y == 0 {
                     continue;
                 }
@@ -222,160 +240,169 @@ fn main_loop(
                 if !is_wm(label) {
                     continue;
                 }
-                let (inf_i, sup_i) = (gcam.idx(x, y + 1, z), gcam.idx(x, y - 1, z));
-                let (inf_label, sup_label) = (gcam.nodes[inf_i].label, gcam.nodes[sup_i].label);
+                // the nodes at y + 1 and y - 1, in the same column
+                let (inf_label, sup_label) = (part[k + du].label, part[k - du].label);
                 if !((is_hippo(label) && is_wm(inf_label)) || (is_wm(label) && is_hippo(sup_label)))
                 {
                     continue;
                 }
-                let (nx, ny, nz) = (n.x, n.y, n.z);
-                let (fx, fz) = (nx as f32, nz as f32);
-                if is_hippo(label) {
-                    load_vals(
-                        g,
-                        err,
-                        mri,
-                        fx,
-                        sse::add64(ny, 1.0) as f32,
-                        fz,
-                        &mut vals,
-                        ni,
-                    );
+                c.push(first + k);
+            }
+            c
+        })
+    };
+    for i in cands.into_iter().flatten() {
+        let x = (i / col) as i32;
+        let (y, z) = (((i % col) / du) as i32, ((i % col) % du) as i32);
+        let n = &gcam.nodes[i];
+        let label = n.label;
+        let (inf_i, sup_i) = (gcam.idx(x, y + 1, z), gcam.idx(x, y - 1, z));
+        let (nx, ny, nz) = (n.x, n.y, n.z);
+        let (fx, fz) = (nx as f32, nz as f32);
+        if is_hippo(label) {
+            load_vals(
+                g,
+                err,
+                mri,
+                fx,
+                sse::add64(ny, 1.0) as f32,
+                fz,
+                &mut vals,
+                ni,
+            );
+        } else {
+            load_vals(g, err, mri, fx, ny as f32, fz, &mut vals, ni);
+        }
+        let [xn, yn, zn] = gca_prior_to_node(g, gca, [x, y, z]);
+        let wm_label = if (is_hippo(label) && label == Left_Hippocampus)
+            || (is_wm(label) && label == Left_Cerebral_White_Matter)
+        {
+            Left_Cerebral_White_Matter
+        } else {
+            Right_Cerebral_White_Matter
+        };
+        let Some(wm_gc) = gca_find_prior_gc_ref(g, gca, x, y, z, wm_label) else {
+            continue;
+        };
+        let wm_gc = gc_of(gca, wm_gc);
+        let mut gcan = gca_build_regional_gcan(g, gca, xn, yn, zn, 3);
+        let nl = (gcan.nlabels.max(0) as usize).min(gcan.labels.len());
+        for k in 0..nl {
+            let l = i32::from(gcan.labels[k]);
+            if (l == Left_VentralDC || l == Right_VentralDC || l == Brain_Stem)
+                && gcan.gcs[k].means[0] > 90.0
+            {
+                gcan.labels[k] = wm_label as u16;
+            }
+        }
+        let ctrl_point_found = false;
+        let mut min_dist = sse::add64(label_dist, 1.0) as f32;
+        let (mut sup_ven, mut sup_wm) = (0i32, false);
+        let mut yk = (-label_dist) as f32;
+        while f64::from(yk) <= label_dist {
+            let yi = sse::add64(ny, f64::from(yk)) as f32;
+            if yi >= (mheight - 1) as f32 || yi <= 0.0 {
+                break;
+            }
+            load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
+            let best = gca_max_likelihood_label(g, out, err, libm, &gcan, &vals, ni)?;
+            if yk < 0.0 {
+                if is_csf(best) {
+                    sup_ven += 1;
+                } else if f64::from(sup_ven) < c3 {
+                    sup_ven = 0;
+                }
+            }
+            if is_csf(best) && f64::from(sup_ven) > c2 && yk < 0.0 {
+                min_dist = sse::add64(label_dist, 1.0) as f32;
+            }
+            if best != label {
+                yk = step(yk);
+                continue;
+            }
+            if yk < 0.0 && is_wm(best) {
+                sup_wm = true;
+            }
+            if yk.abs() < min_dist.abs()
+                && is_temporal_wm(g, out, err, libm, mri, &gcan, ni, fx, yi, fz)?
+            {
+                min_dist = yk;
+            }
+            yk = step(yk);
+        }
+        if sup_ven != 0 && !sup_wm {
+            min_dist = sse::add64(label_dist, 1.0) as f32;
+        }
+        if f64::from(min_dist) > label_dist {
+            // the white matter may be partial volumed: its most likely point nearby
+            min_dist = 0.0;
+            let mut max_log_p = -1e20f64;
+            let lim = label_dist / 3.0;
+            let mut yk = (-lim) as f32;
+            while f64::from(yk) <= lim {
+                let yi = sse::add64(ny, f64::from(yk)) as f32;
+                if yi >= (mheight - 1) as f32 || yi <= 0.0 {
+                    break;
+                }
+                load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
+                let log_p = gca_compute_conditional_log_density(
+                    g, out, err, libm, wm_gc, &vals, ni,
+                )?;
+                if log_p > max_log_p {
+                    max_log_p = log_p;
+                    min_dist = yk;
+                }
+                yk = step(yk);
+            }
+        } else if !ctrl_point_found {
+            let mut max_log_p = -1e20f64;
+            let ykmin = f64::from(sse::sub(min_dist, 1.0));
+            let ykmax = f64::from(sse::add(min_dist, 1.0));
+            let mut yk = ykmin as f32;
+            while f64::from(yk) <= ykmax {
+                let yi = sse::add64(ny, f64::from(yk)) as f32;
+                if yi >= (mheight - 1) as f32 || yi <= 0.0 {
+                    break;
+                }
+                load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
+                let log_p = gca_compute_conditional_log_density(
+                    g, out, err, libm, wm_gc, &vals, ni,
+                )?;
+                if log_p > max_log_p {
+                    max_log_p = log_p;
+                    min_dist = yk;
+                }
+                yk = step(yk);
+            }
+        }
+        gcam.nodes[i].label_dist = min_dist;
+        fset(dist, grid.at(x, y, z), min_dist);
+        if f64::from(min_dist.abs()) > MAX_MLE_DIST && !ctrl_point_found {
+            let m = sse::mul(MAX_MLE_DIST as f32, min_dist);
+            min_dist = sse::div64(f64::from(m), f64::from(min_dist.abs())) as f32;
+        }
+        let dy = f64::from(min_dist);
+        if !fzero(dy) {
+            gcam.nodes[i].status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
+            let ld = gcam.nodes[i].label_dist;
+            for (j, yy, want_wm) in [(inf_i, y + 1, true), (sup_i, y - 1, false)] {
+                let nb = &mut gcam.nodes[j];
+                let kind = if want_wm {
+                    is_wm(nb.label)
                 } else {
-                    load_vals(g, err, mri, fx, ny as f32, fz, &mut vals, ni);
-                }
-                let [xn, yn, zn] = gca_prior_to_node(g, gca, [x, y, z]);
-                let wm_label = if (is_hippo(label) && label == Left_Hippocampus)
-                    || (is_wm(label) && label == Left_Cerebral_White_Matter)
-                {
-                    Left_Cerebral_White_Matter
-                } else {
-                    Right_Cerebral_White_Matter
+                    is_hippo(nb.label)
                 };
-                let Some(wm_gc) = gca_find_prior_gc_ref(g, gca, x, y, z, wm_label) else {
-                    continue;
-                };
-                let wm_gc = gc_of(gca, wm_gc);
-                let mut gcan = gca_build_regional_gcan(g, gca, xn, yn, zn, 3);
-                let nl = (gcan.nlabels.max(0) as usize).min(gcan.labels.len());
-                for k in 0..nl {
-                    let l = i32::from(gcan.labels[k]);
-                    if (l == Left_VentralDC || l == Right_VentralDC || l == Brain_Stem)
-                        && gcan.gcs[k].means[0] > 90.0
-                    {
-                        gcan.labels[k] = wm_label as u16;
-                    }
-                }
-                let ctrl_point_found = false;
-                let mut min_dist = sse::add64(label_dist, 1.0) as f32;
-                let (mut sup_ven, mut sup_wm) = (0i32, false);
-                let mut yk = (-label_dist) as f32;
-                while f64::from(yk) <= label_dist {
-                    let yi = sse::add64(ny, f64::from(yk)) as f32;
-                    if yi >= (mheight - 1) as f32 || yi <= 0.0 {
-                        break;
-                    }
-                    load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                    let best = gca_max_likelihood_label(g, out, err, libm, &gcan, &vals, ni)?;
-                    if yk < 0.0 {
-                        if is_csf(best) {
-                            sup_ven += 1;
-                        } else if f64::from(sup_ven) < c3 {
-                            sup_ven = 0;
-                        }
-                    }
-                    if is_csf(best) && f64::from(sup_ven) > c2 && yk < 0.0 {
-                        min_dist = sse::add64(label_dist, 1.0) as f32;
-                    }
-                    if best != label {
-                        yk = step(yk);
-                        continue;
-                    }
-                    if yk < 0.0 && is_wm(best) {
-                        sup_wm = true;
-                    }
-                    if yk.abs() < min_dist.abs()
-                        && is_temporal_wm(g, out, err, libm, mri, &gcan, ni, fx, yi, fz)?
-                    {
-                        min_dist = yk;
-                    }
-                    yk = step(yk);
-                }
-                if sup_ven != 0 && !sup_wm {
-                    min_dist = sse::add64(label_dist, 1.0) as f32;
-                }
-                if f64::from(min_dist) > label_dist {
-                    // the white matter may be partial volumed: its most likely point nearby
-                    min_dist = 0.0;
-                    let mut max_log_p = -1e20f64;
-                    let lim = label_dist / 3.0;
-                    let mut yk = (-lim) as f32;
-                    while f64::from(yk) <= lim {
-                        let yi = sse::add64(ny, f64::from(yk)) as f32;
-                        if yi >= (mheight - 1) as f32 || yi <= 0.0 {
-                            break;
-                        }
-                        load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                        let log_p = gca_compute_conditional_log_density(
-                            g, out, err, libm, wm_gc, &vals, ni,
-                        )?;
-                        if log_p > max_log_p {
-                            max_log_p = log_p;
-                            min_dist = yk;
-                        }
-                        yk = step(yk);
-                    }
-                } else if !ctrl_point_found {
-                    let mut max_log_p = -1e20f64;
-                    let ykmin = f64::from(sse::sub(min_dist, 1.0));
-                    let ykmax = f64::from(sse::add(min_dist, 1.0));
-                    let mut yk = ykmin as f32;
-                    while f64::from(yk) <= ykmax {
-                        let yi = sse::add64(ny, f64::from(yk)) as f32;
-                        if yi >= (mheight - 1) as f32 || yi <= 0.0 {
-                            break;
-                        }
-                        load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                        let log_p = gca_compute_conditional_log_density(
-                            g, out, err, libm, wm_gc, &vals, ni,
-                        )?;
-                        if log_p > max_log_p {
-                            max_log_p = log_p;
-                            min_dist = yk;
-                        }
-                        yk = step(yk);
-                    }
-                }
-                gcam.nodes[i].label_dist = min_dist;
-                fset(dist, grid.at(x, y, z), min_dist);
-                if f64::from(min_dist.abs()) > MAX_MLE_DIST && !ctrl_point_found {
-                    let m = sse::mul(MAX_MLE_DIST as f32, min_dist);
-                    min_dist = sse::div64(f64::from(m), f64::from(min_dist.abs())) as f32;
-                }
-                let dy = f64::from(min_dist);
-                if !fzero(dy) {
-                    gcam.nodes[i].status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
-                    let ld = gcam.nodes[i].label_dist;
-                    for (j, yy, want_wm) in [(inf_i, y + 1, true), (sup_i, y - 1, false)] {
-                        let nb = &mut gcam.nodes[j];
-                        let kind = if want_wm {
-                            is_wm(nb.label)
-                        } else {
-                            is_hippo(nb.label)
-                        };
-                        if kind && nb.status & GCAM_LABEL_NODE == 0 {
-                            nb.status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
-                            nb.dy = sse::add64(f64::from(nb.dy), sse::mul64(l_label, dy)) as f32;
-                            nb.label_dist = ld;
-                            fset(dist, grid.at(x, yy, z), ld);
-                            if x == g.gx && yy == g.gy && z == g.gz {
-                                let _ = writeln!(
-                                    out,
-                                    "l_label: node({x},{yy},{z}): dy = {}",
-                                    fmt_f(f64::from(nb.dy), 2, 2)
-                                );
-                            }
-                        }
+                if kind && nb.status & GCAM_LABEL_NODE == 0 {
+                    nb.status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
+                    nb.dy = sse::add64(f64::from(nb.dy), sse::mul64(l_label, dy)) as f32;
+                    nb.label_dist = ld;
+                    fset(dist, grid.at(x, yy, z), ld);
+                    if x == g.gx && yy == g.gy && z == g.gz {
+                        let _ = writeln!(
+                            out,
+                            "l_label: node({x},{yy},{z}): dy = {}",
+                            fmt_f(f64::from(nb.dy), 2, 2)
+                        );
                     }
                 }
             }
@@ -409,6 +436,107 @@ fn row_neighbour(g: &mut Globals, gcam: &Gcam, x: i32, y: i32, z: i32, dy: i32) 
 /// with the mean of its 3 x 3 x 3 block's marked or filled distances, until no value changes by
 /// 0.05 or more. The number removed in the last removing pass.
 #[allow(clippy::too_many_arguments)]
+/// `MRIstdNonzero(dist, NULL, dist, 2 whalf + 1)` followed by `VLSTcreate(std, 0.001, 1e10, NULL,
+/// 0, 0)` on the label term's distance volume (`float`, one frame), as fs.filter's
+/// `mri_std_nonzero` and fs.volume's `vlst_create` give them, computed only at the voxels whose
+/// distance is not zero (`FZERO`: `|d| < FLT_EPSILON`): `MRIstdNonzero` leaves every other voxel
+/// of its new volume at 0, which `VLSTcreate`'s range leaves out. Each standard deviation is the
+/// window's (slices, then rows, then columns, inside the volume) nonzero voxels' `float` sum of
+/// `(v - d)^2` (the square plus the sum), over their count, its square root in `double`; the list
+/// holds the voxels whose value (as `double`) lies in `[0.001f, 1e10f]`, in the order slice, row,
+/// column, its arrays `max(n, 1)` long. With `DIAG_SHOW` and `DIAG_VERBOSE` `allocating <n> voxel
+/// indices...`, and `voxel (<x>, <y>, <z>) = <v> added to voxlist at <i>` for `Gx Gy Gz`, as
+/// `VLSTcreate` prints them. Speed only (relay 70): the label term ran both over the whole volume
+/// in each of its up to 100 passes.
+fn label_std_list<'a>(
+    g: &Globals,
+    out: &mut dyn Write,
+    dist: &Mri,
+    whalf: i32,
+) -> VoxelList<'a> {
+    let fz = |f: f32| f.abs() < f32::EPSILON;
+    let (w, h, d) = (dist.vg.width.max(0), dist.vg.height.max(0), dist.vg.depth.max(0));
+    let (wu, hu) = (w as usize, h as usize);
+    let n = wu * hu * d as usize;
+    let a: Vec<f32> = (0..n).map(|i| fget(dist, i)).collect();
+    let (lo, hi) = (f64::from(0.001f32), f64::from(1e10f32));
+    let mut found: Vec<(i32, i32, i32, f32)> = Vec::new();
+    for (i, &m) in a.iter().enumerate() {
+        if fz(m) {
+            continue;
+        }
+        let (x, y, z) = ((i % wu) as i32, ((i / wu) % hu) as i32, (i / (wu * hu)) as i32);
+        let mut wcubed = 0.0f32;
+        let mut variance = 0.0f32;
+        for z0 in -whalf..=whalf {
+            let zi = z + z0;
+            if zi < 0 || zi >= d {
+                continue;
+            }
+            for y0 in -whalf..=whalf {
+                let yi = y + y0;
+                if yi < 0 || yi >= h {
+                    continue;
+                }
+                for x0 in -whalf..=whalf {
+                    let xi = x + x0;
+                    if xi < 0 || xi >= w {
+                        continue;
+                    }
+                    let mut f = a[(zi as usize * hu + yi as usize) * wu + xi as usize];
+                    if fz(f) {
+                        continue;
+                    }
+                    wcubed += 1.0;
+                    f = sse::sub(f, m);
+                    variance = sse::add(sse::mul(f, f), variance);
+                }
+            }
+        }
+        let v = if wcubed == 0.0 {
+            0.0
+        } else {
+            sse::sqrt64(f64::from(sse::div(variance, wcubed))) as f32
+        };
+        let val = f64::from(v);
+        if val >= lo && val <= hi {
+            found.push((x, y, z, v));
+        }
+    }
+    let nvox = found.len();
+    if g.gdiag & DIAG_SHOW != 0 && g.gdiag & DIAG_VERBOSE != 0 {
+        let _ = writeln!(out, "allocating {nvox} voxel indices...");
+    }
+    let len = nvox.max(1);
+    let mut vl = VoxelList {
+        xi: vec![0; len],
+        yi: vec![0; len],
+        zi: vec![0; len],
+        fi: vec![0; len],
+        xd: vec![0.0; len],
+        yd: vec![0.0; len],
+        zd: vec![0.0; len],
+        vsrc: vec![0.0; len],
+        vdst: vec![0.0; len],
+        nvox: nvox as i32,
+        ..VoxelList::default()
+    };
+    for (i, &(x, y, z, v)) in found.iter().enumerate() {
+        if x == g.gx && y == g.gy && z == g.gz {
+            let _ = writeln!(
+                out,
+                "voxel ({x}, {y}, {z}) = {} added to voxlist at {i}",
+                fmt_f(f64::from(v), 2, 1)
+            );
+        }
+        vl.xi[i] = x;
+        vl.yi[i] = y;
+        vl.zi[i] = z;
+        vl.vsrc[i] = v;
+    }
+    vl
+}
+
 fn remove_label_outliers(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -425,13 +553,19 @@ fn remove_label_outliers(
     };
     let nvox = grid.w * grid.h * d as usize;
     let mut ctrl = vec![CONTROL_NONE; nvox];
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                if gcam.node(x, y, z).status & GCAM_LABEL_NODE != 0 {
-                    ctrl[grid.at(x, y, z)] = CONTROL_MARKED;
-                }
-            }
+    // the label nodes found on the run's threads (relay 70; speed only)
+    let (du, col) = (d.max(0) as usize, (h.max(0) * d.max(0)) as usize);
+    if col > 0 {
+        let marked = parts(g.threads, &gcam.nodes, col, |first, part| {
+            part.iter()
+                .enumerate()
+                .filter(|(_, n)| n.status & GCAM_LABEL_NODE != 0)
+                .map(|(k, _)| first + k)
+                .collect::<Vec<usize>>()
+        });
+        for i in marked.into_iter().flatten() {
+            let (x, r) = ((i / col) as i32, i % col);
+            ctrl[grid.at(x, (r / du) as i32, (r % du) as i32)] = CONTROL_MARKED;
         }
     }
     let (xt, yt, zt) = (
@@ -441,19 +575,9 @@ fn remove_label_outliers(
     );
     let mut nremoved = 0;
     for pass in 0..100 {
-        let std = match mri_std_nonzero(g, out, err, dist, None, dist, whalf * 2 + 1)? {
-            Ret::New(m) => m,
-            _ => {
-                log::error_exit(
-                    g,
-                    err,
-                    ERROR_BADPARM,
-                    "remove_label_outliers: MRIstdNonzero failed (larmorx)",
-                )?;
-                return Ok(0);
-            }
-        };
-        let mut vl = vlst_create(g, out, err, &std, 0.001, 1e10, None, 0, false)?;
+        // MRIstdNonzero(dist, NULL, dist, 2 whalf + 1), then VLSTcreate(std, 0.001, 1e10, ...):
+        // computed where the distance is not zero only (relay 70; speed only, the same list)
+        let mut vl = label_std_list(g, out, dist, whalf);
         vlst_sort(g, out, err, SortInto::Same(&mut vl))?;
         let examine = (f64::from(vl.nvox) * 0.05).ceil() as i32;
         nremoved = 0;
@@ -581,29 +705,33 @@ fn remove_label_outliers(
 
 /// `gcamLabelTermCopyDeltas(gcam, mri_dist, l_label)`: each valid label node's `label_dist` its
 /// distance, and `l_label` times the distance (limited to 1) added to its `dy`.
-fn copy_deltas(gcam: &mut Gcam, dist: &Mri, l_label: f64) {
+fn copy_deltas(gcam: &mut Gcam, dist: &Mri, l_label: f64, threads: usize) {
     let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
     let grid = Grid {
         w: w as usize,
         h: h as usize,
     };
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                let i = gcam.idx(x, y, z);
-                let n = &mut gcam.nodes[i];
-                if n.invalid != 0 || n.status & GCAM_LABEL_NODE == 0 {
-                    continue;
-                }
-                let mut dy = f64::from(fget(dist, grid.at(x, y, z)));
-                n.label_dist = dy as f32;
-                if dy.abs() > MAX_MLE_DIST {
-                    dy = sse::div64(sse::mul64(dy, MAX_MLE_DIST), dy.abs());
-                }
-                n.dy = sse::add64(f64::from(n.dy), sse::mul64(l_label, dy)) as f32;
-            }
-        }
+    let du = d.max(0) as usize;
+    let col = h.max(0) as usize * du;
+    if col == 0 {
+        return;
     }
+    // each node from its own voxel, the columns of x on the run's threads (relay 70; speed only)
+    parts_mut(threads, &mut gcam.nodes, col, |first, part| {
+        for (k, n) in part.iter_mut().enumerate() {
+            if n.invalid != 0 || n.status & GCAM_LABEL_NODE == 0 {
+                continue;
+            }
+            let (x, r) = (((first + k) / col) as i32, (first + k) % col);
+            let (y, z) = ((r / du) as i32, (r % du) as i32);
+            let mut dy = f64::from(fget(dist, grid.at(x, y, z)));
+            n.label_dist = dy as f32;
+            if dy.abs() > MAX_MLE_DIST {
+                dy = sse::div64(sse::mul64(dy, MAX_MLE_DIST), dy.abs());
+            }
+            n.dy = sse::add64(f64::from(n.dy), sse::mul64(l_label, dy)) as f32;
+        }
+    });
 }
 
 /// `gcamLabelTermPostAntConsistency(gcam, mri_dist)`: from the last `x` to the first, each valid
@@ -611,76 +739,102 @@ fn copy_deltas(gcam: &mut Gcam, dist: &Mri, l_label: f64) {
 /// lateral neighbours are both label nodes with `dy` of one sign and its own of the other (or, past
 /// that test, whose posterior and anterior ones are) loses its label status and distance. The
 /// number removed.
-fn post_ant_consistency(gcam: &mut Gcam, dist: &mut Mri) -> i32 {
+fn post_ant_consistency(gcam: &mut Gcam, dist: &mut Mri, threads: usize) -> i32 {
     let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
     let grid = Grid {
         w: w as usize,
         h: h as usize,
     };
+    let du = d.max(0) as usize;
+    let col = h.max(0) as usize * du;
+    if col == 0 || gcam.status & GCAM_MANUAL_LABEL != 0 {
+        return 0;
+    }
+    // the valid label nodes found on the run's threads (a node's own status changes only when the
+    // loop reaches it), then the loop over them in its order: x from the last, y and z from the
+    // first (relay 70; speed only)
+    let all: Vec<usize> = parts(threads, &gcam.nodes, col, |first, part| {
+        part.iter()
+            .enumerate()
+            .filter(|(_, n)| n.invalid == 0 && n.status & GCAM_LABEL_NODE != 0)
+            .map(|(k, _)| first + k)
+            .collect::<Vec<usize>>()
+    })
+    .concat();
     let mut nremoved = 0;
-    for x in (0..w).rev() {
-        for y in 0..h {
-            for z in 0..d {
-                let i = gcam.idx(x, y, z);
-                let n = &gcam.nodes[i];
-                if n.invalid != 0
-                    || n.status & GCAM_LABEL_NODE == 0
-                    || gcam.status & GCAM_MANUAL_LABEL != 0
-                {
-                    continue;
+    let mut end = all.len();
+    while end > 0 {
+        let xc = all[end - 1] / col;
+        let mut beg = end;
+        while beg > 0 && all[beg - 1] / col == xc {
+            beg -= 1;
+        }
+        for &i in &all[beg..end] {
+            let x = xc as i32;
+            let (y, z) = (((i % col) / du) as i32, ((i % col) % du) as i32);
+            let n = &gcam.nodes[i];
+            if n.invalid != 0 || n.status & GCAM_LABEL_NODE == 0 {
+                continue;
+            }
+            let dy0 = n.dy;
+            let mut pairs = Vec::with_capacity(2);
+            if x < w - 1 && x > 0 {
+                pairs.push((gcam.idx(x - 1, y, z), gcam.idx(x + 1, y, z)));
+            }
+            if z < d - 1 && z > 0 {
+                pairs.push((gcam.idx(x, y, z + 1), gcam.idx(x, y, z - 1)));
+            }
+            for (a, b) in pairs {
+                let (na, nb) = (&gcam.nodes[a], &gcam.nodes[b]);
+                if na.status & GCAM_LABEL_NODE == 0 || nb.status & GCAM_LABEL_NODE == 0 {
+                    break;
                 }
-                let dy0 = n.dy;
-                let mut pairs = Vec::with_capacity(2);
-                if x < w - 1 && x > 0 {
-                    pairs.push((gcam.idx(x - 1, y, z), gcam.idx(x + 1, y, z)));
-                }
-                if z < d - 1 && z > 0 {
-                    pairs.push((gcam.idx(x, y, z + 1), gcam.idx(x, y, z - 1)));
-                }
-                for (a, b) in pairs {
-                    let (na, nb) = (&gcam.nodes[a], &gcam.nodes[b]);
-                    if na.status & GCAM_LABEL_NODE == 0 || nb.status & GCAM_LABEL_NODE == 0 {
-                        break;
-                    }
-                    if sse::mul(na.dy, nb.dy) > 0.0 && sse::mul(na.dy, dy0) < 0.0 {
-                        gcam.nodes[i].status = GCAM_USE_LIKELIHOOD;
-                        fset(dist, grid.at(x, y, z), 0.0);
-                        nremoved += 1;
-                        break;
-                    }
+                if sse::mul(na.dy, nb.dy) > 0.0 && sse::mul(na.dy, dy0) < 0.0 {
+                    gcam.nodes[i].status = GCAM_USE_LIKELIHOOD;
+                    fset(dist, grid.at(x, y, z), 0.0);
+                    nremoved += 1;
+                    break;
                 }
             }
         }
+        end = beg;
     }
     nremoved
 }
 
 /// `gcamLabelTermFinalUpdate(gcam, mri_dist, l_label)`: each valid label node's `dy` and
 /// `label_dist` `l_label` times its distance. The number whose `|dy| / l_label` is at least 1.
-fn final_update(gcam: &mut Gcam, dist: &Mri, l_label: f64) -> i32 {
+fn final_update(gcam: &mut Gcam, dist: &Mri, l_label: f64, threads: usize) -> i32 {
     let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
     let grid = Grid {
         w: w as usize,
         h: h as usize,
     };
-    let mut num = 0;
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                let i = gcam.idx(x, y, z);
-                let n = &mut gcam.nodes[i];
-                if n.invalid != 0 || n.status & GCAM_LABEL_NODE == 0 {
-                    continue;
-                }
-                n.dy = sse::mul64(l_label, f64::from(fget(dist, grid.at(x, y, z)))) as f32;
-                if sse::div64(f64::from(n.dy.abs()), l_label) >= 1.0 {
-                    num += 1;
-                }
-                n.label_dist = n.dy;
-            }
-        }
+    let du = d.max(0) as usize;
+    let col = h.max(0) as usize * du;
+    if col == 0 {
+        return 0;
     }
-    num
+    // each node from its own voxel, the columns of x on the run's threads, the counts added
+    // (relay 70; speed only)
+    parts_mut(threads, &mut gcam.nodes, col, |first, part| {
+        let mut num = 0;
+        for (k, n) in part.iter_mut().enumerate() {
+            if n.invalid != 0 || n.status & GCAM_LABEL_NODE == 0 {
+                continue;
+            }
+            let (x, r) = (((first + k) / col) as i32, (first + k) % col);
+            let (y, z) = ((r / du) as i32, (r % du) as i32);
+            n.dy = sse::mul64(l_label, f64::from(fget(dist, grid.at(x, y, z)))) as f32;
+            if sse::div64(f64::from(n.dy.abs()), l_label) >= 1.0 {
+                num += 1;
+            }
+            n.label_dist = n.dy;
+        }
+        num
+    })
+    .into_iter()
+    .sum()
 }
 
 /// `gcamLabelTerm`: the work below with its call counted, as gcamorph.h's `gcamLabelTerm_nCalls` and
@@ -740,7 +894,7 @@ fn gcam_label_term_work(
     let mut dist = mri_alloc(g, out, err, gcam.width, gcam.height, gcam.depth, MRI_FLOAT)?;
     let sp = gcam.spacing as f32;
     mri_set_resolution(g, out, err, &mut dist, sp, sp, sp)?;
-    gcam_reset_label_node_status(gcam);
+    reset_label_node_status_threads(gcam, g.threads);
     let libm = Libm::quiet(g.mode());
     main_loop(
         g, out, err, &libm, gcam, gca, mri, &mut dist, l_label, label_dist,
@@ -759,9 +913,9 @@ fn gcam_label_term_work(
     if show {
         let _ = writeln!(out, "{nremoved} inconsistent label nodes removed...");
     }
-    copy_deltas(gcam, &dist, l_label);
-    post_ant_consistency(gcam, &mut dist);
-    let num = final_update(gcam, &dist, l_label);
+    copy_deltas(gcam, &dist, l_label, g.threads);
+    post_ant_consistency(gcam, &mut dist, g.threads);
+    let num = final_update(gcam, &dist, l_label, g.threads);
     if show {
         let _ = writeln!(out, "\t{num} nodes for which label term applies");
     }

@@ -22,12 +22,13 @@ use larmorx_freesurfer_volume::arith::Pair;
 use crate::gca::Gca;
 use crate::gcam::{
     GCAM_POSITION_INVALID, GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD, Gcam, cma_label_to_name,
-    gcam_compute_metric_properties, gcam_write_mri,
+    atlas_volume, gcam_compute_metric_properties,
 };
 use crate::gcam_energy::gcam_compute_sse;
 use crate::gcam_init::gc_of;
 use crate::gcam_label::gcam_label_term;
 use crate::gcam_parms::GcamParms;
+use crate::gcam_slabs::parts_mut;
 use crate::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
@@ -75,15 +76,22 @@ pub fn gcam_limit_gradient_magnitude(
     parms: &GcamParms,
     mri: &Mri,
 ) -> Result<(), Fatal> {
-    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let (h, d) = (gcam.height, gcam.depth);
     let max_grad = f64::from(parms.max_grad);
     let (mut max_norm, mut xmax, mut ymax, mut zmax) = (0.0f64, 0, 0, 0);
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    for x in 0..w {
-        for y in 0..h {
-            for z in 0..d {
-                let i = gcam.idx(x, y, z);
-                let n = &mut gcam.nodes[i];
+    let du = d.max(0) as usize;
+    let col = h.max(0) as usize * du;
+    if col > 0 {
+        // the columns of x shared out among the run's threads, each part's largest norm (the first
+        // in node order) and its lines kept, then taken in order (relay 70; speed only: each node
+        // scaled from its own values, the same first largest norm)
+        let found = parts_mut(g.threads, &mut gcam.nodes, col, |first, part| {
+            let (mut mn, mut xm, mut ym, mut zm) = (0.0f64, 0, 0, 0);
+            let mut text = String::new();
+            for (k, n) in part.iter_mut().enumerate() {
+                let r = (first + k) % col;
+                let (x, y, z) = (((first + k) / col) as i32, (r / du) as i32, (r % du) as i32);
                 let dx = f64::from(sse::add(n.dx, n.jx));
                 let dy = f64::from(sse::add(n.dy, n.jy));
                 let dz = f64::from(sse::add(n.dz, n.jz));
@@ -91,8 +99,8 @@ pub fn gcam_limit_gradient_magnitude(
                     sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
                     sse::mul64(dz, dz),
                 ));
-                if norm > max_norm {
-                    (max_norm, xmax, ymax, zmax) = (norm, x, y, z);
+                if norm > mn {
+                    (mn, xm, ym, zm) = (norm, x, y, z);
                 }
                 if norm > max_grad {
                     let scale = sse::div64(max_grad, norm);
@@ -100,16 +108,22 @@ pub fn gcam_limit_gradient_magnitude(
                     n.dy = sse::mul64(f64::from(n.dy), scale) as f32;
                     n.dz = sse::mul64(f64::from(n.dz), scale) as f32;
                     if x == gx && y == gy && z == gz {
-                        let _ = writeln!(
-                            out,
-                            "scaling gradient @ ({x}, {y}, {z}) --> ({}, {}, {})",
+                        text.push_str(&format!(
+                            "scaling gradient @ ({x}, {y}, {z}) --> ({}, {}, {})\n",
                             fmt_f(f64::from(n.dx), 2, 2),
                             fmt_f(f64::from(n.dy), 2, 2),
                             fmt_f(f64::from(n.dz), 2, 2)
-                        );
+                        ));
                     }
                 }
             }
+            (mn, xm, ym, zm, text)
+        });
+        for (mn, x, y, z, text) in found {
+            if mn > max_norm {
+                (max_norm, xmax, ymax, zmax) = (mn, x, y, z);
+            }
+            let _ = out.write_all(text.as_bytes());
         }
     }
     if g.gdiag & DIAG_SHOW != 0 && !gcam.nodes.is_empty() {
@@ -152,6 +166,98 @@ fn fget(m: &Mri, i: usize) -> f32 {
     f32::from_le_bytes([c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]])
 }
 
+/// The gradient field `which` (`GCAM_X_GRAD`, `GCAM_Y_GRAD`, `GCAM_Z_GRAD`) of every node into
+/// `m`, a float volume of the grid (`atlas_volume`): the bytes `GCAMwriteMRI`'s `MRIsetVoxVal`
+/// loop writes (each node's `float`, valid or not, at voxel `(x, y, z)`), the slices shared out
+/// among `threads` threads (relay 70; speed only: each voxel written once, from its node).
+fn grad_into(gcam: &Gcam, which: i32, m: &mut Mri, threads: usize) {
+    let (w, h, d) = (
+        gcam.width.max(0) as usize,
+        gcam.height.max(0) as usize,
+        gcam.depth.max(0) as usize,
+    );
+    let plane = w * h * 4;
+    if plane == 0 || d == 0 {
+        return;
+    }
+    let nodes = &gcam.nodes;
+    let c = m.chunk.as_mut().expect("a volume with voxels");
+    let per = d.div_ceil(threads.clamp(1, d));
+    let fill = |z0: usize, part: &mut [u8]| {
+        for (dz, sl) in part.chunks_mut(plane).enumerate() {
+            let z = z0 + dz;
+            for y in 0..h {
+                for x in 0..w {
+                    let n = &nodes[(x * h + y) * d + z];
+                    let v = match which {
+                        GCAM_X_GRAD => n.dx,
+                        GCAM_Y_GRAD => n.dy,
+                        _ => n.dz,
+                    };
+                    let o = (y * w + x) * 4;
+                    sl[o..o + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+    };
+    if per >= d {
+        fill(0, &mut c[..plane * d]);
+        return;
+    }
+    std::thread::scope(|s| {
+        for (k, part) in c[..plane * d].chunks_mut(per * plane).enumerate() {
+            let fill = &fill;
+            s.spawn(move || fill(k * per, part));
+        }
+    });
+}
+
+/// `gcamReadMRI(gcam, mri, which)` of a gradient field: each node whose position is valid takes
+/// `sm`'s voxel `(x, y, z)` (frame 0, `float`), the columns of nodes shared out among `threads`
+/// threads (relay 70; speed only: each node written once).
+fn grad_from(gcam: &mut Gcam, which: i32, sm: &Mri, threads: usize) {
+    let (w, h, d) = (
+        gcam.width.max(0) as usize,
+        gcam.height.max(0) as usize,
+        gcam.depth.max(0) as usize,
+    );
+    let col = h * d;
+    if col == 0 || w == 0 {
+        return;
+    }
+    let per = w.div_ceil(threads.clamp(1, w));
+    let read = |x0: usize, part: &mut [crate::gcam::GcamNode]| {
+        for (dx, colm) in part.chunks_mut(col).enumerate() {
+            let x = x0 + dx;
+            for y in 0..h {
+                for z in 0..d {
+                    let n = &mut colm[y * d + z];
+                    if n.invalid == GCAM_POSITION_INVALID {
+                        continue;
+                    }
+                    let v = fget(sm, (z * h + y) * w + x);
+                    match which {
+                        GCAM_X_GRAD => n.dx = v,
+                        GCAM_Y_GRAD => n.dy = v,
+                        _ => n.dz = v,
+                    }
+                }
+            }
+        }
+    };
+    let nodes = &mut gcam.nodes[..w * col];
+    if per >= w {
+        read(0, nodes);
+        return;
+    }
+    std::thread::scope(|s| {
+        for (k, part) in nodes.chunks_mut(per * col).enumerate() {
+            let read = &read;
+            s.spawn(move || read(k * per, part));
+        }
+    });
+}
+
 /// `gcamSmoothGradient(gcam, navgs)`: nothing for `navgs` at most 0. Each gradient field written
 /// as a volume of the grid (`GCAMwriteMRI`), convolved with a Gaussian of sigma `sqrt(navgs * 2 /
 /// pi)` (`MRIgaussian1d(.., 0)`, `MRIconvolveGaussian`) and read back into the nodes whose
@@ -187,7 +293,9 @@ pub fn gcam_smooth_gradient(
     show(g, out, gcam, "before");
     let diag_write = g.gdiag & DIAG_WRITE != 0 && verbose_on(g);
     for which in [GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD] {
-        let m = gcam_write_mri(g, out, err, gcam, which)?;
+        // GCAMwriteMRI(gcam, NULL, which): the field into a float volume of the grid
+        let mut m = atlas_volume(g, out, err, gcam, 1)?;
+        grad_into(gcam, which, &mut m, g.threads);
         if diag_write {
             log::error_exit(
                 g,
@@ -200,25 +308,7 @@ pub fn gcam_smooth_gradient(
             Ret::New(s) => s,
             _ => return Ok(()),
         };
-        let (wu, hu) = (gcam.width as usize, gcam.height as usize);
-        let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
-        for x in 0..w {
-            for y in 0..h {
-                for z in 0..d {
-                    let i = gcam.idx(x, y, z);
-                    let n = &mut gcam.nodes[i];
-                    if n.invalid == GCAM_POSITION_INVALID {
-                        continue;
-                    }
-                    let v = fget(&sm, (z as usize * hu + y as usize) * wu + x as usize);
-                    match which {
-                        GCAM_X_GRAD => n.dx = v,
-                        GCAM_Y_GRAD => n.dy = v,
-                        _ => n.dz = v,
-                    }
-                }
-            }
-        }
+        grad_from(gcam, which, &sm, g.threads);
     }
     show(g, out, gcam, "after");
     Ok(())

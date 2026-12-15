@@ -12,7 +12,7 @@
 //! FS-1401 (`larmorx_core::defects`; `docs/findings/freesurfer-mri-ca-register.md`): the
 //! Jacobian term's clipping never happens in the official build.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io::Write;
 
@@ -33,7 +33,7 @@ use crate::gcam_energy::{
     GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, NodeLabels,
 };
 use crate::gcam_init::gc_of;
-use crate::gcam_slabs::{Window, slab_rounds};
+use crate::gcam_slabs::{Window, parts, slab_rounds};
 
 /// `jac_scale` (gcamorph.cpp 2557).
 pub const JAC_SCALE: f32 = 10.0;
@@ -661,22 +661,34 @@ fn gcam_log_likelihood_term_work(
     }
     // each class variance's inverse (`MatrixInverse` of the 1 x 1 covariance), once per value
     let mut inverse: HashMap<u32, f32, BuildHasherDefault<BitsHasher>> = HashMap::default();
-    for n in &gcam.nodes {
-        if let Some(r) = n.gc {
-            let var = gc_of(gca, r).covars[0];
-            if let std::collections::hash_map::Entry::Vacant(e) = inverse.entry(var.to_bits()) {
-                match load_inverse_covariance_matrix(g, out, err, &[var], 1)? {
-                    Some(m) => {
-                        e.insert(m.relt(1, 1));
-                    }
-                    None => {
-                        log::error_exit(
-                            g,
-                            err,
-                            ERROR_BADPARM,
-                            "gcamLogLikelihoodTerm: a singular class covariance is not ported yet (larmorx)",
-                        )?;
-                    }
+    // the variances in the nodes' order of first appearance, found on the run's threads (each
+    // part's in its order, then the parts in order: relay 70, speed only)
+    let firsts = parts(g.threads, &gcam.nodes, 1, |_, part| {
+        let mut seen: HashSet<u32, BuildHasherDefault<BitsHasher>> = HashSet::default();
+        let mut order = Vec::new();
+        for n in part {
+            if let Some(r) = n.gc {
+                let var = gc_of(gca, r).covars[0];
+                if seen.insert(var.to_bits()) {
+                    order.push(var);
+                }
+            }
+        }
+        order
+    });
+    for var in firsts.into_iter().flatten() {
+        if let std::collections::hash_map::Entry::Vacant(e) = inverse.entry(var.to_bits()) {
+            match load_inverse_covariance_matrix(g, out, err, &[var], 1)? {
+                Some(m) => {
+                    e.insert(m.relt(1, 1));
+                }
+                None => {
+                    log::error_exit(
+                        g,
+                        err,
+                        ERROR_BADPARM,
+                        "gcamLogLikelihoodTerm: a singular class covariance is not ported yet (larmorx)",
+                    )?;
                 }
             }
         }
@@ -685,7 +697,7 @@ fn gcam_log_likelihood_term_work(
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let bytes = VolumeSampler::new(mri);
     let smooth_bytes = VolumeSampler::new(mri_smooth);
-    let labels = NodeLabels::new(gcam);
+    let labels = NodeLabels::new(gcam, g.threads);
     let labels = &labels;
     let (xs, ys, zs) = (
         f64::from(mri_smooth.vg.xsize),

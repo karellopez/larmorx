@@ -159,6 +159,10 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
         a("-align-after"),
         a("-levels"),
         a("2"),
+        // the reset at the second level (a = 64): the original positions reset, the barrier's
+        // original volumes kept (spec §4.5 step 2, relay 32)
+        a("-reset_avgs"),
+        a("64"),
         a("-mask"),
         a("brainmask.mgh"),
         a("norm.mgh"),
@@ -240,8 +244,8 @@ fn whole_program_golden_and_threads() {
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
-    // recorded on Linux x64 (relay 30: the gradient's length limit, §4.7 step 5)
-    let want = "8009a622d7be48dcb20607d47e78d85a6637f3d5309a87f3103875ba7f10abc4 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d eb9d79f8f94111e03e576ce2de6fcd344e3617b8c1723a5bd4a9531cb5bbdfaa 1b75653ab1ca87fa5b23357e0e554e12ec30b9c331f5f7271ea25a40817989de";
+    // recorded on Linux x64 (relay 31: a reset that keeps the barrier's original volumes)
+    let want = "c139f4466302943adf888dce2cbddcc0710bacfb723d8ba3a7d9a6dcb9bc91ac 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d e5feacc8b705e4b1b4783d8da8a2e6cebe53038969f631f08bcb1009fdaf8ad9 afef0126d4458437a5f05165582a4c43e47f8ebbeee040aba998d20cb9914181";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

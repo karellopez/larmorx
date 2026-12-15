@@ -308,8 +308,15 @@ impl Reg<'_> {
     /// searches from 1e-6 with FS-1407's message) until no node is negative, the change is at most
     /// 0.01 % or 100 rounds are made. Its label weight being 0, the label term's marks, distances
     /// and energy stay as the step's own gradient left them; its RMS holds the barrier alone.
-    /// Returns whether no negative node is left.
-    pub(crate) fn fold_descent(&mut self, p: &mut Process, w: &Weights, fold_dt: f64) -> bool {
+    /// Each round's move `dt g` becomes the last move `last` (§4.7, relay 32: the momentum after a
+    /// fold descent). Returns whether no negative node is left.
+    pub(crate) fn fold_descent(
+        &mut self,
+        p: &mut Process,
+        w: &Weights,
+        fold_dt: f64,
+        last: &mut [P3],
+    ) -> bool {
         let wj = Weights {
             l_ll: 0.0,
             l_jacobian: 1.0,
@@ -356,11 +363,13 @@ impl Reg<'_> {
             let gp = &g;
             self.pos
                 .par_iter_mut()
+                .zip(last.par_iter_mut())
                 .enumerate()
                 .with_min_len(4096)
-                .for_each(|(i, o)| {
+                .for_each(|(i, (o, d))| {
                     for a in 0..3 {
-                        o[a] += dt * gp[i][a];
+                        d[a] = dt * gp[i][a];
+                        o[a] += d[a];
                     }
                 });
             let new_neg = self.negative_count(&self.pos);
@@ -534,8 +543,9 @@ impl Reg<'_> {
                     }
                 }
                 if !ok {
+                    // the saved positions back; the last move stays the last retry's (§4.7,
+                    // "Taking a move back")
                     copy_par(&mut self.pos, &saved);
-                    delta.iter_mut().for_each(|v| *v = [0.0; 3]);
                 }
                 if !searched {
                     mom_dt = dt;
@@ -584,7 +594,10 @@ impl Reg<'_> {
                 // an experiment: a step that folds leaves no momentum to the next one
                 have_last = false;
             }
-            if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w, s.fold_dt) {
+            if s.noneg >= 0
+                && !self.unfold(p, s.spacing)
+                && !self.fold_descent(p, w, s.fold_dt, &mut last)
+            {
                 line(
                     p,
                     "---------- unfolding failed - restoring original position --------------------",
@@ -957,6 +970,65 @@ mod tests {
         }
     }
 
+    /// A reset (§4.5 step 2) makes the current positions the original ones and keeps the
+    /// barrier's original volumes those of the morph as first made (§4.4, relay 32): a lattice
+    /// compressed to half its size before the reset still counts against its first volumes.
+    #[test]
+    fn reset_keeps_original_volumes() {
+        let image = Image {
+            dims: [16, 16, 16],
+            sizes: [1.0; 3],
+            data: vec![0.0; 4096],
+        };
+        let pos: Vec<P3> = (0..216)
+            .map(|i| {
+                [
+                    2.0 * (i / 36) as f64,
+                    2.0 * ((i / 6) % 6) as f64,
+                    2.0 * (i % 6) as f64,
+                ]
+            })
+            .collect();
+        let gauss = Gaussians {
+            mean: Vec::new(),
+            ivar: Vec::new(),
+            logdet: Vec::new(),
+        };
+        let mut reg = Reg::new(
+            [6, 6, 6],
+            pos.clone(),
+            vec![0; 216],
+            vec![NO_CLASS; 216],
+            gauss,
+            &image,
+        );
+        let (o1, o2) = (reg.a1o.clone(), reg.a2o.clone());
+        assert!(o1.iter().chain(&o2).all(|&v| v.is_nan() || v == 8.0));
+        let w = Weights {
+            l_ll: 0.0,
+            l_jacobian: 1.0,
+            l_smoothness: 0.0,
+            l_label: 0.0,
+            exp_k: 20.0,
+            max_grad: f64::from(0.3f32),
+        };
+        let at = |reg: &mut Reg, p: &[P3]| reg.energy(p, &w).jacobian;
+        let e_affine = at(&mut reg, &pos);
+        // x compressed to 0.15 of its spacing: every cell at 0.15 of its first volume
+        for v in reg.pos.iter_mut() {
+            v[0] *= 0.15;
+        }
+        let squeezed = reg.pos.clone();
+        let e_before = at(&mut reg, &squeezed);
+        reg.reset_metric();
+        assert_eq!(reg.orig, reg.pos);
+        let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(u, v)| u.to_bits() == v.to_bits());
+        assert!(same(&reg.a1o, &o1) && same(&reg.a2o, &o2));
+        let e_after = at(&mut reg, &squeezed);
+        assert_eq!(e_after.to_bits(), e_before.to_bits());
+        assert!(e_after > 100.0 * e_affine);
+    }
+
     /// The unfolding (§4.7, relay 30's rounds) on a 6^3 node grid of spacing 2 with one node
     /// pushed through its neighbours: inside the grid, and next to its edge (where the mask
     /// dilated once more reaches nodes without parallelepipeds); no negative node is left, the
@@ -1118,10 +1190,22 @@ mod fold_tests {
             exp_k: 20.0,
             max_grad: f64::from(0.3f32),
         };
-        let done = reg.fold_descent(&mut p, &w, 1e-6);
+        let mut last = vec![[0.0; 3]; 216];
+        let start = reg.pos.clone();
+        let done = reg.fold_descent(&mut p, &w, 1e-6, &mut last);
         p.flush();
         let after = reg.negative_count(&reg.pos);
         assert!(after < before && done == (after == 0));
+        // one round: its move `dt g` is the last move the descent's momentum continues (§4.7)
+        let mut moved = 0;
+        for i in 0..216 {
+            for a in 0..3 {
+                let d = reg.pos[i][a] - start[i][a];
+                assert!((d - last[i][a]).abs() <= 1e-12 * (1.0 + d.abs()));
+                moved += usize::from(last[i][a] != 0.0);
+            }
+        }
+        assert!(moved > 0);
         let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert!(

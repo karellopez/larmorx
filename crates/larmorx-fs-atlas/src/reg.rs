@@ -182,7 +182,7 @@ impl<'a> Reg<'a> {
             disp: Vec::new(),
         };
         r.skip = r.zero_neighbourhoods();
-        r.reset_metric();
+        r.original_volumes();
         r
     }
 
@@ -253,10 +253,17 @@ impl<'a> Reg<'a> {
         (a1, a2)
     }
 
-    /// `resetting metric properties`: the original positions become the current ones and the
-    /// original volumes are recomputed.
+    /// `resetting metric properties` (§4.5 step 2): the original positions (the smoothness term's
+    /// reference and the file's original positions) become the current ones. The barrier's
+    /// original volumes stay those of the morph as first made (§4.4, MUST: relay 32's answer to
+    /// item 210).
     pub fn reset_metric(&mut self) {
         self.orig.clone_from(&self.pos);
+    }
+
+    /// The barrier's original volumes (§4.4): the parallelepipeds at the positions the morph was
+    /// made with (the affine's placement), computed once for the whole program.
+    fn original_volumes(&mut self) {
         let [_, ny, nz] = self.dims;
         let vols: Vec<(f64, f64)> = (0..self.pos.len())
             .into_par_iter()

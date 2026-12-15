@@ -4,7 +4,8 @@
 //! `mri_ca_normalize`'s golden cases on every platform: the program on the fs-emreg probe's small
 //! atlas and head (`fs_canorm/cases.rs`' `golden_cases`: recon-all's call with `-c` and `-mask`, a
 //! float input with two regions, `-f`'s control points with `-fsamples`, `-aseg`, `-r`'s
-//! precomputed control points), the SHA-256 of each case's line (exit status, standard output and
+//! precomputed control points; then through a nonlinear morph of the atlas's nodes, `morph.m3z`,
+//! recon-all's call and the float input with `-fsamples`: relay 64), the SHA-256 of each case's line (exit status, standard output and
 //! error, every file written; the times masked, the volumes' command lines left out), against the
 //! value FreeSurfer 8.2.0's official program gives on the same inputs
 //! (`validation/probes/fs-canorm/check.py --golden`, Linux x64) with `reproduce`, and against the
@@ -16,12 +17,13 @@ mod cases;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-/// Recorded 2026-12-13 (relay 62 of track D) by `check.py --golden` from the official program on
-/// Linux x64: 5 cases, each identical with the port's `reproduce`.
-const OFFICIAL_SHA256: &str = "be17d2ac1177e37876cf07f006b583c666f730afe5537565cb9b7247da8d51fa";
+/// Recorded 2026-12-15 (relay 64 of track D; relay 62's 5 cases and two through a morph) by
+/// `check.py --golden` from the official program on Linux x64: 7 cases, each identical with the
+/// port's `reproduce`.
+const OFFICIAL_SHA256: &str = "d14150f08e8af10a784c1e8ff7183f1e03f5566706ad2dd6f4a952a5c9fccb58";
 /// The port's default on Linux x64 (the cases differ from `reproduce` where a defect it corrects
 /// changed the result, with its notice).
-const FIX_SHA256: &str = "c12cb25ab52896262aa7de58cc88b427739fa71fea6a0766bf110d0850edd784";
+const FIX_SHA256: &str = "34ff983d722e5d2a059fd531f227bea40aaac032a6c5d9ecdd6cb76d10efea11";
 
 /// The cases run side by side (each in its own folder, with its own state), hashed in order;
 /// `threads`: the port's thread count (`None`: the case's own, 1).

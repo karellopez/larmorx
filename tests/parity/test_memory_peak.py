@@ -34,7 +34,7 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 (``ANTS_DENOISE_CASES``, 2026-12-06: the denoiser's padded images held in slabs), the tcsh script
 ``mri_nu_correct.mni`` (``NU_CORRECT_CASES``, 2026-12-10), ``mri_em_register``
 (``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads), ``mri_ca_normalize``
-(``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread), ``mri_ca_register``
+(``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread; 2026-12-15 the same with a morph), ``mri_ca_register``
 (``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
@@ -4513,6 +4513,20 @@ MRI_CA_NORMALIZE_CASES = [
             "norm.mgz",
         ],
     ),
+    # track D's relay 64: the same call with the head's nonlinear morph
+    (
+        "morph",
+        [
+            "-c",
+            "ctrl_pts.mgz",
+            "-mask",
+            "brainmask.mgz",
+            "nu.mgz",
+            "{fsh}/average/RB_all_2020-01-02.gca",
+            "transforms/talairach.m3z",
+            "norm.mgz",
+        ],
+    ),
 ]
 
 
@@ -4553,7 +4567,7 @@ def test_mri_ca_normalize_replica_needs_no_more_memory_than_freesurfer(tmp_path,
             if d.exists():
                 shutil.rmtree(d)
             (d / "transforms").mkdir(parents=True)
-            for f in ("nu.mgz", "brainmask.mgz", "transforms/talairach.lta"):
+            for f in ("nu.mgz", "brainmask.mgz", *(a for a in args if a.startswith("transforms/"))):
                 shutil.copyfile(mri / f, d / f)
 
         reset()

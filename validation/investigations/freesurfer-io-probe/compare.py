@@ -3735,7 +3735,7 @@ class Gen:
                 files.insert(0, f"G{name.encode().hex()}:{cut}:{len(data)}+0:{data.hex()}")
             if r.random() < 0.08:
                 name = name + r.choice(
-                    ["#0", "#1:2", "#0:0", "#-1", "#2:1", "#x", "@mgh", "@nii", "#0@mgh"]
+                    ["#0", "#1:2", "#0:0", "#-1", "#2:1", "#x", "@mgh", "#0@mgh"]
                 )
             L.append(self.mgh_read(r, name, files))
         return [Batch(r_name, r_name, alarm1(L), both=BOTH6, slot=SLOT6)]
@@ -3819,14 +3819,16 @@ class Gen:
             "w/a.mgh#4294967297",
             "w/a.xyz",
             "w/missing.mgh",
-            "w",
             "nr",
             "w/a.mgh/",
             "a.mgh",
         ]:
+            # an empty name and a folder go to the COR reader (another part's, §104): mri_read's
+            # empty-name error only
             for k in (0, 1):
                 L.append(f"mrd -1 {k} {nx(nm.encode())} {whole}")
-                L.append(f"mrh -1 {k} {nx(nm.encode())} {whole}")
+                if nm:
+                    L.append(f"mrh -1 {k} {nx(nm.encode())} {whole}")
         for t in sorted(self.MGH_TYPES):
             b = b"".join(be32(v) for v in (1, 2, 1, 1, 1, t, 1)) + struct.pack(">h", 1)
             b += b"".join(fb(f32bits(v)) for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))

@@ -18,22 +18,22 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 31 of the spec writer, 2026-12-14).**
+**Status (relay 32 of the spec writer, 2026-12-15).**
 
-| Part | State | Changed in relay 29 (the clean room's items 195 to 201) | Changed in relay 30 (the clean room's items 202 to 206, track A's note) | Changed in relay 31 (the clean room's items 207 and 208, track A's relay-68 facts) |
+| Part | State | Changed in relay 30 (the clean room's items 202 to 206, track A's note) | Changed in relay 31 (the clean room's items 207 and 208, track A's relay-68 facts) | Changed in relay 32 (the clean room's items 209 and 210, the several-runs rule, track A's relay-69 facts) |
 |---|---|---|---|---|
 | §1 Where it runs | READY | | | |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | §2.8 the help text, verbatim (196); §2.3's `REGULARIZE` rows (201) | | **§2.3: `-MAX_GRAD` is the length limit (it was wrongly "no effect"); the `threads` and `rusage` rows; `TR`/`TE`/`ALPHA` with FS-1411; §2.2: FS-1408 the replica's ID of FS-271's case** |
-| §3 The files | READY (§3.6's format with §4.9) | §3.3 the prior of a label at a prior point (195); §3.8 the label names (197) | | |
-| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) | §4.2 steps 4 and 6 (201, 195); §4.6 and §4.7: the end of a descent as an exact rule (200), the step search's range (its scale is `(√a + 1)²`, not `(√a + 1)`), its first candidate's folds, its restarts and the vertex test, the fold retries; §4.8's weights and FS-276 (195); §4.9 steps 3.3 and 11 (195) | §4.9's map: the affine's placement, not registration 1's morph (202, FS-1482), with §4.10's scope; §4.9 step 3.7: the fit's grid in double, `a = 1` first, the scale stored as a float (204); §4.7: the unfolding's rounds exactly, its printed count (rounds − 1), its means from a copy (203); §4.7: the momentum steps re-checked: the whole last move, the size, the change's reference (206); §4.8: FS-275's direction confirmed, nothing else differs between the hemispheres (205); §4.4: the volumes and the barrier's ratio in single precision (track A's note), §4.4.1's negative node | **§4.7 step 5: the gradient's length limit, 0.3 per node before the smoothing (207; steps 5 and 6 renumbered 6 and 7); the momentum steps re-checked: their tolerance and allowance in recon-all's call, nothing else ends or switches a descent, the RMS's terms, the same gradient as a searched step's (207); the fold descent exactly: its lines, round numbers, `delta`, the printed node and its flags, its RMS without label energy, the label marks it leaves untouched, FS-1407's base and message (208); §4.4 and §4.7 step 2: the unknown labels 0, 190, 191, 255** |
-| §5 Standard output | READY | the empty line of a step (none for the step that ends a descent), the settings line's `type=` and `neg=` (199), the ten call-count lines (198) | | **item 6: FreeSurfer's call counts, the last three lines' formats** |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, and the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical) | §6.7 the steps per descent (the tool's `steps`), FreeSurfer's spread of them | | **§6.8: FreeSurfer's own program without the length limit (`compare.py experiment`)** |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | | §2.3: `-MAX_GRAD` is the length limit (it was wrongly "no effect"); the `threads` and `rusage` rows; `TR`/`TE`/`ALPHA` with FS-1411 | **§2.2: FS-271 only (FS-1408 retired as the same case); §2.3's `RESET` rows: the original volumes stay** |
+| §3 The files | READY (§3.6's format with §4.9) | | | |
+| §4 The method | READY: §4.1 to §4.10 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse) | §4.9's map: the affine's placement, not registration 1's morph (202, FS-1482), with §4.10's scope; §4.9 step 3.7: the fit's grid in double, `a = 1` first, the scale stored as a float (204); §4.7: the unfolding's rounds exactly, its printed count (rounds − 1), its means from a copy (203); §4.7: the momentum steps re-checked (206); §4.8: FS-275's direction confirmed (205); §4.4: the volumes and the barrier's ratio in single precision, §4.4.1's negative node | §4.7 step 5: the gradient's length limit, 0.3 per node before the smoothing (207); the momentum steps re-checked (207); the fold descent exactly (208); §4.4 and §4.7 step 2: the unknown labels 0, 190, 191, 255 | **§4.4 and §4.5 step 2: the barrier's original volumes are the affine placement's, never recomputed (the resets change the original positions only; this spec said otherwise until relay 32: 210); §4.7 "Taking a move back": an undone step, a failed unfolding and the 51st halving restore the positions saved before the move, the unfolding's corrections dropped; only the search's trials and the halvings subtract (209); §4.7 "What keeps FreeSurfer's folds and flat cells few": the other points of 210 answered; §4.9 steps 1, 2, 4, 10, 11: the ranks compared in single precision (MUST), the histogram's precision, several frames, FS-1412, FS-1413 (track A's relay 69)** |
+| §5 Standard output | READY | | item 6: FreeSurfer's call counts, the last three lines' formats | |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, the band (§6.4: three perturbed realisations on each of three heads; threads 1/4/8 byte-identical), the acceptance on several runs (§6.3) | | §6.8: FreeSurfer's own program without the length limit (`compare.py experiment`) | **§6.3: the acceptance on four runs per head (recorded and the band's three perturbed inputs), their mean against the band (not loosened), FreeSurfer's own runs passing it (observed); §6.5: `candidate --realisation`, `compare.py trial`** |
 | §7 The speed plan | READY | | | |
-| §8 Defects | READY | | FS-1482 | **FS-1407, FS-1408, FS-1411 (the replica's IDs, behaviour)** |
+| §8 Defects | READY | FS-1482 | FS-1407, FS-1411 (the replica's IDs, behaviour) | **FS-1408's row removed (retired: FS-271); FS-1412 to FS-1417 (the replica's IDs, behaviour; FS-1417 the same case as FS-279, one to be kept)** |
 
 The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
-the candidate. Relay 31's changes are in bold above (its column); each was read from FreeSurfer's source and, where a run
-shows it, checked on FreeSurfer's own runs (§6.8).
+the candidate. Relay 32's changes are in bold above (its column); each was read from FreeSurfer's source and, where a run
+shows it, checked on FreeSurfer's own runs (§6.3's self-check). Earlier relays' changes: this file's history.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
 the replica crates (`crates-freesurfer/`), the findings written from FreeSurfer's source (`docs/findings/freesurfer-*.md`),
@@ -1417,17 +1417,41 @@ For a morph `φ'` against the reference morph `φ` (FreeSurfer's one-thread outp
 - **the line forms** (`compare.py forms`, §5): the forms in order, the empty-line and unfolding-line counts, the
   standard-error lines and the renormalisation's fitted labels against the recorded run's.
 
-### 6.3 Acceptance
+### 6.3 Acceptance: several runs (the orchestrator's decision of 2026-12-14; written in relay 32)
 
-Per head, the candidate passes when, against FreeSurfer's reference on that head:
+A single run's distance from FreeSurfer's morph moves by about 0.1 mm with any small change of the method or of the
+input (§6.4: FreeSurfer's own runs on inputs one unit apart lie 0.38 to 0.61 mm from its morph; the clean room's
+experiments moved its single runs by up to 0.12 mm, §4.7's "Taking a move back"), so one run does not decide. The
+candidate is judged as FreeSurfer's spread was measured, on several runs, per head (MUST: this rule, exactly):
 
-- its mean and 95th-percentile displacement in the brain are within the band's largest (over the realisations of
-  §6.4), or within PLAN.md §11.3's registration row (0.2 mm and 0.5 mm), whichever is wider;
-- every structure's Dice is at least the band's smallest for that structure, or at least 0.95 (PLAN.md §11.3's
-  segmentation row), whichever is lower;
-- the morph's fixed fields are equal (§6.2), and its final morph has no negative node;
-- its messages keep §5's forms (`forms`: the same forms in order; the counts of empty and unfolding lines and the
-  fitted labels are band quantities).
+1. **The runs**: four, on the head's recorded inputs and on each of §6.4's three perturbed realisations `p1`, `p2`,
+   `p3` (the same `norm.mgz` files FreeSurfer's band ran on, which the tool makes from the seeds 1, 2 and 3; the mask
+   and the affine unchanged), each with recon-all's arguments (§1), all at one thread count the report names.
+2. **Each run's measures** (§6.2) against the same reference as before: FreeSurfer's recorded morph on the recorded
+   inputs, and the labels `mri_ca_label` gives with it on the head's recorded `norm.mgz`.
+3. **The statistic**: the **mean over the four runs** of the mean displacement in the brain, of the 95th-percentile
+   displacement in the brain, and, per structure, of its Dice (a structure absent from both a run's labels and the
+   reference's counts as Dice 1 in that run).
+4. **The limits**: the band as measured, not loosened: the band's **largest** mean and **largest** 95th percentile
+   over FreeSurfer's three perturbed runs (§6.4's band rows; PLAN.md §11.3's registration row, 0.2 and 0.5 mm, where
+   it is wider: on no head with a band), and per structure the band's **smallest** Dice over the three (or 0.95,
+   PLAN.md §11.3's segmentation row, where that is lower).
+5. **Every run on its own**: the morph's fixed fields equal (§6.2: header, geometries, type, affine, node
+   coordinates), no negative node in its final morph, and §5's forms kept (`forms`: the same forms in order; the
+   counts of empty and unfolding lines and the fitted labels are band quantities, not judged).
+6. **A head passes** when both mean displacements are within their limits, every structure's mean Dice is at least
+   its limit, and all four runs meet item 5. **The trial passes** when the three heads with a band pass
+   (ds000005-sub-01, ds000228-sub-pixar008, ds005003-sub-RS001). Heads without a band may be measured and reported;
+   they are not judged.
+
+`compare.py trial` (§6.5) applies this rule. What it means **(observed**, relay 32, `trial --freesurfer`: FreeSurfer's
+own four runs judged the same way, its recorded run being the reference itself**)**: the mean of the four 0.428 /
+1.114 mm against the limits 0.614 / 1.599 mm on ds000005-sub-01, 0.288 / 0.977 against 0.422 / 1.454 on
+ds000228-sub-pixar008, 0.336 / 1.034 against 0.507 / 1.702 on ds005003-sub-RS001, no structure below its limit: all
+three pass. A candidate whose four runs behave like four more of FreeSurfer's perturbed runs has a mean near the band
+runs' own mean (0.571 / 1.486, 0.384 / 1.303 and 0.448 / 1.379 mm on the three heads), below the limits; for draws of
+one normal spread, the mean of four lies below the largest of three with a probability of 0.83 (2,000,000 simulated
+draws; the largest of four below the largest of three: 0.43, which is why the rule takes the mean, not the worst run).
 
 ### 6.4 FreeSurfer's spread (the band), measured
 
@@ -1495,13 +1519,22 @@ ds005003 also the left pallidum, 0.87).
 
 ```sh
 python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py candidate \
-  --head ds000005-sub-01 --candidate '<the candidate program>' --threads 1
+  --head ds000005-sub-01 --candidate '<the candidate program>' --threads 1 [--tag <tag>] [--realisation p1]
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py trial \
+  --tag <tag> [--candidate '<the candidate program>' --threads 8] [--heads <heads>] [--json <file>]
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py trial --freesurfer
 ```
 
 The candidate is given recon-all's arguments (§1) after its own, runs in a folder holding the three inputs, and must
 write `transforms/talairach.m3z` and `talairach.label_intensities.txt` there. The tool then runs FreeSurfer's
 `mri_ca_label` on its morph (served from the cache when the morph is FreeSurfer's own) and prints §6.2's measures
-beside the band with a verdict per measure.
+beside the band with a verdict per measure (one run: a diagnostic). `--realisation p1` (or `p2`, `p3`) runs it on
+§6.4's perturbed `norm.mgz` of that seed, in the work folder `cand-<tag>-p1` (the recorded inputs: `cand-<tag>`).
+**`trial`** is §6.3's judgement: for each head (by default the three with a band) it reads the candidate's four runs
+`cand-<tag>`, `cand-<tag>-p1` to `-p3`, first making the missing ones with `--candidate` (one after the other, at
+`--threads`), prints each run's measures and item-5 checks, the means over the four against the limits, and a verdict
+per head (`PASS`, `FAIL`, or `INCOMPLETE` while runs are missing); its exit status is 0 only when every head passes.
+`--freesurfer` judges FreeSurfer's own runs (its recorded morph and the band's `p1` to `p3`), the rule's self-check.
 
 ### 6.6 The command line
 
@@ -1621,11 +1654,15 @@ else ran on the machine.
 | FS-1481 | the step search: a first candidate that leaves negative nodes lowers the search's lower bound tenfold but is tried again at the same size (the same folds); under the no-folds rule the search then returns no step, so the descent's step moves nothing although a smaller step might not fold (§4.7's searched step, 1.1) | rule D: kept in both modes until measured (whether recon-all's heads reach it: the replica counts it) | the same |
 | FS-1482 | the renormalisation by structure alignment (§4.9) is meant to use the morph registration 1 made (the program asks for that morph's inverse after registration 1, and runs registration 1 with a twentyfold smoothness to make it smooth for this use), but the map from input voxels to the atlas made with the initial morph is still there, so the request keeps it: the structures, histograms and scales come from the affine's placement (§4.9's map; with `-L` the morph's inverse is used) | rule D: kept in both modes (the affine's map) until measured: whether the registered morph's structures give better scales and labels on the recorded heads (the clean room's relay 28: they change scales by up to about 0.2) | the same |
 
-## 9. Open items (after relay 31 of the spec writer)
+## 9. Open items (after relay 32 of the spec writer)
 
-- Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit). A clean
-  room that stays outside the band with an unexplained cause can test a hypothesis on FreeSurfer's own program with
-  §6.8's `experiment` (one documented option changed) before asking the spec writer.
+- Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit), relay 32
+  another (the barrier's original volumes were said to be recomputed at each reset; they never are, §4.4, §4.5 step
+  2). A clean room that stays outside the band with an unexplained cause can test a hypothesis on FreeSurfer's own
+  program with §6.8's `experiment` (one documented option changed) before asking the spec writer, and judges every
+  change by §6.3's several runs (`trial`), not by one run.
+- FS-279 and FS-1417 register the same case with different decisions (§8): the orchestrator keeps one; this spec
+  then follows it (§4.9 step 3.3).
 
 - The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481, FS-1482) are measured by the replica (track A): each correction
   switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's

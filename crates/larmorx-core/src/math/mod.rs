@@ -5,7 +5,8 @@
 //! results are the same on every platform, and agree with glibc, and so with ITK, ANTs and
 //! AFNI on Linux, except where glibc itself is not correctly rounded (about 0.1 % of
 //! calls). They are pure-Rust ports of CORE-MATH (MIT, commit `040ee482a8ca`, see
-//! `UPSTREAM.md`), verified against mpmath on CORE-MATH's worst-case inputs and millions of
+//! `UPSTREAM.md`; the binary64 cosine from commit `6a07bac94dfc`, 2026-12-15, the same bits
+//! about six times faster), verified against mpmath on CORE-MATH's worst-case inputs and millions of
 //! random inputs (`asin`, `acos`, `atan2`, `cbrt`, `pow`, `hypot`: against CORE-MATH's C on its
 //! worst cases and random inputs). Background: `docs/findings/platform-math.md`.
 

@@ -11,10 +11,20 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 ## FreeSurfer files and functions translated
 
-None yet: the crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`). Each
-item that brings code adds its files and functions here, with the third-party code it found in
-them (CLAUDE.md rule 3: each ported file is audited for third-party code first).
+| larmorx | FreeSurfer 8.2.0 | Notes |
+|---|---|---|
+| `src/mri_tessellate/main.rs` | `mri_tessellate/mri_tessellate.cpp` 117-254 (`main`, `read_images`), 625-720 (`get_option`, `is_hippo`, `remove_non_hippo_voxels`, `usage_exit`); `include/mri.h` (`MRI_LEFT_HEMISPHERE`, `MRI_RIGHT_HEMISPHERE`), `include/cma.h` (the hippocampal labels), `include/const.h` (`STRLEN`), `include/mrisurf.h` (`tface_type`, `tvertex_type`: their sizes) (queue item 3.4-13, relay 63 of track C) | the options, the label from the output's name, the conversion to bytes, the hippocampus mode (one pass: in a byte volume a voxel becomes 0 exactly when it is not 17 or 53), the library's tessellation for `-new`/`FS_GII` (`larmorx-freesurfer-deform`'s `MRIStessellate`, `larmorx-freesurfer-surf`'s `MRISwrite`); the allocations FreeSurfer makes at their limits asked of the system and released (their answer is FreeSurfer's); FS-1337 to FS-1340, FS-1395, FS-174 |
+| `src/mri_tessellate/surface.rs` | `mri_tessellate/mri_tessellate.cpp` 255-623 (`add_face`, `add_vertex`, `facep`, `check_face`, `make_surface`, `write_binary_surface`) | the vertex and quadrangle lists grow with what they hold, the face tables hold the 6 planes used (FreeSurfer's 600), the vertex table (written, never read) and each vertex's list of faces (never written out) are not kept; the twelve face tests of a corner run only where one of its eight voxels holds the label (`-a`: two different values), the same vertices |
+| `src/mri_tessellate/mri_tessellate.help.xml` | `mri_tessellate/mri_tessellate.help.xml` | copied as it is (the help's text) |
+
+Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp` is
+FreeSurfer's own).
 
 ## Changes from the originals
 
-None yet.
+- `mri_tessellate`'s defects (`larmorx_core::defects`, `docs/findings/freesurfer-mri-tessellate.md`):
+  FS-1337 (an option's value missing: the help, status 1; `reproduce` the crash), FS-1338 (an output
+  name starting with `h.`: the byte before it taken as neither letter, in both modes), FS-1339 (a label
+  that is not a number: an error; `reproduce` the label 0), FS-1340 (slices past the `int` range of the
+  tables' sizes: the tables the program uses; `reproduce` FreeSurfer's end), FS-1395 (a name of 1,024
+  bytes or more taken whole; `reproduce` the abort), FS-174 (`Cannot calloc()`: status 1; `reproduce` 0).

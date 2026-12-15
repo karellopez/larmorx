@@ -926,7 +926,15 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             else {
                 break;
             };
-            let (i, j) = (after[r], before[r]);
+            // `i` the class at that rank after; `j` the class of the label that held the rank before,
+            // found by its label (the first class of it: §4.11's lookup, which decides only when
+            // `-LH`/`-RH` left several classes of label 0; relay 32, measured on FreeSurfer's
+            // written atlas, closer than the class at that rank)
+            let i = after[r];
+            let jl = lab(cls[before[r]]);
+            let j = (0..cls.len())
+                .find(|&k| lab(cls[k]) == jl)
+                .unwrap_or(before[r]);
             let pi = atlas.prior_weight(pp, atlas.class_label[cls[i]]) as f64;
             let pj = atlas.prior_weight(pp, atlas.class_label[cls[j]]) as f64;
             if pi < eps && pj < eps {

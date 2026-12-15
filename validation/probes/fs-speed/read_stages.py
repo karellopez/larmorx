@@ -5,8 +5,12 @@
 FreeSurfer first then the port, again and again; prints each stage's median over the runs' medians, both
 sides, and the port's digests (the same in every run, or a line saying they differ). Inside a memory box.
 
-    python3 read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [stage rounds per run (3)]
+    python3 read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [stage rounds per run (3)] [stages]
+
+`stages` (a comma-separated choice of mp, normals, dist) times only those stages after one read on each side:
+relay 65 compared them on fsaverage5's lh.white (10,242 vertices, its arrays in the cache) with 201 rounds.
 """
+
 import os
 import re
 import statistics
@@ -21,9 +25,16 @@ ws = os.environ.get("LARMORX_WORKSPACE") or (
 )
 surf, port, runs, threads = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4].split(",")
 rounds = sys.argv[5] if len(sys.argv) > 5 else "3"
+only = sys.argv[6:7]
 bench = f"{ws}/oracles/freesurfer-8.2.0-probes/fs-speed/read_bench"
-env = dict(os.environ, FREESURFER_HOME=f"{ws}/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0",
-           LC_ALL="C", LANG="C", FS_DISABLE_LANG="1", SURFER_SIDEDOOR="1")
+env = dict(
+    os.environ,
+    FREESURFER_HOME=f"{ws}/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0",
+    LC_ALL="C",
+    LANG="C",
+    FS_DISABLE_LANG="1",
+    SURFER_SIDEDOOR="1",
+)
 env.setdefault("FS_LICENSE", "/usr/local/freesurfer/license.txt")
 for k in [k for k in env if k.startswith("DIAG")]:
     del env[k]
@@ -44,7 +55,10 @@ for t in threads:
     got = {"FreeSurfer": {}, "port": {}}
     digs = set()
     for _ in range(runs):
-        for side, cmd in (("FreeSurfer", [bench, surf, rounds]), ("port", [port, surf, rounds, t])):
+        for side, cmd in (
+            ("FreeSurfer", [bench, surf, rounds, *only]),
+            ("port", [port, surf, rounds, t, *only]),
+        ):
             e = dict(env, OMP_NUM_THREADS=t)
             r = subprocess.run(cmd, env=e, capture_output=True, text=True, check=True)
             st, dg = stages(r.stdout)
@@ -52,8 +66,13 @@ for t in threads:
                 digs.add(tuple(dg))
             for name, v in st.items():
                 got[side].setdefault(name, []).append(v)
-    print(f"threads {t} ({runs} runs of {rounds} rounds, medians): stage | FreeSurfer | port | port/FS")
+    print(
+        f"threads {t} ({runs} runs of {rounds} rounds, medians): stage | FreeSurfer | port | port/FS"
+    )
     for name, vs in got["FreeSurfer"].items():
         a, b = statistics.median(vs), statistics.median(got["port"].get(name, [float("nan")]))
         print(f"  {name:28s} {a:8.4f} {b:8.4f} {b / a:6.2f}")
-    print("  port digests:", " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}")
+    print(
+        "  port digests:",
+        " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}",
+    )

@@ -1863,21 +1863,24 @@ found no difference left unexplained in `reproduce`.
 
 ## 40. Conventions of part 6 (reading volumes and registration files)
 
-Part 6 (relay 16 of track A, 2026-11-13) covers what the surfaces need first: reading a volume's
-header or voxels by name (MGH and MGZ; `.npy` through §20's reader), the tags after an MGH volume's
-data, the talairach transform an MGH volume names, and tkregister's `register.dat`. The other
-formats' readers come with their queue items (3.1-28 to 3.1-30); until then a request for one is
-refused with `larmorx-freesurfer: reading <format> volumes is not ported yet (<name>)` on standard
-error and no volume. Errors are printed as fs.core's `ErrorPrintf` prints them (`error: <text>`,
-with FS-01's NUL byte under `reproduce`).
+Part 6 covers what the surfaces need first: reading a volume's header or voxels by name (§41, §42), MGH and MGZ
+volumes (§43), the tags after an MGH volume's data (§44), FreeSurfer's `.xfm` reader, which a talairach tag reaches
+(§45), and tkregister's `register.dat` (§46). A name of another format goes to that format's reader (§26's types;
+their own parts of this spec); a clean room that has not implemented that reader yet refuses the name with a clear
+message of its own (FREE wording) and no volume. Part 6's validation (§47) reaches only MGH and MGZ files and §41's
+and §42's errors. Errors are C-style errors (`specs/freesurfer-core.md` §2: `error: <text>`, `errno`'s line first
+when it is set); FreeSurfer writes a NUL byte and a newline after the text of the errors it prints this way (FS-01:
+`reproduce` keeps them). No function here runs on threads. What the open probe confirmed is marked **(observed)**
+(§47).
 
 ## 41. A volume's name
 
 - A name holding no `/` gets the working directory and `/` before it. FS-249: a result of 1,024
   bytes or more is used whole (FreeSurfer writes past its buffers).
 - A null or empty name: `mri_read(): empty fname!` + newline, no volume.
-- The last `@` and the last `#` (the latter only while the frame-list switch is on; programs turn
-  it off with `MRIIO_Strip_Pound`) are both found first; the name ends at the first of them, the
+- The last `@` and the last `#` (the latter only while the frame-list switch is on: FreeSurfer's global
+  `MRIIO_Strip_Pound`, 1 (on) by default, which a program may set to 0; off, a `#` is part of the file's name:
+  **(observed)** `w/a.mgh#0` then gives `mri_read(): couldn't determine type of file w/a.mgh#0`) are both found first; the name ends at the first of them, the
   text after `@` (up to a `#` after it) names the format, the text after `#` (up to an `@` after
   it) lists frames.
 - A format named after `@` is one of `string_to_type`'s (§25); another: `mri_read(): unknown type
@@ -1887,20 +1890,22 @@ with FS-01's NUL byte under `reproduce`).
   numbers: `mri_read(): bad start frame ('<a>')`, `bad end frame ('<b>')`, `bad frame ('<a>')`;
   `<a>:` alone: `bad frame specification ('<a>:')`; an empty `<a>` is 0); each kept in an `int`
   (its low 32 bits); a negative one: `mri_read(): frame (<n>) is less than zero`; `<a>` above `<b>`:
-  `mri_read(): the start frame (<a>) is greater than the end frame (<b>)` (each with a newline).
+  `mri_read(): the start frame (<a>) is greater than the end frame (<b>)` (each with a newline). **(observed)**:
+  `#:1` reads frames 0 and 1; `#4294967297` frame 1; `#1:x` `bad end frame ('x')`; a `#` with nothing after it reads
+  every frame; `@mgh#1` names the format and the frame, `#1@mgh` likewise; `@` alone `unknown type ''`.
 
 ## 42. Reading a volume (`mri_read`)
 
 The format's reader gives the volume (its header only when the voxels are not asked for), or none.
 Then the volume's name becomes the name as given (with any `@` or `#` part), and its cached
-voxel-to-RAS matrix and inverse are computed again from its geometry (fs.mri's cache). Without
+voxel-to-RAS matrix and inverse are computed again from its geometry (`specs/freesurfer-mri.md` §3). Without
 frames the volume is returned. With frames:
 
 - a start frame not below the volume's frame count: `mri_read(): start frame (<a>) is out of range
   (<n> frames in volume)`; the end frame likewise (`end frame (<b>) ...`); no volume;
 - the header only: a float volume's voxels are checked (below; FS-255: a header has none, so both
   modes skip the check, noted: FreeSurfer crashes when the volume has voxels in its extent), then a
-  copy of the header (fs.mri's `MRIcopy` of a volume without voxels) with the frame count
+  copy of the header (`specs/freesurfer-mri.md` §13's copy of a volume without voxels) with the frame count
   `b - a + 1`;
 - the voxels, all frames listed: the check, then the volume; some frames: a new volume of those
   frames (the header copied, `imnr0` the frame count), the frames' voxels copied for the types
@@ -1914,7 +1919,11 @@ the outermost loop, then y, z, and the frame innermost) gives `nan_inf_check(): 
 `MRIreadHeader(name, type)`: the name gets the working directory as above; an unknown type is found
 by the format probe and, when it finds none, `ERROR: could not find volume <name>.  Does it
 exist?` (the name as given does not exist) or `ERROR: could not determine type of <name>`
-(standard output), no volume; then `mri_read` of that name and type without voxels.
+(standard output), no volume; then `mri_read` of that name and type without voxels. **(observed)**: `errno` 2
+after the first message for a missing file, 20 (`ENOTDIR`) for a name ending in `/` after a file's name; the
+unreadable file `nr` gives the second; an empty name is the working directory followed by `/`, which the format probe
+takes for a COR folder (`corRead(): can't open file <directory>/COR-.info`, §104's reader), no volume;
+`MRIreadHeader` of a float volume with a frame list (`name#0:2`) crashes FreeSurfer (FS-255).
 `MRIreadInfo(name)`: `mri_read` without voxels; `MRIreadType(name, type)`: with them.
 
 ## 43. MGH and MGZ (`mghRead`)
@@ -1935,20 +1944,28 @@ bytes and fill index tables of gigabytes); with `reproduce` reading goes on, the
 cut-number rule below says (memory contents, or the earlier number's bytes). A file cut after the
 type is read as before in both modes.
 
-- **The header alone:** a volume without voxels (fs.mri's `MRIallocHeader`; its messages for
-  extents that are not above 0), then the data skipped: `frames x width x height x depth x bytes per
+- **The header alone:** a volume without voxels (`specs/freesurfer-mri.md` §4's header allocation; its messages
+  for extents that are not above 0), then the data skipped: `frames x width x height x depth x bytes per
   voxel` bytes (64-bit arithmetic; an unknown type's size is -1), read in pieces of 1,024 bytes and
   a last piece in a compressed file (FS-76: a last piece of 0 bytes, a volume without voxels,
   divides by zero in FreeSurfer: no read, noted), passed over in a plain one (a negative count that
   would go before the file's start fails: `errno` EINVAL, 22, and reading goes on where it was; the
   same for the data before a chosen frame).
 - **The voxels:** frame 0 or more reads that frame alone (the data before it passed over), below
-  -1 the first `-frame` frames, -1 all. The bytes per slice are `width x height x bytes per voxel` in
+  -1 the first `-frame` frames, -1 all. The frames after those read are **not** passed over: FreeSurfer reads the
+  scan parameters and the tags (below) from their bytes (FS-1485: by default they are passed over first, so the scan
+  parameters and tags are the file's own; `reproduce` reads them from the frames' bytes; **(observed)**: a tensor
+  volume's frame 0 read alone then takes a tag length from the voxels and ends the program at its allocation, status
+  254). The volume is allocated before the type is looked at (`specs/freesurfer-mri.md` §4): a type of no known
+  size (bitmap 5, double complex 8, a number outside §26's list such as 99) ends the program there with `could not
+  allocate memory for slice 1 out of 1` (an error), status 1; a type the allocation takes but this reader does not
+  store (long 2, RGB 9) gives `mghRead: unsupported type <t>` below, no volume (**(observed)**, `irules6`; the header
+  alone of each is read). The bytes per slice are `width x height x bytes per voxel` in
   a 32-bit `int` (a negative count: `errno` ENOMEM, the C library's failed allocation). Each slice
   is read whole (`mghRead(<name>): could not read <n> bytes at slice <z>`, no volume) and stored by
   type: uchar as is; short, unsigned short (2 bytes), int, float, tensor (4 bytes) and float complex
   (two floats) with each number's bytes reversed; any other type `mghRead: unsupported type <t>`,
-  no volume. A tensor volume's rows all start at the voxels' first byte (fs.mri's structure gives
+  no volume. A tensor volume's rows all start at the voxels' first byte (FreeSurfer's volume structure gives
   that type no row stride): each row read overwrites the first row, the rest stays 0.
   `FS_MGZIO_USEVOXELBUFREAD` set (a volume with its voxels in one block): `INFO: Environment
   variable FS_MGZIO_USEVOXELBUFREAD set` and `mghRead(): read voxel buffer ...`, then the frames
@@ -2021,7 +2038,7 @@ later row's multiple subtracted, then multiplied by `1 / a_ii`); x86-64's double
 NaNs. A failure prints `invert_4x4_matrix failed, <reason>` on standard output and the transform
 is the identity both ways.
 
-What a read leaves (relay 50 of track A, measured through `mri_add_xform_to_header`): the
+What a read leaves (measured through the official `mri_add_xform_to_header`): the
 transform the caller passes is assigned as the file is read, at its first transform and at each
 concatenation after it, so a file that fails after one or more transforms leaves those
 (concatenated: two linear transforms make one linear transform) in the caller's transform, and a
@@ -2036,13 +2053,13 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
 ## 46. Registration files (`regio_read_register`)
 
 - A name whose last extension is `lta` in any case (FS-11's limits): `regio_read_register: loading
-  lta` (standard output), the linear transform array read (`LTAread`, fs.volume: 1 when it does
-  not read), its subject (`subject-unknown` when empty), its intensity scale, the first transform's
+  lta` (standard output), the linear transform array read (`specs/freesurfer-volume.md` §21's reader: 1 when it
+  does not read), its subject (`subject-unknown` when empty), its intensity scale, the first transform's
   source voxel sizes (x in-plane, z between planes; FS-258: an array without transforms, both
   modes 0, noted), round as the method, and the array's tkregister matrix; 0.
 - Otherwise the file (`regio_read_register(): <errno's text>` and `Could not open <name>` on standard
   error, 1): the subject (`%s`), the in-plane and between-plane resolutions and the intensity
-  (`%f` each), sixteen `%f` row by row into a new 4 x 4 matrix (§ fs.core's scanning; each failure:
+  (`%f` each), sixteen `%f` row by row into a new 4 x 4 matrix (C's `fscanf`, as `larmorx_core::cscan` scans; each failure:
   `regio_read_register(): <errno's text>` and `Error reading subject from <name>`, `... inplaneres
   ...`, `... betplaneres ...`, `... intensity ...`, `Error reading R[<r>][<c>] from <name>`, 1; the
   values read before it kept), then a word: none, tkregister's method (2); `round` or `rint` 0,
@@ -2050,8 +2067,8 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
   float2int method <w> from file <name>, match not found` (standard output), 1. FS-258: a word of
   1,000 bytes or more is kept whole (FreeSurfer writes past its buffer), noted. Returns 0.
 - `errno`: glibc's `perror` leaves it as it was once standard error has been written to (an
-  unoriented standard error open for writing only gets EINVAL from glibc's internal `fdopen`; the
-  replica follows the first case, the probe orients standard error first).
+  unoriented standard error open for writing only gets EINVAL from glibc's internal `fdopen`; a port follows
+  the first case, and the open probe makes standard error byte-oriented before each call, §47).
 
 ## 47. Validation plan (part 6)
 

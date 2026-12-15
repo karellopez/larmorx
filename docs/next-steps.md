@@ -69,7 +69,7 @@ its energy agrees with FreeSurfer's at FreeSurfer's own morph, but FreeSurfer's 
 half the momentum steps, two questions to track E; track E's relay 31, batch 151, found the cause in the spec: FreeSurfer
 limits each node's gradient to a length of 0.3 before the smoothing (`-MAX_GRAD`, which the spec had called "no
 effect"); FreeSurfer's own program without the limit, measured, leaves its spread on ds000228 and stays inside on
-ds000005, so the limit is one missing piece, not the only one); if it lands
+ds000005, so the limit is one missing piece, not the only one); its relay 30, batch 152, added the limit: single runs 0.644 / 1.725, 0.486 / 1.773 and 0.509 / 1.624 mm against the band's 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 on the three heads, about twice FreeSurfer's folds left, two questions to track E; the trial is judged on several runs (the orchestrator, 2026-12-14): four per head, their mean against the band's largest values, the band not loosened (the spec's §6.3 and `compare.py trial`, track E's relay 32, batch 152, which also found the folds' cause in the spec: the barrier's original volumes are the affine placement's throughout); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".

@@ -46,6 +46,11 @@ pub struct RegSettings {
     /// 0 both, 1 fixed, 2 optimal.
     pub integration: i32,
     pub spacing: i32,
+    /// The gradient's length limit per node (§4.7 step 5, `-MAX_GRAD`).
+    pub max_grad: f64,
+    /// The program's base step that the fold descent's later rounds search from (§4.7: 1e-6 in
+    /// registrations 3 and 4, 0 in 1 and 2, FS-1407).
+    pub fold_dt: f64,
 }
 
 /// The weights of a level.
@@ -56,6 +61,7 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
         l_smoothness,
         l_label: s.l_label,
         exp_k: s.exp_k,
+        max_grad: s.max_grad,
     }
 }
 
@@ -296,22 +302,23 @@ impl Reg<'_> {
         n == 0
     }
 
-    /// The fold descent (§4.7, after an unfolding that leaves negative nodes): rounds of a
-    /// searched step on the Jacobian term alone (no averaging, folds allowed in the search, the
-    /// centre 0.1 in the first round and 1e-6 later) until no node is negative, the change is at
-    /// most 0.01 % or 100 rounds are made. The label state is cleared as every gradient clears it.
+    /// The fold descent (§4.7, after an unfolding that leaves negative nodes; relay 31's exact
+    /// rounds): rounds of a searched step on the Jacobian term alone (no averaging, the length
+    /// limit, folds allowed in the search, the centre 0.1 in round 1 and `fold_dt` later: 0 there
+    /// searches from 1e-6 with FS-1407's message) until no node is negative, the change is at most
+    /// 0.01 % or 100 rounds are made. Its label weight being 0, the label term's marks, distances
+    /// and energy stay as the step's own gradient left them; its RMS holds the barrier alone.
     /// Returns whether no negative node is left.
-    pub(crate) fn fold_descent(&mut self, p: &mut Process, w: &Weights) -> bool {
+    pub(crate) fn fold_descent(&mut self, p: &mut Process, w: &Weights, fold_dt: f64) -> bool {
         let wj = Weights {
             l_ll: 0.0,
             l_jacobian: 1.0,
             l_smoothness: 0.0,
             l_label: 0.0,
             exp_k: w.exp_k,
+            max_grad: w.max_grad,
         };
         let mut neg = self.negative_count(&self.pos);
-        self.label_node.iter_mut().for_each(|v| *v = false);
-        self.label_energy = 0.0;
         let rms_at = |reg: &mut Self| {
             let pos = std::mem::take(&mut reg.pos);
             let e = reg.energy(&pos, &wj);
@@ -328,12 +335,23 @@ impl Reg<'_> {
         );
         let mut scratch: Vec<P3> = Vec::with_capacity(self.pos.len());
         let mut ones = 0;
-        for round in 0..100 {
+        for round in 1..=100 {
             if neg == 0 {
                 break;
             }
             let g = self.gradient(&wj, 0);
-            let centre = if round == 0 { 0.1 } else { 1e-6 };
+            let centre = if round == 1 {
+                0.1
+            } else if fold_dt == 0.0 {
+                // FS-1407: the base step 0 of registrations 1 and 2, searched from 1e-6
+                p.error_printf(
+                    larmorx_fs_core::process::codes::BAD_PARM,
+                    b"orig dt = 0 in gcamFindOptimalTimeStep",
+                );
+                1e-6
+            } else {
+                fold_dt
+            };
             let dt = self.searched_step(&g, &wj, centre, 0, 0, &mut scratch);
             let gp = &g;
             self.pos
@@ -370,6 +388,9 @@ impl Reg<'_> {
             if ones > 10
                 && let Some(i) = self.last_negative()
             {
+                // the one negative node; its flags 3 when the step's gradient marked it a label
+                // node (likelihood ignored 1 + label node 2)
+                let status = if self.label_node[i] { 3 } else { 0 };
                 let [_, ny, nz] = self.dims;
                 let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
                 let (a1, a2) = self.node_volumes(&self.pos, x, y, z);
@@ -382,7 +403,7 @@ impl Reg<'_> {
                 line(
                     p,
                     format!(
-                        "neg @ ({x}, {y}, {z}): invalid = 0, status = 0, orig_area = {}, area = {}",
+                        "neg @ ({x}, {y}, {z}): invalid = 0, status = {status}, orig_area = {}, area = {}",
                         f("%f", mean(self.a1o[i], self.a2o[i])),
                         f("%f", mean(a1, a2))
                     ),
@@ -525,7 +546,45 @@ impl Reg<'_> {
             }
             std::mem::swap(&mut last, &mut delta);
             have_last = true;
-            if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w) {
+            // a diagnostic: the negative nodes the step left (before any unfolding)
+            let folds = if trace() {
+                let n = self.negative_count(&self.pos);
+                if n > 0 {
+                    // the folded nodes' labels and how many lie within two nodes of a label node
+                    let [nx, ny, nz] = self.dims;
+                    let mut labels = std::collections::BTreeMap::<u16, usize>::new();
+                    let mut near = 0usize;
+                    for i in 0..self.pos.len() {
+                        let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                        let (a1, a2) = self.node_volumes(&self.pos, x, y, z);
+                        if !crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i]) {
+                            continue;
+                        }
+                        *labels.entry(self.label[i]).or_default() += 1;
+                        let mut hit = false;
+                        for qx in x.saturating_sub(2)..(x + 3).min(nx) {
+                            for qy in y.saturating_sub(2)..(y + 3).min(ny) {
+                                for qz in z.saturating_sub(2)..(z + 3).min(nz) {
+                                    hit |= self.label_node[(qx * ny + qy) * nz + qz];
+                                }
+                            }
+                        }
+                        near += usize::from(hit);
+                    }
+                    let mut top: Vec<(usize, u16)> = labels.iter().map(|(&l, &c)| (c, l)).collect();
+                    top.sort_unstable_by(|a, b| b.cmp(a));
+                    top.truncate(4);
+                    eprintln!("trace folds {n} near-label-nodes {near} labels {top:?}");
+                }
+                n
+            } else {
+                0
+            };
+            if experiment("UNFOLDCLR") && s.noneg >= 0 && self.negative_count(&self.pos) > 0 {
+                // an experiment: a step that folds leaves no momentum to the next one
+                have_last = false;
+            }
+            if s.noneg >= 0 && !self.unfold(p, s.spacing) && !self.fold_descent(p, w, s.fold_dt) {
                 line(
                     p,
                     "---------- unfolding failed - restoring original position --------------------",
@@ -545,9 +604,25 @@ impl Reg<'_> {
             let mut step_rms = new_rms;
             if c <= 0.0 {
                 // undone: the saved positions back, the end mark set to 1, the RMS there again
-                copy_par(&mut self.pos, &saved);
+                if experiment("UNDOSUB") {
+                    // an experiment: the step's move subtracted (the unfolding's corrections kept)
+                    let lp = &last;
+                    self.pos
+                        .par_iter_mut()
+                        .zip(lp.par_iter())
+                        .with_min_len(4096)
+                        .for_each(|(o, d)| {
+                            for a in 0..3 {
+                                o[a] -= d[a];
+                            }
+                        });
+                } else {
+                    copy_par(&mut self.pos, &saved);
+                }
                 end_mark = 1;
-                let e = self.energy(&saved, w);
+                let pos = std::mem::take(&mut self.pos);
+                let e = self.energy(&pos, w);
+                self.pos = pos;
                 step_rms = self.rms(&e);
             }
             let mut ended = false;
@@ -597,11 +672,12 @@ impl Reg<'_> {
                     gp / n as f64
                 );
                 eprintln!(
-                    "trace step {} kind {} dt {:.6e} retries {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    "trace step {} kind {} dt {:.6e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
                     _step,
                     if was_searched { "s" } else { "m" },
                     dt,
                     retries,
+                    folds,
                     new_rms,
                     c,
                     new_rms >= rms_last,
@@ -1040,8 +1116,9 @@ mod fold_tests {
             l_smoothness: 2.0,
             l_label: 0.0,
             exp_k: 20.0,
+            max_grad: f64::from(0.3f32),
         };
-        let done = reg.fold_descent(&mut p, &w);
+        let done = reg.fold_descent(&mut p, &w, 1e-6);
         p.flush();
         let after = reg.negative_count(&reg.pos);
         assert!(after < before && done == (after == 0));
@@ -1051,7 +1128,7 @@ mod fold_tests {
             lines[0].starts_with("starting rms=")
                 && lines[0].ends_with("removing folds in lattice....")
         );
-        assert!(lines[1].starts_with("iter 0, dt=") && lines[1].contains(": new neg "));
+        assert!(lines[1].starts_with("iter 1, dt=") && lines[1].contains(": new neg "));
         let mut hasher = Sha256::new();
         for v in &reg.pos {
             for c in v {
@@ -1064,12 +1141,13 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 29): 40 negative nodes removed in one round
-        let want = "9cb40aa261a35c00472deff646b806e3a48673e6874fe3a20e8a942df3796ab2";
+        // recorded on Linux x64 (relay 30, the length limit and rounds from 1): 40 negative nodes
+        // removed in one round
+        let want = "ff3d2fbbd1b45d8e6e07e786b067a5092a17645bc3f9d2678bf81241e6bced68";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {
-            eprintln!("GOLDEN {got}");
+            eprintln!("GOLDEN {got}\n{text}");
         }
     }
 }

@@ -660,3 +660,19 @@ the nodes into whole columns of `x`, one part per thread, the results taken in o
 On the same call (0f4aae99's build, the port alone in its box, other agents' work beside it): 898.8 s at 8 threads
 (5.6 threads busy), `talairach.m3z` and the label intensities identical to the recording; the release tests and
 `program.py`'s 40 small cases at 4 threads as before (40 identical in `reproduce`).
+
+The whole recorded call timed (`validation/probes/fs-speed/time_ca_register.sh` without the short schedule:
+recon-all's `-nobigventricles -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz
+RB_all_2020-01-02.gca transforms/talairach.m3z` on ds000005's recorded inputs; FreeSurfer 8.2.0's official program
+with `OMP_NUM_THREADS` and the port, e5e69d8b's build, with `--n-threads` at the same count, alternately in one
+memory box; three rounds; 2026-12-15, 8 threads 09:48-12:20, 4 threads 12:21-15:07, with tracks D and E and the
+orchestrator's checks beside them, load average 6 to 20 on 32 threads); seconds, medians in bold:
+
+| threads | FreeSurfer | the port |
+|---|---|---|
+| 8 | 1,674.9, 1,790.2, 2,349.5: **1,790.2** | 932.2, 1,351.7, 1,006.6: **1,006.6** |
+| 4 | 2,122.8, 1,978.9, 1,923.7: **1,978.9** | 1,313.7, 1,242.9, 1,366.3: **1,313.7** |
+
+All six pairs gave the same morph and label intensities, and the port's last 8-thread output is the recording byte
+for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thread is timed in a later relay
+(FreeSurfer's recorded run took 6,823 s; the short schedule's one-thread pair was 194.0 s against 57.9 s).

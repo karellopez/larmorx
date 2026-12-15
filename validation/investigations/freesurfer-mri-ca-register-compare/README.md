@@ -25,9 +25,10 @@ scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds00
   --seeds 1,2,3 --threads 4 --t8 ds000005-sub-01,ds000228-sub-pixar008 --budget 8 --log oracles/logs/<log>
 python -P $T band [--write]              # the measures of every finished run against the reference; band.json
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--tag t] [--realisation p1] [--json out.json]
-# the acceptance (spec section 6.3): four runs per head (recorded, p1, p2, p3), judged by their mean
+# the acceptance (spec section 6.3): four runs per head (recorded, p1, p2, p3), each against FreeSurfer's run on
+# the same inputs, judged by their mean against the band
 python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json]
-python -P $T trial --freesurfer          # the same rule on FreeSurfer's own runs (its self-check)
+python -P $T trial --freesurfer          # FreeSurfer's own runs, each against itself (the pairing's self-check)
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
@@ -52,15 +53,21 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
 - **`candidate`**: the candidate runs in `cand-<tag>/mri/` with recon-all's arguments after its own (its `PATH`
   without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the band (or
   PLAN.md §11.3's floor, whichever is wider) with a verdict per measure (one run: a diagnostic). With `--realisation
-  p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`.
+  p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`, and is measured against the
+  band's FreeSurfer run `p<k>` (FreeSurfer's run on the same inputs).
 - **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's four
   runs `cand-<tag>` (recorded inputs) and `cand-<tag>-p1` to `-p3` (made first with `--candidate` where missing,
-  one after the other), each measured against the recorded morph; the means over the four runs of the mean and 95th
-  percentile displacement in the brain and of each structure's Dice against the band's largest displacements and
-  smallest Dice per structure; per run the fixed fields, no negative node and the line forms; `PASS`, `FAIL` or
-  `INCOMPLETE` per head (exit status 0 only when all pass). `--freesurfer` judges FreeSurfer's own runs the same way
-  (relay 32: all three heads pass, the means 0.43 / 1.11, 0.29 / 0.98 and 0.34 / 1.03 mm against the limits 0.61 /
-  1.60, 0.42 / 1.45 and 0.51 / 1.70 mm).
+  one after the other), each measured against FreeSurfer's run on the same inputs (the recorded run; the band's
+  `p1` to `p3`: the orchestrator's correction of 2026-12-15); the means over the four runs of the mean and 95th
+  percentile displacement in the brain and of each judged structure's Dice (`MIN_VOXELS`: at least 100 voxels in the
+  recorded labels, the set of the band's `dice_min`) against the band's largest displacements and smallest Dice per
+  structure (the band itself unchanged: `band` still measures FreeSurfer's perturbed runs against its recorded run);
+  per run the fixed fields, no negative node and the line forms against its reference's; `PASS`, `FAIL` or
+  `INCOMPLETE` per head (exit status 0 only when all pass). `--freesurfer` judges FreeSurfer's own runs, each against
+  itself: 0 mm and Dice 1 by construction, so it checks the pairing and the per-run checks only (relay 33: all pass).
+  Relay 33 on the clean room's relay-31 runs (`--tag r31a`): means of the four 0.400 / 1.193, 0.326 / 1.101 and
+  0.630 / 2.296 mm against the limits 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 mm: PASS, PASS, FAIL
+  (ds005003-sub-RS001, also label 63's mean Dice 0.841 below 0.858).
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the

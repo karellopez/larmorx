@@ -189,7 +189,11 @@ pub fn vertex_neighbor(mris: &Mris, vno1: usize, vno2: i32) -> i32 {
 /// the count at `nsizeMax` hops (`vnum`, `v2num`, `v3num` for 1, 2, 3; 0 for any other), or
 /// `vtotal` when that is larger.
 pub fn vertex_vsize(mris: &Mris, vno: usize) -> i32 {
-    let v = mris.topology(vno);
+    vsize_of(mris.topology(vno))
+}
+
+/// [`vertex_vsize`] of a vertex's topology.
+pub(crate) fn vsize_of(v: &crate::mris::VertexTopology) -> i32 {
     let c = match v.nsizeMax {
         1 => v.vnum,
         2 => v.v2num,

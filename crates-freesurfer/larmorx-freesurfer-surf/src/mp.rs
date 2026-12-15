@@ -39,7 +39,10 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix_ops::{Xyz, xyz_normalized_load};
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sqrt64, sub, sub64};
-use larmorx_freesurfer_core::utils::{cope_with_logic_problem2, fast_approx_atan2f};
+use larmorx_freesurfer_core::utils::{
+    cope_with_logic_problem2, fast_approx_atan2f_choice, fast_approx_atan2f_note,
+    fast_approx_atan2f_value,
+};
 
 use crate::aaa::{
     self, AnglesPerTriangle, DistanceFormula, FloatXyz, MrisStatus, SurfGlobals,
@@ -407,48 +410,88 @@ pub fn mp_load(
         mp.neg_area = mris.neg_area;
     }
     {
+        // one pass over the vertices, as `MRISMP_load` copies them (speed, relay 65 of track D:
+        // each vertex's record read once, not once per column)
         let m: &Mris = mris;
-        let col = |f: fn(&crate::mris::Vertex) -> f32| -> Vec<f32> {
-            (0..nv).map(|vno| f(m.vertex(vno))).collect()
-        };
-        mp.v_ripflag = Some(Arc::new((0..nv).map(|v| m.vertex(v).ripflag).collect()));
-        mp.v_vsize = Some(Arc::new((0..nv).map(|v| vertex_vsize(m, v)).collect()));
-        mp.v_whitex = Some(Arc::new(col(|v| v.whitex)));
-        mp.v_whitey = Some(Arc::new(col(|v| v.whitey)));
-        mp.v_whitez = Some(Arc::new(col(|v| v.whitez)));
-        mp.v_pialx = Some(Arc::new(col(|v| v.pialx)));
-        mp.v_pialy = Some(Arc::new(col(|v| v.pialy)));
-        mp.v_pialz = Some(Arc::new(col(|v| v.pialz)));
-        mp.v_wnx = Some(Arc::new(col(|v| v.wnx)));
-        mp.v_wny = Some(Arc::new(col(|v| v.wny)));
-        mp.v_wnz = Some(Arc::new(col(|v| v.wnz)));
-        mp.v_x = Some(col(|v| v.x));
-        mp.v_y = Some(col(|v| v.y));
-        mp.v_z = Some(col(|v| v.z));
-        mp.v_dist_capacity = Some(vec![0; nv]);
-        mp.v_border = Some((0..nv).map(|v| m.vertex(v).border).collect());
-        mp.v_cx = Some(col(|v| v.cx));
-        mp.v_cy = Some(col(|v| v.cy));
-        mp.v_cz = Some(col(|v| v.cz));
-        mp.v_curv = Some(col(|v| v.curv));
-        mp.v_origarea = Some(col(|v| v.origarea));
-        mp.v_fno = Some((0..nv).map(|v| m.vertex(v).fno).collect());
-        mp.v_area = Some(if load_outputs {
-            col(|v| v.area)
+        let plane = m.status == MrisStatus::PLANE;
+        let col = || Vec::<f32>::with_capacity(nv);
+        let (mut ripflag, mut vsize, mut border, mut fno) = (
+            Vec::with_capacity(nv),
+            Vec::with_capacity(nv),
+            Vec::with_capacity(nv),
+            Vec::with_capacity(nv),
+        );
+        let mut neg = if plane {
+            Some(Vec::with_capacity(nv))
         } else {
-            vec![0.0; nv]
-        });
-        // FS-121: the normals start as the surface's
-        mp.v_nx = Some(col(|v| v.nx));
-        mp.v_ny = Some(col(|v| v.ny));
-        mp.v_nz = Some(col(|v| v.nz));
-        mp.v_neg = if m.status != MrisStatus::PLANE {
             None
-        } else if load_outputs {
-            Some((0..nv).map(|v| m.vertex(v).neg).collect())
-        } else {
-            Some(vec![0; nv])
         };
+        let (mut wx, mut wy, mut wz, mut px, mut py, mut pz) =
+            (col(), col(), col(), col(), col(), col());
+        let (mut wnx, mut wny, mut wnz, mut x, mut y, mut z) =
+            (col(), col(), col(), col(), col(), col());
+        let (mut cx, mut cy, mut cz, mut curv, mut origarea, mut area) =
+            (col(), col(), col(), col(), col(), col());
+        let (mut nx, mut ny, mut nz) = (col(), col(), col());
+        for vno in 0..nv {
+            let v = m.vertex(vno);
+            ripflag.push(v.ripflag);
+            vsize.push(vertex_vsize(m, vno));
+            wx.push(v.whitex);
+            wy.push(v.whitey);
+            wz.push(v.whitez);
+            px.push(v.pialx);
+            py.push(v.pialy);
+            pz.push(v.pialz);
+            wnx.push(v.wnx);
+            wny.push(v.wny);
+            wnz.push(v.wnz);
+            x.push(v.x);
+            y.push(v.y);
+            z.push(v.z);
+            border.push(v.border);
+            cx.push(v.cx);
+            cy.push(v.cy);
+            cz.push(v.cz);
+            curv.push(v.curv);
+            origarea.push(v.origarea);
+            fno.push(v.fno);
+            area.push(if load_outputs { v.area } else { 0.0 });
+            // FS-121: the normals start as the surface's
+            nx.push(v.nx);
+            ny.push(v.ny);
+            nz.push(v.nz);
+            if let Some(n) = neg.as_mut() {
+                n.push(if load_outputs { v.neg } else { 0 });
+            }
+        }
+        mp.v_ripflag = Some(Arc::new(ripflag));
+        mp.v_vsize = Some(Arc::new(vsize));
+        mp.v_whitex = Some(Arc::new(wx));
+        mp.v_whitey = Some(Arc::new(wy));
+        mp.v_whitez = Some(Arc::new(wz));
+        mp.v_pialx = Some(Arc::new(px));
+        mp.v_pialy = Some(Arc::new(py));
+        mp.v_pialz = Some(Arc::new(pz));
+        mp.v_wnx = Some(Arc::new(wnx));
+        mp.v_wny = Some(Arc::new(wny));
+        mp.v_wnz = Some(Arc::new(wnz));
+        mp.v_x = Some(x);
+        mp.v_y = Some(y);
+        mp.v_z = Some(z);
+        mp.v_dist_capacity = Some(vec![0; nv]);
+        mp.v_border = Some(border);
+        mp.v_cx = Some(cx);
+        mp.v_cy = Some(cy);
+        mp.v_cz = Some(cz);
+        mp.v_curv = Some(curv);
+        mp.v_origarea = Some(origarea);
+        mp.v_fno = Some(fno);
+        mp.v_area = Some(area);
+        mp.v_nx = Some(nx);
+        mp.v_ny = Some(ny);
+        mp.v_nz = Some(nz);
+        mp.v_neg = neg;
     }
     mp.v_dist = Some(vec![None; nv]);
     for vno in 0..nv {
@@ -1043,13 +1086,19 @@ fn vertex_normal_plain(
     let mut area = 0.0f32;
     let mut count = 0;
     let mut nan = false;
-    for n in 0..usize::from(mris.topology(k).num) {
-        let fno = vface(mris, k, n);
+    // the vertex's lists read once (speed, relay 65 of track D; [`vface`] and [`vcorner`] each
+    // entry, with their messages)
+    let vt = mris.topology(k);
+    let (fl, nl) = (vt.f.as_deref(), vt.n.as_deref());
+    for n in 0..usize::from(vt.num) {
+        let f = fl.expect("VERTEX_TOPOLOGY::f is NULL")[n];
+        let fno = usize::try_from(f).expect("a face number outside the surface");
         if ripped(fno) {
             continue;
         }
         count += 1;
-        let (a, b, c) = corners(&face(fno), vcorner(mris, k, n));
+        let corner = usize::from(nl.expect("VERTEX_TOPOLOGY::n is NULL")[n]);
+        let (a, b, c) = corners(&face(fno), corner);
         let (p0, p1, p2) = (xyz(a), xyz(b), xyz(c));
         // normal_face
         let mut ea = diff(p2, p0);
@@ -1303,45 +1352,79 @@ fn mp_compute_vertex_distances_wkr(
     mp.v_dist_buffer.get_or_insert_with(|| vec![None; nv]);
     let formula = aaa::status_distance_formula(g, io.out, io.err, mp.status)?;
     let mut nonzero_x = 0i32;
-    // one buffer for every vertex's distances (speed, relay 60 of track A)
-    let mut ds: Vec<f32> = Vec::new();
+    // relay 65 of track D: FreeSurfer runs these loops on OpenMP's threads (integer reductions);
+    // here each vertex's distances are computed on the run's threads into one buffer per thread
+    // (relay 60 of track A: no allocation per vertex) and stored in order
+    // ([`crate::par::map_store_lists`]): the one thread's result at any count
+    let threads = g.threads;
+    let mut state = (mp, mris);
     match formula {
         DistanceFormula::Formula0 => {
-            for vno in 0..nv {
-                if shared(&mp.v_ripflag, "v_ripflag")[vno] != 0 {
-                    continue;
-                }
-                let p = mp_xyz(mp, vno);
-                make_dist(mp, mris, vno);
-                if p[0] != 0.0 {
-                    nonzero_x += 1;
-                }
-                let vtotal = i32::from(mris.topology(vno).vtotal);
-                ds.clear();
-                ds.extend(nbrs_iter(mris, vno, vtotal).map(|n| plane_distance(p, mp_xyz(mp, n))));
-                store(mp, vno, &ds);
-            }
+            crate::par::map_store_lists(
+                threads,
+                nv,
+                &mut state,
+                |(mp, mris), vno, ds: &mut Vec<f32>| {
+                    if shared(&mp.v_ripflag, "v_ripflag")[vno] != 0 {
+                        return None;
+                    }
+                    let p = mp_xyz(mp, vno);
+                    let vtotal = i32::from(mris.topology(vno).vtotal);
+                    ds.extend(
+                        nbrs_iter(mris, vno, vtotal).map(|n| plane_distance(p, mp_xyz(mp, n))),
+                    );
+                    Some(p[0] != 0.0)
+                },
+                |(mp, mris), vno, step, ds| {
+                    let Some(nz) = step else { return };
+                    make_dist(mp, mris, vno);
+                    if nz {
+                        nonzero_x += 1;
+                    }
+                    store(mp, vno, ds);
+                },
+            );
         }
         DistanceFormula::Formula1 => {
-            let info: Vec<SphereInfo> = (0..nv)
-                .map(|v| sphere_info(shared(&mp.v_ripflag, "v_ripflag")[v] != 0, mp_xyz(mp, v)))
-                .collect();
+            let info: Vec<SphereInfo> = {
+                let mp: &MrisMp = state.0;
+                let mut info = Vec::new();
+                crate::par::map_store(
+                    threads,
+                    nv,
+                    &mut info,
+                    |_, v| sphere_info(shared(&mp.v_ripflag, "v_ripflag")[v] != 0, mp_xyz(mp, v)),
+                    |info, _, i| info.push(i),
+                );
+                info
+            };
             nonzero_x = info
                 .iter()
                 .filter(|i| !i.ripped && i.unnormalized[0] != 0.0)
                 .count() as i32;
-            for vno in 0..nv {
-                if info[vno].ripped {
-                    continue;
-                }
-                make_dist(mp, mris, vno);
-                let vtotal = i32::from(mris.topology(vno).vtotal);
-                ds.clear();
-                ds.extend(
-                    nbrs_iter(mris, vno, vtotal).map(|n| sphere_distance(&info[vno], &info[n])),
-                );
-                store(mp, vno, &ds);
-            }
+            let info = &info;
+            crate::par::map_store_lists(
+                threads,
+                nv,
+                &mut state,
+                |(_, mris), vno, ds: &mut Vec<f32>| {
+                    if info[vno].ripped {
+                        return None;
+                    }
+                    let vtotal = i32::from(mris.topology(vno).vtotal);
+                    ds.extend(
+                        nbrs_iter(mris, vno, vtotal).map(|n| sphere_distance(&info[vno], &info[n])),
+                    );
+                    Some(())
+                },
+                |(mp, mris), vno, step, ds| {
+                    if step.is_none() {
+                        return;
+                    }
+                    make_dist(mp, mris, vno);
+                    store(mp, vno, ds);
+                },
+            );
         }
     }
     if nonzero_x == 0 {
@@ -1417,12 +1500,15 @@ pub(crate) enum Instance {
 /// corner `k` with the edges `a` and `b` to `(p2, p1)`, `(p0, p2)`, `(p1, p0)` for `k` 0, 1, 2,
 /// the angle `fastApproxAtan2f((b x a) . normal, a . b)`, the dot product compiled as `a.z b.z +
 /// (a.x b.x + a.y b.y)`.
-pub(crate) fn triangle_props(
-    g: &mut Globals,
-    io: &mut Io,
+///
+/// For the arctangent's choice already made ([`fast_approx_atan2f_choice`]); with whether FS-06's
+/// notice is due ([`fast_approx_atan2f_note`]). Touches no state (relay 65 of track D: a face
+/// loop's values computed on the run's threads).
+pub(crate) fn triangle_props_value(
+    use_atan2f: bool,
     p: [[f32; 3]; 3],
     instance: Instance,
-) -> TriangleProps {
+) -> (TriangleProps, bool) {
     let [p0, p1, p2] = p;
     let n = v3_cross(diff3(p1, p0), diff3(p2, p0));
     let sq = |x: f32| mul(x, x);
@@ -1439,6 +1525,7 @@ pub(crate) fn triangle_props(
     };
     let norm = [mul(n[0], s), mul(n[1], s), nz];
     let mut angle = [0.0f32; 3];
+    let mut note = false;
     for ano in 0..3 {
         let (vo, va, vb) = match ano {
             0 => (p0, p2, p1),
@@ -1449,9 +1536,11 @@ pub(crate) fn triangle_props(
         let eb = diff3(vb, vo);
         let cross = triple_product(eb, ea, norm);
         let dot = add(mul(ea[2], eb[2]), add(mul(ea[0], eb[0]), mul(ea[1], eb[1])));
-        angle[ano] = fast_approx_atan2f(g, io.env, io.out, cross, dot);
+        let (a, n) = fast_approx_atan2f_value(use_atan2f, cross, dot);
+        angle[ano] = a;
+        note |= n;
     }
-    TriangleProps { area, norm, angle }
+    (TriangleProps { area, norm, angle }, note)
 }
 
 /// A vertex's area of `MRIScomputeTriangleProperties`: the `float` sum of its unripped faces'
@@ -1474,7 +1563,7 @@ pub(crate) fn vertex_face_area(
 }
 
 /// `MRISMP_computeTriangleProperties(mp)`: each unripped face's area, unit normal and angles
-/// ([`triangle_props`]); `total_area` the reproducible sum of the areas ([`romp_partials`]) in
+/// ([`triangle_props_value`]); `total_area` the reproducible sum of the areas ([`romp_partials`]) in
 /// double, rounded to `float`; each unripped vertex's area ([`vertex_face_area`]).
 fn mp_compute_triangle_properties(
     g: &mut Globals,
@@ -1483,34 +1572,75 @@ fn mp_compute_triangle_properties(
     mp: &mut MrisMp,
     mris: &Mris,
 ) {
-    let mut partial = Vec::new();
-    for (lo, hi) in romp_partials(0, mp.nfaces) {
-        let mut s = 0.0f64;
-        for fno in lo as usize..hi as usize {
-            if shared(&mp.f_ripflag, "f_ripflag")[fno] != 0 {
+    // relay 65 of track D: FreeSurfer runs the face loop (its reproducible ranges) and the vertex
+    // loop on OpenMP's threads; here each range's values and partial sum are computed on the
+    // run's threads and stored in order, the vertex areas as [`crate::par::map_store`] does, the
+    // one thread's result at any count. The arctangent's choice is made first, as the first face
+    // computed makes it (its line printed then).
+    let ranges = romp_partials(0, mp.nfaces);
+    let nf = usz(mp.nfaces);
+    let any = mp
+        .f_ripflag
+        .as_deref()
+        .is_some_and(|r| r.iter().take(nf).any(|&x| x == 0));
+    let use_atan2f = any && fast_approx_atan2f_choice(g, io.env, io.out);
+    let parts = crate::par::map_ranges(g.threads, &ranges, &*mp, |mp, lo, hi| {
+        let rip = shared(&mp.f_ripflag, "f_ripflag");
+        let mut faces = Vec::with_capacity(hi - lo);
+        let (mut s, mut note) = (0.0f64, false);
+        for fno in lo..hi {
+            if rip[fno] != 0 {
+                faces.push(None);
                 continue;
             }
-            let t = triangle_props(g, io, mp_face_xyz(mp, fno), Instance::Copy);
-            arr_mut(&mut mp.f_area, "f_area")[fno] = t.area;
+            let (t, n) = triangle_props_value(use_atan2f, mp_face_xyz(mp, fno), Instance::Copy);
             // `reduction_total_area += area` compiled as `area + partial`
             s = add64(f64::from(t.area), s);
+            note |= n;
+            faces.push(Some(t));
+        }
+        (faces, s, note)
+    });
+    let mut partial = Vec::with_capacity(parts.len());
+    for (&(lo, _), (faces, s, note)) in ranges.iter().zip(parts) {
+        if note {
+            fast_approx_atan2f_note(g);
+        }
+        for (k, t) in faces.into_iter().enumerate() {
+            let Some(t) = t else { continue };
+            let fno = usz(lo) + k;
+            arr_mut(&mut mp.f_area, "f_area")[fno] = t.area;
             mp_set_face_norm(mp, fno, t.norm);
             arr_mut(&mut mp.f_angle, "f_angle")[fno] = t.angle;
         }
         partial.push(s);
     }
     mp.total_area = romp_total(0.0, &partial) as f32;
-    for vno in 0..usz(mp.nvertices) {
-        if shared(&mp.v_ripflag, "v_ripflag")[vno] != 0 {
-            continue;
-        }
-        let a = {
-            let frip = shared(&mp.f_ripflag, "f_ripflag");
-            let fa = arr(&mp.f_area, "f_area");
-            vertex_face_area(sg, mris, vno, &|f| frip[f] != 0, &|f| fa[f])
-        };
-        arr_mut(&mut mp.v_area, "v_area")[vno] = a;
+    let mut v_area = mp.v_area.take();
+    {
+        let m: &MrisMp = mp;
+        crate::par::map_store(
+            g.threads,
+            usz(m.nvertices),
+            &mut v_area,
+            |_, vno| {
+                if shared(&m.v_ripflag, "v_ripflag")[vno] != 0 {
+                    return None;
+                }
+                let frip = shared(&m.f_ripflag, "f_ripflag");
+                let fa = arr(&m.f_area, "f_area");
+                Some(vertex_face_area(sg, mris, vno, &|f| frip[f] != 0, &|f| {
+                    fa[f]
+                }))
+            },
+            |va, vno, a| {
+                if let Some(a) = a {
+                    va.as_mut().expect("MRIS_MP::v_area is NULL")[vno] = a;
+                }
+            },
+        );
     }
+    mp.v_area = v_area;
 }
 
 /// The mean and the standard deviation of the 1-hop distances between unripped neighbours, as
@@ -1518,14 +1648,17 @@ fn mp_compute_triangle_properties(
 /// double) and computes them: `Sum / N`, `sqrt(N (Sum2 / N - Avg²) / (N - 1))`.
 pub(crate) fn avg_dist(
     errno: &mut i32,
+    threads: usize,
     mris: &Mris,
-    ripped: &impl Fn(usize) -> bool,
-    dist: &impl Fn(usize, usize) -> f32,
+    ripped: &(impl Fn(usize) -> bool + Sync),
+    dist: &(impl Fn(usize, usize) -> f32 + Sync),
 ) -> (f64, f64) {
-    let (mut s, mut s2, mut c) = (Vec::new(), Vec::new(), Vec::new());
-    for (lo, hi) in romp_partials(0, mris.nvertices) {
+    // relay 65 of track D: the ranges' sums on the run's threads (FreeSurfer's OpenMP loop),
+    // added in the ranges' order: the one thread's sums at any count
+    let ranges = romp_partials(0, mris.nvertices);
+    let parts = crate::par::map_ranges(threads, &ranges, mris, |mris, lo, hi| {
         let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
-        for vno in lo as usize..hi as usize {
+        for vno in lo..hi {
             if ripped(vno) {
                 continue;
             }
@@ -1541,10 +1674,11 @@ pub(crate) fn avg_dist(
                 n = add64(n, 1.0);
             }
         }
-        s.push(sum);
-        s2.push(sum2);
-        c.push(n);
-    }
+        (sum, sum2, n)
+    });
+    let s: Vec<f64> = parts.iter().map(|p| p.0).collect();
+    let s2: Vec<f64> = parts.iter().map(|p| p.1).collect();
+    let c: Vec<f64> = parts.iter().map(|p| p.2).collect();
     let sum = romp_total(0.0, &s);
     let sum2 = romp_total(0.0, &s2);
     let n = romp_total(0.0, &c);
@@ -1566,11 +1700,11 @@ pub(crate) fn sqrt64_errno(errno: &mut i32, x: f64) -> f64 {
 }
 
 /// `MRISMP_computeAvgInterVertexDist(mp, &mp->std_vertex_dist)`.
-fn mp_compute_avg_inter_vertex_dist(errno: &mut i32, mp: &mut MrisMp, mris: &Mris) {
+fn mp_compute_avg_inter_vertex_dist(errno: &mut i32, threads: usize, mp: &mut MrisMp, mris: &Mris) {
     let (avg, std) = {
         let rip = shared(&mp.v_ripflag, "v_ripflag");
         let d = arr(&mp.v_dist, "v_dist");
-        avg_dist(errno, mris, &|v| rip[v] != 0, &|v, m| {
+        avg_dist(errno, threads, mris, &|v| rip[v] != 0, &|v, m| {
             d[v].as_ref().expect("the copy's distances are NULL")[m]
         })
     };
@@ -1756,7 +1890,7 @@ pub fn compute_metric_properties_mp(
     mp.dist_nsize = mp.nsize;
     mp_compute_triangle_properties(g, sg, io, mp, mris);
     mp.avg_vertex_area = f64::from(div(mp.total_area, mp.nvertices as f32));
-    mp_compute_avg_inter_vertex_dist(&mut g.errno, mp, mris);
+    mp_compute_avg_inter_vertex_dist(&mut g.errno, g.threads, mp, mris);
     mp_orient_surface(g, sg, mp, mris);
     if takes_sphere_area(mp.status) {
         mp.total_area = sphere_area(mp.radius);

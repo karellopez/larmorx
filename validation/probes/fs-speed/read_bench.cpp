@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+// The surface read's stage bench (relay 65 of track D): where MRISread's time goes in FreeSurfer
+// 8.2.0's official code, stage by stage, as the port's example fs_read_timing prints it (the same
+// stages, the same FNV-1a digests). CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS: it names
+// FreeSurfer's functions.
+//
+//     read_bench <surface> [rounds] [stages]          (threads: OMP_NUM_THREADS)
+//
+// prints the median seconds (a steady clock) over the rounds (default 5) of: the triangle file's
+// read (mrisReadTriangleFile, through fs-surfio's io_statics.o), MRISreadOverAlloc(name, 1.0) whole,
+// MRISread(name) whole; then on the read surface MRIScomputeMetricProperties,
+// MRIScomputeNormals and mrisComputeVertexDistances once more each; the digest of the read
+// surface and the digest after. Surfaces are freed (MRISfree) except the one kept, as the port's
+// example drops them. stages: a comma-separated list of the stages to time after the read (mp,
+// normals, dist; all by default), the first three then timed once (for a sampling profile of one
+// stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
+// libraries.
+#include "mrisurf.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+MRIS *fssurfio_read_triangle_file(const char *fname, double nVFMultiplier);
+
+static double now()
+{
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static void fnv(uint64_t *h, const void *p, size_t n)
+{
+  const unsigned char *b = (const unsigned char *)p;
+  for (size_t i = 0; i < n; i++) {
+    *h ^= b[i];
+    *h *= 0x100000001b3ull;
+  }
+}
+
+static uint64_t digest(MRIS *m)
+{
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (int vno = 0; vno < m->nvertices; vno++) {
+    VERTEX *v = &m->vertices[vno];
+    float xs[8] = {v->x, v->y, v->z, v->nx, v->ny, v->nz, v->area, v->origarea};
+    for (int k = 0; k < 8; k++) fnv(&h, &xs[k], 4);
+    VERTEX_TOPOLOGY *t = &m->vertices_topology[vno];
+    short ns[4] = {t->vnum, t->v2num, t->v3num, t->vtotal};
+    for (int k = 0; k < 4; k++) fnv(&h, &ns[k], 2);
+    // the port's digest walks the list it holds (vtotal entries after a read)
+    if (t->v)
+      for (int k = 0; k < t->vtotal; k++) fnv(&h, &t->v[k], 4);
+    if (v->dist)
+      for (int k = 0; k < t->vtotal; k++) fnv(&h, &v->dist[k], 4);
+  }
+  fnv(&h, &m->total_area, 4);
+  return h;
+}
+
+// where the vertices' lists lie in memory: for the face list, the corner list, the neighbour list
+// and the distances, the share of vertices whose list starts within 256 bytes after the previous
+// vertex's (the lists laid out in vertex order), as fs_read_timing prints it
+static void locality(MRIS *m)
+{
+  double r[4];
+  for (int w = 0; w < 4; w++) {
+    long c = 0;
+    for (int k = 1; k < m->nvertices; k++) {
+      uintptr_t a, b;
+      VERTEX_TOPOLOGY *p = &m->vertices_topology[k - 1], *q = &m->vertices_topology[k];
+      if (w == 0) { a = (uintptr_t)p->f; b = (uintptr_t)q->f; }
+      else if (w == 1) { a = (uintptr_t)p->n; b = (uintptr_t)q->n; }
+      else if (w == 2) { a = (uintptr_t)p->v; b = (uintptr_t)q->v; }
+      else { a = (uintptr_t)m->vertices[k - 1].dist; b = (uintptr_t)m->vertices[k].dist; }
+      if (a && b && b > a && b - a <= 256) c++;
+    }
+    r[w] = (double)c / (m->nvertices > 0 ? m->nvertices : 1);
+  }
+  long vtotal = 0;
+  for (int k = 0; k < m->nvertices; k++) vtotal += m->vertices_topology[k].vtotal;
+  printf("locality: f %.3f n %.3f v %.3f dist %.3f vtotal %ld nsize %d\n", r[0], r[1], r[2], r[3], vtotal,
+         (int)m->nsize);
+}
+
+static double median(std::vector<double> t)
+{
+  std::sort(t.begin(), t.end());
+  return t[t.size() / 2];
+}
+
+int main(int argc, char **argv)
+{
+  if (argc < 2 || argc > 4) {
+    fprintf(stderr, "usage: read_bench <surface> [rounds] [stages]\n");
+    return 2;
+  }
+  const char *name = argv[1];
+  int rounds = argc > 2 ? atoi(argv[2]) : 5;
+  const char *only = argc > 3 ? argv[3] : NULL;
+  auto want = [&](const char *w) {
+    if (!only) return true;
+    std::string o = std::string(",") + only + ",";
+    return o.find(std::string(",") + w + ",") != std::string::npos;
+  };
+  int read_rounds = only ? 1 : rounds;
+  printf("sizes: VERTEX %zu B, VERTEX_TOPOLOGY %zu B, FACE %zu B\n", sizeof(VERTEX),
+         sizeof(VERTEX_TOPOLOGY), sizeof(FACE));
+  std::vector<double> t;
+  for (int r = 0; r < read_rounds; r++) {
+    double s = now();
+    MRIS *m = fssurfio_read_triangle_file(name, 1.0);
+    t.push_back(now() - s);
+    MRISfree(&m);
+  }
+  printf("triangle file %.4f s\n", median(t));
+  t.clear();
+  for (int r = 0; r < read_rounds; r++) {
+    double s = now();
+    MRIS *m = MRISreadOverAlloc(name, 1.0);
+    t.push_back(now() - s);
+    MRISfree(&m);
+  }
+  printf("MRISreadOverAlloc %.4f s\n", median(t));
+  t.clear();
+  MRIS *keep = NULL;
+  for (int r = 0; r < read_rounds; r++) {
+    if (keep) MRISfree(&keep);
+    double s = now();
+    keep = MRISread(name);
+    t.push_back(now() - s);
+  }
+  printf("MRISread %.4f s\n", median(t));
+  printf("digest %016" PRIx64 "\n", digest(keep));
+  locality(keep);
+  if (want("mp")) {
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRIScomputeMetricProperties(keep);
+      t.push_back(now() - s);
+    }
+    printf("MRIScomputeMetricProperties %.4f s\n", median(t));
+  }
+  if (want("normals")) {
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRIScomputeNormals(keep);
+      t.push_back(now() - s);
+    }
+    printf("MRIScomputeNormals %.4f s\n", median(t));
+  }
+  if (want("dist")) {
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      mrisComputeVertexDistances(keep);
+      t.push_back(now() - s);
+    }
+    printf("mrisComputeVertexDistances %.4f s\n", median(t));
+  }
+  printf("digest after %016" PRIx64 "\n", digest(keep));
+  return 0;
+}

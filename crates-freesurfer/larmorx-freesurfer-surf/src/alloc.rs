@@ -75,7 +75,9 @@ pub fn c_realloc<T: Clone + Default>(
         if v.try_reserve_exact(n - v.len()).is_err() {
             return false;
         }
-        v.resize(n, T::default());
+        // each new place built as the default (speed, relay 65 of track D: written as zeros,
+        // not cloned field by field)
+        v.resize_with(n, T::default);
     } else {
         v.truncate(n);
     }

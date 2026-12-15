@@ -293,6 +293,11 @@ pub fn fread_int(g: &mut Globals, fp: &mut CFile) -> i32 {
 pub fn fread_int_in(g: &mut Globals, fp: &mut CFile, slot: &mut Slot49) -> i32 {
     let (_, b, got) = fread_n(fp, [0u8; 4]);
     slot.put_int(&b, got);
+    if got == 4 {
+        // the whole number read: the slot's bytes are the file's (speed, relay 65 of track D: no
+        // copy of them made, as `take` would make)
+        return i32::from_be_bytes(b);
+    }
     let (v, unknown) = slot.take(g, 4, 4, got);
     if got < 4 {
         note49(g, "freadInt", got, 4, unknown);

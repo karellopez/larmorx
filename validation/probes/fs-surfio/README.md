@@ -500,6 +500,22 @@ port's probe also freed each surface (about 0.25 s; `fssurfio` never frees it): 
 `fs_read_timing <surface> [rounds] [threads]` on ds000005's classic `lh.pial`: the normals 0.054 s at one thread,
 about 0.015 s at eight.
 
+Measured 2026-12-15 (relay 65 of track D, the same answers: `tests/normals_threads.rs`' digests on 1, 2, 3, 5 and 8
+threads, `fs_read_timing`'s digests `51cc8a1b37a8e393` and `e617a656d85f318e` on ds000005's classic `lh.white`
+before and after): FreeSurfer's other OpenMP loops on the read's path run on the run's threads too (the triangle
+properties' face ranges and vertex loop of the surface and of its copy, the vertex distances' loops with both
+formulas, their stores included, each thread its own vertices; the mean inter-vertex distance's ranges), with
+`mp_load` in one pass, `freadInt` without a copy and the new places of a reallocation built as the default.
+`time_surf_read_threads.sh` (5 rounds, beside two other agents): FreeSurfer 2.35 / 1.79 / 1.64 s, the port 3.10 /
+2.47 / 2.32 s at 1 / 4 / 8 threads (3.24 / 2.82 / 2.68 before), the outputs the same: the port is still slower at
+every count. FreeSurfer's stage bench (`validation/probes/fs-speed/read_bench.cpp`, `read_stages.py`) shows why: at
+one thread every stage is 1.3 to 1.6 times FreeSurfer's (`MRISread` 0.54 against 0.40 s), and on a surface whose
+arrays fit in the cache (fsaverage5's `lh.white`, 10,242 vertices) the metric properties take twice FreeSurfer's
+time and the copy's normals 2.5 times (samples), so the cost is in the instructions of the loops, not the memory:
+the same lists in the same places (`locality:` lines), no huge pages on either side, the same work (738,012
+distances); a hot-field vertex layout, a 64-byte topology layout, inlining the accessors and a four-lane division
+changed nothing measurable (not kept).
+
 Measured 2026-11-16 (relay 40 of track D, 58 commands): `vls` (`mrisurf_vals.cpp`'s marks,
 settings, rip flags, face tests, averages, medians, Gaussian, mode and soap-bubble filters and the
 long-range sampling: `MRISsampleDistances` and `MRISsampleAtEachDistance` with `FREESURFER_SEED`,

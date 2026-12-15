@@ -71,28 +71,57 @@ fn change_dist_or_dist_orig(
     old_size: i32,
     needed: i32,
 ) {
-    let cap = *field(mris.vertex_mut(vno), do_orig).1;
-    if cap < needed {
-        let was_null = field(mris.vertex_mut(vno), do_orig).0.is_none();
-        let mut buf = match field(mris.vertex_mut(vno), do_orig).0.take() {
+    let Mris {
+        vertices,
+        dist_storage,
+        dist_orig_storage,
+        ..
+    } = mris;
+    let v = &mut vertices.as_mut().expect("MRIS::vertices is NULL")[vno];
+    let st = if do_orig {
+        dist_orig_storage
+    } else {
+        dist_storage
+    };
+    let slot = st.as_mut().and_then(|s| s.get_mut(vno));
+    if change_parts(v, slot, do_orig, old_size, needed) {
+        mris.dist_alloced_flags |= 1i8 << i8::from(do_orig);
+    }
+}
+
+/// [`change_dist_or_dist_orig`] on the vertex and its slot of the surface's storage (`None`: the
+/// storage is `NULL`, a panic where it is read), for a loop over parts of the vertices (relay 65
+/// of track D); whether the surface's "allocated" flag (bit `1 << doOrig`) is to be set.
+pub(crate) fn change_parts(
+    v: &mut Vertex,
+    slot: Option<&mut Option<Vec<f32>>>,
+    do_orig: bool,
+    old_size: i32,
+    needed: i32,
+) -> bool {
+    let mut flag = false;
+    let (d, cap) = field(v, do_orig);
+    if *cap < needed {
+        let was_null = d.is_none();
+        let mut buf = match d.take() {
             Some(b) => b,
-            None => storage(mris, do_orig)[vno].take().unwrap_or_default(),
+            None => slot
+                .expect("MRIS::dist_storage is NULL")
+                .take()
+                .unwrap_or_default(),
         };
         buf.resize(needed as usize, 0.0);
-        if was_null {
-            mris.dist_alloced_flags |= 1i8 << i8::from(do_orig);
-        }
-        let (d, c) = field(mris.vertex_mut(vno), do_orig);
+        flag = was_null;
         *d = Some(buf);
-        *c = needed;
+        *cap = needed;
     }
     if needed > old_size {
-        let (d, _) = field(mris.vertex_mut(vno), do_orig);
         let d = d.as_mut().expect("VERTEX::dist is NULL");
         for x in &mut d[old_size.max(0) as usize..needed as usize] {
             *x = 0.0;
         }
     }
+    flag
 }
 
 /// `mrisStealDistStore(mris, vno, capacity)`: a buffer of `capacity` floats for the caller to

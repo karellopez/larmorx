@@ -6,14 +6,19 @@
 //! surface with ripped faces and vertices and degenerate vertices (retried with their moves), on
 //! 1, 2, 3, 5 and 8 threads: every vertex's position, normal, areas and border flag, every face's
 //! area, angles and cached normal, the total area, bit for bit the one thread's.
+//!
+//! Relay 65 of track D: the other loops FreeSurfer runs on OpenMP's threads on the read's path
+//! (the triangle properties' face and vertex loops of the surface and of its copy, the vertex
+//! distances' loops with both formulas, current and original, the mean inter-vertex distance's
+//! sums), checked the same way with every vertex's distances in the digest.
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
-use larmorx_freesurfer_surf::aaa::SurfGlobals;
+use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::{mp, mp_slow, readwrite};
+use larmorx_freesurfer_surf::{metric, mp, mp_slow, nbhd, readwrite};
 
 /// Whether grid vertex (`r`, `c`) is in a 3 x 3 block collapsed onto its centre (centres every 9
 /// rows and columns), and the centre's coordinates if so.
@@ -140,6 +145,90 @@ fn run(file: &std::path::Path, threads: usize) -> [u64; 4] {
         .count();
     mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut m).expect("metric properties");
     [read, normals, digest(&m), moved as u64]
+}
+
+/// The digest with every vertex's current and original distances (their first `vtotal`), the
+/// surface's mean distance and its deviation.
+fn digest_dists(m: &Mris, std: f64) -> u64 {
+    let mut h = digest(m);
+    for vno in 0..m.nvertices as usize {
+        let n = m.topology(vno).vtotal.max(0) as usize;
+        let v = m.vertex(vno);
+        for d in [&v.dist, &v.dist_orig] {
+            for &x in d.as_deref().map_or(&[][..], |d| &d[..n.min(d.len())]) {
+                fnv(&mut h, x.to_bits());
+            }
+        }
+    }
+    for x in [m.avg_vertex_dist, std] {
+        let b = x.to_bits();
+        fnv(&mut h, b as u32);
+        fnv(&mut h, (b >> 32) as u32);
+    }
+    h
+}
+
+/// The digests after each step on `threads` threads: the read, the surface's triangle properties
+/// with rips, the 3-hop neighbourhoods with their current and original distances, the mean
+/// distance, the distances again on a sphere (the sphere's formula), the metric properties.
+fn run_metric(file: &std::path::Path, threads: usize) -> Vec<u64> {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    g.threads = threads;
+    let mut sg = SurfGlobals::default();
+    let env = Environment::from_pairs(vec![("SURFER_SIDEDOOR".to_owned(), "1".to_owned())]);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        out: &mut out,
+        err: &mut err,
+        env: &env,
+    };
+    let name = file.to_str().expect("a UTF-8 path");
+    let mut m = readwrite::read(&mut g, &mut sg, &mut io, None, name, true)
+        .expect("read")
+        .expect("a surface");
+    let mut d = vec![digest_dists(&m, 0.0)];
+    for fno in (5..m.nfaces as usize).step_by(17) {
+        m.face_mut(fno).ripflag = 1;
+    }
+    for vno in (11..m.nvertices as usize).step_by(31) {
+        m.vertex_mut(vno).ripflag = 1;
+    }
+    mp_slow::compute_triangle_properties(&mut g, &sg, &mut io, &mut m);
+    d.push(digest_dists(&m, 0.0));
+    // the original positions: the current ones moved by integer steps
+    for vno in 0..m.nvertices as usize {
+        let v = m.vertex_mut(vno);
+        (v.origx, v.origy, v.origz) = (v.x + (vno % 7) as f32 * 0.5, v.y - 1.0, v.z * 0.5);
+    }
+    metric::compute_original_vertex_distances(&mut g, &mut io, &mut m).expect("orig distances");
+    nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut m, 3).expect("3 hops");
+    metric::compute_original_vertex_distances(&mut g, &mut io, &mut m).expect("orig distances");
+    let std = mp_slow::compute_avg_inter_vertex_dist(&mut g, &mut m);
+    d.push(digest_dists(&m, std));
+    m.status = MrisStatus::SPHERE;
+    m.origxyz_status = MrisStatus::SPHERE;
+    metric::compute_vertex_distances(&mut g, &mut io, &mut m).expect("sphere distances");
+    metric::compute_original_vertex_distances(&mut g, &mut io, &mut m).expect("orig distances");
+    d.push(digest_dists(&m, 0.0));
+    m.status = MrisStatus::SURFACE;
+    m.origxyz_status = MrisStatus::SURFACE;
+    mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut m).expect("metric properties");
+    d.push(digest_dists(&m, 0.0));
+    d
+}
+
+#[test]
+fn metric_same_on_any_thread_count() {
+    let dir = std::env::temp_dir().join(format!("lx-metric-threads-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temporary folder");
+    let file = dir.join("lh.grid");
+    // 72 x 72 vertices, as above (above the threads' threshold)
+    std::fs::write(&file, grid_file(72)).expect("the surface file");
+    let one = run_metric(&file, 1);
+    for threads in [2, 3, 5, 8] {
+        assert_eq!(run_metric(&file, threads), one, "{threads} threads");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

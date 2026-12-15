@@ -4,7 +4,7 @@
 //! The time each part of `MRISread` takes on a recorded surface (relay 60 of track A, the
 //! surface reads' speed; `validation/probes/fs-surfio/README.md`):
 //!
-//!     fs_read_timing <surface> [rounds] [threads]
+//!     fs_read_timing <surface> [rounds] [threads] [stages]
 //!
 //! prints the median seconds over the rounds (default 5) of: the triangle file's read
 //! (`mrisReadTriangleFile`); `MRISreadOverAlloc` whole; `MRISread` whole (so the 3-hop
@@ -12,7 +12,9 @@
 //! properties (`MRIScomputeMetricProperties`), the normals (`MRIScomputeNormals`) and the vertex
 //! distances (`mrisComputeVertexDistances`, at the read surface's 3 hops) once more each. Also an
 //! FNV-1a of the read surface's positions, normals, areas and distances, to check that a change
-//! keeps the answers.
+//! keeps the answers. `stages` (relay 65 of track D, for a sampling profile of one stage): a
+//! comma-separated list of the stages to time after the read (`mp`, `normals`, `dist`; all by
+//! default); the first three stages are then timed once.
 
 use std::time::Instant;
 
@@ -27,6 +29,23 @@ use larmorx_freesurfer_surf::{metric, mp, mp_slow, readwrite, trifile};
 fn median(mut t: Vec<f64>) -> f64 {
     t.sort_by(f64::total_cmp);
     t[t.len() / 2]
+}
+
+/// The median seconds of `rounds` calls of `f`, printed; the last call's value, dropped by the
+/// caller after the clock stopped.
+fn time<T>(what: &str, rounds: usize, f: &mut dyn FnMut() -> T) -> Option<T> {
+    let mut t = Vec::new();
+    let mut last = None;
+    for _ in 0..rounds {
+        // the previous round's value dropped before the clock starts
+        drop(last.take());
+        let s = Instant::now();
+        let r = f();
+        t.push(s.elapsed().as_secs_f64());
+        last = Some(r);
+    }
+    println!("{what} {:.4} s", median(t));
+    last
 }
 
 fn fnv(h: &mut u64, bytes: &[u8]) {
@@ -58,13 +77,46 @@ fn digest(m: &Mris) -> u64 {
     h
 }
 
+/// Where the vertices' lists lie in memory (relay 65 of track D): for the face list, the corner
+/// list, the neighbour list and the distances, the share of vertices whose list starts within 256
+/// bytes after the previous vertex's (the lists laid out in vertex order).
+fn locality(m: &Mris) -> String {
+    let n = usize::try_from(m.nvertices).unwrap_or(0);
+    let near = |addr: &dyn Fn(usize) -> Option<usize>| -> f64 {
+        let mut c = 0usize;
+        for k in 1..n {
+            if let (Some(a), Some(b)) = (addr(k - 1), addr(k))
+                && b > a
+                && b - a <= 256
+            {
+                c += 1;
+            }
+        }
+        c as f64 / n.max(1) as f64
+    };
+    let vtotal: i64 = (0..n).map(|k| i64::from(m.topology(k).vtotal)).sum();
+    format!(
+        "locality: f {:.3} n {:.3} v {:.3} dist {:.3} vtotal {vtotal} nsize {}",
+        near(&|k| m.topology(k).f.as_ref().map(|x| x.as_ptr() as usize)),
+        near(&|k| m.topology(k).n.as_ref().map(|x| x.as_ptr() as usize)),
+        near(&|k| m.topology(k).v.as_ref().map(|x| x.as_ptr() as usize)),
+        near(&|k| m.vertex(k).dist.as_ref().map(|x| x.as_ptr() as usize)),
+        m.nsize,
+    )
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     assert!(
-        (2..=4).contains(&args.len()),
-        "usage: fs_read_timing <surface> [rounds] [threads]"
+        (2..=5).contains(&args.len()),
+        "usage: fs_read_timing <surface> [rounds] [threads] [stages]"
     );
     let rounds: usize = args.get(2).map_or(5, |r| r.parse().expect("rounds"));
+    let only: Option<Vec<String>> = args
+        .get(4)
+        .map(|s| s.split(',').map(str::to_owned).collect());
+    let want = |what: &str| only.as_ref().is_none_or(|o| o.iter().any(|x| x == what));
+    let read_rounds = if only.is_some() { 1 } else { rounds };
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     // relay 64 of track D: the loops FreeSurfer runs on OpenMP's threads (the normals) on these
     g.threads = args.get(3).map_or(1, |t| t.parse().expect("threads"));
@@ -83,45 +135,35 @@ fn main() {
         std::mem::size_of::<larmorx_freesurfer_surf::mris::VertexTopology>(),
         std::mem::size_of::<larmorx_freesurfer_surf::mris::Face>()
     );
-    let time = |what: &str, f: &mut dyn FnMut()| {
-        let mut t = Vec::new();
-        for _ in 0..rounds {
-            let s = Instant::now();
-            f();
-            t.push(s.elapsed().as_secs_f64());
-        }
-        println!("{what} {:.4} s", median(t));
-    };
-    time("triangle file", &mut || {
-        let m = trifile::read_triangle_file(&mut g, &sg, &mut io, None, name, 1.0)
-            .expect("read")
-            .expect("a surface");
-        drop(m);
+    // a surface a stage returns is dropped after the clock stops, as read_bench frees FreeSurfer's
+    // (relay 65 of track D: the comparison times the reads only)
+    let _ = time("triangle file", read_rounds, &mut || {
+        trifile::read_triangle_file(&mut g, &sg, &mut io, None, name, 1.0).expect("read")
     });
-    time("MRISreadOverAlloc", &mut || {
-        let m = readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, name, 1.0)
-            .expect("read")
-            .expect("a surface");
-        drop(m);
+    let _ = time("MRISreadOverAlloc", read_rounds, &mut || {
+        readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, name, 1.0).expect("read")
     });
-    let mut keep = None;
-    time("MRISread", &mut || {
-        keep = Some(
-            readwrite::read(&mut g, &mut sg, &mut io, None, name, true)
-                .expect("read")
-                .expect("a surface"),
-        );
-    });
+    let keep = time("MRISread", read_rounds, &mut || {
+        readwrite::read(&mut g, &mut sg, &mut io, None, name, true).expect("read")
+    })
+    .flatten();
     let mut s = keep.expect("a surface");
     println!("digest {:016x}", digest(&s));
-    time("MRIScomputeMetricProperties", &mut || {
-        mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
-    });
-    time("MRIScomputeNormals", &mut || {
-        mp_slow::compute_normals(&mut g, &sg, &mut io, &mut s);
-    });
-    time("mrisComputeVertexDistances", &mut || {
-        metric::compute_vertex_distances(&mut g, &mut io, &mut s).expect("distances");
-    });
+    println!("{}", locality(&s));
+    if want("mp") {
+        let _ = time("MRIScomputeMetricProperties", rounds, &mut || {
+            mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
+        });
+    }
+    if want("normals") {
+        let _ = time("MRIScomputeNormals", rounds, &mut || {
+            mp_slow::compute_normals(&mut g, &sg, &mut io, &mut s);
+        });
+    }
+    if want("dist") {
+        let _ = time("mrisComputeVertexDistances", rounds, &mut || {
+            metric::compute_vertex_distances(&mut g, &mut io, &mut s).expect("distances");
+        });
+    }
     println!("digest after {:016x}", digest(&s));
 }

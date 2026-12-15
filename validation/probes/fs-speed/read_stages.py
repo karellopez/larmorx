@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Part of larmorx (validation tooling; closed to FreeSurfer clean-room implementers: it runs the replica).
+"""The surface read's stages on both sides, alternating (relay 65 of track D): FreeSurfer's read_bench
+(build_read_bench.sh) and the port's example fs_read_timing, each run <rounds> times per thread count,
+FreeSurfer first then the port, again and again; prints each stage's median over the runs' medians, both
+sides, and the port's digests (the same in every run, or a line saying they differ). Inside a memory box.
+
+    python3 read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [stage rounds per run (3)]
+"""
+import os
+import re
+import statistics
+import subprocess
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+ws = os.environ.get("LARMORX_WORKSPACE") or (
+    here.split("/larmorx/.claude/worktrees/")[0]
+    if "/larmorx/.claude/worktrees/" in here
+    else os.path.abspath(os.path.join(here, "../../../.."))
+)
+surf, port, runs, threads = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4].split(",")
+rounds = sys.argv[5] if len(sys.argv) > 5 else "3"
+bench = f"{ws}/oracles/freesurfer-8.2.0-probes/fs-speed/read_bench"
+env = dict(os.environ, FREESURFER_HOME=f"{ws}/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0",
+           LC_ALL="C", LANG="C", FS_DISABLE_LANG="1", SURFER_SIDEDOOR="1")
+env.setdefault("FS_LICENSE", "/usr/local/freesurfer/license.txt")
+for k in [k for k in env if k.startswith("DIAG")]:
+    del env[k]
+
+
+def stages(text):
+    out, dig = {}, []
+    for ln in text.splitlines():
+        m = re.match(r"^(.*\S) ([0-9.]+) s$", ln)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+        elif ln.startswith("digest"):
+            dig.append(ln)
+    return out, dig
+
+
+for t in threads:
+    got = {"FreeSurfer": {}, "port": {}}
+    digs = set()
+    for _ in range(runs):
+        for side, cmd in (("FreeSurfer", [bench, surf, rounds]), ("port", [port, surf, rounds, t])):
+            e = dict(env, OMP_NUM_THREADS=t)
+            r = subprocess.run(cmd, env=e, capture_output=True, text=True, check=True)
+            st, dg = stages(r.stdout)
+            if side == "port":
+                digs.add(tuple(dg))
+            for name, v in st.items():
+                got[side].setdefault(name, []).append(v)
+    print(f"threads {t} ({runs} runs of {rounds} rounds, medians): stage | FreeSurfer | port | port/FS")
+    for name, vs in got["FreeSurfer"].items():
+        a, b = statistics.median(vs), statistics.median(got["port"].get(name, [float("nan")]))
+        print(f"  {name:28s} {a:8.4f} {b:8.4f} {b / a:6.2f}")
+    print("  port digests:", " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}")

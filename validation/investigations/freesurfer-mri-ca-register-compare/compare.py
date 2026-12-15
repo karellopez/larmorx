@@ -15,8 +15,9 @@ outputs there, the reference). Commands:
 - ``candidate``: a candidate program on a head's inputs (recorded or a perturbed realisation), its
   labels, its measures beside the band;
 - ``trial``: the several-runs rule (the spec's §6.3): a candidate's four runs per head (recorded
-  inputs and ``p1`` to ``p3``), judged by their mean against the band (``--freesurfer``: FreeSurfer's
-  own runs, the rule's self-check);
+  inputs and ``p1`` to ``p3``), each against FreeSurfer's run on the same inputs, judged by their
+  mean against the band (``--freesurfer``: FreeSurfer's own runs, each against itself, so only the
+  per-run checks remain);
 - ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
 - ``experiment``: FreeSurfer itself with extra options before recon-all's arguments (variant
   ``exp-<tag>``): what one documented setting changes, measured like a candidate (and its step
@@ -465,28 +466,76 @@ def fold_measures(m: dict) -> dict:
     return out
 
 
-def measures(head: str, morph: Path, aseg: Path, intens: Path | None) -> dict:
-    mri = subject_mri(head)
-    ref = read_m3z(mri / "transforms" / "talairach.m3z")
-    mask, sizes, _ = read_mgz(mri / "brainmask.mgz")
+def reference_files(head: str, against: str = "recorded") -> tuple[Path, Path, Path]:
+    """FreeSurfer's run a run is measured against: its morph, its labels (``mri_ca_label`` on the
+    head's own ``norm.mgz``, made by this tool) and its label intensities. ``recorded``: the recorded
+    run (the band's reference); ``p<k>``: the band's run on the perturbed realisation ``p<k>``, the
+    reference of a candidate's run on the same inputs (the spec's §6.3, item 1)."""
+    if against == "recorded":
+        mri = subject_mri(head)
+        return (mri / "transforms" / "talairach.m3z",
+                work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz",
+                mri / "talairach.label_intensities.txt")  # fmt: skip
+    d = work(head, against)
+    return (d / "mri" / "transforms" / "talairach.m3z",
+            d / "label" / "mri" / "aseg.auto_noCCseg.mgz",
+            d / "mri" / "talairach.label_intensities.txt")  # fmt: skip
+
+
+def measures(
+    head: str, morph: Path, aseg: Path, intens: Path | None, against: str = "recorded"
+) -> dict:
+    """A morph and its labels against FreeSurfer's run ``against`` (``reference_files``)."""
+    ref_morph, ref_aseg, ref_intens = reference_files(head, against)
+    mask, sizes, _ = read_mgz(subject_mri(head) / "brainmask.mgz")
     cand = read_m3z(morph)
-    out = {"morph": morph_measures(ref, cand, mask, sizes), "folds": fold_measures(cand)}
-    ref_lab = read_mgz(work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz")[0]
-    out["labels"] = label_measures(ref_lab, read_mgz(aseg)[0])
+    out = {"morph": morph_measures(read_m3z(ref_morph), cand, mask, sizes),
+           "folds": fold_measures(cand), "against": against}  # fmt: skip
+    out["labels"] = label_measures(read_mgz(ref_aseg)[0], read_mgz(aseg)[0])
     if intens is not None and intens.is_file():
         out["intensities"] = intensity_measures(
-            read_intensities(mri / "talairach.label_intensities.txt"), read_intensities(intens)
+            read_intensities(ref_intens), read_intensities(intens)
         )
     return out
 
 
-def variant_measures(head: str, variant: str) -> dict | None:
+def variant_measures(head: str, variant: str, against: str = "recorded") -> dict | None:
     d = work(head, variant)
     morph = d / "mri" / "transforms" / "talairach.m3z"
     aseg = d / "label" / "mri" / "aseg.auto_noCCseg.mgz"
     if not (morph.is_file() and aseg.is_file()):
         return None
-    return measures(head, morph, aseg, d / "mri" / "talairach.label_intensities.txt")
+    if not all(p.is_file() for p in reference_files(head, against)[:2]):
+        return None
+    return measures(head, morph, aseg, d / "mri" / "talairach.label_intensities.txt", against)
+
+
+#: The structures the Dice checks judge: those holding at least this many voxels in FreeSurfer's
+#: labels on the head's recorded inputs, the set the band's own ``dice_min`` was measured over.
+MIN_VOXELS = 100
+
+
+def big_labels(labels: Path) -> list[str]:
+    """The labels of at least ``MIN_VOXELS`` voxels in a label volume."""
+    labs, counts = np.unique(read_mgz(labels)[0], return_counts=True)
+    return [str(int(k)) for k, n in zip(labs, counts, strict=True) if k != 0 and n >= MIN_VOXELS]
+
+
+def judged_structures(head: str) -> list[str]:
+    """The labels of at least ``MIN_VOXELS`` voxels in the reference labels (the recorded morph's)."""
+    return big_labels(reference_files(head)[1])
+
+
+def judged_same_in_band(head: str) -> dict[str, bool]:
+    """Whether FreeSurfer's labels on each perturbed realisation hold the same judged set (labels of
+    at least ``MIN_VOXELS`` voxels) as on the recorded inputs."""
+    want = judged_structures(head)
+    out = {}
+    for r in REALISATIONS[1:]:
+        f = reference_files(head, r)[1]
+        if f.is_file():
+            out[r] = big_labels(f) == want
+    return out
 
 
 def reference_check(head: str) -> dict:
@@ -548,8 +597,9 @@ def band(args: argparse.Namespace) -> int:
     return 0
 
 
-def judge(m: dict, b: dict | None) -> list[str]:
-    """The candidate's measures against the head's band, widened to PLAN.md's floor."""
+def judge(m: dict, b: dict | None, judged: list[str] | None = None) -> list[str]:
+    """The candidate's measures against the head's band, widened to PLAN.md's floor; the Dice check
+    on the ``judged`` structures (every structure when None)."""
     lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
     lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
     lines = []
@@ -562,10 +612,12 @@ def judge(m: dict, b: dict | None) -> list[str]:
                  f"{'ok' if brain['p95_mm'] <= lim_p95 else 'OUTSIDE'}")  # fmt: skip
     outside = []
     for k, x in m["labels"]["dice"].items():
+        if judged is not None and k not in judged:
+            continue
         lim = min(FLOOR["dice"], b["dice"].get(k, 1.0) if b else 1.0)
         if x < lim:
             outside.append(f"{k}: {x:.4f} < {lim:.4f}")
-    lines.append(f"labels: agree {m['labels']['agree']:.5f}, Dice min {m['labels']['dice_min']:.4f};"
+    lines.append(f"labels (against {m.get('against', 'recorded')}): agree {m['labels']['agree']:.5f}, Dice min {m['labels']['dice_min']:.4f};"
                  f" structures outside {len(outside)}" + (f" ({'; '.join(outside)})" if outside
                                                            else ""))  # fmt: skip
     f = m["morph"]
@@ -645,49 +697,53 @@ def candidate(args: argparse.Namespace) -> int:
     if not run_candidate(head, variant, realisation_seed(args.realisation), args.candidate,
                          args.threads):  # fmt: skip
         return 1
-    m = variant_measures(head, variant)
+    m = variant_measures(head, variant, args.realisation)
     if m is None:
         return 1
-    for line in judge(m, head_band(head)):
+    for line in judge(m, head_band(head), judged_structures(head)):
         print("  " + line)
     mine = log_forms(
         (work(head, variant) / "register.log").read_text(errors="replace").splitlines()
     )
-    print("  line forms: " + compare_forms(log_forms(recorded_log(head)), mine)[1][0])
+    print("  line forms: " + compare_forms(log_forms(reference_log(head, args.realisation)),
+                                           mine)[1][0])  # fmt: skip
     if args.json:
         Path(args.json).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
     return 0
 
 
+def reference_log(head: str, realisation: str) -> list[str]:
+    """The output of FreeSurfer's run on the same inputs as ``realisation``."""
+    if realisation == "recorded":
+        return recorded_log(head)
+    return (work(head, realisation) / "register.log").read_text(errors="replace").splitlines()
+
+
 def freesurfer_runs(head: str) -> dict[str, tuple[dict, list[str]]]:
     """FreeSurfer's own four runs as a candidate's (the rule's self-check): on the recorded inputs
-    its recorded morph (distance 0), on ``p1`` to ``p3`` the band's runs; each with its output."""
+    its recorded morph, on ``p1`` to ``p3`` the band's runs; each with its output. Each is measured
+    against FreeSurfer's run on the same inputs, that is itself: distance 0 and Dice 1 by
+    construction (what remains are each run's own checks: fixed fields, folds, line forms)."""
     out: dict[str, tuple[dict, list[str]]] = {}
-    mri = subject_mri(head)
-    aseg = work(head, "ref") / "label" / "mri" / "aseg.auto_noCCseg.mgz"
-    if aseg.is_file():
-        m = measures(head, mri / "transforms" / "talairach.m3z", aseg,
-                     mri / "talairach.label_intensities.txt")  # fmt: skip
-        out["recorded"] = (m, recorded_log(head))
-    for r in REALISATIONS[1:]:
-        m = variant_measures(head, r)
-        if m is not None:
-            log = (work(head, r) / "register.log").read_text(errors="replace").splitlines()
-            out[r] = (m, log)
+    for r in REALISATIONS:
+        morph, aseg, intens = reference_files(head, r)
+        if morph.is_file() and aseg.is_file():
+            out[r] = (measures(head, morph, aseg, intens, r), reference_log(head, r))
     return out
 
 
 def trial_judge(
     head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None
 ) -> tuple[bool, list[str]]:
-    """The several-runs rule (the spec's §6.3) on one head: per measure the mean over the runs
-    against the band's limit (its largest displacement, its smallest Dice per structure, each
-    widened to PLAN.md's floor); per run the fixed fields, the folds and the line forms."""
+    """The several-runs rule (the spec's §6.3) on one head: each run measured against FreeSurfer's
+    run on the same inputs; per measure the mean over the runs against the band's limit (its largest
+    displacement, its smallest Dice per structure, each widened to PLAN.md's floor), the Dice on the
+    structures of at least ``MIN_VOXELS`` voxels in the recorded labels; per run the fixed fields,
+    the folds and the line forms."""
     lines = []
     missing = [r for r in REALISATIONS if r not in runs]
     lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
     lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
-    ref_forms = log_forms(recorded_log(head))
     run_ok = True
     for r in REALISATIONS:
         if r not in runs:
@@ -697,7 +753,7 @@ def trial_judge(
         f, g, lab = m["morph"], m["folds"], m["labels"]
         fixed = (f["header_same"] and f["geometries_same"] and f["type_same"] and f["affine_same"]
                  and f["node_coords_differ"] == 0)  # fmt: skip
-        differ = compare_forms(ref_forms, log_forms(log))[0]
+        differ = compare_forms(log_forms(reference_log(head, r)), log_forms(log))[0]
         ok = fixed and g["negative_nodes"] == 0 and not differ
         run_ok &= ok
         lines.append(f"{r}: mean {f['brain']['mean_mm']:.4f} p95 {f['brain']['p95_mm']:.4f} mm; "
@@ -710,7 +766,11 @@ def trial_judge(
     vals = [v for v, _ in runs.values()]
     mean_mean = float(np.mean([v["morph"]["brain"]["mean_mm"] for v in vals]))
     mean_p95 = float(np.mean([v["morph"]["brain"]["p95_mm"] for v in vals]))
-    keys = sorted(set().union(*(v["labels"]["dice"] for v in vals)), key=int)
+    keys = judged_structures(head)
+    same = judged_same_in_band(head)
+    lines.append(f"judged structures: {len(keys)} (at least {MIN_VOXELS} voxels in the recorded "
+                 "labels; the same set in FreeSurfer's labels on "
+                 + ", ".join(f"{r} {'yes' if v else 'NO'}" for r, v in same.items()) + ")")  # fmt: skip
     # A structure absent from a run's labels and its reference's agrees there (Dice 1).
     dice = {k: float(np.mean([v["labels"]["dice"].get(k, 1.0) for v in vals])) for k in keys}
     outside = []
@@ -732,8 +792,9 @@ def trial_judge(
 def trial(args: argparse.Namespace) -> int:
     """The several-runs rule (the spec's §6.3) for a candidate ``--tag`` on each head: its runs on the
     recorded inputs and on ``p1`` to ``p3`` (made first with ``--candidate`` where missing), each
-    measured against FreeSurfer's recorded morph, judged by their mean; ``--freesurfer`` judges
-    FreeSurfer's own runs the same way (the rule's self-check)."""
+    measured against FreeSurfer's run on the same inputs (the recorded run, the band's ``p<k>``),
+    judged by their mean against the band's limits; ``--freesurfer`` judges FreeSurfer's own runs
+    the same way (each against itself: distance 0 by construction; its per-run checks remain)."""
     heads = args.heads.split(",") if args.heads else list(TRIAL_HEADS)
     result: dict = {}
     passed = 0
@@ -744,10 +805,10 @@ def trial(args: argparse.Namespace) -> int:
             runs = {}
             for r in REALISATIONS:
                 variant = cand_variant(args.tag, r)
-                m = variant_measures(head, variant)
+                m = variant_measures(head, variant, r)
                 if m is None and args.candidate:
                     run_candidate(head, variant, realisation_seed(r), args.candidate, args.threads)
-                    m = variant_measures(head, variant)
+                    m = variant_measures(head, variant, r)
                 if m is not None:
                     log = (work(head, variant) / "register.log").read_text(errors="replace")
                     runs[r] = (m, log.splitlines())
@@ -802,7 +863,7 @@ def experiment(args: argparse.Namespace) -> int:
     b = None
     if BAND_FILE.is_file():
         b = json.loads(BAND_FILE.read_text())["heads"].get(head, {}).get("band")
-    for line in judge(m, b):
+    for line in judge(m, b, judged_structures(head)):
         print("  " + line)
     mine = (d / "register.log").read_text(errors="replace").splitlines()
     for line in log_summary(recorded_log(head)):

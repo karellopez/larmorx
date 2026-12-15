@@ -51,3 +51,14 @@ LS` 17.8 / 8.8 / 6.8 s against 20.1 / 9.5 / 7.9 s; `mri_robust_template` (three 
 against 242.2 / 189.8-192.0 / 189.0-190.6 s, (two inputs) 46.9 / 44.3 / 44.0 s against 51.4 / 47.7-48.2 /
 47.0-47.8 s; `mri_coreg` 26.4 / 10.6 / 7.8 s against 29.7 / 16.7-16.8 / 13.9-14.0 s. FreeSurfer's `--cost LS`
 took 20.1 s at one thread here against 24.1 s in relay 54's runs: speed figures are each record's own day.
+
+Relay 63 of track C (2026-12-15): the record again from the clean commit 535fbadd (`threads.py --bin <its build>
+--json`, then `--record`), after the B-spline window's speed-up (relay 62) and CORE-MATH's newer cosine. Both sides
+fresh and alternating per count, but NOT alone on the machine: two other agents' relays ran beside it (load about 17 on
+32 threads), so the absolute times are higher than relay 56's; the comparisons stay at equal counts. Every port run's
+files and standard output are FreeSurfer's one-thread ones at every count; the port is faster at every count:
+`mri_robust_register` 18.7 / 18.0 / 18.4 s against 21.6 / 20.0-21.1 / 19.3-19.5 s (1 / 4 / 8 threads), with `--cost LS`
+20.3 / 10.2 / 8.0 s against 23.9 / 12.8-13.7 / 10.6-10.9 s; `mri_robust_template` (three inputs) 271.7 / 191.2 / 195.2 s
+against 307.1 / 230.2-236.7 / 223.7-224.7 s, (two inputs) 51.3 / 47.5 / 43.9 s against 55.9 / 55.9-59.3 / 51.8-55.4 s;
+`mri_coreg` 34.4 / 14.0 / 9.4 s against 39.6 / 22.2-23.7 / 17.8-18.9 s. (The record's sentence "alone on the machine"
+is the generator's fixed text; this run was not.)

@@ -192,6 +192,17 @@ SMALL: dict[str, list[str]] = {
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
 
+R = ["-T", "renorm.lta", "renorm.mgh", "renorm.gca", "out.m3z"]
+#: the renormalization case's command lines (relay 69; ``careg_probe renorm``'s inputs), each with
+#: the environment it adds
+RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
+    "default": (["-nobigventricles", *R], {}),
+    "align": (["-nobigventricles", "-align-after", *R], {}),
+    "align-combos": (["-nobigventricles", "-align-after", *R], {"FS_USE_HISTO_COMBOS": "1"}),
+    "align-exit": (["-nobigventricles", "-align-after", *R], {"EXIT_AFTER_INT": "1"}),
+    "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
+}
+
 
 def escape(b: bytes) -> str:
     return b.decode("utf-8", "surrogateescape").encode("unicode_escape").decode("ascii")
@@ -211,7 +222,8 @@ def mask(s: str, d: Path | None = None) -> str:
 
 
 PIN_PREFIXES = ("GCAMregister done in ", "mri_ca_register took ", "#VMPC# ", "FSRUNTIME@ ",
-                "== Number of threads available to ")  # fmt: skip
+                "== Number of threads available to ",
+                "GCAmapRenormalizeWithAlignment() took ")  # fmt: skip
 
 
 def pin_mask(text: str) -> str:
@@ -233,7 +245,8 @@ def pin_mask(text: str) -> str:
 
 def pins(ws: Path) -> None:
     """The official program's SHA-256 pins of the test ``mri_ca_register_official`` (case
-    ``default`` on the small inputs, at one thread, through the oracle cache)."""
+    ``default`` on the small inputs, and the renormalization case's ``align-short``, at one thread,
+    through the oracle cache)."""
     _, files = small_case(ws, EXAMPLE)
     root = ws / "oracles" / "inputs" / "fs-careg-program"
     d = prepare(root, "pins-official", files)
@@ -262,6 +275,41 @@ def pins(ws: Path) -> None:
     print("stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
     print("stderr", hashlib.sha256(se.encode()).hexdigest())
     print("m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+    # the renormalization case (relay 69): -align-after with a short schedule
+    _, rfiles = renorm_case(ws)
+    d = prepare(root, "pins-renorm-official", rfiles)
+    args, extra = RENORM["align-short"]
+    done = oracle_cache.run(
+        [exe.name, *args],
+        env={**env, **extra},
+        cwd=d,
+        outputs=[d],
+        policy=oracle_cache.Policy(
+            threads=1,
+            family="freesurfer",
+            formats="freesurfer",
+            volatile=tuple(t.pattern for t, _ in TIMES),
+        ),
+        timeout=3600,
+        runner="fs-careg-program",
+        inputs=[d / k for k in rfiles],
+    )
+    so = done.stdout if isinstance(done.stdout, str) else done.stdout.decode()
+    se = done.stderr if isinstance(done.stderr, str) else done.stderr.decode()
+    print("renorm status", done.returncode)
+    print("renorm stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
+    print("renorm stderr", hashlib.sha256(se.encode()).hexdigest())
+    print("renorm m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+    print("renorm label_intensities",
+          hashlib.sha256((d / "out.label_intensities.txt").read_bytes()).hexdigest())  # fmt: skip
+
+
+def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
+    """The renormalization case's inputs (relay 69), written by the port's ``careg_probe renorm``."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "renorm"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "renorm", str(case)], check=True)
+    return "renorm", {k: case / k for k in ("renorm.mgh", "renorm.gca", "renorm.lta")}
 
 
 def written(d: Path, inputs: set[str]) -> dict[str, str]:
@@ -284,11 +332,14 @@ def prepare(root: Path, name: str, files: dict[str, Path]) -> Path:
     return d
 
 
-def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path]) -> dict:
+def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
+                 extra: dict[str, str] | None = None) -> dict:  # fmt: skip
     exe = ws / FS_HOME / "bin" / "mri_ca_register"
     env = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
            "OMP_NUM_THREADS": "1", "FS_DISABLE_LANG": "1", "USER": "larmorx", "TZ": "UTC0",
-           **freesurfer_env()}  # fmt: skip
+           **freesurfer_env(), **(extra or {})}  # fmt: skip
+    if any("DIAG" in k for k in env):
+        raise SystemExit("a diagnostic variable would print the licence file")
     if any("diag" in a.lower() for a in args) or any(a in ("-V", "-v") for a in args):
         raise SystemExit("a diagnostic option would print the licence file")
     done = oracle_cache.run(
@@ -315,9 +366,11 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path]) -> 
     }
 
 
-def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, threads: int) -> dict:
+def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, threads: int,
+             extra: dict[str, str] | None = None) -> dict:  # fmt: skip
     env = {k: v for k, v in os.environ.items() if k not in ("FSLDIR", "OMP_NUM_THREADS")}
     env.update(freesurfer_env())
+    env.update(extra or {})
     env["FS_DISABLE_LANG"] = "1"
     cmd = [str(PORT), "--n-threads", str(threads), "--upstream-defects", mode, "freesurfer",
            "mri_ca_register", *args]  # fmt: skip
@@ -371,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
         pins(ws)
         return 0
     root = ws / "oracles" / "inputs" / "fs-careg-program"
-    cases: list[tuple[str, list[str], dict[str, Path]]] = []
+    cases: list[tuple[str, list[str], dict[str, Path], dict[str, str]]] = []
     if a.cases == "small":
         _, files = small_case(ws, EXAMPLE)
         # a morph to invert (-invert-and-save): GCAMinit's, written by the port's probe (bit for bit
@@ -385,25 +438,29 @@ def main(argv: list[str] | None = None) -> int:
         only = set(a.only.split(",")) if a.only else None
         for name, args in SMALL.items():
             if only is None or name in only:
-                cases.append((f"small-{name}", args, files))
+                cases.append((f"small-{name}", args, files, {}))
+        _, rfiles = renorm_case(ws)
+        for name, (args, extra) in RENORM.items():
+            if only is None or f"renorm-{name}" in only:
+                cases.append((f"renorm-{name}", args, rfiles, extra))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}
             args = [*a.args.split(), "-T", "talairach.lta", "-mask", "brainmask.mgz", "norm.mgz",
                     str(ws / FS_HOME / GCA), "out.m3z"]  # fmt: skip
-            cases.append((run, args, f))
+            cases.append((run, args, f, {}))
     results = []
     counts = {"cases": 0, "official_ok": 0, "reproduce_identical": 0, "fix_identical": 0,
               "not_ported": 0, "fix_noted": 0}  # fmt: skip
-    for name, args, files in cases:
+    for name, args, files, extra in cases:
         counts["cases"] += 1
         d = prepare(root, f"{name}-official", files)
-        off = run_official(ws, d, args, files)
+        off = run_official(ws, d, args, files, extra)
         counts["official_ok"] += 1
         row = {"case": name, "args": args, "official": off["status"]}
         for mode in ("reproduce", "fix"):
             d = prepare(root, f"{name}-{mode}-t{a.threads}", files)
-            port = run_port(d, args, files, mode, a.threads)
+            port = run_port(d, args, files, mode, a.threads, extra)
             diff = first_difference(off, port)
             if diff and "is not ported yet" in port["stderr"]:
                 row[mode] = "not ported"

@@ -143,3 +143,32 @@ each count; FreeSurfer gains nothing from threads here (its parallel loops are a
 Memory (`tests/parity/test_memory_peak.py`, `MRI_CA_NORMALIZE_CASES`, one thread): 749.1 MiB (`reproduce`), 745.8
 (default) against FreeSurfer's 688.2 (the allowance 765.0): the Voronoi diagram's working copies (the field and its
 marks as full-size `float` and `int` arrays, where FreeSurfer holds one byte array) are the first place to save.
+
+## 6. Relay 63: the spec, the open probe, memory, a crash of `-lh -rh`
+
+- **The spec** `specs/mri_ca_normalize.md` (behaviour only, for the clean room; the atlas pieces this program adds,
+  `normchan.rs`'s functions included, are stated there as behaviour: its §6.1, §6.4, §8, §10) and the **open probe**
+  `validation/investigations/freesurfer-mri-ca-normalize-probe/` (its own atlas and heads written from the open specs,
+  the official program through the oracle cache, a candidate in both modes; `--heads` on recorded heads).
+- **`-lh -rh` crashed the replica** (the open probe's first run, case 46): with both hemispheres removed the white
+  matter and cortex label histograms of the histogram scaling are empty, the highest peak is -1 and FreeSurfer reads
+  `bins[-1]` (memory contents; the official program goes on and ends with status 0); the replica indexed past its
+  array and panicked (status 101). fs.gca's `histoscale.rs` (track C's file) now reads such a bin as FS-22 (0 in both
+  modes, noted); the case is counted, not compared.
+- **The oracle cache keys a file argument by its content, not its spelling**: the probe's head cases with the transform
+  spelled `talairach.lta` and `transforms/talairach.lta` (the same file) were served each other's entries, whose
+  standard output prints the other name. The probe now puts each case's arguments into an `FS*` variable of the key
+  (`FS_PROBE_ARGS`, which FreeSurfer does not read). The cache's follow-up of the same kind is open in the
+  orchestrator's list.
+- **Memory**: `MRIbuildVoronoiDiagram` (fs.filter's `norm.rs`, shared with `mri_normalize`, `mri_fill`,
+  `mri_em_register -norm` and `GCAMinvert`) kept the source and the destination as full-size `float` arrays and the
+  marks as `int`s (about 220 MB for a 256^3 field); it now keeps the destination's values in its own type, reads the
+  source where needed and keeps the marks as bytes (FreeSurfer's one byte array), with the same bits:
+  `fs_filter_official`'s 1,880 official hashes in debug and release, plain and under the AArch64 NaN emulation, on
+  Windows x64, and the replays below. `mri_ca_normalize`'s peak on recon-all's call (`tests/parity/test_memory_peak.py`,
+  one thread): 587.8 MiB with `reproduce`, 585.0 by default (749.1 and 745.8 before), against FreeSurfer's 688.2.
+- **Speed after the change** (`validation/probes/fs-speed/time-ca-normalize-r63.log`, ds000005's recorded call, both
+  programs alternating in one box, beside two other agents): medians 16.5 / 16.3 / 15.2 s against FreeSurfer's 32.8 /
+  33.2 / 31.9 s at 1 / 4 / 8 threads, the same outputs at every count (relay 62: 19.8 / 20.7 / 20.5 s). The closed
+  probe `validation/probes/fs-canorm/` again: seed 1 88 cases, 76 identical, 12 undefined, 0 different; seed 2 108,
+  85, 23, 0. The record `docs/validation/freesurfer-mri-ca-normalize` redone from these runs.

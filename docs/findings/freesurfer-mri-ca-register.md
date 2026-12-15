@@ -432,8 +432,8 @@ atlas by structure alignment (`GCAmapRenormalizeWithAlignment`, gca.cpp 14552 ->
 structure's most likely volume through the morph, erodes it and fits the histograms; it writes
 `<base>.label_intensities.txt`), then with `noneg < 2` two more registrations: `tol / 5`,
 `l_smoothness / 20` ("noneg pre"), then folds allowed (`noneg = 0`, `tol = 0.25`, `orig_dt = 1e-6`,
-`navgs = 256`, "noneg post"). **Not ported yet**: the renormalization (the port's
-`map_renormalize_with_alignment` ends with "is not ported yet"): relay 69's first item.
+`navgs = 256`, "noneg post"). The renormalization is ported in relay 69 (below, "The
+renormalization by structure (relay 69)").
 
 Also not ported yet, each ending with FreeSurfer's context and "is not ported yet" (`ERROR_BADPARM`):
 `-align` and `-secondpassrenorm` (the same renormalization before the registration),
@@ -486,3 +486,130 @@ ds000228, ds004173 and ds005454 `-levels 2 -n 4` with the port at 4 threads: the
 the official program's at one thread in both modes, standard output identical but for `FSRUNTIME@`'s
 thread count (masked since). The test `tests/mri_ca_register_official.rs`
 pins the official program's outputs on the small case (both modes, 1, 2 and 5 threads).
+
+## The renormalization by structure (relay 69)
+
+`crates-freesurfer/larmorx-freesurfer-gca/src/renorm_align.rs` translates
+`GCAmapRenormalizeWithAlignment` (gca.cpp 14552) and `GCAcomputeRenormalizationWithAlignment`
+(15145-16273) for a morph transform (`mri_ca_register -align-after`, recon-all's; `mri_ca_label` calls
+the same function with its morph), with its tables (`align_labels`, `gm_labels`, `wm_labels`,
+`csf_labels`, `lh_labels`, `rh_labels`, `mtl_labels`, `set_equilavent_classes`),
+`MRImarkPossibleBorders` (14684) and the morph's half of `GCAbuildMostLikelyVolumeForStructure`
+(18783; with a morph the border is always 0, so its second pass never runs). The linear branch
+(`MRIfaridAlignImages`, `initialize_ventricle_alignment`, the transforms by label: `-align`,
+`-secondpassrenorm`) is not ported yet; with `DIAG_WRITE` FreeSurfer writes each structure's volumes
+and histogram plots: not ported yet (status 1).
+
+What it computes, for each frame of the image: for each of the 27 structures of `align_labels`, the
+atlas's most likely volume of the structure through the morph (each image voxel sent to the prior
+grid by `TransformSample` of the morph, the prior's most likely label, the last of the highest
+priors; where that is the structure and the prior's node has a class of it, the class's means, else
+0), the white matter's eroded once in place, the result eroded once more and thresholded at 1 (0 or
+128); the image's voxels under it that are not 0 and not on a possible border (a voxel whose value
+differs by 15 or more from one of its six neighbours) counted in a 256-bin histogram of
+`(fmax - fmin) / 255` wide bins (at least 1 for bytes and shorts); the structure's thresholds
+(`lower_thresh`, `upper_thresh` by label) clear the histogram outside them, the highest peak taken,
+the holes filled, the histogram made a density; the atlas's histogram of the label (each class's
+prior added at its rounded mean, frame 0) and its peak; rejected when the image's peak is a CSF peak
+above 55, below 0.01 (the morph's threshold) or from 50 voxels or fewer; else the linear fit of the
+two histograms (`HISTOfindLinearFit`, scales 0.025 to 4, offset 0), rejected outside the thresholds,
+the lateral ventricles' scale clamped to [0.4, 1.5], other scales outside [0.67, 1.5] dropped. Then
+the labels without a fit reset to scale 1 and their atlas peak printed; one side's fit given to the
+other side's missing one; the mean fits of the grey matter, white matter and CSF; the cortex, the
+cerebellar cortex, the accumbens (the caudate's), the inferior lateral ventricles (the
+hippocampus's), CSF and the fifth ventricle, then every other label by its tissue class; the
+pallidum and putamen kept below 0.97 and 0.9 of the white matter's peak; the file
+`<base>.label_intensities.txt` (in the working folder; `EXIT_AFTER_INT` ends the program there,
+status 0); `GCAapplyRenormalization` of the frame.
+
+The same values, computed faster (speed only, every check below bit for bit):
+
+- FreeSurfer computes each structure's volume over the whole image, 27 times the same transform
+  sample and prior search per voxel (most of its 2.5 minutes on a head); the port computes each
+  voxel's prior once (on the run's threads, a part that meets a notice or a message computed again
+  on one thread) and keeps, for each structure, the voxels whose most likely label it is, with the
+  class whose means they take.
+- FreeSurfer's structure volume (`mri_seg`, cloned once and reused) holds the structure's values and
+  0 elsewhere: a voxel it does not write (a prior without labels, or a node without the structure's
+  class) is 0 in every pass, since every other structure's pass writes 0 there (the most likely label
+  is another) and the first volume is a fresh one; the erosions keep 0 at 0. So the erosions, the
+  threshold and the histogram run on the structure's bounding box with one voxel of zeros around it
+  (clipped to the image), which gives the same voxels.
+- `MRIsegment` of each structure volume (its result is freed unused) is skipped; it can only end the
+  program for a volume of more than 32,768 voxels along an axis, which is kept.
+- The atlas's histogram of every label (`gcaGetLabelHistogram` for each label without a fit, 14,176
+  labels in FreeSurfer) is gathered in one pass over the nodes, each label's counts added in
+  FreeSurfer's order (a pass that meets a notice falls back to one pass per label).
+
+**A mistake of the port found here (fixed, relay 69).** `GCAapplyRenormalization` ranks each node's
+classes by their means before and after the scaling and, when the order changed, moves the two
+classes toward each other until it is restored. The ranks are `LABEL_PROB`s, whose `prob` is a
+`float` (include/gca.h): the `double` means are ranked as `float`s. The port (track C's relay 57)
+ranked them as `double`s; on ds000005's head two nodes' classes (Brain_Stem and
+Right_Cerebellum_White_Matter at node (30, 42, 21), Left_Cerebellum_White_Matter at (34, 42, 21))
+were repaired differently, which moved 1.1 million of the final morph's 2.1 million nodes by up to
+4e-4 voxels. Ranked as `float`s, the renormalized atlas (`-write_gca`) and the morph are FreeSurfer's
+bit for bit.
+
+**FS-1482 (the renormalization maps through the affine).** `TransformSample` of the morph reads the
+morph's inverse index volumes; `GCAMinit` filled them from the linear transform, and the
+`TransformInvert` before the renormalization (`GCAMinvert`) returns at once when they exist, so the
+structures' volumes are built through the affine's placement, not through the first registration's
+morph. The port does the same by construction (`transform_sample_gcam` reads `gcam.mri_xind` ...,
+which `gcam_init` filled; `gcam_invert` returns when they exist), and its results are FreeSurfer's
+(the checks below). Rule D (whether the morph's own inverse would do better) is measured in a later
+relay.
+
+**Defects.** FS-1412 (a: an image type FreeSurfer's range does not read, `MRIvalRangeFrame` leaving
+`fmin`, `fmax` unset: corrected, the frame's range through `MRIgetVoxVal`; `reproduce` 0 and 0, no
+memory contents to reproduce), FS-1413 (a: `FS_USE_HISTO_COMBOS`, a histogram without a peak read at
+bin -1: 0 in both modes, with the notice; the official program's result on the renormalization case
+is the same), FS-1414 (a: `DIAG_VERBOSE`'s `norm_offset.plt` naming a label outside the table:
+written outside FreeSurfer's arrays; a clear error, status 1), FS-1415 (c: `DIAG_VERBOSE` reads
+`norm_offset.plt`, which the same step writes, until `fscanf` fails and then ends the program,
+status 1, unless its last line is the last label; corrected: the reading stops at the end of the
+file), FS-1416 (a: `norm_offset.plt` not writable: written through a null stream; corrected: a clear
+stop, status 1; `reproduce` the crash), FS-1417 (c, kept: with an atlas of several inputs every
+input's image histograms are fitted against the atlas's histograms of the first input's means
+(`gcaGetLabelHistogram(gca, l, 0, ..)` for every frame); for bytes the inputs after the first never
+reach a fit, `MRIerode` of bytes keeping only frame 0; rule D, no multi-input atlas to measure
+against; a notice when an input after the first is renormalized). The `DIAG_VERBOSE` paths cannot be
+compared with the official program (no diagnostic setting on an official program: the licence rule).
+
+**Checks.** `validation/probes/fs-careg/program.py`: the small case's `align` (identical in both
+modes; its structures are too thin to keep a voxel after the erosions); the renormalization case
+(`careg_probe renorm`: a 32^3 synthetic atlas and image with blocks of cortex, white matter, deep
+grey, ventricles and hippocampi, `probe::renorm_inputs`) with recon-all's options and
+`-align-after` (`renorm-align`), its short schedule (`renorm-align-short`), `FS_USE_HISTO_COMBOS`
+(`renorm-align-combos`), `EXIT_AFTER_INT` (`renorm-align-exit`) and without `-align-after`
+(`renorm-default`): 5/5 identical in both modes (14 structures fitted, the side copies, the class
+means, the pallidum's rescaling); `tests/mri_ca_register_official.rs` pins the official program's
+`renorm-align-short` (standard output, standard error, morph, label intensities) in both modes at 1,
+2 and 5 threads. ds000005's head with `-nobigventricles -align-after -levels 1 -n 1 -write_gca`: the
+label intensities, the renormalized atlas and the morph identical (after the fix above).
+**recon-all's whole call** (the replay tool, step 15 of ds000005-sub-01-classic-1thread: the full
+schedule, three registrations after the first, the renormalization between): `talairach.m3z` and
+`talairach.label_intensities.txt` identical to the recording in `reproduce` and in `fix`, the port at
+8 threads in 1,223 s (`fix`: 1,972 s, with more of other agents' work beside it) (the recording: FreeSurfer at one thread, 6,823 s; at 8 threads FreeSurfer gives the same
+morph in 1,648 s, the spec's §6.4: not a timing pair, other agents' work beside both), its largest
+resident memory 1,272,100 kB (`fix` 1,283,068 kB; the recording's FreeSurfer at one thread: 1,327,528 kB).
+
+## Speed (relay 69)
+
+`validation/probes/fs-speed/time_ca_register.sh` (FreeSurfer and the port alternately, in one memory box, the
+morph and the label intensities compared after each pair: the same in all nine) on ds000005's recorded call with a
+short schedule (`-levels 1 -n 1` before recon-all's options: the renormalization whole, the registrations cut
+short), three rounds, 2026-12-14 13:52-14:25, other agents' work beside it (load average 8 to 14 on 32 threads);
+seconds, medians in bold:
+
+| threads | FreeSurfer | the port |
+|---|---|---|
+| 1 | 194.0, 156.7, 222.2: **194.0** | 57.9, 49.5, 63.7: **57.9** |
+| 4 | 152.5, 179.0, 187.0: **179.0** | 30.5, 33.8, 35.4: **33.8** |
+| 8 | 147.8, 180.9, 175.2: **175.2** | 26.0, 34.7, 31.2: **31.2** |
+
+FreeSurfer's renormalization runs on one thread (2.18 minutes in the last 8-thread run, most of its time on this
+schedule); the port's took 1.3 seconds there (the priors through the morph once, on the threads; the structures on
+their bounding boxes; no `MRIsegment`). The whole recorded call (the full schedule) is timed in the next relay: the
+replay above gives the port 1,223 s at 8 threads, FreeSurfer's 8-thread run 1,648 s (§6.4 of the spec), not a pair.
+

@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_ca_normalize` (replica)
 
-Status `experimental`. Generated 2026-12-13 on Linux x86_64 from commit `3da1dba2` with `validation/probes/fs-canorm/record.py` (queue item 3.3-14: the whole program, every option; a morph transform is not ported yet).
+Status `experimental`. Generated 2026-12-14 on Linux x86_64 from commit `8c01fe39f08c` with `validation/probes/fs-canorm/record.py` (queue item 3.3-14: the whole program, every option; a morph transform is not ported yet).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-atlas (src/mri_ca_normalize/) on the atlas functions of larmorx-freesurfer-gca (normchan.rs and track C's samples, outliers, ranking, histogram scaling and FLASH mapping), the volume and filter functions of larmorx-freesurfer-volume and -filter, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_ca_normalize ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_ca_normalize) and recon-all's recorded calls on the six FreeSurfer reference heads.
@@ -25,16 +25,16 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_no
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRI_CA_NORMALIZE_CASES`: recon-all's call on ds000005, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); memory and speed measured on the program of commits 3da1dba2 (memory) and 104e4053 (speed: the same code before clippy's rewrites):
+`tests/parity/test_memory_peak.py` (`MRI_CA_NORMALIZE_CASES`: recon-all's call on ds000005, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the runs, the memory and the speed from the program of 068265c5 (the same Rust code as this commit):
 
-- `recon-all` (reproduce): larmorx 749.1 MiB, FreeSurfer 688.2 MiB.
-- `recon-all` (fix): larmorx 745.8 MiB, FreeSurfer 688.2 MiB.
+- `recon-all` (reproduce): larmorx 587.8 MiB, FreeSurfer 688.2 MiB.
+- `recon-all` (fix): larmorx 585.0 MiB, FreeSurfer 688.2 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), medians in seconds (other agents ran beside them); memory and speed measured on the program of commits 3da1dba2 (memory) and 104e4053 (speed: the same code before clippy's rewrites):
+`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), medians in seconds (other agents ran beside them); the runs, the memory and the speed from the program of 068265c5 (the same Rust code as this commit):
 
-- ds000005-sub-01-classic: 1 thread: FreeSurfer 33.1 s, larmorx 19.8 s (3 runs); 4 threads: FreeSurfer 33.6 s, larmorx 20.7 s (3 runs); 8 threads: FreeSurfer 33.3 s, larmorx 20.5 s (3 runs).
+- ds000005-sub-01-classic: 1 thread: FreeSurfer 32.8 s, larmorx 16.5 s (3 runs); 4 threads: FreeSurfer 33.2 s, larmorx 16.3 s (3 runs); 8 threads: FreeSurfer 31.9 s, larmorx 15.2 s (3 runs).
 
 ## Defects
 

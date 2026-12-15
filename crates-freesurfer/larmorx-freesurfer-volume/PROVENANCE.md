@@ -334,3 +334,26 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   `the_byte_window_histogram_gives_the_loops_counts`, `the_truncating_floor_gives_floors_integers`,
   `the_hoisted_rows_give_the_products_bits`, `the_window_tables_give_the_maps`,
   `the_prescan_gives_the_loops_volume` (with `MRIsegStats`).
+- Relay 62 of track C (speed and threads, the same bits): `src/vol2vol.rs` `MRIvol2Vol` on `g.threads` threads
+  (FreeSurfer's OpenMP loop over the target's columns at `assume_reproducible`, one value vector per thread):
+  the target's slices handed out in turn, a state copy per thread, each voxel's values stored as `MRIsetVoxVal`
+  stores them (`rows::store_as`, with fs.mri's new `short_voxel_value`/`ushort_voxel_value`), the serial loop for
+  the whole call at the first message, notice or error (the only voxels whose vector is not fully written are
+  those whose sampler prints an error; FreeSurfer's per-thread carry-over is then the serial loop's); `Vt2s`'s
+  rows read once (`rows_of`), `set_plain` in the serial loop. `src/seq.rs` `MRIsampleSeqVolume` from a plain
+  buffer (`seq_plain`). `src/sample.rs`: the sinc sampler's weights normalised once per axis (FreeSurfer divides
+  at every use: the same quotients) and kept per axis for the next point with the same coordinate and window
+  (`SincWeights`, `sinc_sample_volume_cached`), its window read straight from a plain buffer (`sinc_plain`);
+  `MRIsampleVolume` and `MRIsampleVolumeFrame` through `VolumeSampler` first (`sample_volume_frame_general` kept for
+  the samplers' tests and the sampler benchmark). Plain-arithmetic sums with SSE's NaN rules only for a NaN result
+  (those rules choose a NaN's payload; a NaN anywhere makes the sum a NaN): the B-spline window
+  (`window_sum_flat`), the sinc window and `seq_plain`. `src/cma.rs` `MRIlrswapSeg` (always parallel in
+  FreeSurfer, its swaps a reduction): the lists read and converted once, the labels read from a plain buffer, the
+  first frame's slices on threads (one thread in the caller's), the counts summed; FreeSurfer's loop at any
+  message or notice. `src/mriset.rs` `MRIunion`, `MRIxor`, `MRIdilate(Inv)ThreshLabel` and `MRIcopyLabel` on
+  one-frame byte volumes straight; `src/mri2ops.rs` `MRIfindBrightNonWM`'s neighbour count from the white
+  matter's bytes; `src/arith.rs` the voxelwise functions (`MRIbinarize`, `MRIthreshold`, `MRIscalarMul`,
+  `MRIabs`/`pos`/`neg`) on plain buffers of every direct type (`plain_voxelwise`), `src/resize.rs`
+  `MRIchangeType`'s unscaled copy likewise. Tests: `the_threaded_vol2vol_gives_one_threads_voxels`,
+  `the_threaded_lrswap_gives_one_threads_clone`, `byte_fast_paths_give_the_general_loops_bytes`,
+  `the_buffer_voxelwise_gives_the_loops_voxels`.

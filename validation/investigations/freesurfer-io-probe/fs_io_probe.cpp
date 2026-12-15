@@ -4,7 +4,9 @@
 // tests, the tab-separated tables, the byte swaps of a buffer, the zeroed allocation that ends the
 // program; part 2: the tags, the matrix tags, the binary colour tables, a volume geometry's stored
 // form, the tags of an .mgz and of FreeSurfer's NIfTI extension and their lengths; part 3: .npy
-// volumes, two GIFTI helpers, the diffusion files and names), linked against the unit oracle's
+// volumes, two GIFTI helpers, the diffusion files and names; part 4: the volume formats' numbers and
+// words, mri_identify and its tests, the stem helpers, Bruker's folders, the Signa and DICOM probes;
+// part 5: mosaics and MATLAB .mat files), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -51,6 +53,8 @@
 #include "DICOMRead.h"
 #include "Bruker.h"
 #include "signa.h"
+#include "mosaic.h"
+#include "matfile.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -1754,8 +1758,216 @@ static void idf()
   puti(errno);
 }
 
+// ---- part 5: mosaics and MATLAB files ----------------------------------------------------------
+
+// FNV-1a (64 bits) of n bytes
+static uint64_t fnv(const unsigned char *p, size_t n, uint64_t h = 1469598103934665603ULL)
+{
+  for (size_t i = 0; i < n; i++) {
+    h ^= p[i];
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
+// a matrix of either kind printed: null, or <type> <rows> <cols> and its elements' bits row by row
+// (a complex element as its real then its imaginary bits); more than 65,536 elements as
+// fnv<FNV-1a 64 of those bits' bytes, little-endian, in the same order>
+static void putanymat(MATRIX *m)
+{
+  if (!m) {
+    out("null");
+    return;
+  }
+  puti(m->type);
+  puti(m->rows);
+  puti(m->cols);
+  long long n = (long long)m->rows * m->cols;
+  bool cplx = m->type == MATRIX_COMPLEX;
+  uint64_t h = 1469598103934665603ULL;
+  for (int i = 1; i <= m->rows; i++)
+    for (int j = 1; j <= m->cols; j++) {
+      float v[2];
+      int k = 1;
+      if (cplx) {
+        v[0] = MATRIX_CELT_REAL(m, i, j);
+        v[1] = MATRIX_CELT_IMAG(m, i, j);
+        k = 2;
+      }
+      else
+        v[0] = *MATRIX_RELT(m, i, j);
+      if (n > 65536)
+        h = fnv((const unsigned char *)v, sizeof(float) * k, h);
+      else
+        for (int q = 0; q < k; q++) putbits(&v[q], 4);
+    }
+  if (n > 65536) {
+    char b[24];
+    snprintf(b, sizeof b, "%016llx", (unsigned long long)h);
+    out(std::string("fnv") + b);
+  }
+}
+
+// a matrix to write: m<rows>/<cols>/<element bits>... (real; getmat) or c<rows>/<cols>/<real
+// bits>/<imaginary bits>... (complex, element by element, row by row)
+static MATRIX *getanymat(const std::string &t)
+{
+  if (t.empty() || t[0] != 'c') return getmat(t);
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() < 2) bad("matrix size");
+  int r = ival(p[0]), c = ival(p[1]);
+  if (r < 1 || c < 1 || (long)p.size() != 2 + 2L * r * c) bad("matrix elements");
+  MATRIX *m = MatrixAlloc(r, c, MATRIX_COMPLEX);
+  size_t k = 2;
+  for (int i = 1; i <= r; i++)
+    for (int j = 1; j <= c; j++) {
+      MATRIX_CELT_REAL(m, i, j) = fbits(p[k++]);
+      MATRIX_CELT_IMAG(m, i, j) = fbits(p[k++]);
+    }
+  return m;
+}
+
+// a written file's bytes (nofile when it is not a regular file; a fixture file the call could not
+// open shows what it holds, x for the unreadable one); o.mat is removed afterwards (the fixture's
+// own files never are)
+static void putwritten(const char *f)
+{
+  struct stat st;
+  if (stat(f, &st) != 0 || !S_ISREG(st.st_mode)) {
+    out("nofile");
+    return;
+  }
+  std::string s = slurp(f);
+  out(hexbytes(s.data(), s.size()));
+  if (strcmp(f, "o.mat") == 0) unlink(f);
+}
+
+// mvm / mmv a b c d e f g k: VolSS2MosSS / MosSS2VolSS with seven numbers, the out-of-bounds flag's
+// place given when k is 1; the return, the outputs (-7 where untouched; mvm has two) and the flag (7
+// where untouched or not given)
+static void mosaic(bool to_mosaic)
+{
+  int a[7];
+  for (int &v : a) v = (int)geti();
+  bool flag = geti() == 1;
+  int x = -7, y = -7, z = -7, oob = 7;
+  int r = to_mosaic ? VolSS2MosSS(a[0], a[1], a[2], a[3], a[4], a[5], a[6], &x, &y, flag ? &oob : NULL)
+                    : MosSS2VolSS(a[0], a[1], a[2], a[3], a[4], a[5], a[6], &x, &y, &z, flag ? &oob : NULL);
+  puti(r);
+  puti(x);
+  puti(y);
+  if (!to_mosaic) puti(z);
+  puti(oob);
+}
+
+static int probe_printf(const char *, ...) { return 0; }
+
+static void call5(const std::string &c)
+{
+  if (c == "mvm" || c == "mmv")
+    mosaic(c == "mvm");
+  else if (c == "mck")
+    puti(CheckMosaic());
+  else if (c == "mip")
+    puti(Matlab_Install_printf(probe_printf));
+  else if (c == "mlw") {
+    // mlw N M S: MatlabWrite(matrix M, name S, variable name N or NULL)
+    std::string name;
+    bool named = getxn(&name);
+    MATRIX *m = getanymat(tok());
+    std::string f = getx();
+    if (f == "o.mat") unlink("o.mat");
+    errno = 0;
+    puti(MatlabWrite(m, f.c_str(), named ? name.c_str() : NULL));
+    puti(errno);
+    putwritten(f.c_str());
+    MatrixFree(&m);
+  }
+  else if (c == "mfw") {
+    // mfw N rows cols b... S: MatFileWrite(S, floats b, rows, cols, N); max(0, rows * cols) floats
+    std::string name = getx();
+    int rows = (int)geti(), cols = (int)geti();
+    long long n = (long long)rows * cols;
+    std::vector<float> d(n > 0 ? (size_t)n : 1, 0.0f);
+    for (long long i = 0; i < n; i++) d[(size_t)i] = fbits(tok());
+    std::string f = getx();
+    if (f == "o.mat") unlink("o.mat");
+    errno = 0;
+    puti(MatFileWrite(f.c_str(), d.data(), rows, cols, name.c_str()));
+    puti(errno);
+    putwritten(f.c_str());
+  }
+  else if (c == "mlr") {
+    // mlr k D: MatlabRead (k 1) or MatlabRead2 (k 2) of the data file D
+    int k = (int)geti();
+    std::string f = cdata();
+    errno = 0;
+    MATRIX *m = k == 1 ? MatlabRead(f.c_str()) : MatlabRead2(f.c_str());
+    putanymat(m);
+    puti(errno);
+  }
+  else if (c == "mfr") {
+    // mfr t D: MatFileRead(D, t); null, or the structure's fields and its data (t 0: rows x cols
+    // bytes, t 4: rows x cols floats; more than 65,536 bytes as fnv<FNV-1a 64>; null when none)
+    int t = (int)geti();
+    std::string f = cdata();
+    errno = 0;
+    MATFILE *mf = MatFileRead(f.c_str(), t);
+    if (!mf)
+      out("null");
+    else {
+      puti(mf->type);
+      puti(mf->mrows);
+      puti(mf->ncols);
+      puti(mf->imagf);
+      puti(mf->namlen);
+      puti(mf->version);
+      long long n = (long long)mf->mrows * mf->ncols * (t == MAT_FLOAT ? 4 : 1);
+      if (!mf->data)
+        out("null");
+      else if (t != MAT_BYTE && t != MAT_FLOAT)
+        out("data");
+      else if (n <= 0)
+        out("x");
+      else if (n > 65536) {
+        char b[24];
+        snprintf(b, sizeof b, "%016llx", (unsigned long long)fnv((const unsigned char *)mf->data, (size_t)n));
+        out(std::string("fnv") + b);
+      }
+      else
+        out(hexbytes(mf->data, (size_t)n));
+    }
+    puti(errno);
+  }
+  else if (c == "mrc") {
+    // mrc V D: ReadMatlabFileContents(D): null, or the count of variables, MLFCprint to standard
+    // output and MLFCfree's return; then, when V is not null, ReadMatlabFileVariable(D, V)
+    std::string var;
+    bool named = getxn(&var);
+    std::string f = cdata();
+    errno = 0;
+    MLFC *mc = ReadMatlabFileContents(f.c_str());
+    if (!mc)
+      out("null");
+    else {
+      puti(mc->nvars);
+      puti(MLFCprint(stdout, mc));
+      puti(MLFCfree(&mc));
+    }
+    if (named) putanymat(ReadMatlabFileVariable(f.c_str(), var.c_str()));
+    puti(errno);
+  }
+  else
+    bad("unknown command");
+}
+
 static void call(const std::string &c)
 {
+  if (c == "mvm" || c == "mmv" || c == "mck" || c == "mip" || c == "mlw" || c == "mfw" || c == "mlr" ||
+      c == "mfr" || c == "mrc") {
+    call5(c);
+    return;
+  }
   if (c == "sty") {
     std::string s = getx();
     puti(string_to_type(s.c_str()));

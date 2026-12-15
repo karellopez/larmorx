@@ -333,6 +333,20 @@ pub fn uchar_voxel_value(g: &mut Globals, voxval: f32) -> u8 {
     nint(g, f64::from(clipped(MRI_UCHAR, voxval))) as u8
 }
 
+/// The number [`mri_set_vox_val`] stores in a voxel of an `MRI_SHORT` volume within its extent:
+/// the value clamped to [-32768, 32767] (compared in `double`), rounded by `nint`, with the same
+/// notices (relay 62 of track C: `MRIvol2Vol`'s threads).
+pub fn short_voxel_value(g: &mut Globals, voxval: f32) -> i16 {
+    nint(g, f64::from(clipped(MRI_SHORT, voxval))) as i16
+}
+
+/// The number [`mri_set_vox_val`] stores in a voxel of an `MRI_USHRT` volume within its extent:
+/// the value clamped to [0, 65535], rounded by `nint`, with the same notices (relay 62 of track
+/// C: `MRIvol2Vol`'s threads).
+pub fn ushort_voxel_value(g: &mut Globals, voxval: f32) -> u16 {
+    nint(g, f64::from(clipped(MRI_USHRT, voxval))) as u16
+}
+
 impl Mri {
     /// Stores the four bytes `bits` (little-endian) as the voxel (c, r, s, f) of a volume of a
     /// 4-byte type (`MRI_INT`, `MRI_RGB`, `MRI_FLOAT`) within its extent, as [`mri_set_vox_val`]

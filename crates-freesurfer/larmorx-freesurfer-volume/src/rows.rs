@@ -26,6 +26,9 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, MRI_INT, MRI_LONG, MRI_SHORT, MRI_TENSOR, MRI_UCHAR, MRI_USHRT, Mri,
 };
+use larmorx_freesurfer_mri::voxel::{
+    int_voxel_value, short_voxel_value, uchar_voxel_value, ushort_voxel_value,
+};
 
 /// Where a direct access lands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,5 +369,18 @@ pub(crate) fn elem_f32(c: &[u8], i: usize, ty: i32) -> f32 {
             let b: [u8; 4] = c[4 * i..4 * i + 4].try_into().expect("four bytes");
             f32::from_le_bytes(b)
         }
+    }
+}
+
+/// The bytes `MRIsetVoxVal` stores for `v` in a voxel of type `ty` within the extent of a
+/// [`rows::plain_elems`] volume (the value clipped to the type's range and rounded by `nint` for
+/// the integer types, with their notices; a `float` as it is), into `p`.
+pub(crate) fn store_as(g: &mut Globals, ty: i32, v: f32, p: &mut [u8]) {
+    match ty {
+        MRI_UCHAR => p[0] = uchar_voxel_value(g, v),
+        MRI_SHORT => p.copy_from_slice(&short_voxel_value(g, v).to_le_bytes()),
+        MRI_USHRT => p.copy_from_slice(&ushort_voxel_value(g, v).to_le_bytes()),
+        MRI_INT => p.copy_from_slice(&int_voxel_value(g, v).to_le_bytes()),
+        _ => p.copy_from_slice(&v.to_le_bytes()),
     }
 }

@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-14-freesurfer-batch-149",
+ "dossier": "2026-12-14-freesurfer-batch-151",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 605785,
-  "agents": 635,
+  "accesses": 608021,
+  "agents": 638,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1110,
-  "archived_files": 1110,
+  "archive_checksums_matched": 1120,
+  "archived_files": 1120,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -818,32 +818,40 @@
    "2026-12-14-session-transcripts-freesurfer-batch-149": {
     "files": 15,
     "sha256": "a79ad48e9f113cea50f1d1ac109451e5a9755d04a3cc66ec456cda236ca4c2d4"
+   },
+   "2026-12-14-session-transcripts-freesurfer-batch-150": {
+    "files": 14,
+    "sha256": "5668f44f9a9c2286a295be1c6f7aab96737a06a01d760f60d2607ab384660a5b"
+   },
+   "2026-12-14-session-transcripts-freesurfer-batch-151": {
+    "files": 5,
+    "sha256": "35f0d169eb09369aa69071252f263d4efa1347c97ea2c22b17a8031fbb22e9a0"
    }
   },
-  "commits_printed": 6396,
-  "distinct_transcripts": 639,
+  "commits_printed": 6436,
+  "distinct_transcripts": 642,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
-   "agents_without_worktree": 530,
-   "bad_lines": 22,
-   "calls_without_result": 168,
+   "agents_without_worktree": 533,
+   "bad_lines": 24,
+   "calls_without_result": 170,
    "compaction_parent_missing": 9,
    "compactions": 116,
-   "refused_calls": 1787,
+   "refused_calls": 1789,
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 11099
+   "unresolved_paths": 11155
   },
-  "last_record": "2026-12-14 10:49 UTC",
-  "live_files": 639,
-  "live_files_also_archived": 635,
+  "last_record": "2026-12-14 15:15 UTC",
+  "live_files": 642,
+  "live_files_also_archived": 641,
   "sessions": 4,
-  "tool_calls": 170106,
+  "tool_calls": 170830,
   "tool_calls_by_tool": [
    [
     "Agent",
-    637
+    640
    ],
    [
     "Artifact",
@@ -855,7 +863,7 @@
    ],
    [
     "Bash",
-    150415
+    151102
    ],
    [
     "CronCreate",
@@ -871,7 +879,7 @@
    ],
    [
     "Edit",
-    5795
+    5812
    ],
    [
     "EnterWorktree",
@@ -879,11 +887,11 @@
    ],
    [
     "Monitor",
-    237
+    238
    ],
    [
     "Read",
-    3575
+    3581
    ],
    [
     "ReadNotifications",
@@ -903,7 +911,7 @@
    ],
    [
     "SubagentHandback",
-    668
+    671
    ],
    [
     "TaskOutput",
@@ -911,11 +919,11 @@
    ],
    [
     "TaskStop",
-    393
+    397
    ],
    [
     "ToolSearch",
-    306
+    308
    ],
    [
     "WebFetch",
@@ -927,12 +935,12 @@
    ],
    [
     "Write",
-    7696
+    7697
    ]
   ],
-  "transcript_bytes": 49541864046,
-  "transcript_files": 1749,
-  "unique_paths": 107664
+  "transcript_bytes": 50236619145,
+  "transcript_files": 1762,
+  "unique_paths": 107932
  },
  "levels": [
   [
@@ -1013,7 +1021,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "f43453cb"
+  "verdicts_repository": "a0bfa112"
  },
  "overview": {
   "agents_by_role": [
@@ -1023,7 +1031,7 @@
    ],
    [
     "clean-room implementer",
-    119
+    120
    ],
    [
     "documentation",
@@ -1035,7 +1043,7 @@
    ],
    [
     "other",
-    139
+    141
    ],
    [
     "replica author",
@@ -1049,18 +1057,18 @@
   "attributed_by": [
    [
     "printed",
-    418
+    422
    ],
    [
     "subject",
     43
    ]
   ],
-  "commits": 461,
+  "commits": 465,
   "commits_by_role": [
    [
     "clean-room implementer",
-    457
+    461
    ],
    [
     "integration",
@@ -1071,7 +1079,7 @@
     3
    ]
   ],
-  "implementers": 119,
+  "implementers": 120,
   "register_restricted_lines": 1489,
   "single_file_scopes": {
    "checked": 73,
@@ -11723,20 +11731,20 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 0,
-     "seen": 99,
+     "seen": 120,
      "written": 0
     },
     {
      "group": "the clean-room code",
      "run": 2,
-     "seen": 458,
-     "written": 35
+     "seen": 569,
+     "written": 41
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 161,
-     "seen": 198,
-     "written": 31
+     "run": 181,
+     "seen": 227,
+     "written": 32
     },
     {
      "group": "the defect register (its restricted lines are counted below)",
@@ -11753,34 +11761,34 @@
     {
      "group": "oracle outputs and inputs",
      "run": 0,
-     "seen": 262,
-     "written": 7
+     "seen": 307,
+     "written": 12
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 210,
-     "seen": 234,
-     "written": 60
+     "run": 266,
+     "seen": 278,
+     "written": 70
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 8,
+     "run": 27,
      "seen": 7,
-     "written": 1
+     "written": 4
     }
    ],
    "cannot_see": {
     "compactions": 0,
-    "listings": 67,
-    "program_runs": 244,
-    "unresolved": 65,
-    "without_worktree": 3
+    "listings": 76,
+    "program_runs": 296,
+    "unresolved": 88,
+    "without_worktree": 4
    },
-   "commits": 23,
+   "commits": 27,
    "commits_by_role": [
     [
      "clean-room implementer",
-     23
+     27
     ]
    ],
    "family": "FreeSurfer",
@@ -11806,6 +11814,13 @@
      "agent": "a60ee7a41ff3d5ff6",
      "commits": 5,
      "description": "mri_ca_register clean room relay 29",
+     "first": "2026-12-14",
+     "last": "2026-12-14"
+    },
+    {
+     "agent": "afe75fba8563de545",
+     "commits": 4,
+     "description": "mri_ca_register clean room relay 30",
      "first": "2026-12-14",
      "last": "2026-12-14"
     }

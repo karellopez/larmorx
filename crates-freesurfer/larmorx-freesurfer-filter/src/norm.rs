@@ -242,6 +242,40 @@ fn mark_unmarked(v: &mut [i32], e: Ext, t: &Tables, mark: i32, nbr_mark: i32) {
     }
 }
 
+/// The Voronoi diagram's values of the destination's frame 0, in the destination's own type.
+enum Vals {
+    F(Vec<f32>),
+    S(Vec<i16>),
+    U(Vec<u8>),
+}
+
+impl Vals {
+    /// The value at `i` as `f32` (exact for short and byte).
+    fn get(&self, i: usize) -> f32 {
+        match self {
+            Vals::F(v) => v[i],
+            Vals::S(v) => f32::from(v[i]),
+            Vals::U(v) => f32::from(v[i]),
+        }
+    }
+    /// A value the diagram takes as it is (the source's value or 0: exact in the type).
+    fn set(&mut self, i: usize, x: f32) {
+        match self {
+            Vals::F(v) => v[i] = x,
+            Vals::S(v) => v[i] = x as i16,
+            Vals::U(v) => v[i] = x as u8,
+        }
+    }
+    /// A neighbours' mean stored as the type stores it: `nint` for short, truncated for byte.
+    fn put(&mut self, g: &mut Globals, what: &str, i: usize, q: f32) {
+        match self {
+            Vals::F(v) => v[i] = q,
+            Vals::S(v) => v[i] = nint(g, f64::from(q)) as i16,
+            Vals::U(v) => v[i] = to_byte(g, q, what),
+        }
+    }
+}
+
 fn replace(v: &mut [i32], a: i32, b: i32) {
     for x in v.iter_mut() {
         if *x == a {
@@ -379,50 +413,72 @@ pub fn mri_build_voronoi_diagram(
     let e = Ext::of(src);
     let ed = Ext::of(d);
     let t = Tables::of(src);
-    let srcv: Vec<f32> = match ver {
-        Ver::Float => floats(src, 0),
-        Ver::Short => shorts(src, 0).into_iter().map(f32::from).collect(),
-        Ver::Uchar => {
-            let mut v = Vec::with_capacity(e.n());
-            for z in 0..e.d {
-                for y in 0..e.h {
-                    for x in 0..e.w {
-                        v.push(f32::from(byte_at(src, z, y, x)));
-                    }
-                }
-            }
-            v
-        }
-    };
-    // the destination's frame 0 (its own extent); values exact in f32 for short and byte
-    let mut dv: Vec<f32> = match ver {
-        Ver::Float => floats(d, 0),
-        Ver::Short => shorts(d, 0).into_iter().map(f32::from).collect(),
+    // the destination's frame 0 (its own extent) in its own type, read at a voxel as `f32` (exact
+    // for short and byte); the source's values read where they are needed (relay 63, memory: no
+    // full-size copies of the source, the destination or the marks as `f32` or `int`)
+    let mut dv = match ver {
+        Ver::Float => Vals::F(floats(d, 0)),
+        Ver::Short => Vals::S(shorts(d, 0)),
         Ver::Uchar => {
             let mut v = Vec::with_capacity(ed.n());
             for z in 0..ed.d {
                 for y in 0..ed.h {
                     for x in 0..ed.w {
-                        v.push(f32::from(byte_at(d, z, y, x)));
+                        v.push(byte_at(d, z, y, x));
                     }
                 }
             }
-            v
+            Vals::U(v)
+        }
+    };
+    let src_val = |x: i32, y: i32, z: i32| -> f32 {
+        let (z, y, x) = (z as usize, y as usize, x as usize);
+        match ver {
+            Ver::Float => {
+                let b = elem(src, z, y, x);
+                f32::from_le_bytes([b[0], b[1], b[2], b[3]])
+            }
+            Ver::Short => {
+                let b = elem(src, z, y, x);
+                f32::from(i16::from_le_bytes([b[0], b[1]]))
+            }
+            Ver::Uchar => f32::from(byte_at(src, z, y, x)),
         }
     };
     let mut total = 0i32;
+    let ec = Ext::of(ctrl);
+    let tc = Tables::of(ctrl);
+    // the growth step by step from its frontier (below) needs a byte control volume of the
+    // source's extent; its marks are then kept as bytes
+    let frontier_ok = ctrl.mtype == MRI_UCHAR
+        && (ec.w, ec.h, ec.d) == (e.w, e.h, e.d)
+        && matches!(ver, Ver::Uchar | Ver::Float | Ver::Short);
     // a byte control volume laid out in one buffer, of the source's extent: its bytes read
     // straight (each the value `MRIgetVoxVal` gives; relay 62, speed)
-    let ctrl_bytes = (ctrl.mtype == MRI_UCHAR
-        && PlainVoxels::of(ctrl).is_some()
-        && (Ext::of(ctrl).w, Ext::of(ctrl).h, Ext::of(ctrl).d) == (e.w, e.h, e.d))
-        .then(|| ctrl.chunk.as_deref().expect("a plain volume")[..e.n()].to_vec());
+    let plain_ctrl = frontier_ok && PlainVoxels::of(ctrl).is_some();
+    // mri_marked as bytes: a copy of the byte control volume's frame 0
+    let mut marks8: Vec<u8> = if plain_ctrl {
+        ctrl.chunk.as_deref().expect("a plain volume")[..e.n()].to_vec()
+    } else if frontier_ok {
+        let mut v = Vec::with_capacity(ec.n());
+        for z in 0..ec.d {
+            for y in 0..ec.h {
+                for x in 0..ec.w {
+                    v.push(elem(ctrl, z, y, x)[0]);
+                }
+            }
+        }
+        v
+    } else {
+        Vec::new()
+    };
     for z in 0..e.d as i32 {
         for y in 0..e.h as i32 {
             for x in 0..e.w as i32 {
-                let c = match ctrl_bytes.as_ref() {
-                    Some(b) => f32::from(b[e.at(x, y, z)]),
-                    None => mri_get_vox_val(g, err, ctrl, x, y, z, 0, 0)?,
+                let c = if frontier_ok {
+                    f32::from(marks8[e.at(x, y, z)])
+                } else {
+                    mri_get_vox_val(g, err, ctrl, x, y, z, 0, 0)?
                 };
                 let on = if ver == Ver::Uchar {
                     let c = float_to_int(g, f64::from(c), what);
@@ -435,33 +491,41 @@ pub fn mri_build_voronoi_diagram(
                 };
                 let val = if on {
                     total += 1;
-                    srcv[e.at(x, y, z)]
+                    src_val(x, y, z)
                 } else {
                     0.0
                 };
-                dv[ed.at(x, y, z)] = val;
+                dv.set(ed.at(x, y, z), val);
             }
         }
     }
     total = (e.n() as i32).wrapping_sub(total);
-    // mri_marked: a copy of the control volume (its frame 0 is all that is read)
-    let ec = Ext::of(ctrl);
-    let tc = Tables::of(ctrl);
-    let mut marked: Vec<i32> = Vec::with_capacity(ec.n());
-    for z in 0..ec.d {
-        for y in 0..ec.h {
-            for x in 0..ec.w {
-                let b = elem(ctrl, z, y, x);
-                marked.push(match ctrl.mtype {
-                    MRI_UCHAR => i32::from(b[0]),
-                    MRI_INT => i32::from_le_bytes([b[0], b[1], b[2], b[3]]),
-                    // the program ends before these are read
-                    _ => 0,
-                });
+    // mri_marked: a copy of the control volume (its frame 0 is all that is read); the bytes
+    // above for the frontier's growth, else as `int`s
+    let mut marked: Vec<i32> = Vec::new();
+    if frontier_ok {
+        for m in marks8.iter_mut() {
+            if *m == CONTROL_MARKED as u8 {
+                *m = CONTROL_NBR as u8;
             }
         }
+    } else {
+        marked.reserve_exact(ec.n());
+        for z in 0..ec.d {
+            for y in 0..ec.h {
+                for x in 0..ec.w {
+                    let b = elem(ctrl, z, y, x);
+                    marked.push(match ctrl.mtype {
+                        MRI_UCHAR => i32::from(b[0]),
+                        MRI_INT => i32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+                        // the program ends before these are read
+                        _ => 0,
+                    });
+                }
+            }
+        }
+        replace(&mut marked, CONTROL_MARKED, CONTROL_NBR);
     }
-    replace(&mut marked, CONTROL_MARKED, CONTROL_NBR);
     if ctrl.mtype != MRI_UCHAR && ctrl.mtype != MRI_INT {
         log::error_exit(
             g,
@@ -491,16 +555,18 @@ pub fn mri_build_voronoi_diagram(
     // the growth step by step from its frontier: the same marks and values as the full scans
     // below (marks only go from CONTROL_NONE to CONTROL_TMP while the neighbours are marked, and
     // each frontier voxel's mean reads only CONTROL_MARKED voxels, which no step writes)
-    let frontier_ok = ctrl.mtype == MRI_UCHAR
-        && (ec.w, ec.h, ec.d) == (e.w, e.h, e.d)
-        && matches!(ver, Ver::Uchar | Ver::Float | Ver::Short);
     if frontier_ok {
+        const NONE8: u8 = CONTROL_NONE as u8;
+        const MARKED8: u8 = CONTROL_MARKED as u8;
+        const TMP8: u8 = CONTROL_TMP as u8;
+        const NBR8: u8 = CONTROL_NBR as u8;
+        let marked = &mut marks8;
         let mut frontier: Vec<usize> = Vec::new();
         let mut tmp0: Vec<usize> = Vec::new();
         for (p, &m) in marked.iter().enumerate() {
-            if m == CONTROL_NBR {
+            if m == NBR8 {
                 frontier.push(p);
-            } else if m == CONTROL_TMP {
+            } else if m == TMP8 {
                 tmp0.push(p);
             }
         }
@@ -545,8 +611,8 @@ pub fn mri_build_voronoi_diagram(
                 if inner(x, y, z) {
                     for &o in &offs {
                         let j = (p as isize + o) as usize;
-                        if marked[j] == CONTROL_NONE {
-                            marked[j] = CONTROL_TMP;
+                        if marked[j] == NONE8 {
+                            marked[j] = TMP8;
                             next.push(j);
                         }
                     }
@@ -558,8 +624,8 @@ pub fn mri_build_voronoi_diagram(
                         let yi = tc.yi(y + yk);
                         for xk in -1..=1 {
                             let j = ec.at(tc.xi(x + xk), yi, zi);
-                            if marked[j] == CONTROL_NONE {
-                                marked[j] = CONTROL_TMP;
+                            if marked[j] == NONE8 {
+                                marked[j] = TMP8;
                                 next.push(j);
                             }
                         }
@@ -567,11 +633,11 @@ pub fn mri_build_voronoi_diagram(
                 }
             }
             for &p in &frontier {
-                marked[p] = CONTROL_MARKED;
+                marked[p] = MARKED8;
             }
             next.append(&mut tmp0);
             for &p in &next {
-                marked[p] = CONTROL_NBR;
+                marked[p] = NBR8;
             }
             frontier = next;
             let visited = frontier.len() as i32;
@@ -582,9 +648,9 @@ pub fn mri_build_voronoi_diagram(
                 if inner(x, y, z) {
                     for &o in &offs {
                         let j = (p as isize + o) as usize;
-                        if marked[j] == CONTROL_MARKED {
+                        if marked[j] == MARKED8 {
                             n += 1;
-                            mean = add(mean, dv[j]);
+                            mean = add(mean, dv.get(j));
                         }
                     }
                 }
@@ -597,20 +663,16 @@ pub fn mri_build_voronoi_diagram(
                         let yi = t.yi(y + yk);
                         for xk in -1..=1 {
                             let xi = t.xi(x + xk);
-                            if marked[ec.at(xi, yi, zi)] == CONTROL_MARKED {
+                            if marked[ec.at(xi, yi, zi)] == MARKED8 {
                                 n += 1;
-                                mean = add(mean, dv[ed.at(xi, yi, zi)]);
+                                mean = add(mean, dv.get(ed.at(xi, yi, zi)));
                             }
                         }
                     }
                 }
                 if n > 0 {
                     let q = div(mean, n as f32);
-                    dv[ed.at(x, y, z)] = match ver {
-                        Ver::Uchar => f32::from(to_byte(g, q, what)),
-                        Ver::Short => f32::from(nint(g, f64::from(q)) as i16),
-                        Ver::Float => q,
-                    };
+                    dv.put(g, what, ed.at(x, y, z), q);
                     nchanged += 1;
                 }
             }
@@ -656,18 +718,14 @@ pub fn mri_build_voronoi_diagram(
                                 };
                                 if m {
                                     n += 1;
-                                    mean = add(mean, dv[ed.at(xi, yi, zi)]);
+                                    mean = add(mean, dv.get(ed.at(xi, yi, zi)));
                                 }
                             }
                         }
                     }
                     if n > 0 {
                         let q = div(mean, n as f32);
-                        dv[ed.at(x, y, z)] = match ver {
-                            Ver::Float => q,
-                            Ver::Short => f32::from(nint(g, f64::from(q)) as i16),
-                            Ver::Uchar => f32::from(to_byte(g, q, what)),
-                        };
+                        dv.put(g, what, ed.at(x, y, z), q);
                         nchanged += 1;
                     }
                 }
@@ -682,25 +740,22 @@ pub fn mri_build_voronoi_diagram(
     if g.gdiag & DIAG_SHOW != 0 && verbose_on(g) {
         let _ = err.write_all(b"\n");
     }
-    match ver {
-        Ver::Float => put_floats(d, 0, &dv),
-        Ver::Short => {
-            let v: Vec<i16> = dv.iter().map(|&x| x as i16).collect();
-            put_shorts(d, 0, &v);
-        }
-        Ver::Uchar => {
+    match dv {
+        Vals::F(v) => put_floats(d, 0, &v),
+        Vals::S(v) => put_shorts(d, 0, &v),
+        Vals::U(v) => {
             let mut i = 0;
             for z in 0..ed.d {
                 for y in 0..ed.h {
                     for x in 0..ed.w {
-                        set_byte(d, z, y, x, dv[i] as u8);
+                        set_byte(d, z, y, x, v[i]);
                         i += 1;
                     }
                 }
             }
         }
     }
-    if ctrl_bytes.is_some() && ctrl.nframes == 1 {
+    if plain_ctrl && ctrl.nframes == 1 {
         // MRIreplaceValues of a byte volume of one frame: each byte equal to CONTROL_TMP
         for b in ctrl.chunk.as_mut().expect("a plain volume")[..e.n()].iter_mut() {
             if i32::from(*b) == CONTROL_TMP {

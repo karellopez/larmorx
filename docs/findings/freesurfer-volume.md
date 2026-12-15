@@ -1445,3 +1445,45 @@ D's relay 62 and the clean room's relay 28 ran beside them.
   writing the image).
 - Still to do (next relay): `MRIvol2Vol` and `MRIlrswapSeg` on threads (no recorded recon-all step calls
   them), the template's mapping in `mri_robust_template`, the voxelwise functions on plain buffers.
+
+## 37. `MRIvol2Vol` and `MRIlrswapSeg` on threads, the samplers' plain sums, byte morphology, the voxelwise functions on plain buffers (relay 62 of track C, bit for bit)
+
+- `vol2vol.rs` `MRIvol2Vol` on larmorx's thread count (FreeSurfer's OpenMP loop over the target's columns, one
+  value vector per thread): the target's slices handed out in turn, a state copy per thread, each voxel's values
+  stored as `MRIsetVoxVal` stores them (`rows::store_as`: the integer types' clipping and `nint`, with their
+  notices), the serial loop for the whole call at the first message, notice or error. A vector is not fully
+  written only where the sampler prints an error, so elsewhere a voxel's value depends on its point alone; where
+  a sampler refuses the type FreeSurfer's vectors are never written either (measured: `docs/findings/
+  freesurfer-mri-vol2vol.md` §7). `Vt2s`'s rows read once; `set_plain` in the serial loop. Test
+  `the_threaded_vol2vol_gives_one_threads_voxels` (every sampled type, a 64-bit and an RGB source, six target types,
+  four methods and an unknown one, NaN and infinite sources, thin sources, oblique, axis-aligned and NaN
+  matrices, both modes, at 2, 3, 5 and 8 threads).
+- `cma.rs` `MRIlrswapSeg` (FreeSurfer: always parallel, the swaps a reduction): the lists read and converted once
+  (the first notice or message there sends the call to FreeSurfer's loop), the labels read from a plain buffer,
+  the first frame's slices on threads (one thread in the caller's), the counts summed. Test
+  `the_threaded_lrswap_gives_one_threads_clone` against FreeSurfer's loop at 1, 2, 3, 5 and 8 threads.
+- The samplers: `MRIsampleVolume` and `MRIsampleVolumeFrame` through `VolumeSampler` first (its bits, no state);
+  `MRIsampleSeqVolume` from a plain buffer; the sinc sampler's weights normalised once per axis (FreeSurfer divides
+  at each use: the same quotients) and kept per axis for the next point with the same coordinate, window, width
+  and mode; the sinc and B-spline windows read straight. Their sums in plain arithmetic first, again with SSE's
+  NaN rules only when the sum is a NaN: those rules only choose a NaN's payload, and a NaN anywhere makes the sum
+  a NaN (no fused operations either way).
+- Byte morphology (`mriset.rs`): `MRIunion`, `MRIxor`, `MRIdilateThreshLabel`, `MRIdilateInvThreshLabel`
+  (copy, values and destination one-frame byte volumes, the copy's index tables clamping) and `MRIcopyLabel` on
+  their bytes; `MRIfindBrightNonWM`'s neighbour count from the white matter's bytes. Test
+  `byte_fast_paths_give_the_general_loops_bytes` (the same volumes in two frames take the loops).
+- `arith.rs`: the voxelwise functions (`MRIbinarize`, `MRIthreshold`, `MRIscalarMul`'s other types,
+  `MRIabs`/`pos`/`neg`) on plain buffers of every direct type, the voxels in the loops' order (the stores' notices
+  in order); `resize.rs` `MRIchangeType`'s unscaled copy likewise. Test `the_buffer_voxelwise_gives_the_loops_voxels`.
+- `larmorx_core::zlib` `crc32` eight bytes at a time (the gzip trailer of every MGZ; about 50 ms of a 23.6 MB
+  write before).
+- Checks: the real `mri_vol2vol` calls (`validation/probes/fs-vol2vol/real.py`, 96 on 12 runs) identical in both
+  modes with the port at 8 and at 3 threads; the replays below; `mri_convert --left-right-swap-label-table` on
+  ds000005's `aseg.mgz` identical to FreeSurfer's at 1, 4 and 8 threads; `mri_robust_template`'s fMRIPrep call on
+  ds005454-sub-16 identical to FreeSurfer's (template and transforms) at 1, 4 and 8.
+- Timings (medians; FreeSurfer's program and the port alternating in one box; track A's and the spec writer's
+  relays compiling beside, load average up to 23): `mri_vol2vol` (`freesurfer-mri-vol2vol.md` §7); `mri_convert
+  --left-right-swap-label-table` (best of 3) at 1 / 4 / 8 threads 1.44 / 0.76 / 0.72 s against 0.57 / 0.34 / 0.30;
+  `mri_robust_template`'s fMRIPrep call (2 rounds) 51.6 / 50.6 / 51.0 and 62.1 / 66.3 / 64.4 s against 46.5 / 43.6 /
+  43.7 and 54.8 / 51.1 / 50.8 (the B-spline window: 47.3-49.9 to 44.6-46.3 s at one thread); `mri_segment`
+  (ds000005's recorded call, 3 rounds) 32.4 / 30.3 / 32.1 against 23.7 / 19.7 / 20.5 (relay 61: 24.2 / 22.2 / 21.5).

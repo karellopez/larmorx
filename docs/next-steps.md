@@ -62,7 +62,14 @@ still outside the spread on the three heads, mean / 95th percentile 0.746 / 2.29
 its black-box runs show FreeSurfer's renormalisation following the initial placement, five questions to track E;
 track E's relay 30, batch 149, answered them: the renormalisation maps through the affine's placement, not the first
 registration's morph (FS-1482, rule D: kept in both modes until measured), the fit's grid and the scale kept as a
-float, the unfolding's rounds and printed count, FS-275's direction, the momentum step as the whole previous move); if it lands
+float, the unfolding's rounds and printed count, FS-275's direction, the momentum step as the whole previous move;
+its relay 29, batch 150, applied them and wrote the fold descent: the fitted peaks now FreeSurfer's on nearly every
+label, ds005003 inside the spread (0.470 / 1.386 mm), ds000005 0.799 / 2.549 and ds000228 1.053 / 2.873 still outside;
+its energy agrees with FreeSurfer's at FreeSurfer's own morph, but FreeSurfer's descent ends in a lower minimum with
+half the momentum steps, two questions to track E; track E's relay 31, batch 151, found the cause in the spec: FreeSurfer
+limits each node's gradient to a length of 0.3 before the smoothing (`-MAX_GRAD`, which the spec had called "no
+effect"); FreeSurfer's own program without the limit, measured, leaves its spread on ds000228 and stays inside on
+ds000005, so the limit is one missing piece, not the only one); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
@@ -182,6 +189,24 @@ reset on, **one agent at a time**, to save usage:
   renormalisation by structure alignment, which is next) bit for bit against the official program on 34 of 35 command
   lines of a small case (the 35th is `-align-after`) and on four recorded heads with a short schedule; FS-1408..FS-1411.
   Left: the renormalisation for a morph (FS-1482's check), the fold descent's check, the whole program's timing.
+  Track A's relay 69 (batch 151): the renormalisation by structure alignment for a morph, ported (each voxel's prior
+  once, each structure on its bounding box): recon-all's whole `mri_ca_register` call on ds000005 identical to the
+  recording in both modes; 40 of 40 small command lines identical; peak memory 1,206 MiB against FreeSurfer's 1,277;
+  a short schedule 58 / 34 / 31 s against 194 / 179 / 175 at 1 / 4 / 8 threads (the renormalisation 1.3 s against
+  131); FS-1412..FS-1417. Left: the other heads, the whole call's timing, FS-1482's measurement, the fold descent's
+  check, FS-1408 retired in favour of FS-271 (the orchestrator, 2026-12-14), the validation record.
+  Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
+  prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
+  3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,
+  `mri_robust_template`'s fMRIPrep call 46.5 / 43.6 / 43.7 against 51.6 / 50.6 / 51.0, `mri_segment` 23.7 / 19.7 / 20.5
+  against 32.4 / 30.3 / 32.1. Still slower: `mri_vol2vol --interp sinc 3` through an oblique transform at one thread
+  (6.1 against 5.1 s, the correctly rounded cosine).
+  Track D's relay 63 (batch 150): `mri_ca_normalize`'s spec (`specs/mri_ca_normalize.md`, behaviour only, its atlas
+  pieces included) and its open probe (`validation/investigations/freesurfer-mri-ca-normalize-probe/`: its own small
+  atlas and heads, the official program through the oracle cache, `--heads`; the replica as candidate: 122 and 125
+  cases, none different); its ordinary clean room can start from them. The Voronoi diagram's working copies in the
+  destination's type: `mri_ca_normalize`'s peak 587.8 MiB (was 749.1; FreeSurfer 688.2), 16.5 / 16.3 / 15.2 s against
+  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

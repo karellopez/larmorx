@@ -243,6 +243,19 @@ samplers (`gcam_energy.rs`, `gcam_terms.rs`, `morph.rs`) take fs.volume's `Volum
 relay 60) for volumes of bytes, shorts, ints and floats where relay 63 took its byte sampler (speed
 only, the same bits).
 
+Relay 69: `utils/gca.cpp` 14467-14551 (`align_labels`, `gm_labels`, `wm_labels`, `csf_labels`,
+`lh_labels`, `rh_labels`), 14552-14562 (`GCAmapRenormalizeWithAlignment`), 14681-14721
+(`mtl_labels`, `MRImarkPossibleBorders`), 15145-16273 (`GCAcomputeRenormalizationWithAlignment`, the
+morph's branch; the linear branch and the `DIAG_WRITE` files not ported yet), 18783-18991 (the
+morph's half of `GCAbuildMostLikelyVolumeForStructure`: border 0), 19108-19206
+(`set_equilavent_classes`) into `src/renorm_align.rs` (new). Speed only, the same bits: each image
+voxel's prior through the morph computed once (on the run's threads) instead of once per structure;
+each structure's volume, erosions, threshold and histogram on its bounding box with one voxel of zeros
+around it (FreeSurfer's volume is 0 outside the structure); `MRIsegment`'s discarded result skipped
+(its error for more than 32,768 voxels along an axis kept); the atlas's histogram of every label in
+one pass over the nodes. `src/histoscale.rs` (track C's relay 57, edited by track A's relay 69):
+`GCAapplyRenormalization`'s ranks hold `float` probabilities (`LABEL_PROB`, include/gca.h 247-253).
+
 ## Track D's relay 62: what `mri_ca_normalize` needs (queue item 3.3-14, a new file)
 
 | FreeSurfer 8.2.0 | Functions | Module |

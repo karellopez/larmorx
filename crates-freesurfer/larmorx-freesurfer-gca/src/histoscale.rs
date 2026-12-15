@@ -15,7 +15,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_1385;
+use larmorx_core::defects::{FS_22, FS_1385};
 use larmorx_freesurfer_core::diag::check_finite;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -167,6 +167,22 @@ pub fn gca_most_likely_label_volume(
     Ok(m)
 }
 
+/// `bins[peak]` of a label's histogram: a label without classes (both hemispheres removed) has
+/// no peak (-1), and FreeSurfer reads before the bins (FS-22, track D's relay 63): 0 in both
+/// modes, noted.
+fn peak_bin(g: &mut Globals, h: &Histogram, peak: i32) -> f32 {
+    if peak >= 0
+        && let Some(&v) = h.bins.get(peak as usize)
+    {
+        return v;
+    }
+    g.notices.add(
+        &FS_22,
+        format!("GCAhistoScaleImageIntensities: bin {peak}'s value read outside the histogram's arrays (0 used)"),
+    );
+    0.0
+}
+
 /// `float` `bins[b]` of a histogram as FreeSurfer's `int` (`(int)` truncation).
 fn bin_int(h: &Histogram, b: i32) -> i32 {
     h.bins[b as usize] as i32
@@ -223,7 +239,7 @@ pub fn gca_histo_scale_image_intensities(
         };
         let h = gca_get_label_histogram(g, err, gca, wl, r)?;
         let peak = histo_find_highest_peak_in_region(&h, 0, h.nbins);
-        let bp = h.bins[peak as usize];
+        let bp = peak_bin(g, &h, peak);
         let _ = writeln!(
             out,
             "resetting wm mean[{r}]: {} --> {}",
@@ -238,12 +254,12 @@ pub fn gca_histo_scale_image_intensities(
         };
         let h = gca_get_label_histogram(g, err, gca, gl, r)?;
         let peak = histo_find_highest_peak_in_region(&h, 0, h.nbins);
-        gm_means[r] = h.bins[peak as usize];
+        gm_means[r] = peak_bin(g, &h, peak);
         let _ = writeln!(
             out,
             "resetting gm mean[{r}]: {} --> {}",
             cf("%2.0f", f64::from(gm_means[r])),
-            cf("%2.0f", f64::from(h.bins[peak as usize]))
+            cf("%2.0f", f64::from(gm_means[r]))
         );
     }
     let mut gray_white_cnr = sse::sub(wm_means[0], gm_means[0]);
@@ -495,11 +511,14 @@ impl Degrees for f64 {
     }
 }
 
-/// `LABEL_PROB` and `compare_sort_probabilities`' order (by probability, the smaller first).
+/// `LABEL_PROB` and `compare_sort_probabilities`' order (by probability, the smaller first). Its
+/// probability is a `float` (`include/gca.h`): `GCAapplyRenormalization`'s `double` means are
+/// ranked as `float`s (relay 69 of track A: ranked as `double`s, two means within a `float`'s
+/// precision kept another order and the order's repair moved them differently).
 #[derive(Clone, Copy, Debug)]
 struct LabelProb {
     label: i32,
-    prob: f64,
+    prob: f32,
     index: usize,
 }
 
@@ -603,7 +622,7 @@ pub fn gca_apply_renormalization(
                 let mut ranks_before: Vec<LabelProb> = (0..nl)
                     .map(|i| LabelProb {
                         label: labels[i],
-                        prob: means_before[i],
+                        prob: means_before[i] as f32,
                         index: i,
                     })
                     .collect();
@@ -621,7 +640,7 @@ pub fn gca_apply_renormalization(
                 let mut ranks_after: Vec<LabelProb> = (0..nl)
                     .map(|i| LabelProb {
                         label: labels[i],
-                        prob: means_after[i],
+                        prob: means_after[i] as f32,
                         index: i,
                     })
                     .collect();
@@ -669,9 +688,9 @@ pub fn gca_apply_renormalization(
                             break;
                         }
                         means_after[ind_j] = sse::sub64(means_after[ind_j], delta_j);
-                        ranks_after[j].prob = means_after[ind_j];
+                        ranks_after[j].prob = means_after[ind_j] as f32;
                         means_after[ind_i] = sse::sub64(means_after[ind_i], delta_i);
-                        ranks_after[iu].prob = means_after[ind_i];
+                        ranks_after[iu].prob = means_after[ind_i] as f32;
                         // the diagnostic node's line (FreeSurfer prints the means at the ranks'
                         // positions and delta_i twice)
                         if xn == g.gx

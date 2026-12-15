@@ -1032,6 +1032,9 @@ fn window_sum_flat(
             && inside(&win.zi, nk, fl.ext[2])
         {
             let base = f as usize * fl.vpv;
+            // plain arithmetic first: the same numbers wherever no NaN arises (SSE's NaN rules
+            // only choose a NaN's bits, and a NaN anywhere makes the sum a NaN); a NaN sum is
+            // summed again with those rules (relay 62 of track C, speed only)
             let mut interpolated = 0.0f64;
             for k in 0..=nk {
                 let sk = base + win.zi[k] as usize * fl.vps;
@@ -1040,11 +1043,27 @@ fn window_sum_flat(
                     let rj = sk + win.yi[j] as usize * fl.vpr;
                     let mut w = 0.0f64;
                     for i in 0..=ni {
-                        w = add64(w, mul64(wide_bits(at(rj + win.xi[i] as usize)), win.xw[i]));
+                        w += at(rj + win.xi[i] as usize) * win.xw[i];
                     }
-                    w2 = add64(mul64(w, win.yw[j]), w2);
+                    w2 += w * win.yw[j];
                 }
-                interpolated = add64(mul64(w2, win.zw[k]), interpolated);
+                interpolated += w2 * win.zw[k];
+            }
+            if interpolated.is_nan() {
+                interpolated = 0.0f64;
+                for k in 0..=nk {
+                    let sk = base + win.zi[k] as usize * fl.vps;
+                    let mut w2 = 0.0f64;
+                    for j in 0..=nj {
+                        let rj = sk + win.yi[j] as usize * fl.vpr;
+                        let mut w = 0.0f64;
+                        for i in 0..=ni {
+                            w = add64(w, mul64(wide_bits(at(rj + win.xi[i] as usize)), win.xw[i]));
+                        }
+                        w2 = add64(mul64(w, win.yw[j]), w2);
+                    }
+                    interpolated = add64(mul64(w2, win.zw[k]), interpolated);
+                }
             }
             if !b.srcneg && interpolated < 0.0 {
                 interpolated = 0.0;

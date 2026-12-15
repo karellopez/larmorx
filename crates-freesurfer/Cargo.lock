@@ -359,8 +359,16 @@ dependencies = [
 name = "larmorx-freesurfer-topology"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-defect",
+ "larmorx-freesurfer-deform",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
+ "larmorx-freesurfer-surf",
+ "larmorx-freesurfer-volume",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

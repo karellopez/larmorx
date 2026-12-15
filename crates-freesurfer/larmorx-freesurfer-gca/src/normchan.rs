@@ -5,10 +5,10 @@
 //! D's relay 62, queue item 3.3-14): `GCAcomputeSampleCoords` (12735), `GCAnormalizeSamplesOneChannel`
 //! (8235), `GCAnormalizeSamplesAllChannels` (8507) and `GCAregularizeConditionalDensities` (11223).
 //!
-//! Every function takes a voxel-to-voxel linear transform (`t`, its inverse filled here as
-//! `TransformInvert` fills it); a linear transform of another type ends the program as FreeSurfer's
-//! prior-to-source mapping does (`GCApriorToSourceVoxelFloat: needs vox-to-vox transform`), a morph
-//! is not ported yet (the atlas programs' morph paths come with `mri_ca_register`'s).
+//! Every function takes a voxel-to-voxel linear transform or a morph (`t`, inverted here as
+//! `TransformInvert` inverts it; the prior points mapped by [`crate::p2s`], relay 64 of track D);
+//! a linear transform of another type ends the program as FreeSurfer's prior-to-source mapping
+//! does (`GCApriorToSourceVoxelFloat: needs vox-to-vox transform`).
 //!
 //! Defects (`larmorx_core::defects`): FS-1466 (an odd-extent volume's bias field padded with 0),
 //! FS-1467 (an atlas label past the regularization's tables).
@@ -22,8 +22,8 @@ use std::path::Path;
 use larmorx_core::defects::{FS_1466, FS_1467, FS_1472};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{Matrix, rows4x4};
+use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
+use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
@@ -37,7 +37,7 @@ use larmorx_freesurfer_filter::normalize::{
     NormState, mri_3d_use_file_control_points, mri_norm_add_file_control_points,
 };
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
+use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{
     MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc, mri_copy_header,
 };
@@ -49,10 +49,8 @@ use larmorx_freesurfer_volume::resize::{mri_downsample2, mri_upsample2};
 use larmorx_freesurfer_volume::sample::sample_volume_frame;
 
 use crate::gca::{Gca, gca_prior_to_node, gca_source_voxel_to_prior, get_prior};
-use crate::samples::{
-    GcaSample, gca_prior_to_source_voxel, get_node_prior, prior_to_source_matrix,
-    template_to_prior_matrix,
-};
+use crate::p2s::prior_to_source;
+use crate::samples::{GcaSample, get_node_prior, template_to_prior_matrix};
 use crate::transform::{Transform, transform_invert};
 
 /// `NO_BIAS`, `MIN_BIAS`, `MAX_BIAS` (the bias field in thousandths).
@@ -61,48 +59,6 @@ const MIN_BIAS: f32 = 750.0;
 const MAX_BIAS: f32 = 1250.0;
 /// `DEFAULT_DESIRED_WHITE_MATTER_VALUE` (`include/mrinorm.h`).
 const DEFAULT_DESIRED_WHITE_MATTER_VALUE: i32 = 110;
-
-/// A morph where these functions take a linear transform: FreeSurfer's morph paths (the inverse
-/// morph's samples) are not ported yet (status 1).
-pub fn morph_not_ported(err: &mut dyn Write, what: &str) -> Fatal {
-    let _ = writeln!(
-        err,
-        "larmorx-freesurfer: {what} with a nonlinear morph (FreeSurfer's morph paths of the atlas normalization) is not ported yet"
-    );
-    Fatal::Exit(1)
-}
-
-/// The prior-to-source matrix's rows of a voxel-to-voxel transform after `TransformInvert(t, mri)`
-/// (`GCAgetPriorToSourceVoxelMatrix`); another linear type ends the program as
-/// `GCApriorToSourceVoxelFloat` does; a morph is [`morph_not_ported`].
-#[allow(clippy::too_many_arguments)]
-pub fn prior_to_source_rows(
-    g: &mut Globals,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    env: &Environment,
-    dir: Option<&Path>,
-    t: &mut Transform,
-    mri: &Mri,
-    p2t: &Matrix,
-    what: &str,
-) -> Result<[[f32; 4]; 4], Fatal> {
-    if t.ttype == MORPH_3D_TYPE {
-        return Err(morph_not_ported(err, what));
-    }
-    transform_invert(g, out, err, env, dir, t, Some(mri))?;
-    if t.ttype != LINEAR_VOX_TO_VOX {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "GCApriorToSourceVoxelFloat: needs vox-to-vox transform",
-        )?;
-    }
-    let inv = t.lta().inv_xforms[0].m_l.clone().expect("a filled inverse");
-    let m = prior_to_source_matrix(g, out, err, &inv, p2t)?;
-    Ok(rows4x4(&m).expect("a 4 x 4 real matrix"))
-}
 
 /// `GCAcomputeSampleCoords(gca, mri, gcas, nsamples, transform)`: the transform inverted
 /// (`TransformInvert`; a voxel-to-voxel one printed: `INFO: compute sample coordinates transform`
@@ -120,9 +76,6 @@ pub fn gca_compute_sample_coords(
     t: &mut Transform,
     p2t: &Matrix,
 ) -> Result<i32, Fatal> {
-    if t.ttype == MORPH_3D_TYPE {
-        return Err(morph_not_ported(err, "GCAcomputeSampleCoords"));
-    }
     transform_invert(g, out, err, env, dir, t, Some(mri))?;
     if t.ttype == LINEAR_VOX_TO_VOX {
         let _ = writeln!(out, "INFO: compute sample coordinates transform");
@@ -136,10 +89,10 @@ pub fn gca_compute_sample_coords(
     if gcas.is_empty() {
         return Ok(NO_ERROR);
     }
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri, p2t, "GCAcomputeSampleCoords")?;
+    let map = prior_to_source(g, out, err, env, dir, t, mri, p2t, true, true)?;
     let show = verbose_on(g) && g.gdiag & DIAG_SHOW != 0;
     for s in gcas.iter_mut() {
-        let (code, [x, y, z]) = gca_prior_to_source_voxel(g, &rows, mri, [s.xp, s.yp, s.zp]);
+        let (code, [x, y, z]) = map.voxel(g, mri, [s.xp, s.yp, s.zp]);
         if code == NO_ERROR {
             s.x = x;
             s.y = y;

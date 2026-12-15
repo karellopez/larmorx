@@ -83,3 +83,13 @@ filled label and the rest.
   corner only where one of the eight voxels around it holds the label (with `-a`: two different
   values), the same vertices in the same order: ds000005's left hemisphere 0.24 to 0.33 s against
   FreeSurfer's 0.69 to 0.81 s (5 rounds alternating, one thread, three other relays running).
+
+## 4. Speed at equal thread counts
+
+`validation/probes/fs-speed/time_steps.py --steps mri_tessellate mri_tessellate:2` on four recordings (ds000005
+classic, ds000228 v8, ds004173 classic, ds005454 v8: 8 steps), FreeSurfer (`OMP_NUM_THREADS`) and the port
+(`--n-threads`, `reproduce`) alternating, 5 rounds, medians (track A's relay and the spec writer's relay ran
+beside; log `<workspace>/oracles/logs/fs-found-c-r63-tess-runs2.log`): every step 0.24 to 0.27 s against
+FreeSurfer's 0.58 to 0.72 s; the 8 steps 2.0 s against 5.5 s (1 thread), 4.8 s (4) and 5.0 s (8). FreeSurfer
+is about 10 % faster at 4 and 8 threads than at one (an OpenMP loop in its reading or conversion of the volume);
+the port's run is the same at every count (its tessellation has no threads: FreeSurfer's has none).

@@ -35,8 +35,9 @@
 //!
 //! Defects: FS-1412 (an image type `MRIvalRangeFrame` does not read leaves the range unset),
 //! FS-1413 (`FS_USE_HISTO_COMBOS` reads the bin before a histogram's first when it has no peak),
-//! FS-1414 to FS-1416 (the `norm_offset.plt` file of `DIAG_VERBOSE`), FS-1417 (kept: every input
-//! fitted against the atlas's histograms of its first input).
+//! FS-1414 to FS-1416 (the `norm_offset.plt` file of `DIAG_VERBOSE`), FS-279 (every input fitted
+//! against the atlas's histograms of the first input's means: corrected, each input against its own
+//! channel's; FS-1417 until 2026-12-15).
 
 // FreeSurfer's index loops kept as written (several arrays indexed together)
 #![allow(clippy::needless_range_loop)]
@@ -46,7 +47,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1412, FS_1413, FS_1414, FS_1415, FS_1416, FS_1417};
+use larmorx_core::defects::{FS_279, FS_1412, FS_1413, FS_1414, FS_1415, FS_1416};
 use larmorx_freesurfer_core::cscan::{Reader, Scanf};
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
@@ -569,16 +570,30 @@ fn structure_histogram(
     Ok(num)
 }
 
-/// The atlas's histogram of each label (`gcaGetLabelHistogram(gca, label, 0, ..)`, frame 0):
+/// The classes' mean an input's atlas histograms are built from (FS-279): the input's own by
+/// default, the first under `reproduce` (FreeSurfer's `gcaGetLabelHistogram(gca, l, 0, ..)` for
+/// every input); the first for an input the atlas has no channel of (the program then stops).
+fn atlas_frame(g: &Globals, gca: &Gca, frame: i32) -> usize {
+    if frame > 0 && !g.notices.reproduce() && frame < gca.ninputs {
+        frame as usize
+    } else {
+        0
+    }
+}
+
+/// The atlas's histogram of each label (`gcaGetLabelHistogram(gca, label, frame, ..)`: FreeSurfer's
+/// frame 0 for every input, FS-279; the input's own frame by default):
 /// gathered in one pass over the nodes when that pass meets no notice and no message, each
 /// label's counts added in the order of FreeSurfer's pass for that label; otherwise one pass per
 /// label, as FreeSurfer.
 struct LabelHistograms {
     counts: Option<std::collections::HashMap<i32, Vec<f32>>>,
+    /// the classes' mean used (FreeSurfer: 0 for every input, FS-279)
+    frame: usize,
 }
 
 impl LabelHistograms {
-    fn new(g: &mut Globals, gca: &Gca) -> LabelHistograms {
+    fn new(g: &mut Globals, gca: &Gca, frame: usize) -> LabelHistograms {
         let mut tg = g.clone();
         let before = tg.notices.clone();
         let errno = tg.errno;
@@ -593,7 +608,7 @@ impl LabelHistograms {
                         let gc = &gcan.gcs[n];
                         let prior = get_node_prior(&mut tg, gca, label, xn, yn, zn);
                         if prior != 0.0 {
-                            let mut b = nint(&mut tg, f64::from(gc.means[0]));
+                            let mut b = nint(&mut tg, f64::from(gc.means[frame]));
                             b = b.clamp(0, 255);
                             let c = map.entry(label).or_insert_with(|| vec![0.0; 256]);
                             c[b as usize] = sse::add(c[b as usize], prior);
@@ -605,6 +620,7 @@ impl LabelHistograms {
         let clean = tg.notices == before && tg.errno == errno;
         LabelHistograms {
             counts: clean.then_some(map),
+            frame,
         }
     }
 
@@ -624,7 +640,7 @@ impl LabelHistograms {
         label: i32,
     ) -> Result<Histogram, Fatal> {
         let Some(m) = &self.counts else {
-            return gca_get_label_histogram(g, err, gca, label, 0);
+            return gca_get_label_histogram(g, err, gca, label, self.frame);
         };
         let mut h = histo_alloc(g, err, 256)?;
         for b in 0..h.nbins.max(0) as usize {
@@ -738,10 +754,19 @@ pub fn gca_map_renormalize_with_alignment(
             f.computed[l] = 0;
         }
         let _ = writeln!(out, "renormalizing input #{frame}");
-        if frame > 0 {
+        // FS-279 (FS-1417 until 2026-12-15, retired as the same case): FreeSurfer builds every
+        // input's atlas histograms from the classes' first means (`gcaGetLabelHistogram(gca, label,
+        // 0, ..)`); corrected by default (rule A): each input against its own channel's means;
+        // `reproduce`: the first channel's
+        let hframe = atlas_frame(g, gca, frame);
+        if frame > 0 && frame < gca.ninputs {
             g.notices.add(
-                &FS_1417,
-                "GCAcomputeRenormalizationWithAlignment: an input after the first is fitted against the atlas's histograms of its first input (kept)",
+                &FS_279,
+                if g.notices.reproduce() {
+                    "GCAcomputeRenormalizationWithAlignment: an input after the first fitted against the atlas's histograms of the first input's means (FreeSurfer's)"
+                } else {
+                    "GCAcomputeRenormalizationWithAlignment: each input after the first fitted against the atlas's histograms of its own channel's means (FreeSurfer: the first input's)"
+                },
             );
         }
         let (fmin, fmax) = value_range(g, err, mri, frame)?;
@@ -749,7 +774,7 @@ pub fn gca_map_renormalize_with_alignment(
         let mut h_mri = histo_alloc(g, err, nbins)?;
         let mut h_mtl = histo_alloc(g, err, nbins)?;
         let mut h_caudate = histo_alloc(g, err, nbins)?;
-        let hists = LabelHistograms::new(g, gca);
+        let hists = LabelHistograms::new(g, gca, hframe);
         for (j, &l) in ALIGN_LABELS.iter().enumerate() {
             if mri.nframes != gca.ninputs {
                 log::error_exit(
@@ -1494,4 +1519,50 @@ fn write_label_intensities(
         return Err(Fatal::Exit(0));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flash::gca_alloc;
+    use crate::gca::Gc1d;
+    use larmorx_core::defects::UpstreamDefects;
+
+    /// FS-279 on a two-channel atlas (every class of label 2 with means 100 and 50, every prior
+    /// point label 2): the second input's atlas histogram peaks at 50 by default (its own
+    /// channel's means) and at 100 under `reproduce` (FreeSurfer's first-channel means); the first
+    /// input's at 100 in both modes.
+    #[test]
+    fn fs279_each_input_against_its_own_channel() {
+        for (mode, second) in [(UpstreamDefects::Fix, 50), (UpstreamDefects::Reproduce, 100)] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let mut gca =
+                gca_alloc(&mut g, &mut out, &mut err, 2, 2.0, 4.0, [8, 8, 8]).expect("the atlas");
+            for n in &mut gca.nodes {
+                n.labels = vec![2u16].into();
+                n.gcs = vec![Gc1d {
+                    means: vec![100.0, 50.0].into(),
+                    covars: vec![4.0, 0.0, 4.0].into(),
+                    ..Gc1d::default()
+                }]
+                .into();
+                n.nlabels = 1;
+                n.max_labels = 1;
+            }
+            for p in &mut gca.priors {
+                p.labels = vec![2u16].into();
+                p.priors = vec![1.0f32].into();
+                p.nlabels = 1;
+                p.max_labels = 1;
+            }
+            for (frame, want) in [(0, 100usize), (1, second)] {
+                let hframe = atlas_frame(&g, &gca, frame);
+                let hists = LabelHistograms::new(&mut g, &gca, hframe);
+                let h = hists.get(&mut g, &mut err, &gca, 2).expect("a histogram");
+                let full: Vec<usize> = (0..256).filter(|&b| h.counts[b] != 0.0).collect();
+                assert_eq!(full, vec![want], "{mode:?} input {frame}");
+            }
+        }
+    }
 }

@@ -1414,7 +1414,7 @@ defects! {
     FS_278 = "FS-278", "FreeSurfer", true,
         "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
     FS_279 = "FS-279", "FreeSurfer", true,
-        "mri_ca_register's renormalisation builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means";
+        "mri_ca_register's renormalisation (and mri_ca_label's) builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means (reproduce: the first frame's); for an image of bytes the frames after the first never reach a fit in either mode (only the first frame survives the structures' erosion)";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,
@@ -3021,8 +3021,6 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a label outside the label table in the file norm_offset.plt is written outside FreeSurfer's tables; larmorx stops with a clear error, status 1";
     FS_1415 = "FS-1415", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
-    FS_1417 = "FS-1417", "FreeSurfer", true,
-        "mri_ca_register -align-after (and mri_ca_label) renormalizing an atlas of several inputs fits each input's image histograms against the atlas's histograms of its first input; kept in both modes (no multi-input atlas to measure against)";
     FS_1416 = "FS-1416", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,

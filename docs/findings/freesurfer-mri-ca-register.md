@@ -576,11 +576,13 @@ written outside FreeSurfer's arrays; a clear error, status 1), FS-1415 (c: `DIAG
 `norm_offset.plt`, which the same step writes, until `fscanf` fails and then ends the program,
 status 1, unless its last line is the last label; corrected: the reading stops at the end of the
 file), FS-1416 (a: `norm_offset.plt` not writable: written through a null stream; corrected: a clear
-stop, status 1; `reproduce` the crash), FS-1417 (c, kept: with an atlas of several inputs every
-input's image histograms are fitted against the atlas's histograms of the first input's means
-(`gcaGetLabelHistogram(gca, l, 0, ..)` for every frame); for bytes the inputs after the first never
-reach a fit, `MRIerode` of bytes keeping only frame 0; rule D, no multi-input atlas to measure
-against; a notice when an input after the first is renormalized). The `DIAG_VERBOSE` paths cannot be
+stop, status 1; `reproduce` the crash), FS-279 (registered by the replica as FS-1417 until
+2026-12-15, when the orchestrator retired FS-1417 as the same case as track E's FS-279; c: with an
+atlas of several inputs every input's image histograms are fitted against the atlas's histograms of
+the first input's means (`gcaGetLabelHistogram(gca, l, 0, ..)` for every frame); corrected by default
+since relay 70 (rule A: each input against its own channel's means), `reproduce` FreeSurfer's, the
+notice for every input after the first; for bytes the inputs after the first never reach a fit in
+either mode, `MRIerode` of bytes keeping only frame 0). The `DIAG_VERBOSE` paths cannot be
 compared with the official program (no diagnostic setting on an official program: the licence rule).
 
 **Checks.** `validation/probes/fs-careg/program.py`: the small case's `align` (identical in both

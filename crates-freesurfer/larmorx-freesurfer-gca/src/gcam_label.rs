@@ -345,9 +345,8 @@ fn main_loop(
                     break;
                 }
                 load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                let log_p = gca_compute_conditional_log_density(
-                    g, out, err, libm, wm_gc, &vals, ni,
-                )?;
+                let log_p =
+                    gca_compute_conditional_log_density(g, out, err, libm, wm_gc, &vals, ni)?;
                 if log_p > max_log_p {
                     max_log_p = log_p;
                     min_dist = yk;
@@ -365,9 +364,8 @@ fn main_loop(
                     break;
                 }
                 load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                let log_p = gca_compute_conditional_log_density(
-                    g, out, err, libm, wm_gc, &vals, ni,
-                )?;
+                let log_p =
+                    gca_compute_conditional_log_density(g, out, err, libm, wm_gc, &vals, ni)?;
                 if log_p > max_log_p {
                     max_log_p = log_p;
                     min_dist = yk;
@@ -448,14 +446,13 @@ fn row_neighbour(g: &mut Globals, gcam: &Gcam, x: i32, y: i32, z: i32, dy: i32) 
 /// indices...`, and `voxel (<x>, <y>, <z>) = <v> added to voxlist at <i>` for `Gx Gy Gz`, as
 /// `VLSTcreate` prints them. Speed only (relay 70): the label term ran both over the whole volume
 /// in each of its up to 100 passes.
-fn label_std_list<'a>(
-    g: &Globals,
-    out: &mut dyn Write,
-    dist: &Mri,
-    whalf: i32,
-) -> VoxelList<'a> {
+fn label_std_list<'a>(g: &Globals, out: &mut dyn Write, dist: &Mri, whalf: i32) -> VoxelList<'a> {
     let fz = |f: f32| f.abs() < f32::EPSILON;
-    let (w, h, d) = (dist.vg.width.max(0), dist.vg.height.max(0), dist.vg.depth.max(0));
+    let (w, h, d) = (
+        dist.vg.width.max(0),
+        dist.vg.height.max(0),
+        dist.vg.depth.max(0),
+    );
     let (wu, hu) = (w as usize, h as usize);
     let n = wu * hu * d as usize;
     let a: Vec<f32> = (0..n).map(|i| fget(dist, i)).collect();
@@ -465,7 +462,11 @@ fn label_std_list<'a>(
         if fz(m) {
             continue;
         }
-        let (x, y, z) = ((i % wu) as i32, ((i / wu) % hu) as i32, (i / (wu * hu)) as i32);
+        let (x, y, z) = (
+            (i % wu) as i32,
+            ((i / wu) % hu) as i32,
+            (i / (wu * hu)) as i32,
+        );
         let mut wcubed = 0.0f32;
         let mut variance = 0.0f32;
         for z0 in -whalf..=whalf {

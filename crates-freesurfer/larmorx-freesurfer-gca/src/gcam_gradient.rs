@@ -21,8 +21,8 @@ use larmorx_freesurfer_volume::arith::Pair;
 
 use crate::gca::Gca;
 use crate::gcam::{
-    GCAM_POSITION_INVALID, GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD, Gcam, cma_label_to_name,
-    atlas_volume, gcam_compute_metric_properties,
+    GCAM_POSITION_INVALID, GCAM_X_GRAD, GCAM_Y_GRAD, GCAM_Z_GRAD, Gcam, atlas_volume,
+    cma_label_to_name, gcam_compute_metric_properties,
 };
 use crate::gcam_energy::gcam_compute_sse;
 use crate::gcam_init::gc_of;

@@ -1951,8 +1951,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // LARMORX_MEASURE_FS1482=morph-inverse the affine's index volumes (GCAMinit's) are
         // dropped, so TransformInvert computes the first registration's own inverse and the
         // renormalization maps through it (relay 70)
-        if r
-            .env
+        if r.env
             .get("LARMORX_MEASURE_FS1482")
             .is_some_and(|v| v == "morph-inverse")
         {

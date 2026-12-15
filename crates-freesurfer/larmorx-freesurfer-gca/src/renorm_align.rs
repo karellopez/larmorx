@@ -1534,7 +1534,10 @@ mod tests {
     /// input's at 100 in both modes.
     #[test]
     fn fs279_each_input_against_its_own_channel() {
-        for (mode, second) in [(UpstreamDefects::Fix, 50), (UpstreamDefects::Reproduce, 100)] {
+        for (mode, second) in [
+            (UpstreamDefects::Fix, 50),
+            (UpstreamDefects::Reproduce, 100),
+        ] {
             let mut g = Globals::new(mode);
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let mut gca =

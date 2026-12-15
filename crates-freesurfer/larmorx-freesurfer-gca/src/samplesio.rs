@@ -25,7 +25,7 @@ use larmorx_core::defects::{FS_1388, FS_1389};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{Matrix, rows4x4};
+use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
@@ -52,10 +52,10 @@ use crate::gca::{
 };
 use crate::histoscale::gca_label_mean;
 use crate::samples::{
-    GcaSample, OUTSIDE_LOG_P, gca_prior_to_source_voxel, gca_sample_mah_dist, load_vals,
-    prior_to_source_matrix, sample_covariance_determinant, template_to_prior_matrix,
+    GcaSample, OUTSIDE_LOG_P, gca_sample_mah_dist, load_vals, sample_covariance_determinant,
+    template_to_prior_matrix,
 };
-use crate::transform::{Transform, transform_invert, transform_set_mri_vol_geom_to_dst};
+use crate::transform::{Transform, transform_set_mri_vol_geom_to_dst};
 
 /// `NO_BIAS`, `MIN_BIAS`, `MAX_BIAS` (`GCAnormalizeSamples`' bias field, in thousandths).
 const NO_BIAS: i32 = 1000;
@@ -76,25 +76,6 @@ fn write(
     fname: &str,
 ) -> Result<i32, Fatal> {
     mri_write(g, out, err, env, dir, mri, fname, None, MGZ_INTENT_UNKNOWN)
-}
-
-/// The inverse of a voxel-to-voxel transform as `TransformInvert(transform, mri)` fills it, and
-/// the prior-to-source matrix's rows (`GCAgetPriorToSourceVoxelMatrix`).
-#[allow(clippy::too_many_arguments)]
-fn prior_to_source_rows(
-    g: &mut Globals,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    env: &Environment,
-    dir: Option<&Path>,
-    t: &mut Transform,
-    mri: &Mri,
-    p2t: &Matrix,
-) -> Result<[[f32; 4]; 4], Fatal> {
-    transform_invert(g, out, err, env, dir, t, Some(mri))?;
-    let inv = t.lta().inv_xforms[0].m_l.clone().expect("a filled inverse");
-    let m = prior_to_source_matrix(g, out, err, &inv, p2t)?;
-    Ok(rows4x4(&m).expect("a 4 x 4 real matrix"))
 }
 
 /// `GCAwriteSamples(gca, mri, gcas, nsamples, fname)`: a byte volume of `mri`'s extent and header
@@ -181,9 +162,11 @@ pub fn gca_transform_and_write_samples(
         MRI_UCHAR,
     )?;
     mri_copy_header(g, out, err, mri, Some(&mut dst))?;
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri, p2t)?;
+    // relay 64 of track D: a morph too ([`crate::p2s`])
+    let map =
+        crate::p2s::prior_to_source(g, out, err, env, dir, t, mri, p2t, false, !gcas.is_empty())?;
     for s in gcas.iter_mut() {
-        let (code, [xv, yv, zv]) = gca_prior_to_source_voxel(g, &rows, &dst, [s.xp, s.yp, s.zp]);
+        let (code, [xv, yv, zv]) = map.voxel(g, &dst, [s.xp, s.yp, s.zp]);
         if code != NO_ERROR {
             continue;
         }
@@ -255,11 +238,13 @@ pub fn gca_transform_and_write_sample_pvals(
     )?;
     mri_copy_header(g, out, err, mri, Some(&mut dst))?;
     transform_set_mri_vol_geom_to_dst(g, err, t, &mut dst)?;
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri, p2t)?;
+    // relay 64 of track D: a morph too ([`crate::p2s`])
+    let map =
+        crate::p2s::prior_to_source(g, out, err, env, dir, t, mri, p2t, false, !gcas.is_empty())?;
     let nu = gca.ninputs.max(1) as usize;
     let mut vals = vec![0f32; nu];
     for s in gcas.iter_mut() {
-        let (code, [xv, yv, zv]) = gca_prior_to_source_voxel(g, &rows, &dst, [s.xp, s.yp, s.zp]);
+        let (code, [xv, yv, zv]) = map.voxel(g, &dst, [s.xp, s.yp, s.zp]);
         if code != NO_ERROR {
             continue;
         }
@@ -327,9 +312,11 @@ pub fn gca_transform_and_write_sample_means(
         gca.ninputs,
     )?;
     mri_copy_header(g, out, err, mri, Some(&mut dst))?;
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri, p2t)?;
+    // relay 64 of track D: a morph too ([`crate::p2s`])
+    let map =
+        crate::p2s::prior_to_source(g, out, err, env, dir, t, mri, p2t, false, !gcas.is_empty())?;
     for s in gcas.iter_mut() {
-        let (code, [xv, yv, zv]) = gca_prior_to_source_voxel(g, &rows, &dst, [s.xp, s.yp, s.zp]);
+        let (code, [xv, yv, zv]) = map.voxel(g, &dst, [s.xp, s.yp, s.zp]);
         if code != NO_ERROR {
             continue;
         }
@@ -363,7 +350,9 @@ pub fn gca_remove_outlying_samples(
     p2t: &Matrix,
     nsigma: f32,
 ) -> Result<i32, Fatal> {
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri, p2t)?;
+    // relay 64 of track D: a morph too ([`crate::p2s`])
+    let will_map = gcas.iter().any(|s| s.label > 0);
+    let map = crate::p2s::prior_to_source(g, out, err, env, dir, t, mri, p2t, false, will_map)?;
     let nu = gca.ninputs.max(1) as usize;
     let mut vals = vec![0f32; nu];
     let mut nremoved = 0;
@@ -371,7 +360,7 @@ pub fn gca_remove_outlying_samples(
         if s.label <= 0 {
             continue;
         }
-        let (code, [x, y, z]) = gca_prior_to_source_voxel(g, &rows, mri, [s.xp, s.yp, s.zp]);
+        let (code, [x, y, z]) = map.voxel(g, mri, [s.xp, s.yp, s.zp]);
         if code != NO_ERROR {
             continue;
         }
@@ -600,10 +589,21 @@ pub fn gca_normalize_samples(
             }
         }
     }
-    let rows = prior_to_source_rows(g, out, err, env, dir, t, mri_in, p2t)?;
+    // relay 64 of track D: a morph too ([`crate::p2s`])
+    let map = crate::p2s::prior_to_source(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        t,
+        mri_in,
+        p2t,
+        false,
+        !gcas.is_empty(),
+    )?;
     for s in gcas.iter_mut() {
-        let (code, [xv, yv, zv]) =
-            gca_prior_to_source_voxel(g, &rows, &mri_dst, [s.xp, s.yp, s.zp]);
+        let (code, [xv, yv, zv]) = map.voxel(g, &mri_dst, [s.xp, s.yp, s.zp]);
         if code != NO_ERROR {
             continue;
         }

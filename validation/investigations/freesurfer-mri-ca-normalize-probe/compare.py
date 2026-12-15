@@ -15,7 +15,8 @@ becomes ``reproduce`` and then ``fix``), each in a folder of its own holding a c
 exit status, standard output and error (the run's time, the case's folder and the candidate's ``larmorx:`` notices
 aside) and every file written (FreeSurfer's provenance aside: ``larmorx_validation.freesurfer.files``).
 ``reproduce`` must give FreeSurfer's on every case; ``fix`` may differ only with a notice. ``--heads`` adds cases on
-recorded heads (their ``nu.mgz``, ``brainmask.mgz`` and ``transforms/talairach.lta`` with FreeSurfer's atlas).
+recorded heads (their ``nu.mgz``, ``brainmask.mgz`` and ``transforms/talairach.lta`` with FreeSurfer's atlas; and
+each classic head's nonlinear morph, ``transforms/talairach.m3z``, in its place).
 
 No case gives the official program a diagnostic setting (``-v``, ``-diag`` or any ``DIAG*`` variable): its licence
 check prints the licence file from a diagnostic level of 1. The probe refuses such a case.
@@ -85,6 +86,15 @@ CENTRE = (0.5, -2.0, 1.0)
 MDC = ((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))  # the x, y, z axes' directions
 #: The recorded heads (``oracles/freesurfer-8.2.0/runs/<run>/``) for ``--heads``.
 HEAD_RUNS = ("ds000005-sub-01-classic", "ds004173-sub-603309-v8")
+#: The recorded heads whose nonlinear morph (``transforms/talairach.m3z``) ``--heads`` also uses.
+MORPH_RUNS = (
+    "ds000005-sub-01-classic",
+    "ds000228-sub-pixar008-classic",
+    "ds002422-sub-02-classic",
+    "ds004173-sub-603309-classic",
+    "ds005003-sub-RS001-classic",
+    "ds005454-sub-16-classic",
+)
 ATLAS = "RB_all_2020-01-02.gca"
 #: ``--keep``: each case's folders and its sides' standard output and error kept in the work folder
 KEEP = False
@@ -448,23 +458,24 @@ def cases(seed: int, n: int) -> list[Case]:
 
 
 def heads(ws: Path) -> tuple[Path, list[Case]]:
-    """The recorded heads' files (``nu.mgz``, ``brainmask.mgz``, ``talairach.lta``) copied once, and their cases."""
+    """The recorded heads' files (``nu.mgz``, ``brainmask.mgz``, ``talairach.lta``, and ``talairach.m3z`` where
+    the stream made one) copied once, and their cases."""
     root = ws / "oracles" / "inputs" / "fs-canorm-open" / "heads"
     atl = str(ws / FS_HOME / "average" / ATLAS)
     out: list[Case] = []
-    for run in HEAD_RUNS:
+    for run in dict.fromkeys(HEAD_RUNS + MORPH_RUNS):
         d = root / run
-        if not (d / ".complete-v2").exists():
+        if not (d / ".complete-v3").exists():
             subj = next(p for p in (ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects").iterdir()
                         if p.name != "fsaverage")  # fmt: skip
             d.mkdir(parents=True, exist_ok=True)
             for name in ("nu.mgz", "brainmask.mgz"):
                 shutil.copy2(subj / "mri" / name, d / name)
             (d / "transforms").mkdir(exist_ok=True)
-            shutil.copy2(
-                subj / "mri" / "transforms" / "talairach.lta", d / "transforms" / "talairach.lta"
-            )
-            (d / ".complete-v2").write_text("complete\n", encoding="utf-8")
+            for name in ("talairach.lta", "talairach.m3z"):
+                if (subj / "mri" / "transforms" / name).exists():
+                    shutil.copy2(subj / "mri" / "transforms" / name, d / "transforms" / name)
+            (d / ".complete-v3").write_text("complete\n", encoding="utf-8")
     # recon-all's spelling of the transform's name (the cache keys a file by its content)
     call = ["-mask", "brainmask.mgz", "nu.mgz", atl, "transforms/talairach.lta", "norm.mgz"]
     for run in HEAD_RUNS:
@@ -473,6 +484,15 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
     for opts in (["-n", "2"], ["-prior", "0.5"], ["-extra_norm", "0.1"], ["-noedit", "1", "-dilate", "1"],
                  ["-fsamples", "fs.mgz", "-n", "1"]):  # fmt: skip
         out.append(Case([*opts, *call], folder=first))
+    # the nonlinear morph in place of the linear transform: recon-all's call on each head, then
+    # the options that map the atlas through it on the first
+    mcall = ["-mask", "brainmask.mgz", "nu.mgz", atl, "transforms/talairach.m3z", "norm.mgz"]
+    for run in MORPH_RUNS:
+        out.append(Case(["-c", "ctrl_pts.mgz", *mcall], folder=f"heads/{run}"))
+    mfirst = f"heads/{MORPH_RUNS[0]}"
+    for opts in (["-n", "2"], ["-fsamples", "fs.mgz", "-n", "1"], ["-nsamples", "ns.mgz", "-n", "1"],
+                 ["-debug_voxel", "120", "110", "130", "-n", "1"]):  # fmt: skip
+        out.append(Case([*opts, *mcall], folder=mfirst))
     return root.parent, out
 
 

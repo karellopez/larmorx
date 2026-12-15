@@ -172,3 +172,57 @@ marks as full-size `float` and `int` arrays, where FreeSurfer holds one byte arr
   33.2 / 31.9 s at 1 / 4 / 8 threads, the same outputs at every count (relay 62: 19.8 / 20.7 / 20.5 s). The closed
   probe `validation/probes/fs-canorm/` again: seed 1 88 cases, 76 identical, 12 undefined, 0 different; seed 2 108,
   85, 23, 0. The record `docs/validation/freesurfer-mri-ca-normalize` redone from these runs.
+
+## 7. Relay 64: a nonlinear morph (`.m3z`)
+
+`mri_ca_normalize` takes a GCA morph in place of the linear transform (`TransformRead` of a `.m3z`, FreeSurfer's
+"transform (lta/xfm/m3d)"); recon-all does not call it so, but every classic head has one
+(`mri/transforms/talairach.m3z`). FreeSurfer's paths for a morph, all reached by the program:
+
+- `GCApriorToSourceVoxelFloat` (gca.cpp 1236-1339), whose morph branch maps the prior point to the template voxel
+  (`GCApriorToVoxelReal`: `mri_tal__`'s RAS-to-voxel times `prior_i_to_r__`, through `TransformWithMatrix`), passes it
+  to `TransformSampleInverse` as `int`s (the C conversion of the `double`s: truncation; x86-64's `cvttsd2si` for NaN
+  or values out of range) and **drops its status**: an invalid node's position is used, and the float function
+  answers `NO_ERROR`; `GCApriorToSourceVoxel` then marks a point outside the volume (as `float`) and rounds it
+  (`nint`). Used by `GCAcomputeSampleCoords`, `GCAcomputeLogSampleProbability` (per sample, where the linear case
+  multiplies by one matrix), `GCAremoveOutlyingSamples`, `GCAtransformAndWriteSamples` (`-fsamples`, `-nsamples`,
+  `-W`'s samples).
+- `GCAsourceVoxelToPrior` (1052-1126): `TransformSample`, which reads the morph's inverse index volumes; they exist
+  because `GCAcomputeSampleCoords`' `TransformInvert` made them (`GCAMinvert` on the input's grid) before any forward
+  mapping. Used by `getGCAP` (`-fsamples`' prior frame), `GCAfindSourceGC` (the uniform regions of
+  `find_control_points`), `copy_ctrl_points_from_volume` (`-r`, `-long`), the file control points' bias
+  (`GCAnormalizeSamplesOneChannel`) and `-debug_voxel`.
+- Every `TransformInvert` after the first finds the index volumes made and does nothing (`GCAMinvert` returns).
+
+The replica: fs.gca's new `p2s.rs` (`PriorToSource`: the linear rows or the morph; `prior_to_source`, what every
+mapping function does first; the morph's `GCAcomputeLogSampleProbability`), taken by `normchan.rs`' sample coordinates
+and track C's `samplesio.rs` (its five mapping functions; the linear bits unchanged), and `control.rs`' source classes
+through the morph. No new defect: the dropped status of an invalid node is FreeSurfer's design for a morph (rule C:
+kept; the node's position is still the morph's best estimate there).
+
+Results (2026-12-15, the replica from 1afe3fe2):
+
+- ds000005 classic with its morph (recon-all's call otherwise): standard output, `norm.mgz` and `ctrl_pts.mgz`
+  identical to the official program's (`reproduce`); FreeSurfer 54 s, the replica 33 s at one thread (the first run).
+- The open probe's morph cases (`validation/investigations/freesurfer-mri-ca-normalize-probe/`, `--heads`, 1007 to
+  1016: recon-all's call on the six classic heads, and on ds000005 `-n 2`, `-fsamples`, `-nsamples`,
+  `-debug_voxel`): 10/10 identical with `reproduce`; the default 2 identical, 8 with notices (FS-1461, FS-1469,
+  FS-225: the morph file's first bytes tried as a GE Signa header while its type is identified, GLIBC-07).
+- The linear call unchanged: the 12 recorded steps REPRODUCED with `reproduce` (the default 12 differ by FS-1461 and
+  GLIBC-07, as before); the closed probe `validation/probes/fs-canorm/` seed 1 (88 cases: 76 identical, 12
+  undefined, 0 different) and seed 2 with 20 combinations (88: 72, 16, 0).
+- The closed probe with five morph lines in its prelude (recon-all's call, `-fsamples`/`-nsamples`, the float input
+  with `-n 2`, `-debug_voxel`, `-f`'s control points; `morph.m3z`: the probe atlas's 8^3 nodes moved as `init.lta`'s
+  inverse and by eighths of a voxel): seed 1 93 cases (81 identical, 12 undefined, 0 different), seed 2 with 40
+  combinations 113 (90, 23, 0). Golden: 7 cases (two through the morph), the official SHA-256 `d14150f0...` equal to
+  `reproduce`'s at 1 and 3 threads; the default `34ff983d...`.
+- Speed through ds000005's morph (`time_ca_normalize.sh` with `XFORM=talairach.m3z`, both programs alternating in
+  one box, beside track A's relay 70 and track E's relay 32; `validation/probes/fs-speed/time-ca-normalize-morph-r64.log`):
+  medians FreeSurfer 55.0 / 52.2 / 51.5 s, the replica 33.5 / 30.1 / 29.7 s at 1 / 4 / 8 threads, the outputs the
+  same at every count. FreeSurfer's morph call takes about 20 s more than its linear one, the replica's about 14 s
+  more (not profiled; the work the linear call does not have is mainly the morph's inverse index volumes, made once
+  on the input's 256^3 grid by `GCAMinvert`: a Voronoi diagram and 50 soap-bubble passes per index volume).
+- Memory through the morph (`tests/parity/test_memory_peak.py`'s `morph` case, one thread): 1347.5 MiB with
+  `reproduce`, 1347.1 by default, against FreeSurfer's 1417.1 (the linear call 587.8 / 587.4 against 688.2).
+- Track C's functions that now map through `p2s.rs` keep their bits: `mri_em_register`'s golden cases and its
+  replays on ds000005 (classic and v8, three steps, `reproduce`, 8 threads) REPRODUCED.

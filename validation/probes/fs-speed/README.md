@@ -27,6 +27,13 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
 - `surf_cases.sh <fs_surfio_probe> <cases> <first> <last> <work>`: each line of an fs-surfio case file
   alone, FreeSurfer's `fssurfio` and the port's probe; `flr dvs <surface> 0 0000000000000000` lines
   time a surface's read.
+- `time_ca_normalize.sh <larmorx-freesurfer> <rounds> <threads...> -- <head> <work>`: `mri_ca_normalize`'s recorded
+  call on one head, FreeSurfer and the port (`reproduce`) alternately at each thread count, the outputs compared
+  (track D's relay 62; `XFORM=talairach.m3z`: the head's nonlinear morph in place of `talairach.lta`, relay 64).
+- `time_surf_read_threads.sh <fs_surfio_probe> <rounds> <threads...> -- <head> <work>`: a surface read
+  (`flr dvs <surface> 0 0000000000000000`) of the head's four white and pial surfaces, FreeSurfer's `fssurfio`
+  (`OMP_NUM_THREADS`) and the port's probe (`FS_SURFIO_PROBE_THREADS`) alternately at each thread count, the outputs
+  compared (relay 64 of track D: `validation/probes/fs-surfio/README.md`, "Measured 2026-12-15").
 - `time_vol2vol_threads.sh <rounds> <threads list> <name filter> <work> <label=larmorx-freesurfer>...`: FreeSurfer's
   `mri_vol2vol` (`OMP_NUM_THREADS`) and the port's builds (`--n-threads`, `fix`) alternately on ds000005's v8
   volumes at each thread count (the vsinus prior, nearest, trilinear, cubic, sinc with a half-width of 3 on the

@@ -69,7 +69,7 @@ its energy agrees with FreeSurfer's at FreeSurfer's own morph, but FreeSurfer's 
 half the momentum steps, two questions to track E; track E's relay 31, batch 151, found the cause in the spec: FreeSurfer
 limits each node's gradient to a length of 0.3 before the smoothing (`-MAX_GRAD`, which the spec had called "no
 effect"); FreeSurfer's own program without the limit, measured, leaves its spread on ds000228 and stays inside on
-ds000005, so the limit is one missing piece, not the only one); if it lands
+ds000005, so the limit is one missing piece, not the only one); its relay 30, batch 152, added the limit: single runs 0.644 / 1.725, 0.486 / 1.773 and 0.509 / 1.624 mm against the band's 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 on the three heads, about twice FreeSurfer's folds left, two questions to track E; the trial is judged on several runs (the orchestrator, 2026-12-14): four per head, their mean against the band's largest values, the band not loosened (the spec's §6.3 and `compare.py trial`, track E's relay 32, batch 152, which also found the folds' cause in the spec: the barrier's original volumes are the affine placement's throughout); if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
@@ -112,7 +112,7 @@ reset on, **one agent at a time**, to save usage:
   trees, `mrisp.cpp` and fs.deform's integration parameters, 3.7-14's DICOM series); glibc's double `acos` stays
   correctly rounded in `reproduce` too, as the user decided for FSL on 2026-11-04 (GLIBC-07: one unit in the last
   place on 0.05 % of arguments, no LGPL data in larmorx). Its clean rooms trail: fs.core, fs.maths, fs.mri and
-  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io, fs.labels, fs.filter and fs.surfio, each when track E
+  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io (its spec ready through part 5, §34-39, track E's relay 32, batch 152), fs.labels, fs.filter and fs.surfio, each when track E
   has made its spec ready.
 - **Wave 3.2 (the volume programs, `docs/freesurfer/queue.md` 3.2-01 to 3.2-41), by track** (the orchestrator,
   2026-11-18): **A** `mri_convert` (3.2-04 to 07), `mri_info`, `lta_convert`, `mri_add_xform_to_header`,
@@ -206,7 +206,7 @@ reset on, **one agent at a time**, to save usage:
   atlas and heads, the official program through the oracle cache, `--heads`; the replica as candidate: 122 and 125
   cases, none different); its ordinary clean room can start from them. The Voronoi diagram's working copies in the
   destination's type: `mri_ca_normalize`'s peak 587.8 MiB (was 749.1; FreeSurfer 688.2), 16.5 / 16.3 / 15.2 s against
-  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits.
+  FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits. Track D's relay 64 (batch 152): `mri_ca_normalize` with a nonlinear morph (`.m3z`): FreeSurfer's morph paths (fs.gca's `p2s.rs`), bit for bit on the six classic heads' morphs and four options, the spec's §6.1 with the morph's crossings, 33.5 / 30.1 / 29.7 s against FreeSurfer's 55.0 / 52.2 / 51.5 at 1 / 4 / 8 threads, 1,347.5 MiB against 1,417.1; the surface normals on threads as FreeSurfer's, the same bits; a surface read still slower (3.24 / 2.82 / 2.68 s against 2.40 / 1.84 / 1.66: FreeSurfer runs three more of its loops on threads, and the replica's vertex records are larger), track D's next relay.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

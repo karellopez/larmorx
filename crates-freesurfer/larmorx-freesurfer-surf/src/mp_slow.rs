@@ -30,6 +30,7 @@ use crate::mp::{
     triangle_props, vertex_area_share, vertex_face_area, vertex_normal, vface, vix,
 };
 use crate::mris::Mris;
+use crate::par;
 
 fn usz(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
@@ -54,53 +55,86 @@ fn set_area_normal(mris: &mut Mris, fno: usize) {
     facenorm::set_face_norm(mris, fno, n[0], n[1], n[2]);
 }
 
+/// What `MRIScomputeNormals`' face loop does with a face: a ripped face makes its vertices border
+/// vertices; another face with an unripped vertex gets its normal; the rest keep theirs.
+pub(crate) enum FaceStep {
+    Border,
+    Normal([f32; 3]),
+    Keep,
+}
+
 /// `MRIScomputeNormals(mris)`: as the copy's ([`crate::mp`]'s `MRISMP_computeNormals`) on the
 /// surface: each ripped face makes its vertices border vertices; each other face with an unripped
 /// vertex gets the cross product of two edges as its cached normal; each unripped vertex, in up
 /// to five rounds, its unit normal and area (its original area too when negative), a degenerate
 /// vertex moved with its 1-hop neighbours and retried. A vertex whose normal cannot be computed in
-/// five rounds keeps its normal. Returns `NO_ERROR`.
+/// five rounds keeps its normal. The face loop and each round's vertex loop run on the run's
+/// threads (`g.threads`, as FreeSurfer's OpenMP loops), with the one thread's result at any count.
+/// Returns `NO_ERROR`.
 pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mut Mris) -> i32 {
     let nv = usz(mris.nvertices);
-    for k in 0..usz(mris.nfaces) {
-        let f = mris.face(k);
-        let v = f.v;
-        if f.ripflag != 0 {
-            for n in 0..3 {
-                mris.vertex_mut(vix(v[n])).border = 1;
+    // relay 64 of track D: FreeSurfer runs the face loop and each round's vertex loop on OpenMP's
+    // threads (their iterations never meet: borders are set to the same value, each face writes
+    // its own normal, each vertex its own values); here the values are computed on the run's
+    // threads and stored in order ([`par::map_store`]), the one thread's result at any count
+    par::map_store(
+        g.threads,
+        usz(mris.nfaces),
+        mris,
+        |m, k| {
+            let f = m.face(k);
+            if f.ripflag != 0 {
+                FaceStep::Border
+            } else if (0..3).any(|vi| m.vertex(vix(f.v[vi])).ripflag == 0) {
+                FaceStep::Normal(face_area_normal(face_xyz(m, k)))
+            } else {
+                FaceStep::Keep
             }
-        } else if (0..3).any(|vi| mris.vertex(vix(v[vi])).ripflag == 0) {
-            set_area_normal(mris, k);
-        }
-    }
+        },
+        |m, k, step| match step {
+            FaceStep::Border => {
+                let v = m.face(k).v;
+                for n in 0..3 {
+                    m.vertex_mut(vix(v[n])).border = 1;
+                }
+            }
+            FaceStep::Normal(n) => facenorm::set_face_norm(m, k, n[0], n[1], n[2]),
+            FaceStep::Keep => {}
+        },
+    );
     let mut pending: Vec<usize> = (0..nv).filter(|&k| mris.vertex(k).ripflag == 0).collect();
     let mut trial = 0;
     while trial < 5 && !pending.is_empty() {
         let mut next = Vec::new();
-        for &k in &pending {
-            let r = {
-                let m: &Mris = mris;
+        par::map_store(
+            g.threads,
+            pending.len(),
+            mris,
+            |m, p| {
                 vertex_normal(
                     sg,
                     m,
-                    k,
+                    pending[p],
                     &|f| m.face(f).ripflag != 0,
                     &|f| m.face(f).v,
                     &|v| xyz(m, v),
                 )
-            };
-            match r {
-                Some((snorm, area)) => {
-                    let v = mris.vertex_mut(k);
-                    v.area = vertex_area_share(sg, area);
-                    if v.origarea < 0.0 {
-                        v.origarea = v.area;
+            },
+            |m, p, r| {
+                let k = pending[p];
+                match r {
+                    Some((snorm, area)) => {
+                        let v = m.vertex_mut(k);
+                        v.area = vertex_area_share(sg, area);
+                        if v.origarea < 0.0 {
+                            v.origarea = v.area;
+                        }
+                        (v.nx, v.ny, v.nz) = (snorm[0], snorm[1], snorm[2]);
                     }
-                    (v.nx, v.ny, v.nz) = (snorm[0], snorm[1], snorm[2]);
+                    None => next.push(k),
                 }
-                None => next.push(k),
-            }
-        }
+            },
+        );
         if next.is_empty() {
             break;
         }

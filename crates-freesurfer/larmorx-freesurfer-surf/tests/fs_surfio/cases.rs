@@ -2914,8 +2914,20 @@ pub fn run_line_with(
     mode: UpstreamDefects,
     sg: SurfGlobals,
 ) -> (String, Vec<&'static str>) {
+    run_line_on(line, mode, sg, 1)
+}
+
+/// [`run_line_with`] on `threads` threads (`Globals::threads`: the loops FreeSurfer runs on
+/// OpenMP's threads; relay 64 of track D). The answers never depend on it.
+pub fn run_line_on(
+    line: &str,
+    mode: UpstreamDefects,
+    sg: SurfGlobals,
+    threads: usize,
+) -> (String, Vec<&'static str>) {
     let shared = Shared::default();
-    let g = Globals::new(mode);
+    let mut g = Globals::new(mode);
+    g.threads = threads.max(1);
     let b = Shared(shared.0.clone(), Some(g.stderr.written.clone()));
     let mut cx = Ctx {
         g,

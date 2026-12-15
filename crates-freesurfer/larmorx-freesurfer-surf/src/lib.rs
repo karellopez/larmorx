@@ -128,6 +128,7 @@ pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
 pub mod overlap;
+pub(crate) mod par;
 pub mod patchread;
 pub mod positions;
 pub mod project;

@@ -256,6 +256,18 @@ around it (FreeSurfer's volume is 0 outside the structure); `MRIsegment`'s disca
 one pass over the nodes. `src/histoscale.rs` (track C's relay 57, edited by track A's relay 69):
 `GCAapplyRenormalization`'s ranks hold `float` probabilities (`LABEL_PROB`, include/gca.h 247-253).
 
+Track A's relay 70 (speed only, the same bits; no new FreeSurfer source): the serial node scans of
+`mri_ca_register`'s registration on the run's threads (`parts`, `parts_mut` in `src/gcam_slabs.rs`:
+whole columns of `x` per thread, the results taken in order): in `src/gcam_label.rs` (gcamorph.cpp's
+`gcamLabelTerm` and its helpers, 8553-9115) the main loop's node tests, `copy_deltas`, `final_update`,
+`post_ant_consistency`'s nodes, the status reset and the outlier passes' control marks, and
+`remove_label_outliers`' `MRIstdNonzero` + `VLSTcreate` computed at the distance volume's nonzero voxels
+only (`label_std_list`); in `src/gcam_gradient.rs` `gcamSmoothGradient`'s `GCAMwriteMRI` and
+`gcamReadMRI` of the gradient fields and `gcamLimitGradientMagnitude`; in `src/gcam_energy.rs` the
+node labels and `gcamLabelEnergy`'s scan (its `float` sum still in node order); in `src/gcam_terms.rs`
+`gcamLogLikelihoodTerm`'s variances (in their order of first appearance); in `src/gcam_unfold.rs`
+`GCAMreadPositionsFromMRI`'s float path.
+
 ## Track D's relay 62: what `mri_ca_normalize` needs (queue item 3.3-14, a new file)
 
 | FreeSurfer 8.2.0 | Functions | Module |

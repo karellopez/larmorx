@@ -19,8 +19,11 @@ its relay 26 (2026-12-09)**, the same way (§24's plan on the same probe, rebuil
 way (§33's plan on the same probe, rebuilt with part 4's commands and its case files; parts 1 to 3's hashes checked on
 the rebuilt probe, §9.2, §18.2 and §24.2; §31's integer and float fields stated). **Part 5 (§34-39) by its relay 32
 (2026-12-15)**, the same way (§39's plan on the same probe, rebuilt with part 5's commands; parts 1 to 4's hashes
-checked on the rebuilt probe; §34's diagnostic bits, §37's verbose lines and §38's matrix printing stated). Each part
-says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34: none). Only the
+checked on the rebuilt probe; §34's diagnostic bits, §37's verbose lines and §38's matrix printing stated). **Part 6
+(§40-47) by its relay 33 (2026-12-15)**, the same way (§47's plan on the same probe, rebuilt with part 6's commands and
+compressed case files; parts 1 to 5's hashes checked on the rebuilt probe; §40's conventions for the clean room, §43's
+allocation before the type and FS-1485 stated). Each part says which of its functions FreeSurfer runs on threads
+(§1, §10, §19, §25, §34, §40: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -1957,8 +1960,9 @@ type is read as before in both modes.
   parameters and tags are the file's own; `reproduce` reads them from the frames' bytes; **(observed)**: a tensor
   volume's frame 0 read alone then takes a tag length from the voxels and ends the program at its allocation, status
   254). The volume is allocated before the type is looked at (`specs/freesurfer-mri.md` §4): a type of no known
-  size (bitmap 5, double complex 8, a number outside §26's list such as 99) ends the program there with `could not
-  allocate memory for slice 1 out of 1` (an error), status 1; a type the allocation takes but this reader does not
+  size (bitmap 5, double complex 8, a number outside §26's list such as 99) is refused there (FS-55: by default the
+  error `unsupported MRI data type: <type>`, status 1; FreeSurfer, and `reproduce`, end with `could not allocate
+  memory for slice 1 out of 1`, status 1, **(observed)**); a type the allocation takes but this reader does not
   store (long 2, RGB 9) gives `mghRead: unsupported type <t>` below, no volume (**(observed)**, `irules6`; the header
   alone of each is read). The bytes per slice are `width x height x bytes per voxel` in
   a 32-bit `int` (a negative count: `errno` ENOMEM, the C library's failed allocation). Each slice
@@ -2070,23 +2074,131 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
   unoriented standard error open for writing only gets EINVAL from glibc's internal `fdopen`; a port follows
   the first case, and the open probe makes standard error byte-oriented before each call, §47).
 
-## 47. Validation plan (part 6)
+## 47. Validation plan (part 6, black box)
 
-- The probe's commands: `mrh` (`MRIreadHeader` with a type: unknown, MGH, Bruker, NIfTI, COR),
-  `mri` (`MRIreadInfo`), `mrd` (`mri_read` with voxels), `mgr` (`mghRead` with or without voxels
-  and frames -3 to 2), `rrr` (`regio_read_register`), with `Gdiag` 0, `DIAG_INFO`, `DIAG_SHOW` with
-  `DIAG_VERBOSE`, the frame-list switch on and off, `FS_SKIP_TAGS` and `FS_MGZIO_USEVOXELBUFREAD`.
-  The MGH files are built from the format: extents 1 to 4 (0, -1, 2 or 300 at times), frames 0 to
-  3, every type FreeSurfer names and an unknown one, the RAS flag 1, 0, -1, 2, voxel sizes and
-  cosines with NaNs, infinities and signed zeros, voxels with NaN and infinite floats, 0 to 5 scan
-  parameters, 0 to 4 tags of every kind above (lengths the file does not have, negative ones,
-  talairach names of 990 to 1,100 bytes, `.xfm` files beside them right, cut, singular, of other
-  types, inverted), plain or compressed, whole or cut, the compressed stream cut; names with
-  `#frames` and `@format` in both orders, missing files, names without `/`. `register.dat` files
-  with 0 to 21 values, special numbers and the four method words; `.lta` names (counted, not
-  compared, until fs.volume's `LTAread` is wired). Lines of formats not ported, of crashes (FS-76,
-  FS-249, FS-253 to FS-258) and of skips beyond 256 MiB (FS-178, the probe's memory limit) are
-  counted, not compared; those with numbers from memory (FS-49, FS-167) compared apart.
+Made ready for the clean room by the spec finisher's relay 33 (2026-12-15). The replica's own checks (§47.6, the
+replica author's record) are not part of this plan.
+
+### 47.1 The probe
+
+Part 6's commands on the same prebuilt probe as parts 1 to 5 (§9.1; the probe folder's README, "Commands of part 6",
+says what each takes and prints): `mrh` (`MRIreadHeader` with a type, the frame-list switch set), `mri`
+(`MRIreadInfo`), `mrd` (`mri_read` with the voxels: §42's reading with the name's frames), `mgr` (`mghRead` with or
+without the voxels and a frame: -1, 0 to 2, -2, -3), `xfm` (§45's reader: the status and the transform it leaves,
+type, inverse flag and matrices) and `rrr` (§46: `regio_read_register`'s result, subject, resolutions, intensity,
+matrix, method and `errno`). Each prints the volume read in full (every header field §43 and §44 set, the frames,
+the colour table, the morph's fields, the voxel-to-RAS matrices and the voxels' bytes) and `errno`. The case's files
+are made before each call (part 4's entries, and compressed ones: the README's `G` entries, whole or with the
+compressed stream cut). The fixture's absolute folder is printed as `<fx>` in every result, standard output and
+standard error, so the lines do not depend on where the loop runs. `MRIreadType` is not called (§42: it is
+`mri_read` with the voxels after FreeSurfer's licence check). Part 6's commands can reach FreeSurfer's licence check
+(the README's "The licence check"): the loop never gives them a diagnostic level above 0, and in the probe's
+environment a call that reaches it would end with `FREESURFER_HOME is not defined` without reading a licence (no line
+of part 6 does, **(observed)**). The probe was rebuilt for part 6 (from commit 4b0bd026, sha256 `f9d21822...`; the
+build adds part 6's calls and the `G` entries); parts 1 to 5's cases are unchanged and their hashes were checked on
+it (§9.2, §18.2, §24.2, §33.2, §39.2): @@OLDPARTS@@
+
+### 47.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)**
+on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry
+re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-15, log
+`oracles/logs/fs-io-probe-r33-part6-final-2026-12-15.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `imgh` | 41 to 44 | 500 | 79 | 54 | 0 | `8e6775ab9b66d135a6174848a78c138242c36bf675ab013ef5e2a8ba142e1d57` |
+| `itag6` | 44, 45 | 400 | 14 | 46 | 0 | `ed63c452097a1d679e1303bfd6282f9bd9c5be7ae616f61d5ed2c04e9cfab28a` |
+| `ixfm` | 45 | 300 | 0 | 0 | 0 | `fa421d909a0ef853eca896b3d6386010956ec28a482e13405ccef78499d87060` |
+| `ireg` | 46 | 300 | 0 | 0 | 0 | `2ce7adb909ab555b86c4e5825245c796bf8314e8c5342849a70d549f0798d65a` |
+| `irules6` | 41 to 46 | 194 | 8 | 10 | 0 | `baeb6a0d101d52c063cfcb599b02b92ec790437b5191c5d54cd06fba0ac7e84f` |
+| all | | 1,694 | 101 | 110 | 0 | |
+
+With `--seed 13`, without the cache, the same day: `imgh` `564a7b6e...` (86 memory or crash, 67 exits), `itag6`
+`69e6c5e2...` (8, 30), `ixfm` `e3e100b1...` (0), `ireg` `d80468f6...` (0), `irules6` as above (**(observed)**). The
+exits are the programs' ends: status 254 where an allocation fails (a tag length taken from bytes that are no length,
+a size beyond the probe's 1 GiB of address space: §11's skip, §43's sizes, FS-178), status 1 where the volume's
+allocation refuses a type of no known size (§43, FS-55). No line reaches the licence check (no `FREESURFER_HOME`
+message in any line, **(observed)**).
+
+The groups are the README's: `imgh` (§41 to §44: 500 MGH files, extents 1 to 4 (0, -1 or 300 at times), 0 to 3
+frames, every type FreeSurfer names and 99, versions 0, 1, 2, 257, 513 and -1, the RAS flag 1, 0, -1 or 2, voxel sizes
+and cosines plausible or with NaNs, infinities and signed zeros, voxels with NaN, infinite and signed-zero floats, 0 to
+5 scan parameters, then (with all five) 0 to 4 tags of the kinds of `itag6`; plain (`.mgh`, `.MGH`) or compressed
+(`.mgz`, `.mgh.gz`, `.MGZ`), whole or cut, the compressed stream cut at times; names with frames or a format at times;
+read by `mgr`, `mrd`, `mrh` or `mri`, with `FS_SKIP_TAGS` or `FS_MGZIO_USEVOXELBUFREAD` at times and `Gdiag` 0,
+`DIAG_INFO` or `DIAG_SHOW` with `DIAG_VERBOSE`), `itag6` (§44: 400 small whole volumes followed by one to three sets
+of 0 to 4 tags of every kind: command lines of right, longer and shorter lengths and FS-257's lengths, phase-encoding
+directions, field strengths of 2, 4 and 8 bytes, the three matrix tags, talairach names (tags 30 and 31) of a file
+that exists (a valid, cut, singular or damaged `.xfm`, or one of another type), of a missing file, of a folder, of
+990 to 1,100 bytes (FS-254), with or without `transforms/talairach.xfm` beside the volume, frames (one or two, with
+4 extra bytes at times), the old colour table, the NIfTI-only tags 7, 8 and 45, the morph's metadata, geometries
+(tags 10 and 15) and labels, other numbers and 0; cut at times), `ixfm` (§45: 300 `.xfm` files: one linear transform,
+two, inverted, singular, all-zero rows, other types, numbers that do not convert, damaged headers, cut; names with
+and without `.xfm`, missing, a folder), `ireg` (§46: 300 `register.dat` files of 0 to 21 values with special numbers
+and every method word, missing files) and the fixed cases of `irules6` (§41's names with `mrd` and `mrh` at both
+switch settings: frames and formats in both orders, every frame error, an empty name, a missing file, the unreadable
+file, a name ending in `/`, a name without a folder; each type read by `mgr` with and without its voxels and frame
+0; a file cut at each field of the header, plain and compressed; names of other extensions; a folder and an
+unreadable file named `.mgh`; `register.dat` files cut after each value, with each method word and a word of 999
+bytes; `.xfm` files right, singular, of two transforms, empty). The memory and crash lines are FS-255's header
+reads with a frame list (`CRASH 11`), FS-167's cut numbers, files whose type's voxels are read past the file's end,
+tags whose lengths take memory (FS-178, FS-257), FS-254's long talairach names, and the volumes with an extent of 0,
+for which FreeSurfer prints the allocation's `MRI::Shape::Shape(): volume size must be greater than 0 in every
+dimension` (`specs/freesurfer-mri.md` §4) and then divides by zero (`CRASH 8`; a clean room ends without a crash, the
+line allowed where FreeSurfer did not finish).
+
+### 47.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-76, FS-178, FS-249, FS-253, FS-254, FS-255,
+FS-256, FS-257 or FS-258 (FreeSurfer crashes there, writes past its buffers or reads memory it never wrote); and on a
+line where it noted FS-49 or FS-167 (§17.1's numbers cut by the end of the file), unless every such notice says it
+gave FreeSurfer's bytes (`as in FreeSurfer`: that line is compared with `--mode reproduce`). Every other line is
+compared in both modes: the volume's every printed field and voxel, the transform's matrices, the registration's
+values, `errno`, every message byte for byte (the readers' errors and the NUL byte of FS-01 in `reproduce`, the
+warnings of the NIfTI-only tags, `DIAG_INFO`'s and `DIAG_SHOW`'s lines, `.xfm` reader's errors); in `--mode
+reproduce` also FreeSurfer's readings of FS-1485 (`fix` with a notice). The probe as its own candidate: no
+unexplained difference in either mode; part 6's 1,694 lines 1,688 identical and 6 different on memory lines only, the same in both
+modes (**(observed)**, 2026-12-15, log `oracles/logs/fs-io-probe-r33-part6-final-2026-12-15.log`); @@SELFALL@@
+
+### 47.4 The defects of part 6 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | a NUL byte and a newline after the text of an error (§40) | no NUL byte | FreeSurfer's | compared in `reproduce`; `fix` with a notice |
+| FS-49, FS-167 | numbers cut by the end of the file (§17.1; an MGH header cut in its sizes and type, §43) | the header: `mghRead(<name>, <frame>): read error`, no volume (rule B); other numbers §17.1's rule | reading goes on, the cut numbers as §17.1 says | slot lines: compared in `reproduce` where noted `as in FreeSurfer`, else allowed |
+| FS-55 | a volume of a type of no known size (bitmap, double complex, unknown numbers) allocated (§43) | `unsupported MRI data type: <type>`, status 1 | FreeSurfer's `could not allocate memory for slice 1 out of 1`, status 1 | compared in `reproduce`; `fix` with a notice |
+| FS-76 | a compressed skip whose last piece is 0 bytes divides by zero (§43) | no read | the same | allowed in both modes |
+| FS-177 | a tag skip's message shows the length's low 32 bits (§11) | the length | FreeSurfer's | as FS-01 |
+| FS-178 | a tag length FreeSurfer allocates first and cannot (§11, §17, §44) | the skip's message and status 254, or the bytes the file has | the same | allowed in both modes |
+| FS-249 | a name of 1,024 bytes or more once the working directory is put before it (§41) | used whole | the same | allowed in both modes (no case builds one from the folder, §47.5) |
+| FS-253 | the NIfTI header extension's RAS-transform tag (9) in an MGH file crashes FreeSurfer (§44) | skipped | the same | allowed in both modes |
+| FS-254 | a talairach tag of 1,024 bytes or more, or a folder name of 975 bytes or more (§44) | the whole name | the same | allowed in both modes |
+| FS-255 | the header of a float volume read with a frame list crashes FreeSurfer (§42) | the check skipped | the same | crash lines; allowed in both modes |
+| FS-256 | `FS_MGZIO_USEVOXELBUFREAD`: a frame after the first written past the one-frame volume; a volume without slices crashes (§43) | the frame into the volume's only frame | the same | allowed in both modes |
+| FS-257 | a command-line or phase-encoding tag of a negative length or one beyond the machine's memory (§44) | the bytes the file has | the same | allowed in both modes |
+| FS-258 | `register.dat`'s words of 1,000 bytes or more; an `.lta` without transforms (§46) | the whole word; sizes 0 | the same | allowed in both modes |
+| FS-1485 | the frames after those `mghRead` reads are not passed over: the scan parameters and tags come from their bytes (§43) | passed over first (rule A) | FreeSurfer's | compared in `reproduce`; `fix` with a notice |
+
+### 47.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: names whose length
+near FreeSurfer's limits comes from the working directory (FS-249, FS-254's folders: a line's result would depend on
+where the loop runs), `FS_MGZIO_TIMING`'s times, `.lta` registration files (§46's first case, the LTA reader of
+`specs/freesurfer-volume.md` §21), other formats' readers that `mri_read` dispatches to (their parts), volumes beyond
+the probe's 1 GiB of address space, other platforms' `errno` values and messages (Linux's are the reference). Golden
+cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
+
+### 47.6 What the replica measured (not part of this plan)
+
+The replica author's own probe (closed to the clean room) ran `mrh`, `mri`, `mrd`, `mgr` and `rrr` with `Gdiag` 0,
+`DIAG_INFO`, `DIAG_SHOW` with `DIAG_VERBOSE`, the frame-list switch on and off, `FS_SKIP_TAGS` and
+`FS_MGZIO_USEVOXELBUFREAD`, on MGH files of the forms above and `.lta` names, and compared the replica's every line
+with the official build's; lines of formats not yet ported, of crashes and of skips beyond 256 MiB were counted, not
+compared.
 
 ## 48. Conventions of part 7 (Bruker ParaVision studies)
 

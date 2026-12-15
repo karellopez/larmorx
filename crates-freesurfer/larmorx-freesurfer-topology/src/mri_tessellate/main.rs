@@ -368,7 +368,9 @@ fn remove_non_hippo_voxels(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Resul
                 let v = mri_get_vox_val(g, r.err, mri, x, y, z, 0, 0)?;
                 let l = nint(g, f64::from(v));
                 if !HIPPO_BYTES.contains(&l) && !HIPPO_OTHER.contains(&l) {
-                    larmorx_freesurfer_mri::voxel::mri_set_vox_val(g, r.err, mri, x, y, z, 0, 0.0, 0)?;
+                    larmorx_freesurfer_mri::voxel::mri_set_vox_val(
+                        g, r.err, mri, x, y, z, 0, 0.0, 0,
+                    )?;
                 }
             }
         }
@@ -464,7 +466,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     diag_init(g, r.env, r.out);
     g.progname = NAME.to_owned();
     let mut o = Options::default();
-    let gii = env.get("FS_GII").is_some_and(|v| v.as_encoded_bytes() == b".gii");
+    let gii = env
+        .get("FS_GII")
+        .is_some_and(|v| v.as_encoded_bytes() == b".gii");
     if gii {
         o.use_mris_tessellate = true;
     }

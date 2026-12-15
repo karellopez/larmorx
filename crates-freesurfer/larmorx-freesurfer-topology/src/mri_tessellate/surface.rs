@@ -118,7 +118,8 @@ impl Vox<'_> {
     /// `MRIvox(mri, j, i, im)` of a voxel inside.
     #[inline(always)]
     fn at(&self, im: i32, i: i32, j: i32) -> i32 {
-        let k = (im as usize * self.height as usize + i as usize) * self.width as usize + j as usize;
+        let k =
+            (im as usize * self.height as usize + i as usize) * self.width as usize + j as usize;
         i32::from(self.bytes[k])
     }
 }

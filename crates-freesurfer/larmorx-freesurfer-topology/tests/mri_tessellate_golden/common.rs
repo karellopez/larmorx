@@ -228,7 +228,7 @@ pub fn digest(path: &Path) -> String {
         if let Some(a) = text.find("ProgramArguments:") {
             let tail = &text[a..];
             let end = tail.find("  ProgramVersion").unwrap_or(tail.len());
-            h.update(tail[..end].as_bytes());
+            h.update(&tail.as_bytes()[..end]);
         }
     } else {
         h.update(rest);

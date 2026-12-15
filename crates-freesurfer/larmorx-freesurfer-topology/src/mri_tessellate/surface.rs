@@ -134,6 +134,33 @@ fn facep(v: &Vox, lim: &Limits, p: [i32; 6]) -> bool {
     a != b && (a == lim.value || b == lim.value || lim.all_flag)
 }
 
+/// A necessary condition for the corner `(imnr, i, j)` to be a vertex, read from the (up to) eight
+/// voxels around it: one of them the label (with `-a`: two of them different), since every face of
+/// `facep` joins two of them and needs one of the label (or two different values). Most corners
+/// fail it, so the twelve exact tests run only near the surface (the port's own speed-up; the
+/// vertices are the same).
+#[inline(always)]
+fn may_be_vertex(v: &Vox, lim: &Limits, imnr: i32, i: i32, j: i32) -> bool {
+    let (z0, z1) = ((imnr - 1).max(0), imnr.min(v.depth - 1));
+    let (y0, y1) = ((i - 1).max(0), i.min(v.height - 1));
+    let (x0, x1) = ((j - 1).max(0), j.min(v.width - 1));
+    if z0 > z1 || y0 > y1 || x0 > x1 {
+        return false;
+    }
+    let first = v.at(z0, y0, x0);
+    for z in z0..=z1 {
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let a = v.at(z, y, x);
+                if (lim.all_flag && a != first) || (!lim.all_flag && a == lim.value) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// The state of `make_surface`: the lists and the two face tables (6 planes each).
 struct State<'a> {
     v: Vox<'a>,
@@ -304,6 +331,9 @@ pub fn make_surface(
         }
         for i in 0..=ynum {
             for j in 0..=xnum {
+                if !may_be_vertex(&s.v, &s.lim, imnr, i, j) {
+                    continue;
+                }
                 let hit = FACEP.iter().any(|d| {
                     facep(
                         &s.v,

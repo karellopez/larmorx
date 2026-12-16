@@ -175,6 +175,10 @@ class Batch:
     slot: str = ""
     # the probe's runs without address-space randomization (setarch -R; every group since relay 25)
     fixed_layout: bool = True
+    # relay 34 (imat4, imatz): a line where FreeSurfer timed out is hashed as one where it crashed (no
+    # result either way): their readings that end by filling the address space take 0.3 to 6 seconds,
+    # so whether one crashes before the alarm or reaches it depends on the machine's load
+    timeout_unstable: bool = False
 
 
 class Gen:
@@ -3295,7 +3299,7 @@ class Gen:
         for _ in range(500):
             data = self.damage(r, self.mat4(r, multi=r.random() < 0.3))
             L.append(self.mat_reads(r, data))
-        return [Batch("imat4", "imat4", alarm1(L), both=BOTH5)]
+        return [Batch("imat4", "imat4", alarm3(L), both=BOTH5, timeout_unstable=True)]
 
     def imat5(self) -> list[Batch]:
         """§37 on version 5 files of both orders: every numbers type, small and normal names and
@@ -3314,7 +3318,7 @@ class Gen:
         for _ in range(300):
             data = self.damage(r, self.mat5(r, compressed=True))
             L.append(self.mat_reads(r, data, v5=True))
-        return [Batch("imatz", "imatz", alarm1(L), both=BOTH5)]
+        return [Batch("imatz", "imatz", alarm3(L), both=BOTH5, timeout_unstable=True)]
 
     def irules5(self) -> list[Batch]:
         """Fixed cases of §35 to §38: the mosaics' divisions by zero and overflow (FS-229), each
@@ -3900,6 +3904,14 @@ def alarm1(lines: list[str]) -> list[str]:
     return [ln if ln.startswith("@") else "@1 " + ln for ln in lines]
 
 
+def alarm3(lines: list[str]) -> list[str]:
+    """``imat4`` and ``imatz`` with an alarm of 3 seconds (relay 34, ``alarm_times.py``): their calls
+    that finish with a result take at most 0.8 seconds in any of the four runs (the guard allocator's
+    included); the others end by a crash when the address space is full (after 0.3 to 6 seconds, as
+    the reading goes) or never, and both count as no result (``Batch.timeout_unstable``)."""
+    return [ln if ln.startswith("@") else "@3 " + ln for ln in lines]
+
+
 def gz_stored(p: bytes, final: int = 1) -> bytes:
     """A deflate stored block holding p (RFC 1951 §3.2.4), final or not."""
     return bytes([final]) + struct.pack("<HH", len(p), len(p) ^ 0xFFFF) + p
@@ -4243,7 +4255,7 @@ def main() -> int:
                 # a memory line, or one where FreeSurfer crashed, may change from run to run: only
                 # its place counts
                 head = ln.split(b" ", 1)[0].decode()
-                unstable = mem or head == "CRASH"
+                unstable = mem or head == "CRASH" or (b.timeout_unstable and head == "TIMEOUT")
                 d.update(b"<memory>\n" if unstable else ln + b"\n")
                 c["calls"] += 1
                 c["unstable"] += unstable

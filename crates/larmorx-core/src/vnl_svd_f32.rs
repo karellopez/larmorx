@@ -465,7 +465,10 @@ pub fn vnl_svd_f32_full(m: &[f32], rows: usize, cols: usize) -> SvdF32 {
         saved.len() == k + 2
             && saved[k] == m as u32
             && saved[k + 1] == iter as u32
-            && s.iter().chain(e.iter()).map(bits).eq(saved[..k].iter().copied())
+            && s.iter()
+                .chain(e.iter())
+                .map(bits)
+                .eq(saved[..k].iter().copied())
     };
     let mut saved = Vec::with_capacity(s.len() + e.len() + 2);
     save(&mut saved, &s, &e, m_, iter);

@@ -214,8 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{op['cases']} cases; `reproduce` {r.get('SAME', 0)} identical, {r.get('DIFFERS', 0)} "
         f"different, {r.get('candidate only', 0)} on the port only (`-g 20 3`: FreeSurfer never "
         f"ends, FS-1137); `fix` {f.get('SAME', 0)} identical, {f.get('FIXED', 0)} different with a "
-        f"notice, {f.get('DIFFERS', 0)} without"
-        + (" (COMPARE-PASS)." if op["passed"] else "."),
+        f"notice, {f.get('DIFFERS', 0)} without" + (" (COMPARE-PASS)." if op["passed"] else "."),
         "",
         "`validation/probes/fs-smooth/check.py` (the same cases without the heads, `reproduce`): "
         f"{cp['same']} identical, {cp['differ']} different, {cp['port_only']} on the port only"
@@ -251,9 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         "`validation/probes/fs-speed/time_steps.py`: recon-all's four calls per head, both programs "
         "alternating in one memory box, the same thread count on both sides (FreeSurfer's "
         "`OMP_NUM_THREADS`), the sum of the four calls' medians in seconds (other agents ran beside "
-        "them)"
-        + (f"; {a.measured}" if a.measured else "")
-        + ":",
+        "them)" + (f"; {a.measured}" if a.measured else "") + ":",
         "",
     ]
     for s in rec["speed"]:

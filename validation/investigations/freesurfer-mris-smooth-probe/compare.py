@@ -227,7 +227,9 @@ def main() -> int:
             err, notes = split_notices(err)
             got = (rc, out, err, files_of(d, gv))
             if ref is None:
-                print(f"{name} [{mode}]: candidate only, exit {rc}, {len(got[3])} files; notices {notes}")
+                print(
+                    f"{name} [{mode}]: candidate only, exit {rc}, {len(got[3])} files; notices {notes}"
+                )
                 continue
             diffs = differences(ref, got)
             if not diffs:

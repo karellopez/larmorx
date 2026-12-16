@@ -344,8 +344,7 @@ pub fn compute_second_fundamental_form_thresholded(
                 m_tmp2.set_relt(r as i32 + 1, c as i32 + 1, dot_float(&ucols[r], &ucols[c]));
             }
         }
-        let (cond_no, inverted) =
-            condition_and_inverse(g, io, &m_tmp2, &mut m_inverse, &mut svd)?;
+        let (cond_no, inverted) = condition_and_inverse(g, io, &m_tmp2, &mut m_inverse, &mut svd)?;
         let mut evalues = [0.0f32; 3];
         if !inverted {
             nbad += 1;

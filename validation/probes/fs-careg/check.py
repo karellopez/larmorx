@@ -261,7 +261,9 @@ SETS["levelfold"] = ["pos", "talairach.m3z",
                      "rms"]  # fmt: skip
 
 
-def reflected_lattice(sp: float, f: float, width: int = 10, height: int = 8, depth: int = 8) -> list[str]:
+def reflected_lattice(
+    sp: float, f: float, width: int = 10, height: int = 8, depth: int = 8
+) -> list[str]:
     """``lattice <sp>``, then every node set to its lattice position reflected along x (its x
     position ``sp * f * (width - 1 - x)``): every node folded (relay 71)."""
     ops = ["lattice", repr(sp)]

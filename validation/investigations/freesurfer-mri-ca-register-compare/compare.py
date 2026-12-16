@@ -150,7 +150,7 @@ def read_mgz(path: Path) -> tuple[np.ndarray, np.ndarray, bytes]:
     raw = unzip(path) if path.suffix == ".mgz" else path.read_bytes()
     _v, w, h, d, _f, kind = struct.unpack(">6i", raw[0:24])
     sizes = np.array(struct.unpack(">3f", raw[30:42]), dtype=np.float64)
-    dtype = {0: ">u1", 1: ">i4", 3: ">f4", 4: ">i2"}[kind]
+    dtype = {0: ">u1", 1: ">i4", 3: ">f4", 4: ">i2", 10: ">u2"}[kind]
     n = w * h * d
     data = np.frombuffer(raw, dtype=dtype, count=n, offset=284)
     return data.reshape(d, h, w).transpose(2, 1, 0), sizes, raw
@@ -247,10 +247,30 @@ def xfm_input(head: str) -> list[Path]:
     return [p] if p.is_file() else []
 
 
+def to_ushort(path: Path) -> None:
+    """Rewrite a one-frame byte MGZ volume in place as unsigned 16-bit voxels (type 10), the same
+    values, header and tags (an input of another type for the program, ``ushort_blur.py``)."""
+    raw = unzip(path)
+    _v, w, h, d, f, kind = struct.unpack(">6i", raw[0:24])
+    if kind != 0 or f != 1:
+        raise SystemExit(f"{path}: only one-frame byte volumes are converted")
+    n = w * h * d
+    data = np.frombuffer(raw, dtype=np.uint8, count=n, offset=284).astype(">u2").tobytes()
+    out = raw[0:20] + struct.pack(">i", 10) + raw[24:284] + data + raw[284 + n :]
+    path.write_bytes(gzip.compress(out, compresslevel=6, mtime=0))
+
+
 def register(
-    head: str, variant: str, threads: int, seed: int | None, extra: tuple[str, ...] = ()
+    head: str,
+    variant: str,
+    threads: int,
+    seed: int | None,
+    extra: tuple[str, ...] = (),
+    ushort: bool = False,
 ) -> dict:
     mri = prepare(head, variant, seed)
+    if ushort:  # the same values as unsigned 16-bit voxels
+        to_ushort(mri / "norm.mgz")
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     t0 = time.monotonic()
     done = oracle_cache.run(

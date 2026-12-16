@@ -5125,7 +5125,7 @@ Gaussian classifier atlas: classes on a node grid, label priors on a prior grid)
 chosen by the name's start frame (`#<n>`; none: -1); the frame range is not applied to the result, and the result is
 not checked for NaN. After the atlas is read: `reading frame <start frame> of gca` (standard output). The atlas is
 read as follows (every number big-endian: `int` 32 bits, `float` IEEE single; a name holding `.gcz` anywhere is read
-through zlib, which also reads plain data as it is).
+as a **gzip** file (RFC 1952, zlib's gzip file functions: a file starting with the gzip magic `1f 8b` is decompressed, any other file, a bare zlib stream included, is read as plain data as it is; relay 34 of the spec writer, from the `mri_ca_register` clean room's item 218)).
 
 1. **Opening.** A name that cannot be opened: `GCAread(<name>): could not open file` (an error, `ERROR_BADPARM`, after
    the open's `errno`: `ENOENT`, `ENOTDIR` when a folder of the path is a file, ...); no volume. A folder: `GCAread(

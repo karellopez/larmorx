@@ -47,8 +47,15 @@
     },
     "dice_min": 0.6742596810933941,
     "disp_max_mm": 13.141912821626493,
+    "disp_mean_avg_mm": 0.5657963246511434,
     "disp_mean_mm": 0.6204813627010853,
+    "disp_mean_sd_mm": 0.06063201296689905,
+    "disp_p95_avg_mm": 1.479188900287051,
     "disp_p95_mm": 1.6562045887608963,
+    "disp_p95_sd_mm": 0.16763785435338258,
+    "limit_mean_mm": 0.6156734496679988,
+    "limit_p95_mm": 1.6170912032125,
+    "limit_rule": "average + t(0.95, n - 1) x sd / sqrt(n)",
     "names": [
      "p1",
      "p2",
@@ -57,7 +64,8 @@
      "p5",
      "p6"
     ],
-    "realisations": 6
+    "realisations": 6,
+    "t_one_sided_95": 2.015
    },
    "reference_check": {
     "ready": true,
@@ -684,8 +692,15 @@
     },
     "dice_min": 0.776908023483366,
     "disp_max_mm": 12.876245004854097,
+    "disp_mean_avg_mm": 0.46631856402124794,
     "disp_mean_mm": 0.5968539866743121,
+    "disp_mean_sd_mm": 0.10191369618623718,
+    "disp_p95_avg_mm": 1.6575773288426958,
     "disp_p95_mm": 2.0876801876728206,
+    "disp_p95_sd_mm": 0.41339653135184434,
+    "limit_mean_mm": 0.5501548398906609,
+    "limit_p95_mm": 1.9976457096669795,
+    "limit_rule": "average + t(0.95, n - 1) x sd / sqrt(n)",
     "names": [
      "p1",
      "p2",
@@ -694,7 +709,8 @@
      "p5",
      "p6"
     ],
-    "realisations": 6
+    "realisations": 6,
+    "t_one_sided_95": 2.015
    },
    "reference_check": {
     "ready": true,
@@ -1315,8 +1331,15 @@
     },
     "dice_min": 0.702158273381295,
     "disp_max_mm": 22.748530624950646,
+    "disp_mean_avg_mm": 0.5692201594075074,
     "disp_mean_mm": 1.0890439786124329,
+    "disp_mean_sd_mm": 0.27220137943772377,
+    "disp_p95_avg_mm": 1.6903061375565238,
     "disp_p95_mm": 3.3558642519540336,
+    "disp_p95_sd_mm": 0.8869033316608397,
+    "limit_mean_mm": 0.7931385412594798,
+    "limit_p95_mm": 2.419890827005367,
+    "limit_rule": "average + t(0.95, n - 1) x sd / sqrt(n)",
     "names": [
      "p1",
      "p2",
@@ -1325,7 +1348,8 @@
      "p5",
      "p6"
     ],
-    "realisations": 6
+    "realisations": 6,
+    "t_one_sided_95": 2.015
    },
    "reference_check": {
     "ready": true,

@@ -123,7 +123,7 @@ fn dec(b: &[u8], i: usize) -> Option<(f32, usize)> {
         return None;
     }
     // trailing zeros of the fraction dropped
-    while frac > 0 && m != 0 && m % 10 == 0 {
+    while frac > 0 && m != 0 && m.is_multiple_of(10) {
         m /= 10;
         frac -= 1;
     }

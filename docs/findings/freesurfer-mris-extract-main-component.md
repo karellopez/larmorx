@@ -87,6 +87,17 @@ with `rh.`.
 ## 4. Speed and memory
 
 The read (`MRISread`: the 3-hop neighbourhoods and their distances) is fs.surf's and takes most of
-the time; the components and the copy are linear in the port (FreeSurfer's sweeps are one pass
-over all vertices per growth step). The figures at 1, 4 and 8 threads and the memory are in the
-validation record `docs/validation/freesurfer-mris-extract-main-component.md`.
+the time: 0.35 s of the port's 0.41 s on ds000005 sub-01's `lh.orig.nofix` (119,308 vertices) at
+one thread (`examples/fs_extract_main_phases.rs`, relay 64). FreeSurfer's `MRISextractMarkedVertices`
+allocates a second surface of the input's counts (`MRISalloc`) and copies the kept vertices into
+it; a faithful copy cost the port 0.116 s and 115 MiB (its records are larger than C's: a vertex
+496 bytes, its topology 112 with four `Option<Vec>`s, a face 80), so the program needed 0.48 s and
+276 MiB against FreeSurfer's 0.45 s and 230 MiB (over the memory rule's 262 MiB). The program
+therefore makes the main component in the input's own arrays (`extract_marked_vertices_owned`:
+each kept vertex, its topology and each kept face moved to its new place, everything the copy does
+not copy reset, the places past the kept ones reset): the same surface field by field
+(`tests/extract_owned.rs`, both modes), 0.057 s and 1 MiB, the whole program 0.41 s and 160 MiB.
+Releasing only the input's distances before the copy saved 20 MiB but cost 0.05 s (the freed
+small buffers returned to the system, then the copy's pages faulted in again): not kept. The
+figures at 1, 4 and 8 threads on the recorded calls and the memory test are in the validation
+record `docs/validation/freesurfer-mris-extract-main-component.md`.

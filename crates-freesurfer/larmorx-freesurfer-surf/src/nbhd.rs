@@ -1058,14 +1058,16 @@ fn set_wkr(
         reset_neighborhood_size(g, io, mris, nsize)?;
     } else {
         always_do_dist |= mris.dist_alloced_flags & 1 != 0;
-        let mut lists = NbrLists::default();
-        lists.rip = mris
-            .vertices
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .map(|v| v.ripflag)
-            .collect();
+        let mut lists = NbrLists {
+            rip: mris
+                .vertices
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|v| v.ripflag)
+                .collect(),
+            ..NbrLists::default()
+        };
         for vno in 0..nverts(mris) {
             find_neighbors_at_vertex(g, sg, io, mris, vno, nsize, MAX_NEIGHBORS, &mut lists)?;
         }

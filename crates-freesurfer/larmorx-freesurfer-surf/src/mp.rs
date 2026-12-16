@@ -496,11 +496,11 @@ pub fn mp_load(
                 // FS-121: the normals start as the surface's
                 (nx[k], ny[k], nz[k]) = (v.nx, v.ny, v.nz);
             }
-            if let Some(n) = neg.as_mut() {
-                if load_outputs {
-                    for (o, v) in n.iter_mut().zip(verts) {
-                        *o = v.neg;
-                    }
+            if let Some(n) = neg.as_mut()
+                && load_outputs
+            {
+                for (o, v) in n.iter_mut().zip(verts) {
+                    *o = v.neg;
                 }
             }
         }

@@ -46,6 +46,7 @@ fn f(x: f64, p: usize) -> String {
 /// output. Then the surface projected back onto its kind (`mrisProjectSurface`). Returns
 /// `delta_t`. A spherical patch (its steps applied by `mrisApplyTopologyPreservingGradient`) is not
 /// ported yet: the error ends the program.
+#[allow(clippy::too_many_arguments)]
 pub fn momentum_time_step(
     g: &mut Globals,
     sg: &mut SurfGlobals,

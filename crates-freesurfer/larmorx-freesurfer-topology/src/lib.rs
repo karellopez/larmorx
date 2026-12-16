@@ -9,7 +9,7 @@
 //! Translated from FreeSurfer's source under FreeSurfer's licence (`crates-freesurfer/LICENSE`);
 //! larmorx (Apache-2.0) never links this crate: it runs the `larmorx-freesurfer` program as a
 //! separate process (`docs/licensing.md`). Its programs so far: `mri_tessellate` (queue item 3.4-13), `mris_extract_main_component`
-//! (3.4-14); `PROVENANCE.md` lists what each item translates (`docs/freesurfer/queue.md`).
+//! (3.4-14), `mris_smooth` (3.4-15, track D); `PROVENANCE.md` lists what each item translates (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
 #![forbid(unsafe_code)]
@@ -18,6 +18,7 @@ use larmorx_freesurfer_core::run::Program;
 
 pub mod mri_tessellate;
 pub mod mris_extract_main_component;
+pub mod mris_smooth;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -28,5 +29,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_extract_main_component::main::NAME,
         run: mris_extract_main_component::main::run,
+    },
+    Program {
+        name: mris_smooth::main::NAME,
+        run: mris_smooth::main::run,
     },
 ];

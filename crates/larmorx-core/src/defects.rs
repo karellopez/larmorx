@@ -3725,6 +3725,14 @@ defects! {
         "mri_tessellate given a label value that is not a number tessellates the label 0 (the background) without a word: larmorx ends with an error (exit status 1) by default (reproduce: FreeSurfer's)";
     FS_1340 = "FS-1340", "FreeSurfer", true,
         "mri_tessellate sizes two of its tables as 600 and 800 times a slice's voxels in int arithmetic: for slices of more than 3,579,139 voxels the size wraps, so the program stops with 'Cannot calloc()' (a negative size) or writes past a table too small (a crash); larmorx's tables are what the program uses by default, noted (reproduce: FreeSurfer's end)";
+    FS_1136 = "FS-1136", "FreeSurfer", true,
+        "mris_smooth -g: a vertex whose Gaussian curvature lies 2^31 or more histogram bins above the smallest is never marked for smoothing (its bin number, past the range of int, becomes INT_MIN on x86-64): larmorx marks it by default (reproduce: unmarked), noted";
+    FS_1137 = "FS-1137", "FreeSurfer", true,
+        "mris_smooth -g with a count of smoothing steps whose halving never gives exactly 2 (3, 5, 6, 7, ..., 0, 1 or a negative count) never ends: larmorx takes a count below 2 as the last stage by default; reproduce ends with an error where FreeSurfer loops forever";
+    FS_1138 = "FS-1138", "FreeSurfer", true,
+        "mris_smooth given an option without its value (the last argument) reads past its arguments and crashes (signal 11): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
+    FS_1139 = "FS-1139", "FreeSurfer", true,
+        "mris_smooth copies a curvature or area name (-c, -b) or a -g snapshot's name into a 1,024-byte buffer that the official build checks: 1,024 bytes or more abort it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

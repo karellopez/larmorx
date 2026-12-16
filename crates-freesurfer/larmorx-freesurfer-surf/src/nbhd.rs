@@ -451,6 +451,10 @@ fn complete_topology_old(
 pub struct NbrLists {
     pub vlist: Vec<i32>,
     pub hops: Vec<i32>,
+    /// The vertices' rip flags in a column, when a caller searching every vertex made it (speed,
+    /// relay 66 of track D: a candidate's flag read from its whole vertex record cost a cache line
+    /// per candidate; the search never changes a flag); empty: read from the records.
+    pub rip: Vec<i8>,
 }
 
 impl Default for NbrLists {
@@ -458,6 +462,7 @@ impl Default for NbrLists {
         NbrLists {
             vlist: vec![0; MAX_NEIGHBORS],
             hops: vec![0; MAX_NEIGHBORS],
+            rip: Vec::new(),
         }
     }
 }
@@ -506,6 +511,7 @@ pub fn find_neighbors_at_vertex(
         NbrLists {
             vlist: Vec::new(),
             hops: Vec::new(),
+            rip: Vec::new(),
         }
     };
     let result_new = if use_new {
@@ -566,6 +572,16 @@ pub fn find_neighbors_at_vertex(
         }
     }
     Ok(if use_old { result_old } else { result_new })
+}
+
+/// A vertex's rip flag: from the caller's column ([`NbrLists::rip`], one entry per vertex record)
+/// where it holds the vertex, else from the vertex's record.
+#[inline(always)]
+fn rip_of(mris: &Mris, rip: &[i8], vno: usize) -> i8 {
+    match rip.get(vno) {
+        Some(&r) => r,
+        None => mris.vertex(vno).ripflag,
+    }
 }
 
 /// `MRISfindNeighborsAtVertex_new`: [`find_new_wkr`]; more neighbours than `list_capacity`
@@ -695,7 +711,7 @@ fn find_new_wkr(
         let mut ripped = false;
         for n in begin.max(0)..end.max(0) {
             let cand = v_at(mris, vno, n as usize);
-            if mris.vertex(cand as usize).ripflag != 0 {
+            if rip_of(mris, &lists.rip, cand as usize) != 0 {
                 nsize = r;
                 ripped = true;
                 continue;
@@ -749,7 +765,7 @@ fn find_new_wkr(
             let list = ring.v.as_deref().unwrap_or(&[]);
             for j in 0..k {
                 let cand = list.get(j).copied().unwrap_or(0);
-                if mris.vertex(cand as usize).ripflag != 0 {
+                if rip_of(mris, &lists.rip, cand as usize) != 0 {
                     continue;
                 }
                 if sg.find_nbrs_status[cand as usize] != 0 {
@@ -1042,7 +1058,16 @@ fn set_wkr(
         reset_neighborhood_size(g, io, mris, nsize)?;
     } else {
         always_do_dist |= mris.dist_alloced_flags & 1 != 0;
-        let mut lists = NbrLists::default();
+        let mut lists = NbrLists {
+            rip: mris
+                .vertices
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|v| v.ripflag)
+                .collect(),
+            ..NbrLists::default()
+        };
         for vno in 0..nverts(mris) {
             find_neighbors_at_vertex(g, sg, io, mris, vno, nsize, MAX_NEIGHBORS, &mut lists)?;
         }

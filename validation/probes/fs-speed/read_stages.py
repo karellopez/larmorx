@@ -3,7 +3,8 @@
 """The surface read's stages on both sides, alternating (relay 65 of track D): FreeSurfer's read_bench
 (build_read_bench.sh) and the port's example fs_read_timing, each run <rounds> times per thread count,
 FreeSurfer first then the port, again and again; prints each stage's median over the runs' medians, both
-sides, and the port's digests (the same in every run, or a line saying they differ). Inside a memory box.
+sides, and the port's digests (the same in every run, or a line saying they differ), and whether
+FreeSurfer's are the same (relay 66). Inside a memory box.
 
     python3 read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [stage rounds per run (3)] [stages]
 
@@ -53,7 +54,7 @@ def stages(text):
 
 for t in threads:
     got = {"FreeSurfer": {}, "port": {}}
-    digs = set()
+    digs, fsdigs = set(), set()
     for _ in range(runs):
         for side, cmd in (
             ("FreeSurfer", [bench, surf, rounds, *only]),
@@ -64,6 +65,8 @@ for t in threads:
             st, dg = stages(r.stdout)
             if side == "port":
                 digs.add(tuple(dg))
+            else:
+                fsdigs.add(tuple(dg))
             for name, v in st.items():
                 got[side].setdefault(name, []).append(v)
     print(
@@ -71,8 +74,10 @@ for t in threads:
     )
     for name, vs in got["FreeSurfer"].items():
         a, b = statistics.median(vs), statistics.median(got["port"].get(name, [float("nan")]))
-        print(f"  {name:28s} {a:8.4f} {b:8.4f} {b / a:6.2f}")
+        print(f"  {name:28s} {a:10.6f} {b:10.6f} {b / a:6.2f}")
     print(
         "  port digests:",
         " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}",
     )
+    # relay 66 of track D: the two benches hash the same values (vtotal entries of each list)
+    print("  digests the same on both sides:", digs == fsdigs)

@@ -145,9 +145,15 @@ fn mean_of(mris: &Mris, vno: usize, f: Field, skip: impl Fn(&Vertex) -> bool) ->
     if vt.vnum <= 0 {
         return val;
     }
+    // the neighbours read in place (speed, relay 66 of track D: the list was copied)
+    let n = usize::try_from(vt.vnum).unwrap_or(0);
+    let list: &[i32] = match vt.v.as_deref() {
+        Some(v) => &v[..n.min(v.len())],
+        None => &[],
+    };
     let mut num = 0.0f32;
-    for n in nbrs(mris, vno, vt.vnum) {
-        let vn = mris.vertex(n as usize);
+    for &nb in list {
+        let vn = mris.vertex(nb as usize);
         if skip(vn) {
             continue;
         }
@@ -159,8 +165,15 @@ fn mean_of(mris: &Mris, vno: usize, f: Field, skip: impl Fn(&Vertex) -> bool) ->
 }
 
 /// The averaging shared by `MRISaverageVals` and its kin: `navgs` steps; each vertex `center`
-/// does not exclude gets [`mean_of`] (neighbours excluded by `nb`) in `tdx`, then each vertex
-/// `write` does not exclude takes it.
+/// does not exclude gets the mean of its value and those of its 1-hop neighbours `nb` does not
+/// exclude (in `float`, counted from 0, the sum divided by the count plus one; a vertex whose
+/// `vnum` is not above 0 keeps its value undivided) in `tdx`, then each vertex `write` does not
+/// exclude takes it.
+///
+/// Relay 66 of track D (speed): on columns of the values, the `tdx` and the three exclusions
+/// (none of which a step changes), made once from the vertex records (all of them, the
+/// neighbours' range) and written back at the end: the same operations in the same order as on
+/// the records, without a vertex record read per neighbour per step.
 fn average(
     mris: &mut Mris,
     navgs: i32,
@@ -169,22 +182,60 @@ fn average(
     nb: impl Fn(&Vertex) -> bool + Copy,
     write: impl Fn(&Vertex) -> bool,
 ) {
+    if navgs <= 0 {
+        return;
+    }
+    let n = nverts(mris);
+    let (mut val, mut tdx, cen, skip, wr) = {
+        let verts = mris.vertices.as_deref().unwrap_or(&[]);
+        if n > verts.len() {
+            // a vertex past the records: the record's own failure (as the loop on them)
+            let _ = mris.vertex(n - 1);
+        }
+        let val: Vec<f32> = verts.iter().map(|v| get(v, f)).collect();
+        let tdx: Vec<f32> = verts.iter().map(|v| v.tdx).collect();
+        let cen: Vec<bool> = verts.iter().map(&center).collect();
+        let skip: Vec<bool> = verts.iter().map(nb).collect();
+        let wr: Vec<bool> = verts.iter().map(&write).collect();
+        (val, tdx, cen, skip, wr)
+    };
     for _ in 0..navgs {
-        for vno in 0..nverts(mris) {
-            if center(mris.vertex(vno)) {
+        for vno in 0..n {
+            if cen[vno] {
                 continue;
             }
-            let m = mean_of(mris, vno, f, nb);
-            mris.vertex_mut(vno).tdx = m;
-        }
-        for vno in 0..nverts(mris) {
-            let v = mris.vertex_mut(vno);
-            if write(v) {
-                continue;
+            let vt = mris.topology(vno);
+            let mut v = val[vno];
+            if vt.vnum > 0 {
+                let k = usize::try_from(vt.vnum).unwrap_or(0);
+                let list: &[i32] = match vt.v.as_deref() {
+                    Some(l) => &l[..k.min(l.len())],
+                    None => &[],
+                };
+                let mut num = 0.0f32;
+                for &nb in list {
+                    let nb = nb as usize;
+                    if skip[nb] {
+                        continue;
+                    }
+                    num = sse::add(num, 1.0);
+                    v = sse::add(v, val[nb]);
+                }
+                num = sse::add(num, 1.0);
+                v = sse::div(v, num);
             }
-            let t = v.tdx;
-            set(v, f, t);
+            tdx[vno] = v;
         }
+        for vno in 0..n {
+            if !wr[vno] {
+                val[vno] = tdx[vno];
+            }
+        }
+    }
+    let verts = mris.vertices.as_deref_mut().unwrap_or(&mut []);
+    for (k, v) in verts.iter_mut().enumerate().take(n) {
+        v.tdx = tdx[k];
+        set(v, f, val[k]);
     }
 }
 

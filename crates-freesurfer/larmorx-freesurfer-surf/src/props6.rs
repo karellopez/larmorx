@@ -31,12 +31,15 @@ use larmorx_freesurfer_core::histo::{
 };
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{
-    MATRIX_REAL, Matrix, matrix_alloc, matrix_alloc2, matrix_multiply,
+    MATRIX_REAL, Matrix, matrix_alloc, matrix_alloc2, matrix_copy, matrix_multiply,
 };
 use larmorx_freesurfer_core::matrix_decomp::{
     matrix_condition_number, matrix_eigen_system, matrix_svd_eigen_values, matrix_svd_inverse,
 };
-use larmorx_freesurfer_core::matrix_ops::{matrix_identity, matrix_transpose};
+use larmorx_freesurfer_core::matrix_ops::{
+    fzero, matrix_identity, matrix_is_zero, matrix_transpose,
+};
+use larmorx_freesurfer_core::numerics::open_svdcmp;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 
@@ -58,6 +61,82 @@ fn alloc(g: &mut Globals, io: &mut Io, rows: i32, cols: i32) -> Result<Matrix, F
 
 fn alloc2(g: &mut Globals, io: &mut Io, rows: i32, cols: i32) -> Result<Matrix, Fatal> {
     Ok(matrix_alloc2(g, io.out, io.err, rows, cols, MATRIX_REAL)?.expect("a matrix"))
+}
+
+/// `MatrixConditionNumber(m)` then `MatrixSVDInverse(m, m_inverse)` (the condition number, and
+/// whether the inverse was made), the singular value decomposition computed once (speed, relay 66
+/// of track D: FreeSurfer decomposes the same matrix in each function; the decomposition is a
+/// function of the matrix alone, so the second gives the first's numbers). For a square real
+/// matrix that is not all zeros (`MatrixIsZero`) whose decomposition succeeds with nothing on
+/// standard error: the condition number from the singular values as `MatrixConditionNumber` takes
+/// it (the largest magnitude over the smallest, the first value as it is; `1e8` when the smallest
+/// is below `FLT_EPSILON`) and the inverse as `MatrixSVDInverse` makes it (`V diag(1/w) Uᵀ`, the
+/// values below `1e-4` of the largest dropped). Any other case (a failed decomposition prints its
+/// lines once in each function) calls the two functions.
+fn condition_and_inverse(
+    g: &mut Globals,
+    io: &mut Io,
+    m: &Matrix,
+    m_inverse: &mut Matrix,
+) -> Result<(f32, bool), Fatal> {
+    let both =
+        |g: &mut Globals, io: &mut Io, m_inverse: &mut Matrix| -> Result<(f32, bool), Fatal> {
+            let c = matrix_condition_number(g, io.out, io.err, m)?;
+            let inv = matrix_svd_inverse(g, io.out, io.err, m, Some(m_inverse))?;
+            Ok((c, !inv.is_null()))
+        };
+    let (rows, cols) = (m.rows, m.cols);
+    if m.mtype != MATRIX_REAL || rows != cols || rows < 1 || matrix_is_zero(g, io.err, m) != 0 {
+        return both(g, io, m_inverse);
+    }
+    let mut u = alloc2(g, io, rows, cols)?;
+    matrix_copy(g, io.out, io.err, Some(m), Some(&mut u))?;
+    let mut w = alloc(g, io, 1, cols)?;
+    let mut v = alloc(g, io, cols, cols)?;
+    let mut held: Vec<u8> = Vec::new();
+    if open_svdcmp(g, &mut held, &mut u, &mut w, &mut v) != NO_ERROR || !held.is_empty() {
+        return both(g, io, m_inverse);
+    }
+    // MatrixConditionNumber's (rows <= cols: every singular value)
+    let mut wmin = w.relt(1, 1);
+    let mut wmax = wmin;
+    for row in 2..=rows {
+        let wi = w.relt(1, row).abs();
+        if wi > wmax {
+            wmax = wi;
+        }
+        if wi < wmin {
+            wmin = wi;
+        }
+    }
+    let cond = if fzero(f64::from(wmin)) {
+        1e8
+    } else {
+        div(wmax, wmin)
+    };
+    // MatrixSVDInverse's, after its decomposition
+    let mut mw = alloc2(g, io, cols, cols)?;
+    let mut big = 0.0f32;
+    for row in 1..=rows {
+        let a = w.relt(1, row).abs();
+        if a > big {
+            big = a;
+        }
+    }
+    let small = (1e-4 * f64::from(big)) as f32;
+    for row in 1..=rows {
+        let x = w.relt(1, row);
+        let inv = if x.abs() < small { 0.0 } else { div(1.0, x) };
+        mw.set_relt(row, row, inv);
+    }
+    let mut ut = alloc2(g, io, cols, rows)?;
+    matrix_transpose(g, io.out, io.err, &u, Some(&mut ut))?;
+    let mut tmp = alloc2(g, io, cols, rows)?;
+    if matrix_multiply(g, io.out, io.err, Some(&mw), Some(&ut), Some(&mut tmp))?.is_null() {
+        return Ok((cond, false));
+    }
+    let r = matrix_multiply(g, io.out, io.err, Some(&v), Some(&tmp), Some(m_inverse))?;
+    Ok((cond, !r.is_null()))
 }
 
 /// `MRIScomputeSecondFundamentalForm(mris)`: [`compute_second_fundamental_form_thresholded`]
@@ -213,11 +292,10 @@ pub fn compute_second_fundamental_form_thresholded(
             Some(&m_u),
             Some(&mut m_tmp2),
         )?;
-        let cond_no = matrix_condition_number(g, io.out, io.err, &m_tmp2)?;
         let mut m_inverse = alloc2(g, io, m_tmp2.cols, m_tmp2.rows)?;
-        let inv = matrix_svd_inverse(g, io.out, io.err, &m_tmp2, Some(&mut m_inverse))?;
+        let (cond_no, inverted) = condition_and_inverse(g, io, &m_tmp2, &mut m_inverse)?;
         let mut evalues = [0.0f32; 3];
-        if inv.is_null() {
+        if !inverted {
             nbad += 1;
             let rows = m_eigen.rows;
             matrix_identity(g, io.out, io.err, rows, Some(&mut m_eigen))?;

@@ -13,8 +13,12 @@
 //! distances (`mrisComputeVertexDistances`, at the read surface's 3 hops) once more each. Also an
 //! FNV-1a of the read surface's positions, normals, areas and distances, to check that a change
 //! keeps the answers. `stages` (relay 65 of track D, for a sampling profile of one stage): a
-//! comma-separated list of the stages to time after the read (`mp`, `normals`, `dist`; all by
-//! default); the first three stages are then timed once.
+//! comma-separated list of the stages to time after the read (`mp`, `normals`, `dist`; relay 66:
+//! `load`, the metric properties' copy loaded, and `nbhd`, `MRISsetNeighborhoodSizeAndDist(3)` and
+//! `MRISresetNeighborhoodSize(1)` on a surface read by `MRISreadOverAlloc` outside the clock; `sff`,
+//! `mris_smooth`'s calls: the second fundamental form at 2 hops, the mean curvature averaged 10
+//! times, the positions averaged 10 times; all by default); the first three stages are then timed
+//! once.
 
 use std::time::Instant;
 
@@ -24,7 +28,9 @@ use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::{metric, mp, mp_slow, readwrite, trifile};
+use larmorx_freesurfer_surf::{
+    metric, mp, mp_slow, nbhd, props5, props6, props10, readwrite, trifile,
+};
 
 fn median(mut t: Vec<f64>) -> f64 {
     t.sort_by(f64::total_cmp);
@@ -44,7 +50,7 @@ fn time<T>(what: &str, rounds: usize, f: &mut dyn FnMut() -> T) -> Option<T> {
         t.push(s.elapsed().as_secs_f64());
         last = Some(r);
     }
-    println!("{what} {:.4} s", median(t));
+    println!("{what} {:.6} s", median(t));
     last
 }
 
@@ -66,10 +72,13 @@ fn digest(m: &Mris) -> u64 {
         for x in [t.vnum, t.v2num, t.v3num, t.vtotal] {
             fnv(&mut h, &x.to_le_bytes());
         }
-        for &x in t.v.as_deref().unwrap_or(&[]) {
+        // vtotal entries of each list, as read_bench walks them (relay 66 of track D: the whole
+        // lists before, which made the two digests differ after a reset to 1 hop)
+        let vtotal = usize::try_from(t.vtotal).unwrap_or(0);
+        for &x in t.v.as_deref().unwrap_or(&[]).iter().take(vtotal) {
             fnv(&mut h, &x.to_le_bytes());
         }
-        for &x in v.dist.as_deref().unwrap_or(&[]) {
+        for &x in v.dist.as_deref().unwrap_or(&[]).iter().take(vtotal) {
             fnv(&mut h, &x.to_bits().to_le_bytes());
         }
     }
@@ -165,5 +174,57 @@ fn main() {
             metric::compute_vertex_distances(&mut g, &mut io, &mut s).expect("distances");
         });
     }
+    if want("load") {
+        // relay 66 of track D: the metric properties' copy loaded and freed
+        let mut t = Vec::new();
+        for _ in 0..rounds {
+            let mut mp = mp::mp_ctr();
+            let st = Instant::now();
+            mp::mp_load(&mut mp, &mut s, false, None);
+            t.push(st.elapsed().as_secs_f64());
+            mp::mp_dtr(&mut mp);
+        }
+        println!("MRISMP_load {:.6} s", median(t));
+    }
     println!("digest after {:016x}", digest(&s));
+    if want("sff") {
+        // relay 66 of track D: mris_smooth's calls on the read surface, as read_bench's
+        nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut s, 2).expect("nbhd");
+        let _ = time("MRIScomputeSecondFundamentalForm", rounds, &mut || {
+            props6::compute_second_fundamental_form(&mut g, &mut sg, &mut io, None, &mut s)
+                .expect("sff");
+        });
+        let mut t = Vec::new();
+        for _ in 0..rounds {
+            props5::use_mean_curvature(&mut s);
+            let st = Instant::now();
+            props10::mris_average_curvatures(&mut s, 10);
+            t.push(st.elapsed().as_secs_f64());
+        }
+        println!("MRISaverageCurvatures(10) {:.6} s", median(t));
+        let _ = time("MRISaverageVertexPositions(10)", rounds, &mut || {
+            metric::average_vertex_positions(&mut g, &mut io, &mut s, 10).expect("avg");
+        });
+        println!("digest sff {:016x}", digest(&s));
+    }
+    if want("nbhd") {
+        // relay 66 of track D: MRISread's last two calls on a surface read by MRISreadOverAlloc
+        // (the read outside the clock), as read_bench's
+        let mut t = Vec::new();
+        for r in 0..rounds {
+            let mut m = readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, name, 1.0)
+                .expect("read")
+                .expect("a surface");
+            let st = Instant::now();
+            nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut m, 3)
+                .expect("nbhd");
+            nbhd::reset_neighborhood_size(&mut g, &mut io, &mut m, 1).expect("reset");
+            t.push(st.elapsed().as_secs_f64());
+            if r + 1 == rounds {
+                println!("digest nbhd {:016x}", digest(&m));
+            }
+            drop(m);
+        }
+        println!("MRISsetNeighborhoodSizeAndDist(3) {:.6} s", median(t));
+    }
 }

@@ -367,8 +367,18 @@ Checked against the official functions (the probe's `unfold` and `levelfold` set
 corner node on an exact lattice (6 rounds), jitter's 16,224 folds on ds000005's recorded positions
 (21 rounds), and two registration levels from nudged folds with `noneg` 1 (the step retried at
 halved time steps first) and 0. The Jacobian-only descent and the `neg @` line are reached by no
-recorded call and by none of the probe's states (each removal ended without folds); they are ported
-from the source, line by line, and wait for a state that reaches them.
+recorded call; the descent is reached by the probe's `descent` set (relay 71, the small case): a
+registration of no levels (it sets the morph's `exp_k`), then the whole lattice reflected along x
+(594 folded nodes). Smoothing cannot undo a reflection of every node (each node's 3 x 3 x 3 mean of
+a linear field is the field; only the borders move), so 583 folds survive the 1,000 rounds (the
+neighbourhood grown to 15 and reset to 1 on the way), and the descent starts (`starting rms=0.977,
+neg=583`) and ends after one step: the rounds have collapsed the lattice (every area near 0, each
+Jacobian term at log 2), so no time step lowers the RMS (`iter 1, dt=0.000000`); the same with a
+reflection of 0.003 times the spacing. Both modes give FreeSurfer's lines and morph at one and four
+threads. The `neg @` line needs a single fold that survives the rounds and then ten more descent
+steps that each lower the RMS by more than 0.01 %: no state found (a reflected block, slab or half
+of the lattice is smoothed away in 4 to 38 rounds; a reflection of every node collapses); it stays
+ported from the source, line by line, unchecked.
 
 ## Speed (relay 67)
 

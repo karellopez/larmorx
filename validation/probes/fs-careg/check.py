@@ -259,6 +259,30 @@ SETS["levelfold"] = ["pos", "talairach.m3z",
                      "smooth", "2", "level", "hash",
                      "nudge", "60", "64", "70", "-3", "1", "2", "parm", "noneg", "0", "level", "hash",
                      "rms"]  # fmt: skip
+
+
+def reflected_lattice(sp: float, f: float, width: int = 10, height: int = 8, depth: int = 8) -> list[str]:
+    """``lattice <sp>``, then every node set to its lattice position reflected along x (its x
+    position ``sp * f * (width - 1 - x)``): every node folded (relay 71)."""
+    ops = ["lattice", repr(sp)]
+    for x in range(width):
+        for y in range(height):
+            for z in range(depth):
+                p = (sp * f * (width - 1 - x), sp * y, sp * z)
+                ops += ["set", str(x), str(y), str(z), *(repr(v) for v in p)]
+    return ops
+
+
+# The Jacobian-only descent of GCAMremoveNegativeNodes (relay 71; run with --small): a registration
+# of no levels first (it sets the morph's exp_k as mri_ca_register's registrations do), then the
+# small case's whole lattice reflected along x (594 folded nodes), whose folds survive the 1,000
+# smoothing rounds (the neighbourhood grown to 15 and reset; 583 left), so the descent starts and
+# ends after one step (the smoothing has collapsed the lattice: no time step lowers the RMS);
+# `orig_dt` 0 first, then the default, and a reflection of 0.003 times the spacing.
+SETS["descent"] = ["parm", "levels", "0", "register", *reflected_lattice(2.0, 1.0),
+                   "metric", "parm", "orig_dt", "0", "unfold", "hash", "rms",
+                   *reflected_lattice(2.0, 0.003), "metric", "parm", "orig_dt", "1e-6", "unfold",
+                   "hash", "rms"]  # fmt: skip
 SET_ENV: dict[str, dict[str, str]] = {
     "fotsneg": {"SHOW_NEG": "1"},
     "levelcheck": {"GCAM_CHECK": "1"},

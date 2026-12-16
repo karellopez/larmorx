@@ -119,3 +119,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   loops `init` 12 of 12 and `grad` 6 of 6 at four threads, `fots` 3 of 3 at one, `level` 3 of 3
   `--self` at four. The Jacobian-only descent and its `neg @` line were reached by none of these
   states. Timings: the findings' "Speed (relay 67)".
+- 2026-12-16 (relay 71): set `descent` (run with `--small`): `parm levels 0 register` (the morph's
+  `exp_k` set as the registrations set it), the whole lattice reflected along x (`lattice 2` and
+  640 `set` ops, `reflected_lattice()`), `unfold` with `orig_dt` 0, then a reflection of 0.003
+  times the spacing and `unfold` with `orig_dt` 1e-6: 594 folds, 583 left after the 1,000
+  smoothing rounds, the Jacobian-only descent reached (one step, `dt=0.000000`: the rounds collapse
+  the lattice). Official and port identical in both modes at one thread and at four (stdout
+  `ead5c812...` at one thread).

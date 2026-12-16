@@ -115,9 +115,11 @@ fn average_wkr_part1(
     include_center: bool,
 ) -> Result<Xyz, Fatal> {
     dist::free_dists_but_not_orig(mris);
-    let (mut px, mut py, mut pz) = coords::export_xyz(g, io, mris)?;
+    let (px, py, pz) = coords::export_xyz(g, io, mris)?;
+    if navgs <= 0 {
+        return Ok((px, py, pz));
+    }
     let n = nverts(mris);
-    let (mut qx, mut qy, mut qz) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]);
     // the rip flags in a column over every vertex record (speed, relay 66 of track D: a
     // neighbour's flag read from its whole record cost a cache line per neighbour per round; no
     // round changes a flag)
@@ -128,81 +130,98 @@ fn average_wkr_part1(
         .iter()
         .map(|v| v.ripflag != 0)
         .collect();
+    let ripflag = |mris: &Mris, vno: usize| match rip.get(vno) {
+        Some(&r) => r,
+        None => mris.vertex(vno).ripflag != 0,
+    };
+    // Relay 67 of track D (speed): the rounds on a compact copy, made once in the first round's
+    // vertex order (its failures those of the first round's reads): each vertex's unripped 1-hop
+    // neighbours in list order (`nbrs[offs[vno]..offs[vno + 1]]`; none for a ripped vertex), or
+    // `keep` for a vertex whose position stays undivided, and the positions interleaved (one cache
+    // line per neighbour, not three); no round changes a flag or a list. The same sums in the same
+    // order as on the records.
+    let mut offs: Vec<u32> = Vec::with_capacity(n + 1);
+    let mut nbrs: Vec<u32> = Vec::new();
+    let mut keep: Vec<bool> = Vec::with_capacity(n);
+    offs.push(0);
+    for vno in 0..n {
+        let vt = mris.topology(vno);
+        let vnum = usize::try_from(vt.vnum).unwrap_or(0);
+        let ripped = ripflag(mris, vno);
+        let kept = include_center && (ripped || vnum == 0);
+        keep.push(kept);
+        if !kept && !ripped && vnum > 0 {
+            // the list read once per vertex
+            for &v2 in &vt.v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum] {
+                let vno2 = usize::try_from(v2).expect("a neighbour index outside the surface");
+                if !ripflag(mris, vno2) {
+                    nbrs.push(vno2 as u32);
+                }
+            }
+        }
+        offs.push(nbrs.len() as u32);
+    }
+    let mut p: Vec<[f32; 3]> = (0..n).map(|i| [px[i], py[i], pz[i]]).collect();
+    drop((px, py, pz));
+    let mut q: Vec<[f32; 3]> = vec![[0.0f32; 3]; n];
     let mut navgs = navgs;
     while navgs > 0 {
         navgs -= 1;
         for vno in 0..n {
-            let (mut x, mut y, mut z, mut count) = if include_center {
-                (px[vno], py[vno], pz[vno], 1i32)
+            let (mut x, mut y, mut z, count) = if include_center {
+                let c = p[vno];
+                (c[0], c[1], c[2], 1i32)
             } else {
                 (0.0f32, 0.0f32, 0.0f32, 0i32)
             };
-            let vt = mris.topology(vno);
-            let vnum = usize::try_from(vt.vnum).unwrap_or(0);
-            let ripped = match rip.get(vno) {
-                Some(&r) => r,
-                None => mris.vertex(vno).ripflag != 0,
-            };
-            if include_center && (ripped || vnum == 0) {
+            if keep[vno] {
                 // the official build stores the vertex's own position undivided here (its count
                 // is known to be 1): a signalling NaN stays unquieted
-                (qx[vno], qy[vno], qz[vno]) = (x, y, z);
+                q[vno] = [x, y, z];
                 continue;
             }
-            let list: &[i32] = if !ripped && vnum > 0 {
-                // the list read once per vertex
-                &vt.v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
-            } else {
-                &[]
-            };
+            let list = &nbrs[offs[vno] as usize..offs[vno + 1] as usize];
             let (x0, y0, z0) = (x, y, z);
             // in plain arithmetic first (speed, relay 66 of track D): the same operations in
             // the same order give the same bits unless a NaN arises, and a NaN anywhere stays in
             // the sums and the quotients; such a vertex is computed again with SSE's NaN rules
-            for &v2 in list {
-                let vno2 = usize::try_from(v2).expect("a neighbour index outside the surface");
-                let r2 = match rip.get(vno2) {
-                    Some(&r) => r,
-                    None => mris.vertex(vno2).ripflag != 0,
-                };
-                if r2 {
-                    continue;
-                }
-                count += 1;
-                x += px[vno2];
-                y += py[vno2];
-                z += pz[vno2];
+            for &j in list {
+                let pj = p[j as usize];
+                x += pj[0];
+                y += pj[1];
+                z += pj[2];
             }
-            let c = count as f32;
+            let c = (count + list.len() as i32) as f32;
             (x, y, z) = (x / c, y / c, z / c);
             if x.is_nan() || y.is_nan() || z.is_nan() {
                 (x, y, z) = (x0, y0, z0);
-                for &v2 in list {
-                    let vno2 = usize::try_from(v2).expect("a neighbour index outside the surface");
-                    if rip.get(vno2).copied().unwrap_or(false) {
-                        continue;
-                    }
-                    x = sse::add(x, px[vno2]);
-                    y = sse::add(y, py[vno2]);
-                    z = sse::add(z, pz[vno2]);
+                for &j in list {
+                    let pj = p[j as usize];
+                    x = sse::add(x, pj[0]);
+                    y = sse::add(y, pj[1]);
+                    z = sse::add(z, pj[2]);
                 }
                 x = sse::div(x, c);
                 y = sse::div(y, c);
                 z = sse::div(z, c);
             }
-            if scale == 1.0 {
-                (qx[vno], qy[vno], qz[vno]) = (x, y, z);
+            q[vno] = if scale == 1.0 {
+                [x, y, z]
             } else {
                 // `p + scale * (x - p)` as `(x - p) * scale + p`
-                qx[vno] = sse::add(sse::mul(sse::sub(x, px[vno]), scale), px[vno]);
-                qy[vno] = sse::add(sse::mul(sse::sub(y, py[vno]), scale), py[vno]);
-                qz[vno] = sse::add(sse::mul(sse::sub(z, pz[vno]), scale), pz[vno]);
-            }
+                let c = p[vno];
+                [
+                    sse::add(sse::mul(sse::sub(x, c[0]), scale), c[0]),
+                    sse::add(sse::mul(sse::sub(y, c[1]), scale), c[1]),
+                    sse::add(sse::mul(sse::sub(z, c[2]), scale), c[2]),
+                ]
+            };
         }
-        std::mem::swap(&mut px, &mut qx);
-        std::mem::swap(&mut py, &mut qy);
-        std::mem::swap(&mut pz, &mut qz);
+        std::mem::swap(&mut p, &mut q);
     }
+    let px = p.iter().map(|c| c[0]).collect();
+    let py = p.iter().map(|c| c[1]).collect();
+    let pz = p.iter().map(|c| c[2]).collect();
     Ok((px, py, pz))
 }
 

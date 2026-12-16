@@ -310,13 +310,22 @@ impl CFile {
             return None;
         }
         let mut out = Vec::new();
+        // getc's bytes taken a buffer at a time (the same bytes, the same refills: track C's
+        // relay 65, for the label read's speed)
         while out.len() + 1 < n {
-            let c = self.getc();
-            if c < 0 {
+            if !self.fill() {
                 break;
             }
-            out.push(c as u8);
-            if c == i32::from(b'\n') {
+            let avail = &self.rbuf[self.rpos..];
+            let lim = avail.len().min(n - 1 - out.len());
+            let take = match avail[..lim].iter().position(|&b| b == b'\n') {
+                Some(p) => p + 1,
+                None => lim,
+            };
+            out.extend_from_slice(&avail[..take]);
+            self.rpos += take;
+            self.taken += take as u64;
+            if out.last() == Some(&b'\n') {
                 break;
             }
         }

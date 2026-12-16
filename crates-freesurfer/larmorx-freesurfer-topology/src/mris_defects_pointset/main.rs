@@ -53,7 +53,9 @@ use larmorx_freesurfer_io::label::{label_free, label_read};
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_io::pointset::{Point, PointSet};
 use larmorx_freesurfer_io::streams::Io;
-use larmorx_freesurfer_mri::mri::{MRI_UCHAR, mri_alloc_header, mri_copy_vol_geom_to_mri, mri_free};
+use larmorx_freesurfer_mri::mri::{
+    MRI_UCHAR, mri_alloc_header, mri_copy_vol_geom_to_mri, mri_free,
+};
 use larmorx_freesurfer_mri::tkreg::ras_from_surface_ras;
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -324,7 +326,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if !opened {
         g.notices.add(
             &FS_1400,
-            format!("{NAME}: the point set {outfile} was not written: FreeSurfer ends with status 0"),
+            format!(
+                "{NAME}: the point set {outfile} was not written: FreeSurfer ends with status 0"
+            ),
         );
         if !g.notices.reproduce() {
             log::fatal(g, r.err, 1, &format!("could not write {outfile}"))?;
@@ -355,9 +359,8 @@ fn sras2ras_point(
 ) -> Result<Point, Fatal> {
     if state.is_none() {
         let vg = &surf.vg;
-        let mut tmp = mri_alloc_header(
-            g, r.out, r.err, vg.width, vg.height, vg.depth, MRI_UCHAR, 1,
-        )?;
+        let mut tmp =
+            mri_alloc_header(g, r.out, r.err, vg.width, vg.height, vg.depth, MRI_UCHAR, 1)?;
         mri_copy_vol_geom_to_mri(&mut tmp, vg);
         let m = ras_from_surface_ras(g, r.out, r.err, &tmp.vg, None)?.into_new();
         let mut tmp = Some(tmp);

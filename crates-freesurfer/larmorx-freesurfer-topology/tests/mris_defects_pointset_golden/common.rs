@@ -34,22 +34,78 @@ pub fn cases() -> Vec<Vec<String>> {
             "--label",
             "cortex.label",
         ],
-        &["-s", "lh.pieces.nofix", "-d", "defects.int.mgh", "-o", "c.pts", "-c"],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "defects.int.mgh",
+            "-o",
+            "c.pts",
+            "-c",
+        ],
         &["-s", "tri.surf", "-d", "tri.defect_labels", "-o", "d.json"],
         &["-s", "lh.pieces.nofix", "-d", "frac.mgh", "-o", "e.json"],
-        &["-s", "lh.pieces.nofix", "-d", "fraconly.mgh", "-o", "f.json"],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "fraconly.mgh",
+            "-o",
+            "f.json",
+        ],
         &["-s", "lh.pieces.nofix", "-d", "odd.mgh", "-o", "g.json"],
         &["-s", "lh.pieces.nofix", "-d", "short.mgh", "-o", "h.json"],
-        &["-s", "lh.pieces.nofix", "-d", "defects.mgh", "-o", "i.json", "-l", "bad.label"],
-        &["-s", "lh.pieces.nofix", "-d", "defects.mgh", "-o", "nodir/j.json"],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "defects.mgh",
+            "-o",
+            "i.json",
+            "-l",
+            "bad.label",
+        ],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "defects.mgh",
+            "-o",
+            "nodir/j.json",
+        ],
         &["-s", "missing.surf", "-d", "defects.mgh", "-o", "k.json"],
         &["-s", "lh.pieces.nofix", "-d", "missing.mgh", "-o", "k.json"],
-        &["-s", "lh.pieces.nofix", "-d", "defects.mgh", "-o", "k.json", "-l", "missing.label"],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "defects.mgh",
+            "-o",
+            "k.json",
+            "-l",
+            "missing.label",
+        ],
         &[],
         &["-h"],
         &["-s", "lh.pieces.nofix", "-d", "defects.mgh"],
-        &["-s", "lh.pieces.nofix", "-d", "defects.mgh", "-o", "l.json", "--bogus"],
-        &["-s", "tri.surf", "-d", "tri.defect_labels", "-o", "m.pts", "--control"],
+        &[
+            "-s",
+            "lh.pieces.nofix",
+            "-d",
+            "defects.mgh",
+            "-o",
+            "l.json",
+            "--bogus",
+        ],
+        &[
+            "-s",
+            "tri.surf",
+            "-d",
+            "tri.defect_labels",
+            "-o",
+            "m.pts",
+            "--control",
+        ],
         &["--version"],
         &["-s", "tri.badvg", "-d", "tri.defect_labels", "-o", "n.json"],
     ];
@@ -165,7 +221,13 @@ pub fn write_inputs(dir: &Path) {
         mgh(
             nv,
             3,
-            &f(&|v| if v % 13 == 7 { half } else { defect(v).to_bits() }),
+            &f(&|v| {
+                if v % 13 == 7 {
+                    half
+                } else {
+                    defect(v).to_bits()
+                }
+            }),
         ),
     );
     w(
@@ -187,7 +249,10 @@ pub fn write_inputs(dir: &Path) {
             }),
         ),
     );
-    w("short.mgh", mgh(nv - 1, 3, &f(&|v| defect(v).to_bits())[1..]));
+    w(
+        "short.mgh",
+        mgh(nv - 1, 3, &f(&|v| defect(v).to_bits())[1..]),
+    );
     let cortex: Vec<usize> = (0..nv).filter(|v| v % 3 == 0).collect();
     w("cortex.label", label(&cortex));
     w("bad.label", label(&[0, 3, nv + 5]));
@@ -250,7 +315,12 @@ pub fn mask(out: &str, err: &str) -> String {
 
 /// Runs `args` in `dir` (whose inputs were written) with `mode` on `threads` threads, every
 /// case's outputs removed first: the exit status and the two streams (masked by [`mask`]).
-pub fn run_args(dir: &Path, args: &[String], mode: UpstreamDefects, threads: usize) -> (u8, String) {
+pub fn run_args(
+    dir: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (u8, String) {
     for outs in OUTPUTS {
         for name in outs {
             let _ = std::fs::remove_file(dir.join(name));

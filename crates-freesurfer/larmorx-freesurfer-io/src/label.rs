@@ -390,6 +390,16 @@ fn label_load_transform(
 
 /// One point line read with `sscanf(cp, "%d %f %f %f %f", ...)`: the count and the values.
 fn scan_point(errno: &mut i32, line: &[u8]) -> (i32, i32, [f32; 4]) {
+    // the plain form LabelWrite writes, without the general scanner: the same values (track C)
+    if let Some((vno, v)) = crate::label_scan::scan_point_fast(line) {
+        return (5, vno, v);
+    }
+    scan_point_scanf(errno, line)
+}
+
+/// [`scan_point`] through the general scanner only (the reference of
+/// [`crate::label_scan::scan_point_fast`]'s test).
+pub fn scan_point_scanf(errno: &mut i32, line: &[u8]) -> (i32, i32, [f32; 4]) {
     let mut b = Bytes::new(line);
     let mut sc = Scanf::new(&mut b);
     let vno = sc.d(errno, true).unwrap_or(0);

@@ -27,6 +27,10 @@ side by side.
     python -P validation/probes/fs-defects-pointset/prog.py --real <larmorx-freesurfer>
     python -P validation/probes/fs-defects-pointset/prog.py --extra <larmorx-freesurfer>
 
+``--time <larmorx-freesurfer>``: the recorded call on four runs (both hemispheres), FreeSurfer's
+program and the port alternating in the same rounds at 1, 4 and 8 threads (``--counts``,
+``--rounds``, ``--json``); medians per call, summed (run it in a memory box).
+
 ``--threads N`` runs ``--real`` with ``OMP_NUM_THREADS=N`` for FreeSurfer (its surface read's
 loops) and ``--n-threads N`` for the port. Nothing here sets ``DIAG`` or a diagnostic level.
 """
@@ -232,6 +236,77 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
     return 0 if same else 1
 
 
+TIME_RUNS = [
+    "ds000005-sub-01-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds004173-sub-603309-classic",
+    "ds005454-sub-16-v8",
+]
+
+
+def timing(ws: Path, env: dict[str, str], port: Path, counts: list[int], rounds: int,
+           out_json: Path | None) -> int:  # fmt: skip
+    """The recorded call on four runs (both hemispheres): FreeSurfer's program (run directly,
+    uncached) and the port alternating in each round at the same thread count
+    (``OMP_NUM_THREADS``; ``--n-threads``), each call's median over the rounds, summed."""
+    import json
+    import statistics
+    import time
+
+    runs_dir = ws / "oracles" / "freesurfer-8.2.0" / "runs"
+    exe = ws / FS_HOME / "bin" / PROGRAM
+    work = ws / "oracles" / "inputs" / "fs-defects-pointset-time"
+    if work.exists():
+        shutil.rmtree(work)
+    calls = []
+    for run in TIME_RUNS:
+        subj = next(p for p in (runs_dir / run / "subjects").iterdir() if p.name != "fsaverage")
+        for hemi in ("lh", "rh"):
+            d = work / f"{run}-{hemi}"
+            d.mkdir(parents=True)
+            for rel in (f"surf/{hemi}.orig.nofix", f"surf/{hemi}.defect_labels",
+                        f"label/{hemi}.nofix.cortex.label"):  # fmt: skip
+                shutil.copyfile(subj / rel, d / Path(rel).name)
+            args = ["-s", f"{hemi}.orig.nofix", "-d", f"{hemi}.defect_labels", "-o",
+                    f"{hemi}.defects.pointset", "--label", f"{hemi}.nofix.cortex.label"]  # fmt: skip
+            calls.append((f"{run} {hemi}", d, args))
+    result = {}
+    for n in counts:
+        e = dict(env)
+        e["OMP_NUM_THREADS"] = str(n)
+        sides = {
+            "freesurfer": lambda args: [str(exe), *args],
+            "port": lambda args, n=n: [
+                str(port),
+                "--n-threads",
+                str(n),
+                "freesurfer",
+                PROGRAM,
+                *args,
+            ],
+        }
+        times = {side: {name: [] for name, _, _ in calls} for side in sides}
+        exits_ok = True
+        for _ in range(rounds):
+            for name, d, args in calls:
+                for side, argv in sides.items():
+                    t0 = time.perf_counter()
+                    p = subprocess.run(argv(args), cwd=d, env=e, capture_output=True, check=False)
+                    times[side][name].append(time.perf_counter() - t0)
+                    exits_ok &= p.returncode == 0
+        med = {side: {k: statistics.median(v) for k, v in t.items()} for side, t in times.items()}
+        tot = {side: sum(m.values()) for side, m in med.items()}
+        faster = all(med["port"][k] <= med["freesurfer"][k] for k in med["port"])
+        result[str(n)] = {"calls": len(calls), "rounds": rounds, "medians": med, "total": tot,
+                          "port_faster_every_call": faster, "exits_ok": exits_ok}  # fmt: skip
+        print(f"TOTAL t{n}: {len(calls)} calls; FreeSurfer {tot['freesurfer']:.2f} s, port "
+              f"{tot['port']:.2f} s; every call faster {faster}; exits ok {exits_ok}", flush=True)  # fmt: skip
+    if out_json:
+        out_json.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    shutil.rmtree(work)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=6)
@@ -239,6 +314,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--real", type=Path, help="the port's larmorx-freesurfer for the recorded runs")
     ap.add_argument("--extra", type=Path, help="the port's larmorx-freesurfer for the extra case")
     ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--time", type=Path, help="the port's larmorx-freesurfer to time")
+    ap.add_argument("--counts", type=int, nargs="+", default=[1, 4, 8])
+    ap.add_argument("--rounds", type=int, default=5)
+    ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
@@ -247,6 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     genv = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
             "OMP_NUM_THREADS": "1", "USER": "probe", "FS_DISABLE_LANG": "1"}  # fmt: skip
     genv.update(freesurfer_env())
+    if a.time:
+        return timing(ws, genv, a.time.resolve(), a.counts, a.rounds, a.json)
     if a.real:
         return real(ws, genv, a.real.resolve(), a.threads)
     build(a.jobs)

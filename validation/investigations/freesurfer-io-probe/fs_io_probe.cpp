@@ -6,7 +6,8 @@
 // form, the tags of an .mgz and of FreeSurfer's NIfTI extension and their lengths; part 3: .npy
 // volumes, two GIFTI helpers, the diffusion files and names; part 4: the volume formats' numbers and
 // words, mri_identify and its tests, the stem helpers, Bruker's folders, the Signa and DICOM probes;
-// part 5: mosaics and MATLAB .mat files), linked against the unit oracle's
+// part 5: mosaics and MATLAB .mat files; part 6: volumes read by name, MGH and MGZ, the .xfm and
+// registration files; part 7: Bruker ParaVision studies), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -2171,8 +2172,169 @@ static void call6(const std::string &c)
   bad("unknown command");
 }
 
+// ---- part 7: Bruker ParaVision studies (README.md, "Commands of part 7") ----------------------------
+
+// exported by the library, not declared in its header
+int splitParameterValue(char *sWholeLine, char *sParameter, char *sValue);
+
+// a reconstruction record with every field set to a mark first: integers -7, doubles -7.0
+static void markbt(BrukerTransform *t)
+{
+  t->transposition = -7;
+  for (int i = 0; i < 3; i++) {
+    t->fov[i] = -7.0;
+    t->size[i] = -7;
+    t->ft_size[i] = -7;
+    t->vox_size[i] = -7.0;
+    t->offset[i] = -7.0;
+  }
+  t->read_offset = t->phase1_offset = t->slice_offset = -7.0;
+  for (double &g : t->grad_matrix) g = -7.0;
+  t->type = -7;
+  t->dim = -7;
+}
+// its fields in order: transposition, fov x3 (double bits), size x3, ft_size x3, vox_size x3, offset
+// x3, read_offset, phase1_offset, slice_offset, grad_matrix x9 (double bits), type, dim
+static void putbt(const BrukerTransform *t)
+{
+  puti(t->transposition);
+  for (int i = 0; i < 3; i++) putbits(&t->fov[i], 8);
+  for (int i = 0; i < 3; i++) puti(t->size[i]);
+  for (int i = 0; i < 3; i++) puti(t->ft_size[i]);
+  for (int i = 0; i < 3; i++) putbits(&t->vox_size[i], 8);
+  for (int i = 0; i < 3; i++) putbits(&t->offset[i], 8);
+  putbits(&t->read_offset, 8);
+  putbits(&t->phase1_offset, 8);
+  putbits(&t->slice_offset, 8);
+  for (int i = 0; i < 9; i++) putbits(&t->grad_matrix[i], 8);
+  puti(t->type);
+  puti(t->dim);
+}
+// a reconstruction record given as one token: <transposition>,<dim>,<vox_size x3>,<offset x3>,
+// <read_offset>,<phase1_offset>,<slice_offset>,<grad_matrix x9> (doubles as their bits); the other
+// fields keep the marks of markbt
+static void getbt(const std::string &tk, BrukerTransform *t)
+{
+  std::vector<std::string> v = splitc(tk, ',');
+  if (v.size() != 20) bad("a reconstruction record needs 20 fields");
+  markbt(t);
+  t->transposition = ival(v[0]);
+  t->dim = ival(v[1]);
+  for (int i = 0; i < 3; i++) t->vox_size[i] = dbits(v[2 + i]);
+  for (int i = 0; i < 3; i++) t->offset[i] = dbits(v[5 + i]);
+  t->read_offset = dbits(v[8]);
+  t->phase1_offset = dbits(v[9]);
+  t->slice_offset = dbits(v[10]);
+  for (int i = 0; i < 9; i++) t->grad_matrix[i] = dbits(v[11 + i]);
+}
+static void call7(const std::string &c)
+{
+  if (c == "bsp") {
+    // the line in a buffer of its bytes and a NUL; the name and value buffers of 4,096 bytes each
+    // holding the string "?" first
+    std::string s = getx();
+    if (P != T.size()) bad("extra arguments");
+    if (s.size() > 4000) bad("a line of at most 4,000 bytes");
+    std::vector<char> line(s.begin(), s.end());
+    line.push_back('\0');
+    std::vector<char> name(4096, '\0'), value(4096, '\0');
+    name[0] = value[0] = '?';
+    errno = 0;
+    puti(splitParameterValue(line.data(), name.data(), value.data()));
+    puts_(name.data());
+    puts_(value.data());
+    puts_(line.data());
+    return;
+  }
+  if (c == "bd3" || c == "brc" || c == "bacq") {
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    std::vector<char> nm(s.begin(), s.end());
+    nm.push_back('\0');
+    errno = 0;
+    if (c == "bd3") {
+      int w = -7, h = -7, d = -7, ty = -7, nf = -7;
+      puti(readBrukerD3proc(nm.data(), &w, &h, &d, &ty, &nf));
+      for (int v : {w, h, d, ty, nf}) puti(v);
+    } else if (c == "brc") {
+      BrukerTransform t;
+      markbt(&t);
+      puti(readBrukerReco(nm.data(), &t));
+      putbt(&t);
+    } else {
+      BrukerTransform t;
+      markbt(&t);
+      double tr = -7.0, te = -7.0, ti = -7.0, flip = -7.0;
+      puti(readBrukerAcqp(nm.data(), &tr, &te, &ti, &flip, &t));
+      for (double v : {tr, te, ti, flip}) putbits(&v, 8);
+      putbt(&t);
+    }
+    puti(errno);
+    return;
+  }
+  if (c == "bvx") {
+    int w = (int)geti(), h = (int)geti(), d = (int)geti();
+    BrukerTransform t;
+    getbt(tok(), &t);
+    if (P != T.size()) bad("extra arguments");
+    MRI *m = MRIallocHeader(w, h, d, MRI_UCHAR, 1);
+    errno = 0;
+    puti(buildVoxToRASTransform(m, &t));
+    float f[] = {m->c_r, m->c_a, m->c_s, m->x_r, m->x_a, m->x_s, m->y_r, m->y_a,
+                 m->y_s, m->z_r, m->z_a, m->z_s, m->xsize, m->ysize, m->zsize};
+    for (float &x : f) putbits(&x, 4);
+    puti(m->ras_good_flag);
+    return;
+  }
+  if (c == "bkr") {
+    int v = (int)geti();
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    std::vector<char> nm(s.begin(), s.end());
+    nm.push_back('\0');
+    errno = 0;
+    putmri6(brukerRead(nm.data(), v));
+    puti(errno);
+    return;
+  }
+  if (c == "brv") {
+    // brv null S F (no volume) or brv <type> <width> <height> <depth> S F: a volume of that type and
+    // those extents (MRIalloc: zeros), then readBrukerVolume(volume, S); the volume printed when the
+    // result is 1 (on 0 the call has freed it)
+    MRI *m = NULL;
+    if (!take("null")) {
+      int ty = (int)geti(), w = (int)geti(), h = (int)geti(), d = (int)geti();
+      m = MRIalloc(w, h, d, ty);
+    }
+    std::string s = getx();
+    std::string F = tok();
+    if (P != T.size()) bad("extra arguments");
+    make_case(F);
+    std::vector<char> nm(s.begin(), s.end());
+    nm.push_back('\0');
+    errno = 0;
+    int r = readBrukerVolume(m, nm.data());
+    puti(r);
+    if (r == 1)
+      putmri6(m);
+    else
+      out("-");
+    puti(errno);
+    return;
+  }
+  bad("unknown command");
+}
+
 static void call(const std::string &c)
 {
+  if (c == "bsp" || c == "bd3" || c == "brc" || c == "bacq" || c == "bvx" || c == "bkr" || c == "brv") {
+    call7(c);
+    return;
+  }
   if (c == "mrh" || c == "mri" || c == "mrd" || c == "mgr" || c == "xfm" || c == "rrr") {
     call6(c);
     return;
@@ -2532,7 +2694,8 @@ static std::string run_line(const Toks &line)
   // a text of more than 1 MiB is shown by its size alone (bigtext<bytes>); part 6's lines with the
   // fixture's absolute folder as <fx>
   const std::string &cmd = line[first < line.size() ? first : 0];
-  bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr";
+  bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr" ||
+            cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

@@ -97,9 +97,9 @@ Without `-gt` (a threshold of 0 or less) and without `-g` (a norm of 0 or less):
    with `-r` the surface scaled about the origin by `s = sqrt(orig_area ⊘ (total_area ⊕ neg_area))` (in `float`; the
    surface's totals, `orig_area` the total area the stored metric properties of §2 kept, §28) on each axis, then the
    metric properties computed again.
-3. The second fundamental form computed (§103); the mean curvature made the vertices' curvature (§102,
-   `MRISuseMeanCurvature`); the curvature averaged `averages` times (§116; nothing for 0 or less); with `-normalize`
-   the curvature normalised with the mean norm (§94, `MRISnormalizeCurvature` with its first kind).
+3. The second fundamental form computed (§103); the mean curvature made the vertices' curvature (§102); the
+   curvature averaged `averages` times (§116; nothing for 0 or less); with `-normalize` the curvature normalised with
+   the mean norm (§94's normalisation, its first kind).
 4. Unless `-nw`: the curvature file and the area file written beside the **input** surface (§122 and §134.3 with a
    name without a folder: the surface's own folder), named `<hemi>.<curvature name>` and `<hemi>.<area name>`, where
    `<hemi>` is `lh` for a surface of the left hemisphere and `rh` for any other (a surface whose name holds neither
@@ -121,7 +121,7 @@ marks dilated `dilates` times (§99.2); the marks inverted (§138: marked vertic
 the soap bubble of the vertex positions, 1000 rounds (§146.1). Then `writing smoothed surface to <output>` printed,
 the surface written (§82), status 0: no curvature or area file.
 
-**The threshold** (`MRISfindCurvatureThreshold`, with `pct = t`): over the unripped vertices, the smallest and
+**The threshold** (with `pct = t`): over the unripped vertices, the smallest and
 largest `|K|`, each taken as at most 100 (`min`, `max`, from `1e10` and `-1e10`); a 1,000-bin histogram initialised
 over `[min, max]` (`specs/freesurfer-maths.md` §5, its init); every unripped vertex's `|K|` (as a `float`, not
 limited) added as one sample (its add-sample rule, including FS-20); the histogram's cumulative form made; the
@@ -160,7 +160,7 @@ is taken as a last-stage pass (as 2, with a notice); with `reproduce` an error `
 smoothing steps: FreeSurfer's passes never end (they halve the steps to <a> without reaching 2)` (`ERROR_BADPARM`,
 status 252) where FreeSurfer would loop for ever. Then §3 from its step 2 (the recomputation and the files).
 
-**The histogram threshold** (`MRIShistoThresholdGaussianCurvatureToMarked(pct)`): the vertex spacing statistics
+**The histogram threshold** (with a fraction `pct`): the vertex spacing statistics
 computed (§94, which computes the metric properties; their answer unused). Each unripped vertex's `d` set to the mean
 of its `vtotal` neighbour distances (summed in `float` in neighbour order, divided by `vtotal`); `dmean` the mean of
 those `d` (double). Over the unripped vertices with `d ≥ 0.01 dmean` (the others counted as skipped): the smallest
@@ -174,7 +174,7 @@ threshold `j + 1`; none: nothing is marked. Every unripped vertex whose `b` is a
 FreeSurfer (FS-1136): marked by default (a notice), left with `reproduce`. Then each unmarked vertex among the
 `vtotal` neighbours of an unripped vertex marked 1 is marked 2, in vertex order.
 
-**The Gaussian threshold** (`MRISthresholdGaussianCurvatureToMarked(low, high)`): each unripped vertex not marked 2,
+**The Gaussian threshold** (with `low` and `high`): each unripped vertex not marked 2,
 in vertex order, with `k = |k1 ⊗ k2|` (in `float`): below `low` it is unmarked and its `vtotal` neighbours marked 2
 are unmarked; above `high` it is marked 1. Then each unmarked `vtotal` neighbour of an unripped vertex marked 1 is
 marked 2, in vertex order.

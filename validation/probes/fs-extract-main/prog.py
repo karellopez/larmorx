@@ -199,7 +199,11 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
                     env=e, cwd=d, capture_output=True, text=True, timeout=3600,
                 )  # fmt: skip
                 rc, out, err = status(p.returncode), p.stdout, p.stderr
-            got[side] = (rc, masked(root, f"{name}-{side}", out, err), [digest(d / o) for o in outs])
+            got[side] = (
+                rc,
+                masked(root, f"{name}-{side}", out, err),
+                [digest(d / o) for o in outs],
+            )
         same = got["fs"] == got["port"]
         bad += not same
         lines = got["fs"][1].count("\n")

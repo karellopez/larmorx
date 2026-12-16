@@ -109,3 +109,49 @@ alternating, beside tracks C and E (load 5 to 6 on 32 threads; `oracles/logs/
 freesurfer-d66-smooth-time3.log`): FreeSurfer 12.2 / 11.2 / 10.8 s, the port 13.5 / 12.0 / 11.8 s at
 1 / 4 / 8 threads (1.11x, 1.07x, 1.09x). Still slower: the next relay's first item (the surface
 read, the metric properties, the fundamental form's matrix allocations).
+
+## 6. FreeSurfer's speed reached (relay 67)
+
+Three changes in the surface library, each keeping every output bit (the stage bench's digests, the 48 + 48
+replays, both probes, the golden cases):
+
+- **The second fundamental form** (`props6.rs`): FreeSurfer keeps the per-vertex fit's small matrices in stack
+  buffers (`MatrixAlloc2` with a `MatrixBuffer`); the port allocated about twelve matrices per vertex, and
+  `MatrixMultiply`'s sum over a row longer than 16 (a vertex's `vtotal` at 2 hops is about 18) built two vectors
+  per element. Now `m_U` is kept as its three columns and `v_z` as a column (cleared at each vertex, as the fresh
+  matrices are), `Uᵀ U` and `Uᵀ z` are summed from the columns with fs.core's `dot_float` (the sum
+  `MatrixMultiply` makes of the transpose's row and the other column, so the same bits), and the 3 x 3 matrices of
+  the condition number and the inverse are made once per call (each is wholly written before it is read; `mw`'s
+  off-diagonal is never written). The neighbours' positions and rip flags are read from a column, the offsets in
+  plain arithmetic first (SSE's rules again for a neighbour where a NaN arises). In larmorx-core's float SVD (VNL's
+  `ssvdc`, track C's file) the cycle check of ITK-116 compared a new vector per pass: it now compares in place.
+  Stage bench (ds000005's `lh.white`, 1 thread, load 15): 0.31 s against FreeSurfer's 0.50 s (relay 66: 0.45 s
+  against 0.43).
+- **The averaging of positions** (`metric.rs`, `MRISaverageVertexPositions` and `MRISsmoothSurface`): the rounds
+  run on a compact copy made once in the first round's vertex order (each vertex's unripped 1-hop neighbours in
+  list order, the positions interleaved, one cache line per neighbour): the same sums in the same order. 0.028 s
+  against FreeSurfer's 0.13 s (relay 66: 1.2-1.3x FreeSurfer's).
+- What is left slower than FreeSurfer: the surface read (1.1-1.2x) and the metric properties (1.3x), both from the
+  surface's larger records (section 7).
+
+**Timing** (`validation/probes/fs-speed/time_steps.py`, the eight recorded calls of ds000005 and ds000228, 3
+rounds, both sides alternating in one memory box; beside them track A's 1-thread `mri_ca_register` timing, the
+clean room's candidate runs and several `mri_ca_label` runs: load 18 to 22 on 32 threads; `oracles/logs/
+freesurfer-d67-smooth-time.log`): the sums of the calls' medians, FreeSurfer 16.3 / 14.9 / 16.2 s, the port 12.9 /
+11.6 / 13.1 s at 1 / 4 / 8 threads (0.79x, 0.78x, 0.81x). Every call is faster at 1 and 4 threads; at 8 threads one
+call's median is 1.16x (its runs 1.79-2.29 s against 1.70-1.94 s, the load's spread: the same call took 1.41-2.54 s
+in another).
+
+## 7. Where the memory goes (relay 67)
+
+The stage benches' `mem` stage (`read_bench.cpp` and fs.surf's example `fs_read_timing`, `<surface> 1 1 mem`:
+mris_smooth's sequence on ds000005's `lh.orig.nofix`, 119,308 vertices, the surface read once, the resident and
+anonymous memory after each step): the peak is reached inside the metric properties (their copy of the surface),
+188.2 MB in FreeSurfer, 210.5 MB in the port (+22.3 MB; the program's peaks 207.2-208.2 MiB against 184.0-184.1,
+the allowance 210.4). Of the difference, after the read +16.4 MB of the program's data: 11.45 MB are the record
+sizes (fs.surf's vertex record 496 bytes against FreeSurfer's 464: the two distance lists' 24-byte headers against
+8-byte pointers; the vertex topology 112 bytes against 48: four 24-byte list headers against 8-byte pointers), the
+per-vertex lists themselves the same bytes as FreeSurfer's arrays (capacities exact: faces 2.9 MB, corners 0.7 MB,
+neighbours 19.8 MB, distances 19.8 MB), about 5 MB not yet attributed; and the metric properties' copy at its peak
+5 to 7 MB more than FreeSurfer's. A plan for smaller records (thin lists, the distance lists' headers) is with track
+A, which owns the record's design; the next surface programs inherit the margin until then.

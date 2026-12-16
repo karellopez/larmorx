@@ -10,7 +10,8 @@
 //! fits, the label intensities' file), recorded by `validation/probes/fs-careg/program.py --pins`
 //! on Linux x64 from the official program at one thread (2026-12-14), against the port's in both
 //! modes at 1, 2 and 5 threads (one answer for any count); since relay 71 also the two-input
-//! renormalization case (`probe::renorm2_inputs`; FS-279 and FS-1346).
+//! renormalization case (`probe::renorm2_inputs`; FS-279 and FS-1346) and the small case with an
+//! unsigned 16-bit image (FS-1486).
 
 #[path = "../../larmorx-freesurfer-gca/tests/careg/probe.rs"]
 mod probe;
@@ -273,6 +274,75 @@ fn two_input_case_gives_the_official_outputs_at_any_thread_count() {
                         "{what}: each input against its own means"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// The small case with its image as unsigned 16-bit voxels and `-B 1` (`program.py`'s
+/// `SMALL16["blur"]`, relay 71, FS-1486).
+const SMALL16_ARGS: &[&str] = &[
+    "-B",
+    "1",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "small.lta",
+    "small16.mgh",
+    "small.gca",
+    "out.m3z",
+];
+
+const SMALL16_STDOUT_SHA256: &str =
+    "ff9182d9b6241cc3b7f679793a1695072913d8bc20542e9a0401c6c27dcf7a9d";
+const SMALL16_STDERR_SHA256: &str =
+    "b783c943776b9c027afc5a4ba4bbf152db4cccdf9baeb74ce2bb48decc000112";
+const SMALL16_M3Z_SHA256: &str = "afa968e85c6b4c42a3dd1a9d1d55cf0fc3f766291c45e1dee5c7b02df9f1c020";
+
+/// An unsigned 16-bit input: `reproduce` gives the official outputs (FreeSurfer's blur refuses
+/// the type: three errors per blur, the input unblurred) at 1 and 3 threads; the default blurs it
+/// (another morph, FS-1486's notice).
+#[test]
+fn unsigned_16_bit_input_is_blurred_by_default() {
+    use larmorx_core::defects::FS_1486;
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    // small16.mgh: small.mgh's header with the type 10 and each byte voxel as a big-endian u16
+    let b = std::fs::read(dir.path().join("small.mgh")).unwrap();
+    let mut m = b[..284].to_vec();
+    m[20..24].copy_from_slice(&10i32.to_be_bytes());
+    for &v in &b[284..] {
+        m.extend_from_slice(&u16::from(v).to_be_bytes());
+    }
+    std::fs::write(dir.path().join("small16.mgh"), m).unwrap();
+    let args: Vec<String> = SMALL16_ARGS.iter().map(|s| s.to_string()).collect();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert!(g.notices.contains(&FS_1486), "{what}");
+            let m3z = hex(&std::fs::read(dir.path().join("out.m3z")).unwrap());
+            if mode == UpstreamDefects::Reproduce {
+                assert_eq!(hex(&masked(&out)), SMALL16_STDOUT_SHA256, "{what}");
+                assert_eq!(hex(&err), SMALL16_STDERR_SHA256, "{what}");
+                assert_eq!(m3z, SMALL16_M3Z_SHA256, "{what}");
+            } else {
+                assert_ne!(m3z, SMALL16_M3Z_SHA256, "{what}: the input blurred");
+                assert!(!String::from_utf8_lossy(&err).contains("unsupported dst pixel format"));
             }
         }
     }

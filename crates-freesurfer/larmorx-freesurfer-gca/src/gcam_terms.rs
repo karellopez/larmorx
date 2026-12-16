@@ -15,8 +15,10 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io::Write;
+use std::sync::atomic::AtomicBool;
 
 use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::cscan::ERANGE;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
@@ -33,7 +35,7 @@ use crate::covar::{covariance_determinant, load_inverse_covariance_matrix, load_
 use crate::gca::Gca;
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode};
 use crate::gcam_energy::{
-    GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, NodeLabels,
+    GCAM_IGNORE_LIKELIHOOD, GCAM_MIN_VAR, GCAM_NEVER_USE_LIKELIHOOD, NodeLabels, exp_errno,
 };
 use crate::gcam_init::gc_of;
 use crate::gcam_slabs::{Window, parts, slab_rounds};
@@ -331,6 +333,23 @@ pub fn gcam_jacobian_term_at_node(
     k: i32,
     debug: Option<&mut String>,
 ) -> [f64; 3] {
+    let uflow = AtomicBool::new(false);
+    jacobian_term_at_node(libm, gcam, l_jacobian, i, j, k, debug, &uflow)
+}
+
+/// [`gcam_jacobian_term_at_node`], noting in `uflow` an `exp` that would set `errno` to `ERANGE`
+/// (relay 71).
+#[allow(clippy::too_many_arguments)]
+fn jacobian_term_at_node(
+    libm: &Libm,
+    gcam: &Gcam,
+    l_jacobian: f64,
+    i: i32,
+    j: i32,
+    k: i32,
+    debug: Option<&mut String>,
+    uflow: &AtomicBool,
+) -> [f64; 3] {
     if dzero(l_jacobian) {
         return [0.0; 3];
     }
@@ -453,7 +472,7 @@ pub fn gcam_jacobian_term_at_node(
         }
         // `float delta = (invert * exp_k / orig_area) * (1.0 / (1.0 + exp(exponent)))`
         let a = sse::div64(sse::mul64(f64::from(invert), gcam.exp_k), orig_area);
-        let b = sse::div64(1.0, sse::add64(1.0, libm.exp(exponent)));
+        let b = sse::div64(1.0, sse::add64(1.0, exp_errno(libm, exponent, uflow)));
         let delta = sse::mul64(a, b) as f32;
         let tmp = match n {
             0 | 4 => {
@@ -552,6 +571,7 @@ fn gcam_jacobian_term_work(
     }
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let uflow = AtomicBool::new(false);
     per_node(g.threads, out, gcam, |view, i, j, k, t| {
         let n = view.node(i, j, k);
         if n.invalid == GCAM_POSITION_INVALID {
@@ -560,9 +580,13 @@ fn gcam_jacobian_term_work(
         let debug = (i == gx && j == gy && k == gz).then_some(t);
         add_grad(
             n,
-            gcam_jacobian_term_at_node(&libm, view, l_jacobian, i, j, k, debug),
+            jacobian_term_at_node(&libm, view, l_jacobian, i, j, k, debug, &uflow),
         )
     });
+    // an `exp` that underflowed sets `errno` (the one-thread answer for any thread count)
+    if uflow.into_inner() {
+        g.errno = ERANGE;
+    }
 }
 
 /// `MAX_ERROR` (gcamorph.cpp's log-likelihood term).

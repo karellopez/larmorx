@@ -49,8 +49,9 @@ use larmorx_freesurfer_core::utils::{
     file_name_only, file_name_remove_extension, get_vm_peak, nint, resolve, scan_d, stricmp,
 };
 use larmorx_freesurfer_core::version::handle_version_option;
-use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_filter::conv::mri_gaussian1d;
 use larmorx_freesurfer_filter::t2mask::mri_mask_with_t2_and_aparc_aseg;
+use larmorx_freesurfer_gca::blur_ushort::blur_input;
 use larmorx_freesurfer_gca::covar::gca_regularize_covariance;
 use larmorx_freesurfer_gca::edit::{
     gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_to_example,
@@ -1730,8 +1731,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if !fz(o.blur_sigma) {
         let kernel = mri_gaussian1d(g, r.out, r.err, o.blur_sigma as f32, 100)?;
-        mri_inputs =
-            mri_convolve_gaussian(g, r.out, r.err, Pair::New(&mri_inputs), &kernel)?.unwrap_new();
+        // FS-1486: an unsigned 16-bit input blurred by default
+        mri_inputs = blur_input(g, r.out, r.err, &mri_inputs, &kernel, "-B")?;
     }
     if o.regularize > 0.0 {
         gca_regularize_covariance(g, r.out, r.err, &mut gca, o.regularize)?;

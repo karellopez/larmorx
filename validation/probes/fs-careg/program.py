@@ -214,6 +214,15 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
 }
 
+U16 = ["-T", "small.lta", "small16.mgh", "small.gca", "out.m3z"]
+#: the small case with its image as unsigned 16-bit voxels (relay 71, FS-1486: FreeSurfer's blur
+#: refuses that type and leaves the input unblurred; the default blurs it)
+SMALL16: dict[str, list[str]] = {
+    "default": ["-nobigventricles", *U16],
+    "short": ["-levels", "1", "-n", "1", *U16],
+    "blur": ["-B", "1", "-levels", "1", "-n", "1", *U16],
+}
+
 
 def escape(b: bytes) -> str:
     return b.decode("utf-8", "surrogateescape").encode("unicode_escape").decode("ascii")
@@ -313,11 +322,17 @@ def pins(ws: Path) -> None:
     print("renorm m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
     print("renorm label_intensities",
           hashlib.sha256((d / "out.label_intensities.txt").read_bytes()).hexdigest())  # fmt: skip
-    # the two-input renormalization case (relay 71): a short schedule, without and with -align-after
+    # the two-input renormalization case (relay 71): a short schedule, without and with -align-after;
+    # the small case's image as unsigned 16-bit voxels with -B (FS-1486)
     _, r2files = renorm2_case(ws)
-    for name in ("short", "align-short"):
-        d = prepare(root, f"pins-renorm2-{name}-official", r2files)
-        args, extra = RENORM2[name]
+    u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
+    for name, (args, extra), cfiles in [
+        ("short", RENORM2["short"], r2files),
+        ("align-short", RENORM2["align-short"], r2files),
+        ("small16-blur", (SMALL16["blur"], {}), u16),
+    ]:
+        tag = name if name.startswith("small16") else f"renorm2 {name}"
+        d = prepare(root, f"pins-{tag.replace(' ', '-')}-official", cfiles)
         done = oracle_cache.run(
             [exe.name, *args],
             env={**env, **extra},
@@ -331,17 +346,17 @@ def pins(ws: Path) -> None:
             ),
             timeout=3600,
             runner="fs-careg-program",
-            inputs=[d / k for k in r2files],
+            inputs=[d / k for k in cfiles],
         )
         so = done.stdout if isinstance(done.stdout, str) else done.stdout.decode()
         se = done.stderr if isinstance(done.stderr, str) else done.stderr.decode()
-        print(f"renorm2 {name} status", done.returncode)
-        print(f"renorm2 {name} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
-        print(f"renorm2 {name} stderr", hashlib.sha256(se.encode()).hexdigest())
-        print(f"renorm2 {name} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+        print(f"{tag} status", done.returncode)
+        print(f"{tag} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
+        print(f"{tag} stderr", hashlib.sha256(se.encode()).hexdigest())
+        print(f"{tag} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
-            print(f"renorm2 {name} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())
+            print(f"{tag} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())
 
 
 def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
@@ -359,6 +374,19 @@ def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
     subprocess.run([str(EXAMPLE), "renorm2", str(case)], check=True)
     names = ("renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "renorm2.lta")
     return "renorm2", {k: case / k for k in names}
+
+
+def small16(files: dict[str, Path]) -> Path:
+    """``small16.mgh`` beside the small case's image: the same header with the voxel type 10
+    (unsigned 16-bit) and each byte voxel as a big-endian 16-bit one (relay 71)."""
+    src = files["small.mgh"]
+    b = src.read_bytes()
+    head = bytearray(b[:284])
+    head[20:24] = (10).to_bytes(4, "big")
+    body = b"".join(v.to_bytes(2, "big") for v in b[284:])
+    dst = src.parent / "small16.mgh"
+    dst.write_bytes(bytes(head) + body)
+    return dst
 
 
 def written(d: Path, inputs: set[str]) -> dict[str, str]:
@@ -492,6 +520,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, (args, extra) in RENORM.items():
             if only is None or f"renorm-{name}" in only:
                 cases.append((f"renorm-{name}", args, rfiles, extra))
+        u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
+        for name, args in SMALL16.items():
+            if only is None or f"small16-{name}" in only:
+                cases.append((f"small16-{name}", args, u16, {}))
         _, r2files = renorm2_case(ws)
         for name, (args, extra) in RENORM2.items():
             if only is None or f"renorm2-{name}" in only:

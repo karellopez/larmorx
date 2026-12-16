@@ -3753,6 +3753,8 @@ defects! {
         "mri_ca_normalize -seg or -aseg on a volume of another type than bytes, shorts, unsigned shorts or floats prints 'unsupported input type' and crashes; larmorx stops with a clear error by default (reproduce: status 139)";
     FS_1346 = "FS-1346", "FreeSurfer", true,
         "mri_ca_register with several input volumes on several threads: the intensity energy's distances share their working memory between the threads, so the morph changes from run to run; larmorx gives the one-thread result for any thread count";
+    FS_1486 = "FS-1486", "FreeSurfer", true,
+        "mri_ca_register with an unsigned 16-bit input: FreeSurfer never blurs it (three errors per blur, the input unchanged; -B does nothing); larmorx blurs it as the other integer inputs by default";
     FS_1484 = "FS-1484", "FreeSurfer", true,
         "mri_ca_register -scale_smoothness 0 with -DIST: the distance weight is divided by 16 between passes and not restored after the registration; kept in both modes until measured";
     FS_1485 = "FS-1485", "FreeSurfer", true,

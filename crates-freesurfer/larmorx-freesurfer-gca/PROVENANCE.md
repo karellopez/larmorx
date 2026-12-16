@@ -298,3 +298,9 @@ and 2201-2399 (`gcamLogLikelihoodEnergy`) of several inputs, `utils/gca.cpp` 128
 `covariance_determinant`: `src/gcam_energy.rs` (`ll_energy_inputs`) and `src/gcam_terms.rs`
 (`ll_term_inputs`), node by node on the calling thread (FS-1346 for FreeSurfer's race). The
 two-input test case `tests/careg/probe.rs`'s `renorm2_inputs` (the probe's `careg_probe renorm2`).
+
+**FS-1486 and `errno` (track A's relay 71).** `src/blur_ushort.rs`: `MRIconvolveGaussian`
+(`utils/mrifilter.cpp` 2564-2620) of an unsigned 16-bit input with `MRIconvolve1dShort`'s
+arithmetic (3464-3545) for that type, by default (FS-1486); `src/gcam_energy.rs` `exp_errno`:
+glibc's `exp` setting `errno` to `ERANGE` (behaviour, observed through FreeSurfer's messages; no
+glibc code) in `gcamJacobianEnergy` and `gcamJacobianTerm`.

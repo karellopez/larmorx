@@ -704,3 +704,30 @@ orchestrator's checks beside them, load average 6 to 20 on 32 threads); seconds,
 All six pairs gave the same morph and label intensities, and the port's last 8-thread output is the recording byte
 for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thread is timed in a later relay
 (FreeSurfer's recorded run took 6,823 s; the short schedule's one-thread pair was 194.0 s against 57.9 s).
+
+## Several inputs, an unsigned 16-bit input, `errno` after an underflow (relay 71)
+
+- **Several inputs**: the likelihood energy and term of several inputs, FS-1346 and the two-input
+  case are described under "The energies" above; FS-279 shows in that case's `align`.
+- **FS-1486** (track E's relay 34, rule A): FreeSurfer's `MRIconvolveGaussian` of an unsigned 16-bit
+  input calls `MRIconvolve1d` with a destination of that type, which it refuses (`MRIconvolve1d:
+  unsupported dst pixel format 10`, three times per blur, `ErrorReturn` ignored by the caller); the
+  last `MRIcopyFrame` copies the untouched frame back, so every blur of such an input (each level's
+  smoothed input in `GCAMregister`, `-B`) leaves it as it was. The replica (fs.gca
+  `src/blur_ushort.rs`, `blur_input` at both places): by default the three passes as
+  `MRIconvolve1dShort` computes them (each voxel the `float` sum from 0 of the weights times the
+  voxels along the axis, indices past an edge at the edge), `nint` within 0 to 65535, stored as
+  unsigned 16-bit; `reproduce` the library's blur (its messages, the input unchanged); FS-1486's
+  notice in both modes. The library's blur itself is unchanged (other programs: not measured).
+  Checked: `program.py`'s `small16-default`, `small16-short`, `small16-blur` (the small case's
+  image as unsigned 16-bit voxels) identical to the official program in `reproduce` at 1 and 4
+  threads, another morph by default; `tests/mri_ca_register_official.rs` pins `small16-blur`.
+- **`errno` after an underflow**: `small16-default` showed FreeSurfer's later blur messages
+  preceded by `error: Numerical result out of range`: the Jacobian energy's `exp(-exp_k * ratio)`
+  underflows to 0 for a ratio above about 37.3 (933 times in that run) and glibc's `exp` then sets
+  `errno` to `ERANGE`, which `ErrorPrintf` prints before every later message. The port now sets its
+  `errno` the same way after the Jacobian energy and the Jacobian term (`exp_errno`: a finite
+  argument giving 0 or infinity). On several threads FreeSurfer's `errno` is the main thread's
+  (set only when an underflow fell in its columns); the port gives the one-thread answer for any
+  thread count. With 48 small cases (44 before, the four `renorm2` ones among them) identical in
+  `reproduce` at 4 threads, `fix` 31 identical and 17 noted.

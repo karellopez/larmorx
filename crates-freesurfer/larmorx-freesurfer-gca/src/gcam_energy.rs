@@ -14,9 +14,11 @@
 //! sum for any count; the label loop is serial.
 
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::FS_1346;
 use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::cscan::ERANGE;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
@@ -379,7 +381,14 @@ fn smoothness_sse_plain(vals: &[[f32; 3]], i: usize, v: [f32; 3], rows: &[isize;
 /// One area's term of the Jacobian energy: `log(1 + exp(-exp_k * area / orig_area))`, or
 /// `over` when the exponent passes `MAX_EXP` (0 for the first area, `MAX_EXP` for the second:
 /// FreeSurfer's two branches differ).
-fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f64 {
+fn jacobian_term(
+    libm: &Libm,
+    area: f32,
+    orig: f32,
+    exp_k: f64,
+    over: f64,
+    uflow: &AtomicBool,
+) -> f64 {
     // `gcamn->area1 / gcamn->orig_area1`: a `float` division (`divss` in the official build),
     // then widened (relay 66: the port divided in `double`; the probe's checks before it did not
     // reveal it, GCAMregister's small case did)
@@ -388,8 +397,19 @@ fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f6
     if exponent > MAX_EXP {
         over
     } else {
-        libm.log(sse::add64(1.0, libm.exp(exponent)))
+        libm.log(sse::add64(1.0, exp_errno(libm, exponent, uflow)))
     }
+}
+
+/// `exp(x)`, noting in `uflow` when the C library would set `errno` to `ERANGE` (glibc's `exp`
+/// does when a finite argument gives 0 or infinity; relay 71: FreeSurfer's later error messages
+/// print it).
+pub fn exp_errno(libm: &Libm, x: f64, uflow: &AtomicBool) -> f64 {
+    let e = libm.exp(x);
+    if x.is_finite() && (e == 0.0 || e.is_infinite()) {
+        uflow.store(true, Ordering::Relaxed);
+    }
+    e
 }
 
 /// `gcamJacobianEnergy`: the work below with its call counted, as gcamorph.h's `gcamJacobianEnergy_nCalls` and
@@ -400,10 +420,36 @@ pub fn gcam_jacobian_energy(
     gcam: &Gcam,
     mri: Option<&Mri>,
 ) -> f64 {
-    let calls_t = std::time::Instant::now();
-    let r = gcam_jacobian_energy_work(g, out, gcam, mri);
-    g.gcam_calls.add(gcam_call::JACOBIAN_ENERGY, calls_t);
+    gcam_jacobian_energy_flag(g, out, gcam, mri).0
+}
+
+/// [`gcam_jacobian_energy`], then `errno` set to `ERANGE` when one of its `exp`s would have set it
+/// (relay 71: on several threads FreeSurfer's `errno` is the main thread's, set only when an
+/// underflow fell in its columns; here the one-thread answer for any thread count).
+pub fn gcam_jacobian_energy_errno(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> f64 {
+    let (r, uflow) = gcam_jacobian_energy_flag(g, out, gcam, mri);
+    if uflow {
+        g.errno = ERANGE;
+    }
     r
+}
+
+fn gcam_jacobian_energy_flag(
+    g: &Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> (f64, bool) {
+    let calls_t = std::time::Instant::now();
+    let uflow = AtomicBool::new(false);
+    let r = gcam_jacobian_energy_work(g, out, gcam, mri, &uflow);
+    g.gcam_calls.add(gcam_call::JACOBIAN_ENERGY, calls_t);
+    (r, uflow.into_inner())
 }
 
 /// `gcamJacobianEnergy(gcam, mri)`: for each valid node, for each of its two areas whose original
@@ -416,6 +462,7 @@ fn gcam_jacobian_energy_work(
     out: &mut dyn Write,
     gcam: &Gcam,
     mri: Option<&Mri>,
+    uflow: &AtomicBool,
 ) -> f64 {
     let thick = mri.map_or(1.0, |m| f64::from(m.thick));
     let libm = Libm::quiet(g.mode());
@@ -434,7 +481,7 @@ fn gcam_jacobian_energy_work(
                     if fzero(f64::from(orig)) {
                         continue;
                     }
-                    let delta = jacobian_term(&libm, area, orig, gcam.exp_k, over);
+                    let delta = jacobian_term(&libm, area, orig, gcam.exp_k, over, uflow);
                     *s = sse::add64(*s, sse::mul64(delta, thick));
                     if i == gx && j == gy && k == gz {
                         text.push_str(&format!(
@@ -803,7 +850,7 @@ pub fn gcam_compute_sse(
     if !dzero(parms.l_jacobian) {
         j_sse = sse::mul64(
             parms.l_jacobian,
-            gcam_jacobian_energy(g, out, gcam, Some(mri)),
+            gcam_jacobian_energy_errno(g, out, gcam, Some(mri)),
         );
     }
     let mut s_sse = 0.0;

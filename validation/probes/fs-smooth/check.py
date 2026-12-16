@@ -187,7 +187,8 @@ def main() -> int:
                 if x != y:
                     xl, yl = x.splitlines(), y.splitlines()
                     k = next(
-                        (i for i, (p, q) in enumerate(zip(xl, yl)) if p != q), min(len(xl), len(yl))
+                        (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),
+                        min(len(xl), len(yl)),
                     )
                     print(
                         f"  {tag} first difference at line {k}: {xl[k : k + 1]} vs {yl[k : k + 1]}"

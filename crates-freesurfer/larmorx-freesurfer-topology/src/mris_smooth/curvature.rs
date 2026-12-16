@@ -172,7 +172,8 @@ pub fn histo_threshold_gaussian_curvature_to_marked(
         std = add64(std, mul64(k, k));
     }
     let nvertices = mris.nvertices.wrapping_sub(skipped);
-    if !(max_curv < 1000.0) {
+    // MIN(max_curv, 1000): 1000 unless max_curv is below it
+    if !matches!(max_curv.partial_cmp(&1000.0), Some(std::cmp::Ordering::Less)) {
         max_curv = 1000.0;
     }
     // the mean and deviation are computed and never used (glibc's sqrt sets EDOM below 0)
@@ -192,7 +193,7 @@ pub fn histo_threshold_gaussian_curvature_to_marked(
             continue;
         }
         let (mut b, _) = bin_of(abs_k(v.K), min_curv, bin_size);
-        if b > NBINS - 1 || b < 0 {
+        if !(0..=NBINS - 1).contains(&b) {
             b = NBINS - 1;
         }
         h.counts[b as usize] += 1.0;

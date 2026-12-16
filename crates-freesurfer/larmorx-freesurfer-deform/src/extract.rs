@@ -21,7 +21,7 @@ use larmorx_freesurfer_surf::alloc;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::discrete::clear_marks;
 use larmorx_freesurfer_surf::formats::MRIS_TRIANGULAR_SURFACE;
-use larmorx_freesurfer_surf::mris::{Face, Mris};
+use larmorx_freesurfer_surf::mris::{Face, Mris, Vertex, VertexTopology};
 use larmorx_freesurfer_surf::nbhd::set_nsize_cur;
 use larmorx_freesurfer_surf::topology::{add_vnum, clear_vnum};
 use larmorx_freesurfer_surf::valmarks::triangle_marked;
@@ -270,7 +270,8 @@ pub fn extract_marked_vertices_owned(
     out.status = mris.status;
     out.origxyz_status = mris.origxyz_status;
     let file = format!("{}/utils/mrisurf_deform.cpp", diag::BUILD_ROOT);
-    // each kept vertex and its topology: a new place at or before its own
+    // each kept vertex and its topology: a new place at or before its own; the topology's lists
+    // filtered in their own buffers (their capacity is no part of the surface)
     for vno in 0..nv {
         let j = vertex_trans[vno];
         if j < 0 {
@@ -278,64 +279,73 @@ pub fn extract_marked_vertices_owned(
         }
         let dst = j as usize;
         let v = std::mem::take(out.vertex_mut(vno));
-        let vt = std::mem::take(out.topology_mut(vno));
-        {
-            let d = out.vertex_mut(dst);
-            *d = Default::default();
-            (d.x, d.y, d.z) = (v.x, v.y, v.z);
-        }
+        let mut vt = std::mem::take(out.topology_mut(vno));
+        *out.vertex_mut(dst) = Vertex {
+            x: v.x,
+            y: v.y,
+            z: v.z,
+            tx: v.tx,
+            ty: v.ty,
+            tz: v.tz,
+            nx: v.nx,
+            ny: v.ny,
+            nz: v.nz,
+            cx: v.cx,
+            cy: v.cy,
+            cz: v.cz,
+            val: v.val,
+            val2: v.val2,
+            valbak: v.valbak,
+            val2bak: v.val2bak,
+            imag_val: v.imag_val,
+            curv: v.curv,
+            curvbak: v.curvbak,
+            stat: v.stat,
+            mean: v.mean,
+            mean_imag: v.mean_imag,
+            std_error: v.std_error,
+            H: v.H,
+            K: v.K,
+            k1: v.k1,
+            k2: v.k2,
+            border: 0,
+            ..Default::default()
+        };
         coords::set_original_xyz(g, io, &mut out, j, v.origx, v.origy, v.origz, &file, 2912)?;
-        let d = out.vertex_mut(dst);
-        (d.tx, d.ty, d.tz) = (v.tx, v.ty, v.tz);
-        (d.nx, d.ny, d.nz) = (v.nx, v.ny, v.nz);
-        (d.cx, d.cy, d.cz) = (v.cx, v.cy, v.cz);
-        d.val = v.val;
-        d.val2 = v.val2;
-        d.valbak = v.valbak;
-        d.val2bak = v.val2bak;
-        d.imag_val = v.imag_val;
-        d.curv = v.curv;
-        d.curvbak = v.curvbak;
-        d.stat = v.stat;
-        d.mean = v.mean;
-        d.mean_imag = v.mean_imag;
-        d.std_error = v.std_error;
-        d.H = v.H;
-        d.K = v.K;
-        d.k1 = v.k1;
-        d.k2 = v.k2;
-        d.border = 0;
+        drop(v);
         let num = usize::from(vt.num);
-        let vf = vt.f.as_deref().unwrap_or(&[]);
-        let vn = vt.n.as_deref().unwrap_or(&[]);
-        let mut f = Vec::new();
-        let mut n = Vec::new();
+        let mut f = vt.f.take().unwrap_or_default();
+        let mut n = vt.n.take().unwrap_or_default();
+        let mut kept = 0;
         for k in 0..num {
-            let t = face_trans[vf[k] as usize];
-            if t < 0 {
-                continue;
+            let t = face_trans[f[k] as usize];
+            if t >= 0 {
+                f[kept] = t;
+                n[kept] = n[k];
+                kept += 1;
             }
-            n.push(vn[k]);
-            f.push(t);
         }
-        *out.topology_mut(dst) = Default::default();
-        {
-            let d = out.topology_mut(dst);
-            d.num = f.len() as u8;
-            d.f = Some(f);
-            d.n = Some(n);
-        }
+        f.truncate(kept);
+        n.truncate(kept);
+        *out.topology_mut(dst) = VertexTopology {
+            num: kept as u8,
+            f: Some(f),
+            n: Some(n),
+            ..Default::default()
+        };
         clear_vnum(g, sg, &mut *io.err, &mut out, dst);
         let vnum = usize::try_from(vt.vnum).unwrap_or(0);
-        let vv = vt.v.as_deref().unwrap_or(&[]);
-        let mut nbrs = Vec::new();
-        for &w in &vv[..vnum] {
-            let t = vertex_trans[w as usize];
+        let mut nbrs = vt.v.take().unwrap_or_default();
+        let mut kept = 0;
+        for k in 0..vnum {
+            let t = vertex_trans[nbrs[k] as usize];
             if t >= 0 {
                 add_vnum(g, sg, &mut *io.err, &mut out, dst, 1);
-                nbrs.push(t);
+                nbrs[kept] = t;
+                kept += 1;
             }
         }
+        nbrs.truncate(kept);
         {
             let d = out.topology_mut(dst);
             d.nsizeMax = 1;

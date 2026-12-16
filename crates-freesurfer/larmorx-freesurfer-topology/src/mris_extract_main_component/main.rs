@@ -23,7 +23,7 @@ use larmorx_freesurfer_core::help_xml::output_help_xml;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
-use larmorx_freesurfer_deform::extract::{Extracted, extract_main_component};
+use larmorx_freesurfer_deform::extract::extract_main_component_owned;
 use larmorx_freesurfer_io::streams::Io;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::alloc;
@@ -92,7 +92,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         err: &mut *r.err,
         env: r.env,
     };
-    let Some(mut mris_in) = readwrite::read(g, &mut sg, &mut io, r.dir, &args[0], true)? else {
+    let Some(mris_in) = readwrite::read(g, &mut sg, &mut io, r.dir, &args[0], true)? else {
         log::error_exit(
             g,
             io.err,
@@ -101,11 +101,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         )?;
         unreachable!("ErrorExit returns only for the code 0");
     };
-    let Extracted::New(mut mris_out) =
-        extract_main_component(g, &mut sg, &mut io, &mut mris_in, false, true, None)?
-    else {
-        unreachable!("the component is extracted");
-    };
+    // the input is not needed after it: the main component is made in its own arrays (the same
+    // surface as FreeSurfer's copy; no second surface: memory and time, relay 64)
+    let mut mris_out = extract_main_component_owned(g, &mut sg, &mut io, mris_in, true, None)?;
     let answer = readwrite::write(g, &mut io, r.dir, &mut mris_out, &args[1])?;
     // the writers' answer: NO_ERROR, or for STL 1 when written
     let failed = if mris_file_name_type(g, &args[1]) == MRIS_STL_FILE {
@@ -127,8 +125,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     let mut mo = Some(mris_out);
     alloc::free(g, io.err, &mut mo);
-    let mut mi = Some(mris_in);
-    alloc::free(g, io.err, &mut mi);
     let _ = write!(io.err, "\ndone\n\n");
     Ok(())
 }

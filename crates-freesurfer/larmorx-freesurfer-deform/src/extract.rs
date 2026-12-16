@@ -21,7 +21,7 @@ use larmorx_freesurfer_surf::alloc;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::discrete::clear_marks;
 use larmorx_freesurfer_surf::formats::MRIS_TRIANGULAR_SURFACE;
-use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::mris::{Face, Mris};
 use larmorx_freesurfer_surf::nbhd::set_nsize_cur;
 use larmorx_freesurfer_surf::topology::{add_vnum, clear_vnum};
 use larmorx_freesurfer_surf::valmarks::triangle_marked;
@@ -178,6 +178,179 @@ pub fn extract_marked_vertices(
     Ok(out)
 }
 
+/// [`extract_marked_vertices`] of a surface the caller no longer needs: the same new surface (equal
+/// field by field), made in the input's own arrays (each kept vertex, its topology and each kept
+/// face moved to its new place, everything [`extract_marked_vertices`] does not copy reset to its
+/// default, the places past the kept ones reset). No second surface is allocated: the copy's
+/// memory and time (relay 64 of track C: `mris_extract_main_component`'s peak and speed); an
+/// allocation that fails cannot happen here (FreeSurfer's `MRISalloc` would end the program).
+pub fn extract_marked_vertices_owned(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mut mris: Mris,
+) -> Result<Mris, Fatal> {
+    let nv = nverts(&mris);
+    let nf = nfaces(&mris);
+    let mut vertex_trans = vec![-1i32; nv];
+    let mut new_nvertices: i32 = 0;
+    for (vno, t) in vertex_trans.iter_mut().enumerate() {
+        if mris.vertex(vno).marked == 0 {
+            *t = new_nvertices;
+            new_nvertices += 1;
+        }
+    }
+    let mut face_trans = vec![-1i32; nf];
+    let mut new_nfaces: i32 = 0;
+    for (fno, t) in face_trans.iter_mut().enumerate() {
+        if !triangle_marked(&mris, fno) {
+            *t = new_nfaces;
+            new_nfaces += 1;
+        }
+    }
+    // `MRISalloc(nvertices, nfaces)`'s arrays: exactly the counts
+    let mut verts = mris.vertices.take().unwrap_or_default();
+    let mut topo = mris.vertices_topology.take().unwrap_or_default();
+    let mut faces = mris.faces.take().unwrap_or_default();
+    let mut cache = mris.faceNormCacheEntries.take().unwrap_or_default();
+    let mut deferred = mris.faceNormDeferredEntries.take().unwrap_or_default();
+    let mut dist_storage = mris.dist_storage.take().unwrap_or_default();
+    let mut dist_orig_storage = mris.dist_orig_storage.take().unwrap_or_default();
+    verts.truncate(nv);
+    topo.truncate(nv);
+    faces.truncate(nf);
+    cache.truncate(nf);
+    deferred.truncate(nf);
+    dist_storage.truncate(nv);
+    dist_orig_storage.truncate(nv);
+    verts.resize_with(nv, Default::default);
+    topo.resize_with(nv, Default::default);
+    faces.resize_with(nf, Default::default);
+    cache.resize_with(nf, Default::default);
+    deferred.resize_with(nf, Default::default);
+    dist_storage.resize_with(nv, Default::default);
+    dist_orig_storage.resize_with(nv, Default::default);
+    cache.fill(Default::default());
+    deferred.fill(Default::default());
+    dist_storage.fill(None);
+    dist_orig_storage.fill(None);
+    // the faces first: a kept face's new place is at or before its own
+    for fno in 0..nf {
+        let j = face_trans[fno];
+        if j < 0 {
+            continue;
+        }
+        let src = faces[fno].v;
+        let mut f = Face::default();
+        for n in 0..VERTICES_PER_FACE {
+            f.v[n] = vertex_trans[src[n] as usize];
+        }
+        faces[j as usize] = f;
+    }
+    for f in &mut faces[new_nfaces as usize..] {
+        *f = Default::default();
+    }
+    let mut out = Mris::default();
+    out.vertices = Some(verts);
+    out.vertices_topology = Some(topo);
+    out.faces = Some(faces);
+    out.faceNormCacheEntries = Some(cache);
+    out.faceNormDeferredEntries = Some(deferred);
+    out.dist_storage = Some(dist_storage);
+    out.dist_orig_storage = Some(dist_orig_storage);
+    out.max_vertices = mris.nvertices;
+    out.nvertices = mris.nvertices;
+    out.max_faces = mris.nfaces;
+    out.nfaces = new_nfaces;
+    out.nsize = 1;
+    out.max_nsize = 1;
+    out.useRealRAS = mris.useRealRAS;
+    out.vg = std::mem::take(&mut mris.vg);
+    out.r#type = MRIS_TRIANGULAR_SURFACE;
+    out.status = mris.status;
+    out.origxyz_status = mris.origxyz_status;
+    let file = format!("{}/utils/mrisurf_deform.cpp", diag::BUILD_ROOT);
+    // each kept vertex and its topology: a new place at or before its own
+    for vno in 0..nv {
+        let j = vertex_trans[vno];
+        if j < 0 {
+            continue;
+        }
+        let dst = j as usize;
+        let v = std::mem::take(out.vertex_mut(vno));
+        let vt = std::mem::take(out.topology_mut(vno));
+        {
+            let d = out.vertex_mut(dst);
+            *d = Default::default();
+            (d.x, d.y, d.z) = (v.x, v.y, v.z);
+        }
+        coords::set_original_xyz(g, io, &mut out, j, v.origx, v.origy, v.origz, &file, 2912)?;
+        let d = out.vertex_mut(dst);
+        (d.tx, d.ty, d.tz) = (v.tx, v.ty, v.tz);
+        (d.nx, d.ny, d.nz) = (v.nx, v.ny, v.nz);
+        (d.cx, d.cy, d.cz) = (v.cx, v.cy, v.cz);
+        d.val = v.val;
+        d.val2 = v.val2;
+        d.valbak = v.valbak;
+        d.val2bak = v.val2bak;
+        d.imag_val = v.imag_val;
+        d.curv = v.curv;
+        d.curvbak = v.curvbak;
+        d.stat = v.stat;
+        d.mean = v.mean;
+        d.mean_imag = v.mean_imag;
+        d.std_error = v.std_error;
+        d.H = v.H;
+        d.K = v.K;
+        d.k1 = v.k1;
+        d.k2 = v.k2;
+        d.border = 0;
+        let num = usize::from(vt.num);
+        let vf = vt.f.as_deref().unwrap_or(&[]);
+        let vn = vt.n.as_deref().unwrap_or(&[]);
+        let mut f = Vec::new();
+        let mut n = Vec::new();
+        for k in 0..num {
+            let t = face_trans[vf[k] as usize];
+            if t < 0 {
+                continue;
+            }
+            n.push(vn[k]);
+            f.push(t);
+        }
+        *out.topology_mut(dst) = Default::default();
+        {
+            let d = out.topology_mut(dst);
+            d.num = f.len() as u8;
+            d.f = Some(f);
+            d.n = Some(n);
+        }
+        clear_vnum(g, sg, &mut *io.err, &mut out, dst);
+        let vnum = usize::try_from(vt.vnum).unwrap_or(0);
+        let vv = vt.v.as_deref().unwrap_or(&[]);
+        let mut nbrs = Vec::new();
+        for &w in &vv[..vnum] {
+            let t = vertex_trans[w as usize];
+            if t >= 0 {
+                add_vnum(g, sg, &mut *io.err, &mut out, dst, 1);
+                nbrs.push(t);
+            }
+        }
+        {
+            let d = out.topology_mut(dst);
+            d.nsizeMax = 1;
+            d.v = Some(nbrs);
+        }
+        set_nsize_cur(g, io, &mut out, dst, 1)?;
+    }
+    for vno in new_nvertices as usize..nv {
+        *out.vertex_mut(vno) = Default::default();
+        *out.topology_mut(vno) = Default::default();
+    }
+    out.nvertices = new_nvertices;
+    Ok(out)
+}
+
 /// One component's counts as `MRISextractMainComponent` prints them.
 struct Component {
     /// `ncpt`: the vertices the search gave it.
@@ -235,6 +408,40 @@ pub fn extract_main_component(
     verbose: bool,
     ncpts: Option<&mut i32>,
 ) -> Result<Extracted, Fatal> {
+    if !mark_main_component(g, io, mris, do_not_extract, verbose, ncpts) {
+        return Ok(Extracted::Same);
+    }
+    let out = extract_marked_vertices(g, sg, io, mris)?;
+    clear_marks(mris);
+    Ok(Extracted::New(out))
+}
+
+/// [`extract_main_component`] (`do_not_extract` 0) of a surface the caller no longer needs: the
+/// same messages and the same new surface, made in the input's arrays
+/// ([`extract_marked_vertices_owned`]).
+pub fn extract_main_component_owned(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mut mris: Mris,
+    verbose: bool,
+    ncpts: Option<&mut i32>,
+) -> Result<Mris, Fatal> {
+    mark_main_component(g, io, &mut mris, false, verbose, ncpts);
+    extract_marked_vertices_owned(g, sg, io, mris)
+}
+
+/// [`extract_main_component`] up to the extraction: the components numbered and printed, `ncpts`
+/// set; then, unless `do_not_extract`, each vertex's mark 0 in the main component and 1 elsewhere.
+/// Returns whether to extract.
+fn mark_main_component(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &mut Mris,
+    do_not_extract: bool,
+    verbose: bool,
+    ncpts: Option<&mut i32>,
+) -> bool {
     clear_marks(mris);
     let nv = nverts(mris);
     let reproduce = g.notices.reproduce();
@@ -404,7 +611,7 @@ pub fn extract_main_component(
         *n = count;
     }
     if do_not_extract {
-        return Ok(Extracted::Same);
+        return false;
     }
     for vno in 0..nv {
         let keep = if reproduce {
@@ -414,7 +621,5 @@ pub fn extract_main_component(
         };
         mris.vertex_mut(vno).marked = i16::from(!keep);
     }
-    let out = extract_marked_vertices(g, sg, io, mris)?;
-    clear_marks(mris);
-    Ok(Extracted::New(out))
+    true
 }

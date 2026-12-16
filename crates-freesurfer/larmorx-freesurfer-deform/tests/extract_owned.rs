@@ -195,7 +195,7 @@ fn the_owned_main_component_is_the_copy() {
             match extract_main_component(&mut a.g, &mut a.sg, &mut io, &mut ma, false, true, None)
                 .expect("no fatal error")
             {
-                Extracted::New(m) => m,
+                Extracted::New(m) => *m,
                 Extracted::Same => panic!("extracted"),
             }
         };

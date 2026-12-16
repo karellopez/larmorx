@@ -11,6 +11,9 @@
 //! name it as a neighbour, which gives the sets FreeSurfer's repeated sweeps over every vertex
 //! give (a vertex joins a component when one of its own 1-hop neighbours is in it).
 
+// the loops index several of FreeSurfer's parallel tables by vertex and face number, as its own do
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::defects::FS_1397;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag;
@@ -250,25 +253,27 @@ pub fn extract_marked_vertices_owned(
     for f in &mut faces[new_nfaces as usize..] {
         *f = Default::default();
     }
-    let mut out = Mris::default();
-    out.vertices = Some(verts);
-    out.vertices_topology = Some(topo);
-    out.faces = Some(faces);
-    out.faceNormCacheEntries = Some(cache);
-    out.faceNormDeferredEntries = Some(deferred);
-    out.dist_storage = Some(dist_storage);
-    out.dist_orig_storage = Some(dist_orig_storage);
-    out.max_vertices = mris.nvertices;
-    out.nvertices = mris.nvertices;
-    out.max_faces = mris.nfaces;
-    out.nfaces = new_nfaces;
-    out.nsize = 1;
-    out.max_nsize = 1;
-    out.useRealRAS = mris.useRealRAS;
-    out.vg = std::mem::take(&mut mris.vg);
-    out.r#type = MRIS_TRIANGULAR_SURFACE;
-    out.status = mris.status;
-    out.origxyz_status = mris.origxyz_status;
+    let mut out = Mris {
+        vertices: Some(verts),
+        vertices_topology: Some(topo),
+        faces: Some(faces),
+        faceNormCacheEntries: Some(cache),
+        faceNormDeferredEntries: Some(deferred),
+        dist_storage: Some(dist_storage),
+        dist_orig_storage: Some(dist_orig_storage),
+        max_vertices: mris.nvertices,
+        nvertices: mris.nvertices,
+        max_faces: mris.nfaces,
+        nfaces: new_nfaces,
+        nsize: 1,
+        max_nsize: 1,
+        useRealRAS: mris.useRealRAS,
+        vg: std::mem::take(&mut mris.vg),
+        r#type: MRIS_TRIANGULAR_SURFACE,
+        status: mris.status,
+        origxyz_status: mris.origxyz_status,
+        ..Default::default()
+    };
     let file = format!("{}/utils/mrisurf_deform.cpp", diag::BUILD_ROOT);
     // each kept vertex and its topology: a new place at or before its own; the topology's lists
     // filtered in their own buffers (their capacity is no part of the surface)
@@ -387,7 +392,7 @@ pub enum Extracted {
     /// `short`).
     Same,
     /// The main component, a new surface ([`extract_marked_vertices`]).
-    New(Mris),
+    New(Box<Mris>),
 }
 
 /// `MRISextractMainComponent(mris, do_not_extract, verbose, &ncpts)`: the marks cleared, then the
@@ -423,7 +428,7 @@ pub fn extract_main_component(
     }
     let out = extract_marked_vertices(g, sg, io, mris)?;
     clear_marks(mris);
-    Ok(Extracted::New(out))
+    Ok(Extracted::New(Box::new(out)))
 }
 
 /// [`extract_main_component`] (`do_not_extract` 0) of a surface the caller no longer needs: the

@@ -32,6 +32,10 @@ Results (2026-12-16): the 16 golden cases' official value `cb3f975b...` equals t
 `reproduce`; the four extra cases the same on both sides (`EXTRA-PASS`; `many` 32,789 lines,
 FreeSurfer keeps the first tetrahedron, the default the octahedron). The recorded steps are
 replayed with the replay tool (`python -m larmorx_validation freesurfer-replay run <run>
-mris_extract_main_component mris_extract_main_component:2`): 24 of 24 in both modes. The official
+mris_extract_main_component mris_extract_main_component:2`): 24 of 24 in both modes; their speed
+with `validation/probes/fs-speed/time_steps.py` (8 steps, medians of 5 rounds: 3.35 / 2.90 / 2.78 s
+against FreeSurfer's 3.44 / 3.10 / 3.01 s at 1 / 4 / 8 threads), the memory with
+`tests/parity/test_memory_peak.py` (154-157 MiB against 229-232); the program's phases with the
+example `fs_extract_main_phases` (`docs/findings/freesurfer-mris-extract-main-component.md` §4). The official
 program is never run with a diagnostic setting (it has no options; nothing here sets `DIAG` or
 `DIAG_NO`).

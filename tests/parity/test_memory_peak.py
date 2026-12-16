@@ -37,7 +37,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 (``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread; 2026-12-15 the same with a morph), ``mri_ca_register``
 (``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads),
 ``mri_tessellate`` (``MRI_TESSELLATE_CASES``, 2026-12-15: recon-all's two calls on the filled
-volume, one thread).
+volume, one thread), ``mris_extract_main_component`` (``MRIS_EXTRACT_MAIN_COMPONENT_CASES``,
+2026-12-16: recon-all's two calls on the surfaces ``mri_tessellate`` wrote, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4778,3 +4779,89 @@ def test_mri_tessellate_replica_needs_no_more_memory_than_freesurfer(tmp_path, n
         )
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
         assert c.same, f"mri_tessellate {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mris_extract_main_component``: recon-all's two calls (``../surf/lh.orig.nofix`` written in
+#: place, and ``rh.``) on ds000005 sub-01's classic recording, the surfaces as ``mri_tessellate``
+#: left them (the recording's files before the step), one thread.
+MRIS_EXTRACT_MAIN_COMPONENT_CASES = [
+    ("lh", "ds000005-sub-01-classic", "0027-mris_extract_main_component", "lh.orig.nofix"),
+    ("rh", "ds000005-sub-01-classic", "0030-mris_extract_main_component", "rh.orig.nofix"),
+]
+
+
+@pytest.mark.parametrize(("name", "run", "step", "surf"), MRIS_EXTRACT_MAIN_COMPONENT_CASES)
+def test_mris_extract_main_component_replica_needs_no_more_memory_than_freesurfer(
+    tmp_path, name, run, step, surf
+):
+    import json
+
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_extract_main_component" if ws else None
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    if exe is None or not exe.is_file() or not (record / "steps" / f"{step}.json").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    sha = json.loads((record / "steps" / f"{step}.json").read_text(encoding="utf-8"))["before"][
+        f"surf/{surf}"
+    ]
+    src = tmp_path / "in" / surf
+    src.parent.mkdir()
+    shutil.copyfile(record / "blobs" / sha[:2] / sha, src)
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    words = [str(src), surf]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_extract_main_component", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_extract_main_component"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(
+            f"mris_extract_main_component {name} ({mode}): larmorx {mib:.1f} MiB, "
+            f"FreeSurfer {fs_mib:.1f}"
+        )
+        assert mib <= allowance(fs_mib), (
+            f"mris_extract_main_component {name} ({mode}): larmorx {mib:.0f} MiB, "
+            f"FreeSurfer {fs_mib:.0f} MiB"
+        )
+        c = fsfiles.compare(
+            o_dir / surf, r_dir / surf, fsfiles.Context(any_directory=True), name=surf
+        )
+        assert c.same, f"mris_extract_main_component {name} ({mode}): {c.verdict} {c.detail}"

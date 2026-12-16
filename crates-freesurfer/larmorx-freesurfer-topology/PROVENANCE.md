@@ -16,9 +16,11 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 | `src/mri_tessellate/main.rs` | `mri_tessellate/mri_tessellate.cpp` 117-254 (`main`, `read_images`), 625-720 (`get_option`, `is_hippo`, `remove_non_hippo_voxels`, `usage_exit`); `include/mri.h` (`MRI_LEFT_HEMISPHERE`, `MRI_RIGHT_HEMISPHERE`), `include/cma.h` (the hippocampal labels), `include/const.h` (`STRLEN`), `include/mrisurf.h` (`tface_type`, `tvertex_type`: their sizes) (queue item 3.4-13, relay 63 of track C) | the options, the label from the output's name, the conversion to bytes, the hippocampus mode (one pass: in a byte volume a voxel becomes 0 exactly when it is not 17 or 53), the library's tessellation for `-new`/`FS_GII` (`larmorx-freesurfer-deform`'s `MRIStessellate`, `larmorx-freesurfer-surf`'s `MRISwrite`); the allocations FreeSurfer makes at their limits asked of the system and released (their answer is FreeSurfer's); FS-1337 to FS-1340, FS-1395, FS-174 |
 | `src/mri_tessellate/surface.rs` | `mri_tessellate/mri_tessellate.cpp` 255-623 (`add_face`, `add_vertex`, `facep`, `check_face`, `make_surface`, `write_binary_surface`) | the vertex and quadrangle lists grow with what they hold, the face tables hold the 6 planes used (FreeSurfer's 600), the vertex table (written, never read) and each vertex's list of faces (never written out) are not kept; the twelve face tests of a corner run only where one of its eight voxels holds the label (`-a`: two different values), the same vertices |
 | `src/mri_tessellate/mri_tessellate.help.xml` | `mri_tessellate/mri_tessellate.help.xml` | copied as it is (the help's text) |
+| `src/mris_extract_main_component/main.rs` | `mri_mc/mris_extract_main_component.cpp` (`main`, `usage_exit`) (queue item 3.4-14, relay 64 of track C) | the help for fewer than two arguments (status 255), `MRISread` (fs.surf), `MRISextractMainComponent` (fs.deform's `extract`), `MRISwrite`, `\ndone\n\n`; FreeSurfer ignores the writer's answer (FS-1396: by default status 1 when the output is not written; STL's writer answers 1 when it wrote) |
+| `src/mris_extract_main_component/mris_extract_main_component.help.xml` | `mri_mc/mris_extract_main_component.help.xml` | copied as it is (the help's text) |
 
-Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp` is
-FreeSurfer's own).
+Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp` and
+`mris_extract_main_component.cpp` (Florent Segonne's) are FreeSurfer's own).
 
 ## Changes from the originals
 
@@ -28,3 +30,6 @@ FreeSurfer's own).
   that is not a number: an error; `reproduce` the label 0), FS-1340 (slices past the `int` range of the
   tables' sizes: the tables the program uses; `reproduce` FreeSurfer's end), FS-1395 (a name of 1,024
   bytes or more taken whole; `reproduce` the abort), FS-174 (`Cannot calloc()`: status 1; `reproduce` 0).
+- `mris_extract_main_component`'s defects (`docs/findings/freesurfer-mris-extract-main-component.md`):
+  FS-1396 (an output that cannot be written: status 1; `reproduce` 0), FS-1397 (fs.deform's: component
+  numbers past 32,767 in `short` marks: whole numbers; `reproduce` FreeSurfer's).

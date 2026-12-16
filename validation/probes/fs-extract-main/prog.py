@@ -12,8 +12,9 @@ own; every file of the copy is an input of the cache's key.
 ``--extra <larmorx-freesurfer>``: cases the golden test cannot hold, the official program and the
 port (``--upstream-defects reproduce``, and the default where it differs) side by side, each
 case's exit status, masked streams and outputs' digests compared: 32,770 components (FS-1397:
-the 32,768th on no longer fit FreeSurfer's marks; the largest last), coordinates that are NaNs of
-three kinds (built from their bits), an output name of 1,100 bytes, ``FS_GII=.gii``.
+the 32,768th on no longer fit FreeSurfer's marks; the largest last), coordinates that are NaNs
+(built from their bits: the reader stops at the first, with the program's name in its error), an
+output name of 1,100 bytes, ``FS_GII=.gii``.
 
     python -P validation/probes/fs-extract-main/prog.py --golden
     python -P validation/probes/fs-extract-main/prog.py --extra <larmorx-freesurfer>

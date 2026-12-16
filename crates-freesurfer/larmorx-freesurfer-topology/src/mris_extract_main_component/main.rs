@@ -82,6 +82,7 @@ fn usage_exit(g: &mut Globals, r: &mut Run, code: i32) -> Fatal {
 
 /// `main(argc, argv)` with `args` = `argv[1..]`.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
+    g.progname = NAME.to_owned();
     if args.len() < 2 {
         return Err(usage_exit(g, r, -1));
     }

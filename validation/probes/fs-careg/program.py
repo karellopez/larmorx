@@ -188,6 +188,12 @@ SMALL: dict[str, list[str]] = {
     "missing": ["-levels"],
     "missingstr": ["-mask"],
     "threads": ["-threads", "1", *S],
+    # relay 71: -renorm (the label intensities' file, read and applied twice; FS-1471 for a line
+    # without its two numbers) and -Z 0 (GCAMignoreZero)
+    "renorm": ["-renorm", "labels.txt", "-levels", "2", *S],
+    "renormbad": ["-renorm", "labels_bad.txt", "-levels", "1", "-n", "1", *S],
+    "nozero": ["-Z", "0", "-levels", "2", *S],
+    "zero1": ["-Z", "1", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
@@ -512,6 +518,12 @@ def main(argv: list[str] | None = None) -> int:
                             "write", "init.m3z"], cwd=init.parent, check=True,
                            capture_output=True)  # fmt: skip
         files = {**files, "init.m3z": init}
+        # -renorm's files (relay 71): label and intensity per line; the second with a bad line
+        for name, text in (("labels.txt", "2 110\n3 70\n4 25\n41 104\n0 3\n"),
+                           ("labels_bad.txt", "2 110\nthree 70\n41 104\n")):  # fmt: skip
+            f = init.parent / name
+            f.write_text(text, encoding="utf-8")
+            files[name] = f
         only = set(a.only.split(",")) if a.only else None
         for name, args in SMALL.items():
             if only is None or name in only:

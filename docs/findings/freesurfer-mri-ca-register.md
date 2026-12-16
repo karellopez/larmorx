@@ -731,3 +731,12 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   (set only when an underflow fell in its columns); the port gives the one-thread answer for any
   thread count. With 48 small cases (44 before, the four `renorm2` ones among them) identical in
   `reproduce` at 4 threads, `fix` 31 identical and 17 noted.
+
+- **`-renorm <file>` and `-Z 0`** (relay 71, no longer "not ported yet"): `-renorm` reads the label
+  intensities' file as `mri_ca_normalize` does (its lines by `fgetl` of 199 bytes, `%e  %e` each;
+  FS-1471 and FS-1477, shared with `mri_ca_normalize`) and applies `GCArenormalizeIntensities`
+  twice, as FreeSurfer's `main` does (after the atlas is read, and again before the
+  registration); `-Z 0` marks the morph's nodes with no label or a zero input, whose class is
+  missing or has a zero mean or whose input is zero, as never using the likelihood
+  (`GCAMignoreZero`). `program.py`'s `renorm`, `renormbad`, `nozero`, `zero1`: identical in
+  `reproduce`; `renormbad` ends with FS-1471's clear error by default.

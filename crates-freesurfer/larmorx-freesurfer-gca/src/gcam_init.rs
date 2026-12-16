@@ -29,6 +29,7 @@ use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc};
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
 use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_set_vox_val};
 use larmorx_freesurfer_volume::cma::MAX_CMA_LABEL;
+use larmorx_freesurfer_volume::sample::sample_volume;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
 use crate::covar::covariance_determinant;
@@ -38,6 +39,7 @@ use crate::gcam::{
     ORIGINAL_POSITIONS, SAVED_ORIGINAL_POSITIONS, cma_label_to_name,
     gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
 };
+use crate::gcam_energy::GCAM_NEVER_USE_LIKELIHOOD;
 use crate::samples::{
     gca_find_closest_valid_gc, prior_to_source_matrix, prior_to_source_voxel_float,
     prior_to_template_matrix,
@@ -572,4 +574,38 @@ pub fn gcam_compute_max_prior_labels(
         fmt_f(pct, 2, 2)
     );
     Ok(NO_ERROR)
+}
+
+/// `GCAMignoreZero(gcam, mri_target)` (`mri_ca_register -Z 0`, relay 71): each node's input
+/// sampled at its position (`MRIsampleVolume`: frame 0, trilinear); a node without a label above 0
+/// or whose sample is 0 (`FZERO`) is marked `GCAM_NEVER_USE_LIKELIHOOD` when it has no class, its
+/// class's first mean is 0, or the sample is 0. The sample of a type the sampler refuses keeps the
+/// previous node's (FreeSurfer's variable, unset before the first: 0 here).
+pub fn gcam_ignore_zero(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+) {
+    let fz = |x: f64| x.abs() < f64::from(f32::EPSILON);
+    let mut val = 0.0f64;
+    for x in 0..gcam.width {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let n = gcam.node(x, y, z);
+                sample_volume(g, err, mri, n.x, n.y, n.z, &mut val);
+                if n.label > 0 && !fz(val) {
+                    continue;
+                }
+                let no_mean = match n.gc {
+                    None => true,
+                    Some(r) => fz(f64::from(gc_of(gca, r).means[0])),
+                };
+                if no_mean || fz(val) {
+                    gcam.node_mut(x, y, z).status |= GCAM_NEVER_USE_LIKELIHOOD;
+                }
+            }
+        }
+    }
 }

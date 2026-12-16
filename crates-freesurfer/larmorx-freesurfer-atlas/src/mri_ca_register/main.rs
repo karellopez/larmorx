@@ -32,7 +32,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_271, FS_1409, FS_1410, FS_1411};
+use larmorx_core::defects::{FS_271, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -54,7 +54,8 @@ use larmorx_freesurfer_filter::t2mask::mri_mask_with_t2_and_aparc_aseg;
 use larmorx_freesurfer_gca::blur_ushort::blur_input;
 use larmorx_freesurfer_gca::covar::gca_regularize_covariance;
 use larmorx_freesurfer_gca::edit::{
-    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_to_example,
+    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_intensities,
+    gca_renormalize_to_example,
 };
 use larmorx_freesurfer_gca::flash::{
     gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
@@ -69,8 +70,8 @@ use larmorx_freesurfer_gca::gcam::{
 };
 use larmorx_freesurfer_gca::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_USE_LIKELIHOOD};
 use larmorx_freesurfer_gca::gcam_init::{
-    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
-    gcam_set_label_status, gcam_set_status,
+    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_ignore_zero,
+    gcam_init, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
@@ -395,6 +396,93 @@ pub fn run_with(
 /// `print_help()` (`outputHelpXml`).
 fn print_help(g: &mut Globals, r: &mut Run) {
     output_help_xml(g, r.out, r.err, Some(HELP_XML));
+}
+
+/// `-renorm`'s file (`main` 485-520 and again 1333-1368; relay 71, as `mri_ca_normalize`'s reader,
+/// its defects shared): its lines (`fgetl` of 199 bytes) counted (`reading <n>
+/// labels from <file>...`), then each read by `sscanf("%e  %e")` as a label (the first number
+/// made an `int`) and an intensity. A file that cannot be opened: `could not read <file>`,
+/// `ERROR_NOFILE` (a folder opens and holds no line). FS-1471: a line that does not give both
+/// numbers leaves FreeSurfer's variables as the line before set them (the first line: never set);
+/// `reproduce` keeps the previous values (0 before the first), by default a clear error, status 1.
+fn read_renormalization(
+    g: &mut Globals,
+    r: &mut Run,
+    fname: &str,
+) -> Result<(Vec<i32>, Vec<f32>), Fatal> {
+    use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let bytes = match std::fs::read(larmorx_freesurfer_core::utils::resolve(r.dir, fname)) {
+        Ok(b) => b,
+        Err(e) if log::errno_of(&e) == Some(21) => {
+            // a folder opens; reading it fails with EISDIR
+            g.errno = 21;
+            Vec::new()
+        }
+        Err(e) => {
+            g.errno = log::errno_of(&e).unwrap_or(2);
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read {fname}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        }
+    };
+    let mut cur = std::io::Cursor::new(&bytes[..]);
+    let mut lines = Vec::new();
+    while let Some(l) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 199) {
+        lines.push(l);
+    }
+    let _ = writeln!(r.out, "reading {} labels from {fname}...", lines.len());
+    let (mut f1, mut f2) = (0f32, 0f32);
+    let mut labels = Vec::with_capacity(lines.len());
+    let mut intensities = Vec::with_capacity(lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        let mut b = Bytes::new(line);
+        let mut sc = Scanf::new(&mut b);
+        let mut errno = g.errno;
+        let a = sc.f(&mut errno, true);
+        sc.text(&mut errno, b"  ");
+        let c = if a.is_some() {
+            sc.f(&mut errno, true)
+        } else {
+            None
+        };
+        sc.finish(&mut errno);
+        g.errno = errno;
+        if let Some(v) = a {
+            f1 = v;
+        }
+        if let Some(v) = c {
+            f2 = v;
+        }
+        if a.is_none() || c.is_none() {
+            if i == 0 {
+                g.notices.add(
+                    &FS_1477,
+                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                );
+            } else {
+                g.notices.add(
+                    &FS_1471,
+                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                );
+            }
+            if !g.notices.reproduce() {
+                let _ = r.out.flush();
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: {fname}: line {} does not hold a label and an intensity",
+                    i + 1
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        labels.push(larmorx_freesurfer_gca::gca::to_int(g, f64::from(f1), NAME));
+        intensities.push(f2);
+    }
+    Ok((labels, intensities))
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -1655,8 +1743,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = write!(r.out, "freeing gibbs priors...");
     gca_free_gibbs(&mut gca);
     let _ = writeln!(r.out, "done.");
-    if o.renormalization_fname.is_some() {
-        return Err(not_ported(g, r, "-renorm (the label intensities' file)"));
+    if let Some(fname) = o.renormalization_fname.clone() {
+        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if let Some(t1_name) = o.example_t1.clone() {
         let seg_name = o.example_segmentation.clone().unwrap_or_default();
@@ -1849,7 +1938,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     )?;
     if o.nozero {
         let _ = writeln!(r.out, "disabling zero nodes");
-        return Err(not_ported(g, r, "-Z 0 (GCAMignoreZero)"));
+        gcam_ignore_zero(g, r.err, &mut gcam, &gca, &mri_inputs);
     }
     if o.renorm_with_histos {
         return Err(not_ported(
@@ -1925,6 +2014,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             r,
             "-read_intensities (GCAreadLabelIntensities)",
         ));
+    }
+    if let Some(fname) = o.renormalization_fname.clone() {
+        // read and applied a second time (FreeSurfer's main does both)
+        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if o.handle_expanded_ventricles {
         return Err(not_ported(g, r, "-bigventricles (GCAMregisterVentricles)"));

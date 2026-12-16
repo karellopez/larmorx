@@ -39,6 +39,8 @@ python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --thread
 # FreeSurfer itself with one documented setting changed (spec section 6.8): variant exp-<tag>
 python -P $T experiment --head ds000228-sub-pixar008 --tag maxgrad-off --extra='-MAX_GRAD 1e30' --threads 8
 python -P $T steps --head ds000228-sub-pixar008 --variants recorded,t8,exp-maxgrad-off
+# a 16-bit unsigned input (spec sections 4.5 and 4.11, FS-1486): five short runs, is it blurred?
+python -P validation/investigations/freesurfer-mri-ca-register-compare/ushort_blur.py [--head ds000005-sub-01] [--threads 8]
 ```
 
 Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...`): FreeSurfer's program needs about
@@ -110,6 +112,13 @@ on 2026-12-15): limits (largest mean / 95th percentile, smallest Dice) 0.621 / 1
 1.089 / 3.356 mm and 0.702 on ds005003-sub-RS001 (0.507 / 1.702, 0.779; its `p4` run alone sets the displacement
 limits); labels 99.33 to 99.80 % unchanged; every run kept the line forms, the fixed fields and no negative node.
 `band` and `steps` read FreeSurfer's runs `p1` to `p6` and `t8` only.
+
+Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
+print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15
+with `-B 1`; its morphs with the default blur, with `-B 1` and with `-S 0` are byte-identical (FreeSurfer never blurs
+such an input); the byte input's morphs with the default blur and with `-S 0` differ; the 16-bit and byte inputs'
+unblurred morphs differ too (spec section 9). The oracle cache recorded four disputes on these runs, each only a
+`Calls to ... tmin =` line (CPU minutes).
 
 Relay 29 (2026-12-13), `steps` on the three heads: FreeSurfer's step counts move widely under the perturbations
 (totals 575 to 636, 484 to 661 and 564 to 617 steps; the first descent 9 to 32, 22 to 26 and 14 to 38 steps); the

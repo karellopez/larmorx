@@ -1424,7 +1424,7 @@ nearest integer after each pass; a byte or float input takes the nearest voxel o
 ends). Every later step (the registrations, their own blurs of §4.5 step 3, the
 renormalisation of §4.9, the label term, `-VF`) reads the blurred input. `|σ|` below `FLT_EPSILON` (2⁻²³): no blur. A negative σ:
 the kernel is the single weight 1 (§9), the input unchanged. (FREE within the band: the kernel's truncation, as §4.5
-step 3; MUST: σ, the place, and the result stored in the input's type.) **A 16-bit unsigned input is not blurred** (FS-1486; relay 34, the clean room's item 216): each of the three passes refuses that type, printing §2.7's C-style error `MRIconvolve1d: unsupported dst pixel format 10` (standard error), and the input stays as it was, so `-B` changes nothing; every blur of §4.5 step 3 does the same to such an input (three such lines per blur). **(Observed**, `ushort_blur.py`, ds000005-sub-01 with `-levels 1 -N 1`: the 16-bit input's morph with `-B 1` is byte-identical to its morph without it, with 15 error lines against 12: three for `-B`, three for each registration's one blur**)**.
+step 3; MUST: σ, the place, and the result stored in the input's type.) **A 16-bit unsigned input is not blurred** (FS-1486; relay 34, the clean room's item 216): each of the three passes refuses that type, printing §2.7's C-style error `MRIconvolve1d: unsupported dst pixel format 10` (standard error), and the input stays as it was, so `-B` changes nothing; every blur of §4.5 step 3 does the same to such an input (three such lines per blur). **(Observed**, `ushort_blur.py`, ds000005-sub-01 with `-levels 1 -N 1`: the 16-bit input's morph with `-B 1` is byte-identical to its morph without it, with 15 error lines against 12: three for `-B`, three for each registration's one blur; and its morph with the default σ of 2 is byte-identical to its morph with `-S 0`, no blur at all, while the byte input's morphs with σ 2 and with `-S 0` differ**)**. The same values given as 16-bit voxels and as bytes, both unblurred (`-S 0`), give different morphs **(observed**, the same runs**)**: another difference between the two types, not stated by this spec (§9).
 
 **`-scale_smoothness <k>`** (`k` read as an integer: `0.5` gives 0): every registration runs **two passes** instead
 of one (`npasses = 2`), and `k` sets whether the smoothness weight is scaled by the averages.
@@ -1958,6 +1958,9 @@ else ran on the machine.
   floor on the gradient's length; 214 and 215 are §4.5's settings per registration and its count of sub-levels; 216
   §4.11's `-ri` messages as the clean room read them, and FS-1486 for a 16-bit unsigned input; 217 and 219 are §4.9
   step 11's `FLT_EPSILON` rule and its `j`; 218 the `.gcz` files' gzip; 220 needed no change.
+- A 16-bit unsigned input (not recon-all's): besides FS-1486's missing blur, the same values as 16-bit voxels and as
+  bytes give different morphs with no blur on either side (`ushort_blur.py`, §4.11's `-B`); where the program treats
+  the two types differently is not stated yet. The trial judges only recon-all's byte inputs.
 
 - The rule-D defects (FS-272, FS-274 to FS-278, FS-1401, FS-1481, FS-1482) are measured by the replica (track A): each correction
   switched on alone, its effect on the recorded heads against §6.4's band; until then both modes keep FreeSurfer's

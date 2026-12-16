@@ -54,6 +54,8 @@ pub struct RegSettings {
     /// `-scale_smoothness k` (spec §4.11): two passes; `k` 0: the smoothness weight not divided
     /// by the averages, and divided by 4 after the first pass. `None`: one pass, scaled.
     pub scale_smoothness: Option<i32>,
+    /// The input's voxel type (`crate::mgh::kind`): the type each blur is stored in (§4.5 step 3).
+    pub input_kind: i32,
 }
 
 /// The weights of a level.
@@ -845,6 +847,41 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
     std::process::exit(0);
 }
 
+/// A sub-level's blur of the input (§4.5 step 3): stored in the input's type. A 16-bit unsigned
+/// input (FS-1486): blurred as the other integer types by default (rule A); FreeSurfer's three
+/// refusals and the input unblurred under `reproduce`.
+pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Image {
+    if kind == crate::mgh::kind::USHRT {
+        if p.mode().reproduce() {
+            unsupported_ushort(p);
+            p.note(
+                &larmorx_core::defects::FS_1486,
+                "a 16-bit unsigned input is not blurred (FreeSurfer's convolution refuses the type)",
+            );
+            return image.clone();
+        }
+        p.note(
+            &larmorx_core::defects::FS_1486,
+            "a 16-bit unsigned input blurred as the other integer types (FreeSurfer leaves it unblurred)",
+        );
+    }
+    blur(image, sigma, kind)
+}
+
+/// FS-1486 under `reproduce`: the three passes' C-style errors of a blur refused for a 16-bit
+/// unsigned volume.
+pub fn unsupported_ushort(p: &mut Process) {
+    p.flush();
+    for _ in 0..3 {
+        p.errno = 0;
+        p.error_printf(
+            larmorx_fs_core::process::codes::UNSUPPORTED,
+            b"MRIconvolve1d: unsupported dst pixel format 10",
+        );
+    }
+    p.flush();
+}
+
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
 pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
     let t0 = Instant::now();
@@ -959,20 +996,24 @@ fn register_pass(
                 ),
             );
             line(p, "");
-            line(
-                p,
-                format!(
-                    "blurring input image with Gaussian with sigma={}...",
-                    f("%2.3f", sigma)
-                ),
-            );
-            reg.blurred = blur(image, sigma);
+            if sigma.abs() < 1e-15 {
+                // `-S 0`: no blur and no line; the descent reads the input itself
+                reg.blurred = image.clone();
+            } else {
+                line(
+                    p,
+                    format!(
+                        "blurring input image with Gaussian with sigma={}...",
+                        f("%2.3f", sigma)
+                    ),
+                );
+                reg.blurred = blur_input(p, image, sigma, s.input_kind);
+            }
             reg.descent(p, s, &w, a);
             sigma /= 4.0;
             sub += 1;
-            // ONESUB: a diagnostic outside FreeSurfer's behaviour (one sub-level per level, as
-            // FreeSurfer's runs with `-N 1` and `-N 2` show, relay 32)
-            if sigma < 0.4 || experiment("ONESUB") {
+            // at most as many sub-levels as the schedule has levels (§4.5 step 3, relay 34)
+            if sigma < 0.4 || sub >= s.levels {
                 break;
             }
         }

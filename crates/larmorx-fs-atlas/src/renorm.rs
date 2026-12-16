@@ -898,10 +898,15 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             .iter()
             .map(|&c| atlas.class_mean[c * n] as f64)
             .collect();
+        // `mu`, the scale and the offset the single-precision values, the product and sum in
+        // double (relay 34)
         let mut new: Vec<f64> = cls
             .iter()
             .zip(&old)
-            .map(|(&c, &m)| (m * sc.scale[lab(c)] + sc.offset[lab(c)]).max(0.0))
+            .map(|(&c, &m)| {
+                let (sl, ol) = (sc.scale[lab(c)] as f32, sc.offset[lab(c)] as f32);
+                (m * f64::from(sl) + f64::from(ol)).max(0.0)
+            })
             .collect();
         // the ranks (relay 32, MUST): a stable sort of the means rounded to single precision,
         // from the class order at the first sort and from the previous ranking at each re-sort
@@ -926,13 +931,14 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             else {
                 break;
             };
-            // `i` the class at that rank after; `j` the class of the label that held the rank before,
-            // found by its label (the first class of it: §4.11's lookup, which decides only when
-            // `-LH`/`-RH` left several classes of label 0; relay 32, measured on FreeSurfer's
-            // written atlas, closer than the class at that rank)
+            // `i` the class at that rank after; `j` the class at the lowest rank of the ranking
+            // after whose label is the label that held rank `r` before (relay 34, item 219: it
+            // decides only when `-LH`/`-RH`/`-NOCEREBELLUM` left several classes of label 0)
             let i = after[r];
             let jl = lab(cls[before[r]]);
-            let j = (0..cls.len())
+            let j = after
+                .iter()
+                .copied()
                 .find(|&k| lab(cls[k]) == jl)
                 .unwrap_or(before[r]);
             let pi = atlas.prior_weight(pp, atlas.class_label[cls[i]]) as f64;
@@ -943,21 +949,22 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             let lam = pi / (pi + pj);
             let mut dj = (new[j] - new[i]) * lam;
             let mut di = (new[i] - new[j]) * (1.0 - lam);
+            // both below 1: the larger made +-1, a `delta` below FLT_EPSILON counting as 0 and
+            // never made +-1 (relay 34, item 217)
             if dj.abs() < 1.0 && di.abs() < 1.0 {
-                if dj.abs() > di.abs() && dj != 0.0 {
+                if dj.abs() > di.abs() && dj.abs() >= eps {
                     dj = dj.signum();
-                } else if di != 0.0 {
+                } else if di.abs() >= eps {
                     di = di.signum();
                 }
             }
             if !dj.is_finite() || !di.is_finite() {
                 break 'fix;
             }
-            // each corrected mean kept in single precision (relay 32, measured on FreeSurfer's
-            // written atlas: two means corrected to the same value are then equal, so no further
-            // +-1 move separates them)
-            new[j] = (new[j] - dj) as f32 as f64;
-            new[i] = (new[i] - di) as f32 as f64;
+            // the corrected means kept in double (relay 34); only the ranks compare them in
+            // single precision
+            new[j] -= dj;
+            new[i] -= di;
             corrections += 1;
         }
         for (k, &c) in cls.iter().enumerate() {

@@ -189,12 +189,44 @@ pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> 
     out
 }
 
-/// The image blurred with a Gaussian of `sigma` voxels (x, then y, then z).
-pub fn blur(img: &Image, sigma: f64) -> Image {
+/// One pass's sums stored in the volume's type `kind` (spec §4.5 step 3, §4.11's `-B`): integer
+/// types take `nint` of the sum (halves away from zero) in the type's range, floats stay as they
+/// are.
+pub fn store_in_type(v: &mut [f32], kind: i32) {
+    use crate::mgh::kind;
+    let nint = |t: f32| (t as f64).round() as i64;
+    match kind {
+        kind::UCHAR => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as u8)),
+        kind::SHORT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as i16)),
+        kind::USHRT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as u16)),
+        kind::INT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = nint(*t) as i32 as f32),
+        _ => {}
+    }
+}
+
+/// The image blurred with a Gaussian of `sigma` voxels (x, then y, then z), each pass stored in
+/// the input's type `kind` (spec §4.5 step 3, relay 34: recon-all's byte input gives a byte
+/// volume, rounded after each pass; a float input stays in single precision).
+pub fn blur(img: &Image, sigma: f64, kind: i32) -> Image {
     let k = gaussian_kernel(sigma);
-    let a = convolve_axis(&img.data, img.dims, &k, 0);
-    let b = convolve_axis(&a, img.dims, &k, 1);
-    let c = convolve_axis(&b, img.dims, &k, 2);
+    let mut a = convolve_axis(&img.data, img.dims, &k, 0);
+    store_in_type(&mut a, kind);
+    let mut b = convolve_axis(&a, img.dims, &k, 1);
+    store_in_type(&mut b, kind);
+    let mut c = convolve_axis(&b, img.dims, &k, 2);
+    store_in_type(&mut c, kind);
     Image {
         dims: img.dims,
         sizes: img.sizes,
@@ -212,24 +244,13 @@ pub fn blur_in_type(data: &mut [f32], dims: [usize; 3], frames: usize, sigma: f6
     }
     let k = gaussian_kernel_max(sigma, 100);
     let n = dims[0] * dims[1] * dims[2];
-    let store = |v: &mut [f32]| {
-        use crate::mgh::kind;
-        let nint = |t: f32| (t as f64).round() as i64;
-        match kind {
-            kind::UCHAR => v.iter_mut().for_each(|t| *t = f32::from(nint(*t) as u8)),
-            kind::SHORT => v.iter_mut().for_each(|t| *t = f32::from(nint(*t) as i16)),
-            kind::USHRT => v.iter_mut().for_each(|t| *t = f32::from(nint(*t) as u16)),
-            kind::INT => v.iter_mut().for_each(|t| *t = nint(*t) as i32 as f32),
-            _ => {}
-        }
-    };
     for f in 0..frames {
         let frame = &mut data[f * n..(f + 1) * n];
         let mut cur = frame.to_vec();
         for axis in 0..3 {
             if dims[axis] > 1 {
                 cur = convolve_axis(&cur, dims, &k, axis);
-                store(&mut cur);
+                store_in_type(&mut cur, kind);
             }
         }
         frame.copy_from_slice(&cur);

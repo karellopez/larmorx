@@ -754,3 +754,12 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   `program.py`'s `small-nobright` (the official crash and its cut output reproduced; the default
   runs to the end) and `renorm-nobright` (the renormalization case with a transform shrunk by 0.9
   so every voxel stays inside the atlas: identical in both modes).
+- **`-ri <file>`** (`-read_intensities`, `GCAreadLabelIntensities` and the mean over the files,
+  then `GCAapplyRenormalization` of the first frame; relay 71): ported. FS-1483 (the spec writer's
+  ID): `sscanf("%d %*s %f %f %*f\n")`'s result is not checked, so a field a line does not give
+  keeps the line before's value (on the first line a value never set), and a label outside 0 to
+  5,307 is written outside the tables. The replica as the spec states it: by default `could not
+  read a label, scale and offset from line <n> of <file>` / `label <label> out of range in
+  <file>`, status 1; `reproduce` the previous line's values where every missing field had one.
+  `program.py`'s `ri` (two files, a comment line) and `ribad` (a later line without its offset):
+  identical in `reproduce`.

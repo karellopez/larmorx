@@ -33,7 +33,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{
-    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477,
+    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
@@ -85,7 +85,9 @@ use larmorx_freesurfer_gca::gcam_parms::{
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
-use larmorx_freesurfer_gca::histoscale::{gca_free_gibbs, gca_histo_scale_image_intensities};
+use larmorx_freesurfer_gca::histoscale::{
+    gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
+};
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
@@ -101,8 +103,8 @@ use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
-    Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter,
-    is_unknown,
+    MAX_CMA_LABEL, MAX_CMA_LABELS, Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
+    Right_Cerebral_White_Matter, is_unknown,
 };
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
@@ -750,6 +752,111 @@ fn remove_bright_stuff(
     }
     let _ = writeln!(r.out, "{num} bright voxels erased");
     Ok(())
+}
+
+/// `GCAreadLabelIntensities(fname, label_scales, label_offsets)` (`-ri`, `utils/gca.cpp`
+/// 22151-22180; relay 71): every label's scale 1 and offset 0; `reading intensity scales from
+/// <file>`; a file that cannot be opened ends the program (`mri_ca_register: could not open
+/// intensity tracking file <file>`, `ERROR_NOFILE`); each line (`fgetl` of 1,023 bytes) read by
+/// `sscanf("%d %*s %f %f %*f\n")` as a label, a word, its scale and offset (a peak after them
+/// ignored), set and printed (`label <name> (<label>): %2.2f + %2.1f`).
+///
+/// **FS-1483** (the spec writer's): a line whose label, scale or offset cannot be read keeps the
+/// previous line's values for the fields not read (on the first line values never set), and a
+/// label outside 0 to 5,307 is written outside the tables. By default `mri_ca_register: could not
+/// read a label, scale and offset from line <n> of <file>` (`<n>` counting the lines read) or
+/// `mri_ca_register: label <label> out of range in <file>`, status 1; `reproduce` keeps the
+/// previous line's values where every missing field had one, else the same clear error.
+fn read_label_intensities(
+    g: &mut Globals,
+    r: &mut Run,
+    fname: &str,
+) -> Result<(Vec<f32>, Vec<f32>), Fatal> {
+    use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let n = MAX_CMA_LABELS as usize;
+    let (mut scales, mut offsets) = (vec![1.0f32; n], vec![0.0f32; n]);
+    let _ = writeln!(r.out, "reading intensity scales from {fname}");
+    let bytes = match std::fs::read(resolve(r.dir, fname)) {
+        Ok(b) => b,
+        Err(e) if log::errno_of(&e) == Some(21) => {
+            // a folder opens; reading it fails with EISDIR
+            g.errno = 21;
+            Vec::new()
+        }
+        Err(e) => {
+            g.errno = log::errno_of(&e).unwrap_or(2);
+            return Err(error_exit(
+                g,
+                r,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not open intensity tracking file {fname}"),
+            ));
+        }
+    };
+    let mut cur = std::io::Cursor::new(&bytes[..]);
+    let (mut l, mut scale, mut offset): (Option<i32>, Option<f32>, Option<f32>) =
+        (None, None, None);
+    let mut k = 0usize;
+    while let Some(line) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 1023) {
+        k += 1;
+        let mut b = Bytes::new(&line);
+        let mut sc = Scanf::new(&mut b);
+        let mut errno = g.errno;
+        // "%d %*s %f %f %*f\n": a conversion after a stop reads nothing (None)
+        let a = sc.d(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let _ = sc.s(&mut errno, usize::MAX, false);
+        sc.text(&mut errno, b" ");
+        let c = sc.f(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let e = sc.f(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let _ = sc.f(&mut errno, false);
+        sc.text(&mut errno, b"\n");
+        sc.finish(&mut errno);
+        g.errno = errno;
+        let missing = a.is_none() || c.is_none() || e.is_none();
+        let had = (a.is_some() || l.is_some())
+            && (c.is_some() || scale.is_some())
+            && (e.is_some() || offset.is_some());
+        l = a.or(l);
+        scale = c.or(scale);
+        offset = e.or(offset);
+        if missing {
+            g.notices.add(
+                &FS_1483,
+                format!("{NAME}: line {k} of {fname} does not hold a label, a scale and an offset: FreeSurfer keeps the values before it (or values never set)"),
+            );
+            if !g.notices.reproduce() || !had {
+                let _ = r.out.flush();
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: could not read a label, scale and offset from line {k} of {fname}"
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        let (lv, sv, ov) = (l.unwrap_or(0), scale.unwrap_or(0.0), offset.unwrap_or(0.0));
+        if !(0..MAX_CMA_LABELS).contains(&lv) {
+            g.notices.add(
+                &FS_1483,
+                format!("{NAME}: label {lv} in {fname} is outside 0 to {MAX_CMA_LABEL}: FreeSurfer writes outside its tables"),
+            );
+            let _ = r.out.flush();
+            let _ = writeln!(r.err, "{NAME}: label {lv} out of range in {fname}");
+            return Err(Fatal::Exit(1));
+        }
+        scales[lv as usize] = sv;
+        offsets[lv as usize] = ov;
+        let _ = writeln!(
+            r.out,
+            "label {} ({lv}): {} + {}",
+            cma_label_to_name(lv),
+            fmt_f(f64::from(sv), 2, 2),
+            fmt_f(f64::from(ov), 2, 1)
+        );
+    }
+    Ok((scales, offsets))
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -2276,11 +2383,25 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         parms.l_smoothness *= 20.0;
     }
     if !o.read_intensity_fname.is_empty() {
-        return Err(not_ported(
-            g,
-            r,
-            "-read_intensities (GCAreadLabelIntensities)",
-        ));
+        // -ri: each file's label scales and offsets, their mean over the files (`float`s summed
+        // in the files' order, then divided by the count) applied to the atlas's first frame
+        let n = MAX_CMA_LABELS as usize;
+        let (mut st, mut ot) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let files = o.read_intensity_fname.clone();
+        for fname in &files {
+            let _ = writeln!(r.out, "reading label scales and offsets from {fname}");
+            let (sc, of) = read_label_intensities(g, r, fname)?;
+            for l in 0..n {
+                st[l] = sse::add(st[l], sc[l]);
+                ot[l] = sse::add(ot[l], of[l]);
+            }
+        }
+        let nreads = files.len() as f32;
+        for l in 0..n {
+            st[l] = sse::div(st[l], nreads);
+            ot[l] = sse::div(ot[l], nreads);
+        }
+        gca_apply_renormalization(g, r.out, r.err, &mut gca, &st, &ot, 0, -1);
     }
     if let Some(fname) = o.renormalization_fname.clone() {
         // read and applied a second time (FreeSurfer's main does both)

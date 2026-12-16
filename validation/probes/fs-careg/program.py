@@ -197,6 +197,10 @@ SMALL: dict[str, list[str]] = {
     # -nobright (remove_bright_stuff): the small case's transform takes voxels outside the atlas
     # (FreeSurfer crashes: FS-1347)
     "nobright": ["-nobright", "-levels", "1", "-n", "1", *S],
+    # -ri (two files of label scales and offsets, their mean applied; FS-1483: a later line
+    # without its offset keeps the line before's)
+    "ri": ["-ri", "ri1.txt", "-ri", "ri2.txt", "-levels", "2", *S],
+    "ribad": ["-ri", "ri_bad.txt", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
@@ -534,7 +538,12 @@ def main(argv: list[str] | None = None) -> int:
         files = {**files, "init.m3z": init}
         # -renorm's files (relay 71): label and intensity per line; the second with a bad line
         for name, text in (("labels.txt", "2 110\n3 70\n4 25\n41 104\n0 3\n"),
-                           ("labels_bad.txt", "2 110\nthree 70\n41 104\n")):  # fmt: skip
+                           ("labels_bad.txt", "2 110\nthree 70\n41 104\n"),
+                           ("ri1.txt", "2 Left_Cerebral_White_Matter 1.04 0.0 107\n"
+                                       "# a comment\n3 Left_Cerebral_Cortex 0.95 2.5 70\n"
+                                       "41 Right_Cerebral_White_Matter 1.02 -1.0 105\n"),
+                           ("ri2.txt", "2 X 0.98 1.0 100\n4 Left-Lateral-Ventricle 1.1 0 20\n"),
+                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n")):  # fmt: skip
             f = init.parent / name
             f.write_text(text, encoding="utf-8")
             files[name] = f

@@ -95,10 +95,11 @@ use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
 use larmorx_freesurfer_gca::samples::template_to_prior_matrix;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
+    transform_sample_inverse_float,
 };
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX};
+use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
@@ -864,8 +865,9 @@ fn read_label_intensities(
 
 /// `-X <morph>` / `-L <morph> <registration>` (`main` 732-772; relay 71): the morph read
 /// (`GCAMread`; `could not read transform from <file>`, `ERROR_NOFILE`); with `-L` and a
-/// registration other than `identity.nofile` its inverse applied to the morph's positions
-/// (`GCAMapplyInverseTransform`: not ported yet); then `<base>.invalid.mgz` and
+/// registration other than `identity.nofile` (`could not read longitudinal registration file
+/// <file>`, `ERROR_NOFILE`) its inverse applied to the morph's positions
+/// (`GCAMapplyInverseTransform`; a morph as the registration: not ported yet); then `<base>.invalid.mgz` and
 /// `<base>.status.mgz` written (`writing <file>`: the nodes' validity and status, `GCAMwriteMRI`).
 fn previous_morph(
     g: &mut Globals,
@@ -875,7 +877,7 @@ fn previous_morph(
     base_name: &str,
     xform_name: &str,
 ) -> Result<Gcam, Fatal> {
-    let Some(gcam) = gcam_read(g, r.out, r.err, r.env, r.dir, xform_name)? else {
+    let Some(mut gcam) = gcam_read(g, r.out, r.err, r.env, r.dir, xform_name)? else {
         return Err(error_exit(
             g,
             r,
@@ -886,12 +888,39 @@ fn previous_morph(
     if let Some(long) = &o.long_reg_fname
         && long != "identity.nofile"
     {
-        let _ = mri_inputs;
-        return Err(not_ported(
-            g,
-            r,
-            "-L with a registration file (GCAMapplyInverseTransform)",
-        ));
+        let Some(mut tl) = transform_read(g, r.out, r.err, r.env, r.dir, long)? else {
+            return Err(error_exit(
+                g,
+                r,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read longitudinal registration file {long}"),
+            ));
+        };
+        transform_invert(g, r.out, r.err, r.env, r.dir, &mut tl, Some(mri_inputs))?;
+        if tl.ttype == MORPH_3D_TYPE {
+            return Err(not_ported(
+                g,
+                r,
+                "-L with a morph as the registration (GCAMapplyInverseTransform)",
+            ));
+        }
+        // GCAMapplyInverseTransform of a linear registration: each node's position through the
+        // inverse (`TransformSampleInverseFloat` at the position as `float`s; never out of bounds)
+        for x in 0..gcam.width.max(0) {
+            for y in 0..gcam.height.max(0) {
+                for z in 0..gcam.depth.max(0) {
+                    let n = gcam.node(x, y, z);
+                    let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+                    let (_, p) = transform_sample_inverse_float(
+                        g, r.out, r.err, r.env, &mut tl, px, py, pz,
+                    )?;
+                    let n = gcam.node_mut(x, y, z);
+                    n.x = f64::from(p[0]);
+                    n.y = f64::from(p[1]);
+                    n.z = f64::from(p[2]);
+                }
+            }
+        }
     }
     for (suffix, which) in [("invalid", GCAM_INVALID), ("status", GCAM_STATUS)] {
         let fname = format!("{base_name}.{suffix}.mgz");

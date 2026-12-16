@@ -205,6 +205,8 @@ SMALL: dict[str, list[str]] = {
     "prev": ["-X", "init.m3z", "-levels", "1", "-n", "1", *S],
     "long": ["-l", "init.m3z", "identity.nofile", "-levels", "2", *S],
     "prevmissing": ["-X", "nothere.m3z", *S],
+    "longreg": ["-l", "init.m3z", "small.lta", "-levels", "1", "-n", "1", *S],
+    "longregmissing": ["-l", "init.m3z", "nothere.lta", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }

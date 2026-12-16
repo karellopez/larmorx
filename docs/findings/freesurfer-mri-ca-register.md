@@ -769,6 +769,8 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   classes from the atlas's priors in place of `GCAMinit` (the last of equal priors), the original
   properties, the labels of largest prior again; `-debug_voxel` through the morph's inverse.
   FS-1349 (a): a morph whose grid passes the atlas's prior grid makes FreeSurfer read past the
-  priors; a clear error in both modes. Still not ported: `-L` with a registration file (its
-  inverse applied to the morph, `GCAMapplyInverseTransform`) and `-X` with relabelling. Checked:
-  `program.py`'s `prev`, `long`, `prevmissing` identical in `reproduce` (the written volumes too).
+  priors; a clear error in both modes. `-L` with a linear registration file: its inverse applied to
+  every node's position (`GCAMapplyInverseTransform`: `TransformSampleInverseFloat` at the position
+  as `float`s). Still not ported: `-L` with a morph as the registration and `-X` with relabelling.
+  Checked: `program.py`'s `prev`, `long`, `prevmissing`, `longreg` (`small.lta` as the
+  registration), `longregmissing` identical in `reproduce` (the written volumes too).

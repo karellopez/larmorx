@@ -201,6 +201,23 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 }
             };
         }
+        // FS-271 (relay 34 of the spec): a missing name the option only keeps ends the program by
+        // default as a missing number does; `reproduce` keeps FreeSurfer's `(null)`.
+        macro_rules! kept {
+            () => {
+                match a.take() {
+                    Some(v) => Some(v),
+                    None if p.mode().reproduce() => {
+                        p.note(
+                            &larmorx_core::defects::FS_271,
+                            "a missing name an option only keeps printed as (null) (FreeSurfer reads past the arguments)",
+                        );
+                        None
+                    }
+                    None => return needs_more(p, &arg),
+                }
+            };
+        }
         let out = |p: &mut Process, line: String| {
             p.put_out(line.as_bytes());
             p.put_out(b"\n");
@@ -233,7 +250,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 );
             }
             "twm" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -269,7 +286,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.nocerebellum = true;
             }
             "write_gca" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing gca to file name {}", shown(&v)));
                 s.write_gca = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
@@ -333,7 +350,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 out(p, format!("l_smoothness = {}", f("%2.2f", v)));
             }
             "samples" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing control points to {}...", shown(&v)));
             }
             "small" | "nsmall" => {
@@ -384,7 +401,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "tl" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("reading temporal lobe atlas from {}...", shown(&v)),
@@ -418,7 +435,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.reset = true;
             }
             "vf" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing vector field to {}...", shown(&v)));
                 s.vector_field = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
@@ -453,7 +470,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "mask" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("using MR volume {} to mask input volume...", shown(&v)),
@@ -467,10 +484,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 }
             }
             "rusage" => {
-                a.take();
+                let _ = kept!();
             }
             "t2mask" => {
-                let v = a.take();
+                let v = kept!();
                 let t = atof(&num!());
                 out(
                     p,
@@ -483,8 +500,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "amask" => {
-                let v = a.take();
-                let w = a.take();
+                let v = kept!();
+                let w = kept!();
                 let t = atof(&num!());
                 out(
                     p,
@@ -531,8 +548,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 out(p, format!("using alpha={} degrees", f("%2.0f", v)));
             }
             "example" => {
-                let t1 = a.take();
-                let seg = a.take();
+                let t1 = kept!();
+                let seg = kept!();
                 out(
                     p,
                     format!(
@@ -544,14 +561,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "fsamples" | "isamples" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("writing transformed control points to {}...", shown(&v)),
                 );
             }
             "nsamples" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -562,7 +579,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "contrast" => out(p, "using contrast to find labels...".into()),
             "renorm" | "renormalize" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -580,7 +597,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "flash_parms" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -592,7 +609,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "transonly" => out(p, "only computing translation parameters...".into()),
             "write_mean" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing gca means to {}...", shown(&v)));
             }
             "prior" => {
@@ -704,7 +721,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 out(p, format!("debugging voxel ({}, {}, {})", v[0], v[1], v[2]));
             }
             "norm" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("intensity normalizing and writing to {}...", shown(&v)),
@@ -774,8 +791,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 match c {
                     b'?' | b'H' | b'U' => return Parsed::Help(Box::new(s)),
                     b'L' => {
-                        let m = a.take();
-                        let l = a.take();
+                        let m = kept!();
+                        let l = kept!();
                         out(
                             p,
                             format!(
@@ -803,14 +820,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                         out(p, format!("{not}disabling zero nodes"));
                     }
                     b'F' => {
-                        let v = a.take();
+                        let v = kept!();
                         out(
                             p,
                             format!("reading manually defined control points from {}", shown(&v)),
                         );
                     }
                     b'X' => {
-                        let v = a.take();
+                        let v = kept!();
                         out(
                             p,
                             format!("reading previous transform from {}...", shown(&v)),

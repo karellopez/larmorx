@@ -1398,7 +1398,7 @@ defects! {
     FS_270 = "FS-270", "FreeSurfer", true,
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
     FS_271 = "FS-271", "FreeSurfer", true,
-        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1), in both modes for the clean room; the replica's reproduce mode gives FreeSurfer's crash (status 139) or its (null) and help (status 1)";
+        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1) by default; reproduce keeps FreeSurfer's (null) and what follows for a kept name, and the message where FreeSurfer crashes (the replica: FreeSurfer's crash, status 139)";
     FS_272 = "FS-272", "FreeSurfer", true,
         "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
     FS_273 = "FS-273", "FreeSurfer", true,
@@ -1421,6 +1421,8 @@ defects! {
         "mri_ca_register -ri: a line whose label, scale and offset do not all read keeps the previous line's values for the fields not read (on a file's first line, values never set: memory contents), and a label outside 0 to 5,307 is written outside the tables; corrected: a clear error, status 1 (reproduce keeps the previous line's values on a later line)";
     FS_1484 = "FS-1484", "FreeSurfer", true,
         "mri_ca_register -scale_smoothness 0 divides the distance weight by 16 after each pass but the last while the smoothness and elastic weights are divided by 4, and does not restore the distance weight at the registration's end, so each later registration starts from the reduced weight (only with -DIST): kept in both modes until measured";
+    FS_1486 = "FS-1486", "FreeSurfer", true,
+        "mri_ca_register never blurs a 16-bit unsigned input: its Gaussian convolution into the input's type refuses the type in each of its three passes ('MRIconvolve1d: unsupported dst pixel format 10' on standard error, three lines per blur) and leaves the input as it was, so the registrations' blurs give the unblurred input and -B does nothing; corrected: blurred as the other integer inputs are, each pass rounded to the nearest integer (reproduce: FreeSurfer's lines and the unblurred input)";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,

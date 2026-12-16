@@ -763,3 +763,12 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   <file>`, status 1; `reproduce` the previous line's values where every missing field had one.
   `program.py`'s `ri` (two files, a comment line) and `ribad` (a later line without its offset):
   identical in `reproduce`.
+- **`-X <morph>` and `-L <morph> <registration>`** (a previous morph; recon-all's longitudinal
+  stream passes `-l <base's talairach.m3z> identity.nofile`; relay 71): the morph read, its
+  validity and status written (`<base>.invalid.mgz`, `<base>.status.mgz`), its nodes' labels and
+  classes from the atlas's priors in place of `GCAMinit` (the last of equal priors), the original
+  properties, the labels of largest prior again; `-debug_voxel` through the morph's inverse.
+  FS-1349 (a): a morph whose grid passes the atlas's prior grid makes FreeSurfer read past the
+  priors; a clear error in both modes. Still not ported: `-L` with a registration file (its
+  inverse applied to the morph, `GCAMapplyInverseTransform`) and `-X` with relabelling. Checked:
+  `program.py`'s `prev`, `long`, `prevmissing` identical in `reproduce` (the written volumes too).

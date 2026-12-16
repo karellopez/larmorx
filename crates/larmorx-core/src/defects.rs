@@ -3759,6 +3759,8 @@ defects! {
         "mri_ca_register -nobright crashes (signal 11) when the transform takes an image voxel outside the atlas, as it does for most images; larmorx takes such a voxel as non-brain by default (reproduce: the crash)";
     FS_1348 = "FS-1348", "FreeSurfer", true,
         "mri_ca_register -nobright on an image whose histogram has no peak (only zeros) takes its brightness threshold from memory contents; larmorx uses 0, with a notice";
+    FS_1349 = "FS-1349", "FreeSurfer", true,
+        "mri_ca_register -X or -L with a previous morph whose grid is larger than the atlas's prior grid reads past the atlas's priors (memory contents); larmorx ends with a clear error (status 1) in both modes";
     FS_1483 = "FS-1483", "FreeSurfer", true,
         "mri_ca_register -ri: a line without a readable label, scale and offset, or a label outside 0..5307: FreeSurfer uses the previous line's values or memory contents; larmorx ends with a clear error (status 1); reproduce keeps FreeSurfer's previous-line values where they are defined";
     FS_1484 = "FS-1484", "FreeSurfer", true,

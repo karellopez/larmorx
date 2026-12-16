@@ -201,6 +201,10 @@ SMALL: dict[str, list[str]] = {
     # without its offset keeps the line before's)
     "ri": ["-ri", "ri1.txt", "-ri", "ri2.txt", "-levels", "2", *S],
     "ribad": ["-ri", "ri_bad.txt", "-levels", "1", "-n", "1", *S],
+    # -X / -L (a previous morph: GCAMinit's, init.m3z; -L with recon-all -long's identity.nofile)
+    "prev": ["-X", "init.m3z", "-levels", "1", "-n", "1", *S],
+    "long": ["-l", "init.m3z", "identity.nofile", "-levels", "2", *S],
+    "prevmissing": ["-X", "nothere.m3z", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }

@@ -71,14 +71,14 @@ use larmorx_freesurfer_gca::flash::{
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_source_voxel_to_prior};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::{
-    CURRENT_POSITIONS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name, gcam_alloc,
-    gcam_compute_metric_properties, gcam_copy_node_positions, gcam_invert,
-    gcam_store_metric_properties,
+    CURRENT_POSITIONS, GCAM_INVALID, GCAM_STATUS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name,
+    gcam_alloc, gcam_compute_metric_properties, gcam_copy_node_positions, gcam_invert, gcam_read,
+    gcam_store_metric_properties, gcam_write_mri,
 };
 use larmorx_freesurfer_gca::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_USE_LIKELIHOOD};
 use larmorx_freesurfer_gca::gcam_init::{
     GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_ignore_zero,
-    gcam_init, gcam_set_label_status, gcam_set_status,
+    gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
@@ -88,6 +88,7 @@ use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
 };
+use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
@@ -95,10 +96,12 @@ use larmorx_freesurfer_gca::samples::template_to_prior_matrix;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
 };
-use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX};
-use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header};
+use larmorx_freesurfer_mri::mri::{
+    MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
+};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
@@ -857,6 +860,56 @@ fn read_label_intensities(
         );
     }
     Ok((scales, offsets))
+}
+
+/// `-X <morph>` / `-L <morph> <registration>` (`main` 732-772; relay 71): the morph read
+/// (`GCAMread`; `could not read transform from <file>`, `ERROR_NOFILE`); with `-L` and a
+/// registration other than `identity.nofile` its inverse applied to the morph's positions
+/// (`GCAMapplyInverseTransform`: not ported yet); then `<base>.invalid.mgz` and
+/// `<base>.status.mgz` written (`writing <file>`: the nodes' validity and status, `GCAMwriteMRI`).
+fn previous_morph(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    mri_inputs: &Mri,
+    base_name: &str,
+    xform_name: &str,
+) -> Result<Gcam, Fatal> {
+    let Some(gcam) = gcam_read(g, r.out, r.err, r.env, r.dir, xform_name)? else {
+        return Err(error_exit(
+            g,
+            r,
+            ERROR_NOFILE,
+            &format!("{NAME}: could not read transform from {xform_name}"),
+        ));
+    };
+    if let Some(long) = &o.long_reg_fname
+        && long != "identity.nofile"
+    {
+        let _ = mri_inputs;
+        return Err(not_ported(
+            g,
+            r,
+            "-L with a registration file (GCAMapplyInverseTransform)",
+        ));
+    }
+    for (suffix, which) in [("invalid", GCAM_INVALID), ("status", GCAM_STATUS)] {
+        let fname = format!("{base_name}.{suffix}.mgz");
+        let mut m = gcam_write_mri(g, r.out, r.err, &gcam, which)?;
+        let _ = writeln!(r.out, "writing {fname}");
+        mri_write(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut m,
+            &fname,
+            None,
+            MGZ_INTENT_UNKNOWN,
+        )?;
+    }
+    Ok(gcam)
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -2200,11 +2253,32 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.regularize > 0.0 {
         gca_regularize_covariance(g, r.out, r.err, &mut gca, o.regularize)?;
     }
-    if o.xform_name.is_some() {
-        return Err(not_ported(g, r, "-X and -L (a previous morph)"));
-    }
-    let mut gcam = gcam_alloc(g, r.err, gca.prior_width, gca.prior_height, gca.prior_depth)?;
-    if g.gvx > 0 {
+    // -X / -L: a previously computed morph (else one on the atlas's prior grid)
+    let mut gcam = match o.xform_name.clone() {
+        Some(xf) => previous_morph(g, r, &o, &mri_inputs, &parms.base_name, &xf)?,
+        None => gcam_alloc(g, r.err, gca.prior_width, gca.prior_height, gca.prior_depth)?,
+    };
+    if g.gvx > 0 && o.xform_name.is_some() {
+        // -debug_voxel with a previous morph: the voxel through the morph's inverse
+        gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+        let (_, p) = gcam_sample_inverse_morph(
+            g,
+            r.out,
+            r.err,
+            &gcam,
+            g.gvx as f32,
+            g.gvy as f32,
+            g.gvz as f32,
+        );
+        g.gsx = nint(g, f64::from(p[0]));
+        g.gsy = nint(g, f64::from(p[1]));
+        g.gsz = nint(g, f64::from(p[2]));
+        let _ = writeln!(
+            r.out,
+            "mapping by transform ({}, {}, {}) --> ({}, {}, {}) for rgb writing",
+            g.gvx, g.gvy, g.gvz, g.gsx, g.gsy, g.gsz
+        );
+    } else if g.gvx > 0 {
         // -debug_voxel (and -rh's centre): the voxel mapped by the linear transform
         transform_invert(
             g,
@@ -2297,19 +2371,28 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
     }
     let loc = GcLocator::new(&gca);
-    gcam_init(
-        g,
-        r.out,
-        r.err,
-        r.env,
-        r.dir,
-        &mut gcam,
-        &mri_inputs,
-        &gca,
-        &loc,
-        &mut transform,
-        parms.relabel_avgs >= parms.navgs,
-    )?;
+    if o.xform_name.is_none() {
+        gcam_init(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gcam,
+            &mri_inputs,
+            &gca,
+            &loc,
+            &mut transform,
+            parms.relabel_avgs >= parms.navgs,
+        )?;
+    } else {
+        // the previous morph: its labels and classes from the atlas's priors (main 866-925)
+        gcam_init_previous(g, r.out, r.err, r.env, &mut gcam, &mri_inputs, &gca)?;
+        if parms.relabel_avgs >= parms.navgs {
+            return Err(not_ported(g, r, "-X with relabelling (GCAMcomputeLabels)"));
+        }
+        gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
+    }
     if o.nozero {
         let _ = writeln!(r.out, "disabling zero nodes");
         gcam_ignore_zero(g, r.err, &mut gcam, &gca, &mri_inputs);

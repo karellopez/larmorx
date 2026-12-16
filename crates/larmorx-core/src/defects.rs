@@ -3003,8 +3003,6 @@ defects! {
         "mri_ca_register's label term clears label nodes whose medial and lateral (or front and back) neighbours pull the other way, and means to spare the nodes placed by hand (the -twm temporal white matter points), but clears them too: no effect without -twm (not ported yet); kept";
     FS_1405 = "FS-1405", "FreeSurfer", true,
         "mri_ca_register's step search has a diagnostic line ('#FOTS# QuadFit found better minimum ...') that never prints: the diagnostics are off during the search and the line is tested before they come back; larmorx prints nothing either";
-    FS_1406 = "FS-1406", "FreeSurfer", true,
-        "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_1407 = "FS-1407", "FreeSurfer", false,
         "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in the registrations before negative nodes are allowed (the first two in recon-all's call); with recon-all's arguments those registrations leave no folds, so no recon-all call reaches it; kept";
     FS_1409 = "FS-1409", "FreeSurfer", true,
@@ -3753,6 +3751,10 @@ defects! {
         "mri_ca_normalize -renorm with a first line that does not hold a label and an intensity uses numbers never set (memory contents); larmorx gives a clear error by default (reproduce: 0 and 0)";
     FS_1476 = "FS-1476", "FreeSurfer", true,
         "mri_ca_normalize -seg or -aseg on a volume of another type than bytes, shorts, unsigned shorts or floats prints 'unsupported input type' and crashes; larmorx stops with a clear error by default (reproduce: status 139)";
+    FS_1484 = "FS-1484", "FreeSurfer", true,
+        "mri_ca_register -scale_smoothness 0 with -DIST: the distance weight is divided by 16 between passes and not restored after the registration; kept in both modes until measured";
+    FS_1485 = "FS-1485", "FreeSurfer", true,
+        "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }
 
 /// The register entry with ID `id`.

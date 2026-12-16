@@ -271,7 +271,9 @@ has no option for it), `log_integration_parms`. Notes:
 - `GCAMregister`'s "debugging" block (the label-0 node nearest RAS (29.5, 38.75, -48.44), each node's
   position through `MatrixMultiply`) has no output and no effect: the port skips it.
 - Between passes (`-scale_smoothness 0`, two passes) the distance coefficient is divided by 4 twice
-  (FS-1406; the distance term is not ported yet).
+  and not restored with the others at the registration's end (FS-1484, the spec writer's ID; the
+  replica registered it as FS-1406 until 2026-12-16, retired as the same case; the distance term is
+  not ported yet).
 - `GCAMregister` prints two timings (`#GCAMreg# ... tsec <s>` and `GCAMregister done in <m> min`):
   each side prints its own; `check.py` masks them.
 - Not ported yet (each ends with FreeSurfer's context and "not ported yet"): relabelling

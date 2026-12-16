@@ -915,7 +915,8 @@ pub fn gcam_register(
             level -= 1;
         }
         parms.label_dist = label_dist;
-        // the distance coefficient quartered twice (FS-1406, kept)
+        // the distance coefficient quartered twice, and not restored at the end (FS-1484, kept;
+        // registered by the replica as FS-1406 until 2026-12-16)
         if passno < parms.npasses - 1 && parms.scale_smoothness == 0 {
             parms.l_smoothness /= 4.0;
             parms.l_distance /= 4.0;

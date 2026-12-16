@@ -472,3 +472,8 @@ take seconds in a debug build, `cases::HEAVY_SEED1`, measured by `tests/fs_io_he
   `fsio` REBUILT (old binary `<scratch>/A/rl45/fsio.before-rl45`). Seeds 7, 13 and 21 (389 `gro` cases each,
   `subset.py ... gro`): `reproduce` identical on every compared case (296, 302, 294), 0 different; `fix` differs only
   with notices (FS-01's byte, FS-946).
+- Relay 71 of track A (FS-1485, findings Part 46): `mgh_frame_tail_cases.py` (30 hand-made `.mgh`/`.mgz` cases read
+  by `mgr` with a frame: 0, 1 and 2, the first two, all three and every frame, with and without
+  `FS_MGZIO_USEVOXELBUFREAD`, and a volume whose frames are followed by nothing; `python3 -P mgh_frame_tail_cases.py`
+  inside `boxed.sh`): `reproduce` FreeSurfer's line on every comparable case (16), the other 14 marked `SKIP`/`VARY`;
+  `fix` FS-1485's notice exactly where frames are left after those read; PASS. `fsio` unchanged.

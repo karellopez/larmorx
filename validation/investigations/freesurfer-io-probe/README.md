@@ -519,3 +519,14 @@ Part 3's groups (relay 26 of the spec finisher):
   counted 23, 28 and 29), `447cbefd...` and `0cc2af0e...` twice at seed 13; the probe as its own candidate on them: none
   unexplained with `--mode fix`, one FS-245 line (the environment's size) with `--mode reproduce`, as before (the
   spec's §39.2 and §39.3; log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`).
+- Relay 35 (2026-12-16), the prebuilt probe from `fb67c254` (parts 1 to 7, `a7fb7edf...`): part 7's five groups (1,684
+  calls: `ibsp` 300, `ibrk` 600, `ibvx` 300, `ibkr` 400 with 63 memory or crash lines (41 crashes of FS-403, 22
+  memory lines of FS-401) and 1 exit, `irules7` 84) and parts 1 to 6 the same in five passes at seed 7 (the cache
+  refreshed, twice from it, twice without it); seed 13 without the cache (the spec's §55.2); parts 1 to 6: 32 of their 34
+  hashes unchanged, `irules2` and `imat4` changed on memory lines and `irules2` also on its 2 `fsr` lines of a number cut
+  by the end of the file (`dump_diff.py` against relay 34's build run from a path of the official one's length, which
+  gives the recorded hashes exactly; the spec's §18.2 and §39.2). The probe as its own candidate over all seven parts
+  (16,577 calls): none unexplained with `--mode fix`; with `--mode reproduce` 1 line whose result depends on the
+  environment's size (FS-189's `ctr` of `irules2`), as before (log `oracles/logs/fs-io-probe-r35-final-2026-12-16.log`;
+  `irules7` re-recorded once its whole studies stopped depending on the seed, log
+  `oracles/logs/fs-io-probe-r35-irules7-2026-12-16.log`).

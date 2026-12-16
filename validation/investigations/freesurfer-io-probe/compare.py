@@ -4230,7 +4230,8 @@ class Gen:
                    b"##$ACQ_grad_matrix=( 1, 3, 3 )\n", b"##$ACQ_grad_matrix=( 1, 3, 3 )\n1 2 3\n",
                    b"##$ACQ_grad_matrix=( 1, 3, 3 )\n1 2 3 4 5 6 7 8 9 10\n"]:  # fmt: skip
             L.append(f"bacq {xs('w/f')} {f('w/f', aq)}")
-        r = random.Random(f"{self.seed}:irules7")
+        # the whole studies from a sequence of their own, the same for every --seed (fixed cases)
+        r = random.Random("irules7")
         for typ in ("_16BIT_SGN_INT", "_32BIT_SGN_INT"):
             for big in (False, True):
                 files, dims = self.study(r, "w/s", whole=True)

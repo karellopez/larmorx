@@ -96,7 +96,9 @@ it; a faithful copy cost the port 0.116 s and 115 MiB (its records are larger th
 therefore makes the main component in the input's own arrays (`extract_marked_vertices_owned`:
 each kept vertex, its topology and each kept face moved to its new place, everything the copy does
 not copy reset, the places past the kept ones reset): the same surface field by field
-(`tests/extract_owned.rs`, both modes), 0.057 s and 1 MiB, the whole program 0.41 s and 160 MiB.
+(`tests/extract_owned.rs`, both modes), 0.057 s and 1 MiB, the whole program 0.41 s and 160 MiB;
+each vertex's face and neighbour lists then filtered in their own buffers (no allocation per
+vertex): 0.04 s.
 Releasing only the input's distances before the copy saved 20 MiB but cost 0.05 s (the freed
 small buffers returned to the system, then the copy's pages faulted in again): not kept. The
 figures at 1, 4 and 8 threads on the recorded calls and the memory test are in the validation

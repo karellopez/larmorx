@@ -173,7 +173,10 @@ pub fn histo_threshold_gaussian_curvature_to_marked(
     }
     let nvertices = mris.nvertices.wrapping_sub(skipped);
     // MIN(max_curv, 1000): 1000 unless max_curv is below it
-    if !matches!(max_curv.partial_cmp(&1000.0), Some(std::cmp::Ordering::Less)) {
+    if !matches!(
+        max_curv.partial_cmp(&1000.0),
+        Some(std::cmp::Ordering::Less)
+    ) {
         max_curv = 1000.0;
     }
     // the mean and deviation are computed and never used (glibc's sqrt sets EDOM below 0)

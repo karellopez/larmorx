@@ -3,8 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! The phases of `mris_defects_pointset` timed (relay 65 of track C): `fs_defects_pointset_phases
 //! <surface> <defects> <label> [threads]` prints the seconds of the surface read, the overlay
-//! read, the label read and the mask (the rest of the program is a pass over the vertices and a
-//! small file).
+//! read, the label read, the mask and the surface's release (the rest of the program is a pass
+//! over the vertices and a small file).
 
 use std::time::Instant;
 
@@ -59,4 +59,8 @@ fn main() {
     };
     let _mask = mris_label2mask(&mut g, &mut io, &surf, &label, None, 0, false).expect("a mask");
     eprintln!("mask {:.3} s", t.elapsed().as_secs_f64());
+    let t = Instant::now();
+    let mut surf = Some(surf);
+    larmorx_freesurfer_surf::alloc::free(&mut g, io.err, &mut surf);
+    eprintln!("free {:.3} s", t.elapsed().as_secs_f64());
 }

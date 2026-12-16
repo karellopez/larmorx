@@ -245,7 +245,8 @@ The output surface; unless `-nw` or `-gt`, `<hemi>.<curvature name>` and `<hemi>
   recon-all's four calls on the recorded heads' surfaces. Never a diagnostic setting: neither `-v` nor `-w` (both set
   a diagnostic level or bit; the official program's licence check prints the licence file from a diagnostic level
   of 1), nor any `DIAG*` variable; the probe refuses such a case.
-  **(observed)** the replica, 2026-12-16: 36 cases on fsaverage5, all identical (the probe's README).
+  **(observed)** the replica, 2026-12-16, with `--heads`: 44 cases; `reproduce` 43 identical and `-g 20 3` on the
+  candidate only; the default 35 identical and 8 different with a notice (the probe's README).
 - **recon-all's recorded calls** (six classic and six v8 runs, the four calls each): the output surface byte for byte
   (its command lines aside) in both modes (no defect is reached), standard error as recon-all's log.
 - **Speed** at 1, 4 and 8 threads on the recorded calls (FreeSurfer: about 1.3 to 1.9 s per call on these heads).

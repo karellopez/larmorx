@@ -206,14 +206,22 @@ fn make_dist2(mp: &mut MrisMp, mris: &mut Mris, vno: usize, needed: i32) {
     let cap = arr(&mp.v_dist_capacity, "v_dist_capacity")[vno];
     if needed <= cap {
         if arr(&mp.v_dist, "v_dist")[vno].is_none() {
-            let buf = mp.v_dist_buffer.as_mut().and_then(|b| b[vno].take());
+            let buf = mp
+                .v_dist_buffer
+                .as_mut()
+                .and_then(|b| b.get_mut(vno))
+                .and_then(Option::take);
             arr_mut(&mut mp.v_dist, "v_dist")[vno] = buf;
         }
         return;
     }
-    let nv = usz(mp.nvertices);
-    let bufs = mp.v_dist_buffer.get_or_insert_with(|| vec![None; nv]);
-    let parked = bufs[vno].take();
+    // the buffers' array holds parked buffers only (relay 66 of track D: made only when one is
+    // parked, 24 bytes a vertex that FreeSurfer's array of pointers holds in 8)
+    let parked = mp
+        .v_dist_buffer
+        .as_mut()
+        .and_then(|b| b.get_mut(vno))
+        .and_then(Option::take);
     let existing = arr_mut(&mut mp.v_dist, "v_dist")[vno].take().or(parked);
     let buf = match existing {
         Some(mut b) => {
@@ -799,8 +807,8 @@ pub fn mp_unload(
                 let d = arr_mut(&mut mp.v_dist, "v_dist")[vno]
                     .take()
                     .expect("present");
-                if let Some(b) = mp.v_dist_buffer.as_mut() {
-                    b[vno] = None;
+                if let Some(slot) = mp.v_dist_buffer.as_mut().and_then(|b| b.get_mut(vno)) {
+                    *slot = None;
                 }
                 let cap = arr(&mp.v_dist_capacity, "v_dist_capacity")[vno];
                 arr_mut(&mut mp.v_dist_capacity, "v_dist_capacity")[vno] = 0;
@@ -1503,7 +1511,8 @@ fn mp_compute_vertex_distances_wkr(
         }
     }
     let nv = usz(mp.nvertices);
-    mp.v_dist_buffer.get_or_insert_with(|| vec![None; nv]);
+    // FreeSurfer makes the buffers' array here (`calloc`); the copy's is made when a buffer is
+    // parked (relay 66 of track D: its memory at the metric properties' peak)
     let formula = aaa::status_distance_formula(g, io.out, io.err, mp.status)?;
     let mut nonzero_x = 0i32;
     // relay 65 of track D: FreeSurfer runs these loops on OpenMP's threads (integer reductions);

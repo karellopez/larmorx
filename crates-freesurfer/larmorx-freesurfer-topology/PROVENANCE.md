@@ -16,9 +16,12 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 | `src/mri_tessellate/main.rs` | `mri_tessellate/mri_tessellate.cpp` 117-254 (`main`, `read_images`), 625-720 (`get_option`, `is_hippo`, `remove_non_hippo_voxels`, `usage_exit`); `include/mri.h` (`MRI_LEFT_HEMISPHERE`, `MRI_RIGHT_HEMISPHERE`), `include/cma.h` (the hippocampal labels), `include/const.h` (`STRLEN`), `include/mrisurf.h` (`tface_type`, `tvertex_type`: their sizes) (queue item 3.4-13, relay 63 of track C) | the options, the label from the output's name, the conversion to bytes, the hippocampus mode (one pass: in a byte volume a voxel becomes 0 exactly when it is not 17 or 53), the library's tessellation for `-new`/`FS_GII` (`larmorx-freesurfer-deform`'s `MRIStessellate`, `larmorx-freesurfer-surf`'s `MRISwrite`); the allocations FreeSurfer makes at their limits asked of the system and released (their answer is FreeSurfer's); FS-1337 to FS-1340, FS-1395, FS-174 |
 | `src/mri_tessellate/surface.rs` | `mri_tessellate/mri_tessellate.cpp` 255-623 (`add_face`, `add_vertex`, `facep`, `check_face`, `make_surface`, `write_binary_surface`) | the vertex and quadrangle lists grow with what they hold, the face tables hold the 6 planes used (FreeSurfer's 600), the vertex table (written, never read) and each vertex's list of faces (never written out) are not kept; the twelve face tests of a corner run only where one of its eight voxels holds the label (`-a`: two different values), the same vertices |
 | `src/mri_tessellate/mri_tessellate.help.xml` | `mri_tessellate/mri_tessellate.help.xml` | copied as it is (the help's text) |
+| `src/mris_smooth/main.rs` | `mris_smooth/mris_smooth.cpp` 1-517 (the settings, `main` with its `-gt` and `-g` paths, `get_option`, `print_usage`, `print_help`, `print_version`); `include/const.h` (`STRLEN`), `include/mrisurf.h` (`LEFT_HEMISPHERE`) (queue item 3.4-15, relay 66 of track D) | the options (compared without case; then by the first letter), the surface read, smoothed (`MRISaverageVertexPositions`; `-gt`: soap-bubble smoothing of the unmarked vertices; `-g`: the Gaussian curvature smoothing with fs.deform's spring term and momentum step), the curvature and area files and the surface written; standard output kept until the end, lost on the program's own crashes as FreeSurfer's buffer would be (kept on a failed assertion, which FreeSurfer flushes); FS-1137 to FS-1139, FS-134 |
+| `src/mris_smooth/curvature.rs` | `mris_smooth/mris_smooth.cpp` 518-912 (`MRISfindCurvatureThreshold`, `MRIShistoThresholdGaussianCurvatureToMarked`, `count_big_curvatures`, `MRISthresholdGaussianCurvatureToMarked`; `MRISthresholdPrincipalCurvatures` not translated: its only call is in `#if 0`) | the threshold of `-gt` from the cumulative histogram of `|K|`, the histogram threshold and the Gaussian thresholds of `-g` (x86-64's conversion of a bin number, FS-1136) |
+| `src/mris_smooth/mris_smooth.help.xml` | `mris_smooth/mris_smooth.help.xml` | copied as it is (the help's text) |
 
-Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp` is
-FreeSurfer's own).
+Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp` and
+`mris_smooth.cpp` are FreeSurfer's own).
 
 ## Changes from the originals
 
@@ -28,3 +31,8 @@ FreeSurfer's own).
   that is not a number: an error; `reproduce` the label 0), FS-1340 (slices past the `int` range of the
   tables' sizes: the tables the program uses; `reproduce` FreeSurfer's end), FS-1395 (a name of 1,024
   bytes or more taken whole; `reproduce` the abort), FS-174 (`Cannot calloc()`: status 1; `reproduce` 0).
+- `mris_smooth`'s defects (`larmorx_core::defects`, `docs/findings/freesurfer-mris-smooth.md`):
+  FS-1136 (a curvature 2^31 histogram bins or more above the smallest: marked; `reproduce` unmarked),
+  FS-1137 (`-g` with steps that never halve to 2: a count below 2 taken as the last stage; `reproduce`
+  an error where FreeSurfer never ends), FS-1138 (an option's value missing: the help, status 1;
+  `reproduce` the crash), FS-1139 (a name of 1,024 bytes or more taken whole; `reproduce` the abort).

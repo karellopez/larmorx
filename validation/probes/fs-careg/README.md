@@ -133,3 +133,9 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   `reproduce` with the port at 4 threads (official at 1); `fix` 31 identical, 13 noted (FS-279 in
   `renorm2-align`/`align-short`). `race_inputs.sh <out>` (FS-1346): the official program on the
   two-input case at 1, 4, 4, 4, 8, 8 threads: six different morphs.
+- 2026-12-16 (relay 71): `record.py` writes `docs/validation/freesurfer-mri-ca-register.{json,md}` from
+  `program.py --json` summaries, `check.py --json` summaries, the replay tool's reports (one folder per
+  mode), the memory test's printed lines and `time_ca_register.sh` logs (several logs of one head
+  merged per thread count; medians, the port's slowest and FreeSurfer's fastest run). Run it from a
+  clean commit once the heads' replays and the timings at 1, 4 and 8 threads are in (`--out` writes
+  elsewhere for a trial).

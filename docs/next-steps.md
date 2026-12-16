@@ -69,7 +69,7 @@ its energy agrees with FreeSurfer's at FreeSurfer's own morph, but FreeSurfer's 
 half the momentum steps, two questions to track E; track E's relay 31, batch 151, found the cause in the spec: FreeSurfer
 limits each node's gradient to a length of 0.3 before the smoothing (`-MAX_GRAD`, which the spec had called "no
 effect"); FreeSurfer's own program without the limit, measured, leaves its spread on ds000228 and stays inside on
-ds000005, so the limit is one missing piece, not the only one); its relay 30, batch 152, added the limit: single runs 0.644 / 1.725, 0.486 / 1.773 and 0.509 / 1.624 mm against the band's 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 on the three heads, about twice FreeSurfer's folds left, two questions to track E; the trial is judged on several runs (the orchestrator, 2026-12-14): four per head, their mean against the band's largest values, the band not loosened (the spec's §6.3 and `compare.py trial`, track E's relay 32, batch 152, which also found the folds' cause in the spec: the barrier's original volumes are the affine placement's throughout); if it lands
+ds000005, so the limit is one missing piece, not the only one); its relay 30, batch 152, added the limit: single runs 0.644 / 1.725, 0.486 / 1.773 and 0.509 / 1.624 mm against the band's 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 on the three heads, about twice FreeSurfer's folds left, two questions to track E; the trial is judged on several runs (the orchestrator, 2026-12-14): four per head, their mean against the band's largest values, the band not loosened (the spec's §6.3 and `compare.py trial`, track E's relay 32, batch 152, which also found the folds' cause in the spec: the barrier's original volumes are the affine placement's throughout); its relay 31, batch 153, applied it: the folds in FreeSurfer's range (40 to 72 unfoldings on ds000005's four runs against FreeSurfer's 54 to 67); measured as each run against FreeSurfer's run on the same inputs (the orchestrator's correction of the several-runs rule, 2026-12-15, PLAN.md G4: the first wording had measured the perturbed runs against the recorded morph, counting the input's shift twice), ds000005 0.400 / 1.193 mm and ds000228 0.326 / 1.101 inside the band, ds005003 0.630 / 2.296 outside (one run's descent stopped after five steps, the next question); the spec and `compare.py trial` corrected to that rule, with the methods of the nine options the clean room asked about (§4.11), track E's relay 33, batch 154; if it lands
 inside the spread and is clearly faster:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
@@ -112,7 +112,7 @@ reset on, **one agent at a time**, to save usage:
   trees, `mrisp.cpp` and fs.deform's integration parameters, 3.7-14's DICOM series); glibc's double `acos` stays
   correctly rounded in `reproduce` too, as the user decided for FSL on 2026-11-04 (GLIBC-07: one unit in the last
   place on 0.05 % of arguments, no LGPL data in larmorx). Its clean rooms trail: fs.core, fs.maths, fs.mri and
-  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io (its spec ready through part 5, §34-39, track E's relay 32, batch 152), fs.labels, fs.filter and fs.surfio, each when track E
+  fs.volume's parts 1 to 5 done; fs.volume's rest, then fs.io (its spec ready through part 6, §40-47, track E's relay 33, batch 154), fs.labels, fs.filter and fs.surfio, each when track E
   has made its spec ready.
 - **Wave 3.2 (the volume programs, `docs/freesurfer/queue.md` 3.2-01 to 3.2-41), by track** (the orchestrator,
   2026-11-18): **A** `mri_convert` (3.2-04 to 07), `mri_info`, `lta_convert`, `mri_add_xform_to_header`,
@@ -195,18 +195,25 @@ reset on, **one agent at a time**, to save usage:
   a short schedule 58 / 34 / 31 s against 194 / 179 / 175 at 1 / 4 / 8 threads (the renormalisation 1.3 s against
   131); FS-1412..FS-1417. Left: the other heads, the whole call's timing, FS-1482's measurement, the fold descent's
   check, FS-1408 retired in favour of FS-271 (the orchestrator, 2026-12-14), the validation record.
+  Track A's relay 70 (batch 154): FS-1408 retired in favour of FS-271 (the replica's default message now the clean
+  room's) and FS-1417 in favour of FS-279 (each input against its own channel's means by default, rule A); the serial
+  node scans of the label term, the gradient smoothing and the energies on threads, the same bits (1,224 s to 899 s
+  alone at 8 threads): recon-all's whole call on ds000005 1,006.6 s against FreeSurfer's 1,790.2 s at 8 threads and
+  1,313.7 s against 1,978.9 s at 4 (medians of 3, other jobs beside them, the same morph in every pair). Left: the
+  1-thread timing, the other heads, FS-1482's rule D, the fold descent's check, the validation record (relay 71).
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,
   `mri_robust_template`'s fMRIPrep call 46.5 / 43.6 / 43.7 against 51.6 / 50.6 / 51.0, `mri_segment` 23.7 / 19.7 / 20.5
   against 32.4 / 30.3 / 32.1. Still slower: `mri_vol2vol --interp sinc 3` through an oblique transform at one thread
-  (6.1 against 5.1 s, the correctly rounded cosine).
+  (6.1 against 5.1 s, the correctly rounded cosine; faster since track C's relay 63, below).
   Track D's relay 63 (batch 150): `mri_ca_normalize`'s spec (`specs/mri_ca_normalize.md`, behaviour only, its atlas
   pieces included) and its open probe (`validation/investigations/freesurfer-mri-ca-normalize-probe/`: its own small
   atlas and heads, the official program through the oracle cache, `--heads`; the replica as candidate: 122 and 125
   cases, none different); its ordinary clean room can start from them. The Voronoi diagram's working copies in the
   destination's type: `mri_ca_normalize`'s peak 587.8 MiB (was 749.1; FreeSurfer 688.2), 16.5 / 16.3 / 15.2 s against
   FreeSurfer's 32.8 / 33.2 / 31.9 at 1 / 4 / 8 threads, the same bits. Track D's relay 64 (batch 152): `mri_ca_normalize` with a nonlinear morph (`.m3z`): FreeSurfer's morph paths (fs.gca's `p2s.rs`), bit for bit on the six classic heads' morphs and four options, the spec's §6.1 with the morph's crossings, 33.5 / 30.1 / 29.7 s against FreeSurfer's 55.0 / 52.2 / 51.5 at 1 / 4 / 8 threads, 1,347.5 MiB against 1,417.1; the surface normals on threads as FreeSurfer's, the same bits; a surface read still slower (3.24 / 2.82 / 2.68 s against 2.40 / 1.84 / 1.66: FreeSurfer runs three more of its loops on threads, and the replica's vertex records are larger), track D's next relay.
+- **Wave 3.4 (the first surfaces, `docs/freesurfer/queue.md` 3.4-01 to 3.4-33: fs.surf's rest, fs.deform, fs.defect and the programs' crate `larmorx-freesurfer-topology`), by track** (the orchestrator, 2026-12-15): **C** the topology crate's programs in recon-all's order from `mri_tessellate` (3.4-13), then `mris_extract_main_component`; **D** fs.surf's rest and fs.deform (3.4-01 to 08), then `mris_smooth` and `mris_inflate` (in the topology crate). Track C's relay 63 (batch 153): `mri_tessellate` complete, recon-all's 24 recorded steps reproduced in both modes, 2.0 s against FreeSurfer's 5.5 / 4.8 / 5.0 s at 1 / 4 / 8 threads, 27 MiB against 34 (FS-1337 to FS-1340, FS-1395); CORE-MATH's newer cosine (`6a07bac94dfc`: the same bits, about six times faster per call), so `mri_vol2vol --interp sinc 3` through an oblique transform is faster than FreeSurfer too (5.37 / 1.54 / 0.96 s against 5.52 / 2.29 / 1.61 at 1 / 4 / 8 threads); the robust programs' thread record redone. Track D's relay 65 (batch 153): FreeSurfer's other loops on a surface read on threads (the same bits at any count); the read still slower (3.10 / 2.47 / 2.32 s against 2.35 / 1.79 / 1.64): the loops' own cost, track D's next relay.
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every

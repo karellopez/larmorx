@@ -34,6 +34,17 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
   (`flr dvs <surface> 0 0000000000000000`) of the head's four white and pial surfaces, FreeSurfer's `fssurfio`
   (`OMP_NUM_THREADS`) and the port's probe (`FS_SURFIO_PROBE_THREADS`) alternately at each thread count, the outputs
   compared (relay 64 of track D: `validation/probes/fs-surfio/README.md`, "Measured 2026-12-15").
+- `read_bench.cpp` and `build_read_bench.sh [<workspace>]` (relay 65 of track D): the surface read's stage bench,
+  FreeSurfer's side of the port's example `fs_read_timing`: `read_bench <surface> [rounds] [stages]`
+  (`OMP_NUM_THREADS`) prints the median seconds of the triangle file's read, `MRISreadOverAlloc`, `MRISread`, then
+  on the read surface `MRIScomputeMetricProperties`, `MRIScomputeNormals` and `mrisComputeVertexDistances`
+  (`stages`: a comma-separated choice of `mp`, `normals`, `dist`, the reads then timed once, for a profile of one
+  stage), each surface freed after its clock stops, the FNV-1a digests, and where the vertices' lists lie in
+  memory (`locality:`, the same line as the port's). Built with the unit oracle's compiler, flags and libraries
+  and fs-surfio's `io_statics.o` into `<workspace>/oracles/freesurfer-8.2.0-probes/fs-speed/read_bench`.
+- `read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [rounds]` (relay 65 of track D): both stage
+  benches alternately, `runs` times per thread count; each stage's median of the runs' medians on both sides and
+  the port's digests (the same in every run, or `DIFFER`). Inside a memory box.
 - `time_vol2vol_threads.sh <rounds> <threads list> <name filter> <work> <label=larmorx-freesurfer>...`: FreeSurfer's
   `mri_vol2vol` (`OMP_NUM_THREADS`) and the port's builds (`--n-threads`, `fix`) alternately on ds000005's v8
   volumes at each thread count (the vsinus prior, nearest, trilinear, cubic, sinc with a half-width of 3 on the
@@ -46,6 +57,12 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
 - `step_folder.py <run> <step> <dest> <threads>`: one recorded step's folder rebuilt with a `run.sh` (the
   step's environment and folder; `run.sh fs` runs FreeSurfer's program, `run.sh port <bin>` the port) to profile
   either side with `sample.sh` (relay 61 of track C).
+- `gsample.sh <work> <program> [arguments]`: a profile of where a long run waits on one thread: gdb runs the
+  program and the outer loop stops it once a second (`PERIOD`), recording the program's CPU seconds
+  (`<work>/cpu.tsv`) and, at each stop, the live thread count and the main thread's 14 frames (`<work>/gdb.out`);
+  `gscat.py <work>` the samples per mri_ca_register function (one live thread or more), `gsan.py <work> [depth]
+  [min]` per stack key; `cpumon.py <tsv> <out> -- <command>` the CPU seconds and threads every 0.5 s without gdb
+  (track A's relay 70: recon-all's whole `mri_ca_register` call, 20 minutes, 1,200 samples). Inside a memory box.
 - `sample.sh [--fork] <work> <program> [arguments]`: the profile (16 frames every 10 ms into
   `<work>/gdb.out`; `--fork` follows the program's first child, as FreeSurfer's probes run each case);
   `incl.py <work>/gdb.out` the functions' inclusive shares, `lines.py <work>/gdb.out <path part>

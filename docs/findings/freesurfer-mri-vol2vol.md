@@ -238,3 +238,13 @@ case with `DIAG_NO` or `--gdiagno` other than `0` or `-1`.
   point (11.9 to 2.9 s on the aligned call); `MRIsampleSeqVolume`, the sinc window and the B-spline window read a
   plain buffer straight and sum in plain arithmetic, again with SSE's NaN rules only when the sum is a NaN; the
   output's gzip CRC eight bytes at a time (`larmorx_core::zlib`).
+- Relay 63 of track C (2026-12-15): `larmorx_core::math::cos` is CORE-MATH's newer cosine (commit `6a07bac94dfc`,
+  the same bits: `validation/probes/coremath-cos/`, 6.6 ns per call against the older algorithm's 38.9 ns). The sinc
+  calls again (`time_vol2vol_threads.sh 5 "1 4 8" "^sinc"`, 5 rounds, FreeSurfer, the port before and the port after
+  alternating in one box, medians, `fix`; track A's relay, the spec writer's relay and a short build of this relay
+  ran beside; log `<workspace>/oracles/logs/fs-found-c-r63-sinc-time.log`): the oblique `.lta` at 1 / 4 / 8 threads
+  5.52 / 2.29 / 1.61 s against 5.37 / 1.54 / 0.96 (before: 6.44 / 1.80 / 1.05), the port faster in each of the 5
+  one-thread rounds (5.24 to 5.51 s against 5.50 to 5.57); `--regheader` 4.03 / 1.72 / 1.37 against 2.96 / 1.29 /
+  1.04 (before: 3.21 / 1.36 / 1.08); all 12 outputs' header and voxels identical to FreeSurfer's. At one thread the
+  oblique call's profile: the Hamming-windowed sinc's weights 66 % (its `cos` 20 %, `sin` 16 %, the rest its two
+  divisions and products), the 216-point sum 20 %, the compressed output 4 %.

@@ -52,6 +52,7 @@ ITKAdaptiveDenoising	https://github.com/ntustison/ITKAdaptiveDenoising.git	24825
 AFNI-25.2.09	https://github.com/afni/afni.git	b1e12b26dae2b56d362eab299520c383cf84798a	public-domain+exceptions	tags
 AFNI-26.3.05	https://github.com/afni/afni.git	07c1dcfb5fdc933d2429669826bcbddbc4047461	public-domain+exceptions	tags
 core-math	https://gitlab.inria.fr/core-math/core-math.git	040ee482a8caefe2afe71a3a59d43923d2f0c7e6	MIT	tags
+core-math-6a07bac94dfc	https://gitlab.inria.fr/core-math/core-math.git	6a07bac94dfc15a8cb5b8864d7478703dfa6e686	MIT	tags
 scipy-v1.15.2	https://github.com/scipy/scipy.git	0f1fd4a7268b813fa2b844ca6038e4dfdf90084a	BSD-3-Clause	tags
 nitransforms-25.1.0	https://github.com/nipy/nitransforms.git	c10f63d1a1f77f8e0040d7f8be3b8b6e12176664	MIT	tags
 fsl-mcflirt	https://git.fmrib.ox.ac.uk/fsl/mcflirt.git	2111.0	FSL-Licence	fsl

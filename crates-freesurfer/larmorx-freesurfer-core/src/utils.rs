@@ -664,15 +664,42 @@ pub fn fast_approx_atan2f(
     y: f32,
     x: f32,
 ) -> f32 {
-    let use_atan2f = *g.atan2f_choice.get_or_insert_with(|| {
+    let use_atan2f = fast_approx_atan2f_choice(g, env, out);
+    let (r, note) = fast_approx_atan2f_value(use_atan2f, y, x);
+    if note {
+        fast_approx_atan2f_note(g);
+    }
+    r
+}
+
+/// FS-06's notice of [`fast_approx_atan2f`]: the arctangent of a NaN or of two infinities (for a
+/// value computed by [`fast_approx_atan2f_value`]).
+pub fn fast_approx_atan2f_note(g: &mut Globals) {
+    g.notices.add(
+        &FS_06,
+        "the fast arctangent of a NaN or of two infinities: atan2f's value, not a read outside the table",
+    );
+}
+
+/// [`fast_approx_atan2f`]'s choice of `atan2f` (`FREESURFER_fastApproxAtan2f_use_atanf2` set),
+/// read at the run's first call, which then prints `<utils.cpp>:1727 using slow atan2f` (relay 65
+/// of track D: made once before a loop whose values are computed on several threads).
+pub fn fast_approx_atan2f_choice(g: &mut Globals, env: &Environment, out: &mut dyn Write) -> bool {
+    *g.atan2f_choice.get_or_insert_with(|| {
         let set = env.get("FREESURFER_fastApproxAtan2f_use_atanf2").is_some();
         if set {
             let _ = writeln!(out, "{BUILD_ROOT}/utils/utils.cpp:1727 using slow atan2f");
         }
         set
-    });
+    })
+}
+
+/// [`fast_approx_atan2f`]'s value for a choice already made ([`fast_approx_atan2f_choice`]), and
+/// whether FS-06's notice is due (a NaN or two infinities: `atan2f`'s value given). Touches no
+/// state: a loop's values can be computed on several threads (relay 65 of track D).
+pub fn fast_approx_atan2f_value(use_atan2f: bool, y: f32, x: f32) -> (f32, bool) {
     if use_atan2f {
-        return larmorx_core::math::atan2f_glibc(y, x);
+        return (larmorx_core::math::atan2f_glibc(y, x), false);
     }
     let pi = std::f64::consts::PI as f32;
     let half_pi = (std::f64::consts::PI / 2.0) as f32;
@@ -683,11 +710,7 @@ pub fn fast_approx_atan2f(
         atan_wkr(ax, ay).map(|t| half_pi - t)
     };
     let Some(w) = wkr else {
-        g.notices.add(
-            &FS_06,
-            "the fast arctangent of a NaN or of two infinities: atan2f's value, not a read outside the table",
-        );
-        return larmorx_core::math::atan2f_glibc(y, x);
+        return (larmorx_core::math::atan2f_glibc(y, x), true);
     };
     let mut r = f64::from(w);
     if ax == x && ay == y {
@@ -699,7 +722,7 @@ pub fn fast_approx_atan2f(
         // -Pi + r: the same sum in either order.
         r -= f64::from(pi);
     }
-    r as f32
+    (r as f32, false)
 }
 
 // ---- memory ------------------------------------------------------------------------------

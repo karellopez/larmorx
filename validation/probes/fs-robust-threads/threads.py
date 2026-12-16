@@ -30,7 +30,7 @@ official runs), so the port's one-thread output can be compared with them byte f
   registration.lta --dof 6 --sep 4 --ftol 1e-4 --linmintol 1e-2``) on ds000228-sub-pixar008.
 
     python -P validation/probes/fs-robust-threads/threads.py [--programs register,coreg]
-        [--counts 1,4,8] [--sides official,port] [--json out.json]
+        [--counts 1,4,8] [--sides official,port] [--json out.json] [--bin <larmorx-freesurfer>]
 
 ``--record a.json [b.json ...] [--commit <c>]`` writes the record
 ``docs/validation/freesurfer-robust-threads.{json,md}`` from such summaries (runs of one clean
@@ -270,6 +270,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sides", default="official,port")
     ap.add_argument("--repeats", type=int, default=2, help="official runs per count above 1")
     ap.add_argument("--json", type=Path)
+    ap.add_argument(
+        "--bin",
+        type=Path,
+        default=CLI,
+        help="the port's larmorx-freesurfer (default: the checkout's release build); a copy of a"
+        " clean commit's build keeps the runs apart from later builds",
+    )
     ap.add_argument("--record", type=Path, nargs="+", help="write the record from these summaries")
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     ap.add_argument(
@@ -310,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
                     if side == "official":
                         r = timed([name, *args], {**off_env, "OMP_NUM_THREADS": str(n)}, d)
                     else:
-                        r = timed([str(CLI), "--n-threads", str(n), "--upstream-defects",
+                        r = timed([str(a.bin), "--n-threads", str(n), "--upstream-defects",
                                    "reproduce", "freesurfer", name, *args], port_env, d)  # fmt: skip
                     r.update(program=program, side=side, threads=n, repeat=rep)
                     runs.append(r)

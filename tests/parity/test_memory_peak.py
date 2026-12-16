@@ -35,7 +35,9 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 ``mri_nu_correct.mni`` (``NU_CORRECT_CASES``, 2026-12-10), ``mri_em_register``
 (``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads), ``mri_ca_normalize``
 (``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread; 2026-12-15 the same with a morph), ``mri_ca_register``
-(``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads).
+(``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads),
+``mri_tessellate`` (``MRI_TESSELLATE_CASES``, 2026-12-15: recon-all's two calls on the filled
+volume, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4707,3 +4709,72 @@ def test_mri_ca_register_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
                     o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
                 )
                 assert c.same, f"mri_ca_register {name} ({mode}) {out}: {c.verdict} {c.detail}"
+
+
+#: ``mri_tessellate``: recon-all's two calls (the left hemisphere 255, the right 127) on ds000005
+#: sub-01's classic filled volume (``filled.mgz``: recon-all's ``filled-pretess255.mgz`` and
+#: ``127`` are removed after the step; the filled volume has the same size and labels), one thread.
+MRI_TESSELLATE_CASES = [
+    ("lh", "ds000005-sub-01-classic", ["{mri}/filled.mgz", "255", "lh.orig.nofix"]),
+    ("rh", "ds000005-sub-01-classic", ["{mri}/filled.mgz", "127", "rh.orig.nofix"]),
+]
+
+
+@pytest.mark.parametrize(("name", "run", "args"), MRI_TESSELLATE_CASES)
+def test_mri_tessellate_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run, args):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_tessellate" if ws else None
+    mri = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / "sub-01" / "mri"
+        if ws
+        else None
+    )
+    if exe is None or not exe.is_file() or not (mri / "filled.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(mri=mri) for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    out = words[-1]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_tessellate", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_tessellate", *words]
+        code, mib = _peak(cmd, env, r_dir)
+        assert code == 0
+        print(f"mri_tessellate {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_tessellate {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
+        assert c.same, f"mri_tessellate {name} ({mode}): {c.verdict} {c.detail}"

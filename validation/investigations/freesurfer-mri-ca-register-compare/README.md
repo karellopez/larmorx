@@ -23,11 +23,14 @@ python -P $T heads                       # the heads and their files
 # FreeSurfer's spread: the reference's labels, perturbed inputs (p<seed>) at 4 threads, 8-thread runs (t8)
 scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
   --seeds 1,2,3 --threads 4 --t8 ds000005-sub-01,ds000228-sub-pixar008 --budget 8 --log oracles/logs/<log>
-python -P $T band [--write]              # the measures of every finished run against the reference; band.json
+# seeds 4, 5 and 6 (the user's decision of 2026-12-15; made by the orchestrator, log oracles/logs/careg-band-p456.log)
+scripts/orchestration/boxed.sh 24 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
+  --seeds 4,5,6 --threads 4 --budget 12 --log oracles/logs/<log>
+python -P $T band [--write]              # FreeSurfer's runs p1 to p6 and t8 against the reference; band.json
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--tag t] [--realisation p1] [--json out.json]
-# the acceptance (spec section 6.3): four runs per head (recorded, p1, p2, p3), each against FreeSurfer's run on
-# the same inputs, judged by their mean against the band
-python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json]
+# the acceptance (spec section 6.3): seven runs per head (recorded, p1 to p6), each against FreeSurfer's run on
+# the same inputs, judged by their mean against the band; no verdict on fewer than seven
+python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json] [--observe]
 python -P $T trial --freesurfer          # FreeSurfer's own runs, each against itself (the pairing's self-check)
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
@@ -36,6 +39,8 @@ python -P $T speed --heads ds000005-sub-01 --candidate '<command line>' --thread
 # FreeSurfer itself with one documented setting changed (spec section 6.8): variant exp-<tag>
 python -P $T experiment --head ds000228-sub-pixar008 --tag maxgrad-off --extra='-MAX_GRAD 1e30' --threads 8
 python -P $T steps --head ds000228-sub-pixar008 --variants recorded,t8,exp-maxgrad-off
+# a 16-bit unsigned input (spec sections 4.5 and 4.11, FS-1486): five short runs, is it blurred?
+python -P validation/investigations/freesurfer-mri-ca-register-compare/ushort_blur.py [--head ds000005-sub-01] [--threads 8]
 ```
 
 Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...`): FreeSurfer's program needs about
@@ -55,19 +60,24 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   PLAN.md §11.3's floor, whichever is wider) with a verdict per measure (one run: a diagnostic). With `--realisation
   p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`, and is measured against the
   band's FreeSurfer run `p<k>` (FreeSurfer's run on the same inputs).
-- **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's four
-  runs `cand-<tag>` (recorded inputs) and `cand-<tag>-p1` to `-p3` (made first with `--candidate` where missing,
+- **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's seven
+  runs `cand-<tag>` (recorded inputs) and `cand-<tag>-p1` to `-p6` (made first with `--candidate` where missing,
   one after the other), each measured against FreeSurfer's run on the same inputs (the recorded run; the band's
-  `p1` to `p3`: the orchestrator's correction of 2026-12-15); the means over the four runs of the mean and 95th
-  percentile displacement in the brain and of each judged structure's Dice (`MIN_VOXELS`: at least 100 voxels in the
-  recorded labels, the set of the band's `dice_min`) against the band's largest displacements and smallest Dice per
-  structure (the band itself unchanged: `band` still measures FreeSurfer's perturbed runs against its recorded run);
-  per run the fixed fields, no negative node and the line forms against its reference's; `PASS`, `FAIL` or
-  `INCOMPLETE` per head (exit status 0 only when all pass). `--freesurfer` judges FreeSurfer's own runs, each against
-  itself: 0 mm and Dice 1 by construction, so it checks the pairing and the per-run checks only (relay 33: all pass).
-  Relay 33 on the clean room's relay-31 runs (`--tag r31a`): means of the four 0.400 / 1.193, 0.326 / 1.101 and
-  0.630 / 2.296 mm against the limits 0.614 / 1.599, 0.422 / 1.454 and 0.507 / 1.702 mm: PASS, PASS, FAIL
-  (ds005003-sub-RS001, also label 63's mean Dice 0.841 below 0.858).
+  `p1` to `p6`: the orchestrator's correction of 2026-12-15, the user's seven runs of 2026-12-15); the means over the
+  seven runs of the mean and 95th percentile displacement in the brain and of each judged structure's Dice
+  (`MIN_VOXELS`: at least 100 voxels in the recorded labels, the set of the band's `dice_min`) against the band's
+  largest displacements and smallest Dice per structure (the band itself: `band` measures FreeSurfer's perturbed runs
+  against its recorded run); per run the fixed fields, no negative node and the line forms against its reference's;
+  `PASS` or `FAIL` per head (exit status 0 only when all pass). A head with fewer than seven runs gets no verdict:
+  `verdict: none, INCOMPLETE (<n> of 7 runs; missing ...)`; `--observe` prints the means over the runs there against
+  the limits all the same, as an observation, never a verdict. `--freesurfer` judges FreeSurfer's own runs, each
+  against itself: 0 mm and Dice 1 by construction, so it checks the pairing and the per-run checks only (relay 34:
+  all 21 runs pass). Relay 33 on the clean room's relay-31 runs (`--tag r31a`, then four runs per head): means of the
+  four 0.400 / 1.193, 0.326 / 1.101 and 0.630 / 2.296 mm against the limits on three realisations 0.614 / 1.599,
+  0.422 / 1.454 and 0.507 / 1.702 mm. Relay 34, `--observe` against the limits on six realisations (0.621 / 1.656,
+  0.597 / 2.088 and 1.089 / 3.356 mm): `r31a` inside on all three heads; `r32e` (the clean room's relay 32) 0.425 /
+  1.188, 0.581 / 2.035 (five structures below their Dice limits) and 0.561 / 1.738 mm; no verdicts (four of seven
+  runs).
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the
@@ -95,6 +105,20 @@ ds005003-sub-RS001; three perturbed realisations per head moved the morph by 0.3
 1.70 mm at the 95th percentile in the brain, with 99.58 to 99.80 % of the label voxels unchanged and the smallest Dice
 0.68, 0.78 and 0.78 per head; eight threads gave the recorded morphs byte for byte (ds000005-sub-01,
 ds000228-sub-pixar008); every run kept the 325 line forms in order, and no final morph had a negative node.
+
+Relay 34 (2026-12-16), the band on six realisations (FreeSurfer's runs on seeds 4, 5 and 6 made by the orchestrator
+on 2026-12-15): limits (largest mean / 95th percentile, smallest Dice) 0.621 / 1.656 mm and 0.674 on ds000005-sub-01
+(on three: 0.614 / 1.599, 0.677), 0.597 / 2.088 mm and 0.777 on ds000228-sub-pixar008 (0.422 / 1.454, 0.781),
+1.089 / 3.356 mm and 0.702 on ds005003-sub-RS001 (0.507 / 1.702, 0.779; its `p4` run alone sets the displacement
+limits); labels 99.33 to 99.80 % unchanged; every run kept the line forms, the fixed fields and no negative node.
+`band` and `steps` read FreeSurfer's runs `p1` to `p6` and `t8` only.
+
+Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
+print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15
+with `-B 1`; its morphs with the default blur, with `-B 1` and with `-S 0` are byte-identical (FreeSurfer never blurs
+such an input); the byte input's morphs with the default blur and with `-S 0` differ; the 16-bit and byte inputs'
+unblurred morphs differ too (spec section 9). The oracle cache recorded four disputes on these runs, each only a
+`Calls to ... tmin =` line (CPU minutes).
 
 Relay 29 (2026-12-13), `steps` on the three heads: FreeSurfer's step counts move widely under the perturbations
 (totals 575 to 636, 484 to 661 and 564 to 617 steps; the first descent 9 to 32, 22 to 26 and 14 to 38 steps); the

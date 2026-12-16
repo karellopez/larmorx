@@ -25,14 +25,14 @@
 //! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) is not ported yet.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
-//! `docs/findings/freesurfer-mri-ca-register.md`): FS-1408 (an option without its values),
+//! `docs/findings/freesurfer-mri-ca-register.md`): FS-271 (an option without its values),
 //! FS-1409 (the T2 volume's message names the mask), FS-1410 (`-vf` into a file that cannot be
 //! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1408, FS_1409, FS_1410, FS_1411};
+use larmorx_core::defects::{FS_271, FS_1409, FS_1410, FS_1411};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -429,10 +429,12 @@ enum Use {
     Num,
 }
 
-/// FS-1408: an option whose values run past the arguments. FreeSurfer reads `argv[argc]` (a null
-/// pointer) and beyond it the environment's strings: a value converted or opened there crashes it;
+/// FS-271 (FS-1408 until 2026-12-14, retired as the same case): an option whose values run past
+/// the arguments. FreeSurfer reads `argv[argc]` (a null pointer) and beyond it the environment's
+/// strings: a value converted or opened there crashes it;
 /// a value kept as a string is printed as `(null)`, and the arguments having run out the program
-/// ends with its help, status 1. By default a clear error, status 1. `Ok(())`: go on with
+/// ends with its help, status 1. By default a clear error, status 1, worded as the clean room's
+/// (`mri_ca_register: option <argument> needs more arguments`). `Ok(())`: go on with
 /// [`value`]'s `(null)` for the missing values (`reproduce`, strings only).
 fn missing(
     g: &mut Globals,
@@ -442,7 +444,7 @@ fn missing(
     have: usize,
 ) -> Result<(), Fatal> {
     g.notices.add(
-        &FS_1408,
+        &FS_271,
         format!(
             "{NAME}: option '{arg}' without its value(s): FreeSurfer reads past its arguments (a null pointer, then the environment's strings)"
         ),
@@ -455,11 +457,11 @@ fn missing(
         return Ok(());
     }
     let _ = r.out.flush();
-    let _ = writeln!(r.err, "{NAME}: option {arg} needs {} value(s)", uses.len());
+    let _ = writeln!(r.err, "{NAME}: option {arg} needs more arguments");
     Err(Fatal::Exit(1))
 }
 
-/// `argv[1 + i]` of an option (`i` from 1), `(null)` past the arguments (FS-1408's `reproduce`).
+/// `argv[1 + i]` of an option (`i` from 1), `(null)` past the arguments (FS-271's `reproduce`).
 fn value(rest: &[String], i: usize) -> String {
     rest.get(i).cloned().unwrap_or_else(|| "(null)".to_owned())
 }
@@ -1944,6 +1946,18 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let old_diag = g.gdiag;
         if parms.write_iterations == 0 {
             g.gdiag &= !DIAG_WRITE;
+        }
+        // FS-1482's measurement (rule D; a measuring setting, not an option): with
+        // LARMORX_MEASURE_FS1482=morph-inverse the affine's index volumes (GCAMinit's) are
+        // dropped, so TransformInvert computes the first registration's own inverse and the
+        // renormalization maps through it (relay 70)
+        if r.env
+            .get("LARMORX_MEASURE_FS1482")
+            .is_some_and(|v| v == "morph-inverse")
+        {
+            gcam.mri_xind = None;
+            gcam.mri_yind = None;
+            gcam.mri_zind = None;
         }
         // TransformInvert of the morph
         gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;

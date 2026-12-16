@@ -1,0 +1,17 @@
+[package]
+name = "coremath-cos"
+description = "larmorx_core::math::cos against CORE-MATH's C cr_cos (newer and older); how often glibc 2.35's cos is not correctly rounded; time per call"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: a measurement tool, never part of larmorx's build (it calls the C
+# library's cos and CORE-MATH's C as black boxes).
+[workspace]
+
+[dependencies]
+larmorx-core = { path = "../../../crates/larmorx-core" }
+
+[profile.release]
+debug = false

@@ -19,6 +19,7 @@ use larmorx_freesurfer_core::diag::{self, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse::{add, add64, div, sub};
+use larmorx_freesurfer_core::utils::{fast_approx_atan2f_choice, fast_approx_atan2f_note};
 
 use crate::aaa::{MrisStatus, SurfGlobals};
 use crate::coords::{self, Io};
@@ -27,7 +28,7 @@ use crate::metric;
 use crate::mp::{
     Instance, RAN, avg_dist, corners, face_area_normal, fnv_hash, nbrs, orients_as_ellipsoid,
     points_inwards, reports_degenerate, romp_partials, romp_total, sphere_area, takes_sphere_area,
-    triangle_props, vertex_area_share, vertex_face_area, vertex_normal, vface, vix,
+    triangle_props_value, vertex_area_share, vertex_face_area, vertex_normal, vface, vix,
 };
 use crate::mris::Mris;
 use crate::par;
@@ -181,7 +182,7 @@ pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mu
 }
 
 /// `MRIScomputeTriangleProperties(mris)`: each unripped face's area, cached unit normal and
-/// angles (as the copy's, [`triangle_props`]); `total_area` the reproducible sum of the areas in
+/// angles (as the copy's, [`triangle_props_value`]); `total_area` the reproducible sum of the areas in
 /// double, rounded to `float`; each unripped vertex's area the `float` sum of its unripped faces'
 /// areas divided by 3 (2 without `fix_vertex_area`). Returns `NO_ERROR`.
 pub fn compute_triangle_properties(
@@ -190,33 +191,62 @@ pub fn compute_triangle_properties(
     io: &mut Io,
     mris: &mut Mris,
 ) -> i32 {
-    let mut partial = Vec::new();
-    for (lo, hi) in romp_partials(0, mris.nfaces) {
-        let mut s = 0.0f64;
-        for fno in lo as usize..hi as usize {
-            if mris.face(fno).ripflag != 0 {
+    // relay 65 of track D: the face loop's ranges and the vertex loop on the run's threads, as
+    // the copy's ([`crate::mp`]'s `mp_compute_triangle_properties`), the one thread's result at
+    // any count; the arctangent's choice made first, as the first face computed makes it
+    let ranges = romp_partials(0, mris.nfaces);
+    let nf = usz(mris.nfaces);
+    let any = mris
+        .faces
+        .as_deref()
+        .is_some_and(|f| f.iter().take(nf).any(|x| x.ripflag == 0));
+    let use_atan2f = any && fast_approx_atan2f_choice(g, io.env, io.out);
+    let parts = par::map_ranges(g.threads, &ranges, &*mris, |m, lo, hi| {
+        let mut faces = Vec::with_capacity(hi - lo);
+        let (mut s, mut note) = (0.0f64, false);
+        for fno in lo..hi {
+            if m.face(fno).ripflag != 0 {
+                faces.push(None);
                 continue;
             }
-            let t = triangle_props(g, io, face_xyz(mris, fno), Instance::Surface);
-            mris.face_mut(fno).area = t.area;
+            let (t, n) = triangle_props_value(use_atan2f, face_xyz(m, fno), Instance::Surface);
             // `reduction_total_area += area` compiled as `area + partial`
             s = add64(f64::from(t.area), s);
+            note |= n;
+            faces.push(Some(t));
+        }
+        (faces, s, note)
+    });
+    let mut partial = Vec::with_capacity(parts.len());
+    for (&(lo, _), (faces, s, note)) in ranges.iter().zip(parts) {
+        if note {
+            fast_approx_atan2f_note(g);
+        }
+        for (k, t) in faces.into_iter().enumerate() {
+            let Some(t) = t else { continue };
+            let fno = usz(lo) + k;
+            mris.face_mut(fno).area = t.area;
             facenorm::set_face_norm(mris, fno, t.norm[0], t.norm[1], t.norm[2]);
             mris.face_mut(fno).angle = t.angle;
         }
         partial.push(s);
     }
     mris.total_area = romp_total(0.0, &partial) as f32;
-    for vno in 0..usz(mris.nvertices) {
-        if mris.vertex(vno).ripflag != 0 {
-            continue;
-        }
-        let a = {
-            let m: &Mris = mris;
-            vertex_face_area(sg, m, vno, &|f| m.face(f).ripflag != 0, &|f| m.face(f).area)
-        };
-        mris.vertex_mut(vno).area = a;
-    }
+    par::map_store(
+        g.threads,
+        usz(mris.nvertices),
+        mris,
+        |m, vno| {
+            (m.vertex(vno).ripflag == 0).then(|| {
+                vertex_face_area(sg, m, vno, &|f| m.face(f).ripflag != 0, &|f| m.face(f).area)
+            })
+        },
+        |m, vno, a| {
+            if let Some(a) = a {
+                m.vertex_mut(vno).area = a;
+            }
+        },
+    );
     0
 }
 
@@ -226,9 +256,13 @@ pub fn compute_triangle_properties(
 pub fn compute_avg_inter_vertex_dist(g: &mut Globals, mris: &mut Mris) -> f64 {
     let (avg, std) = {
         let m: &Mris = mris;
-        avg_dist(&mut g.errno, m, &|v| m.vertex(v).ripflag != 0, &|v, k| {
-            m.vertex(v).dist.as_ref().expect("VERTEX::dist is NULL")[k]
-        })
+        avg_dist(
+            &mut g.errno,
+            g.threads,
+            m,
+            &|v| m.vertex(v).ripflag != 0,
+            &|v, k| m.vertex(v).dist.as_ref().expect("VERTEX::dist is NULL")[k],
+        )
     };
     mris.avg_vertex_dist = avg;
     std

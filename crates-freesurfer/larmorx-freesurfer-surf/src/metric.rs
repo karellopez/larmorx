@@ -49,6 +49,7 @@ use crate::coords::{self, Io, Xyz, metric_properties_cpp};
 use crate::dist;
 use crate::facenorm;
 use crate::mris::Mris;
+use crate::par;
 use crate::positions;
 use crate::topology;
 use crate::views::{
@@ -522,13 +523,6 @@ pub fn compute_vertex_distances_wkr(
             [v.x, v.y, v.z]
         }
     };
-    let make = |m: &mut Mris, vno: usize| {
-        if orig {
-            dist::make_dist_orig(m, vno);
-        } else {
-            dist::make_dist(m, vno);
-        }
-    };
     let has_output = |m: &Mris, vno: usize| -> bool {
         let v = m.vertex(vno);
         if orig {
@@ -537,10 +531,14 @@ pub fn compute_vertex_distances_wkr(
             v.dist.is_some()
         }
     };
-    let mut nonzero_x = 0i32;
-    let mut errors = 0i32;
-    // one buffer for every vertex's distances (speed, relay 60 of track A: no allocation per vertex)
-    let mut ds: Vec<f32> = Vec::new();
+    // the vertices with a non-zero x: those whose distances are computed (formula 0), every
+    // unripped one (formula 1, counted in its first loop)
+    let (nonzero_x, mut nonzero_x1, errors): (i32, i32, i32);
+    // relay 65 of track D: FreeSurfer runs these loops on OpenMP's threads (integer reductions);
+    // here each vertex's distances are computed on the run's threads into one buffer per thread
+    // (relay 60 of track A: no allocation per vertex) and stored in order
+    // ([`par::map_store_lists`]): the one thread's result at any count
+    let threads = g.threads;
     // the count of distances of a vertex: vtotal, or (check) VERTEXvnum(vt, new_dist_nsize)
     let count = |m: &Mris, vno: usize| -> usize {
         let vt = m.topology(vno);
@@ -555,102 +553,151 @@ pub fn compute_vertex_distances_wkr(
         };
         usize::try_from(c).unwrap_or(0)
     };
+    // each vertex's step ([`dist_lists`]): skipped, or its distances (in the list) with whether
+    // its x is not 0
     match formula {
         DistanceFormula::Formula0 => {
-            for vno in 0..n {
-                if mris.vertex(vno).ripflag != 0 {
-                    continue;
-                }
-                let [vx, vy, vz] = pos(mris, vno);
-                if !check {
-                    make(mris, vno);
-                }
-                if check && !has_output(mris, vno) {
-                    continue;
-                }
-                if vx != 0.0 {
-                    nonzero_x += 1;
-                }
-                let total = count(mris, vno);
-                ds.clear();
-                for k in 0..total {
-                    let [nx, ny, nz] = pos(mris, nbr(mris, vno, k));
-                    // `xd*xd + yd*yd + zd*zd` as the official build sums it: `zd² + (yd² + xd²)`
-                    // where it stores, `zd² + (xd² + yd²)` where it checks; `sqrtss`. In plain
-                    // arithmetic first (the same operations in the same order: the same bits),
-                    // again with SSE's NaN rules when a NaN came out (every value flows into the
-                    // root: relay 61 of track A, speed)
-                    let (xd, yd, zd) = (vx - nx, vy - ny, vz - nz);
-                    let (x2, y2, z2) = (xd * xd, yd * yd, zd * zd);
-                    // the two orders differ only in which NaN they give: the same sum otherwise
-                    let d = z2 + (x2 + y2);
-                    let mut r = d.sqrt();
-                    if r.is_nan() {
-                        let (xd, yd, zd) = (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));
-                        let (x2, y2, z2) = (sse::mul(xd, xd), sse::mul(yd, yd), sse::mul(zd, zd));
-                        let d = if check {
-                            sse::add(z2, sse::add(x2, y2))
-                        } else {
-                            sse::add(z2, sse::add(y2, x2))
-                        };
-                        r = sse::sqrt(d);
+            nonzero_x1 = 0;
+            (nonzero_x, errors) = dist_lists(
+                threads,
+                n,
+                mris,
+                orig,
+                check,
+                |m, vno, ds: &mut Vec<f32>| {
+                    if m.vertex(vno).ripflag != 0 {
+                        return None;
                     }
-                    ds.push(r);
-                }
-                store_or_check(mris, vno, orig, check, &ds, &mut errors);
-            }
+                    if check && !has_output(m, vno) {
+                        return None;
+                    }
+                    let [vx, vy, vz] = pos(m, vno);
+                    let total = count(m, vno);
+                    if total == 0 {
+                        return Some(vx != 0.0);
+                    }
+                    // the lists read once (speed, relay 65 of track D)
+                    let list = &m
+                        .topology(vno)
+                        .v
+                        .as_deref()
+                        .expect("VERTEX_TOPOLOGY::v is NULL")[..total];
+                    let verts = m.vertices.as_deref().expect("MRIS::vertices is NULL");
+                    ds.reserve(total);
+                    for &nb in list {
+                        let nb =
+                            usize::try_from(nb).expect("a neighbour index outside the surface");
+                        let q = &verts[nb];
+                        let [nx, ny, nz] = if orig {
+                            [q.origx, q.origy, q.origz]
+                        } else {
+                            [q.x, q.y, q.z]
+                        };
+                        // `xd*xd + yd*yd + zd*zd` as the official build sums it: `zd² + (yd² + xd²)`
+                        // where it stores, `zd² + (xd² + yd²)` where it checks; `sqrtss`. In plain
+                        // arithmetic first (the same operations in the same order: the same bits),
+                        // again with SSE's NaN rules when a NaN came out (every value flows into the
+                        // root: relay 61 of track A, speed)
+                        let (xd, yd, zd) = (vx - nx, vy - ny, vz - nz);
+                        let (x2, y2, z2) = (xd * xd, yd * yd, zd * zd);
+                        // the two orders differ only in which NaN they give: the same sum otherwise
+                        let d = z2 + (x2 + y2);
+                        let mut r = d.sqrt();
+                        if r.is_nan() {
+                            let (xd, yd, zd) =
+                                (sse::sub(vx, nx), sse::sub(vy, ny), sse::sub(vz, nz));
+                            let (x2, y2, z2) =
+                                (sse::mul(xd, xd), sse::mul(yd, yd), sse::mul(zd, zd));
+                            let d = if check {
+                                sse::add(z2, sse::add(x2, y2))
+                            } else {
+                                sse::add(z2, sse::add(y2, x2))
+                            };
+                            r = sse::sqrt(d);
+                        }
+                        ds.push(r);
+                    }
+                    Some(vx != 0.0)
+                },
+            );
         }
         DistanceFormula::Formula1 => {
+            nonzero_x1 = 0;
             let mut info = vec![PerVertexInfo::default(); n];
-            for vno in 0..n {
-                let ripped = mris.vertex(vno).ripflag != 0;
-                info[vno].ripped = ripped;
-                info[vno].ripped_or_zero_length = ripped;
-                if ripped {
-                    continue;
-                }
-                let [vx, vy, vz] = pos(mris, vno);
-                if vx != 0.0 {
-                    nonzero_x += 1;
-                }
-                info[vno].unnormalized = [vx, vy, vz];
-                let (nrm, len) = xyz_normalized_load(vx, vy, vz);
-                info[vno].normalized = nrm;
-                info[vno].length = len;
-                if fzero(f64::from(len)) {
-                    info[vno].ripped_or_zero_length = true;
-                }
+            {
+                let m: &Mris = mris;
+                par::map_store(
+                    threads,
+                    n,
+                    &mut info,
+                    |_, vno| {
+                        let mut vi = PerVertexInfo::default();
+                        let ripped = m.vertex(vno).ripflag != 0;
+                        vi.ripped = ripped;
+                        vi.ripped_or_zero_length = ripped;
+                        if ripped {
+                            return (vi, false);
+                        }
+                        let [vx, vy, vz] = pos(m, vno);
+                        vi.unnormalized = [vx, vy, vz];
+                        let (nrm, len) = xyz_normalized_load(vx, vy, vz);
+                        vi.normalized = nrm;
+                        vi.length = len;
+                        if fzero(f64::from(len)) {
+                            vi.ripped_or_zero_length = true;
+                        }
+                        (vi, vx != 0.0)
+                    },
+                    |info, vno, (vi, nz)| {
+                        info[vno] = vi;
+                        if nz {
+                            nonzero_x1 += 1;
+                        }
+                    },
+                );
             }
-            for vno in 0..n {
-                let vi = info[vno];
-                if vi.ripped {
-                    continue;
-                }
-                if !check {
-                    make(mris, vno);
-                }
-                if check && !has_output(mris, vno) {
-                    continue;
-                }
-                let radius = vi.length;
-                let total = count(mris, vno);
-                ds.clear();
-                for k in 0..total {
-                    let vi2 = info[nbr(mris, vno, k)];
-                    let mut d = 0.0f32;
-                    if !vi2.ripped_or_zero_length {
-                        let [x2, y2, z2] = vi2.unnormalized;
-                        let angle =
-                            xyz_approx_angle_known_length(&vi.normalized, x2, y2, z2, vi2.length)
-                                .abs();
-                        d = sse::mul(angle, radius);
+            let info = &info;
+            nonzero_x = 0;
+            (_, errors) = dist_lists(
+                threads,
+                n,
+                mris,
+                orig,
+                check,
+                |m, vno, ds: &mut Vec<f32>| {
+                    let vi = info[vno];
+                    if vi.ripped {
+                        return None;
                     }
-                    ds.push(d);
-                }
-                store_or_check(mris, vno, orig, check, &ds, &mut errors);
-            }
+                    if check && !has_output(m, vno) {
+                        return None;
+                    }
+                    let radius = vi.length;
+                    let total = count(m, vno);
+                    for k in 0..total {
+                        let vi2 = info[nbr(m, vno, k)];
+                        let mut d = 0.0f32;
+                        if !vi2.ripped_or_zero_length {
+                            let [x2, y2, z2] = vi2.unnormalized;
+                            let angle = xyz_approx_angle_known_length(
+                                &vi.normalized,
+                                x2,
+                                y2,
+                                z2,
+                                vi2.length,
+                            )
+                            .abs();
+                            d = sse::mul(angle, radius);
+                        }
+                        ds.push(d);
+                    }
+                    // Formula 1 counts the non-zero x in its first loop
+                    Some(false)
+                },
+            );
         }
     }
+    let nonzero_x = nonzero_x + nonzero_x1;
     if nonzero_x == 0 {
         cope_with_logic_problem2(
             g,
@@ -671,10 +718,165 @@ pub fn compute_vertex_distances_wkr(
     Ok(errors == 0)
 }
 
+/// The distance loops of [`compute_vertex_distances_wkr`] (relay 65 of track D: FreeSurfer runs
+/// them on OpenMP's threads): for each vertex, `value(&mris, vno, list)` appends its distances
+/// to the list and returns whether its x is not 0 (`None`: the vertex is skipped); then, unless
+/// `check`, its distance buffer is made (`MRISmakeDist` or `MRISmakeDistOrig`), and its
+/// distances stored, or (`check`) those that differ counted. On `threads` threads both steps run
+/// per block of vertices, each thread its own run of them (no vertex's step reads another
+/// vertex's buffers): the one thread's result at any count. Returns the count of non-zero x and
+/// of differences.
+fn dist_lists<V>(
+    threads: usize,
+    n: usize,
+    mris: &mut Mris,
+    orig: bool,
+    check: bool,
+    value: V,
+) -> (i32, i32)
+where
+    V: Fn(&Mris, usize, &mut Vec<f32>) -> Option<bool> + Sync,
+{
+    let (mut nonzero, mut errors) = (0i32, 0i32);
+    let flag = 1i8 << i8::from(orig);
+    let fits = |len: Option<usize>| len.is_some_and(|l| l >= n);
+    let storage_len = if orig {
+        mris.dist_orig_storage.as_ref().map(Vec::len)
+    } else {
+        mris.dist_storage.as_ref().map(Vec::len)
+    };
+    let parallel = threads > 1
+        && n >= par::MIN_PARALLEL
+        && fits(mris.vertices.as_ref().map(Vec::len))
+        && fits(mris.vertices_topology.as_ref().map(Vec::len))
+        && storage_len.is_none_or(|l| l >= n);
+    if !parallel {
+        let mut buf = Vec::new();
+        for vno in 0..n {
+            buf.clear();
+            let Some(nz) = value(mris, vno, &mut buf) else {
+                continue;
+            };
+            if !check {
+                if orig {
+                    dist::make_dist_orig(mris, vno);
+                } else {
+                    dist::make_dist(mris, vno);
+                }
+            }
+            nonzero += i32::from(nz);
+            store_or_check(mris.vertex_mut(vno), orig, check, &buf, &mut errors);
+        }
+        return (nonzero, errors);
+    }
+    type Part = (Vec<Option<bool>>, Vec<usize>, Vec<f32>);
+    let mut lo = 0;
+    while lo < n {
+        let hi = n.min(lo + par::BLOCK);
+        let len = hi - lo;
+        let nt = threads.min(len);
+        let bounds: Vec<(usize, usize)> = (0..nt)
+            .map(|k| (lo + k * len / nt, lo + (k + 1) * len / nt))
+            .collect();
+        let parts: Vec<Part> = {
+            let (m, value) = (&*mris, &value);
+            std::thread::scope(|sc| {
+                let hs: Vec<_> = bounds
+                    .iter()
+                    .map(|&(a, b)| {
+                        sc.spawn(move || {
+                            let (mut rs, mut ends, mut buf) = (
+                                Vec::with_capacity(b - a),
+                                Vec::with_capacity(b - a),
+                                Vec::new(),
+                            );
+                            for vno in a..b {
+                                rs.push(value(m, vno, &mut buf));
+                                ends.push(buf.len());
+                            }
+                            (rs, ends, buf)
+                        })
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                    .collect()
+            })
+        };
+        let results: Vec<(i32, i32, bool)> = {
+            let Mris {
+                vertices,
+                vertices_topology,
+                dist_storage,
+                dist_orig_storage,
+                ..
+            } = &mut *mris;
+            let verts = &mut vertices.as_deref_mut().expect("MRIS::vertices is NULL")[lo..hi];
+            let topo = vertices_topology
+                .as_deref()
+                .expect("MRIS::vertices_topology is NULL");
+            let st = if orig {
+                dist_orig_storage
+            } else {
+                dist_storage
+            };
+            let mut srest = st.as_deref_mut().map(|s| &mut s[lo..hi]);
+            let mut vrest = verts;
+            let mut jobs = Vec::with_capacity(nt);
+            for (&(a, b), part) in bounds.iter().zip(parts) {
+                let (vc, vr) = std::mem::take(&mut vrest).split_at_mut(b - a);
+                vrest = vr;
+                let sc = srest.take().map(|s| {
+                    let (c, r) = s.split_at_mut(b - a);
+                    srest = Some(r);
+                    c
+                });
+                jobs.push((a, vc, sc, part));
+            }
+            std::thread::scope(|scope| {
+                let hs: Vec<_> = jobs
+                    .into_iter()
+                    .map(|(a, vc, mut sc, (rs, ends, buf))| {
+                        scope.spawn(move || {
+                            let (mut nz, mut err, mut set) = (0i32, 0i32, false);
+                            let mut start = 0;
+                            for (k, (r, end)) in rs.into_iter().zip(ends).enumerate() {
+                                let ds = &buf[start..end];
+                                start = end;
+                                let Some(z) = r else { continue };
+                                let v = &mut vc[k];
+                                if !check {
+                                    let slot = sc.as_deref_mut().map(|s| &mut s[k]);
+                                    let vsize = topology::vsize_of(&topo[a + k]);
+                                    set |= dist::change_parts(v, slot, orig, 0, vsize);
+                                }
+                                nz += i32::from(z);
+                                store_or_check(v, orig, check, ds, &mut err);
+                            }
+                            (nz, err, set)
+                        })
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                    .collect()
+            })
+        };
+        for (z, e, set) in results {
+            nonzero += z;
+            errors += e;
+            if set {
+                mris.dist_alloced_flags |= flag;
+            }
+        }
+        lo = hi;
+    }
+    (nonzero, errors)
+}
+
 /// Stores a vertex's distances (`check` false), or counts those that differ from the stored ones.
 fn store_or_check(
-    mris: &mut Mris,
-    vno: usize,
+    v: &mut crate::mris::Vertex,
     orig: bool,
     check: bool,
     ds: &[f32],
@@ -683,7 +885,6 @@ fn store_or_check(
     if ds.is_empty() {
         return;
     }
-    let v = mris.vertex_mut(vno);
     let out = if orig { &mut v.dist_orig } else { &mut v.dist };
     let out = out.as_mut().expect("the distances are NULL");
     for (k, &d) in ds.iter().enumerate() {

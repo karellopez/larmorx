@@ -348,8 +348,13 @@ log has `iter 0, gcam->neg = <n>` lines, 41 to 85 per run, each removal ending w
 - With folds still left, a descent on the Jacobian term alone (every other weight 0, no averaging,
   time step 0.1, tolerance 0.01, at most 100 steps; the gradient with the input as its own smoothed
   input). After each step the time step is set back to `parms->orig_dt`, which `mri_ca_register`
-  leaves at 0 until its last registration (`1e-6` there): every later step's search then starts
-  from 0, taken as `1e-6` with its message (FS-1407).
+  leaves at 0 in the registrations before negative nodes are allowed (registrations 1 and 2 of
+  recon-all's call, the second being `noneg pre`; `1e-6` from `noneg post` on, and the label-0
+  registration keeps it): every later step's search then starts from 0, taken as `1e-6` with its
+  message (FS-1407). With recon-all's arguments those two registrations run with `noneg` set, whose
+  retries leave no folded node after a step (or restore a state with none), so
+  `GCAMremoveNegativeNodes` returns at once there: no recon-all call reaches FS-1407 (track E's
+  R31.3, checked in mri_ca_register.cpp 1415-1531 and gcamorph.cpp 9638-9655, relay 70).
 - The descent's diagnostic `neg @ (x, y, z)` names FreeSurfer's `Gxneg`, `Gyneg`, `Gzneg`: the last
   node the metric properties counted as negative. On several threads FreeSurfer's threads race for
   them, but the line prints only when exactly one node is folded, so the value it shows is
@@ -454,8 +459,10 @@ counted function adds a call when its work is done (`gcamLogLikelihoodTerm`, `gc
 speed (relay 63: `GCAMcomputeOriginalProperties`' and `GCAMread`'s second one) as FreeSurfer makes
 them: the small case's count is 1,140 on both sides (1,139 before that correction).
 
-Defects (rows in track A's HANDOFF): **FS-1408** (e, option parsing; corrected: a clear error, status
-1): an option last on the command line without its values: `get_option` reads `argv[2]` (the null
+Defects (rows in track A's HANDOFF): **FS-271** (registered as FS-1408 until 2026-12-14, when the
+orchestrator retired FS-1408 as the same case as track E's FS-271; e, option parsing; corrected: a clear
+error, status 1, `mri_ca_register: option <argument> needs more arguments` since relay 70, the clean
+room's wording): an option last on the command line without its values: `get_option` reads `argv[2]` (the null
 pointer after the arguments) and beyond it the environment's strings; `atof`, `atoi`, `sscanf` of the
 null pointer and `TransformRead` of it crash (SIGSEGV), a name only kept is printed as `(null)` by
 glibc's `printf`, and the arguments having run out, `main` shows the help and exits 1 (`reproduce`
@@ -477,10 +484,10 @@ oracle cache at one thread, the port in both modes): the small case's 35 command
 an unknown option, missing files, the default path, the identity transform, `-mask`, `-reset`,
 `-wm`, `-vf`, `-label 0`, `-B`, `-regularize`/`-regularize_mean`, `-rh`, `-lh`, `-nocerebellum`,
 `-usevar`, every coefficient option, `-fixed`, `-optimal`, `-noneg`, `-neg`, the printing options,
-FS-1408's two forms, `-threads`, `-invert-and-save` of a morph and of a missing file): 34 identical in
+FS-271's two forms, `-threads`, `-invert-and-save` of a morph and of a missing file): 34 identical in
 `reproduce` at one thread and at four (stdout with the times masked, stderr,
 status, every file), `-align-after` not ported yet; `fix` identical but where a correction is noted
-(FS-435's help text, FS-01's NUL byte, FS-1408). The recorded heads with recon-all's call but
+(FS-435's help text, FS-01's NUL byte, FS-271, then registered as FS-1408). The recorded heads with recon-all's call but
 `-align-after` and a short schedule: ds000005 `-levels 1 -n 1` (port at 1 thread) identical;
 ds000228, ds004173 and ds005454 `-levels 2 -n 4` with the port at 4 threads: the morph identical to
 the official program's at one thread in both modes, standard output identical but for `FSRUNTIME@`'s
@@ -569,11 +576,13 @@ written outside FreeSurfer's arrays; a clear error, status 1), FS-1415 (c: `DIAG
 `norm_offset.plt`, which the same step writes, until `fscanf` fails and then ends the program,
 status 1, unless its last line is the last label; corrected: the reading stops at the end of the
 file), FS-1416 (a: `norm_offset.plt` not writable: written through a null stream; corrected: a clear
-stop, status 1; `reproduce` the crash), FS-1417 (c, kept: with an atlas of several inputs every
-input's image histograms are fitted against the atlas's histograms of the first input's means
-(`gcaGetLabelHistogram(gca, l, 0, ..)` for every frame); for bytes the inputs after the first never
-reach a fit, `MRIerode` of bytes keeping only frame 0; rule D, no multi-input atlas to measure
-against; a notice when an input after the first is renormalized). The `DIAG_VERBOSE` paths cannot be
+stop, status 1; `reproduce` the crash), FS-279 (registered by the replica as FS-1417 until
+2026-12-15, when the orchestrator retired FS-1417 as the same case as track E's FS-279; c: with an
+atlas of several inputs every input's image histograms are fitted against the atlas's histograms of
+the first input's means (`gcaGetLabelHistogram(gca, l, 0, ..)` for every frame); corrected by default
+since relay 70 (rule A: each input against its own channel's means), `reproduce` FreeSurfer's, the
+notice for every input after the first; for bytes the inputs after the first never reach a fit in
+either mode, `MRIerode` of bytes keeping only frame 0). The `DIAG_VERBOSE` paths cannot be
 compared with the official program (no diagnostic setting on an official program: the licence rule).
 
 **Checks.** `validation/probes/fs-careg/program.py`: the small case's `align` (identical in both
@@ -613,3 +622,57 @@ schedule); the port's took 1.3 seconds there (the priors through the morph once,
 their bounding boxes; no `MRIsegment`). The whole recorded call (the full schedule) is timed in the next relay: the
 replay above gives the port 1,223 s at 8 threads, FreeSurfer's 8-thread run 1,648 s (§6.4 of the spec), not a pair.
 
+
+## Speed (relay 70)
+
+Where the whole recorded call spent its time. A sampling profile of the port on recon-all's call on ds000005 at 8
+threads (gdb runs the program and stops it once a second; each stop records the live threads and the main thread's
+stack; the scripts are kept in `validation/probes/fs-speed/`: `gsample.sh`, `gscat.py`): 1,224 s, 3.73 threads busy
+on average, 57 % of the samples with one thread alive. The serial parts, as shares of the samples: the label term
+23 % (in each of its up to 100 outlier passes `MRIstdNonzero` with a 5-voxel window and `VLSTcreate` over the whole
+128^3 distance volume, which holds a few hundred label nodes; and five scans of the 2.1 million nodes), the gradient
+smoothing's `GCAMwriteMRI` and `gcamReadMRI` 12 % (the convolution itself already on threads), the node-label array
+of the likelihood energy and the label energy's scan 9 %, the unfolding's position volumes 7 %, the likelihood
+term's table of class variances 2 %, the gradient limit 2 %. FreeSurfer runs all of these on one thread too (none
+of them is an OpenMP loop at its default ROMP level); its threads are in the energies, the terms, the metric
+properties and the convolution, as the port's were.
+
+The same values, computed faster (speed only, each bit for bit; `parts`/`parts_mut` in fs.gca's `gcam_slabs.rs` cut
+the nodes into whole columns of `x`, one part per thread, the results taken in order):
+
+- The label term's outlier passes compute the standard deviation and the voxel list at the distance volume's
+  nonzero voxels only (`label_std_list`): `MRIstdNonzero` leaves every other voxel of its new volume at 0, which
+  `VLSTcreate`'s range [0.001, 1e10] leaves out, so the list holds the same voxels in the same order with the same
+  values, and `VLSTsort` (the C library's `qsort`) gets the same input.
+- The label term's main loop finds its nodes on the threads (clearing `GCAM_MANUAL_LABEL` at every node; the tests
+  read labels and positions, which the loop does not change) and then works on them in node order on one thread
+  (each node's work reads the status its neighbours' work set); `post_ant_consistency` likewise (a node's status
+  changes only when the loop reaches it), its loop order kept (`x` from the last); `copy_deltas`, `final_update`
+  (the counts added), the status reset and the control marks of the outlier passes on the threads.
+- The gradient smoothing writes each gradient field into the float volume and reads the smoothed one back on the
+  threads (each voxel and each node written once).
+- The likelihood energy's and term's node labels, the label energy (each part keeps its terms in order; the `float`
+  sum is then taken in node order on one thread), the likelihood term's class variances (each part's in its order
+  of first appearance, the parts in order: the table filled in the serial order), the gradient limit (each part's
+  first largest norm, the parts' compared in order with the same strict test: the serial loop's first largest
+  norm) and the unfolding's position read-back.
+
+On the same call (0f4aae99's build, the port alone in its box, other agents' work beside it): 898.8 s at 8 threads
+(5.6 threads busy), `talairach.m3z` and the label intensities identical to the recording; the release tests and
+`program.py`'s 40 small cases at 4 threads as before (40 identical in `reproduce`).
+
+The whole recorded call timed (`validation/probes/fs-speed/time_ca_register.sh` without the short schedule:
+recon-all's `-nobigventricles -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz
+RB_all_2020-01-02.gca transforms/talairach.m3z` on ds000005's recorded inputs; FreeSurfer 8.2.0's official program
+with `OMP_NUM_THREADS` and the port, e5e69d8b's build, with `--n-threads` at the same count, alternately in one
+memory box; three rounds; 2026-12-15, 8 threads 09:48-12:20, 4 threads 12:21-15:07, with tracks D and E and the
+orchestrator's checks beside them, load average 6 to 20 on 32 threads); seconds, medians in bold:
+
+| threads | FreeSurfer | the port |
+|---|---|---|
+| 8 | 1,674.9, 1,790.2, 2,349.5: **1,790.2** | 932.2, 1,351.7, 1,006.6: **1,006.6** |
+| 4 | 2,122.8, 1,978.9, 1,923.7: **1,978.9** | 1,313.7, 1,242.9, 1,366.3: **1,313.7** |
+
+All six pairs gave the same morph and label intensities, and the port's last 8-thread output is the recording byte
+for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thread is timed in a later relay
+(FreeSurfer's recorded run took 6,823 s; the short schedule's one-thread pair was 194.0 s against 57.9 s).

@@ -69,6 +69,20 @@ pub struct Settings {
     pub threads: Option<usize>,
     /// `-B`: blur the input once before the registration.
     pub blur: Option<f64>,
+    /// `-LH`: the right hemisphere's labels removed from the atlas (spec §4.11).
+    pub lh: bool,
+    /// `-RH`: the left hemisphere's labels removed from the atlas.
+    pub rh: bool,
+    /// `-NOCEREBELLUM`.
+    pub nocerebellum: bool,
+    /// `-write_gca`'s file (written only with `-align-after`).
+    pub write_gca: Option<Vec<u8>>,
+    /// `-scale_smoothness k`: two passes per registration.
+    pub scale_smoothness: Option<i32>,
+    /// `-RESET`: the original positions reset before registration 1 and before the last.
+    pub reset: bool,
+    /// `-VF`'s file.
+    pub vector_field: Option<Vec<u8>>,
     /// Options accepted whose methods this program does not have yet (they end the run after the
     /// parsing's messages: spec §2.4).
     pub unsupported: Vec<String>,
@@ -115,6 +129,13 @@ impl Default for Settings {
             transform: None,
             threads: None,
             blur: None,
+            lh: false,
+            rh: false,
+            nocerebellum: false,
+            write_gca: None,
+            scale_smoothness: None,
+            reset: false,
+            vector_field: None,
             unsupported: Vec::new(),
             diag: None,
             insertions: 0,
@@ -235,22 +256,22 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "lh" => {
                 out(p, "removing right hemisphere labels".into());
-                s.unsupported.push(opt.clone());
+                s.lh = true;
             }
             "rh" => {
                 out(p, "removing left hemisphere labels".into());
-                s.unsupported.push(opt.clone());
+                s.rh = true;
             }
             "from_atlas" => out(p, "morphing diagnostics from atlas".into()),
             "write_grad" => out(p, "writing gradients each iteration".into()),
             "nocerebellum" => {
                 out(p, "removing cerebellum from atlas".into());
-                s.unsupported.push(opt.clone());
+                s.nocerebellum = true;
             }
             "write_gca" => {
                 let v = a.take();
                 out(p, format!("writing gca to file name {}", shown(&v)));
-                s.unsupported.push(opt.clone());
+                s.write_gca = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "min_avgs" => {
                 s.min_averages = atoi(&num!());
@@ -279,7 +300,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                         "{not}scaling smooothness coefficient (default=1), and setting npasses=2"
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.scale_smoothness = Some(k);
             }
             "nobright" => {
                 out(p, "removing bright non-brain structures...".into());
@@ -394,12 +415,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "reset" => {
                 out(p, "resetting metric properties...".into());
-                s.unsupported.push(opt.clone());
+                s.reset = true;
             }
             "vf" => {
                 let v = a.take();
                 out(p, format!("writing vector field to {}...", shown(&v)));
-                s.unsupported.push(opt.clone());
+                s.vector_field = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "insert" => {
                 // label intensity x y z whalf
@@ -677,7 +698,6 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     ),
                 );
                 s.intensity_files.push(v);
-                s.unsupported.push(opt.clone());
             }
             "debug_voxel" => {
                 let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
@@ -831,7 +851,6 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                             format!("blurring input image with sigma={}", f("%2.3f", v)),
                         );
                         s.blur = Some(v);
-                        s.unsupported.push(opt.clone());
                     }
                     b'V' => {
                         // FreeSurfer's diagnostic index: never above 0 here (no effect).

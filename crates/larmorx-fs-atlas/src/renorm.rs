@@ -874,7 +874,7 @@ fn erode(s: &[bool], dims: [usize; 3]) -> Vec<bool> {
 }
 
 /// Step 11: each class's mean `max(0, mu s + o)`, then the order of the means kept per node.
-fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
+pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
     let n = atlas.ninputs;
     let nn = atlas.nodes();
     let [nx, ny, nz] = atlas.node_dims;
@@ -926,7 +926,15 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             else {
                 break;
             };
-            let (i, j) = (after[r], before[r]);
+            // `i` the class at that rank after; `j` the class of the label that held the rank before,
+            // found by its label (the first class of it: §4.11's lookup, which decides only when
+            // `-LH`/`-RH` left several classes of label 0; relay 32, measured on FreeSurfer's
+            // written atlas, closer than the class at that rank)
+            let i = after[r];
+            let jl = lab(cls[before[r]]);
+            let j = (0..cls.len())
+                .find(|&k| lab(cls[k]) == jl)
+                .unwrap_or(before[r]);
             let pi = atlas.prior_weight(pp, atlas.class_label[cls[i]]) as f64;
             let pj = atlas.prior_weight(pp, atlas.class_label[cls[j]]) as f64;
             if pi < eps && pj < eps {
@@ -945,8 +953,11 @@ fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             if !dj.is_finite() || !di.is_finite() {
                 break 'fix;
             }
-            new[j] -= dj;
-            new[i] -= di;
+            // each corrected mean kept in single precision (relay 32, measured on FreeSurfer's
+            // written atlas: two means corrected to the same value are then equal, so no further
+            // +-1 move separates them)
+            new[j] = (new[j] - dj) as f32 as f64;
+            new[i] = (new[i] - di) as f32 as f64;
             corrections += 1;
         }
         for (k, &c) in cls.iter().enumerate() {

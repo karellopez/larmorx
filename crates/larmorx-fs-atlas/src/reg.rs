@@ -566,6 +566,13 @@ impl<'a> Reg<'a> {
             .unwrap_or(1.0);
         let this = &*self;
         let p = &this.pos;
+        // the likelihood direction's floor (relay 32, measured on FreeSurfer's program); a
+        // diagnostic outside FreeSurfer's behaviour, LARMORX_CAREG_UFLOOR=<f>, sets another (0: the
+        // unit vector everywhere)
+        let ufloor = std::env::var("LARMORX_CAREG_UFLOOR")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.5);
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
             for y in 0..ny {
                 for z in 0..nz {
@@ -584,8 +591,11 @@ impl<'a> Reg<'a> {
                         if is_unknown(this.label[i]) && v == 0.0 {
                             e = e.min(0.5);
                         }
+                        // the direction: the blurred input's gradient over max(|gradient|, 0.5),
+                        // FreeSurfer's measured rule (relay 32: a unit vector only where the
+                        // gradient is longer than 0.5 per voxel; the zero vector stays)
                         let gr = this.blurred.gradient(p[i]);
-                        let norm = dot(gr, gr).sqrt();
+                        let norm = dot(gr, gr).sqrt().max(ufloor);
                         if norm > 0.0 {
                             for a in 0..3 {
                                 acc[a] += w.l_ll * gr[a] / norm * e;

@@ -71,7 +71,7 @@ for t in threads:
     )
     for name, vs in got["FreeSurfer"].items():
         a, b = statistics.median(vs), statistics.median(got["port"].get(name, [float("nan")]))
-        print(f"  {name:28s} {a:8.4f} {b:8.4f} {b / a:6.2f}")
+        print(f"  {name:28s} {a:10.6f} {b:10.6f} {b / a:6.2f}")
     print(
         "  port digests:",
         " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}",

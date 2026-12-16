@@ -54,9 +54,8 @@ use crate::dist;
 use crate::facenorm;
 use crate::mp_faster;
 use crate::mp_slow::{self, FaceStep};
-use crate::mris::Mris;
+use crate::mris::{Mris, Vertex, VertexTopology};
 use crate::mris_mp::MrisMp;
-use crate::topology::vertex_vsize;
 
 /// `ROMP_DISTRIBUTOR_PARTIAL_CAPACITY` (`include/romp_support.h`).
 pub const ROMP_PARTIAL_CAPACITY: usize = 128;
@@ -125,6 +124,7 @@ fn shared<'a, T>(a: &'a Option<Arc<Vec<T>>>, what: &str) -> &'a [T] {
 }
 
 /// A face's vertex number as an index (FreeSurfer reads it unchecked).
+#[inline]
 pub(crate) fn vix(v: i32) -> usize {
     usize::try_from(v).expect("a vertex number outside the surface")
 }
@@ -410,22 +410,29 @@ pub fn mp_load(
         mp.neg_area = mris.neg_area;
     }
     {
-        // one pass over the vertices, as `MRISMP_load` copies them (speed, relay 65 of track D:
-        // each vertex's record read once, not once per column)
+        // one pass over the vertices (speed, relay 65 of track D) writing into full-length columns
+        // (relay 66)
         let m: &Mris = mris;
         let plane = m.status == MrisStatus::PLANE;
-        let col = || Vec::<f32>::with_capacity(nv);
-        let (mut ripflag, mut vsize, mut border, mut fno) = (
-            Vec::with_capacity(nv),
-            Vec::with_capacity(nv),
-            Vec::with_capacity(nv),
-            Vec::with_capacity(nv),
-        );
-        let mut neg = if plane {
-            Some(Vec::with_capacity(nv))
+        let verts: &[Vertex] = if nv == 0 {
+            &[]
         } else {
-            None
+            &m.vertices.as_deref().expect("MRIS::vertices is NULL")[..nv]
         };
+        let tops: &[VertexTopology] = if nv == 0 {
+            &[]
+        } else {
+            &m.vertices_topology
+                .as_deref()
+                .expect("MRIS::vertices_topology is NULL")[..nv]
+        };
+        // the columns made at their full length first (zeroed: the allocator's fresh pages need
+        // no writing), then filled in one pass, each cut to the vertices' count so that one
+        // comparison covers every index
+        let (mut ripflag, mut vsize, mut border, mut fno) =
+            (vec![0i8; nv], vec![0i32; nv], vec![0i8; nv], vec![0i32; nv]);
+        let mut neg = plane.then(|| vec![0i8; nv]);
+        let col = || vec![0.0f32; nv];
         let (mut wx, mut wy, mut wz, mut px, mut py, mut pz) =
             (col(), col(), col(), col(), col(), col());
         let (mut wnx, mut wny, mut wnz, mut x, mut y, mut z) =
@@ -433,36 +440,60 @@ pub fn mp_load(
         let (mut cx, mut cy, mut cz, mut curv, mut origarea, mut area) =
             (col(), col(), col(), col(), col(), col());
         let (mut nx, mut ny, mut nz) = (col(), col(), col());
-        for vno in 0..nv {
-            let v = m.vertex(vno);
-            ripflag.push(v.ripflag);
-            vsize.push(vertex_vsize(m, vno));
-            wx.push(v.whitex);
-            wy.push(v.whitey);
-            wz.push(v.whitez);
-            px.push(v.pialx);
-            py.push(v.pialy);
-            pz.push(v.pialz);
-            wnx.push(v.wnx);
-            wny.push(v.wny);
-            wnz.push(v.wnz);
-            x.push(v.x);
-            y.push(v.y);
-            z.push(v.z);
-            border.push(v.border);
-            cx.push(v.cx);
-            cy.push(v.cy);
-            cz.push(v.cz);
-            curv.push(v.curv);
-            origarea.push(v.origarea);
-            fno.push(v.fno);
-            area.push(if load_outputs { v.area } else { 0.0 });
-            // FS-121: the normals start as the surface's
-            nx.push(v.nx);
-            ny.push(v.ny);
-            nz.push(v.nz);
+        {
+            let (r, vs, bo, fo) = (
+                &mut ripflag[..nv],
+                &mut vsize[..nv],
+                &mut border[..nv],
+                &mut fno[..nv],
+            );
+            let (wx, wy, wz, px, py, pz) = (
+                &mut wx[..nv],
+                &mut wy[..nv],
+                &mut wz[..nv],
+                &mut px[..nv],
+                &mut py[..nv],
+                &mut pz[..nv],
+            );
+            let (wnx, wny, wnz, x, y, z) = (
+                &mut wnx[..nv],
+                &mut wny[..nv],
+                &mut wnz[..nv],
+                &mut x[..nv],
+                &mut y[..nv],
+                &mut z[..nv],
+            );
+            let (cx, cy, cz, curv, oa) = (
+                &mut cx[..nv],
+                &mut cy[..nv],
+                &mut cz[..nv],
+                &mut curv[..nv],
+                &mut origarea[..nv],
+            );
+            let (ar, nx, ny, nz) = (&mut area[..nv], &mut nx[..nv], &mut ny[..nv], &mut nz[..nv]);
+            for (k, (v, t)) in verts.iter().zip(tops).enumerate() {
+                r[k] = v.ripflag;
+                vs[k] = crate::topology::vsize_of(t);
+                (wx[k], wy[k], wz[k]) = (v.whitex, v.whitey, v.whitez);
+                (px[k], py[k], pz[k]) = (v.pialx, v.pialy, v.pialz);
+                (wnx[k], wny[k], wnz[k]) = (v.wnx, v.wny, v.wnz);
+                (x[k], y[k], z[k]) = (v.x, v.y, v.z);
+                bo[k] = v.border;
+                (cx[k], cy[k], cz[k]) = (v.cx, v.cy, v.cz);
+                (curv[k], oa[k]) = (v.curv, v.origarea);
+                fo[k] = v.fno;
+                if load_outputs {
+                    ar[k] = v.area;
+                }
+                // FS-121: the normals start as the surface's
+                (nx[k], ny[k], nz[k]) = (v.nx, v.ny, v.nz);
+            }
             if let Some(n) = neg.as_mut() {
-                n.push(if load_outputs { v.neg } else { 0 });
+                if load_outputs {
+                    for (o, v) in n.iter_mut().zip(verts) {
+                        *o = v.neg;
+                    }
+                }
             }
         }
         mp.v_ripflag = Some(Arc::new(ripflag));
@@ -719,8 +750,40 @@ pub fn mp_unload(
     surface_field!(neg_area, "mris->neg_area");
 
     c.errors = 0;
+    // the copy's columns read once, before the vertices (speed, relay 66 of track D; the copy
+    // made by [`mp_load`] holds every one)
+    let vrip = shared(&mp.v_ripflag, "v_ripflag");
+    let ins = [
+        shared(&mp.v_whitex, ""),
+        shared(&mp.v_whitey, ""),
+        shared(&mp.v_whitez, ""),
+        shared(&mp.v_pialx, ""),
+        shared(&mp.v_pialy, ""),
+        shared(&mp.v_pialz, ""),
+        shared(&mp.v_wnx, ""),
+        shared(&mp.v_wny, ""),
+        shared(&mp.v_wnz, ""),
+    ];
+    let (mx, my, mz) = (
+        arr(&mp.v_x, "v_x"),
+        arr(&mp.v_y, "v_y"),
+        arr(&mp.v_z, "v_z"),
+    );
+    let mborder = arr(&mp.v_border, "v_border");
+    let (mcx, mcy, mcz) = (
+        arr(&mp.v_cx, "v_cx"),
+        arr(&mp.v_cy, "v_cy"),
+        arr(&mp.v_cz, "v_cz"),
+    );
+    let (mcurv, morigarea) = (arr(&mp.v_curv, "v_curv"), arr(&mp.v_origarea, "v_origarea"));
+    let (mfno, marea) = (arr(&mp.v_fno, "v_fno"), arr(&mp.v_area, "v_area"));
+    let (mnx, mny, mnz) = (
+        arr(&mp.v_nx, "v_nx"),
+        arr(&mp.v_ny, "v_ny"),
+        arr(&mp.v_nz, "v_nz"),
+    );
     for vno in 0..usz(mris.nvertices) {
-        if shared(&mp.v_ripflag, "v_ripflag")[vno] != 0 && mris.vertex(vno).ripflag != 0 {
+        if vrip[vno] != 0 && mris.vertex(vno).ripflag != 0 {
             continue;
         }
         if let Some(neg) = mp.v_neg.as_ref() {
@@ -772,61 +835,89 @@ pub fn mp_unload(
         }
         {
             let v = mris.vertex(vno);
-            let pairs = [
-                (
-                    v.ripflag as f32,
-                    shared(&mp.v_ripflag, "")[vno] as f32,
-                    "v->ripflag",
-                ),
-                (v.whitex, shared(&mp.v_whitex, "")[vno], "v->whitex"),
-                (v.whitey, shared(&mp.v_whitey, "")[vno], "v->whitey"),
-                (v.whitez, shared(&mp.v_whitez, "")[vno], "v->whitez"),
-                (v.pialx, shared(&mp.v_pialx, "")[vno], "v->pialx"),
-                (v.pialy, shared(&mp.v_pialy, "")[vno], "v->pialy"),
-                (v.pialz, shared(&mp.v_pialz, "")[vno], "v->pialz"),
-                (v.wnx, shared(&mp.v_wnx, "")[vno], "v->wnx"),
-                (v.wny, shared(&mp.v_wny, "")[vno], "v->wny"),
-                (v.wnz, shared(&mp.v_wnz, "")[vno], "v->wnz"),
+            let mine = [
+                v.whitex, v.whitey, v.whitez, v.pialx, v.pialy, v.pialz, v.wnx, v.wny, v.wnz,
             ];
-            for (a, b, e) in pairs {
-                c.cmp(vno as i32, f64::from(a), f64::from(b), e);
+            // the fast answer first: every input equal (bits or `==`), nothing to report
+            let same = v.ripflag == vrip[vno]
+                && mine
+                    .iter()
+                    .zip(&ins)
+                    .all(|(a, b)| *a == b[vno] || a.to_bits() == b[vno].to_bits());
+            const NAMES: [&str; 9] = [
+                "v->whitex",
+                "v->whitey",
+                "v->whitez",
+                "v->pialx",
+                "v->pialy",
+                "v->pialz",
+                "v->wnx",
+                "v->wny",
+                "v->wnz",
+            ];
+            if !same {
+                let (a, b) = (f64::from(v.ripflag as f32), f64::from(vrip[vno] as f32));
+                c.cmp(vno as i32, a, b, "v->ripflag");
+                for k in 0..9 {
+                    let (a, b) = (f64::from(mine[k]), f64::from(ins[k][vno]));
+                    c.cmp(vno as i32, a, b, NAMES[k]);
+                }
+            } else {
+                // equal values compare as nothing; equal NaNs still meet FS-122's rule, in order
+                for k in 0..9 {
+                    if mine[k].is_nan() {
+                        let (a, b) = (f64::from(mine[k]), f64::from(ins[k][vno]));
+                        c.cmp(vno as i32, a, b, NAMES[k]);
+                    }
+                }
             }
         }
-        macro_rules! vertex_field {
-            ($f:ident, $a:ident, $name:literal) => {
-                let m = arr(&mp.$a, stringify!($a))[vno];
-                if check {
+        if check {
+            macro_rules! vertex_field {
+                ($f:ident, $m:ident, $name:literal) => {
                     let a = f64::from(mris.vertex(vno).$f);
-                    c.cmp(vno as i32, a, f64::from(m), $name);
-                } else {
-                    mris.vertex_mut(vno).$f = m;
-                }
-            };
+                    c.cmp(vno as i32, a, f64::from($m[vno]), $name);
+                };
+            }
+            vertex_field!(x, mx, "v->x");
+            vertex_field!(y, my, "v->y");
+            vertex_field!(z, mz, "v->z");
+            vertex_field!(border, mborder, "v->border");
+            vertex_field!(cx, mcx, "v->cx");
+            vertex_field!(cy, mcy, "v->cy");
+            vertex_field!(cz, mcz, "v->cz");
+            vertex_field!(curv, mcurv, "v->curv");
+            vertex_field!(origarea, morigarea, "v->origarea");
+            vertex_field!(fno, mfno, "v->fno");
+            vertex_field!(area, marea, "v->area");
+            vertex_field!(nx, mnx, "v->nx");
+            vertex_field!(ny, mny, "v->ny");
+            vertex_field!(nz, mnz, "v->nz");
+        } else {
+            let v = mris.vertex_mut(vno);
+            (v.x, v.y, v.z) = (mx[vno], my[vno], mz[vno]);
+            v.border = mborder[vno];
+            (v.cx, v.cy, v.cz) = (mcx[vno], mcy[vno], mcz[vno]);
+            (v.curv, v.origarea) = (mcurv[vno], morigarea[vno]);
+            (v.fno, v.area) = (mfno[vno], marea[vno]);
+            (v.nx, v.ny, v.nz) = (mnx[vno], mny[vno], mnz[vno]);
         }
-        vertex_field!(x, v_x, "v->x");
-        vertex_field!(y, v_y, "v->y");
-        vertex_field!(z, v_z, "v->z");
-        vertex_field!(border, v_border, "v->border");
-        vertex_field!(cx, v_cx, "v->cx");
-        vertex_field!(cy, v_cy, "v->cy");
-        vertex_field!(cz, v_cz, "v->cz");
-        vertex_field!(curv, v_curv, "v->curv");
-        vertex_field!(origarea, v_origarea, "v->origarea");
-        vertex_field!(fno, v_fno, "v->fno");
-        vertex_field!(area, v_area, "v->area");
-        vertex_field!(nx, v_nx, "v->nx");
-        vertex_field!(ny, v_ny, "v->ny");
-        vertex_field!(nz, v_nz, "v->nz");
     }
 
     c.errors = 0;
+    // the copy's face columns read once (speed, relay 66 of track D)
+    let frip = shared(&mp.f_ripflag, "f_ripflag");
+    let foa = shared(&mp.f_norm_orig_area, "f_norm_orig_area");
+    let fang = shared(&mp.f_orig_angle, "f_orig_angle");
+    let (fset, fnorm) = (arr(&mp.f_norm_set, "f_normSet"), arr(&mp.f_norm, "f_norm"));
+    let farea = arr(&mp.f_area, "f_area");
     for fno in 0..usz(mris.nfaces) {
-        if shared(&mp.f_ripflag, "f_ripflag")[fno] != 0 && mris.face(fno).ripflag != 0 {
+        if frip[fno] != 0 && mris.face(fno).ripflag != 0 {
             continue;
         }
         let e = facenorm::get_face_norm(mris, fno);
-        let oa = shared(&mp.f_norm_orig_area, "f_norm_orig_area")[fno];
-        let oang = shared(&mp.f_orig_angle, "f_orig_angle")[fno];
+        let oa = foa[fno];
+        let oang = fang[fno];
         if check {
             c.cmp(
                 fno as i32,
@@ -845,8 +936,8 @@ pub fn mp_unload(
             facenorm::set_face_orig_area(mris, fno, oa);
             copy_angles_per_triangle(&mut mris.face_mut(fno).orig_angle, &oang);
         }
-        if arr(&mp.f_norm_set, "f_normSet")[fno] != 0 {
-            let n = arr(&mp.f_norm, "f_norm")[fno];
+        if fset[fno] != 0 {
+            let n = fnorm[fno];
             if !check {
                 facenorm::set_face_norm(mris, fno, n.x, n.y, n.z);
             } else {
@@ -855,9 +946,9 @@ pub fn mp_unload(
                 c.cmp(fno as i32, f64::from(e.nz), f64::from(n.z), "fNorm->nz");
             }
         }
-        let fa = arr(&mp.f_area, "f_area")[fno];
+        let fa = farea[fno];
         if check {
-            let rf = shared(&mp.f_ripflag, "f_ripflag")[fno];
+            let rf = frip[fno];
             let r = f64::from(mris.face(fno).ripflag);
             c.cmp(fno as i32, r, f64::from(rf), "f->ripflag");
             let a = f64::from(mris.face(fno).area);
@@ -882,6 +973,7 @@ pub fn mp_unload(
 
 // ---- MRIScomputeMetricProperties(MRIS_MP *) --------------------------------------------------
 
+#[inline]
 fn mp_xyz(mp: &MrisMp, vno: usize) -> [f32; 3] {
     [
         arr(&mp.v_x, "v_x")[vno],
@@ -932,6 +1024,7 @@ fn mp_surface_dimensions(mp: &mut MrisMp) {
 
 /// The corners `n - 1`, `n + 1` and `n` (cyclically) of a face: the vertices `mrisNormalFace` and
 /// `mrisTriangleArea` call `vno0`, `vno1`, `vno2`.
+#[inline(always)]
 pub(crate) fn corners(v: &[i32; 3], n: usize) -> (usize, usize, usize) {
     let n0 = if n == 0 { 2 } else { n - 1 };
     let n1 = if n == 2 { 0 } else { n + 1 };
@@ -1013,6 +1106,7 @@ pub(crate) fn reports_degenerate(s: MrisStatus) -> bool {
 /// face number), the sum of the unit-edge cross products at its corner ([`normal_face`]) and of
 /// the corner's triangle areas ([`triangle_area`]); `None` when it has such faces and the sum has
 /// no length (or is not a number), else the sum made unit length and the area.
+#[inline]
 pub(crate) fn vertex_normal(
     sg: &SurfGlobals,
     mris: &Mris,
@@ -1024,6 +1118,19 @@ pub(crate) fn vertex_normal(
     if let Some(r) = vertex_normal_plain(sg, mris, k, ripped, face, xyz) {
         return r;
     }
+    vertex_normal_sse(sg, mris, k, ripped, face, xyz)
+}
+
+/// [`vertex_normal`] with SSE's NaN rules ([`add`], [`mul`], ...), for a vertex where a NaN arose.
+#[inline(never)]
+fn vertex_normal_sse(
+    sg: &SurfGlobals,
+    mris: &Mris,
+    k: usize,
+    ripped: &impl Fn(usize) -> bool,
+    face: &impl Fn(usize) -> [i32; 3],
+    xyz: &impl Fn(usize) -> [f32; 3],
+) -> Option<([f32; 3], f32)> {
     let mut snorm = [0.0f32; 3];
     let mut area = 0.0f32;
     let mut count = 0;
@@ -1048,13 +1155,43 @@ pub(crate) fn vertex_normal(
     }
 }
 
+/// The copy's columns its normals read ([`mp_compute_normals`]).
+struct NormalCols<'a> {
+    frip: &'a [i8],
+    faces: &'a [[i32; 3]],
+    vx: &'a [f32],
+    vy: &'a [f32],
+    vz: &'a [f32],
+}
+
+impl<'a> NormalCols<'a> {
+    #[inline(always)]
+    fn of(m: &'a MrisMp) -> Self {
+        let vx = arr(&m.v_x, "v_x");
+        let n = vx.len();
+        // the three columns cut to one length: one bounds check covers a vertex's three
+        let (vy, vz) = (&arr(&m.v_y, "v_y")[..n], &arr(&m.v_z, "v_z")[..n]);
+        NormalCols {
+            frip: shared(&m.f_ripflag, "f_ripflag"),
+            faces: arr(&m.faces_topology, "faces_topology"),
+            vx,
+            vy,
+            vz,
+        }
+    }
+}
+
 /// [`vertex_normal`] in plain IEEE arithmetic (relay 61 of track A, speed): `None` when a NaN
 /// arose anywhere, the caller then computes it again with SSE's NaN rules ([`add`], [`mul`], ...).
 /// Without a NaN both give the same bits: each operation is the same correctly rounded one in the
 /// same order (no fused multiply-add), and SSE's rules differ only in which NaN a NaN operand
-/// gives. Every value computed flows into the face's normal or area or the vertex's sums (a NaN
-/// operand gives a NaN result; a branch on a NaN length leaves the vector, NaN included, as it
-/// is), so testing those and the final length finds any NaN.
+/// gives. Relay 66 of track D (speed): on scalars, as `mrismp_NormalFace` and `mrismp_TriangleArea`
+/// write them, the accessors' checks out of the face loop where the caller can (the array form
+/// left a loop of 200 instructions per face, a third of them moves and calls); a NaN in a face's
+/// edges, normal or area flows into the vertex's sums (a product or sum with a NaN operand is a
+/// NaN; a length that is a NaN leaves its vector, NaN included, as it is), so the sums and the
+/// final length are tested once, at the end.
+#[inline]
 fn vertex_normal_plain(
     sg: &SurfGlobals,
     mris: &Mris,
@@ -1063,31 +1200,19 @@ fn vertex_normal_plain(
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
 ) -> Option<Option<([f32; 3], f32)>> {
-    fn normalize(v: &mut [f32; 3]) -> f32 {
-        let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    #[inline(always)]
+    fn normalize(x: &mut f32, y: &mut f32, z: &mut f32) -> f32 {
+        let d = (*x * *x + *y * *y + *z * *z).sqrt();
         if d > 0.0 {
-            v[0] /= d;
-            v[1] /= d;
-            v[2] /= d;
+            *x /= d;
+            *y /= d;
+            *z /= d;
         }
         d
     }
-    fn diff(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-    }
-    fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [
-            a[1] * b[2] - b[1] * a[2],
-            b[0] * a[2] - a[0] * b[2],
-            a[0] * b[1] - b[0] * a[1],
-        ]
-    }
-    let mut snorm = [0.0f32; 3];
+    let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
     let mut area = 0.0f32;
     let mut count = 0;
-    let mut nan = false;
-    // the vertex's lists read once (speed, relay 65 of track D; [`vface`] and [`vcorner`] each
-    // entry, with their messages)
     let vt = mris.topology(k);
     let (fl, nl) = (vt.f.as_deref(), vt.n.as_deref());
     for n in 0..usize::from(vt.num) {
@@ -1099,37 +1224,44 @@ fn vertex_normal_plain(
         count += 1;
         let corner = usize::from(nl.expect("VERTEX_TOPOLOGY::n is NULL")[n]);
         let (a, b, c) = corners(&face(fno), corner);
-        let (p0, p1, p2) = (xyz(a), xyz(b), xyz(c));
-        // normal_face
-        let mut ea = diff(p2, p0);
-        let mut eb = diff(p1, p2);
-        nan |= normalize(&mut ea).is_nan() | normalize(&mut eb).is_nan();
-        let mut norm = cross(ea, eb);
+        let [x0, y0, z0] = xyz(a);
+        let [x1, y1, z1] = xyz(b);
+        let [x2, y2, z2] = xyz(c);
+        // mrismp_NormalFace: the edges vno2 - vno0 and vno1 - vno2, made unit length
+        let (e0x, e0y, e0z) = (x2 - x0, y2 - y0, z2 - z0);
+        let (e1x, e1y, e1z) = (x1 - x2, y1 - y2, z1 - z2);
+        let (mut ax, mut ay, mut az) = (e0x, e0y, e0z);
+        let (mut bx, mut by, mut bz) = (e1x, e1y, e1z);
+        normalize(&mut ax, &mut ay, &mut az);
+        normalize(&mut bx, &mut by, &mut bz);
+        let mut nx = ay * bz - by * az;
+        let mut ny = bx * az - ax * bz;
+        let mut nz = ax * by - bx * ay;
         if sg.unitize_normal_face != 0 {
-            nan |= normalize(&mut norm).is_nan();
+            normalize(&mut nx, &mut ny, &mut nz);
         }
-        // triangle_area
-        let d = cross(diff(p2, p0), diff(p1, p2));
-        let tri = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() / 2.0;
-        nan |= norm.iter().any(|x| x.is_nan()) | tri.is_nan();
-        snorm[0] += norm[0];
-        snorm[1] += norm[1];
-        snorm[2] += norm[2];
+        // mrismp_TriangleArea: the same edges' cross product, half its length
+        let d1 = e0y * e1z - e1y * e0z;
+        let d2 = e1x * e0z - e0x * e1z;
+        let d3 = e0x * e1y - e1x * e0y;
+        let tri = (d1 * d1 + d2 * d2 + d3 * d3).sqrt() / 2.0;
+        sx += nx;
+        sy += ny;
+        sz += nz;
         area += tri;
     }
-    nan |= snorm.iter().any(|x| x.is_nan()) | area.is_nan();
-    if nan {
+    if sx.is_nan() || sy.is_nan() || sz.is_nan() || area.is_nan() {
         return None;
     }
     let d = if count == 0 {
         1.0
     } else {
-        normalize(&mut snorm)
+        normalize(&mut sx, &mut sy, &mut sz)
     };
-    if d.is_nan() || snorm.iter().any(|x| x.is_nan()) {
+    if d.is_nan() || sx.is_nan() || sy.is_nan() || sz.is_nan() {
         return None;
     }
-    Some((count == 0 || f64::from(d) > 0.0).then_some((snorm, area)))
+    Some((count == 0 || f64::from(d) > 0.0).then_some(([sx, sy, sz], area)))
 }
 
 /// `MRISMP_computeNormals(mp, false)`: each ripped face makes its vertices border vertices; each
@@ -1194,14 +1326,15 @@ fn mp_compute_normals(
             pending.len(),
             mp,
             |m, p| {
-                let frip = shared(&m.f_ripflag, "f_ripflag");
+                // the copy's columns read once per vertex (speed, relay 66 of track D)
+                let c = NormalCols::of(m);
                 vertex_normal(
                     sg,
                     mris,
                     pending[p],
-                    &|f| frip[f] != 0,
-                    &|f| mp_face(m, f),
-                    &|v| mp_xyz(m, v),
+                    &|f| c.frip[f] != 0,
+                    &|f| c.faces[f],
+                    &|v| [c.vx[v], c.vy[v], c.vz[v]],
                 )
             },
             |m, p, r| {
@@ -1322,6 +1455,27 @@ pub(crate) fn plane_distance(p: [f32; 3], q: [f32; 3]) -> f32 {
     sqrt(add(mul(zd, zd), add(mul(yd, yd), mul(xd, xd))))
 }
 
+/// [`plane_distance`] in plain arithmetic first (speed, relay 66 of track D): the same operations
+/// in the same order give the same bits unless a NaN arises, and a NaN anywhere reaches the root
+/// (a difference, product, sum or root of a NaN is a NaN; a sum of squares is never negative), so
+/// only a NaN root is computed again with SSE's NaN rules.
+#[inline(always)]
+fn plane_distance_plain_first(p: [f32; 3], q: [f32; 3]) -> f32 {
+    let (xd, yd, zd) = (p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    let r = (zd * zd + (yd * yd + xd * xd)).sqrt();
+    if !r.is_nan() {
+        return r;
+    }
+    // the coordinates by value (registers): arrays by reference made the loop store them
+    plane_distance_cold(p[0], p[1], p[2], q[0], q[1], q[2])
+}
+
+#[cold]
+#[inline(never)]
+fn plane_distance_cold(px: f32, py: f32, pz: f32, qx: f32, qy: f32, qz: f32) -> f32 {
+    plane_distance([px, py, pz], [qx, qy, qz])
+}
+
 /// `MRISMP_computeVertexDistancesWkr(mp, new_dist_nsize, false)`: as
 /// [`crate::metric::compute_vertex_distances_wkr`] on the copy (its coordinates and `status`, its
 /// distances made by [`make_dist`], the buffers' array first): `new_dist_nsize` outside `1..=3`
@@ -1368,10 +1522,16 @@ fn mp_compute_vertex_distances_wkr(
                     if shared(&mp.v_ripflag, "v_ripflag")[vno] != 0 {
                         return None;
                     }
-                    let p = mp_xyz(mp, vno);
+                    // the columns cut to one length: one bounds check covers a neighbour's three
+                    // (speed, relay 66 of track D)
+                    let vx = arr(&mp.v_x, "v_x");
+                    let nvx = vx.len();
+                    let (vy, vz) = (&arr(&mp.v_y, "v_y")[..nvx], &arr(&mp.v_z, "v_z")[..nvx]);
+                    let p = [vx[vno], vy[vno], vz[vno]];
                     let vtotal = i32::from(mris.topology(vno).vtotal);
                     ds.extend(
-                        nbrs_iter(mris, vno, vtotal).map(|n| plane_distance(p, mp_xyz(mp, n))),
+                        nbrs_iter(mris, vno, vtotal)
+                            .map(|n| plane_distance_plain_first(p, [vx[n], vy[n], vz[n]])),
                     );
                     Some(p[0] != 0.0)
                 },

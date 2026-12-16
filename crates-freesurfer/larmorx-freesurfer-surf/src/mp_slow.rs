@@ -112,13 +112,20 @@ pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mu
             pending.len(),
             mris,
             |m, p| {
+                // the surface's arrays read once per vertex (speed, relay 66 of track D; a missing
+                // array still fails where a face or vertex is read)
+                let faces = m.faces.as_deref().unwrap_or(&[]);
+                let verts = m.vertices.as_deref().unwrap_or(&[]);
                 vertex_normal(
                     sg,
                     m,
                     pending[p],
-                    &|f| m.face(f).ripflag != 0,
-                    &|f| m.face(f).v,
-                    &|v| xyz(m, v),
+                    &|f| faces[f].ripflag != 0,
+                    &|f| faces[f].v,
+                    &|v| {
+                        let q = &verts[v];
+                        [q.x, q.y, q.z]
+                    },
                 )
             },
             |m, p, r| {

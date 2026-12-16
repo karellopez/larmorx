@@ -16,11 +16,11 @@ use sha2::{Digest, Sha256};
 
 /// Recorded 2026-12-16 by `prog.py --golden` from the official program on Linux x64 (the port's
 /// `reproduce` gave the same): 20 cases.
-const OFFICIAL_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const OFFICIAL_SHA256: &str = "33870d86dfe88e984862f1946dfaac192dd470b27a0d028fc1a55d5319f37401";
 /// The port's default on Linux x64: FS-1398 (a number between 0 and 1 in no defect), FS-1399 (a
 /// clear error for a label beyond the surface), FS-1400 (status 1 for an unwritten point set),
 /// FS-17 (3e9 saturated: a defect of its own).
-const FIX_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const FIX_SHA256: &str = "e5ea10a093061d37c35345a8c4ea6ea37e9ee0e22d3a289d5c0336a70f1b69c7";
 
 fn cases_digest(mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");

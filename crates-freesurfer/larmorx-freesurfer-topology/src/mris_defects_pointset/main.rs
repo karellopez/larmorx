@@ -139,7 +139,7 @@ struct Sum {
 
 /// `main(argc, argv)` with `args` = `argv[1..]`.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
-    g.progname = NAME.to_owned();
+    // the program never sets Progname: FreeSurfer's library messages name it "no name"
     let mut av = Vec::with_capacity(args.len() + 1);
     av.push(NAME.to_owned());
     av.extend(args.iter().cloned());

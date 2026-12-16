@@ -219,20 +219,30 @@ pub fn digest(path: &Path) -> String {
         .collect()
 }
 
+/// A line with the folder of `missing.mgh` (the MGH reader names the file by its full path)
+/// masked: `mghRead(<dir>/missing.mgh, ...`, whatever form the folder takes on the platform.
+fn without_folder(l: &str) -> String {
+    match (l.find("mghRead("), l.find("missing.mgh")) {
+        (Some(a), Some(b)) if a + 8 <= b => format!("{}<dir>/{}", &l[..a + 8], &l[b..]),
+        _ => l.to_owned(),
+    }
+}
+
 /// The two streams as the golden hash takes them: standard output (the peak virtual memory of
-/// `#VMPC#` masked), then standard error without larmorx's notices.
+/// `#VMPC#` masked), then standard error without larmorx's notices (the folder of a missing
+/// overlay masked: [`without_folder`]).
 pub fn mask(out: &str, err: &str) -> String {
     let mut t = String::new();
     for l in out.split_inclusive('\n') {
         match l.strip_prefix("#VMPC# mris_defects_pointset ") {
             Some(_) => t.push_str("#VMPC# mris_defects_pointset <peak>\n"),
-            None => t.push_str(l),
+            None => t.push_str(&without_folder(l)),
         }
     }
     t.push_str("--\n");
     for l in err.split_inclusive('\n') {
         if !l.starts_with("larmorx: ") {
-            t.push_str(l);
+            t.push_str(&without_folder(l));
         }
     }
     t

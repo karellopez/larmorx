@@ -55,7 +55,9 @@ from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 PROGRAM = "mris_defects_pointset"
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
 MANIFEST = REPO / "crates-freesurfer" / "Cargo.toml"
-EXAMPLE = REPO / "crates-freesurfer" / "target" / "release" / "examples" / "fs_defects_pointset_golden"
+EXAMPLE = (
+    REPO / "crates-freesurfer" / "target" / "release" / "examples" / "fs_defects_pointset_golden"
+)
 VMPC = re.compile(r"^(#VMPC# mris_defects_pointset )\d+$", re.M)
 
 
@@ -190,7 +192,9 @@ def real(ws: Path, env: dict[str, str], port: Path, threads: int) -> int:
                 print(f"{run} {hemi} {form}: {'SAME' if ok else 'DIFF'} (exit "
                       f"{got['official'][0]}){rec}", flush=True)  # fmt: skip
                 shutil.rmtree(work / run / f"{hemi}-{form}")
-    print(f"REAL {total - bad} of {total} same; recorded point sets {recorded_same} of {2 * len(runs)}")
+    print(
+        f"REAL {total - bad} of {total} same; recorded point sets {recorded_same} of {2 * len(runs)}"
+    )
     print("REAL-PASS" if bad == 0 and recorded_same == 2 * len(runs) else "REAL-FAIL")
     return 0 if bad == 0 else 1
 
@@ -221,7 +225,9 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
         print(f"{side}: exit {rc}, big.json {got[side][2][:12]}, "
               f"{(d / 'big.json').read_text(encoding='utf-8').count('coordinates') if (d / 'big.json').exists() else 0} points")  # fmt: skip
     same = got["official"] == got["reproduce"]
-    print(f"big: {'SAME' if same else 'DIFF'}; the default {'differs' if got['fix'][2] != got['reproduce'][2] else 'is the same'}")
+    print(
+        f"big: {'SAME' if same else 'DIFF'}; the default {'differs' if got['fix'][2] != got['reproduce'][2] else 'is the same'}"
+    )
     print("EXTRA-PASS" if same else "EXTRA-FAIL")
     return 0 if same else 1
 

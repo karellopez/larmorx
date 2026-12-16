@@ -474,6 +474,8 @@ pub fn mris_label2mask(
                 "ERROR: MRISlabel2Mask(): label vertex {} is >= nvertices {}",
                 lv.vno, surf.nvertices
             );
+            // fflush(stdout): the message survives the crash that follows in its callers
+            let _ = io.out.flush();
             return Ok(Ret::Null);
         }
         let v = if statflag { lv.stat } else { 1.0 };

@@ -203,6 +203,17 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
 }
 
+R2 = ["-T", "renorm2.lta", "renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "out.m3z"]
+#: the two-input renormalization case's command lines (relay 71; ``careg_probe renorm2``'s inputs:
+#: the likelihood energy and term of several inputs, FS-279's renormalisation of each input)
+RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
+    "default": (["-nobigventricles", *R2], {}),
+    "short": (["-levels", "1", "-n", "1", *R2], {}),
+    "align": (["-nobigventricles", "-align-after", *R2], {}),
+    "align-short": (["-align-after", "-levels", "1", "-n", "1", *R2], {}),
+    "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
+}
+
 
 def escape(b: bytes) -> str:
     return b.decode("utf-8", "surrogateescape").encode("unicode_escape").decode("ascii")
@@ -302,6 +313,35 @@ def pins(ws: Path) -> None:
     print("renorm m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
     print("renorm label_intensities",
           hashlib.sha256((d / "out.label_intensities.txt").read_bytes()).hexdigest())  # fmt: skip
+    # the two-input renormalization case (relay 71): a short schedule, without and with -align-after
+    _, r2files = renorm2_case(ws)
+    for name in ("short", "align-short"):
+        d = prepare(root, f"pins-renorm2-{name}-official", r2files)
+        args, extra = RENORM2[name]
+        done = oracle_cache.run(
+            [exe.name, *args],
+            env={**env, **extra},
+            cwd=d,
+            outputs=[d],
+            policy=oracle_cache.Policy(
+                threads=1,
+                family="freesurfer",
+                formats="freesurfer",
+                volatile=tuple(t.pattern for t, _ in TIMES),
+            ),
+            timeout=3600,
+            runner="fs-careg-program",
+            inputs=[d / k for k in r2files],
+        )
+        so = done.stdout if isinstance(done.stdout, str) else done.stdout.decode()
+        se = done.stderr if isinstance(done.stderr, str) else done.stderr.decode()
+        print(f"renorm2 {name} status", done.returncode)
+        print(f"renorm2 {name} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
+        print(f"renorm2 {name} stderr", hashlib.sha256(se.encode()).hexdigest())
+        print(f"renorm2 {name} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+        t = d / "out.label_intensities.txt"
+        if t.is_file():
+            print(f"renorm2 {name} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())
 
 
 def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
@@ -310,6 +350,15 @@ def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
     case.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(EXAMPLE), "renorm", str(case)], check=True)
     return "renorm", {k: case / k for k in ("renorm.mgh", "renorm.gca", "renorm.lta")}
+
+
+def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
+    """The two-input renormalization case's inputs (relay 71), written by ``careg_probe renorm2``."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "renorm2"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "renorm2", str(case)], check=True)
+    names = ("renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "renorm2.lta")
+    return "renorm2", {k: case / k for k in names}
 
 
 def written(d: Path, inputs: set[str]) -> dict[str, str]:
@@ -443,6 +492,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, (args, extra) in RENORM.items():
             if only is None or f"renorm-{name}" in only:
                 cases.append((f"renorm-{name}", args, rfiles, extra))
+        _, r2files = renorm2_case(ws)
+        for name, (args, extra) in RENORM2.items():
+            if only is None or f"renorm2-{name}" in only:
+                cases.append((f"renorm2-{name}", args, r2files, extra))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}

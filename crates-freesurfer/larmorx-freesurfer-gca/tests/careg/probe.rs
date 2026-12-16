@@ -1001,3 +1001,151 @@ pub fn renorm_inputs(dir: &Path) {
     );
     std::fs::write(dir.join("renorm.lta"), lta).expect("the transform");
 }
+
+/// The renormalization case with two inputs (`renorm2.gca`, `renorm2a.mgh`, `renorm2b.mgh`,
+/// `renorm2.lta`; relay 71, for the likelihood energy and term of several inputs and FS-279): the
+/// layout of [`renorm_inputs`], an atlas of two inputs (each class's second mean the first's
+/// contrast reversed, the background's kept; a covariance with a small off-diagonal term), the
+/// first image [`renorm_inputs`]'s and a second of the reversed contrast.
+pub fn renorm2_inputs(dir: &Path) {
+    let i = |d: &mut Vec<u8>, v: i32| d.extend_from_slice(&v.to_be_bytes());
+    let f = |d: &mut Vec<u8>, v: f32| d.extend_from_slice(&v.to_be_bytes());
+    const LABELS: [(i32, f32); 13] = [
+        (0, 5.0),
+        (2, 100.0),
+        (3, 60.0),
+        (4, 18.0),
+        (10, 85.0),
+        (13, 95.0),
+        (17, 60.0),
+        (41, 102.0),
+        (42, 61.0),
+        (43, 17.0),
+        (50, 70.0),
+        (51, 80.0),
+        (53, 61.0),
+    ];
+    let mut d = Vec::new();
+    f(&mut d, 5.0);
+    f(&mut d, 2.0);
+    f(&mut d, 4.0);
+    for v in [16, 16, 16, 8, 8, 8, 2, 1] {
+        i(&mut d, v);
+    }
+    for x in 0..8 {
+        for y in 0..8 {
+            for z in 0..8 {
+                let labels: Vec<(i32, f32)> = LABELS
+                    .iter()
+                    .copied()
+                    .filter(|&(l, _)| !(l == 42 && (x + y + z) % 7 == 0))
+                    .collect();
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for (l, m) in labels {
+                    i(&mut d, l);
+                    let m = m + ((x + y + z) % 3 - 1) as f32;
+                    // the second input's mean: the first's contrast reversed (the background kept)
+                    let m2 = if l == 0 {
+                        m
+                    } else {
+                        140.0 - m + (x % 2) as f32
+                    };
+                    f(&mut d, m);
+                    f(&mut d, m2);
+                    let c = (20 + (x + 2 * y + z) % 5) as f32;
+                    // the covariance's upper triangle, row by row
+                    f(&mut d, c);
+                    f(&mut d, ((y + z) % 3 + 1) as f32);
+                    f(&mut d, c + 3.0);
+                }
+            }
+        }
+    }
+    for x in 0..16 {
+        for y in 0..16 {
+            for z in 0..16 {
+                let l = renorm_label(x, y, z);
+                let labels: Vec<(i32, f32)> = if (x * 5 + y * 3 + z) % 23 == 0 {
+                    vec![]
+                } else if l == 0 {
+                    vec![(0, 1.0)]
+                } else if (x + y + z) % 9 == 0 {
+                    vec![(0, 0.5), (l, 0.5)]
+                } else {
+                    vec![(l, 0.7), (0, 0.3)]
+                };
+                i(&mut d, labels.len() as i32);
+                i(&mut d, 20);
+                for (l, p) in labels {
+                    i(&mut d, l);
+                    f(&mut d, p);
+                }
+            }
+        }
+    }
+    i(&mut d, 0xab2c);
+    i(&mut d, 3);
+    for v in [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
+        f(&mut d, v);
+    }
+    for v in [32, 32, 32] {
+        i(&mut d, v);
+    }
+    for _ in 0..3 {
+        f(&mut d, 1.0);
+    }
+    std::fs::write(dir.join("renorm2.gca"), d).expect("the atlas");
+    let n = 32i32;
+    let mut m = Vec::new();
+    for v in [1, n, n, n, 1, 0, 0] {
+        i(&mut m, v);
+    }
+    m.extend_from_slice(&1i16.to_be_bytes());
+    for v in [
+        1.0, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ] {
+        f(&mut m, v);
+    }
+    m.resize(284, 0);
+    let header = m.clone();
+    let mut m2 = header;
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let v = (x * 3 + y * 5 + z * 7) % 5;
+                let v2 = (x * 7 + y * 3 + z * 5) % 5;
+                let base = match renorm_label(x / 2, y / 2, z / 2) {
+                    0 => 0,
+                    2 | 41 => 104,
+                    3 | 42 => 62,
+                    10 => 88,
+                    13 => 102,
+                    50 => 72,
+                    51 => 85,
+                    4 | 43 => 16,
+                    _ => 64,
+                };
+                m.push(if base == 0 { 0 } else { (base + v) as u8 });
+                m2.push(if base == 0 {
+                    0
+                } else {
+                    (140 - base + v2) as u8
+                });
+            }
+        }
+    }
+    std::fs::write(dir.join("renorm2a.mgh"), m).expect("the first image");
+    std::fs::write(dir.join("renorm2b.mgh"), m2).expect("the second image");
+    let geom = |name: &str| {
+        format!(
+            "valid = 1  # volume info valid\nfilename = {name}\nvolume = 32 32 32\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n"
+        )
+    };
+    let lta = format!(
+        "# transform file renorm2.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n0 0 0 1\nsrc volume info\n{}dst volume info\n{}",
+        geom("renorm2a.mgh"),
+        geom("renorm2.gca")
+    );
+    std::fs::write(dir.join("renorm2.lta"), lta).expect("the transform");
+}

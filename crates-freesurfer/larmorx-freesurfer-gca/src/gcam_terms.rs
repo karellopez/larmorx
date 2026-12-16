@@ -21,12 +21,15 @@ use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
+use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix_ops::{matrix_identity, matrix_scalar_mul};
+use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_volume::cma::is_unknown;
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame};
 
-use crate::covar::load_inverse_covariance_matrix;
+use crate::covar::{covariance_determinant, load_inverse_covariance_matrix, load_mean_vector};
 use crate::gca::Gca;
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode};
 use crate::gcam_energy::{
@@ -594,6 +597,197 @@ fn mul1(a: f32, b: f32) -> f32 {
     sse::add(0.0, sse::mul(a, b))
 }
 
+/// [`gcam_log_likelihood_term_work`] of several inputs (relay 71), node by node in FreeSurfer's
+/// order on the calling thread (one answer for any thread count): each input sampled at the node's
+/// position as `float`s (`load_vals`), the class's means and the inverse of its covariance
+/// (`MatrixInverse`; without a class, zero means and the identity over `MIN_VAR`), each input's
+/// normalised gradient of the smoothed volume (`MRIsampleVolumeGradientFrame`: central
+/// differences of trilinear samples a voxel away) as a column of a 3 x inputs matrix, each mean
+/// less the input's value (at most 1000 either way), times the inverse covariance; an unknown
+/// label whose inputs are all 0 keeps at most 0.5 in the first element; the gradient matrix times
+/// it, added to the node's gradient times the coefficient (`MatrixMultiply`'s `float`s).
+#[allow(clippy::too_many_arguments)]
+fn ll_term_inputs(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    mri_smooth: &Mri,
+    l_log_likelihood: f64,
+) -> Result<(), Fatal> {
+    let ni = gcam.ninputs;
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let labels = NodeLabels::new(gcam, g.threads);
+    let (xs, ys, zs) = (
+        f64::from(mri_smooth.vg.xsize),
+        f64::from(mri_smooth.vg.ysize),
+        f64::from(mri_smooth.vg.zsize),
+    );
+    let new_matrix = |g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write, r, c| {
+        matrix_alloc(g, out, err, r, c, MATRIX_REAL).map(|m| m.expect("a small matrix"))
+    };
+    let mut del = new_matrix(g, out, err, 3, ni)?;
+    let mut vals = vec![0f32; ni.max(0) as usize];
+    for x in 0..gcam.width {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let n = gcam.node(x, y, z);
+                if n.invalid == GCAM_POSITION_INVALID
+                    || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
+                    || (is_unknown(n.label) && labels.uniform(n.label, x, y, z))
+                {
+                    continue;
+                }
+                let (nx, ny, nz) = (n.x, n.y, n.z);
+                let (px, py, pz) = (nx as f32, ny as f32, nz as f32);
+                for (k, v) in vals.iter_mut().enumerate() {
+                    let mut d = 0.0f64;
+                    sample_volume_frame(
+                        g,
+                        err,
+                        mri,
+                        f64::from(px),
+                        f64::from(py),
+                        f64::from(pz),
+                        k as i32,
+                        &mut d,
+                    );
+                    *v = d as f32;
+                }
+                let gcr = n.gc;
+                let (mut means, inv) = match gcr {
+                    Some(r) => {
+                        let gc = gc_of(gca, r);
+                        let means = load_mean_vector(g, out, err, gc, ni)?.expect("the means");
+                        let Some(inv) =
+                            load_inverse_covariance_matrix(g, out, err, &gc.covars, ni)?
+                        else {
+                            log::error_exit(
+                                g,
+                                err,
+                                ERROR_BADPARM,
+                                "gcamLogLikelihoodTerm: a singular class covariance is not ported yet (larmorx)",
+                            )?;
+                            return Ok(());
+                        };
+                        (means, inv)
+                    }
+                    None => {
+                        let means = new_matrix(g, out, err, ni, 1)?;
+                        let Ret::New(id) = matrix_identity(g, out, err, ni, None)? else {
+                            unreachable!("a small identity");
+                        };
+                        let inv = match matrix_scalar_mul(
+                            g,
+                            out,
+                            err,
+                            &id,
+                            (1.0f64 / GCAM_MIN_VAR) as f32,
+                            None,
+                        )? {
+                            Ret::New(m) => m,
+                            _ => unreachable!("a small product"),
+                        };
+                        (means, inv)
+                    }
+                };
+                let (mut dx, mut dy, mut dz) = (0.0f64, 0.0f64, 0.0f64);
+                for k in 0..ni {
+                    let mut s = [0.0f64; 6];
+                    let s6 = [
+                        (nx + 1.0, ny, nz),
+                        (nx - 1.0, ny, nz),
+                        (nx, ny + 1.0, nz),
+                        (nx, ny - 1.0, nz),
+                        (nx, ny, nz + 1.0),
+                        (nx, ny, nz - 1.0),
+                    ];
+                    for (j, p) in s6.iter().enumerate() {
+                        sample_volume_frame(g, err, mri_smooth, p.0, p.1, p.2, k, &mut s[j]);
+                    }
+                    dx = sse::div64(sse::sub64(s[0], s[1]), sse::mul64(2.0, xs));
+                    dy = sse::div64(sse::sub64(s[2], s[3]), sse::mul64(2.0, ys));
+                    dz = sse::div64(sse::sub64(s[4], s[5]), sse::mul64(2.0, zs));
+                    let norm = sse::add64(
+                        sse::add64(sse::mul64(dx, dx), sse::mul64(dy, dy)),
+                        sse::mul64(dz, dz),
+                    )
+                    .sqrt();
+                    if !fzero(norm) {
+                        dx = sse::div64(dx, norm);
+                        dy = sse::div64(dy, norm);
+                        dz = sse::div64(dz, norm);
+                    }
+                    del.set_relt(1, k + 1, dx as f32);
+                    del.set_relt(2, k + 1, dy as f32);
+                    del.set_relt(3, k + 1, dz as f32);
+                    let mut e = sse::sub(means.relt(k + 1, 1), vals[k as usize]);
+                    if e.abs() > MAX_ERROR {
+                        e = sse::mul(MAX_ERROR, fsign(e));
+                    }
+                    means.set_relt(k + 1, 1, e);
+                }
+                // MatrixMultiply(m_inv_cov, v_means, v_means): FreeSurfer copies v_means first
+                let src = means.clone();
+                matrix_multiply(g, out, err, Some(&inv), Some(&src), Some(&mut means))?;
+                let debug = x == gx && y == gy && z == gz;
+                if is_unknown(n.label) && vals.iter().all(|&v| fzero(f64::from(v))) {
+                    if debug {
+                        let _ = writeln!(
+                            out,
+                            "discounting unknown label at ({x}, {y}, {z}) due to skull strip difference"
+                        );
+                    }
+                    if means.relt(1, 1) > 0.5 {
+                        means.set_relt(1, 1, 0.5);
+                    }
+                }
+                let Ret::New(grad) = matrix_multiply(g, out, err, Some(&del), Some(&means), None)?
+                else {
+                    unreachable!("a 3 x 1 product");
+                };
+                let add = |d: f32, gr: f32| {
+                    sse::add64(f64::from(d), sse::mul64(l_log_likelihood, f64::from(gr))) as f32
+                };
+                let nd = gcam.node_mut(x, y, z);
+                nd.dx = add(nd.dx, grad.relt(1, 1));
+                nd.dy = add(nd.dy, grad.relt(2, 1));
+                nd.dz = add(nd.dz, grad.relt(3, 1));
+                if debug {
+                    let (ndx, ndy, ndz) = (nd.dx, nd.dy, nd.dz);
+                    let (m, sd) = match gcr {
+                        Some(r) => {
+                            let gc = gc_of(gca, r);
+                            let d = covariance_determinant(g, out, err, &gc.covars, ni)?;
+                            (f64::from(gc.means[0]), d.sqrt())
+                        }
+                        None => (0.0, 0.0),
+                    };
+                    let _ = writeln!(
+                        out,
+                        "ll_like: node({x},{y},{z})-->vox({},{},{}): dI=({},{},{}), grad=({},{},{}), node {}+-{}, MRI={}",
+                        fmt_f(dx, 2, 0),
+                        fmt_f(dy, 2, 0),
+                        fmt_f(dz, 2, 0),
+                        fmt_f(nx, 2, 1),
+                        fmt_f(ny, 2, 1),
+                        fmt_f(nz, 2, 1),
+                        fmt_f(f64::from(ndx), 2, 2),
+                        fmt_f(f64::from(ndy), 2, 2),
+                        fmt_f(f64::from(ndz), 2, 2),
+                        fmt_f(m, 2, 2),
+                        fmt_f(sd, 2, 2),
+                        fmt_f(f64::from(vals[0]), 2, 1)
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `gcamLogLikelihoodTerm`: the work below with its call counted, as gcamorph.h's `gcamLogLikelihoodTerm_nCalls` and
 /// `gcamLogLikelihoodTerm_tsec` count it (`mri_ca_register` prints them; relay 68 of track A).
 #[allow(clippy::too_many_arguments)]
@@ -652,12 +846,7 @@ fn gcam_log_likelihood_term_work(
         return Ok(());
     }
     if gcam.ninputs != 1 {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "gcamLogLikelihoodTerm: more than one input is not ported yet (larmorx)",
-        )?;
+        return ll_term_inputs(g, out, err, gcam, gca, mri, mri_smooth, l_log_likelihood);
     }
     // each class variance's inverse (`MatrixInverse` of the 1 x 1 covariance), once per value
     let mut inverse: HashMap<u32, f32, BuildHasherDefault<BitsHasher>> = HashMap::default();

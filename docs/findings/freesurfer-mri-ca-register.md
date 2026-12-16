@@ -60,9 +60,25 @@ energies' bits and the files written.
   `gcamLabelEnergy` is serial and sums in `float`.
 - The Jacobian energy's two branches differ at an exponent above `MAX_EXP` (200): the first area adds
   0, the second adds `MAX_EXP` (FS-272, track E's register entry).
-- One input only in the port for now: `GCAmahDist` of several inputs keeps its vectors and matrices
-  in function statics that the log-likelihood energy's threads share (a race in FreeSurfer;
-  recon-all runs one input).
+- Several inputs (relay 71): the energy samples each input at the node (`load_vals`, `float`s) and
+  adds `GCAmahDist` (the covariance's `MatrixInverse`, then replaced by its `MatrixSVDInverse`: the
+  port's `GCAmahDist` lacked that second inverse until relay 71) and the log of the covariance
+  determinant (without a class, each input's square over `MIN_VAR`); the term builds a 3 x inputs
+  matrix of each input's normalised gradient of the smoothed volume, the means less the values (at
+  most 1000 either way) times the inverse covariance (`MatrixMultiply` into its own input: copied
+  first), and their product. FS-1346 (b): `GCAmahDist` of several inputs keeps its vectors and
+  matrices in function statics that the energy's threads share, so FreeSurfer's morph changes from
+  run to run on several threads (the two-input case below: six runs, one at 1 thread, three at 4,
+  two at 8, six different morphs; `validation/probes/fs-careg/race_inputs.sh`); the port computes each node's distance with its own
+  matrices and gives the one-thread result for any thread count, with FS-1346's notice on several
+  threads. Both on the calling thread (no recorded call has two inputs).
+- The two-input case (`careg_probe renorm2`: the renormalization case's atlas with a second input of
+  the reversed contrast and a covariance with an off-diagonal term; `program.py`'s `renorm2-*`):
+  `default`, `short`, `align`, `align-short` and `one` (one input for the two-input atlas)
+  identical to the official program in `reproduce` with the port at 1 and 4 threads; the default
+  differs only where FS-279 corrects (`align`: the second input's atlas histogram from its own
+  means, `gca peak = 0.52695 (123)` against FreeSurfer's `0.63718 (19)`, other label intensities).
+  `tests/mri_ca_register_official.rs` pins the official `short` and `align-short` outputs.
 
 ## The gradient's terms (relay 64)
 

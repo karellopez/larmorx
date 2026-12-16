@@ -126,3 +126,10 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   smoothing rounds, the Jacobian-only descent reached (one step, `dt=0.000000`: the rounds collapse
   the lattice). Official and port identical in both modes at one thread and at four (stdout
   `ead5c812...` at one thread).
+- 2026-12-16 (relay 71): `program.py`'s `renorm2-*` cases (`careg_probe renorm2`: the
+  renormalization case with a second input of the reversed contrast and a two-input atlas):
+  `default`, `short`, `align`, `align-short`, `one`; `--pins` also prints the official `short` and
+  `align-short` hashes (`tests/mri_ca_register_official.rs`). All 44 small cases identical in
+  `reproduce` with the port at 4 threads (official at 1); `fix` 31 identical, 13 noted (FS-279 in
+  `renorm2-align`/`align-short`). `race_inputs.sh <out>` (FS-1346): the official program on the
+  two-input case at 1, 4, 4, 4, 8, 8 threads: six different morphs.

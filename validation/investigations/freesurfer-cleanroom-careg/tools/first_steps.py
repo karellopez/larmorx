@@ -5,8 +5,8 @@ each registration's `init RMS` line follows the previous registration's k steps 
 with the renormalised atlas, which follows the affine's placement only: the spec's FS-1482), so the lines show where
 the two programs' steps part. With `-levels 1` both run one blur sub-level per level (the spec's §4.5 step 3, relay
 34; relay 32's candidate needed `LARMORX_CAREG_X=ONESUB` for it, removed in relay 33). FreeSurfer runs through the
-open tool's runner (the oracle-output cache, work folder `exp-r32<vtag>-n<k>-<realisation>`), the candidate in `cand-r32<ctag><vtag>-n<k>-<realisation>`; no
-labels are made.
+open tool's runner (the oracle-output cache, work folder `exp-r32<vtag>-n<k>-<realisation>`), the candidate in
+`cand-r32<ctag><vtag>-n<k>-<realisation>`; no labels are made.
 
     python -P first_steps.py --head ds005003-sub-RS001 --real p2 --ks 1,2,4 --threads 8 --fs \\
         --cand '<candidate>' [--vtag fx20 --extra='-FIXED -dt 20']

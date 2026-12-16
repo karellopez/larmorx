@@ -35,9 +35,11 @@ spec's §6.3 rule, which measures every run against FreeSurfer's recorded run); 
 and the candidate with `-levels 1 -N k` and the same options, their `init RMS` lines side by side: where their steps
 part) and `fields.py` (two morphs' displacement fields per shell of distance from the brain mask's edge).
 
-Relay 32 adds `LARMORX_CAREG_UFLOOR=<f>` (the likelihood direction over `max(|gradient|, f)`, 0.5 by default as
-measured on FreeSurfer's program; 0 gives the spec's unit vector) and `LARMORX_CAREG_X=ONESUB` (one blur sub-level per
-level, as FreeSurfer's runs with a small `-N` show).
+Relay 32 added `LARMORX_CAREG_UFLOOR=<f>` (the likelihood direction over `max(|gradient|, f)`) and
+`LARMORX_CAREG_X=ONESUB` (one blur sub-level per level); relay 33 removed both: the spec's relay 34 states the causes
+(each blur stored in the input's type, bytes for recon-all's input, and the direction normalised only from
+`FLT_EPSILON`; at most as many sub-levels as `-levels`), and the candidate follows them. `tools/first_steps.py` now
+runs the candidate as it is (with `-levels 1` it runs one sub-level, as FreeSurfer does).
 
 ## Build and run (on the reference machine)
 

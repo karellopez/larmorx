@@ -663,7 +663,9 @@ def limits(b: dict | None) -> tuple[float, float]:
     one-sided 95 % margin, widened to PLAN.md's floor (the spec's §6.3 item 5). A band without them
     (a band.json written before 2026-12-16) has none: rewrite it with ``band --write``."""
     if b is not None and "limit_mean_mm" not in b:
-        raise SystemExit("band.json has no limits (average + margin): run `compare.py band --write`")
+        raise SystemExit(
+            "band.json has no limits (average + margin): run `compare.py band --write`"
+        )
     return (max(FLOOR["disp_mean_mm"], b["limit_mean_mm"] if b else 0.0),
             max(FLOOR["disp_p95_mm"], b["limit_p95_mm"] if b else 0.0))  # fmt: skip
 

@@ -11,12 +11,13 @@ outputs there, the reference). Commands:
 - ``heads``: the heads and whether their files are there;
 - ``runs``: FreeSurfer's runs that measure its spread (perturbed inputs, other thread counts), as
   jobs under a thread budget, each followed by ``mri_ca_label`` on the head's own ``norm.mgz``;
-- ``band``: the measures of those runs against the reference, per head (``band.json``);
+- ``band``: the measures of those runs against the reference, per head, and the displacement
+  limits they give (their average plus a one-sided 95 % margin; ``band.json``);
 - ``candidate``: a candidate program on a head's inputs (recorded or a perturbed realisation), its
   labels, its measures beside the band;
 - ``trial``: the several-runs rule (the spec's §6.3): a candidate's seven runs per head (recorded
   inputs and ``p1`` to ``p6``), each against FreeSurfer's run on the same inputs, judged by their
-  mean against the band (``--freesurfer``: FreeSurfer's own runs, each against itself, so only the
+  mean against the band's limits (``--freesurfer``: FreeSurfer's own runs, each against itself, so only the
   per-run checks remain; ``--observe``: the means over the runs there, no verdict);
 - ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
 - ``experiment``: FreeSurfer itself with extra options before recon-all's arguments (variant
@@ -94,6 +95,13 @@ VOLATILE = (
 #: (displacement in the mask, mean and 95th percentile, mm) and segmentation (Dice).
 FLOOR = {"disp_mean_mm": 0.2, "disp_p95_mm": 0.5, "dice": 0.95}
 BAND_FILE = HERE / "band.json"
+#: The one-sided 95 % quantile of Student's t by degrees of freedom (n - 1 for n runs), four
+#: decimals, as the tables give it. The displacement limits (the user's decision of 2026-12-16, the
+#: spec's §6.3 item 5): the average of FreeSurfer's perturbed runs plus t(0.95, n - 1) x sd / sqrt(n),
+#: sd the sample standard deviation (n - 1); six runs: t(0.95, 5) = 2.0150 (2.01505 to five digits:
+#: the limits move by less than 1e-5 mm).
+T_ONE_SIDED_95 = {1: 6.3138, 2: 2.9200, 3: 2.3534, 4: 2.1318, 5: 2.0150, 6: 1.9432, 7: 1.8946,
+                  8: 1.8595, 9: 1.8331}  # fmt: skip
 
 
 # ---------------------------------------------------------------- places
@@ -597,12 +605,14 @@ def band(args: argparse.Namespace) -> int:
             per["band"] = {
                 "realisations": len(pert),
                 "names": [k for k in per["variants"] if k in REALISATIONS[1:]],
+                # The largest over the runs (the limits until 2026-12-16; kept for reference).
                 "disp_mean_mm": max(v["morph"]["brain"]["mean_mm"] for v in pert),
                 "disp_p95_mm": max(v["morph"]["brain"]["p95_mm"] for v in pert),
                 "disp_max_mm": max(v["morph"]["brain"]["max_mm"] for v in pert),
                 "agree": min(v["labels"]["agree"] for v in pert),
                 "dice_min": min(v["labels"]["dice_min"] for v in pert),
                 "dice": dice,
+                **displacement_limits(pert),
             }
         result["heads"][head] = per
     for head, per in result["heads"].items():
@@ -616,24 +626,61 @@ def band(args: argparse.Namespace) -> int:
                   f"Dice min {lab['dice_min']:.4f} mean {lab['dice_mean']:.4f}; folds "
                   f"{v['folds']}")  # fmt: skip
         if b:
-            print(f"  BAND ({b['realisations']}): mean {b['disp_mean_mm']:.4f} p95 "
+            print(f"  BAND ({b['realisations']}): largest mean {b['disp_mean_mm']:.4f} p95 "
                   f"{b['disp_p95_mm']:.4f} mm; Dice min {b['dice_min']:.4f}")  # fmt: skip
+            if "limit_mean_mm" in b:
+                print(f"  LIMITS (average + t(0.95, {b['realisations'] - 1}) x sd / sqrt "
+                      f"{b['realisations']}): mean {b['limit_mean_mm']:.6f} (average "
+                      f"{b['disp_mean_avg_mm']:.6f}, sd {b['disp_mean_sd_mm']:.6f}) p95 "
+                      f"{b['limit_p95_mm']:.6f} (average {b['disp_p95_avg_mm']:.6f}, sd "
+                      f"{b['disp_p95_sd_mm']:.6f}) mm")  # fmt: skip
     if args.write:
         BAND_FILE.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
     return 0
 
 
+def displacement_limits(pert: list[dict]) -> dict:
+    """The displacement limits from FreeSurfer's perturbed runs (the user's decision of 2026-12-16,
+    the spec's §6.3 item 5): per measure (the brain's mean and 95th percentile) the average over the
+    runs plus a one-sided 95 % margin, t(0.95, n - 1) x sd / sqrt(n), sd the sample standard
+    deviation (n - 1); none for fewer than two runs."""
+    n = len(pert)
+    if n < 2 or n - 1 not in T_ONE_SIDED_95:
+        return {}
+    out: dict = {"limit_rule": "average + t(0.95, n - 1) x sd / sqrt(n)",
+                 "t_one_sided_95": T_ONE_SIDED_95[n - 1]}  # fmt: skip
+    for q, key in (("mean_mm", "mean"), ("p95_mm", "p95")):
+        x = np.array([v["morph"]["brain"][q] for v in pert], dtype=float)
+        avg, sd = float(x.mean()), float(x.std(ddof=1))
+        out[f"disp_{key}_avg_mm"] = avg
+        out[f"disp_{key}_sd_mm"] = sd
+        out[f"limit_{key}_mm"] = avg + T_ONE_SIDED_95[n - 1] * sd / float(np.sqrt(n))
+    return out
+
+
+def limits(b: dict | None) -> tuple[float, float]:
+    """The head's displacement limits (mean, 95th percentile; mm): the band's average plus its
+    one-sided 95 % margin, widened to PLAN.md's floor (the spec's §6.3 item 5). A band without them
+    (a band.json written before 2026-12-16) has none: rewrite it with ``band --write``."""
+    if b is not None and "limit_mean_mm" not in b:
+        raise SystemExit(
+            "band.json has no limits (average + margin): run `compare.py band --write`"
+        )
+    return (max(FLOOR["disp_mean_mm"], b["limit_mean_mm"] if b else 0.0),
+            max(FLOOR["disp_p95_mm"], b["limit_p95_mm"] if b else 0.0))  # fmt: skip
+
+
 def judge(m: dict, b: dict | None, judged: list[str] | None = None) -> list[str]:
-    """The candidate's measures against the head's band, widened to PLAN.md's floor; the Dice check
-    on the ``judged`` structures (every structure when None)."""
-    lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
-    lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
+    """The candidate's measures against the head's limits (one run: a diagnostic), widened to
+    PLAN.md's floor, the band's largest printed beside them; the Dice check on the ``judged``
+    structures (every structure when None)."""
+    lim_mean, lim_p95 = limits(b)
     lines = []
     brain = m["morph"]["brain"]
-    lines.append(f"displacement in the brain: mean {brain['mean_mm']:.4f} mm (band "
+    lines.append(f"displacement in the brain: mean {brain['mean_mm']:.4f} mm (band's largest "
                  f"{b['disp_mean_mm'] if b else float('nan'):.4f}, limit {lim_mean:.4f}) "
                  f"{'ok' if brain['mean_mm'] <= lim_mean else 'OUTSIDE'}")  # fmt: skip
-    lines.append(f"displacement in the brain: p95 {brain['p95_mm']:.4f} mm (band "
+    lines.append(f"displacement in the brain: p95 {brain['p95_mm']:.4f} mm (band's largest "
                  f"{b['disp_p95_mm'] if b else float('nan'):.4f}, limit {lim_p95:.4f}) "
                  f"{'ok' if brain['p95_mm'] <= lim_p95 else 'OUTSIDE'}")  # fmt: skip
     outside = []
@@ -763,16 +810,16 @@ def trial_judge(
     head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None, observe: bool = False
 ) -> tuple[bool, list[str]]:
     """The several-runs rule (the spec's §6.3) on one head: each run measured against FreeSurfer's
-    run on the same inputs; per measure the mean over the runs against the band's limit (its largest
-    displacement, its smallest Dice per structure, each widened to PLAN.md's floor), the Dice on the
+    run on the same inputs; per measure the mean over the runs against the band's limit (its average
+    displacement plus a one-sided 95 % margin, the user's decision of 2026-12-16; its smallest Dice per
+    structure; each widened to PLAN.md's floor), the Dice on the
     structures of at least ``MIN_VOXELS`` voxels in the recorded labels; per run the fixed fields,
     the folds and the line forms. No verdict while a run is missing (the missing ones named);
     ``observe``: the means over the runs there all the same, printed as an observation, never a
     verdict."""
     lines = []
     missing = [r for r in REALISATIONS if r not in runs]
-    lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
-    lim_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"] if b else 0.0)
+    lim_mean, lim_p95 = limits(b)
     run_ok = True
     for r in REALISATIONS:
         if r not in runs:
@@ -813,6 +860,12 @@ def trial_judge(
                  f"{'ok' if ok_mean else 'OUTSIDE'}; p95 {mean_p95:.4f} mm (limit {lim_p95:.4f}) "
                  f"{'ok' if ok_p95 else 'OUTSIDE'}; structures below their limit {len(outside)}"
                  + (f" ({'; '.join(outside)})" if outside else ""))  # fmt: skip
+    if b:  # the limits until 2026-12-16 (the band's largest), for reference only
+        old_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"])
+        old_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"])
+        lines.append(f"for reference, under the band's largest (the limits until 2026-12-16): mean "
+                     f"{old_mean:.4f} {'ok' if mean_mean <= old_mean else 'OUTSIDE'}, p95 "
+                     f"{old_p95:.4f} {'ok' if mean_p95 <= old_p95 else 'OUTSIDE'}")  # fmt: skip
     if missing:  # observe: the figures above are an observation on fewer runs than the rule's
         lines.append(f"verdict: none, an observation on {len(runs)} of {len(REALISATIONS)} runs "
                      f"(missing {', '.join(missing)})")  # fmt: skip

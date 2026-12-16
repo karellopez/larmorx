@@ -26,12 +26,14 @@ scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds00
 # seeds 4, 5 and 6 (the user's decision of 2026-12-15; made by the orchestrator, log oracles/logs/careg-band-p456.log)
 scripts/orchestration/boxed.sh 24 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
   --seeds 4,5,6 --threads 4 --budget 12 --log oracles/logs/<log>
-python -P $T band [--write]              # FreeSurfer's runs p1 to p6 and t8 against the reference; band.json
+python -P $T band [--write]              # FreeSurfer's runs p1 to p6 and t8 against the reference, the limits; band.json
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--tag t] [--realisation p1] [--json out.json]
 # the acceptance (spec section 6.3): seven runs per head (recorded, p1 to p6), each against FreeSurfer's run on
-# the same inputs, judged by their mean against the band; no verdict on fewer than seven
+# the same inputs, judged by their mean against the limits (FreeSurfer's six-run average plus a one-sided 95 %
+# margin, the user's decision of 2026-12-16); no verdict on fewer than seven
 python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json] [--observe]
 python -P $T trial --freesurfer          # FreeSurfer's own runs, each against itself (the pairing's self-check)
+python -P limits_chance.py               # how often a candidate as good as FreeSurfer passes the limits (no programs run)
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
@@ -54,10 +56,13 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   head's own inputs at 8 threads). Each run lands in its work folder; a run already in the cache is served.
 - **`band`**: for each head and run, the morph's displacement from the reference in the brain (mean, 95th
   percentile, maximum, mm), the labels' agreement and Dice per structure, the morph's other fields, the label
-  intensities; per head the band over the `p<seed>` runs; `--write` keeps it in `band.json`.
+  intensities; per head the band over the `p<seed>` runs: the largest displacements (the limits until 2026-12-16,
+  kept for reference), the smallest Dice per structure, and the displacement limits of the user's decision of
+  2026-12-16 (the six runs' average plus `t(0.95, 5) x sd / sqrt 6`, t = 2.0150, sd with divisor 5; the `LIMITS`
+  line); `--write` keeps it in `band.json` (`limit_mean_mm`, `limit_p95_mm` with the average and the sd).
 - **`candidate`**: the candidate runs in `cand-<tag>/mri/` with recon-all's arguments after its own (its `PATH`
-  without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the band (or
-  PLAN.md §11.3's floor, whichever is wider) with a verdict per measure (one run: a diagnostic). With `--realisation
+  without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the limits (or
+  PLAN.md §11.3's floor, whichever is wider; the band's largest printed beside them) with a verdict per measure (one run: a diagnostic). With `--realisation
   p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`, and is measured against the
   band's FreeSurfer run `p<k>` (FreeSurfer's run on the same inputs).
 - **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's seven
@@ -65,9 +70,10 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   one after the other), each measured against FreeSurfer's run on the same inputs (the recorded run; the band's
   `p1` to `p6`: the orchestrator's correction of 2026-12-15, the user's seven runs of 2026-12-15); the means over the
   seven runs of the mean and 95th percentile displacement in the brain and of each judged structure's Dice
-  (`MIN_VOXELS`: at least 100 voxels in the recorded labels, the set of the band's `dice_min`) against the band's
-  largest displacements and smallest Dice per structure (the band itself: `band` measures FreeSurfer's perturbed runs
-  against its recorded run); per run the fixed fields, no negative node and the line forms against its reference's;
+  (`MIN_VOXELS`: at least 100 voxels in the recorded labels, the set of the band's `dice_min`) against the limits:
+  the displacements' average over the band plus its one-sided 95 % margin (the user's decision of 2026-12-16; the
+  band's largest, the limits until then, printed below for reference) and the smallest Dice per structure (the band
+  itself: `band` measures FreeSurfer's perturbed runs against its recorded run); per run the fixed fields, no negative node and the line forms against its reference's;
   `PASS` or `FAIL` per head (exit status 0 only when all pass). A head with fewer than seven runs gets no verdict:
   `verdict: none, INCOMPLETE (<n> of 7 runs; missing ...)`; `--observe` prints the means over the runs there against
   the limits all the same, as an observation, never a verdict. `--freesurfer` judges FreeSurfer's own runs, each
@@ -77,7 +83,10 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   0.422 / 1.454 and 0.507 / 1.702 mm. Relay 34, `--observe` against the limits on six realisations (0.621 / 1.656,
   0.597 / 2.088 and 1.089 / 3.356 mm): `r31a` inside on all three heads; `r32e` (the clean room's relay 32) 0.425 /
   1.188, 0.581 / 2.035 (five structures below their Dice limits) and 0.561 / 1.738 mm; no verdicts (four of seven
-  runs).
+  runs). Relay 35, the first verdicts, under the new limits (0.6157 / 1.6171, 0.5502 / 1.9976 and 0.7931 / 2.4199
+  mm): `--tag r33b` (the clean room's relay 33, seven runs per head) means of the seven 0.3115 / 0.9253, 0.4273 /
+  1.5723 and 0.6970 / 2.1812 mm, no structure below its Dice limit, every run's checks kept: PASS on all three heads
+  (also under the band's largest); `--freesurfer` 3 of 3 PASS (21 runs).
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the
@@ -112,6 +121,13 @@ on 2026-12-15): limits (largest mean / 95th percentile, smallest Dice) 0.621 / 1
 1.089 / 3.356 mm and 0.702 on ds005003-sub-RS001 (0.507 / 1.702, 0.779; its `p4` run alone sets the displacement
 limits); labels 99.33 to 99.80 % unchanged; every run kept the line forms, the fixed fields and no negative node.
 `band` and `steps` read FreeSurfer's runs `p1` to `p6` and `t8` only.
+
+Relay 35 (2026-12-16), the limits of the user's decision of that day (`band --write`; the band's runs unchanged):
+the average of the six plus `2.0150 x sd / sqrt 6`, mean / 95th percentile: 0.6157 / 1.6171 mm on ds000005-sub-01
+(average 0.5658 / 1.4792, sd 0.0606 / 0.1676), 0.5502 / 1.9976 mm on ds000228-sub-pixar008 (0.4663 / 1.6576, 0.1019 /
+0.4134), 0.7931 / 2.4199 mm on ds005003-sub-RS001 (0.5692 / 1.6903, 0.2722 / 0.8869). A candidate exactly as good as
+FreeSurfer (normal draws of one spread) passes each measure with a probability of 0.900 and both with 0.88 (spec
+section 6.3; `limits_chance.py`, 2,000,000 draws; the rule until then: 0.96). Logs: `<workspace>/oracles/logs/fs-ca-register-r35-{band,trial-freesurfer,trial-r33b}-2026-12-16.log`.
 
 Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
 print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15

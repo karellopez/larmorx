@@ -2248,7 +2248,7 @@ defects! {
     FS_402 = "FS-402", "FreeSurfer", true,
         "reading a Bruker study's voxels takes 2 bytes per voxel whatever the data type: a 32-bit volume (RECO_wordtype _32BIT_SGN_INT) gets only the first half of each row from the file and zeros after it";
     FS_403 = "FS-403", "FreeSurfer", true,
-        "reading a Bruker study whose 2dseq file is shorter than the volume crashes (the volume is freed twice)";
+        "reading a Bruker study whose 2dseq file is shorter than the volume crashes FreeSurfer";
     FS_404 = "FS-404", "FreeSurfer", true,
         "reading a Bruker study ignores RECO_byte_order: a big-endian 2dseq is read in the machine's byte order, so its values are wrong";
     FS_405 = "FS-405", "FreeSurfer", true,

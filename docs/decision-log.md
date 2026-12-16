@@ -2732,7 +2732,7 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   after asking what is scientifically sound and keeps quality): the limit for the mean and the 95th-percentile
   displacement is no longer FreeSurfer's single largest run but its average over the six perturbed runs plus the
   one-sided 95 % margin from their scatter (mean + t(0.95, 5) x sd / sqrt(6), t = 2.015). Why: the same statistic on
-  both sides; a program as good as FreeSurfer passes about 95 % of the time; one unusual FreeSurfer run widens the
+  both sides; a program as good as FreeSurfer passes each displacement measure about 90 % of the time and both about 88 % (measured: the margin is the 95 % bound of FreeSurfer's own average, and the candidate's mean of seven scatters too; the spec's §6.3, `limits_chance.py`, track E's relay 35); one unusual FreeSurfer run widens the
   limit a little instead of setting it; more runs make the test sharper, never looser. The limits (mean / 95th
   percentile): ds000005-sub-01 0.616 / 1.617 mm, ds000228-sub-pixar008 0.550 / 1.998, ds005003-sub-RS001 0.793 /
   2.420. The Dice check per structure, the per-run checks and seven runs per head stay. To be written into the spec's

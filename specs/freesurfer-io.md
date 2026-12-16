@@ -22,8 +22,12 @@ the rebuilt probe, §9.2, §18.2 and §24.2; §31's integer and float fields sta
 checked on the rebuilt probe; §34's diagnostic bits, §37's verbose lines and §38's matrix printing stated; `imat4` and `imatz` with an alarm of 3 seconds and their timeouts counted as no result since relay 34, §39.1 and §39.2). **Part 6
 (§40-47) by its relay 33 (2026-12-15)**, the same way (§47's plan on the same probe, rebuilt with part 6's commands and
 compressed case files; parts 1 to 5's hashes checked on the rebuilt probe; §40's conventions for the clean room, §43's
-allocation before the type and FS-1485 stated). Each part says which of its functions FreeSurfer runs on threads
-(§1, §10, §19, §25, §34, §40: none). Only the
+allocation before the type and FS-1485 stated). **Part 7 (§48-55) by its relay 35 (2026-12-16)**, the same way
+(§55's plan on the same probe, rebuilt with part 7's commands; parts 1 to 6's hashes checked on the rebuilt probe;
+§48 to §54 read through as a clean-room reader: the open messages, a folder's and an empty file's reads, §49's
+edges, the 13-character word types, the owner's missing lines, `readBrukerVolume` on its own, the volume's cached
+voxel-to-RAS matrix). Each part says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40,
+§48: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -833,7 +837,9 @@ encodings of matrices, geometries, colour tables and frames). Before the first F
 `compare.py refs` as in §9.2 (seed 7; four runs per batch, without address-space randomization; the hash of the plain
 lines with each memory or crash line as `<memory>`). **(observed)** on the reference machine, through the oracle-output cache, from it and twice without
 it (2026-12-15, the prebuilt probe from commit 4b0bd026, the batch given relatively, log
-`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`; relays 25's, 26's, 30's and 32's in the notes below the table):
+`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`; relays 25's, 26's, 30's and 32's in the notes below the table),
+and again on the probe rebuilt for part 7 (2026-12-16, commit fb67c254, five passes, log
+`oracles/logs/fs-io-probe-r35-final-2026-12-16.log`): the same hashes but `irules2`'s (relay 35's note):
 
 | group | sections | calls | memory or crash | exit | timeout | SHA-256 |
 |---|---|---|---|---|---|---|
@@ -841,8 +847,15 @@ it (2026-12-15, the prebuilt probe from commit 4b0bd026, the batch given relativ
 | `ictab` | 13 | 405 | 54 | 0 | 0 | `022f30937a6126358c1b6a4cdec3c3074ed6dad5df532b066557ebd9bdabe868` |
 | `ivgs` | 15 | 300 | 9 | 0 | 0 | `3909d471195a0a5d4d691bb21e4ca37baf000f5f2ed6eedeae5d7654643bc6a0` |
 | `ifst` | 14, 16, 17 | 450 | 18 | 5 | 0 | `3cc5bc14ddcdb76a24c9c67c137b08484676b9e22fefbec2000887fc275a1f09` |
-| `irules2` | 11 to 17 | 1,706 | 369 | 15 | 0 | `6a1c7fe45d056fca8dc76520c0ac01130e1af75acfce2700450bdc7eea3d8cc1` |
+| `irules2` | 11 to 17 | 1,706 | 369 | 15 | 0 | `65e684dc518f07f0eaab9edadd3c5a102d6f2955588d000af9690d51b4ee31f0` |
 | all | | 3,361 | 529 | 74 | 0 | |
+
+Relay 35 (the probe rebuilt with part 7's commands, from commit fb67c254): `itags`, `ictab`, `ivgs` and `ifst`
+unchanged; `irules2` `65e684dc...` (369; relay 32's hash again), from relay 33's `6a1c7fe4...`: 72 lines differ between
+the two probes, 70 memory lines in both and the same 2 `fsr` lines as relay 33's note says (a flip angle completed
+with 7 bytes of the stack, which hold an address the rebuild moved: §17.1's cut number, FS-167, a slot line of
+§18.3); relay 33's probe run from a path of the official one's length gives `6a1c7fe4...` exactly (`dump_diff.py`)
+**(observed)**. With `--seed 13` all five unchanged (`itags` `e972e019...`, `irules2` `65e684dc...`).
 
 Relay 33 (the probe rebuilt with part 6's commands, from commit 4b0bd026): `ictab` and `ivgs` unchanged; `itags` and
 `ifst` back to relay 30's hashes and `irules2` `6a1c7fe4...` (369), from relay 32's `49a5a5a6...` (77), `d539ff3a...`
@@ -1783,7 +1796,7 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 |---|---|---|---|---|---|---|
 | `imos` | 35 | 503 | 13 | 0 | 0 | `c4939b4b151e3fda4037ca15ab71ed824b08fb25e56bd34c41bdd5a2eb1e73ec` |
 | `imatw` | 36 | 300 | 0 | 0 | 0 | `9340971a4c5df85df31e2bc4a2f7050bd38ddc94d3e012927e1b013a9a976fea` |
-| `imat4` | 37, 38 | 500 | 100 (its 11 timeouts among them) | 15 | 11 | `f218662f2dd53642fdad3447be169c8713b6b8a2c98eda4508f4d86e7358d2f6` |
+| `imat4` | 37, 38 | 500 | 100 (its 11 timeouts among them) | 15 | 11 | `696125c08873a60a07cf1852d5dc208011606ce72c4fefbefad732b354ed0e9e` |
 | `imat5` | 37, 38 | 500 | 189 | 65 | 1 | `90c5930e69a494f1b1d19d5f807a1b621a0972a807a4fb6fcfcff9ea16b5f93f` |
 | `imatz` | 37 | 300 | 171 (its 23 to 29 timeouts among them) | 43 | 23 to 29 | `2f09d56f072c246cf8ebc014b5ed84dceb93be0c636c0515c14fd8930737ab27` |
 | `irules5` | 35 to 38 | 457 | 131 | 2 | 40 | `f7e56f682f39578077fdf32858ac2a36a17dc88ced1d56f53c42f2952defaa13` |
@@ -1798,9 +1811,16 @@ either way (the "memory or crash" column counts those timeouts too). The table's
 same in five passes at seed 7: through the cache with every entry re-run, twice from it, and twice without it while
 three other passes of the probe ran beside them (and two other agents' work); the timeouts counted in those passes
 moved (`imatz` 23, 28, 29) and the hashes did not. At seed 13, twice without the cache side by side: `imat4`
-`447cbefd...` (98 memory, crash or timeout, 17 exits, 9 timeouts), `imatz` `0cc2af0e...` (164, 51, 23). A candidate
+`447cbefd...` (relay 35's rebuilt probe: `cc880651...`, below) (98 memory, crash or timeout, 17 exits, 9 timeouts), `imatz` `0cc2af0e...` (164, 51, 23). A candidate
 is compared as §39.3 says: a line where FreeSurfer did not finish allows any candidate result; a candidate that does
 not finish where FreeSurfer did is a difference to look at (its own speed, or the load: run that line again alone).
+
+**Relay 35** (the probe rebuilt with part 7's commands, from commit fb67c254, `a7fb7edf...`; five passes, log
+`oracles/logs/fs-io-probe-r35-final-2026-12-16.log`): `imos`, `imatw`, `imat5`, `imatz` and `irules5` unchanged;
+`imat4` `696125c0...` (the same counts), from relay 34's `f218662f...`: 57 lines differ between the two probes, 53
+memory lines in both runs and 4 in one (`dump_diff.py`); at seed 13 `imat4` `cc880651...` (97 memory, crash or
+timeout, 17 exits, 9 timeouts), from `447cbefd...`: 56 lines differ, 55 memory lines in both and 1 in one. Relay 34's
+probe run from a path of the official one's length gives `f218662f...` and `447cbefd...` exactly **(observed)**.
 
 With `--seed 13`, without the cache, the same day: `imos` `cc2c1095...` (13 memory or crash), `imatw` `c6296776...`
 (0), `imat5` `263962d2...` (138, 80, 4),
@@ -2251,67 +2271,97 @@ A study folder holds `method`, `acqp` and `pdata/1/` with `2dseq` (the voxels), 
 `##<name>=<value>`; an array's value is its sizes in parentheses (`( 3 )`) and its numbers are on
 the next line. The readers below take a file line by line, each line read as `fgets` with a
 512-byte buffer (so a line of 512 bytes or more is taken in pieces, each piece a line), and the
-C library's `sscanf` for numbers (§18.1 of `specs/freesurfer-maths.md`: `%d`, `%lf`, `errno`). A
-reader that cannot open its file prints its message without a newline and gives 0 (`errno` from
-the open). Values a file does not give are left as the caller had them; in a whole study read,
-they are memory never written (FS-401).
+C library's `sscanf` for numbers (§18.1 of `specs/freesurfer-maths.md`: `%d`, `%lf`, `errno`: a
+real beyond the double range, such as `1e400`, gives an infinity and leaves `errno` at 34, ERANGE,
+**(observed)**). Names are compared whole and exactly (case and `$` included). A reader that cannot
+open its file prints its message on standard error without a newline and gives 0 (`errno` from the
+open, 2 for a missing file and 13 for an unreadable one, **(observed)**): `ERROR: could not open
+d3proc <name>` (§50), `ERROR: could not open recoFile <name>` (§51), `ERROR: could not open acqpFile
+<name>` (§52), `ERROR: could not open dataFile <name>` (§54), the name as the caller gave it. A
+folder opens; its first read fails, so no line is read and the reader gives 1 with `errno` 21,
+EISDIR **(observed)**. An empty file gives 1 and changes nothing. Values a file does not give (a
+parameter missing, or its value without the number the reader expects: an empty value line, a word) are
+left as the caller had them **(observed**: the open probe sets them to -7 first and prints them**)**;
+in a whole study read, they are memory never written (FS-401). Lines after the first one named `END`
+are not read **(observed)**. No reader runs on threads.
 
 ## 49. A parameter line (`splitParameterValue`)
 
-A line that holds `##` anywhere and, after it, `=`: the name is what lies between them, the value
-what follows the `=`, with every `(` and `)` made a blank and cut at its first newline (a CR
-before it stays); the line itself ends at the `=` afterwards (what is printed of it later shows
-only the text before the `=`). Another line: 0 (skipped). Names of 256 bytes or more and values of
+A line (to its first zero byte) that holds `##` anywhere and, after its first `##`, an `=`: the
+result is 1; the name is what lies between that `##` and the first `=` after it (it may be empty,
+hold blanks, parentheses or another `##`), the value what follows that `=` up to the line's end,
+with every `(` and `)` made a blank and cut at its first newline (a CR before it stays, and so does
+a CR with no newline after it; a later `##` or `=` is part of the value); the line itself ends at the
+`=` afterwards (what is printed of it later shows only the text before the `=`, any text before the
+`##` included). Another line: 0, and the name and value are not written (skipped). **(Observed**:
+the open probe's `bsp` on lines with and without `##` and `=`, text before `##`, `###`, parentheses,
+CR LF, a lone CR, a newline inside, a zero byte inside, names of 200 to 300 and values of 100 to 600
+bytes, in buffers of 4,096 bytes**)**. Names of 256 bytes or more and values of
 128 bytes or more (counting the newline) overflow the readers' buffers: FS-259 (both modes: the
 whole name and value, noted).
 
 ## 50. The reconstruction's sizes (`readBrukerD3proc`)
 
-Lines up to one named `END`: `$IM_SIX`, `$IM_SIY` → width, height (`%d` of the value); `$IM_SIZ`
-and `$IM_SIT` → depth (each sets it: the depth is the later of the two in the file, kept in both
-modes: a deliberate-looking choice, see the findings); `$DATTYPE`: `ip_short` → short (4),
-`ip_int` → int (1), another → `ERROR: currently only short and int types are supported
-(Value=<v>).` + newline (standard error) and 0. Other lines are skipped. 1 at the end. The count of
-frames is never set. (The type it gives is not used by `brukerRead`.)
+Lines up to one named `END`: `$IM_SIX`, `$IM_SIY` → width, height (`%d` of the value: `( 4 )` gives 4,
+a value without a number leaves the variable); `$IM_SIZ` and `$IM_SIT` → depth (each sets it: the
+depth is the later of the two in the file, kept in both modes: a deliberate-looking choice);
+`$DATTYPE`: the whole value compared exactly, `ip_short` → short (4), `ip_int` → int (1), another
+(a CR at its end, a blank before it, capitals, an empty value) → `ERROR: currently only short and
+int types are supported (Value=<v>).` + newline (standard error, the value as it stands, CR
+included) and 0, the variables set before it kept. Other lines are skipped. 1 at the end. The count
+of frames is never set. (The type it gives is not used by `brukerRead`, but a study whose `d3proc`
+fails is not read: §54.) **(Observed**: `bd3`**)**.
 
 ## 51. The reconstruction (`readBrukerReco`)
 
 Lines up to one named `END`, into the transform (§53):
-- `$RECO_transposition`: the next line's `%d`; no next line: `ERROR: value must follow
-  RECO_transposition` (no newline) and 0.
+- `$RECO_transposition`: the next line's `%d` (the next line is read whole, not split: §49 does not
+  apply to it); no next line: `ERROR: value must follow RECO_transposition` (no newline) and 0.
 - `$RECO_fov`, `$RECO_size`, `$RECO_ft_size`: the dimension `%d` of the value (a reader-wide
   dimension, 0 at the start, kept when the value has no number); `$RECO_fov` also stores it as the
   transform's dimension. A dimension other than 3: `INFO: fov dimension is <d>. The data is not a 3D
   volume.` (`size`, `ft_size` likewise; standard error, newline). Then the next line (none:
   `ERROR: value must follow RECO_fov`, or `RECO_size` for both of the others; no newline; 0): for
   dimension 3 three numbers (`%lf %lf %lf`, or `%d %d %d` for the sizes), for 2 two and the third
-  set to the first; for another nothing.
+  set to the first; for another nothing (the next line is still taken). Only `$RECO_fov` sets the
+  record's dimension; `$RECO_size` and `$RECO_ft_size` set the reader-wide one alone.
 - `$RECO_wordtype`: a value whose first 13 characters are `_16BIT_SGN_IN` → short, `_32BIT_SGN_IN`
-  → int; another: `INFO: unsupported data type <v>` + newline (standard error) and 0.
+  → int (so `_16BIT_SGN_IN` itself and `_16BIT_SGN_INTxyz` are short, **observed**); another (shorter,
+  `_8BIT_UNSGN_INT`, `_32BIT_FLOAT`, empty): `INFO: unsupported data type <v>` + newline (standard
+  error, the value as it stands) and 0, without the voxel sizes of the end (the file stays open, FS-260).
 - `$RECO_mode`: `INFO: reconstruction mode was <v>`; `ORIGIN` (no `$`): `INFO: software by <v>`
   (standard output, newline).
-Then, for each axis, the voxel size `fov × 10 / size` and the offset `(−vox × (ft_size − 1)) / 2` in
-double precision (x86-64's NaN rules, as `specs/freesurfer-maths.md` states them). 1. The file stays open in FreeSurfer
+Then, for each axis, the voxel size `(fov × 10) / size` and the offset `((−vox) × (ft_size − 1)) / 2` in
+double precision (`ft_size − 1` an integer; x86-64's NaN rules, as `specs/freesurfer-maths.md` states
+them), from whatever the record holds, values the file did not give included (**observed**: the
+probe's marks of -7 give 10 and 40; a size 0 gives an infinite voxel size, and a Fourier size 1 with
+it a NaN offset). 1. The file stays open in FreeSurfer
 (FS-260: larmorx closes it; nothing a caller sees changes). larmorx also reads `$RECO_byte_order`
 (`bigEndian` or not) for FS-404.
 
 ## 52. The acquisition (`readBrukerAcqp`)
 
 Lines up to one named `END`:
-- `OWNER`: the next two lines each printed `INFO: <line>` (standard output, the line with its own
-  newline); at the end of the file `warning, no lines read by fgets` (standard error, newline) and
-  the line buffer printed as it stands: the line read before it, or, when none was, the `OWNER`
-  line's text before its `=` (§49), without a newline.
+- `OWNER`: the next two lines (read whole, not split) each printed `INFO: <line>` (standard output,
+  the line with its own newline). For each of the two that the file lacks: `warning, no lines read
+  by fgets` (standard error, newline), then `INFO: ` and the line buffer as it stands (standard
+  output): the line read before it, or, when none was, the `OWNER` line's text before its `=` (§49,
+  any text before its `##` included), without a newline of its own (**observed**: `##OWNER=nmrsu` as
+  the last line prints `INFO: ##OWNERINFO: ##OWNER` and two warnings; with one line `one` after it,
+  `INFO: one` twice and one warning).
 - `$ACQ_dim`: `%d` of the value into a reader-wide dimension (0 at the start); another than 3:
   `INFO: acqp tells the dimension is not 3 but <d>`, `INFO: usually the volume has multiple 2d
   slices`, `INFO: direction cosine info is meaningless.` (standard output, newlines).
 - `$ACQ_flip_angle`: `%lf` of the value into the angle, then the angle (read now or as it was) times
-  3.141592653589793, over 180 (radians).
+  3.141592653589793, over 180 (radians; a value without a number converts the caller's value,
+  **observed**).
 - `$ACQ_repetition_time`, `$ACQ_echo_time`, `$ACQ_inversion_time`, `$ACQ_read_offset`,
   `$ACQ_phase1_offset`, `$ACQ_slice_offset`: `%lf` of the next line; `$ACQ_grad_matrix`: nine
-  (`%lf` nine times with blanks, a blank at the end). No next line: `ERROR: float value must follow
-  <name without $>` (the gradient matrix's message names `ACQ_slice_offset`; no newline) and 0.
-1 at the end.
+  (`%lf` nine times with blanks, a blank at the end: as many as the line holds in a row, the others
+  left; more than nine: nine). The value line is the next line read whole. No next line: `ERROR: float
+  value must follow <name without $>` (the gradient matrix's message names `ACQ_slice_offset`; no
+  newline) and 0. The dimension is not stored (§51's record keeps `$RECO_fov`'s). 1 at the end.
+  **(Observed**: `bacq`**)**.
 
 ## 53. The geometry (`buildVoxToRASTransform`)
 
@@ -2326,30 +2376,162 @@ half rounded to float); `P = diag(1/vox) M` with the first two inverse sizes swa
 transposition is not 0. Dimension 3: the direction cosines are `P`'s first three columns (x, y, z;
 each column's rows r, a, s); another dimension: x = (−1, 0, 0), y = (0, 0, −1), z = (0, 1, 0). The
 voxel sizes are vox[0], vox[1], vox[2], the first two swapped when the transposition is exactly 1.
-`ras_good_flag` 1.
+`ras_good_flag` 1. Nothing else of the volume changes (its cached voxel-to-RAS matrix included: §54).
+The result is 1. **(Observed**: `bvx` on extents 0 to 6, transpositions 0, 1, 2 and -1, dimensions 0
+to 3, sizes, offsets and matrices with signed zeros, NaN, infinities, subnormal and huge values**)**.
 
 ## 54. A study (`brukerRead`) and its voxels
 
 `brukerRead(name, read_volume)`: §30 with messages and 1,024-byte names (FS-221 from 1,024); then
-`reco`, `d3proc`, `acqp` in that order (0 from any: NULL); a volume of the d3proc's width, height
-and depth and the reco's type (allocated with voxels, zeros, even for a header read); TR, TE, TI
-(rounded to float) and the flip angle; §53; with `read_volume`, the voxels: the volume's name
-becomes the `2dseq` path, the file opened (failure: `ERROR: could not open dataFile <f>`, no
-newline, NULL); a type other than bytes, short, float, int or long: `INFO: unknown size.  bail out`
-+ newline and NULL; then the voxels row by row (slice, then row), each row `width` voxels read at
-the row's start. A file that ends before the last row: NULL (FreeSurfer crashes there: FS-403).
+`reco`, `d3proc`, `acqp` in that order (0 from any: NULL; their messages in that order); a volume of
+the d3proc's width, height and depth and the reco's type (allocated with voxels, zeros, even for a
+header read, **observed**); TR, TE, TI (rounded to float) and the flip angle; §53. The volume's
+cached voxel-to-RAS matrix and its inverse (part 6's printed `i_to_r` and `r_to_i`) stay those of
+its allocation, the default geometry (x = (−1, 0, 0), y = (0, 0, −1), z = (0, 1, 0), voxel sizes 1,
+centre 0) for the d3proc's extents, not §53's; a study read by name (`mri_read`, §42) has the ones
+§53's geometry gives (**observed**: `bkr` against `mrd`); with `read_volume`, the voxels by
+`readBrukerVolume` (below); its 0 gives NULL. A `d3proc` that fails (§50: a `$DATTYPE` other than the two,
+CR LF line ends included) stops the study although its type is not used (**observed**).
+
+`readBrukerVolume(volume, name)`: with no volume, `ERROR: readBrukerMethod() must be called before
+readBrukerVolume` (standard error, no newline) and 0. Else the volume's name becomes `name`, the file is
+opened (failure: `ERROR: could not open dataFile <f>`, no newline, 0); a type other than bytes, short,
+float, int or long (unsigned 16-bit, for one): `INFO: unknown size.  bail out` + newline and 0 (the
+file stays open); then the voxels row by row (slice, then row), each row `width` voxels read at the
+row's start, 2 bytes a voxel (FS-402). A file that ends before a row is whole: the file closed, the
+volume released (the caller must not use it again) and 0; a study read so crashes FreeSurfer
+(FS-403). 1 at the end. **(Observed**: `brv` and `bkr`; `CRASH` lines where a
+study's `2dseq` is short**)**.
 - FS-401: values the files do not give (§50-52) are memory never written: both modes 0, noted.
 - FS-402: FreeSurfer reads 2 bytes per voxel whatever the type (a 32-bit row gets its first half
   from the file, the rest stays 0; a byte volume's rows overlap and the last lands past the
-  volume). Default: the type's size per voxel; `reproduce` FreeSurfer's reads (bytes past the
+  volume: **observed**, a 2 × 2 × 1 volume of the 16 bytes 1 to 16 holds `01 02 05 06` as bytes,
+  `01 02 03 04 00 00 00 00 05 06 07 08 00 00 00 00` as 32-bit integers or floats, and each 64-bit
+  voxel row its first 4 bytes). Default: the type's size per voxel; `reproduce` FreeSurfer's reads (bytes past the
   volume dropped), noted when the type is not short.
 - FS-404: FreeSurfer reads the voxels in the machine's byte order and ignores `$RECO_byte_order`.
   Default: `bigEndian` voxels byte-swapped; `reproduce` as they are; noted.
 `mri_read` of a study (§42, type 18 or found by §28) goes through `brukerRead`.
 
-## 55. Validation plan (part 7)
+## 55. Validation plan (part 7, black box)
 
-The probe's commands (`validation/probes/fs-io/`): `bsp` (`splitParameterValue` on single lines:
+Made ready for the clean room by the spec finisher's relay 35 (2026-12-16). The replica's own checks (§55.6, the
+replica author's record) are not part of this plan.
+
+### 55.1 The probe
+
+Part 7's commands on the same prebuilt probe as parts 1 to 6 (§9.1; the probe folder's README, "Commands of part 7",
+says what each takes and prints): `bsp` (§49 on one line, in buffers large enough for any name and value), `bd3`
+(§50), `brc` (§51) and `bacq` (§52) on a file (each of the caller's variables at a mark first: integers -7, doubles
+-7.0, so a value the file does not give shows as the mark; the record printed field by field), `bvx` (§53 on a given
+record and a volume header of given extents: the centre, the direction cosines, the voxel sizes and the RAS flag),
+`bkr` (§54's `brukerRead`, header or voxels: the volume in part 6's form) and `brv` (§54's `readBrukerVolume` on a
+volume of a given type and extents, or none). A study is also read by name through part 6's `mrd` (`mri_read` by the
+type 18 and found by the name, §28). The case's files are part 4's entries (studies are folders of them). Part 7's
+commands cannot reach FreeSurfer's licence check (the README's "The licence check": `licence_reach.py` on the rebuilt
+probe still finds part 6's six commands only). The probe was rebuilt for part 7 (from commit fb67c254, sha256
+`a7fb7edf...`; the build adds part 7's calls); parts 1 to 6's cases are unchanged and their hashes were checked on it
+(§9.2, §18.2, §24.2, §33.2, §39.2, §47.2): 32 of their 34 hashes are unchanged at seed 7 in five passes (through the
+cache with every entry re-run, twice from it, twice without it); `irules2` and `imat4` changed only on memory lines
+and, for `irules2`, on the two lines of a number cut by the end of the file that take a stack address (FS-167; §18.2's
+and §39.2's notes); with `--seed 13` the same two changed (`irules2` holds fixed cases), the other 32 not
+**(observed)**.
+
+### 55.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively). **(observed)**
+on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry
+re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-16, log
+`oracles/logs/fs-io-probe-r35-final-2026-12-16.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ibsp` | 49 | 300 | 0 | 0 | 0 | `d9e5b08aefcf3fdca9655520e91215227d28d687d9fcd7956d554600f81be9ac` |
+| `ibrk` | 50 to 52 | 600 | 0 | 0 | 0 | `2304d50129207007a660e7fe2babc2ed08ea74f639040c74ab0b71b3c74d5343` |
+| `ibvx` | 53 | 300 | 0 | 0 | 0 | `f4d1203d5aa272ce8746fdabd3ddc40709ce3c42bb470667983072e17a09beb4` |
+| `ibkr` | 54 | 400 | 63 | 1 | 0 | `4e529640acd20712362ab11cb39dba16463b80398595d0d33414359ce8e4dee8` |
+| `irules7` | 49 to 54 | 84 | 0 | 0 | 0 | `e576d63e81bf111a44aa3536698118c4ba4521cf0bcf8593169fe50d1918c47e` |
+| all | | 1,684 | 63 | 1 | 0 | |
+
+(`irules7`'s whole studies come from a sequence of their own, the same for every seed: its hash in five passes and
+at seed 13, log `oracles/logs/fs-io-probe-r35-irules7-2026-12-16.log`.) With `--seed 13`, without the cache, the same
+day: `ibsp` `9a8cba97...` (0 memory or crash), `ibrk` `4b369989...` (0), `ibvx` `d8638020...` (0), `ibkr`
+`e05234db...` (85 memory or crash, 1 exit), `irules7` as above (**(observed)**).
+
+The groups are the README's: `ibsp` (§49: 300 lines made of a prefix (none, `$$ `, `ab`, `#`, `# #`, `=`, `x=`), a
+mark (`##`, `#`, `###` or none), a name (the readers' names, an empty one, blanks, parentheses, `##` inside, or 200 to
+300 bytes), `=` (none, one, two, followed by a blank), a value (parentheses, blanks, `x=y`, `##z=1`, or 100 to 600
+bytes) and an end (a newline, CR LF, none, two newlines, a newline inside, a lone CR, a zero byte inside)), `ibrk` (§50
+to §52: 600 files, a third each read by `bd3`, `brc` and `bacq`: a title and a comment, the reader's parameters
+in ParaVision's form, complete or with one or two of them removed or given odd values (blanks, signs, hexadecimal,
+`2147483648`, `99999999999`, words, nothing; for reals also `nan`, `-inf`, `INF`, `1e400`, `-1e-400`, `0x1p3`, `1.5e`,
+`.5`, `4.9e-324`), `d3proc`'s other data types, `reco`'s dimensions 2, 1, 4 and 0 and its other word types, `acqp`'s
+dimensions 2, 1 and 0, gradient matrices of 0 to 9 numbers, the owner with fewer than two lines after it, a value line
+missing at the end of the file; `##END=` with a line after it or no `##END=`; CR LF line ends, a line of 511 bytes
+and more taken in pieces, a missing last newline; a missing file and a folder), `ibvx` (§53: 300 records: extents 0
+to 6, transpositions 0, 1, 2, -1, dimensions 0 to 3, voxel sizes and offsets of plausible values or 0, −0, NaN,
+±infinity, 1e-310, 3e38 and −2.5, three gradient matrices with an entry replaced by those at times), `ibkr` (§54: 400
+lines: 80 % studies in `w/s` or `w/1` (named with a trailing `/` at times), three-quarters of them complete, short or
+32-bit voxels, little- or big-endian, a `2dseq` of 2 bytes a voxel (FreeSurfer's length), the type's length, half,
+a byte less or more, or longer; a file missing at times; read by `bkr` with or without the voxels (60 %) or by `mrd`
+of type 18 or found by the name; 20 % `brv` on volumes of 32-bit integers, 64-bit integers, floats, shorts or
+unsigned 16-bit voxels of 1 to 3 × 1 to 3 × 1 to 2 and files of 2 bytes a voxel, a byte less, 4 or 8 bytes a voxel,
+or empty) and the fixed cases of `irules7` (each reader on a missing file, a folder, an unreadable file and an empty
+file; `$DATTYPE`'s values with a CR, a blank before, capitals, empty; `$IM_SIT` before and after `$IM_SIZ`, `( 4 )`, a
+line after `##END=`, two parameters on one line; each word type's 13-character rule; `reco`'s dimensions 2, 1, 4 and 0;
+each value missing at the end of the file; the mode, origin and byte-order lines; `1e400`, `nan` and `-inf` as fields
+of view; the owner's lines missing; `$ACQ_dim` 2 and `( 3 )`; flip angles without a number; each value line missing;
+3 and 10 numbers for the gradient matrix; whole studies of both word types in both byte orders read whole, as a header
+and by `mri_read`; a study missing each of its files, a missing name, a file for a folder; `brv` on each type of a
+2 × 2 × 1 volume, a missing file and no volume). The memory and crash lines are all `ibkr`'s: 41 crashes, each a study read with
+its voxels whose `2dseq` is shorter than its volume (FS-403: `CRASH 6` 25 times, `CRASH 11` 16 times), and 22 memory
+lines (their four runs differ) on studies whose files lack a value or give one without the number the reader expects
+(an empty value line, `abc`, a value line missing: FS-401). The exit is a `d3proc` that asks for a
+depth of -2: `error: could not allocate memory for -2 slices`, status 1 (the volume's allocation). The other groups
+have none: each reader's variables start at the probe's marks, so a value a file does not give is the mark there.
+
+### 55.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect (FS-402 where the type is not short, FS-404 where the voxels are big-endian); in both modes
+on a line where it noted FS-401 (a value the study's files do not give: FreeSurfer's is memory it never wrote, the
+candidate's 0) or FS-403 (a `2dseq` shorter than the volume: FreeSurfer crashes, the candidate gives no volume).
+Every other line is compared in both modes: the result, every printed variable and field, the volume's every
+printed field and voxel, `errno`, every message byte for byte (the open messages without their newline, the
+`INFO:` lines of §50 to §52 and §30, the owner's lines and warnings). FS-259 is not reached: the readers' lines here
+keep names under 256 bytes and values under 128 (§55.5). The probe as its own candidate: no unexplained difference in
+part 7 in either mode (its 1,684 lines identical with `--mode fix`; with `--mode reproduce` 1,683 identical and 1 where
+neither finished, a crash of FS-403) **(observed**, 2026-12-16, log `oracles/logs/fs-io-probe-r35-final-2026-12-16.log`**)**;
+the whole loop (parts 1 to 7, 16,577 calls) with `--mode fix` 16,375 identical, 25 neither finished, 177 memory lines and
+no unexplained difference; with `--mode reproduce` 16,225 identical, 29 neither finished, 322 memory lines and 1 line
+whose FreeSurfer result depends on the environment's size (`irules2`'s `ctr` of FS-189, as §47.3 says).
+
+### 55.4 The defects of part 7 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-221 | a study's name of 1,024 bytes or more (§30, §54) | used whole | the same | not reached (part 4's `idf` holds §30's names) |
+| FS-259 | a parameter name of 256 bytes or more or a value of 128 or more in a reader (§49) | the whole name and value, noted | the same | not reached by the readers; `bsp` shows the whole name and value |
+| FS-260 | the `reco` file (and a file refused for its type) stays open (§51, §54) | closed | closed | nothing a caller sees |
+| FS-401 | a value the study's files do not give is memory never written (§48, §54) | 0, noted | 0, noted | allowed in both modes |
+| FS-402 | 2 bytes read a voxel whatever the type (§54) | the type's size a voxel | FreeSurfer's reads (bytes past the volume dropped), noted when the type is not short | compared in `reproduce`; `fix` with a notice |
+| FS-403 | a `2dseq` shorter than the volume crashes FreeSurfer (§54) | no volume | no volume | allowed in both modes |
+| FS-404 | `$RECO_byte_order` ignored (§51, §54) | `bigEndian` voxels byte-swapped | as they are | compared in `reproduce`; `fix` with a notice |
+
+### 55.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: FS-259's long names and
+values inside the readers (FreeSurfer's result there depends on its memory), FS-260's open files (a program reading
+many studies), study names near FreeSurfer's 1,024-byte limits (FS-221; part 4's §30 cases), volumes beyond the
+probe's 1 GiB of address space (a `d3proc` asking for one ends the probe's call), other platforms' `errno` values and
+messages (Linux's are the reference). Golden cases for the other platforms are the clean room's own (CLAUDE.md rule
+10).
+
+### 55.6 What the replica measured (not part of this plan)
+
+The replica author's own probe (`validation/probes/fs-io/`, closed to the clean room), its commands: `bsp` (`splitParameterValue` on single lines:
 with and without `##` and `=`, text before `##`, parentheses, CR LF, long values), `bd3`, `brc`,
 `bacq` (each reader on a generated file with the caller's values at -7: complete files and files
 with missing, odd, unsupported or cut lines, `##END=` with lines after it, a missing file), `bvx`

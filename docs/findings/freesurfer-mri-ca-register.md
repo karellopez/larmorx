@@ -774,3 +774,26 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   as `float`s). Still not ported: `-L` with a morph as the registration and `-X` with relabelling.
   Checked: `program.py`'s `prev`, `long`, `prevmissing`, `longreg` (`small.lta` as the
   registration), `longregmissing` identical in `reproduce` (the written volumes too).
+
+## Speed at one thread and two more heads (relay 71)
+
+`validation/probes/fs-speed/time_ca_register.sh` with one thread (FreeSurfer's `OMP_NUM_THREADS=1`, the port's
+`--n-threads 1`), recon-all's whole call on ds000005-sub-01-classic, both programs alternating in one 12 GiB box,
+the replica built from 8f6dc9f5 (tracks C, D, E and the clean room running beside it, load average 17 to 21):
+
+| round | FreeSurfer | larmorx | ratio |
+|---|---|---|---|
+| 1 | 5,309.0 s | 3,256.2 s | 1.63 |
+| 2 | 4,194.6 s | 2,813.8 s | 1.49 |
+
+The two ratios lie within 10 % of each other, so two rounds stand (the orchestrator's rule); the port's slower run
+(3,256.2 s) against FreeSurfer's faster one (4,194.6 s): 1.29 times as fast. Every pair wrote the same morph and
+label intensities. With relay 70's tables the speed rule holds at 1, 4 and 8 threads.
+
+Replays of the recorded step (the replay tool, the port at 8 threads, 130968e8's build): ds000228-sub-pixar008
+and ds005003-sub-RS001 (classic, recorded at one thread) REPRODUCED in `reproduce` (791.7 s and 895.0 s against
+5,654.8 s and 6,583.8 s recorded at one thread) and in `fix` (1,188.6 s and 1,414.2 s; with ds000005's of relay
+70: three heads). The default mode ran 1.5 and 1.6 times as long as `reproduce` on the same heads, one after the
+other with less load beside it: to be measured and profiled (relay 72; the timings so far are `reproduce`'s). R29.4's
+FS-1481 count (`LARMORX_MEASURE_FS1481` in the `reproduce` runs): the first step of a search's range never
+folded the morph on these two heads (0 lines each).

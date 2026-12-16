@@ -3721,6 +3721,10 @@ defects! {
         "mri_tessellate sizes two of its tables as 600 and 800 times a slice's voxels in int arithmetic: for slices of more than 3,579,139 voxels the size wraps, so the program stops with 'Cannot calloc()' (a negative size) or writes past a table too small (a crash); larmorx's tables are what the program uses by default, noted (reproduce: FreeSurfer's end)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1396 = "FS-1396", "FreeSurfer", true,
+        "mris_extract_main_component ends with status 0 (after its last message, done) when its output surface cannot be written: larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+    FS_1397 = "FS-1397", "FreeSurfer", true,
+        "mris_extract_main_component numbers a surface's connected components in 16-bit vertex marks: from the 32,768th component on the numbers do not fit, so no further vertex joins a component (each later vertex is printed as a component of its own with nothing counted, X=0 at (-nan, -nan, -nan)), and from the 65,537th the numbers wrap onto earlier ones, whose vertices may then be kept with the main component; larmorx numbers them in full by default (reproduce: FreeSurfer's), noted when a surface has more than 32,767 components";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

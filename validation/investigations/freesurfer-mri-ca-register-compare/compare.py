@@ -1203,9 +1203,9 @@ def steps(args: argparse.Namespace) -> int:
             return recorded_log(args.head)
         return (work(args.head, variant) / "register.log").read_text(errors="replace").splitlines()
 
-    found = sorted(
+    found = sorted(  # FreeSurfer's own band runs only (recon-all's arguments)
         p.name for p in work(args.head, "ref").parent.iterdir()
-        if (p / "register.log").is_file() and not p.name.startswith(("cand-", "exp-")))  # fmt: skip
+        if (p / "register.log").is_file() and p.name in (*REALISATIONS[1:], "t8"))  # fmt: skip
     names = args.variants.split(",") if args.variants else ["recorded", *found]
     runs_ = {v: log_descents(read(v)) for v in names}
     cand = None

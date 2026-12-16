@@ -3755,6 +3755,10 @@ defects! {
         "mri_ca_register with several input volumes on several threads: the intensity energy's distances share their working memory between the threads, so the morph changes from run to run; larmorx gives the one-thread result for any thread count";
     FS_1486 = "FS-1486", "FreeSurfer", true,
         "mri_ca_register with an unsigned 16-bit input: FreeSurfer never blurs it (three errors per blur, the input unchanged; -B does nothing); larmorx blurs it as the other integer inputs by default";
+    FS_1347 = "FS-1347", "FreeSurfer", true,
+        "mri_ca_register -nobright crashes (signal 11) when the transform takes an image voxel outside the atlas, as it does for most images; larmorx takes such a voxel as non-brain by default (reproduce: the crash)";
+    FS_1348 = "FS-1348", "FreeSurfer", true,
+        "mri_ca_register -nobright on an image whose histogram has no peak (only zeros) takes its brightness threshold from memory contents; larmorx uses 0, with a notice";
     FS_1484 = "FS-1484", "FreeSurfer", true,
         "mri_ca_register -scale_smoothness 0 with -DIST: the distance weight is divided by 16 between passes and not restored after the registration; kept in both modes until measured";
     FS_1485 = "FS-1485", "FreeSurfer", true,

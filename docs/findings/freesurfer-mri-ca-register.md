@@ -740,3 +740,17 @@ for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thr
   missing or has a zero mean or whose input is zero, as never using the likelihood
   (`GCAMignoreZero`). `program.py`'s `renorm`, `renormbad`, `nozero`, `zero1`: identical in
   `reproduce`; `renormbad` ends with FS-1471's clear error by default.
+- **`-nobright`** (`remove_bright_stuff`, relay 71): ported whole (the non-brain mask from the
+  prior points without labels and the zero voxels, dilated `nint(5 pow(voxel volume, 1/3))`
+  times; the histogram's last peak; the bright voxels and their brighter neighbours; their
+  segments erased where they touch the mask). FS-1347 (a): `getGCAP` gives `NULL` for a voxel the
+  transform takes outside the atlas's prior grid and `remove_bright_stuff` reads `nlabels` through
+  it: a crash (signal 11) at once, on the small case and on ds000005's recorded inputs
+  (recon-all's call with `-nobright`: `removing bright non-brain structures...`, then status 139
+  with the rest of standard output lost in stdio's buffer). By default such a voxel is non-brain
+  (as a voxel without labels; rule A), with a notice; `reproduce` the crash at the first such
+  voxel (standard output cut as stdio's buffer cuts it). FS-1348 (a): an image whose histogram has
+  no peak makes FreeSurfer read a bin before the first; 0 here, with a notice. Checked:
+  `program.py`'s `small-nobright` (the official crash and its cut output reproduced; the default
+  runs to the end) and `renorm-nobright` (the renormalization case with a transform shrunk by 0.9
+  so every voxel stays inside the atlas: identical in both modes).

@@ -32,14 +32,20 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_271, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477};
+use larmorx_core::defects::{
+    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477,
+};
 use larmorx_core::math::Libm;
-use larmorx_freesurfer_core::cstd::{atof, atoi};
-use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
+use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
+use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::help_xml::output_help_xml;
+use larmorx_freesurfer_core::histo::{
+    histo_find_end_of_peak, histo_find_last_peak, histo_find_start_of_peak, histo_smooth,
+};
 use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, ERROR_NOMEMORY, ERROR_UNSUPPORTED, Fatal,
+    NO_ERROR,
 };
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::sse;
@@ -50,6 +56,7 @@ use larmorx_freesurfer_core::utils::{
 };
 use larmorx_freesurfer_core::version::handle_version_option;
 use larmorx_freesurfer_filter::conv::mri_gaussian1d;
+use larmorx_freesurfer_filter::segment::mri_segment;
 use larmorx_freesurfer_filter::t2mask::mri_mask_with_t2_and_aparc_aseg;
 use larmorx_freesurfer_gca::blur_ushort::blur_input;
 use larmorx_freesurfer_gca::covar::gca_regularize_covariance;
@@ -61,7 +68,7 @@ use larmorx_freesurfer_gca::flash::{
     gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
     gca_renormalize_to_flash,
 };
-use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca};
+use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_source_voxel_to_prior};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::{
     CURRENT_POSITIONS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name, gcam_alloc,
@@ -82,20 +89,25 @@ use larmorx_freesurfer_gca::histoscale::{gca_free_gibbs, gca_histo_scale_image_i
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
+use larmorx_freesurfer_gca::samples::template_to_prior_matrix;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
 };
 use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX};
-use larmorx_freesurfer_mri::mri::{Mri, mri_alloc_sequence, mri_copy_header};
-use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
+use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header};
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
     Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter,
+    is_unknown,
 };
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
-use larmorx_freesurfer_volume::mriset::mri_mask;
-use larmorx_freesurfer_volume::sample::SAMPLE_TRILINEAR;
+use larmorx_freesurfer_volume::mrihisto::mri_histogram;
+use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
+use larmorx_freesurfer_volume::sample::{SAMPLE_TRILINEAR, sample_volume};
 use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -483,6 +495,261 @@ fn read_renormalization(
         intensities.push(f2);
     }
     Ok((labels, intensities))
+}
+
+/// `remove_bright_stuff(mri, gca, transform)` (`-nobright`, `main` 2384-2565; relay 71): nothing
+/// for an atlas of several inputs. Each voxel (x, then y, then z) whose prior point (through the
+/// transform) has no label or only the unknown one is non-brain (1), one whose value is 0 (`FZERO`
+/// of `MRIsampleVolume`) is marked 128; that mask dilated `nint(5 pow(voxel volume, 1/3))` times.
+/// The volume's histogram (`MRIhistogram`, bin 0 emptied) smoothed (`HISTOsmooth` 2); the voxels
+/// brighter than the bin at the end of its last peak (`HISTOfindLastPeak` 5, 0.1;
+/// `HISTOfindEndOfPeak` 0.01: `removing voxels brighter than <t>`) marked, then the neighbours (3 x 3
+/// x 3, the index tables at the edges) of marked voxels brighter than the bin at the peak's start
+/// (`HISTOfindStartOfPeak` 0.1); the marked voxels' connected segments (`MRIsegment` 1..255,
+/// `<n> bright voxels found - <s> segments`); each segment with a voxel in the non-brain mask
+/// erased (its voxels set to 0; `<n> bright voxels erased`).
+///
+/// **FS-1347:** a voxel whose prior point falls outside the atlas's prior grid has no prior
+/// (`getGCAP` gives `NULL`) and FreeSurfer reads through it: a crash (signal 11) whenever the
+/// transform takes a voxel outside the atlas, as for most images. By default such a voxel is
+/// non-brain as a voxel without labels is (rule A), with a notice; `reproduce` the crash (status
+/// 139) at the first such voxel. **FS-1348:** an image whose histogram has no peak (only zeros)
+/// makes FreeSurfer read a bin before the first (memory contents); here 0, with a notice.
+fn remove_bright_stuff(
+    g: &mut Globals,
+    r: &mut Run,
+    mri: &mut Mri,
+    gca: &Gca,
+    transform: &mut Transform,
+) -> Result<(), Fatal> {
+    if gca.ninputs > 1 {
+        return Ok(());
+    }
+    let (w, h, d) = (mri.width, mri.height, mri.depth);
+    let mut mri_tmp = mri_alloc(g, r.out, r.err, w, h, d, MRI_UCHAR)?;
+    let mut nonbrain = mri_alloc(g, r.out, r.err, w, h, d, MRI_UCHAR)?;
+    let tal = template_to_prior_matrix(gca);
+    let fz = |v: f64| v.abs() < f64::from(f32::EPSILON);
+    let mut outside = 0usize;
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let (code, pp) = gca_source_voxel_to_prior(
+                    g,
+                    r.out,
+                    r.err,
+                    r.env,
+                    gca,
+                    &tal,
+                    transform,
+                    [x, y, z],
+                )?;
+                let gcap = if code == NO_ERROR {
+                    gca.prior(pp[0], pp[1], pp[2])
+                } else {
+                    None
+                };
+                let no_labels = match gcap {
+                    Some(p) => {
+                        p.nlabels == 0 || (p.nlabels == 1 && is_unknown(i32::from(p.labels[0])))
+                    }
+                    None => {
+                        if g.notices.reproduce() {
+                            g.notices.add(
+                                &FS_1347,
+                                format!("{NAME}: -nobright: voxel ({x}, {y}, {z}) has no prior point (outside the atlas): FreeSurfer reads through a null pointer and crashes"),
+                            );
+                            // standard output keeps only what stdio would have written (the buffer is lost)
+                            return Err(Fatal::Exit(SEGFAULT));
+                        }
+                        outside += 1;
+                        true
+                    }
+                };
+                if no_labels {
+                    mri_set_vox_val(g, r.err, &mut nonbrain, x, y, z, 0, 1.0, 0)?;
+                } else {
+                    let mut val = 0.0f64;
+                    sample_volume(
+                        g,
+                        r.err,
+                        mri,
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(z),
+                        &mut val,
+                    );
+                    if fz(val) {
+                        mri_set_vox_val(g, r.err, &mut nonbrain, x, y, z, 0, 128.0, 0)?;
+                    }
+                }
+            }
+        }
+    }
+    if outside > 0 {
+        g.notices.add(
+            &FS_1347,
+            format!("{NAME}: -nobright: {outside} voxels without a prior point (outside the atlas) taken as non-brain (FreeSurfer crashes at the first)"),
+        );
+    }
+    // dilate it by 0.5 cm
+    let libm = Libm::new(g.mode());
+    let vol = sse::mul(sse::mul(mri.xsize, mri.ysize), mri.zsize);
+    let five_mm = nint(
+        g,
+        sse::mul64(5.0, libm.pow(f64::from(vol), f64::from(1.0f32 / 3.0f32))),
+    );
+    note_glibc07(g, &libm, "pow");
+    for _ in 0..five_mm {
+        mri_dilate(g, r.out, r.err, Pair::Given(&nonbrain, &mut mri_tmp))?;
+        mri_copy(g, r.out, r.err, &mri_tmp, Some(&mut nonbrain))?;
+    }
+    mri_clear(g, r.err, &mut mri_tmp)?;
+    let mut hst = mri_histogram(g, r.err, mri, 0)?;
+    if !hst.counts.is_empty() {
+        hst.counts[0] = 0.0;
+    }
+    let hs = histo_smooth(g, &hst, None, 2.0)
+        .into_new()
+        .expect("a new histogram");
+    let peak = histo_find_last_peak(&hs, 5, 0.1);
+    let bin = |g: &mut Globals, b: i32| -> f32 {
+        if b >= 0 && (b as usize) < hs.bins.len() {
+            hs.bins[b as usize]
+        } else {
+            g.notices.add(
+                &FS_1348,
+                format!("{NAME}: -nobright: the histogram's bin {b} does not exist (FreeSurfer reads memory contents): 0"),
+            );
+            0.0
+        }
+    };
+    let end = histo_find_end_of_peak(g, &hs, peak, 0.01);
+    let thresh = bin(g, end);
+    let _ = writeln!(
+        r.out,
+        "removing voxels brighter than {}",
+        fmt_f(f64::from(thresh), 2, 1)
+    );
+    let mut num = 0i32;
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let mut val = 0.0f64;
+                sample_volume(
+                    g,
+                    r.err,
+                    mri,
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(z),
+                    &mut val,
+                );
+                if val > f64::from(thresh) {
+                    num += 1;
+                    mri_set_vox_val(g, r.err, &mut mri_tmp, x, y, z, 0, 128.0, 0)?;
+                }
+            }
+        }
+    }
+    // relax the threshold somewhat: the neighbours of marked voxels above it
+    let end = histo_find_start_of_peak(g, &hs, peak, 0.1);
+    let thresh = bin(g, end);
+    let tmp2 = mri_copy(g, r.out, r.err, &mri_tmp, None)?
+        .into_new()
+        .expect("a copy of the marks");
+    let clamp = |v: i32, n: i32| v.clamp(0, n - 1);
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                if mri_get_vox_val(g, r.err, &tmp2, x, y, z, 0, 0)? == 0.0 {
+                    continue;
+                }
+                for xk in -1..=1 {
+                    let xi = clamp(x + xk, w);
+                    for yk in -1..=1 {
+                        let yi = clamp(y + yk, h);
+                        for zk in -1..=1 {
+                            let zi = clamp(z + zk, d);
+                            let mut val = 0.0f64;
+                            sample_volume(
+                                g,
+                                r.err,
+                                mri,
+                                f64::from(xi),
+                                f64::from(yi),
+                                f64::from(zi),
+                                &mut val,
+                            );
+                            if val > f64::from(thresh) {
+                                num += 1;
+                                mri_set_vox_val(g, r.err, &mut mri_tmp, xi, yi, zi, 0, 128.0, 0)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let seg = mri_segment(g, r.out, r.err, &mri_tmp, 1.0, 255.0)?;
+    let _ = writeln!(
+        r.out,
+        "{num} bright voxels found - {} segments",
+        seg.nsegments
+    );
+    let mut num = 0i32;
+    for (i, mseg) in seg
+        .segments
+        .iter()
+        .take(seg.nsegments.max(0) as usize)
+        .enumerate()
+    {
+        let mut erase = false;
+        for v in &mseg.voxels {
+            let nb = mri_get_vox_val(
+                g,
+                r.err,
+                &nonbrain,
+                i32::from(v.x),
+                i32::from(v.y),
+                i32::from(v.z),
+                0,
+                0,
+            )?;
+            if nb > 0.0 {
+                erase = true;
+                break;
+            }
+        }
+        if erase {
+            if verbose_on(g) {
+                let _ = writeln!(
+                    r.out,
+                    "erasing segment {i} ({} voxels) with centroid at ({}, {}, {})",
+                    mseg.voxels.len(),
+                    fmt_f(f64::from(mseg.cx), 2, 0),
+                    fmt_f(f64::from(mseg.cy), 2, 0),
+                    fmt_f(f64::from(mseg.cz), 2, 0)
+                );
+            }
+            for v in &mseg.voxels {
+                mri_set_vox_val(
+                    g,
+                    r.err,
+                    mri,
+                    i32::from(v.x),
+                    i32::from(v.y),
+                    i32::from(v.z),
+                    0,
+                    0.0,
+                    0,
+                )?;
+                num += 1;
+            }
+        }
+    }
+    let _ = writeln!(r.out, "{num} bright voxels erased");
+    Ok(())
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -1816,7 +2083,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         ));
     }
     if o.remove_bright {
-        return Err(not_ported(g, r, "-nobright (remove_bright_stuff)"));
+        remove_bright_stuff(g, r, &mut mri_inputs, &gca, &mut transform)?;
     }
     if !fz(o.blur_sigma) {
         let kernel = mri_gaussian1d(g, r.out, r.err, o.blur_sigma as f32, 100)?;

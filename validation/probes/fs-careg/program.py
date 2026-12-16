@@ -194,6 +194,9 @@ SMALL: dict[str, list[str]] = {
     "renormbad": ["-renorm", "labels_bad.txt", "-levels", "1", "-n", "1", *S],
     "nozero": ["-Z", "0", "-levels", "2", *S],
     "zero1": ["-Z", "1", "-levels", "1", "-n", "1", *S],
+    # -nobright (remove_bright_stuff): the small case's transform takes voxels outside the atlas
+    # (FreeSurfer crashes: FS-1347)
+    "nobright": ["-nobright", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
@@ -207,6 +210,8 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "align-combos": (["-nobigventricles", "-align-after", *R], {"FS_USE_HISTO_COMBOS": "1"}),
     "align-exit": (["-nobigventricles", "-align-after", *R], {"EXIT_AFTER_INT": "1"}),
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
+    # relay 71: -nobright with a transform that keeps every voxel inside the atlas
+    "nobright": (["-nobright", "-levels", "1", "-n", "1", "-T", "renorm_in.lta", *R[2:]], {}),
 }
 
 R2 = ["-T", "renorm2.lta", "renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "out.m3z"]
@@ -370,7 +375,16 @@ def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
     case = ws / "oracles" / "inputs" / "fs-careg" / "renorm"
     case.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(EXAMPLE), "renorm", str(case)], check=True)
-    return "renorm", {k: case / k for k in ("renorm.mgh", "renorm.gca", "renorm.lta")}
+    # renorm_in.lta (relay 71): the transform shrunk by 0.9 about the volume's middle, so every
+    # voxel falls inside the atlas's prior grid
+    lta = (case / "renorm.lta").read_text(encoding="utf-8")
+    inner = "0.9 0.0 0.0 1.6\n0.0 0.9 0.0 1.6\n0.0 0.0 0.9 1.6\n"
+    old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n"
+    if old not in lta:
+        raise SystemExit("renorm.lta's matrix changed: renorm_in.lta needs a new one")
+    (case / "renorm_in.lta").write_text(lta.replace(old, inner), encoding="utf-8")
+    names = ("renorm.mgh", "renorm.gca", "renorm.lta", "renorm_in.lta")
+    return "renorm", {k: case / k for k in names}
 
 
 def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:

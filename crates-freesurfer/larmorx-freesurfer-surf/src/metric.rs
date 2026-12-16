@@ -118,6 +118,16 @@ fn average_wkr_part1(
     let (mut px, mut py, mut pz) = coords::export_xyz(g, io, mris)?;
     let n = nverts(mris);
     let (mut qx, mut qy, mut qz) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]);
+    // the rip flags in a column over every vertex record (speed, relay 66 of track D: a
+    // neighbour's flag read from its whole record cost a cache line per neighbour per round; no
+    // round changes a flag)
+    let rip: Vec<bool> = mris
+        .vertices
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(|v| v.ripflag != 0)
+        .collect();
     let mut navgs = navgs;
     while navgs > 0 {
         navgs -= 1;
@@ -127,30 +137,59 @@ fn average_wkr_part1(
             } else {
                 (0.0f32, 0.0f32, 0.0f32, 0i32)
             };
-            let vnum = usize::try_from(mris.topology(vno).vnum).unwrap_or(0);
-            let ripped = mris.vertex(vno).ripflag != 0;
+            let vt = mris.topology(vno);
+            let vnum = usize::try_from(vt.vnum).unwrap_or(0);
+            let ripped = match rip.get(vno) {
+                Some(&r) => r,
+                None => mris.vertex(vno).ripflag != 0,
+            };
             if include_center && (ripped || vnum == 0) {
                 // the official build stores the vertex's own position undivided here (its count
                 // is known to be 1): a signalling NaN stays unquieted
                 (qx[vno], qy[vno], qz[vno]) = (x, y, z);
                 continue;
             }
-            if !ripped {
-                for k in 0..vnum {
-                    let vno2 = nbr(mris, vno, k);
-                    if mris.vertex(vno2).ripflag != 0 {
+            let list: &[i32] = if !ripped && vnum > 0 {
+                // the list read once per vertex
+                &vt.v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
+            } else {
+                &[]
+            };
+            let (x0, y0, z0) = (x, y, z);
+            // in plain arithmetic first (speed, relay 66 of track D): the same operations in
+            // the same order give the same bits unless a NaN arises, and a NaN anywhere stays in
+            // the sums and the quotients; such a vertex is computed again with SSE's NaN rules
+            for &v2 in list {
+                let vno2 = usize::try_from(v2).expect("a neighbour index outside the surface");
+                let r2 = match rip.get(vno2) {
+                    Some(&r) => r,
+                    None => mris.vertex(vno2).ripflag != 0,
+                };
+                if r2 {
+                    continue;
+                }
+                count += 1;
+                x += px[vno2];
+                y += py[vno2];
+                z += pz[vno2];
+            }
+            let c = count as f32;
+            (x, y, z) = (x / c, y / c, z / c);
+            if x.is_nan() || y.is_nan() || z.is_nan() {
+                (x, y, z) = (x0, y0, z0);
+                for &v2 in list {
+                    let vno2 = usize::try_from(v2).expect("a neighbour index outside the surface");
+                    if rip.get(vno2).copied().unwrap_or(false) {
                         continue;
                     }
-                    count += 1;
                     x = sse::add(x, px[vno2]);
                     y = sse::add(y, py[vno2]);
                     z = sse::add(z, pz[vno2]);
                 }
+                x = sse::div(x, c);
+                y = sse::div(y, c);
+                z = sse::div(z, c);
             }
-            let c = count as f32;
-            x = sse::div(x, c);
-            y = sse::div(y, c);
-            z = sse::div(z, c);
             if scale == 1.0 {
                 (qx[vno], qy[vno], qz[vno]) = (x, y, z);
             } else {

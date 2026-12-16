@@ -14,7 +14,8 @@
 // example drops them. stages: a comma-separated list of the stages to time after the read (mp,
 // normals, dist, load: the metric properties' copy loaded; nbhd: MRISsetNeighborhoodSizeAndDist(3)
 // and MRISresetNeighborhoodSize(1) on a surface read by MRISreadOverAlloc outside the clock, relay
-// 66; all by default), the first three then timed once (for a sampling profile of one
+// 66; sff: mris_smooth's calls on the read surface, relay 66: MRIScomputeSecondFundamentalForm at 2
+// hops, MRISaverageCurvatures(10), MRISaverageVertexPositions(10); all by default), the first three then timed once (for a sampling profile of one
 // stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
 // libraries.
 #include "mrisurf.h"
@@ -182,6 +183,35 @@ int main(int argc, char **argv)
     printf("MRISMP_load %.6f s\n", median(t));
   }
   printf("digest after %016" PRIx64 "\n", digest(keep));
+  if (want("sff")) {
+    // relay 66 of track D: mris_smooth's calls on the read surface: the second fundamental form at
+    // 2 hops (MRISsetNeighborhoodSizeAndDist(2) outside the clock), the mean curvature averaged 10
+    // times, the positions averaged 10 times
+    MRISsetNeighborhoodSizeAndDist(keep, 2);
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRIScomputeSecondFundamentalForm(keep);
+      t.push_back(now() - s);
+    }
+    printf("MRIScomputeSecondFundamentalForm %.6f s\n", median(t));
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      MRISuseMeanCurvature(keep);
+      double s = now();
+      MRISaverageCurvatures(keep, 10);
+      t.push_back(now() - s);
+    }
+    printf("MRISaverageCurvatures(10) %.6f s\n", median(t));
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRISaverageVertexPositions(keep, 10);
+      t.push_back(now() - s);
+    }
+    printf("MRISaverageVertexPositions(10) %.6f s\n", median(t));
+    printf("digest sff %016" PRIx64 "\n", digest(keep));
+  }
   if (want("nbhd")) {
     // relay 66 of track D: MRISread's last two calls on a surface read by MRISreadOverAlloc (the
     // read outside the clock)

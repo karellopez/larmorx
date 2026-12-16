@@ -15,14 +15,19 @@ check prints the licence file from a diagnostic level of 1. The ``-g`` cases who
 reaches 2 (FS-1137) never end in FreeSurfer and are run on the port only.
 
     python -P validation/probes/fs-smooth/check.py <larmorx-freesurfer> [--only <case,...>]
+    python -P validation/probes/fs-smooth/check.py --golden
 
 Prints one line per case (``SAME`` or what differs, the port's notices) and ``CHECK-PASS`` or
-``CHECK-FAIL <n>``.
+``CHECK-FAIL <n>``. ``--golden``: the official program on the golden cases' inputs (written by the
+port's example ``fs_smooth_golden``: a small closed surface), hashed as
+``tests/mris_smooth_golden.rs`` hashes the port's run; prints the value to record.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -38,6 +43,7 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+MANIFEST = REPO / "crates-freesurfer" / "Cargo.toml"
 DIAG_OPTS = {"-v", "-w"}
 
 C1100 = "c" * 1100
@@ -104,10 +110,63 @@ def files_of(d: Path, given: set[str]) -> dict[str, Path]:
     }
 
 
+def golden(ws: Path, env: dict[str, str], jobs: int) -> int:
+    """The golden cases (``tests/mris_smooth_golden.rs``): the official program on the port's inputs,
+    hashed as the test hashes the port's run; prints the value to record."""
+    e = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
+    subprocess.run(
+        ["cargo", "build", "--release", "-p", "larmorx-freesurfer-topology", "--example",
+         "fs_smooth_golden", "-j", str(jobs), "--manifest-path", str(MANIFEST)],
+        check=True, env=e,
+    )  # fmt: skip
+    ex = REPO / "crates-freesurfer" / "target" / "release" / "examples" / "fs_smooth_golden"
+    root = ws / "oracles" / "inputs" / "fs-smooth" / "golden"
+    if root.exists():
+        shutil.rmtree(root)
+    (root / "in").mkdir(parents=True)
+    subprocess.run([ex, "inputs", root / "in"], check=True)
+    lines = subprocess.run([ex, "cases"], check=True, capture_output=True, text=True).stdout
+    h = hashlib.sha256()
+    for line in lines.splitlines():
+        k, args, outs = line.split("\t")
+        if any(w.lower() in DIAG_OPTS for w in args.split()):
+            raise SystemExit(f"case {k}: a diagnostic option on the official program")
+        d = root / f"case-{k}"
+        shutil.copytree(root / "in", d)
+        given = sorted(p for p in d.rglob("*") if p.is_file())
+        done = oracle_cache.run(
+            ["mris_smooth", *args.split()],
+            env=dict(env),
+            cwd=d,
+            outputs=[d],
+            policy=POLICY,
+            timeout=600,
+            runner="fs-smooth-golden",
+            inputs=given,
+        )
+        (root / f"stdout-{k}.txt").write_text(done.stdout, encoding="utf-8")
+        (root / f"stderr-{k}.txt").write_text(done.stderr, encoding="utf-8")
+        text = subprocess.run(
+            [ex, "mask", root / f"stdout-{k}.txt", root / f"stderr-{k}.txt"],
+            check=True, capture_output=True, text=True,
+        ).stdout.rstrip("\n")  # fmt: skip
+        h.update(f"case {k} {status(done.returncode)}\n{text}\n".encode())
+        for name in outs.split():
+            dig = subprocess.run(
+                [ex, "digest", d / name], check=True, capture_output=True, text=True
+            )
+            h.update(f"{name} {dig.stdout.strip()}\n".encode())
+        print(f"case {k}: exit {status(done.returncode)}, {outs}", flush=True)
+    print(f"golden OFFICIAL_SHA256 {h.hexdigest()}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("port")
+    ap.add_argument("port", nargs="?")
     ap.add_argument("--only", default="")
+    ap.add_argument("--golden", action="store_true")
+    ap.add_argument("--jobs", type=int, default=8)
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -118,8 +177,12 @@ def main() -> int:
     env.update(freesurfer_env())
     if any(k.startswith("DIAG") for k in env):
         raise SystemExit("a diagnostic setting in the environment")
+    if a.golden:
+        return golden(ws, env, a.jobs)
+    if not a.port:
+        raise SystemExit("give <larmorx-freesurfer> or --golden")
     src = ws / FS_HOME / "subjects" / "fsaverage5" / "surf" / "lh.white"
-    root = ws / "oracles" / "inputs" / "fs-smooth"
+    root = ws / "oracles" / "inputs" / "fs-smooth" / "cases"
     if root.exists():
         shutil.rmtree(root)
     (root / "in").mkdir(parents=True)

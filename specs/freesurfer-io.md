@@ -19,7 +19,7 @@ its relay 26 (2026-12-09)**, the same way (§24's plan on the same probe, rebuil
 way (§33's plan on the same probe, rebuilt with part 4's commands and its case files; parts 1 to 3's hashes checked on
 the rebuilt probe, §9.2, §18.2 and §24.2; §31's integer and float fields stated). **Part 5 (§34-39) by its relay 32
 (2026-12-15)**, the same way (§39's plan on the same probe, rebuilt with part 5's commands; parts 1 to 4's hashes
-checked on the rebuilt probe; §34's diagnostic bits, §37's verbose lines and §38's matrix printing stated). **Part 6
+checked on the rebuilt probe; §34's diagnostic bits, §37's verbose lines and §38's matrix printing stated; `imat4` and `imatz` with an alarm of 3 seconds and their timeouts counted as no result since relay 34, §39.1 and §39.2). **Part 6
 (§40-47) by its relay 33 (2026-12-15)**, the same way (§47's plan on the same probe, rebuilt with part 6's commands and
 compressed case files; parts 1 to 5's hashes checked on the rebuilt probe; §40's conventions for the clean room, §43's
 allocation before the type and FS-1485 stated). Each part says which of its functions FreeSurfer runs on threads
@@ -1760,9 +1760,14 @@ file; the return, `errno` and the file's bytes), `mlr` (§37: `MatlabRead` or `M
 and its elements' bits, and `errno`), `mfr` (§38: `MatFileRead` with a type; the structure's fields and its data)
 and `mrc` (§38: `ReadMatlabFileContents`, `MLFCprint` to standard output, `MLFCfree`, then
 `ReadMatlabFileVariable`). The readers' `Gdiag` and `Gdiag_no` are set by a line's `+gdiag=` and `+gdiagno=`
-(§34's bits). A part 5 call has the probe's alarm of 2 seconds: FreeSurfer's readers go on through the numbers
-of a matrix they could not allocate (§37, FS-243), which with a size of 2^24 rows or more does not end in that
-time (`TIMEOUT`). No command reaches FreeSurfer's licence check (the probe's binary does not contain it). The probe
+(§34's bits). A part 5 call has an alarm of 1 second (`@1`; `irules5`'s 1,001 variables 10; `imat4` and `imatz` 3
+seconds since relay 34): FreeSurfer's readers go on through the numbers of a matrix they could not allocate (§37,
+FS-243), which with a size of 2^24 rows or more does not end in that time (`TIMEOUT`), or until the call's 1 GiB of
+address space is full (`CRASH`). **(Observed**, relay 34, the README's `alarm_times.py` on `imat4` and `imatz` at seed
+7 with an alarm of 6 seconds in each of §39.2's four runs**)**: the calls that finish with a result take at most 0.8
+s (the guard allocator's runs included); the others crash after 0.3 to 6 s, as their reading fills the address
+space, or never end; so whether one of them crashes before an alarm or reaches it depends on the machine's load, and
+those two groups count a `TIMEOUT` as no result, as a crash (§39.2). No command reaches FreeSurfer's licence check (the probe's binary does not contain it). The probe
 was rebuilt for part 5 (from commit 58f76e4d, sha256 `246da1af...`; the build adds part 5's calls); parts 1 to 4's cases are unchanged and their hashes were checked on it
 (§9.2, §18.2, §24.2, §33.2): the hashes of 20 of their 23 groups are unchanged; `itags`, `ifst` and `irules2` changed only
 on memory lines (§18.2's note). The probe was rebuilt again for part 6 (§47.1).
@@ -1778,26 +1783,28 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 |---|---|---|---|---|---|---|
 | `imos` | 35 | 503 | 13 | 0 | 0 | `c4939b4b151e3fda4037ca15ab71ed824b08fb25e56bd34c41bdd5a2eb1e73ec` |
 | `imatw` | 36 | 300 | 0 | 0 | 0 | `9340971a4c5df85df31e2bc4a2f7050bd38ddc94d3e012927e1b013a9a976fea` |
-| `imat4` | 37, 38 | 500 | 90 | 15 | 11 | `e840933f7a7ad03bae1bdf3974498f66fce59aaf0a31e3466667a7b92d51e873` |
+| `imat4` | 37, 38 | 500 | 100 (its 11 timeouts among them) | 15 | 11 | `f218662f2dd53642fdad3447be169c8713b6b8a2c98eda4508f4d86e7358d2f6` |
 | `imat5` | 37, 38 | 500 | 189 | 65 | 1 | `90c5930e69a494f1b1d19d5f807a1b621a0972a807a4fb6fcfcff9ea16b5f93f` |
-| `imatz` | 37 | 300 | 135 | 43 | 42 | `262acbbc3680c882a57b3155b02fabaa33b282cdb3615a4a84de174048355bdd` |
+| `imatz` | 37 | 300 | 171 (its 23 to 29 timeouts among them) | 43 | 23 to 29 | `2f09d56f072c246cf8ebc014b5ed84dceb93be0c636c0515c14fd8930737ab27` |
 | `irules5` | 35 to 38 | 457 | 131 | 2 | 40 | `f7e56f682f39578077fdf32858ac2a36a17dc88ced1d56f53c42f2952defaa13` |
-| all | | 2,560 | 558 | 125 | 94 | |
+| all | | 2,560 | 604 | 125 | 75 to 81 | |
 
-**Relay 33's probe** (2026-12-15, rebuilt from commit 4b0bd026 with part 6's commands; log
-`oracles/logs/fs-io-probe-r33-final-2026-12-15.log`, beside two other agents' work): `imos`, `imatw`, `imat5` and
-`irules5` unchanged at seeds 7 and 13; **`imat4` and `imatz` varied from pass to pass**: `imat4` `2ed4cbb4...` (89
-memory or crash, 15 exits, 12 timeouts) through the cache and in the second run without it, `196bb885...` (90, 15, 12)
-in the first; `imatz` `09cf73ee...` (126, 43, 53) and `07465ce9...` (127, 43, 52); at seed 13 `bedec0d6...` (87, 17,
-12) and `a3287433...` (119, 51, 52) **(observed)**. Their cases are the same: a few of their readings take about the
-alarm's second (§39.1), so whether they end before it depends on the machine's load, and so does the line's result and
-the hash. The hashes above hold on a quiet machine (relay 32's passes agreed); under load, compare a candidate rather
-than the hash: a line where FreeSurfer did not finish allows any candidate result, and a candidate that does not finish
-where FreeSurfer did is a difference to look at (its own speed, or the load: run that line again alone).
+**`imat4` and `imatz` since relay 34** (2026-12-16, compare.py commit 6afcface; the probe unchanged, `f9d21822...`;
+log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`): with the alarm of 1 second their hashes varied from
+pass to pass beside other agents' work (relay 33: `imat4` `2ed4cbb4...` and `196bb885...`, `imatz` `09cf73ee...` and
+`07465ce9...`, the same cases), because some of their readings take about that second (§39.1). They now run with an
+alarm of 3 seconds, and **a line of theirs where FreeSurfer timed out is hashed as one where it crashed**: no result
+either way (the "memory or crash" column counts those timeouts too). The table's two hashes **(observed)** were the
+same in five passes at seed 7: through the cache with every entry re-run, twice from it, and twice without it while
+three other passes of the probe ran beside them (and two other agents' work); the timeouts counted in those passes
+moved (`imatz` 23, 28, 29) and the hashes did not. At seed 13, twice without the cache side by side: `imat4`
+`447cbefd...` (98 memory, crash or timeout, 17 exits, 9 timeouts), `imatz` `0cc2af0e...` (164, 51, 23). A candidate
+is compared as §39.3 says: a line where FreeSurfer did not finish allows any candidate result; a candidate that does
+not finish where FreeSurfer did is a difference to look at (its own speed, or the load: run that line again alone).
 
 With `--seed 13`, without the cache, the same day: `imos` `cc2c1095...` (13 memory or crash), `imatw` `c6296776...`
-(0), `imat4` `a4af4d44...` (87 memory or crash, 17 exits, 11 timeouts), `imat5` `263962d2...` (138, 80, 4), `imatz`
-`668dcdaa...` (132, 51, 39), `irules5` as above (**(observed)**). The exits are the readers' ends of the program (status 254 after `matReadHeader: couldn't allocate <n> bytes for name`: a name
+(0), `imat5` `263962d2...` (138, 80, 4),
+`irules5` as above (`imat4` and `imatz`: the paragraph above) (**(observed)**). The exits are the readers' ends of the program (status 254 after `matReadHeader: couldn't allocate <n> bytes for name`: a name
 length that cannot be allocated, §37), the timeouts FS-243's readings through matrices of 2^24 rows or more (§39.1).
 
 The groups are the README's: `imos` (§35: 500 calls of `VolSS2MosSS` and `MosSS2VolSS` on image and mosaic sizes
@@ -1843,6 +1850,11 @@ in both modes, FS-250's and FS-251's (kept). The probe as its own candidate: no 
 part 5's 2,560 lines 2,413 identical, 19 neither finished, 128 different on memory lines only, the same in both modes;
 the whole loop (parts 1 to 5, 13,199 calls) 13,013 identical, 20 neither finished and 166 memory lines in both modes
 (**(observed)**, 2026-12-15, log `oracles/logs/fs-io-probe-r32-self-2026-12-15.log`).
+Relay 34, `imat4` and `imatz` with their alarm of 3 seconds (§39.2), the probe as its own candidate **(observed**,
+2026-12-16, log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`**)**: `--mode fix` 735 identical, 17 neither
+finished, 48 memory lines, none unexplained; `--mode reproduce` 710 identical, 20 neither finished, 69 memory lines and
+1 line of `imat4` (`mlr 2` with `DIAG_SHOW`, FS-245) whose result depends on the environment's size, as relay 33's
+whole loop found (§47.3: allowed for a candidate that notes FS-245).
 
 ### 39.4 The defects of part 5 (index)
 

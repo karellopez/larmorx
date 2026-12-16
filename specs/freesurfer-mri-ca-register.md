@@ -752,8 +752,8 @@ So `-A n` sets registrations 1 and 2 only (**observed** by the clean room, relay
 registrations' settings lines and `avgs=256` in the last two, for `n` = 0, 4, 16 and 64); `-tol` reaches
 registrations 1 and 2 (and 4 only when 2 and 3 do not run); with `r` of 2 or more, registrations 2 and 3 are not
 run, and registration 4 then keeps registration 1's `5 t`, `20 s`, `n` and `r`. Without `-align-after` (not
-recon-all's): registration 1 with `t` and `s`, no renormalisation, then registration 4. (§4.5's table above is the
-default column of this one.)
+recon-all's): registration 1 with `t` and `s`, no renormalisation, then registration 4. (The first table of this
+section gives these values for recon-all's call.)
 
 **One registration** (`npasses = 1, nlevels = 6`, `#pass# 1 of 1 ************************`, `enabling zero nodes`):
 

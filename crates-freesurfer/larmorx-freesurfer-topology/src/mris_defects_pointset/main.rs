@@ -294,10 +294,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let mut sras2ras: Option<(Matrix, Matrix, Matrix)> = None;
     for s in defects.values() {
         let n = f64::from(s.n);
-        let mut centroid = Point::default();
-        centroid.x = s.x / n;
-        centroid.y = s.y / n;
-        centroid.z = s.z / n;
+        // fsPointSet::Point's default (value 1, index and count 0) with the averages
+        let mut centroid = Point::new(s.x / n, s.y / n, s.z / n, 1.0);
         if surf.vg.valid != 0 {
             centroid = sras2ras_point(g, r, &surf, &mut sras2ras, centroid)?;
         }

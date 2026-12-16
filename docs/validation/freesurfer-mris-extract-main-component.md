@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_extract_main_component` (replica)
 
-Status `experimental`. Generated 2026-12-16 on Linux x86_64 from commit `104be804b8f6` with `validation/probes/fs-extract-main/record.py` (queue item 3.4-14; the whole program).
+Status `experimental`. Generated 2026-12-16 on Linux x86_64 from commit `a4055efe6dd5` with `validation/probes/fs-extract-main/record.py` (queue item 3.4-14; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_extract_main_component/) on larmorx-freesurfer-deform (src/extract.rs: MRISextractMainComponent, MRISextractMarkedVertices) and larmorx-freesurfer-surf (MRISread, MRISwrite), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_extract_main_component ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_extract_main_component) and its recon-all runs' recorded mris_extract_main_component steps (oracles/freesurfer-8.2.0/runs/).
@@ -9,8 +9,8 @@ Status `experimental`. Generated 2026-12-16 on Linux x86_64 from commit `104be80
 
 recon-all's two calls in both streams (`../surf/lh.orig.nofix ../surf/lh.orig.nofix`, in place, and the same with `rh.`) replayed by the replay tool on each recorded run (the written surfaces compared, FreeSurfer's provenance aside: the triangle file's `created by` line), one thread:
 
-- `reproduce`: 24 steps of 12 runs, **24 reproduced**, 0 not; 11.1 s in all (recorded 18.3 s, FreeSurfer at 4 threads).
-- `fix`: 24 steps of 12 runs, **24 reproduced**, 0 not; 11.0 s in all (recorded 18.3 s, FreeSurfer at 4 threads).
+- `reproduce`: 24 steps of 12 runs, **24 reproduced**, 0 not; 10.6 s in all (recorded 18.3 s, FreeSurfer at 4 threads).
+- `fix`: 24 steps of 12 runs, **24 reproduced**, 0 not; 10.4 s in all (recorded 18.3 s, FreeSurfer at 4 threads).
 
 ## Golden cases
 
@@ -30,15 +30,15 @@ recon-all's two calls in both streams (`../surf/lh.orig.nofix ../surf/lh.orig.no
 
 `tests/parity/test_memory_peak.py::test_mris_extract_main_component_replica_needs_no_more_memory_than_freesurfer` (recon-all's two calls on ds000005 sub-01's classic surfaces as `mri_tessellate` wrote them, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- mris_extract_main_component lh (reproduce): 156.5 MiB, FreeSurfer 231.6 MiB.
-- mris_extract_main_component lh (fix): 156.7 MiB, FreeSurfer 231.6 MiB.
-- mris_extract_main_component rh (reproduce): 154.4 MiB, FreeSurfer 229.0 MiB.
-- mris_extract_main_component rh (fix): 154.6 MiB, FreeSurfer 229.0 MiB.
+- mris_extract_main_component lh (reproduce): 156.7 MiB, FreeSurfer 231.6 MiB.
+- mris_extract_main_component lh (fix): 156.1 MiB, FreeSurfer 231.6 MiB.
+- mris_extract_main_component rh (reproduce): 154.8 MiB, FreeSurfer 229.0 MiB.
+- mris_extract_main_component rh (fix): 155.0 MiB, FreeSurfer 229.0 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: the recorded steps of four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each step's median over the rounds, summed. Beside the timings: track D's relay 66 (fs.surf, its builds and timings) and the spec writer's relay 34 ran on the machine (the timings within the run of 2026-12-16 09:50 to 09:54 that also replayed the steps; the build of 6cd29870, whose program is 104be804's).
+`validation/probes/fs-speed/time_steps.py`: the recorded steps of four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each step's median over the rounds, summed. Beside the timings: track A's relay 71 (mri_ca_register's one-thread timing, one thread busy throughout), the spec writer's relay 35 (specs) and this relay's own reading of FreeSurfer's source; the timings from 2026-12-16 14:22:03 to 14:23:54 (the files' times), within the run that also replayed the steps, from the build of a4055efe (batch 155, with track D's surface-read work).
 
-- 1 thread: 8 steps, 5 rounds; FreeSurfer 3.44 s, port **3.35 s** (each step 0.39 to 0.46 s against 0.40 to 0.48 s; the port faster in every step: no; exit statuses as recorded: yes).
-- 4 threads: 8 steps, 5 rounds; FreeSurfer 3.10 s, port **2.90 s** (each step 0.34 to 0.39 s against 0.36 to 0.43 s; the port faster in every step: yes; exit statuses as recorded: yes).
-- 8 threads: 8 steps, 5 rounds; FreeSurfer 3.01 s, port **2.78 s** (each step 0.33 to 0.38 s against 0.35 to 0.42 s; the port faster in every step: yes; exit statuses as recorded: yes).
+- 1 thread: 8 steps, 5 rounds; FreeSurfer 4.13 s, port **3.28 s** (each step 0.38 to 0.46 s against 0.46 to 0.58 s; the port faster in every step: yes; exit statuses as recorded: yes).
+- 4 threads: 8 steps, 5 rounds; FreeSurfer 3.70 s, port **2.76 s** (each step 0.32 to 0.38 s against 0.40 to 0.50 s; the port faster in every step: yes; exit statuses as recorded: yes).
+- 8 threads: 8 steps, 5 rounds; FreeSurfer 3.40 s, port **2.72 s** (each step 0.32 to 0.37 s against 0.38 to 0.47 s; the port faster in every step: yes; exit statuses as recorded: yes).

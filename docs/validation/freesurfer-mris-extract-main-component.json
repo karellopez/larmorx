@@ -1,0 +1,204 @@
+{
+ "name": "freesurfer-mris-extract-main-component",
+ "tool": "mris_extract_main_component (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "104be804b8f6",
+ "generated": "2026-12-16",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_extract_main_component/) on larmorx-freesurfer-deform (src/extract.rs: MRISextractMainComponent, MRISextractMarkedVertices) and larmorx-freesurfer-surf (MRISread, MRISwrite), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_extract_main_component) and its recon-all runs' recorded mris_extract_main_component steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 24,
+   "verdicts": {
+    "REPRODUCED": 24
+   },
+   "seconds": {
+    "recorded": 18.3,
+    "replayed": 11.1
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 24,
+   "verdicts": {
+    "REPRODUCED": 24
+   },
+   "seconds": {
+    "recorded": 18.3,
+    "replayed": 11.0
+   }
+  }
+ },
+ "golden_sha256": {
+  "reproduce": "cb3f975b9821be37207927c414c8d6e572de6be253efdc387ecdcdf2bf1081fc",
+  "fix": "aef56a723390b1e5749246040cea15eca3cffd2e2f6b21ce21d454397d45baa8",
+  "official": "cb3f975b9821be37207927c414c8d6e572de6be253efdc387ecdcdf2bf1081fc"
+ },
+ "extra": [
+  {
+   "case": "many",
+   "verdict": "SAME",
+   "official_exit": 0,
+   "port_exit": 0,
+   "lines": 32789
+  },
+  {
+   "case": "nan",
+   "verdict": "SAME",
+   "official_exit": 251,
+   "port_exit": 251,
+   "lines": 2
+  },
+  {
+   "case": "longname",
+   "verdict": "SAME",
+   "official_exit": 134,
+   "port_exit": 134,
+   "lines": 13
+  },
+  {
+   "case": "fsgii",
+   "verdict": "SAME",
+   "official_exit": 0,
+   "port_exit": 0,
+   "lines": 17
+  }
+ ],
+ "extra_default": {
+  "many": "exit 0, outputs differ; 32778 lines; 32770 components have been found | keeping component #32770 with 6 vertices"
+ },
+ "memory": [
+  {
+   "case": "mris_extract_main_component lh",
+   "mode": "reproduce",
+   "larmorx_mib": 156.5,
+   "freesurfer_mib": 231.6
+  },
+  {
+   "case": "mris_extract_main_component lh",
+   "mode": "fix",
+   "larmorx_mib": 156.7,
+   "freesurfer_mib": 231.6
+  },
+  {
+   "case": "mris_extract_main_component rh",
+   "mode": "reproduce",
+   "larmorx_mib": 154.4,
+   "freesurfer_mib": 229.0
+  },
+  {
+   "case": "mris_extract_main_component rh",
+   "mode": "fix",
+   "larmorx_mib": 154.6,
+   "freesurfer_mib": 229.0
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 3.44,
+    "port_s": 3.35,
+    "port_faster_in_every_step": false,
+    "step_medians_s": {
+     "freesurfer": [
+      0.4,
+      0.48
+     ],
+     "port": [
+      0.39,
+      0.46
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 3.1,
+    "port_s": 2.9,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      0.36,
+      0.43
+     ],
+     "port": [
+      0.34,
+      0.39
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 3.01,
+    "port_s": 2.78,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      0.35,
+      0.42
+     ],
+     "port": [
+      0.33,
+      0.38
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "track D's relay 66 (fs.surf, its builds and timings) and the spec writer's relay 34 ran on the machine (the timings within the run of 2026-12-16 09:50 to 09:54 that also replayed the steps; the build of 6cd29870, whose program is 104be804's)"
+ }
+}

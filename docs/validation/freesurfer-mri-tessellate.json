@@ -1,0 +1,197 @@
+{
+ "name": "freesurfer-mri-tessellate",
+ "tool": "mri_tessellate (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "0e01743fb488",
+ "generated": "2026-12-16",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_tessellate/) on larmorx-freesurfer-deform (src/tess.rs: MRIStessellate) and larmorx-freesurfer-surf (MRISwrite), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_tessellate) and its recon-all runs' recorded mri_tessellate steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 24,
+   "verdicts": {
+    "REPRODUCED": 24
+   },
+   "seconds": {
+    "recorded": 16.7,
+    "replayed": 4.8
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 24,
+   "verdicts": {
+    "REPRODUCED": 24
+   },
+   "seconds": {
+    "recorded": 16.7,
+    "replayed": 4.8
+   }
+  }
+ },
+ "golden_sha256": {
+  "reproduce": "3de8f49cd25b756239aec83110db61adcaf293cbe9974c3f76de25f846012b36",
+  "fix": "11f90ffb410e9c3cac1017b364673d13dfabd67de9872d9593789ae29d72aa08",
+  "official": "3de8f49cd25b756239aec83110db61adcaf293cbe9974c3f76de25f846012b36"
+ },
+ "extra": [
+  {
+   "case": "longname",
+   "verdict": "SAME",
+   "official_exit": 134,
+   "port_exit": 134
+  },
+  {
+   "case": "bigslice",
+   "verdict": "SAME",
+   "official_exit": 0,
+   "port_exit": 0
+  },
+  {
+   "case": "fsgii",
+   "verdict": "SAME",
+   "official_exit": 0,
+   "port_exit": 0
+  },
+  {
+   "case": "nonew",
+   "verdict": "SAME",
+   "official_exit": 0,
+   "port_exit": 0
+  }
+ ],
+ "memory": [
+  {
+   "case": "mri_tessellate lh",
+   "mode": "reproduce",
+   "larmorx_mib": 27.2,
+   "freesurfer_mib": 34.0
+  },
+  {
+   "case": "mri_tessellate lh",
+   "mode": "fix",
+   "larmorx_mib": 26.8,
+   "freesurfer_mib": 34.0
+  },
+  {
+   "case": "mri_tessellate rh",
+   "mode": "reproduce",
+   "larmorx_mib": 26.5,
+   "freesurfer_mib": 34.0
+  },
+  {
+   "case": "mri_tessellate rh",
+   "mode": "fix",
+   "larmorx_mib": 26.8,
+   "freesurfer_mib": 34.0
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 4.99,
+    "port_s": 1.81,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      0.6,
+      0.66
+     ],
+     "port": [
+      0.21,
+      0.24
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 4.53,
+    "port_s": 1.78,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      0.55,
+      0.58
+     ],
+     "port": [
+      0.21,
+      0.23
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 8,
+    "rounds": 5,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-v8",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 4.41,
+    "port_s": 1.75,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      0.54,
+      0.56
+     ],
+     "port": [
+      0.22,
+      0.22
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "track D's relay 66 (fs.surf, its builds and timings) and the spec writer's relay 34 ran on the machine (timings 2026-12-16 09:08-09:09, the build of 8f6dc9f5, whose mri_tessellate is 0e01743f's)"
+ }
+}

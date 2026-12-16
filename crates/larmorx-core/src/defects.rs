@@ -3739,6 +3739,12 @@ defects! {
         "mris_extract_main_component ends with status 0 (after its last message, done) when its output surface cannot be written: larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
     FS_1397 = "FS-1397", "FreeSurfer", true,
         "mris_extract_main_component numbers a surface's connected components in 16-bit vertex marks: from the 32,768th component on the numbers do not fit, so no further vertex joins a component (each later vertex is printed as a component of its own with nothing counted, X=0 at (-nan, -nan, -nan)), and from the 65,537th the numbers wrap onto earlier ones, whose vertices may then be kept with the main component; larmorx numbers them in full by default (reproduce: FreeSurfer's), noted when a surface has more than 32,767 components";
+    FS_1398 = "FS-1398", "FreeSurfer", true,
+        "mris_defects_pointset counts the defects by each vertex's defect number truncated toward zero, but places a vertex by its number minus 1 (in single precision) truncated: a number between 0 and 1 then joins defect 1 (and with no number of 1 or more the program crashes, status 139), and a number of 2^24 or more whose single-precision value minus 1 rounds back up is placed past the last defect and left out; larmorx places every vertex by its truncated number by default (reproduce: FreeSurfer's places, the crash and the vertex left out), noted";
+    FS_1399 = "FS-1399", "FreeSurfer", true,
+        "mris_defects_pointset with a label holding a vertex number beyond the surface's vertices prints the mask's error and then crashes (status 139); larmorx gives a clear error by default (status 1)";
+    FS_1400 = "FS-1400", "FreeSurfer", true,
+        "mris_defects_pointset ends with status 0 (after its last message, done) when its point set cannot be written: larmorx ends with status 1 and an error by default (reproduce: 0)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

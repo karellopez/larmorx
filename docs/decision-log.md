@@ -2715,3 +2715,28 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   fMRIPrep's FreeSurfer replicas are complete, one slot starts larmorprepx. The estimate given (about 175 replica
   relays and about 240 spec and clean-room relays left for fMRIPrep's FreeSurfer): the replicas around 23 to 27
   December, their clean rooms around mid-January, the pipeline end to end on the replicas around mid-January.
+
+## 2026-12-15 and 16: how mri_ca_register's program-level clean room is judged (the user, on the orchestrator's recommendations)
+
+- **Several runs on the same inputs** (the orchestrator, 2026-12-14 and 15, within PLAN.md G4): the trial compares
+  each clean-room run with FreeSurfer's run on the same inputs (the recorded inputs and slightly changed copies of
+  them, the band's realisations), and judges the mean over the runs against FreeSurfer's own spread; the Dice check per
+  structure and the per-run checks (the fixed fields, no negative node, the forms) unchanged.
+- **More runs, the same rule** (the user, 2026-12-15 18:14, asked because the verdict on four runs per head swung with
+  single descent ends): seven runs per head (the recorded inputs and `p1` to `p6`: seeds 4 to 6 added) for both
+  programs; FreeSurfer's spread re-measured on its six perturbed runs; no verdict on fewer than seven runs. Written by
+  track E's relay 34 (spec §6.3-§6.5, `compare.py`). The orchestrator had said the limits would "only stay or rise a
+  little"; measured, they rose much more (ds005003-sub-RS001's largest mean displacement from 0.507 to 1.089 mm, one
+  ordinary FreeSurfer run alone; ds000228-sub-pixar008 by about 40 %), which the user was told.
+- **Average against average, with a margin for chance** (the user, 2026-12-16: "sounds good. let procede with that",
+  after asking what is scientifically sound and keeps quality): the limit for the mean and the 95th-percentile
+  displacement is no longer FreeSurfer's single largest run but its average over the six perturbed runs plus the
+  one-sided 95 % margin from their scatter (mean + t(0.95, 5) x sd / sqrt(6), t = 2.015). Why: the same statistic on
+  both sides; a program as good as FreeSurfer passes about 95 % of the time; one unusual FreeSurfer run widens the
+  limit a little instead of setting it; more runs make the test sharper, never looser. The limits (mean / 95th
+  percentile): ds000005-sub-01 0.616 / 1.617 mm, ds000228-sub-pixar008 0.550 / 1.998, ds005003-sub-RS001 0.793 /
+  2.420. The Dice check per structure, the per-run checks and seven runs per head stay. To be written into the spec's
+  §6.3 and `compare.py` by track E's next relay.
+- **Not now** (the user, 2026-12-16: "Forget the better accuracy thing for now"): a clean room judged as *better* than
+  FreeSurfer (its own spread on the changed inputs; accuracy against expert hand-drawn labels) was proposed and set
+  aside; the clean rooms stay judged against FreeSurfer's own variability (D11).

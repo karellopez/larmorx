@@ -390,9 +390,19 @@ Part 3's groups (relay 26 of the spec finisher):
   with the file absent (`mri_identify` and the MINC test); folders with a format's extension; the MGH test's names
   (FS-223); the extension and stem helpers' short and dotless names (FS-226); Genesis and COR names; every test on a
   missing name, a folder and an unreadable file; Bruker's messages; names of 1,032 and 2,002 bytes (FS-221).
-- Part 5's lines carry an alarm of 1 second (`@1`; the 1,001 variables of `irules5` 10): FreeSurfer's `.mat`
-  readers go on through the numbers of a matrix they could not allocate, which with 2^24 rows or more does not end
-  (`TIMEOUT`); every other call takes milliseconds.
+- Part 5's lines carry an alarm of 1 second (`@1`; the 1,001 variables of `irules5` 10; `imat4` and `imatz` 3 since
+  relay 34): FreeSurfer's `.mat` readers go on through the numbers of a matrix they could not allocate, which with
+  2^24 rows or more does not end (`TIMEOUT`), or until the call's 1 GiB of address space is full (`CRASH`); every
+  other call takes milliseconds. `alarm_times.py` measured each call of `imat4` and `imatz` with a longer alarm in
+  the four runs (relay 34, seed 7, 6 seconds): their calls that finish with a result take at most 0.8 s (the guard
+  allocator's runs included), the others crash after 0.3 to 6 s as the reading fills the address space, or never
+  end. So those two groups take 3 seconds, and their `TIMEOUT` lines are hashed as no result, as their crashes are
+  (`Batch.timeout_unstable`): whether such a reading crashes before the alarm or reaches it depends on the
+  machine's load, and with the alarm of 1 second their hashes moved from pass to pass (relay 33).
+
+    scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-io-probe/alarm_times.py \
+        --probe <workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe --scratch <folder> \
+        --groups imat4,imatz [--seed 7] [--alarm 6] [--envs 4]
 - `imos` (503, §35): `VolSS2MosSS` and `MosSS2VolSS` on image sizes of 1 to 12 and 0, -1, -8, -2147483648,
   2147483647, 2^20; mosaics a whole number of tiles, a few pixels off, or of such sizes; coordinates inside, at the
   edges and extreme; the flag's place given on 80 % of the lines; `CheckMosaic` twice; `Matlab_Install_printf`.
@@ -478,3 +488,9 @@ Part 3's groups (relay 26 of the spec finisher):
   parts: no unexplained line with `--mode fix`; with `--mode reproduce` 2 lines whose result depends on the
   environment's size (FS-189's `ctr`, FS-245's `mlr 2`), allowed for a candidate that notes those defects (the
   spec's §47.3).
+- Relay 34 (2026-12-16): `imat4` and `imatz` with an alarm of 3 seconds and their timeouts hashed as no result
+  (`alarm_times.py`'s measure, above): `imat4` `f218662f...` and `imatz` `2f09d56f...` the same in five passes at seed
+  7 (the cache refreshed, twice from it, twice without it beside three other passes of the probe; `imatz`'s timeouts
+  counted 23, 28 and 29), `447cbefd...` and `0cc2af0e...` twice at seed 13; the probe as its own candidate on them: none
+  unexplained with `--mode fix`, one FS-245 line (the environment's size) with `--mode reproduce`, as before (the
+  spec's §39.2 and §39.3; log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`).

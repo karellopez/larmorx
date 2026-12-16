@@ -14,10 +14,10 @@ outputs there, the reference). Commands:
 - ``band``: the measures of those runs against the reference, per head (``band.json``);
 - ``candidate``: a candidate program on a head's inputs (recorded or a perturbed realisation), its
   labels, its measures beside the band;
-- ``trial``: the several-runs rule (the spec's §6.3): a candidate's four runs per head (recorded
-  inputs and ``p1`` to ``p3``), each against FreeSurfer's run on the same inputs, judged by their
+- ``trial``: the several-runs rule (the spec's §6.3): a candidate's seven runs per head (recorded
+  inputs and ``p1`` to ``p6``), each against FreeSurfer's run on the same inputs, judged by their
   mean against the band (``--freesurfer``: FreeSurfer's own runs, each against itself, so only the
-  per-run checks remain);
+  per-run checks remain; ``--observe``: the means over the runs there, no verdict);
 - ``speed``: FreeSurfer and a candidate timed in turns at the same thread counts;
 - ``experiment``: FreeSurfer itself with extra options before recon-all's arguments (variant
   ``exp-<tag>``): what one documented setting changes, measured like a candidate (and its step
@@ -27,10 +27,13 @@ outputs there, the reference). Commands:
     python -P compare.py heads
     python -P compare.py runs --heads ds000005-sub-01,ds000228-sub-pixar008 --seeds 1,2,3 \\
         --threads 4 --t8 ds000005-sub-01 --budget 8 --log <log>
+    python -P compare.py runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \\
+        --seeds 4,5,6 --threads 4 --budget 12 --log <log>
     python -P compare.py band [--write]
     python -P compare.py candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 \\
         [--realisation p1]
     python -P compare.py trial --tag <tag> [--candidate '<command line>' --threads 8] [--freesurfer]
+        [--observe]
     python -P compare.py speed --heads ds000005-sub-01 --candidate '<command line>' --threads 1,4,8
     python -P compare.py experiment --head ds000228-sub-pixar008 --tag maxgrad-off \\
         --extra '-MAX_GRAD 1e30' --threads 8
@@ -147,7 +150,7 @@ def read_mgz(path: Path) -> tuple[np.ndarray, np.ndarray, bytes]:
     raw = unzip(path) if path.suffix == ".mgz" else path.read_bytes()
     _v, w, h, d, _f, kind = struct.unpack(">6i", raw[0:24])
     sizes = np.array(struct.unpack(">3f", raw[30:42]), dtype=np.float64)
-    dtype = {0: ">u1", 1: ">i4", 3: ">f4", 4: ">i2"}[kind]
+    dtype = {0: ">u1", 1: ">i4", 3: ">f4", 4: ">i2", 10: ">u2"}[kind]
     n = w * h * d
     data = np.frombuffer(raw, dtype=dtype, count=n, offset=284)
     return data.reshape(d, h, w).transpose(2, 1, 0), sizes, raw
@@ -244,10 +247,30 @@ def xfm_input(head: str) -> list[Path]:
     return [p] if p.is_file() else []
 
 
+def to_ushort(path: Path) -> None:
+    """Rewrite a one-frame byte MGZ volume in place as unsigned 16-bit voxels (type 10), the same
+    values, header and tags (an input of another type for the program, ``ushort_blur.py``)."""
+    raw = unzip(path)
+    _v, w, h, d, f, kind = struct.unpack(">6i", raw[0:24])
+    if kind != 0 or f != 1:
+        raise SystemExit(f"{path}: only one-frame byte volumes are converted")
+    n = w * h * d
+    data = np.frombuffer(raw, dtype=np.uint8, count=n, offset=284).astype(">u2").tobytes()
+    out = raw[0:20] + struct.pack(">i", 10) + raw[24:284] + data + raw[284 + n :]
+    path.write_bytes(gzip.compress(out, compresslevel=6, mtime=0))
+
+
 def register(
-    head: str, variant: str, threads: int, seed: int | None, extra: tuple[str, ...] = ()
+    head: str,
+    variant: str,
+    threads: int,
+    seed: int | None,
+    extra: tuple[str, ...] = (),
+    ushort: bool = False,
 ) -> dict:
     mri = prepare(head, variant, seed)
+    if ushort:  # the same values as unsigned 16-bit voxels
+        to_ushort(mri / "norm.mgz")
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     t0 = time.monotonic()
     done = oracle_cache.run(
@@ -557,13 +580,15 @@ def band(args: argparse.Namespace) -> int:
         per: dict = {"reference_check": reference_check(head), "variants": {},
                      "reference_folds": fold_measures(
                          read_m3z(subject_mri(head) / "transforms" / "talairach.m3z"))}  # fmt: skip
-        for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "ref"):
-            if d.name.startswith(("cand", "exp-")):  # candidates and experiments: not the band
+        # FreeSurfer's own runs with recon-all's arguments only: the perturbed realisations and the
+        # eight-thread run (candidates, experiments and runs with other options are not the band).
+        for d in sorted(p for p in root.iterdir() if p.is_dir()):
+            if d.name not in (*REALISATIONS[1:], "t8"):
                 continue
             m = variant_measures(head, d.name)
             if m is not None:
                 per["variants"][d.name] = m
-        pert = [v for k, v in per["variants"].items() if k.startswith("p")]
+        pert = [v for k, v in per["variants"].items() if k in REALISATIONS[1:]]
         if pert:
             dice: dict[str, float] = {}
             for v in pert:
@@ -571,6 +596,7 @@ def band(args: argparse.Namespace) -> int:
                     dice[k] = min(dice.get(k, 1.0), x)
             per["band"] = {
                 "realisations": len(pert),
+                "names": [k for k in per["variants"] if k in REALISATIONS[1:]],
                 "disp_mean_mm": max(v["morph"]["brain"]["mean_mm"] for v in pert),
                 "disp_p95_mm": max(v["morph"]["brain"]["p95_mm"] for v in pert),
                 "disp_max_mm": max(v["morph"]["brain"]["max_mm"] for v in pert),
@@ -638,8 +664,9 @@ def judge(m: dict, b: dict | None, judged: list[str] | None = None) -> list[str]
 
 
 #: The inputs a candidate runs on for the several-runs rule (the spec's §6.3): the head's recorded
-#: inputs and the band's three perturbed realisations of ``norm.mgz`` (seeds 1, 2 and 3, §6.4).
-REALISATIONS = ("recorded", "p1", "p2", "p3")
+#: inputs and the band's six perturbed realisations of ``norm.mgz`` (seeds 1 to 6, §6.4; seeds 4 to
+#: 6 added by the user's decision of 2026-12-15: seven runs per head, the band on six).
+REALISATIONS = ("recorded", "p1", "p2", "p3", "p4", "p5", "p6")
 #: The heads with a measured band (the spec's §6.4).
 TRIAL_HEADS = ("ds000005-sub-01", "ds000228-sub-pixar008", "ds005003-sub-RS001")
 
@@ -720,8 +747,8 @@ def reference_log(head: str, realisation: str) -> list[str]:
 
 
 def freesurfer_runs(head: str) -> dict[str, tuple[dict, list[str]]]:
-    """FreeSurfer's own four runs as a candidate's (the rule's self-check): on the recorded inputs
-    its recorded morph, on ``p1`` to ``p3`` the band's runs; each with its output. Each is measured
+    """FreeSurfer's own seven runs as a candidate's (the rule's self-check): on the recorded inputs
+    its recorded morph, on ``p1`` to ``p6`` the band's runs; each with its output. Each is measured
     against FreeSurfer's run on the same inputs, that is itself: distance 0 and Dice 1 by
     construction (what remains are each run's own checks: fixed fields, folds, line forms)."""
     out: dict[str, tuple[dict, list[str]]] = {}
@@ -733,13 +760,15 @@ def freesurfer_runs(head: str) -> dict[str, tuple[dict, list[str]]]:
 
 
 def trial_judge(
-    head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None
+    head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None, observe: bool = False
 ) -> tuple[bool, list[str]]:
     """The several-runs rule (the spec's §6.3) on one head: each run measured against FreeSurfer's
     run on the same inputs; per measure the mean over the runs against the band's limit (its largest
     displacement, its smallest Dice per structure, each widened to PLAN.md's floor), the Dice on the
     structures of at least ``MIN_VOXELS`` voxels in the recorded labels; per run the fixed fields,
-    the folds and the line forms."""
+    the folds and the line forms. No verdict while a run is missing (the missing ones named);
+    ``observe``: the means over the runs there all the same, printed as an observation, never a
+    verdict."""
     lines = []
     missing = [r for r in REALISATIONS if r not in runs]
     lim_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"] if b else 0.0)
@@ -760,8 +789,9 @@ def trial_judge(
                      f"agree {lab['agree']:.5f} Dice min {lab['dice_min']:.4f}; fixed fields "
                      f"{'same' if fixed else 'DIFFER'}, negative nodes {g['negative_nodes']}, line "
                      f"forms {'same' if not differ else 'DIFFER'}")  # fmt: skip
-    if missing:
-        lines.append(f"verdict: INCOMPLETE ({len(runs)} of {len(REALISATIONS)} runs)")
+    if missing and (not observe or not runs):
+        lines.append(f"verdict: none, INCOMPLETE ({len(runs)} of {len(REALISATIONS)} runs; missing "
+                     f"{', '.join(missing)})")  # fmt: skip
         return False, lines
     vals = [v for v, _ in runs.values()]
     mean_mean = float(np.mean([v["morph"]["brain"]["mean_mm"] for v in vals]))
@@ -783,6 +813,10 @@ def trial_judge(
                  f"{'ok' if ok_mean else 'OUTSIDE'}; p95 {mean_p95:.4f} mm (limit {lim_p95:.4f}) "
                  f"{'ok' if ok_p95 else 'OUTSIDE'}; structures below their limit {len(outside)}"
                  + (f" ({'; '.join(outside)})" if outside else ""))  # fmt: skip
+    if missing:  # observe: the figures above are an observation on fewer runs than the rule's
+        lines.append(f"verdict: none, an observation on {len(runs)} of {len(REALISATIONS)} runs "
+                     f"(missing {', '.join(missing)})")  # fmt: skip
+        return False, lines
     ok = ok_mean and ok_p95 and not outside and run_ok
     lines.append(f"verdict: {'PASS' if ok else 'FAIL'}" + ("" if run_ok else " (a run's fixed fields, "
                                                                  "folds or line forms)"))  # fmt: skip
@@ -791,10 +825,12 @@ def trial_judge(
 
 def trial(args: argparse.Namespace) -> int:
     """The several-runs rule (the spec's §6.3) for a candidate ``--tag`` on each head: its runs on the
-    recorded inputs and on ``p1`` to ``p3`` (made first with ``--candidate`` where missing), each
+    recorded inputs and on ``p1`` to ``p6`` (made first with ``--candidate`` where missing), each
     measured against FreeSurfer's run on the same inputs (the recorded run, the band's ``p<k>``),
-    judged by their mean against the band's limits; ``--freesurfer`` judges FreeSurfer's own runs
-    the same way (each against itself: distance 0 by construction; its per-run checks remain)."""
+    judged by their mean against the band's limits; no verdict for a head with fewer than seven runs
+    (``--observe`` prints the means over the runs there as an observation); ``--freesurfer`` judges
+    FreeSurfer's own runs the same way (each against itself: distance 0 by construction; its per-run
+    checks remain)."""
     heads = args.heads.split(",") if args.heads else list(TRIAL_HEADS)
     result: dict = {}
     passed = 0
@@ -812,7 +848,7 @@ def trial(args: argparse.Namespace) -> int:
                 if m is not None:
                     log = (work(head, variant) / "register.log").read_text(errors="replace")
                     runs[r] = (m, log.splitlines())
-        ok, lines = trial_judge(head, runs, head_band(head))
+        ok, lines = trial_judge(head, runs, head_band(head), args.observe)
         passed += ok
         who = "FreeSurfer" if args.freesurfer else f"cand-{args.tag}"
         print(f"{head} ({who}):")
@@ -1187,9 +1223,9 @@ def steps(args: argparse.Namespace) -> int:
             return recorded_log(args.head)
         return (work(args.head, variant) / "register.log").read_text(errors="replace").splitlines()
 
-    found = sorted(
+    found = sorted(  # FreeSurfer's own band runs only (recon-all's arguments)
         p.name for p in work(args.head, "ref").parent.iterdir()
-        if (p / "register.log").is_file() and not p.name.startswith(("cand-", "exp-")))  # fmt: skip
+        if (p / "register.log").is_file() and p.name in (*REALISATIONS[1:], "t8"))  # fmt: skip
     names = args.variants.split(",") if args.variants else ["recorded", *found]
     runs_ = {v: log_descents(read(v)) for v in names}
     cand = None
@@ -1267,6 +1303,7 @@ def main() -> int:
     tr.add_argument("--candidate", default="")
     tr.add_argument("--threads", type=int, default=1)
     tr.add_argument("--freesurfer", action="store_true")
+    tr.add_argument("--observe", action="store_true")
     tr.add_argument("--json", default="")
     s = sub.add_parser("speed")
     s.add_argument("--heads", required=True)

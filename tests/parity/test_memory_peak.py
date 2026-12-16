@@ -40,7 +40,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 volume, one thread), ``mris_extract_main_component`` (``MRIS_EXTRACT_MAIN_COMPONENT_CASES``,
 2026-12-16: recon-all's two calls on the surfaces ``mri_tessellate`` wrote, one thread), ``mris_smooth``
 (``MRIS_SMOOTH_CASES``, track D's relay 66, 2026-12-16: recon-all's two calls on ds000005's surfaces,
-one thread).
+one thread), ``mris_defects_pointset`` (``MRIS_DEFECTS_POINTSET_CASES``,
+2026-12-16: ``defect2seg``'s two calls on ds000005's files, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -4867,6 +4868,87 @@ def test_mris_extract_main_component_replica_needs_no_more_memory_than_freesurfe
             o_dir / surf, r_dir / surf, fsfiles.Context(any_directory=True), name=surf
         )
         assert c.same, f"mris_extract_main_component {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mris_defects_pointset`` (queue item 3.4-30): the call ``defect2seg`` makes for each hemisphere
+#: (``-s <hemi>.orig.nofix -d <hemi>.defect_labels -o <hemi>.defects.pointset --label
+#: <hemi>.nofix.cortex.label``) on ds000005 sub-01's classic recording (the subject's files, which
+#: no later step changes), one thread.
+MRIS_DEFECTS_POINTSET_CASES = [("lh",), ("rh",)]
+
+
+@pytest.mark.parametrize(("hemi",), MRIS_DEFECTS_POINTSET_CASES)
+def test_mris_defects_pointset_replica_needs_no_more_memory_than_freesurfer(tmp_path, hemi):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_defects_pointset" if ws else None
+    subj = (
+        ws
+        / "oracles"
+        / "freesurfer-8.2.0"
+        / "runs"
+        / "ds000005-sub-01-classic"
+        / "subjects"
+        / "sub-01"
+        if ws
+        else None
+    )
+    if exe is None or not exe.is_file() or not (subj / "surf" / f"{hemi}.defect_labels").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    src = tmp_path / "in"
+    src.mkdir()
+    for rel in (f"surf/{hemi}.orig.nofix", f"surf/{hemi}.defect_labels",
+                f"label/{hemi}.nofix.cortex.label"):  # fmt: skip
+        shutil.copyfile(subj / rel, src / Path(rel).name)
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    out = f"{hemi}.defects.pointset"
+    words = ["-s", str(src / f"{hemi}.orig.nofix"), "-d", str(src / f"{hemi}.defect_labels"),
+             "-o", out, "--label", str(src / f"{hemi}.nofix.cortex.label")]  # fmt: skip
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_defects_pointset", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_defects_pointset"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(
+            f"mris_defects_pointset {hemi} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}"
+        )
+        assert mib <= allowance(fs_mib), (
+            f"mris_defects_pointset {hemi} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        assert (r_dir / out).read_bytes() == (o_dir / out).read_bytes(), (
+            f"mris_defects_pointset {hemi} ({mode}): the point sets differ"
+        )
 
 
 #: ``mris_smooth`` (queue item 3.4-15, track D's relay 66): recon-all's two calls on ds000005's

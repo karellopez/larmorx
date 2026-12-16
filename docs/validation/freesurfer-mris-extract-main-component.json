@@ -2,7 +2,7 @@
  "name": "freesurfer-mris-extract-main-component",
  "tool": "mris_extract_main_component (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "104be804b8f6",
+ "larmorx_commit": "a4055efe6dd5",
  "generated": "2026-12-16",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_extract_main_component/) on larmorx-freesurfer-deform (src/extract.rs: MRISextractMainComponent, MRISextractMarkedVertices) and larmorx-freesurfer-surf (MRISread, MRISwrite), the larmorx-freesurfer program",
@@ -29,7 +29,7 @@
    },
    "seconds": {
     "recorded": 18.3,
-    "replayed": 11.1
+    "replayed": 10.6
    }
   },
   "fix": {
@@ -53,7 +53,7 @@
    },
    "seconds": {
     "recorded": 18.3,
-    "replayed": 11.0
+    "replayed": 10.4
    }
   }
  },
@@ -99,25 +99,25 @@
   {
    "case": "mris_extract_main_component lh",
    "mode": "reproduce",
-   "larmorx_mib": 156.5,
+   "larmorx_mib": 156.7,
    "freesurfer_mib": 231.6
   },
   {
    "case": "mris_extract_main_component lh",
    "mode": "fix",
-   "larmorx_mib": 156.7,
+   "larmorx_mib": 156.1,
    "freesurfer_mib": 231.6
   },
   {
    "case": "mris_extract_main_component rh",
    "mode": "reproduce",
-   "larmorx_mib": 154.4,
+   "larmorx_mib": 154.8,
    "freesurfer_mib": 229.0
   },
   {
    "case": "mris_extract_main_component rh",
    "mode": "fix",
-   "larmorx_mib": 154.6,
+   "larmorx_mib": 155.0,
    "freesurfer_mib": 229.0
   }
  ],
@@ -133,16 +133,16 @@
      "ds004173-sub-603309-classic",
      "ds005454-sub-16-v8"
     ],
-    "freesurfer_s": 3.44,
-    "port_s": 3.35,
-    "port_faster_in_every_step": false,
+    "freesurfer_s": 4.13,
+    "port_s": 3.28,
+    "port_faster_in_every_step": true,
     "step_medians_s": {
      "freesurfer": [
-      0.4,
-      0.48
+      0.46,
+      0.58
      ],
      "port": [
-      0.39,
+      0.38,
       0.46
      ]
     },
@@ -158,17 +158,17 @@
      "ds004173-sub-603309-classic",
      "ds005454-sub-16-v8"
     ],
-    "freesurfer_s": 3.1,
-    "port_s": 2.9,
+    "freesurfer_s": 3.7,
+    "port_s": 2.76,
     "port_faster_in_every_step": true,
     "step_medians_s": {
      "freesurfer": [
-      0.36,
-      0.43
+      0.4,
+      0.5
      ],
      "port": [
-      0.34,
-      0.39
+      0.32,
+      0.38
      ]
     },
     "exit_ok": true
@@ -183,22 +183,22 @@
      "ds004173-sub-603309-classic",
      "ds005454-sub-16-v8"
     ],
-    "freesurfer_s": 3.01,
-    "port_s": 2.78,
+    "freesurfer_s": 3.4,
+    "port_s": 2.72,
     "port_faster_in_every_step": true,
     "step_medians_s": {
      "freesurfer": [
-      0.35,
-      0.42
+      0.38,
+      0.47
      ],
      "port": [
-      0.33,
-      0.38
+      0.32,
+      0.37
      ]
     },
     "exit_ok": true
    }
   ],
-  "beside": "track D's relay 66 (fs.surf, its builds and timings) and the spec writer's relay 34 ran on the machine (the timings within the run of 2026-12-16 09:50 to 09:54 that also replayed the steps; the build of 6cd29870, whose program is 104be804's)"
+  "beside": "track A's relay 71 (mri_ca_register's one-thread timing, one thread busy throughout), the spec writer's relay 35 (specs) and this relay's own reading of FreeSurfer's source; the timings from 2026-12-16 14:22:03 to 14:23:54 (the files' times), within the run that also replayed the steps, from the build of a4055efe (batch 155, with track D's surface-read work)"
  }
 }

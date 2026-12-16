@@ -320,6 +320,8 @@ after gifticlib's failed `fopen` (read and write) and after `getpwuid` (0) in `g
 | `utils/selxavgio.cpp`; `include/selxavgio.h` | `sv_sxadat_by_stem`, `ld_sxadat_from_stem`, `sxa_framepower`, `is_sxa_volume`, `ld_sxadat`, `sv_sxadat` (FS-846 to FS-849; relay 37) | `selxavgio.rs` |
 | `utils/label.cpp` 722-736 | `LabelRemoveOverlap` (FS-850; relay 37) | `label.rs` (`label_remove_overlap`) |
 | (larmorx's own) | a failed read's `errno` given to the C library's `scanf` (`cscan::Stream::read_error`; relay 37) | `cfile.rs` |
+| (larmorx's own) | a label point line of the plain form `LabelWrite` writes read without the general scanner (Clinger's exact path: the same `float`s as glibc's `strtof`; any other line through `sscanf`'s port; relay 65 of track C, for speed) | `label_scan.rs`, `label.rs` (`scan_point`, `scan_point_scanf`) |
+| (larmorx's own) | `fgets` taking the buffered bytes a run at a time (the same bytes and refills as `getc` one by one; relay 65 of track C, for speed) | `cfile.rs` (`CFile::fgets`) |
 
 Changes for part 13: FreeSurfer's one `znzwrite*` per number is one write per slice (the header and
 the scan parameters one write each): the same bytes, whose counts FreeSurfer does not check (a byte

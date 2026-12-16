@@ -18,12 +18,15 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 | `src/mri_tessellate/mri_tessellate.help.xml` | `mri_tessellate/mri_tessellate.help.xml` | copied as it is (the help's text) |
 | `src/mris_extract_main_component/main.rs` | `mri_mc/mris_extract_main_component.cpp` (`main`, `usage_exit`) (queue item 3.4-14, relay 64 of track C) | the help for fewer than two arguments (status 255), `MRISread` (fs.surf), `MRISextractMainComponent` (fs.deform's `extract`, the surface made in the input's arrays: FreeSurfer's copy, field by field, without a second surface), `MRISwrite`, `\ndone\n\n`; FreeSurfer ignores the writer's answer (FS-1396: by default status 1 when the output is not written; STL's writer answers 1 when it wrote) |
 | `src/mris_extract_main_component/mris_extract_main_component.help.xml` | `mri_mc/mris_extract_main_component.help.xml` | copied as it is (the help's text) |
+| `src/mris_defects_pointset/main.rs` | `mris_defects_pointset/mris_defects_pointset.cpp` (`main`, `sras2ras`) (queue item 3.4-30, relay 65 of track C) | FreeSurfer's `ArgumentParser` (fs.core), `MRISread` (fs.surf), `MRIread`, `LabelRead` (fs.io), `MRISlabel2Mask` (fs.surf), the centroids in `double` per defect (only the defects with vertices kept: a map instead of FreeSurfer's vector of `ndefects` lists, the same additions in the same order), `RASFromSurfaceRAS_` of a header with the surface's geometry and `MatrixMultiply` in `float`, the point-set writers (fs.labels); standard output buffered as the C library's (`mri_mask`'s `Cout`); FS-1398, FS-1399, FS-1400 |
+| `src/mris_defects_pointset/mris_defects_pointset.help.xml` | `mris_defects_pointset/mris_defects_pointset.help.xml` | copied as it is (the help's text) |
 | `src/mris_smooth/main.rs` | `mris_smooth/mris_smooth.cpp` 1-517 (the settings, `main` with its `-gt` and `-g` paths, `get_option`, `print_usage`, `print_help`, `print_version`); `include/const.h` (`STRLEN`), `include/mrisurf.h` (`LEFT_HEMISPHERE`) (queue item 3.4-15, relay 66 of track D) | the options (compared without case; then by the first letter), the surface read, smoothed (`MRISaverageVertexPositions`; `-gt`: soap-bubble smoothing of the unmarked vertices; `-g`: the Gaussian curvature smoothing with fs.deform's spring term and momentum step), the curvature and area files and the surface written; standard output kept until the end, lost on the program's own crashes as FreeSurfer's buffer would be (kept on a failed assertion, which FreeSurfer flushes); FS-1137 to FS-1139, FS-134 |
 | `src/mris_smooth/curvature.rs` | `mris_smooth/mris_smooth.cpp` 518-912 (`MRISfindCurvatureThreshold`, `MRIShistoThresholdGaussianCurvatureToMarked`, `count_big_curvatures`, `MRISthresholdGaussianCurvatureToMarked`; `MRISthresholdPrincipalCurvatures` not translated: its only call is in `#if 0`) | the threshold of `-gt` from the cumulative histogram of `|K|`, the histogram threshold and the Gaussian thresholds of `-g` (x86-64's conversion of a bin number, FS-1136) |
 | `src/mris_smooth/mris_smooth.help.xml` | `mris_smooth/mris_smooth.help.xml` | copied as it is (the help's text) |
 
 Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp`,
-`mris_extract_main_component.cpp` (Florent Segonne's) and `mris_smooth.cpp` are FreeSurfer's own).
+`mris_extract_main_component.cpp` (Florent Segonne's), `mris_smooth.cpp` and `mris_defects_pointset.cpp` are
+FreeSurfer's own).
 
 ## Changes from the originals
 
@@ -36,6 +39,11 @@ Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tesse
 - `mris_extract_main_component`'s defects (`docs/findings/freesurfer-mris-extract-main-component.md`):
   FS-1396 (an output that cannot be written: status 1; `reproduce` 0), FS-1397 (fs.deform's: component
   numbers past 32,767 in `short` marks: whole numbers; `reproduce` FreeSurfer's).
+- `mris_defects_pointset`'s defects (`docs/findings/freesurfer-mris-defects-pointset.md`): FS-1398 (a
+  vertex placed by its truncated defect number, as it is counted; `reproduce` FreeSurfer's places, its
+  crash when no defect reaches 1 and the vertex left out past the list), FS-1399 (a label beyond the
+  surface: an error, status 1; `reproduce` the crash), FS-1400 (an unwritten point set: status 1;
+  `reproduce` 0), FS-17 (values beyond `int`: saturated; `reproduce` `INT_MIN`).
 - `mris_smooth`'s defects (`larmorx_core::defects`, `docs/findings/freesurfer-mris-smooth.md`):
   FS-1136 (a curvature 2^31 histogram bins or more above the smallest: marked; `reproduce` unmarked),
   FS-1137 (`-g` with steps that never halve to 2: a count below 2 taken as the last stage; `reproduce`

@@ -1,0 +1,142 @@
+{
+ "name": "freesurfer-mris-defects-pointset",
+ "tool": "mris_defects_pointset (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "fa79c9465b39",
+ "generated": "2026-12-16",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_defects_pointset/) on larmorx-freesurfer-surf (MRISread, MRISlabel2Mask) and larmorx-freesurfer-io (MRIread, LabelRead, the point-set writers), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_defects_pointset) and the point sets its recon-all runs recorded (oracles/freesurfer-8.2.0/runs/, surf/?h.defects.pointset)",
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 36,
+  "same": 36,
+  "recorded_calls": 24,
+  "official_equals_recorded": 24,
+  "forms": [
+   "control",
+   "nolabel",
+   "recorded"
+  ]
+ },
+ "golden_sha256": {
+  "reproduce": "33870d86dfe88e984862f1946dfaac192dd470b27a0d028fc1a55d5319f37401",
+  "fix": "e5ea10a093061d37c35345a8c4ea6ea37e9ee0e22d3a289d5c0336a70f1b69c7",
+  "official": "33870d86dfe88e984862f1946dfaac192dd470b27a0d028fc1a55d5319f37401"
+ },
+ "extra": {
+  "official": {
+   "exit": 0,
+   "points": 3
+  },
+  "reproduce": {
+   "exit": 0,
+   "points": 3
+  },
+  "fix": {
+   "exit": 0,
+   "points": 4
+  }
+ },
+ "memory": [
+  {
+   "case": "lh",
+   "mode": "reproduce",
+   "larmorx_mib": 158.3,
+   "freesurfer_mib": 142.0
+  },
+  {
+   "case": "lh",
+   "mode": "fix",
+   "larmorx_mib": 157.5,
+   "freesurfer_mib": 142.0
+  },
+  {
+   "case": "rh",
+   "mode": "reproduce",
+   "larmorx_mib": 156.9,
+   "freesurfer_mib": 141.0
+  },
+  {
+   "case": "rh",
+   "mode": "fix",
+   "larmorx_mib": 156.6,
+   "freesurfer_mib": 141.0
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 3.77,
+    "port_s": 3.95,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.438,
+      0.534
+     ],
+     "port": [
+      0.45,
+      0.546
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 2.98,
+    "port_s": 3.29,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.34,
+      0.445
+     ],
+     "port": [
+      0.371,
+      0.499
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 2.87,
+    "port_s": 3.01,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.329,
+      0.392
+     ],
+     "port": [
+      0.341,
+      0.439
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "track A's relay 71 (mri_ca_register's timings, at about six threads during these rounds), the spec writer's relay 35 (its probe batches) and this relay's notes; the timings from 2026-12-16 14:48:15 to 14:49:53, from the build of fa79c946. The port is slower at every count: its surface read (fs.surf's MRISread) takes 0.31 s of the call's 0.35 s at one thread, FreeSurfer's whole program 0.34 s (the example fs_defects_pointset_phases)"
+ }
+}

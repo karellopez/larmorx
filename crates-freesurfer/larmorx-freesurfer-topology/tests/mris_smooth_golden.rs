@@ -15,8 +15,8 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-const OFFICIAL_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-const FIX_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const OFFICIAL_SHA256: &str = "efc5bbb6d807a1ff3b97b20f4b3e0518740b3a8e468711285c7b0f31f1cf25da";
+const FIX_SHA256: &str = "a7ecefaaeaff1d11c6f0d7f37028f37e67276c12d3c2a9ad963b48b4a1f42054";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

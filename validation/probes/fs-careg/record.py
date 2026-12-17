@@ -61,22 +61,25 @@ def replays(mode: str, d: Path) -> list[dict]:
 
 
 def speed(logs: list[Path]) -> dict:
-    per: dict[int, dict[str, list[float]]] = {}
+    # the port's mode: `port rc=` (reproduce, before relay 72) or `port (<mode>) rc=`
+    per: dict[tuple[int, str], dict[str, list[float]]] = {}
     for log in logs:
         for line in log.read_text(encoding="utf-8").splitlines():
             m = re.match(
-                r"\d+ ca_register threads=(\d+) \| official rc=0 ([\d.]+) \| port rc=0 ([\d.]+) "
-                r"\| same",
+                r"\d+ ca_register threads=(\d+) \| official rc=0 ([\d.]+) \| port (?:\((\w+)\) )?"
+                r"rc=0 ([\d.]+) \| same",
                 line,
             )
             if not m:
                 continue
-            t = int(m.group(1))
-            per.setdefault(t, {"official": [], "port": []})
-            per[t]["official"].append(float(m.group(2)))
-            per[t]["port"].append(float(m.group(3)))
+            key = (int(m.group(1)), m.group(3) or "reproduce")
+            per.setdefault(key, {"official": [], "port": []})
+            per[key]["official"].append(float(m.group(2)))
+            per[key]["port"].append(float(m.group(4)))
     return {
-        str(t): {
+        (str(t) if mode == "reproduce" else f"{t}-{mode}"): {
+            "threads": t,
+            "mode": mode,
             "runs": len(v["port"]),
             "official_s": v["official"],
             "port_s": v["port"],
@@ -87,7 +90,7 @@ def speed(logs: list[Path]) -> dict:
             "port_slowest_s": max(v["port"]),
             "official_fastest_s": min(v["official"]),
         }
-        for t, v in sorted(per.items())
+        for (t, mode), v in sorted(per.items())
     }
 
 

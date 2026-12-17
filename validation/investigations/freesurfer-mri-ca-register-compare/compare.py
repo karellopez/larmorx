@@ -99,7 +99,7 @@ BAND_FILE = HERE / "band.json"
 #: inputs and the band's six perturbed realisations of ``norm.mgz`` (seeds 1 to 6, §6.4; seeds 4 to
 #: 6 added by the user's decision of 2026-12-15: seven runs per head, the band on six).
 REALISATIONS = ("recorded", "p1", "p2", "p3", "p4", "p5", "p6")
-#: The heads the trial judges (the spec's §6.3 item 7): the six recorded heads, each with its band
+#: The heads the trial judges (the spec's §6.3 item 8): the six recorded heads, each with its band
 #: (the user's decision of 2026-12-17; the first three until then).
 TRIAL_HEADS = tuple(HEADS)
 #: The one-sided 95 % quantile of Student's t by degrees of freedom (n - 1 for n runs), four

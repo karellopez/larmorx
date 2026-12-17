@@ -1698,7 +1698,20 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
    values and this tolerance** **(observed**, relay 36, `compare.py first-steps --fs --affine-seeds 1,2,3,4,5,6`:
    FreeSurfer's runs with the affine's twelve entries each multiplied by `1 ± 2⁻²³`, a change of one or two units of
    their last single-precision digit, the size of the differences two correct implementations make by rounding
-   alone**)**: @@FIRSTWHY@@
+   alone**)**: registration 1's first step is where a method difference shows before the descents'
+   ends make the runs part (this section's opening), and FreeSurfer's own value there barely moves when only its
+   arithmetic's last bits change: over six realisations on each of the six heads (§6.4's table) the energy after the
+   first step moved by at most 2.7e-5 on five heads and by up to 1.12e-4 on ds004173-sub-603309, where the step search
+   lands on one of three nearly equal steps (its values 0.815189, about 0.81514 and about 0.81510: the recorded run and
+   one realisation on the first, the others on the second and third); the starting energy moved by at most 1.2e-6 (the
+   sixth printed digit). The tolerance, 3e-4, is the smallest of 1e-4, 2e-4, 3e-4 and 5e-4 that is at least twice
+   FreeSurfer's own largest movement, so FreeSurfer's 36 realisations all meet it; at 1e-4 three of ds004173-sub-603309's
+   six would fail (1.12e-4, 1.08e-4, 1.03e-4). It still separates a different method: the clean room's relay-31 direction (a unit vector) moved the
+   first step by 3.2 %, its relay-32 floor on the gradient's length by 2.8e-4 on ds005003-sub-RS001's `p2` inputs, where
+   FreeSurfer's own movement is 1.2e-6 (that one sits just below the tolerance: a method difference of that size can
+   pass this check, and the trial's other checks judge it). Later values are not judged: after registrations 2 and 3's
+   first steps they move by up to 1.6e-4 in FreeSurfer's own realisations, and after two steps of registration 1 by
+   up to 8.9e-5 (two realisations per head), because each later step starts from positions the earlier ones moved.
 10. **The structures' volumes** (the user's decision of 2026-12-17): for each judged structure (item 4) and each of
     the seven runs, the absolute difference of its volume in the run's labels from its volume in the run's reference
     labels (item 2: FreeSurfer's run on the same inputs), in mm³ (the voxels holding the label times the voxel's
@@ -1873,6 +1886,33 @@ the run's own output). It must pass: a rule that failed FreeSurfer itself would 
 FreeSurfer does not do (a fixed field, a fold or a form its own runs break), or would pair a run with the wrong
 reference, and could then fail a candidate as good as FreeSurfer. It does not test the limits (a mean of 0 lies
 below any): those are the band's measurement, above.
+
+**The first steps** **(observed**, relay 36, `compare.py first-steps --fs --affine-seeds 1,2,3,4,5,6`, logs
+`<workspace>/oracles/logs/fs-ca-register-r36-first-steps*-2026-12-17.log`**)**: FreeSurfer's runs with `-levels 1 -N 1`
+and `-levels 1 -N 2` on each head's recorded inputs at one thread (about 4 and 6 minutes), and the same with the
+affine's twelve entries each multiplied by `1 ± 2⁻²³` (seeds 1 to 6 for `-N 1`, 1 and 2 for `-N 2`). The recorded full
+runs print the same 48 `init RMS` values at one, four (recon-all's run) and eight threads (`t8`, two heads) on all six
+heads, and each `-N 1` run's starting energy is the recorded run's first `init RMS`. Relative movements from the
+run on the recorded affine; the last two columns are the clean room's relay-33 build (`cand-bin-r33b`, one thread)
+against FreeSurfer's run on the same inputs:
+
+| Head | start | after the first step | its movement in the six realisations | the start's largest movement | the later two values' largest | after two steps (its two realisations' movement) | `r33b`: the judged two | `r33b`: after two steps |
+|---|---|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.777579 | 0.746471 | 1.3e-6, 4.0e-6, 1.3e-6, 2.7e-5, 2.4e-5, 0 | 0 | 1.6e-4 | 0.730788 (8.9e-5, 5.2e-5) | 4.6e-5 | 2.2e-4 |
+| ds000228-sub-pixar008 | 0.843428 | 0.772501 | 1.0e-5, 1.4e-5, 1.0e-5, 1.9e-5, 5.2e-6, 5.2e-6 | 1.2e-6 | 4.8e-5 | 0.754659 (0, 1.2e-5) | 3.0e-5 | 7.6e-5 |
+| ds002422-sub-02 | 1.02636 | 0.980616 | 0, 0, 0, 0, 0, 0 | 0 | 4.2e-5 | 0.949404 (3.2e-6, 1.1e-6) | 5.5e-5 | 2.4e-5 |
+| ds004173-sub-603309 | 0.881709 | 0.815189 | 4.4e-5, 1.12e-4, 1.03e-4, 5.9e-5, 0, 1.08e-4 | 1.1e-6 | 1.4e-4 | 0.796552 (2.9e-5, 7.5e-5) | 7.4e-6 | 5.1e-5 |
+| ds005003-sub-RS001 | 0.92023 | 0.832739 | 0, 1.2e-6, 1.2e-6, 1.2e-6, 1.2e-6, 0 | 1.1e-6 | 1.3e-5 | 0.804795 (1.9e-5, 2.5e-5) | 2.6e-5 | 1.9e-5 |
+| ds005454-sub-16 | 1.0969 | 0.972097 | 0, 1.0e-6, 1.0e-6, 3.1e-6, 0, 4.1e-6 | 0 | 1.9e-5 | 0.910691 (3.3e-6, 3.3e-6) | 1.6e-4 | 6.9e-5 |
+
+The tolerance of §6.3 item 9 follows from the fourth column (its largest, 1.12e-4: 3e-4 is at least twice it). On
+ds004173-sub-603309 FreeSurfer's energy after the first step takes one of three values (0.815189 in the recorded run
+and one realisation, about 0.81514 in two, about 0.81510 in three): its step search there has nearly equal steps, and a
+last-bit change picks another. The clean room's relay-33 build is within the tolerance on all six heads (7.4e-6 to 1.6e-4); its
+differences do not follow FreeSurfer's own movements head by head (5.5e-5 on ds002422-sub-02, where FreeSurfer's value
+never moved; 1.6e-4 on ds005454-sub-16, where it moved by at most 4.1e-6; 7.4e-6 on ds004173-sub-603309, where it
+moved most): an implementation that rounds differently throughout moves the value by more than one change of the
+affine does, on most heads up to about 5e-5.
 
 What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.33 to 1.09 mm on average in
 the brain and 0.86 to 3.36 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's

@@ -481,7 +481,9 @@ def label_measures(ref: np.ndarray, other: np.ndarray, voxel_mm3: float = 1.0) -
     """The labels against the reference's: the voxels that agree, Dice per structure, and each
     structure's volume on both sides (mm3: voxels times ``voxel_mm3``) with their absolute
     difference (the spec's §6.3 item 10)."""
-    labels = sorted(set(np.unique(ref).tolist()) | set(np.unique(other).tolist()) - {0})
+    # the structures (the background, label 0, left out: until relay 36 the operators' order kept it in the Dice
+    # mean, which it raised by about 0.002, and in the volumes; never in a judged set)
+    labels = sorted((set(np.unique(ref).tolist()) | set(np.unique(other).tolist())) - {0})
     dice, vol_ref, vol, vol_diff = {}, {}, {}, {}
     for lab in labels:
         a, b = ref == lab, other == lab

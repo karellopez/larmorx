@@ -1648,9 +1648,9 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
    run's labels and that run's reference labels counts as Dice 1 in that run).
 4. **The judged structures**: exactly those the band's own smallest Dice counts: the labels holding **at least 100
    voxels** in FreeSurfer's labels on the head's recorded inputs (the band's reference, §6.4; the tool's `dice_min`
-   and `MIN_VOXELS`). **(Observed**, relays 33 and 34**)**: 35 structures on ds000005-sub-01, 36 on
-   ds000228-sub-pixar008 and 36 on ds005003-sub-RS001; FreeSurfer's labels on `p1` to `p6` hold the same set on all
-   three heads. A smaller structure (on ds000005-sub-01 the 5th ventricle, 5 voxels, a vessel, 10, the left inferior
+   and `MIN_VOXELS`). **(Observed**, relays 33, 34 and 36**)**: 35 structures on ds000005-sub-01 and 36 on each of the
+   other five heads; FreeSurfer's labels on `p1` to `p6` hold the same set on every head but in one run (ds005454-sub-16's
+   `p5`, whose optic chiasm holds 94 voxels against the recorded labels' 115). A smaller structure (on ds000005-sub-01 the 5th ventricle, 5 voxels, a vessel, 10, the left inferior
    lateral ventricle, 71) is measured and reported, never judged, on either side: a few stray voxels decide its Dice
    (a structure of 2 voxels in a run and none in its reference has Dice 0).
 5. **The limits** (rule B, the user's decision of 2026-12-17, in place of the rule of 2026-12-16): for the mean and
@@ -1668,7 +1668,9 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
    (average + `t × sd / √6`, the one-sided 95 % bound of FreeSurfer's average alone) passed such a program with a
    probability of only 0.90 per measure and 0.88 for both (relay 35, `limits_chance.py`); the rule until 2026-12-16
    (FreeSurfer's largest of six) rose with every unusual run (§6.4). **(Observed**, relay 36, `band --write`**)**:
-   the limits are @@LIMITS6@@ (§6.4).
+   the limits are 0.6338 / 1.6671 mm on ds000005-sub-01, 0.5806 / 2.1210 on ds000228-sub-pixar008, 0.7455 / 2.6269 on
+   ds002422-sub-02, 0.8225 / 2.3133 on ds004173-sub-603309, 0.8744 / 2.6846 on ds005003-sub-RS001 and 0.4349 / 1.1905
+   on ds005454-sub-16 (mean / 95th percentile in the brain) (§6.4).
 6. **Every run on its own**: the morph's fixed fields equal to its reference's (§6.2: header, geometries, type,
    affine, node coordinates), no negative node in its final morph, and §5's forms kept against its reference's
    standard output (`forms`: the same forms in order; the counts of empty and unfolding lines and the fitted labels
@@ -1724,7 +1726,8 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
     ds000228-sub-pixar008 the left vessel (17 voxels) by 0, 0, 0, 0, 1 and 0, a limit of 0.6 voxel that one stray voxel in
     one run of seven breaks; on ds005003-sub-RS001 the non-white-matter hypointensities (80), absent from the reference,
     appear in two runs (7 and 5 voxels). Single voxels decide there, not a volume; the Dice check leaves them out for
-    the same reason. @@LEFTOUTNEW@@
+    the same reason. The three new heads' are listed in §6.4 (the volumes' limits): vessels, the 5th
+    ventricle and hypointensities of 1 to 22 voxels, where FreeSurfer's six differences are 0 to 24 voxels.
 
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
 what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one
@@ -1732,12 +1735,22 @@ whose seven runs, each against FreeSurfer's run on the same inputs, scatter as F
 against its recorded run (`limits_chance.py` and `battery_chance.py`, §6.5, from `band.json`; no program is run).
 Per check, for normal draws of one spread: each displacement measure passes with a probability of **0.95** exactly
 (item 5), both measures of one head with **0.94** (their correlation over FreeSurfer's 36 band runs, each head's
-centred and scaled, @@RDISP@@); a judged structure's Dice (the mean of seven at least the smallest of six) with
+centred and scaled, 0.93); a judged structure's Dice (the mean of seven at least the smallest of six) with
 **0.962**; a judged structure's volume with **0.910** (the volume differences are absolute values, so their scatter is
 lopsided; normal draws themselves would pass with 0.95; FreeSurfer's own runs, each judged as a one-run candidate
-against its other five, fail as many volume checks as the absolute-value model expects, @@LOOVOL@@); the first steps
+against its other five, fail as many volume checks as the absolute-value model expects, 2.3 to 3.2 per run on
+   the six heads against 2.9 to 3.0 expected); the first steps
 with about 1 (FreeSurfer's 36 last-digit realisations all within the tolerance, item 9). **The whole battery**:
-@@BATTERY@@ The rule is the user's; these figures are for the orchestrator and the user (relay 36): a FAIL on a few
+every check of one head (2 displacements, 35 or 36 Dice and as many volumes, the first
+steps: 73 or 75 checks) passes with a probability of about **0.008** when the checks are independent and about
+**0.016** with one common factor per run carrying the correlations measured over FreeSurfer's band runs (the
+displacements 0.93 between themselves, the Dice 0.31, the volumes 0.02); every check of all six heads (448) with about
+**2 × 10⁻¹³ to 2 × 10⁻¹¹**: such a program essentially never passes the whole battery, and is expected to fail about
+**28** of its checks (per head about 0.1 displacement, 1.4 Dice and 3.2 volume checks). The displacements alone pass on
+all six heads with 0.66, the Dice alone with 2 × 10⁻⁴, the volumes alone with 2 × 10⁻⁹. For information (not the
+rule): if each head could have up to `c` judged structures below their Dice limit and up to `c` outside their volume
+limit, the whole battery would pass such a program with 0.02 (`c` = 3), 0.35 (5), 0.52 (6) or 0.64 (8), bounded by
+the displacements' 0.66. The rule is the user's; these figures are for the orchestrator and the user (relay 36): a FAIL on a few
 structures' Dice or volumes is what a program as good as FreeSurfer shows by chance alone, and is no proof of a
 difference by itself. (Relay 32 wrote this rule with four runs, each measured against the recorded morph; the
 orchestrator corrected item 2 on 2026-12-15; the user raised the runs to seven and the band to six realisations on
@@ -1816,49 +1829,115 @@ relay 33 made all seven (`r33b`, above).
   rounding of a value known to ±0.5 after adding noise of ±0.5 (realisation seeds 1 to 6, `p1` to `p6`: seeds 1, 2
   and 3 in relays 27 and 28, seeds 4, 5 and 6 by the user's decision of 2026-12-15; about 370,000 of 1,484,000 brain
   voxels changed on ds000005). The mask and the affine unchanged. Heads: ds000005-sub-01 (adult),
-  ds000228-sub-pixar008 (a 3.5-year-old), ds005003-sub-RS001 (a glioma). Each run at four threads (identical to one
-  thread, above).
+  ds000228-sub-pixar008 (a 3.5-year-old), ds005003-sub-RS001 (a glioma), and since relay 36 (the user's decision of
+  2026-12-17) ds002422-sub-02 (an older adult at 1.5 T), ds004173-sub-603309 (strong instructed head motion) and
+  ds005454-sub-16 (a multiband study's subject), their six realisations made with the same seeds. Each run at four
+  threads (identical to one thread, above).
 
 **The tool's reference** **(observed)**: FreeSurfer's `mri_ca_label` run by the tool on each head's recorded morph
-gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
-ds005003-sub-RS001 (the cache and the environment reproduce recon-all's step). The perturbed runs took 2,015 s at four
+gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on all six heads (the cache and the environment reproduce
+recon-all's step). The perturbed runs took 2,015 s at four
 threads (ds000005, other agents' work beside them).
 
 **The band** **(observed**, relays 27 and 28 for `p1` to `p3`, relay 34 for `p4` to `p6` (FreeSurfer's runs made by
-the orchestrator on 2026-12-15 with `compare.py runs --seeds 4,5,6`); `compare.py band --write`, `band.json`; six
-realisations per head**)**:
+the orchestrator on 2026-12-15 with `compare.py runs --seeds 4,5,6`), relay 36 for the three new heads (`compare.py
+runs --seeds 1,2,3,4,5,6 --threads 4`, log `<workspace>/oracles/logs/careg-band-heads456.log`, three of its `p6` runs
+made beside it at one thread); `compare.py band --write`, `band.json`; six realisations per head; the Dice means
+recomputed in relay 36 without the background, which the tool had counted as a structure (each mean about 0.002
+lower; no limit and no judged set changed)**)**:
 
 | Head | realisation | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) | label intensities, largest difference |
 |---|---|---|---|---|---|---|
-| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 | 2 |
-| | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.942 | 3 |
-| | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.939 | 3 |
-| | p4 | 0.461 / 1.193 / 13.14 | 0.260 / 0.627 | 99.759 % | 0.690 / 0.943 | 2 |
-| | p5 | 0.601 / 1.656 / 10.60 | 0.537 / 1.024 | 99.726 % | 0.738 / 0.943 | 2 |
-| | p6 | 0.620 / 1.568 / 9.17 | 0.546 / 1.072 | 99.710 % | 0.674 / 0.932 | 3 |
-| | **band (six)** | **0.621 / 1.656** | | **99.710 %** | **0.674** | |
-| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 | 4 |
-| | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.963 | 2 |
-| | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.955 | 3 |
-| | p4 | 0.597 / 2.088 / 10.31 | 0.461 / 1.089 | 99.740 % | 0.777 / 0.954 | 3 |
-| | p5 | 0.563 / 2.024 / 12.88 | 0.441 / 0.890 | 99.748 % | 0.799 / 0.954 | 4 |
-| | p6 | 0.486 / 1.925 / 12.04 | 0.304 / 0.732 | 99.785 % | 0.818 / 0.961 | 2 |
+| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.932 | 2 |
+|  | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.940 | 3 |
+|  | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.938 | 3 |
+|  | p4 | 0.461 / 1.193 / 13.14 | 0.260 / 0.627 | 99.759 % | 0.690 / 0.942 | 2 |
+|  | p5 | 0.601 / 1.656 / 10.60 | 0.537 / 1.024 | 99.726 % | 0.738 / 0.941 | 2 |
+|  | p6 | 0.620 / 1.568 / 9.17 | 0.546 / 1.072 | 99.710 % | 0.674 / 0.930 | 3 |
+| | **band (six)** | **0.620 / 1.656** | | **99.710 %** | **0.674** | |
+| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.959 | 4 |
+|  | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.962 | 2 |
+|  | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.954 | 3 |
+|  | p4 | 0.597 / 2.088 / 10.31 | 0.461 / 1.089 | 99.740 % | 0.777 / 0.953 | 3 |
+|  | p5 | 0.563 / 2.024 / 12.88 | 0.441 / 0.890 | 99.748 % | 0.799 / 0.953 | 4 |
+|  | p6 | 0.486 / 1.925 / 12.04 | 0.304 / 0.732 | 99.785 % | 0.818 / 0.960 | 2 |
 | | **band (six)** | **0.597 / 2.088** | | **99.740 %** | **0.777** | |
-| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 | 3 |
-| | p2 | 0.461 / 1.291 / 22.42 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.951 | 2 |
-| | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.956 | 2 |
-| | p4 | 1.089 / 3.356 / 13.12 | 0.397 / 1.152 | 99.325 % | 0.704 / 0.930 | 4 |
-| | p5 | 0.624 / 1.790 / 22.13 | 0.740 / 1.962 | 99.516 % | 0.702 / 0.941 | 2 |
-| | p6 | 0.359 / 0.859 / 7.62 | 0.190 / 0.357 | 99.630 % | 0.766 / 0.942 | 3 |
+| ds002422-sub-02 | p1 | 0.656 / 1.855 / 8.97 | 0.801 / 1.992 | 99.488 % | 0.736 / 0.925 | 6 |
+|  | p2 | 0.724 / 2.755 / 11.52 | 0.887 / 1.415 | 99.526 % | 0.729 / 0.925 | 6 |
+|  | p3 | 0.377 / 1.194 / 7.72 | 0.240 / 0.553 | 99.641 % | 0.746 / 0.933 | 2 |
+|  | p4 | 0.704 / 2.549 / 14.09 | 0.567 / 0.924 | 99.500 % | 0.746 / 0.928 | 6 |
+|  | p5 | 0.247 / 0.822 / 6.10 | 0.441 / 0.817 | 99.718 % | 0.793 / 0.938 | 6 |
+|  | p6 | 0.430 / 1.449 / 8.70 | 0.508 / 0.843 | 99.614 % | 0.748 / 0.934 | 2 |
+| | **band (six)** | **0.724 / 2.755** | | **99.488 %** | **0.729** | |
+| ds004173-sub-603309 | p1 | 0.567 / 1.638 / 9.06 | 0.267 / 0.575 | 99.479 % | 0.844 / 0.944 | 7 |
+|  | p2 | 0.425 / 1.161 / 12.94 | 0.586 / 1.126 | 99.677 % | 0.872 / 0.952 | 4 |
+|  | p3 | 0.886 / 2.203 / 9.22 | 0.504 / 0.966 | 99.428 % | 0.828 / 0.926 | 7 |
+|  | p4 | 0.664 / 2.176 / 15.15 | 0.562 / 1.123 | 99.510 % | 0.810 / 0.945 | 7 |
+|  | p5 | 0.750 / 2.203 / 15.15 | 0.629 / 1.232 | 99.443 % | 0.842 / 0.937 | 7 |
+|  | p6 | 0.523 / 1.558 / 7.19 | 0.403 / 0.860 | 99.558 % | 0.870 / 0.948 | 7 |
+| | **band (six)** | **0.886 / 2.203** | | **99.428 %** | **0.810** | |
+| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.948 | 3 |
+|  | p2 | 0.461 / 1.291 / 22.41 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.950 | 2 |
+|  | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.954 | 2 |
+|  | p4 | 1.089 / 3.356 / 13.12 | 0.397 / 1.152 | 99.325 % | 0.704 / 0.928 | 4 |
+|  | p5 | 0.624 / 1.790 / 22.13 | 0.740 / 1.962 | 99.516 % | 0.702 / 0.939 | 2 |
+|  | p6 | 0.359 / 0.859 / 7.62 | 0.190 / 0.357 | 99.630 % | 0.766 / 0.940 | 3 |
 | | **band (six)** | **1.089 / 3.356** | | **99.325 %** | **0.702** | |
+| ds005454-sub-16 | p1 | 0.347 / 0.849 / 5.57 | 0.623 / 2.030 | 99.788 % | 0.761 / 0.947 | 18 |
+|  | p2 | 0.286 / 0.765 / 5.17 | 0.329 / 1.077 | 99.793 % | 0.793 / 0.950 | 6 |
+|  | p3 | 0.452 / 1.400 / 6.35 | 0.315 / 0.995 | 99.715 % | 0.816 / 0.941 | 5 |
+|  | p4 | 0.416 / 0.811 / 5.46 | 0.952 / 2.777 | 99.801 % | 0.814 / 0.956 | 4 |
+|  | p5 | 0.210 / 0.582 / 4.16 | 0.249 / 0.871 | 99.819 % | 0.794 / 0.952 | 5 |
+|  | p6 | 0.301 / 0.886 / 4.45 | 0.183 / 0.584 | 99.760 % | 0.822 / 0.949 | 5 |
+| | **band (six)** | **0.452 / 1.400** | | **99.715 %** | **0.761** | |
 
 The band row is the largest mean and 95th percentile and the smallest agreement and Dice over the six. §6.3 uses
-the six runs' **average plus a one-sided 95 % margin** for the two displacements (the user's decision of 2026-12-16;
-the next table) and the smallest Dice **per structure** (`band.json`'s `dice`; the judged structures, §6.3 item 4),
-as limits for runs each measured against FreeSurfer's run on the same inputs; the largest stays in `band.json`
-(`disp_mean_mm`, `disp_p95_mm`) for reference.
+the six runs' **average plus rule B's margin** for the two displacements (`1.1210 × sd`, the user's decision of
+2026-12-17; the next table), the smallest Dice **per structure** (`band.json`'s `dice`; the judged structures, §6.3
+item 4) and rule B on each judged structure's volume differences (`band.json`'s `volume`; below), as limits for runs
+each measured against FreeSurfer's run on the same inputs; the largest stays in `band.json` (`disp_mean_mm`,
+`disp_p95_mm`) for reference. On the three new heads too every run keeps the fixed fields, the node coordinates and
+labels, no negative node (smallest volume ratio 0.020 to 0.256 in the runs; 0.097, 0.130 and 0.166 in the recorded
+morphs), every label in the label intensities and the 325 forms in order (`forms`: 26 fitted labels, but 25 in five of
+ds005454-sub-16's six runs, one label the recorded run fits being rejected there, a band quantity, §5); the original
+positions differ by up to 3.7 to 12.8 voxels;
+FreeSurfer's labels on `p1` to `p6` hold the judged set of the recorded labels on every head but one run: on
+ds005454-sub-16 the optic chiasm (85; 115 voxels in the recorded labels) holds 94 in `p5`'s (the judged set is the
+recorded labels', §6.3 item 4) **(observed**, `trial --freesurfer`, relay 36**)**.
 
-**The limits (the user's decision of 2026-12-16)** **(observed**, relay 35, `compare.py band --write`: `band.json`'s
+**The limits (rule B, the user's decision of 2026-12-17)** **(observed**, relay 36, `compare.py band --write`:
+`band.json`'s `disp_mean_avg_mm`, `disp_mean_sd_mm`, `limit_mean_mm`, their `p95` kin and `limit_factor` 1.121043;
+log `<workspace>/oracles/logs/fs-ca-register-r36-band-2026-12-17.log`**)**:
+
+| Head | average of the six: mean / 95th pct (mm) | standard deviation (divisor 5) | margin (1.1210 × sd) | **limit (rule B)** | the band's largest | six decimals |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.5658 / 1.4792 | 0.0606 / 0.1676 | 0.0680 / 0.1879 | **0.6338 / 1.6671** | 0.6205 / 1.6562 | 0.633767 / 1.667118 |
+| ds000228-sub-pixar008 | 0.4663 / 1.6576 | 0.1019 / 0.4134 | 0.1142 / 0.4634 | **0.5806 / 2.1210** | 0.5969 / 2.0877 | 0.580568 / 2.121012 |
+| ds002422-sub-02 | 0.5229 / 1.7706 | 0.1986 / 0.7639 | 0.2226 / 0.8563 | **0.7455 / 2.6269** | 0.7242 / 2.7547 | 0.745534 / 2.626902 |
+| ds004173-sub-603309 | 0.6358 / 1.8232 | 0.1666 / 0.4372 | 0.1867 / 0.4901 | **0.8225 / 2.3133** | 0.8863 / 2.2032 | 0.822549 / 2.313331 |
+| ds005003-sub-RS001 | 0.5692 / 1.6903 | 0.2722 / 0.8869 | 0.3051 / 0.9943 | **0.8744 / 2.6846** | 1.0890 / 3.3559 | 0.874369 / 2.684562 |
+| ds005454-sub-16 | 0.3354 / 0.8821 | 0.0887 / 0.2751 | 0.0995 / 0.3084 | **0.4349 / 1.1905** | 0.4518 / 1.4000 | 0.434861 / 1.190493 |
+
+The limits on the first three heads are the orchestrator's (0.6338 / 1.6671, 0.5806 / 2.1210 and 0.8744 / 2.6846 mm, to
+four decimals). Rule B's limits lie above rule A's (below) on every head; against the band's largest they lie above
+it for both measures on ds000005-sub-01, for the 95th percentile on ds000228-sub-pixar008 and ds004173-sub-603309 and
+for the mean on ds002422-sub-02, and below it otherwise, most on ds005003-sub-RS001 (about a fifth: one run, `p4`, set
+the largest there). The new
+heads' bands: ds002422-sub-02 (1.5 T) and ds004173-sub-603309 (strong motion) move as much as the first three
+(averages 0.52 and 0.64 mm), ds005454-sub-16 least (0.34 mm).
+
+**The volumes' limits** **(observed**, relay 36, `band.json`'s `volume`**)**: rule B on FreeSurfer's six absolute
+differences per judged structure. Per head, 35 or 36 judged structures; the limits run from 3 mm³ (ds004173-sub-603309's left accumbens, 290 voxels:
+FreeSurfer's six differences a few voxels) to 22,671 mm³ (the same head's right cerebral white matter, 216,115
+voxels, where five of FreeSurfer's six runs hold 16,516 to 18,643 voxels fewer or more than its recorded run and one
+1,023: the recorded run is the odd one there), and from 0.14 % of a structure's volume (the cerebral white matter
+and cortex) to 32 % (a choroid plexus), with a median of 1.9 % to 2.9 % per head. The structures left out (below 100
+voxels, §6.3 item 10) on the new heads: ds002422-sub-02 a left vessel (15 voxels; FreeSurfer's differences 1, 2, 2, 1,
+0, 0), the 5th ventricle (1; 1, 1, 0, 1, 0, 1), a right vessel (2; 1 or 2) and the non-white-matter hypointensities
+(80, absent from the reference; 1 voxel in one run); ds004173-sub-603309 a left vessel (6; 0, 0, 2, 0, 0, 0) and a
+right vessel (8; 3 to 8); ds005454-sub-16 a left vessel (22; 0 to 8) and a right vessel (21; 3 to 24).
+
+**The limits of 2026-12-16 (rule A, the limits until 2026-12-17)** **(observed**, relay 35, `compare.py band --write`: `band.json`'s
 `disp_mean_avg_mm`, `disp_mean_sd_mm`, `limit_mean_mm` and their `p95` kin; the margin `t(0.95, 5) × sd / √6`,
 t = 2.0150**)**:
 

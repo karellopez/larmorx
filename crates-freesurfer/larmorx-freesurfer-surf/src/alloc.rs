@@ -17,6 +17,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::FS_117;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
@@ -80,6 +81,37 @@ pub fn c_realloc<T: Clone + Default>(
         v.resize_with(n, T::default);
     } else {
         v.truncate(n);
+    }
+    *p = Some(v);
+    true
+}
+
+/// [`c_realloc`] for a per-vertex list ([`ThinList`]: the vertex records' lists), the same
+/// results: a `NULL` list becomes one of `n` places, an existing one of `n` 0 is FS-117's case, a
+/// list that cannot grow is lost (`NULL`).
+pub fn c_realloc_list<T: Copy + Default>(
+    g: &mut Globals,
+    p: &mut Option<ThinList<T>>,
+    n: usize,
+    what: &str,
+) -> bool {
+    if n == 0 {
+        if p.is_some() {
+            g.notices.add(
+                &FS_117,
+                format!("{what} reallocated to no places: kept as an empty array"),
+            );
+            if g.notices.reproduce() {
+                *p = None;
+                return false;
+            }
+        }
+        *p = Some(ThinList::new());
+        return true;
+    }
+    let mut v = p.take().unwrap_or_default();
+    if v.try_resize(n, T::default()).is_err() {
+        return false;
     }
     *p = Some(v);
     true

@@ -51,7 +51,7 @@ use larmorx_freesurfer_core::random::random_number;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::nint;
 
-use crate::alloc::c_realloc;
+use crate::alloc::c_realloc_list;
 use crate::coords::Io;
 use crate::curvfile::write_curvature;
 use crate::dist::{grow_dist, grow_dist_orig};
@@ -295,7 +295,7 @@ pub fn sample_distances(
             let vt = mris.topology_mut(vno);
             let mut list = vt.v.take();
             // realloc(vt->v, vCapacity * sizeof(int))
-            let ok = c_realloc(g, &mut list, v_capacity, "VERTEX_TOPOLOGY::v");
+            let ok = c_realloc_list(g, &mut list, v_capacity, "VERTEX_TOPOLOGY::v");
             debug_assert!(ok || v_capacity == 0);
             mris.topology_mut(vno).v = list;
         }

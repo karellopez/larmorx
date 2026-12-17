@@ -7,6 +7,7 @@
 //! `CRASH 11 | <text>` where FreeSurfer's failed assertion faults on purpose, FS-03 reproduced).
 #![allow(dead_code, clippy::needless_range_loop)]
 
+use larmorx_core::thinlist::ThinList;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -1429,8 +1430,8 @@ fn view_case(t: &mut Toks, o: &mut Out) {
             d[i] = t.f();
             dor[i] = t.f();
         }
-        v.dist = Some(d);
-        v.dist_orig = Some(dor);
+        v.dist = Some(ThinList::from(d));
+        v.dist_orig = Some(ThinList::from(dor));
         v.dist_capacity = t.i();
         set_coords(t, v);
         v.curv = t.f();
@@ -1516,7 +1517,7 @@ fn view_case(t: &mut Toks, o: &mut Out) {
     mp.v_whitez = sh(nxt());
     mp.v_area = nxt();
     mp.v_origarea = nxt();
-    mp.v_dist = Some(v_dist);
+    mp.v_dist = Some(v_dist.into_iter().map(|o| o.map(ThinList::from)).collect());
     mp.v_dist_capacity = Some(cap);
     mp.v_fno = Some(fno_);
     mp.v_neg = Some(neg);
@@ -1677,8 +1678,8 @@ fn surf_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 f.push(t.i());
                 n.push(t.i() as u8);
             }
-            vt.f = Some(f);
-            vt.n = Some(n);
+            vt.f = Some(ThinList::from(f));
+            vt.n = Some(ThinList::from(n));
         }
         for k in 0..2 {
             let len = t.i();
@@ -1694,7 +1695,7 @@ fn surf_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 (&mut v.dist, &mut v.dist_capacity)
             };
             if valid {
-                *d = Some(buf);
+                *d = Some(ThinList::from(buf));
                 *c = cap;
             } else {
                 let st = if k == 1 {
@@ -1702,7 +1703,7 @@ fn surf_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 } else {
                     &mut m.dist_storage
                 };
-                st.as_mut().unwrap()[vno] = Some(buf);
+                st.as_mut().unwrap()[vno] = Some(ThinList::from(buf));
             }
         }
     }
@@ -2041,7 +2042,7 @@ fn metric_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 (&mut v.dist, &mut v.dist_capacity)
             };
             if valid {
-                *d = Some(buf);
+                *d = Some(ThinList::from(buf));
                 *c = cap;
             } else {
                 let st = if k == 1 {
@@ -2049,7 +2050,7 @@ fn metric_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 } else {
                     &mut m.dist_storage
                 };
-                st.as_mut().unwrap()[vno] = Some(buf);
+                st.as_mut().unwrap()[vno] = Some(ThinList::from(buf));
             }
         }
     }
@@ -2349,7 +2350,7 @@ fn posn_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 (&mut v.dist, &mut v.dist_capacity)
             };
             if valid {
-                *d = Some(buf);
+                *d = Some(ThinList::from(buf));
                 *c = cap;
             } else {
                 let st = if k == 1 {
@@ -2357,7 +2358,7 @@ fn posn_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 } else {
                     &mut m.dist_storage
                 };
-                st.as_mut().unwrap()[vno] = Some(buf);
+                st.as_mut().unwrap()[vno] = Some(ThinList::from(buf));
             }
         }
     }
@@ -2666,8 +2667,8 @@ fn case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                         f.push(t.i());
                         n.push(t.i() as u8);
                     }
-                    vt.f = Some(f);
-                    vt.n = Some(n);
+                    vt.f = Some(ThinList::from(f));
+                    vt.n = Some(ThinList::from(n));
                 }
             }
             let v = m.vertex_mut(vno);

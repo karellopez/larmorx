@@ -76,6 +76,7 @@ use std::io::Write;
 use larmorx_core::defects::{
     FS_986, FS_987, FS_988, FS_989, FS_990, FS_991, FS_992, FS_993, FS_994, FS_995,
 };
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
@@ -1159,7 +1160,7 @@ pub fn remove_ripped(
                 .filter(|&x| mris.vertex(x as usize).ripflag == 0)
                 .collect();
             let vt = mris.topology_mut(vno);
-            let v = vt.v.get_or_insert_with(Vec::new);
+            let v = vt.v.get_or_insert_with(ThinList::new);
             if v.len() < new_vtotal + kept.len() {
                 v.resize(new_vtotal + kept.len(), 0);
             }

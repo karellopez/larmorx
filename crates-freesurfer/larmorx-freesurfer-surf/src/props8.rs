@@ -22,6 +22,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::FS_380;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
@@ -579,8 +580,8 @@ pub fn clone(
         let td = dst.topology_mut(vno);
         td.num = ts.num;
         if num > 0 {
-            td.f = Some(ts.f.as_deref().unwrap_or(&[])[..num].to_vec());
-            td.n = Some(ts.n.as_deref().unwrap_or(&[])[..num].to_vec());
+            td.f = Some(ThinList::from_slice(&ts.f.as_deref().unwrap_or(&[])[..num]));
+            td.n = Some(ThinList::from_slice(&ts.n.as_deref().unwrap_or(&[])[..num]));
         }
         mod_vnum(g, sg, io.err, &mut dst, vno, ts.vnum, true);
         let td = dst.topology_mut(vno);
@@ -591,7 +592,9 @@ pub fn clone(
         set_nsize_cur(g, io, &mut dst, vno, i32::from(ts.nsizeCur))?;
         let vsize = usize::try_from(vertex_vsize(src, vno)).unwrap_or(0);
         if vsize > 0 {
-            dst.topology_mut(vno).v = Some(ts.v.as_deref().unwrap_or(&[])[..vsize].to_vec());
+            dst.topology_mut(vno).v = Some(ThinList::from_slice(
+                &ts.v.as_deref().unwrap_or(&[])[..vsize],
+            ));
         }
         if let Some(d) = vs.dist.as_deref() {
             make_dist(&mut dst, vno);

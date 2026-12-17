@@ -8,6 +8,7 @@
 //! `edges` (`edgesIntersect`): their generators and the port's answers, as `fssurfio.cpp`'s.
 
 use super::*;
+use larmorx_core::thinlist::ThinList;
 
 use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
@@ -427,9 +428,9 @@ pub fn life_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), Fatal> {
                 vt.nsizeMax = smax as u8;
                 vt.nsizeCur = scur as u8;
                 vt.num = num as u8;
-                vt.v = Some(nb);
-                vt.f = Some(fs);
-                vt.n = Some(ns);
+                vt.v = Some(ThinList::from(nb));
+                vt.f = Some(ThinList::from(fs));
+                vt.n = Some(ThinList::from(ns));
             }
             "sd" => {
                 let vno = t.i();

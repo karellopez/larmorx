@@ -11,6 +11,7 @@
 use std::path::Path;
 
 use larmorx_core::defects::{FS_361, FS_362};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, is_space};
 use larmorx_freesurfer_core::diag;
@@ -285,7 +286,7 @@ pub fn read_icosahedron(
 /// A vertex's face list or neighbour list written at `i`: past its end (FS-361) the list grows,
 /// as if the memory after it were its own (the default and `reproduce` alike; FreeSurfer writes
 /// into whatever follows it).
-fn put(g: &mut Globals, list: &mut Vec<i32>, i: usize, x: i32, vno: usize, what: &str) {
+fn put(g: &mut Globals, list: &mut ThinList<i32>, i: usize, x: i32, vno: usize, what: &str) {
     if i >= list.len() {
         g.notices.add(
             &FS_361,
@@ -415,7 +416,7 @@ pub fn ico_to_scaled_mris(
                 &format!("ICread: could not allocate {vno}th vertex list."),
             )?;
         }
-        mris.topology_mut(vno).v = Some(vec![0; half.max(0) as usize]);
+        mris.topology_mut(vno).v = Some(ThinList::from_elem(0, half.max(0) as usize));
         clear_vnum(g, sg, io.err, &mut mris, vno);
     }
     for fno in 0..nf {
@@ -447,8 +448,8 @@ pub fn ico_to_scaled_mris(
     for vno in 0..nv.max(0) as usize {
         let vt = mris.topology_mut(vno);
         let num = usize::from(vt.num);
-        vt.f = Some(vec![0; num]);
-        vt.n = Some(vec![0; num]);
+        vt.f = Some(ThinList::from_elem(0, num));
+        vt.n = Some(ThinList::from_elem(0, num));
         vt.num = 0;
         vt.nsizeMax = 1;
         set_nsize_cur(g, io, &mut mris, vno, 1)?;
@@ -458,19 +459,19 @@ pub fn ico_to_scaled_mris(
         for n in 0..3 {
             let me = fv[n] as usize;
             let i = usize::from(mris.topology(me).num);
-            let mut nl: Vec<i32> = mris
+            let mut nl: ThinList<i32> = mris
                 .topology_mut(me)
                 .n
                 .take()
                 .unwrap_or_default()
-                .into_iter()
-                .map(i32::from)
+                .iter()
+                .map(|&x| i32::from(x))
                 .collect();
             put(g, &mut nl, i, n as i32, me, "face list");
             let mut fl = mris.topology_mut(me).f.take().unwrap_or_default();
             put(g, &mut fl, i, fno as i32, me, "face list");
             let vt = mris.topology_mut(me);
-            vt.n = Some(nl.into_iter().map(|x| x as u8).collect());
+            vt.n = Some(nl.iter().map(|&x| x as u8).collect());
             vt.f = Some(fl);
             vt.num = vt.num.wrapping_add(1);
         }

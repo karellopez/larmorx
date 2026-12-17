@@ -7,6 +7,7 @@
 //! its state: the generator and the port's answers, as `fssurfio.cpp`'s.
 
 use super::*;
+use larmorx_core::thinlist::ThinList;
 
 use larmorx_freesurfer_surf::{mp, mp_slow};
 
@@ -420,7 +421,7 @@ pub(super) fn mprop_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), 
                 (&mut v.dist, &mut v.dist_capacity)
             };
             if valid {
-                *d = Some(buf);
+                *d = Some(ThinList::from(buf));
                 *c = cap;
             } else {
                 let st = if k == 1 {
@@ -428,7 +429,7 @@ pub(super) fn mprop_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), 
                 } else {
                     &mut m.dist_storage
                 };
-                st.as_mut().unwrap()[vno] = Some(buf);
+                st.as_mut().unwrap()[vno] = Some(ThinList::from(buf));
             }
         }
     }

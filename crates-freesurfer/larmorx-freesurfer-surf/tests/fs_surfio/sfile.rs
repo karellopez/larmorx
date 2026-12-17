@@ -9,6 +9,7 @@
 //! `fssurfio.cpp`'s.
 
 use super::*;
+use larmorx_core::thinlist::ThinList;
 
 use larmorx_freesurfer_surf::{alloc, sfile};
 
@@ -389,8 +390,8 @@ pub(super) fn sfile_case(cx: &mut Ctx, t: &mut Toks, o: &mut Out) -> Result<(), 
         let ns: Vec<u8> = (0..num).map(|_| t.i() as u8).collect();
         let vt = m.topology_mut(vno);
         vt.num = num as u8;
-        vt.f = Some(fs);
-        vt.n = Some(ns);
+        vt.f = Some(ThinList::from(fs));
+        vt.n = Some(ThinList::from(ns));
     }
     for fno in 0..maxf as usize {
         let v = [t.i(), t.i(), t.i()];

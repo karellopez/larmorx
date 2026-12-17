@@ -71,14 +71,22 @@ impl<T: Copy> ThinList<T> {
         off
     }
 
+    /// The layout of an allocation holding `len` values (`None`: more than `u32::MAX` values or
+    /// more bytes than a layout allows).
+    #[inline]
+    fn try_layout(len: usize) -> Option<Layout> {
+        u32::try_from(len).ok()?;
+        let values = Layout::array::<T>(len).ok()?;
+        Layout::new::<Header>()
+            .extend(values)
+            .ok()
+            .map(|(layout, _)| layout)
+    }
+
     /// The layout of an allocation holding `len` values (panics on overflow, as `Vec` does).
     #[inline]
     fn layout(len: usize) -> Layout {
-        let values = Layout::array::<T>(len).expect("ThinList capacity overflow");
-        let (layout, _) = Layout::new::<Header>()
-            .extend(values)
-            .expect("ThinList capacity overflow");
-        layout
+        Self::try_layout(len).expect("ThinList capacity overflow")
     }
 
     /// The pointer to [`EMPTY`].
@@ -163,33 +171,50 @@ impl<T: Copy> ThinList<T> {
         }
     }
 
-    /// A new allocation for `len` values (`len` > 0), its header written, its values not yet.
-    fn alloc_uninit(len: usize) -> NonNull<Header> {
+    /// A new allocation for `len` values (`len` > 0), its header written, its values not yet
+    /// (`Err`: the size overflows, `None`, or the allocator refused it, the layout).
+    fn try_alloc_uninit(len: usize) -> Result<NonNull<Header>, Option<Layout>> {
         debug_assert!(len > 0);
-        let n = u32::try_from(len).expect("ThinList longer than u32::MAX");
-        let layout = Self::layout(len);
+        let layout = Self::try_layout(len).ok_or(None)?;
         // SAFETY: the layout has a nonzero size (a header of 4 bytes at least).
         #[allow(unsafe_code)]
         let raw = unsafe { alloc::alloc(layout) };
-        let Some(p) = NonNull::new(raw.cast::<Header>()) else {
-            alloc::handle_alloc_error(layout)
-        };
-        // SAFETY: `p` is a fresh allocation of `layout`, aligned for `Header` and large enough.
+        let p = NonNull::new(raw.cast::<Header>()).ok_or(Some(layout))?;
+        // SAFETY: `p` is a fresh allocation of `layout`, aligned for `Header` and large enough;
+        // `len` fits a `u32` (`try_layout`).
         #[allow(unsafe_code)]
         unsafe {
-            p.as_ptr().write(Header { len: n });
+            p.as_ptr().write(Header { len: len as u32 });
         }
-        p
+        Ok(p)
+    }
+
+    /// As [`Self::try_alloc_uninit`], failing as `Vec` does (a panic on overflow, the
+    /// allocator's error handler when memory runs out).
+    fn alloc_uninit(len: usize) -> NonNull<Header> {
+        match Self::try_alloc_uninit(len) {
+            Ok(p) => p,
+            Err(failure) => fail(failure),
+        }
     }
 
     /// A list of `len` copies of `value`.
     #[must_use]
     pub fn from_elem(value: T, len: usize) -> Self {
+        match Self::try_from_elem(value, len) {
+            Ok(list) => list,
+            Err(failure) => fail(failure.0),
+        }
+    }
+
+    /// A list of `len` copies of `value`, or an error when the memory cannot be had (C's
+    /// `calloc` returning `NULL`).
+    pub fn try_from_elem(value: T, len: usize) -> Result<Self, AllocFailure> {
         if len == 0 {
-            return Self::new();
+            return Ok(Self::new());
         }
         let list = Self {
-            ptr: Self::alloc_uninit(len),
+            ptr: Self::try_alloc_uninit(len).map_err(AllocFailure)?,
             _owns: PhantomData,
         };
         let data = list.data_ptr();
@@ -200,7 +225,7 @@ impl<T: Copy> ThinList<T> {
                 data.add(i).write(value);
             }
         }
-        list
+        Ok(list)
     }
 
     /// A list holding a copy of `values`.
@@ -225,21 +250,28 @@ impl<T: Copy> ThinList<T> {
     /// The list made `new_len` long: values kept up to the shorter length, new places set to
     /// `value` (an exact reallocation, as C's `realloc`; to 0, the allocation is freed).
     pub fn resize(&mut self, new_len: usize, value: T) {
+        if let Err(failure) = self.try_resize(new_len, value) {
+            fail(failure.0);
+        }
+    }
+
+    /// As [`Self::resize`], or an error when the memory cannot be had, the list then unchanged
+    /// (C's `realloc` returning `NULL`).
+    pub fn try_resize(&mut self, new_len: usize, value: T) -> Result<(), AllocFailure> {
         let old_len = self.len();
         if new_len == old_len {
-            return;
+            return Ok(());
         }
         if new_len == 0 {
             *self = Self::new();
-            return;
+            return Ok(());
         }
         if old_len == 0 {
-            *self = Self::from_elem(value, new_len);
-            return;
+            *self = Self::try_from_elem(value, new_len)?;
+            return Ok(());
         }
-        let n = u32::try_from(new_len).expect("ThinList longer than u32::MAX");
+        let new_layout = Self::try_layout(new_len).ok_or(AllocFailure(None))?;
         let old_layout = Self::layout(old_len);
-        let new_layout = Self::layout(new_len);
         // SAFETY: the list owns an allocation made with `old_layout` (the invariant; old_len >
         // 0); the new size is nonzero and, as `Layout::array` and `extend` checked, does not
         // overflow `isize` once aligned; the alignment is the same.
@@ -251,17 +283,17 @@ impl<T: Copy> ThinList<T> {
                 new_layout.size(),
             )
         };
-        let Some(p) = NonNull::new(raw.cast::<Header>()) else {
-            alloc::handle_alloc_error(new_layout)
-        };
+        // a refused reallocation leaves the old allocation (and so the list) as it was
+        let p = NonNull::new(raw.cast::<Header>()).ok_or(AllocFailure(Some(new_layout)))?;
         // the old pointer is no longer valid; the new allocation holds the old header and the
         // first min(old_len, new_len) values
         self.ptr = p;
-        // SAFETY: `p` is this list's allocation for `new_len` values; its header is written,
-        // then the places from `old_len` to `new_len` (when growing) before any read.
+        // SAFETY: `p` is this list's allocation for `new_len` values (`new_len` fits a `u32`:
+        // `try_layout`); its header is written, then the places from `old_len` to `new_len`
+        // (when growing) before any read.
         #[allow(unsafe_code)]
         unsafe {
-            (*p.as_ptr()).len = n;
+            (*p.as_ptr()).len = new_len as u32;
         }
         if new_len > old_len {
             let data = self.data_ptr();
@@ -273,6 +305,7 @@ impl<T: Copy> ThinList<T> {
                 }
             }
         }
+        Ok(())
     }
 
     /// The list cut to its first `len` values (nothing when it is not longer).
@@ -308,6 +341,19 @@ impl<T: Copy> ThinList<T> {
     #[must_use]
     pub fn into_vec(self) -> Vec<T> {
         self.as_slice().to_vec()
+    }
+}
+
+/// A [`ThinList`] allocation that could not be made: its layout (`None`: the size overflows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AllocFailure(pub Option<Layout>);
+
+/// `Vec`'s failures: a panic on a size that overflows, the allocator's error handler (an abort)
+/// when memory runs out.
+fn fail(failure: Option<Layout>) -> ! {
+    match failure {
+        Some(layout) => alloc::handle_alloc_error(layout),
+        None => panic!("ThinList capacity overflow"),
     }
 }
 
@@ -509,6 +555,21 @@ mod tests {
         assert_eq!(w[1], -1.25);
         assert_eq!(w[39], 2.0);
         assert_eq!(w.len(), 40);
+    }
+
+    #[test]
+    fn failures_leave_the_list_unchanged() {
+        let mut l = ThinList::<i32>::from_elem(5, 3);
+        assert_eq!(l.try_resize(usize::MAX / 2, 0), Err(AllocFailure(None)));
+        assert_eq!(
+            l.try_resize(u32::MAX as usize + 1, 0),
+            Err(AllocFailure(None))
+        );
+        assert_eq!(l.as_slice(), &[5, 5, 5]);
+        assert!(ThinList::<i32>::try_from_elem(0, usize::MAX / 2).is_err());
+        assert!(ThinList::<u8>::try_from_elem(0, u32::MAX as usize + 1).is_err());
+        assert_eq!(l.try_resize(4, 6), Ok(()));
+        assert_eq!(l.as_slice(), &[5, 5, 5, 6]);
     }
 
     #[test]

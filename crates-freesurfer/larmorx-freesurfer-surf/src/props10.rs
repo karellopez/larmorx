@@ -35,6 +35,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_535, FS_536, FS_537, FS_538, FS_914, FS_916};
+use larmorx_core::thinlist::ThinList;
 use larmorx_core::x87::F80;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag;
@@ -243,7 +244,10 @@ pub fn mris_edges(io: &mut Io, surf: &mut Mris) -> i32 {
     }
     for vno in 0..nverts(surf) {
         let vt = surf.topology_mut(vno);
-        vt.e = Some(vec![0; usize::try_from(vt.vtotal).unwrap_or(0)]);
+        vt.e = Some(ThinList::from_elem(
+            0,
+            usize::try_from(vt.vtotal).unwrap_or(0),
+        ));
     }
     for edgeno in 0..usize::try_from(surf.nedges).unwrap_or(0) {
         let [a, b, ..] = surf.edges.as_ref().expect("the edges")[edgeno].vtxno;

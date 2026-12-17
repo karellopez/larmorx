@@ -1734,7 +1734,7 @@ what it compares and why it must pass). **What the rule means for a candidate ex
 whose seven runs, each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do
 against its recorded run (`limits_chance.py` and `battery_chance.py`, §6.5, from `band.json`; no program is run).
 Per check, for normal draws of one spread: each displacement measure passes with a probability of **0.95** exactly
-(item 5), both measures of one head with **0.94** (their correlation over FreeSurfer's 36 band runs, each head's
+(item 5), both measures of one head with **0.93** (their correlation over FreeSurfer's 36 band runs, each head's
 centred and scaled, 0.93); a judged structure's Dice (the mean of seven at least the smallest of six) with
 **0.962**; a judged structure's volume with **0.910** (the volume differences are absolute values, so their scatter is
 lopsided; normal draws themselves would pass with 0.95; FreeSurfer's own runs, each judged as a one-run candidate

@@ -158,7 +158,8 @@ A, which owns the record's design; the next surface programs inherit the margin 
 
 Relay 68 of track D made the records compact (`docs/findings/freesurfer-surfio.md` §45): the topology record 48
 bytes and the vertex record 464, FreeSurfer's sizes; the `mem` stage's peak 210.4 MB before, 195.4 MB after
-(FreeSurfer 188.5); the program's peaks 192.8-193.9 MiB (FreeSurfer 184.0-184.1). The program's time at 1, 4 and
+(FreeSurfer 188.5); the program's peaks 192.8-193.9 MiB (FreeSurfer 184.0-184.1); with the copy's triangle loop
+writing in place (7b807a7b, the same section) 188.0 MB and 185.0-186.4 MiB. The program's time at 1, 4 and
 8 threads on the eight recorded calls (`time_steps.py --base`, the builds before and after in the same rounds,
 load about 16): FreeSurfer 17.37 / 16.91 / 16.08 s, before 14.10 / 13.17 / 13.21 s, after 13.44 / 12.73 /
 12.33 s (0.77x / 0.75x / 0.77x FreeSurfer's).

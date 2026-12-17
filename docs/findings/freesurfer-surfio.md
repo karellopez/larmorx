@@ -2432,10 +2432,17 @@ surface loop (relay 67's measurement, `docs/findings/freesurfer-mris-smooth.md` 
   (`tests/parity/test_memory_peak.py`) peaks before and after, FreeSurfer's in brackets: `mris_smooth`
   206.5-207.9 to 192.8-193.9 MiB (184.0-184.1), `mris_defects_pointset` 156.2-158.3 to 143.6-145.7 (140.2-142.2),
   `mris_extract_main_component` 154.1-157.3 to 142.2-143.6 (229.0-231.6), `mri_tessellate` 26.2-27.2 to
-  26.0-27.0 (34.0). What is left above FreeSurfer's is in the metric properties' copy: its step adds 31.5 MB
+  26.0-27.0 (34.0). What was left above FreeSurfer's was in the metric properties' copy: its step added 31.5 MB
   (first call) and 27.8 MB (second) to the port's resident memory against FreeSurfer's 27.3 and 24.4. The
-  copy's own columns are 107 bytes a vertex and 57 a face (26.4 MB here), as FreeSurfer's arrays; the
-  remaining 3 to 4 MB are not yet attributed (the computation's own arrays are the candidates).
+  copy's own columns are 107 bytes a vertex and 57 a face (26.4 MB here), as FreeSurfer's arrays; the rest was
+  the triangle properties' face loop, which kept every range's values (32 bytes a face, 7.6 MB for 238,612
+  faces) until one thread stored them. Since 7b807a7b each range writes its faces' area, normal and angles
+  into its own part of the copy's columns on its thread (`par::map_ranges_with`; the old loop stays for a
+  copy whose columns are missing or short, where the store fails as FreeSurfer's does): the copy's peaks
+  173.8 and 195.2 MB became 166.5 and 188.0 (FreeSurfer 167.6 and 188.5), and the memory tests' peaks
+  `mris_smooth` 185.0-186.4 MiB (184.0-184.1), `mris_defects_pointset` 143.0-145.9 (139.7-141.7),
+  `mris_extract_main_component` 140.9-143.3 (229.0-231.6), `mri_tessellate` 26.8-27.2 (34.0). The surface's
+  own triangle loop (`mp_slow.rs`, outside the copy) still keeps its ranges' values.
 - **Speed** (`validation/probes/fs-speed/read_stages.py` with the builds before and after in the same
   alternating loop, ds000005's `lh.white`, 5 runs of 3 rounds per thread count, the machine loaded about 16
   by other agents' FreeSurfer runs): `MRISread` 1.08x, 1.31x and 1.33x FreeSurfer's time at 1, 4 and 8

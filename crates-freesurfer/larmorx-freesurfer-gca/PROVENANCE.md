@@ -312,3 +312,8 @@ entry a node sets is read and cleared in the same node), `gcaBuildNbhdGCAP` (209
 no colour table), `GCAmaxLabel`, `copy_gcs`'s fields; FS-1350 (an atlas flagged `GCA_NO_GCS`). The
 windows walked only where they meet the grid (FreeSurfer skips the points outside: the same sums in
 the same order).
+
+**FS-1351 (track A's relay 72).** `src/gcam_slabs.rs` `Window::rows_with_invalid_first`: the row-skipping of
+`gcamSmoothnessEnergy_new`'s buffer fill (`utils/gcamorph.cpp` 6526-6576: `INNER_LOOP_BODY_1`'s `continue` in the
+`zm = -1` block continues the loop over `ym`) for `reproduce`; `src/gcam_energy.rs` passes it in that mode and names
+FS-1351 in both when a node that is not position-invalid is left out.

@@ -846,3 +846,26 @@ FS-1350). The small atlases have no neighbour lists (`GCA_NO_MRF`); ds000005's r
 (`--cases heads --args "-gsmooth 2 -nobigventricles -levels 1 -n 1"`, one thread) exercise them: identical in both
 modes. The atlas crate's `smoothed_atlas_gives_the_official_outputs` pins the official outputs of `small-gsmooth`
 in both modes at 1 and 3 threads.
+
+## `-L` with a morph as the registration; FS-1351 (relay 72)
+
+`GCAMapplyInverseTransform`'s morph case (`main.rs`'s `apply_inverse_morph`): each node's position through the
+registration morph's inverse (`GCAMsampleMorph` at the position as `float`s); a node outside the inverse becomes
+position-invalid with its current and original positions 0; then the original properties, the metric properties,
+the nodes of a non-positive area or original area marked area-invalid (`GCAMmarkNegativeNodesInvalid`), the metric
+properties again and the folds removed (`GCAMremoveNegativeNodes` with every parameter 0 and an empty byte volume of
+the morph's image size). `program.py`'s `longmorph` (`-l init.m3z init.m3z -levels 1 -n 1`) first differed in one
+printed number only, `GCAMRegisterLevel(): init RMS 4.92398` (FreeSurfer) against `4.92408`, with every written file
+identical: the first case with position-invalid nodes (the morph's border nodes fall outside its own inverse).
+
+FS-1351 (new): FreeSurfer's smoothness energy as built (`gcamSmoothnessEnergy_new`, `FASTER_gcamSmoothnessEnergy`)
+fills its buffer row by row, `(x, y)` with `z` from -1 to `depth` (clamped), the first entry from the node at
+`z = 0` in a block of its own; the block's `continue` for a position-invalid node continues the loop over `y`, so the
+rest of the row is never filled: every node of a column whose `z = 0` node is position-invalid is left out, as a
+centre and as a neighbour (rule A: the intent is to leave out the invalid node alone, as the old version did; the
+default does, with a notice; `reproduce` leaves out the column: fs.gca's `Window::rows_with_invalid_first`). The
+smoothness term has no such block. Reach: any position-invalid node at `z = 0` — `GCAMinit` marks a node whose
+position falls outside the image (a head whose atlas grid passes the image's first plane), a morph read with
+all-zero nodes, `-L` with a morph; not on the three heads replayed so far (their `reproduce` replays matched before
+the change). With it, `longmorph` and `longmorph2` (`-levels 2`, steps taken) give the official outputs in
+`reproduce` at 1 and 4 threads (FS-1351's notice); the default differs from the first RMS on.

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from math import sqrt
+from math import comb, sqrt
 from pathlib import Path
 
 import numpy as np
@@ -63,6 +63,11 @@ def heads() -> dict[str, dict]:
             ),
         }
     return out
+
+
+def binom_cdf(c: int, n: int, q: float) -> float:
+    """P(at most c of n independent checks fail), each failing with probability q."""
+    return float(sum(comb(n, i) * q**i * (1 - q) ** (n - i) for i in range(c + 1)))
 
 
 def zscores(x: np.ndarray) -> np.ndarray:
@@ -213,6 +218,19 @@ def main() -> int:
         f"independent checks by family on all {len(hs)} heads: the displacements {disp_only:.4f}, the Dice "
         f"{dice_all:.2e}, the volumes {vol_all:.2e}"
     )
+    # For information (not the rule): how many structures per head and family a count rule would have to allow
+    # for the battery to pass such a program with a given chance (independent checks, binomial counts).
+    print(
+        "for information, a count rule (at most c structures per head below their Dice limit and at most c "
+        "outside their volume limit; the displacements and first steps as now), P(all heads pass), "
+        "independent checks:"
+    )
+    for c in range(0, 9):
+        tot = disp_only
+        for h in hs.values():
+            k = len(h["keys"])
+            tot *= binom_cdf(c, k, 1 - p["dice"]) * binom_cdf(c, k, 1 - p["vol_folded"])
+        print(f"  c = {c}: {tot:.4f}")
     z = np.abs(rng.standard_normal((2_000_000, 6)))
     rest = z[:, :5]
     vol_loo = float((z[:, 5] > rest.mean(1) + FB_LOO * rest.std(1, ddof=1)).mean())

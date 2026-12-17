@@ -2449,6 +2449,14 @@ surface loop (relay 67's measurement, `docs/findings/freesurfer-mris-smooth.md` 
   threads before, 1.03x, 1.13x and 1.12x after; `MRISreadOverAlloc` 1.39x, 1.41x, 1.53x before, 1.22x, 1.13x,
   1.33x after; the triangle file's read 1.37x, 1.46x, 1.19x before, 1.07x, 0.81x, 0.71x after. Every digest the
   same on both builds and on FreeSurfer's side.
+- **At the relay's end** (7b807a7b against the build at its start, 7 runs, load 10 to 30): `MRISread` 1.11x,
+  1.27x, 1.20x before, 1.03x, 1.14x, 1.09x after at 1, 4, 8 threads; `MRISreadOverAlloc` 1.24x, 1.41x, 1.34x
+  before, 1.04x, 1.10x, 1.24x after. The programs (`time_steps.py --base`, 3 rounds, both builds and FreeSurfer
+  alternating): `mris_smooth`'s eight recorded calls 0.80x, 0.78x, 0.76x FreeSurfer's time before, 0.75x, 0.72x,
+  0.71x after; `mris_extract_main_component`'s four 0.67x to 0.72x on both builds (within the load's spread);
+  `mris_defects_pointset`'s eight (`prog.py --time`, 5 rounds) 1.05x, 1.12x, 1.17x before (an earlier loop),
+  0.95x, 1.01x, 1.03x after: at 4 and 8 threads still a few hundredths over, all of it the read's parallel
+  stages (next).
 - **Where the rest of the read's time goes.** At 1 thread (gdb sampling of both benches, 12 rounds), inside
   `MRISreadOverAlloc`, FreeSurfer's shares: the metric properties 26 %, the normals 25 %,
   `mrisCompleteTopology_old` 18 %, the triangle file 16 %, the reader itself 8 %, the vertex distances 5 %; the

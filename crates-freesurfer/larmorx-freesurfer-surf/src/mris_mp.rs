@@ -15,6 +15,7 @@
 //! "keep pointing to the original ones in the MRIS") are not stored: a view pairs the `MRIS_MP`
 //! with its `MRIS` and reads them there.
 
+use larmorx_core::thinlist::ThinList;
 use std::sync::Arc;
 
 use crate::aaa::{AnglesPerTriangle, FloatXyz, MrisStatus, VerticesPerFace};
@@ -30,7 +31,7 @@ pub struct MrisMp {
     pub faces_topology: Option<Vec<VerticesPerFace>>,
     pub v_vsize: In<i32>,
     /// `v_dist_buffer`: each vertex's distance buffer, kept by `MRISMP_makeDist2`.
-    pub v_dist_buffer: Option<Vec<Option<Vec<f32>>>>,
+    pub v_dist_buffer: Option<Vec<Option<ThinList<f32>>>>,
     pub f_norm_orig_area: In<f32>,
     pub f_norm_set: Option<Vec<i8>>,
     pub f_v: Option<Vec<VerticesPerFace>>,
@@ -40,7 +41,7 @@ pub struct MrisMp {
     pub f_ripflag: In<i8>,
     pub f_norm: Option<Vec<FloatXyz>>,
     /// `v_dist`: the distances to the neighbours in `xyz` (`vtotal` used).
-    pub v_dist: Option<Vec<Option<Vec<f32>>>>,
+    pub v_dist: Option<Vec<Option<ThinList<f32>>>>,
     pub v_dist_capacity: Option<Vec<i32>>,
     pub v_x: Option<Vec<f32>>,
     pub v_y: Option<Vec<f32>>,

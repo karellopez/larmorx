@@ -155,3 +155,11 @@ per-vertex lists themselves the same bytes as FreeSurfer's arrays (capacities ex
 neighbours 19.8 MB, distances 19.8 MB), about 5 MB not yet attributed; and the metric properties' copy at its peak
 5 to 7 MB more than FreeSurfer's. A plan for smaller records (thin lists, the distance lists' headers) is with track
 A, which owns the record's design; the next surface programs inherit the margin until then.
+
+Relay 68 of track D made the records compact (`docs/findings/freesurfer-surfio.md` §45): the topology record 48
+bytes and the vertex record 464, FreeSurfer's sizes; the `mem` stage's peak 210.4 MB before, 195.4 MB after
+(FreeSurfer 188.5); the program's peaks 192.8-193.9 MiB (FreeSurfer 184.0-184.1); with the copy's triangle loop
+writing in place (7b807a7b, the same section) 188.0 MB and 185.0-186.4 MiB. The program's time at 1, 4 and
+8 threads on the eight recorded calls (`time_steps.py --base`, the builds before and after in the same rounds,
+load about 16): FreeSurfer 17.37 / 16.91 / 16.08 s, before 14.10 / 13.17 / 13.21 s, after 13.44 / 12.73 /
+12.33 s (0.77x / 0.75x / 0.77x FreeSurfer's).

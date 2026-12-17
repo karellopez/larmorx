@@ -10,6 +10,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::histo_alloc;
 use larmorx_freesurfer_core::log::{ERROR_BADPARM, Fatal, NO_ERROR};
@@ -50,10 +51,10 @@ impl Run {
         let p = [[0.0f32, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
         for vno in 0..nv as usize {
             let t = m.topology_mut(vno);
-            t.v = Some((0..3).filter(|&k| k != vno as i32).collect::<Vec<i32>>());
+            t.v = Some((0..3).filter(|&k| k != vno as i32).collect());
             t.vnum = 2;
-            t.f = Some(vec![0]);
-            t.n = Some(vec![vno as u8]);
+            t.f = Some(ThinList::from(vec![0]));
+            t.n = Some(ThinList::from(vec![vno as u8]));
             t.num = 1;
             t.vtotal = 2;
             let v = m.vertex_mut(vno);

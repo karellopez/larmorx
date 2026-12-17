@@ -25,6 +25,8 @@
 //! - [`stdsort`]: C++'s `std::sort` and `std::nth_element` as GCC's libstdc++ moves the
 //!   elements (the SGI STL's introsort and introselect), for replicas of C++ programs whose
 //!   results depend on the order of equal elements.
+//! - [`thinlist`]: a list of plain values owned through one pointer (its length stored before the
+//!   values), for records holding many short lists: 8 bytes in the record where a `Vec` takes 24.
 //! - [`cubic_spline`]: the cubic spline of FreeSurfer's intensity normalisation (a clean room of
 //!   `specs/burkardt-spline.md`).
 //! - [`ranlux`]: RANLUX389 and the random distributions FreeSurfer draws from (a clean room of
@@ -38,7 +40,7 @@
 //! - [`zlib`]: zlib 1.2.11's compressor (`deflate`, `compress2`) and checksums, giving zlib's
 //!   own bytes (gzip and zlib files identical to those of programs linked with it).
 // No unsafe code, except the audited CPU-feature dispatch in `math` and `numpy` (`dot`, `gemm`)
-// (CLAUDE.md rule 5).
+// and the audited thin list's allocation in `thinlist` (CLAUDE.md rule 5).
 #![deny(unsafe_code)]
 
 pub mod affine;
@@ -73,6 +75,7 @@ pub mod python;
 pub mod ranlux;
 pub mod rotation;
 pub mod stdsort;
+pub mod thinlist;
 pub mod vnl_cholesky;
 #[cfg(test)]
 mod vnl_digests;

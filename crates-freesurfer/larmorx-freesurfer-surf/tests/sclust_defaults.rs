@@ -6,6 +6,7 @@
 //! FreeSurfer crashes, and the growth deeper than FreeSurfer's stack.
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::run::Environment;
@@ -50,7 +51,7 @@ impl Run {
                 .filter(|&k| (0..n).contains(&k))
                 .collect();
             t.vnum = nb.len() as _;
-            t.v = Some(nb);
+            t.v = Some(ThinList::from(nb));
         }
         m
     }

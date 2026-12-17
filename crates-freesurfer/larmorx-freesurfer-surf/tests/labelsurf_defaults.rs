@@ -6,6 +6,7 @@
 //! or the label's places) or FreeSurfer crashes.
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::run::Environment;
@@ -41,7 +42,7 @@ impl Run {
         m.face_mut(0).v = [0, 1, 2];
         for vno in 0..3usize {
             let t = m.topology_mut(vno);
-            t.v = Some((0..3).filter(|&k| k != vno as i32).collect::<Vec<i32>>());
+            t.v = Some((0..3).filter(|&k| k != vno as i32).collect());
             t.vnum = 2;
         }
         m
@@ -200,7 +201,7 @@ fn fs633_the_area_error_takes_the_vertex_faces() {
         let faces: [&[i32]; 4] = [&[0], &[0, 1], &[1], &[0, 1]];
         for (vno, f) in faces.iter().enumerate() {
             let t = s.topology_mut(vno);
-            t.f = Some(f.to_vec());
+            t.f = Some(ThinList::from(f.to_vec()));
             t.num = f.len() as u8;
         }
         let td = tempfile::tempdir().unwrap();
@@ -268,8 +269,8 @@ fn the_label_rips() {
         for vno in 0..3usize {
             let t = s.topology_mut(vno);
             (t.vtotal, t.nsizeCur, t.nsizeMax, t.num) = (2, 1, 1, 1);
-            t.f = Some(vec![0]);
-            t.n = Some(vec![vno as u8]);
+            t.f = Some(ThinList::from(vec![0]));
+            t.n = Some(ThinList::from(vec![vno as u8]));
         }
         let mut io = Io {
             out: &mut r.out,

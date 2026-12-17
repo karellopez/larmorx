@@ -18,6 +18,8 @@
 
 use std::io::Write;
 
+use larmorx_core::thinlist::ThinList;
+
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -29,7 +31,7 @@ fn base_cpp() -> String {
     format!("{}/utils/mrisurf_base.cpp", diag::BUILD_ROOT)
 }
 
-fn field(v: &mut Vertex, do_orig: bool) -> (&mut Option<Vec<f32>>, &mut i32) {
+fn field(v: &mut Vertex, do_orig: bool) -> (&mut Option<ThinList<f32>>, &mut i32) {
     if do_orig {
         (&mut v.dist_orig, &mut v.dist_orig_capacity)
     } else {
@@ -37,7 +39,7 @@ fn field(v: &mut Vertex, do_orig: bool) -> (&mut Option<Vec<f32>>, &mut i32) {
     }
 }
 
-fn storage(mris: &mut Mris, do_orig: bool) -> &mut Vec<Option<Vec<f32>>> {
+fn storage(mris: &mut Mris, do_orig: bool) -> &mut Vec<Option<ThinList<f32>>> {
     let s = if do_orig {
         &mut mris.dist_orig_storage
     } else {
@@ -94,7 +96,7 @@ fn change_dist_or_dist_orig(
 /// of track D); whether the surface's "allocated" flag (bit `1 << doOrig`) is to be set.
 pub(crate) fn change_parts(
     v: &mut Vertex,
-    slot: Option<&mut Option<Vec<f32>>>,
+    slot: Option<&mut Option<ThinList<f32>>>,
     do_orig: bool,
     old_size: i32,
     needed: i32,
@@ -127,11 +129,11 @@ pub(crate) fn change_parts(
 /// `mrisStealDistStore(mris, vno, capacity)`: a buffer of `capacity` floats for the caller to
 /// fill: the stored one when the vertex's distances are `NULL` (its values kept up to the
 /// shorter length), else a new one.
-pub fn steal_dist_store(mris: &mut Mris, vno: usize, capacity: i32) -> Vec<f32> {
+pub fn steal_dist_store(mris: &mut Mris, vno: usize, capacity: i32) -> ThinList<f32> {
     let mut p = if mris.vertex(vno).dist.is_none() {
         storage(mris, false)[vno].take().unwrap_or_default()
     } else {
-        Vec::new()
+        ThinList::new()
     };
     p.resize(capacity.max(0) as usize, 0.0);
     p
@@ -147,7 +149,7 @@ pub fn set_dist(
     err: &mut dyn Write,
     mris: &mut Mris,
     vno: usize,
-    dist: Vec<f32>,
+    dist: ThinList<f32>,
     new_capacity: i32,
 ) -> Result<(), Fatal> {
     mris.dist_alloced_flags |= 1;

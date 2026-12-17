@@ -6,6 +6,7 @@
 //! tests show the defaults).
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::run::Environment;
@@ -56,10 +57,10 @@ impl Run {
             let nb: Vec<i32> = (0..3).filter(|&x| x != vno as i32).collect();
             t.vnum = 2;
             t.vtotal = 2;
-            t.v = Some(nb);
+            t.v = Some(ThinList::from(nb));
             t.num = 1;
-            t.f = Some(vec![0]);
-            t.n = Some(vec![vno as u8]);
+            t.f = Some(ThinList::from(vec![0]));
+            t.n = Some(ThinList::from(vec![vno as u8]));
         }
         let vg = &mut m.vg;
         vg.valid = 1;

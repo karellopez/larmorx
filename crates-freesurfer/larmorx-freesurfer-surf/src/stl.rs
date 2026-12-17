@@ -28,6 +28,7 @@ use std::path::Path;
 
 use larmorx_core::defects::{FS_151, FS_152, FS_157, FS_158, FS_159, FS_160};
 use larmorx_core::math;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cscan::Bytes;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
@@ -242,7 +243,7 @@ impl Mesher {
                     &format!("MRISreadSTLfile: could not allocate {vno}th vertex list."),
                 )?;
             }
-            mris.topology_mut(vno).v = Some(vec![0; vnum as usize]);
+            mris.topology_mut(vno).v = Some(ThinList::from_elem(0, vnum as usize));
             topology::clear_vnum(g, sg, io.err, &mut mris, vno);
         }
         for fno in 0..nfaces {
@@ -282,8 +283,8 @@ impl Mesher {
                 usize::from(mris.topology(vno).num)
             };
             let t = mris.topology_mut(vno);
-            t.f = Some(vec![0; total]);
-            t.n = Some(vec![0; total]);
+            t.f = Some(ThinList::from_elem(0, total));
+            t.n = Some(ThinList::from_elem(0, total));
             t.num = 0;
             t.vtotal = t.vnum;
         }

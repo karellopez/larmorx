@@ -2401,3 +2401,70 @@ inventory's row was wrong. The object code decides:
   (`MRISsampleFaceCoordsCanonical` with no face: an error by default, status 139 with `reproduce`),
   FS-1012 (a face number outside the faces sampled, or a table of vertices walked: an error in both
   modes), FS-1013 (the overlapping faces' walk of a huge or infinite box: refused in both modes).
+
+## 45. The per-vertex records at FreeSurfer's sizes (relay 68 of track D, 2026-12-17)
+
+FreeSurfer 8.2.0's `VERTEX_TOPOLOGY` is 48 bytes on x86-64 (the pointers `f`, `n`, `e`, `v`, 8 bytes each, and
+the counts) and `VERTEX` 464 (the pointers `dist`, `dist_orig` among its fields). The port held each list as
+`Option<Vec<T>>` (24 bytes: pointer, length, capacity), so its records were 112 and 496 bytes: on ds000005's
+`lh.orig.nofix` (119,308 vertices) 11.45 MB more than FreeSurfer's after the read, read and written in every
+surface loop (relay 67's measurement, `docs/findings/freesurfer-mris-smooth.md` §7).
+
+- **The change.** The six lists, and the parked distance buffers of `MRIS` (`dist_storage`,
+  `dist_orig_storage`) and `MRIS_MP` (`v_dist`, `v_dist_buffer`), are `Option<ThinList<T>>`: larmorx-core's
+  list owned through one pointer, its length (a `u32`) in a 4-byte header before the values, the allocation
+  exact (growing or shrinking reallocates to the new length, as C's `realloc`), an empty list allocating
+  nothing. `VertexTopology` is now 48 bytes and `Vertex` 464 (`mris::tests::record_sizes_at_most_freesurfers`
+  keeps them at most there). The lists' contents, their lengths and every place that reads or grows them are
+  unchanged; `c_realloc_list` is `c_realloc` for these lists (FS-117 and the lost list on a refused
+  allocation as before).
+- **Why this form.** `Option<Box<[T]>>` (16 bytes) leaves the topology record at 80 bytes; per-surface pools
+  (one array per list kind, the record holding offsets) reach 48 bytes in safe code, but every list read
+  would need the surface's pool (every function taking a vertex record changes), a list that grows leaves its
+  old place unused or needs a compaction, and a pool's doubling raises the peak. The thin list keeps
+  FreeSurfer's model (one allocation per list, freed when it is reallocated) and `Vec`'s reading interface,
+  so only the places that make or grow a list changed. Its `unsafe` code is one audited module of
+  larmorx-core (`deny(unsafe_code)` there already, with audited modules); every FreeSurfer crate keeps
+  `forbid(unsafe_code)`.
+- **Memory** (fs.surf's example `fs_read_timing`, stage `mem`, on ds000005's `lh.orig.nofix`; FreeSurfer's
+  `read_bench`): after the read FreeSurfer 140.3 MB, the port 155.5 MB before and 142.6 MB after; the peak
+  (inside the second metric properties) 188.5, 210.4 and 195.4 MB (-15.0 MB). The memory tests'
+  (`tests/parity/test_memory_peak.py`) peaks before and after, FreeSurfer's in brackets: `mris_smooth`
+  206.5-207.9 to 192.8-193.9 MiB (184.0-184.1), `mris_defects_pointset` 156.2-158.3 to 143.6-145.7 (140.2-142.2),
+  `mris_extract_main_component` 154.1-157.3 to 142.2-143.6 (229.0-231.6), `mri_tessellate` 26.2-27.2 to
+  26.0-27.0 (34.0). What was left above FreeSurfer's was in the metric properties' copy: its step added 31.5 MB
+  (first call) and 27.8 MB (second) to the port's resident memory against FreeSurfer's 27.3 and 24.4. The
+  copy's own columns are 107 bytes a vertex and 57 a face (26.4 MB here), as FreeSurfer's arrays; the rest was
+  the triangle properties' face loop, which kept every range's values (32 bytes a face, 7.6 MB for 238,612
+  faces) until one thread stored them. Since 7b807a7b each range writes its faces' area, normal and angles
+  into its own part of the copy's columns on its thread (`par::map_ranges_with`; the old loop stays for a
+  copy whose columns are missing or short, where the store fails as FreeSurfer's does): the copy's peaks
+  173.8 and 195.2 MB became 166.5 and 188.0 (FreeSurfer 167.6 and 188.5), and the memory tests' peaks
+  `mris_smooth` 185.0-186.4 MiB (184.0-184.1), `mris_defects_pointset` 143.0-145.9 (139.7-141.7),
+  `mris_extract_main_component` 140.9-143.3 (229.0-231.6), `mri_tessellate` 26.8-27.2 (34.0). The surface's
+  own triangle loop (`mp_slow.rs`, outside the copy) still keeps its ranges' values.
+- **Speed** (`validation/probes/fs-speed/read_stages.py` with the builds before and after in the same
+  alternating loop, ds000005's `lh.white`, 5 runs of 3 rounds per thread count, the machine loaded about 16
+  by other agents' FreeSurfer runs): `MRISread` 1.08x, 1.31x and 1.33x FreeSurfer's time at 1, 4 and 8
+  threads before, 1.03x, 1.13x and 1.12x after; `MRISreadOverAlloc` 1.39x, 1.41x, 1.53x before, 1.22x, 1.13x,
+  1.33x after; the triangle file's read 1.37x, 1.46x, 1.19x before, 1.07x, 0.81x, 0.71x after. Every digest the
+  same on both builds and on FreeSurfer's side.
+- **At the relay's end** (7b807a7b against the build at its start, 7 runs, load 10 to 30): `MRISread` 1.11x,
+  1.27x, 1.20x before, 1.03x, 1.14x, 1.09x after at 1, 4, 8 threads; `MRISreadOverAlloc` 1.24x, 1.41x, 1.34x
+  before, 1.04x, 1.10x, 1.24x after. The programs (`time_steps.py --base`, 3 rounds, both builds and FreeSurfer
+  alternating): `mris_smooth`'s eight recorded calls 0.80x, 0.78x, 0.76x FreeSurfer's time before, 0.75x, 0.72x,
+  0.71x after; `mris_extract_main_component`'s four 0.67x to 0.72x on both builds (within the load's spread);
+  `mris_defects_pointset`'s eight (`prog.py --time`, 5 rounds) 1.05x, 1.12x, 1.17x before (an earlier loop),
+  0.95x, 1.01x, 1.03x after: at 4 and 8 threads still a few hundredths over, all of it the read's parallel
+  stages (next).
+- **Where the rest of the read's time goes.** At 1 thread (gdb sampling of both benches, 12 rounds), inside
+  `MRISreadOverAlloc`, FreeSurfer's shares: the metric properties 26 %, the normals 25 %,
+  `mrisCompleteTopology_old` 18 %, the triangle file 16 %, the reader itself 8 %, the vertex distances 5 %; the
+  port's: the normals 28 %, the complete topology 22 %, the metric properties 20 %, the triangle file 9 %, the
+  reader itself with the face lists' rebuild 13 %, the distances 3 %: the normals and the complete topology
+  are each about 1.4 to 1.5 times FreeSurfer's (their hot lines read a vertex's face list and each face's
+  vertices, as FreeSurfer's do). At 4 and 8 threads the parallel stages scale less than FreeSurfer's OpenMP
+  loops (at 8 threads the normals 2.0x, the metric properties 1.6x, the vertex distances 2.8x FreeSurfer's
+  time): their values are computed on the threads but stored on one thread in order (`par::map_store`), and
+  the face loop's store makes each face's normal matrix; storing each block's disjoint vertices or faces on
+  its own thread (from read-only columns of the positions) is the next step.

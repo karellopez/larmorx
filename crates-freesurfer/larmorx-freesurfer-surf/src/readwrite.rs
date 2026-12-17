@@ -13,6 +13,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_351, FS_356, FS_359, FS_360};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::chklc::chklc_env;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, verbose_on};
@@ -652,7 +653,7 @@ fn read_by_type(
 /// A vertex's face list written at `i` by `MRISreadOverAlloc_new`'s rebuild: past its end only
 /// after a count that wrapped around (FS-360: the list grows, as if the memory after it were its
 /// own; FreeSurfer writes into whatever follows it).
-fn put_face(g: &mut Globals, f: &mut Vec<i32>, i: usize, fno: i32, vno: usize) {
+fn put_face(g: &mut Globals, f: &mut ThinList<i32>, i: usize, fno: i32, vno: usize) {
     if i >= f.len() {
         g.notices.add(
             &FS_360,
@@ -721,11 +722,11 @@ pub fn read_over_alloc(
             for vno in 0..nv {
                 let vt = mris.topology_mut(vno);
                 let num = usize::from(vt.num);
-                let f = vt.f.get_or_insert_with(Vec::new);
+                let f = vt.f.get_or_insert_with(ThinList::new);
                 if f.len() < num {
                     f.resize(num, 0);
                 }
-                let n = vt.n.get_or_insert_with(Vec::new);
+                let n = vt.n.get_or_insert_with(ThinList::new);
                 if n.len() < num {
                     n.resize(num, 0);
                 }
@@ -750,8 +751,8 @@ pub fn read_over_alloc(
         for vno in 0..nv {
             let vt = mris.topology_mut(vno);
             let num = usize::from(vt.num);
-            vt.f = Some(vec![0; num]);
-            vt.n = Some(vec![0; num]);
+            vt.f = Some(ThinList::from_elem(0, num));
+            vt.n = Some(ThinList::from_elem(0, num));
             vt.num = 0;
         }
         let room = mris.vertices_topology.as_ref().map_or(0, Vec::len);
@@ -796,7 +797,7 @@ pub fn read_over_alloc(
             let fv = mris.face(fno as usize).v;
             for (m, &x) in fv.iter().enumerate() {
                 if x == vno as i32 {
-                    let nl = mris.topology_mut(vno).n.get_or_insert_with(Vec::new);
+                    let nl = mris.topology_mut(vno).n.get_or_insert_with(ThinList::new);
                     if nl.len() <= n {
                         nl.resize(n + 1, 0);
                     }

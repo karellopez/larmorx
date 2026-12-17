@@ -50,7 +50,7 @@ impl Run {
         m.face_mut(0).v = [0, 1, 2];
         for vno in 0..3usize {
             let t = m.topology_mut(vno);
-            t.v = Some((0..3).filter(|&k| k != vno as i32).collect::<Vec<i32>>());
+            t.v = Some((0..3).filter(|&k| k != vno as i32).collect());
             t.vnum = 2;
         }
         m

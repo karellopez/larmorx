@@ -23,6 +23,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1022, FS_1027};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOMEMORY, Fatal};
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply};
@@ -390,8 +391,8 @@ pub fn mris_tessellate(
     for k in 0..vertices.len() {
         let tp = surf.topology_mut(k);
         let num = usize::from(tp.num);
-        tp.f = Some(vec![0; num]);
-        tp.n = Some(vec![0; num]);
+        tp.f = Some(ThinList::from_elem(0, num));
+        tp.n = Some(ThinList::from_elem(0, num));
         tp.num = 0;
     }
     for fno in 0..2 * faces.len() {

@@ -26,6 +26,7 @@ use std::path::Path;
 use larmorx_core::defects::{
     FS_02, FS_177, FS_346, FS_347, FS_348, FS_349, FS_350, FS_351, FS_352, FS_353,
 };
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
@@ -505,12 +506,12 @@ pub fn read_quadrangle_file(
         if old {
             let (_, num) = fread1(g, &mut fp);
             t.num = num as u8;
-            let mut f = vec![0i32; usize::from(t.num)];
+            let mut f = ThinList::from_elem(0i32, usize::from(t.num));
             for x in &mut f {
                 *x = fread3(&mut fp).1;
             }
             t.f = Some(f);
-            t.n = Some(vec![0u8; usize::from(t.num)]);
+            t.n = Some(ThinList::from_elem(0u8, usize::from(t.num)));
         } else {
             t.num = 0;
         }

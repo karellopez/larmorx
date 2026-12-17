@@ -6,6 +6,7 @@
 //! with FreeSurfer's own build; these tests show the defaults).
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::run::Environment;
@@ -67,9 +68,9 @@ impl Run {
             let t = m.topology_mut(vno);
             t.vnum = nb.len() as i16;
             t.vtotal = nb.len() as i16;
-            t.v = Some(nb);
+            t.v = Some(ThinList::from(nb));
             t.num = fs.len() as u8;
-            t.f = Some(fs);
+            t.f = Some(ThinList::from(fs));
         }
         m
     }
@@ -141,7 +142,7 @@ fn tetrahedron_tables() {
     ));
     assert_eq!(s.ncorners, 12);
     for vno in 0..4 {
-        assert_eq!(s.topology(vno).e.as_ref().map(Vec::len), Some(3));
+        assert_eq!(s.topology(vno).e.as_ref().map(|e| e.len()), Some(3));
     }
     for c in s.corners.as_ref().unwrap() {
         assert!(c.edgedir.iter().all(|d| d.abs() == 1));

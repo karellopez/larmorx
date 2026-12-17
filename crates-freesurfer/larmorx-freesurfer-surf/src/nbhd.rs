@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::defects::{FS_357, FS_358};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
@@ -111,7 +112,7 @@ pub fn set_nsize_cur(
 pub fn resize_vertex_v(mris: &mut Mris, vno: usize, new_size: i32, old_size: i32) {
     let vt = mris.topology_mut(vno);
     if new_size > 0 {
-        vt.v.get_or_insert_with(Vec::new)
+        vt.v.get_or_insert_with(ThinList::new)
             .resize(new_size as usize, 0);
     }
     if old_size < new_size {
@@ -193,7 +194,7 @@ pub fn add_edge_wkr(
         let n = (i32::from(mris.topology(a).vnum) + 1).max(0) as usize;
         mris.topology_mut(a)
             .v
-            .get_or_insert_with(Vec::new)
+            .get_or_insert_with(ThinList::new)
             .resize(n, 0);
         let i = vnum_add(g, sg, io.err, mris, a, 1);
         let vt = mris.topology_mut(a);
@@ -258,10 +259,10 @@ fn add_face_to_vertex(mris: &mut Mris, vno: usize, fno: usize, n: usize) {
     let i = usize::from(vt.num);
     vt.num = vt.num.wrapping_add(1);
     let len = usize::from(vt.num);
-    let f = vt.f.get_or_insert_with(Vec::new);
+    let f = vt.f.get_or_insert_with(ThinList::new);
     f.resize(len.max(i + 1), 0);
     f[i] = fno as i32;
-    let nn = vt.n.get_or_insert_with(Vec::new);
+    let nn = vt.n.get_or_insert_with(ThinList::new);
     nn.resize(len.max(i + 1), 0);
     nn[i] = n as u8;
 }
@@ -421,7 +422,7 @@ fn complete_topology_old(
         }
         let vt = mris.topology_mut(k);
         let vnum = i32::from(vt.vnum).max(0) as usize;
-        vt.v = Some(vtmp[..vnum].to_vec());
+        vt.v = Some(ThinList::from_slice(&vtmp[..vnum]));
         vt.vtotal = vt.vnum;
         vt.nsizeMax = 1;
         vt.nsizeCur = 1;

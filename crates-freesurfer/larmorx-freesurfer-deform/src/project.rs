@@ -19,6 +19,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_576, FS_1001, FS_1002, FS_1003, FS_1004, FS_1005};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{self, BUILD_ROOT, DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -575,7 +576,7 @@ fn report(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<(), Fatal> {
         if vn.origarea.to_bits() != v.origarea.to_bits() {
             message = true;
         }
-        let dist = |a: &Option<Vec<f32>>| a.as_ref().and_then(|a| a.get(n).copied());
+        let dist = |a: &Option<ThinList<f32>>| a.as_ref().and_then(|a| a.get(n).copied());
         let (Some(dn), Some(don)) = (dist(&v.dist), dist(&v.dist_orig)) else {
             g.notices.add(
                 &FS_1002,

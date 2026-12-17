@@ -10,6 +10,10 @@ FreeSurfer's are the same (relay 66). Inside a memory box.
 
 `stages` (a comma-separated choice of mp, normals, dist) times only those stages after one read on each side:
 relay 65 compared them on fsaverage5's lh.white (10,242 vertices, its arrays in the cache) with 201 rounds.
+
+`<fs_read_timing>` may name several builds, `label=path,label=path` (relay 68 of track D: the port before and
+after a change, in the same alternating loop: FreeSurfer, then each build in turn); each build gets its own
+column and its own digest lines.
 """
 
 import os
@@ -24,7 +28,8 @@ ws = os.environ.get("LARMORX_WORKSPACE") or (
     if "/larmorx/.claude/worktrees/" in here
     else os.path.abspath(os.path.join(here, "../../../.."))
 )
-surf, port, runs, threads = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4].split(",")
+surf, runs, threads = sys.argv[1], int(sys.argv[3]), sys.argv[4].split(",")
+ports = [tuple(x.split("=", 1)) if "=" in x else ("port", x) for x in sys.argv[2].split(",") if x]
 rounds = sys.argv[5] if len(sys.argv) > 5 else "3"
 only = sys.argv[6:7]
 bench = f"{ws}/oracles/freesurfer-8.2.0-probes/fs-speed/read_bench"
@@ -53,31 +58,39 @@ def stages(text):
 
 
 for t in threads:
-    got = {"FreeSurfer": {}, "port": {}}
-    digs, fsdigs = set(), set()
+    got = {"FreeSurfer": {}} | {label: {} for label, _ in ports}
+    digs = {label: set() for label, _ in ports}
+    fsdigs = set()
     for _ in range(runs):
-        for side, cmd in (
-            ("FreeSurfer", [bench, surf, rounds, *only]),
-            ("port", [port, surf, rounds, t, *only]),
-        ):
+        for side, cmd in [("FreeSurfer", [bench, surf, rounds, *only])] + [
+            (label, [path, surf, rounds, t, *only]) for label, path in ports
+        ]:
             e = dict(env, OMP_NUM_THREADS=t)
             r = subprocess.run(cmd, env=e, capture_output=True, text=True, check=True)
             st, dg = stages(r.stdout)
-            if side == "port":
-                digs.add(tuple(dg))
-            else:
+            if side == "FreeSurfer":
                 fsdigs.add(tuple(dg))
+            else:
+                digs[side].add(tuple(dg))
             for name, v in st.items():
                 got[side].setdefault(name, []).append(v)
+    labels = [label for label, _ in ports]
     print(
-        f"threads {t} ({runs} runs of {rounds} rounds, medians): stage | FreeSurfer | port | port/FS"
+        f"threads {t} ({runs} runs of {rounds} rounds, medians): stage | FreeSurfer | "
+        + " | ".join(f"{x} | {x}/FS" for x in labels)
     )
     for name, vs in got["FreeSurfer"].items():
-        a, b = statistics.median(vs), statistics.median(got["port"].get(name, [float("nan")]))
-        print(f"  {name:28s} {a:10.6f} {b:10.6f} {b / a:6.2f}")
-    print(
-        "  port digests:",
-        " ".join(x.split()[-1] for x in next(iter(digs))) if len(digs) == 1 else f"DIFFER {digs}",
-    )
-    # relay 66 of track D: the two benches hash the same values (vtotal entries of each list)
-    print("  digests the same on both sides:", digs == fsdigs)
+        a = statistics.median(vs)
+        cols = ""
+        for x in labels:
+            b = statistics.median(got[x].get(name, [float("nan")]))
+            cols += f" {b:10.6f} {b / a:6.2f}"
+        print(f"  {name:28s} {a:10.6f}{cols}")
+    for x in labels:
+        d = digs[x]
+        print(
+            f"  {x} digests:",
+            " ".join(y.split()[-1] for y in next(iter(d))) if len(d) == 1 else f"DIFFER {d}",
+        )
+        # relay 66 of track D: the two benches hash the same values (vtotal entries of each list)
+        print(f"  {x} digests the same as FreeSurfer's:", d == fsdigs)

@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::defects::FS_1397;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
@@ -158,8 +159,8 @@ pub fn extract_marked_vertices(
         {
             let d = out.topology_mut(dst);
             d.num = f.len() as u8;
-            d.f = Some(f);
-            d.n = Some(n);
+            d.f = Some(ThinList::from_slice(&f));
+            d.n = Some(ThinList::from_slice(&n));
         }
         clear_vnum(g, sg, &mut *io.err, &mut out, dst);
         let vnum = usize::try_from(vt.vnum).unwrap_or(0);
@@ -174,7 +175,7 @@ pub fn extract_marked_vertices(
         {
             let d = out.topology_mut(dst);
             d.nsizeMax = 1;
-            d.v = Some(nbrs);
+            d.v = Some(ThinList::from_slice(&nbrs));
         }
         set_nsize_cur(g, io, &mut out, dst, 1)?;
     }

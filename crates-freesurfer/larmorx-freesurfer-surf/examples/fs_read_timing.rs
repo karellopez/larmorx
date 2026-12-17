@@ -147,31 +147,33 @@ fn vm(tag: &str) {
 /// (relay 67 of track D: where the surface's memory goes).
 fn lists(s: &Mris) {
     let (mut used, mut cap, mut count) = ([0usize; 6], [0usize; 6], [0usize; 6]);
+    // a list's allocation: its values and, when it has any, the 4-byte length before them
+    // (larmorx-core's ThinList, relay 68 of track D; before it, a Vec's capacity)
     let mut add = |k: usize, len: usize, c: usize, size: usize| {
         used[k] += len * size;
-        cap[k] += c * size;
+        cap[k] += c * size + if c > 0 { 4 } else { 0 };
         count[k] += 1;
     };
     for vt in s.vertices_topology.as_deref().unwrap_or(&[]) {
         if let Some(x) = &vt.f {
-            add(0, x.len(), x.capacity(), 4);
+            add(0, x.len(), x.len(), 4);
         }
         if let Some(x) = &vt.n {
-            add(1, x.len(), x.capacity(), 1);
+            add(1, x.len(), x.len(), 1);
         }
         if let Some(x) = &vt.e {
-            add(2, x.len(), x.capacity(), 4);
+            add(2, x.len(), x.len(), 4);
         }
         if let Some(x) = &vt.v {
-            add(3, x.len(), x.capacity(), 4);
+            add(3, x.len(), x.len(), 4);
         }
     }
     for v in s.vertices.as_deref().unwrap_or(&[]) {
         if let Some(x) = &v.dist {
-            add(4, x.len(), x.capacity(), 4);
+            add(4, x.len(), x.len(), 4);
         }
         if let Some(x) = &v.dist_orig {
-            add(5, x.len(), x.capacity(), 4);
+            add(5, x.len(), x.len(), 4);
         }
     }
     for (k, name) in ["f", "n", "e", "v", "dist", "dist_orig"].iter().enumerate() {

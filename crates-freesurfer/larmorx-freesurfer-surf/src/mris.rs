@@ -7,7 +7,10 @@
 //! `u8`; `short` `i16`; `int` `i32`; `uint` `u32`).
 //!
 //! C's pointers become: an array a function allocates, `Option<Vec<T>>` (`None` is `NULL`, which
-//! FreeSurfer's code tests in places: `mrisVertexNeighborIndex`); a matrix, `Option<Matrix>` or
+//! FreeSurfer's code tests in places: `mrisVertexNeighborIndex`), and in the per-vertex records
+//! (`VERTEX_TOPOLOGY`'s `f`, `n`, `e`, `v`, `VERTEX`'s `dist`, `dist_orig`) `Option<ThinList<T>>`
+//! (larmorx-core's list owned through one pointer: 8 bytes in the record, as C's pointer, so the
+//! records keep FreeSurfer's sizes, 48 and 464 bytes; relay 68 of track D); a matrix, `Option<Matrix>` or
 //! `Option<DMatrix>`; a pointer to a vertex of the same surface (`v_temporal_pole` and the other
 //! two poles), its vertex number; a `void *`, [`Opaque`]. The arrays' lengths are what was
 //! allocated; FreeSurfer's counts (`num`, `vtotal`, `dist_capacity`, `nvertices`, ...) stay fields
@@ -17,6 +20,7 @@
 //! its [`ColorTable`], `MRIS::lta` fs.mri's transform array (`LTA`, through [`crate::lta`]), and
 //! `MRIS::mri_sras2vox` (`MRI *`, a volume the surface points at but does not own) an [`Opaque`].
 
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::cname::CName;
 use larmorx_freesurfer_core::dmatrix::DMatrix;
 use larmorx_freesurfer_core::matrix::Matrix;
@@ -51,13 +55,13 @@ pub struct Face {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct VertexTopology {
     /// `f`: `num` face numbers around the vertex.
-    pub f: Option<Vec<i32>>,
+    pub f: Option<ThinList<i32>>,
     /// `n`: for each of those faces, the vertex's position in its `v` (`uchar`).
-    pub n: Option<Vec<u8>>,
+    pub n: Option<ThinList<u8>>,
     /// `e`: the edge state of the neighbouring vertices.
-    pub e: Option<Vec<i32>>,
+    pub e: Option<ThinList<i32>>,
     /// `v`: `vtotal` (or more) neighbouring vertex numbers, sorted by hops.
-    pub v: Option<Vec<i32>>,
+    pub v: Option<ThinList<i32>>,
     /// The 1-hop, 1- or 2-hop, 1- to 3-hop neighbour counts.
     pub vnum: i16,
     pub v2num: i16,
@@ -80,9 +84,9 @@ pub struct VertexTopology {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Vertex {
     /// Distances to the neighbours in `xyz` (`vtotal` used, `dist_capacity` allocated).
-    pub dist: Option<Vec<f32>>,
+    pub dist: Option<ThinList<f32>>,
     /// Distances to the neighbours in `origxyz`.
-    pub dist_orig: Option<Vec<f32>>,
+    pub dist_orig: Option<ThinList<f32>>,
     pub dist_capacity: i32,
     pub dist_orig_capacity: i32,
     pub x: f32,
@@ -216,8 +220,8 @@ pub struct Mris {
     pub vertices: Option<Vec<Vertex>>,
     /// `dist_storage`, `dist_orig_storage`: the vertices' distance buffers kept while their
     /// `dist` fields are emptied (`void **`).
-    pub dist_storage: Option<Vec<Option<Vec<f32>>>>,
-    pub dist_orig_storage: Option<Vec<Option<Vec<f32>>>>,
+    pub dist_storage: Option<Vec<Option<ThinList<f32>>>>,
+    pub dist_orig_storage: Option<Vec<Option<ThinList<f32>>>>,
     pub tempsAssigned: i32,
     pub faces: Option<Vec<Face>>,
     pub edges: Option<Vec<MriEdge>>,
@@ -498,5 +502,29 @@ impl Mris {
 
     pub fn face_mut(&mut self, fno: usize) -> &mut Face {
         &mut self.faces.as_mut().expect("MRIS::faces is NULL")[fno]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The per-vertex records keep FreeSurfer 8.2.0's sizes on x86-64 (`VERTEX_TOPOLOGY` 48
+    /// bytes, `VERTEX` 464): every surface program reads, streams and holds them once per
+    /// vertex, so a field that grows them shows here (relay 68 of track D).
+    #[test]
+    fn record_sizes_at_most_freesurfers() {
+        println!(
+            "VertexTopology {} B, Vertex {} B",
+            size_of::<VertexTopology>(),
+            size_of::<Vertex>()
+        );
+        assert!(
+            size_of::<VertexTopology>() <= 48,
+            "{}",
+            size_of::<VertexTopology>()
+        );
+        assert!(size_of::<Vertex>() <= 464, "{}", size_of::<Vertex>());
+        assert_eq!(size_of::<Option<ThinList<i32>>>(), 8);
     }
 }

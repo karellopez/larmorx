@@ -1718,7 +1718,13 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
     volume, 1 mm³ in recon-all's conformed volumes); a judged structure absent from both counts 0. The statistic: the
     mean of the seven differences. The limit: rule B (item 5) on FreeSurfer's six differences, each perturbed run's
     labels against the recorded run's: their average + 1.1210 × their sd (`band.json`'s `volume`). **The structures
-    left out** are item 4's, the labels of fewer than 100 voxels: @@LEFTOUT@@
+    left out** are item 4's, the labels of fewer than 100 voxels: measured (§6.4, relay 36), FreeSurfer's six differences there are a few voxels and
+    often 0, a large share of the structure: on ds000005-sub-01 the 5th ventricle (72; 5 voxels) differs by 2 to 5
+    voxels, a left vessel (30; 10) by 0 to 6, the left inferior lateral ventricle (5; 71) by 1 to 25; on
+    ds000228-sub-pixar008 the left vessel (17 voxels) by 0, 0, 0, 0, 1 and 0, a limit of 0.6 voxel that one stray voxel in
+    one run of seven breaks; on ds005003-sub-RS001 the non-white-matter hypointensities (80), absent from the reference,
+    appear in two runs (7 and 5 voxels). Single voxels decide there, not a volume; the Dice check leaves them out for
+    the same reason. @@LEFTOUTNEW@@
 
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
 what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one
@@ -2118,7 +2124,7 @@ else ran on the machine.
 | FS-1484 | `-scale_smoothness 0`: after each pass but the last, the distance weight is divided by 16 (twice by 4) while the smoothness and elastic weights are divided by 4, and at the registration's end the distance weight is not restored with the others, so each later registration starts from the reduced weight (§4.11; only with `-DIST`, whose weight is otherwise 0) | rule D: kept in both modes until measured | the same |
 | FS-1486 | a 16-bit unsigned input is never blurred: the Gaussian convolution into the input's own type refuses the type in each of its three passes (three C-style errors `MRIconvolve1d: unsupported dst pixel format 10` on standard error per blur) and leaves the input as it was: §4.5 step 3's blurs give the unblurred input and `-B` does nothing (§4.11) | blurred as the other integer inputs are: each pass rounded to the nearest integer and stored as an unsigned 16-bit value, without the messages (rule A) | FreeSurfer's: the input unblurred, the three lines per blur |
 
-## 9. Open items (after relay 35 of the spec writer)
+## 9. Open items (after relay 36 of the spec writer)
 
 - Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit), relay 32
   another (the barrier's original volumes were said to be recomputed at each reset; they never are, §4.4, §4.5 step
@@ -2154,6 +2160,11 @@ else ran on the machine.
   `-NOCEREBELLUM`, `-B`, `-scale_smoothness`, `-RESET`, `-ri`, `-write_gca` and `-VF` (§4.11, relay 33, the clean
   room's item 211); a clean room may refuse the others (§2.4's list, and `-secondpassrenorm` and `-read_lta`, which
   need `-align`) with a clear message until a later relay of the spec writer states them.
-- More heads in the band (ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16): the same `runs` command; the plan
-  and the measures do not change.
+- §6.3 under the user's answers of 2026-12-17 (relay 36): rule B's limits; six heads (the three new heads' band made
+  with the same `runs` command and seeds); the first steps (item 9: `-levels 1 -N 1`, the first two `init RMS` values
+  within 3e-4, the tolerance from FreeSurfer's own last-digit realisations); the structures' volumes (item 10: rule B
+  per judged structure). A candidate needs, per head, its seven runs and one first-steps run; the clean room's
+  relay-33 runs fail on the volumes alone on their three heads and have no runs on the new ones. The whole battery's
+  chance for a program as good as FreeSurfer (§6.3, `battery_chance.py`) is the user's to weigh: the rule stays as
+  decided until the user changes it.
 - Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.

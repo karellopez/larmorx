@@ -36,6 +36,9 @@ the fs.maths probe's guard allocator, `guard_malloc.so` beside it
 the `build.sh`, the SHA-256) is recorded in that folder's `BUILD_INFO.txt` for the orchestrator's
 check; the implementer only runs it (every other access to the unit oracle's folder, reading or hashing
 a file in it included, counts as opening FreeSurfer's build tree).
+Run it from that path when checking the hashes the spec records: they were recorded there, and a copy under a
+path of another length places the program's stack elsewhere, so a line whose value FreeSurfer takes from memory it
+never wrote can come out otherwise (relay 32's finding; `dump_diff.py` compares two runs' lines).
 
 ## Running it
 

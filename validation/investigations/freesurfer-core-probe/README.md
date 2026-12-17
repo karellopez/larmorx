@@ -25,6 +25,10 @@ larmorx commit, this folder's `build.sh`, its SHA-256) is recorded in that folde
 for the orchestrator's check; the implementer only runs the probe (every other access to the unit
 oracle's folder, reading or hashing a file in it included, counts as opening FreeSurfer's build
 tree).
+Run it from that path when checking the hashes the spec records: they were recorded there, and a copy under a
+path of another length places the program's stack elsewhere, so a line whose value FreeSurfer takes from memory it
+never wrote can come out otherwise (the fs.io probe's finding, its relay 32: `../freesurfer-io-probe/dump_diff.py`
+compares two runs' lines).
 
 ## Encodings
 

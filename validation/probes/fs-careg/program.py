@@ -594,7 +594,9 @@ def main(argv: list[str] | None = None) -> int:
         for name, args in SMALL16.items():
             if only is None or f"small16-{name}" in only:
                 cases.append((f"small16-{name}", args, u16, {}))
-        nogcs = {k: files[k] for k in ("small.mgh", "small.lta")} | {"nogcs.gca": small_nogcs(files)}
+        nogcs = {k: files[k] for k in ("small.mgh", "small.lta")} | {
+            "nogcs.gca": small_nogcs(files)
+        }
         for name, args in NOGCS.items():
             if only is None or f"nogcs-{name}" in only:
                 cases.append((f"nogcs-{name}", args, nogcs, {}))

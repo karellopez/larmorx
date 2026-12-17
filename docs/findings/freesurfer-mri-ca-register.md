@@ -797,3 +797,52 @@ and ds005003-sub-RS001 (classic, recorded at one thread) REPRODUCED in `reproduc
 other with less load beside it: to be measured and profiled (relay 72; the timings so far are `reproduce`'s). R29.4's
 FS-1481 count (`LARMORX_MEASURE_FS1481` in the `reproduce` runs): the first step of a search's range never
 folded the morph on these two heads (0 lines each).
+
+## The default mode's speed (relay 72)
+
+The default mode (`fix`) ran 1.5 to 1.6 times as long as `reproduce` (relay 71). Both modes on recon-all's whole
+call (ds000005-sub-01-classic, 8 threads, one after the other, load average 15 to 21; the program's own call
+counters and minutes, `Calls to ... tmin`):
+
+| build | mode | seconds | `gcamJacobianEnergy` minutes | the morph |
+|---|---|---|---|---|
+| 717668d8 | `fix` | 1,754.9 | 9.56 | `befd2730c82c8296` |
+| 717668d8 | `reproduce` | 1,309.1 | 1.47 | the same |
+| 731061ff | `fix` | 1,237.5 | 1.56 | the same |
+
+(the morph: `talairach.m3z` decompressed, SHA-256's first 16 digits). The Jacobian energy takes
+`log(1 + exp(-exp_k * area / orig_area))` at every node's two areas; with `exp_k` 20 and the ratio near 1 the
+argument of `log` lies within about 2^-28 of 1. The default mode's `log` is the correctly rounded one (CORE-MATH's,
+`larmorx_core::math::log`), whose fast path bounds its error absolutely: next to 1, where the logarithm is small,
+its rounding test fails for nearly every argument and the 128-bit accurate path runs, about 195 ns a call against
+glibc's 3 to 4 ns (`reproduce`'s `log_glibc`). The cure is in the library (731061ff): an argument within 1/16 of 1
+is answered by the correctly rounded `log1p(x - 1)` (the subtraction is exact there), the same value by definition,
+3 to 4 ns. Checked against CORE-MATH's C `cr_log` on 1,610,629,122 arguments and all of `log.wc`
+(`validation/probes/coremath-log-near1`). Every output bit is kept: `program.py --cases small` at 4 threads (61
+cases: official 61, `reproduce` identical 61, `fix` identical 39 and 22 noted, each note's text as relay 71's),
+`check.py` sets `terms`, `label`, `grad`, `fots`, `level` on ds000005's two classic recordings and `small`,
+`descent` on the small case: identical in both modes; the morph above identical in the three runs.
+
+## `-gsmooth` (relay 72)
+
+`GCAsmooth` (fs.gca's `gca_smooth.rs`): a fresh atlas (`GCAcopy`: `GCAalloc` with the source's spacings and flags,
+its width the node grid's extent, the source's type, sizes, training, direction cosines and parameters, no colour
+table); each node's classes from its neighbourhood's trained classes (`gcaBuildNbhdGCAN`: Gaussian weights in node
+steps, `sigma / node_spacing` in `float`, the window `1 + 2 ceil(3 s)`; means and covariances weighted by the
+weights times the training counts; the neighbour labels the union, their priors weighted and normalised; then each
+class's first covariance set to 25; a node without a trained class in its window gets one class of label 0); each
+prior point's labels those of its window that the new atlas's node at the point has a class for
+(`gcaBuildNbhdGCAP`, `sigma / prior_spacing`), the priors weighted and normalised (the point's training count is
+computed and not kept). FreeSurfer's neighbour-label table is a function static; each node sets and clears its own
+entries, so per-node sets give the same lists. FS-1350 (new): an atlas flagged `GCA_NO_GCS` (0x10) gets prior points
+without room, and a point left without labels is written through a null pointer (FreeSurfer: signal 11, seen on the
+small atlas flagged 0x11 with `-gsmooth 0.1`); by default label 0 with prior 1, as every such point, with a notice;
+`reproduce` the crash.
+
+`program.py`: `small-gsmooth` (2 mm: the whole small atlas), `small-gsmooth-tiny` (0.1 mm: each point alone),
+`small-gsmooth-wide` (8 mm), `nogcs-tiny`, `nogcs-wide`, `renorm2-gsmooth` (two inputs: the covariances' upper
+triangle, only the first set to 25): official = `reproduce` in all six, `fix` identical in five (`nogcs-tiny`:
+FS-1350). The small atlases have no neighbour lists (`GCA_NO_MRF`); ds000005's recorded inputs with the full atlas
+(`--cases heads --args "-gsmooth 2 -nobigventricles -levels 1 -n 1"`, one thread) exercise them: identical in both
+modes. The atlas crate's `smoothed_atlas_gives_the_official_outputs` pins the official outputs of `small-gsmooth`
+in both modes at 1 and 3 threads.

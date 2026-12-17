@@ -599,9 +599,9 @@ fn gca_compute_map_label_at_location(
         return Ok((0, -1, 0.0));
     }
     let density = |g: &mut Globals,
-                       out: &mut dyn Write,
-                       err: &mut dyn Write,
-                       n: usize|
+                   out: &mut dyn Write,
+                   err: &mut dyn Write,
+                   n: usize|
      -> Result<Option<f32>, Fatal> {
         let label = i32::from(gcap.labels[n]);
         let Some(r) = gca_find_prior_gc_ref(g, gca, p[0], p[1], p[2], label) else {

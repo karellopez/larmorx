@@ -1682,18 +1682,23 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
    instructed head motion), ds005003-sub-RS001 (a glioma) and ds005454-sub-16 (a multiband study's subject), each with its band (§6.4:
    FreeSurfer's six perturbed runs, made on the three new heads in relay 36 exactly as on the first three). **The
    trial passes** when all six heads pass.
-9. **The first steps** (the user's decision of 2026-12-17): on each head's recorded inputs the candidate runs twice
-   more, with `-levels 1 -N 1` and with `-levels 1 -N 2` given before recon-all's arguments (§2: one level, so one
-   descent per registration with the first level's settings, averages 256 and σ = 2, §4.5; at most one or two steps
-   per descent), and FreeSurfer's runs of the same are the reference (at one thread: its values are the same at every
-   thread count, §6.4). **Judged**: the first two `GCAMRegisterLevel(): init RMS` values of each run (§5), registration
-   1's starting energy (the affine placement with the atlas's first labels, §4.2 to §4.4; the same in both runs) and
-   its energy after its first `k` steps (k = 1 and 2; the energy registration 2's first line prints, with the atlas
-   renormalised after registration 1, §4.9, which follows the affine placement alone), each within a relative
-   **1e-4** of FreeSurfer's value (`|c − f| ≤ 1e-4 × f`, the values as printed, `%g`, six digits), and each run
-   printing as many `init RMS` lines as FreeSurfer's (four). The later two (the energies after registrations 2 and
-   3's first steps) are printed beside FreeSurfer's, never judged. **Why** these values and this tolerance
-   **(observed**, relay 36, `compare.py first-steps`**)**: @@FIRSTWHY@@
+9. **The first steps** (the user's decision of 2026-12-17): on each head's recorded inputs the candidate runs once
+   more, with `-levels 1 -N 1` given before recon-all's arguments (§2: one level, so one descent per registration with
+   the first level's settings, averages 256 and σ = 2, §4.5; at most one step per descent), and FreeSurfer's run of
+   the same is the reference (at one thread: its values are the same at every thread count, §6.4). **Judged**: the
+   first two `GCAMRegisterLevel(): init RMS` values of the run (§5): registration 1's starting energy (the affine
+   placement with the atlas's first labels, §4.2 to §4.4) and its energy after its first step (the energy registration
+   2's first line prints, with the atlas renormalised after registration 1, §4.9, which follows the affine placement
+   alone), each within a relative **3e-4** of FreeSurfer's value (`|c − f| ≤ 3e-4 × f`, the values as printed, `%g`,
+   six digits: about four significant digits, the user's words), and the run printing as many `init RMS` lines as
+   FreeSurfer's (four). The later two values (the energies after registrations 2 and 3's first steps) and a run with
+   `-levels 1 -N 2` (the energy after two steps) are printed beside FreeSurfer's by `compare.py first-steps`, never
+   judged. The first step of this run is the first step of recon-all's run (the same level, averages, blur and
+   settings: its starting energy is the recorded run's first `init RMS`, **observed** on the six heads). **Why these
+   values and this tolerance** **(observed**, relay 36, `compare.py first-steps --fs --affine-seeds 1,2,3,4,5,6`:
+   FreeSurfer's runs with the affine's twelve entries each multiplied by `1 ± 2⁻²³`, a change of one or two units of
+   their last single-precision digit, the size of the differences two correct implementations make by rounding
+   alone**)**: @@FIRSTWHY@@
 10. **The structures' volumes** (the user's decision of 2026-12-17): for each judged structure (item 4) and each of
     the seven runs, the absolute difference of its volume in the run's labels from its volume in the run's reference
     labels (item 2: FreeSurfer's run on the same inputs), in mm³ (the voxels holding the label times the voxel's

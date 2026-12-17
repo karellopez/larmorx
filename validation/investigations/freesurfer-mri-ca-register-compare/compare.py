@@ -1428,8 +1428,12 @@ def steps(args: argparse.Namespace) -> int:
 #: = 2 moves by up to 8.9e-5 in FreeSurfer's own runs when the affine's last digit changes, the spec's
 #: §6.4, so it is shown, never judged).
 FIRST_KS = (1,)
-#: The largest relative difference allowed between a candidate's value and FreeSurfer's.
-FIRST_TOL = 1e-4
+#: The largest relative difference allowed between a candidate's value and FreeSurfer's (about four
+#: significant digits, the user's words): FreeSurfer's own value after the first step moves by up to
+#: 1.12e-4 when the affine's last digit changes (ds004173-sub-603309, six realisations: the step search
+#: lands on one of three nearly equal steps; the spec's §6.4), so the tolerance is 3e-4, at least twice
+#: FreeSurfer's own largest movement.
+FIRST_TOL = 3e-4
 #: The values judged: a run's first two ``init RMS`` lines, registration 1's start and the energy after
 #: its first step (with the renormalised atlas); the later lines (after registrations 2 and 3's first
 #: steps) move by up to 1.6e-4 in FreeSurfer's own runs when the affine's last digit changes (the

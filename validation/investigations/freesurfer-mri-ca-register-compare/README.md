@@ -100,13 +100,15 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   mm): `--tag r33b` (the clean room's relay 33, seven runs per head) means of the seven 0.3115 / 0.9253, 0.4273 /
   1.5723 and 0.6970 / 2.1812 mm, no structure below its Dice limit, every run's checks kept: PASS on all three heads
   (also under the band's largest); `--freesurfer` 3 of 3 PASS (21 runs).
-- **`first-steps`**: the spec's §6.3 item 9. FreeSurfer's runs with `-levels 1 -N k` (k 1 and 2) before recon-all's
+- **`first-steps`**: the spec's §6.3 item 9. FreeSurfer's runs with `-levels 1 -N k` (k 1 and 2, `--ks`) before recon-all's
   arguments on each head's recorded inputs (`fs-first-n<k>`, one thread; `--fs` makes the missing ones through the
   cache; `--affine-seeds 1,2` also on copies of the affine whose twelve entries are each multiplied by `1 ± 2^-23`,
   `fs-first-n<k>-a<seed>`: FreeSurfer's own movement under a last-bit change), the recorded full runs' 48 `init RMS`
   lines at one thread against recon-all's four-thread run and the eight-thread run (`t8`); with `--candidate` the
-  candidate's runs `cand-<tag>-first-n<k>` (made where missing) and the verdict per head: the judged `init RMS` values
-  within 1e-4 (relative) of FreeSurfer's (`--judge`: the runs already made). `trial` uses the same check.
+  candidate's runs `cand-<tag>-first-n<k>` (made where missing) and the verdict per head: the first two `init RMS`
+  values of the `-N 1` run (registration 1's start and its energy after the first step) within 3e-4 (relative) of
+  FreeSurfer's; the `-N 2` run and the later values are shown, never judged (`--judge`: the runs already made).
+  `trial` uses the same check and makes the candidate's `-N 1` run where it is missing.
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the

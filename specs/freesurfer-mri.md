@@ -75,6 +75,7 @@ a volume's voxels as `novox`).
   products of such counts wrap modulo 2^64.
 - Messages go to standard output (`printf`, `std::cout`) or standard error; "an error" is FreeSurfer's
   error line (`error: <message>`, `specs/freesurfer-core.md`), "ends with status s" an exit.
+- Threads (the user's rule of 2026-11-30): FreeSurfer runs none of the functions covered here on several threads.
 
 ## 2. The geometry (`VOL_GEOM`)
 

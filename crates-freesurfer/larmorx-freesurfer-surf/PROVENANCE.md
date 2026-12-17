@@ -123,6 +123,12 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   `NULL`; vertex numbers for pointers to vertices; `Arc` for the `MRIS_MP` arrays its copies share;
   `Opaque` for `void *`): reading a `NULL` array panics where FreeSurfer reads through a null
   pointer.
+- The per-vertex lists (`VERTEX_TOPOLOGY`'s `f`, `n`, `e`, `v`; `VERTEX`'s `dist`, `dist_orig`; the
+  parked distance buffers of `MRIS` and `MRIS_MP`) are `Option<ThinList<T>>` (larmorx-core's list
+  owned through one pointer, relay 68 of track D, 2026-12-17): 8 bytes in the record as C's pointer,
+  so `VertexTopology` is 48 bytes and `Vertex` 464, FreeSurfer 8.2.0's sizes on x86-64 (a unit test
+  keeps them there); the list's length lives in its allocation, and growing it reallocates exactly,
+  as FreeSurfer's `realloc` does (`docs/findings/freesurfer-surfio.md` §45).
 - A write through an `MRIS_MP` copy into one of its shared input arrays changes that copy only
   (FreeSurfer's copies share it; no FreeSurfer code writes one).
 - The process-wide variables are fields of `SurfGlobals`, one value per run.

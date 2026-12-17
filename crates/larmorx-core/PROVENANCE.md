@@ -969,3 +969,17 @@ every family's replicas share one emulation (the user's decision, 2026-11-23). I
 libstdc++'s `std::sort` on 768 seeded vectors with and without NaN values (GCC 11.4's and 14.3's
 libstdc++: `validation/probes/libstdcxx-sort/sort_probe.cc`, the unit test
 `checked_sort_gives_libstdcxx_order_with_nan`, hash `63bfd9ba2c340dd2` again on 2026-11-23).
+
+## A list owned through one pointer (`src/thinlist.rs`; 2026-12-17)
+
+**Written** for larmorx (Apache-2.0), from no upstream: `ThinList<T>`, a list of plain (`Copy`) values whose
+length (a `u32`) is stored in a 4-byte header at the start of its one allocation, the values after it; the
+record holding the list keeps only the pointer (8 bytes, and `Option<ThinList<T>>` 8 too, the pointer never
+being null), where `Vec<T>` keeps 24 and `Box<[T]>` 16. Allocations are exact (growing or shrinking
+reallocates to the new length, as C's `realloc` of an array does; `try_resize` and `try_from_elem` report a
+refused allocation and leave the list as it was); an empty list allocates nothing (it points at one shared
+header of length 0 that is never written). Made for records holding many short lists, one record per
+element (a surface's per-vertex neighbour, face and distance lists: FreeSurfer's replica keeps its vertex
+records at the C structures' sizes with it). One of the crate's audited `unsafe` modules (CLAUDE.md rule 5):
+the invariant is written on the type and at each block; its unit tests cover the empty list, growing and
+shrinking to and from zero, failures, clones, two alignments and sharing between threads.

@@ -65,8 +65,10 @@ normalization's morph paths, with `mri_ca_register`'s).
 `mri_ca_register`: standard output is kept as the C library buffers it (`Cout`); the call counters are atomic (a
 function that reads the globals without changing them counts too), their times in microseconds (FreeSurfer's
 `Timer` milliseconds; the program prints minutes with `%g`). Paths not ported yet end with FreeSurfer's context
-and "is not ported yet" (`ERROR_BADPARM`): `-align-after`'s and `-align`'s renormalization by structure alignment
-(`GCAmapRenormalizeWithAlignment`, `GCAcomputeRenormalizationWithAlignment`, `GCAseqRenormalizeWithAlignment`),
-`-renorm_map`, `-cross-sequence(-new)`, `-histo-norm`, `-renorm`, `-read_intensities`, `-twm`, `-gsmooth`,
-`-nobright`, `-bigventricles`, `-Z 0`, `-X`/`-L`, `-W`, an atlas with gradient inputs
-(docs/findings/freesurfer-mri-ca-register.md, "The program (relay 68)").
+and "is not ported yet" (`ERROR_BADPARM`); as of relay 72: `-align`'s and `-secondpassrenorm`'s renormalization by
+structure alignment before the registration (`GCAcomputeRenormalizationWithAlignment`'s linear branch,
+`GCAseqRenormalizeWithAlignment`), `-renorm_map`, `-cross-sequence(-new)`, `-histo-norm`, `-twm`, `-bigventricles`,
+`-W`, `-L` with a morph registration, `-X` with relabelling, an atlas with gradient inputs
+(docs/findings/freesurfer-mri-ca-register.md, "The program (relay 68)" and the later sections). Ported since:
+`-align-after` (relay 69), `-renorm`, `-read_intensities`, `-nobright`, `-Z 0`, `-X`/`-L` (relay 71), `-gsmooth`
+(relay 72: fs.gca's `gca_smooth.rs`).

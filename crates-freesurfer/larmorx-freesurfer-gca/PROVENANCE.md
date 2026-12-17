@@ -304,3 +304,11 @@ two-input test case `tests/careg/probe.rs`'s `renorm2_inputs` (the probe's `care
 arithmetic (3464-3545) for that type, by default (FS-1486); `src/gcam_energy.rs` `exp_errno`:
 glibc's `exp` setting `errno` to `ERANGE` (behaviour, observed through FreeSurfer's messages; no
 glibc code) in `gcamJacobianEnergy` and `gcamJacobianTerm`.
+
+**`-gsmooth` (track A's relay 72).** `src/gca_smooth.rs`: `GCAsmooth` (`utils/gca.cpp` 21623-21746),
+`gcaBuildNbhdGCAN` (20676-20955, its function-static neighbour-label table as per-node sets: every
+entry a node sets is read and cleared in the same node), `gcaBuildNbhdGCAP` (20956-21142), `GCAcopy`
+(a fresh `GCAalloc` atlas with the source's type, sizes, training, direction cosines and parameters;
+no colour table), `GCAmaxLabel`, `copy_gcs`'s fields; FS-1350 (an atlas flagged `GCA_NO_GCS`). The
+windows walked only where they meet the grid (FreeSurfer skips the points outside: the same sums in
+the same order).

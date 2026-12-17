@@ -866,6 +866,6 @@ centre and as a neighbour (rule A: the intent is to leave out the invalid node a
 default does, with a notice; `reproduce` leaves out the column: fs.gca's `Window::rows_with_invalid_first`). The
 smoothness term has no such block. Reach: any position-invalid node at `z = 0` — `GCAMinit` marks a node whose
 position falls outside the image (a head whose atlas grid passes the image's first plane), a morph read with
-all-zero nodes, `-L` with a morph; not on the three heads replayed so far (their `reproduce` replays matched before
-the change). With it, `longmorph` and `longmorph2` (`-levels 2`, steps taken) give the official outputs in
+all-zero nodes, `-L` with a morph; not on the six recorded heads (recon-all's call with `-levels 1 -n 1` in
+`reproduce` on each: no notice; the three replayed so far matched before the change). With it, `longmorph` and `longmorph2` (`-levels 2`, steps taken) give the official outputs in
 `reproduce` at 1 and 4 threads (FS-1351's notice); the default differs from the first RMS on.

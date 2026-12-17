@@ -1721,26 +1721,47 @@ decision of 2026-12-17): six heads, the first steps, the structures' volumes (MU
     left out** are item 4's, the labels of fewer than 100 voxels: @@LEFTOUT@@
 
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
-what it compares and why it must pass). What the rule means for a candidate as good as FreeSurfer: one whose
-difference from FreeSurfer on the same inputs is as large as FreeSurfer's own response to a one-unit perturbation has
-per-run distances like the band runs' (their average over the six 0.566 / 1.479, 0.466 / 1.658 and 0.569 / 1.690 mm
-on the three heads). For normal draws of one spread, its mean of seven lies below FreeSurfer's average of six plus
-the margin with a probability of **0.900 for each measure** (exactly: `(mean₇ − avg₆) / (sd₆ × √(1/7 + 1/6))`
-follows Student's t with 5 degrees of freedom, and the limit is that ratio at 2.0150 / √6 / √(1/7 + 1/6) = 1.479)
-and of **0.88 for the mean and the 95th percentile together** (their correlation over FreeSurfer's 18 band runs,
-each head's centred and scaled, 0.97; 2,000,000 simulated draws, the tool's `limits_chance.py`); the margin is the one-sided 95 % bound of
-FreeSurfer's own average, and the candidate's mean of seven scatters too. A candidate measurably worse than
-FreeSurfer passes less often, the more so the more runs. Under the rule until 2026-12-16 (FreeSurfer's largest of
-six) the same candidate passed with a probability of 0.96 per measure, but the limit rose with every unusual run;
-the largest of seven lies below the largest of six with a probability of only 6/13 = 0.46, which is why the rule
-takes the mean, not the worst run. (Relay 32 wrote this rule with four runs, each measured against the recorded
-morph; the orchestrator corrected item 2 on 2026-12-15, for the reason above; the user raised the runs to seven and
-the band to six realisations on 2026-12-15, after the clean room's relay 32, and set the limits to FreeSurfer's
-average plus the margin on 2026-12-16, after relay 34 measured the largest of six rising far more than expected.)
+what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one
+whose seven runs, each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do
+against its recorded run (`limits_chance.py` and `battery_chance.py`, §6.5, from `band.json`; no program is run).
+Per check, for normal draws of one spread: each displacement measure passes with a probability of **0.95** exactly
+(item 5), both measures of one head with **0.94** (their correlation over FreeSurfer's 36 band runs, each head's
+centred and scaled, @@RDISP@@); a judged structure's Dice (the mean of seven at least the smallest of six) with
+**0.962**; a judged structure's volume with **0.910** (the volume differences are absolute values, so their scatter is
+lopsided; normal draws themselves would pass with 0.95; FreeSurfer's own runs, each judged as a one-run candidate
+against its other five, fail as many volume checks as the absolute-value model expects, @@LOOVOL@@); the first steps
+with about 1 (FreeSurfer's 36 last-digit realisations all within the tolerance, item 9). **The whole battery**:
+@@BATTERY@@ The rule is the user's; these figures are for the orchestrator and the user (relay 36): a FAIL on a few
+structures' Dice or volumes is what a program as good as FreeSurfer shows by chance alone, and is no proof of a
+difference by itself. (Relay 32 wrote this rule with four runs, each measured against the recorded morph; the
+orchestrator corrected item 2 on 2026-12-15; the user raised the runs to seven and the band to six realisations on
+2026-12-15, set the limits to FreeSurfer's average plus a margin on 2026-12-16 (rule A: `t × sd / √6`, which passed
+such a candidate with 0.90 per measure and 0.88 for both), and on 2026-12-17 to rule B and added the six heads, the
+first steps and the volumes. Under the rule until 2026-12-16, FreeSurfer's largest of six, the same candidate passed
+each measure with 0.96, but the limit rose with every unusual run.)
 
-**The first verdicts: the clean room's relay-33 runs** (relay 35, `compare.py trial --tag r33b`; seven runs per head,
-the clean room's build at four threads; each cell the mean / 95th-percentile displacement in the brain in mm against
-FreeSurfer's run on the same inputs)**:**
+**The clean room's relay-33 runs under the rule of 2026-12-17** (relay 36, `compare.py trial --tag r33b --heads
+ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001`: its seven runs per head on the three heads it ran, from
+relay 33, its first-steps runs made in relay 36 with the same build at one thread; log `<workspace>/oracles/logs/
+fs-ca-register-r36-trial-r33b-2026-12-17.log`)**:**
+
+| Head | displacement, mean of the seven / limit (rule B), mm | Dice: structures below their limit | volumes: structures outside their limit (mean difference > limit, mm³) | first steps: largest relative difference (limit 3e-4) | verdict |
+|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.3115 / 0.6338 and 0.9253 / 1.6671 (49 %, 56 %) | 0 of 35 | 1 of 35: 17 (left hippocampus) 43.0 > 32.7 | 4.6e-5 | **FAIL** (volumes) |
+| ds000228-sub-pixar008 | 0.4273 / 0.5806 and 1.5723 / 2.1210 (74 %, 74 %) | 0 of 36 | 5 of 36: 2 (left cerebral white matter) 554.0 > 304.0; 3 (left cerebral cortex) 422.0 > 384.4; 26 (left accumbens) 13.9 > 13.5; 44 (right inferior lateral ventricle) 11.9 > 11.4; 50 (right caudate) 23.9 > 21.9 | 3.0e-5 | **FAIL** (volumes) |
+| ds005003-sub-RS001 | 0.6970 / 0.8744 and 2.1812 / 2.6846 (80 %, 81 %) | 0 of 36 | 1 of 36: 28 (left ventral diencephalon) 44.3 > 42.7 | 2.6e-5 | **FAIL** (volumes) |
+
+Every run keeps the fixed fields, no negative node and the forms. The three heads fail on the volumes alone, by 1, 5
+and 1 structures, where a program exactly as good as FreeSurfer is expected to have about 3.2 structures outside on
+each head by chance (above). On ds000228-sub-pixar008 the left white matter's mean comes from one run: on the recorded
+inputs the candidate's labels hold 2,799 voxels more of it than FreeSurfer's (and 1,033 fewer of the left cortex),
+while its other six runs differ from FreeSurfer's by 36 to 317 voxels, inside FreeSurfer's own differences (104 to
+301, its runs on `p1` to `p6` against its recorded run) **(observed)**. The three heads it has not run
+(ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16) have no verdict (`INCOMPLETE`), so the trial has none either.
+
+**The first verdicts: the clean room's relay-33 runs under the rule of 2026-12-16** (relay 35, `compare.py trial --tag
+r33b`; seven runs per head, the clean room's build at four threads; each cell the mean / 95th-percentile displacement
+in the brain in mm against FreeSurfer's run on the same inputs; the limits then rule A)**:**
 
 | Head | recorded | p1 | p2 | p3 | p4 | p5 | p6 | mean of the seven | limits (average + margin) | the band's largest (the limits until 2026-12-16) | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -1750,8 +1771,8 @@ FreeSurfer's run on the same inputs)**:**
 
 On every head no judged structure's mean Dice lies below its limit (35, 36 and 36 structures), and all 21 runs keep
 the fixed fields, no negative node and the forms. The means of seven use 51 % / 57 % (ds000005-sub-01), 78 % / 79 %
-(ds000228-sub-pixar008) and 88 % / 90 % (ds005003-sub-RS001) of the new limits. **The trial passes** (§6.3 item 7):
-`compare.py trial --tag r33b` exits 0 with `heads passed: 3 of 3` (logs `<workspace>/oracles/logs/
+(ds000228-sub-pixar008) and 88 % / 90 % (ds005003-sub-RS001) of rule A's limits. **The trial passed** under that
+rule (on three heads): `compare.py trial --tag r33b` exited 0 with `heads passed: 3 of 3` (logs `<workspace>/oracles/logs/
 fs-ca-register-r35-trial-r33b-2026-12-16.log`, the self-check `...-trial-freesurfer-...`).
 
 **Earlier sets, four of the seven runs: observations, never verdicts** (relay 34, `--observe`; the limits then the

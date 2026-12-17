@@ -1424,14 +1424,16 @@ def steps(args: argparse.Namespace) -> int:
 #: The first steps (the spec's §6.3 item 9, the user's decision of 2026-12-17): runs with one level
 #: and ``k`` steps per descent (``-levels 1 -N k`` before recon-all's arguments) on a head's recorded
 #: inputs; each registration's ``init RMS`` line then holds the energy after the previous
-#: registration's first ``k`` steps.
-FIRST_KS = (1, 2)
+#: registration's first ``k`` steps. The judged run: ``k`` = 1 (``first-steps --ks`` shows others: ``k``
+#: = 2 moves by up to 8.9e-5 in FreeSurfer's own runs when the affine's last digit changes, the spec's
+#: §6.4, so it is shown, never judged).
+FIRST_KS = (1,)
 #: The largest relative difference allowed between a candidate's value and FreeSurfer's.
 FIRST_TOL = 1e-4
 #: The values judged: a run's first two ``init RMS`` lines, registration 1's start and the energy after
-#: its first ``k`` steps (with the renormalised atlas); the later lines (after registrations 2 and 3's
-#: first steps) move by up to 1.6e-4 in FreeSurfer's own runs when the affine's last digit changes
-#: (the spec's §6.4): printed, not judged.
+#: its first step (with the renormalised atlas); the later lines (after registrations 2 and 3's first
+#: steps) move by up to 1.6e-4 in FreeSurfer's own runs when the affine's last digit changes (the
+#: spec's §6.4): printed, not judged.
 FIRST_JUDGED = 2
 INIT_RMS = "GCAMRegisterLevel(): init RMS"
 
@@ -1471,29 +1473,38 @@ def rel_diff(a: list[float], b: list[float]) -> float:
     return max(abs(x - y) / abs(y) for x, y in zip(a, b, strict=True))
 
 
-def first_judge(head: str, tag: str | None) -> tuple[bool | None, list[str]]:
+def first_judge(
+    head: str, tag: str | None, show: tuple[int, ...] = ()
+) -> tuple[bool | None, list[str]]:
     """The first-steps check on one head (the spec's §6.3 item 9): for each ``k`` of ``FIRST_KS``
-    the candidate's ``init RMS`` values against FreeSurfer's (the same count, each within
-    ``FIRST_TOL`` of FreeSurfer's, relative). ``tag`` None: FreeSurfer's own runs against
-    themselves (the self-check). None when a run is missing."""
+    the candidate's ``init RMS`` values against FreeSurfer's (the same count, the first
+    ``FIRST_JUDGED`` each within ``FIRST_TOL`` of FreeSurfer's, relative); the runs of ``show`` (other
+    ``k``) printed the same way, never judged. ``tag`` None: FreeSurfer's own runs against themselves
+    (the self-check). None when a judged run is missing."""
     lines, ok, missing = [], True, []
-    for k in FIRST_KS:
+    for k in (*FIRST_KS, *(k for k in show if k not in FIRST_KS)):
+        judged = k in FIRST_KS
         f = first_values(head, fs_first_variant(k))
         c = f if tag is None else first_values(head, cand_first_variant(tag, k))
-        if f is None:
-            missing.append(f"FreeSurfer's {fs_first_variant(k)}")
-            continue
-        if c is None:
-            missing.append(cand_first_variant(tag or "", k))
+        if f is None or c is None:
+            if judged:
+                missing.append(f"FreeSurfer's {fs_first_variant(k)}" if f is None
+                               else cand_first_variant(tag or "", k))  # fmt: skip
             continue
         if len(c) != len(f):
-            ok = False
+            ok &= not judged
             lines.append(
                 f"first steps -N {k}: {len(c)} values against FreeSurfer's {len(f)}: DIFFER"
             )
             continue
         d = rel_diff(c[:FIRST_JUDGED], f[:FIRST_JUDGED])
         later = rel_diff(c[FIRST_JUDGED:], f[FIRST_JUDGED:]) if len(f) > FIRST_JUDGED else 0.0
+        if not judged:
+            lines.append(f"first steps -N {k} (shown, not judged): FreeSurfer "
+                         f"{' '.join(f'{x:g}' for x in f)}; "
+                         f"{'itself' if tag is None else 'candidate ' + ' '.join(f'{x:g}' for x in c)}; "
+                         f"the first {FIRST_JUDGED}: {d:.2e}; the later ones {later:.2e}")  # fmt: skip
+            continue
         ok &= d <= FIRST_TOL
         lines.append(f"first steps -N {k}: FreeSurfer {' '.join(f'{x:g}' for x in f)}; "
                      f"{'itself' if tag is None else 'candidate ' + ' '.join(f'{x:g}' for x in c)}; "
@@ -1534,6 +1545,7 @@ def first_steps(args: argparse.Namespace) -> int:
     heads_ = args.heads.split(",") if args.heads else list(HEADS)
     seeds = [int(s) for s in args.affine_seeds.split(",")] if args.affine_seeds else []
     fs_threads = [int(t) for t in args.fs_threads.split(",")]
+    ks = tuple(int(k) for k in args.ks.split(","))
     passed = judged = 0
     for head in heads_:
         print(f"{head}:", flush=True)
@@ -1543,7 +1555,7 @@ def first_steps(args: argparse.Namespace) -> int:
         print(f"  full runs: {len(one)} init RMS lines at one thread; at four threads (recon-all's "
               f"run) {'the same' if four == one else 'DIFFERENT'}"
               + ("" if t8 is None else f"; at eight threads {'the same' if t8 == one else 'DIFFERENT'}"))  # fmt: skip
-        for k in FIRST_KS:
+        for k in ks:
             for aseed in [None, *seeds]:
                 for t in fs_threads if aseed is None else [1]:
                     v = fs_first_variant(k, aseed, t)
@@ -1570,11 +1582,11 @@ def first_steps(args: argparse.Namespace) -> int:
                               "value " + " ".join(f"{abs(a - b) / abs(b):.1e}" for a, b in
                                                   zip(x, base, strict=True)))  # fmt: skip
         if args.candidate:
-            for k in FIRST_KS:
+            for k in sorted({*FIRST_KS, *ks}):
                 if first_values(head, cand_first_variant(args.tag, k)) is None:
                     run_candidate_first(head, args.tag, k, args.candidate, args.threads)
         if args.candidate or args.judge:
-            ok, lines = first_judge(head, args.tag)
+            ok, lines = first_judge(head, args.tag, ks)
             for line in lines:
                 print("  " + line)
             if ok is not None:
@@ -1660,6 +1672,7 @@ def main() -> int:
     fi.add_argument("--fs", action="store_true")
     fi.add_argument("--fs-threads", default="1")
     fi.add_argument("--affine-seeds", default="")
+    fi.add_argument("--ks", default="1,2")
     fi.add_argument("--candidate", default="")
     fi.add_argument("--tag", default="1")
     fi.add_argument("--threads", type=int, default=1)

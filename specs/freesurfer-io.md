@@ -26,8 +26,11 @@ allocation before the type and FS-1485 stated). **Part 7 (§48-55) by its relay 
 (§55's plan on the same probe, rebuilt with part 7's commands; parts 1 to 6's hashes checked on the rebuilt probe;
 §48 to §54 read through as a clean-room reader: the open messages, a folder's and an empty file's reads, §49's
 edges, the 13-character word types, the owner's missing lines, `readBrukerVolume` on its own, the volume's cached
-voxel-to-RAS matrix). Each part says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40,
-§48: none). Only the
+voxel-to-RAS matrix). **Part 8 (§56-64) by its relay 36 (2026-12-17)**, the same way (§64's plan on the same probe,
+rebuilt with part 8's commands; parts 1 to 7's hashes checked on the rebuilt probe, all unchanged; §56 to §63 read
+through as a clean-room reader: each returned error's code, `Gerror` otherwise unchanged, `ImageFree`, the pixel sizes
+`ImageCopy` does not copy, the byte conversion in words). Each part says which of its functions FreeSurfer runs on
+threads (§1, §10, §19, §25, §34, §40, §48, §56: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -2558,7 +2561,8 @@ stored width: pixel `(x, y)` of frame `f` is element `f × ocols × orows + y ×
 arithmetic); bytes are little-endian, floats IEEE single precision with their bits kept. When a
 function below reads or writes outside the pixels FreeSurfer has (a frame, an area or a size the
 image does not have, a buffer given smaller than the frames), FreeSurfer corrupts memory, crashes
-or reads memory contents: FS-405 (both modes: nothing written there, 0 read, noted). An error that
+or reads memory contents: FS-405 (both modes: nothing written there, 0 read, noted). FreeSurfer runs none of
+these functions on threads. An error that
 *returns* is a C-style error (`specs/freesurfer-core.md` §2: an `errno` line first when `errno` is not 0,
 then `error: <message>` on standard error, FS-01's NUL byte before its newline under `reproduce`)
 whose code becomes `Gerror`; each is given below with its code in brackets: [-2] no memory, [-3]
@@ -2714,7 +2718,9 @@ its fields and its bytes (in hex up to 128 bytes, else their FNV-1a 64 hash; `si
 many as the probe gave). Part 8's commands cannot reach FreeSurfer's licence check (`licence_reach.py` on the rebuilt
 probe still finds part 6's six commands only). The probe was rebuilt for part 8 (from commit 1ccf9741, sha256
 `17b17e5d...`; the build adds part 8's calls); parts 1 to 7's cases are unchanged and their hashes were checked on it
-(§9.2, §18.2, §24.2, §33.2, §39.2, §47.2, §55.2): @@OLDPARTS@@
+(§9.2, §18.2, §24.2, §33.2, §39.2, §47.2, §55.2): all 39 of their hashes are unchanged at seed 7 in five passes (through the cache with
+every entry re-run, twice from it, twice without it) and at seed 13 (`irules7` as §55.2 records it, `e576d63e...`,
+its studies' fixed sequence) **(observed)**.
 
 ### 64.2 The groups and their reference hashes
 
@@ -2725,7 +2731,18 @@ allocator crashes on such sizes before FreeSurfer's code sees them). **(observed
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-17, log
 `oracles/logs/fs-io-probe-r36-final-2026-12-17.log`):
 
-@@TABLE8@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `iial` | 57 | 221 | 19 | 58 | 0 | `08113abeeea7100cd9aa47a048991b7bf832abb758c80589a35c435bbcbead7c` |
+| `iimg` | 58 to 61 | 600 | 74 | 57 | 0 | `2092ca08bc0f8f38339e83d417914fa8c35de147913b5565ea8083425f4cfdff` |
+| `iscl` | 62 | 600 | 96 | 38 | 0 | `800515e92da5ec589f4af4554ed0d25a57517f8fde0f05b2bc0f8708eaef06c5` |
+| `ired` | 63 | 400 | 93 | 30 | 0 | `550fc7cf7b1aea7e7df1ad13d7353a59470079e6d13dcf735fbda6da697dcbc5` |
+| `irules8` | 57 to 63 | 129 | 1 | 34 | 0 | `afc8e64730a95284fbee9a6f2332f9c03de0711b9f6d9119dd3fa673312e0a43` |
+| all | | 1,950 | 283 | 217 | 0 | |
+
+(`irules8` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache, the same day:
+`iial` `c6f7aba4...` (38 memory or crash, 57 exits), `iimg` `23a5c9cc...` (78, 64), `iscl` `9d8233bf...` (99, 48), `ired`
+`d250c352...` (109, 37) (**(observed)**).
 
 The groups are the README's: `iial` (§57: 200 allocations of extents from -1 to 13 (now and then -2, or 2^20 by 2^20
 doubles of 1,024 frames), every format of §56 and one FreeSurfer does not know (99), frames -1 to 3, a buffer of 1
@@ -2750,7 +2767,15 @@ and into outputs too small and large enough, one convolution and one reduction a
 pixels are of its format's kind (floats: NaN with payloads, infinities, -0, subnormal numbers, values beyond the byte
 and integer ranges, bytes and multiples of 1/64; integers: around their limits and small ones); 5 % of the images get
 a buffer of their own (1, 4 or 8 bytes, 4 short of the frames or 8 beyond) and 10 % extents in use one off the made
-ones, so FS-405's paths are reached. @@MEMNOTE@@
+ones, so FS-405's paths are reached. The memory and crash lines are FS-405's: an image given a buffer shorter than its frames
+(`ImageAlloc` clears the frames' bytes past the buffer: crashes, `CRASH 6` with `free(): invalid pointer` and `CRASH
+11`, or a heap the following calls find damaged, even the probe's own reading of its next argument, `EXIT 3` with its
+`probe:` message), extents in use beyond the pixels (the functions read and write outside them: memory contents) and
+the frames of `ImageCopyFrames` and the scalings outside the output; `irules8`'s one is a three-frame copy into a
+one-frame output. The exits are the program's ends: allocations that fail (status 0 when `Gerror` was 0, FS-410,
+else `Gerror`'s low 8 bits: 252, 254, 5), `ImageFree` of no image (252), the unsupported conversions of `ImageCopy` and
+`ImageCopyFrames` (code -3: status 253) and the byte scale-down that reads beyond its input (status 2,
+`in: <r'>, <c'> --> out: <r>, <c>!`).
 
 ### 64.3 The comparison
 
@@ -2763,7 +2788,14 @@ candidate writes nothing there and reads 0) or FS-409 (`ImageRescale` by 1 into 
 returns the image it freed, the candidate the copy). Every other line is compared in both modes: the result, every
 printed field and byte of every image, `Gerror`, every message byte for byte (the C-style errors with their NUL byte
 under `reproduce`, FS-01, `specs/freesurfer-core.md`), and the exit status of the calls that end the program. The
-probe as its own candidate: @@SELF8@@
+probe as its own candidate: no unexplained difference in part 8 in either mode (its 1,950 lines: with `--mode
+reproduce` 1,934 identical, 6 where FreeSurfer's reference run did not finish and the candidate's did, 10 memory
+lines; with `--mode fix` 1,943 identical and 7 memory lines) **(observed**, 2026-12-17, log
+`oracles/logs/fs-io-probe-r36-final-2026-12-17.log`**)**; the whole loop (parts 1 to 8, 18,527 calls) with `--mode
+reproduce` 18,166 identical, 6 FreeSurfer did not finish, 25 neither finished, 329 memory lines and 1 line whose
+FreeSurfer result depends on the environment's size (`irules2`'s `ctr` of FS-189, §47.3); with `--mode fix` 18,322
+identical, 20 neither finished, 184 memory lines and one `imatz` line whose candidate run reached its 3-second alarm
+while the machine's load was about 22 (`imatz` alone again: 0 unexplained).
 
 ### 64.4 The defects of part 8 (index)
 

@@ -3779,18 +3779,12 @@ defects! {
         "mri_ca_normalize -seg or -aseg on a volume of another type than bytes, shorts, unsigned shorts or floats prints 'unsupported input type' and crashes; larmorx stops with a clear error by default (reproduce: status 139)";
     FS_1346 = "FS-1346", "FreeSurfer", true,
         "mri_ca_register with several input volumes on several threads: the intensity energy's distances share their working memory between the threads, so the morph changes from run to run; larmorx gives the one-thread result for any thread count";
-    FS_1486 = "FS-1486", "FreeSurfer", true,
-        "mri_ca_register with an unsigned 16-bit input: FreeSurfer never blurs it (three errors per blur, the input unchanged; -B does nothing); larmorx blurs it as the other integer inputs by default";
     FS_1347 = "FS-1347", "FreeSurfer", true,
         "mri_ca_register -nobright crashes (signal 11) when the transform takes an image voxel outside the atlas, as it does for most images; larmorx takes such a voxel as non-brain by default (reproduce: the crash)";
     FS_1348 = "FS-1348", "FreeSurfer", true,
         "mri_ca_register -nobright on an image whose histogram has no peak (only zeros) takes its brightness threshold from memory contents; larmorx uses 0, with a notice";
     FS_1349 = "FS-1349", "FreeSurfer", true,
         "mri_ca_register -X or -L with a previous morph whose grid is larger than the atlas's prior grid reads past the atlas's priors (memory contents); larmorx ends with a clear error (status 1) in both modes";
-    FS_1483 = "FS-1483", "FreeSurfer", true,
-        "mri_ca_register -ri: a line without a readable label, scale and offset, or a label outside 0..5307: FreeSurfer uses the previous line's values or memory contents; larmorx ends with a clear error (status 1); reproduce keeps FreeSurfer's previous-line values where they are defined";
-    FS_1484 = "FS-1484", "FreeSurfer", true,
-        "mri_ca_register -scale_smoothness 0 with -DIST: the distance weight is divided by 16 between passes and not restored after the registration; kept in both modes until measured";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

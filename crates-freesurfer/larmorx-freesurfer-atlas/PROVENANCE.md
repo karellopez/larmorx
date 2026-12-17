@@ -68,7 +68,8 @@ function that reads the globals without changing them counts too), their times i
 and "is not ported yet" (`ERROR_BADPARM`); as of relay 72: `-align`'s and `-secondpassrenorm`'s renormalization by
 structure alignment before the registration (`GCAcomputeRenormalizationWithAlignment`'s linear branch,
 `GCAseqRenormalizeWithAlignment`), `-renorm_map`, `-cross-sequence(-new)`, `-histo-norm`, `-twm`, `-bigventricles`,
-`-W`, `-L` with a morph registration, `-X` with relabelling, an atlas with gradient inputs
+`-W`, an atlas with gradient inputs
 (docs/findings/freesurfer-mri-ca-register.md, "The program (relay 68)" and the later sections). Ported since:
 `-align-after` (relay 69), `-renorm`, `-read_intensities`, `-nobright`, `-Z 0`, `-X`/`-L` (relay 71), `-gsmooth`
-(relay 72: fs.gca's `gca_smooth.rs`).
+(relay 72: fs.gca's `gca_smooth.rs`), `-L` with a morph registration and relabelling (`-relabel`,
+`-relabel_avgs`, with `-X` too: fs.gca's `gcam_compute_labels`) (relay 72).

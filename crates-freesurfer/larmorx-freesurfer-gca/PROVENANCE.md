@@ -317,3 +317,8 @@ the same order).
 `gcamSmoothnessEnergy_new`'s buffer fill (`utils/gcamorph.cpp` 6526-6576: `INNER_LOOP_BODY_1`'s `continue` in the
 `zm = -1` block continues the loop over `ym`) for `reproduce`; `src/gcam_energy.rs` passes it in that mode and names
 FS-1351 in both when a node that is not position-invalid is left out.
+
+**Relabelling (track A's relay 72).** `src/gcam_init.rs` `gcam_compute_labels`: `GCAMcomputeLabels`
+(`utils/gcamorph.cpp` 7112-7226; `GCAM_VERSION` 1 and `USE_LINEAR_GCA_COMPUTE_LABELS` 0: neither dump nor the
+linear variant) with `GCAcomputeMAPlabelAtLocation` (`utils/gca.cpp`) and `gcaComputeLogDensity` (12299-12306);
+called by `GCAMinit` with relabelling and by `GCAMregister`'s relabelling (`gcam_register.rs`).

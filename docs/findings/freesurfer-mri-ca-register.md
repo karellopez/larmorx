@@ -869,3 +869,16 @@ position falls outside the image (a head whose atlas grid passes the image's fir
 all-zero nodes, `-L` with a morph; not on the six recorded heads (recon-all's call with `-levels 1 -n 1` in
 `reproduce` on each: no notice; the three replayed so far matched before the change). With it, `longmorph` and `longmorph2` (`-levels 2`, steps taken) give the official outputs in
 `reproduce` at 1 and 4 threads (FS-1351's notice); the default differs from the first RMS on.
+
+## Relabelling (relay 72)
+
+`GCAMcomputeLabels` (fs.gca's `gcam_compute_labels`): each node whose position is valid takes its prior point's
+most probable label for the input's values at the node's position (the largest `log(prior)` plus the class's
+conditional log density, kept in single precision; a label without a class at the point's node skipped, the first
+one's `-100000`), with its index, prior, log probability and class (else the closest valid class); a point without
+labels gives label 0, index 0, prior 1 (not counted); `label assignment complete, <n> changed (<pct>%)` on standard
+error. It runs at `GCAMinit` when `-relabel_avgs` reaches the averages (256 by default), in `GCAMregister`'s first
+labelling then, at every level but the last with `-relabel`, and after a previous morph (`-X`) with `-relabel_avgs`.
+`program.py`'s `relabelinit` (`-relabel_avgs 256 -levels 2 -n 1`: eight assignments, 242 and 245 labels changed of
+640), `relabel` (`-relabel 1 -levels 3 -n 1`) and `prevrelabel` (`-X init.m3z -relabel_avgs 256`): official =
+`reproduce` = `fix` at 4 threads.

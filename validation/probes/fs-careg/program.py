@@ -211,6 +211,9 @@ SMALL: dict[str, list[str]] = {
     "prevmissing": ["-X", "nothere.m3z", *S],
     "longreg": ["-l", "init.m3z", "small.lta", "-levels", "1", "-n", "1", *S],
     "longregmissing": ["-l", "init.m3z", "nothere.lta", *S],
+    # -L with a morph as the registration (relay 72: GCAMapplyInverseTransform's morph case)
+    "longmorph": ["-l", "init.m3z", "init.m3z", "-levels", "1", "-n", "1", *S],
+    "longmorph2": ["-l", "init.m3z", "init.m3z", "-levels", "2", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }

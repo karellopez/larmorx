@@ -127,6 +127,41 @@ impl<T: Copy + Default> Window<T> {
         self.all_valid.then_some(&self.vals[..])
     }
 
+    /// FS-1351: FreeSurfer's smoothness energy (`gcamSmoothnessEnergy_new`) fills each padded
+    /// row `(x, y)` of its buffer starting with the row's clamped node at `z = 0`; when that node
+    /// is position-invalid, the rest of the row is skipped, so every node of the column is left
+    /// out, as a centre and as a neighbour. Whether that leaves out a node that is not
+    /// position-invalid (the energy changes); with `apply` the window takes FreeSurfer's rows
+    /// (`reproduce`).
+    pub fn rows_with_invalid_first(&mut self, gcam: &Gcam, apply: bool) -> bool {
+        let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+        if self.area == 0 || w <= 0 || h <= 0 || d <= 0 {
+            return false;
+        }
+        let nx = self.vals.len() / self.area;
+        let hd = h as usize * d as usize;
+        let mut dropped = false;
+        for k in 0..nx {
+            let xn = (self.lo - 1 + k as i32).clamp(0, w - 1) as usize;
+            for ym in -1..h + 1 {
+                let yn = ym.clamp(0, h - 1) as usize;
+                if gcam.nodes[xn * hd + yn * d as usize].invalid != GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let base = k * self.area + (ym + 1) as usize * self.pd;
+                for i in base..base + self.pd {
+                    if self.valid[i] {
+                        dropped = true;
+                        if apply {
+                            self.valid[i] = false;
+                        }
+                    }
+                }
+            }
+        }
+        dropped
+    }
+
     /// The index of node `(x, y, z)` (`x` in the window's columns).
     #[inline]
     pub fn index(&self, x: i32, y: i32, z: i32) -> usize {

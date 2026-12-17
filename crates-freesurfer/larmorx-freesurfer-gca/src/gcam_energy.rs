@@ -16,7 +16,7 @@
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use larmorx_core::defects::FS_1346;
+use larmorx_core::defects::{FS_1346, FS_1351};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cscan::ERANGE;
 use larmorx_freesurfer_core::cstd::fmt_f;
@@ -243,15 +243,18 @@ fn smoothness_chunk(
     hi: i32,
     (gx, gy, gz): (i32, i32, i32),
     plain: bool,
-) -> (Vec<f64>, String) {
+    fs1351: bool,
+) -> (Vec<f64>, String, bool) {
     let (h, d) = (gcam.height, gcam.depth);
-    let win = Window::new(gcam, lo, hi, |n| {
+    let mut win = Window::new(gcam, lo, hi, |n| {
         [
             sse::sub64(n.x, n.origx) as f32,
             sse::sub64(n.y, n.origy) as f32,
             sse::sub64(n.z, n.origz) as f32,
         ]
     });
+    // FS-1351: FreeSurfer leaves out the columns whose first node is position-invalid
+    let dropped = win.rows_with_invalid_first(gcam, fs1351);
     let block = win.block();
     let rows = win.block_rows();
     let all = if plain { win.values() } else { None };
@@ -299,7 +302,7 @@ fn smoothness_chunk(
             }
         }
     }
-    (terms, text)
+    (terms, text, dropped)
 }
 
 /// `gcamSmoothnessEnergy`: the work below with its call counted, as gcamorph.h's `gcamSmoothnessEnergy_nCalls` and
@@ -344,20 +347,35 @@ fn gcam_smoothness_energy_work(
     // FreeSurfer's buffer: the displacements in `float` of a chunk's columns, padded with the
     // clamped neighbours' (gcam_slabs::Window); each node's term from its 27 block nodes
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
-    let work = |gcam: &&Gcam, lo: i32, hi: i32| -> (Vec<f64>, String) {
-        smoothness_chunk(gcam, lo, hi, (gx, gy, gz), true)
+    let reproduce = g.notices.reproduce();
+    let work = |gcam: &&Gcam, lo: i32, hi: i32| -> (Vec<f64>, String, bool) {
+        smoothness_chunk(gcam, lo, hi, (gx, gy, gz), true, reproduce)
     };
     // one stride of every x: one ROMP range summed from 0, then added to 0
     let mut partial = 0.0f64;
+    let mut dropped = false;
     let mut view: &Gcam = gcam;
-    slab_rounds(g.threads, w, &mut view, work, |_, _, _, (terms, text)| {
-        if !text.is_empty() {
-            let _ = out.write_all(text.as_bytes());
-        }
-        for t in terms {
-            partial = sse::add64(partial, t);
-        }
-    });
+    slab_rounds(
+        g.threads,
+        w,
+        &mut view,
+        work,
+        |_, _, _, (terms, text, d)| {
+            if !text.is_empty() {
+                let _ = out.write_all(text.as_bytes());
+            }
+            for t in terms {
+                partial = sse::add64(partial, t);
+            }
+            dropped |= d;
+        },
+    );
+    if dropped {
+        g.notices.add(
+            &FS_1351,
+            "the smoothness energy: FreeSurfer leaves out every node of a column whose first node (z = 0) has an invalid position",
+        );
+    }
     romp_total(0.0, &[partial])
 }
 
@@ -929,13 +947,14 @@ mod tests {
             gc.nodes[i].y = v;
         }
         let gxyz = (4, 2, 1);
-        let (want, want_text) = smoothness_chunk(&gc, 0, gc.width, gxyz, false);
+        let (want, want_text, _) = smoothness_chunk(&gc, 0, gc.width, gxyz, false, false);
         for (lo, hi) in [(0, 9), (0, 4), (4, 9), (2, 7)] {
-            let (got, got_text) = smoothness_chunk(&gc, lo, hi, gxyz, true);
+            let (got, got_text, _) = smoothness_chunk(&gc, lo, hi, gxyz, true, false);
             let (want, want_text) = if (lo, hi) == (0, 9) {
                 (want.clone(), want_text.clone())
             } else {
-                smoothness_chunk(&gc, lo, hi, gxyz, false)
+                let (w, t, _) = smoothness_chunk(&gc, lo, hi, gxyz, false, false);
+                (w, t)
             };
             let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
             assert_eq!(bits(&got), bits(&want), "columns {lo}..{hi}");

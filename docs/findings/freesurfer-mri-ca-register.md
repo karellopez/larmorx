@@ -897,3 +897,10 @@ labelling then, at every level but the last with `-relabel`, and after a previou
 `program.py`'s `relabelinit` (`-relabel_avgs 256 -levels 2 -n 1`: eight assignments, 242 and 245 labels changed of
 640), `relabel` (`-relabel 1 -levels 3 -n 1`) and `prevrelabel` (`-X init.m3z -relabel_avgs 256`): official =
 `reproduce` = `fix` at 4 threads.
+
+## The other three heads' replays (relay 72)
+
+The replay tool on the recorded step (recon-all's call, classic, recorded at one thread), the port at 8 threads,
+95ae61d8's code (beside FS-1482's trial): ds002422-sub-02, ds004173-sub-603309 and ds005454-sub-16 REPRODUCED in
+`reproduce` (875.4, 958.7, 854.1 s against 6,392.4, 6,653.8, 5,603.4 s recorded) and in the default mode (1,058.8,
+852.7, 931.2 s). With relays 70 and 71: all six recorded heads reproduced in both modes.

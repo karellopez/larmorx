@@ -151,6 +151,22 @@ the average of the six plus `2.0150 x sd / sqrt 6`, mean / 95th percentile: 0.61
 FreeSurfer (normal draws of one spread) passes each measure with a probability of 0.900 and both with 0.88 (spec
 section 6.3; `limits_chance.py`, 2,000,000 draws; the rule until then: 0.96). Logs: `<workspace>/oracles/logs/fs-ca-register-r35-{band,trial-freesurfer,trial-r33b}-2026-12-16.log`.
 
+Relay 36 (2026-12-17), the user's answers of that day. Rule B's limits (`band --write`, mean / 95th percentile):
+0.6338 / 1.6671 mm (ds000005-sub-01), 0.5806 / 2.1210 (ds000228-sub-pixar008), 0.7455 / 2.6269 (ds002422-sub-02),
+0.8225 / 2.3133 (ds004173-sub-603309), 0.8744 / 2.6846 (ds005003-sub-RS001), 0.4349 / 1.1905 (ds005454-sub-16); the
+three new heads' six runs each (log `<workspace>/oracles/logs/careg-band-heads456.log`, three `p6` runs made beside it
+at one thread, `careg-band-heads456-extra*.log`): the reference labels equal the recorded ones voxel for voxel, every
+run keeps the fixed fields, no negative node and the 325 forms. `trial --freesurfer`: 6 of 6 (42 runs). The first steps
+(`first-steps --fs --affine-seeds 1,2,3,4,5,6`): FreeSurfer's energy after registration 1's first step moves by at most
+2.7e-5 under the affine's last-digit changes on five heads and by up to 1.12e-4 on ds004173-sub-603309 (three nearly
+equal steps), hence 3e-4; at one, four and eight threads the full runs' 48 `init RMS` lines are the same. `trial --tag
+r33b`: FAIL on its three heads by the volumes alone (1, 5 and 1 structures outside), INCOMPLETE on the three new heads
+(no runs). `limits_chance.py`: 0.95 per measure, 0.93 both (correlation 0.93 over 36 band runs), 0.66 on all six
+heads. `battery_chance.py`: a program exactly as good as FreeSurfer passes every check of a head with about 0.008
+(independent checks) to 0.016 (one common factor), of all six heads with 2e-13 to 2e-11, failing about 28 of the 448
+checks (the volumes about 3.2 per head, the Dice 1.4). Logs `<workspace>/oracles/logs/fs-ca-register-r36-*-2026-12-17.log`.
+The tool's Dice means no longer count the background as a structure (relay 36; each mean about 0.002 lower).
+
 Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
 print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15
 with `-B 1`; its morphs with the default blur, with `-B 1` and with `-S 0` are byte-identical (FreeSurfer never blurs

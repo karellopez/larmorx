@@ -1759,9 +1759,9 @@ such a candidate with 0.90 per measure and 0.88 for both), and on 2026-12-17 to 
 first steps and the volumes. Under the rule until 2026-12-16, FreeSurfer's largest of six, the same candidate passed
 each measure with 0.96, but the limit rose with every unusual run.)
 
-**The clean room's relay-33 runs under the rule of 2026-12-17** (relay 36, `compare.py trial --tag r33b --heads
-ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001`: its seven runs per head on the three heads it ran, from
-relay 33, its first-steps runs made in relay 36 with the same build at one thread; log `<workspace>/oracles/logs/
+**The clean room's relay-33 runs under the rule of 2026-12-17** (relay 36, `compare.py trial --tag r33b` on the six
+heads: its seven runs per head on the three heads it ran, from relay 33, its first-steps runs made in relay 36 with the
+same build at one thread; `heads passed: 0 of 6`; log `<workspace>/oracles/logs/
 fs-ca-register-r36-trial-r33b-2026-12-17.log`)**:**
 
 | Head | displacement, mean of the seven / limit (rule B), mm | Dice: structures below their limit | volumes: structures outside their limit (mean difference > limit, mm³) | first steps: largest relative difference (limit 3e-4) | verdict |

@@ -119,3 +119,23 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   loops `init` 12 of 12 and `grad` 6 of 6 at four threads, `fots` 3 of 3 at one, `level` 3 of 3
   `--self` at four. The Jacobian-only descent and its `neg @` line were reached by none of these
   states. Timings: the findings' "Speed (relay 67)".
+- 2026-12-16 (relay 71): set `descent` (run with `--small`): `parm levels 0 register` (the morph's
+  `exp_k` set as the registrations set it), the whole lattice reflected along x (`lattice 2` and
+  640 `set` ops, `reflected_lattice()`), `unfold` with `orig_dt` 0, then a reflection of 0.003
+  times the spacing and `unfold` with `orig_dt` 1e-6: 594 folds, 583 left after the 1,000
+  smoothing rounds, the Jacobian-only descent reached (one step, `dt=0.000000`: the rounds collapse
+  the lattice). Official and port identical in both modes at one thread and at four (stdout
+  `ead5c812...` at one thread).
+- 2026-12-16 (relay 71): `program.py`'s `renorm2-*` cases (`careg_probe renorm2`: the
+  renormalization case with a second input of the reversed contrast and a two-input atlas):
+  `default`, `short`, `align`, `align-short`, `one`; `--pins` also prints the official `short` and
+  `align-short` hashes (`tests/mri_ca_register_official.rs`). All 44 small cases identical in
+  `reproduce` with the port at 4 threads (official at 1); `fix` 31 identical, 13 noted (FS-279 in
+  `renorm2-align`/`align-short`). `race_inputs.sh <out>` (FS-1346): the official program on the
+  two-input case at 1, 4, 4, 4, 8, 8 threads: six different morphs.
+- 2026-12-16 (relay 71): `record.py` writes `docs/validation/freesurfer-mri-ca-register.{json,md}` from
+  `program.py --json` summaries, `check.py --json` summaries, the replay tool's reports (one folder per
+  mode), the memory test's printed lines and `time_ca_register.sh` logs (several logs of one head
+  merged per thread count; medians, the port's slowest and FreeSurfer's fastest run). Run it from a
+  clean commit once the heads' replays and the timings at 1, 4 and 8 threads are in (`--out` writes
+  elsewhere for a trial).

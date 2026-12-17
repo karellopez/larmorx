@@ -21,10 +21,11 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::run::Environment;
-use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_filter::conv::mri_gaussian1d;
+
+use crate::blur_ushort::blur_input;
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::Mri;
-use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::sample::sample_volume;
 
 use crate::gca::Gca;
@@ -856,9 +857,8 @@ pub fn gcam_register(
                         fmt_f(parms.sigma, 2, 3)
                     );
                     let kernel = mri_gaussian1d(g, out, err, parms.sigma as f32, 100)?;
-                    mri_convolve_gaussian(g, out, err, Pair::New(mri), &kernel)?
-                        .into_new()
-                        .expect("the blurred input")
+                    // FS-1486: an unsigned 16-bit input blurred by default
+                    blur_input(g, out, err, mri, &kernel, "GCAMregister's blurred input")?
                 };
                 if g.gdiag & DIAG_WRITE != 0 && verbose_on(g) {
                     not_ported_in(g, err, "GCAMregister", "writing bin_smooth.mgz")?;
@@ -915,7 +915,8 @@ pub fn gcam_register(
             level -= 1;
         }
         parms.label_dist = label_dist;
-        // the distance coefficient quartered twice (FS-1406, kept)
+        // the distance coefficient quartered twice, and not restored at the end (FS-1484, kept;
+        // registered by the replica as FS-1406 until 2026-12-16)
         if passno < parms.npasses - 1 && parms.scale_smoothness == 0 {
             parms.l_smoothness /= 4.0;
             parms.l_distance /= 4.0;

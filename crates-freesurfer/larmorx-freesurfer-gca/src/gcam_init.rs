@@ -17,6 +17,8 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_1349;
+
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
@@ -29,6 +31,7 @@ use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc};
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
 use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_set_vox_val};
 use larmorx_freesurfer_volume::cma::MAX_CMA_LABEL;
+use larmorx_freesurfer_volume::sample::sample_volume;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
 use crate::covar::covariance_determinant;
@@ -38,6 +41,7 @@ use crate::gcam::{
     ORIGINAL_POSITIONS, SAVED_ORIGINAL_POSITIONS, cma_label_to_name,
     gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
 };
+use crate::gcam_energy::GCAM_NEVER_USE_LIKELIHOOD;
 use crate::samples::{
     gca_find_closest_valid_gc, prior_to_source_matrix, prior_to_source_voxel_float,
     prior_to_template_matrix,
@@ -572,4 +576,102 @@ pub fn gcam_compute_max_prior_labels(
         fmt_f(pct, 2, 2)
     );
     Ok(NO_ERROR)
+}
+
+/// `GCAMignoreZero(gcam, mri_target)` (`mri_ca_register -Z 0`, relay 71): each node's input
+/// sampled at its position (`MRIsampleVolume`: frame 0, trilinear); a node without a label above 0
+/// or whose sample is 0 (`FZERO`) is marked `GCAM_NEVER_USE_LIKELIHOOD` when it has no class, its
+/// class's first mean is 0, or the sample is 0. The sample of a type the sampler refuses keeps the
+/// previous node's (FreeSurfer's variable, unset before the first: 0 here).
+pub fn gcam_ignore_zero(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+) {
+    let fz = |x: f64| x.abs() < f64::from(f32::EPSILON);
+    let mut val = 0.0f64;
+    for x in 0..gcam.width {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let n = gcam.node(x, y, z);
+                sample_volume(g, err, mri, n.x, n.y, n.z, &mut val);
+                if n.label > 0 && !fz(val) {
+                    continue;
+                }
+                let no_mean = match n.gc {
+                    None => true,
+                    Some(r) => fz(f64::from(gc_of(gca, r).means[0])),
+                };
+                if no_mean || fz(val) {
+                    gcam.node_mut(x, y, z).status |= GCAM_NEVER_USE_LIKELIHOOD;
+                }
+            }
+        }
+    }
+}
+
+/// `mri_ca_register`'s set-up of a previous morph (`-X <morph>`, `-L <morph> <registration>`,
+/// `main` 862-925; relay 71) in place of `GCAMinit`: the inputs are the image's frames, the image
+/// geometry the image's, the atlas geometry the atlas's, the spacing the prior spacing; each node
+/// gets the label of largest prior at its own prior point (the last of equal priors; `invalid label
+/// <l> at (<x>, <y>, <z>) in prior volume` for a label past the table), its index and prior, the
+/// class of that label at the point's atlas node (none when the node lacks it), `log_p` 0; its
+/// positions are the morph's. Then the original properties. A morph whose grid passes the atlas's
+/// prior grid on an axis: FS-1349 (FreeSurfer reads past the priors), a clear error in both modes.
+#[allow(clippy::too_many_arguments)]
+pub fn gcam_init_previous(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+    mri_image: &Mri,
+    gca: &Gca,
+) -> Result<(), Fatal> {
+    gcam.ninputs = mri_image.nframes;
+    get_vol_geom(&mri_image.vg, &mut gcam.image);
+    gca_set_vol_geom(gca, &mut gcam.atlas);
+    gcam.spacing = gca.prior_spacing as i32;
+    if gcam.width > gca.prior_width
+        || gcam.height > gca.prior_height
+        || gcam.depth > gca.prior_depth
+    {
+        g.notices.add(
+            &FS_1349,
+            format!(
+                "mri_ca_register: the previous morph's grid ({}, {}, {}) passes the atlas's prior grid ({}, {}, {}): FreeSurfer reads past its priors",
+                gcam.width,
+                gcam.height,
+                gcam.depth,
+                gca.prior_width,
+                gca.prior_height,
+                gca.prior_depth
+            ),
+        );
+        let _ = out.flush();
+        let _ = writeln!(
+            err,
+            "mri_ca_register: the previous morph's grid ({}, {}, {}) is larger than the atlas's prior grid ({}, {}, {})",
+            gcam.width, gcam.height, gcam.depth, gca.prior_width, gca.prior_height, gca.prior_depth
+        );
+        return Err(Fatal::Exit(1));
+    }
+    for x in 0..gcam.width.max(0) {
+        for y in 0..gcam.height.max(0) {
+            for z in 0..gcam.depth.max(0) {
+                let (max_label, max_n, max_p) = max_prior(out, gca, x, y, z);
+                let gc = gca_find_prior_gc_ref(g, gca, x, y, z, max_label);
+                let node = gcam.node_mut(x, y, z);
+                node.label = max_label;
+                node.n = max_n;
+                node.prior = max_p;
+                node.gc = gc;
+                node.log_p = 0.0;
+            }
+        }
+    }
+    gcam_compute_original_properties(g, out, err, env, gcam)?;
+    Ok(())
 }

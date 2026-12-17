@@ -32,14 +32,20 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_271, FS_1409, FS_1410, FS_1411};
+use larmorx_core::defects::{
+    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477, FS_1483,
+};
 use larmorx_core::math::Libm;
-use larmorx_freesurfer_core::cstd::{atof, atoi};
-use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
+use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
+use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::help_xml::output_help_xml;
+use larmorx_freesurfer_core::histo::{
+    histo_find_end_of_peak, histo_find_last_peak, histo_find_start_of_peak, histo_smooth,
+};
 use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, ERROR_NOMEMORY, ERROR_UNSUPPORTED, Fatal,
+    NO_ERROR,
 };
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::sse;
@@ -49,51 +55,65 @@ use larmorx_freesurfer_core::utils::{
     file_name_only, file_name_remove_extension, get_vm_peak, nint, resolve, scan_d, stricmp,
 };
 use larmorx_freesurfer_core::version::handle_version_option;
-use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
+use larmorx_freesurfer_filter::conv::mri_gaussian1d;
+use larmorx_freesurfer_filter::segment::mri_segment;
 use larmorx_freesurfer_filter::t2mask::mri_mask_with_t2_and_aparc_aseg;
+use larmorx_freesurfer_gca::blur_ushort::blur_input;
 use larmorx_freesurfer_gca::covar::gca_regularize_covariance;
 use larmorx_freesurfer_gca::edit::{
-    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_to_example,
+    gca_insert_labels, gca_remove_hemi, gca_remove_label, gca_renormalize_intensities,
+    gca_renormalize_to_example,
 };
 use larmorx_freesurfer_gca::flash::{
     gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
     gca_renormalize_to_flash,
 };
-use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca};
+use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_source_voxel_to_prior};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::{
-    CURRENT_POSITIONS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name, gcam_alloc,
-    gcam_compute_metric_properties, gcam_copy_node_positions, gcam_invert,
-    gcam_store_metric_properties,
+    CURRENT_POSITIONS, GCAM_INVALID, GCAM_STATUS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name,
+    gcam_alloc, gcam_compute_metric_properties, gcam_copy_node_positions, gcam_invert, gcam_read,
+    gcam_store_metric_properties, gcam_write_mri,
 };
 use larmorx_freesurfer_gca::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_USE_LIKELIHOOD};
 use larmorx_freesurfer_gca::gcam_init::{
-    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_init,
-    gcam_set_label_status, gcam_set_status,
+    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_ignore_zero,
+    gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
-use larmorx_freesurfer_gca::histoscale::{gca_free_gibbs, gca_histo_scale_image_intensities};
+use larmorx_freesurfer_gca::histoscale::{
+    gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
+};
+use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
+use larmorx_freesurfer_gca::samples::template_to_prior_matrix;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
+    transform_sample_inverse_float,
 };
-use larmorx_freesurfer_io::mriio::mri_read_volume;
-use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX};
-use larmorx_freesurfer_mri::mri::{Mri, mri_alloc_sequence, mri_copy_header};
-use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
+use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+use larmorx_freesurfer_mri::copy::mri_copy;
+use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
+use larmorx_freesurfer_mri::mri::{
+    MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
+};
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
-    Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter, Right_Cerebral_White_Matter,
+    MAX_CMA_LABEL, MAX_CMA_LABELS, Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
+    Right_Cerebral_White_Matter, is_unknown,
 };
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
-use larmorx_freesurfer_volume::mriset::mri_mask;
-use larmorx_freesurfer_volume::sample::SAMPLE_TRILINEAR;
+use larmorx_freesurfer_volume::mrihisto::mri_histogram;
+use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
+use larmorx_freesurfer_volume::sample::{SAMPLE_TRILINEAR, sample_volume};
 use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -394,6 +414,531 @@ pub fn run_with(
 /// `print_help()` (`outputHelpXml`).
 fn print_help(g: &mut Globals, r: &mut Run) {
     output_help_xml(g, r.out, r.err, Some(HELP_XML));
+}
+
+/// `-renorm`'s file (`main` 485-520 and again 1333-1368; relay 71, as `mri_ca_normalize`'s reader,
+/// its defects shared): its lines (`fgetl` of 199 bytes) counted (`reading <n>
+/// labels from <file>...`), then each read by `sscanf("%e  %e")` as a label (the first number
+/// made an `int`) and an intensity. A file that cannot be opened: `could not read <file>`,
+/// `ERROR_NOFILE` (a folder opens and holds no line). FS-1471: a line that does not give both
+/// numbers leaves FreeSurfer's variables as the line before set them (the first line: never set);
+/// `reproduce` keeps the previous values (0 before the first), by default a clear error, status 1.
+fn read_renormalization(
+    g: &mut Globals,
+    r: &mut Run,
+    fname: &str,
+) -> Result<(Vec<i32>, Vec<f32>), Fatal> {
+    use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let bytes = match std::fs::read(larmorx_freesurfer_core::utils::resolve(r.dir, fname)) {
+        Ok(b) => b,
+        Err(e) if log::errno_of(&e) == Some(21) => {
+            // a folder opens; reading it fails with EISDIR
+            g.errno = 21;
+            Vec::new()
+        }
+        Err(e) => {
+            g.errno = log::errno_of(&e).unwrap_or(2);
+            log::error_exit(
+                g,
+                r.err,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read {fname}"),
+            )?;
+            unreachable!("ErrorExit ends the program")
+        }
+    };
+    let mut cur = std::io::Cursor::new(&bytes[..]);
+    let mut lines = Vec::new();
+    while let Some(l) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 199) {
+        lines.push(l);
+    }
+    let _ = writeln!(r.out, "reading {} labels from {fname}...", lines.len());
+    let (mut f1, mut f2) = (0f32, 0f32);
+    let mut labels = Vec::with_capacity(lines.len());
+    let mut intensities = Vec::with_capacity(lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        let mut b = Bytes::new(line);
+        let mut sc = Scanf::new(&mut b);
+        let mut errno = g.errno;
+        let a = sc.f(&mut errno, true);
+        sc.text(&mut errno, b"  ");
+        let c = if a.is_some() {
+            sc.f(&mut errno, true)
+        } else {
+            None
+        };
+        sc.finish(&mut errno);
+        g.errno = errno;
+        if let Some(v) = a {
+            f1 = v;
+        }
+        if let Some(v) = c {
+            f2 = v;
+        }
+        if a.is_none() || c.is_none() {
+            if i == 0 {
+                g.notices.add(
+                    &FS_1477,
+                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                );
+            } else {
+                g.notices.add(
+                    &FS_1471,
+                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                );
+            }
+            if !g.notices.reproduce() {
+                let _ = r.out.flush();
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: {fname}: line {} does not hold a label and an intensity",
+                    i + 1
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        labels.push(larmorx_freesurfer_gca::gca::to_int(g, f64::from(f1), NAME));
+        intensities.push(f2);
+    }
+    Ok((labels, intensities))
+}
+
+/// `remove_bright_stuff(mri, gca, transform)` (`-nobright`, `main` 2384-2565; relay 71): nothing
+/// for an atlas of several inputs. Each voxel (x, then y, then z) whose prior point (through the
+/// transform) has no label or only the unknown one is non-brain (1), one whose value is 0 (`FZERO`
+/// of `MRIsampleVolume`) is marked 128; that mask dilated `nint(5 pow(voxel volume, 1/3))` times.
+/// The volume's histogram (`MRIhistogram`, bin 0 emptied) smoothed (`HISTOsmooth` 2); the voxels
+/// brighter than the bin at the end of its last peak (`HISTOfindLastPeak` 5, 0.1;
+/// `HISTOfindEndOfPeak` 0.01: `removing voxels brighter than <t>`) marked, then the neighbours (3 x 3
+/// x 3, the index tables at the edges) of marked voxels brighter than the bin at the peak's start
+/// (`HISTOfindStartOfPeak` 0.1); the marked voxels' connected segments (`MRIsegment` 1..255,
+/// `<n> bright voxels found - <s> segments`); each segment with a voxel in the non-brain mask
+/// erased (its voxels set to 0; `<n> bright voxels erased`).
+///
+/// **FS-1347:** a voxel whose prior point falls outside the atlas's prior grid has no prior
+/// (`getGCAP` gives `NULL`) and FreeSurfer reads through it: a crash (signal 11) whenever the
+/// transform takes a voxel outside the atlas, as for most images. By default such a voxel is
+/// non-brain as a voxel without labels is (rule A), with a notice; `reproduce` the crash (status
+/// 139) at the first such voxel. **FS-1348:** an image whose histogram has no peak (only zeros)
+/// makes FreeSurfer read a bin before the first (memory contents); here 0, with a notice.
+fn remove_bright_stuff(
+    g: &mut Globals,
+    r: &mut Run,
+    mri: &mut Mri,
+    gca: &Gca,
+    transform: &mut Transform,
+) -> Result<(), Fatal> {
+    if gca.ninputs > 1 {
+        return Ok(());
+    }
+    let (w, h, d) = (mri.width, mri.height, mri.depth);
+    let mut mri_tmp = mri_alloc(g, r.out, r.err, w, h, d, MRI_UCHAR)?;
+    let mut nonbrain = mri_alloc(g, r.out, r.err, w, h, d, MRI_UCHAR)?;
+    let tal = template_to_prior_matrix(gca);
+    let fz = |v: f64| v.abs() < f64::from(f32::EPSILON);
+    let mut outside = 0usize;
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let (code, pp) = gca_source_voxel_to_prior(
+                    g,
+                    r.out,
+                    r.err,
+                    r.env,
+                    gca,
+                    &tal,
+                    transform,
+                    [x, y, z],
+                )?;
+                let gcap = if code == NO_ERROR {
+                    gca.prior(pp[0], pp[1], pp[2])
+                } else {
+                    None
+                };
+                let no_labels = match gcap {
+                    Some(p) => {
+                        p.nlabels == 0 || (p.nlabels == 1 && is_unknown(i32::from(p.labels[0])))
+                    }
+                    None => {
+                        if g.notices.reproduce() {
+                            g.notices.add(
+                                &FS_1347,
+                                format!("{NAME}: -nobright: voxel ({x}, {y}, {z}) has no prior point (outside the atlas): FreeSurfer reads through a null pointer and crashes"),
+                            );
+                            // standard output keeps only what stdio would have written (the buffer is lost)
+                            return Err(Fatal::Exit(SEGFAULT));
+                        }
+                        outside += 1;
+                        true
+                    }
+                };
+                if no_labels {
+                    mri_set_vox_val(g, r.err, &mut nonbrain, x, y, z, 0, 1.0, 0)?;
+                } else {
+                    let mut val = 0.0f64;
+                    sample_volume(
+                        g,
+                        r.err,
+                        mri,
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(z),
+                        &mut val,
+                    );
+                    if fz(val) {
+                        mri_set_vox_val(g, r.err, &mut nonbrain, x, y, z, 0, 128.0, 0)?;
+                    }
+                }
+            }
+        }
+    }
+    if outside > 0 {
+        g.notices.add(
+            &FS_1347,
+            format!("{NAME}: -nobright: {outside} voxels without a prior point (outside the atlas) taken as non-brain (FreeSurfer crashes at the first)"),
+        );
+    }
+    // dilate it by 0.5 cm
+    let libm = Libm::new(g.mode());
+    let vol = sse::mul(sse::mul(mri.xsize, mri.ysize), mri.zsize);
+    let five_mm = nint(
+        g,
+        sse::mul64(5.0, libm.pow(f64::from(vol), f64::from(1.0f32 / 3.0f32))),
+    );
+    note_glibc07(g, &libm, "pow");
+    for _ in 0..five_mm {
+        mri_dilate(g, r.out, r.err, Pair::Given(&nonbrain, &mut mri_tmp))?;
+        mri_copy(g, r.out, r.err, &mri_tmp, Some(&mut nonbrain))?;
+    }
+    mri_clear(g, r.err, &mut mri_tmp)?;
+    let mut hst = mri_histogram(g, r.err, mri, 0)?;
+    if !hst.counts.is_empty() {
+        hst.counts[0] = 0.0;
+    }
+    let hs = histo_smooth(g, &hst, None, 2.0)
+        .into_new()
+        .expect("a new histogram");
+    let peak = histo_find_last_peak(&hs, 5, 0.1);
+    let bin = |g: &mut Globals, b: i32| -> f32 {
+        if b >= 0 && (b as usize) < hs.bins.len() {
+            hs.bins[b as usize]
+        } else {
+            g.notices.add(
+                &FS_1348,
+                format!("{NAME}: -nobright: the histogram's bin {b} does not exist (FreeSurfer reads memory contents): 0"),
+            );
+            0.0
+        }
+    };
+    let end = histo_find_end_of_peak(g, &hs, peak, 0.01);
+    let thresh = bin(g, end);
+    let _ = writeln!(
+        r.out,
+        "removing voxels brighter than {}",
+        fmt_f(f64::from(thresh), 2, 1)
+    );
+    let mut num = 0i32;
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                let mut val = 0.0f64;
+                sample_volume(
+                    g,
+                    r.err,
+                    mri,
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(z),
+                    &mut val,
+                );
+                if val > f64::from(thresh) {
+                    num += 1;
+                    mri_set_vox_val(g, r.err, &mut mri_tmp, x, y, z, 0, 128.0, 0)?;
+                }
+            }
+        }
+    }
+    // relax the threshold somewhat: the neighbours of marked voxels above it
+    let end = histo_find_start_of_peak(g, &hs, peak, 0.1);
+    let thresh = bin(g, end);
+    let tmp2 = mri_copy(g, r.out, r.err, &mri_tmp, None)?
+        .into_new()
+        .expect("a copy of the marks");
+    let clamp = |v: i32, n: i32| v.clamp(0, n - 1);
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..d {
+                if mri_get_vox_val(g, r.err, &tmp2, x, y, z, 0, 0)? == 0.0 {
+                    continue;
+                }
+                for xk in -1..=1 {
+                    let xi = clamp(x + xk, w);
+                    for yk in -1..=1 {
+                        let yi = clamp(y + yk, h);
+                        for zk in -1..=1 {
+                            let zi = clamp(z + zk, d);
+                            let mut val = 0.0f64;
+                            sample_volume(
+                                g,
+                                r.err,
+                                mri,
+                                f64::from(xi),
+                                f64::from(yi),
+                                f64::from(zi),
+                                &mut val,
+                            );
+                            if val > f64::from(thresh) {
+                                num += 1;
+                                mri_set_vox_val(g, r.err, &mut mri_tmp, xi, yi, zi, 0, 128.0, 0)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let seg = mri_segment(g, r.out, r.err, &mri_tmp, 1.0, 255.0)?;
+    let _ = writeln!(
+        r.out,
+        "{num} bright voxels found - {} segments",
+        seg.nsegments
+    );
+    let mut num = 0i32;
+    for (i, mseg) in seg
+        .segments
+        .iter()
+        .take(seg.nsegments.max(0) as usize)
+        .enumerate()
+    {
+        let mut erase = false;
+        for v in &mseg.voxels {
+            let nb = mri_get_vox_val(
+                g,
+                r.err,
+                &nonbrain,
+                i32::from(v.x),
+                i32::from(v.y),
+                i32::from(v.z),
+                0,
+                0,
+            )?;
+            if nb > 0.0 {
+                erase = true;
+                break;
+            }
+        }
+        if erase {
+            if verbose_on(g) {
+                let _ = writeln!(
+                    r.out,
+                    "erasing segment {i} ({} voxels) with centroid at ({}, {}, {})",
+                    mseg.voxels.len(),
+                    fmt_f(f64::from(mseg.cx), 2, 0),
+                    fmt_f(f64::from(mseg.cy), 2, 0),
+                    fmt_f(f64::from(mseg.cz), 2, 0)
+                );
+            }
+            for v in &mseg.voxels {
+                mri_set_vox_val(
+                    g,
+                    r.err,
+                    mri,
+                    i32::from(v.x),
+                    i32::from(v.y),
+                    i32::from(v.z),
+                    0,
+                    0.0,
+                    0,
+                )?;
+                num += 1;
+            }
+        }
+    }
+    let _ = writeln!(r.out, "{num} bright voxels erased");
+    Ok(())
+}
+
+/// `GCAreadLabelIntensities(fname, label_scales, label_offsets)` (`-ri`, `utils/gca.cpp`
+/// 22151-22180; relay 71): every label's scale 1 and offset 0; `reading intensity scales from
+/// <file>`; a file that cannot be opened ends the program (`mri_ca_register: could not open
+/// intensity tracking file <file>`, `ERROR_NOFILE`); each line (`fgetl` of 1,023 bytes) read by
+/// `sscanf("%d %*s %f %f %*f\n")` as a label, a word, its scale and offset (a peak after them
+/// ignored), set and printed (`label <name> (<label>): %2.2f + %2.1f`).
+///
+/// **FS-1483** (the spec writer's): a line whose label, scale or offset cannot be read keeps the
+/// previous line's values for the fields not read (on the first line values never set), and a
+/// label outside 0 to 5,307 is written outside the tables. By default `mri_ca_register: could not
+/// read a label, scale and offset from line <n> of <file>` (`<n>` counting the lines read) or
+/// `mri_ca_register: label <label> out of range in <file>`, status 1; `reproduce` keeps the
+/// previous line's values where every missing field had one, else the same clear error.
+fn read_label_intensities(
+    g: &mut Globals,
+    r: &mut Run,
+    fname: &str,
+) -> Result<(Vec<f32>, Vec<f32>), Fatal> {
+    use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let n = MAX_CMA_LABELS as usize;
+    let (mut scales, mut offsets) = (vec![1.0f32; n], vec![0.0f32; n]);
+    let _ = writeln!(r.out, "reading intensity scales from {fname}");
+    let bytes = match std::fs::read(resolve(r.dir, fname)) {
+        Ok(b) => b,
+        Err(e) if log::errno_of(&e) == Some(21) => {
+            // a folder opens; reading it fails with EISDIR
+            g.errno = 21;
+            Vec::new()
+        }
+        Err(e) => {
+            g.errno = log::errno_of(&e).unwrap_or(2);
+            return Err(error_exit(
+                g,
+                r,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not open intensity tracking file {fname}"),
+            ));
+        }
+    };
+    let mut cur = std::io::Cursor::new(&bytes[..]);
+    let (mut l, mut scale, mut offset): (Option<i32>, Option<f32>, Option<f32>) =
+        (None, None, None);
+    let mut k = 0usize;
+    while let Some(line) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 1023) {
+        k += 1;
+        let mut b = Bytes::new(&line);
+        let mut sc = Scanf::new(&mut b);
+        let mut errno = g.errno;
+        // "%d %*s %f %f %*f\n": a conversion after a stop reads nothing (None)
+        let a = sc.d(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let _ = sc.s(&mut errno, usize::MAX, false);
+        sc.text(&mut errno, b" ");
+        let c = sc.f(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let e = sc.f(&mut errno, true);
+        sc.text(&mut errno, b" ");
+        let _ = sc.f(&mut errno, false);
+        sc.text(&mut errno, b"\n");
+        sc.finish(&mut errno);
+        g.errno = errno;
+        let missing = a.is_none() || c.is_none() || e.is_none();
+        let had = (a.is_some() || l.is_some())
+            && (c.is_some() || scale.is_some())
+            && (e.is_some() || offset.is_some());
+        l = a.or(l);
+        scale = c.or(scale);
+        offset = e.or(offset);
+        if missing {
+            g.notices.add(
+                &FS_1483,
+                format!("{NAME}: line {k} of {fname} does not hold a label, a scale and an offset: FreeSurfer keeps the values before it (or values never set)"),
+            );
+            if !g.notices.reproduce() || !had {
+                let _ = r.out.flush();
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: could not read a label, scale and offset from line {k} of {fname}"
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
+        let (lv, sv, ov) = (l.unwrap_or(0), scale.unwrap_or(0.0), offset.unwrap_or(0.0));
+        if !(0..MAX_CMA_LABELS).contains(&lv) {
+            g.notices.add(
+                &FS_1483,
+                format!("{NAME}: label {lv} in {fname} is outside 0 to {MAX_CMA_LABEL}: FreeSurfer writes outside its tables"),
+            );
+            let _ = r.out.flush();
+            let _ = writeln!(r.err, "{NAME}: label {lv} out of range in {fname}");
+            return Err(Fatal::Exit(1));
+        }
+        scales[lv as usize] = sv;
+        offsets[lv as usize] = ov;
+        let _ = writeln!(
+            r.out,
+            "label {} ({lv}): {} + {}",
+            cma_label_to_name(lv),
+            fmt_f(f64::from(sv), 2, 2),
+            fmt_f(f64::from(ov), 2, 1)
+        );
+    }
+    Ok((scales, offsets))
+}
+
+/// `-X <morph>` / `-L <morph> <registration>` (`main` 732-772; relay 71): the morph read
+/// (`GCAMread`; `could not read transform from <file>`, `ERROR_NOFILE`); with `-L` and a
+/// registration other than `identity.nofile` (`could not read longitudinal registration file
+/// <file>`, `ERROR_NOFILE`) its inverse applied to the morph's positions
+/// (`GCAMapplyInverseTransform`; a morph as the registration: not ported yet); then `<base>.invalid.mgz` and
+/// `<base>.status.mgz` written (`writing <file>`: the nodes' validity and status, `GCAMwriteMRI`).
+fn previous_morph(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    mri_inputs: &Mri,
+    base_name: &str,
+    xform_name: &str,
+) -> Result<Gcam, Fatal> {
+    let Some(mut gcam) = gcam_read(g, r.out, r.err, r.env, r.dir, xform_name)? else {
+        return Err(error_exit(
+            g,
+            r,
+            ERROR_NOFILE,
+            &format!("{NAME}: could not read transform from {xform_name}"),
+        ));
+    };
+    if let Some(long) = &o.long_reg_fname
+        && long != "identity.nofile"
+    {
+        let Some(mut tl) = transform_read(g, r.out, r.err, r.env, r.dir, long)? else {
+            return Err(error_exit(
+                g,
+                r,
+                ERROR_NOFILE,
+                &format!("{NAME}: could not read longitudinal registration file {long}"),
+            ));
+        };
+        transform_invert(g, r.out, r.err, r.env, r.dir, &mut tl, Some(mri_inputs))?;
+        if tl.ttype == MORPH_3D_TYPE {
+            return Err(not_ported(
+                g,
+                r,
+                "-L with a morph as the registration (GCAMapplyInverseTransform)",
+            ));
+        }
+        // GCAMapplyInverseTransform of a linear registration: each node's position through the
+        // inverse (`TransformSampleInverseFloat` at the position as `float`s; never out of bounds)
+        for x in 0..gcam.width.max(0) {
+            for y in 0..gcam.height.max(0) {
+                for z in 0..gcam.depth.max(0) {
+                    let n = gcam.node(x, y, z);
+                    let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+                    let (_, p) = transform_sample_inverse_float(
+                        g, r.out, r.err, r.env, &mut tl, px, py, pz,
+                    )?;
+                    let n = gcam.node_mut(x, y, z);
+                    n.x = f64::from(p[0]);
+                    n.y = f64::from(p[1]);
+                    n.z = f64::from(p[2]);
+                }
+            }
+        }
+    }
+    for (suffix, which) in [("invalid", GCAM_INVALID), ("status", GCAM_STATUS)] {
+        let fname = format!("{base_name}.{suffix}.mgz");
+        let mut m = gcam_write_mri(g, r.out, r.err, &gcam, which)?;
+        let _ = writeln!(r.out, "writing {fname}");
+        mri_write(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut m,
+            &fname,
+            None,
+            MGZ_INTENT_UNKNOWN,
+        )?;
+    }
+    Ok(gcam)
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -1654,8 +2199,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = write!(r.out, "freeing gibbs priors...");
     gca_free_gibbs(&mut gca);
     let _ = writeln!(r.out, "done.");
-    if o.renormalization_fname.is_some() {
-        return Err(not_ported(g, r, "-renorm (the label intensities' file)"));
+    if let Some(fname) = o.renormalization_fname.clone() {
+        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if let Some(t1_name) = o.example_t1.clone() {
         let seg_name = o.example_segmentation.clone().unwrap_or_default();
@@ -1726,21 +2272,42 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         ));
     }
     if o.remove_bright {
-        return Err(not_ported(g, r, "-nobright (remove_bright_stuff)"));
+        remove_bright_stuff(g, r, &mut mri_inputs, &gca, &mut transform)?;
     }
     if !fz(o.blur_sigma) {
         let kernel = mri_gaussian1d(g, r.out, r.err, o.blur_sigma as f32, 100)?;
-        mri_inputs =
-            mri_convolve_gaussian(g, r.out, r.err, Pair::New(&mri_inputs), &kernel)?.unwrap_new();
+        // FS-1486: an unsigned 16-bit input blurred by default
+        mri_inputs = blur_input(g, r.out, r.err, &mri_inputs, &kernel, "-B")?;
     }
     if o.regularize > 0.0 {
         gca_regularize_covariance(g, r.out, r.err, &mut gca, o.regularize)?;
     }
-    if o.xform_name.is_some() {
-        return Err(not_ported(g, r, "-X and -L (a previous morph)"));
-    }
-    let mut gcam = gcam_alloc(g, r.err, gca.prior_width, gca.prior_height, gca.prior_depth)?;
-    if g.gvx > 0 {
+    // -X / -L: a previously computed morph (else one on the atlas's prior grid)
+    let mut gcam = match o.xform_name.clone() {
+        Some(xf) => previous_morph(g, r, &o, &mri_inputs, &parms.base_name, &xf)?,
+        None => gcam_alloc(g, r.err, gca.prior_width, gca.prior_height, gca.prior_depth)?,
+    };
+    if g.gvx > 0 && o.xform_name.is_some() {
+        // -debug_voxel with a previous morph: the voxel through the morph's inverse
+        gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+        let (_, p) = gcam_sample_inverse_morph(
+            g,
+            r.out,
+            r.err,
+            &gcam,
+            g.gvx as f32,
+            g.gvy as f32,
+            g.gvz as f32,
+        );
+        g.gsx = nint(g, f64::from(p[0]));
+        g.gsy = nint(g, f64::from(p[1]));
+        g.gsz = nint(g, f64::from(p[2]));
+        let _ = writeln!(
+            r.out,
+            "mapping by transform ({}, {}, {}) --> ({}, {}, {}) for rgb writing",
+            g.gvx, g.gvy, g.gvz, g.gsx, g.gsy, g.gsz
+        );
+    } else if g.gvx > 0 {
         // -debug_voxel (and -rh's centre): the voxel mapped by the linear transform
         transform_invert(
             g,
@@ -1833,22 +2400,31 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
     }
     let loc = GcLocator::new(&gca);
-    gcam_init(
-        g,
-        r.out,
-        r.err,
-        r.env,
-        r.dir,
-        &mut gcam,
-        &mri_inputs,
-        &gca,
-        &loc,
-        &mut transform,
-        parms.relabel_avgs >= parms.navgs,
-    )?;
+    if o.xform_name.is_none() {
+        gcam_init(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gcam,
+            &mri_inputs,
+            &gca,
+            &loc,
+            &mut transform,
+            parms.relabel_avgs >= parms.navgs,
+        )?;
+    } else {
+        // the previous morph: its labels and classes from the atlas's priors (main 866-925)
+        gcam_init_previous(g, r.out, r.err, r.env, &mut gcam, &mri_inputs, &gca)?;
+        if parms.relabel_avgs >= parms.navgs {
+            return Err(not_ported(g, r, "-X with relabelling (GCAMcomputeLabels)"));
+        }
+        gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
+    }
     if o.nozero {
         let _ = writeln!(r.out, "disabling zero nodes");
-        return Err(not_ported(g, r, "-Z 0 (GCAMignoreZero)"));
+        gcam_ignore_zero(g, r.err, &mut gcam, &gca, &mri_inputs);
     }
     if o.renorm_with_histos {
         return Err(not_ported(
@@ -1919,11 +2495,30 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         parms.l_smoothness *= 20.0;
     }
     if !o.read_intensity_fname.is_empty() {
-        return Err(not_ported(
-            g,
-            r,
-            "-read_intensities (GCAreadLabelIntensities)",
-        ));
+        // -ri: each file's label scales and offsets, their mean over the files (`float`s summed
+        // in the files' order, then divided by the count) applied to the atlas's first frame
+        let n = MAX_CMA_LABELS as usize;
+        let (mut st, mut ot) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let files = o.read_intensity_fname.clone();
+        for fname in &files {
+            let _ = writeln!(r.out, "reading label scales and offsets from {fname}");
+            let (sc, of) = read_label_intensities(g, r, fname)?;
+            for l in 0..n {
+                st[l] = sse::add(st[l], sc[l]);
+                ot[l] = sse::add(ot[l], of[l]);
+            }
+        }
+        let nreads = files.len() as f32;
+        for l in 0..n {
+            st[l] = sse::div(st[l], nreads);
+            ot[l] = sse::div(ot[l], nreads);
+        }
+        gca_apply_renormalization(g, r.out, r.err, &mut gca, &st, &ot, 0, -1);
+    }
+    if let Some(fname) = o.renormalization_fname.clone() {
+        // read and applied a second time (FreeSurfer's main does both)
+        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if o.handle_expanded_ventricles {
         return Err(not_ported(g, r, "-bigventricles (GCAMregisterVentricles)"));

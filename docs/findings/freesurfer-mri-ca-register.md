@@ -60,9 +60,25 @@ energies' bits and the files written.
   `gcamLabelEnergy` is serial and sums in `float`.
 - The Jacobian energy's two branches differ at an exponent above `MAX_EXP` (200): the first area adds
   0, the second adds `MAX_EXP` (FS-272, track E's register entry).
-- One input only in the port for now: `GCAmahDist` of several inputs keeps its vectors and matrices
-  in function statics that the log-likelihood energy's threads share (a race in FreeSurfer;
-  recon-all runs one input).
+- Several inputs (relay 71): the energy samples each input at the node (`load_vals`, `float`s) and
+  adds `GCAmahDist` (the covariance's `MatrixInverse`, then replaced by its `MatrixSVDInverse`: the
+  port's `GCAmahDist` lacked that second inverse until relay 71) and the log of the covariance
+  determinant (without a class, each input's square over `MIN_VAR`); the term builds a 3 x inputs
+  matrix of each input's normalised gradient of the smoothed volume, the means less the values (at
+  most 1000 either way) times the inverse covariance (`MatrixMultiply` into its own input: copied
+  first), and their product. FS-1346 (b): `GCAmahDist` of several inputs keeps its vectors and
+  matrices in function statics that the energy's threads share, so FreeSurfer's morph changes from
+  run to run on several threads (the two-input case below: six runs, one at 1 thread, three at 4,
+  two at 8, six different morphs; `validation/probes/fs-careg/race_inputs.sh`); the port computes each node's distance with its own
+  matrices and gives the one-thread result for any thread count, with FS-1346's notice on several
+  threads. Both on the calling thread (no recorded call has two inputs).
+- The two-input case (`careg_probe renorm2`: the renormalization case's atlas with a second input of
+  the reversed contrast and a covariance with an off-diagonal term; `program.py`'s `renorm2-*`):
+  `default`, `short`, `align`, `align-short` and `one` (one input for the two-input atlas)
+  identical to the official program in `reproduce` with the port at 1 and 4 threads; the default
+  differs only where FS-279 corrects (`align`: the second input's atlas histogram from its own
+  means, `gca peak = 0.52695 (123)` against FreeSurfer's `0.63718 (19)`, other label intensities).
+  `tests/mri_ca_register_official.rs` pins the official `short` and `align-short` outputs.
 
 ## The gradient's terms (relay 64)
 
@@ -271,7 +287,9 @@ has no option for it), `log_integration_parms`. Notes:
 - `GCAMregister`'s "debugging" block (the label-0 node nearest RAS (29.5, 38.75, -48.44), each node's
   position through `MatrixMultiply`) has no output and no effect: the port skips it.
 - Between passes (`-scale_smoothness 0`, two passes) the distance coefficient is divided by 4 twice
-  (FS-1406; the distance term is not ported yet).
+  and not restored with the others at the registration's end (FS-1484, the spec writer's ID; the
+  replica registered it as FS-1406 until 2026-12-16, retired as the same case; the distance term is
+  not ported yet).
 - `GCAMregister` prints two timings (`#GCAMreg# ... tsec <s>` and `GCAMregister done in <m> min`):
   each side prints its own; `check.py` masks them.
 - Not ported yet (each ends with FreeSurfer's context and "not ported yet"): relabelling
@@ -365,8 +383,18 @@ Checked against the official functions (the probe's `unfold` and `levelfold` set
 corner node on an exact lattice (6 rounds), jitter's 16,224 folds on ds000005's recorded positions
 (21 rounds), and two registration levels from nudged folds with `noneg` 1 (the step retried at
 halved time steps first) and 0. The Jacobian-only descent and the `neg @` line are reached by no
-recorded call and by none of the probe's states (each removal ended without folds); they are ported
-from the source, line by line, and wait for a state that reaches them.
+recorded call; the descent is reached by the probe's `descent` set (relay 71, the small case): a
+registration of no levels (it sets the morph's `exp_k`), then the whole lattice reflected along x
+(594 folded nodes). Smoothing cannot undo a reflection of every node (each node's 3 x 3 x 3 mean of
+a linear field is the field; only the borders move), so 583 folds survive the 1,000 rounds (the
+neighbourhood grown to 15 and reset to 1 on the way), and the descent starts (`starting rms=0.977,
+neg=583`) and ends after one step: the rounds have collapsed the lattice (every area near 0, each
+Jacobian term at log 2), so no time step lowers the RMS (`iter 1, dt=0.000000`); the same with a
+reflection of 0.003 times the spacing. Both modes give FreeSurfer's lines and morph at one and four
+threads. The `neg @` line needs a single fold that survives the rounds and then ten more descent
+steps that each lower the RMS by more than 0.01 %: no state found (a reflected block, slab or half
+of the lattice is smoothed away in 4 to 38 rounds; a reflection of every node collapses); it stays
+ported from the source, line by line, unchecked.
 
 ## Speed (relay 67)
 
@@ -676,3 +704,96 @@ orchestrator's checks beside them, load average 6 to 20 on 32 threads); seconds,
 All six pairs gave the same morph and label intensities, and the port's last 8-thread output is the recording byte
 for byte. The port is 1.8 times as fast at 8 threads and 1.5 times at 4. One thread is timed in a later relay
 (FreeSurfer's recorded run took 6,823 s; the short schedule's one-thread pair was 194.0 s against 57.9 s).
+
+## Several inputs, an unsigned 16-bit input, `errno` after an underflow (relay 71)
+
+- **Several inputs**: the likelihood energy and term of several inputs, FS-1346 and the two-input
+  case are described under "The energies" above; FS-279 shows in that case's `align`.
+- **FS-1486** (track E's relay 34, rule A): FreeSurfer's `MRIconvolveGaussian` of an unsigned 16-bit
+  input calls `MRIconvolve1d` with a destination of that type, which it refuses (`MRIconvolve1d:
+  unsupported dst pixel format 10`, three times per blur, `ErrorReturn` ignored by the caller); the
+  last `MRIcopyFrame` copies the untouched frame back, so every blur of such an input (each level's
+  smoothed input in `GCAMregister`, `-B`) leaves it as it was. The replica (fs.gca
+  `src/blur_ushort.rs`, `blur_input` at both places): by default the three passes as
+  `MRIconvolve1dShort` computes them (each voxel the `float` sum from 0 of the weights times the
+  voxels along the axis, indices past an edge at the edge), `nint` within 0 to 65535, stored as
+  unsigned 16-bit; `reproduce` the library's blur (its messages, the input unchanged); FS-1486's
+  notice in both modes. The library's blur itself is unchanged (other programs: not measured).
+  Checked: `program.py`'s `small16-default`, `small16-short`, `small16-blur` (the small case's
+  image as unsigned 16-bit voxels) identical to the official program in `reproduce` at 1 and 4
+  threads, another morph by default; `tests/mri_ca_register_official.rs` pins `small16-blur`.
+- **`errno` after an underflow**: `small16-default` showed FreeSurfer's later blur messages
+  preceded by `error: Numerical result out of range`: the Jacobian energy's `exp(-exp_k * ratio)`
+  underflows to 0 for a ratio above about 37.3 (933 times in that run) and glibc's `exp` then sets
+  `errno` to `ERANGE`, which `ErrorPrintf` prints before every later message. The port now sets its
+  `errno` the same way after the Jacobian energy and the Jacobian term (`exp_errno`: a finite
+  argument giving 0 or infinity). On several threads FreeSurfer's `errno` is the main thread's
+  (set only when an underflow fell in its columns); the port gives the one-thread answer for any
+  thread count. With 48 small cases (44 before, the four `renorm2` ones among them) identical in
+  `reproduce` at 4 threads, `fix` 31 identical and 17 noted.
+
+- **`-renorm <file>` and `-Z 0`** (relay 71, no longer "not ported yet"): `-renorm` reads the label
+  intensities' file as `mri_ca_normalize` does (its lines by `fgetl` of 199 bytes, `%e  %e` each;
+  FS-1471 and FS-1477, shared with `mri_ca_normalize`) and applies `GCArenormalizeIntensities`
+  twice, as FreeSurfer's `main` does (after the atlas is read, and again before the
+  registration); `-Z 0` marks the morph's nodes with no label or a zero input, whose class is
+  missing or has a zero mean or whose input is zero, as never using the likelihood
+  (`GCAMignoreZero`). `program.py`'s `renorm`, `renormbad`, `nozero`, `zero1`: identical in
+  `reproduce`; `renormbad` ends with FS-1471's clear error by default.
+- **`-nobright`** (`remove_bright_stuff`, relay 71): ported whole (the non-brain mask from the
+  prior points without labels and the zero voxels, dilated `nint(5 pow(voxel volume, 1/3))`
+  times; the histogram's last peak; the bright voxels and their brighter neighbours; their
+  segments erased where they touch the mask). FS-1347 (a): `getGCAP` gives `NULL` for a voxel the
+  transform takes outside the atlas's prior grid and `remove_bright_stuff` reads `nlabels` through
+  it: a crash (signal 11) at once, on the small case and on ds000005's recorded inputs
+  (recon-all's call with `-nobright`: `removing bright non-brain structures...`, then status 139
+  with the rest of standard output lost in stdio's buffer). By default such a voxel is non-brain
+  (as a voxel without labels; rule A), with a notice; `reproduce` the crash at the first such
+  voxel (standard output cut as stdio's buffer cuts it). FS-1348 (a): an image whose histogram has
+  no peak makes FreeSurfer read a bin before the first; 0 here, with a notice. Checked:
+  `program.py`'s `small-nobright` (the official crash and its cut output reproduced; the default
+  runs to the end) and `renorm-nobright` (the renormalization case with a transform shrunk by 0.9
+  so every voxel stays inside the atlas: identical in both modes).
+- **`-ri <file>`** (`-read_intensities`, `GCAreadLabelIntensities` and the mean over the files,
+  then `GCAapplyRenormalization` of the first frame; relay 71): ported. FS-1483 (the spec writer's
+  ID): `sscanf("%d %*s %f %f %*f\n")`'s result is not checked, so a field a line does not give
+  keeps the line before's value (on the first line a value never set), and a label outside 0 to
+  5,307 is written outside the tables. The replica as the spec states it: by default `could not
+  read a label, scale and offset from line <n> of <file>` / `label <label> out of range in
+  <file>`, status 1; `reproduce` the previous line's values where every missing field had one.
+  `program.py`'s `ri` (two files, a comment line) and `ribad` (a later line without its offset):
+  identical in `reproduce`.
+- **`-X <morph>` and `-L <morph> <registration>`** (a previous morph; recon-all's longitudinal
+  stream passes `-l <base's talairach.m3z> identity.nofile`; relay 71): the morph read, its
+  validity and status written (`<base>.invalid.mgz`, `<base>.status.mgz`), its nodes' labels and
+  classes from the atlas's priors in place of `GCAMinit` (the last of equal priors), the original
+  properties, the labels of largest prior again; `-debug_voxel` through the morph's inverse.
+  FS-1349 (a): a morph whose grid passes the atlas's prior grid makes FreeSurfer read past the
+  priors; a clear error in both modes. `-L` with a linear registration file: its inverse applied to
+  every node's position (`GCAMapplyInverseTransform`: `TransformSampleInverseFloat` at the position
+  as `float`s). Still not ported: `-L` with a morph as the registration and `-X` with relabelling.
+  Checked: `program.py`'s `prev`, `long`, `prevmissing`, `longreg` (`small.lta` as the
+  registration), `longregmissing` identical in `reproduce` (the written volumes too).
+
+## Speed at one thread and two more heads (relay 71)
+
+`validation/probes/fs-speed/time_ca_register.sh` with one thread (FreeSurfer's `OMP_NUM_THREADS=1`, the port's
+`--n-threads 1`), recon-all's whole call on ds000005-sub-01-classic, both programs alternating in one 12 GiB box,
+the replica built from 8f6dc9f5 (tracks C, D, E and the clean room running beside it, load average 17 to 21):
+
+| round | FreeSurfer | larmorx | ratio |
+|---|---|---|---|
+| 1 | 5,309.0 s | 3,256.2 s | 1.63 |
+| 2 | 4,194.6 s | 2,813.8 s | 1.49 |
+
+The two ratios lie within 10 % of each other, so two rounds stand (the orchestrator's rule); the port's slower run
+(3,256.2 s) against FreeSurfer's faster one (4,194.6 s): 1.29 times as fast. Every pair wrote the same morph and
+label intensities. With relay 70's tables the speed rule holds at 1, 4 and 8 threads.
+
+Replays of the recorded step (the replay tool, the port at 8 threads, 130968e8's build): ds000228-sub-pixar008
+and ds005003-sub-RS001 (classic, recorded at one thread) REPRODUCED in `reproduce` (791.7 s and 895.0 s against
+5,654.8 s and 6,583.8 s recorded at one thread) and in `fix` (1,188.6 s and 1,414.2 s; with ds000005's of relay
+70: three heads). The default mode ran 1.5 and 1.6 times as long as `reproduce` on the same heads, one after the
+other with less load beside it: to be measured and profiled (relay 72; the timings so far are `reproduce`'s). R29.4's
+FS-1481 count (`LARMORX_MEASURE_FS1481` in the `reproduce` runs): the first step of a search's range never
+folded the morph on these two heads (0 lines each).

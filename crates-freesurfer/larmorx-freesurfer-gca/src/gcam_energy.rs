@@ -14,13 +14,17 @@
 //! sum for any count; the label loop is serial.
 
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use larmorx_core::defects::FS_1346;
 use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::cscan::ERANGE;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix_decomp::matrix_svd_inverse;
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, vector_dot};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
@@ -29,7 +33,7 @@ use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_volume::cma::is_unknown;
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume_frame};
 
-use crate::covar::load_covariance_matrix;
+use crate::covar::{covariance_determinant, load_covariance_matrix};
 use crate::gca::{Gc1d, Gca};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
 use crate::gcam_init::gc_of;
@@ -191,8 +195,10 @@ impl NodeLabels {
 
 /// `GCAmahDist(gc, vals, ninputs)`: the squared Mahalanobis distance of `vals` from the class's
 /// means. One input: `(v - mean)^2 / variance` in `float`; more: the covariance's `MatrixInverse`
-/// (`singular covariance matrix!` ends the program), then `VectorDot` of `means - vals` with the
-/// inverse times it.
+/// (`singular covariance matrix!` ends the program), replaced by its `MatrixSVDInverse` (relay 71:
+/// FreeSurfer computes both and keeps the second), then `VectorDot` of `means - vals` with the
+/// inverse times it. FreeSurfer keeps these matrices in statics that its threads share (FS-1346:
+/// several inputs on several threads race); here each call has its own.
 pub fn gca_mah_dist(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -213,10 +219,13 @@ pub fn gca_mah_dist(
     for (i, &v) in vals.iter().enumerate().take(ninputs as usize) {
         v_vals.set_relt(i as i32 + 1, 1, sse::sub(gc.means[i], v));
     }
-    let Ret::New(inv) = matrix_inverse(g, out, err, Some(&m_cov), None)? else {
+    let Ret::New(mut inv) = matrix_inverse(g, out, err, Some(&m_cov), None)? else {
         log::error_exit(g, err, ERROR_BADPARM, "singular covariance matrix!")?;
         return Ok(0.0);
     };
+    // then the inverse again from the singular value decomposition, over MatrixInverse's (where
+    // the decomposition fails, MatrixInverse's stays)
+    matrix_svd_inverse(g, out, err, &m_cov, Some(&mut inv))?;
     let prod = matrix_multiply(g, out, err, Some(&inv), Some(&v_vals), None)?
         .into_new()
         .expect("the product of a square matrix and a vector");
@@ -372,7 +381,14 @@ fn smoothness_sse_plain(vals: &[[f32; 3]], i: usize, v: [f32; 3], rows: &[isize;
 /// One area's term of the Jacobian energy: `log(1 + exp(-exp_k * area / orig_area))`, or
 /// `over` when the exponent passes `MAX_EXP` (0 for the first area, `MAX_EXP` for the second:
 /// FreeSurfer's two branches differ).
-fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f64 {
+fn jacobian_term(
+    libm: &Libm,
+    area: f32,
+    orig: f32,
+    exp_k: f64,
+    over: f64,
+    uflow: &AtomicBool,
+) -> f64 {
     // `gcamn->area1 / gcamn->orig_area1`: a `float` division (`divss` in the official build),
     // then widened (relay 66: the port divided in `double`; the probe's checks before it did not
     // reveal it, GCAMregister's small case did)
@@ -381,8 +397,19 @@ fn jacobian_term(libm: &Libm, area: f32, orig: f32, exp_k: f64, over: f64) -> f6
     if exponent > MAX_EXP {
         over
     } else {
-        libm.log(sse::add64(1.0, libm.exp(exponent)))
+        libm.log(sse::add64(1.0, exp_errno(libm, exponent, uflow)))
     }
+}
+
+/// `exp(x)`, noting in `uflow` when the C library would set `errno` to `ERANGE` (glibc's `exp`
+/// does when a finite argument gives 0 or infinity; relay 71: FreeSurfer's later error messages
+/// print it).
+pub fn exp_errno(libm: &Libm, x: f64, uflow: &AtomicBool) -> f64 {
+    let e = libm.exp(x);
+    if x.is_finite() && (e == 0.0 || e.is_infinite()) {
+        uflow.store(true, Ordering::Relaxed);
+    }
+    e
 }
 
 /// `gcamJacobianEnergy`: the work below with its call counted, as gcamorph.h's `gcamJacobianEnergy_nCalls` and
@@ -393,10 +420,36 @@ pub fn gcam_jacobian_energy(
     gcam: &Gcam,
     mri: Option<&Mri>,
 ) -> f64 {
-    let calls_t = std::time::Instant::now();
-    let r = gcam_jacobian_energy_work(g, out, gcam, mri);
-    g.gcam_calls.add(gcam_call::JACOBIAN_ENERGY, calls_t);
+    gcam_jacobian_energy_flag(g, out, gcam, mri).0
+}
+
+/// [`gcam_jacobian_energy`], then `errno` set to `ERANGE` when one of its `exp`s would have set it
+/// (relay 71: on several threads FreeSurfer's `errno` is the main thread's, set only when an
+/// underflow fell in its columns; here the one-thread answer for any thread count).
+pub fn gcam_jacobian_energy_errno(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> f64 {
+    let (r, uflow) = gcam_jacobian_energy_flag(g, out, gcam, mri);
+    if uflow {
+        g.errno = ERANGE;
+    }
     r
+}
+
+fn gcam_jacobian_energy_flag(
+    g: &Globals,
+    out: &mut dyn Write,
+    gcam: &Gcam,
+    mri: Option<&Mri>,
+) -> (f64, bool) {
+    let calls_t = std::time::Instant::now();
+    let uflow = AtomicBool::new(false);
+    let r = gcam_jacobian_energy_work(g, out, gcam, mri, &uflow);
+    g.gcam_calls.add(gcam_call::JACOBIAN_ENERGY, calls_t);
+    (r, uflow.into_inner())
 }
 
 /// `gcamJacobianEnergy(gcam, mri)`: for each valid node, for each of its two areas whose original
@@ -409,6 +462,7 @@ fn gcam_jacobian_energy_work(
     out: &mut dyn Write,
     gcam: &Gcam,
     mri: Option<&Mri>,
+    uflow: &AtomicBool,
 ) -> f64 {
     let thick = mri.map_or(1.0, |m| f64::from(m.thick));
     let libm = Libm::quiet(g.mode());
@@ -427,7 +481,7 @@ fn gcam_jacobian_energy_work(
                     if fzero(f64::from(orig)) {
                         continue;
                     }
-                    let delta = jacobian_term(&libm, area, orig, gcam.exp_k, over);
+                    let delta = jacobian_term(&libm, area, orig, gcam.exp_k, over, uflow);
                     *s = sse::add64(*s, sse::mul64(delta, thick));
                     if i == gx && j == gy && k == gz {
                         text.push_str(&format!(
@@ -559,12 +613,7 @@ fn gcam_log_likelihood_energy_work(
     mri: &Mri,
 ) -> Result<f64, Fatal> {
     if gcam.ninputs != 1 {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "gcamLogLikelihoodEnergy: more than one input is not ported yet (larmorx)",
-        )?;
+        return ll_energy_inputs(g, out, err, gcam, gca, mri);
     }
     let libm = Libm::quiet(g.mode());
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
@@ -607,6 +656,114 @@ fn gcam_log_likelihood_energy_work(
                     }
                     *s = sse::add64(*s, e);
                 }
+            }
+        }
+        Ok(())
+    };
+    romp_sum_try(threads, out, gcam.width, fast, slow)
+}
+
+/// [`gcam_log_likelihood_energy_work`] of several inputs (relay 71): each node's inputs sampled
+/// (`load_vals`: each frame's trilinear value at the node's position as `float`s), its error
+/// `GCAmahDist` plus the log of its class's covariance determinant (without a class, each input's
+/// square over `MIN_VAR` summed from 0), summed as the one-input sum is, on the calling thread
+/// (FreeSurfer's statics in `GCAmahDist` race on several threads, FS-1346: one answer here, its
+/// one-thread one). The debugging line shows the first input's mean and value and the square root
+/// of the determinant.
+fn ll_energy_inputs(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+    gca: &Gca,
+    mri: &Mri,
+) -> Result<f64, Fatal> {
+    let libm = Libm::quiet(g.mode());
+    let (gx, gy, gz) = (g.gx, g.gy, g.gz);
+    let ninputs = gcam.ninputs;
+    if g.threads > 1 {
+        g.notices.add(
+            &FS_1346,
+            format!(
+                "the log-likelihood energy of {ninputs} inputs on {} threads: FreeSurfer's distances share their matrices between the threads (its result varies from run to run); the one-thread result",
+                g.threads
+            ),
+        );
+    }
+    let labels = NodeLabels::new(gcam, g.threads);
+    let labels = &labels;
+    let threads = g.threads;
+    let fast = |_: i32, _: &mut f64, _: &mut String| -> bool { false };
+    let slow = |x: i32, s: &mut f64, t: &mut String| -> Result<(), Fatal> {
+        let mut vals = vec![0f32; ninputs.max(0) as usize];
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let n = gcam.node(x, y, z);
+                if n.invalid == GCAM_POSITION_INVALID
+                    || n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0
+                    || (is_unknown(n.label) && labels.uniform(n.label, x, y, z))
+                {
+                    continue;
+                }
+                let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+                for (k, v) in vals.iter_mut().enumerate() {
+                    let mut d = 0.0f64;
+                    sample_volume_frame(
+                        g,
+                        err,
+                        mri,
+                        f64::from(px),
+                        f64::from(py),
+                        f64::from(pz),
+                        k as i32,
+                        &mut d,
+                    );
+                    *v = d as f32;
+                }
+                let mut said = Vec::new();
+                let error = match n.gc {
+                    Some(r) => {
+                        let gc = gc_of(gca, r);
+                        let dist = gca_mah_dist(g, &mut said, err, gc, &vals, ninputs)?;
+                        let det = covariance_determinant(g, &mut said, err, &gc.covars, ninputs)?;
+                        sse::add64(dist, libm.log(det))
+                    }
+                    None => {
+                        let mut e = 0.0f64;
+                        for &v in &vals {
+                            e = sse::add64(e, sse::div64(f64::from(sse::mul(v, v)), GCAM_MIN_VAR));
+                        }
+                        e
+                    }
+                };
+                t.push_str(&String::from_utf8_lossy(&said));
+                if x == gx && y == gy && z == gz {
+                    let (m, sd) = match n.gc {
+                        Some(r) => {
+                            let mut said = Vec::new();
+                            let d = covariance_determinant(
+                                g,
+                                &mut said,
+                                err,
+                                &gc_of(gca, r).covars,
+                                ninputs,
+                            )?;
+                            t.push_str(&String::from_utf8_lossy(&said));
+                            (f64::from(gc_of(gca, r).means[0]), d.sqrt())
+                        }
+                        None => (0.0, 0.0),
+                    };
+                    t.push_str(&format!(
+                        "E_like: node({x},{y},{z}) -> ({},{},{}), target={}+-{}, val={}\n",
+                        fmt_f(n.x, 2, 1),
+                        fmt_f(n.y, 2, 1),
+                        fmt_f(n.z, 2, 1),
+                        fmt_f(m, 2, 1),
+                        fmt_f(sd, 2, 1),
+                        fmt_f(f64::from(vals[0]), 2, 1)
+                    ));
+                }
+                *s = sse::add64(*s, error);
             }
         }
         Ok(())
@@ -693,7 +850,7 @@ pub fn gcam_compute_sse(
     if !dzero(parms.l_jacobian) {
         j_sse = sse::mul64(
             parms.l_jacobian,
-            gcam_jacobian_energy(g, out, gcam, Some(mri)),
+            gcam_jacobian_energy_errno(g, out, gcam, Some(mri)),
         );
     }
     let mut s_sse = 0.0;

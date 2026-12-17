@@ -3148,3 +3148,25 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
    (a two-frame byte volume with FS-932 points in columns 6 and 10: one answer for 1 to 8 threads in both modes, and
    the bytes those the float copy's samples give through `MRIsetVoxVal`'s rounding). NaN emulation (`NAN_TRAP_ARM`)
    debug and release and the Windows cross-check (TMP behind a junction) on these and the volume programs' tests.
+
+## Part 46: FS-1485, `mghRead` of one frame or the first frames (relay 71 of track A)
+
+- Track E's relay 33 (the spec writer) found and decided it by rule A: `mghRead(fname, TRUE, frame)` with `frame >= 0`
+  (that frame alone) or `frame < -1` (the first `-frame` frames) reads the voxels of the frames asked for and stops
+  there; it never passes over the frames after them, so TR, the flip angle, TE, TI and the field of view (the five
+  optional floats after the voxels) and then the tags are read from the bytes of the frames not read. FreeSurfer's
+  own programs never call `mghRead` with a frame (`mri_read` and a frame list in a name read every frame first), so no
+  recorded step reaches it; the fs-io probe's `mgr` and `mgf` do.
+- The replica (relay 71): by default the frames after those read are passed over first (a plain file by a seek, a
+  compressed one by reading them), so the parameters and tags are the file's own; `reproduce` reads on from the
+  voxels' end as FreeSurfer does. FS-1485's notice in both modes whenever frames are left (none for the last frame,
+  for every frame, or for a count of every frame). Both voxel paths (row by row, and `FS_MGZIO_USEVOXELBUFREAD`'s).
+- Checks: `tests/mgh_frames_not_read.rs` (fs.io; frames 0, 1, 2, -2, -3, -1 of a three-frame float volume with a
+  command-line tag, plain and compressed: the file's TR 2000, flip angle 0.5, TE 30, TI 900 and the tag by default;
+  in `reproduce` TR and the flip angle are the next frame's two voxels and the tag is lost) and
+  `validation/probes/fs-io/mgh_frame_tail_cases.py` (30 cases against FreeSurfer's `mghRead` through `fsio`'s `mgr`:
+  the same frames with and without the voxel buffer, plain and compressed, and a volume whose frames are followed by
+  nothing: `reproduce` gives FreeSurfer's line on all 16 comparable cases and the port marks the other 14 `SKIP` or
+  `VARY` (FreeSurfer ends at an allocation sized by voxel bytes, `FStagsIO::skip_tag(): ... failed to calloc`, status
+  254, or crashes with the voxel buffer and a frame after the first, FS-256); `fix` gives FS-1485's notice exactly on
+  the 16 cases with frames left and FreeSurfer's line on the others; PASS).

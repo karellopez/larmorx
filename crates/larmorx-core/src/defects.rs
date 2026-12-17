@@ -3011,8 +3011,6 @@ defects! {
         "mri_ca_register's label term clears label nodes whose medial and lateral (or front and back) neighbours pull the other way, and means to spare the nodes placed by hand (the -twm temporal white matter points), but clears them too: no effect without -twm (not ported yet); kept";
     FS_1405 = "FS-1405", "FreeSurfer", true,
         "mri_ca_register's step search has a diagnostic line ('#FOTS# QuadFit found better minimum ...') that never prints: the diagnostics are off during the search and the line is tested before they come back; larmorx prints nothing either";
-    FS_1406 = "FS-1406", "FreeSurfer", true,
-        "mri_ca_register with -scale_smoothness 0 (two passes) relaxes the coefficients between passes: the smoothness and elastic ones divided by 4, the distance one (-distance) by 16; the distance term is not ported yet; kept";
     FS_1407 = "FS-1407", "FreeSurfer", false,
         "mri_ca_register: when smoothing the deformation leaves folds, the descent that removes the rest starts each of its later steps' time-step search from 0 instead of its first step's 0.1 (searched from 1e-6 with the message 'orig dt = 0 in gcamFindOptimalTimeStep') in the registrations before negative nodes are allowed (the first two in recon-all's call); with recon-all's arguments those registrations leave no folds, so no recon-all call reaches it; kept";
     FS_1409 = "FS-1409", "FreeSurfer", true,
@@ -3779,6 +3777,16 @@ defects! {
         "mri_ca_normalize -renorm with a first line that does not hold a label and an intensity uses numbers never set (memory contents); larmorx gives a clear error by default (reproduce: 0 and 0)";
     FS_1476 = "FS-1476", "FreeSurfer", true,
         "mri_ca_normalize -seg or -aseg on a volume of another type than bytes, shorts, unsigned shorts or floats prints 'unsupported input type' and crashes; larmorx stops with a clear error by default (reproduce: status 139)";
+    FS_1346 = "FS-1346", "FreeSurfer", true,
+        "mri_ca_register with several input volumes on several threads: the intensity energy's distances share their working memory between the threads, so the morph changes from run to run; larmorx gives the one-thread result for any thread count";
+    FS_1347 = "FS-1347", "FreeSurfer", true,
+        "mri_ca_register -nobright crashes (signal 11) when the transform takes an image voxel outside the atlas, as it does for most images; larmorx takes such a voxel as non-brain by default (reproduce: the crash)";
+    FS_1348 = "FS-1348", "FreeSurfer", true,
+        "mri_ca_register -nobright on an image whose histogram has no peak (only zeros) takes its brightness threshold from memory contents; larmorx uses 0, with a notice";
+    FS_1349 = "FS-1349", "FreeSurfer", true,
+        "mri_ca_register -X or -L with a previous morph whose grid is larger than the atlas's prior grid reads past the atlas's priors (memory contents); larmorx ends with a clear error (status 1) in both modes";
+    FS_1485 = "FS-1485", "FreeSurfer", true,
+        "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }
 
 /// The register entry with ID `id`.

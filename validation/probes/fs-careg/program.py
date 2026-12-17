@@ -188,6 +188,25 @@ SMALL: dict[str, list[str]] = {
     "missing": ["-levels"],
     "missingstr": ["-mask"],
     "threads": ["-threads", "1", *S],
+    # relay 71: -renorm (the label intensities' file, read and applied twice; FS-1471 for a line
+    # without its two numbers) and -Z 0 (GCAMignoreZero)
+    "renorm": ["-renorm", "labels.txt", "-levels", "2", *S],
+    "renormbad": ["-renorm", "labels_bad.txt", "-levels", "1", "-n", "1", *S],
+    "nozero": ["-Z", "0", "-levels", "2", *S],
+    "zero1": ["-Z", "1", "-levels", "1", "-n", "1", *S],
+    # -nobright (remove_bright_stuff): the small case's transform takes voxels outside the atlas
+    # (FreeSurfer crashes: FS-1347)
+    "nobright": ["-nobright", "-levels", "1", "-n", "1", *S],
+    # -ri (two files of label scales and offsets, their mean applied; FS-1483: a later line
+    # without its offset keeps the line before's)
+    "ri": ["-ri", "ri1.txt", "-ri", "ri2.txt", "-levels", "2", *S],
+    "ribad": ["-ri", "ri_bad.txt", "-levels", "1", "-n", "1", *S],
+    # -X / -L (a previous morph: GCAMinit's, init.m3z; -L with recon-all -long's identity.nofile)
+    "prev": ["-X", "init.m3z", "-levels", "1", "-n", "1", *S],
+    "long": ["-l", "init.m3z", "identity.nofile", "-levels", "2", *S],
+    "prevmissing": ["-X", "nothere.m3z", *S],
+    "longreg": ["-l", "init.m3z", "small.lta", "-levels", "1", "-n", "1", *S],
+    "longregmissing": ["-l", "init.m3z", "nothere.lta", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
@@ -201,6 +220,28 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "align-combos": (["-nobigventricles", "-align-after", *R], {"FS_USE_HISTO_COMBOS": "1"}),
     "align-exit": (["-nobigventricles", "-align-after", *R], {"EXIT_AFTER_INT": "1"}),
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
+    # relay 71: -nobright with a transform that keeps every voxel inside the atlas
+    "nobright": (["-nobright", "-levels", "1", "-n", "1", "-T", "renorm_in.lta", *R[2:]], {}),
+}
+
+R2 = ["-T", "renorm2.lta", "renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "out.m3z"]
+#: the two-input renormalization case's command lines (relay 71; ``careg_probe renorm2``'s inputs:
+#: the likelihood energy and term of several inputs, FS-279's renormalisation of each input)
+RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
+    "default": (["-nobigventricles", *R2], {}),
+    "short": (["-levels", "1", "-n", "1", *R2], {}),
+    "align": (["-nobigventricles", "-align-after", *R2], {}),
+    "align-short": (["-align-after", "-levels", "1", "-n", "1", *R2], {}),
+    "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
+}
+
+U16 = ["-T", "small.lta", "small16.mgh", "small.gca", "out.m3z"]
+#: the small case with its image as unsigned 16-bit voxels (relay 71, FS-1486: FreeSurfer's blur
+#: refuses that type and leaves the input unblurred; the default blurs it)
+SMALL16: dict[str, list[str]] = {
+    "default": ["-nobigventricles", *U16],
+    "short": ["-levels", "1", "-n", "1", *U16],
+    "blur": ["-B", "1", "-levels", "1", "-n", "1", *U16],
 }
 
 
@@ -302,6 +343,41 @@ def pins(ws: Path) -> None:
     print("renorm m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
     print("renorm label_intensities",
           hashlib.sha256((d / "out.label_intensities.txt").read_bytes()).hexdigest())  # fmt: skip
+    # the two-input renormalization case (relay 71): a short schedule, without and with -align-after;
+    # the small case's image as unsigned 16-bit voxels with -B (FS-1486)
+    _, r2files = renorm2_case(ws)
+    u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
+    for name, (args, extra), cfiles in [
+        ("short", RENORM2["short"], r2files),
+        ("align-short", RENORM2["align-short"], r2files),
+        ("small16-blur", (SMALL16["blur"], {}), u16),
+    ]:
+        tag = name if name.startswith("small16") else f"renorm2 {name}"
+        d = prepare(root, f"pins-{tag.replace(' ', '-')}-official", cfiles)
+        done = oracle_cache.run(
+            [exe.name, *args],
+            env={**env, **extra},
+            cwd=d,
+            outputs=[d],
+            policy=oracle_cache.Policy(
+                threads=1,
+                family="freesurfer",
+                formats="freesurfer",
+                volatile=tuple(t.pattern for t, _ in TIMES),
+            ),
+            timeout=3600,
+            runner="fs-careg-program",
+            inputs=[d / k for k in cfiles],
+        )
+        so = done.stdout if isinstance(done.stdout, str) else done.stdout.decode()
+        se = done.stderr if isinstance(done.stderr, str) else done.stderr.decode()
+        print(f"{tag} status", done.returncode)
+        print(f"{tag} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
+        print(f"{tag} stderr", hashlib.sha256(se.encode()).hexdigest())
+        print(f"{tag} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+        t = d / "out.label_intensities.txt"
+        if t.is_file():
+            print(f"{tag} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())
 
 
 def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
@@ -309,7 +385,38 @@ def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
     case = ws / "oracles" / "inputs" / "fs-careg" / "renorm"
     case.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(EXAMPLE), "renorm", str(case)], check=True)
-    return "renorm", {k: case / k for k in ("renorm.mgh", "renorm.gca", "renorm.lta")}
+    # renorm_in.lta (relay 71): the transform shrunk by 0.9 about the volume's middle, so every
+    # voxel falls inside the atlas's prior grid
+    lta = (case / "renorm.lta").read_text(encoding="utf-8")
+    inner = "0.9 0.0 0.0 1.6\n0.0 0.9 0.0 1.6\n0.0 0.0 0.9 1.6\n"
+    old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n"
+    if old not in lta:
+        raise SystemExit("renorm.lta's matrix changed: renorm_in.lta needs a new one")
+    (case / "renorm_in.lta").write_text(lta.replace(old, inner), encoding="utf-8")
+    names = ("renorm.mgh", "renorm.gca", "renorm.lta", "renorm_in.lta")
+    return "renorm", {k: case / k for k in names}
+
+
+def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
+    """The two-input renormalization case's inputs (relay 71), written by ``careg_probe renorm2``."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "renorm2"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "renorm2", str(case)], check=True)
+    names = ("renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "renorm2.lta")
+    return "renorm2", {k: case / k for k in names}
+
+
+def small16(files: dict[str, Path]) -> Path:
+    """``small16.mgh`` beside the small case's image: the same header with the voxel type 10
+    (unsigned 16-bit) and each byte voxel as a big-endian 16-bit one (relay 71)."""
+    src = files["small.mgh"]
+    b = src.read_bytes()
+    head = bytearray(b[:284])
+    head[20:24] = (10).to_bytes(4, "big")
+    body = b"".join(v.to_bytes(2, "big") for v in b[284:])
+    dst = src.parent / "small16.mgh"
+    dst.write_bytes(bytes(head) + body)
+    return dst
 
 
 def written(d: Path, inputs: set[str]) -> dict[str, str]:
@@ -435,6 +542,17 @@ def main(argv: list[str] | None = None) -> int:
                             "write", "init.m3z"], cwd=init.parent, check=True,
                            capture_output=True)  # fmt: skip
         files = {**files, "init.m3z": init}
+        # -renorm's files (relay 71): label and intensity per line; the second with a bad line
+        for name, text in (("labels.txt", "2 110\n3 70\n4 25\n41 104\n0 3\n"),
+                           ("labels_bad.txt", "2 110\nthree 70\n41 104\n"),
+                           ("ri1.txt", "2 Left_Cerebral_White_Matter 1.04 0.0 107\n"
+                                       "# a comment\n3 Left_Cerebral_Cortex 0.95 2.5 70\n"
+                                       "41 Right_Cerebral_White_Matter 1.02 -1.0 105\n"),
+                           ("ri2.txt", "2 X 0.98 1.0 100\n4 Left-Lateral-Ventricle 1.1 0 20\n"),
+                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n")):  # fmt: skip
+            f = init.parent / name
+            f.write_text(text, encoding="utf-8")
+            files[name] = f
         only = set(a.only.split(",")) if a.only else None
         for name, args in SMALL.items():
             if only is None or name in only:
@@ -443,6 +561,14 @@ def main(argv: list[str] | None = None) -> int:
         for name, (args, extra) in RENORM.items():
             if only is None or f"renorm-{name}" in only:
                 cases.append((f"renorm-{name}", args, rfiles, extra))
+        u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
+        for name, args in SMALL16.items():
+            if only is None or f"small16-{name}" in only:
+                cases.append((f"small16-{name}", args, u16, {}))
+        _, r2files = renorm2_case(ws)
+        for name, (args, extra) in RENORM2.items():
+            if only is None or f"renorm2-{name}" in only:
+                cases.append((f"renorm2-{name}", args, r2files, extra))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}

@@ -171,7 +171,7 @@ depends on them).
 | FreeSurfer 8.2.0 | Functions | Module |
 |---|---|---|
 | `utils/gcamorph.cpp` 1417-1678, 7227-7307, 7971-8005; `utils/gca.cpp` 222-243, 10922-10950, 7105-7131 (`GCAfindPriorGC`, `GCAfindGC` as references) | `GCAMinit` with an atlas and a voxel-to-voxel transform (`GCApriorToSourceVoxelFloat` through track C's `samples.rs`), `GCAMcomputeMaxPriorLabels`, `GCAMsetStatus`, `GCAMsetLabelStatus`, `GCAsetVolGeom`, `GCAunifyVariance` (gca.cpp's `MIN_VAR` 25); a node's `GC1D *` as a `GcRef` | `gcam_init.rs`, `gcam.rs` (`GcRef`, `GcamNode::gc`) |
-| `utils/gcamorph.cpp` 76 (`MIN_VAR` 4), 234, 1748-1840, 2201-2399, 3713-3850, 5633-5749, 6231-6262, 6386-6640, 8294-8330, 9713-9725; `utils/gca.cpp` 12829-12839, 12848-12895; `include/faster_variants.h`; `include/romp_for_begin.h`, `romp_for_end.h` (the reproducible sums: fs.surf's `romp_partials`) | `gcamLogLikelihoodEnergy`, `gcamJacobianEnergy` (FS-272's two branches), `gcamSmoothnessEnergy` (`gcamSmoothnessEnergy_new`; FS-1402), `gcamLabelEnergy`, `different_neighbor_labels`, `GCAmahDist`, `load_vals` (through fs.volume's samplers), `check_gcam`, `gcamComputeSSE` (the four terms `mri_ca_register` weights; the others end as not ported) | `gcam_energy.rs` |
+| `utils/gcamorph.cpp` 76 (`MIN_VAR` 4), 234, 1748-1840, 2201-2399, 3713-3850, 5633-5749, 6231-6262, 6386-6640, 8294-8330, 9713-9725; `utils/gca.cpp` 12829-12839, 12848-12895; `include/faster_variants.h`; `include/romp_for_begin.h`, `romp_for_end.h` (the reproducible sums: fs.surf's `romp_partials`) | `gcamLogLikelihoodEnergy`, `gcamJacobianEnergy` (FS-272's two branches), `gcamSmoothnessEnergy` (`gcamSmoothnessEnergy_new`; FS-1402), `gcamLabelEnergy`, `different_neighbor_labels`, `GCAmahDist` (its `MatrixSVDInverse` after `MatrixInverse` since relay 71; FS-1346: FreeSurfer's statics shared by the threads, here each call's own), `load_vals` (through fs.volume's samplers), `check_gcam`, `gcamComputeSSE` (the four terms `mri_ca_register` weights; the others end as not ported) | `gcam_energy.rs` |
 | `include/gcamorph.h` 193-277 | `GCA_MORPH_PARMS` (its scalar fields) | `gcam_parms.rs` |
 | `utils/gcamorph.cpp` 2557-2700, 2785-3040, 6000-6085, 7014-7022 | `gcamSmoothnessTerm`, `gcamJacobianTerm` (FS-1401), `gcamJacobianTermAtNode`, `gcamClearGradient` | `gcam_terms.rs` |
 | `utils/gcamorph.cpp` 7023-7076, 7661-7706 | `gcamApplyGradient`, `gcamClearMomentum`, `gcamUndoGradient` | `gcam_step.rs` |
@@ -291,3 +291,16 @@ order where they are laid out in one buffer (the same values); a morph transform
 `GCAgetPriorToSourceVoxelMatrix` or the morph). `normchan.rs`' `GCAcomputeSampleCoords` and `samplesio.rs`' five
 mapping functions (track C's file: its private rows helper replaced) take it, so a morph maps there too; the linear
 transform's bits are unchanged. `(int)` of the template point is x86-64's conversion (`double_to_int_x86`).
+
+**Several inputs (track A's relay 71).** `utils/gcamorph.cpp` 1900-2199 (`gcamLogLikelihoodTerm`)
+and 2201-2399 (`gcamLogLikelihoodEnergy`) of several inputs, `utils/gca.cpp` 12848-12895
+(`GCAmahDist`'s `MatrixSVDInverse`), `load_mean_vector`, `load_inverse_covariance_matrix`,
+`covariance_determinant`: `src/gcam_energy.rs` (`ll_energy_inputs`) and `src/gcam_terms.rs`
+(`ll_term_inputs`), node by node on the calling thread (FS-1346 for FreeSurfer's race). The
+two-input test case `tests/careg/probe.rs`'s `renorm2_inputs` (the probe's `careg_probe renorm2`).
+
+**FS-1486 and `errno` (track A's relay 71).** `src/blur_ushort.rs`: `MRIconvolveGaussian`
+(`utils/mrifilter.cpp` 2564-2620) of an unsigned 16-bit input with `MRIconvolve1dShort`'s
+arithmetic (3464-3545) for that type, by default (FS-1486); `src/gcam_energy.rs` `exp_errno`:
+glibc's `exp` setting `errno` to `ERANGE` (behaviour, observed through FreeSurfer's messages; no
+glibc code) in `gcamJacobianEnergy` and `gcamJacobianTerm`.

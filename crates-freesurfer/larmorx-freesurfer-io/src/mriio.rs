@@ -37,7 +37,7 @@ use std::path::Path;
 
 use larmorx_core::defects::{
     FS_53, FS_76, FS_167, FS_249, FS_253, FS_254, FS_255, FS_256, FS_257, FS_421, FS_432, FS_666,
-    FS_672, FS_717, FS_841, FS_842,
+    FS_672, FS_717, FS_841, FS_842, FS_1485,
 };
 use larmorx_freesurfer_core::diag::{self, DIAG_INFO, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::Globals;
@@ -1566,6 +1566,8 @@ pub fn mgh_read(
             seek_cur(g, &mut fp, total_bytes);
         }
     } else {
+        // the file's frame count (9 for a tensor), before a frame or a count replaces it (FS-1485)
+        let file_frames = nframes;
         let (start_frame, end_frame);
         if frame >= 0 {
             start_frame = frame;
@@ -1731,6 +1733,12 @@ pub fn mgh_read(
                 if voxelbuf { " (USEVOXELBUF)" } else { "" }
             );
         }
+        pass_over_frames_not_read(g, &mut fp, gzipped, fname, file_frames, end_frame, || {
+            i64::from(width)
+                .wrapping_mul(i64::from(height))
+                .wrapping_mul(i64::from(depth))
+                .wrapping_mul(i64::from(bpv))
+        });
     }
     if good_ras_flag > 0 {
         (m.vg.xsize, m.vg.ysize, m.vg.zsize) = (ras[0], ras[1], ras[2]);
@@ -1784,6 +1792,57 @@ pub fn mgh_read(
     };
     m.vg.fname.strcpy_bytes(fname.as_bytes());
     Ok(Some(m))
+}
+
+/// FS-1485 (rule A): `mghRead` asked for one frame, or for the first frames, of a volume of more
+/// frames leaves the file at the end of the last frame it read, and FreeSurfer then reads the scan
+/// parameters (TR, flip angle, TE, TI, field of view) and the tags from the bytes of the frames
+/// not read. By default those frames are passed over first (a plain file by a seek, a compressed
+/// one by reading), so the parameters and tags are the file's own; `reproduce` reads on from where
+/// the voxels ended, as FreeSurfer does. A notice in both modes when frames were left.
+fn pass_over_frames_not_read(
+    g: &mut Globals,
+    fp: &mut ZnzFile,
+    gzipped: bool,
+    fname: &str,
+    file_frames: i32,
+    end_frame: i32,
+    frame_bytes: impl Fn() -> i64,
+) {
+    let left = i64::from(file_frames) - i64::from(end_frame) - 1;
+    if left <= 0 {
+        return;
+    }
+    let what =
+        format!("mghRead of {fname}: {left} of its {file_frames} frames after the frames read");
+    if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1485,
+            format!("{what}: not passed over, so TR, the flip angle, TE, TI, the field of view and the tags are read from their bytes (FreeSurfer's reading)"),
+        );
+        return;
+    }
+    g.notices.add(
+        &FS_1485,
+        format!("{what}: passed over before TR, the flip angle, TE, TI, the field of view and the tags (FreeSurfer reads those from the frames' bytes)"),
+    );
+    let skip = left.wrapping_mul(frame_bytes());
+    if skip <= 0 {
+        return;
+    }
+    if gzipped {
+        let mut buf = [0u8; STRLEN];
+        let mut rest = skip;
+        while rest > 0 {
+            let n = rest.min(STRLEN as i64) as usize;
+            if zread(fp, &mut buf[..n], 1, n) < 1 {
+                break;
+            }
+            rest -= n as i64;
+        }
+    } else {
+        seek_cur(g, fp, skip);
+    }
 }
 
 fn debug_intent(g: &Globals, out: &mut dyn Write, m: &Mri) {

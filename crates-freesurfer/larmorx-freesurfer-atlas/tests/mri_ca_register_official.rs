@@ -9,7 +9,9 @@
 //! case (`probe::renorm_inputs`, relay 69) with `-align-after` and a short schedule (its structures'
 //! fits, the label intensities' file), recorded by `validation/probes/fs-careg/program.py --pins`
 //! on Linux x64 from the official program at one thread (2026-12-14), against the port's in both
-//! modes at 1, 2 and 5 threads (one answer for any count).
+//! modes at 1, 2 and 5 threads (one answer for any count); since relay 71 also the two-input
+//! renormalization case (`probe::renorm2_inputs`; FS-279 and FS-1346) and the small case with an
+//! unsigned 16-bit image (FS-1486).
 
 #[path = "../../larmorx-freesurfer-gca/tests/careg/probe.rs"]
 mod probe;
@@ -170,6 +172,178 @@ fn renormalization_case_gives_the_official_outputs_at_any_thread_count() {
                 RENORM_INTENSITIES_SHA256,
                 "{what}: the label intensities"
             );
+        }
+    }
+}
+
+/// The two-input renormalization case (`probe::renorm2_inputs`, relay 71: the likelihood energy
+/// and term of several inputs): `program.py`'s `RENORM2["short"]` and `RENORM2["align-short"]`.
+const RENORM2_SHORT_ARGS: &[&str] = &[
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "renorm2.lta",
+    "renorm2a.mgh",
+    "renorm2b.mgh",
+    "renorm2.gca",
+    "out.m3z",
+];
+
+const RENORM2_SHORT_STDOUT_SHA256: &str =
+    "0a83a4eb4a5e6304acad3ccdd18802d6e866c6fef94d96bf332635d04e2e8051";
+const RENORM2_SHORT_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const RENORM2_SHORT_M3Z_SHA256: &str =
+    "ef836bd862d350dfcff9e52e7ef74e684e22f895fd902199cd79e59cf3eccbdd";
+const RENORM2_ALIGN_STDOUT_SHA256: &str =
+    "0777d41e9248b30b9e802b25edff2324cb7349c24cc47f2755b5bf4bbed373d8";
+const RENORM2_ALIGN_STDERR_SHA256: &str =
+    "3023d7357343160f1e1ae6aa4e63b8f7144e752a70c8e94ee718f9e88e6796e2";
+const RENORM2_ALIGN_M3Z_SHA256: &str =
+    "a5c4f8b7b61d4861609706af44e867e53b5cd9b6fee929dbb7b8858f27be5b4e";
+const RENORM2_ALIGN_INTENSITIES_SHA256: &str =
+    "783a55f4b7d787e7e56262bc12726b2ca37fcbbf634a9a82fd53af30fb6c769c";
+
+/// Two inputs: the short schedule gives the official outputs in both modes at 1 and 3 threads
+/// (FreeSurfer's own result on several threads varies from run to run: FS-1346's notice); with
+/// `-align-after`, `reproduce` gives the official outputs (the second input fitted against the
+/// first input's means, FS-279) and the default fits each input against its own means (other
+/// label intensities and lines, the same morph with this short schedule; FS-279's notice).
+#[test]
+fn two_input_case_gives_the_official_outputs_at_any_thread_count() {
+    use larmorx_core::defects::{FS_279, FS_1346};
+    let dir = tempfile::tempdir().unwrap();
+    probe::renorm2_inputs(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let mut align = RENORM2_SHORT_ARGS.to_vec();
+    align.insert(0, "-align-after");
+    for (args, align) in [(RENORM2_SHORT_ARGS.to_vec(), false), (align, true)] {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            for threads in [1, 3] {
+                let mut g = Globals::new(mode);
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let status = run_with(
+                    &mut g,
+                    &args,
+                    &env,
+                    Some(dir.path()),
+                    threads,
+                    &mut out,
+                    &mut err,
+                );
+                let what = format!("align {align}, {mode:?} at {threads} threads");
+                assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+                assert_eq!(g.notices.contains(&FS_1346), threads > 1, "{what}");
+                let m3z = hex(&std::fs::read(dir.path().join("out.m3z")).unwrap());
+                let stdout = hex(&masked(&out));
+                if !align {
+                    assert_eq!(
+                        stdout, RENORM2_SHORT_STDOUT_SHA256,
+                        "{what}: standard output"
+                    );
+                    assert_eq!(
+                        hex(&err),
+                        RENORM2_SHORT_STDERR_SHA256,
+                        "{what}: standard error"
+                    );
+                    assert_eq!(m3z, RENORM2_SHORT_M3Z_SHA256, "{what}: the morph");
+                    continue;
+                }
+                assert!(g.notices.contains(&FS_279), "{what}");
+                assert_eq!(
+                    hex(&err),
+                    RENORM2_ALIGN_STDERR_SHA256,
+                    "{what}: standard error"
+                );
+                let t = hex(&std::fs::read(dir.path().join("out.label_intensities.txt")).unwrap());
+                let official = [
+                    RENORM2_ALIGN_STDOUT_SHA256,
+                    RENORM2_ALIGN_M3Z_SHA256,
+                    RENORM2_ALIGN_INTENSITIES_SHA256,
+                ];
+                if mode == UpstreamDefects::Reproduce {
+                    assert_eq!([stdout.as_str(), &m3z, &t], official, "{what}");
+                } else {
+                    // (the short schedule's morph is the official one: the renormalised means
+                    // change the label intensities and the lines printed)
+                    assert!(
+                        stdout != official[0] && m3z == official[1] && t != official[2],
+                        "{what}: each input against its own means"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The small case with its image as unsigned 16-bit voxels and `-B 1` (`program.py`'s
+/// `SMALL16["blur"]`, relay 71, FS-1486).
+const SMALL16_ARGS: &[&str] = &[
+    "-B",
+    "1",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "small.lta",
+    "small16.mgh",
+    "small.gca",
+    "out.m3z",
+];
+
+const SMALL16_STDOUT_SHA256: &str =
+    "ff9182d9b6241cc3b7f679793a1695072913d8bc20542e9a0401c6c27dcf7a9d";
+const SMALL16_STDERR_SHA256: &str =
+    "b783c943776b9c027afc5a4ba4bbf152db4cccdf9baeb74ce2bb48decc000112";
+const SMALL16_M3Z_SHA256: &str = "afa968e85c6b4c42a3dd1a9d1d55cf0fc3f766291c45e1dee5c7b02df9f1c020";
+
+/// An unsigned 16-bit input: `reproduce` gives the official outputs (FreeSurfer's blur refuses
+/// the type: three errors per blur, the input unblurred) at 1 and 3 threads; the default blurs it
+/// (another morph, FS-1486's notice).
+#[test]
+fn unsigned_16_bit_input_is_blurred_by_default() {
+    use larmorx_core::defects::FS_1486;
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    // small16.mgh: small.mgh's header with the type 10 and each byte voxel as a big-endian u16
+    let b = std::fs::read(dir.path().join("small.mgh")).unwrap();
+    let mut m = b[..284].to_vec();
+    m[20..24].copy_from_slice(&10i32.to_be_bytes());
+    for &v in &b[284..] {
+        m.extend_from_slice(&u16::from(v).to_be_bytes());
+    }
+    std::fs::write(dir.path().join("small16.mgh"), m).unwrap();
+    let args: Vec<String> = SMALL16_ARGS.iter().map(|s| s.to_string()).collect();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert!(g.notices.contains(&FS_1486), "{what}");
+            let m3z = hex(&std::fs::read(dir.path().join("out.m3z")).unwrap());
+            if mode == UpstreamDefects::Reproduce {
+                assert_eq!(hex(&masked(&out)), SMALL16_STDOUT_SHA256, "{what}");
+                assert_eq!(hex(&err), SMALL16_STDERR_SHA256, "{what}");
+                assert_eq!(m3z, SMALL16_M3Z_SHA256, "{what}");
+            } else {
+                assert_ne!(m3z, SMALL16_M3Z_SHA256, "{what}: the input blurred");
+                assert!(!String::from_utf8_lossy(&err).contains("unsupported dst pixel format"));
+            }
         }
     }
 }

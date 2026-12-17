@@ -169,7 +169,7 @@ reset on, **one agent at a time**, to save usage:
   Track A's relay 66 (batch 147): `mri_ca_register`'s time-step search, a registration level and the registration
   bit for bit on the recorded heads (one thread; the port's answer the same at 4); the energies faster than FreeSurfer's
   (9.30 / 4.11 / 3.15 s against 10.11 / 5.65 / 3.70 at 1 / 4 / 8 threads), a registration level faster at 1 and 8
-  threads and level at 4 (its next item); FS-1405, FS-1406.
+  threads and level at 4 (its next item); FS-1405, FS-1406 (retired 2026-12-16: FS-1484).
   Track D's relay 62 (batch 147): `mri_ca_normalize` (3.3-14) COMPLETE as a replica, every option, message and failure
   case, in `larmorx-freesurfer-atlas/src/mri_ca_normalize/` with fs.gca's `normchan.rs`: the 12 recorded steps (six
   classic, six v8) bit for bit in `reproduce` (the default corrects FS-1461 and GLIBC-07, with their notices), standard
@@ -201,6 +201,12 @@ reset on, **one agent at a time**, to save usage:
   alone at 8 threads): recon-all's whole call on ds000005 1,006.6 s against FreeSurfer's 1,790.2 s at 8 threads and
   1,313.7 s against 1,978.9 s at 4 (medians of 3, other jobs beside them, the same morph in every pair). Left: the
   1-thread timing, the other heads, FS-1482's rule D, the fold descent's check, the validation record (relay 71).
+  Track A's relay 71 (batch 157): FS-1485 in fs.io's mghRead; FS-1406 retired into FS-1484; the likelihood energy and
+  term of several inputs (FS-1346), FS-1486 (16-bit inputs blurred), errno after exp underflows; the options -renorm,
+  -Z, -nobright (FS-1347, FS-1348), -ri (FS-1483), -X/-L (FS-1349) ported; the fold removal's descent checked;
+  recon-all's whole call 1.63 and 1.49 times as fast as FreeSurfer at one thread (5,309 / 3,256 s and 4,195 / 2,814 s on
+  two heads); ds000228 and ds005003 reproduced in both modes. Left (relay 72): the default mode's speed (it ran 1.5 to
+  1.6 times as long as `reproduce` at 8 threads), FS-1482's rule D, the remaining options and heads, the record.
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

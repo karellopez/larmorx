@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod autoencoder;
+pub mod blur_ushort;
 pub mod cma_names;
 pub mod concat;
 pub mod covar;

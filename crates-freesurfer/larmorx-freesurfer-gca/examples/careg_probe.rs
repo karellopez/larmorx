@@ -7,6 +7,7 @@
 //!     careg_probe <fix|reproduce> <threads> <input> <mask|-> <gca> <transform|-> <op> ...
 //!     careg_probe small <dir>      (writes the official test's small inputs into <dir>)
 //!     careg_probe renorm <dir>     (writes the renormalization case's inputs into <dir>)
+//!     careg_probe renorm2 <dir>    (the same with two inputs: renorm2.gca, renorm2a.mgh, renorm2b.mgh)
 
 #[path = "../tests/careg/probe.rs"]
 mod probe;
@@ -24,6 +25,10 @@ fn main() {
     }
     if args.len() == 3 && args[1] == "renorm" {
         probe::renorm_inputs(std::path::Path::new(&args[2]));
+        return;
+    }
+    if args.len() == 3 && args[1] == "renorm2" {
+        probe::renorm2_inputs(std::path::Path::new(&args[2]));
         return;
     }
     if args.len() < 8 {

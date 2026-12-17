@@ -23,6 +23,16 @@
 //! constants are written as their exact bit patterns; and for `x < 0` the result is
 //! `f64::NAN`, where C's `0.0 / 0.0` returns the target's default NaN (whose sign bit
 //! differs between x86-64 and AArch64).
+//!
+//! larmorx's one addition (2026-12-17): an `x` within 1/16 of 1 is answered by the correctly
+//! rounded [`super::log1p`] of `x - 1` (CORE-MATH's `cr_log1p`; the subtraction is exact there,
+//! Sterbenz's lemma), which is the same value, since both are the binary64 value nearest to
+//! the exact ln x. The fast path's absolute error bound fails the rounding test for nearly
+//! every input within about 2^-14 of 1 (whose logarithm is small), so those inputs took the
+//! 128-bit accurate path: about 195 ns a call against about 3 ns now on the machine that made
+//! the records (`log(1 + exp(-k))`, FreeSurfer's Jacobian energy, calls it at every node).
+//! Checked against CORE-MATH's C `cr_log` on the band and on its hard cases
+//! (`validation/probes/coremath-log-near1`).
 //
 // Original copyright and licence (MIT) notices. log.c:
 //
@@ -88,6 +98,12 @@ pub fn log(x: f64) -> f64 {
         e = (v >> 52) as i32 - 0x3ff - 52;
     }
     // now x > 0
+    // larmorx: within 1/16 of 1, `x - 1` is exact and `log1p` of it is the same correctly rounded
+    // value without the accurate path, which the fast path's bound sends these inputs to (see the
+    // module's documentation)
+    if (x - 1.0).abs() < NEAR_ONE {
+        return super::log1p(x - 1.0);
+    }
     // normalize v in [1,2)
     v = (0x3ff << 52) | (v & 0xfffffffffffff);
     // now x = m*2^e with 1 <= m < 2 (m = v.f) and -1074 <= e <= 1023
@@ -113,6 +129,10 @@ pub fn log(x: f64) -> f64 {
 
 /// 2^52 (C: `0x1p52`).
 const TWO_POW_52: f64 = f64::from_bits(0x4330000000000000);
+
+/// 1/16: the inputs `x` with `|x - 1|` below it are answered by `log1p(x - 1)` (larmorx's
+/// addition; see the module's documentation).
+const NEAR_ONE: f64 = 0.0625;
 
 /// `fast_two_sum`: `(hi, lo)` with `hi + lo = a + b` exactly (round-to-nearest).
 /// Assumes |a| >= |b|.
@@ -1606,6 +1626,60 @@ mod tests {
         check(f64::from_bits(0x3fefffffffffffff), 0xbca0000000000000); // 1 - 2^-53
         check(f64::from_bits(0x6a562a88613629b6), 0x407d6479eba7c971); // 0x1.62a88613629b6p+678
         check(f64::from_bits(0x47c71f7c59ede8e0), 0x4055c0bea6036ab8); // 0x1.71f7c59ede8ep+125
+    }
+
+    #[test]
+    fn near_one_same_as_the_accurate_path() {
+        // larmorx's addition: within 1/16 of 1 the value comes from `log1p(x - 1)`; it must be the
+        // value CORE-MATH's own paths give (the fast path when its rounding test passes, else the
+        // accurate path), on the band's edges, the units in the last place next to 1 and a seeded
+        // sample of every distance from 2^-60 to 2^-4 on both sides (the probe
+        // validation/probes/coremath-log-near1 checks 2^28 and more against the C)
+        let reference = |x: f64| -> f64 {
+            let mut v = x.to_bits();
+            let e: i32 = (v >> 52) as i32 - 0x3ff;
+            v = (0x3ff << 52) | (v & 0xfffffffffffff);
+            let (h, l) = super::cr_log_fast(e, v);
+            const ERR: f64 = f64::from_bits(0x3bab600000000000);
+            let (left, right) = (h + (l - ERR), h + (l + ERR));
+            if left == right {
+                left
+            } else {
+                super::cr_log_accurate(x)
+            }
+        };
+        let mut xs: Vec<f64> = Vec::new();
+        for k in 1..=64u64 {
+            xs.push(f64::from_bits(1.0f64.to_bits() + k));
+            xs.push(f64::from_bits(1.0f64.to_bits() - k));
+        }
+        for edge in [1.0 - super::NEAR_ONE, 1.0 + super::NEAR_ONE] {
+            for d in -3i64..=3 {
+                xs.push(f64::from_bits(edge.to_bits().wrapping_add_signed(d)));
+            }
+        }
+        let mut s: u64 = 0x2545f4914f6cdd1d;
+        for i in 0..20_000 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            // a distance 2^-60..2^-4 with a random mantissa, below or above 1 (exact steps: the
+            // power of two times a 52-bit fraction)
+            let p = -60 + (s % 57) as i32;
+            let t = f64::from_bits((((0x3ff + p) as u64) << 52) | (s >> 12));
+            xs.push(if i % 2 == 0 { 1.0 + t } else { 1.0 - t });
+        }
+        for x in xs {
+            if x == 1.0 {
+                continue;
+            }
+            let (y, r) = (log(x), reference(x));
+            assert_eq!(
+                y.to_bits(),
+                r.to_bits(),
+                "log({x:e}) = {y:e}, CORE-MATH's paths {r:e}"
+            );
+        }
     }
 
     #[test]

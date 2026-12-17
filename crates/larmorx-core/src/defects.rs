@@ -3785,6 +3785,8 @@ defects! {
         "mri_ca_register -nobright on an image whose histogram has no peak (only zeros) takes its brightness threshold from memory contents; larmorx uses 0, with a notice";
     FS_1349 = "FS-1349", "FreeSurfer", true,
         "mri_ca_register -X or -L with a previous morph whose grid is larger than the atlas's prior grid reads past the atlas's priors (memory contents); larmorx ends with a clear error (status 1) in both modes";
+    FS_1350 = "FS-1350", "FreeSurfer", true,
+        "mri_ca_register -gsmooth with an atlas flagged as holding no classes (GCA_NO_GCS): a prior point whose smoothed neighbourhood keeps no label crashes the program (signal 11); larmorx gives it label 0 with prior 1, as every other such point, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

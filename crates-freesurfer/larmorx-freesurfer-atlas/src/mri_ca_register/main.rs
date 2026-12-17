@@ -2085,7 +2085,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         }
     }
     if o.gsmooth_sigma > 0.0 {
-        return Err(not_ported(g, r, "-gsmooth (GCAsmooth)"));
+        // GCAsmooth (relay 72): the smoothed atlas replaces the one read
+        gca = larmorx_freesurfer_gca::gca_smooth::gca_smooth(
+            g,
+            r.out,
+            r.err,
+            &gca,
+            f64::from(o.gsmooth_sigma),
+        )?;
     }
     // the atlas mapped to the inputs
     let flash = o.map_to_flash || gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH;

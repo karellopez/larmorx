@@ -27,6 +27,7 @@ pub mod edit;
 pub mod exvivo;
 pub mod flash;
 pub mod gca;
+pub mod gca_smooth;
 pub mod gca_write;
 pub mod gcam;
 pub mod gcam_energy;

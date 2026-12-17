@@ -823,6 +823,21 @@ cases: official 61, `reproduce` identical 61, `fix` identical 39 and 22 noted, e
 `check.py` sets `terms`, `label`, `grad`, `fots`, `level` on ds000005's two classic recordings and `small`,
 `descent` on the small case: identical in both modes; the morph above identical in the three runs.
 
+The default mode timed against FreeSurfer (`time_ca_register.sh` with `LX_UPSTREAM_DEFECTS=fix`, recon-all's whole
+call on ds000005-sub-01-classic, both programs alternating in one 24 GiB box under the timing lock, 731061ff's build;
+tracks C, D and E, track E's FreeSurfer runs, the FS-1482 trial during the one-thread rounds and this relay's own
+builds and checks beside it, load average 10 to 21):
+
+| threads | FreeSurfer (s) | larmorx, default (s) | medians' ratio |
+|---|---|---|---|
+| 8 | 2,335.6, 2,239.9, 2,018.5 | 1,309.4, 1,430.3, 1,085.2 | 1.71 |
+| 4 | 2,672.2, 2,724.8, 2,472.0 | 1,539.6, 1,567.6, 1,523.6 | 1.74 |
+| 1 | 5,530.3, 4,422.9, 4,594.3 | 3,490.8, 3,313.3, 3,231.5 | 1.39 |
+
+At every count the port's slowest run is faster than FreeSurfer's fastest; every pair wrote the same morph and label
+intensities. (One thread: the first two rounds' ratios, 1.58 and 1.33, differed by more than 10 %, so a third round
+was run.)
+
 ## `-gsmooth` (relay 72)
 
 `GCAsmooth` (fs.gca's `gca_smooth.rs`): a fresh atlas (`GCAcopy`: `GCAalloc` with the source's spacings and flags,

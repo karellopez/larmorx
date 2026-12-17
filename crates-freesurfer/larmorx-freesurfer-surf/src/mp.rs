@@ -1753,7 +1753,114 @@ fn mp_compute_triangle_properties(
         .as_deref()
         .is_some_and(|r| r.iter().take(nf).any(|&x| x == 0));
     let use_atan2f = any && fast_approx_atan2f_choice(g, io.env, io.out);
-    let parts = crate::par::map_ranges(g.threads, &ranges, &*mp, |mp, lo, hi| {
+    if let Some(partial) = mp_triangle_faces_in_place(g, mp, &ranges, use_atan2f) {
+        mp.total_area = romp_total(0.0, &partial) as f32;
+    } else {
+        mp_triangle_faces_stored(g, mp, &ranges, use_atan2f);
+    }
+    mp_vertex_areas(g, sg, mp, mris);
+}
+
+/// `mrismp_ComputeTriangleProperties`' face loop with each range writing its faces' area, normal
+/// and angles into its own part of the copy's columns on its thread (relay 68 of track D: the
+/// memory and the one-thread store of a full-length array of values, 32 bytes a face, saved):
+/// the ranges' partial sums in order, after the arctangent's notes in the ranges' order. `None`
+/// (nothing done) when a column is missing or shorter than the faces: [`mp_triangle_faces_stored`]
+/// then fails where FreeSurfer's would.
+fn mp_triangle_faces_in_place(
+    g: &mut Globals,
+    mp: &mut MrisMp,
+    ranges: &[(i32, i32)],
+    use_atan2f: bool,
+) -> Option<Vec<f64>> {
+    let end = ranges.last().map_or(0, |&(_, hi)| usz(hi));
+    let fits = |len: Option<usize>| len.is_some_and(|l| l >= end);
+    if !(fits(mp.f_area.as_ref().map(Vec::len))
+        && fits(mp.f_norm_set.as_ref().map(Vec::len))
+        && fits(mp.f_norm.as_ref().map(Vec::len))
+        && fits(mp.f_angle.as_ref().map(Vec::len)))
+    {
+        return None;
+    }
+    let mut area = mp.f_area.take().expect("checked");
+    let mut norm_set = mp.f_norm_set.take().expect("checked");
+    let mut norm = mp.f_norm.take().expect("checked");
+    let mut angle = mp.f_angle.take().expect("checked");
+    let parts = {
+        let mut views = Vec::with_capacity(ranges.len());
+        let (mut a, mut b, mut c, mut d) = (
+            &mut area[..],
+            &mut norm_set[..],
+            &mut norm[..],
+            &mut angle[..],
+        );
+        let mut pos = 0;
+        for &(lo, hi) in ranges {
+            let (lo, hi) = (usz(lo), usz(hi));
+            let (skip, len) = (lo - pos, hi - lo);
+            let (va, ra) = std::mem::take(&mut a)[skip..].split_at_mut(len);
+            let (vb, rb) = std::mem::take(&mut b)[skip..].split_at_mut(len);
+            let (vc, rc) = std::mem::take(&mut c)[skip..].split_at_mut(len);
+            let (vd, rd) = std::mem::take(&mut d)[skip..].split_at_mut(len);
+            views.push((va, vb, vc, vd));
+            (a, b, c, d, pos) = (ra, rb, rc, rd, hi);
+        }
+        crate::par::map_ranges_with(
+            g.threads,
+            ranges,
+            &*mp,
+            views,
+            |mp, lo, hi, (va, vb, vc, vd)| {
+                let rip = shared(&mp.f_ripflag, "f_ripflag");
+                let (mut s, mut note) = (0.0f64, false);
+                for fno in lo..hi {
+                    if rip[fno] != 0 {
+                        continue;
+                    }
+                    let (t, n) =
+                        triangle_props_value(use_atan2f, mp_face_xyz(mp, fno), Instance::Copy);
+                    // `reduction_total_area += area` compiled as `area + partial`
+                    s = add64(f64::from(t.area), s);
+                    note |= n;
+                    let k = fno - lo;
+                    va[k] = t.area;
+                    // mp_set_face_norm
+                    vb[k] = 1;
+                    vc[k] = FloatXyz {
+                        x: t.norm[0],
+                        y: t.norm[1],
+                        z: t.norm[2],
+                    };
+                    vd[k] = t.angle;
+                }
+                (s, note)
+            },
+        )
+    };
+    mp.f_area = Some(area);
+    mp.f_norm_set = Some(norm_set);
+    mp.f_norm = Some(norm);
+    mp.f_angle = Some(angle);
+    let mut partial = Vec::with_capacity(parts.len());
+    for (s, note) in parts {
+        if note {
+            fast_approx_atan2f_note(g);
+        }
+        partial.push(s);
+    }
+    Some(partial)
+}
+
+/// The face loop as relay 65 of track D wrote it (each range's values computed on the threads,
+/// then stored in order on one thread): kept for a copy whose face columns are missing or short,
+/// where the store fails as FreeSurfer's would.
+fn mp_triangle_faces_stored(
+    g: &mut Globals,
+    mp: &mut MrisMp,
+    ranges: &[(i32, i32)],
+    use_atan2f: bool,
+) {
+    let parts = crate::par::map_ranges(g.threads, ranges, &*mp, |mp, lo, hi| {
         let rip = shared(&mp.f_ripflag, "f_ripflag");
         let mut faces = Vec::with_capacity(hi - lo);
         let (mut s, mut note) = (0.0f64, false);
@@ -1785,6 +1892,10 @@ fn mp_compute_triangle_properties(
         partial.push(s);
     }
     mp.total_area = romp_total(0.0, &partial) as f32;
+}
+
+/// `mrismp_ComputeTriangleProperties`' vertex loop: each unripped vertex's area from its faces'.
+fn mp_vertex_areas(g: &Globals, sg: &SurfGlobals, mp: &mut MrisMp, mris: &Mris) {
     let mut v_area = mp.v_area.take();
     {
         let m: &MrisMp = mp;

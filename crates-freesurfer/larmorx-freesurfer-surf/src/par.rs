@@ -185,9 +185,122 @@ where
     })
 }
 
+/// [`map_ranges`] whose calls also write their own part of the output (relay 68 of track D: no
+/// full-length array of values waits for one thread to store it): `outs[k]`, the caller's mutable
+/// views cut at range `k`'s bounds, goes to range `k`'s call, on that call's thread. The ranges'
+/// results come back in order, as [`map_ranges`]'s; each range writes only its own views, so the
+/// outputs are the one thread's at any count.
+pub(crate) fn map_ranges_with<S, C, R, F>(
+    threads: usize,
+    ranges: &[(i32, i32)],
+    state: &S,
+    outs: Vec<C>,
+    f: F,
+) -> Vec<R>
+where
+    S: Sync,
+    C: Send,
+    R: Send,
+    F: Fn(&S, usize, usize, C) -> R + Sync,
+{
+    assert_eq!(outs.len(), ranges.len(), "one output view per range");
+    let n = ranges.len();
+    let range = |&(lo, hi): &(i32, i32)| {
+        (
+            usize::try_from(lo).unwrap_or(0),
+            usize::try_from(hi).unwrap_or(0),
+        )
+    };
+    let total: usize = ranges
+        .iter()
+        .map(|r| {
+            let (lo, hi) = range(r);
+            hi.saturating_sub(lo)
+        })
+        .sum();
+    let mut items: Vec<(usize, usize, C)> = ranges
+        .iter()
+        .zip(outs)
+        .map(|(r, c)| {
+            let (lo, hi) = range(r);
+            (lo, hi, c)
+        })
+        .collect();
+    if threads <= 1 || n < 2 || total < MIN_PARALLEL {
+        return items
+            .into_iter()
+            .map(|(lo, hi, c)| f(state, lo, hi, c))
+            .collect();
+    }
+    let nt = threads.min(n);
+    let f = &f;
+    std::thread::scope(|sc| {
+        // the same parts as map_ranges' (part k: ranges k n / nt to (k + 1) n / nt), split off
+        // from the end
+        let mut hs = Vec::with_capacity(nt);
+        for k in (0..nt).rev() {
+            let part = items.split_off(k * n / nt);
+            hs.push(sc.spawn(move || {
+                part.into_iter()
+                    .map(|(lo, hi, c)| f(state, lo, hi, c))
+                    .collect::<Vec<R>>()
+            }));
+        }
+        hs.into_iter()
+            .rev()
+            .flat_map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+            .collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each range writes its own views and the results come in order, at any thread count.
+    #[test]
+    fn ranges_with_views_same_as_plain_loop() {
+        for n in [0usize, 1, 5000, 70_000] {
+            let ranges: Vec<(i32, i32)> = {
+                let parts = 64.min(n.max(1));
+                (0..parts)
+                    .map(|k| ((k * n / parts) as i32, ((k + 1) * n / parts) as i32))
+                    .collect()
+            };
+            let input: Vec<u64> = (0..n as u64)
+                .map(|i| i * 2_654_435_761 % 1_000_003)
+                .collect();
+            let mut want = vec![0u64; n];
+            for (i, w) in want.iter_mut().enumerate() {
+                *w = input[i] * 3 + 1;
+            }
+            let want_sums: Vec<u64> = ranges
+                .iter()
+                .map(|&(lo, hi)| input[lo as usize..hi as usize].iter().sum())
+                .collect();
+            for threads in [1, 2, 3, 8] {
+                let mut out = vec![0u64; n];
+                let mut views = Vec::new();
+                let mut rest: &mut [u64] = &mut out;
+                let mut pos = 0;
+                for &(lo, hi) in &ranges {
+                    let (_, r) = std::mem::take(&mut rest).split_at_mut(lo as usize - pos);
+                    let (v, r) = r.split_at_mut((hi - lo) as usize);
+                    views.push(v);
+                    rest = r;
+                    pos = hi as usize;
+                }
+                let sums = map_ranges_with(threads, &ranges, &input, views, |inp, lo, hi, v| {
+                    for i in lo..hi {
+                        v[i - lo] = inp[i] * 3 + 1;
+                    }
+                    inp[lo..hi].iter().sum::<u64>()
+                });
+                assert_eq!(out, want, "n {n} threads {threads}");
+                assert_eq!(sums, want_sums, "n {n} threads {threads}");
+            }
+        }
+    }
 
     /// The stores come in increasing order with the plain loop's values, at any thread count, for
     /// lengths around the block and the parallel threshold.

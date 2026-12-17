@@ -30,7 +30,8 @@
 //! the exact ln x. The fast path's absolute error bound fails the rounding test for nearly
 //! every input within about 2^-14 of 1 (whose logarithm is small), so those inputs took the
 //! 128-bit accurate path: about 195 ns a call against about 3 ns now on the machine that made
-//! the records (`log(1 + exp(-k))`, FreeSurfer's Jacobian energy, calls it at every node).
+//! the records (found by the speed of FreeSurfer's `mri_ca_register` replica in its default
+//! mode, whose arguments are often that close to 1).
 //! Checked against CORE-MATH's C `cr_log` on the band and on its hard cases
 //! (`validation/probes/coremath-log-near1`).
 //

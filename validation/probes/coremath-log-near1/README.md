@@ -6,9 +6,9 @@ The check of larmorx's one addition to the port of CORE-MATH's `log`
 (`larmorx_core::math::log1p`, the port of CORE-MATH's `cr_log1p`; `x - 1` is exact there by Sterbenz's
 lemma) instead of CORE-MATH's 128-bit accurate path. Both are the binary64 value nearest to the exact
 ln x, so no bit may move; this probe compares the new `log` with CORE-MATH's C `cr_log`, built from its
-source and called as a black box. Made by track A's relay 72 of FreeSurfer's port (mri_ca_register's
-default mode spent most of its extra time there: its Jacobian energy takes `log(1 + exp(-k))` at every
-node, an argument within about 2^-28 of 1).
+source and called as a black box. Made by track A's relay 72 of FreeSurfer's port (the replica of
+`mri_ca_register` spent most of its extra time in its default mode there, on arguments within about
+2^-28 of 1).
 
 Why: the fast path's error bound is absolute (about 2^-68.2), so next to 1, where the logarithm is
 small, its rounding test fails for nearly every argument and the accurate path runs. Measured on the

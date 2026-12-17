@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_351, FS_356, FS_359, FS_360};
-use larmorx_freesurfer_core::chklc::chklc;
+use larmorx_freesurfer_core::chklc::chklc_env;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
@@ -111,7 +111,8 @@ fn write_new(
     mris: &mut Mris,
     name: &str,
 ) -> Result<i32, Fatal> {
-    chklc(g);
+    // the program's first licence check leaves errno at 0 (relay 64 of track C)
+    chklc_env(g, io.env);
     let fname = strcpy_checked(g, io, name, "MRISwrite_new")?;
     Ok(match mris_file_name_type(g, &fname) {
         MRIS_ASCII_TRIANGLE_FILE => sfile::write_ascii(g, io, dir, mris, &fname),
@@ -696,7 +697,9 @@ pub fn read_over_alloc(
 ) -> Result<Option<Mris>, Fatal> {
     let fname = c_str(fname);
     let ty = mris_file_name_type(g, fname);
-    chklc(g);
+    // the program's first licence check leaves errno at 0 (relay 64 of track C: an error after
+    // `__MRISapplyFSGIIread`'s look for a `.gii` file prints no `strerror` line)
+    chklc_env(g, io.env);
     let Some((mut mris, version, done)) = read_by_type(g, sg, io, dir, fname, nvf_multiplier, ty)?
     else {
         return Ok(None);

@@ -1398,7 +1398,7 @@ defects! {
     FS_270 = "FS-270", "FreeSurfer", true,
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
     FS_271 = "FS-271", "FreeSurfer", true,
-        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1), in both modes for the clean room; the replica's reproduce mode gives FreeSurfer's crash (status 139) or its (null) and help (status 1)";
+        "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1) by default; reproduce keeps FreeSurfer's (null) and what follows for a kept name, and the message where FreeSurfer crashes (the replica: FreeSurfer's crash, status 139)";
     FS_272 = "FS-272", "FreeSurfer", true,
         "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
     FS_273 = "FS-273", "FreeSurfer", true,
@@ -1415,6 +1415,14 @@ defects! {
         "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
     FS_279 = "FS-279", "FreeSurfer", true,
         "mri_ca_register's renormalisation (and mri_ca_label's) builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means (reproduce: the first frame's); for an image of bytes the frames after the first never reach a fit in either mode (only the first frame survives the structures' erosion)";
+    FS_280 = "FS-280", "FreeSurfer", true,
+        "mri_ca_register -VF with a file that cannot be made writes the vector field through no stream, a crash after the last registration, before the morph is written; larmorx ends there with 'could not open vector field file <file> for writing' (status 255) in both modes";
+    FS_1483 = "FS-1483", "FreeSurfer", true,
+        "mri_ca_register -ri: a line whose label, scale and offset do not all read keeps the previous line's values for the fields not read (on a file's first line, values never set: memory contents), and a label outside 0 to 5,307 is written outside the tables; corrected: a clear error, status 1 (reproduce keeps the previous line's values on a later line)";
+    FS_1484 = "FS-1484", "FreeSurfer", true,
+        "mri_ca_register -scale_smoothness 0 divides the distance weight by 16 after each pass but the last while the smoothness and elastic weights are divided by 4, and does not restore the distance weight at the registration's end, so each later registration starts from the reduced weight (only with -DIST): kept in both modes until measured";
+    FS_1486 = "FS-1486", "FreeSurfer", true,
+        "mri_ca_register never blurs a 16-bit unsigned input: its Gaussian convolution into the input's type refuses the type in each of its three passes ('MRIconvolve1d: unsupported dst pixel format 10' on standard error, three lines per blur) and leaves the input as it was, so the registrations' blurs give the unblurred input and -B does nothing; corrected: blurred as the other integer inputs are, each pass rounded to the nearest integer (reproduce: FreeSurfer's lines and the unblurred input)";
     FS_331 = "FS-331", "FreeSurfer", true,
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,
@@ -2240,7 +2248,7 @@ defects! {
     FS_402 = "FS-402", "FreeSurfer", true,
         "reading a Bruker study's voxels takes 2 bytes per voxel whatever the data type: a 32-bit volume (RECO_wordtype _32BIT_SGN_INT) gets only the first half of each row from the file and zeros after it";
     FS_403 = "FS-403", "FreeSurfer", true,
-        "reading a Bruker study whose 2dseq file is shorter than the volume crashes (the volume is freed twice)";
+        "reading a Bruker study whose 2dseq file is shorter than the volume crashes FreeSurfer";
     FS_404 = "FS-404", "FreeSurfer", true,
         "reading a Bruker study ignores RECO_byte_order: a big-endian 2dseq is read in the machine's byte order, so its values are wrong";
     FS_405 = "FS-405", "FreeSurfer", true,
@@ -3717,8 +3725,26 @@ defects! {
         "mri_tessellate given a label value that is not a number tessellates the label 0 (the background) without a word: larmorx ends with an error (exit status 1) by default (reproduce: FreeSurfer's)";
     FS_1340 = "FS-1340", "FreeSurfer", true,
         "mri_tessellate sizes two of its tables as 600 and 800 times a slice's voxels in int arithmetic: for slices of more than 3,579,139 voxels the size wraps, so the program stops with 'Cannot calloc()' (a negative size) or writes past a table too small (a crash); larmorx's tables are what the program uses by default, noted (reproduce: FreeSurfer's end)";
+    FS_1136 = "FS-1136", "FreeSurfer", true,
+        "mris_smooth -g: a vertex whose Gaussian curvature lies 2^31 or more histogram bins above the smallest is never marked for smoothing (its bin number, past the range of int, becomes INT_MIN on x86-64): larmorx marks it by default (reproduce: unmarked), noted";
+    FS_1137 = "FS-1137", "FreeSurfer", true,
+        "mris_smooth -g with a count of smoothing steps whose halving never gives exactly 2 (3, 5, 6, 7, ..., 0, 1 or a negative count) never ends: larmorx takes a count below 2 as the last stage by default; reproduce ends with an error where FreeSurfer loops forever";
+    FS_1138 = "FS-1138", "FreeSurfer", true,
+        "mris_smooth given an option without its value (the last argument) reads past its arguments and crashes (signal 11): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
+    FS_1139 = "FS-1139", "FreeSurfer", true,
+        "mris_smooth copies a curvature or area name (-c, -b) or a -g snapshot's name into a 1,024-byte buffer that the official build checks: 1,024 bytes or more abort it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1396 = "FS-1396", "FreeSurfer", true,
+        "mris_extract_main_component ends with status 0 (after its last message, done) when its output surface cannot be written: larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+    FS_1397 = "FS-1397", "FreeSurfer", true,
+        "mris_extract_main_component numbers a surface's connected components in 16-bit vertex marks: from the 32,768th component on the numbers do not fit, so no further vertex joins a component (each later vertex is printed as a component of its own with nothing counted, X=0 at (-nan, -nan, -nan)), and from the 65,537th the numbers wrap onto earlier ones, whose vertices may then be kept with the main component; larmorx numbers them in full by default (reproduce: FreeSurfer's), noted when a surface has more than 32,767 components";
+    FS_1398 = "FS-1398", "FreeSurfer", true,
+        "mris_defects_pointset counts the defects by each vertex's defect number truncated toward zero, but places a vertex by its number minus 1 (in single precision) truncated: a number between 0 and 1 then joins defect 1 (and with no number of 1 or more the program crashes, status 139), and a number of 2^24 or more whose single-precision value minus 1 rounds back up is placed past the last defect and left out; larmorx places every vertex by its truncated number by default (reproduce: FreeSurfer's places, the crash and the vertex left out), noted";
+    FS_1399 = "FS-1399", "FreeSurfer", true,
+        "mris_defects_pointset with a label holding a vertex number beyond the surface's vertices prints the mask's error and then crashes (status 139); larmorx gives a clear error by default (status 1)";
+    FS_1400 = "FS-1400", "FreeSurfer", true,
+        "mris_defects_pointset ends with status 0 (after its last message, done) when its point set cannot be written: larmorx ends with status 1 and an error by default (reproduce: 0)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

@@ -31,12 +31,15 @@ use larmorx_freesurfer_core::histo::{
 };
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{
-    MATRIX_REAL, Matrix, matrix_alloc, matrix_alloc2, matrix_multiply,
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_alloc2, matrix_copy, matrix_multiply,
 };
 use larmorx_freesurfer_core::matrix_decomp::{
     matrix_condition_number, matrix_eigen_system, matrix_svd_eigen_values, matrix_svd_inverse,
 };
-use larmorx_freesurfer_core::matrix_ops::{matrix_identity, matrix_transpose};
+use larmorx_freesurfer_core::matrix_ops::{
+    fzero, matrix_identity, matrix_is_zero, matrix_transpose,
+};
+use larmorx_freesurfer_core::numerics::open_svdcmp;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 
@@ -58,6 +61,115 @@ fn alloc(g: &mut Globals, io: &mut Io, rows: i32, cols: i32) -> Result<Matrix, F
 
 fn alloc2(g: &mut Globals, io: &mut Io, rows: i32, cols: i32) -> Result<Matrix, Fatal> {
     Ok(matrix_alloc2(g, io.out, io.err, rows, cols, MATRIX_REAL)?.expect("a matrix"))
+}
+
+/// The matrices [`condition_and_inverse`] works in, made once per call of the second fundamental
+/// form and reused at every vertex (speed, relay 67 of track D: FreeSurfer keeps them in stack
+/// buffers; each is wholly written before it is read, or, `mw`, only its diagonal is ever
+/// written, so a reused one gives the fresh one's numbers).
+struct SvdScratch {
+    u: Matrix,
+    w: Matrix,
+    v: Matrix,
+    mw: Matrix,
+    ut: Matrix,
+    tmp: Matrix,
+}
+
+impl SvdScratch {
+    /// For an `n` x `n` matrix.
+    fn new(g: &mut Globals, io: &mut Io, n: i32) -> Result<SvdScratch, Fatal> {
+        Ok(SvdScratch {
+            u: alloc2(g, io, n, n)?,
+            w: alloc(g, io, 1, n)?,
+            v: alloc(g, io, n, n)?,
+            mw: alloc2(g, io, n, n)?,
+            ut: alloc2(g, io, n, n)?,
+            tmp: alloc2(g, io, n, n)?,
+        })
+    }
+}
+
+/// `MatrixConditionNumber(m)` then `MatrixSVDInverse(m, m_inverse)` (the condition number, and
+/// whether the inverse was made), the singular value decomposition computed once (speed, relay 66
+/// of track D: FreeSurfer decomposes the same matrix in each function; the decomposition is a
+/// function of the matrix alone, so the second gives the first's numbers). For a square real
+/// matrix that is not all zeros (`MatrixIsZero`) whose decomposition succeeds with nothing on
+/// standard error: the condition number from the singular values as `MatrixConditionNumber` takes
+/// it (the largest magnitude over the smallest, the first value as it is; `1e8` when the smallest
+/// is below `FLT_EPSILON`) and the inverse as `MatrixSVDInverse` makes it (`V diag(1/w) Uᵀ`, the
+/// values below `1e-4` of the largest dropped). Any other case (a failed decomposition prints its
+/// lines once in each function) calls the two functions, on `m_inverse` cleared first (the fresh
+/// matrix FreeSurfer gives them). `sc` holds `m`'s size (relay 67: reused matrices).
+fn condition_and_inverse(
+    g: &mut Globals,
+    io: &mut Io,
+    m: &Matrix,
+    m_inverse: &mut Matrix,
+    sc: &mut SvdScratch,
+) -> Result<(f32, bool), Fatal> {
+    let both =
+        |g: &mut Globals, io: &mut Io, m_inverse: &mut Matrix| -> Result<(f32, bool), Fatal> {
+            m_inverse.data_mut().fill(0.0);
+            let c = matrix_condition_number(g, io.out, io.err, m)?;
+            let inv = matrix_svd_inverse(g, io.out, io.err, m, Some(m_inverse))?;
+            Ok((c, !inv.is_null()))
+        };
+    let (rows, cols) = (m.rows, m.cols);
+    if m.mtype != MATRIX_REAL || rows != cols || rows < 1 || matrix_is_zero(g, io.err, m) != 0 {
+        return both(g, io, m_inverse);
+    }
+    debug_assert!(sc.u.rows == rows && sc.u.cols == cols);
+    let SvdScratch {
+        u,
+        w,
+        v,
+        mw,
+        ut,
+        tmp,
+    } = sc;
+    matrix_copy(g, io.out, io.err, Some(m), Some(u))?;
+    let mut held: Vec<u8> = Vec::new();
+    if open_svdcmp(g, &mut held, u, w, v) != NO_ERROR || !held.is_empty() {
+        return both(g, io, m_inverse);
+    }
+    // MatrixConditionNumber's (rows <= cols: every singular value)
+    let mut wmin = w.relt(1, 1);
+    let mut wmax = wmin;
+    for row in 2..=rows {
+        let wi = w.relt(1, row).abs();
+        if wi > wmax {
+            wmax = wi;
+        }
+        if wi < wmin {
+            wmin = wi;
+        }
+    }
+    let cond = if fzero(f64::from(wmin)) {
+        1e8
+    } else {
+        div(wmax, wmin)
+    };
+    // MatrixSVDInverse's, after its decomposition (`mw`'s off-diagonal elements stay 0)
+    let mut big = 0.0f32;
+    for row in 1..=rows {
+        let a = w.relt(1, row).abs();
+        if a > big {
+            big = a;
+        }
+    }
+    let small = (1e-4 * f64::from(big)) as f32;
+    for row in 1..=rows {
+        let x = w.relt(1, row);
+        let inv = if x.abs() < small { 0.0 } else { div(1.0, x) };
+        mw.set_relt(row, row, inv);
+    }
+    matrix_transpose(g, io.out, io.err, u, Some(ut))?;
+    if matrix_multiply(g, io.out, io.err, Some(mw), Some(ut), Some(tmp))?.is_null() {
+        return Ok((cond, false));
+    }
+    let r = matrix_multiply(g, io.out, io.err, Some(v), Some(tmp), Some(m_inverse))?;
+    Ok((cond, !r.is_null()))
 }
 
 /// `MRIScomputeSecondFundamentalForm(mris)`: [`compute_second_fundamental_form_thresholded`]
@@ -123,6 +235,26 @@ pub fn compute_second_fundamental_form_thresholded(
     let mut v_c = alloc(g, io, 3, 1)?;
     let mut m_q = alloc(g, io, 2, 2)?;
     let mut m_eigen = alloc(g, io, 2, 2)?;
+    // the fit's matrices made once and reused at every vertex (speed, relay 67 of track D): `m_U`
+    // (`vtotal` x 3) kept as its three columns and `v_z` as a column, both cleared at each vertex
+    // as FreeSurfer's fresh ones are; `Uᵀ U` and `Uᵀ z` summed from the columns as
+    // `MatrixMultiply` of `m_U`'s transpose sums them ([`dot_float`] of the transpose's row and
+    // the other's column); the 3 x 3 products in matrices written whole at each vertex
+    let mut ucols: [Vec<f32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut zcol: Vec<f32> = Vec::new();
+    let mut m_tmp2 = alloc2(g, io, 3, 3)?;
+    let mut m_inverse = alloc2(g, io, 3, 3)?;
+    let mut m_tmp1 = alloc2(g, io, 3, 1)?;
+    let mut svd = SvdScratch::new(g, io, 3)?;
+    // each vertex's position and rip flag in a column (speed, relay 67: a neighbour's whole record
+    // cost its cache lines per neighbour; nothing here moves a vertex or changes a flag)
+    let pos: Vec<([f32; 3], bool)> = mris
+        .vertices
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(|v| ([v.x, v.y, v.z], v.ripflag != 0))
+        .collect();
     mris.Kmin = 10000.0;
     mris.Hmin = 10000.0;
     mris.Kmax = -10000.0;
@@ -153,12 +285,12 @@ pub fn compute_second_fundamental_form_thresholded(
         if vtotal <= 0 {
             continue;
         }
-        let nbrs: Vec<usize> = vt.v.as_deref().unwrap_or(&[])[..vtotal as usize]
-            .iter()
-            .map(|&x| x as usize)
-            .collect();
-        let mut m_u = alloc(g, io, vtotal, 3)?;
-        let mut v_z = alloc(g, io, vtotal, 1)?;
+        let nv = vtotal as usize;
+        let nbrs: &[i32] = &vt.v.as_deref().unwrap_or(&[])[..nv];
+        for c in ucols.iter_mut().chain(std::iter::once(&mut zcol)) {
+            c.clear();
+            c.resize(nv, 0.0);
+        }
         let mut rsq_thresh = orig_rsq_thresh;
         let mut niter = 0;
         let (mut kmin, mut kmax);
@@ -166,22 +298,26 @@ pub fn compute_second_fundamental_form_thresholded(
             kmin = 10000.0f32;
             kmax = -10000.0f32;
             let mut n = 0i32;
-            for &nb in &nbrs {
-                let vn = mris.vertex(nb);
-                if vn.ripflag != 0 {
+            for &nb in nbrs {
+                let (q, ripped) = match pos.get(nb as usize) {
+                    Some(&(q, r)) => (q, r),
+                    None => {
+                        let vn = mris.vertex(nb as usize);
+                        ([vn.x, vn.y, vn.z], vn.ripflag != 0)
+                    }
+                };
+                if ripped {
                     continue;
                 }
-                let y = [sub(vn.x, p[0]), sub(vn.y, p[1]), sub(vn.z, p[2])];
-                let uf = add(add(mul(e1[0], y[0]), mul(e1[1], y[1])), mul(e1[2], y[2]));
-                let vf = add(add(mul(y[1], e2[1]), mul(y[0], e2[0])), mul(y[2], e2[2]));
+                let (uf, vf, z) = tangent_offset(q, p, e1, e2, nrm);
                 let (ui, vi) = (f64::from(uf), f64::from(vf));
                 let uu = mul64(ui, ui);
                 let vv = mul64(vi, vi);
-                m_u.set_relt(n + 1, 1, uu as f32);
-                m_u.set_relt(n + 1, 2, mul64(add64(ui, ui), vi) as f32);
-                m_u.set_relt(n + 1, 3, vv as f32);
-                let z = add(add(mul(nrm[0], y[0]), mul(nrm[1], y[1])), mul(nrm[2], y[2]));
-                v_z.set_relt(n + 1, 1, z);
+                let row = n as usize;
+                ucols[0][row] = uu as f32;
+                ucols[1][row] = mul64(add64(ui, ui), vi) as f32;
+                ucols[2][row] = vv as f32;
+                zcol[row] = z;
                 let rsq = add64(vv, uu) as f32;
                 // FZERO(rsq) is false for a NaN
                 if (rsq >= f32::EPSILON || rsq.is_nan()) && f64::from(rsq) > rsq_thresh {
@@ -202,35 +338,23 @@ pub fn compute_second_fundamental_form_thresholded(
                 break;
             }
         }
-        let mut m_ut = alloc2(g, io, m_u.cols, m_u.rows)?;
-        matrix_transpose(g, io.out, io.err, &m_u, Some(&mut m_ut))?;
-        let mut m_tmp2 = alloc2(g, io, m_ut.rows, m_u.cols)?;
-        matrix_multiply(
-            g,
-            io.out,
-            io.err,
-            Some(&m_ut),
-            Some(&m_u),
-            Some(&mut m_tmp2),
-        )?;
-        let cond_no = matrix_condition_number(g, io.out, io.err, &m_tmp2)?;
-        let mut m_inverse = alloc2(g, io, m_tmp2.cols, m_tmp2.rows)?;
-        let inv = matrix_svd_inverse(g, io.out, io.err, &m_tmp2, Some(&mut m_inverse))?;
+        // m_tmp2 = Uᵀ U
+        for r in 0..3 {
+            for c in 0..3 {
+                m_tmp2.set_relt(r as i32 + 1, c as i32 + 1, dot_float(&ucols[r], &ucols[c]));
+            }
+        }
+        let (cond_no, inverted) = condition_and_inverse(g, io, &m_tmp2, &mut m_inverse, &mut svd)?;
         let mut evalues = [0.0f32; 3];
-        if inv.is_null() {
+        if !inverted {
             nbad += 1;
             let rows = m_eigen.rows;
             matrix_identity(g, io.out, io.err, rows, Some(&mut m_eigen))?;
         } else {
-            let mut m_tmp1 = alloc2(g, io, m_ut.rows, v_z.cols)?;
-            matrix_multiply(
-                g,
-                io.out,
-                io.err,
-                Some(&m_ut),
-                Some(&v_z),
-                Some(&mut m_tmp1),
-            )?;
+            // m_tmp1 = Uᵀ z
+            for (r, col) in ucols.iter().enumerate() {
+                m_tmp1.set_relt(r as i32 + 1, 1, dot_float(col, &zcol));
+            }
             matrix_multiply(
                 g,
                 io.out,
@@ -323,6 +447,45 @@ pub fn compute_second_fundamental_form_thresholded(
     }
     remove_outliers(g, io, dir, mris, pct_thresh)?;
     Ok(NO_ERROR)
+}
+
+/// A neighbour's offset `y = q - p` in the vertex's tangent plane and along its normal: `(e1 . y,
+/// e2 . y, n . y)` in `float`, in the official build's operand order. In plain arithmetic first
+/// (speed, relay 67 of track D): the same operations in the same order give the same bits unless a
+/// NaN arises, and a NaN anywhere stays in the result it feeds; such a neighbour is computed again
+/// with SSE's NaN rules.
+#[inline(always)]
+fn tangent_offset(
+    q: [f32; 3],
+    p: [f32; 3],
+    e1: [f32; 3],
+    e2: [f32; 3],
+    nrm: [f32; 3],
+) -> (f32, f32, f32) {
+    let y = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    let uf = e1[0] * y[0] + e1[1] * y[1] + e1[2] * y[2];
+    let vf = y[1] * e2[1] + y[0] * e2[0] + y[2] * e2[2];
+    let z = nrm[0] * y[0] + nrm[1] * y[1] + nrm[2] * y[2];
+    if !(uf.is_nan() || vf.is_nan() || z.is_nan()) {
+        return (uf, vf, z);
+    }
+    tangent_offset_sse(q, p, e1, e2, nrm)
+}
+
+#[cold]
+#[inline(never)]
+fn tangent_offset_sse(
+    q: [f32; 3],
+    p: [f32; 3],
+    e1: [f32; 3],
+    e2: [f32; 3],
+    nrm: [f32; 3],
+) -> (f32, f32, f32) {
+    let y = [sub(q[0], p[0]), sub(q[1], p[1]), sub(q[2], p[2])];
+    let uf = add(add(mul(e1[0], y[0]), mul(e1[1], y[1])), mul(e1[2], y[2]));
+    let vf = add(add(mul(y[1], e2[1]), mul(y[0], e2[0])), mul(y[2], e2[2]));
+    let z = add(add(mul(nrm[0], y[0]), mul(nrm[1], y[1])), mul(nrm[2], y[2]));
+    (uf, vf, z)
 }
 
 /// A vertex's principal curvatures `k1`, `k2`, with `K = k1 k2` and `H = (k1 + k2) / 2`.

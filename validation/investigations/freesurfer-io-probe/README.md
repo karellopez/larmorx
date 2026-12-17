@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 6)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 7)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -11,7 +11,9 @@ b-value and gradient files, pulse-sequence names and gradient spaces of diffusio
 to §33: the volume formats' numbers and words, `mri_identify` and its format tests, the stem helpers,
 Bruker's study folders, GE Signa's header test and the DICOM format probe) and its part 5 (§34 to §39: mosaics and
 MATLAB `.mat` files written and read) and its part 6 (§40 to §47: volumes read by name, MGH and MGZ volumes, the
-tags after an MGH volume's data, FreeSurfer's `.xfm` reader, tkregister's registration files).
+tags after an MGH volume's data, FreeSurfer's `.xfm` reader, tkregister's registration files) and its part 7 (§48 to
+§55: Bruker ParaVision studies: a parameter line split, the reconstruction's sizes, the reconstruction, the
+acquisition, the geometry, a study read whole or as a header and its voxels).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -24,7 +26,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39 and §47: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47 and §55: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -219,13 +221,36 @@ FreeSurfer's 1,024-byte limits from it).
 
 `MRIreadType` is not called: it runs FreeSurfer's licence check first (§42 says what it adds).
 
+### Commands of part 7
+
+Part 7's commands that read files take part 4's last argument `F`, the case's files; the names they are given are
+relative to `fx` (`w/...`). A **reconstruction record printed** is its fields in order: the transposition, the field
+of view (three double bits), the sizes (three integers), the Fourier sizes (three), the voxel sizes (three double
+bits), the offsets (three), the read, phase and slice offsets (double bits), the gradient matrix (nine double bits),
+the type and the dimension. Before a reader is called, each of the caller's variables holds a mark: integers -7,
+doubles -7.0 (so a value the file does not give shows as the mark). Messages that name a file name it as given
+(relative); the fixture's absolute folder is printed as `<fx>` as in part 6.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `bsp S` | `splitParameterValue(line, name, value)`: `line` a buffer of the string `S`'s bytes and a zero byte (`S` at most 4,000 bytes); `name` and `value` buffers of 4,096 bytes each holding the string `?` first (the readers' own buffers are smaller: FS-259) [§49] | the result, the name, the value and the line afterwards (each a string, to its first zero byte) |
+| `bd3 S F` | the case's files `F`; `readBrukerD3proc(S, &width, &height, &depth, &type, &frames)`, the five integers at -7 [§50] | the result, the five integers and `errno` |
+| `brc S F` | `readBrukerReco(S, &record)`, the record's fields at their marks [§51] | the result, the record printed and `errno` |
+| `bacq S F` | `readBrukerAcqp(S, &TR, &TE, &TI, &flip, &record)`, the four doubles at -7.0 and the record's fields at their marks [§52] | the result, the four doubles' bits, the record printed and `errno` |
+| `bvx w h d R` | a volume header of the extents `w h d` (`MRIallocHeader(w, h, d, MRI_UCHAR, 1)`), then `buildVoxToRASTransform(volume, &record)` with the record `R` given as one token, `<transposition>,<dimension>,<voxel sizes x3>,<offsets x3>,<read>,<phase>,<slice>,<gradient matrix x9>` (doubles as their 16 hex digits; the fields not given at their marks) [§53] | the result; the volume's centre (c_r, c_a, c_s), direction cosines (x_r, x_a, x_s, y_r, ..., z_s) and voxel sizes as float bits (15); the RAS flag |
+| `bkr v S F` | `brukerRead(S, v)` (`v` 1: with the voxels) [§54] | the volume (part 6's form) and `errno` |
+| `brv t w h d S F` or `brv null S F` | a volume `MRIalloc(w, h, d, t)` (zeros; or no volume), then `readBrukerVolume(volume, S)` [§54] | the result; when it is 1 the volume (part 6's form), else `-` (on 0 the call has freed the volume); `errno` |
+
+A study is read through `mri_read` with part 6's `mrd` (`mrd 18 0 <study> F` by its type, `mrd -1 0 <study> F` found by
+its name). Part 7's commands cannot reach the licence check (`licence_reach.py`, below).
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
 (`FREESURFER_HOME` or `FS_LICENSE` naming it). Parts 1 to 5's commands cannot reach it; part 6's six commands, `mgr`,
 `mrd`, `mrh`, `mri`, `rrr` and `xfm`, can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec
 writer's or the orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a
-volume reader which checks the licence). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
+volume reader which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
 above 0 (`+gdiagno=`) on one of them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets
 `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`; the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only,
 so a call that reaches the check ends with `FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence
@@ -390,9 +415,19 @@ Part 3's groups (relay 26 of the spec finisher):
   with the file absent (`mri_identify` and the MINC test); folders with a format's extension; the MGH test's names
   (FS-223); the extension and stem helpers' short and dotless names (FS-226); Genesis and COR names; every test on a
   missing name, a folder and an unreadable file; Bruker's messages; names of 1,032 and 2,002 bytes (FS-221).
-- Part 5's lines carry an alarm of 1 second (`@1`; the 1,001 variables of `irules5` 10): FreeSurfer's `.mat`
-  readers go on through the numbers of a matrix they could not allocate, which with 2^24 rows or more does not end
-  (`TIMEOUT`); every other call takes milliseconds.
+- Part 5's lines carry an alarm of 1 second (`@1`; the 1,001 variables of `irules5` 10; `imat4` and `imatz` 3 since
+  relay 34): FreeSurfer's `.mat` readers go on through the numbers of a matrix they could not allocate, which with
+  2^24 rows or more does not end (`TIMEOUT`), or until the call's 1 GiB of address space is full (`CRASH`); every
+  other call takes milliseconds. `alarm_times.py` measured each call of `imat4` and `imatz` with a longer alarm in
+  the four runs (relay 34, seed 7, 6 seconds): their calls that finish with a result take at most 0.8 s (the guard
+  allocator's runs included), the others crash after 0.3 to 6 s as the reading fills the address space, or never
+  end. So those two groups take 3 seconds, and their `TIMEOUT` lines are hashed as no result, as their crashes are
+  (`Batch.timeout_unstable`): whether such a reading crashes before the alarm or reaches it depends on the
+  machine's load, and with the alarm of 1 second their hashes moved from pass to pass (relay 33).
+
+    scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-io-probe/alarm_times.py \
+        --probe <workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe --scratch <folder> \
+        --groups imat4,imatz [--seed 7] [--alarm 6] [--envs 4]
 - `imos` (503, §35): `VolSS2MosSS` and `MosSS2VolSS` on image sizes of 1 to 12 and 0, -1, -8, -2147483648,
   2147483647, 2^20; mosaics a whole number of tiles, a few pixels off, or of such sizes; coordinates inside, at the
   edges and extreme; the flag's place given on 80 % of the lines; `CheckMosaic` twice; `Matlab_Install_printf`.
@@ -478,3 +513,20 @@ Part 3's groups (relay 26 of the spec finisher):
   parts: no unexplained line with `--mode fix`; with `--mode reproduce` 2 lines whose result depends on the
   environment's size (FS-189's `ctr`, FS-245's `mlr 2`), allowed for a candidate that notes those defects (the
   spec's §47.3).
+- Relay 34 (2026-12-16): `imat4` and `imatz` with an alarm of 3 seconds and their timeouts hashed as no result
+  (`alarm_times.py`'s measure, above): `imat4` `f218662f...` and `imatz` `2f09d56f...` the same in five passes at seed
+  7 (the cache refreshed, twice from it, twice without it beside three other passes of the probe; `imatz`'s timeouts
+  counted 23, 28 and 29), `447cbefd...` and `0cc2af0e...` twice at seed 13; the probe as its own candidate on them: none
+  unexplained with `--mode fix`, one FS-245 line (the environment's size) with `--mode reproduce`, as before (the
+  spec's §39.2 and §39.3; log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`).
+- Relay 35 (2026-12-16), the prebuilt probe from `fb67c254` (parts 1 to 7, `a7fb7edf...`): part 7's five groups (1,684
+  calls: `ibsp` 300, `ibrk` 600, `ibvx` 300, `ibkr` 400 with 63 memory or crash lines (41 crashes of FS-403, 22
+  memory lines of FS-401) and 1 exit, `irules7` 84) and parts 1 to 6 the same in five passes at seed 7 (the cache
+  refreshed, twice from it, twice without it); seed 13 without the cache (the spec's §55.2); parts 1 to 6: 32 of their 34
+  hashes unchanged, `irules2` and `imat4` changed on memory lines and `irules2` also on its 2 `fsr` lines of a number cut
+  by the end of the file (`dump_diff.py` against relay 34's build run from a path of the official one's length, which
+  gives the recorded hashes exactly; the spec's §18.2 and §39.2). The probe as its own candidate over all seven parts
+  (16,577 calls): none unexplained with `--mode fix`; with `--mode reproduce` 1 line whose result depends on the
+  environment's size (FS-189's `ctr` of `irules2`), as before (log `oracles/logs/fs-io-probe-r35-final-2026-12-16.log`;
+  `irules7` re-recorded once its whole studies stopped depending on the seed, log
+  `oracles/logs/fs-io-probe-r35-irules7-2026-12-16.log`).

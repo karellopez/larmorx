@@ -451,14 +451,27 @@ pub fn vnl_svd_f32_full(m: &[f32], rows: usize, cols: usize) -> SvdF32 {
     // ever (ITK-116). The state the next pass reads (s, e, m, iter; a NaN counted as one, as its
     // bits decide nothing) is compared with one saved at the powers of two (Brent's cycle
     // detection); U and V never feed back.
-    let state = |s: &[f32], e: &[f32], m: usize, iter: usize| -> Vec<u32> {
-        let b = |y: &f32| if y.is_nan() { u32::MAX } else { y.to_bits() };
-        let mut v: Vec<u32> = s.iter().chain(e.iter()).map(b).collect();
-        v.push(m as u32);
-        v.push(iter as u32);
-        v
+    // (the state compared in place with the saved one, which is rewritten in place: no
+    // allocation per pass; speed, relay 67 of FreeSurfer's track D)
+    let bits = |y: &f32| if y.is_nan() { u32::MAX } else { y.to_bits() };
+    let save = |saved: &mut Vec<u32>, s: &[f32], e: &[f32], m: usize, iter: usize| {
+        saved.clear();
+        saved.extend(s.iter().chain(e.iter()).map(bits));
+        saved.push(m as u32);
+        saved.push(iter as u32);
     };
-    let mut saved = state(&s, &e, m_, iter);
+    let same = |saved: &[u32], s: &[f32], e: &[f32], m: usize, iter: usize| -> bool {
+        let k = s.len() + e.len();
+        saved.len() == k + 2
+            && saved[k] == m as u32
+            && saved[k + 1] == iter as u32
+            && s.iter()
+                .chain(e.iter())
+                .map(bits)
+                .eq(saved[..k].iter().copied())
+    };
+    let mut saved = Vec::with_capacity(s.len() + e.len() + 2);
+    save(&mut saved, &s, &e, m_, iter);
     let (mut power, mut steps) = (1u64, 0u64);
     while m_ != 0 {
         if iter >= maxit {
@@ -637,8 +650,7 @@ pub fn vnl_svd_f32_full(m: &[f32], rows: usize, cols: usize) -> SvdF32 {
                 m_ -= 1;
             }
         }
-        let now = state(&s, &e, m_, iter);
-        if now == saved {
+        if same(&saved, &s, &e, m_, iter) {
             info = m_;
             notices.push(crate::defects::Notice::new(
                 &crate::defects::ITK_116,
@@ -651,7 +663,7 @@ pub fn vnl_svd_f32_full(m: &[f32], rows: usize, cols: usize) -> SvdF32 {
         }
         steps += 1;
         if steps == power {
-            saved = now;
+            save(&mut saved, &s, &e, m_, iter);
             power = power.saturating_mul(2);
             steps = 0;
         }

@@ -27,5 +27,11 @@ Results (2026-12-15): the 22 golden cases' official value `3de8f49c...` equals t
 replayed with the replay tool (`python -m larmorx_validation freesurfer-replay run <run>
 mri_tessellate mri_tessellate:2`): 24 of 24 in both modes; their speed with
 `validation/probes/fs-speed/time_steps.py` (`docs/findings/freesurfer-mri-tessellate.md` §3, §4).
+The validation record `docs/validation/freesurfer-mri-tessellate.{json,md}` (relay 64, from a
+clean commit): `record.py` reads the replays' text (one file per mode), `prog.py --golden`'s and
+`--extra`'s output, the memory test's printed lines and `time_steps.py`'s JSON (its docstring has
+the command). Relay 64: the digest leaves out a GIFTI file's `UserName` and `Date` values (the
+official run comes from the oracle-output cache with the day it was stored; relay 63's `fsgii`
+case passed only because both sides ran within the same second).
 Never a diagnostic level above 0 on the official program (its licence check prints the licence
 file): `prog.py` refuses a `-diag` argument.

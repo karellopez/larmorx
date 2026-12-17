@@ -69,6 +69,20 @@ pub struct Settings {
     pub threads: Option<usize>,
     /// `-B`: blur the input once before the registration.
     pub blur: Option<f64>,
+    /// `-LH`: the right hemisphere's labels removed from the atlas (spec §4.11).
+    pub lh: bool,
+    /// `-RH`: the left hemisphere's labels removed from the atlas.
+    pub rh: bool,
+    /// `-NOCEREBELLUM`.
+    pub nocerebellum: bool,
+    /// `-write_gca`'s file (written only with `-align-after`).
+    pub write_gca: Option<Vec<u8>>,
+    /// `-scale_smoothness k`: two passes per registration.
+    pub scale_smoothness: Option<i32>,
+    /// `-RESET`: the original positions reset before registration 1 and before the last.
+    pub reset: bool,
+    /// `-VF`'s file.
+    pub vector_field: Option<Vec<u8>>,
     /// Options accepted whose methods this program does not have yet (they end the run after the
     /// parsing's messages: spec §2.4).
     pub unsupported: Vec<String>,
@@ -115,6 +129,13 @@ impl Default for Settings {
             transform: None,
             threads: None,
             blur: None,
+            lh: false,
+            rh: false,
+            nocerebellum: false,
+            write_gca: None,
+            scale_smoothness: None,
+            reset: false,
+            vector_field: None,
             unsupported: Vec::new(),
             diag: None,
             insertions: 0,
@@ -180,6 +201,23 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 }
             };
         }
+        // FS-271 (relay 34 of the spec): a missing name the option only keeps ends the program by
+        // default as a missing number does; `reproduce` keeps FreeSurfer's `(null)`.
+        macro_rules! kept {
+            () => {
+                match a.take() {
+                    Some(v) => Some(v),
+                    None if p.mode().reproduce() => {
+                        p.note(
+                            &larmorx_core::defects::FS_271,
+                            "a missing name an option only keeps printed as (null) (FreeSurfer reads past the arguments)",
+                        );
+                        None
+                    }
+                    None => return needs_more(p, &arg),
+                }
+            };
+        }
         let out = |p: &mut Process, line: String| {
             p.put_out(line.as_bytes());
             p.put_out(b"\n");
@@ -212,7 +250,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 );
             }
             "twm" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -235,22 +273,22 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "lh" => {
                 out(p, "removing right hemisphere labels".into());
-                s.unsupported.push(opt.clone());
+                s.lh = true;
             }
             "rh" => {
                 out(p, "removing left hemisphere labels".into());
-                s.unsupported.push(opt.clone());
+                s.rh = true;
             }
             "from_atlas" => out(p, "morphing diagnostics from atlas".into()),
             "write_grad" => out(p, "writing gradients each iteration".into()),
             "nocerebellum" => {
                 out(p, "removing cerebellum from atlas".into());
-                s.unsupported.push(opt.clone());
+                s.nocerebellum = true;
             }
             "write_gca" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing gca to file name {}", shown(&v)));
-                s.unsupported.push(opt.clone());
+                s.write_gca = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "min_avgs" => {
                 s.min_averages = atoi(&num!());
@@ -279,7 +317,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                         "{not}scaling smooothness coefficient (default=1), and setting npasses=2"
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.scale_smoothness = Some(k);
             }
             "nobright" => {
                 out(p, "removing bright non-brain structures...".into());
@@ -312,7 +350,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 out(p, format!("l_smoothness = {}", f("%2.2f", v)));
             }
             "samples" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing control points to {}...", shown(&v)));
             }
             "small" | "nsmall" => {
@@ -363,7 +401,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "tl" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("reading temporal lobe atlas from {}...", shown(&v)),
@@ -394,12 +432,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "reset" => {
                 out(p, "resetting metric properties...".into());
-                s.unsupported.push(opt.clone());
+                s.reset = true;
             }
             "vf" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing vector field to {}...", shown(&v)));
-                s.unsupported.push(opt.clone());
+                s.vector_field = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "insert" => {
                 // label intensity x y z whalf
@@ -432,7 +470,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "mask" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("using MR volume {} to mask input volume...", shown(&v)),
@@ -446,10 +484,10 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 }
             }
             "rusage" => {
-                a.take();
+                let _ = kept!();
             }
             "t2mask" => {
-                let v = a.take();
+                let v = kept!();
                 let t = atof(&num!());
                 out(
                     p,
@@ -462,8 +500,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "amask" => {
-                let v = a.take();
-                let w = a.take();
+                let v = kept!();
+                let w = kept!();
                 let t = atof(&num!());
                 out(
                     p,
@@ -510,8 +548,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 out(p, format!("using alpha={} degrees", f("%2.0f", v)));
             }
             "example" => {
-                let t1 = a.take();
-                let seg = a.take();
+                let t1 = kept!();
+                let seg = kept!();
                 out(
                     p,
                     format!(
@@ -523,14 +561,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "fsamples" | "isamples" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("writing transformed control points to {}...", shown(&v)),
                 );
             }
             "nsamples" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -541,7 +579,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "contrast" => out(p, "using contrast to find labels...".into()),
             "renorm" | "renormalize" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -559,7 +597,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 s.unsupported.push(opt.clone());
             }
             "flash_parms" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!(
@@ -571,7 +609,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "transonly" => out(p, "only computing translation parameters...".into()),
             "write_mean" => {
-                let v = a.take();
+                let v = kept!();
                 out(p, format!("writing gca means to {}...", shown(&v)));
             }
             "prior" => {
@@ -677,14 +715,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     ),
                 );
                 s.intensity_files.push(v);
-                s.unsupported.push(opt.clone());
             }
             "debug_voxel" => {
                 let v = [atoi(&num!()), atoi(&num!()), atoi(&num!())];
                 out(p, format!("debugging voxel ({}, {}, {})", v[0], v[1], v[2]));
             }
             "norm" => {
-                let v = a.take();
+                let v = kept!();
                 out(
                     p,
                     format!("intensity normalizing and writing to {}...", shown(&v)),
@@ -754,8 +791,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 match c {
                     b'?' | b'H' | b'U' => return Parsed::Help(Box::new(s)),
                     b'L' => {
-                        let m = a.take();
-                        let l = a.take();
+                        let m = kept!();
+                        let l = kept!();
                         out(
                             p,
                             format!(
@@ -783,14 +820,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                         out(p, format!("{not}disabling zero nodes"));
                     }
                     b'F' => {
-                        let v = a.take();
+                        let v = kept!();
                         out(
                             p,
                             format!("reading manually defined control points from {}", shown(&v)),
                         );
                     }
                     b'X' => {
-                        let v = a.take();
+                        let v = kept!();
                         out(
                             p,
                             format!("reading previous transform from {}...", shown(&v)),
@@ -831,7 +868,6 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                             format!("blurring input image with sigma={}", f("%2.3f", v)),
                         );
                         s.blur = Some(v);
-                        s.unsupported.push(opt.clone());
                     }
                     b'V' => {
                         // FreeSurfer's diagnostic index: never above 0 here (no effect).

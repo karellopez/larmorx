@@ -97,10 +97,19 @@ impl Image {
 
 /// The Gaussian kernel of `specs/freesurfer-filter.md` §9 for `sigma` (no length limit).
 pub fn gaussian_kernel(sigma: f64) -> Vec<f32> {
+    gaussian_kernel_max(sigma, 0)
+}
+
+/// The Gaussian kernel of `specs/freesurfer-filter.md` §9 for `sigma`, at most `max_len` taps
+/// when `max_len` is above 0 (which may make it even; `half` taken after that limit).
+pub fn gaussian_kernel_max(sigma: f64, max_len: i64) -> Vec<f32> {
     let s = sigma as f32;
     let mut len = (8.0f32 * s).round() as i64 + 1;
     if len % 2 == 0 {
         len += 1;
+    }
+    if max_len > 0 && max_len < len {
+        len = max_len;
     }
     let half = len / 2;
     let len = len.max(1) as usize;
@@ -180,15 +189,70 @@ pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> 
     out
 }
 
-/// The image blurred with a Gaussian of `sigma` voxels (x, then y, then z).
-pub fn blur(img: &Image, sigma: f64) -> Image {
+/// One pass's sums stored in the volume's type `kind` (spec §4.5 step 3, §4.11's `-B`): integer
+/// types take `nint` of the sum (halves away from zero) in the type's range, floats stay as they
+/// are.
+pub fn store_in_type(v: &mut [f32], kind: i32) {
+    use crate::mgh::kind;
+    let nint = |t: f32| (t as f64).round() as i64;
+    match kind {
+        kind::UCHAR => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as u8)),
+        kind::SHORT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as i16)),
+        kind::USHRT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = f32::from(nint(*t) as u16)),
+        kind::INT => v
+            .par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|t| *t = nint(*t) as i32 as f32),
+        _ => {}
+    }
+}
+
+/// The image blurred with a Gaussian of `sigma` voxels (x, then y, then z), each pass stored in
+/// the input's type `kind` (spec §4.5 step 3, relay 34: recon-all's byte input gives a byte
+/// volume, rounded after each pass; a float input stays in single precision).
+pub fn blur(img: &Image, sigma: f64, kind: i32) -> Image {
     let k = gaussian_kernel(sigma);
-    let a = convolve_axis(&img.data, img.dims, &k, 0);
-    let b = convolve_axis(&a, img.dims, &k, 1);
-    let c = convolve_axis(&b, img.dims, &k, 2);
+    let mut a = convolve_axis(&img.data, img.dims, &k, 0);
+    store_in_type(&mut a, kind);
+    let mut b = convolve_axis(&a, img.dims, &k, 1);
+    store_in_type(&mut b, kind);
+    let mut c = convolve_axis(&b, img.dims, &k, 2);
+    store_in_type(&mut c, kind);
     Image {
         dims: img.dims,
         sizes: img.sizes,
         data: c,
+    }
+}
+
+/// `-B`'s blur (spec §4.11): every frame of `data` (extents `dims`, `frames` frames) convolved
+/// with `specs/freesurfer-filter.md` §9's kernel of `sigma` voxels and at most 100 taps along x,
+/// then y, then z, each pass stored in the volume's type `kind` (integer types: `nint` of the sum
+/// in the type's low bits). `|sigma|` below `FLT_EPSILON`: unchanged.
+pub fn blur_in_type(data: &mut [f32], dims: [usize; 3], frames: usize, sigma: f64, kind: i32) {
+    if (sigma.abs()) < f32::EPSILON as f64 {
+        return;
+    }
+    let k = gaussian_kernel_max(sigma, 100);
+    let n = dims[0] * dims[1] * dims[2];
+    for f in 0..frames {
+        let frame = &mut data[f * n..(f + 1) * n];
+        let mut cur = frame.to_vec();
+        for axis in 0..3 {
+            if dims[axis] > 1 {
+                cur = convolve_axis(&cur, dims, &k, axis);
+                store_in_type(&mut cur, kind);
+            }
+        }
+        frame.copy_from_slice(&cur);
     }
 }

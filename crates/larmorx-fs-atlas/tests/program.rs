@@ -95,8 +95,13 @@ fn atlas_bytes() -> Vec<u8> {
 
 /// A 16^3 byte volume (plain arithmetic), MGH layout.
 fn volume_bytes(mask: bool) -> Vec<u8> {
+    volume_bytes_of(mask, false)
+}
+
+/// The same volume as bytes or as unsigned 16-bit voxels (type 10).
+fn volume_bytes_of(mask: bool, ushort: bool) -> Vec<u8> {
     let mut b = Vec::new();
-    for v in [1, 16, 16, 16, 1, 0, 0] {
+    for v in [1, 16, 16, 16, 1, if ushort { 10 } else { 0 }, 0] {
         put_i32(&mut b, v);
     }
     b.extend_from_slice(&1i16.to_be_bytes());
@@ -121,7 +126,11 @@ fn volume_bytes(mask: bool) -> Vec<u8> {
                 } else {
                     55 + (x * 3 + y * 13 + z * 7) % 11
                 };
-                b.push(v as u8);
+                if ushort {
+                    b.extend_from_slice(&(v as u16).to_be_bytes());
+                } else {
+                    b.push(v as u8);
+                }
             }
         }
     }
@@ -202,8 +211,12 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
     (sha(&morph), sha(&intens), sha(kept.as_bytes()), status)
 }
 
+/// The tests change the working directory (the program's names are relative): one at a time.
+static CWD: Mutex<()> = Mutex::new(());
+
 #[test]
 fn whole_program_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
@@ -244,11 +257,270 @@ fn whole_program_golden_and_threads() {
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
-    // recorded on Linux x64 (relay 31: a reset that keeps the barrier's original volumes)
-    let want = "c139f4466302943adf888dce2cbddcc0710bacfb723d8ba3a7d9a6dcb9bc91ac 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d e5feacc8b705e4b1b4783d8da8a2e6cebe53038969f631f08bcb1009fdaf8ad9 afef0126d4458437a5f05165582a4c43e47f8ebbeee040aba998d20cb9914181";
+    // recorded on Linux x64 (relay 33: the blur stored in the input's type)
+    let want = "3f707f1015c08beee7176ec8010936eb906cafd812692b50928b9f4dbddbe5b0 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d bf723a79109cd182088b1add76f6b7765833c8287ac485fe4f7fee1202f8787e e8493ca4154311cab27920d3fdf7ad836d400650ef47589be75b96aa77f91b5b";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
         eprintln!("GOLDEN {got}");
+    }
+}
+
+/// The options recon-all does not use (spec §4.11) in one run: their files and messages hashed,
+/// the same at 1 and 3 threads.
+fn run_options(dir: &std::path::Path, threads: usize, mode: UpstreamDefects) -> (String, i32) {
+    let a = |s: &str| s.as_bytes().to_vec();
+    let argv: Vec<Vec<u8>> = [
+        "mri_ca_register",
+        "-nobigventricles",
+        "-align-after",
+        "-levels",
+        "2",
+        "-LH",
+        "-NOCEREBELLUM",
+        "-B",
+        "0.7",
+        "-scale_smoothness",
+        "0",
+        "-RESET",
+        "-ri",
+        "ri.txt",
+        "-write_gca",
+        "out.gcz",
+        "-VF",
+        "vf.txt",
+        "-mask",
+        "brainmask.mgh",
+        "norm.mgh",
+        "atlas.gca",
+        "opt.m3d",
+    ]
+    .iter()
+    .map(|s| a(s))
+    .collect();
+    let out = Buf::default();
+    let opts = RunOptions {
+        mode,
+        threads: Some(threads),
+        stage: Stage::Full,
+    };
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        Box::new(Buf::default()),
+    );
+    let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
+    let kept: String = text
+        .lines()
+        .filter(|l| {
+            !(l.contains("tsec")
+                || l.contains(" min")
+                || l.contains("took")
+                || l.starts_with("#VMPC#")
+                || l.starts_with("FSRUNTIME@")
+                || l.starts_with("Calls to")
+                || l.contains("Number of threads"))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    if std::env::var_os("LARMORX_FS_ATLAS_SHOW").is_some() {
+        eprintln!("{kept}");
+    }
+    let files: Vec<String> = ["opt.m3d", "opt.label_intensities.txt", "out.gcz", "vf.txt"]
+        .iter()
+        .map(|f| sha(&std::fs::read(dir.join(f)).unwrap_or_default()))
+        .collect();
+    (
+        format!("{} {}", files.join(" "), sha(kept.as_bytes())),
+        status,
+    )
+}
+
+#[test]
+fn stated_options_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-opt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::fs::write(
+        dir.join("ri.txt"),
+        "2 Left-Cerebral-White-Matter 1.04 0.5 110\n17 Left-Hippocampus 0.97 1.0 76\n",
+    )
+    .unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let first = run_options(&dir, 1, UpstreamDefects::Fix);
+    assert_eq!(first.1, 0, "the run failed");
+    assert_eq!(
+        run_options(&dir, 3, UpstreamDefects::Fix),
+        first,
+        "3 threads differ from 1"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let want = "e762a1ee41592a718c33417fe8c2e37e3b49de952f9f366fb39438c5b834fdea fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 9780e7fdbdc672ff2fc299cd1c43a25a6e16d92913765c27f8668281af5f6dc1 b91d5ab88ca077b73609f8fdb4af3e578fc5fe11e8f9fde1db68d3556de9dc12 f759573d4cedb618656f1cc44b089fa0ade266aa023d3cbad3b0addc0ce004c3";
+    if want != "RECORD" {
+        assert_eq!(first.0, want);
+    } else {
+        eprintln!("GOLDEN-OPTIONS {}", first.0);
+    }
+}
+
+/// One run of `args` (between the program's name and the three file names) in `dir`: the morph's
+/// hash, the standard output (times masked) and standard error, and the exit status.
+fn run_args(
+    dir: &std::path::Path,
+    args: &[&str],
+    input: &str,
+    threads: usize,
+    mode: UpstreamDefects,
+) -> (String, String, String, i32) {
+    let a = |s: &str| s.as_bytes().to_vec();
+    let mut argv: Vec<Vec<u8>> = vec![a("mri_ca_register")];
+    argv.extend(args.iter().map(|s| a(s)));
+    for f in ["-mask", "brainmask.mgh", input, "atlas.gca", "sch.m3d"] {
+        argv.push(a(f));
+    }
+    let _ = std::fs::remove_file(dir.join("sch.m3d"));
+    let out = Buf::default();
+    let err = Buf::default();
+    let opts = RunOptions {
+        mode,
+        threads: Some(threads),
+        stage: Stage::Full,
+    };
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        Box::new(err.clone()),
+    );
+    let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
+    let kept: String = text
+        .lines()
+        .filter(|l| {
+            !(l.contains("tsec")
+                || l.contains(" min")
+                || l.contains("took")
+                || l.starts_with("#VMPC#")
+                || l.starts_with("FSRUNTIME@")
+                || l.starts_with("Calls to")
+                || l.contains("Number of threads"))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let errs = String::from_utf8_lossy(&err.0.lock().unwrap()).into_owned();
+    if std::env::var_os("LARMORX_FS_ATLAS_SHOW").is_some() {
+        eprintln!("{args:?}\n{kept}\n{errs}");
+    }
+    (
+        sha(&std::fs::read(dir.join("sch.m3d")).unwrap_or_default()),
+        kept,
+        errs,
+        status,
+    )
+}
+
+/// §4.5's schedule under the options (relay 34 of the spec: items 214 and 215) and FS-1486 (a
+/// 16-bit unsigned input): which registrations run, the sub-levels, the blur lines and errors.
+#[test]
+fn schedule_variants_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-sch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
+    std::fs::write(dir.join("norm16.mgh"), volume_bytes_of(false, true)).unwrap();
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let count = |t: &str, pat: &str| t.lines().filter(|l| l.contains(pat)).count();
+    let fix = UpstreamDefects::Fix;
+    let mut hashes = Vec::new();
+    // (1) without -align-after: registration 1 with t and s, no renormalisation, then 4
+    let r = run_args(&dir, &["-levels", "1"], "norm.mgh", 1, fix);
+    assert_eq!(r.3, 0);
+    assert_eq!(count(&r.1, "Starting GCAMregister()"), 2);
+    assert_eq!(count(&r.1, "noneg pre"), 0);
+    assert_eq!(count(&r.1, "tol=5.00e-02"), 2, "registration 1 keeps t");
+    // one sub-level with one level (item 215)
+    assert_eq!(count(&r.1, "l_jacobian="), 2);
+    hashes.push(r.0.clone());
+    // (2) -NONEG 2: registrations 2 and 3 not run; -LABEL 0: no registration 4; -S 0: no blur
+    let r = run_args(
+        &dir,
+        &[
+            "-align-after",
+            "-levels",
+            "2",
+            "-NONEG",
+            "2",
+            "-LABEL",
+            "0",
+            "-S",
+            "0",
+        ],
+        "norm.mgh",
+        1,
+        fix,
+    );
+    assert_eq!(r.3, 0);
+    assert_eq!(count(&r.1, "Starting GCAMregister()"), 1);
+    assert_eq!(count(&r.1, "Morphing with label term"), 0);
+    assert_eq!(count(&r.1, "blurring input image"), 0);
+    assert_eq!(
+        count(&r.1, "l_jacobian="),
+        2,
+        "-S 0: one sub-level per level"
+    );
+    assert_eq!(count(&r.2, "label assignment complete"), 2);
+    hashes.push(r.0.clone());
+    // (3) -A 16 -tol 0.1 with -align-after: registrations 1 and 2 from 16 averages, 3 and 4 from
+    // 256, registration 3's tol 0.25
+    let r = run_args(
+        &dir,
+        &["-align-after", "-levels", "2", "-A", "16", "-tol", "0.1"],
+        "norm.mgh",
+        3,
+        fix,
+    );
+    assert_eq!(r.3, 0);
+    assert_eq!(count(&r.1, "avgs=16,"), 4);
+    assert_eq!(count(&r.1, "avgs=256,"), 4);
+    assert_eq!(count(&r.1, "tol=5.00e-01"), 4);
+    assert_eq!(count(&r.1, "tol=1.00e-01"), 4);
+    assert_eq!(count(&r.1, "tol=2.50e-01"), 8);
+    let again = run_args(
+        &dir,
+        &["-align-after", "-levels", "2", "-A", "16", "-tol", "0.1"],
+        "norm.mgh",
+        1,
+        fix,
+    );
+    assert_eq!(again.0, r.0, "1 thread differs from 3");
+    hashes.push(r.0.clone());
+    // (4) a 16-bit unsigned input with -B 1, one level: FreeSurfer's refusals under reproduce
+    // (three lines for -B and for each registration's blur), the input blurred by default
+    let args = ["-align-after", "-levels", "1", "-B", "1"];
+    let r = run_args(&dir, &args, "norm16.mgh", 1, UpstreamDefects::Reproduce);
+    assert_eq!(r.3, 0);
+    assert_eq!(
+        count(&r.2, "MRIconvolve1d: unsupported dst pixel format 10"),
+        15
+    );
+    hashes.push(r.0.clone());
+    let r = run_args(&dir, &args, "norm16.mgh", 1, fix);
+    assert_eq!(r.3, 0);
+    assert_eq!(count(&r.2, "MRIconvolve1d"), 0);
+    hashes.push(r.0.clone());
+    let _ = std::fs::remove_dir_all(&dir);
+    let got = hashes.join(" ");
+    let want = "960fee15c7633ebea7a286299596b76ef5c7fb07dab890cd6d5fee35c94d8673 c34e93b6465ecbd64c220d260bb3027c52f220acc9f14505ff3ecba5724e2814 2c71f3e87556cfd0566527e2416df78ccb0cdf9b3b47af28e619aa62004a7d7d 2472d1beb1f2d752b12d40ab3295e23a16de717907a708430936e5f9d1dab744 92aad229e65fc7a1abbbc44d7efbe89d7e4665d4895209ff4e6d3369b1b89c1b";
+    if want != "RECORD" {
+        assert_eq!(got, want);
+    } else {
+        eprintln!("GOLDEN-SCHEDULE {got}");
     }
 }

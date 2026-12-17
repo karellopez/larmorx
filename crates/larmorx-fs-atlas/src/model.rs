@@ -318,3 +318,132 @@ pub fn node_labels_and_classes(atlas: &Atlas) -> (Vec<u16>, Vec<u32>) {
         .collect();
     (labels, classes)
 }
+
+/// The left hemisphere's labels (spec §4.11, `-RH` removes them).
+pub const LEFT_LABELS: [u16; 16] = [2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17, 18, 26, 28, 30, 31];
+/// The right hemisphere's labels (`-LH` removes them).
+pub const RIGHT_LABELS: [u16; 16] = [
+    41, 42, 43, 44, 46, 47, 49, 50, 51, 52, 53, 54, 58, 60, 62, 63,
+];
+/// `-NOCEREBELLUM`'s labels, in their order.
+pub const CEREBELLUM_LABELS: [u16; 5] = [16, 8, 7, 46, 47];
+
+/// `-LH`'s and `-RH`'s step 1 and `-NOCEREBELLUM`'s: every class of `label` becomes label 0 with
+/// every mean 0 (its covariance and counts kept).
+fn classes_to_unknown(atlas: &mut Atlas, label: impl Fn(u16) -> bool) {
+    let n = atlas.ninputs;
+    for c in 0..atlas.class_label.len() {
+        if label(atlas.class_label[c]) {
+            atlas.class_label[c] = 0;
+            atlas.class_mean[c * n..(c + 1) * n].fill(0.0);
+        }
+    }
+}
+
+/// One hemisphere's labels removed from the atlas (spec §4.11, `-LH` / `-RH`): its classes
+/// become label 0 with means 0; a prior point whose most likely label is one of them reduces its
+/// node-grid point to its first class (label 0, means 0) and itself to its first entry (label
+/// 0); the other prior points' entries of those labels become label 0. `flag` joins the
+/// atlas's flags.
+pub fn remove_hemisphere(atlas: &mut Atlas, labels: &[u16], flag: i32) {
+    let n = atlas.ninputs;
+    classes_to_unknown(atlas, |l| labels.contains(&l));
+    let [_, py, pz] = atlas.prior_dims;
+    let mut reduce_node = vec![false; atlas.nodes()];
+    let mut reduce_prior = vec![false; atlas.priors()];
+    for p in 0..atlas.priors() {
+        let (a, b) = (
+            atlas.prior_start[p] as usize,
+            atlas.prior_start[p + 1] as usize,
+        );
+        // the first stored label whose prior is strictly larger than every earlier one's, from 0
+        let mut best = 0.0f32;
+        let mut most = 0u16;
+        for i in a..b {
+            if atlas.prior_value[i] > best {
+                best = atlas.prior_value[i];
+                most = atlas.prior_label[i];
+            }
+        }
+        if labels.contains(&most) {
+            let node = atlas.node_index(
+                atlas.node_of_prior(p / (py * pz), 0),
+                atlas.node_of_prior((p / pz) % py, 1),
+                atlas.node_of_prior(p % pz, 2),
+            );
+            reduce_node[node] = true;
+            reduce_prior[p] = true;
+        } else {
+            for i in a..b {
+                if labels.contains(&atlas.prior_label[i]) {
+                    atlas.prior_label[i] = 0;
+                }
+            }
+        }
+    }
+    // the reductions: each reduced grid point keeps its first entry, made label 0 (means 0)
+    let ncov = atlas.ncov();
+    let mut start = Vec::with_capacity(atlas.class_start.len());
+    let (mut lab, mut mean, mut cov, mut ntrain) = (vec![], vec![], vec![], vec![]);
+    start.push(0u32);
+    for node in 0..atlas.nodes() {
+        let (a, b) = (
+            atlas.class_start[node] as usize,
+            atlas.class_start[node + 1] as usize,
+        );
+        let b = if reduce_node[node] { b.min(a + 1) } else { b };
+        for c in a..b {
+            if reduce_node[node] {
+                lab.push(0u16);
+                mean.extend(std::iter::repeat_n(0.0f32, n));
+            } else {
+                lab.push(atlas.class_label[c]);
+                mean.extend_from_slice(&atlas.class_mean[c * n..(c + 1) * n]);
+            }
+            cov.extend_from_slice(&atlas.class_cov[c * ncov..(c + 1) * ncov]);
+            ntrain.push(atlas.class_ntrain[c]);
+        }
+        start.push(lab.len() as u32);
+    }
+    atlas.class_start = start;
+    atlas.class_label = lab;
+    atlas.class_mean = mean;
+    atlas.class_cov = cov;
+    atlas.class_ntrain = ntrain;
+    let mut start = Vec::with_capacity(atlas.prior_start.len());
+    let (mut lab, mut val) = (vec![], vec![]);
+    start.push(0u32);
+    for p in 0..atlas.priors() {
+        let (a, b) = (
+            atlas.prior_start[p] as usize,
+            atlas.prior_start[p + 1] as usize,
+        );
+        let b = if reduce_prior[p] { b.min(a + 1) } else { b };
+        for i in a..b {
+            lab.push(if reduce_prior[p] {
+                0
+            } else {
+                atlas.prior_label[i]
+            });
+            val.push(atlas.prior_value[i]);
+        }
+        start.push(lab.len() as u32);
+    }
+    atlas.prior_start = start;
+    atlas.prior_label = lab;
+    atlas.prior_value = val;
+    atlas.flags |= flag;
+}
+
+/// `-NOCEREBELLUM` (spec §4.11): the labels 16, 8, 7, 46 and 47 removed, each as `-LH`'s step 1,
+/// and every prior entry of the label made label 0 (no reduction, no flag).
+pub fn remove_cerebellum(atlas: &mut Atlas) {
+    for l in CEREBELLUM_LABELS {
+        classes_to_unknown(atlas, |c| c == l);
+        for v in atlas.prior_label.iter_mut() {
+            if *v == l {
+                *v = 0;
+            }
+        }
+    }
+}

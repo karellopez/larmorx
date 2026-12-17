@@ -42,9 +42,15 @@ quiet machine; none sets a diagnostic level above 0 on an official program. In a
   stage), each surface freed after its clock stops, the FNV-1a digests, and where the vertices' lists lie in
   memory (`locality:`, the same line as the port's). Built with the unit oracle's compiler, flags and libraries
   and fs-surfio's `io_statics.o` into `<workspace>/oracles/freesurfer-8.2.0-probes/fs-speed/read_bench`.
+  Relay 66 of track D added the stages `load` (`MRISMP_load`), `nbhd` (`MRISsetNeighborhoodSizeAndDist(3)` and
+  `MRISresetNeighborhoodSize(1)` on a surface read by `MRISreadOverAlloc` outside the clock) and `sff`
+  (`mris_smooth`'s calls: `MRIScomputeSecondFundamentalForm` at 2 hops, `MRISaverageCurvatures(10)`,
+  `MRISaverageVertexPositions(10)`), six decimals, and digests that hash `vtotal` entries of each list on both
+  sides (the port's hashed its whole lists before): the two sides' digests now compare.
 - `read_stages.py <surface> <fs_read_timing> <runs> <threads,...> [rounds]` (relay 65 of track D): both stage
   benches alternately, `runs` times per thread count; each stage's median of the runs' medians on both sides and
-  the port's digests (the same in every run, or `DIFFER`). Inside a memory box.
+  the port's digests (the same in every run, or `DIFFER`), and whether FreeSurfer's are the same (relay 66: the
+  same on ds000005's `lh.white` for every stage). Inside a memory box.
 - `time_vol2vol_threads.sh <rounds> <threads list> <name filter> <work> <label=larmorx-freesurfer>...`: FreeSurfer's
   `mri_vol2vol` (`OMP_NUM_THREADS`) and the port's builds (`--n-threads`, `fix`) alternately on ds000005's v8
   volumes at each thread count (the vsinus prior, nearest, trilinear, cubic, sinc with a half-width of 3 on the

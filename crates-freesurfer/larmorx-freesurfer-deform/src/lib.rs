@@ -12,9 +12,14 @@
 //! track D: [`project`] (the projection of a surface back onto its kind, the flattening of a
 //! patch) and [`intersect`] (`MRISremoveIntersections`); relay 48 added [`tess`] (the
 //! tessellation of a volume, `utils/mrisurf_timeStep.cpp`, and `MRIvolTopoFix`, for
-//! `mri_binarize`).
+//! `mri_binarize`); relay 64 of track C added [`extract`] (a surface's main connected component,
+//! for `mris_extract_main_component`); relay 66 of track D [`terms`] (`MRISmarkedSpringTerm`) and
+//! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path.
 #![forbid(unsafe_code)]
 
+pub mod extract;
 pub mod intersect;
 pub mod project;
+pub mod terms;
 pub mod tess;
+pub mod timestep;

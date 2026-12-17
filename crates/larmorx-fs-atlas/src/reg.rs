@@ -566,6 +566,7 @@ impl<'a> Reg<'a> {
             .unwrap_or(1.0);
         let this = &*self;
         let p = &this.pos;
+        let flt_eps = f32::EPSILON as f64;
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
             for y in 0..ny {
                 for z in 0..nz {
@@ -584,12 +585,14 @@ impl<'a> Reg<'a> {
                         if is_unknown(this.label[i]) && v == 0.0 {
                             e = e.min(0.5);
                         }
+                        // the direction (§4.7 step 2, relay 34): the gradient of the blurred
+                        // input as §4.5 step 3 stores it (bytes for recon-all's input), divided
+                        // by its length when that is at least FLT_EPSILON, else left as it is
                         let gr = this.blurred.gradient(p[i]);
-                        let norm = dot(gr, gr).sqrt();
-                        if norm > 0.0 {
-                            for a in 0..3 {
-                                acc[a] += w.l_ll * gr[a] / norm * e;
-                            }
+                        let len = dot(gr, gr).sqrt();
+                        let k = if len >= flt_eps { e / len } else { e };
+                        for a in 0..3 {
+                            acc[a] += w.l_ll * gr[a] * k;
                         }
                     }
                     // smoothness (step 3)

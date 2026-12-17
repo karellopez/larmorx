@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39; part 6, §47; part 7, §55): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -155,6 +155,9 @@ BOTH5 = "FS-13,FS-229,FS-243,FS-245,FS-248"
 #: (allowed in both modes), and those of a number cut by the end of the file (§17.1)
 BOTH6 = "FS-76,FS-178,FS-249,FS-253,FS-254,FS-255,FS-256,FS-257,FS-258"
 SLOT6 = "FS-49,FS-167"
+#: part 7 (§55): lines where FreeSurfer reads memory it never wrote (FS-401: a value the study's files do
+#: not give) or crashes (FS-403: a 2dseq shorter than the volume): allowed in both modes
+BOTH7 = "FS-401,FS-403"
 
 
 @dataclass
@@ -175,6 +178,10 @@ class Batch:
     slot: str = ""
     # the probe's runs without address-space randomization (setarch -R; every group since relay 25)
     fixed_layout: bool = True
+    # relay 34 (imat4, imatz): a line where FreeSurfer timed out is hashed as one where it crashed (no
+    # result either way): their readings that end by filling the address space take 0.3 to 6 seconds,
+    # so whether one crashes before the alarm or reaches it depends on the machine's load
+    timeout_unstable: bool = False
 
 
 class Gen:
@@ -3295,7 +3302,7 @@ class Gen:
         for _ in range(500):
             data = self.damage(r, self.mat4(r, multi=r.random() < 0.3))
             L.append(self.mat_reads(r, data))
-        return [Batch("imat4", "imat4", alarm1(L), both=BOTH5)]
+        return [Batch("imat4", "imat4", alarm3(L), both=BOTH5, timeout_unstable=True)]
 
     def imat5(self) -> list[Batch]:
         """§37 on version 5 files of both orders: every numbers type, small and normal names and
@@ -3314,7 +3321,7 @@ class Gen:
         for _ in range(300):
             data = self.damage(r, self.mat5(r, compressed=True))
             L.append(self.mat_reads(r, data, v5=True))
-        return [Batch("imatz", "imatz", alarm1(L), both=BOTH5)]
+        return [Batch("imatz", "imatz", alarm3(L), both=BOTH5, timeout_unstable=True)]
 
     def irules5(self) -> list[Batch]:
         """Fixed cases of §35 to §38: the mosaics' divisions by zero and overflow (FS-229), each
@@ -3892,12 +3899,376 @@ class Gen:
                 L.append(f"xfm {nx(nm)} {e}")
         return [Batch("irules6", "irules6", alarm1(L), both=BOTH6, slot=SLOT6)]
 
+    # -- part 7: Bruker ParaVision studies (§48-55)
+    @staticmethod
+    def jnum(r: random.Random, kind: str) -> str:
+        """A number as a parameter file may spell it: an integer (kind "i") or a real ("f"), plain
+        mostly, odd at times (blanks, signs, hex, overflow, words, nothing)."""
+        if r.random() < 0.8:
+            if kind == "i":
+                return str(r.choice([1, 2, 3, 4, 2, 3, 0, 5, 64, 128]))
+            return r.choice(["1", "2.5", "30", "0.125", "-1.5", "1e1", "256", "0.0", "-0"])
+        odd = [
+            "",
+            " ",
+            "abc",
+            "+3",
+            "-2",
+            "0x10",
+            "  7",
+            "2147483648",
+            "-2147483649",
+            "99999999999",
+        ]
+        if kind == "f":
+            odd += ["nan", "-inf", "INF", "1e400", "-1e-400", "0x1p3", "1.5e", ".5", "4.9e-324"]
+        return r.choice(odd)
+
+    def jfile(
+        self, r: random.Random, entries: list[str], tail: bool = True, plain: bool = False
+    ) -> bytes:
+        """A parameter file of the given lines (each with its newline): a title first; lines after
+        ##END= at times; unless ``plain`` (a complete study's files), CR LF line ends, a long line
+        taken in pieces and a missing last newline at times."""
+        lines = ["##TITLE=Parameter List\n", "##JCAMPDX=4.24\n", "$$ @vis= a comment\n"]
+        lines += entries
+        if tail:
+            lines.append("##END=\n")
+            if r.random() < 0.15:
+                lines.append(r.choice(entries) if entries else "##$IM_SIX=99\n")
+        if not plain and r.random() < 0.06:
+            # a line of 600 bytes or more: its first 511 bytes are a line without ## (skipped); the
+            # rest is another line, here a parameter
+            lines.insert(
+                r.randrange(1, len(lines)), "$$ " + "a" * r.randint(508, 700) + "##$IM_SIX=7\n"
+            )
+        text = "".join(lines)
+        if not plain and r.random() < 0.1:
+            text = text.replace("\n", "\r\n")
+        if not plain and r.random() < 0.08 and text.endswith("\n"):
+            text = text.rstrip("\r\n")
+        return text.encode("latin-1")
+
+    def d3proc_text(self, r: random.Random, dims: tuple[int, int, int] | None = None,
+                    complete: bool = False) -> bytes:  # fmt: skip
+        """A d3proc file (§50)."""
+        w, h, d = dims or (r.randint(1, 4), r.randint(1, 4), r.randint(1, 4))
+        ent = [f"##$IM_SIX={w}\n", f"##$IM_SIY={h}\n", f"##$IM_SIZ={d}\n"]
+        if r.random() < 0.3:
+            ent.insert(r.randint(0, 3), f"##$IM_SIT={r.choice([1, 1, 2, d])}\n")
+        ent.append(f"##$DATTYPE={r.choice(['ip_short', 'ip_short', 'ip_int'])}\n")
+        if not complete:
+            for _ in range(r.choice([0, 0, 1, 2])):
+                k = r.randrange(len(ent))
+                name = ent[k].split("=", 1)[0]
+                if r.random() < 0.4:
+                    del ent[k]
+                elif name == "##$DATTYPE":
+                    ent[k] = "##$DATTYPE=" + r.choice(
+                        ["ip_byte", "ip_float", "", "ip_shortx", "ip_shor", " ip_short", "( ip_int )"]
+                    ) + "\n"  # fmt: skip
+                else:
+                    ent[k] = f"{name}={self.jnum(r, 'i')}\n"
+        if r.random() < 0.2:
+            r.shuffle(ent)
+        return self.jfile(r, ent, tail=complete or r.random() < 0.85, plain=complete)
+
+    def reco_text(self, r: random.Random, dims: tuple[int, int, int] | None = None,
+                  typ: str = "_16BIT_SGN_INT", complete: bool = False,
+                  big: bool = False) -> bytes:  # fmt: skip
+        """A reco file (§51): the transposition, the field of view, the sizes, the word type, the
+        mode, the origin; odd dimensions, numbers and word types, values missing at the end."""
+        w, h, d = dims or (r.randint(1, 4), r.randint(1, 4), r.randint(1, 4))
+        dim = 3 if complete or r.random() < 0.8 else r.choice([2, 2, 1, 4, 0])
+
+        def nums(kind: str, base: list) -> str:
+            n = dim if dim in (2, 3) else r.choice([0, 1, 3])
+            if complete or r.random() < 0.85:
+                v = [str(x) for x in base[:n]]
+            else:
+                v = [self.jnum(r, kind) for _ in range(n)]
+            return " ".join(v)
+
+        fov = [r.choice([1, 2, 2.5, 3.2, 0.8]) for _ in range(3)]
+        ft = [x if r.random() < 0.8 else x * 2 for x in (w, h, d)]
+        ent = [
+            f"##$RECO_transposition=( 1 )\n{r.choice([0, 0, 0, 1, 2, -1]) if not complete else r.choice([0, 1])}\n",
+            f"##$RECO_fov=( {dim} )\n{nums('f', fov)}\n",
+            f"##$RECO_size=( {dim} )\n{nums('i', [w, h, d])}\n",
+            f"##$RECO_ft_size=( {dim} )\n{nums('i', ft)}\n",
+            f"##$RECO_wordtype={typ}\n",
+            "##$RECO_mode=FT_MODE\n",
+            "##ORIGIN=Bruker BioSpin MRI GmbH\n",
+            f"##$RECO_byte_order={'bigEndian' if big else 'littleEndian'}\n",
+        ]
+        if not complete:
+            for _ in range(r.choice([0, 0, 1, 2])):
+                k = r.randrange(len(ent))
+                if r.random() < 0.4:
+                    del ent[k]
+                elif ent[k].startswith("##$RECO_wordtype"):
+                    ent[k] = "##$RECO_wordtype=" + r.choice(
+                        ["_8BIT_UNSGN_INT", "_32BIT_FLOAT", "_16BIT_SGN_IN", "_16BIT_SGN_I", "_32BIT_SGN_INTEGER", ""]
+                    ) + "\n"  # fmt: skip
+                elif "\n" in ent[k][:-1]:
+                    head = ent[k].split("\n", 1)[0]
+                    ent[k] = head + "\n" + self.jnum(r, "f") + "\n"
+            if r.random() < 0.08:
+                # a parameter whose value line the file lacks
+                ent.append(r.choice(["##$RECO_transposition=( 1 )\n", f"##$RECO_fov=( {dim} )\n",
+                                     f"##$RECO_size=( {dim} )\n", f"##$RECO_ft_size=( {dim} )\n"]))  # fmt: skip
+                return self.jfile(r, ent, tail=False)
+        return self.jfile(r, ent, tail=complete or r.random() < 0.85, plain=complete)
+
+    def acqp_text(self, r: random.Random, complete: bool = False) -> bytes:
+        """An acqp file (§52): the owner and its two lines, the dimension, the flip angle, the times,
+        the offsets, the gradient matrix; values missing, fewer numbers, the owner at the end."""
+        gm = r.choice([[1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 0, -1, 0, 0, 0, 0, 1],
+                       [0.866, 0.5, 0, -0.5, 0.866, 0, 0, 0, 1], [1, 0, 0, 0, 0, -1, 0, 1, 0]])  # fmt: skip
+        ent = [
+            "##OWNER=nmrsu\n$$ Mon Jan 1 00:00:00 2024 UTC\n$$ /opt/PV6.0.1/data/nmrsu/x/acqp\n",
+            f"##$ACQ_dim={3 if complete or r.random() < 0.85 else r.choice([2, 1, 0])}\n",
+            f"##$ACQ_flip_angle={self.jnum(r, 'f') if not complete else '30'}\n",
+            f"##$ACQ_repetition_time=( 1 )\n{r.choice(['2000', '1500.5', '15'])}\n",
+            f"##$ACQ_echo_time=( 1 )\n{r.choice(['10', '7.5', '3.25'])}\n",
+            f"##$ACQ_inversion_time=( 1 )\n{r.choice(['0', '900'])}\n",
+            f"##$ACQ_read_offset=( 1 )\n{r.choice(['0', '1.5', '-2.25'])}\n",
+            f"##$ACQ_phase1_offset=( 1 )\n{r.choice(['0', '-1', '0.5'])}\n",
+            f"##$ACQ_slice_offset=( 1 )\n{r.choice(['0', '3', '-0.75'])}\n",
+            "##$ACQ_grad_matrix=( 1, 3, 3 )\n" + " ".join(str(x) for x in gm) + "\n",
+        ]
+        if not complete:
+            for _ in range(r.choice([0, 0, 1, 2])):
+                k = r.randrange(len(ent))
+                if r.random() < 0.4:
+                    del ent[k]
+                elif ent[k].startswith("##$ACQ_grad_matrix"):
+                    n = r.randint(0, 9)
+                    ent[k] = "##$ACQ_grad_matrix=( 1, 3, 3 )\n" + " ".join(
+                        self.jnum(r, "f") for _ in range(n)) + "\n"  # fmt: skip
+                elif ent[k].startswith("##$ACQ_dim") or ent[k].startswith("##$ACQ_flip"):
+                    ent[k] = ent[k].split("=", 1)[0] + "=" + self.jnum(r, "f") + "\n"
+                elif ent[k].startswith("##OWNER"):
+                    ent[k] = "##OWNER=nmrsu\n"
+                else:
+                    ent[k] = ent[k].split("\n", 1)[0] + "\n" + self.jnum(r, "f") + "\n"
+            if r.random() < 0.1:
+                # the owner or a time as the file's last line
+                ent.append(r.choice(["##OWNER=nmrsu\n", "##OWNER=nmrsu\n$$ one line\n",
+                                     "##$ACQ_echo_time=( 1 )\n", "##$ACQ_grad_matrix=( 1, 3, 3 )\n",
+                                     "##$ACQ_slice_offset=( 1 )\n"]))  # fmt: skip
+                return self.jfile(r, ent, tail=False)
+        return self.jfile(r, ent, tail=complete or r.random() < 0.85, plain=complete)
+
+    def bsp_line(self, r: random.Random) -> bytes:
+        """A line for splitParameterValue (§49): text before ##, the name, =, a value with
+        parentheses, blanks, CR, newlines; some without ## or =; long names and values (the probe's
+        buffers hold them: FS-259 is the readers')."""
+        pre = r.choice(["", "", "", "$$ ", "ab", "#", "# #", "=", "x="])
+        mark = r.choice(["##", "##", "##", "##", "#", "", "###"])
+        name = r.choice(
+            ["$IM_SIX", "END", "OWNER", "$RECO_fov", "TITLE", "", "a b", "$X(1)", "##y"]
+        )
+        if r.random() < 0.08:
+            name = "n" * r.randint(200, 300)
+        eq = r.choice(["=", "=", "=", "", "==", "= "])
+        val = r.choice(
+            ["( 3 )", "3", "", "(1, 3, 3)", "ip_short", " a ( b ) c ", "((", ")", "x=y", "##z=1"]
+        )
+        if r.random() < 0.08:
+            val = "v" * r.randint(100, 600)
+        end = r.choice(["\n", "\n", "\r\n", "", "\n\n", "\nmore\n", "\r", "\x00tail\n"])
+        return (pre + mark + name + eq + val + end).encode("latin-1")
+
+    def ibsp(self) -> list[Batch]:
+        """§49: single lines split into a name and a value."""
+        r = self.rng("ibsp")
+        return [Batch("ibsp", "ibsp", alarm1([f"bsp {xs(self.bsp_line(r))}" for _ in range(300)]),
+                      both=BOTH7)]  # fmt: skip
+
+    def ibrk(self) -> list[Batch]:
+        """§50-52: each reader on generated files (complete, missing, odd, unsupported or cut lines,
+        ##END= with lines after it, CR LF, a long line in pieces), a missing file and a folder."""
+        r = self.rng("ibrk")
+        L = []
+        for i in range(600):
+            c = ("bd3", "brc", "bacq")[i % 3]
+            k = r.random()
+            if k < 0.04:
+                L.append(f"{c} {xs('w/missing')} -")
+                continue
+            if k < 0.07:
+                L.append(f"{c} {xs('w/f')} {self.fent('D', 'w/f')}")
+                continue
+            data = (self.d3proc_text(r) if c == "bd3" else self.reco_text(r) if c == "brc"
+                    else self.acqp_text(r))  # fmt: skip
+            L.append(f"{c} {xs('w/f')} {self._sized(self.fent('F', 'w/f', 0, {0: data}))}")
+        return [Batch("ibrk", "ibrk", alarm1(L), both=BOTH7)]
+
+    def ibvx(self) -> list[Batch]:
+        """§53: the geometry from given records: extents 0 to 6, transpositions 0, 1, 2, -1,
+        dimensions 0 to 3, sizes, offsets and matrices with zeros of both signs, NaN, infinities."""
+        r = self.rng("ibvx")
+        nice = [0.5, 1.0, 0.25, 2.0, 0.1, 1.5, -1.0, 0.75]
+        odd = [0.0, -0.0, float("nan"), float("inf"), -float("inf"), 1e-310, 3e38, -2.5]
+
+        def v(pool_odd: float) -> str:
+            return f64(r.choice(odd) if r.random() < pool_odd else r.choice(nice))
+
+        L = []
+        for _ in range(300):
+            ext = [r.randint(0, 6) for _ in range(3)]
+            tr = r.choice([0, 0, 1, 1, 2, -1])
+            dim = r.choice([3, 3, 3, 2, 1, 0])
+            gm = r.choice([[1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 0, -1, 0, 0, 0, 0, 1],
+                           [0.866, 0.5, 0, -0.5, 0.866, 0, 0, 0, 1]])  # fmt: skip
+            gmb = [f64(x) if r.random() > 0.1 else f64(r.choice(odd)) for x in gm]
+            rec = (
+                [str(tr), str(dim)] + [v(0.12) for _ in range(3)] + [v(0.1) for _ in range(6)] + gmb
+            )
+            L.append(f"bvx {ext[0]} {ext[1]} {ext[2]} {','.join(rec)}")
+        return [Batch("ibvx", "ibvx", alarm1(L), both=BOTH7)]
+
+    def study(
+        self, r: random.Random, base: str, whole: bool = False
+    ) -> tuple[list[str], tuple[int, int, int]]:
+        """A study folder (§30, §54): its five files, three-quarters of them complete; the voxels
+        short or int, little- or big-endian, 2dseq of FreeSurfer's length (2 bytes a voxel), the
+        type's length, half, a byte less or more, longer."""
+        dims = (r.randint(1, 4), r.randint(1, 3), r.randint(1, 3))
+        complete = r.random() < 0.75
+        typ = r.choice(["_16BIT_SGN_INT", "_16BIT_SGN_INT", "_32BIT_SGN_INT"])
+        big = r.random() < 0.15
+        n = dims[0] * dims[1] * dims[2]
+        size = r.choice([2 * n, 2 * n, 2 * n, 2 * n, 2 * n, (4 if typ.startswith("_32") else 2) * n,
+                         (4 if typ.startswith("_32") else 2) * n, n, 2 * n - 1, 2 * n + 1, 3 * n])  # fmt: skip
+        vox = bytes(r.choice([0, 1, 2, 0x7F, 0x80, 0xFF, r.randint(0, 255)]) for _ in range(size))
+        files = [
+            self.fent("D", base),
+            self._sized(self.fent("F", base + "/method", 0, {0: b"##$Method=FLASH\n##END=\n"})),
+            self._sized(self.fent("F", base + "/acqp", 0, {0: self.acqp_text(r, complete)})),
+            self.fent("D", base + "/pdata"),
+            self.fent("D", base + "/pdata/1"),
+            self._sized(self.fent("F", base + "/pdata/1/2dseq", 0, {0: vox})),
+            self._sized(
+                self.fent(
+                    "F", base + "/pdata/1/d3proc", 0, {0: self.d3proc_text(r, dims, complete)}
+                )
+            ),
+            self._sized(
+                self.fent(
+                    "F", base + "/pdata/1/reco", 0, {0: self.reco_text(r, dims, typ, complete, big)}
+                )
+            ),
+        ]
+        if not whole and r.random() < 0.05:
+            files.pop(r.choice([1, 2, 5, 6, 7]))
+        return files, dims
+
+    def ibkr(self) -> list[Batch]:
+        """§54: studies read whole or as a header (brukerRead), through mri_read (by type 18 and found
+        by name), and readBrukerVolume on volumes of each type and odd lengths."""
+        r = self.rng("ibkr")
+        L = []
+        for _ in range(400):
+            k = r.random()
+            if k < 0.2:
+                t = r.choice([1, 1, 2, 3, 4, 4, 10])
+                ext = (r.randint(1, 3), r.randint(1, 3), r.randint(1, 2))
+                n = ext[0] * ext[1] * ext[2]
+                size = r.choice([2 * n, 2 * n, 2 * n - 1, 4 * n, 0, 8 * n])
+                data = bytes(r.randint(0, 255) for _ in range(size))
+                F = self._sized(self.fent("F", "w/v", 0, {0: data}))
+                L.append(f"brv {t} {ext[0]} {ext[1]} {ext[2]} {xs('w/v')} {F}")
+                continue
+            base = r.choice(["w/s", "w/s", "w/1"])
+            files, _ = self.study(r, base)
+            name = base + r.choice(["", "", "", "/"])
+            F = ",".join(files)
+            c = r.random()
+            if c < 0.6:
+                L.append(f"bkr {r.choice([1, 1, 0])} {xs(name)} {F}")
+            else:
+                L.append(f"mrd {r.choice([-1, 18])} 0 {xs(name)} {F}")
+        return [Batch("ibkr", "ibkr", alarm1(L), both=BOTH7)]
+
+    def irules7(self) -> list[Batch]:
+        """Fixed cases of §49 to §54: each reader's missing file and folder, each message once,
+        the 13-character word types, the dimensions 2, 1 and 4, the owner at the end, a study
+        missing each file, a study with each type, the volume's missing file and unknown type."""
+        L = []
+
+        def f(name: str, data: bytes) -> str:
+            return self._sized(self.fent("F", name, 0, {0: data}))
+
+        for c in ("bd3", "brc", "bacq"):
+            L.append(f"{c} {xs('w/missing')} -")
+            L.append(f"{c} {xs('w/d')} {self.fent('D', 'w/d')}")
+            L.append(f"{c} {xs('w/u')} {self.fent('U', 'w/u', 3, {0: b'abc'})}")
+            L.append(f"{c} {xs('w/e')} {f('w/e', b'')}")
+        for v in ["ip_short", "ip_int", "ip_byte", "ip_short\r", "", " ip_short", "IP_SHORT"]:
+            L.append(
+                f"bd3 {xs('w/f')} {f('w/f', ('##$DATTYPE=' + v + chr(10) + '##END=' + chr(10)).encode())}"
+            )
+        for d3 in [b"##$IM_SIZ=3\n##$IM_SIT=5\n", b"##$IM_SIT=5\n##$IM_SIZ=3\n", b"##$IM_SIX=( 4 )\n",
+                   b"##$IM_SIX=4\n##END=\n##$IM_SIY=9\n", b"##$IM_SIX=4##$IM_SIY=5\n"]:  # fmt: skip
+            L.append(f"bd3 {xs('w/f')} {f('w/f', d3)}")
+        for v in ["_16BIT_SGN_INT", "_32BIT_SGN_INT", "_16BIT_SGN_IN", "_16BIT_SGN_I", "_16BIT_SGN_INTxyz",
+                  "_8BIT_UNSGN_INT", "_32BIT_FLOAT", ""]:  # fmt: skip
+            L.append(f"brc {xs('w/f')} {f('w/f', ('##$RECO_wordtype=' + v + chr(10)).encode())}")
+        for rc in [b"##$RECO_fov=( 2 )\n2 3\n##$RECO_size=( 2 )\n4 5\n##$RECO_ft_size=( 2 )\n4 5\n",
+                   b"##$RECO_fov=( 1 )\n2\n##$RECO_size=( 4 )\n4 5 6 7\n##$RECO_ft_size=( 0 )\n\n",
+                   b"##$RECO_fov=( 3 )\n2 3 4\n##$RECO_size=( 3 )\n0 -1 2\n##$RECO_ft_size=( 3 )\n1 0 -3\n",
+                   b"##$RECO_transposition=( 1 )\n", b"##$RECO_fov=( 3 )\n", b"##$RECO_size=( 3 )\n",
+                   b"##$RECO_ft_size=( 3 )\n", b"##$RECO_mode=FT_MODE\n##ORIGIN=Bruker\n##$RECO_byte_order=bigEndian\n",
+                   b"##$RECO_fov=( 3 )\n1e400 nan -inf\n##$RECO_size=( 3 )\n2 2 2\n"]:  # fmt: skip
+            L.append(f"brc {xs('w/f')} {f('w/f', rc)}")
+        for aq in [b"##OWNER=nmrsu\n", b"##OWNER=nmrsu\none\n", b"ab##OWNER=x\n", b"##$ACQ_dim=2\n",
+                   b"##$ACQ_dim=( 3 )\n", b"##$ACQ_flip_angle=\n", b"##$ACQ_flip_angle=90\n##$ACQ_flip_angle=x\n",
+                   b"##$ACQ_repetition_time=( 1 )\n", b"##$ACQ_echo_time=( 1 )\n", b"##$ACQ_inversion_time=( 1 )\n",
+                   b"##$ACQ_read_offset=( 1 )\n", b"##$ACQ_phase1_offset=( 1 )\n", b"##$ACQ_slice_offset=( 1 )\n",
+                   b"##$ACQ_grad_matrix=( 1, 3, 3 )\n", b"##$ACQ_grad_matrix=( 1, 3, 3 )\n1 2 3\n",
+                   b"##$ACQ_grad_matrix=( 1, 3, 3 )\n1 2 3 4 5 6 7 8 9 10\n"]:  # fmt: skip
+            L.append(f"bacq {xs('w/f')} {f('w/f', aq)}")
+        # the whole studies from a sequence of their own, the same for every --seed (fixed cases)
+        r = random.Random("irules7")
+        for typ in ("_16BIT_SGN_INT", "_32BIT_SGN_INT"):
+            for big in (False, True):
+                files, dims = self.study(r, "w/s", whole=True)
+                n = dims[0] * dims[1] * dims[2]
+                rc = self.reco_text(random.Random(7), dims, typ, True, big)
+                files[7] = f("w/s/pdata/1/reco", rc)
+                files[5] = f("w/s/pdata/1/2dseq", bytes((i * 7) % 256 for i in range(2 * n)))
+                files[6] = f("w/s/pdata/1/d3proc", self.d3proc_text(random.Random(7), dims, True))
+                files[2] = f("w/s/acqp", self.acqp_text(random.Random(7), True))
+                for line in (f"bkr 1 {xs('w/s')} {','.join(files)}", f"bkr 0 {xs('w/s')} {','.join(files)}",
+                             f"mrd -1 0 {xs('w/s')} {','.join(files)}"):  # fmt: skip
+                    L.append(line)
+        files, _ = self.study(random.Random(11), "w/s", whole=True)
+        for drop in (1, 2, 5, 6, 7):
+            L.append(f"bkr 1 {xs('w/s')} {','.join(e for i, e in enumerate(files) if i != drop)}")
+        L.append(f"bkr 1 {xs('w/missing')} -")
+        L.append(f"bkr 1 {xs('w/f')} {f('w/f', b'x')}")
+        for t in (0, 1, 2, 3, 4, 10):
+            L.append(f"brv {t} 2 2 1 {xs('w/v')} {f('w/v', bytes(range(1, 17)))}")
+        L.append(f"brv 4 2 2 1 {xs('w/missing')} -")
+        L.append(f"brv null {xs('w/v')} {f('w/v', bytes(8))}")
+        return [Batch("irules7", "irules7", alarm1(L), both=BOTH7)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
     that goes through a matrix of a size it could not allocate does not end, and every other call
     takes milliseconds."""
     return [ln if ln.startswith("@") else "@1 " + ln for ln in lines]
+
+
+def alarm3(lines: list[str]) -> list[str]:
+    """``imat4`` and ``imatz`` with an alarm of 3 seconds (relay 34, ``alarm_times.py``): their calls
+    that finish with a result take at most 0.8 seconds in any of the four runs (the guard allocator's
+    included); the others end by a crash when the address space is full (after 0.3 to 6 seconds, as
+    the reading goes) or never, and both count as no result (``Batch.timeout_unstable``)."""
+    return [ln if ln.startswith("@") else "@3 " + ln for ln in lines]
 
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
@@ -4043,6 +4414,11 @@ GROUPS = [
     "ixfm",
     "ireg",
     "irules6",
+    "ibsp",
+    "ibrk",
+    "ibvx",
+    "ibkr",
+    "irules7",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -4243,7 +4619,7 @@ def main() -> int:
                 # a memory line, or one where FreeSurfer crashed, may change from run to run: only
                 # its place counts
                 head = ln.split(b" ", 1)[0].decode()
-                unstable = mem or head == "CRASH"
+                unstable = mem or head == "CRASH" or (b.timeout_unstable and head == "TIMEOUT")
                 d.update(b"<memory>\n" if unstable else ln + b"\n")
                 c["calls"] += 1
                 c["unstable"] += unstable

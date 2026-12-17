@@ -33,6 +33,7 @@ pub mod identify;
 pub mod image;
 pub mod imageio;
 pub mod label;
+pub mod label_scan;
 pub mod matfile;
 pub mod minc;
 pub mod mosaic;

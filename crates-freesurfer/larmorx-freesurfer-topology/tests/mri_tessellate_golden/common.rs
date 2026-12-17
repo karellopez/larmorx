@@ -205,11 +205,19 @@ pub fn write_inputs(dir: &Path) {
 
 /// A surface file's digest: its bytes with the volatile parts left out (a triangle file's
 /// `created by <user> on <date>` line; from the command-line tag on, everything but its
-/// `ProgramArguments`), as SHA-256 hex; `absent` for a file the run did not write.
+/// `ProgramArguments`; a GIFTI file's `UserName` and `Date` values), as SHA-256 hex; `absent` for
+/// a file the run did not write.
 pub fn digest(path: &Path) -> String {
-    let Ok(b) = std::fs::read(path) else {
+    let Ok(mut b) = std::fs::read(path) else {
         return "absent".to_owned();
     };
+    if b.starts_with(b"<?xml") {
+        // relay 64: the official program's run comes from the oracle-output cache, so its date is
+        // the day it was stored
+        for name in ["UserName", "Date"] {
+            b = without_gifti_value(&b, name);
+        }
+    }
     let mut h = Sha256::new();
     let mut rest: &[u8] = &b;
     if b.starts_with(&[0xff, 0xff, 0xfe])
@@ -234,6 +242,24 @@ pub fn digest(path: &Path) -> String {
         h.update(rest);
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A GIFTI file's bytes without the value of its first metadata entry `name` (the text between
+/// the entry's `<Value><![CDATA[` and `]]></Value>`); the bytes as they are when it has none.
+fn without_gifti_value(b: &[u8], name: &str) -> Vec<u8> {
+    let key = format!("<Name><![CDATA[{name}]]></Name>");
+    let find = |hay: &[u8], pat: &[u8]| hay.windows(pat.len()).position(|w| w == pat);
+    let Some(k) = find(b, key.as_bytes()) else {
+        return b.to_vec();
+    };
+    let open = b"<Value><![CDATA[";
+    let Some(v) = find(&b[k..], open).map(|v| k + v + open.len()) else {
+        return b.to_vec();
+    };
+    let Some(e) = find(&b[v..], b"]]></Value>").map(|e| v + e) else {
+        return b.to_vec();
+    };
+    [&b[..v], &b[e..]].concat()
 }
 
 /// The two streams as the golden hash takes them: standard output, then standard error without

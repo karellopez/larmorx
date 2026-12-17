@@ -12,10 +12,15 @@
 // MRIScomputeNormals and mrisComputeVertexDistances once more each; the digest of the read
 // surface and the digest after. Surfaces are freed (MRISfree) except the one kept, as the port's
 // example drops them. stages: a comma-separated list of the stages to time after the read (mp,
-// normals, dist; all by default), the first three then timed once (for a sampling profile of one
-// stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
+// normals, dist, load: the metric properties' copy loaded; nbhd: MRISsetNeighborhoodSizeAndDist(3)
+// and MRISresetNeighborhoodSize(1) on a surface read by MRISreadOverAlloc outside the clock, relay
+// 66; sff: mris_smooth's calls on the read surface, relay 66: MRIScomputeSecondFundamentalForm at 2
+// hops, MRISaverageCurvatures(10), MRISaverageVertexPositions(10); all by default; mem, only when
+// named, relay 67: mris_smooth's sequence with the resident memory after each step), the first
+// three then timed once (for a sampling profile of one stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
 // libraries.
 #include "mrisurf.h"
+#include "mrisurf_MRIS_MP.h"
 
 #include <algorithm>
 #include <chrono>
@@ -88,6 +93,29 @@ static void locality(MRIS *m)
          (int)m->nsize);
 }
 
+// relay 67 of track D: the process's resident memory now and at its peak, and its anonymous part
+// (the heap and other memory not backed by a file: the program's data), in kB, from /proc
+static void vm(const char *tag)
+{
+  long rss = 0, hwm = 0;
+  if (FILE *f = fopen("/proc/self/status", "r")) {
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+      if (!strncmp(line, "VmRSS:", 6)) rss = atol(line + 6);
+      if (!strncmp(line, "VmHWM:", 6)) hwm = atol(line + 6);
+    }
+    fclose(f);
+  }
+  long anon = 0;
+  if (FILE *f = fopen("/proc/self/smaps_rollup", "r")) {
+    char line[256];
+    while (fgets(line, sizeof line, f))
+      if (!strncmp(line, "Anonymous:", 10)) anon = atol(line + 10);
+    fclose(f);
+  }
+  printf("mem %-26s rss %8ld hwm %8ld anon %8ld kB\n", tag, rss, hwm, anon);
+}
+
 static double median(std::vector<double> t)
 {
   std::sort(t.begin(), t.end());
@@ -109,24 +137,27 @@ int main(int argc, char **argv)
     return o.find(std::string(",") + w + ",") != std::string::npos;
   };
   int read_rounds = only ? 1 : rounds;
+  if (only && want("mem")) vm("start");
   printf("sizes: VERTEX %zu B, VERTEX_TOPOLOGY %zu B, FACE %zu B\n", sizeof(VERTEX),
          sizeof(VERTEX_TOPOLOGY), sizeof(FACE));
   std::vector<double> t;
-  for (int r = 0; r < read_rounds; r++) {
+  // the memory stage reads the surface once, alone (relay 67 of track D)
+  int first_rounds = only && want("mem") ? 0 : read_rounds;
+  for (int r = 0; r < first_rounds; r++) {
     double s = now();
     MRIS *m = fssurfio_read_triangle_file(name, 1.0);
     t.push_back(now() - s);
     MRISfree(&m);
   }
-  printf("triangle file %.4f s\n", median(t));
+  if (first_rounds) printf("triangle file %.6f s\n", median(t));
   t.clear();
-  for (int r = 0; r < read_rounds; r++) {
+  for (int r = 0; r < first_rounds; r++) {
     double s = now();
     MRIS *m = MRISreadOverAlloc(name, 1.0);
     t.push_back(now() - s);
     MRISfree(&m);
   }
-  printf("MRISreadOverAlloc %.4f s\n", median(t));
+  if (first_rounds) printf("MRISreadOverAlloc %.6f s\n", median(t));
   t.clear();
   MRIS *keep = NULL;
   for (int r = 0; r < read_rounds; r++) {
@@ -135,7 +166,7 @@ int main(int argc, char **argv)
     keep = MRISread(name);
     t.push_back(now() - s);
   }
-  printf("MRISread %.4f s\n", median(t));
+  printf("MRISread %.6f s\n", median(t));
   printf("digest %016" PRIx64 "\n", digest(keep));
   locality(keep);
   if (want("mp")) {
@@ -145,7 +176,7 @@ int main(int argc, char **argv)
       MRIScomputeMetricProperties(keep);
       t.push_back(now() - s);
     }
-    printf("MRIScomputeMetricProperties %.4f s\n", median(t));
+    printf("MRIScomputeMetricProperties %.6f s\n", median(t));
   }
   if (want("normals")) {
     t.clear();
@@ -154,7 +185,7 @@ int main(int argc, char **argv)
       MRIScomputeNormals(keep);
       t.push_back(now() - s);
     }
-    printf("MRIScomputeNormals %.4f s\n", median(t));
+    printf("MRIScomputeNormals %.6f s\n", median(t));
   }
   if (want("dist")) {
     t.clear();
@@ -163,8 +194,89 @@ int main(int argc, char **argv)
       mrisComputeVertexDistances(keep);
       t.push_back(now() - s);
     }
-    printf("mrisComputeVertexDistances %.4f s\n", median(t));
+    printf("mrisComputeVertexDistances %.6f s\n", median(t));
+  }
+  if (want("load")) {
+    // relay 66 of track D: the metric properties' copy loaded and freed (MRISMP_load, MRISMP_dtr)
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      MRIS_MP mp;
+      MRISMP_ctr(&mp);
+      double s = now();
+      MRISMP_load(&mp, keep);
+      t.push_back(now() - s);
+      MRISMP_dtr(&mp);
+    }
+    printf("MRISMP_load %.6f s\n", median(t));
   }
   printf("digest after %016" PRIx64 "\n", digest(keep));
+  if (want("sff")) {
+    // relay 66 of track D: mris_smooth's calls on the read surface: the second fundamental form at
+    // 2 hops (MRISsetNeighborhoodSizeAndDist(2) outside the clock), the mean curvature averaged 10
+    // times, the positions averaged 10 times
+    MRISsetNeighborhoodSizeAndDist(keep, 2);
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRIScomputeSecondFundamentalForm(keep);
+      t.push_back(now() - s);
+    }
+    printf("MRIScomputeSecondFundamentalForm %.6f s\n", median(t));
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      MRISuseMeanCurvature(keep);
+      double s = now();
+      MRISaverageCurvatures(keep, 10);
+      t.push_back(now() - s);
+    }
+    printf("MRISaverageCurvatures(10) %.6f s\n", median(t));
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      double s = now();
+      MRISaverageVertexPositions(keep, 10);
+      t.push_back(now() - s);
+    }
+    printf("MRISaverageVertexPositions(10) %.6f s\n", median(t));
+    printf("digest sff %016" PRIx64 "\n", digest(keep));
+  }
+  if (only && want("mem")) {
+    // relay 67 of track D: mris_smooth's sequence on the read surface (recon-all's first call:
+    // 2 hops, 10 position averages, 10 curvature averages), the resident memory after each step
+    vm("read");
+    MRISremoveTriangleLinks(keep);
+    MRIScomputeMetricProperties(keep);
+    vm("metric properties");
+    MRISstoreMetricProperties(keep);
+    vm("stored");
+    MRISsetNeighborhoodSizeAndDist(keep, 2);
+    vm("2 hops and distances");
+    MRIScomputeSecondFundamentalForm(keep);
+    vm("second fundamental form");
+    MRISaverageVertexPositions(keep, 10);
+    vm("positions averaged");
+    MRIScomputeMetricProperties(keep);
+    vm("metric properties");
+    MRIScomputeSecondFundamentalForm(keep);
+    vm("second fundamental form");
+    MRISuseMeanCurvature(keep);
+    MRISaverageCurvatures(keep, 10);
+    vm("curvature averaged");
+    printf("digest mem %016" PRIx64 "\n", digest(keep));
+  }
+  if (want("nbhd")) {
+    // relay 66 of track D: MRISread's last two calls on a surface read by MRISreadOverAlloc (the
+    // read outside the clock)
+    t.clear();
+    for (int r = 0; r < rounds; r++) {
+      MRIS *m = MRISreadOverAlloc(name, 1.0);
+      double s = now();
+      MRISsetNeighborhoodSizeAndDist(m, 3);
+      MRISresetNeighborhoodSize(m, 1);
+      t.push_back(now() - s);
+      if (r == rounds - 1) printf("digest nbhd %016" PRIx64 "\n", digest(m));
+      MRISfree(&m);
+    }
+    printf("MRISsetNeighborhoodSizeAndDist(3) %.6f s\n", median(t));
+  }
   return 0;
 }

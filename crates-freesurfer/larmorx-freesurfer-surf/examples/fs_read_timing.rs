@@ -13,8 +13,13 @@
 //! distances (`mrisComputeVertexDistances`, at the read surface's 3 hops) once more each. Also an
 //! FNV-1a of the read surface's positions, normals, areas and distances, to check that a change
 //! keeps the answers. `stages` (relay 65 of track D, for a sampling profile of one stage): a
-//! comma-separated list of the stages to time after the read (`mp`, `normals`, `dist`; all by
-//! default); the first three stages are then timed once.
+//! comma-separated list of the stages to time after the read (`mp`, `normals`, `dist`; relay 66:
+//! `load`, the metric properties' copy loaded, and `nbhd`, `MRISsetNeighborhoodSizeAndDist(3)` and
+//! `MRISresetNeighborhoodSize(1)` on a surface read by `MRISreadOverAlloc` outside the clock; `sff`,
+//! `mris_smooth`'s calls: the second fundamental form at 2 hops, the mean curvature averaged 10
+//! times, the positions averaged 10 times; all by default; `mem`, only when named, relay 67:
+//! `mris_smooth`'s sequence with the resident memory after each step); the first three stages are
+//! then timed once.
 
 use std::time::Instant;
 
@@ -24,7 +29,9 @@ use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::{metric, mp, mp_slow, readwrite, trifile};
+use larmorx_freesurfer_surf::{
+    metric, mp, mp_slow, nbhd, props5, props6, props10, readwrite, toprest, trifile,
+};
 
 fn median(mut t: Vec<f64>) -> f64 {
     t.sort_by(f64::total_cmp);
@@ -34,6 +41,9 @@ fn median(mut t: Vec<f64>) -> f64 {
 /// The median seconds of `rounds` calls of `f`, printed; the last call's value, dropped by the
 /// caller after the clock stopped.
 fn time<T>(what: &str, rounds: usize, f: &mut dyn FnMut() -> T) -> Option<T> {
+    if rounds == 0 {
+        return None;
+    }
     let mut t = Vec::new();
     let mut last = None;
     for _ in 0..rounds {
@@ -44,7 +54,7 @@ fn time<T>(what: &str, rounds: usize, f: &mut dyn FnMut() -> T) -> Option<T> {
         t.push(s.elapsed().as_secs_f64());
         last = Some(r);
     }
-    println!("{what} {:.4} s", median(t));
+    println!("{what} {:.6} s", median(t));
     last
 }
 
@@ -66,10 +76,13 @@ fn digest(m: &Mris) -> u64 {
         for x in [t.vnum, t.v2num, t.v3num, t.vtotal] {
             fnv(&mut h, &x.to_le_bytes());
         }
-        for &x in t.v.as_deref().unwrap_or(&[]) {
+        // vtotal entries of each list, as read_bench walks them (relay 66 of track D: the whole
+        // lists before, which made the two digests differ after a reset to 1 hop)
+        let vtotal = usize::try_from(t.vtotal).unwrap_or(0);
+        for &x in t.v.as_deref().unwrap_or(&[]).iter().take(vtotal) {
             fnv(&mut h, &x.to_le_bytes());
         }
-        for &x in v.dist.as_deref().unwrap_or(&[]) {
+        for &x in v.dist.as_deref().unwrap_or(&[]).iter().take(vtotal) {
             fnv(&mut h, &x.to_bits().to_le_bytes());
         }
     }
@@ -105,6 +118,70 @@ fn locality(m: &Mris) -> String {
     )
 }
 
+/// The process's resident memory now and at its peak, and its anonymous part (the program's data),
+/// in kB, from `/proc` (0 where there is none), as read_bench's (relay 67 of track D).
+fn vm(tag: &str) {
+    let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let get = |k: &str| -> u64 {
+        s.lines()
+            .find(|l| l.starts_with(k))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    };
+    let r = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+    let anon: u64 = r
+        .lines()
+        .find(|l| l.starts_with("Anonymous:"))
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    println!(
+        "mem {tag:<26} rss {:8} hwm {:8} anon {anon:8} kB",
+        get("VmRSS:"),
+        get("VmHWM:")
+    );
+}
+
+/// The per-vertex lists' sizes: their lengths and capacities in bytes, and how many there are
+/// (relay 67 of track D: where the surface's memory goes).
+fn lists(s: &Mris) {
+    let (mut used, mut cap, mut count) = ([0usize; 6], [0usize; 6], [0usize; 6]);
+    let mut add = |k: usize, len: usize, c: usize, size: usize| {
+        used[k] += len * size;
+        cap[k] += c * size;
+        count[k] += 1;
+    };
+    for vt in s.vertices_topology.as_deref().unwrap_or(&[]) {
+        if let Some(x) = &vt.f {
+            add(0, x.len(), x.capacity(), 4);
+        }
+        if let Some(x) = &vt.n {
+            add(1, x.len(), x.capacity(), 1);
+        }
+        if let Some(x) = &vt.e {
+            add(2, x.len(), x.capacity(), 4);
+        }
+        if let Some(x) = &vt.v {
+            add(3, x.len(), x.capacity(), 4);
+        }
+    }
+    for v in s.vertices.as_deref().unwrap_or(&[]) {
+        if let Some(x) = &v.dist {
+            add(4, x.len(), x.capacity(), 4);
+        }
+        if let Some(x) = &v.dist_orig {
+            add(5, x.len(), x.capacity(), 4);
+        }
+    }
+    for (k, name) in ["f", "n", "e", "v", "dist", "dist_orig"].iter().enumerate() {
+        println!(
+            "lists {name:<9} {:8} allocations, {:10} B used, {:10} B allocated",
+            count[k], used[k], cap[k]
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     assert!(
@@ -117,6 +194,9 @@ fn main() {
         .map(|s| s.split(',').map(str::to_owned).collect());
     let want = |what: &str| only.as_ref().is_none_or(|o| o.iter().any(|x| x == what));
     let read_rounds = if only.is_some() { 1 } else { rounds };
+    if only.as_ref().is_some_and(|o| o.iter().any(|x| x == "mem")) {
+        vm("start");
+    }
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     // relay 64 of track D: the loops FreeSurfer runs on OpenMP's threads (the normals) on these
     g.threads = args.get(3).map_or(1, |t| t.parse().expect("threads"));
@@ -137,10 +217,13 @@ fn main() {
     );
     // a surface a stage returns is dropped after the clock stops, as read_bench frees FreeSurfer's
     // (relay 65 of track D: the comparison times the reads only)
-    let _ = time("triangle file", read_rounds, &mut || {
+    // the memory stage reads the surface once, alone (relay 67 of track D)
+    let mem = only.as_ref().is_some_and(|o| o.iter().any(|x| x == "mem"));
+    let first_rounds = if mem { 0 } else { read_rounds };
+    let _ = time("triangle file", first_rounds, &mut || {
         trifile::read_triangle_file(&mut g, &sg, &mut io, None, name, 1.0).expect("read")
     });
-    let _ = time("MRISreadOverAlloc", read_rounds, &mut || {
+    let _ = time("MRISreadOverAlloc", first_rounds, &mut || {
         readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, name, 1.0).expect("read")
     });
     let keep = time("MRISread", read_rounds, &mut || {
@@ -165,5 +248,86 @@ fn main() {
             metric::compute_vertex_distances(&mut g, &mut io, &mut s).expect("distances");
         });
     }
+    if want("load") {
+        // relay 66 of track D: the metric properties' copy loaded and freed
+        let mut t = Vec::new();
+        for _ in 0..rounds {
+            let mut mp = mp::mp_ctr();
+            let st = Instant::now();
+            mp::mp_load(&mut mp, &mut s, false, None);
+            t.push(st.elapsed().as_secs_f64());
+            mp::mp_dtr(&mut mp);
+        }
+        println!("MRISMP_load {:.6} s", median(t));
+    }
     println!("digest after {:016x}", digest(&s));
+    if want("sff") {
+        // relay 66 of track D: mris_smooth's calls on the read surface, as read_bench's
+        nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut s, 2).expect("nbhd");
+        let _ = time("MRIScomputeSecondFundamentalForm", rounds, &mut || {
+            props6::compute_second_fundamental_form(&mut g, &mut sg, &mut io, None, &mut s)
+                .expect("sff");
+        });
+        let mut t = Vec::new();
+        for _ in 0..rounds {
+            props5::use_mean_curvature(&mut s);
+            let st = Instant::now();
+            props10::mris_average_curvatures(&mut s, 10);
+            t.push(st.elapsed().as_secs_f64());
+        }
+        println!("MRISaverageCurvatures(10) {:.6} s", median(t));
+        let _ = time("MRISaverageVertexPositions(10)", rounds, &mut || {
+            metric::average_vertex_positions(&mut g, &mut io, &mut s, 10).expect("avg");
+        });
+        println!("digest sff {:016x}", digest(&s));
+    }
+    if only.as_ref().is_some_and(|o| o.iter().any(|x| x == "mem")) {
+        // relay 67 of track D: mris_smooth's sequence on the read surface (recon-all's first call:
+        // 2 hops, 10 position averages, 10 curvature averages), the resident memory after each
+        // step, as read_bench's
+        vm("read");
+        lists(&s);
+        toprest::remove_triangle_links(&mut g, &mut sg, &mut io, &mut s).expect("links");
+        mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
+        vm("metric properties");
+        lists(&s);
+        metric::store_metric_properties(&mut s);
+        vm("stored");
+        nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut s, 2).expect("nbhd");
+        vm("2 hops and distances");
+        props6::compute_second_fundamental_form(&mut g, &mut sg, &mut io, None, &mut s)
+            .expect("sff");
+        vm("second fundamental form");
+        metric::average_vertex_positions(&mut g, &mut io, &mut s, 10).expect("avg");
+        vm("positions averaged");
+        mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
+        vm("metric properties");
+        props6::compute_second_fundamental_form(&mut g, &mut sg, &mut io, None, &mut s)
+            .expect("sff");
+        vm("second fundamental form");
+        props5::use_mean_curvature(&mut s);
+        props10::mris_average_curvatures(&mut s, 10);
+        vm("curvature averaged");
+        println!("digest mem {:016x}", digest(&s));
+    }
+    if want("nbhd") {
+        // relay 66 of track D: MRISread's last two calls on a surface read by MRISreadOverAlloc
+        // (the read outside the clock), as read_bench's
+        let mut t = Vec::new();
+        for r in 0..rounds {
+            let mut m = readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, name, 1.0)
+                .expect("read")
+                .expect("a surface");
+            let st = Instant::now();
+            nbhd::set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut m, 3)
+                .expect("nbhd");
+            nbhd::reset_neighborhood_size(&mut g, &mut io, &mut m, 1).expect("reset");
+            t.push(st.elapsed().as_secs_f64());
+            if r + 1 == rounds {
+                println!("digest nbhd {:016x}", digest(&m));
+            }
+            drop(m);
+        }
+        println!("MRISsetNeighborhoodSizeAndDist(3) {:.6} s", median(t));
+    }
 }

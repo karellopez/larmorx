@@ -51,6 +51,11 @@ pub struct RegSettings {
     /// The program's base step that the fold descent's later rounds search from (§4.7: 1e-6 in
     /// registrations 3 and 4, 0 in 1 and 2, FS-1407).
     pub fold_dt: f64,
+    /// `-scale_smoothness k` (spec §4.11): two passes; `k` 0: the smoothness weight not divided
+    /// by the averages, and divided by 4 after the first pass. `None`: one pass, scaled.
+    pub scale_smoothness: Option<i32>,
+    /// The input's voxel type (`crate::mgh::kind`): the type each blur is stored in (§4.5 step 3).
+    pub input_kind: i32,
 }
 
 /// The weights of a level.
@@ -842,22 +847,97 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
     std::process::exit(0);
 }
 
+/// A sub-level's blur of the input (§4.5 step 3): stored in the input's type. A 16-bit unsigned
+/// input (FS-1486): blurred as the other integer types by default (rule A); FreeSurfer's three
+/// refusals and the input unblurred under `reproduce`.
+pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Image {
+    if kind == crate::mgh::kind::USHRT {
+        if p.mode().reproduce() {
+            unsupported_ushort(p);
+            p.note(
+                &larmorx_core::defects::FS_1486,
+                "a 16-bit unsigned input is not blurred (FreeSurfer's convolution refuses the type)",
+            );
+            return image.clone();
+        }
+        p.note(
+            &larmorx_core::defects::FS_1486,
+            "a 16-bit unsigned input blurred as the other integer types (FreeSurfer leaves it unblurred)",
+        );
+    }
+    blur(image, sigma, kind)
+}
+
+/// FS-1486 under `reproduce`: the three passes' C-style errors of a blur refused for a 16-bit
+/// unsigned volume.
+pub fn unsupported_ushort(p: &mut Process) {
+    p.flush();
+    for _ in 0..3 {
+        p.errno = 0;
+        p.error_printf(
+            larmorx_fs_core::process::codes::UNSUPPORTED,
+            b"MRIconvolve1d: unsupported dst pixel format 10",
+        );
+    }
+    p.flush();
+}
+
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
 pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
     let t0 = Instant::now();
     line(p, "Starting GCAMregister()");
     p.flush();
     p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
-    line(p, format!("npasses = 1, nlevels = {}", s.levels));
-    line(p, "#pass# 1 of 1 ************************");
-    line(p, "enabling zero nodes");
+    let npasses = if s.scale_smoothness.is_some() { 2 } else { 1 };
+    let scaled = s.scale_smoothness.is_none_or(|k| k != 0);
+    line(p, format!("npasses = {npasses}, nlevels = {}", s.levels));
+    // the base smoothness weight of this registration's passes (restored at its end: a local)
+    let mut base = s.l_smoothness_base;
+    for pass in 0..npasses {
+        line(
+            p,
+            format!("#pass# {} of {npasses} ************************", pass + 1),
+        );
+        if pass == 0 {
+            line(p, "enabling zero nodes");
+        }
+        register_pass(reg, p, image, s, pass, base, scaled);
+        if !scaled && pass + 1 < npasses {
+            // FS-1484's pass: the smoothness (and elastic) weight divided by 4 (the distance
+            // weight's 16 not reached: `-DIST` is refused)
+            base /= 4.0;
+        }
+    }
+    line(
+        p,
+        format!(
+            "GCAMregister done in {} min",
+            f("%g", t0.elapsed().as_secs_f64() / 60.0)
+        ),
+    );
+}
+
+/// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents.
+fn register_pass(
+    reg: &mut Reg,
+    p: &mut Process,
+    image: &Image,
+    s: &RegSettings,
+    pass: i32,
+    base: f64,
+    scaled: bool,
+) {
     let mut a = s.averages;
     for level in (0..s.levels).rev() {
         if a == s.reset_averages {
             line(p, "resetting metric properties...");
             reg.reset_metric();
         }
-        let l_s = s.l_smoothness_base / (a as f64 + 1.0);
+        let l_s = if scaled {
+            base / (a as f64 + 1.0)
+        } else {
+            base
+        };
         line(
             p,
             format!("setting smoothness cost coefficient to {}", f("%2.3f", l_s)),
@@ -876,7 +956,7 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             line(
                 p,
                 format!(
-                    "#GCAMreg# pass 0 level1 {level} level2 {sub} tsec {} sigma {}",
+                    "#GCAMreg# pass {pass} level1 {level} level2 {sub} tsec {} sigma {}",
                     f("%g", tsec),
                     f("%g", sigma)
                 ),
@@ -916,18 +996,24 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
                 ),
             );
             line(p, "");
-            line(
-                p,
-                format!(
-                    "blurring input image with Gaussian with sigma={}...",
-                    f("%2.3f", sigma)
-                ),
-            );
-            reg.blurred = blur(image, sigma);
+            if sigma.abs() < 1e-15 {
+                // `-S 0`: no blur and no line; the descent reads the input itself
+                reg.blurred = image.clone();
+            } else {
+                line(
+                    p,
+                    format!(
+                        "blurring input image with Gaussian with sigma={}...",
+                        f("%2.3f", sigma)
+                    ),
+                );
+                reg.blurred = blur_input(p, image, sigma, s.input_kind);
+            }
             reg.descent(p, s, &w, a);
             sigma /= 4.0;
             sub += 1;
-            if sigma < 0.4 {
+            // at most as many sub-levels as the schedule has levels (§4.5 step 3, relay 34)
+            if sigma < 0.4 || sub >= s.levels {
                 break;
             }
         }
@@ -936,13 +1022,6 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
         }
         a /= 4;
     }
-    line(
-        p,
-        format!(
-            "GCAMregister done in {} min",
-            f("%g", t0.elapsed().as_secs_f64() / 60.0)
-        ),
-    );
 }
 
 #[cfg(test)]

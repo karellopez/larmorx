@@ -78,8 +78,8 @@ use larmorx_freesurfer_gca::gcam::{
 };
 use larmorx_freesurfer_gca::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_USE_LIKELIHOOD};
 use larmorx_freesurfer_gca::gcam_init::{
-    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_ignore_zero,
-    gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
+    GcLocator, gc_of, gca_unify_variance, gcam_compute_labels, gcam_compute_max_prior_labels,
+    gcam_ignore_zero, gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
@@ -2492,9 +2492,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // the previous morph: its labels and classes from the atlas's priors (main 866-925)
         gcam_init_previous(g, r.out, r.err, r.env, &mut gcam, &mri_inputs, &gca)?;
         if parms.relabel_avgs >= parms.navgs {
-            return Err(not_ported(g, r, "-X with relabelling (GCAMcomputeLabels)"));
+            // GCAMcomputeLabels (relay 72)
+            gcam_compute_labels(g, r.out, r.err, &mut gcam, Some(&gca), &mri_inputs, &loc)?;
+        } else {
+            gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
         }
-        gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
     }
     if o.nozero {
         let _ = writeln!(r.out, "disabling zero nodes");

@@ -18,6 +18,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::FS_1349;
+use larmorx_core::math::Libm;
 
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
@@ -42,8 +43,9 @@ use crate::gcam::{
     gcam_compute_metric_properties, gcam_compute_original_properties, gcam_copy_node_positions,
 };
 use crate::gcam_energy::GCAM_NEVER_USE_LIKELIHOOD;
+use crate::regional::gca_compute_conditional_log_density;
 use crate::samples::{
-    gca_find_closest_valid_gc, prior_to_source_matrix, prior_to_source_voxel_float,
+    gca_find_closest_valid_gc, load_vals, prior_to_source_matrix, prior_to_source_voxel_float,
     prior_to_template_matrix,
 };
 use crate::transform::{Transform, transform_invert, transform_sample};
@@ -333,12 +335,7 @@ pub fn gcam_init(
         }
     }
     if relabel {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "GCAMcomputeLabels is not ported yet (larmorx)",
-        )?;
+        gcam_compute_labels(g, out, err, gcam, Some(gca), mri_image, loc)?;
     } else {
         gcam_compute_max_prior_labels(g, out, err, gcam, Some(gca), loc)?;
     }
@@ -576,6 +573,160 @@ pub fn gcam_compute_max_prior_labels(
         fmt_f(pct, 2, 2)
     );
     Ok(NO_ERROR)
+}
+
+/// `GCAcomputeMAPlabelAtLocation(gca, xp, yp, zp, vals, &n, &log_p)`: of the prior point's labels
+/// that have a class at the point's node, the one of the largest log density (`log(prior)` plus
+/// the class's conditional log density, kept as a `float`; the first label's `-100000` without a
+/// class; ties keep the earlier): `(label, n, log_p)`. A point without labels gives
+/// `(Unknown, -1, 0)` (as one outside the prior grid, where FreeSurfer reads past it).
+fn gca_compute_map_label_at_location(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    libm: &Libm,
+    gca: &Gca,
+    p: [i32; 3],
+    vals: &[f32],
+) -> Result<(i32, i32, f32), Fatal> {
+    let Some(gcap) = gca.prior(p[0], p[1], p[2]) else {
+        return Ok((0, -1, 0.0));
+    };
+    let nl = (gcap.nlabels.max(0) as usize)
+        .min(gcap.labels.len())
+        .min(gcap.priors.len());
+    if nl == 0 {
+        return Ok((0, -1, 0.0));
+    }
+    let density = |g: &mut Globals,
+                       out: &mut dyn Write,
+                       err: &mut dyn Write,
+                       n: usize|
+     -> Result<Option<f32>, Fatal> {
+        let label = i32::from(gcap.labels[n]);
+        let Some(r) = gca_find_prior_gc_ref(g, gca, p[0], p[1], p[2], label) else {
+            return Ok(None);
+        };
+        let c = gca_compute_conditional_log_density(
+            g,
+            out,
+            err,
+            libm,
+            gc_of(gca, r),
+            vals,
+            gca.ninputs,
+        )?;
+        Ok(Some(
+            sse::add64(c, libm.log(f64::from(gcap.priors[n]))) as f32
+        ))
+    };
+    let mut max_label = i32::from(gcap.labels[0]);
+    let mut max_n = 0i32;
+    let mut max_log_p = density(g, out, err, 0)?.unwrap_or(-100000.0);
+    for n in 1..nl {
+        let Some(log_p) = density(g, out, err, n)? else {
+            continue;
+        };
+        if log_p > max_log_p {
+            max_log_p = log_p;
+            max_n = n as i32;
+            max_label = i32::from(gcap.labels[n]);
+        }
+    }
+    Ok((max_label, max_n, max_log_p))
+}
+
+/// `GCAMcomputeLabels(mri, gcam)` (relay 72): nothing without an atlas; each node whose position
+/// is valid takes the most probable label of its prior point for the input's values at the node's
+/// position ([`load_vals`], [`gca_compute_map_label_at_location`]): its label, index, prior,
+/// log probability and class (the prior point's; else the closest valid class to its node); a
+/// point without labels gives label 0 (`Unknown`), index 0, prior 1 (not counted as a change).
+/// With `Gx`, `Gy`, `Gz` at a node, `RELABEL: node(<x>, <y>, <z>): label <name> (<label>), mean
+/// <m>+-<s>, prior <p>[, MRI=<v>]`. Then `label assignment complete, <n> changed (<pct>%)` on
+/// standard error. The number of labels changed.
+pub fn gcam_compute_labels(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &mut Gcam,
+    gca: Option<&Gca>,
+    mri: &Mri,
+    loc: &GcLocator,
+) -> Result<i32, Fatal> {
+    let Some(gca) = gca else {
+        return Ok(NO_ERROR);
+    };
+    let libm = Libm::quiet(g.mode());
+    let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);
+    let ni = gcam.ninputs;
+    let mut vals = vec![0.0f32; ni.max(1) as usize];
+    let mut nchanged = 0i32;
+    for x in 0..width.max(0) {
+        for y in 0..height.max(0) {
+            for z in 0..depth.max(0) {
+                let node = gcam.node(x, y, z);
+                if node.invalid == GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let (px, py, pz) = (node.x as f32, node.y as f32, node.z as f32);
+                load_vals(g, err, mri, px, py, pz, &mut vals, ni);
+                let (label, n, log_p) =
+                    gca_compute_map_label_at_location(g, out, err, &libm, gca, [x, y, z], &vals)?;
+                let (idx, prior) = if n >= 0 {
+                    let p = gca.prior(x, y, z).map_or(0.0, |p| p.priors[n as usize]);
+                    (n, p)
+                } else {
+                    (0, 1.0)
+                };
+                let mut gc = gca_find_prior_gc_ref(g, gca, x, y, z, label);
+                if gc.is_none() {
+                    let nd = gca_prior_to_node(g, gca, [x, y, z]);
+                    gc = closest_valid_gc_ref(g, out, err, gca, loc, nd, label)?;
+                }
+                let node = gcam.node_mut(x, y, z);
+                if n >= 0 && label != node.label {
+                    nchanged += 1;
+                }
+                node.label = label;
+                node.n = idx;
+                node.prior = prior;
+                node.log_p = log_p;
+                node.gc = gc;
+                if x == g.gx && y == g.gy && z == g.gz {
+                    // the class found at the prior point (FreeSurfer prints before the closest one)
+                    let found = gca_find_prior_gc_ref(g, gca, x, y, z, label);
+                    let (mean, sd) = match found.filter(|_| n >= 0) {
+                        Some(r) => {
+                            let c = gc_of(gca, r);
+                            let det = covariance_determinant(g, out, err, &c.covars, ni)?;
+                            (f64::from(c.means[0]), det.sqrt())
+                        }
+                        None => (0.0, 0.0),
+                    };
+                    let _ = write!(
+                        out,
+                        "RELABEL: node({x}, {y}, {z}): label {} ({label}), mean {}+-{}, prior {}",
+                        cma_label_to_name(label),
+                        fmt_f(mean, 2, 1),
+                        fmt_f(sd, 2, 1),
+                        fmt_f(f64::from(prior), 2, 1)
+                    );
+                    if n >= 0 {
+                        let _ = write!(out, ", MRI={}", fmt_f(f64::from(vals[0]), 2, 0));
+                    }
+                    let _ = writeln!(out);
+                }
+            }
+        }
+    }
+    let total = width * height * depth;
+    let pct = 100.0 * f64::from(nchanged as f32) / f64::from(total);
+    let _ = writeln!(
+        err,
+        "label assignment complete, {nchanged} changed ({}%)",
+        fmt_f(pct, 2, 2)
+    );
+    Ok(nchanged)
 }
 
 /// `GCAMignoreZero(gcam, mri_target)` (`mri_ca_register -Z 0`, relay 71): each node's input

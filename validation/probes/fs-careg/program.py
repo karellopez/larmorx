@@ -214,6 +214,11 @@ SMALL: dict[str, list[str]] = {
     # -L with a morph as the registration (relay 72: GCAMapplyInverseTransform's morph case)
     "longmorph": ["-l", "init.m3z", "init.m3z", "-levels", "1", "-n", "1", *S],
     "longmorph2": ["-l", "init.m3z", "init.m3z", "-levels", "2", *S],
+    # relabelling with MAP estimates (relay 72: GCAMcomputeLabels): at GCAMinit and in the levels, -relabel
+    # alone, and with a previous morph
+    "relabelinit": ["-relabel_avgs", "256", "-levels", "2", "-n", "1", *S],
+    "relabel": ["-relabel", "1", "-levels", "3", "-n", "1", *S],
+    "prevrelabel": ["-X", "init.m3z", "-relabel_avgs", "256", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }

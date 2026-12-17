@@ -39,7 +39,7 @@ use crate::gcam_energy::{
 };
 use crate::gcam_fots::gcam_find_optimal_time_step;
 use crate::gcam_gradient::{gcam_compute_gradient, gcam_compute_rms};
-use crate::gcam_init::{GcLocator, gc_of, gcam_compute_max_prior_labels};
+use crate::gcam_init::{GcLocator, gc_of, gcam_compute_labels, gcam_compute_max_prior_labels};
 use crate::gcam_label::gcam_remove_status;
 use crate::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
@@ -749,7 +749,7 @@ pub fn gcam_register(
     };
     let base_sigma = parms.sigma;
     if parms.relabel_avgs >= parms.navgs && parms.relabel != 0 {
-        not_ported_in(g, err, "GCAMregister", "GCAMcomputeLabels (relabelling)")?;
+        gcam_compute_labels(g, out, err, gcam, Some(gca), mri, loc)?;
     } else {
         gcam_compute_max_prior_labels(g, out, err, gcam, Some(gca), loc)?;
     }
@@ -869,7 +869,7 @@ pub fn gcam_register(
                 }
                 // GCAMregister_pctLoop: one pass (it never iterates)
                 if (level != parms.levels - 1) && parms.relabel != 0 {
-                    not_ported_in(g, err, "GCAMregister", "GCAMcomputeLabels (relabelling)")?;
+                    gcam_compute_labels(g, out, err, gcam, Some(gca), mri, loc)?;
                 }
                 let last_rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
                 parms.start_rms = last_rms;

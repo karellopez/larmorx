@@ -57,6 +57,7 @@
 #include "mosaic.h"
 #include "matfile.h"
 #include "registerio.h"
+#include "image.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -2329,8 +2330,182 @@ static void call7(const std::string &c)
   bad("unknown command");
 }
 
+// ---- part 8: 2-D images (README.md, "Commands of part 8") ------------------------------------
+
+// the images the probe made and the bytes their pixels have (a buffer given shorter than the
+// frames: only those are printed); an image the call will free is forgotten first (its address may
+// come back for a new image)
+static std::vector<std::pair<IMAGE *, unsigned long long>> imgs8;
+static void forget8(IMAGE *I)
+{
+  for (auto &e : imgs8)
+    if (e.first == I) e.first = NULL;
+}
+// N, or <rows>,<cols>,<format>,<frames>,<bufsize>,<rows in use>,<cols in use>,<xsize bits>,<ysize
+// bits>,x<bytes>: ImageAlloc(rows, cols, format, frames, bufsize), the extents in use set when not
+// -7, the pixel sizes set, the bytes copied into the pixels from their start (at most their length)
+static IMAGE *getimg(const std::string &t)
+{
+  if (t == "N") return NULL;
+  std::vector<std::string> v = splitc(t, ',');
+  if (v.size() != 10) bad("an image has 10 fields");
+  unsigned long long bs = strtoull(v[4].c_str(), NULL, 10);
+  IMAGE *I = ImageAlloc(ival(v[0]), ival(v[1]), ival(v[2]), ival(v[3]), (unsigned long)bs);
+  unsigned long long len = 0;
+  if (I->image) len = bs ? bs : (unsigned long long)I->sizeimage * (unsigned long long)(long long)I->num_frame;
+  if (ival(v[5]) != -7) I->rows = ival(v[5]);
+  if (ival(v[6]) != -7) I->cols = ival(v[6]);
+  I->xsize = fbits(v[7]);
+  I->ysize = fbits(v[8]);
+  std::string b = xstr(v[9]);
+  if (I->image && !b.empty()) memcpy(I->image, b.data(), b.size() < len ? b.size() : len);
+  imgs8.push_back({I, len});
+  return I;
+}
+// N, or the fields: frames, stored rows and columns, rows and columns in use, first row and column,
+// format, numcolor, numpix, sizepix, sizeimage, imdealloc, the first pixel's offset (N: none), the
+// two pixel sizes' bits; then B- (no pixels), or the pixels' bytes (sizeimage x frames, at most the
+// bytes the probe gave): as a string up to 128 bytes, else fnv<FNV-1a 64 of them>
+static void putimg(IMAGE *I)
+{
+  if (!I) {
+    out("N");
+    return;
+  }
+  for (long long v : {(long long)I->num_frame, (long long)I->orows, (long long)I->ocols, (long long)I->rows,
+                      (long long)I->cols, (long long)I->frow, (long long)I->fcol, (long long)I->pixel_format,
+                      (long long)I->numcolor, (long long)I->numpix, (long long)I->sizepix,
+                      (long long)I->sizeimage, (long long)I->imdealloc})
+    puti(v);
+  if (!I->firstpix)
+    out("N");
+  else
+    puti((long long)(I->firstpix - I->image));
+  putbits(&I->xsize, 4);
+  putbits(&I->ysize, 4);
+  if (!I->image) {
+    out("B-");
+    return;
+  }
+  unsigned long long n = (unsigned long long)I->sizeimage * (unsigned long long)(long long)I->num_frame;
+  for (auto &e : imgs8)
+    if (e.first == I && e.second < n) n = e.second;
+  if (n <= 128) {
+    out(hexbytes((const char *)I->image, n));
+    return;
+  }
+  uint64_t h = 0xcbf29ce484222325ULL;
+  for (unsigned long long i = 0; i < n; i++) {
+    h ^= I->image[i];
+    h *= 1099511628211ULL;
+  }
+  char t[24];
+  snprintf(t, sizeof t, "fnv%016" PRIx64, h);
+  out(t);
+}
+static void call8(const std::string &c)
+{
+  // every command: Gerror's value before the call first, printed last
+  Gerror = (int)geti();
+  if (c == "ial") {
+    int rows = (int)geti(), cols = (int)geti(), fmt = (int)geti(), nf = (int)geti();
+    unsigned long long bs = getu();
+    if (P != T.size()) bad("extra arguments");
+    IMAGE *I = ImageAlloc(rows, cols, fmt, nf, (unsigned long)bs);
+    unsigned long long len = 0;
+    if (I->image) len = bs ? bs : (unsigned long long)I->sizeimage * (unsigned long long)(long long)I->num_frame;
+    imgs8.push_back({I, len});
+    putimg(I);
+  } else if (c == "ifr") {
+    IMAGE *I = getimg(tok());
+    if (P != T.size()) bad("extra arguments");
+    forget8(I);
+    puti(ImageFree(&I));
+    out(I ? "set" : "null");
+  } else if (c == "icp") {
+    IMAGE *s = getimg(tok());
+    IMAGE *d = getimg(tok());
+    if (P != T.size()) bad("extra arguments");
+    if (d && (d->numpix < s->numpix || d->num_frame < s->num_frame)) forget8(d);
+    IMAGE *r = ImageCopy(s, d);
+    putimg(s);
+    putimg(r);
+  } else if (c == "ica") {
+    IMAGE *I = getimg(tok());
+    int r0 = (int)geti(), c0 = (int)geti(), rows = (int)geti(), cols = (int)geti();
+    float val = fbits(tok());
+    int frame = (int)geti();
+    if (P != T.size()) bad("extra arguments");
+    puti(ImageClearArea(I, r0, c0, rows, cols, val, frame));
+    putimg(I);
+  } else if (c == "ick") {
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    int rows = (int)geti(), cols = (int)geti(), nf = (int)geti();
+    if (P != T.size()) bad("extra arguments");
+    puti(ImageCheckSize(a, b, rows, cols, nf));
+  } else if (c == "iss") {
+    IMAGE *I = getimg(tok());
+    int rows = (int)geti(), cols = (int)geti();
+    if (P != T.size()) bad("extra arguments");
+    puti(ImageSetSize(I, rows, cols));
+    putimg(I);
+  } else if (c == "icf") {
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    int start = (int)geti(), n = (int)geti(), dst = (int)geti();
+    if (P != T.size()) bad("extra arguments");
+    puti(ImageCopyFrames(a, b, start, n, dst));
+    putimg(b);
+  } else if (c == "irs") {
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    float s = fbits(tok());
+    if (P != T.size()) bad("extra arguments");
+    IMAGE *r = ImageRescale(a, b, s);
+    putimg(a);
+    putimg(r);
+  } else if (c == "isd" || c == "isu") {
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    float s = fbits(tok());
+    if (P != T.size()) bad("extra arguments");
+    puti(c == "isd" ? ImageScaleDown(a, b, s) : ImageScaleUp(a, b, s));
+    putimg(a);
+    putimg(b);
+  } else if (c == "ird") {
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    if (P != T.size()) bad("extra arguments");
+    if (b && !ImageCheckSize(a, b, a->rows / 2, a->cols / 2, 0)) forget8(b);
+    putimg(ImageReduce(a, b));
+  } else if (c == "ic1" || c == "ir1") {
+    // ic1/ir1 G I J <axis> <kernel: its floats' bits, comma-separated>
+    IMAGE *a = getimg(tok());
+    IMAGE *b = getimg(tok());
+    int axis = (int)geti();
+    std::vector<std::string> kv = splitc(tok(), ',');
+    if (P != T.size()) bad("extra arguments");
+    std::vector<float> k;
+    for (const std::string &x : kv) k.push_back(fbits(x));
+    if (c == "ic1")
+      ImageConvolve1d(a, b, k.data(), (int)k.size(), axis);
+    else
+      ImageReduce1d(a, b, k.data(), (int)k.size(), axis);
+    putimg(b);
+  } else {
+    bad("unknown command");
+  }
+  puti(Gerror);
+}
+
 static void call(const std::string &c)
 {
+  if (c == "ial" || c == "ifr" || c == "icp" || c == "ica" || c == "ick" || c == "iss" || c == "icf" ||
+      c == "irs" || c == "isd" || c == "isu" || c == "ird" || c == "ic1" || c == "ir1") {
+    call8(c);
+    return;
+  }
   if (c == "bsp" || c == "bd3" || c == "brc" || c == "bacq" || c == "bvx" || c == "bkr" || c == "brv") {
     call7(c);
     return;

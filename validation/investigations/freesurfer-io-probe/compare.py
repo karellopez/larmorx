@@ -158,6 +158,13 @@ SLOT6 = "FS-49,FS-167"
 #: part 7 (§55): lines where FreeSurfer reads memory it never wrote (FS-401: a value the study's files do
 #: not give) or crashes (FS-403: a 2dseq shorter than the volume): allowed in both modes
 BOTH7 = "FS-401,FS-403"
+#: part 8 (§64): lines where FreeSurfer reads or writes outside an image's pixels (FS-405: memory
+#: contents, a crash) or returns an image it freed (FS-409): allowed in both modes
+BOTH8 = "FS-405,FS-409"
+#: part 8's pixel formats (§56): bytes, shorts, integers, floats, doubles, RGB, RGB with a zero byte,
+#: a pyramid, a complex one, and one FreeSurfer does not know
+IMG_FORMATS = (0, 1, 2, 3, 6, 35, 36, 50, 4, 99)
+IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
 @dataclass
@@ -4255,6 +4262,286 @@ class Gen:
         L.append(f"brv null {xs('w/v')} {f('w/v', bytes(8))}")
         return [Batch("irules7", "irules7", alarm1(L), both=BOTH7)]
 
+    # -- part 8: 2-D images (§56 to §64)
+    @staticmethod
+    def img_float(r: random.Random) -> int:
+        """A float's bits: NaNs with payloads, infinities, -0, subnormal numbers, values beyond the byte
+        and integer ranges, bytes, ordinary numbers."""
+        k = r.randrange(24)
+        if k == 0:
+            return r.choice([0x7FC00000, 0xFFC00000, 0x7FC12345, 0xFF800001, 0x7F800001])
+        if k == 1:
+            return r.choice([0x7F800000, 0xFF800000, 0x80000000, 0x00000001, 0x00800000])
+        if k == 2:
+            return f32bits(r.choice([300.5, -1.5, -200.0, 3e9, -3e9, 255.9, 1e30, 256.0, -0.9]))
+        if k < 7:
+            return f32bits(float(r.randint(0, 255)))
+        return f32bits(r.randint(-40000, 40000) / 64.0)
+
+    @staticmethod
+    def img_ext(r: random.Random) -> int:
+        return r.choice([0, -1, 13]) if r.random() < 0.04 else r.randint(1, 12)
+
+    def img_tok(
+        self,
+        r: random.Random,
+        fmts: tuple[int, ...],
+        rows: int | None = None,
+        cols: int | None = None,
+    ) -> str:
+        """An image (README.md, "Commands of part 8"): a format (now and then any of §56's), extents,
+        frames (now and then 0 or -1), a buffer given short or long now and then, the extents in use
+        changed by one now and then, two pixel sizes, bytes of the format's kind."""
+        fmt = r.choice(IMG_FORMATS) if r.random() < 0.08 else r.choice(fmts)
+        rows = self.img_ext(r) if rows is None else rows
+        cols = self.img_ext(r) if cols is None else cols
+        nf = r.choice([0, -1]) if r.random() < 0.05 else r.randint(1, 3)
+        size = (rows * cols % 2**64) * IMG_SIZEPIX.get(fmt, 1) % 2**64
+        n = size * (nf % 2**64) % 2**64
+        bs = 0
+        if r.random() < 0.05 and size:
+            bs = r.choice([1, 4, 8, max(n - 4, 1), n + 8])
+            n = bs
+        if n > 1 << 20 or not size:
+            n = 0
+        sr, sc = (
+            (rows + r.randint(-1, 1), cols + r.randint(-1, 1)) if r.random() < 0.1 else (-7, -7)
+        )
+        b = bytearray()
+        while len(b) < n:
+            if fmt == 3 and n % 4 == 0:
+                b += self.img_float(r).to_bytes(4, "little")
+            elif fmt == 2 and n % 4 == 0:
+                v = (
+                    r.choice([0xFFFFFFFF, 0x80000000, 0x01000001, 0xFFFFFF01])
+                    if r.random() < 0.17
+                    else r.randrange(300)
+                )
+                b += v.to_bytes(4, "little")
+            else:
+                b.append(r.randrange(256))
+        xs_, ys_ = self.img_float(r), self.img_float(r)
+        return f"{rows},{cols},{fmt},{nf},{bs},{sr},{sc},{xs_:08x},{ys_:08x},x{bytes(b[:n]).hex()}"
+
+    @staticmethod
+    def img_scale(r: random.Random, up: bool | None) -> str:
+        k = r.randrange(20)
+        if k == 0:
+            v = r.choice([0x7FC00000, 0x7F800000, 0xFF800000, 0x80000000, 0])
+        elif k == 1:
+            v = f32bits(r.choice([-0.5, -2.0, 1.0, 1e-30, 1e30]))
+        elif up is True:
+            v = f32bits(r.choice([1.5, 2.0, 2.5, 3.0, 4.0, 1.25]))
+        elif up is False:
+            v = f32bits(r.choice([0.5, 0.25, 0.75, 0.3, 0.125, 0.6, 0.4999999]))
+        else:
+            v = f32bits(r.choice([0.5, 0.25, 0.75, 1.5, 2.0, 3.0, 1.0, 0.3, 0.125]))
+        return f"{v:08x}"
+
+    @staticmethod
+    def gerr(r: random.Random) -> int:
+        """``Gerror``'s value before the call (now and then a previous error's code)."""
+        return r.choice([-4, 5, -2]) if r.random() < 0.2 else 0
+
+    def iial(self) -> list[Batch]:
+        """§57: ImageAlloc of extents from -1 to 13, every format, frames 0 to 3 and -1, given buffers,
+        sizes that wrap, sizes that cannot be allocated; ImageFree of an image and of none."""
+        r = self.rng("iial")
+        L: list[str] = []
+        big: list[str] = []
+        for _ in range(200):
+            k = r.randrange(12)
+            if k == 0:
+                rows, cols, fmt, nf = 1 << 20, 1 << 20, 6, 1 << 10
+            elif k == 1:
+                rows, cols, fmt, nf = -2, 2, r.choice(IMG_FORMATS), 1
+            elif k == 2:
+                rows, cols, fmt, nf = -1, -1, r.choice(IMG_FORMATS), r.choice([1, -1, 0])
+            else:
+                rows, cols, fmt, nf = (
+                    self.img_ext(r),
+                    self.img_ext(r),
+                    r.choice(IMG_FORMATS),
+                    r.randint(-1, 3),
+                )
+            bs = r.randint(1, 64) if r.random() < 0.17 else 0
+            n = bs or rows * cols * IMG_SIZEPIX.get(fmt, 1) * nf % 2**64
+            # an allocation beyond the probe's 1 GiB fails in FreeSurfer's runs and crashes the guard
+            # allocator (its own size arithmetic): such lines run plainly only, so they stay compared
+            (big if n > 1 << 30 else L).append(f"ial {self.gerr(r)} {rows} {cols} {fmt} {nf} {bs}")
+        for _ in range(20):
+            L.append(f"ifr {self.gerr(r)} {self.img_tok(r, (0, 3))}")
+        L.append("ifr 0 N")
+        return [Batch("iial", "iial", alarm1(L), both=BOTH8),
+                Batch("iial", "iial-big", alarm1(big), both=BOTH8, guards=False)]  # fmt: skip
+
+    def iimg(self) -> list[Batch]:
+        """§58 to §61: ImageCopy, ImageClearArea, ImageCheckSize, ImageSetSize and ImageCopyFrames on
+        images of up to 13 by 13 pixels and 3 frames, of every pair of the formats they take."""
+        r = self.rng("iimg")
+        L = []
+        bf = (0, 3)
+        for i in range(600):
+            c = ("icp", "ica", "ick", "iss", "icf")[i % 5]
+            g = self.gerr(r)
+            if c == "icp":
+                f3 = (3, 0, 2)
+                d = "N" if r.random() < 0.33 else self.img_tok(r, f3)
+                L.append(f"icp {g} {self.img_tok(r, f3)} {d}")
+            elif c == "ica":
+                area = [
+                    r.randint(-2, 14) if r.random() < 0.25 else r.randint(0, 6) for _ in range(4)
+                ]
+                frame = r.randint(0, 3) if r.random() < 0.2 else -1
+                L.append(f"ica {g} {self.img_tok(r, bf)} {' '.join(map(str, area))} "
+                         f"{self.img_float(r):08x} {frame}")  # fmt: skip
+            elif c == "ick":
+                d = "N" if r.random() < 0.17 else self.img_tok(r, bf)
+                ext = [0 if r.random() < 0.33 else r.randint(-2, 14) for _ in range(3)]
+                L.append(f"ick {g} {self.img_tok(r, bf)} {d} {' '.join(map(str, ext))}")
+            elif c == "iss":
+                L.append(f"iss {g} {self.img_tok(r, bf)} {r.randint(-1, 13)} {r.randint(-1, 13)}")
+            else:
+                fm = (3, 0, 2, 6, 35)
+                rows, cols = self.img_ext(r), self.img_ext(r)
+                if r.random() < 0.12:
+                    d = "N"
+                elif r.random() < 0.5:
+                    d = self.img_tok(r, fm, rows, cols)
+                else:
+                    d = self.img_tok(r, fm)
+                L.append(f"icf {g} {self.img_tok(r, fm, rows, cols)} {d} {r.randint(0, 2)} "
+                         f"{r.randint(0, 3)} {r.randint(0, 2)}")  # fmt: skip
+        return [Batch("iimg", "iimg", alarm1(L), both=BOTH8)]
+
+    def iscl(self) -> list[Batch]:
+        """§62: ImageRescale, ImageScaleDown and ImageScaleUp of byte, float and integer images by
+        scales below, at and above 1, NaN, infinities, 0 and negative ones, into no output, outputs of
+        the scaled extents and outputs of other extents."""
+        r = self.rng("iscl")
+        L = []
+        bf = (0, 3)
+        for i in range(600):
+            c = ("irs", "isd", "isu")[i % 3]
+            g = self.gerr(r)
+            if c == "irs":
+                d = self.img_tok(r, bf) if r.random() < 0.25 else "N"
+                L.append(f"irs {g} {self.img_tok(r, bf)} {d} {self.img_scale(r, None)}")
+                continue
+            up = c == "isu"
+            fm = (3, 0, 2)
+            rows, cols = self.img_ext(r), self.img_ext(r)
+            k = 3 if up else 1
+            d = (
+                self.img_tok(r, fm)
+                if r.random() < 0.2
+                else self.img_tok(r, fm, rows * k + 1, cols * k + 1)
+            )
+            L.append(f"{c} {g} {self.img_tok(r, fm, rows, cols)} {d} {self.img_scale(r, up)}")
+        return [Batch("iscl", "iscl", alarm1(L), both=BOTH8)]
+
+    def ired(self) -> list[Batch]:
+        """§63: ImageReduce of float images into no output, outputs large enough and too small;
+        ImageConvolve1d and ImageReduce1d along each axis with kernels of 1 to 7 taps."""
+        r = self.rng("ired")
+        L = []
+        for i in range(400):
+            c = ("ird", "ic1", "ir1")[i % 3]
+            g = self.gerr(r)
+            if c == "ird":
+                d = "N" if r.random() < 0.33 else self.img_tok(r, (3,))
+                L.append(f"ird {g} {self.img_tok(r, (3,))} {d}")
+                continue
+            rows, cols = self.img_ext(r), self.img_ext(r)
+            if c == "ic1":
+                d = self.img_tok(r, (3,), rows, cols)
+            else:
+                d = self.img_tok(r, (3,), rows // 2 + r.randint(0, 1), cols // 2 + r.randint(0, 1))
+            taps = []
+            for _ in range(r.randint(1, 7)):
+                v = (
+                    r.choice([0.25, -1.0, 1e30, 0.0])
+                    if r.random() < 0.125
+                    else r.randint(-64, 64) / 64.0
+                )
+                taps.append(f"{f32bits(v):08x}")
+            L.append(
+                f"{c} {g} {self.img_tok(r, (3,), rows, cols)} {d} {r.choice([0, 1])} {','.join(taps)}"
+            )
+        return [Batch("ired", "ired", alarm1(L), both=BOTH8)]
+
+    def irules8(self) -> list[Batch]:
+        """Fixed cases of §57 to §63, each defect and message once: an allocation that fails with and
+        without a previous error (FS-410), ImageFree of none, a copy into a too small output and into
+        each unsupported format, an area of each byte value beyond the range (FS-406), each frame
+        conversion of ImageCopyFrames (FS-407), a scale by 1 into a too small output (FS-409), a scale
+        down of three frames by 0.5 and 0.25 (FS-408), scales whose extents leave the int range
+        (FS-412), a byte scale down that reads beyond the input, the reductions of 1 by 1 images."""
+
+        def im(
+            rows: int,
+            cols: int,
+            fmt: int,
+            nf: int = 1,
+            data: bytes = b"",
+            sr: int = -7,
+            sc: int = -7,
+        ) -> str:
+            return f"{rows},{cols},{fmt},{nf},0,{sr},{sc},3f800000,3f800000,x{data.hex()}"
+
+        fl = b"".join(f32bits(v).to_bytes(4, "little") for v in (1.0, 2.5, -3.0, 300.0, 0.5, 7.0, 255.5, -0.5,
+                                                                    9.0, 1e10, 12.0, 0.0, 3.0, 4.0, 5.0, 6.0))  # fmt: skip
+        by = bytes(range(10, 26))
+        big = [
+            "ial 0 1048576 1048576 6 1024 0",
+            "ial -4 1048576 1048576 6 1024 0",
+            "ial 5 1048576 1048576 6 1024 0",
+            "ial 0 4 6 3 -1 0",
+        ]
+        L = [
+            "ial 0 -1 -1 3 1 0",
+            "ial 0 0 5 3 1 0",
+            "ial 0 3 3 99 2 0",
+            "ifr 0 N",
+            f"icp 0 {im(4, 4, 3, 1, fl)} {im(2, 2, 3)}",
+            f"icp 0 {im(4, 4, 3, 2, fl * 2)} {im(4, 4, 3, 1)}",
+        ]
+        for dst in (6, 3, 4, 7, 2, 0, 1, 35, 36, 50, 99):
+            L.append(f"icp 0 {im(2, 2, 0, 1, by[:4])} {im(2, 2, dst)}")
+        for v in (300.0, -129.0, 127.9, -128.0, 3e9, -3e9, float("nan"), 1e30, -0.0):
+            L.append(f"ica 0 {im(2, 2, 0, 1, by[:4])} 0 0 -1 -1 {to_f32bits(v):08x} -1")
+        L.append(f"ica 0 {im(2, 2, 2, 1)} 0 0 -1 -1 3f800000 -1")
+        L.append(f"ica 0 {im(2, 2, 3, 2, fl[:32])} 1 0 5 5 40000000 1")
+        for src, dst in ((0, 0), (0, 3), (0, 2), (2, 3), (2, 2), (2, 0), (3, 3), (6, 6), (35, 35), (3, 0), (6, 3),
+                         (0, 6), (2, 6), (35, 3), (1, 1)):  # fmt: skip
+            data = bytes(range(1, 1 + 4 * IMG_SIZEPIX.get(src, 1) * 3))
+            for start, n, d in ((0, 2, 1), (1, 2, 0), (0, 1, 2), (2, 1, 0)):
+                L.append(f"icf 0 {im(2, 2, src, 3, data)} {im(2, 2, dst, 3)} {start} {n} {d}")
+        L.append(f"icf 0 {im(2, 2, 3, 3, fl[:48])} {im(2, 2, 3, 1)} 0 3 0")
+        for s in (1.0, 2.0, 0.5):
+            L.append(f"irs 0 {im(4, 4, 3, 1, fl)} {im(2, 2, 3)} {f32bits(s):08x}")
+            L.append(f"irs 0 {im(4, 4, 0, 1, by)} N {f32bits(s):08x}")
+        for s in (0.5, 0.25, 0.125, 0.75):
+            L.append(f"isd 0 {im(4, 4, 3, 3, fl * 3)} {im(4, 4, 3, 3)} {f32bits(s):08x}")
+        for s in (3e9, -3e9, float("nan"), 1e30):
+            for c in ("isu", "isd"):
+                L.append(f"{c} 0 {im(4, 4, 3, 1, fl)} {im(4, 4, 3)} {to_f32bits(s):08x}")
+            L.append(f"irs 0 {im(4, 4, 3, 1, fl)} N {to_f32bits(s):08x}")
+        L.append(f"isd 0 {im(4, 4, 0, 1, by, 4, 4)} {im(9, 9, 0)} {f32bits(0.45):08x}")
+        L.append(f"isd 0 {im(3, 3, 0, 1, by[:9])} {im(3, 3, 0)} {f32bits(0.6):08x}")
+        L.append(f"isu 0 {im(2, 2, 3, 1, fl[:16])} {im(6, 6, 0)} {f32bits(3.0):08x}")
+        L.append(f"isu 0 {im(2, 2, 2, 1, by[:16])} {im(6, 6, 3)} {f32bits(2.0):08x}")
+        L.append(f"isu 0 {im(2, 2, 6, 1)} {im(6, 6, 6)} {f32bits(2.0):08x}")
+        L.append(f"isd 0 {im(4, 4, 6, 1)} {im(2, 2, 6)} {f32bits(0.5):08x}")
+        for rc in ((1, 1), (2, 1), (1, 2), (3, 3)):
+            L.append(f"ird 0 {im(rc[0], rc[1], 3, 1, fl[: 4 * rc[0] * rc[1]])} N")
+        L.append(f"ird 0 {im(4, 4, 3, 1, fl)} {im(1, 1, 3)}")
+        L.append(f"ird 0 {im(4, 4, 3, 1, fl)} {im(3, 3, 3)}")
+        L.append(f"ic1 0 {im(2, 2, 3, 1, fl[:16])} {im(2, 2, 3)} 0 3e800000,3f000000,3e800000")
+        L.append(f"ir1 0 {im(4, 4, 3, 1, fl)} {im(2, 2, 3)} 1 3e800000,3f000000,3e800000")
+        return [Batch("irules8", "irules8", alarm1(L), both=BOTH8),
+                Batch("irules8", "irules8-big", alarm1(big), both=BOTH8, guards=False)]  # fmt: skip
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -4419,6 +4706,11 @@ GROUPS = [
     "ibvx",
     "ibkr",
     "irules7",
+    "iial",
+    "iimg",
+    "iscl",
+    "ired",
+    "irules8",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

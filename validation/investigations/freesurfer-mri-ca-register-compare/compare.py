@@ -1428,6 +1428,11 @@ def steps(args: argparse.Namespace) -> int:
 FIRST_KS = (1, 2)
 #: The largest relative difference allowed between a candidate's value and FreeSurfer's.
 FIRST_TOL = 1e-4
+#: The values judged: a run's first two ``init RMS`` lines, registration 1's start and the energy after
+#: its first ``k`` steps (with the renormalised atlas); the later lines (after registrations 2 and 3's
+#: first steps) move by up to 1.6e-4 in FreeSurfer's own runs when the affine's last digit changes
+#: (the spec's §6.4): printed, not judged.
+FIRST_JUDGED = 2
 INIT_RMS = "GCAMRegisterLevel(): init RMS"
 
 
@@ -1487,12 +1492,14 @@ def first_judge(head: str, tag: str | None) -> tuple[bool | None, list[str]]:
                 f"first steps -N {k}: {len(c)} values against FreeSurfer's {len(f)}: DIFFER"
             )
             continue
-        d = rel_diff(c, f)
+        d = rel_diff(c[:FIRST_JUDGED], f[:FIRST_JUDGED])
+        later = rel_diff(c[FIRST_JUDGED:], f[FIRST_JUDGED:]) if len(f) > FIRST_JUDGED else 0.0
         ok &= d <= FIRST_TOL
         lines.append(f"first steps -N {k}: FreeSurfer {' '.join(f'{x:g}' for x in f)}; "
                      f"{'itself' if tag is None else 'candidate ' + ' '.join(f'{x:g}' for x in c)}; "
-                     f"largest relative difference {d:.2e} (limit {FIRST_TOL:.0e}) "
-                     f"{'ok' if d <= FIRST_TOL else 'OUTSIDE'}")  # fmt: skip
+                     f"the first {FIRST_JUDGED}: largest relative difference {d:.2e} (limit "
+                     f"{FIRST_TOL:.0e}) {'ok' if d <= FIRST_TOL else 'OUTSIDE'}; the later ones (not "
+                     f"judged) {later:.2e}")  # fmt: skip
     if missing:
         lines.append(f"first steps: none, missing {', '.join(missing)}")
         return None, lines

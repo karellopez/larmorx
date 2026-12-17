@@ -244,6 +244,38 @@ doubles -7.0 (so a value the file does not give shows as the mark). Messages tha
 A study is read through `mri_read` with part 6's `mrd` (`mrd 18 0 <study> F` by its type, `mrd -1 0 <study> F` found by
 its name). Part 7's commands cannot reach the licence check (`licence_reach.py`, below).
 
+### Commands of part 8
+
+Part 8's commands call FreeSurfer's 2-D image functions (the spec's §56 to §63). Each command's first argument `G` is
+the value `Gerror` takes before the call; the line ends with `Gerror`'s value after it. An **image given** is one
+token: `N` (no image), or `<rows>,<cols>,<format>,<frames>,<bufsize>,<rows in use>,<cols in use>,<xsize>,<ysize>,x<bytes>`:
+`ImageAlloc(rows, cols, format, frames, bufsize)`, then the extents in use (`rows`, `cols`) set to the given ones
+unless they are -7, the two pixel sizes set to the given floats (their 8 hex digits), and the bytes copied into the
+pixels from their start (at most as many as the pixels have: `bufsize` when it is given, else `sizeimage × frames`).
+An **image printed** is `N`, or its fields in order: the frames, the stored rows and columns, the rows and columns in
+use, the first row and column, the format, `numcolor`, `numpix`, `sizepix`, `sizeimage`, `imdealloc`, the first
+pixel's offset from the pixels' start (`N`: none), the two pixel sizes' bits; then `B-` when it has no pixels, else
+its pixels' bytes (`sizeimage × frames` of them, at most as many as the probe gave an image it made): a string when
+they are at most 128, else `fnv` and the 16 hex digits of their FNV-1a 64 hash (offset basis `cbf29ce484222325`,
+prime `100000001b3`). The probe forgets an image the call will free (`ImageCopy` into a smaller image, `ImageReduce`
+into one too small, `ImageFree`), so a new image at its address is printed whole.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `ial G rows cols format frames bufsize` | `ImageAlloc(rows, cols, format, frames, bufsize)` [§57] | the image |
+| `ifr G I` | `ImageFree(&image)` of the image given (`N`: of no image) [§57] | the result, then `null` or `set` (the pointer afterwards) |
+| `icp G I J` | `ImageCopy(I, J)` [§59] | `I`, then the image returned |
+| `ica G I r0 c0 rows cols v frame` | `ImageClearArea(I, r0, c0, rows, cols, v, frame)`, `v` a float's bits [§60] | the result and `I` |
+| `ick G I J rows cols frames` | `ImageCheckSize(I, J, rows, cols, frames)` [§58] | the result |
+| `iss G I rows cols` | `ImageSetSize(I, rows, cols)` [§58] | the result and `I` |
+| `icf G I J start n dst` | `ImageCopyFrames(I, J, start, n, dst)` [§61] | the result and `J` |
+| `irs G I J s` | `ImageRescale(I, J, s)`, `s` a float's bits [§62] | `I`, then the image returned |
+| `isd G I J s`, `isu G I J s` | `ImageScaleDown(I, J, s)`, `ImageScaleUp(I, J, s)` [§62] | the result, `I` and `J` |
+| `ird G I J` | `ImageReduce(I, J)` [§63] | the image returned |
+| `ic1 G I J axis K`, `ir1 G I J axis K` | `ImageConvolve1d(I, J, kernel, length, axis)`, `ImageReduce1d(...)`, the kernel `K` its floats' bits separated by commas [§63] | `J` |
+
+Part 8's commands cannot reach the licence check (`licence_reach.py`, below).
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file

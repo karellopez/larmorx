@@ -1,0 +1,17 @@
+[package]
+name = "coremath-log-near1"
+description = "larmorx_core::math::log next to 1 (answered by log1p(x - 1) since 2026-12-17) against CORE-MATH's C cr_log"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: a measurement tool, never part of larmorx's build (it calls CORE-MATH's C
+# as a black box).
+[workspace]
+
+[dependencies]
+larmorx-core = { path = "../../../crates/larmorx-core" }
+
+[profile.release]
+debug = false

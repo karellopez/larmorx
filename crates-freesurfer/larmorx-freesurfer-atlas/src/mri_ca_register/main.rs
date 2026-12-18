@@ -71,19 +71,21 @@ use larmorx_freesurfer_gca::flash::{
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_source_voxel_to_prior};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::{
-    CURRENT_POSITIONS, GCAM_INVALID, GCAM_STATUS, Gcam, ORIGINAL_POSITIONS, cma_label_to_name,
-    gcam_alloc, gcam_compute_metric_properties, gcam_copy_node_positions, gcam_invert, gcam_read,
+    CURRENT_POSITIONS, GCAM_AREA_INVALID, GCAM_INVALID, GCAM_POSITION_INVALID, GCAM_STATUS, Gcam,
+    ORIGINAL_POSITIONS, cma_label_to_name, gcam_alloc, gcam_compute_metric_properties,
+    gcam_compute_original_properties, gcam_copy_node_positions, gcam_invert, gcam_read,
     gcam_store_metric_properties, gcam_write_mri,
 };
 use larmorx_freesurfer_gca::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_USE_LIKELIHOOD};
 use larmorx_freesurfer_gca::gcam_init::{
-    GcLocator, gc_of, gca_unify_variance, gcam_compute_max_prior_labels, gcam_ignore_zero,
-    gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
+    GcLocator, gc_of, gca_unify_variance, gcam_compute_labels, gcam_compute_max_prior_labels,
+    gcam_ignore_zero, gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
+use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
@@ -867,13 +869,16 @@ fn read_label_intensities(
 /// (`GCAMread`; `could not read transform from <file>`, `ERROR_NOFILE`); with `-L` and a
 /// registration other than `identity.nofile` (`could not read longitudinal registration file
 /// <file>`, `ERROR_NOFILE`) its inverse applied to the morph's positions
-/// (`GCAMapplyInverseTransform`; a morph as the registration: not ported yet); then `<base>.invalid.mgz` and
-/// `<base>.status.mgz` written (`writing <file>`: the nodes' validity and status, `GCAMwriteMRI`).
+/// (`GCAMapplyInverseTransform`; a morph as the registration since relay 72: [`apply_inverse_morph`]);
+/// then `<base>.invalid.mgz` and `<base>.status.mgz` written (`writing <file>`: the nodes' validity
+/// and status, `GCAMwriteMRI`).
+#[allow(clippy::too_many_arguments)]
 fn previous_morph(
     g: &mut Globals,
     r: &mut Run,
     o: &Options,
     mri_inputs: &Mri,
+    gca: &Gca,
     base_name: &str,
     xform_name: &str,
 ) -> Result<Gcam, Fatal> {
@@ -898,26 +903,23 @@ fn previous_morph(
         };
         transform_invert(g, r.out, r.err, r.env, r.dir, &mut tl, Some(mri_inputs))?;
         if tl.ttype == MORPH_3D_TYPE {
-            return Err(not_ported(
-                g,
-                r,
-                "-L with a morph as the registration (GCAMapplyInverseTransform)",
-            ));
-        }
-        // GCAMapplyInverseTransform of a linear registration: each node's position through the
-        // inverse (`TransformSampleInverseFloat` at the position as `float`s; never out of bounds)
-        for x in 0..gcam.width.max(0) {
-            for y in 0..gcam.height.max(0) {
-                for z in 0..gcam.depth.max(0) {
-                    let n = gcam.node(x, y, z);
-                    let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
-                    let (_, p) = transform_sample_inverse_float(
-                        g, r.out, r.err, r.env, &mut tl, px, py, pz,
-                    )?;
-                    let n = gcam.node_mut(x, y, z);
-                    n.x = f64::from(p[0]);
-                    n.y = f64::from(p[1]);
-                    n.z = f64::from(p[2]);
+            apply_inverse_morph(g, r, &mut gcam, &mut tl, gca)?;
+        } else {
+            // GCAMapplyInverseTransform of a linear registration: each node's position through the
+            // inverse (`TransformSampleInverseFloat` at the position as `float`s; never out of bounds)
+            for x in 0..gcam.width.max(0) {
+                for y in 0..gcam.height.max(0) {
+                    for z in 0..gcam.depth.max(0) {
+                        let n = gcam.node(x, y, z);
+                        let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+                        let (_, p) = transform_sample_inverse_float(
+                            g, r.out, r.err, r.env, &mut tl, px, py, pz,
+                        )?;
+                        let n = gcam.node_mut(x, y, z);
+                        n.x = f64::from(p[0]);
+                        n.y = f64::from(p[1]);
+                        n.z = f64::from(p[2]);
+                    }
                 }
             }
         }
@@ -939,6 +941,71 @@ fn previous_morph(
         )?;
     }
     Ok(gcam)
+}
+
+/// `GCAMapplyInverseTransform(gcam, transform)` of a morph registration (`utils/gcamorph.cpp`
+/// 9802-9846; relay 72): each node's position through the registration's inverse
+/// (`TransformSampleInverseFloat`: the morph's inverse sampled at the position as `float`s); a node
+/// whose position falls outside the inverse is marked `GCAM_POSITION_INVALID` with its current and
+/// original positions 0. Then the original properties, the metric properties, the nodes of a
+/// non-positive area (or original area) marked `GCAM_AREA_INVALID` (`GCAMmarkNegativeNodesInvalid`),
+/// the metric properties again, and the folds removed (`GCAMremoveNegativeNodes` with every
+/// parameter 0 and an empty byte volume of the morph's image size).
+fn apply_inverse_morph(
+    g: &mut Globals,
+    r: &mut Run,
+    gcam: &mut Gcam,
+    tl: &mut Transform,
+    gca: &Gca,
+) -> Result<(), Fatal> {
+    for x in 0..gcam.width.max(0) {
+        for y in 0..gcam.height.max(0) {
+            for z in 0..gcam.depth.max(0) {
+                let n = gcam.node(x, y, z);
+                let (px, py, pz) = (n.x as f32, n.y as f32, n.z as f32);
+                let (oob, p) =
+                    transform_sample_inverse_float(g, r.out, r.err, r.env, tl, px, py, pz)?;
+                let n = gcam.node_mut(x, y, z);
+                if oob != 0 {
+                    n.invalid = GCAM_POSITION_INVALID;
+                    (n.x, n.y, n.z) = (0.0, 0.0, 0.0);
+                    (n.origx, n.origy, n.origz) = (0.0, 0.0, 0.0);
+                    continue;
+                }
+                n.x = f64::from(p[0]);
+                n.y = f64::from(p[1]);
+                n.z = f64::from(p[2]);
+            }
+        }
+    }
+    gcam_compute_original_properties(g, r.out, r.err, r.env, gcam)?;
+    gcam_compute_metric_properties(g, r.out, r.err, r.env, gcam)?;
+    // GCAMmarkNegativeNodesInvalid
+    for z in 0..gcam.depth.max(0) {
+        for y in 0..gcam.height.max(0) {
+            for x in 0..gcam.width.max(0) {
+                let n = gcam.node_mut(x, y, z);
+                if (n.area <= 0.0 || n.area1 <= 0.0 || n.area2 <= 0.0 || n.orig_area <= 0.0)
+                    && n.invalid == 0
+                {
+                    n.invalid = GCAM_AREA_INVALID;
+                }
+            }
+        }
+    }
+    gcam_compute_metric_properties(g, r.out, r.err, r.env, gcam)?;
+    let mri_tmp = mri_alloc(
+        g,
+        r.out,
+        r.err,
+        gcam.image.width,
+        gcam.image.height,
+        gcam.image.depth,
+        MRI_UCHAR,
+    )?;
+    let mut parms = GcamParms::default();
+    gcam_remove_negative_nodes(g, r.out, r.err, r.env, gcam, gca, &mri_tmp, &mut parms)?;
+    Ok(())
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -2085,7 +2152,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         }
     }
     if o.gsmooth_sigma > 0.0 {
-        return Err(not_ported(g, r, "-gsmooth (GCAsmooth)"));
+        // GCAsmooth (relay 72): the smoothed atlas replaces the one read
+        gca = larmorx_freesurfer_gca::gca_smooth::gca_smooth(
+            g,
+            r.out,
+            r.err,
+            &gca,
+            f64::from(o.gsmooth_sigma),
+        )?;
     }
     // the atlas mapped to the inputs
     let flash = o.map_to_flash || gca.gtype == GCA_PARAM || gca.gtype == GCA_FLASH;
@@ -2284,7 +2358,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     // -X / -L: a previously computed morph (else one on the atlas's prior grid)
     let mut gcam = match o.xform_name.clone() {
-        Some(xf) => previous_morph(g, r, &o, &mri_inputs, &parms.base_name, &xf)?,
+        Some(xf) => previous_morph(g, r, &o, &mri_inputs, &gca, &parms.base_name, &xf)?,
         None => gcam_alloc(g, r.err, gca.prior_width, gca.prior_height, gca.prior_depth)?,
     };
     if g.gvx > 0 && o.xform_name.is_some() {
@@ -2418,9 +2492,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // the previous morph: its labels and classes from the atlas's priors (main 866-925)
         gcam_init_previous(g, r.out, r.err, r.env, &mut gcam, &mri_inputs, &gca)?;
         if parms.relabel_avgs >= parms.navgs {
-            return Err(not_ported(g, r, "-X with relabelling (GCAMcomputeLabels)"));
+            // GCAMcomputeLabels (relay 72)
+            gcam_compute_labels(g, r.out, r.err, &mut gcam, Some(&gca), &mri_inputs, &loc)?;
+        } else {
+            gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
         }
-        gcam_compute_max_prior_labels(g, r.out, r.err, &mut gcam, Some(&gca), &loc)?;
     }
     if o.nozero {
         let _ = writeln!(r.out, "disabling zero nodes");
@@ -2542,19 +2618,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         if parms.write_iterations == 0 {
             g.gdiag &= !DIAG_WRITE;
         }
-        // FS-1482's measurement (rule D; a measuring setting, not an option): with
-        // LARMORX_MEASURE_FS1482=morph-inverse the affine's index volumes (GCAMinit's) are
-        // dropped, so TransformInvert computes the first registration's own inverse and the
-        // renormalization maps through it (relay 70)
-        if r.env
-            .get("LARMORX_MEASURE_FS1482")
-            .is_some_and(|v| v == "morph-inverse")
-        {
-            gcam.mri_xind = None;
-            gcam.mri_yind = None;
-            gcam.mri_zind = None;
-        }
-        // TransformInvert of the morph
+        // TransformInvert of the morph: it keeps GCAMinit's index volumes, so the renormalization
+        // maps through the affine's placement (FS-1482, kept in both modes: rule C after relay 72's
+        // measurement)
         gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
         if g.gdiag & DIAG_WRITE != 0 {
             return Err(not_ported(g, r, "-align-after's log file"));

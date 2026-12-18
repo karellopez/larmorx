@@ -12,6 +12,7 @@
 # <rounds> times; one line per run pair: round, threads, each side's status and seconds, and whether the two outputs
 # (talairach.m3z decompressed, talairach.label_intensities.txt) are the same (track A's relay 69). Run it inside a
 # memory box (scripts/orchestration/boxed.sh, about 3 GiB a side); no diagnostic level is set on the official program.
+# LX_UPSTREAM_DEFECTS=fix times the port's default mode instead of reproduce (relay 72); the lines name the mode.
 set -u
 B=$1; N=$2; shift 2
 TH=()
@@ -19,6 +20,7 @@ while [ "$1" != "--" ]; do TH+=("$1"); shift; done
 shift
 HEAD=$1; T=$2; shift 2
 PRE="$*"
+MODE=${LX_UPSTREAM_DEFECTS:-reproduce}
 WS=${LARMORX_WORKSPACE:-$(cd "$(dirname "$0")/../../../.." && pwd)}
 FSH=$WS/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0
 MRI=$(ls -d "$WS"/oracles/freesurfer-8.2.0/runs/"$HEAD"/subjects/*/mri | grep -v fsaverage | head -1)
@@ -49,8 +51,8 @@ for k in $(seq "$N"); do
     # shellcheck disable=SC2086
     o=$(cd "$T/off" && OMP_NUM_THREADS=$n t "$FSH/bin/mri_ca_register" $ARGS)
     # shellcheck disable=SC2086
-    p=$(cd "$T/rep" && t "$B" --n-threads "$n" --upstream-defects reproduce freesurfer mri_ca_register $ARGS)
-    echo "$k ca_register threads=$n | official $o | port $p | $(same "$T/off" "$T/rep" 2>&1)"
+    p=$(cd "$T/rep" && t "$B" --n-threads "$n" --upstream-defects "$MODE" freesurfer mri_ca_register $ARGS)
+    echo "$k ca_register threads=$n | official $o | port ($MODE) $p | $(same "$T/off" "$T/rep" 2>&1)"
   done
 done
 echo TIME-CAREG-DONE

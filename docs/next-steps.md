@@ -207,6 +207,12 @@ reset on, **one agent at a time**, to save usage:
   recon-all's whole call 1.63 and 1.49 times as fast as FreeSurfer at one thread (5,309 / 3,256 s and 4,195 / 2,814 s on
   two heads); ds000228 and ds005003 reproduced in both modes. Left (relay 72): the default mode's speed (it ran 1.5 to
   1.6 times as long as `reproduce` at 8 threads), FS-1482's rule D, the remaining options and heads, the record.
+  Track A's relay 72 (batch 158): the default mode's speed (CORE-MATH's log next to 1, cured in
+  `larmorx_core::math::log`: every bit kept); the default 1.71, 1.74 and 1.39 times as fast as FreeSurfer at 8, 4 and 1
+  threads (medians of three rounds; the port's slowest run faster than FreeSurfer's fastest at each count); all six
+  recorded heads reproduced in both modes; -gsmooth (FS-1350), -L with a morph registration (FS-1351: the smoothness
+  energy's columns) and relabelling ported; FS-1482 decided by rule C (measured). Left (relay 73): the validation
+  record, the options not ported yet (-renorm_map, -histo-norm, -twm, -W, -bigventricles, -align, ...).
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

@@ -347,3 +347,54 @@ fn unsigned_16_bit_input_is_blurred_by_default() {
         }
     }
 }
+
+/// The small case with the atlas smoothed (`program.py`'s `SMALL["gsmooth"]`, relay 72:
+/// `GCAsmooth`).
+const GSMOOTH_ARGS: &[&str] = &[
+    "-gsmooth",
+    "2",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "small.lta",
+    "small.mgh",
+    "small.gca",
+    "out.m3z",
+];
+const GSMOOTH_STDOUT_SHA256: &str =
+    "b42f90879819fad0f5ea1c5ebadac368d14217117a97d84b184ba34220050119";
+const GSMOOTH_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const GSMOOTH_M3Z_SHA256: &str = "931cdc98af5f364a373fc4b7f11c574471760999b04fcfa6a518d3f0e9d59801";
+
+/// `-gsmooth`: the official outputs in both modes at 1 and 3 threads.
+#[test]
+fn smoothed_atlas_gives_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    let args: Vec<String> = GSMOOTH_ARGS.iter().map(|s| s.to_string()).collect();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert_eq!(hex(&masked(&out)), GSMOOTH_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), GSMOOTH_STDERR_SHA256, "{what}");
+            let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+            assert_eq!(hex(&m3z), GSMOOTH_M3Z_SHA256, "{what}");
+        }
+    }
+}

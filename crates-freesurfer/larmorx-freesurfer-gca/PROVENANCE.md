@@ -304,3 +304,21 @@ two-input test case `tests/careg/probe.rs`'s `renorm2_inputs` (the probe's `care
 arithmetic (3464-3545) for that type, by default (FS-1486); `src/gcam_energy.rs` `exp_errno`:
 glibc's `exp` setting `errno` to `ERANGE` (behaviour, observed through FreeSurfer's messages; no
 glibc code) in `gcamJacobianEnergy` and `gcamJacobianTerm`.
+
+**`-gsmooth` (track A's relay 72).** `src/gca_smooth.rs`: `GCAsmooth` (`utils/gca.cpp` 21623-21746),
+`gcaBuildNbhdGCAN` (20676-20955, its function-static neighbour-label table as per-node sets: every
+entry a node sets is read and cleared in the same node), `gcaBuildNbhdGCAP` (20956-21142), `GCAcopy`
+(a fresh `GCAalloc` atlas with the source's type, sizes, training, direction cosines and parameters;
+no colour table), `GCAmaxLabel`, `copy_gcs`'s fields; FS-1350 (an atlas flagged `GCA_NO_GCS`). The
+windows walked only where they meet the grid (FreeSurfer skips the points outside: the same sums in
+the same order).
+
+**FS-1351 (track A's relay 72).** `src/gcam_slabs.rs` `Window::rows_with_invalid_first`: the row-skipping of
+`gcamSmoothnessEnergy_new`'s buffer fill (`utils/gcamorph.cpp` 6526-6576: `INNER_LOOP_BODY_1`'s `continue` in the
+`zm = -1` block continues the loop over `ym`) for `reproduce`; `src/gcam_energy.rs` passes it in that mode and names
+FS-1351 in both when a node that is not position-invalid is left out.
+
+**Relabelling (track A's relay 72).** `src/gcam_init.rs` `gcam_compute_labels`: `GCAMcomputeLabels`
+(`utils/gcamorph.cpp` 7112-7226; `GCAM_VERSION` 1 and `USE_LINEAR_GCA_COMPUTE_LABELS` 0: neither dump nor the
+linear variant) with `GCAcomputeMAPlabelAtLocation` (`utils/gca.cpp`) and `gcaComputeLogDensity` (12299-12306);
+called by `GCAMinit` with relabelling and by `GCAMregister`'s relabelling (`gcam_register.rs`).

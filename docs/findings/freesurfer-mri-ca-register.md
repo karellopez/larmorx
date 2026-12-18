@@ -592,8 +592,8 @@ morph's inverse index volumes; `GCAMinit` filled them from the linear transform,
 structures' volumes are built through the affine's placement, not through the first registration's
 morph. The port does the same by construction (`transform_sample_gcam` reads `gcam.mri_xind` ...,
 which `gcam_init` filled; `gcam_invert` returns when they exist), and its results are FreeSurfer's
-(the checks below). Rule D (whether the morph's own inverse would do better) is measured in a later
-relay.
+(the checks below). Rule D (whether the morph's own inverse would do better): measured in relay 72, kept
+in both modes (rule C; "FS-1482's rule D (relay 72)" below).
 
 **Defects.** FS-1412 (a: an image type FreeSurfer's range does not read, `MRIvalRangeFrame` leaving
 `fmin`, `fmax` unset: corrected, the frame's range through `MRIgetVoxVal`; `reproduce` 0 and 0, no
@@ -797,3 +797,131 @@ and ds005003-sub-RS001 (classic, recorded at one thread) REPRODUCED in `reproduc
 other with less load beside it: to be measured and profiled (relay 72; the timings so far are `reproduce`'s). R29.4's
 FS-1481 count (`LARMORX_MEASURE_FS1481` in the `reproduce` runs): the first step of a search's range never
 folded the morph on these two heads (0 lines each).
+
+## The default mode's speed (relay 72)
+
+The default mode (`fix`) ran 1.5 to 1.6 times as long as `reproduce` (relay 71). Both modes on recon-all's whole
+call (ds000005-sub-01-classic, 8 threads, one after the other, load average 15 to 21; the program's own call
+counters and minutes, `Calls to ... tmin`):
+
+| build | mode | seconds | `gcamJacobianEnergy` minutes | the morph |
+|---|---|---|---|---|
+| 717668d8 | `fix` | 1,754.9 | 9.56 | `befd2730c82c8296` |
+| 717668d8 | `reproduce` | 1,309.1 | 1.47 | the same |
+| 731061ff | `fix` | 1,237.5 | 1.56 | the same |
+
+(the morph: `talairach.m3z` decompressed, SHA-256's first 16 digits). The Jacobian energy takes
+`log(1 + exp(-exp_k * area / orig_area))` at every node's two areas; with `exp_k` 20 and the ratio near 1 the
+argument of `log` lies within about 2^-28 of 1. The default mode's `log` is the correctly rounded one (CORE-MATH's,
+`larmorx_core::math::log`), whose fast path bounds its error absolutely: next to 1, where the logarithm is small,
+its rounding test fails for nearly every argument and the 128-bit accurate path runs, about 195 ns a call against
+glibc's 3 to 4 ns (`reproduce`'s `log_glibc`). The cure is in the library (731061ff): an argument within 1/16 of 1
+is answered by the correctly rounded `log1p(x - 1)` (the subtraction is exact there), the same value by definition,
+3 to 4 ns. Checked against CORE-MATH's C `cr_log` on 1,610,629,122 arguments and all of `log.wc`
+(`validation/probes/coremath-log-near1`). Every output bit is kept: `program.py --cases small` at 4 threads (61
+cases: official 61, `reproduce` identical 61, `fix` identical 39 and 22 noted, each note's text as relay 71's),
+`check.py` sets `terms`, `label`, `grad`, `fots`, `level` on ds000005's two classic recordings and `small`,
+`descent` on the small case: identical in both modes; the morph above identical in the three runs.
+
+The default mode timed against FreeSurfer (`time_ca_register.sh` with `LX_UPSTREAM_DEFECTS=fix`, recon-all's whole
+call on ds000005-sub-01-classic, both programs alternating in one 24 GiB box under the timing lock, 731061ff's build;
+tracks C, D and E, track E's FreeSurfer runs, the FS-1482 trial during the one-thread rounds and this relay's own
+builds and checks beside it, load average 10 to 21):
+
+| threads | FreeSurfer (s) | larmorx, default (s) | medians' ratio |
+|---|---|---|---|
+| 8 | 2,335.6, 2,239.9, 2,018.5 | 1,309.4, 1,430.3, 1,085.2 | 1.71 |
+| 4 | 2,672.2, 2,724.8, 2,472.0 | 1,539.6, 1,567.6, 1,523.6 | 1.74 |
+| 1 | 5,530.3, 4,422.9, 4,594.3 | 3,490.8, 3,313.3, 3,231.5 | 1.39 |
+
+At every count the port's slowest run is faster than FreeSurfer's fastest; every pair wrote the same morph and label
+intensities. (One thread: the first two rounds' ratios, 1.58 and 1.33, differed by more than 10 %, so a third round
+was run.)
+
+## `-gsmooth` (relay 72)
+
+`GCAsmooth` (fs.gca's `gca_smooth.rs`): a fresh atlas (`GCAcopy`: `GCAalloc` with the source's spacings and flags,
+its width the node grid's extent, the source's type, sizes, training, direction cosines and parameters, no colour
+table); each node's classes from its neighbourhood's trained classes (`gcaBuildNbhdGCAN`: Gaussian weights in node
+steps, `sigma / node_spacing` in `float`, the window `1 + 2 ceil(3 s)`; means and covariances weighted by the
+weights times the training counts; the neighbour labels the union, their priors weighted and normalised; then each
+class's first covariance set to 25; a node without a trained class in its window gets one class of label 0); each
+prior point's labels those of its window that the new atlas's node at the point has a class for
+(`gcaBuildNbhdGCAP`, `sigma / prior_spacing`), the priors weighted and normalised (the point's training count is
+computed and not kept). FreeSurfer's neighbour-label table is a function static; each node sets and clears its own
+entries, so per-node sets give the same lists. FS-1350 (new): an atlas flagged `GCA_NO_GCS` (0x10) gets prior points
+without room, and a point left without labels is written through a null pointer (FreeSurfer: signal 11, seen on the
+small atlas flagged 0x11 with `-gsmooth 0.1`); by default label 0 with prior 1, as every such point, with a notice;
+`reproduce` the crash.
+
+`program.py`: `small-gsmooth` (2 mm: the whole small atlas), `small-gsmooth-tiny` (0.1 mm: each point alone),
+`small-gsmooth-wide` (8 mm), `nogcs-tiny`, `nogcs-wide`, `renorm2-gsmooth` (two inputs: the covariances' upper
+triangle, only the first set to 25): official = `reproduce` in all six, `fix` identical in five (`nogcs-tiny`:
+FS-1350). The small atlases have no neighbour lists (`GCA_NO_MRF`); ds000005's recorded inputs with the full atlas
+(`--cases heads --args "-gsmooth 2 -nobigventricles -levels 1 -n 1"`, one thread) exercise them: identical in both
+modes. The atlas crate's `smoothed_atlas_gives_the_official_outputs` pins the official outputs of `small-gsmooth`
+in both modes at 1 and 3 threads.
+
+## `-L` with a morph as the registration; FS-1351 (relay 72)
+
+`GCAMapplyInverseTransform`'s morph case (`main.rs`'s `apply_inverse_morph`): each node's position through the
+registration morph's inverse (`GCAMsampleMorph` at the position as `float`s); a node outside the inverse becomes
+position-invalid with its current and original positions 0; then the original properties, the metric properties,
+the nodes of a non-positive area or original area marked area-invalid (`GCAMmarkNegativeNodesInvalid`), the metric
+properties again and the folds removed (`GCAMremoveNegativeNodes` with every parameter 0 and an empty byte volume of
+the morph's image size). `program.py`'s `longmorph` (`-l init.m3z init.m3z -levels 1 -n 1`) first differed in one
+printed number only, `GCAMRegisterLevel(): init RMS 4.92398` (FreeSurfer) against `4.92408`, with every written file
+identical: the first case with position-invalid nodes (the morph's border nodes fall outside its own inverse).
+
+FS-1351 (new): FreeSurfer's smoothness energy as built (`gcamSmoothnessEnergy_new`, `FASTER_gcamSmoothnessEnergy`)
+fills its buffer row by row, `(x, y)` with `z` from -1 to `depth` (clamped), the first entry from the node at
+`z = 0` in a block of its own; the block's `continue` for a position-invalid node continues the loop over `y`, so the
+rest of the row is never filled: every node of a column whose `z = 0` node is position-invalid is left out, as a
+centre and as a neighbour (rule A: the intent is to leave out the invalid node alone, as the old version did; the
+default does, with a notice; `reproduce` leaves out the column: fs.gca's `Window::rows_with_invalid_first`). The
+smoothness term has no such block. Reach: any position-invalid node at `z = 0` — `GCAMinit` marks a node whose
+position falls outside the image (a head whose atlas grid passes the image's first plane), a morph read with
+all-zero nodes, `-L` with a morph; not on the six recorded heads (recon-all's call with `-levels 1 -n 1` in
+`reproduce` on each: no notice; the three replayed so far matched before the change). With it, `longmorph` and `longmorph2` (`-levels 2`, steps taken) give the official outputs in
+`reproduce` at 1 and 4 threads (FS-1351's notice); the default differs from the first RMS on.
+
+## Relabelling (relay 72)
+
+`GCAMcomputeLabels` (fs.gca's `gcam_compute_labels`): each node whose position is valid takes its prior point's
+most probable label for the input's values at the node's position (the largest `log(prior)` plus the class's
+conditional log density, kept in single precision; a label without a class at the point's node skipped, the first
+one's `-100000`), with its index, prior, log probability and class (else the closest valid class); a point without
+labels gives label 0, index 0, prior 1 (not counted); `label assignment complete, <n> changed (<pct>%)` on standard
+error. It runs at `GCAMinit` when `-relabel_avgs` reaches the averages (256 by default), in `GCAMregister`'s first
+labelling then, at every level but the last with `-relabel`, and after a previous morph (`-X`) with `-relabel_avgs`.
+`program.py`'s `relabelinit` (`-relabel_avgs 256 -levels 2 -n 1`: eight assignments, 242 and 245 labels changed of
+640), `relabel` (`-relabel 1 -levels 3 -n 1`) and `prevrelabel` (`-X init.m3z -relabel_avgs 256`): official =
+`reproduce` = `fix` at 4 threads.
+
+## The other three heads' replays (relay 72)
+
+The replay tool on the recorded step (recon-all's call, classic, recorded at one thread), the port at 8 threads,
+95ae61d8's code (beside FS-1482's trial): ds002422-sub-02, ds004173-sub-603309 and ds005454-sub-16 REPRODUCED in
+`reproduce` (875.4, 958.7, 854.1 s against 6,392.4, 6,653.8, 5,603.4 s recorded) and in the default mode (1,058.8,
+852.7, 931.2 s). With relays 70 and 71: all six recorded heads reproduced in both modes.
+
+## FS-1482's rule D (relay 72)
+
+The correction FS-1482 would make (the renormalization by structure mapped through the first registration's own
+morph, as the code means: the affine's index volumes dropped before `TransformInvert`) measured with track E's
+`compare.py trial` as it stood on main 5308b795 (the limits of 2026-12-16: FreeSurfer's average plus `t(0.95, 5) x
+sd / sqrt 6`; the smallest Dice per structure of FreeSurfer's band): the replica in `reproduce` with the measuring
+setting `LARMORX_MEASURE_FS1482=morph-inverse` (`validation/probes/fs-careg/fs1482_trial.sh`; the setting exists up
+to c210eeaa), 8 threads, seven runs per head (the recorded inputs and FreeSurfer's six perturbed ones), each against
+FreeSurfer's run on the same inputs; 2026-12-17 16:17 to 2026-12-18 04:04 (`<workspace>/oracles/logs/
+relay72-fs1482.log`):
+
+| head | mean displacement (limit) | 95th percentile (limit) | structures below their smallest Dice | verdict |
+|---|---|---|---|---|
+| ds000005-sub-01 | 0.4357 mm (0.6157) | 1.1365 mm (1.6171) | 0 of 35 | PASS |
+| ds000228-sub-pixar008 | 0.4531 mm (0.5502) | 1.5161 mm (1.9976) | 4 of 36 | FAIL |
+| ds005003-sub-RS001 | 0.8061 mm (0.7931) | 3.1898 mm (2.4199) | 11 of 36 | FAIL |
+
+The corrected mapping moves the morph and the labels beyond FreeSurfer's own run-to-run spread on two of the three
+heads (the replica without it gives FreeSurfer's results exactly), and nothing measured shows it better: rule C,
+FreeSurfer's mapping kept in both modes and the measuring setting removed (relay 72).

@@ -139,3 +139,11 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
   merged per thread count; medians, the port's slowest and FreeSurfer's fastest run). Run it from a
   clean commit once the heads' replays and the timings at 1, 4 and 8 threads are in (`--out` writes
   elsewhere for a trial).
+- 2026-12-17 (relay 72): `program.py` cases `gsmooth`, `gsmooth-tiny`, `gsmooth-wide` (`-gsmooth`),
+  `nogcs-tiny`, `nogcs-wide` (an atlas flagged `GCA_NO_GCS`: FS-1350), `renorm2-gsmooth` (two inputs),
+  `longmorph`, `longmorph2` (`-l` with a morph as the registration: FS-1351), `relabelinit`, `relabel`,
+  `prevrelabel` (`GCAMcomputeLabels`); `--pins` also prints `small-gsmooth`'s hashes. All 72 small cases
+  identical in `reproduce` at 4 threads (official at 1). `fs1482_trial.sh <program> <json>`: FS-1482's
+  rule D measurement through track E's `compare.py trial` (the measuring setting
+  `LARMORX_MEASURE_FS1482=morph-inverse`, removed after the measurement: the findings name the commit
+  that still has it).

@@ -68,6 +68,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Changed
 
+- **`larmorx_core::math::log` is faster next to 1, with the same bits** (2026-12-17): an argument
+  within 1/16 of 1 is answered by the correctly rounded `log1p(x - 1)` instead of CORE-MATH's 128-bit
+  accurate path (about 195 ns to 3 ns a call within 2^-14 of 1); checked against CORE-MATH's C `cr_log` on
+  1.6 billion arguments and its hard cases (`validation/probes/coremath-log-near1`).
 - **The clean-room originals are called `clean-room`**, as "the original" means FSL's or AFNI's
   own program: `implementation="clean-room"` in Python, `--implementation clean-room` and
   `LARMORX_IMPLEMENTATION=clean-room` on the command line, `Implementation(kind='clean-room', ...)`

@@ -83,6 +83,10 @@ SMALL: dict[str, list[str]] = {
     "vf": ["-vf", "vf.txt", *S],
     "label0": ["-label", "0", *S],
     "blur": ["-B", "1", *S],
+    # -gsmooth (relay 72: GCAsmooth): the whole small atlas, one node, two nodes
+    "gsmooth": ["-gsmooth", "2", "-levels", "1", "-n", "1", *S],
+    "gsmooth-tiny": ["-gsmooth", "0.1", "-levels", "1", "-n", "1", *S],
+    "gsmooth-wide": ["-gsmooth", "8", "-levels", "1", "-n", "1", *S],
     "regul": ["-regularize", "0.5", "-regularize_mean", "0.5", *S],
     "rh": ["-rh", *S],
     "lh": ["-lh", *S],
@@ -207,6 +211,14 @@ SMALL: dict[str, list[str]] = {
     "prevmissing": ["-X", "nothere.m3z", *S],
     "longreg": ["-l", "init.m3z", "small.lta", "-levels", "1", "-n", "1", *S],
     "longregmissing": ["-l", "init.m3z", "nothere.lta", *S],
+    # -L with a morph as the registration (relay 72: GCAMapplyInverseTransform's morph case)
+    "longmorph": ["-l", "init.m3z", "init.m3z", "-levels", "1", "-n", "1", *S],
+    "longmorph2": ["-l", "init.m3z", "init.m3z", "-levels", "2", *S],
+    # relabelling with MAP estimates (relay 72: GCAMcomputeLabels): at GCAMinit and in the levels, -relabel
+    # alone, and with a previous morph
+    "relabelinit": ["-relabel_avgs", "256", "-levels", "2", "-n", "1", *S],
+    "relabel": ["-relabel", "1", "-levels", "3", "-n", "1", *S],
+    "prevrelabel": ["-X", "init.m3z", "-relabel_avgs", "256", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
 }
@@ -233,7 +245,19 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     "align": (["-nobigventricles", "-align-after", *R2], {}),
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R2], {}),
     "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
+    # -gsmooth with two inputs (relay 72): the covariances' upper triangle, only the first set to 25
+    "gsmooth": (["-gsmooth", "3", "-levels", "1", "-n", "1", *R2], {}),
 }
+
+#: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:
+#: FreeSurfer's smoothed prior points get no room; a point left without labels is written through a null
+#: pointer)
+NOGCS: dict[str, list[str]] = {
+    "tiny": ["-gsmooth", "0.1", "-levels", "1", "-n", "1", "-T", "small.lta", "small.mgh", "nogcs.gca",
+             "out.m3z"],
+    "wide": ["-gsmooth", "8", "-levels", "1", "-n", "1", "-T", "small.lta", "small.mgh", "nogcs.gca",
+             "out.m3z"],
+}  # fmt: skip
 
 U16 = ["-T", "small.lta", "small16.mgh", "small.gca", "out.m3z"]
 #: the small case with its image as unsigned 16-bit voxels (relay 71, FS-1486: FreeSurfer's blur
@@ -351,8 +375,9 @@ def pins(ws: Path) -> None:
         ("short", RENORM2["short"], r2files),
         ("align-short", RENORM2["align-short"], r2files),
         ("small16-blur", (SMALL16["blur"], {}), u16),
+        ("small-gsmooth", (SMALL["gsmooth"], {}), files),
     ]:
-        tag = name if name.startswith("small16") else f"renorm2 {name}"
+        tag = name if name.startswith("small") else f"renorm2 {name}"
         d = prepare(root, f"pins-{tag.replace(' ', '-')}-official", cfiles)
         done = oracle_cache.run(
             [exe.name, *args],
@@ -404,6 +429,18 @@ def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
     subprocess.run([str(EXAMPLE), "renorm2", str(case)], check=True)
     names = ("renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "renorm2.lta")
     return "renorm2", {k: case / k for k in names}
+
+
+def small_nogcs(files: dict[str, Path]) -> Path:
+    """``nogcs.gca`` beside the small case's atlas: its flags (the header's eighth integer) 0x11,
+    ``GCA_NO_GCS`` beside ``GCA_NO_MRF`` (relay 72)."""
+    src = files["small.gca"]
+    b = bytearray(src.read_bytes())
+    assert int.from_bytes(b[40:44], "big") == 1
+    b[40:44] = (0x11).to_bytes(4, "big")
+    dst = src.parent / "nogcs.gca"
+    dst.write_bytes(bytes(b))
+    return dst
 
 
 def small16(files: dict[str, Path]) -> Path:
@@ -565,6 +602,12 @@ def main(argv: list[str] | None = None) -> int:
         for name, args in SMALL16.items():
             if only is None or f"small16-{name}" in only:
                 cases.append((f"small16-{name}", args, u16, {}))
+        nogcs = {k: files[k] for k in ("small.mgh", "small.lta")} | {
+            "nogcs.gca": small_nogcs(files)
+        }
+        for name, args in NOGCS.items():
+            if only is None or f"nogcs-{name}" in only:
+                cases.append((f"nogcs-{name}", args, nogcs, {}))
         _, r2files = renorm2_case(ws)
         for name, (args, extra) in RENORM2.items():
             if only is None or f"renorm2-{name}" in only:

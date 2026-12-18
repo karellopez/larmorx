@@ -2618,19 +2618,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         if parms.write_iterations == 0 {
             g.gdiag &= !DIAG_WRITE;
         }
-        // FS-1482's measurement (rule D; a measuring setting, not an option): with
-        // LARMORX_MEASURE_FS1482=morph-inverse the affine's index volumes (GCAMinit's) are
-        // dropped, so TransformInvert computes the first registration's own inverse and the
-        // renormalization maps through it (relay 70)
-        if r.env
-            .get("LARMORX_MEASURE_FS1482")
-            .is_some_and(|v| v == "morph-inverse")
-        {
-            gcam.mri_xind = None;
-            gcam.mri_yind = None;
-            gcam.mri_zind = None;
-        }
-        // TransformInvert of the morph
+        // TransformInvert of the morph: it keeps GCAMinit's index volumes, so the renormalization
+        // maps through the affine's placement (FS-1482, kept in both modes: rule C after relay 72's
+        // measurement)
         gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
         if g.gdiag & DIAG_WRITE != 0 {
             return Err(not_ported(g, r, "-align-after's log file"));

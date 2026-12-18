@@ -592,8 +592,8 @@ morph's inverse index volumes; `GCAMinit` filled them from the linear transform,
 structures' volumes are built through the affine's placement, not through the first registration's
 morph. The port does the same by construction (`transform_sample_gcam` reads `gcam.mri_xind` ...,
 which `gcam_init` filled; `gcam_invert` returns when they exist), and its results are FreeSurfer's
-(the checks below). Rule D (whether the morph's own inverse would do better) is measured in a later
-relay.
+(the checks below). Rule D (whether the morph's own inverse would do better): measured in relay 72, kept
+in both modes (rule C; "FS-1482's rule D (relay 72)" below).
 
 **Defects.** FS-1412 (a: an image type FreeSurfer's range does not read, `MRIvalRangeFrame` leaving
 `fmin`, `fmax` unset: corrected, the frame's range through `MRIgetVoxVal`; `reproduce` 0 and 0, no
@@ -904,3 +904,24 @@ The replay tool on the recorded step (recon-all's call, classic, recorded at one
 95ae61d8's code (beside FS-1482's trial): ds002422-sub-02, ds004173-sub-603309 and ds005454-sub-16 REPRODUCED in
 `reproduce` (875.4, 958.7, 854.1 s against 6,392.4, 6,653.8, 5,603.4 s recorded) and in the default mode (1,058.8,
 852.7, 931.2 s). With relays 70 and 71: all six recorded heads reproduced in both modes.
+
+## FS-1482's rule D (relay 72)
+
+The correction FS-1482 would make (the renormalization by structure mapped through the first registration's own
+morph, as the code means: the affine's index volumes dropped before `TransformInvert`) measured with track E's
+`compare.py trial` as it stood on main 5308b795 (the limits of 2026-12-16: FreeSurfer's average plus `t(0.95, 5) x
+sd / sqrt 6`; the smallest Dice per structure of FreeSurfer's band): the replica in `reproduce` with the measuring
+setting `LARMORX_MEASURE_FS1482=morph-inverse` (`validation/probes/fs-careg/fs1482_trial.sh`; the setting exists up
+to c210eeaa), 8 threads, seven runs per head (the recorded inputs and FreeSurfer's six perturbed ones), each against
+FreeSurfer's run on the same inputs; 2026-12-17 16:17 to 2026-12-18 04:04 (`<workspace>/oracles/logs/
+relay72-fs1482.log`):
+
+| head | mean displacement (limit) | 95th percentile (limit) | structures below their smallest Dice | verdict |
+|---|---|---|---|---|
+| ds000005-sub-01 | 0.4357 mm (0.6157) | 1.1365 mm (1.6171) | 0 of 35 | PASS |
+| ds000228-sub-pixar008 | 0.4531 mm (0.5502) | 1.5161 mm (1.9976) | 4 of 36 | FAIL |
+| ds005003-sub-RS001 | 0.8061 mm (0.7931) | 3.1898 mm (2.4199) | 11 of 36 | FAIL |
+
+The corrected mapping moves the morph and the labels beyond FreeSurfer's own run-to-run spread on two of the three
+heads (the replica without it gives FreeSurfer's results exactly), and nothing measured shows it better: rule C,
+FreeSurfer's mapping kept in both modes and the measuring setting removed (relay 72).

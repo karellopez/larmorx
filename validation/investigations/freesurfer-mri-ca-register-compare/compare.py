@@ -95,6 +95,13 @@ VOLATILE = (
 #: (displacement in the mask, mean and 95th percentile, mm) and segmentation (Dice).
 FLOOR = {"disp_mean_mm": 0.2, "disp_p95_mm": 0.5, "dice": 0.95}
 BAND_FILE = HERE / "band.json"
+#: The inputs a candidate runs on for the several-runs rule (the spec's §6.3): the head's recorded
+#: inputs and the band's six perturbed realisations of ``norm.mgz`` (seeds 1 to 6, §6.4; seeds 4 to
+#: 6 added by the user's decision of 2026-12-15: seven runs per head, the band on six).
+REALISATIONS = ("recorded", "p1", "p2", "p3", "p4", "p5", "p6")
+#: The heads the trial judges (the spec's §6.3 item 8): the six recorded heads, each with its band
+#: (the user's decision of 2026-12-17; the first three until then).
+TRIAL_HEADS = tuple(HEADS)
 #: The one-sided 95 % quantile of Student's t by degrees of freedom (n - 1 for n runs), four
 #: decimals, as the tables give it. The displacement limits (the user's decision of 2026-12-16, the
 #: spec's §6.3 item 5): the average of FreeSurfer's perturbed runs plus t(0.95, n - 1) x sd / sqrt(n),
@@ -231,9 +238,27 @@ def read_intensities(path: Path) -> dict[int, tuple[float, ...]]:
 # ---------------------------------------------------------------- runs
 
 
-def prepare(head: str, variant: str, seed: int | None) -> Path:
+def perturb_lta(path: Path, seed: int) -> int:
+    """The affine's last single-precision digit (the first-steps check's sensitivity runs, the spec's
+    §6.3 item 9): every entry of the matrix's first three rows multiplied by ``1 + s x 2^-23`` with
+    ``s`` = +1 or -1 at random (seeded), rewritten in place in the file's own number format
+    (``%.15e``); the rest of the file unchanged. The count of entries whose value changed."""
+    lines = path.read_text().splitlines(keepends=True)
+    at = next(i for i, s in enumerate(lines) if s.split() == ["1", "4", "4"]) + 1
+    signs = np.random.default_rng(seed).choice((-1.0, 1.0), size=12)
+    changed = 0
+    for r in range(3):
+        vals = [float(x) for x in lines[at + r].split()]
+        new = [v * (1.0 + signs[4 * r + c] * 2.0**-23) for c, v in enumerate(vals)]
+        changed += sum(a != b for a, b in zip(vals, new, strict=True))
+        lines[at + r] = "".join(f"{v:.15e} " for v in new) + "\n"
+    path.write_text("".join(lines))
+    return changed
+
+
+def prepare(head: str, variant: str, seed: int | None, affine_seed: int | None = None) -> Path:
     """The variant's folder: ``mri/`` with the head's three inputs (``norm.mgz`` perturbed with
-    ``seed``)."""
+    ``seed``; the affine's last digit with ``affine_seed``)."""
     src = subject_mri(head)
     mri = work(head, variant) / "mri"
     (mri / "transforms").mkdir(parents=True, exist_ok=True)
@@ -245,6 +270,12 @@ def prepare(head: str, variant: str, seed: int | None) -> Path:
         changed = perturb_mgz(src / "norm.mgz", mri / "norm.mgz", seed)
         (mri.parent / "PERTURBED.txt").write_text(
             f"norm.mgz: seed {seed}, {changed} voxels moved by one unit\n"
+        )
+    if affine_seed is not None:
+        changed = perturb_lta(mri / "transforms" / "talairach.lta", affine_seed)
+        (mri.parent / "PERTURBED.txt").write_text(
+            f"talairach.lta: seed {affine_seed}, {changed} of 12 entries moved by 2^-23 of "
+            "their value\n"
         )
     return mri
 
@@ -275,8 +306,9 @@ def register(
     seed: int | None,
     extra: tuple[str, ...] = (),
     ushort: bool = False,
+    affine_seed: int | None = None,
 ) -> dict:
-    mri = prepare(head, variant, seed)
+    mri = prepare(head, variant, seed, affine_seed)
     if ushort:  # the same values as unsigned 16-bit voxels
         to_ushort(mri / "norm.mgz")
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
@@ -445,17 +477,26 @@ def morph_measures(ref: dict, other: dict, mask: np.ndarray, sizes: np.ndarray) 
     }
 
 
-def label_measures(ref: np.ndarray, other: np.ndarray) -> dict:
-    labels = sorted(set(np.unique(ref).tolist()) | set(np.unique(other).tolist()) - {0})
-    dice = {}
+def label_measures(ref: np.ndarray, other: np.ndarray, voxel_mm3: float = 1.0) -> dict:
+    """The labels against the reference's: the voxels that agree, Dice per structure, and each
+    structure's volume on both sides (mm3: voxels times ``voxel_mm3``) with their absolute
+    difference (the spec's §6.3 item 10)."""
+    # the structures (the background, label 0, left out: until relay 36 the operators' order kept it in the Dice
+    # mean, which it raised by about 0.002, and in the volumes; never in a judged set)
+    labels = sorted((set(np.unique(ref).tolist()) | set(np.unique(other).tolist())) - {0})
+    dice, vol_ref, vol, vol_diff = {}, {}, {}, {}
     for lab in labels:
         a, b = ref == lab, other == lab
-        s = int(a.sum()) + int(b.sum())
+        na, nb = int(a.sum()), int(b.sum())
+        s = na + nb
         dice[str(lab)] = 2.0 * int((a & b).sum()) / s if s else 1.0
+        vol_ref[str(lab)], vol[str(lab)] = na * voxel_mm3, nb * voxel_mm3
+        vol_diff[str(lab)] = abs(nb - na) * voxel_mm3
     big = {k: v for k, v in dice.items() if int((ref == int(k)).sum()) >= 100}
     return {"agree": float((ref == other).mean()), "dice": dice,
             "dice_min": min(big.values()) if big else 1.0,
-            "dice_mean": float(np.mean(list(big.values()))) if big else 1.0}  # fmt: skip
+            "dice_mean": float(np.mean(list(big.values()))) if big else 1.0,
+            "volume_ref_mm3": vol_ref, "volume_mm3": vol, "volume_diff_mm3": vol_diff}  # fmt: skip
 
 
 def intensity_measures(ref: dict, other: dict) -> dict:
@@ -522,7 +563,8 @@ def measures(
     cand = read_m3z(morph)
     out = {"morph": morph_measures(read_m3z(ref_morph), cand, mask, sizes),
            "folds": fold_measures(cand), "against": against}  # fmt: skip
-    out["labels"] = label_measures(read_mgz(ref_aseg)[0], read_mgz(aseg)[0])
+    ref_labels, ref_sizes, _ = read_mgz(ref_aseg)
+    out["labels"] = label_measures(ref_labels, read_mgz(aseg)[0], float(np.prod(ref_sizes)))
     if intens is not None and intens.is_file():
         out["intensities"] = intensity_measures(
             read_intensities(ref_intens), read_intensities(intens)
@@ -588,6 +630,8 @@ def band(args: argparse.Namespace) -> int:
         per: dict = {"reference_check": reference_check(head), "variants": {},
                      "reference_folds": fold_measures(
                          read_m3z(subject_mri(head) / "transforms" / "talairach.m3z"))}  # fmt: skip
+        if reference_files(head)[1].is_file():  # the judged structures (§6.3 item 4)
+            per["judged"] = judged_structures(head)
         # FreeSurfer's own runs with recon-all's arguments only: the perturbed realisations and the
         # eight-thread run (candidates, experiments and runs with other options are not the band).
         for d in sorted(p for p in root.iterdir() if p.is_dir()):
@@ -613,6 +657,7 @@ def band(args: argparse.Namespace) -> int:
                 "dice_min": min(v["labels"]["dice_min"] for v in pert),
                 "dice": dice,
                 **displacement_limits(pert),
+                "volume": volume_limits(pert),
             }
         result["heads"][head] = per
     for head, per in result["heads"].items():
@@ -629,32 +674,64 @@ def band(args: argparse.Namespace) -> int:
             print(f"  BAND ({b['realisations']}): largest mean {b['disp_mean_mm']:.4f} p95 "
                   f"{b['disp_p95_mm']:.4f} mm; Dice min {b['dice_min']:.4f}")  # fmt: skip
             if "limit_mean_mm" in b:
-                print(f"  LIMITS (average + t(0.95, {b['realisations'] - 1}) x sd / sqrt "
-                      f"{b['realisations']}): mean {b['limit_mean_mm']:.6f} (average "
-                      f"{b['disp_mean_avg_mm']:.6f}, sd {b['disp_mean_sd_mm']:.6f}) p95 "
-                      f"{b['limit_p95_mm']:.6f} (average {b['disp_p95_avg_mm']:.6f}, sd "
-                      f"{b['disp_p95_sd_mm']:.6f}) mm")  # fmt: skip
+                print(f"  LIMITS (rule B: average + {b['limit_factor']:.4f} x sd): mean "
+                      f"{b['limit_mean_mm']:.6f} (average {b['disp_mean_avg_mm']:.6f}, sd "
+                      f"{b['disp_mean_sd_mm']:.6f}) p95 {b['limit_p95_mm']:.6f} (average "
+                      f"{b['disp_p95_avg_mm']:.6f}, sd {b['disp_p95_sd_mm']:.6f}) mm")  # fmt: skip
+                judged = set(judged_structures(head))
+                vol = {k: x for k, x in b["volume"].items() if k in judged}
+                print(f"  VOLUMES ({len(vol)} judged structures): limits " + ", ".join(
+                    f"{k} {x['limit']:.1f}" for k, x in vol.items()) + " mm3")  # fmt: skip
     if args.write:
         BAND_FILE.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
     return 0
 
 
+def limit_factor(n: int, m: int = len(REALISATIONS)) -> float:
+    """Rule B's factor (the user's decision of 2026-12-17, the spec's §6.3 item 5): the limit is the
+    average of FreeSurfer's ``n`` perturbed runs plus ``t(0.95, n - 1) x sqrt(1/n + 1/m) x sd``, sd the
+    sample standard deviation (divisor n - 1), for a candidate judged by its mean over ``m`` runs:
+    the one-sided 95 % bound of the difference between two averages (n = 6, m = 7: 1.1210)."""
+    return T_ONE_SIDED_95[n - 1] * float(np.sqrt(1.0 / n + 1.0 / m))
+
+
+def rule_b(values: list[float]) -> dict:
+    """FreeSurfer's ``n`` values of one measure: their average, sd (divisor n - 1) and rule B's limit."""
+    x = np.array(values, dtype=float)
+    avg, sd = float(x.mean()), float(x.std(ddof=1))
+    return {"avg": avg, "sd": sd, "limit": avg + limit_factor(len(x)) * sd}
+
+
 def displacement_limits(pert: list[dict]) -> dict:
-    """The displacement limits from FreeSurfer's perturbed runs (the user's decision of 2026-12-16,
-    the spec's §6.3 item 5): per measure (the brain's mean and 95th percentile) the average over the
-    runs plus a one-sided 95 % margin, t(0.95, n - 1) x sd / sqrt(n), sd the sample standard
-    deviation (n - 1); none for fewer than two runs."""
+    """The displacement limits from FreeSurfer's perturbed runs (rule B, the user's decision of
+    2026-12-17, the spec's §6.3 item 5): per measure (the brain's mean and 95th percentile) the
+    average over the runs plus ``limit_factor`` times their sd; none for fewer than two runs."""
     n = len(pert)
     if n < 2 or n - 1 not in T_ONE_SIDED_95:
         return {}
-    out: dict = {"limit_rule": "average + t(0.95, n - 1) x sd / sqrt(n)",
-                 "t_one_sided_95": T_ONE_SIDED_95[n - 1]}  # fmt: skip
+    out: dict = {"limit_rule": "average + t(0.95, n - 1) x sqrt(1/n + 1/m) x sd (rule B, 2026-12-17)",
+                 "t_one_sided_95": T_ONE_SIDED_95[n - 1], "candidate_runs": len(REALISATIONS),
+                 "limit_factor": limit_factor(n)}  # fmt: skip
     for q, key in (("mean_mm", "mean"), ("p95_mm", "p95")):
-        x = np.array([v["morph"]["brain"][q] for v in pert], dtype=float)
-        avg, sd = float(x.mean()), float(x.std(ddof=1))
-        out[f"disp_{key}_avg_mm"] = avg
-        out[f"disp_{key}_sd_mm"] = sd
-        out[f"limit_{key}_mm"] = avg + T_ONE_SIDED_95[n - 1] * sd / float(np.sqrt(n))
+        r = rule_b([v["morph"]["brain"][q] for v in pert])
+        out[f"disp_{key}_avg_mm"] = r["avg"]
+        out[f"disp_{key}_sd_mm"] = r["sd"]
+        out[f"limit_{key}_mm"] = r["limit"]
+    return out
+
+
+def volume_limits(pert: list[dict]) -> dict:
+    """Per structure (every label in FreeSurfer's labels on the recorded inputs or on a perturbed
+    run), rule B's limit on the absolute volume difference (mm3) from FreeSurfer's six perturbed
+    runs, each against the recorded run (the spec's §6.3 item 10)."""
+    if len(pert) < 2:
+        return {}
+    keys = sorted({k for v in pert for k in v["labels"]["volume_diff_mm3"]}, key=int)
+    out = {}
+    for k in keys:
+        vals = [v["labels"]["volume_diff_mm3"].get(k, 0.0) for v in pert]
+        ref = max(v["labels"]["volume_ref_mm3"].get(k, 0.0) for v in pert)
+        out[k] = {"ref_mm3": ref, "values_mm3": vals, **rule_b(vals)}
     return out
 
 
@@ -693,6 +770,12 @@ def judge(m: dict, b: dict | None, judged: list[str] | None = None) -> list[str]
     lines.append(f"labels (against {m.get('against', 'recorded')}): agree {m['labels']['agree']:.5f}, Dice min {m['labels']['dice_min']:.4f};"
                  f" structures outside {len(outside)}" + (f" ({'; '.join(outside)})" if outside
                                                            else ""))  # fmt: skip
+    vlim = (b or {}).get("volume", {})
+    vol_out = [f"{k}: {x:.0f} > {vlim[k]['limit']:.1f}"
+               for k, x in m["labels"]["volume_diff_mm3"].items()
+               if (judged is None or k in judged) and k in vlim and x > vlim[k]["limit"]]  # fmt: skip
+    lines.append(f"volumes (one run, absolute difference against rule B's limit): structures outside "
+                 f"{len(vol_out)}" + (f" ({'; '.join(vol_out)})" if vol_out else ""))  # fmt: skip
     f = m["morph"]
     lines.append(f"morph fields: header same {f['header_same']}, original positions max diff "
                  f"{f['orig_max_diff']:.3g}, node coordinates differ {f['node_coords_differ']}, "
@@ -708,14 +791,6 @@ def judge(m: dict, b: dict | None, judged: list[str] | None = None) -> list[str]
         lines.append(f"label intensities: {i['labels']} labels, {i['missing']} missing, max diff "
                      f"{i['max_diff']:.3g}")  # fmt: skip
     return lines
-
-
-#: The inputs a candidate runs on for the several-runs rule (the spec's §6.3): the head's recorded
-#: inputs and the band's six perturbed realisations of ``norm.mgz`` (seeds 1 to 6, §6.4; seeds 4 to
-#: 6 added by the user's decision of 2026-12-15: seven runs per head, the band on six).
-REALISATIONS = ("recorded", "p1", "p2", "p3", "p4", "p5", "p6")
-#: The heads with a measured band (the spec's §6.4).
-TRIAL_HEADS = ("ds000005-sub-01", "ds000228-sub-pixar008", "ds005003-sub-RS001")
 
 
 def cand_variant(tag: str, realisation: str) -> str:
@@ -807,16 +882,22 @@ def freesurfer_runs(head: str) -> dict[str, tuple[dict, list[str]]]:
 
 
 def trial_judge(
-    head: str, runs: dict[str, tuple[dict, list[str]]], b: dict | None, observe: bool = False
+    head: str,
+    runs: dict[str, tuple[dict, list[str]]],
+    b: dict | None,
+    observe: bool = False,
+    first: tuple[bool | None, list[str]] = (None, []),
 ) -> tuple[bool, list[str]]:
     """The several-runs rule (the spec's §6.3) on one head: each run measured against FreeSurfer's
     run on the same inputs; per measure the mean over the runs against the band's limit (its average
     displacement plus a one-sided 95 % margin, the user's decision of 2026-12-16; its smallest Dice per
     structure; each widened to PLAN.md's floor), the Dice on the
     structures of at least ``MIN_VOXELS`` voxels in the recorded labels; per run the fixed fields,
-    the folds and the line forms. No verdict while a run is missing (the missing ones named);
-    ``observe``: the means over the runs there all the same, printed as an observation, never a
-    verdict."""
+    the folds and the line forms; the volumes of the judged structures (the mean absolute difference
+    against rule B's limit, item 10) and the first steps (``first``: ``first_judge``'s verdict and
+    lines, item 9). No verdict while a run is missing (the missing ones named, first-steps runs
+    included); ``observe``: the means over the runs there all the same, printed as an observation,
+    never a verdict."""
     lines = []
     missing = [r for r in REALISATIONS if r not in runs]
     lim_mean, lim_p95 = limits(b)
@@ -836,6 +917,7 @@ def trial_judge(
                      f"agree {lab['agree']:.5f} Dice min {lab['dice_min']:.4f}; fixed fields "
                      f"{'same' if fixed else 'DIFFER'}, negative nodes {g['negative_nodes']}, line "
                      f"forms {'same' if not differ else 'DIFFER'}")  # fmt: skip
+    lines += first[1]
     if missing and (not observe or not runs):
         lines.append(f"verdict: none, INCOMPLETE ({len(runs)} of {len(REALISATIONS)} runs; missing "
                      f"{', '.join(missing)})")  # fmt: skip
@@ -858,8 +940,21 @@ def trial_judge(
     ok_mean, ok_p95 = mean_mean <= lim_mean, mean_p95 <= lim_p95
     lines.append(f"mean of the {len(vals)} runs: displacement mean {mean_mean:.4f} mm (limit {lim_mean:.4f}) "
                  f"{'ok' if ok_mean else 'OUTSIDE'}; p95 {mean_p95:.4f} mm (limit {lim_p95:.4f}) "
-                 f"{'ok' if ok_p95 else 'OUTSIDE'}; structures below their limit {len(outside)}"
+                 f"{'ok' if ok_p95 else 'OUTSIDE'}; structures below their Dice limit {len(outside)}"
                  + (f" ({'; '.join(outside)})" if outside else ""))  # fmt: skip
+    # The volumes (item 10): the mean absolute difference over the runs against rule B's limit; a
+    # judged structure absent from a run's labels and its reference's differs by 0 there.
+    vlim = (b or {}).get("volume", {})
+    vol_out = []
+    for k in keys:
+        x = float(np.mean([v["labels"]["volume_diff_mm3"].get(k, 0.0) for v in vals]))
+        if k not in vlim or x > vlim[k]["limit"]:
+            vol_out.append(
+                f"{k}: {x:.1f} > {vlim[k]['limit']:.1f}" if k in vlim else f"{k}: no limit"
+            )
+    lines.append(f"volumes: {len(keys) - len(vol_out)} of {len(keys)} judged structures within their "
+                 f"limit (mean absolute difference, mm3)" + (f"; outside: {'; '.join(vol_out)}"
+                                                             if vol_out else ""))  # fmt: skip
     if b:  # the limits until 2026-12-16 (the band's largest), for reference only
         old_mean = max(FLOOR["disp_mean_mm"], b["disp_mean_mm"])
         old_p95 = max(FLOOR["disp_p95_mm"], b["disp_p95_mm"])
@@ -870,9 +965,14 @@ def trial_judge(
         lines.append(f"verdict: none, an observation on {len(runs)} of {len(REALISATIONS)} runs "
                      f"(missing {', '.join(missing)})")  # fmt: skip
         return False, lines
-    ok = ok_mean and ok_p95 and not outside and run_ok
-    lines.append(f"verdict: {'PASS' if ok else 'FAIL'}" + ("" if run_ok else " (a run's fixed fields, "
-                                                                 "folds or line forms)"))  # fmt: skip
+    if first[0] is None:  # the first-steps runs are missing: no verdict
+        lines.append("verdict: none, INCOMPLETE (the first-steps runs)")
+        return False, lines
+    ok = ok_mean and ok_p95 and not outside and not vol_out and first[0] and run_ok
+    why = [w for w, bad in (("displacement", not (ok_mean and ok_p95)), ("Dice", bool(outside)),
+                            ("volumes", bool(vol_out)), ("first steps", not first[0]),
+                            ("a run's fixed fields, folds or line forms", not run_ok)) if bad]  # fmt: skip
+    lines.append(f"verdict: {'PASS' if ok else 'FAIL'}" + (f" ({', '.join(why)})" if why else ""))
     return ok, lines
 
 
@@ -901,7 +1001,12 @@ def trial(args: argparse.Namespace) -> int:
                 if m is not None:
                     log = (work(head, variant) / "register.log").read_text(errors="replace")
                     runs[r] = (m, log.splitlines())
-        ok, lines = trial_judge(head, runs, head_band(head), args.observe)
+        if args.candidate and not args.freesurfer:
+            for k in FIRST_KS:
+                if first_values(head, cand_first_variant(args.tag, k)) is None:
+                    run_candidate_first(head, args.tag, k, args.candidate, args.threads)
+        first = first_judge(head, None if args.freesurfer else args.tag)
+        ok, lines = trial_judge(head, runs, head_band(head), args.observe, first)
         passed += ok
         who = "FreeSurfer" if args.freesurfer else f"cand-{args.tag}"
         print(f"{head} ({who}):")
@@ -1138,9 +1243,11 @@ def line_form(line: str) -> str:
     return NUMBER.sub("<n>", line)
 
 
-def recorded_log(head: str) -> list[str]:
-    """FreeSurfer's own output in the recorded recon-all log (the reference morph's run)."""
-    log = subject_mri(head).parent / "scripts" / "recon-all.log"
+def recorded_log(head: str, stream: str = "classic-1thread") -> list[str]:
+    """FreeSurfer's own output in the recorded recon-all log (the reference morph's run; ``stream``
+    ``classic``: recon-all's four-thread run of the same head)."""
+    log = (ws() / "oracles" / "freesurfer-8.2.0" / "runs" / f"{head}-{stream}" / "subjects" / HEADS[head]
+           / "scripts" / "recon-all.log")  # fmt: skip
     lines = log.read_text(errors="replace").splitlines()
     start = next(i for i, s in enumerate(lines) if s.lstrip().startswith("mri_ca_register -nobig"))
     tail = "FSRUNTIME@ mri_ca_register"
@@ -1314,6 +1421,190 @@ def steps(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- the first steps
+
+#: The first steps (the spec's §6.3 item 9, the user's decision of 2026-12-17): runs with one level
+#: and ``k`` steps per descent (``-levels 1 -N k`` before recon-all's arguments) on a head's recorded
+#: inputs; each registration's ``init RMS`` line then holds the energy after the previous
+#: registration's first ``k`` steps. The judged run: ``k`` = 1 (``first-steps --ks`` shows others: ``k``
+#: = 2 moves by up to 8.9e-5 in FreeSurfer's own runs when the affine's last digit changes, the spec's
+#: §6.4, so it is shown, never judged).
+FIRST_KS = (1,)
+#: The largest relative difference allowed between a candidate's value and FreeSurfer's (about four
+#: significant digits, the user's words): FreeSurfer's own value after the first step moves by up to
+#: 1.12e-4 when the affine's last digit changes (ds004173-sub-603309, six realisations: the step search
+#: lands on one of three nearly equal steps; the spec's §6.4), so the tolerance is 3e-4, at least twice
+#: FreeSurfer's own largest movement.
+FIRST_TOL = 3e-4
+#: The values judged: a run's first two ``init RMS`` lines, registration 1's start and the energy after
+#: its first step (with the renormalised atlas); the later lines (after registrations 2 and 3's first
+#: steps) move by up to 1.6e-4 in FreeSurfer's own runs when the affine's last digit changes (the
+#: spec's §6.4): printed, not judged.
+FIRST_JUDGED = 2
+INIT_RMS = "GCAMRegisterLevel(): init RMS"
+
+
+def first_extra(k: int) -> tuple[str, ...]:
+    return ("-levels", "1", "-N", str(k))
+
+
+def init_rms(lines: list[str]) -> list[float]:
+    """The values of a run's ``init RMS`` lines, in order."""
+    return [float(s.split()[-1]) for s in lines if s.startswith(INIT_RMS)]
+
+
+def fs_first_variant(k: int, affine_seed: int | None = None, threads: int = 1) -> str:
+    """FreeSurfer's first-steps run: ``fs-first-n<k>`` (one thread, the recorded inputs),
+    ``-a<seed>`` with the affine's last digit changed, ``-t<n>`` at ``n`` threads."""
+    v = f"fs-first-n{k}"
+    if affine_seed is not None:
+        v += f"-a{affine_seed}"
+    return v if threads == 1 else f"{v}-t{threads}"
+
+
+def cand_first_variant(tag: str, k: int) -> str:
+    return f"cand-{tag}-first-n{k}"
+
+
+def first_values(head: str, variant: str) -> list[float] | None:
+    """A first-steps run's ``init RMS`` values (none when the run is missing or printed none)."""
+    p = work(head, variant) / "register.log"
+    if not p.is_file():
+        return None
+    return init_rms(p.read_text(errors="replace").splitlines()) or None
+
+
+def rel_diff(a: list[float], b: list[float]) -> float:
+    """The largest relative difference of ``a`` from ``b`` (the same count of values)."""
+    return max(abs(x - y) / abs(y) for x, y in zip(a, b, strict=True))
+
+
+def first_judge(
+    head: str, tag: str | None, show: tuple[int, ...] = ()
+) -> tuple[bool | None, list[str]]:
+    """The first-steps check on one head (the spec's §6.3 item 9): for each ``k`` of ``FIRST_KS``
+    the candidate's ``init RMS`` values against FreeSurfer's (the same count, the first
+    ``FIRST_JUDGED`` each within ``FIRST_TOL`` of FreeSurfer's, relative); the runs of ``show`` (other
+    ``k``) printed the same way, never judged. ``tag`` None: FreeSurfer's own runs against themselves
+    (the self-check). None when a judged run is missing."""
+    lines, ok, missing = [], True, []
+    for k in (*FIRST_KS, *(k for k in show if k not in FIRST_KS)):
+        judged = k in FIRST_KS
+        f = first_values(head, fs_first_variant(k))
+        c = f if tag is None else first_values(head, cand_first_variant(tag, k))
+        if f is None or c is None:
+            if judged:
+                missing.append(f"FreeSurfer's {fs_first_variant(k)}" if f is None
+                               else cand_first_variant(tag or "", k))  # fmt: skip
+            continue
+        if len(c) != len(f):
+            ok &= not judged
+            lines.append(
+                f"first steps -N {k}: {len(c)} values against FreeSurfer's {len(f)}: DIFFER"
+            )
+            continue
+        d = rel_diff(c[:FIRST_JUDGED], f[:FIRST_JUDGED])
+        later = rel_diff(c[FIRST_JUDGED:], f[FIRST_JUDGED:]) if len(f) > FIRST_JUDGED else 0.0
+        if not judged:
+            lines.append(f"first steps -N {k} (shown, not judged): FreeSurfer "
+                         f"{' '.join(f'{x:g}' for x in f)}; "
+                         f"{'itself' if tag is None else 'candidate ' + ' '.join(f'{x:g}' for x in c)}; "
+                         f"the first {FIRST_JUDGED}: {d:.2e}; the later ones {later:.2e}")  # fmt: skip
+            continue
+        ok &= d <= FIRST_TOL
+        lines.append(f"first steps -N {k}: FreeSurfer {' '.join(f'{x:g}' for x in f)}; "
+                     f"{'itself' if tag is None else 'candidate ' + ' '.join(f'{x:g}' for x in c)}; "
+                     f"the first {FIRST_JUDGED}: largest relative difference {d:.2e} (limit "
+                     f"{FIRST_TOL:.0e}) {'ok' if d <= FIRST_TOL else 'OUTSIDE'}; the later ones (not "
+                     f"judged) {later:.2e}")  # fmt: skip
+    if missing:
+        lines.append(f"first steps: none, missing {', '.join(missing)}")
+        return None, lines
+    return ok, lines
+
+
+def run_candidate_first(head: str, tag: str, k: int, command: str, threads: int) -> None:
+    """The candidate's first-steps run on a head's recorded inputs (``-levels 1 -N k`` after its own
+    options, then recon-all's arguments), in ``cand-<tag>-first-n<k>/mri/``; no labels."""
+    variant = cand_first_variant(tag, k)
+    mri = prepare(head, variant, None)
+    (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
+    env = official_env(threads, mri.parent)
+    env["PATH"] = "/usr/bin:/bin"
+    t0 = time.monotonic()
+    p = subprocess.run([*shlex.split(command), *first_extra(k), *fill(ARGS)], cwd=mri, env=env,
+                       capture_output=True, text=True, timeout=3 * 3600)  # fmt: skip
+    (mri.parent / "register.log").write_text(p.stdout + p.stderr)
+    (mri.parent / "CANDIDATE.txt").write_text(
+        f"command {command}\nthreads {threads}\nextra {' '.join(first_extra(k))}\nexit "
+        f"{p.returncode}\nseconds {time.monotonic() - t0:.1f}\n"
+    )
+    print(f"{head} {variant}: candidate exit {p.returncode}", flush=True)
+
+
+def first_steps(args: argparse.Namespace) -> int:
+    """The first-steps check (the spec's §6.3 item 9): FreeSurfer's runs with ``-levels 1 -N k``
+    (``--fs``: made where missing, through the cache, at each of ``--fs-threads``; with
+    ``--affine-seeds`` also on the affine's last-digit realisations, its own sensitivity), the
+    recorded full runs' ``init RMS`` lines at one, four and eight threads, and a candidate's runs
+    (``--candidate``: made where missing) judged against FreeSurfer's."""
+    heads_ = args.heads.split(",") if args.heads else list(HEADS)
+    seeds = [int(s) for s in args.affine_seeds.split(",")] if args.affine_seeds else []
+    fs_threads = [int(t) for t in args.fs_threads.split(",")]
+    ks = tuple(int(k) for k in args.ks.split(","))
+    passed = judged = 0
+    for head in heads_:
+        print(f"{head}:", flush=True)
+        one = init_rms(recorded_log(head))
+        four = init_rms(recorded_log(head, "classic"))
+        t8 = first_values(head, "t8")
+        print(f"  full runs: {len(one)} init RMS lines at one thread; at four threads (recon-all's "
+              f"run) {'the same' if four == one else 'DIFFERENT'}"
+              + ("" if t8 is None else f"; at eight threads {'the same' if t8 == one else 'DIFFERENT'}"))  # fmt: skip
+        for k in ks:
+            for aseed in [None, *seeds]:
+                for t in fs_threads if aseed is None else [1]:
+                    v = fs_first_variant(k, aseed, t)
+                    if args.fs and first_values(head, v) is None:
+                        r = register(head, v, t, None, first_extra(k), affine_seed=aseed)
+                        print(f"  {v}: exit {r['status']} ({'served' if r['served'] else 'run'}, "
+                              f"{r['seconds']} s)", flush=True)  # fmt: skip
+            base = first_values(head, fs_first_variant(k))
+            if base is None:
+                continue
+            for aseed in [None, *seeds]:
+                for t in fs_threads if aseed is None else [1]:
+                    v = fs_first_variant(k, aseed, t)
+                    x = first_values(head, v)
+                    if x is None:
+                        print(f"  {v}: missing")
+                    elif v == fs_first_variant(k):
+                        print(f"  {v}: {' '.join(f'{y:g}' for y in x)}")
+                    elif len(x) != len(base):
+                        print(f"  {v}: {len(x)} values against {len(base)}")
+                    else:
+                        print(f"  {v}: {' '.join(f'{y:g}' for y in x)}; largest relative "
+                              f"difference from {fs_first_variant(k)} {rel_diff(x, base):.2e}; per "
+                              "value " + " ".join(f"{abs(a - b) / abs(b):.1e}" for a, b in
+                                                  zip(x, base, strict=True)))  # fmt: skip
+        if args.candidate:
+            for k in sorted({*FIRST_KS, *ks}):
+                if first_values(head, cand_first_variant(args.tag, k)) is None:
+                    run_candidate_first(head, args.tag, k, args.candidate, args.threads)
+        if args.candidate or args.judge:
+            ok, lines = first_judge(head, args.tag, ks)
+            for line in lines:
+                print("  " + line)
+            if ok is not None:
+                judged += 1
+                passed += ok
+    if args.candidate or args.judge:
+        print(
+            f"first steps: {passed} of {judged} heads within {FIRST_TOL:.0e} ({len(heads_)} asked)"
+        )
+    return 0
+
+
 def heads(_args: argparse.Namespace) -> int:
     for head in HEADS:
         mri = subject_mri(head)
@@ -1382,10 +1673,20 @@ def main() -> int:
     x.add_argument("--tag", required=True)
     x.add_argument("--extra", required=True)
     x.add_argument("--threads", type=int, default=8)
+    fi = sub.add_parser("first-steps")
+    fi.add_argument("--heads", default="")
+    fi.add_argument("--fs", action="store_true")
+    fi.add_argument("--fs-threads", default="1")
+    fi.add_argument("--affine-seeds", default="")
+    fi.add_argument("--ks", default="1,2")
+    fi.add_argument("--candidate", default="")
+    fi.add_argument("--tag", default="1")
+    fi.add_argument("--threads", type=int, default=1)
+    fi.add_argument("--judge", action="store_true")
     a = ap.parse_args()
     return {"heads": heads, "runs": runs, "job": job, "band": band, "candidate": candidate,
             "speed": speed, "cli": cli, "forms": forms, "steps": steps,
-            "experiment": experiment, "trial": trial}[a.cmd](a)  # fmt: skip
+            "experiment": experiment, "trial": trial, "first-steps": first_steps}[a.cmd](a)  # fmt: skip
 
 
 if __name__ == "__main__":

@@ -94,6 +94,11 @@ if a program does): the other functions these files hold (among them `HISTOcrunc
   and a write is dropped, **in both modes**, with the defect noted.
 - **Outputs.** Most functions take an optional output object: given, it is filled; absent, a new one
   is made; the function returns the object filled, or nothing (C's `NULL`) on an error.
+- **Threads** (the user's rule of 2026-11-30: a replica and a clean room run on threads where FreeSurfer does, with one
+  answer for any thread count). Of the functions covered here FreeSurfer runs two on several threads (OpenMP, its
+  thread count: `specs/freesurfer-core.md` §19): `DMatrixAddMul` and `DMatrixConstVal`, each matrix row on any thread;
+  each row's values depend on that row alone, so the result is the same at any thread count. Every other function
+  here runs on one thread (`XYZApproxAngle_knownLength`'s only parallel section is never reached).
 
 ## 2. Float matrices
 

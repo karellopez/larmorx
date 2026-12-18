@@ -26,8 +26,11 @@ allocation before the type and FS-1485 stated). **Part 7 (§48-55) by its relay 
 (§55's plan on the same probe, rebuilt with part 7's commands; parts 1 to 6's hashes checked on the rebuilt probe;
 §48 to §54 read through as a clean-room reader: the open messages, a folder's and an empty file's reads, §49's
 edges, the 13-character word types, the owner's missing lines, `readBrukerVolume` on its own, the volume's cached
-voxel-to-RAS matrix). Each part says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40,
-§48: none). Only the
+voxel-to-RAS matrix). **Part 8 (§56-64) by its relay 36 (2026-12-17)**, the same way (§64's plan on the same probe,
+rebuilt with part 8's commands; parts 1 to 7's hashes checked on the rebuilt probe, all unchanged; §56 to §63 read
+through as a clean-room reader: each returned error's code, `Gerror` otherwise unchanged, `ImageFree`, the pixel sizes
+`ImageCopy` does not copy, the byte conversion in words). Each part says which of its functions FreeSurfer runs on
+threads (§1, §10, §19, §25, §34, §40, §48, §56: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -2558,10 +2561,15 @@ stored width: pixel `(x, y)` of frame `f` is element `f × ocols × orows + y ×
 arithmetic); bytes are little-endian, floats IEEE single precision with their bits kept. When a
 function below reads or writes outside the pixels FreeSurfer has (a frame, an area or a size the
 image does not have, a buffer given smaller than the frames), FreeSurfer corrupts memory, crashes
-or reads memory contents: FS-405 (both modes: nothing written there, 0 read, noted). Errors that
-"return" print `error: <message>` (with FS-01's NUL byte under `reproduce`) and set `Gerror`
-(`specs/freesurfer-core.md`'s `ErrorPrintf`); errors that "end the program" are `ErrorExit` with the
-code given.
+or reads memory contents: FS-405 (both modes: nothing written there, 0 read, noted). FreeSurfer runs none of
+these functions on threads. An error that
+*returns* is a C-style error (`specs/freesurfer-core.md` §2: an `errno` line first when `errno` is not 0,
+then `error: <message>` on standard error, FS-01's NUL byte before its newline under `reproduce`)
+whose code becomes `Gerror`; each is given below with its code in brackets: [-2] no memory, [-3]
+unsupported, [-4] bad parameter. An error that *ends the program* is the C-style "print and exit"
+with the code given (`specs/freesurfer-core.md` §3: the exit status is the code's low 8 bits, -4
+gives 252). Nothing here changes `Gerror` otherwise (a value it held before a call that makes no
+error is still there after it, **(observed)**: §64's `G` argument).
 
 ## 57. Making an image (`ImageAlloc`, `ImageFree`)
 
@@ -2576,7 +2584,8 @@ FreeSurfer (FS-405). When the bytes cannot be had (more than 128 TiB, or the mac
 and a newline as its message (after `Cannot allocate memory`) and FreeSurfer's previous error code
 as its code: 0 when there was none, an exit status of 0 (FS-410: the default exits with -2, status
 254; with exceptions on and code 0 FreeSurfer goes on with an image without pixels).
-`ImageFree` of no image ends the program (`ImageFree: null pointer`, code -4).
+`ImageFree(&I)` of an image frees it, sets `I` to none and returns 0; of no image it ends the program
+(`ImageFree: null pointer`, no newline of its own, code -4: exit status 252, **(observed)** `ifr 0 N`).
 
 ## 58. Sizes (`ImageCheckSize`, `ImageSetSize`)
 
@@ -2596,9 +2605,10 @@ frame's start `sizeimage` bytes after the last, in each image): when the formats
 `numpix × sizepix` of `src`'s bytes (in 32-bit signed arithmetic: a frame of 2 GiB or more is
 copied short, or not at all) into `dst`; otherwise, for a `dst` of doubles, floats, complex,
 double complex, integers or bytes, the line `error: hips is not supported` on standard error and
-nothing copied (the HIPS conversions are gone: kept, nothing calls them); another `dst` format ends
+nothing copied (the HIPS conversions are gone: kept, nothing calls them; `Gerror` unchanged); another `dst` format ends
 the program (`ImageCopy <src>--><dst>, unsupported conversion` and a newline, code -3). Finally
-both images' `firstpix` are their first pixel and `dst`'s frame count is `src`'s.
+both images' `firstpix` are their first pixel and `dst`'s frame count is `src`'s. The pixel sizes
+(`xsize`, `ysize`) are not copied: a new `dst` has 0, a given one keeps its own **(observed)**.
 
 ## 60. Clearing an area (`ImageClearArea`)
 
@@ -2607,12 +2617,13 @@ or `cols` means the image's; the area ends at `min(I.rows, r0 + rows)` and `min(
 (32-bit additions); `frame` < 0 means every frame. Floats are set to `val`; bytes to `(char)val`
 (truncated towards 0; beyond -128 to 127, and NaN, FS-406: `reproduce` the low byte of
 -2147483648 or of the integer part, the default clamps to -128 and 127, NaN 0). Another format: the
-error `ImageClearArea: unsupported image format <f>` (no newline) at the first row, returns -3. 0.
+error `ImageClearArea: unsupported image format <f>` (no newline) [-3] at the first row, returns -3;
+otherwise 0.
 
 ## 61. Copying frames (`ImageCopyFrames`)
 
 `ImageCopyFrames(in, out, start, n, dst)`: unless `ImageCheckSize(in, out, 0, 0, dst + n)`, the
-error `ImageCopyFrames: outImage not large enough` + newline, -1. Each source frame `k` from `start`
+error `ImageCopyFrames: outImage not large enough` + newline [-2], -1. Each source frame `k` from `start`
 to `start + n - 1` (each of `in.rows × in.cols` pixels) goes to output frame `dst + k - start`:
 doubles and floats into the same format only (another ends the program: `ImageCopyFrames:
 unsupported image pixel format <in> -> <out>` + newline, code -3), bytes into bytes, bytes
@@ -2636,7 +2647,7 @@ below 0; FS-12 beyond the int range); products and quotients are single precisio
   §59, FreeSurfer returns the image it freed; both modes return the copy.
 - `ImageScaleUp(in, out, s)`: unless `ImageCheckSize(in, out, nint(in.rows × s), nint(in.cols ×
   s), in.frames)`, the error `ImageScaleUp: output image not large enough <in.rows> x <in.cols> ->
-  <out.rows> x <out.cols>` + newline, -1. `out.cols`, `out.rows` (not the stored ones) become
+  <out.rows> x <out.cols>` + newline [-2], -1. `out.cols`, `out.rows` (not the stored ones) become
   `nint(in.cols × s)`, `nint(in.rows × s)`. Per frame (each `sizeimage` bytes on, in each image):
   bytes into bytes: output pixel `(c, r)` (written one after another from the frame's start, `rows`
   by `cols` of the new extents) takes input pixel `((int)(c / s), (int)(r / s))` (FS-406 beyond the
@@ -2644,14 +2655,16 @@ below 0; FS-12 beyond the int range); products and quotients are single precisio
   bytes or floats, integers into anything: input pixel `k` (the input's pixels one after another,
   `in.rows` by `in.cols`) at `(c, r)` fills the output block of rows `nint(r × s)` to `nint(r × s +
   s)` (excluded) and columns `nint(c × s)` to `nint(c × s + s)`, each output row placed by
-  `out.ocols`, as a float, as `(unsigned char)` of the float (defined from -1 to 256 excluded; beyond
-  and NaN FS-406: `reproduce` the low byte of `cvttss2si`'s result, the default clamps to 0 and 255,
-  NaN 0), as the float's bits, or as the integer's 4 bytes (4 bytes per output pixel whatever its
-  format). Other pairs: `ImageScaleUp: unsupported output pixel format <f>` + newline, -1 (byte or
-  float input), `ImageScaleUp: unsupported input pixel format <f>` + newline, -2. Both images'
+  `out.ocols`, as a float, as the float converted to a byte (truncated towards 0; defined from -1 to
+  256 excluded; beyond and NaN FS-406: `reproduce` the low byte of the float truncated to a 32-bit
+  integer, which is -2147483648, low byte 0, beyond the int range and for NaN; the default clamps to
+  0 and 255, NaN 0), as the float's bits, or as the integer's 4 bytes (4 bytes per output pixel
+  whatever its format). Other pairs: `ImageScaleUp: unsupported output pixel format <f>` + newline
+  [-3], -1 (byte or float input), `ImageScaleUp: unsupported input pixel format <f>` + newline [-3],
+  -2. Both images'
   `firstpix` end at their first pixel; 0.
 - `ImageScaleDown(in, out, s)`: unless `ImageCheckSize(in, out, nint(in.rows × s), nint(in.cols ×
-  s), in.frames)`, the error `ImageScaleDown: output image not big enough` + newline, -1; then
+  s), in.frames)`, the error `ImageScaleDown: output image not big enough` + newline [-2], -1; then
   `ImageSetSize(out, nint(in.rows × s), nint(in.cols × s))`. Per frame, output pixel `(c, r)` (one
   after another, `out.rows` by `out.cols`) takes input pixel `(nint(c / s), nint(r / s))` (the
   quotient in single precision, then doubled): bytes into floats; bytes into bytes, where an input
@@ -2665,8 +2678,8 @@ below 0; FS-12 beyond the int range); products and quotients are single precisio
   output keeps one frame); the default reduces every frame and keeps the output's frame count. With
   0 reductions or fewer the input is copied by `ImageCopy` from the frame's place. Otherwise the
   nearest pixel as above (the float's bits). Other pairs: `ImageScaleDown: unsupported output pixel
-  format <f>` + newline, -1 (byte or float input); `ImageScaleDown: unsupported pixel format <f>` +
-  newline, -2. The output's `firstpix` ends at its first pixel, the input's too unless it was
+  format <f>` + newline [-3], -1 (byte or float input); `ImageScaleDown: unsupported pixel format <f>` +
+  newline [-3], -2. The output's `firstpix` ends at its first pixel, the input's too unless it was
   reduced; 0.
 
 ## 63. The pyramid reduction (`ImageReduce`, `ImageConvolve1d`, `ImageReduce1d`)
@@ -2689,9 +2702,131 @@ tmp, k, vertical)`, then `ImageReduce1d(tmp, dst', k, horizontal)` where `dst'` 
 rows / 2, cols / 2, 0)` holds, else a new one-frame float image of those extents (a given `dst`
 freed). Returns `dst'`.
 
-## 64. Validation plan (part 8)
+## 64. Validation plan (part 8, black box)
 
-The probe's commands (`validation/probes/fs-io/`, piece 8), each with `Gerror`'s value first and
+Made ready for the clean room by the spec finisher's relay 36 (2026-12-17). The replica's own checks (§64.6, the
+replica author's record) are not part of this plan.
+
+### 64.1 The probe
+
+Part 8's commands on the same prebuilt probe as parts 1 to 7 (§9.1; the probe folder's README, "Commands of part 8",
+says what each takes and prints): `ial` (§57's `ImageAlloc`), `ifr` (§57's `ImageFree`, of an image or of none),
+`icp` (§59), `ica` (§60), `ick` and `iss` (§58), `icf` (§61), `irs`, `isd` and `isu` (§62), `ird`, `ic1` and `ir1`
+(§63), each with `Gerror`'s value before the call as its first argument and `Gerror` printed last. An image is given
+as `ImageAlloc`'s arguments, its extents in use (or -7: as made), its two pixel sizes and its bytes, and printed as
+its fields and its bytes (in hex up to 128 bytes, else their FNV-1a 64 hash; `sizeimage × frames` of them, at most as
+many as the probe gave). Part 8's commands cannot reach FreeSurfer's licence check (`licence_reach.py` on the rebuilt
+probe still finds part 6's six commands only). The probe was rebuilt for part 8 (from commit 1ccf9741, sha256
+`17b17e5d...`; the build adds part 8's calls); parts 1 to 7's cases are unchanged and their hashes were checked on it
+(§9.2, §18.2, §24.2, §33.2, §39.2, §47.2, §55.2): all 39 of their hashes are unchanged at seed 7 in five passes (through the cache with
+every entry re-run, twice from it, twice without it) and at seed 13 (`irules7` as §55.2 records it, `e576d63e...`,
+its studies' fixed sequence) **(observed)**.
+
+### 64.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; `iial`'s and
+`irules8`'s allocations beyond the probe's 1 GiB run in batches of their own without the guard runs, whose
+allocator crashes on such sizes before FreeSurfer's code sees them). **(observed)** on the reference machine (glibc
+2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
+`LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-17, log
+`oracles/logs/fs-io-probe-r36-final-2026-12-17.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `iial` | 57 | 221 | 19 | 58 | 0 | `08113abeeea7100cd9aa47a048991b7bf832abb758c80589a35c435bbcbead7c` |
+| `iimg` | 58 to 61 | 600 | 74 | 57 | 0 | `2092ca08bc0f8f38339e83d417914fa8c35de147913b5565ea8083425f4cfdff` |
+| `iscl` | 62 | 600 | 96 | 38 | 0 | `800515e92da5ec589f4af4554ed0d25a57517f8fde0f05b2bc0f8708eaef06c5` |
+| `ired` | 63 | 400 | 93 | 30 | 0 | `550fc7cf7b1aea7e7df1ad13d7353a59470079e6d13dcf735fbda6da697dcbc5` |
+| `irules8` | 57 to 63 | 129 | 1 | 34 | 0 | `afc8e64730a95284fbee9a6f2332f9c03de0711b9f6d9119dd3fa673312e0a43` |
+| all | | 1,950 | 283 | 217 | 0 | |
+
+(`irules8` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache, the same day:
+`iial` `c6f7aba4...` (38 memory or crash, 57 exits), `iimg` `23a5c9cc...` (78, 64), `iscl` `9d8233bf...` (99, 48), `ired`
+`d250c352...` (109, 37) (**(observed)**).
+
+The groups are the README's: `iial` (§57: 200 allocations of extents from -1 to 13 (now and then -2, or 2^20 by 2^20
+doubles of 1,024 frames), every format of §56 and one FreeSurfer does not know (99), frames -1 to 3, a buffer of 1
+to 64 bytes now and then, `Gerror` 0 or now and then -4, 5 or -2 before the call; 20 `ImageFree` of an image and one
+of none), `iimg` (§58 to §61: 600 calls, a fifth each of `icp` (byte, float or integer images into none or another),
+`ica` (byte and float images; areas from -2 to 14, a fill value of every kind of float, a frame or all),
+`ick` (sizes from -2 to 14 and 0), `iss` (sizes -1 to 13) and `icf` (bytes, floats, integers, doubles and RGB of the
+same or other extents, into none now and then; start 0 to 2, 0 to 3 frames, destination 0 to 2)), `iscl` (§62: 600
+calls, a third each of `irs` (byte and float images, into none or a given output, scales 0.125 to 3, 1, NaN,
+infinities, 0, -0.5, -2, 1e-30, 1e30), `isd` and `isu` (byte, float and integer images into an output of the scaled
+extents plus one, or of others; scales below 1 for `isd`, above 1 for `isu`, and the odd ones)), `ired` (§63: 400
+calls, a third each of `ird` (float images into none or a given output), `ic1` and `ir1` (float images along each axis,
+kernels of 1 to 7 taps of multiples of 1/64 and now and then 0.25, -1, 1e30 or 0)) and the fixed cases of `irules8`
+(the allocations that fail with `Gerror` 0, -4 and 5 before (FS-410), extents of -1 and 0, an unknown format,
+`ImageFree` of none, a copy into a smaller output and of two frames into one, a byte image copied into each format
+(the unsupported ones end the program), each byte fill value beyond the range and NaN (FS-406), an area in a frame,
+each pair of formats `ImageCopyFrames` converts or refuses with four start, count and destination triples (FS-407), a
+copy of three frames into one, `ImageRescale` by 1, 2 and 0.5 into a smaller output (FS-409) and into none, a three-frame
+float image scaled down by 0.5, 0.25, 0.125 and 0.75 (FS-408), scales of ±3e9, NaN and 1e30 (FS-412), a byte scale-down
+that reads beyond its input (status 2), each unsupported pair once, reductions of 1 × 1, 2 × 1, 1 × 2 and 3 × 3 images
+and into outputs too small and large enough, one convolution and one reduction along each axis). Every image's
+pixels are of its format's kind (floats: NaN with payloads, infinities, -0, subnormal numbers, values beyond the byte
+and integer ranges, bytes and multiples of 1/64; integers: around their limits and small ones); 5 % of the images get
+a buffer of their own (1, 4 or 8 bytes, 4 short of the frames or 8 beyond) and 10 % extents in use one off the made
+ones, so FS-405's paths are reached. The memory and crash lines are FS-405's: an image given a buffer shorter than its frames
+(`ImageAlloc` clears the frames' bytes past the buffer: crashes, `CRASH 6` with `free(): invalid pointer` and `CRASH
+11`, or a heap the following calls find damaged, even the probe's own reading of its next argument, `EXIT 3` with its
+`probe:` message), extents in use beyond the pixels (the functions read and write outside them: memory contents) and
+the frames of `ImageCopyFrames` and the scalings outside the output; `irules8`'s one is a three-frame copy into a
+one-frame output. The exits are the program's ends: allocations that fail (status 0 when `Gerror` was 0, FS-410,
+else `Gerror`'s low 8 bits: 252, 254, 5), `ImageFree` of no image (252), the unsupported conversions of `ImageCopy` and
+`ImageCopyFrames` (code -3: status 253) and the byte scale-down that reads beyond its input (status 2,
+`in: <r'>, <c'> --> out: <r>, <c>!`).
+
+### 64.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect (FS-406, FS-407, FS-408, FS-410, FS-412); in both modes on a line where it noted FS-405 (a
+frame, an area, a size or a buffer the image does not have: FreeSurfer's result is memory contents or a crash, the
+candidate writes nothing there and reads 0) or FS-409 (`ImageRescale` by 1 into a smaller output: FreeSurfer
+returns the image it freed, the candidate the copy). Every other line is compared in both modes: the result, every
+printed field and byte of every image, `Gerror`, every message byte for byte (the C-style errors with their NUL byte
+under `reproduce`, FS-01, `specs/freesurfer-core.md`), and the exit status of the calls that end the program. The
+probe as its own candidate: no unexplained difference in part 8 in either mode (its 1,950 lines: with `--mode
+reproduce` 1,934 identical, 6 where FreeSurfer's reference run did not finish and the candidate's did, 10 memory
+lines; with `--mode fix` 1,943 identical and 7 memory lines) **(observed**, 2026-12-17, log
+`oracles/logs/fs-io-probe-r36-final-2026-12-17.log`**)**; the whole loop (parts 1 to 8, 18,527 calls) with `--mode
+reproduce` 18,166 identical, 6 FreeSurfer did not finish, 25 neither finished, 329 memory lines and 1 line whose
+FreeSurfer result depends on the environment's size (`irules2`'s `ctr` of FS-189, §47.3); with `--mode fix` 18,322
+identical, 20 neither finished, 184 memory lines and one `imatz` line whose candidate run reached its 3-second alarm
+while the machine's load was about 22 (`imatz` alone again: 0 unexplained).
+
+### 64.4 The defects of part 8 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-405 | reads and writes outside an image's pixels (§56 to §63) | nothing written there, 0 read, noted | the same | allowed in both modes |
+| FS-406 | a float beyond the byte or int range, or NaN, as a pixel byte or a coordinate (§60, §62) | clamped (NaN 0), noted | FreeSurfer's low bytes and -2147483648 | compared in `reproduce`; `fix` with a notice |
+| FS-407 | `ImageCopyFrames`' converted frames placed by the source frame's number (§61) | at the destination frame | FreeSurfer's places | compared in `reproduce`; `fix` with a notice |
+| FS-408 | `ImageScaleDown` by a power of two reduces the first frame only (§62) | every frame | the first only | compared in `reproduce`; `fix` with a notice |
+| FS-409 | `ImageRescale` by 1 into a smaller output returns the freed output (§62) | the copy | the copy | allowed in both modes |
+| FS-410 | `ImageAlloc`'s failure ends with the previous error's code, 0 when none (§57) | code -2 (status 254) | FreeSurfer's code | compared in `reproduce`; `fix` with a notice |
+| FS-412 | a scale whose extents leave the int range, or NaN (§62) | refused (below) | FreeSurfer goes on | compared in `reproduce`; `fix` with a notice |
+
+FS-412: with a scale whose extents (`nint(in.rows × s)`, `nint(in.cols × s)`) leave the int range,
+or NaN, FreeSurfer goes on with extents of -2147483648 (nothing scaled, or `ImageRescale`'s allocation
+fails); the default refuses it: `ImageScaleUp`/`ImageScaleDown` print `<function>: scale <s> gives
+extents beyond the int range` + newline and return -1, `ImageRescale` without an output ends the
+program with that message (code -4).
+
+### 64.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: images beyond the
+probe's 1 GiB of address space that FreeSurfer can allocate (a frame of 2 GiB or more, §59's 32-bit byte count), the
+HIPS conversions' line (§59) with every destination format FreeSurfer names, the pyramid kept between `ImageReduce`
+calls (only memory differs), other platforms' allocation failures and messages (Linux's are the reference). Golden
+cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
+
+### 64.6 What the replica measured (not part of this plan)
+
+The replica author's own probe (`validation/probes/fs-io/`, closed to the clean room), piece 8, each command with
+`Gerror`'s value first and
 `Gerror` printed last: `ial` (`ImageAlloc`: extents from -1 to 13, every format, 0 to 3 and -1
 frames, given buffers, sizes that wrap, 2^53 bytes), `icp`, `ica`, `ick`, `iss`, `icf`, `irs`,
 `isd`, `isu`, `ird`, `ic1`, `ir1` on images made by `ImageAlloc` (extents up to 13 by 13, 0 to 3
@@ -2702,11 +2837,7 @@ negative), each image printed as its fields, its pixel sizes' bits and its bytes
 else their FNV-1a 64 hash; `sizeimage × frames` of them, at most the buffer). Lines with FS-405 or
 FS-409 are counted, not compared. Measured (2026-11-13): seed 11, 1,068 piece-8 cases: `reproduce`
 identical on 949, 0 different (119 counted); seed 13, 5,292: identical on 4,605, 0 different (687
-counted); `fix` differs only where a defect is noted. FS-412: a scale whose extents leave the int range
-(or NaN): FreeSurfer goes on with -2147483648 extents (nothing scaled, or `ImageRescale`'s allocation
-fails); the default refuses it: `ImageScaleUp`/`ImageScaleDown` print `<function>: scale <s> gives
-extents beyond the int range` + newline and return -1, `ImageRescale` without an output ends the
-program with that message (code -4).
+counted); `fix` differs only where a defect is noted.
 
 ## 65. Conventions of part 9 (fs.labels: text colour tables and lookups)
 

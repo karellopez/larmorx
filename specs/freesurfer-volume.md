@@ -77,6 +77,17 @@ voxel and RAS transforms, the composition). So the whole module is ready (relay 
 - Numbers in text are converted as glibc 2.35's `sscanf` converts them (`%d`: a `long` whose low 32
   bits are kept; `%f`: correctly rounded to float; `specs/freesurfer-maths.md` §18.1 and the main
   package's `larmorx_core::cscan`), and printed as glibc's `printf` prints them.
+- **Threads** (the user's rule of 2026-11-30: a replica and a clean room run on threads where FreeSurfer does, with one
+  answer for any thread count; FreeSurfer's parallel loops and their levels: `specs/freesurfer-core.md` §19). Of the
+  functions covered here, FreeSurfer's official build runs these on several threads: `MRIvol2Vol` and `MRIdilate`
+  (loops marked assume_reproducible), `MRIapplyEdits`, `MRIcropToFoV`, `MRIlrswapSeg`, `MRIoneHotEncode`,
+  `LabelAmygalaCortalJunction`, `FixSCM` (FixSubCortMassHA's), `BinarizeMRI::binarize` and `DEMorphBinVol`'s
+  `copyFrame` and `morph` (§60; plain parallel loops), and every function that calls them. Each writes every voxel from inputs no other voxel's work changes and
+  sums only integers (`MRIcropToFoV`'s centroid sums are integer sums held in doubles, exact), so the answer is the
+  same at any thread count, except `LabelAmygalaCortalJunction`, where two amygdala voxels may write the same cortex
+  voxel (FS-514: the default keeps the one-thread order's last write, §56). The loops of `MRIbinarize`, `MRIerode`,
+  `MRIreplaceValues`, `MRItoBSpline` and `MRIhistogramRegionWithThreshold` are marked experimental and run on one
+  thread in the official build (FS-503 concerns the last of them, §52). Every other function here runs on one thread.
 
 ## 2. Writing the volume-geometry block (`writeVolGeom(fp, vg)`)
 

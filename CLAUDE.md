@@ -157,7 +157,7 @@ larmorx/scripts/bootstrap_workspace.sh --venv .venv --install-rust
    - Correctly rounded transcendental functions from `larmorx_core::math` (pure-Rust ports of CORE-MATH, decided 2026-10-09). They give the same bits on every platform and match glibc, and so ANTs/AFNI on Linux, in more than 99.8 % of calls. Use the `libm` crate only for functions not yet ported, and say so in the code.
    - Seeded RNG; no fast-math; no `target-cpu=native` in release builds.
    - Explicit `n_threads` on every call; release the GIL.
-   - `#![forbid(unsafe_code)]` outside audited hot loops.
+   - `#![forbid(unsafe_code)]` outside audited hot loops and larmorx-core's one audited data-layout module, `thinlist` (the user, 2026-12-17: "Keep it"); any further unsafe code goes to the user.
 6. **Python rules:**
    - ≥ 3.12.
    - Typed dataclass inputs and outputs; no global config; no pickles in caches.

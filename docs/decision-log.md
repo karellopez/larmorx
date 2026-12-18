@@ -2740,3 +2740,57 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
 - **Not now** (the user, 2026-12-16: "Forget the better accuracy thing for now"): a clean room judged as *better* than
   FreeSurfer (its own spread on the changed inputs; accuracy against expert hand-drawn labels) was proposed and set
   aside; the clean rooms stay judged against FreeSurfer's own variability (D11).
+
+## 2026-12-17: rule B for the limits; six heads, the first steps and the structures' volumes as required checks (the user, on the orchestrator's recommendations)
+
+- **Rule B** (the user, 2026-12-17: "Yes, we can follow your recommendations"; asked after track E's relay 35 measured
+  that the rule of 2026-12-16 passes a program as good as FreeSurfer only 90 % of the time per measure, not about 95 %):
+  per head and displacement measure, the limit is FreeSurfer's average over its six perturbed runs plus
+  t(0.95, 5) x sqrt(1/6 + 1/7) x sd = average + 1.1210 x sd (t = 2.0150). Why: the candidate's figure is itself a mean
+  over seven runs with its own spread; the bound compares two averages, so a program as good as FreeSurfer passes
+  each measure 95 % of the time (both measures of one head 93 %). The limits (mean / 95th percentile, mm):
+  ds000005-sub-01 0.6338 / 1.6671, ds000228-sub-pixar008 0.5806 / 2.1210,
+  ds002422-sub-02 0.7455 / 2.6269, ds004173-sub-603309 0.8225 / 2.3133, ds005003-sub-RS001 0.8744 / 2.6846,
+  ds005454-sub-16 0.4349 / 1.1905.
+- **Three more fidelity checks, each required** (the user, the same answer): (1) **six heads**: ds002422-sub-02,
+  ds004173-sub-603309 and ds005454-sub-16 added, FreeSurfer's six perturbed runs made on them as on the first three
+  (track E's relay 36); the trial passes when all six pass. (2) **the first steps**: on each head's recorded inputs a
+  run with `-levels 1 -N 1` must give registration 1's starting energy and its energy after the first step within a
+  relative 3e-4 of FreeSurfer's (about four significant digits; FreeSurfer's own value moves by up to 1.1e-4 when
+  the affine's last digit changes, on one head of six, where its step search has three nearly equal outcomes; later
+  steps move more and are shown, not judged). (3) **the structures' volumes**: per judged structure (at least 100
+  voxels), the mean over the seven runs of the absolute volume difference from FreeSurfer's run on the same inputs,
+  within rule B's limit from FreeSurfer's six perturbed runs. Written into the spec's §6.3-§6.5 and `compare.py` by
+  track E's relay 36.
+- **What the whole battery means** (measured, `battery_chance.py`, the spec's §6.5; the user was told; the next
+  entry is the answer): a program exactly as good as FreeSurfer passes each
+  displacement measure 95 % of the time, both measures of a head 93 %, both on all six heads 66 %; each judged
+  structure's Dice 96 % and volume 91 % (the volume differences are absolute values, so their scatter is lopsided);
+  but the trial holds 448 checks on six heads, and every one of them passes only with a probability of about 2 x 10^-13
+  (checks independent) to 2 x 10^-11 (with the correlations measured over FreeSurfer's runs): such a program is
+  expected to fail about 28 checks, mostly structures' volumes (about 3.2 per head) and Dice (1.4 per head). FreeSurfer's
+  own runs, each judged as a one-run candidate against its other five, fail as many volume checks as this predicts.
+  The clean room's relay-33 runs fail on their three heads by the volumes alone (1, 5 and 1 structures), which is what
+  chance gives. The orchestrator put the figure to the user, who chose to judge the trial as a whole (the next entry).
+
+## 2026-12-17 (evening): the trial judged as a whole; the first steps at 3e-4; ThinList kept; the archive's cold part on the USB disk (the user, on the orchestrator's recommendations)
+
+- **The trial as a whole at 95 %** (the user chose "Whole trial at 95 %" when asked how the verdict should work, told
+  that a program as good as FreeSurfer fails about 28 of the 448 checks by chance): a program as good as FreeSurfer
+  passes the WHOLE trial 95 % of the time. Every check stays and is shown in every report; the verdict allows only the
+  misses chance gives; a structure that misses on most heads (a real, repeated error) still fails the trial. The spec
+  writer designs the limits and shows, before they are applied, the whole trial's pass chance for a program as good
+  as FreeSurfer and the power against clearly worse programs; the orchestrator checks both. Until then the rule above
+  stands.
+- **The first steps at a relative 3e-4** (the user chose "3e-4", told that FreeSurfer itself moves by 1.1e-4 on one
+  head when the affine's last digit changes, so 1e-4 would fail it there in three of six realisations).
+- **ThinList kept** (the user chose "Keep it", offered the safe alternative of 80 bytes a vertex instead of 48, about
+  half the memory and speed gain): larmorx-core's `thinlist` module (track D's relay 68, read line by line by the
+  orchestrator, with its own tests) is the one audited unsafe data-layout module beside the CPU-feature dispatch;
+  larmorx-core keeps `#![deny(unsafe_code)]` with that one exception and every FreeSurfer crate keeps
+  `#![forbid(unsafe_code)]`; CLAUDE.md's rule 5 names it. Any further unsafe code goes to the user.
+- **The archive's cold part on the USB disk** (the user chose "Yes, move archive/"): the workspace's static archive
+  folders (61 GiB: old scratch folders and the first fMRIPrep runs with AVX-512 kernels) are tar files there, each
+  read back from the disk and compared file by file before the laptop copy was removed; a stub folder keeps each name
+  with the restore command. The folders the tools use (the transcripts the clean-room audit reads, its dossiers, the
+  notes' mirror) stay on the laptop; the hourly evidence backup copies them.

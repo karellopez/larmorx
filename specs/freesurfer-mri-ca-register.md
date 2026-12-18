@@ -18,23 +18,23 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 35 of the spec writer, 2026-12-16).**
+**Status (relay 36 of the spec writer, 2026-12-17).**
 
-| Part | State | Changed in relay 33 (the corrected §6.3, FS-279 decided, the clean room's item 211) | Changed in relay 34 (the user's seven runs, the clean room's items 213 to 220, track A's relay-70 facts) | Changed in relay 35 (the user's limits of 2026-12-16, the clean room's items 222 and 223) |
+| Part | State | Changed in relay 34 (the user's seven runs, the clean room's items 213 to 220, track A's relay-70 facts) | Changed in relay 35 (the user's limits of 2026-12-16, the clean room's items 222 and 223) | Changed in relay 36 (the user's answers of 2026-12-17: rule B, six heads, the first steps, the volumes) |
 |---|---|---|---|---|
 | §1 Where it runs | READY | | | |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | §2.3 and §2.4's rows of `-LH`, `-RH`, `-NOCEREBELLUM`, `-write_gca`, `-scale_smoothness`, `-RESET`, `-VF`, `-ri` and `-B` point to §4.11 | §2.2 and FS-271: a missing name an option only keeps gives the same message by default (status 1), FreeSurfer's `(null)` under `reproduce` (track A's relay 70) | |
-| §3 The files | READY (§3.6's format with §4.9) | §3.7 `-VF`'s file completed | §3.3: a `.gcz` atlas is a gzip file (218) | |
-| §4 The method | READY: §4.1 to §4.11 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse, the other stated options) | §4.9 step 2 (several frames) and steps 3.3 and 11: FS-279 decided (rule A); §4.11: the methods of nine stated options (211) | §4.5 step 3: the blurred input keeps the input's type, bytes rounded after each pass for recon-all's input (213, the likelihood direction's cause), and at most as many sub-levels as levels (215); §4.5: how the options set the four registrations (214); §4.7 step 2: the direction of the byte blur, normalised from `FLT_EPSILON` (213); §4.9 step 11: the means kept in double, a `δ` below `FLT_EPSILON` never made ±1 (217), `j` the lowest class after of the label before (219), the scales' precision; §4.11: `-ri`'s messages confirmed (216), `-B` and the blurs of a 16-bit unsigned input (216, FS-1486), `-write_gca`'s gzip (218) | **§4.5: the renormalisation after registration 1 follows `-align-after` alone, `-NONEG 2` included (223; checked on FreeSurfer's run)** |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | §2.2 and FS-271: a missing name an option only keeps gives the same message by default (status 1), FreeSurfer's `(null)` under `reproduce` (track A's relay 70) | | |
+| §3 The files | READY (§3.6's format with §4.9) | §3.3: a `.gcz` atlas is a gzip file (218) | | |
+| §4 The method | READY: §4.1 to §4.11 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse, the other stated options) | §4.5 step 3: the blurred input keeps the input's type, bytes rounded after each pass for recon-all's input (213, the likelihood direction's cause), and at most as many sub-levels as levels (215); §4.5: how the options set the four registrations (214); §4.7 step 2: the direction of the byte blur, normalised from `FLT_EPSILON` (213); §4.9 step 11: the means kept in double, a `δ` below `FLT_EPSILON` never made ±1 (217), `j` the lowest class after of the label before (219), the scales' precision; §4.11: `-ri`'s messages confirmed (216), `-B` and the blurs of a 16-bit unsigned input (216, FS-1486), `-write_gca`'s gzip (218) | §4.5: the renormalisation after registration 1 follows `-align-after` alone, `-NONEG 2` included (223; checked on FreeSurfer's run) | |
 | §5 Standard output | READY | | | |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, the band (§6.4: six perturbed realisations on each of three heads; threads 1/4/8 byte-identical), the acceptance on seven runs against FreeSurfer's six-run average plus a margin (§6.3) | §6.3 corrected (the orchestrator, 2026-12-15): each run against FreeSurfer's run on the same inputs, the limits unchanged; the judged structures: at least 100 voxels in the recorded labels | §6.3: seven runs per head (the recorded inputs and `p1` to `p6`, the user's decision of 2026-12-15), no verdict on fewer; §6.4: the band re-measured on six realisations, the limits on three and on six side by side (they rose on two heads, doubled on ds005003-sub-RS001 from one run); §6.3's observation of the clean room's relay-31 and relay-32 runs under them; §6.5: `trial` names the missing runs, `--observe`; §6.7: the step counts of `p4` to `p6` | **§6.3 item 5 and §6.4: the displacement limits are FreeSurfer's six-run average plus a one-sided 95 % margin (the user's decision of 2026-12-16), the largest kept for reference; §6.3: the first verdicts (the clean room's relay-33 runs: PASS on the three heads); §6.4: what the self-check compares and why it must pass** |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, the band (§6.4: six perturbed realisations on each of six heads; threads 1/4/8 byte-identical), the acceptance on six heads, seven runs each, against FreeSurfer's six-run average plus a margin (rule B), with the first steps and the structures' volumes (§6.3) | §6.3: seven runs per head (the recorded inputs and `p1` to `p6`, the user's decision of 2026-12-15), no verdict on fewer; §6.4: the band re-measured on six realisations, the limits on three and on six side by side (they rose on two heads, doubled on ds005003-sub-RS001 from one run); §6.3's observation of the clean room's relay-31 and relay-32 runs under them; §6.5: `trial` names the missing runs, `--observe`; §6.7: the step counts of `p4` to `p6` | §6.3 item 5 and §6.4: the displacement limits are FreeSurfer's six-run average plus a one-sided 95 % margin (the user's decision of 2026-12-16), the largest kept for reference; §6.3: the first verdicts (the clean room's relay-33 runs: PASS on the three heads); §6.4: what the self-check compares and why it must pass | **§6.3 items 5 and 7 to 10: rule B's limits (average + 1.1210 × sd), six heads, the first steps (`-levels 1 -N 1`, within 3e-4), the structures' volumes (rule B per judged structure); §6.4: the three new heads' band, the limits on six heads, the volumes' limits and the structures left out, the first steps' sensitivity; §6.5: the new commands, the verdicts and the whole battery's chance** |
 | §7 The speed plan | READY | | | |
-| §8 Defects | READY | FS-1417's row removed (retired: FS-279); FS-280, FS-1483, FS-1484 (§4.11's options) | FS-271's columns (the kept names); FS-1483's line count (216); FS-1486 (a 16-bit unsigned input is never blurred) | |
+| §8 Defects | READY | FS-271's columns (the kept names); FS-1483's line count (216); FS-1486 (a 16-bit unsigned input is never blurred) | | |
 
 The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
-the candidate. Relay 35's changes are in bold above (its column): the limits are the user's decision, computed from
-§6.4's measured runs; §4.5's point was read from FreeSurfer's source and checked on FreeSurfer's own run. Earlier
-relays' changes: this file's history.
+the candidate. Relay 36's changes are in bold above (its column): the user's answers of 2026-12-17, computed from
+§6.4's measured runs (FreeSurfer's runs on the three new heads and its first-steps runs, relay 36). Earlier relays'
+changes: this file's history.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
 the replica crates (`crates-freesurfer/`), the findings written from FreeSurfer's source (`docs/findings/freesurfer-*.md`),
@@ -1615,7 +1615,7 @@ For a morph `φ'` against the reference morph `φ` (FreeSurfer's one-thread outp
 - **the line forms** (`compare.py forms`, §5): the forms in order, the empty-line and unfolding-line counts, the
   standard-error lines and the renormalisation's fitted labels against the recorded run's.
 
-### 6.3 Acceptance: seven runs, each against FreeSurfer's run on the same inputs (the orchestrator's decisions of 2026-12-14 and 2026-12-15, the user's decisions of 2026-12-15 and 2026-12-16; written in relays 32 to 35)
+### 6.3 Acceptance: seven runs on each of six heads, each against FreeSurfer's run on the same inputs (the orchestrator's decisions of 2026-12-14 and 2026-12-15, the user's decisions of 2026-12-15, 2026-12-16 and 2026-12-17; written in relays 32 to 36)
 
 A single run's distance from FreeSurfer's morph moves with any small change of the method or of the input: FreeSurfer's
 own runs on inputs one unit apart lie 0.33 to 1.09 mm from its recorded morph on average in the brain (§6.4), and a
@@ -1629,7 +1629,8 @@ differ from its recorded run by the inputs' perturbation alone; a candidate's ru
 the recorded morph would carry that shift on top of the implementation's difference, which FreeSurfer's own runs
 never carry. The rule is PLAN.md's (G4, §11): the candidate's differences from FreeSurfer no larger than FreeSurfer's
 own variability on average: the candidate's mean over seven runs against FreeSurfer's average over its six perturbed
-runs, with a stated margin for chance computed from their scatter (MUST: this rule, exactly):
+runs, with a stated margin for chance computed from their scatter, and three checks the means cannot hide (the user's
+decision of 2026-12-17): six heads, the first steps, the structures' volumes (MUST: this rule, exactly):
 
 1. **The runs**: seven, on the head's recorded inputs and on each of §6.4's six perturbed realisations `p1` to `p6`
    (the same `norm.mgz` files FreeSurfer's band ran on, which the tool makes from the seeds 1 to 6; the mask and the
@@ -1647,57 +1648,139 @@ runs, with a stated margin for chance computed from their scatter (MUST: this ru
    run's labels and that run's reference labels counts as Dice 1 in that run).
 4. **The judged structures**: exactly those the band's own smallest Dice counts: the labels holding **at least 100
    voxels** in FreeSurfer's labels on the head's recorded inputs (the band's reference, §6.4; the tool's `dice_min`
-   and `MIN_VOXELS`). **(Observed**, relays 33 and 34**)**: 35 structures on ds000005-sub-01, 36 on
-   ds000228-sub-pixar008 and 36 on ds005003-sub-RS001; FreeSurfer's labels on `p1` to `p6` hold the same set on all
-   three heads. A smaller structure (on ds000005-sub-01 the 5th ventricle, 5 voxels, a vessel, 10, the left inferior
+   and `MIN_VOXELS`). **(Observed**, relays 33, 34 and 36**)**: 35 structures on ds000005-sub-01 and 36 on each of the
+   other five heads; FreeSurfer's labels on `p1` to `p6` hold the same set on every head but in one run (ds005454-sub-16's
+   `p5`, whose optic chiasm holds 94 voxels against the recorded labels' 115). A smaller structure (on ds000005-sub-01 the 5th ventricle, 5 voxels, a vessel, 10, the left inferior
    lateral ventricle, 71) is measured and reported, never judged, on either side: a few stray voxels decide its Dice
    (a structure of 2 voxels in a run and none in its reference has Dice 0).
-5. **The limits** (the user's decision of 2026-12-16): for the mean and for the 95th-percentile displacement in the
-   brain, FreeSurfer's **average** over its six perturbed runs (§6.4's band rows: each perturbed run against the
-   recorded run, the measure of FreeSurfer's own variability) **plus a one-sided 95 % margin**,
-   `t(0.95, 5) × sd / √6`, with `t(0.95, 5) = 2.0150` (Student's t with 5 degrees of freedom, as the tables give it to
-   four decimals; 2.01505 to five, which moves no limit by 1e-5 mm) and `sd` the sample standard deviation of the six
-   values (divisor 5); PLAN.md §11.3's registration row, 0.2 and 0.5 mm, where it is wider (on no head with a band).
-   Per judged structure: the band's **smallest** Dice over the six (`band.json`'s `dice`), or 0.95 (PLAN.md §11.3's
-   segmentation row) where that is lower (unchanged). **Why the average** (the decision's reason): the band's
-   largest of six, the limits until 2026-12-16, rises with every unusual run (on ds005003-sub-RS001 one ordinary
-   FreeSurfer run, `p4`, doubled it: §6.4); FreeSurfer's average with a stated margin compares the same statistic on
-   both sides, the usual test of "no worse than FreeSurfer on average": one unusual run widens the limit a little
-   instead of setting it, and more runs make the test sharper, never looser. **(Observed**, relay 35, `band
-   --write`**)**: the mean and 95th-percentile limits are 0.6157 / 1.6171 mm on ds000005-sub-01, 0.5502 / 1.9976 mm
-   on ds000228-sub-pixar008 and 0.7931 / 2.4199 mm on ds005003-sub-RS001 (§6.4 gives them beside the largest, which
-   `band.json` keeps for reference).
+5. **The limits** (rule B, the user's decision of 2026-12-17, in place of the rule of 2026-12-16): for the mean and
+   for the 95th-percentile displacement in the brain, FreeSurfer's **average** over its six perturbed runs (§6.4's
+   band rows: each perturbed run against the recorded run, the measure of FreeSurfer's own variability) **plus**
+   `t(0.95, 5) × √(1/6 + 1/7) × sd` = average + **1.1210** × sd, with `t(0.95, 5) = 2.0150` (Student's t with 5
+   degrees of freedom, as the tables give it to four decimals; 2.01505 to five gives 1.1211, which moves no limit by
+   more than 3e-5 mm) and `sd` the sample standard deviation of the six values (divisor 5); PLAN.md §11.3's
+   registration row, 0.2 and 0.5 mm, where it is wider (on no head). Per judged structure: the band's **smallest**
+   Dice over the six (`band.json`'s `dice`), or 0.95 (PLAN.md §11.3's segmentation row) where that is lower
+   (unchanged). **Why** (the decision's reason): the candidate's figure is itself an average over seven runs, with a
+   spread of its own; the bound compares two averages, FreeSurfer's six and the candidate's seven, so a program
+   exactly as good as FreeSurfer passes each measure with a probability of 0.95 (exactly, for normal draws:
+   `(mean₇ − avg₆) / (sd₆ × √(1/6 + 1/7))` follows Student's t with 5 degrees of freedom). The rule of 2026-12-16
+   (average + `t × sd / √6`, the one-sided 95 % bound of FreeSurfer's average alone) passed such a program with a
+   probability of only 0.90 per measure and 0.88 for both (relay 35, `limits_chance.py`); the rule until 2026-12-16
+   (FreeSurfer's largest of six) rose with every unusual run (§6.4). **(Observed**, relay 36, `band --write`**)**:
+   the limits are 0.6338 / 1.6671 mm on ds000005-sub-01, 0.5806 / 2.1210 on ds000228-sub-pixar008, 0.7455 / 2.6269 on
+   ds002422-sub-02, 0.8225 / 2.3133 on ds004173-sub-603309, 0.8744 / 2.6846 on ds005003-sub-RS001 and 0.4349 / 1.1905
+   on ds005454-sub-16 (mean / 95th percentile in the brain) (§6.4).
 6. **Every run on its own**: the morph's fixed fields equal to its reference's (§6.2: header, geometries, type,
    affine, node coordinates), no negative node in its final morph, and §5's forms kept against its reference's
    standard output (`forms`: the same forms in order; the counts of empty and unfolding lines and the fitted labels
    are band quantities, not judged).
-7. **A head passes** when both mean displacements are within their limits, every judged structure's mean Dice is at
-   least its limit, and all seven runs meet item 6. **No verdict** is given for a head with fewer than seven runs (the
-   tool prints `INCOMPLETE` and names the missing runs). **The trial passes** when the three heads with a band pass
-   (ds000005-sub-01, ds000228-sub-pixar008, ds005003-sub-RS001). Heads without a band may be measured and reported;
-   they are not judged.
+7. **A head passes** when both mean displacements are within their limits (item 5), every judged structure's mean
+   Dice is at least its limit, the first steps agree (item 9), every judged structure's mean volume difference is
+   within its limit (item 10), and all seven runs meet item 6. **No verdict** is given for a head with fewer than
+   seven runs or without the first-steps runs (the tool prints `INCOMPLETE` and names what is missing).
+8. **The heads** (the user's decision of 2026-12-17: six, where there were three): ds000005-sub-01 (an adult),
+   ds000228-sub-pixar008 (a 3.5-year-old), ds002422-sub-02 (an older adult at 1.5 T), ds004173-sub-603309 (strong
+   instructed head motion), ds005003-sub-RS001 (a glioma) and ds005454-sub-16 (a multiband study's subject), each with its band (§6.4:
+   FreeSurfer's six perturbed runs, made on the three new heads in relay 36 exactly as on the first three). **The
+   trial passes** when all six heads pass.
+9. **The first steps** (the user's decision of 2026-12-17): on each head's recorded inputs the candidate runs once
+   more, with `-levels 1 -N 1` given before recon-all's arguments (§2: one level, so one descent per registration with
+   the first level's settings, averages 256 and σ = 2, §4.5; at most one step per descent), and FreeSurfer's run of
+   the same is the reference (at one thread: its values are the same at every thread count, §6.4). **Judged**: the
+   first two `GCAMRegisterLevel(): init RMS` values of the run (§5): registration 1's starting energy (the affine
+   placement with the atlas's first labels, §4.2 to §4.4) and its energy after its first step (the energy registration
+   2's first line prints, with the atlas renormalised after registration 1, §4.9, which follows the affine placement
+   alone), each within a relative **3e-4** of FreeSurfer's value (`|c − f| ≤ 3e-4 × f`, the values as printed, `%g`,
+   six digits: about four significant digits, the user's words), and the run printing as many `init RMS` lines as
+   FreeSurfer's (four). The later two values (the energies after registrations 2 and 3's first steps) and a run with
+   `-levels 1 -N 2` (the energy after two steps) are printed beside FreeSurfer's by `compare.py first-steps`, never
+   judged. The first step of this run is the first step of recon-all's run (the same level, averages, blur and
+   settings: its starting energy is the recorded run's first `init RMS`, **observed** on the six heads). **Why these
+   values and this tolerance** **(observed**, relay 36, `compare.py first-steps --fs --affine-seeds 1,2,3,4,5,6`:
+   FreeSurfer's runs with the affine's twelve entries each multiplied by `1 ± 2⁻²³`, a change of one or two units of
+   their last single-precision digit, the size of the differences two correct implementations make by rounding
+   alone**)**: registration 1's first step is where a method difference shows before the descents'
+   ends make the runs part (this section's opening), and FreeSurfer's own value there barely moves when only its
+   arithmetic's last bits change: over six realisations on each of the six heads (§6.4's table) the energy after the
+   first step moved by at most 2.7e-5 on five heads and by up to 1.12e-4 on ds004173-sub-603309, where the step search
+   lands on one of three nearly equal steps (its values 0.815189, about 0.81514 and about 0.81510: the recorded run and
+   one realisation on the first, the others on the second and third); the starting energy moved by at most 1.2e-6 (the
+   sixth printed digit). The tolerance, 3e-4, is the smallest of 1e-4, 2e-4, 3e-4 and 5e-4 that is at least twice
+   FreeSurfer's own largest movement, so FreeSurfer's 36 realisations all meet it; at 1e-4 three of ds004173-sub-603309's
+   six would fail (1.12e-4, 1.08e-4, 1.03e-4). It still separates a different method: the clean room's relay-31 direction (a unit vector) moved the
+   first step by 3.2 %, its relay-32 floor on the gradient's length by 2.8e-4 on ds005003-sub-RS001's `p2` inputs, where
+   FreeSurfer's own movement is 1.2e-6 (that one sits just below the tolerance: a method difference of that size can
+   pass this check, and the trial's other checks judge it). Later values are not judged: after registrations 2 and 3's
+   first steps they move by up to 1.6e-4 in FreeSurfer's own realisations, and after two steps of registration 1 by
+   up to 8.9e-5 (two realisations per head), because each later step starts from positions the earlier ones moved.
+10. **The structures' volumes** (the user's decision of 2026-12-17): for each judged structure (item 4) and each of
+    the seven runs, the absolute difference of its volume in the run's labels from its volume in the run's reference
+    labels (item 2: FreeSurfer's run on the same inputs), in mm³ (the voxels holding the label times the voxel's
+    volume, 1 mm³ in recon-all's conformed volumes); a judged structure absent from both counts 0. The statistic: the
+    mean of the seven differences. The limit: rule B (item 5) on FreeSurfer's six differences, each perturbed run's
+    labels against the recorded run's: their average + 1.1210 × their sd (`band.json`'s `volume`). **The structures
+    left out** are item 4's, the labels of fewer than 100 voxels: measured (§6.4, relay 36), FreeSurfer's six differences there are a few voxels and
+    often 0, a large share of the structure: on ds000005-sub-01 the 5th ventricle (72; 5 voxels) differs by 2 to 5
+    voxels, a left vessel (30; 10) by 0 to 6, the left inferior lateral ventricle (5; 71) by 1 to 25; on
+    ds000228-sub-pixar008 the left vessel (17 voxels) by 0, 0, 0, 0, 1 and 0, a limit of 0.6 voxel that one stray voxel in
+    one run of seven breaks; on ds005003-sub-RS001 the non-white-matter hypointensities (80), absent from the reference,
+    appear in two runs (7 and 5 voxels). Single voxels decide there, not a volume; the Dice check leaves them out for
+    the same reason. The three new heads' are listed in §6.4 (the volumes' limits): vessels, the 5th
+    ventricle and hypointensities of 1 to 22 voxels, where FreeSurfer's six differences are 0 to 24 voxels.
 
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
-what it compares and why it must pass). What the rule means for a candidate as good as FreeSurfer: one whose
-difference from FreeSurfer on the same inputs is as large as FreeSurfer's own response to a one-unit perturbation has
-per-run distances like the band runs' (their average over the six 0.566 / 1.479, 0.466 / 1.658 and 0.569 / 1.690 mm
-on the three heads). For normal draws of one spread, its mean of seven lies below FreeSurfer's average of six plus
-the margin with a probability of **0.900 for each measure** (exactly: `(mean₇ − avg₆) / (sd₆ × √(1/7 + 1/6))`
-follows Student's t with 5 degrees of freedom, and the limit is that ratio at 2.0150 / √6 / √(1/7 + 1/6) = 1.479)
-and of **0.88 for the mean and the 95th percentile together** (their correlation over FreeSurfer's 18 band runs,
-each head's centred and scaled, 0.97; 2,000,000 simulated draws, the tool's `limits_chance.py`); the margin is the one-sided 95 % bound of
-FreeSurfer's own average, and the candidate's mean of seven scatters too. A candidate measurably worse than
-FreeSurfer passes less often, the more so the more runs. Under the rule until 2026-12-16 (FreeSurfer's largest of
-six) the same candidate passed with a probability of 0.96 per measure, but the limit rose with every unusual run;
-the largest of seven lies below the largest of six with a probability of only 6/13 = 0.46, which is why the rule
-takes the mean, not the worst run. (Relay 32 wrote this rule with four runs, each measured against the recorded
-morph; the orchestrator corrected item 2 on 2026-12-15, for the reason above; the user raised the runs to seven and
-the band to six realisations on 2026-12-15, after the clean room's relay 32, and set the limits to FreeSurfer's
-average plus the margin on 2026-12-16, after relay 34 measured the largest of six rising far more than expected.)
+what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one
+whose seven runs, each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do
+against its recorded run (`limits_chance.py` and `battery_chance.py`, §6.5, from `band.json`; no program is run).
+Per check, for normal draws of one spread: each displacement measure passes with a probability of **0.95** exactly
+(item 5), both measures of one head with **0.93** (their correlation over FreeSurfer's 36 band runs, each head's
+centred and scaled, 0.93); a judged structure's Dice (the mean of seven at least the smallest of six) with
+**0.962**; a judged structure's volume with **0.910** (the volume differences are absolute values, so their scatter is
+lopsided; normal draws themselves would pass with 0.95; FreeSurfer's own runs, each judged as a one-run candidate
+against its other five, fail as many volume checks as the absolute-value model expects, 2.3 to 3.2 per run on
+   the six heads against 2.9 to 3.0 expected); the first steps
+with about 1 (FreeSurfer's 36 last-digit realisations all within the tolerance, item 9). **The whole battery**:
+every check of one head (2 displacements, 35 or 36 Dice and as many volumes, the first
+steps: 73 or 75 checks) passes with a probability of about **0.008** when the checks are independent and about
+**0.016** with one common factor per run carrying the correlations measured over FreeSurfer's band runs (the
+displacements 0.93 between themselves, the Dice 0.31, the volumes 0.02); every check of all six heads (448) with about
+**2 × 10⁻¹³ to 2 × 10⁻¹¹**: such a program essentially never passes the whole battery, and is expected to fail about
+**28** of its checks (per head about 0.1 displacement, 1.4 Dice and 3.2 volume checks). The displacements alone pass on
+all six heads with 0.66, the Dice alone with 2 × 10⁻⁴, the volumes alone with 2 × 10⁻⁹. For information (not the
+rule): if each head could have up to `c` judged structures below their Dice limit and up to `c` outside their volume
+limit, the whole battery would pass such a program with 0.02 (`c` = 3), 0.35 (5), 0.52 (6) or 0.64 (8), bounded by
+the displacements' 0.66. The rule is the user's; these figures are for the orchestrator and the user (relay 36): a FAIL on a few
+structures' Dice or volumes is what a program as good as FreeSurfer shows by chance alone, and is no proof of a
+difference by itself. (Relay 32 wrote this rule with four runs, each measured against the recorded morph; the
+orchestrator corrected item 2 on 2026-12-15; the user raised the runs to seven and the band to six realisations on
+2026-12-15, set the limits to FreeSurfer's average plus a margin on 2026-12-16 (rule A: `t × sd / √6`, which passed
+such a candidate with 0.90 per measure and 0.88 for both), and on 2026-12-17 to rule B and added the six heads, the
+first steps and the volumes. Under the rule until 2026-12-16, FreeSurfer's largest of six, the same candidate passed
+each measure with 0.96, but the limit rose with every unusual run.)
 
-**The first verdicts: the clean room's relay-33 runs** (relay 35, `compare.py trial --tag r33b`; seven runs per head,
-the clean room's build at four threads; each cell the mean / 95th-percentile displacement in the brain in mm against
-FreeSurfer's run on the same inputs)**:**
+**The clean room's relay-33 runs under the rule of 2026-12-17** (relay 36, `compare.py trial --tag r33b` on the six
+heads: its seven runs per head on the three heads it ran, from relay 33, its first-steps runs made in relay 36 with the
+same build at one thread; `heads passed: 0 of 6`; log `<workspace>/oracles/logs/
+fs-ca-register-r36-trial-r33b-2026-12-17.log`)**:**
+
+| Head | displacement, mean of the seven / limit (rule B), mm | Dice: structures below their limit | volumes: structures outside their limit (mean difference > limit, mm³) | first steps: largest relative difference (limit 3e-4) | verdict |
+|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.3115 / 0.6338 and 0.9253 / 1.6671 (49 %, 56 %) | 0 of 35 | 1 of 35: 17 (left hippocampus) 43.0 > 32.7 | 4.6e-5 | **FAIL** (volumes) |
+| ds000228-sub-pixar008 | 0.4273 / 0.5806 and 1.5723 / 2.1210 (74 %, 74 %) | 0 of 36 | 5 of 36: 2 (left cerebral white matter) 554.0 > 304.0; 3 (left cerebral cortex) 422.0 > 384.4; 26 (left accumbens) 13.9 > 13.5; 44 (right inferior lateral ventricle) 11.9 > 11.4; 50 (right caudate) 23.9 > 21.9 | 3.0e-5 | **FAIL** (volumes) |
+| ds005003-sub-RS001 | 0.6970 / 0.8744 and 2.1812 / 2.6846 (80 %, 81 %) | 0 of 36 | 1 of 36: 28 (left ventral diencephalon) 44.3 > 42.7 | 2.6e-5 | **FAIL** (volumes) |
+
+Every run keeps the fixed fields, no negative node and the forms. The three heads fail on the volumes alone, by 1, 5
+and 1 structures, where a program exactly as good as FreeSurfer is expected to have about 3.2 structures outside on
+each head by chance (above). On ds000228-sub-pixar008 the left white matter's mean comes from one run: on the recorded
+inputs the candidate's labels hold 2,799 voxels more of it than FreeSurfer's (and 1,033 fewer of the left cortex),
+while its other six runs differ from FreeSurfer's by 36 to 317 voxels, inside FreeSurfer's own differences (104 to
+301, its runs on `p1` to `p6` against its recorded run) **(observed)**. The three heads it has not run
+(ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16) have no verdict (`INCOMPLETE`), so the trial has none either.
+
+**The first verdicts: the clean room's relay-33 runs under the rule of 2026-12-16** (relay 35, `compare.py trial --tag
+r33b`; seven runs per head, the clean room's build at four threads; each cell the mean / 95th-percentile displacement
+in the brain in mm against FreeSurfer's run on the same inputs; the limits then rule A)**:**
 
 | Head | recorded | p1 | p2 | p3 | p4 | p5 | p6 | mean of the seven | limits (average + margin) | the band's largest (the limits until 2026-12-16) | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -1707,8 +1790,8 @@ FreeSurfer's run on the same inputs)**:**
 
 On every head no judged structure's mean Dice lies below its limit (35, 36 and 36 structures), and all 21 runs keep
 the fixed fields, no negative node and the forms. The means of seven use 51 % / 57 % (ds000005-sub-01), 78 % / 79 %
-(ds000228-sub-pixar008) and 88 % / 90 % (ds005003-sub-RS001) of the new limits. **The trial passes** (§6.3 item 7):
-`compare.py trial --tag r33b` exits 0 with `heads passed: 3 of 3` (logs `<workspace>/oracles/logs/
+(ds000228-sub-pixar008) and 88 % / 90 % (ds005003-sub-RS001) of rule A's limits. **The trial passed** under that
+rule (on three heads): `compare.py trial --tag r33b` exited 0 with `heads passed: 3 of 3` (logs `<workspace>/oracles/logs/
 fs-ca-register-r35-trial-r33b-2026-12-16.log`, the self-check `...-trial-freesurfer-...`).
 
 **Earlier sets, four of the seven runs: observations, never verdicts** (relay 34, `--observe`; the limits then the
@@ -1746,49 +1829,115 @@ relay 33 made all seven (`r33b`, above).
   rounding of a value known to ±0.5 after adding noise of ±0.5 (realisation seeds 1 to 6, `p1` to `p6`: seeds 1, 2
   and 3 in relays 27 and 28, seeds 4, 5 and 6 by the user's decision of 2026-12-15; about 370,000 of 1,484,000 brain
   voxels changed on ds000005). The mask and the affine unchanged. Heads: ds000005-sub-01 (adult),
-  ds000228-sub-pixar008 (a 3.5-year-old), ds005003-sub-RS001 (a glioma). Each run at four threads (identical to one
-  thread, above).
+  ds000228-sub-pixar008 (a 3.5-year-old), ds005003-sub-RS001 (a glioma), and since relay 36 (the user's decision of
+  2026-12-17) ds002422-sub-02 (an older adult at 1.5 T), ds004173-sub-603309 (strong instructed head motion) and
+  ds005454-sub-16 (a multiband study's subject), their six realisations made with the same seeds. Each run at four
+  threads (identical to one thread, above).
 
 **The tool's reference** **(observed)**: FreeSurfer's `mri_ca_label` run by the tool on each head's recorded morph
-gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on ds000005-sub-01, ds000228-sub-pixar008 and
-ds005003-sub-RS001 (the cache and the environment reproduce recon-all's step). The perturbed runs took 2,015 s at four
+gives the recorded `aseg.auto_noCCseg.mgz` voxel for voxel on all six heads (the cache and the environment reproduce
+recon-all's step). The perturbed runs took 2,015 s at four
 threads (ds000005, other agents' work beside them).
 
 **The band** **(observed**, relays 27 and 28 for `p1` to `p3`, relay 34 for `p4` to `p6` (FreeSurfer's runs made by
-the orchestrator on 2026-12-15 with `compare.py runs --seeds 4,5,6`); `compare.py band --write`, `band.json`; six
-realisations per head**)**:
+the orchestrator on 2026-12-15 with `compare.py runs --seeds 4,5,6`), relay 36 for the three new heads (`compare.py
+runs --seeds 1,2,3,4,5,6 --threads 4`, log `<workspace>/oracles/logs/careg-band-heads456.log`, three of its `p6` runs
+made beside it at one thread); `compare.py band --write`, `band.json`; six realisations per head; the Dice means
+recomputed in relay 36 without the background, which the tool had counted as a structure (each mean about 0.002
+lower; no limit and no judged set changed)**)**:
 
 | Head | realisation | displacement in the brain, mean / 95th pct / max (mm) | all valid nodes, mean / 95th pct (mm) | labels agree | Dice, smallest / mean (structures ≥ 100 voxels) | label intensities, largest difference |
 |---|---|---|---|---|---|---|
-| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.934 | 2 |
-| | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.942 | 3 |
-| | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.939 | 3 |
-| | p4 | 0.461 / 1.193 / 13.14 | 0.260 / 0.627 | 99.759 % | 0.690 / 0.943 | 2 |
-| | p5 | 0.601 / 1.656 / 10.60 | 0.537 / 1.024 | 99.726 % | 0.738 / 0.943 | 2 |
-| | p6 | 0.620 / 1.568 / 9.17 | 0.546 / 1.072 | 99.710 % | 0.674 / 0.932 | 3 |
-| | **band (six)** | **0.621 / 1.656** | | **99.710 %** | **0.674** | |
-| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.960 | 4 |
-| | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.963 | 2 |
-| | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.955 | 3 |
-| | p4 | 0.597 / 2.088 / 10.31 | 0.461 / 1.089 | 99.740 % | 0.777 / 0.954 | 3 |
-| | p5 | 0.563 / 2.024 / 12.88 | 0.441 / 0.890 | 99.748 % | 0.799 / 0.954 | 4 |
-| | p6 | 0.486 / 1.925 / 12.04 | 0.304 / 0.732 | 99.785 % | 0.818 / 0.961 | 2 |
+| ds000005-sub-01 | p1 | 0.614 / 1.599 / 12.96 | 0.297 / 0.832 | 99.716 % | 0.677 / 0.932 | 2 |
+|  | p2 | 0.538 / 1.427 / 10.12 | 0.504 / 1.033 | 99.735 % | 0.694 / 0.940 | 3 |
+|  | p3 | 0.560 / 1.431 / 7.28 | 0.576 / 1.080 | 99.722 % | 0.677 / 0.938 | 3 |
+|  | p4 | 0.461 / 1.193 / 13.14 | 0.260 / 0.627 | 99.759 % | 0.690 / 0.942 | 2 |
+|  | p5 | 0.601 / 1.656 / 10.60 | 0.537 / 1.024 | 99.726 % | 0.738 / 0.941 | 2 |
+|  | p6 | 0.620 / 1.568 / 9.17 | 0.546 / 1.072 | 99.710 % | 0.674 / 0.930 | 3 |
+| | **band (six)** | **0.620 / 1.656** | | **99.710 %** | **0.674** | |
+| ds000228-sub-pixar008 | p1 | 0.330 / 1.065 / 8.46 | 0.452 / 0.767 | 99.799 % | 0.833 / 0.959 | 4 |
+|  | p2 | 0.400 / 1.454 / 9.11 | 0.305 / 0.565 | 99.781 % | 0.827 / 0.962 | 2 |
+|  | p3 | 0.422 / 1.391 / 8.13 | 0.288 / 0.549 | 99.774 % | 0.781 / 0.954 | 3 |
+|  | p4 | 0.597 / 2.088 / 10.31 | 0.461 / 1.089 | 99.740 % | 0.777 / 0.953 | 3 |
+|  | p5 | 0.563 / 2.024 / 12.88 | 0.441 / 0.890 | 99.748 % | 0.799 / 0.953 | 4 |
+|  | p6 | 0.486 / 1.925 / 12.04 | 0.304 / 0.732 | 99.785 % | 0.818 / 0.960 | 2 |
 | | **band (six)** | **0.597 / 2.088** | | **99.740 %** | **0.777** | |
-| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.949 | 3 |
-| | p2 | 0.461 / 1.291 / 22.42 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.951 | 2 |
-| | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.956 | 2 |
-| | p4 | 1.089 / 3.356 / 13.12 | 0.397 / 1.152 | 99.325 % | 0.704 / 0.930 | 4 |
-| | p5 | 0.624 / 1.790 / 22.13 | 0.740 / 1.962 | 99.516 % | 0.702 / 0.941 | 2 |
-| | p6 | 0.359 / 0.859 / 7.62 | 0.190 / 0.357 | 99.630 % | 0.766 / 0.942 | 3 |
+| ds002422-sub-02 | p1 | 0.656 / 1.855 / 8.97 | 0.801 / 1.992 | 99.488 % | 0.736 / 0.925 | 6 |
+|  | p2 | 0.724 / 2.755 / 11.52 | 0.887 / 1.415 | 99.526 % | 0.729 / 0.925 | 6 |
+|  | p3 | 0.377 / 1.194 / 7.72 | 0.240 / 0.553 | 99.641 % | 0.746 / 0.933 | 2 |
+|  | p4 | 0.704 / 2.549 / 14.09 | 0.567 / 0.924 | 99.500 % | 0.746 / 0.928 | 6 |
+|  | p5 | 0.247 / 0.822 / 6.10 | 0.441 / 0.817 | 99.718 % | 0.793 / 0.938 | 6 |
+|  | p6 | 0.430 / 1.449 / 8.70 | 0.508 / 0.843 | 99.614 % | 0.748 / 0.934 | 2 |
+| | **band (six)** | **0.724 / 2.755** | | **99.488 %** | **0.729** | |
+| ds004173-sub-603309 | p1 | 0.567 / 1.638 / 9.06 | 0.267 / 0.575 | 99.479 % | 0.844 / 0.944 | 7 |
+|  | p2 | 0.425 / 1.161 / 12.94 | 0.586 / 1.126 | 99.677 % | 0.872 / 0.952 | 4 |
+|  | p3 | 0.886 / 2.203 / 9.22 | 0.504 / 0.966 | 99.428 % | 0.828 / 0.926 | 7 |
+|  | p4 | 0.664 / 2.176 / 15.15 | 0.562 / 1.123 | 99.510 % | 0.810 / 0.945 | 7 |
+|  | p5 | 0.750 / 2.203 / 15.15 | 0.629 / 1.232 | 99.443 % | 0.842 / 0.937 | 7 |
+|  | p6 | 0.523 / 1.558 / 7.19 | 0.403 / 0.860 | 99.558 % | 0.870 / 0.948 | 7 |
+| | **band (six)** | **0.886 / 2.203** | | **99.428 %** | **0.810** | |
+| ds005003-sub-RS001 | p1 | 0.507 / 1.702 / 12.48 | 0.941 / 2.591 | 99.582 % | 0.786 / 0.948 | 3 |
+|  | p2 | 0.461 / 1.291 / 22.41 | 1.018 / 2.367 | 99.589 % | 0.812 / 0.950 | 2 |
+|  | p3 | 0.375 / 1.144 / 22.75 | 0.302 / 0.735 | 99.626 % | 0.779 / 0.954 | 2 |
+|  | p4 | 1.089 / 3.356 / 13.12 | 0.397 / 1.152 | 99.325 % | 0.704 / 0.928 | 4 |
+|  | p5 | 0.624 / 1.790 / 22.13 | 0.740 / 1.962 | 99.516 % | 0.702 / 0.939 | 2 |
+|  | p6 | 0.359 / 0.859 / 7.62 | 0.190 / 0.357 | 99.630 % | 0.766 / 0.940 | 3 |
 | | **band (six)** | **1.089 / 3.356** | | **99.325 %** | **0.702** | |
+| ds005454-sub-16 | p1 | 0.347 / 0.849 / 5.57 | 0.623 / 2.030 | 99.788 % | 0.761 / 0.947 | 18 |
+|  | p2 | 0.286 / 0.765 / 5.17 | 0.329 / 1.077 | 99.793 % | 0.793 / 0.950 | 6 |
+|  | p3 | 0.452 / 1.400 / 6.35 | 0.315 / 0.995 | 99.715 % | 0.816 / 0.941 | 5 |
+|  | p4 | 0.416 / 0.811 / 5.46 | 0.952 / 2.777 | 99.801 % | 0.814 / 0.956 | 4 |
+|  | p5 | 0.210 / 0.582 / 4.16 | 0.249 / 0.871 | 99.819 % | 0.794 / 0.952 | 5 |
+|  | p6 | 0.301 / 0.886 / 4.45 | 0.183 / 0.584 | 99.760 % | 0.822 / 0.949 | 5 |
+| | **band (six)** | **0.452 / 1.400** | | **99.715 %** | **0.761** | |
 
 The band row is the largest mean and 95th percentile and the smallest agreement and Dice over the six. §6.3 uses
-the six runs' **average plus a one-sided 95 % margin** for the two displacements (the user's decision of 2026-12-16;
-the next table) and the smallest Dice **per structure** (`band.json`'s `dice`; the judged structures, §6.3 item 4),
-as limits for runs each measured against FreeSurfer's run on the same inputs; the largest stays in `band.json`
-(`disp_mean_mm`, `disp_p95_mm`) for reference.
+the six runs' **average plus rule B's margin** for the two displacements (`1.1210 × sd`, the user's decision of
+2026-12-17; the next table), the smallest Dice **per structure** (`band.json`'s `dice`; the judged structures, §6.3
+item 4) and rule B on each judged structure's volume differences (`band.json`'s `volume`; below), as limits for runs
+each measured against FreeSurfer's run on the same inputs; the largest stays in `band.json` (`disp_mean_mm`,
+`disp_p95_mm`) for reference. On the three new heads too every run keeps the fixed fields, the node coordinates and
+labels, no negative node (smallest volume ratio 0.020 to 0.256 in the runs; 0.097, 0.130 and 0.166 in the recorded
+morphs), every label in the label intensities and the 325 forms in order (`forms`: 26 fitted labels, but 25 in five of
+ds005454-sub-16's six runs, one label the recorded run fits being rejected there, a band quantity, §5); the original
+positions differ by up to 3.7 to 12.8 voxels;
+FreeSurfer's labels on `p1` to `p6` hold the judged set of the recorded labels on every head but one run: on
+ds005454-sub-16 the optic chiasm (85; 115 voxels in the recorded labels) holds 94 in `p5`'s (the judged set is the
+recorded labels', §6.3 item 4) **(observed**, `trial --freesurfer`, relay 36**)**.
 
-**The limits (the user's decision of 2026-12-16)** **(observed**, relay 35, `compare.py band --write`: `band.json`'s
+**The limits (rule B, the user's decision of 2026-12-17)** **(observed**, relay 36, `compare.py band --write`:
+`band.json`'s `disp_mean_avg_mm`, `disp_mean_sd_mm`, `limit_mean_mm`, their `p95` kin and `limit_factor` 1.121043;
+log `<workspace>/oracles/logs/fs-ca-register-r36-band-2026-12-17.log`**)**:
+
+| Head | average of the six: mean / 95th pct (mm) | standard deviation (divisor 5) | margin (1.1210 × sd) | **limit (rule B)** | the band's largest | six decimals |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.5658 / 1.4792 | 0.0606 / 0.1676 | 0.0680 / 0.1879 | **0.6338 / 1.6671** | 0.6205 / 1.6562 | 0.633767 / 1.667118 |
+| ds000228-sub-pixar008 | 0.4663 / 1.6576 | 0.1019 / 0.4134 | 0.1142 / 0.4634 | **0.5806 / 2.1210** | 0.5969 / 2.0877 | 0.580568 / 2.121012 |
+| ds002422-sub-02 | 0.5229 / 1.7706 | 0.1986 / 0.7639 | 0.2226 / 0.8563 | **0.7455 / 2.6269** | 0.7242 / 2.7547 | 0.745534 / 2.626902 |
+| ds004173-sub-603309 | 0.6358 / 1.8232 | 0.1666 / 0.4372 | 0.1867 / 0.4901 | **0.8225 / 2.3133** | 0.8863 / 2.2032 | 0.822549 / 2.313331 |
+| ds005003-sub-RS001 | 0.5692 / 1.6903 | 0.2722 / 0.8869 | 0.3051 / 0.9943 | **0.8744 / 2.6846** | 1.0890 / 3.3559 | 0.874369 / 2.684562 |
+| ds005454-sub-16 | 0.3354 / 0.8821 | 0.0887 / 0.2751 | 0.0995 / 0.3084 | **0.4349 / 1.1905** | 0.4518 / 1.4000 | 0.434861 / 1.190493 |
+
+The limits on the first three heads are the orchestrator's (0.6338 / 1.6671, 0.5806 / 2.1210 and 0.8744 / 2.6846 mm, to
+four decimals). Rule B's limits lie above rule A's (below) on every head; against the band's largest they lie above
+it for both measures on ds000005-sub-01, for the 95th percentile on ds000228-sub-pixar008 and ds004173-sub-603309 and
+for the mean on ds002422-sub-02, and below it otherwise, most on ds005003-sub-RS001 (about a fifth: one run, `p4`, set
+the largest there). The new
+heads' bands: ds002422-sub-02 (1.5 T) and ds004173-sub-603309 (strong motion) move as much as the first three
+(averages 0.52 and 0.64 mm), ds005454-sub-16 least (0.34 mm).
+
+**The volumes' limits** **(observed**, relay 36, `band.json`'s `volume`**)**: rule B on FreeSurfer's six absolute
+differences per judged structure. Per head, 35 or 36 judged structures; the limits run from 3 mm³ (ds004173-sub-603309's left accumbens, 290 voxels:
+FreeSurfer's six differences a few voxels) to 22,671 mm³ (the same head's right cerebral white matter, 216,115
+voxels, where five of FreeSurfer's six runs hold 16,516 to 18,643 voxels fewer or more than its recorded run and one
+1,023: the recorded run is the odd one there), and from 0.14 % of a structure's volume (the cerebral white matter
+and cortex) to 32 % (a choroid plexus), with a median of 1.9 % to 2.9 % per head. The structures left out (below 100
+voxels, §6.3 item 10) on the new heads: ds002422-sub-02 a left vessel (15 voxels; FreeSurfer's differences 1, 2, 2, 1,
+0, 0), the 5th ventricle (1; 1, 1, 0, 1, 0, 1), a right vessel (2; 1 or 2) and the non-white-matter hypointensities
+(80, absent from the reference; 1 voxel in one run); ds004173-sub-603309 a left vessel (6; 0, 0, 2, 0, 0, 0) and a
+right vessel (8; 3 to 8); ds005454-sub-16 a left vessel (22; 0 to 8) and a right vessel (21; 3 to 24).
+
+**The limits of 2026-12-16 (rule A, the limits until 2026-12-17)** **(observed**, relay 35, `compare.py band --write`: `band.json`'s
 `disp_mean_avg_mm`, `disp_mean_sd_mm`, `limit_mean_mm` and their `p95` kin; the margin `t(0.95, 5) × sd / √6`,
 t = 2.0150**)**:
 
@@ -1844,6 +1993,33 @@ FreeSurfer does not do (a fixed field, a fold or a form its own runs break), or 
 reference, and could then fail a candidate as good as FreeSurfer. It does not test the limits (a mean of 0 lies
 below any): those are the band's measurement, above.
 
+**The first steps** **(observed**, relay 36, `compare.py first-steps --fs --affine-seeds 1,2,3,4,5,6`, logs
+`<workspace>/oracles/logs/fs-ca-register-r36-first-steps*-2026-12-17.log`**)**: FreeSurfer's runs with `-levels 1 -N 1`
+and `-levels 1 -N 2` on each head's recorded inputs at one thread (about 4 and 6 minutes), and the same with the
+affine's twelve entries each multiplied by `1 ± 2⁻²³` (seeds 1 to 6 for `-N 1`, 1 and 2 for `-N 2`). The recorded full
+runs print the same 48 `init RMS` values at one, four (recon-all's run) and eight threads (`t8`, two heads) on all six
+heads, and each `-N 1` run's starting energy is the recorded run's first `init RMS`. Relative movements from the
+run on the recorded affine; the last two columns are the clean room's relay-33 build (`cand-bin-r33b`, one thread)
+against FreeSurfer's run on the same inputs:
+
+| Head | start | after the first step | its movement in the six realisations | the start's largest movement | the later two values' largest | after two steps (its two realisations' movement) | `r33b`: the judged two | `r33b`: after two steps |
+|---|---|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.777579 | 0.746471 | 1.3e-6, 4.0e-6, 1.3e-6, 2.7e-5, 2.4e-5, 0 | 0 | 1.6e-4 | 0.730788 (8.9e-5, 5.2e-5) | 4.6e-5 | 2.2e-4 |
+| ds000228-sub-pixar008 | 0.843428 | 0.772501 | 1.0e-5, 1.4e-5, 1.0e-5, 1.9e-5, 5.2e-6, 5.2e-6 | 1.2e-6 | 4.8e-5 | 0.754659 (0, 1.2e-5) | 3.0e-5 | 7.6e-5 |
+| ds002422-sub-02 | 1.02636 | 0.980616 | 0, 0, 0, 0, 0, 0 | 0 | 4.2e-5 | 0.949404 (3.2e-6, 1.1e-6) | 5.5e-5 | 2.4e-5 |
+| ds004173-sub-603309 | 0.881709 | 0.815189 | 4.4e-5, 1.12e-4, 1.03e-4, 5.9e-5, 0, 1.08e-4 | 1.1e-6 | 1.4e-4 | 0.796552 (2.9e-5, 7.5e-5) | 7.4e-6 | 5.1e-5 |
+| ds005003-sub-RS001 | 0.92023 | 0.832739 | 0, 1.2e-6, 1.2e-6, 1.2e-6, 1.2e-6, 0 | 1.1e-6 | 1.3e-5 | 0.804795 (1.9e-5, 2.5e-5) | 2.6e-5 | 1.9e-5 |
+| ds005454-sub-16 | 1.0969 | 0.972097 | 0, 1.0e-6, 1.0e-6, 3.1e-6, 0, 4.1e-6 | 0 | 1.9e-5 | 0.910691 (3.3e-6, 3.3e-6) | 1.6e-4 | 6.9e-5 |
+
+The tolerance of §6.3 item 9 follows from the fourth column (its largest, 1.12e-4: 3e-4 is at least twice it). On
+ds004173-sub-603309 FreeSurfer's energy after the first step takes one of three values (0.815189 in the recorded run
+and one realisation, about 0.81514 in two, about 0.81510 in three): its step search there has nearly equal steps, and a
+last-bit change picks another. The clean room's relay-33 build is within the tolerance on all six heads (7.4e-6 to 1.6e-4); its
+differences do not follow FreeSurfer's own movements head by head (5.5e-5 on ds002422-sub-02, where FreeSurfer's value
+never moved; 1.6e-4 on ds005454-sub-16, where it moved by at most 4.1e-6; 7.4e-6 on ds004173-sub-603309, where it
+moved most): an implementation that rounds differently throughout moves the value by more than one change of the
+affine does, on most heads up to about 5e-5.
+
 What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.33 to 1.09 mm on average in
 the brain and 0.86 to 3.36 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's
 registration row (0.2 and 0.5 mm) in every realisation, so the band, not the row, decides; the labels it gives differ
@@ -1863,6 +2039,9 @@ python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.p
 python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py trial \
   --tag <tag> [--candidate '<the candidate program>' --threads 8] [--heads <heads>] [--json <file>] [--observe]
 python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py trial --freesurfer
+python -P validation/investigations/freesurfer-mri-ca-register-compare/compare.py first-steps \
+  [--heads <heads>] [--candidate '<the candidate program>' --tag <tag> --threads 1] [--judge]
+python -P validation/investigations/freesurfer-mri-ca-register-compare/battery_chance.py
 ```
 
 The candidate is given recon-all's arguments (§1) after its own, runs in a folder holding the three inputs, and must
@@ -1878,13 +2057,26 @@ structures (item 4, with whether FreeSurfer's `p1` to `p6` labels hold the same 
 the limits, and a verdict per head (`PASS` or `FAIL`); while a head has fewer than seven runs it gives no verdict,
 prints `verdict: none, INCOMPLETE (<n> of 7 runs; missing <the runs>)` and makes no means. `--observe` prints the
 means over the runs there against the limits all the same, as an observation (`verdict: none, an observation on <n>
-of 7 runs (missing ...)`), never a verdict. Its exit status is 0 only when every head passes. `--freesurfer` judges
+of 7 runs (missing ...)`), never a verdict. Below each head's displacement means it prints the volumes' line
+(`volumes: <n> of <m> judged structures within their limit`, and the structures outside with their mean difference
+and limit) and, before them, the first steps' lines (`first steps -N 1: ...`, `-N 2: ...`: FreeSurfer's four values,
+the candidate's, the largest relative difference of the first two and of the later two); `trial --candidate` first
+makes the first-steps runs it lacks (`cand-<tag>-first-n1`, `-n2`, on the recorded inputs, at `--threads`), and a head
+without them gets `verdict: none, INCOMPLETE (the first-steps runs)`. `first-steps` alone runs and prints item 9: with
+`--candidate` it makes the candidate's runs where missing and judges them (`--judge` judges runs already made), and
+before them it prints FreeSurfer's: the recorded full runs' 48 `init RMS` lines at one thread against recon-all's
+four-thread run and the eight-thread run where there is one, FreeSurfer's `-levels 1 -N k` runs (`fs-first-n<k>`; with
+`--fs` it makes the missing ones through the cache, and with `--affine-seeds 1,2` also on the affine's last-digit
+realisations `fs-first-n<k>-a<seed>`: each of the affine's twelve entries multiplied by `1 ± 2⁻²³`, its sign drawn from
+the seed) and each realisation's relative differences from the recorded one. Its exit status is 0 only when every head passes. `--freesurfer` judges
 FreeSurfer's own runs (its recorded morph and the band's `p1` to `p6`), each against itself (§6.3: distance 0 by
 construction; the per-run checks remain). `trial` prints, below each head's means, the same means against the band's
-largest (the limits until 2026-12-16) for reference; the verdict uses only §6.3's limits. `band` keeps measuring the
+largest (the limits until 2026-12-16) for reference; the verdict uses only §6.3's limits (rule B). `band` keeps measuring the
 band runs against the recorded run (§6.4: FreeSurfer's own variability) and, with `--write`, writes per head the
-largest (`disp_mean_mm`, `disp_p95_mm`), the average, the standard deviation (divisor `n − 1`), `t(0.95, n − 1)` and
-the limits (`limit_mean_mm`, `limit_p95_mm`) into `band.json` (a `band.json` without the limits stops `trial` and
+largest (`disp_mean_mm`, `disp_p95_mm`), the average, the standard deviation (divisor `n − 1`), `t(0.95, n − 1)`, rule
+B's factor (`limit_factor`: `t(0.95, n − 1) × √(1/n + 1/7)`) and the limits (`limit_mean_mm`, `limit_p95_mm`), the
+judged structures (`judged`) and each structure's volume limit (`volume`: FreeSurfer's six differences, their average,
+sd and limit) into `band.json` (a `band.json` without the limits stops `trial` and
 `candidate` with a message to rewrite it); it reads FreeSurfer's runs `p1` to `p6` and `t8` only (runs with other
 options, candidates and experiments are never the band).
 
@@ -2011,7 +2203,7 @@ else ran on the machine.
 | FS-1484 | `-scale_smoothness 0`: after each pass but the last, the distance weight is divided by 16 (twice by 4) while the smoothness and elastic weights are divided by 4, and at the registration's end the distance weight is not restored with the others, so each later registration starts from the reduced weight (§4.11; only with `-DIST`, whose weight is otherwise 0) | rule D: kept in both modes until measured | the same |
 | FS-1486 | a 16-bit unsigned input is never blurred: the Gaussian convolution into the input's own type refuses the type in each of its three passes (three C-style errors `MRIconvolve1d: unsupported dst pixel format 10` on standard error per blur) and leaves the input as it was: §4.5 step 3's blurs give the unblurred input and `-B` does nothing (§4.11) | blurred as the other integer inputs are: each pass rounded to the nearest integer and stored as an unsigned 16-bit value, without the messages (rule A) | FreeSurfer's: the input unblurred, the three lines per blur |
 
-## 9. Open items (after relay 35 of the spec writer)
+## 9. Open items (after relay 36 of the spec writer)
 
 - Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit), relay 32
   another (the barrier's original volumes were said to be recomputed at each reset; they never are, §4.4, §4.5 step
@@ -2047,6 +2239,11 @@ else ran on the machine.
   `-NOCEREBELLUM`, `-B`, `-scale_smoothness`, `-RESET`, `-ri`, `-write_gca` and `-VF` (§4.11, relay 33, the clean
   room's item 211); a clean room may refuse the others (§2.4's list, and `-secondpassrenorm` and `-read_lta`, which
   need `-align`) with a clear message until a later relay of the spec writer states them.
-- More heads in the band (ds002422-sub-02, ds004173-sub-603309, ds005454-sub-16): the same `runs` command; the plan
-  and the measures do not change.
+- §6.3 under the user's answers of 2026-12-17 (relay 36): rule B's limits; six heads (the three new heads' band made
+  with the same `runs` command and seeds); the first steps (item 9: `-levels 1 -N 1`, the first two `init RMS` values
+  within 3e-4, the tolerance from FreeSurfer's own last-digit realisations); the structures' volumes (item 10: rule B
+  per judged structure). A candidate needs, per head, its seven runs and one first-steps run; the clean room's
+  relay-33 runs fail on the volumes alone on their three heads and have no runs on the new ones. The whole battery's
+  chance for a program as good as FreeSurfer (§6.3, `battery_chance.py`) is the user's to weigh: the rule stays as
+  decided until the user changes it.
 - Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.

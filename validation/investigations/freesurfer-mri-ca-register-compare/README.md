@@ -26,14 +26,22 @@ scripts/orchestration/boxed.sh 22 python -P $T runs --heads ds000005-sub-01,ds00
 # seeds 4, 5 and 6 (the user's decision of 2026-12-15; made by the orchestrator, log oracles/logs/careg-band-p456.log)
 scripts/orchestration/boxed.sh 24 python -P $T runs --heads ds000005-sub-01,ds000228-sub-pixar008,ds005003-sub-RS001 \
   --seeds 4,5,6 --threads 4 --budget 12 --log oracles/logs/<log>
+# the three heads added by the user's decision of 2026-12-17 (relay 36, log oracles/logs/careg-band-heads456.log)
+scripts/orchestration/boxed.sh 24 python -P $T runs --heads ds002422-sub-02,ds004173-sub-603309,ds005454-sub-16 \
+  --seeds 1,2,3,4,5,6 --threads 4 --budget 8 --log oracles/logs/<log>
 python -P $T band [--write]              # FreeSurfer's runs p1 to p6 and t8 against the reference, the limits; band.json
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--tag t] [--realisation p1] [--json out.json]
-# the acceptance (spec section 6.3): seven runs per head (recorded, p1 to p6), each against FreeSurfer's run on
-# the same inputs, judged by their mean against the limits (FreeSurfer's six-run average plus a one-sided 95 %
-# margin, the user's decision of 2026-12-16); no verdict on fewer than seven
+# the acceptance (spec section 6.3, the user's decisions of 2026-12-16 and 17): on six heads, seven runs per head
+# (recorded, p1 to p6), each against FreeSurfer's run on the same inputs, judged by their mean against the limits
+# (rule B: FreeSurfer's six-run average plus t(0.95, 5) x sqrt(1/6 + 1/7) x sd), the Dice per structure, the
+# volumes per structure (rule B) and the first steps; no verdict on fewer than seven runs or without the first steps
 python -P $T trial --tag <tag> [--candidate '<command line>' --threads 8] [--heads <heads>] [--json out.json] [--observe]
 python -P $T trial --freesurfer          # FreeSurfer's own runs, each against itself (the pairing's self-check)
-python -P limits_chance.py               # how often a candidate as good as FreeSurfer passes the limits (no programs run)
+# the first steps (spec section 6.3 item 9): FreeSurfer's -levels 1 -N k runs (--fs; --affine-seeds: its own
+# sensitivity to the affine's last digit) and a candidate's, judged
+python -P $T first-steps [--heads <heads>] [--fs --affine-seeds 1,2] [--candidate '<command line>' --tag <tag>] [--judge]
+python -P limits_chance.py               # how often a candidate as good as FreeSurfer passes the displacement limits
+python -P battery_chance.py              # ... and every required check of the trial (no programs run)
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
@@ -57,24 +65,29 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
 - **`band`**: for each head and run, the morph's displacement from the reference in the brain (mean, 95th
   percentile, maximum, mm), the labels' agreement and Dice per structure, the morph's other fields, the label
   intensities; per head the band over the `p<seed>` runs: the largest displacements (the limits until 2026-12-16,
-  kept for reference), the smallest Dice per structure, and the displacement limits of the user's decision of
-  2026-12-16 (the six runs' average plus `t(0.95, 5) x sd / sqrt 6`, t = 2.0150, sd with divisor 5; the `LIMITS`
-  line); `--write` keeps it in `band.json` (`limit_mean_mm`, `limit_p95_mm` with the average and the sd).
+  kept for reference), the smallest Dice per structure, the displacement limits of rule B (the user's decision of
+  2026-12-17: the six runs' average plus `t(0.95, 5) x sqrt(1/6 + 1/7) x sd` = average + 1.1210 x sd, t = 2.0150, sd
+  with divisor 5; the `LIMITS` line) and each judged structure's volume limit by the same rule (the `VOLUMES` line);
+  `--write` keeps it in `band.json` (`limit_mean_mm`, `limit_p95_mm` with the average, the sd and `limit_factor`;
+  `judged`; `volume`).
 - **`candidate`**: the candidate runs in `cand-<tag>/mri/` with recon-all's arguments after its own (its `PATH`
   without FreeSurfer's programs), then FreeSurfer's `mri_ca_label` on its morph; the measures beside the limits (or
   PLAN.md §11.3's floor, whichever is wider; the band's largest printed beside them) with a verdict per measure (one run: a diagnostic). With `--realisation
   p<k>` it runs on the band's perturbed `norm.mgz` of seed `k`, in `cand-<tag>-p<k>/`, and is measured against the
   band's FreeSurfer run `p<k>` (FreeSurfer's run on the same inputs).
-- **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the three with a band) the candidate's seven
+- **`trial`**: the spec's §6.3 rule, the acceptance. Per head (by default the six, each with its band since relay 36) the candidate's seven
   runs `cand-<tag>` (recorded inputs) and `cand-<tag>-p1` to `-p6` (made first with `--candidate` where missing,
   one after the other), each measured against FreeSurfer's run on the same inputs (the recorded run; the band's
   `p1` to `p6`: the orchestrator's correction of 2026-12-15, the user's seven runs of 2026-12-15); the means over the
   seven runs of the mean and 95th percentile displacement in the brain and of each judged structure's Dice
   (`MIN_VOXELS`: at least 100 voxels in the recorded labels, the set of the band's `dice_min`) against the limits:
-  the displacements' average over the band plus its one-sided 95 % margin (the user's decision of 2026-12-16; the
-  band's largest, the limits until then, printed below for reference) and the smallest Dice per structure (the band
-  itself: `band` measures FreeSurfer's perturbed runs against its recorded run); per run the fixed fields, no negative node and the line forms against its reference's;
-  `PASS` or `FAIL` per head (exit status 0 only when all pass). A head with fewer than seven runs gets no verdict:
+  the displacements' average over the band plus `t(0.95, 5) x sqrt(1/6 + 1/7) x sd` (rule B, the user's decision of
+  2026-12-17; the rule of 2026-12-16 had `t x sd / sqrt 6`; the band's largest, the limits until then, printed below
+  for reference) and the smallest Dice per structure (the band
+  itself: `band` measures FreeSurfer's perturbed runs against its recorded run); the mean over the seven runs of each
+  judged structure's absolute volume difference against rule B's limit from FreeSurfer's six (the user's decision of
+  2026-12-17); the first steps (`first-steps`, below); per run the fixed fields, no negative node and the line forms against its reference's;
+  `PASS` or `FAIL` per head (naming what failed) (exit status 0 only when all pass). A head with fewer than seven runs gets no verdict:
   `verdict: none, INCOMPLETE (<n> of 7 runs; missing ...)`; `--observe` prints the means over the runs there against
   the limits all the same, as an observation, never a verdict. `--freesurfer` judges FreeSurfer's own runs, each
   against itself: 0 mm and Dice 1 by construction, so it checks the pairing and the per-run checks only (relay 34:
@@ -87,6 +100,15 @@ Run every command inside a memory box (`scripts/orchestration/boxed.sh <GiB> ...
   mm): `--tag r33b` (the clean room's relay 33, seven runs per head) means of the seven 0.3115 / 0.9253, 0.4273 /
   1.5723 and 0.6970 / 2.1812 mm, no structure below its Dice limit, every run's checks kept: PASS on all three heads
   (also under the band's largest); `--freesurfer` 3 of 3 PASS (21 runs).
+- **`first-steps`**: the spec's §6.3 item 9. FreeSurfer's runs with `-levels 1 -N k` (k 1 and 2, `--ks`) before recon-all's
+  arguments on each head's recorded inputs (`fs-first-n<k>`, one thread; `--fs` makes the missing ones through the
+  cache; `--affine-seeds 1,2` also on copies of the affine whose twelve entries are each multiplied by `1 ± 2^-23`,
+  `fs-first-n<k>-a<seed>`: FreeSurfer's own movement under a last-bit change), the recorded full runs' 48 `init RMS`
+  lines at one thread against recon-all's four-thread run and the eight-thread run (`t8`); with `--candidate` the
+  candidate's runs `cand-<tag>-first-n<k>` (made where missing) and the verdict per head: the first two `init RMS`
+  values of the `-N 1` run (registration 1's start and its energy after the first step) within 3e-4 (relative) of
+  FreeSurfer's; the `-N 2` run and the later values are shown, never judged (`--judge`: the runs already made).
+  `trial` uses the same check and makes the candidate's `-N 1` run where it is missing.
 - **`cli`**: the spec's §6.6 cases, FreeSurfer's status and line counts, the candidate's beside them.
 - **`forms`**: a run's line forms (numbers replaced, the atlas's path masked) against the recorded run's, in order; the empty
   lines (one per descent step but the last of each descent), the unfolding lines and the standard-error lines are counted apart, and the
@@ -128,6 +150,22 @@ the average of the six plus `2.0150 x sd / sqrt 6`, mean / 95th percentile: 0.61
 0.4134), 0.7931 / 2.4199 mm on ds005003-sub-RS001 (0.5692 / 1.6903, 0.2722 / 0.8869). A candidate exactly as good as
 FreeSurfer (normal draws of one spread) passes each measure with a probability of 0.900 and both with 0.88 (spec
 section 6.3; `limits_chance.py`, 2,000,000 draws; the rule until then: 0.96). Logs: `<workspace>/oracles/logs/fs-ca-register-r35-{band,trial-freesurfer,trial-r33b}-2026-12-16.log`.
+
+Relay 36 (2026-12-17), the user's answers of that day. Rule B's limits (`band --write`, mean / 95th percentile):
+0.6338 / 1.6671 mm (ds000005-sub-01), 0.5806 / 2.1210 (ds000228-sub-pixar008), 0.7455 / 2.6269 (ds002422-sub-02),
+0.8225 / 2.3133 (ds004173-sub-603309), 0.8744 / 2.6846 (ds005003-sub-RS001), 0.4349 / 1.1905 (ds005454-sub-16); the
+three new heads' six runs each (log `<workspace>/oracles/logs/careg-band-heads456.log`, three `p6` runs made beside it
+at one thread, `careg-band-heads456-extra*.log`): the reference labels equal the recorded ones voxel for voxel, every
+run keeps the fixed fields, no negative node and the 325 forms. `trial --freesurfer`: 6 of 6 (42 runs). The first steps
+(`first-steps --fs --affine-seeds 1,2,3,4,5,6`): FreeSurfer's energy after registration 1's first step moves by at most
+2.7e-5 under the affine's last-digit changes on five heads and by up to 1.12e-4 on ds004173-sub-603309 (three nearly
+equal steps), hence 3e-4; at one, four and eight threads the full runs' 48 `init RMS` lines are the same. `trial --tag
+r33b`: FAIL on its three heads by the volumes alone (1, 5 and 1 structures outside), INCOMPLETE on the three new heads
+(no runs). `limits_chance.py`: 0.95 per measure, 0.93 both (correlation 0.93 over 36 band runs), 0.66 on all six
+heads. `battery_chance.py`: a program exactly as good as FreeSurfer passes every check of a head with about 0.008
+(independent checks) to 0.016 (one common factor), of all six heads with 2e-13 to 2e-11, failing about 28 of the 448
+checks (the volumes about 3.2 per head, the Dice 1.4). Logs `<workspace>/oracles/logs/fs-ca-register-r36-*-2026-12-17.log`.
+The tool's Dice means no longer count the background as a structure (relay 36; each mean about 0.002 lower).
 
 Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
 print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15

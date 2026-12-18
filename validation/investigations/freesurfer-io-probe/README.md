@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 7)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 8)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -13,7 +13,8 @@ Bruker's study folders, GE Signa's header test and the DICOM format probe) and i
 MATLAB `.mat` files written and read) and its part 6 (§40 to §47: volumes read by name, MGH and MGZ volumes, the
 tags after an MGH volume's data, FreeSurfer's `.xfm` reader, tkregister's registration files) and its part 7 (§48 to
 §55: Bruker ParaVision studies: a parameter line split, the reconstruction's sizes, the reconstruction, the
-acquisition, the geometry, a study read whole or as a header and its voxels).
+acquisition, the geometry, a study read whole or as a header and its voxels) and its part 8 (§56 to §64: FreeSurfer's
+2-D images: made and freed, sized, copied, cleared, their frames copied, scaled, reduced).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -26,7 +27,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47 and §55: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55 and §64: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -35,6 +36,9 @@ the fs.maths probe's guard allocator, `guard_malloc.so` beside it
 the `build.sh`, the SHA-256) is recorded in that folder's `BUILD_INFO.txt` for the orchestrator's
 check; the implementer only runs it (every other access to the unit oracle's folder, reading or hashing
 a file in it included, counts as opening FreeSurfer's build tree).
+Run it from that path when checking the hashes the spec records: they were recorded there, and a copy under a
+path of another length places the program's stack elsewhere, so a line whose value FreeSurfer takes from memory it
+never wrote can come out otherwise (relay 32's finding; `dump_diff.py` compares two runs' lines).
 
 ## Running it
 
@@ -244,6 +248,38 @@ doubles -7.0 (so a value the file does not give shows as the mark). Messages tha
 A study is read through `mri_read` with part 6's `mrd` (`mrd 18 0 <study> F` by its type, `mrd -1 0 <study> F` found by
 its name). Part 7's commands cannot reach the licence check (`licence_reach.py`, below).
 
+### Commands of part 8
+
+Part 8's commands call FreeSurfer's 2-D image functions (the spec's §56 to §63). Each command's first argument `G` is
+the value `Gerror` takes before the call; the line ends with `Gerror`'s value after it. An **image given** is one
+token: `N` (no image), or `<rows>,<cols>,<format>,<frames>,<bufsize>,<rows in use>,<cols in use>,<xsize>,<ysize>,x<bytes>`:
+`ImageAlloc(rows, cols, format, frames, bufsize)`, then the extents in use (`rows`, `cols`) set to the given ones
+unless they are -7, the two pixel sizes set to the given floats (their 8 hex digits), and the bytes copied into the
+pixels from their start (at most as many as the pixels have: `bufsize` when it is given, else `sizeimage × frames`).
+An **image printed** is `N`, or its fields in order: the frames, the stored rows and columns, the rows and columns in
+use, the first row and column, the format, `numcolor`, `numpix`, `sizepix`, `sizeimage`, `imdealloc`, the first
+pixel's offset from the pixels' start (`N`: none), the two pixel sizes' bits; then `B-` when it has no pixels, else
+its pixels' bytes (`sizeimage × frames` of them, at most as many as the probe gave an image it made): a string when
+they are at most 128, else `fnv` and the 16 hex digits of their FNV-1a 64 hash (offset basis `cbf29ce484222325`,
+prime `100000001b3`). The probe forgets an image the call will free (`ImageCopy` into a smaller image, `ImageReduce`
+into one too small, `ImageFree`), so a new image at its address is printed whole.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `ial G rows cols format frames bufsize` | `ImageAlloc(rows, cols, format, frames, bufsize)` [§57] | the image |
+| `ifr G I` | `ImageFree(&image)` of the image given (`N`: of no image) [§57] | the result, then `null` or `set` (the pointer afterwards) |
+| `icp G I J` | `ImageCopy(I, J)` [§59] | `I`, then the image returned |
+| `ica G I r0 c0 rows cols v frame` | `ImageClearArea(I, r0, c0, rows, cols, v, frame)`, `v` a float's bits [§60] | the result and `I` |
+| `ick G I J rows cols frames` | `ImageCheckSize(I, J, rows, cols, frames)` [§58] | the result |
+| `iss G I rows cols` | `ImageSetSize(I, rows, cols)` [§58] | the result and `I` |
+| `icf G I J start n dst` | `ImageCopyFrames(I, J, start, n, dst)` [§61] | the result and `J` |
+| `irs G I J s` | `ImageRescale(I, J, s)`, `s` a float's bits [§62] | `I`, then the image returned |
+| `isd G I J s`, `isu G I J s` | `ImageScaleDown(I, J, s)`, `ImageScaleUp(I, J, s)` [§62] | the result, `I` and `J` |
+| `ird G I J` | `ImageReduce(I, J)` [§63] | the image returned |
+| `ic1 G I J axis K`, `ir1 G I J axis K` | `ImageConvolve1d(I, J, kernel, length, axis)`, `ImageReduce1d(...)`, the kernel `K` its floats' bits separated by commas [§63] | `J` |
+
+Part 8's commands cannot reach the licence check (`licence_reach.py`, below).
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
@@ -298,7 +334,9 @@ there is memory contents, a crash or the machine's memory, the spec's §18.3; FS
 FS-204, FS-205, FS-207, FS-209, FS-211, FS-214, FS-216, FS-217 or FS-219 (the spec's §24.3: memory contents, an
 address, a crash or a size beyond the probe's memory in FreeSurfer), in part 4's groups on a line where it noted
 FS-221, FS-227 or FS-228 (the spec's §33: a name past FreeSurfer's buffers, a value written past its room, a crash),
-and on a line where
+in parts 5 to 8's groups on a line where it noted one of `compare.py`'s `BOTH5`, `BOTH6`, `BOTH7` or `BOTH8` (the
+spec's §39.3, §47.3, §55.3 and §64.3; part 8's: FS-405, an image's pixels read or written outside them, and FS-409,
+the freed image `ImageRescale` returns), and on a line where
 it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
 by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
 of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the
@@ -530,3 +568,11 @@ Part 3's groups (relay 26 of the spec finisher):
   environment's size (FS-189's `ctr` of `irules2`), as before (log `oracles/logs/fs-io-probe-r35-final-2026-12-16.log`;
   `irules7` re-recorded once its whole studies stopped depending on the seed, log
   `oracles/logs/fs-io-probe-r35-irules7-2026-12-16.log`).
+- Relay 36 (2026-12-17), the prebuilt probe from `1ccf9741` (parts 1 to 8, `17b17e5d...`): part 8's five groups (1,950
+  calls: `iial` 221 with 19 memory or crash lines and 58 exits, `iimg` 600 with 74 and 57, `iscl` 600 with 96 and 38,
+  `ired` 400 with 93 and 30, `irules8` 129 with 1 and 34; FS-405's lines and the program's ends) and parts 1 to 7 the
+  same in five passes at seed 7 (the cache refreshed, twice from it, twice without it); seed 13 without the cache (the
+  spec's §64.2); parts 1 to 7: all 39 hashes unchanged. The probe as its own candidate over all eight parts (18,527
+  calls): none unexplained in part 8 in either mode; with `--mode reproduce` the one `irules2` line of FS-189's `ctr`
+  as before; with `--mode fix` one `imatz` line whose candidate run reached its 3-second alarm with the machine's load
+  at about 22 (`imatz` alone again: none unexplained) (log `oracles/logs/fs-io-probe-r36-final-2026-12-17.log`).

@@ -881,8 +881,6 @@ pub fn renorm_label(xp: i32, yp: i32, zp: i32) -> i32 {
 /// means near the image's; the image (bytes, 32^3) of the same layout with each tissue's intensity
 /// varying by integer arithmetic; a transform close to the identity.
 pub fn renorm_inputs(dir: &Path) {
-    let i = |d: &mut Vec<u8>, v: i32| d.extend_from_slice(&v.to_be_bytes());
-    let f = |d: &mut Vec<u8>, v: f32| d.extend_from_slice(&v.to_be_bytes());
     const LABELS: [(i32, f32); 13] = [
         (0, 5.0),
         (2, 100.0),
@@ -898,6 +896,108 @@ pub fn renorm_inputs(dir: &Path) {
         (51, 80.0),
         (53, 61.0),
     ];
+    renorm_like(dir, "renorm", &LABELS, renorm_label, |_| 0, renorm_value);
+}
+
+/// [`renorm_label`] with label 251 (above 100) where the left white matter's back part was
+/// (`yp` 4 to 8, `xp` below 8, `zp` from 11): 140 prior points.
+pub fn mapren_label(xp: i32, yp: i32, zp: i32) -> i32 {
+    let l = renorm_label(xp, yp, zp);
+    if l == 2 && zp >= 11 { 251 } else { l }
+}
+
+/// The case of `-renorm_map` and `-cross-sequence` (`mapren.gca`, `mapren.mgh`, `mapren.lta`;
+/// relay 73): [`renorm_inputs`]'s layout with label 251 ([`mapren_label`], bright: 110 to 114 in
+/// the image, its classes' means 112), whose data end FreeSurfer's label loop (FS-1352), and
+/// the inferior lateral ventricles (5 and 44) beside the lateral ventricles at their prior points
+/// (0.3 in place of label 0's), whose modes FreeSurfer prints (FS-1353 without them).
+pub fn mapren_inputs(dir: &Path) {
+    const LABELS: [(i32, f32); 16] = [
+        (0, 5.0),
+        (2, 100.0),
+        (3, 60.0),
+        (4, 18.0),
+        (5, 25.0),
+        (10, 85.0),
+        (13, 95.0),
+        (17, 60.0),
+        (41, 102.0),
+        (42, 61.0),
+        (43, 17.0),
+        (44, 26.0),
+        (50, 70.0),
+        (51, 80.0),
+        (53, 61.0),
+        (251, 112.0),
+    ];
+    let second = |l| match l {
+        4 => 5,
+        43 => 44,
+        _ => 0,
+    };
+    renorm_like(dir, "mapren", &LABELS, mapren_label, second, renorm_value);
+    // mapren2: the left hippocampus's classes at 8 (its image near 13: a scale of 1.6 found
+    // near the mode and rejected as excessive)
+    let mut labels2 = LABELS;
+    for e in labels2.iter_mut() {
+        if e.0 == 17 {
+            e.1 = 8.0;
+        }
+    }
+    renorm_like(
+        dir,
+        "mapren2",
+        &labels2,
+        mapren_label,
+        second,
+        mapren2_value,
+    );
+}
+
+/// The renormalization cases' image value of voxel `(x, y, z)` in the structure `l`: the
+/// structure's intensity plus `(3x + 5y + 7z) mod 5`, 0 outside the head.
+fn renorm_value(l: i32, x: i32, y: i32, z: i32) -> u8 {
+    let v = (x * 3 + y * 5 + z * 7) % 5;
+    let base = match l {
+        0 => 0,
+        2 | 41 => 104,
+        3 | 42 => 62,
+        10 => 88,
+        13 => 102,
+        50 => 72,
+        51 => 85,
+        4 | 43 => 16,
+        251 => 110,
+        _ => 64,
+    };
+    if base == 0 { 0 } else { (base + v) as u8 }
+}
+
+/// The second `-renorm_map` case's image (`mapren2.mgh`): [`renorm_value`] but the left thalamus
+/// (10) at twice its intensity and the right putamen (51) at 0.4 times (scales FreeSurfer rejects
+/// as excessive when no peak lies near their modes), the left pallidum (13) spread over 40
+/// levels (few counts per bin: the search for a second peak), the left hippocampus (17) at 12 to
+/// 14 (with its classes at 8 in `mapren2.gca`: a scale above 1.5 near the mode).
+fn mapren2_value(l: i32, x: i32, y: i32, z: i32) -> u8 {
+    match l {
+        10 => (176 + (x * 3 + y * 5 + z * 7) % 5) as u8,
+        51 => (34 + (x * 3 + y * 5 + z * 7) % 5) as u8,
+        13 => (80 + (x * 7 + y * 11 + z * 5) % 40) as u8,
+        17 => (12 + (x * 3 + y * 5 + z * 7) % 3) as u8,
+        _ => renorm_value(l, x, y, z),
+    }
+}
+
+fn renorm_like(
+    dir: &Path,
+    stem: &str,
+    labels_of_nodes: &[(i32, f32)],
+    label_of: fn(i32, i32, i32) -> i32,
+    second_of: fn(i32) -> i32,
+    value_of: fn(i32, i32, i32, i32) -> u8,
+) {
+    let i = |d: &mut Vec<u8>, v: i32| d.extend_from_slice(&v.to_be_bytes());
+    let f = |d: &mut Vec<u8>, v: f32| d.extend_from_slice(&v.to_be_bytes());
     let mut d = Vec::new();
     f(&mut d, 5.0);
     f(&mut d, 2.0);
@@ -908,7 +1008,7 @@ pub fn renorm_inputs(dir: &Path) {
     for x in 0..8 {
         for y in 0..8 {
             for z in 0..8 {
-                let labels: Vec<(i32, f32)> = LABELS
+                let labels: Vec<(i32, f32)> = labels_of_nodes
                     .iter()
                     .copied()
                     .filter(|&(l, _)| !(l == 42 && (x + y + z) % 7 == 0))
@@ -926,7 +1026,7 @@ pub fn renorm_inputs(dir: &Path) {
     for x in 0..16 {
         for y in 0..16 {
             for z in 0..16 {
-                let l = renorm_label(x, y, z);
+                let l = label_of(x, y, z);
                 let labels: Vec<(i32, f32)> = if (x * 5 + y * 3 + z) % 23 == 0 {
                     vec![]
                 } else if l == 0 {
@@ -934,7 +1034,7 @@ pub fn renorm_inputs(dir: &Path) {
                 } else if (x + y + z) % 9 == 0 {
                     vec![(0, 0.5), (l, 0.5)]
                 } else {
-                    vec![(l, 0.7), (0, 0.3)]
+                    vec![(l, 0.7), (second_of(l), 0.3)]
                 };
                 i(&mut d, labels.len() as i32);
                 i(&mut d, 20);
@@ -956,7 +1056,7 @@ pub fn renorm_inputs(dir: &Path) {
     for _ in 0..3 {
         f(&mut d, 1.0);
     }
-    std::fs::write(dir.join("renorm.gca"), d).expect("the atlas");
+    std::fs::write(dir.join(format!("{stem}.gca")), d).expect("the atlas");
     let n = 32i32;
     let mut m = Vec::new();
     for v in [1, n, n, n, 1, 0, 0] {
@@ -972,34 +1072,22 @@ pub fn renorm_inputs(dir: &Path) {
     for z in 0..n {
         for y in 0..n {
             for x in 0..n {
-                let v = (x * 3 + y * 5 + z * 7) % 5;
-                let base = match renorm_label(x / 2, y / 2, z / 2) {
-                    0 => 0,
-                    2 | 41 => 104,
-                    3 | 42 => 62,
-                    10 => 88,
-                    13 => 102,
-                    50 => 72,
-                    51 => 85,
-                    4 | 43 => 16,
-                    _ => 64,
-                };
-                m.push(if base == 0 { 0 } else { (base + v) as u8 });
+                m.push(value_of(label_of(x / 2, y / 2, z / 2), x, y, z));
             }
         }
     }
-    std::fs::write(dir.join("renorm.mgh"), m).expect("the image");
+    std::fs::write(dir.join(format!("{stem}.mgh")), m).expect("the image");
     let geom = |name: &str| {
         format!(
             "valid = 1  # volume info valid\nfilename = {name}\nvolume = 32 32 32\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n"
         )
     };
     let lta = format!(
-        "# transform file renorm.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n0 0 0 1\nsrc volume info\n{}dst volume info\n{}",
-        geom("renorm.mgh"),
-        geom("renorm.gca")
+        "# transform file {stem}.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n0 0 0 1\nsrc volume info\n{}dst volume info\n{}",
+        geom(&format!("{stem}.mgh")),
+        geom(&format!("{stem}.gca"))
     );
-    std::fs::write(dir.join("renorm.lta"), lta).expect("the transform");
+    std::fs::write(dir.join(format!("{stem}.lta")), lta).expect("the transform");
 }
 
 /// The renormalization case with two inputs (`renorm2.gca`, `renorm2a.mgh`, `renorm2b.mgh`,

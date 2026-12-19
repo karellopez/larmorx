@@ -234,6 +234,55 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
     # relay 71: -nobright with a transform that keeps every voxel inside the atlas
     "nobright": (["-nobright", "-levels", "1", "-n", "1", "-T", "renorm_in.lta", *R[2:]], {}),
+    # relay 73: -renorm_map on an atlas without a label above 100 (FS-1352: FreeSurfer crashes)
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *R], {}),
+}
+
+M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
+#: the -renorm_map case's command lines (relay 73; ``careg_probe mapren``'s inputs: label 251 ends
+#: FreeSurfer's label loop, so its renormalization runs to the end), each with the environment it
+#: adds; ``init.m3z`` the port's GCAMinit of the case
+MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *M], {}),
+    "cross": (["-cross-sequence", "-levels", "1", "-n", "1", *M], {}),
+    "map-default": (["-nobigventricles", "-renorm_map", *M], {}),
+    "map-prev": (["-renorm_map", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
+    # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
+    "map2": (
+        [
+            "-renorm_map",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "mapren2.lta",
+            "mapren2.mgh",
+            "mapren2.gca",
+            "out.m3z",
+        ],
+        {},
+    ),
+    "map2-node": (
+        [
+            "-renorm_map",
+            "-debug_node",
+            "1",
+            "1",
+            "1",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "mapren2.lta",
+            "mapren2.mgh",
+            "mapren2.gca",
+            "out.m3z",
+        ],
+        {},
+    ),
 }
 
 R2 = ["-T", "renorm2.lta", "renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "out.m3z"]
@@ -247,6 +296,8 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
     # -gsmooth with two inputs (relay 72): the covariances' upper triangle, only the first set to 25
     "gsmooth": (["-gsmooth", "3", "-levels", "1", "-n", "1", *R2], {}),
+    # -renorm_map with two inputs (relay 73): FreeSurfer crashes in the first (FS-1352)
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *R2], {}),
 }
 
 #: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:
@@ -431,6 +482,28 @@ def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
     return "renorm2", {k: case / k for k in names}
 
 
+def mapren_case(ws: Path) -> tuple[str, dict[str, Path]]:
+    """The -renorm_map case's inputs (relay 73), written by ``careg_probe mapren``, with
+    ``init.m3z`` (the port's GCAMinit of the case, for ``-X``)."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "mapren"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "mapren", str(case)], check=True)
+    if not (case / "init.m3z").is_file():
+        subprocess.run([str(EXAMPLE), "fix", "1", "mapren.mgh", "-", "mapren.gca", "mapren.lta",
+                        "write", "init.m3z"], cwd=case, check=True,
+                       capture_output=True)  # fmt: skip
+    names = (
+        "mapren.mgh",
+        "mapren.gca",
+        "mapren.lta",
+        "init.m3z",
+        "mapren2.mgh",
+        "mapren2.gca",
+        "mapren2.lta",
+    )
+    return "mapren", {k: case / k for k in names}
+
+
 def small_nogcs(files: dict[str, Path]) -> Path:
     """``nogcs.gca`` beside the small case's atlas: its flags (the header's eighth integer) 0x11,
     ``GCA_NO_GCS`` beside ``GCA_NO_MRF`` (relay 72)."""
@@ -612,6 +685,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, (args, extra) in RENORM2.items():
             if only is None or f"renorm2-{name}" in only:
                 cases.append((f"renorm2-{name}", args, r2files, extra))
+        _, mfiles = mapren_case(ws)
+        for name, (args, extra) in MAPREN.items():
+            if only is None or f"mapren-{name}" in only:
+                cases.append((f"mapren-{name}", args, mfiles, extra))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}

@@ -90,6 +90,7 @@ use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
 };
+use larmorx_freesurfer_gca::map_renorm::{gca_map_renormalize, prior_to_source_rows};
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
@@ -2541,7 +2542,30 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
     }
     if o.renormalize {
-        return Err(not_ported(g, r, "-renorm_map (GCAmapRenormalize)"));
+        if o.xform_name.is_none() {
+            // -renorm_map / -cross-sequence: GCAmapRenormalize (relay 73; FS-1352, FS-1353)
+            let rows =
+                prior_to_source_rows(g, r.out, r.err, &gca, &transform, "GCAmapRenormalize")?;
+            gca_map_renormalize(g, r.out, r.err, r.dir, &mut gca, &mri_inputs, &rows)?;
+        } else {
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name),
+            // inverted on the input's grid, then the structures' alignment renormalization
+            // (GCAcomputeRenormalizationWithAlignment: the same fits and rescaling as
+            // -align-after's, `<base>.label_intensities.txt`; main's copies of the scales are
+            // read by no later step)
+            let xf = o.xform_name.clone().unwrap_or_default();
+            let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
+            if ty != MORPH_3D_TYPE {
+                return Err(not_ported(
+                    g,
+                    r,
+                    "-renorm_map with a previous morph whose name is not a morph's (.m3z)",
+                ));
+            }
+            gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+            let base_name = parms.base_name.clone();
+            map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
+        }
     } else if o.renormalize_new {
         return Err(not_ported(
             g,

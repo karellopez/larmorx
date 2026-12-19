@@ -45,6 +45,7 @@ pub mod gcam_write;
 pub mod histoscale;
 pub mod likely;
 pub mod ltamatrix;
+pub mod map_renorm;
 pub mod morph;
 pub mod normchan;
 pub mod p2s;

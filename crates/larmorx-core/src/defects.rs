@@ -3751,6 +3751,20 @@ defects! {
         "mri_label2label --label-cortex crashes (status 139) when, after its cortex label is eroded and dilated, no connected piece of the label has an area of 1 mm2 or more; larmorx gives a clear error by default (status 1)";
     FS_1453 = "FS-1453", "FreeSurfer", true,
         "mri_label2label reports a source label point whose vertex number equals the surface's vertex count as unassigned (it builds its lookup table and says it is assigning vertex numbers) but leaves it as it is, then stops at it with its error for a vertex the surface does not have (status 1); larmorx assigns it the closest vertex as the other unassigned points by default (reproduce: FreeSurfer's), noted";
+    FS_1454 = "FS-1454", "FreeSurfer", true,
+        "mri_label2label --to-scanner reads its template volume but never converts the label to scanner coordinates; larmorx converts it by default as the option's help says (reproduce: unconverted), noted";
+    FS_1455 = "FS-1455", "FreeSurfer", true,
+        "mri_label2label --label-cortex with a hippocampus-and-amygdala switch that is not a number uses a value it never set; larmorx gives a clear error by default (status 1; reproduce: 0, noted)";
+    FS_1456 = "FS-1456", "FreeSurfer", true,
+        "mri_label2label --paint leaves out the points farther than its distance but keeps the source label's point count, so the target label is written with an extra point at vertex -1 (0, 0, 0), and gives each painted point the statistic of the source point at its own place in the shorter list; larmorx writes only the painted points, each with its own statistic, by default (reproduce: FreeSurfer's), noted";
+    FS_1457 = "FS-1457", "FreeSurfer", true,
+        "mri_label2label --paint onto a surface with more vertices than the source registration surface (or with no vertex found) reads outside the registration surface's vertices; larmorx gives a clear error by default (status 1; reproduce: status 139)";
+    FS_1458 = "FS-1458", "FreeSurfer", true,
+        "mri_label2label --sample with a surface that cannot be read prints its error message with an argument missing (the surface's name in the program's place, then what the missing argument reads); larmorx prints the program's name and the surface's by default (status 2 in both modes)";
+    FS_1459 = "FS-1459", "FreeSurfer", true,
+        "mri_label2label ends with status 0 (after ERROR: writing label file and its last message) when the target label cannot be written; larmorx ends with status 1 by default (reproduce: 0)";
+    FS_1460 = "FS-1460", "FreeSurfer", true,
+        "mri_label2label crashes (status 139) when a transform, mask or label its next step needs is missing: an --xfm file that cannot be read, a --surf-label2mask or --outmask label with a vertex beyond the surface, an inversion or --annot-fill-holes label that cannot be made; larmorx gives a clear error by default (status 1)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

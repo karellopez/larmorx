@@ -472,22 +472,18 @@ fn renorm_map_gives_the_official_outputs() {
     for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
         let mut g = Globals::new(mode);
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let status = run_with(
-            &mut g,
-            &args,
-            &env,
-            Some(dir.path()),
-            2,
-            &mut out,
-            &mut err,
-        );
+        let status = run_with(&mut g, &args, &env, Some(dir.path()), 2, &mut out, &mut err);
         let mut notes = Vec::new();
         g.notices.print(&mut notes);
         let notes = String::from_utf8_lossy(&notes).to_string();
         assert!(notes.contains("FS-1352"), "{mode:?}: {notes}");
         if matches!(mode, UpstreamDefects::Reproduce) {
             assert_eq!(status, 139, "the crash");
-            assert_eq!(hex(&masked(&out)), RENORM_MAP_STDOUT_SHA256, "the cut output");
+            assert_eq!(
+                hex(&masked(&out)),
+                RENORM_MAP_STDOUT_SHA256,
+                "the cut output"
+            );
             assert_eq!(hex(&err), RENORM_MAP_STDERR_SHA256, "standard error");
         } else {
             assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));

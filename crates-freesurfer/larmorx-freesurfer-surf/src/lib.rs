@@ -101,6 +101,7 @@ pub mod base;
 pub mod basemisc;
 pub mod binarize;
 pub mod coords;
+pub mod cortexlabel;
 pub mod curvfile;
 pub mod curvio;
 pub mod defects2seg;
@@ -113,6 +114,7 @@ pub mod gifti;
 
 pub mod gifti_write;
 pub mod ico;
+pub mod labelmap;
 pub mod labelsurf;
 pub mod lta;
 pub mod metric;

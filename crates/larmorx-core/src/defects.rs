@@ -3745,6 +3745,12 @@ defects! {
         "mris_defects_pointset with a label holding a vertex number beyond the surface's vertices prints the mask's error and then crashes (status 139); larmorx gives a clear error by default (status 1)";
     FS_1400 = "FS-1400", "FreeSurfer", true,
         "mris_defects_pointset ends with status 0 (after its last message, done) when its point set cannot be written: larmorx ends with status 1 and an error by default (reproduce: 0)";
+    FS_1451 = "FS-1451", "FreeSurfer", true,
+        "mri_label2label --label-cortex crashes (status 139) when no vertex of the surface lies on cortex by the segmentation; larmorx gives a clear error by default (status 1)";
+    FS_1452 = "FS-1452", "FreeSurfer", true,
+        "mri_label2label --label-cortex crashes (status 139) when, after its cortex label is eroded and dilated, no connected piece of the label has an area of 1 mm2 or more; larmorx gives a clear error by default (status 1)";
+    FS_1453 = "FS-1453", "FreeSurfer", true,
+        "mri_label2label reports a source label point whose vertex number equals the surface's vertex count as unassigned (it builds its lookup table and says it is assigning vertex numbers) but leaves it as it is, then stops at it with its error for a vertex the surface does not have (status 1); larmorx assigns it the closest vertex as the other unassigned points by default (reproduce: FreeSurfer's), noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

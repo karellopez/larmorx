@@ -427,8 +427,11 @@ def pins(ws: Path) -> None:
         ("align-short", RENORM2["align-short"], r2files),
         ("small16-blur", (SMALL16["blur"], {}), u16),
         ("small-gsmooth", (SMALL["gsmooth"], {}), files),
+        # relay 73: -renorm_map (FreeSurfer's crash without a label above 100; the mapren2 case)
+        ("renorm-map", RENORM["map"], rfiles),
+        ("mapren-map2", MAPREN["map2"], mapren_case(ws)[1]),
     ]:
-        tag = name if name.startswith("small") else f"renorm2 {name}"
+        tag = name if name.startswith(("small", "renorm-", "mapren")) else f"renorm2 {name}"
         d = prepare(root, f"pins-{tag.replace(' ', '-')}-official", cfiles)
         done = oracle_cache.run(
             [exe.name, *args],
@@ -450,7 +453,9 @@ def pins(ws: Path) -> None:
         print(f"{tag} status", done.returncode)
         print(f"{tag} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
         print(f"{tag} stderr", hashlib.sha256(se.encode()).hexdigest())
-        print(f"{tag} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+        m = d / "out.m3z"
+        if m.is_file():
+            print(f"{tag} m3z", hashlib.sha256(m.read_bytes()).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
             print(f"{tag} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())

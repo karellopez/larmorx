@@ -398,3 +398,100 @@ fn smoothed_atlas_gives_the_official_outputs() {
         }
     }
 }
+
+/// `-renorm_map` (relay 73): `program.py`'s `MAPREN["map2"]` (`probe::mapren_inputs`' `mapren2.*`:
+/// the label loop ended by label 251, scales kept from the highest peak, a second peak, an
+/// excessive scale rejected, the order of the means repaired) and `RENORM["map"]` (no label above
+/// 100: FreeSurfer's loop runs off its arrays and the program crashes, FS-1352).
+const MAPREN2_ARGS: &[&str] = &[
+    "-renorm_map",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "mapren2.lta",
+    "mapren2.mgh",
+    "mapren2.gca",
+    "out.m3z",
+];
+const MAPREN2_STDOUT_SHA256: &str =
+    "02492b74656e941a6f7bd9f2db7c6fbd96cd9077557a5a683d3dffd6a38de402";
+const MAPREN2_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const MAPREN2_M3Z_SHA256: &str = "418bd71864641d05bd1dfdddf341ffdf44fe509a12e54bcf3b03396c45d8562d";
+const RENORM_MAP_ARGS: &[&str] = &[
+    "-renorm_map",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "renorm.lta",
+    "renorm.mgh",
+    "renorm.gca",
+    "out.m3z",
+];
+const RENORM_MAP_STDOUT_SHA256: &str =
+    "93792ab9285955e77a52937f607cd1d63ba7e1b7beaecab3d4bcd5ff96d56679";
+const RENORM_MAP_STDERR_SHA256: &str =
+    "49b0f6aa63c2400a0596f2583b6e68dd5e3bba1bc25f575bafe5e01c35cd086e";
+
+/// `-renorm_map`: the official outputs in both modes at 1 and 3 threads; without a label above
+/// 100, `reproduce` gives FreeSurfer's crash (status 139, standard output cut as stdio's buffer
+/// cuts it) and the default runs to the end with FS-1352's notice.
+#[test]
+fn renorm_map_gives_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::mapren_inputs(dir.path());
+    probe::renorm_inputs(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = MAPREN2_ARGS.iter().map(|s| s.to_string()).collect();
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert_eq!(hex(&masked(&out)), MAPREN2_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), MAPREN2_STDERR_SHA256, "{what}");
+            let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+            assert_eq!(hex(&m3z), MAPREN2_M3Z_SHA256, "{what}");
+        }
+    }
+    let args: Vec<String> = RENORM_MAP_ARGS.iter().map(|s| s.to_string()).collect();
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            2,
+            &mut out,
+            &mut err,
+        );
+        let mut notes = Vec::new();
+        g.notices.print(&mut notes);
+        let notes = String::from_utf8_lossy(&notes).to_string();
+        assert!(notes.contains("FS-1352"), "{mode:?}: {notes}");
+        if matches!(mode, UpstreamDefects::Reproduce) {
+            assert_eq!(status, 139, "the crash");
+            assert_eq!(hex(&masked(&out)), RENORM_MAP_STDOUT_SHA256, "the cut output");
+            assert_eq!(hex(&err), RENORM_MAP_STDERR_SHA256, "standard error");
+        } else {
+            assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+            assert!(String::from_utf8_lossy(&out).contains("Left_Inf_Lat_Vent (5): scaling by"));
+        }
+    }
+}

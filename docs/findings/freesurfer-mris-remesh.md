@@ -89,5 +89,12 @@ the metadata copy, the quality statistics and the writer are fs.surf's; `MRISrem
   hemispheres), both modes: 72 of 72 reproduced (only the creation stamp differs).
 - Golden: 31 cases, the official program's value `58a649df...` equals the port's `reproduce` (31 of 31 case by
   case, `validation/probes/fs-remesh/prog.py --compare`); the default `fd4fc793...`.
-- Speed and memory: see the record `docs/validation/freesurfer-mris-remesh.md` (filled from the timing run of this
-  relay).
+- Speed (`validation/probes/fs-speed/time_steps.py`, recon-all's call on three runs, both hemispheres, FreeSurfer
+  and the port alternating, 3 rounds, medians summed; `--upstream-defects fix`; beside: two other agents' relays and
+  FreeSurfer runs, load 12 to 24): 1 thread FreeSurfer 206.3 s, port 96.1 s; 4 threads 190.3 s against 88.6 s; 8
+  threads 167.7 s against 77.8 s (2.1 to 2.2 times faster; faster in every step). The remesher itself takes about 6 s of
+  a ds004173 step's 39 s at one thread; the rest is `MRISremoveIntersections` (fs.deform, about 38 s there: its 100
+  marking steps on a surface whose 156 intersections no smoothing removes), which is at FreeSurfer's speed; FreeSurfer's
+  threads only shorten its read and metric properties.
+- Memory (`tests/parity/test_memory_peak.py`, one thread): ds000005 lh 578 to 579 MiB against FreeSurfer's 642 MiB;
+  ds004173 lh 559 MiB against 645 MiB.

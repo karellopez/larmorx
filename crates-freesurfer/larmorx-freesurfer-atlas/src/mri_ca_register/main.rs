@@ -2940,6 +2940,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         &mut parms,
         None,
     )?;
+    // -align-after with -W: the log the renormalization appends to, then the next registration's
+    let mut align_log: Option<std::fs::File> = None;
     if o.renormalize_align_after {
         let old_diag = g.gdiag;
         if parms.write_iterations == 0 {
@@ -2950,7 +2952,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // measurement)
         gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
         if g.gdiag & DIAG_WRITE != 0 {
-            return Err(not_ported(g, r, "-align-after's log file"));
+            // -W: the log appended to (FreeSurfer's parms.log_fp, kept open for the next
+            // registration, which closes it)
+            let name = format!("{}.log", parms.base_name);
+            align_log = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(resolve(r.dir, &name))
+                .ok();
         }
         // no -align before it: the first (and last) renormalization, without the scales
         let _ = writeln!(
@@ -2959,12 +2968,54 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
         let mytimer = Timer::new();
         let base_name = parms.base_name.clone();
-        map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
+        gca_map_renormalize_with_alignment(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gca,
+            &mri_inputs,
+            &gcam,
+            align_log.as_mut().map(|f| f as &mut dyn Write),
+            Some(&base_name),
+            -1,
+        )?;
         let _ = writeln!(
             r.out,
             "GCAmapRenormalizeWithAlignment() took {} min",
             cf("%g", (mytimer.milliseconds() as f64 / 1000.0) / 60.0)
         );
+        if parms.write_iterations != 0 {
+            // -W: the target after the renormalization, as <base>_target views and
+            // <base>_target1.mgz (the input itself with -FROM_ATLAS, as <base>_target.mgz)
+            let diag = parms.diag.clone().expect("set after the options");
+            let base = parms.base_name.clone();
+            if parms.diag_morph_from_atlas != 0 {
+                let m = mri_copy(g, r.out, r.err, &mri_inputs, None)?
+                    .into_new()
+                    .expect("a copy");
+                let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
+                write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
+            } else {
+                let a = &gcam.atlas;
+                let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
+                mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
+                gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
+                let (name, file) = (format!("{base}_target"), format!("{base}_target1.mgz"));
+                write_target(
+                    g,
+                    r.out,
+                    r.err,
+                    r.env,
+                    &diag,
+                    m,
+                    Some("careg"),
+                    &name,
+                    &file,
+                )?;
+            }
+        }
         g.gdiag = old_diag;
         if let Some(name) = o.write_gca_fname.clone() {
             let _ = writeln!(r.out, "writing normalized gca to {name}...");
@@ -2986,7 +3037,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &loc,
                 &mri_inputs,
                 &mut parms,
-                None,
+                align_log.take(),
             )?;
             let _ = writeln!(
                 r.out,
@@ -3036,7 +3087,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &loc,
             &mri_inputs,
             &mut parms,
-            None,
+            align_log.take(),
         )?;
     }
     // the atlas's file name kept in the morph

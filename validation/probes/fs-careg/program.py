@@ -294,6 +294,12 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
     "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
     "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    # -W with -align-after: the structures' eroded volumes and histograms, the appended log
+    "W-align": (["-W", "3", "-align-after", "-levels", "1", "-n", "1", *R], {}),
+    "W-align-from-atlas": (
+        ["-W", "4", "-FROM_ATLAS", "-align-after", "-levels", "1", "-n", "1", *R],
+        {},
+    ),
 }
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]

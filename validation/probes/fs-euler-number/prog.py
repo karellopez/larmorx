@@ -330,7 +330,7 @@ def timing(ws: Path, env: dict[str, str], port: Path, counts: list[int], rounds:
                 "freesurfer",
                 PROGRAM,
                 *args,
-            ],  # fmt: skip
+            ],
         }
         times = {side: {name: [] for name, _, _ in calls} for side in sides}
         exits_ok = True

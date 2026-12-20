@@ -219,7 +219,6 @@ fn refuse_unported(
             "the repulsive ratio term",
             !fzero(f64::from(parms.l_repulse_ratio)),
         ));
-        list.push(("the convexity term", !fzero(f64::from(parms.l_convex))));
     } else {
         list.push((
             "the nonlinear distance term",
@@ -596,6 +595,7 @@ pub fn inflate_to_sphere(
                 parms.explode_flag,
             );
             dxyz::expansion_term(g, io.out, mris, f64::from(parms.l_expand));
+            crate::areaterms::convexity_term(g, io.out, mris, f64::from(parms.l_convex));
             dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
             props7::average_gradients(g, sg, io, mris, n_averages);
             dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));

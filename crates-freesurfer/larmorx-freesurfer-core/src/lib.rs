@@ -70,6 +70,7 @@ pub mod run;
 pub mod spline;
 pub mod sse;
 pub mod system;
+pub mod team;
 pub mod timer;
 pub mod utils;
 pub mod version;

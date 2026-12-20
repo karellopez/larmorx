@@ -40,6 +40,7 @@ use larmorx_freesurfer_core::matrix_ops::{
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::{self, nint};
 use larmorx_freesurfer_filter::norm::{CONTROL_MARKED, mri_build_voronoi_diagram, mri_soap_bubble};
 use larmorx_freesurfer_io::{fio, identify, mriio, tags};
@@ -931,24 +932,31 @@ fn store_metric(g: &Globals, gcam: &mut Gcam) {
     });
 }
 
+/// The fewest nodes a thread takes in the node loops that cost a few operations per node (relay
+/// 76: on a 16^3 grid the threads' hand-over cost more than the loop; the answers never depend on
+/// the count).
+pub(crate) const MIN_NODES_PER_THREAD: usize = 8192;
+
 /// `f` applied to every node, the nodes shared out among `threads` threads in consecutive runs
-/// (a loop whose nodes are each their own: the same result for any count).
+/// (a loop whose nodes are each their own: the same result for any count); at least
+/// [`MIN_NODES_PER_THREAD`] nodes per thread.
 pub(crate) fn for_each_node(
     threads: usize,
     nodes: &mut [GcamNode],
     f: impl Fn(&mut GcamNode) + Sync,
 ) {
-    let nt = threads.clamp(1, 64);
-    if nt == 1 || nodes.len() < 4096 {
+    let nt = threads
+        .clamp(1, 64)
+        .min(nodes.len() / MIN_NODES_PER_THREAD)
+        .max(1);
+    if nt == 1 {
         nodes.iter_mut().for_each(f);
         return;
     }
     let per = nodes.len().div_ceil(nt);
     let f = &f;
-    std::thread::scope(|sc| {
-        for part in nodes.chunks_mut(per) {
-            sc.spawn(move || part.iter_mut().for_each(f));
-        }
+    team::run(nt, nodes.chunks_mut(per).collect(), |part| {
+        part.iter_mut().for_each(f)
     });
 }
 
@@ -1020,7 +1028,11 @@ fn gcam_compute_metric_properties_work(
         );
     }
     let show_neg = env.get("SHOW_NEG").is_some();
-    let nt = g.threads.clamp(1, width.max(1) as usize);
+    let nt = g
+        .threads
+        .clamp(1, width.max(1) as usize)
+        .min(gcam.nodes.len() / MIN_NODES_PER_THREAD)
+        .max(1);
     if !show_neg && gcam.count() > 0 {
         let dims = (width, height, depth);
         let (neg, last) = if nt > 1 {
@@ -1459,49 +1471,18 @@ fn metric_threads(gcam: &mut Gcam, nt: usize) -> (i32, Option<(i32, i32, i32)>) 
             };
             (before, after)
         };
-        let mut out: Vec<Option<(Vec<Pos>, Vec<Pos>)>> = (0..nchunks).map(|_| None).collect();
-        std::thread::scope(|sc| {
-            let hs: Vec<_> = (0..nt.min(nchunks))
-                .map(|t| {
-                    sc.spawn(move || {
-                        (t..nchunks)
-                            .step_by(nt)
-                            .map(|c| (c, job(c)))
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            for h in hs {
-                for (c, e) in h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)) {
-                    out[c] = Some(e);
-                }
-            }
-        });
-        out.into_iter().map(|e| e.unwrap_or_default()).collect()
+        team::map(nt, (0..nchunks).collect(), job)
     };
-    let mut work: Vec<Vec<MetricChunk>> = (0..nt).map(|_| Vec::new()).collect();
-    for (c, (nodes, (before, after))) in gcam.nodes.chunks_mut(cols * plane).zip(&edges).enumerate()
-    {
-        work[c % nt].push(((c * cols) as i32, nodes, before, after));
-    }
-    let results: Vec<ChunkResult> = std::thread::scope(|sc| {
-        let hs: Vec<_> = work
-            .into_iter()
-            .filter(|w| !w.is_empty())
-            .map(|w| {
-                sc.spawn(move || {
-                    w.into_iter()
-                        .map(|(x0, nodes, before, after)| {
-                            let (neg, last) = metric_columns(dims, x0, nodes, before, after);
-                            (x0, neg, last)
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        hs.into_iter()
-            .flat_map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-            .collect()
+    let work: Vec<MetricChunk> = gcam
+        .nodes
+        .chunks_mut(cols * plane)
+        .zip(&edges)
+        .enumerate()
+        .map(|(c, (nodes, (before, after)))| ((c * cols) as i32, nodes, &before[..], &after[..]))
+        .collect();
+    let results: Vec<ChunkResult> = team::map(nt, work, |(x0, nodes, before, after)| {
+        let (neg, last) = metric_columns(dims, x0, nodes, before, after);
+        (x0, neg, last)
     });
     let neg = results.iter().map(|r| r.1).sum::<i32>();
     let last = results

@@ -233,6 +233,12 @@ reset on, **one agent at a time**, to save usage:
   corrected by default), -W (every official run scanned by the licence guard: no licence line), -write_grad,
   GCAM_YGRAD, -uncompress (FS-1363). Left: -align / -secondpassrenorm, gradient atlases, GCAM_WRITE_SAMPLES/LABELS,
   the DIAG_VERBOSE files; the threads' start cost per step on small inputs.
+  Track A's relay 76 (batch 162): -bigventricles meets the speed rule (ds000005's recorded call with -bigventricles,
+  FreeSurfer against the replica 3,544 / 2,420 s at 1 thread, 1,790 / 1,141 s at 4, 1,813 / 1,210 s at 8, outputs
+  identical; the small case faster at every count too): the replica's parallel steps now run on a kept pool of threads
+  (fs.core's `team`), as OpenMP keeps its team, instead of starting threads at each of thousands of steps. -align
+  started: Farid's alignment (`farid.rs`, probe `validation/probes/fs-farid`) and one structure's most likely volume
+  (`renorm_linear.rs`) ported and identical to FreeSurfer's; the linear branch, -secondpassrenorm and -read_lta follow.
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

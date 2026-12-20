@@ -447,21 +447,18 @@ fn convolve_rows(
             at += len;
             rest = b;
         }
-        std::thread::scope(|sc| {
-            for (zs, at, buf) in parts {
-                sc.spawn(move || {
-                    let mut rb = RowBufs::new(wu, k.len(), axis);
-                    for z in zs {
-                        for y in 0..hu {
-                            let row = rb.sums(src, e, k, axis, z, y);
-                            let o = (base + (z * dh + y) * dw) * size - at;
-                            let (c, _) = buf[o..o + 4 * wu].as_chunks_mut::<4>();
-                            for (b, &v) in c.iter_mut().zip(row.iter()) {
-                                *b = v.to_le_bytes();
-                            }
-                        }
+        // on fs.core's team (threads kept between regions; track A's relay 76)
+        larmorx_freesurfer_core::team::run(nt, parts, |(zs, at, buf)| {
+            let mut rb = RowBufs::new(wu, k.len(), axis);
+            for z in zs {
+                for y in 0..hu {
+                    let row = rb.sums(src, e, k, axis, z, y);
+                    let o = (base + (z * dh + y) * dw) * size - at;
+                    let (c, _) = buf[o..o + 4 * wu].as_chunks_mut::<4>();
+                    for (b, &v) in c.iter_mut().zip(row.iter()) {
+                        *b = v.to_le_bytes();
                     }
-                });
+                }
             }
         });
         return;

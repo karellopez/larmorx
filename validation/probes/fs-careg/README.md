@@ -173,3 +173,8 @@ the label intensities files and the morphs compared.
   `--pins` also prints `mapren-bigvent`'s hashes (`v.mgz` included). `time_bigvent.sh <workspace>
   <larmorx-freesurfer> [rounds] [threads]`: `-bigventricles` on the mapren case, FreeSurfer and the port
   alternating.
+- 2026-12-20 (relay 76): `fscareg`'s op `mlvs <label> <border>` (and the port's): `-align`'s structure
+  volume (`GCAbuildMostLikelyVolumeForStructure` into clones of the input, with its labels volume), both
+  volumes' FNV-1a 64 printed; `check.py --set mlvs` runs 21 label / border pairs (`--small`: identical in
+  both modes). `time_bigvent.sh` at 1, 4 and 8 threads after the relay's speed work: the port faster at
+  every count (the findings, "Speed of -bigventricles (relay 76)").

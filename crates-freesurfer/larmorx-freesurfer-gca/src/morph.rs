@@ -33,6 +33,7 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_io::mriio;
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, Mri, SAMPLE_CUBIC_BSPLINE, SAMPLE_TRILINEAR, mri_alloc, mri_alloc_sequence,
@@ -276,19 +277,13 @@ fn morph_to_atlas_loop(
         while x0 < width {
             let x1 = (x0 + nt * MORPH_COLUMNS).min(width);
             let per = (x1 - x0 + nt - 1) / nt;
-            let parts: Vec<Option<Vec<(u8, f32)>>> = std::thread::scope(|sc| {
-                let hs: Vec<_> = (0..nt)
-                    .map(|k| (x0 + k * per, (x0 + (k + 1) * per).min(x1)))
-                    .filter(|&(a, b)| a < b)
-                    .map(|cols| {
-                        let tg = g.clone();
-                        sc.spawn(move || morph_columns(tg, cx, cols))
-                    })
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                    .collect()
-            });
+            let jobs: Vec<_> = (0..nt)
+                .map(|k| (x0 + k * per, (x0 + (k + 1) * per).min(x1)))
+                .filter(|&(a, b)| a < b)
+                .map(|cols| (g.clone(), cols))
+                .collect();
+            let parts: Vec<Option<Vec<(u8, f32)>>> =
+                team::map(nt as usize, jobs, |(tg, cols)| morph_columns(tg, cx, cols));
             if parts.iter().any(Option::is_none) {
                 // this round on one thread, with the value the loop carries
                 let chain = Chain::carried("GCAMmorphToAtlas", carried);

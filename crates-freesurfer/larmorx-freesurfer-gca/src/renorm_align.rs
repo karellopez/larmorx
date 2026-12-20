@@ -60,6 +60,7 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::{nint, resolve};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_SHORT, MRI_UCHAR, Mri, mri_alloc_sequence};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
@@ -388,26 +389,17 @@ fn structure_voxels(
         .map(|k| (k * per, ((k + 1) * per).min(depth)))
         .filter(|&(a, b)| a < b)
         .collect();
-    let parts: Vec<Option<Vec<Vec<RegionVoxel>>>> = std::thread::scope(|sc| {
-        let hs: Vec<_> = chunks
-            .iter()
-            .map(|&(z0, z1)| {
-                let mut tg = g.clone();
-                let cx = &cx;
-                sc.spawn(move || {
-                    let before = tg.notices.clone();
-                    let errno = tg.errno;
-                    let mut e = Vec::new();
-                    let mut part = vec![Vec::new(); ALIGN_LABELS.len()];
-                    region_voxels(&mut tg, &mut e, cx, z0, z1, &mut part).ok()?;
-                    (e.is_empty() && tg.notices == before && tg.errno == errno).then_some(part)
-                })
-            })
-            .collect();
-        hs.into_iter()
-            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-            .collect()
-    });
+    let jobs: Vec<_> = chunks.iter().map(|&(z0, z1)| (g.clone(), z0, z1)).collect();
+    let cx = &cx;
+    let parts: Vec<Option<Vec<Vec<RegionVoxel>>>> =
+        team::map(nt as usize, jobs, |(mut tg, z0, z1)| {
+            let before = tg.notices.clone();
+            let errno = tg.errno;
+            let mut e = Vec::new();
+            let mut part = vec![Vec::new(); ALIGN_LABELS.len()];
+            region_voxels(&mut tg, &mut e, cx, z0, z1, &mut part).ok()?;
+            (e.is_empty() && tg.notices == before && tg.errno == errno).then_some(part)
+        });
     for (&(z0, z1), part) in chunks.iter().zip(parts) {
         match part {
             Some(part) => {
@@ -416,7 +408,7 @@ fn structure_voxels(
                 }
             }
             // this part on this thread (its notices and messages in FreeSurfer's order)
-            None => region_voxels(g, err, &cx, z0, z1, &mut lists)?,
+            None => region_voxels(g, err, cx, z0, z1, &mut lists)?,
         }
     }
     Ok(lists)

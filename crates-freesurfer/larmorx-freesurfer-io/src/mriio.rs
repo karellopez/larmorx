@@ -480,22 +480,19 @@ fn nan_scan(m: &mut Mri, leave: bool, threads: usize) -> NanScan {
         vec![nan_planes(body, 0, (wz, hz, dz), leave)]
     } else {
         let planes = planes as usize;
-        std::thread::scope(|sc| {
-            let mut rest = body;
-            let mut handles = Vec::with_capacity(nt);
-            let mut at = 0usize;
-            for k in 0..nt {
-                let end = (k + 1) * planes / nt;
-                let (mine, tail) = rest.split_at_mut((end - at) * pb);
-                rest = tail;
-                let first_plane = at;
-                at = end;
-                handles.push(sc.spawn(move || nan_planes(mine, first_plane, (wz, hz, dz), leave)));
-            }
-            handles
-                .into_iter()
-                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                .collect()
+        let mut rest = body;
+        let mut jobs = Vec::with_capacity(nt);
+        let mut at = 0usize;
+        for k in 0..nt {
+            let end = (k + 1) * planes / nt;
+            let (mine, tail) = rest.split_at_mut((end - at) * pb);
+            rest = tail;
+            jobs.push((mine, at));
+            at = end;
+        }
+        // on fs.core's team (threads kept between regions; relay 76)
+        larmorx_freesurfer_core::team::map(nt, jobs, |(mine, first_plane)| {
+            nan_planes(mine, first_plane, (wz, hz, dz), leave)
         })
     };
     let mut scan = NanScan {

@@ -38,6 +38,8 @@
 //   tsmooth | tjac | tll | tlabel   one gradient term (l_smoothness; l_jacobian with ratio_thresh;
 //                      l_log_likelihood on the smoothed input; l_label with label_dist), added to dx, dy, dz
 //   grad               gcamComputeGradient (the parameters as they stand)
+//   mlvs <label> <border>   GCAbuildMostLikelyVolumeForStructure into clones of the input (with the
+//                      labels volume); prints `mlvs <label> <border> seg <hex> labels <hex>` (FNV-1a 64)
 //   fots               gcamFindOptimalTimeStep on the gradient as it stands; prints `fots` (the step it
 //                      returns) and `dt` (parms' time step after it) as bits
 //   unfold             GCAMremoveNegativeNodes (relay 67: the folds smoothed away, then the Jacobian-only
@@ -546,6 +548,19 @@ int main(int argc, char *argv[])
       GCAMremoveNegativeNodes(gcam, mri_inputs, &parms);
       printf("neg %d\n", gcam->neg);
       print_bits("dt", parms.dt);
+    }
+    else if (!strcmp(op, "mlvs")) {
+      // relay 76: GCAbuildMostLikelyVolumeForStructure into clones of the input (the volume and
+      // its labels), as -align's renormalization calls it; prints both volumes' FNV-1a 64
+      if (a + 2 >= argc) fail("mlvs needs a label and a border");
+      int label = atoi(argv[a + 1]), border = atoi(argv[a + 2]);
+      a += 2;
+      MRI *seg = MRIclone(mri_inputs, NULL), *labs = MRIclone(mri_inputs, NULL);
+      GCAbuildMostLikelyVolumeForStructure(gca, seg, label, border, transform, labs);
+      printf("mlvs %d %d seg %016" PRIx64 " labels %016" PRIx64 "\n", label, border, fnv_mri(seg),
+             fnv_mri(labs));
+      MRIfree(&seg);
+      MRIfree(&labs);
     }
     else if (!strcmp(op, "parm")) {
       if (a + 2 >= argc) fail("parm needs a name and a value");

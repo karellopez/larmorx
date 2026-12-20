@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `defect2seg` (replica)
 
-Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `0e3161ac4424` with `validation/probes/fs-defect2seg/record.py` (queue item 3.4-31; the whole script).
+Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `9c01c1bf5f16` with `validation/probes/fs-defect2seg/record.py` (queue item 3.4-31; the whole script).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/defect2seg/) on the volumes crate's shell model (src/script.rs), running mri_label2label, mri_label2vol and mris_defects_pointset in its process, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer defect2seg ...`).
 - **Reference:** FreeSurfer 8.2.0's official tcsh script ($FREESURFER_HOME/bin/defect2seg) and the files its recon-all runs recorded (oracles/freesurfer-8.2.0/runs/).
@@ -28,23 +28,23 @@ The labels and point sets are identical. `mri/surface.defects.mgz` holds a colou
 - ds000005-sub-01-classic at 1 thread: reproduce the same, the default the same.
 - ds000228-sub-pixar008-v8 at 1 thread: reproduce the same, the default the same.
 - ds005454-sub-16-classic at 1 thread: reproduce the same, the default the same.
-- ds002422-sub-02-v8 at 4 threads: reproduce the same, the default the same.
-- ds004173-sub-603309-classic at 4 threads: reproduce the same, the default the same.
+- ds000005-sub-01-classic at 4 threads: reproduce the same, the default the same.
+- ds005454-sub-16-classic at 4 threads: reproduce the same, the default the same.
 
 ## Memory
 
 `tests/parity/test_memory_peak.py::test_defect2seg_replica_needs_no_more_memory_than_freesurfer` (recon-all's call on ds000005 sub-01's classic files, one thread; FreeSurfer's peak is its largest program's, the port runs the three programs in one process; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- ds000005-sub-01-classic (reproduce): 317.2 MiB, FreeSurfer 318.5 MiB.
-- ds000005-sub-01-classic (fix): 324.6 MiB, FreeSurfer 318.5 MiB.
+- ds000005-sub-01-classic (reproduce): 326.6 MiB, FreeSurfer 317.8 MiB.
+- ds000005-sub-01-classic (fix): 327.6 MiB, FreeSurfer 317.8 MiB.
 
 ## Speed
 
-`prog.py --time`: recon-all's call on four runs, FreeSurfer's script and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface reads have OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: an official mri_ca_register run (the clean room's timing, about 2.4 cores) and track D's relay 71 (builds and tests); the port's build is commit 0e3161ac's (the same binary as e4436f28's).
+`prog.py --time`: recon-all's call on four runs, FreeSurfer's script and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface reads have OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b72da8fd (the program's code unchanged in b40459d6), 11:46-11:57.
 
-- 1 thread: 4 calls, 3 rounds; FreeSurfer 65.90 s, port **19.31 s** (the port faster in every call: yes; exit statuses 0: yes).
-- 4 threads: 4 calls, 3 rounds; FreeSurfer 65.76 s, port **17.91 s** (the port faster in every call: yes; exit statuses 0: yes).
-- 8 threads: 4 calls, 3 rounds; FreeSurfer 65.07 s, port **17.24 s** (the port faster in every call: yes; exit statuses 0: yes).
+- 1 thread: 4 calls, 3 rounds; FreeSurfer 71.24 s, port **20.18 s** (the port faster in every call: yes; exit statuses 0: yes).
+- 4 threads: 4 calls, 3 rounds; FreeSurfer 69.18 s, port **18.57 s** (the port faster in every call: yes; exit statuses 0: yes).
+- 8 threads: 4 calls, 3 rounds; FreeSurfer 66.88 s, port **17.68 s** (the port faster in every call: yes; exit statuses 0: yes).
 
 ## Defects
 

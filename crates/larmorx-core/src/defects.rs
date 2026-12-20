@@ -1288,7 +1288,7 @@ defects! {
     FS_119 = "FS-119", "FreeSurfer", true,
         "column printing of a status text of 16,378 bytes or more (mris_curvature_stats' and mris_calc's messages, which show file and surface names) ends the program with a buffer-overflow abort (signal 6) before anything is printed";
     FS_120 = "FS-120", "FreeSurfer", false,
-        "after the default computation of a surface's metric properties (at every surface read and every deformation step) the faces' angles are not updated: they keep the values they had before (0 for a new surface), while the older and the faster computations update them (kept until its effect on mris_sphere's and mris_register's results is measured; the correction is on request)";
+        "after the default computation of a surface's metric properties (at every surface read and every deformation step) the faces' angles are not updated: they keep the values they had before (0 for a new surface), while the older and the faster computations update them (kept until its effect on mris_register's results is measured: mris_sphere's default results never read the angles; the correction is on request)";
     FS_121 = "FS-121", "FreeSurfer", true,
         "the default computation of a surface's metric properties gives a vertex whose normal cannot be computed (its faces' normals sum to no length even after five small random moves, as with NaN or infinite coordinates) a normal of memory contents, and for a plane adds memory contents to the area of every vertex next to a ripped face";
     FS_122 = "FS-122", "FreeSurfer", true,
@@ -3747,6 +3747,16 @@ defects! {
         "mris_inflate with a diagnostic vertex (-V) writes that vertex's distance log (v<vno>_dist_<call>.log) and, with -curv, its fit (qcurv.dat) in the current folder without checking that the file could be created: where it cannot, the program crashes (signal 11): larmorx writes nothing there by default, noted (reproduce: the crash's status)";
     FS_1310 = "FS-1310", "FreeSurfer", true,
         "mris_inflate copies its -name value into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1531 = "FS-1531", "FreeSurfer", true,
+        "mris_sphere given an option without its value (the last argument) reads past its arguments and crashes (signal 11; -rusage, -T and -O alone end with the help instead): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
+    FS_1532 = "FS-1532", "FreeSurfer", true,
+        "mris_sphere -vnum (or -distances) converts its two sizes from decimal numbers to integers without a range check: a value beyond the 32-bit integer range, or not a number, gives -2147483648 on x86-64 (C leaves it undefined); larmorx clamps it to the range (NaN: 0) by default with a notice (reproduce: x86-64's value)";
+    FS_1533 = "FS-1533", "FreeSurfer", true,
+        "mris_sphere copies its -name value into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1534 = "FS-1534", "FreeSurfer", true,
+        "a surface deformation's error sum taken while the surface's current distances are freed (mris_sphere -adaptive without -q: the adaptive step's error after its momentum step) reads the missing distances and crashes (signal 11); larmorx computes them first by default (the correction FREESURFER_fix_mrisComputeDistanceError gives), with a notice; reproduce: the crash's status";
+    FS_1535 = "FS-1535", "FreeSurfer", true,
+        "a surface deformation's error sum with a nonlinear distance weight (mris_sphere -NLDIST) counts the tangential spring energy in place of the nonlinear distance error (the error's routine returns the other term), so the steps chosen by the error sum ignore the distances it weighs: larmorx counts the nonlinear distance error by default (rule A); reproduce: the tangential spring energy";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,
@@ -3815,6 +3825,28 @@ defects! {
         "defect2seg --lh and --rh with fewer than their four words say 'requires three arguments'; larmorx says four by default";
     FS_1508 = "FS-1508", "FreeSurfer", true,
         "defect2seg --s ignores --log and --nolog: the log is always <subject>/scripts/defect2seg.log; larmorx honours them by default";
+    FS_1509 = "FS-1509", "FreeSurfer", true,
+        "mris_remove_intersection ends with status 0 (after its last message) when its output surface cannot be written: larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+    FS_1510 = "FS-1510", "FreeSurfer", true,
+        "mris_remove_intersection's options -V, -map, -notches and -remove-hah given fewer values than they read: FreeSurfer reads past its arguments and crashes (status 139) or, past the end of the list, takes the process's environment strings as names; larmorx gives a clear error by default (status 1; reproduce: the crash, a name past the list's end taken as missing, noted)";
+    FS_1511 = "FS-1511", "FreeSurfer", true,
+        "mris_remove_intersection -notches and -remove-hah with a number that does not parse (a distance, threshold, cluster size, dilation or smoothing count) use a value that was never set; larmorx gives a clear error by default (status 1; reproduce: 0, noted)";
+    FS_1512 = "FS-1512", "FreeSurfer", true,
+        "mris_remove_intersection -notches and -remove-hah end with status 0 when an output (the point set, the cluster volume, the hinge mask) cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
+    FS_1513 = "FS-1513", "FreeSurfer", true,
+        "mris_remove_intersection -notches with a label holding a vertex number beyond the surface's vertices prints the mask's error and goes on as if no label were given; larmorx gives a clear error by default (status 1; reproduce: FreeSurfer's)";
+    FS_1514 = "FS-1514", "FreeSurfer", true,
+        "mris_remove_intersection -notches with a pial surface of fewer vertices than the white surface reads past the pial surface's vertices for a notch's centroid; larmorx gives a clear error by default (status 1; reproduce: those coordinates taken as 0, noted)";
+    FS_1515 = "FS-1515", "FreeSurfer", true,
+        "mris_remove_intersection -remove-hah with an STL output surface writes it and ends with status 1 without its last lines (the STL writer answers 1 when it succeeds); larmorx ends with status 0 after them by default (reproduce: 1)";
+    FS_1516 = "FS-1516", "FreeSurfer", true,
+        "mris_euler_number -t without its threshold (the last argument) crashes (status 139); larmorx gives a clear error by default (status 1; reproduce: the crash)";
+    FS_1517 = "FS-1517", "FreeSurfer", true,
+        "mris_euler_number -o with a file that cannot be opened for writing crashes (status 139) after its counts, which a pipe then loses; larmorx gives a clear error by default (status 1, the counts kept; reproduce: the crash)";
+    FS_1518 = "FS-1518", "FreeSurfer", true,
+        "mris_euler_number -p ends with status 0 when the patch cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
+    FS_1519 = "FS-1519", "FreeSurfer", true,
+        "mris_euler_number -p with a surface name of 1,019 bytes or more aborts (status 134) before the patch, its name too long for a 1,024-byte buffer; larmorx takes the name whole by default (reproduce: the abort)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

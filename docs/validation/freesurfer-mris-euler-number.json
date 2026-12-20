@@ -1,0 +1,317 @@
+{
+ "name": "freesurfer-mris-euler-number",
+ "tool": "mris_euler_number (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "13568c14893e",
+ "generated": "2026-12-20",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_euler_number/: the program and MRISremoveTopologicalDefects) on larmorx-freesurfer-surf (MRISread, MRIScomputeEulerNumber, MRIStopologicalDefectIndex, mrisComputeTangentPlanes, mrisRemoveLink, MRISwritePatch), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_euler_number) and the text its recon-all runs' logs hold for recon-all's calls (oracles/freesurfer-8.2.0/runs/)",
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 72,
+  "same": 72,
+  "forms": {
+   "recorded": 36,
+   "patch": 12,
+   "nofix": 12,
+   "nofix-p": 12
+  },
+  "recorded_same_as_log": 36,
+  "recorded_with_log": 36,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "8a2d9c18e539cddd6762a172227f41723a9d7efc2a9225f7289d817a5d3a8aeb",
+  "fix": "b8aac889ae1aefad23852145e32b6c672a23559e5ce1f787e179adf43f6d4d27",
+  "official": "8a2d9c18e539cddd6762a172227f41723a9d7efc2a9225f7289d817a5d3a8aeb"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 139,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "patch-is-a-folder",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "name-1018",
+   "verdict": "SAME",
+   "default": "is the same"
+  },
+  {
+   "case": "name-1019",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "name-1019-o",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "read_limit": {
+  "999": 0,
+  "1000": 134
+ },
+ "memory": [
+  {
+   "case": "mris_euler_number ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 138.0,
+   "freesurfer_mib": 134.4
+  },
+  {
+   "case": "mris_euler_number ds000005",
+   "mode": "fix",
+   "larmorx_mib": 138.0,
+   "freesurfer_mib": 134.4
+  },
+  {
+   "case": "mris_euler_number ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 136.6,
+   "freesurfer_mib": 133.2
+  },
+  {
+   "case": "mris_euler_number ds004173",
+   "mode": "fix",
+   "larmorx_mib": 136.3,
+   "freesurfer_mib": 133.2
+  },
+  {
+   "case": "mris_euler_number ds004173-p",
+   "mode": "reproduce",
+   "larmorx_mib": 136.4,
+   "freesurfer_mib": 132.6
+  },
+  {
+   "case": "mris_euler_number ds004173-p",
+   "mode": "fix",
+   "larmorx_mib": 136.2,
+   "freesurfer_mib": 132.6
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 2.82,
+    "port_s": 2.81,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.337,
+      0.382
+     ],
+     "port": [
+      0.338,
+      0.376
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 2.27,
+    "port_s": 2.36,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.273,
+      0.303
+     ],
+     "port": [
+      0.271,
+      0.318
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 8,
+    "rounds": 5,
+    "freesurfer_s": 2.16,
+    "port_s": 2.3,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      0.252,
+      0.281
+     ],
+     "port": [
+      0.275,
+      0.307
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b40459d6, 12:02-12:03"
+ }
+}

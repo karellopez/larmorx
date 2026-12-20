@@ -87,6 +87,11 @@ pub struct IntegrationParms {
     pub l_map: f64,
     pub l_map2d: f64,
     pub n_averages: i32,
+    /// `min_averages`: the last count of averages an integration epoch takes.
+    pub min_averages: i32,
+    /// `starting_sse`, `ending_sse`: an integration's SSE at its start and its end.
+    pub starting_sse: f64,
+    pub ending_sse: f64,
     pub nbhd_size: i32,
     pub max_nbrs: i32,
     pub write_iterations: i32,

@@ -4,7 +4,9 @@
 //! The sum of squared errors of a surface's deformation (`utils/mrisurf_sseTerms.cpp`'s
 //! `MRIScomputeSSE` for a surface, queue item 3.4-07; relay 69 of track D, for `mris_inflate`):
 //! [`compute_sse`] with the terms its callers' weights reach (the area and angle errors, the
-//! distance error, the spring and tangential spring energies), [`distance_error`],
+//! nonlinear area error of `mris_sphere` (relay 72: [`crate::areaterms::nonlinear_area_sse`], with
+//! the process's `NEG_AREA_K` from [`SurfGlobals::neg_area_k`]), the distance error, the spring
+//! and tangential spring energies), [`distance_error`],
 //! [`spring_energy`], [`tangential_spring_energy`].
 //!
 //! A term whose weight is 0 is 0 (FreeSurfer computes only the weighted ones). The terms no ported
@@ -13,14 +15,14 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_1303;
+use larmorx_core::defects::{FS_1303, FS_1534, FS_1535};
 use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
-use larmorx_freesurfer_core::sse::{add64, div, mul64, sqrt, sqrt64, sub, sub64};
+use larmorx_freesurfer_core::sse::{add64, div, div64, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
-use larmorx_freesurfer_surf::aaa::MrisStatus;
+use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::metric;
@@ -168,6 +170,9 @@ pub fn distance_error(
         )?
     {
         metric::compute_original_vertex_distances(g, io, mris)?;
+    }
+    if mris.dist_alloced_flags & 1 == 0 && reads_freed_dists(mris, |o| o < UNFOUND_DIST) {
+        freed_dists(g, io, mris, "mrisComputeDistanceError")?;
     }
     let dist_scale: f64 = if mris.patch != 0 {
         1.0
@@ -429,6 +434,7 @@ pub fn sphere_error(mris: &Mris, l_sphere: f64, r0: f64, threads: usize) -> f64 
 /// `new sum = <%f> ` on standard output.
 pub fn compute_sse(
     g: &mut Globals,
+    sg: &SurfGlobals,
     io: &mut Io,
     mris: &mut Mris,
     parms: &mut IntegrationParms,
@@ -441,8 +447,6 @@ pub fn compute_sse(
         ("l_thick_parallel", parms.l_thick_parallel),
         ("l_thick_normal", parms.l_thick_normal),
         ("l_thick_spring", parms.l_thick_spring),
-        ("l_nlarea", parms.l_nlarea),
-        ("l_nldist", parms.l_nldist),
         ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
         ("l_corr", parms.l_corr + parms.l_pcorr),
@@ -473,6 +477,30 @@ pub fn compute_sse(
         let (_, n, a) = area_angle_sums(g, io, mris, area_scale)?;
         (neg_area, area) = (n, a);
     }
+    let sse_nl_area = if fzero(f64::from(parms.l_nlarea)) {
+        0.0
+    } else {
+        crate::areaterms::nonlinear_area_sse(
+            mris,
+            energy_area_scale(mris),
+            sg.neg_area_k,
+            g.threads,
+        )
+    };
+    let sse_nl_dist = if dzero(f64::from(parms.l_nldist)) {
+        0.0
+    } else {
+        // FS-1535: FreeSurfer's routine returns the tangential spring energy
+        g.notices.add(
+            &FS_1535,
+            "the nonlinear distance error: FreeSurfer counts the tangential spring energy",
+        );
+        if g.notices.reproduce() {
+            tangential_spring_energy(mris)
+        } else {
+            nonlinear_distance_sse(g, io, mris)?
+        }
+    };
     let sse_dist = if dzero(f64::from(parms.l_dist)) {
         0.0
     } else {
@@ -506,9 +534,11 @@ pub fn compute_sse(
     // `l_curv_scaled`: the curvature weight times CURV_SCALE (1000), in double
     let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
-    let terms: [(&str, f64); 7] = [
+    let terms: [(&str, f64); 9] = [
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
+        ("sse_nl_area", mul64(f64::from(parms.l_nlarea), sse_nl_area)),
+        ("sse_nl_dist", mul64(f64::from(parms.l_nldist), sse_nl_dist)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
         ("sse_spring", mul64(f64::from(parms.l_spring), sse_spring)),
         (
@@ -569,4 +599,84 @@ fn log_sse(
     }
     s.push_str(&format!("new sum = {} \n", ff(sse)));
     let _ = out.write_all(s.as_bytes());
+}
+
+/// `SseTerms_DistortedSurfaces::NonlinearDistanceSSE` (`utils/mrisurf_sseTerms.cpp` 215-237; relay
+/// 72 of track D, for `mris_sphere -NLDIST`): the scale 1 for a patch, else `sqrtf(orig_area /
+/// total_area)` for a parameterized sphere, `sqrtf(orig_area / (total_area - neg_area))` while
+/// `neg_area < total_area`, else `sqrtf(orig_area / total_area)` (widened); over the unripped
+/// vertices and each of their first `vtotal` neighbours whose original distance is not FZERO,
+/// `log(1 + exp(scale dist / dist_orig))` (double; glibc's `exp` and `log`) summed per vertex, the
+/// vertices' sums summed in order.
+pub fn nonlinear_distance_sse(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> Result<f64, Fatal> {
+    if mris.dist_alloced_flags & 1 == 0 && reads_freed_dists(mris, |o| !fzero(f64::from(o))) {
+        freed_dists(g, io, mris, "mrisComputeNonlinearDistanceSSE")?;
+    }
+    let scale = f64::from(if mris.patch != 0 {
+        1.0
+    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE {
+        sqrt(div(mris.orig_area, mris.total_area))
+    } else if mris.neg_area < mris.total_area {
+        sqrt(div(mris.orig_area, sub(mris.total_area, mris.neg_area)))
+    } else {
+        sqrt(div(mris.orig_area, mris.total_area))
+    });
+    let mut sse = 0.0f64;
+    for vno in 0..nverts(mris) {
+        let v = mris.vertex(vno);
+        if v.ripflag != 0 {
+            continue;
+        }
+        let total = usize::try_from(mris.topology(vno).vtotal).unwrap_or(0);
+        let mut v_sse = 0.0f64;
+        for n in 0..total {
+            let o = v.dist_orig.as_deref().map_or(0.0, |o| o[n]);
+            if fzero(f64::from(o)) {
+                continue;
+            }
+            let d = v.dist.as_deref().map_or(0.0, |d| d[n]);
+            let ratio = div64(mul64(scale, f64::from(d)), f64::from(o));
+            let delta =
+                larmorx_core::math::log_glibc(add64(1.0, larmorx_core::math::exp_glibc(ratio)));
+            v_sse = add64(v_sse, delta);
+        }
+        sse = add64(sse, v_sse);
+    }
+    Ok(sse)
+}
+
+/// Whether an error loop would read a freed current distance: an unripped vertex with an unripped
+/// neighbour among its first `vtotal` whose original distance passes `read` (the loop reads the
+/// current distance only then).
+fn reads_freed_dists(mris: &Mris, read: impl Fn(f32) -> bool) -> bool {
+    (0..nverts(mris)).any(|vno| {
+        let v = mris.vertex(vno);
+        v.ripflag == 0
+            && v.dist.is_none()
+            && nbrs(mris, vno, mris.topology(vno).vtotal)
+                .iter()
+                .enumerate()
+                .any(|(n, &j)| {
+                    let j = usize::try_from(j).expect("a neighbour outside the surface");
+                    mris.vertex(j).ripflag == 0
+                        && read(v.dist_orig.as_deref().map_or(0.0, |o| o[n]))
+                })
+    })
+}
+
+/// FS-1534: an error loop about to read the freed current distances (FreeSurfer reads through the
+/// null pointer: a crash). `reproduce`: exit status 139; by default the distances computed first,
+/// as `FREESURFER_fix_mrisComputeDistanceError` would, with a notice.
+fn freed_dists(g: &mut Globals, io: &mut Io, mris: &mut Mris, function: &str) -> Result<(), Fatal> {
+    g.notices.add(
+        &FS_1534,
+        format!(
+            "{function}: the current distances are freed: FreeSurfer reads through a null pointer"
+        ),
+    );
+    if g.notices.reproduce() {
+        return Err(Fatal::Exit(139));
+    }
+    metric::compute_vertex_distances(g, io, mris)?;
+    Ok(())
 }

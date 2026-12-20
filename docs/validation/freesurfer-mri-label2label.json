@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-label2label",
  "tool": "mri_label2label (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "5f368a67d024",
- "build_commit": "a14050f9",
+ "larmorx_commit": "66b16db4a5dc",
+ "build_commit": "b40459d6",
  "generated": "2026-12-20",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_label2label/) on larmorx-freesurfer-surf (cortexlabel.rs, labelmap.rs, the surface reader, hash tables and label functions), the larmorx-freesurfer program",
@@ -30,7 +30,7 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 2640.9
+    "replayed": 2571.1
    }
   },
   "fix": {
@@ -54,7 +54,7 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 3126.0
+    "replayed": 2584.3
    }
   }
  },
@@ -70,107 +70,64 @@
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "reproduce",
    "larmorx_mib": 462.2,
-   "freesurfer_mib": 514.4
+   "freesurfer_mib": 514.2
   },
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 461.8,
-   "freesurfer_mib": 514.4
+   "larmorx_mib": 462.3,
+   "freesurfer_mib": 514.2
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 295.2,
-   "freesurfer_mib": 297.0
+   "larmorx_mib": 295.9,
+   "freesurfer_mib": 296.9
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 294.0,
-   "freesurfer_mib": 297.0
+   "larmorx_mib": 295.6,
+   "freesurfer_mib": 296.9
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "reproduce",
-   "larmorx_mib": 311.9,
-   "freesurfer_mib": 313.9
-  },
-  {
-   "case": "mri_label2label cortex ds005454-sub-16-v8",
-   "mode": "fix",
    "larmorx_mib": 312.4,
-   "freesurfer_mib": 313.9
+   "freesurfer_mib": 314.0
+  },
+  {
+   "case": "mri_label2label cortex ds005454-sub-16-v8",
+   "mode": "fix",
+   "larmorx_mib": 312.1,
+   "freesurfer_mib": 314.0
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 505.5,
-   "freesurfer_mib": 557.6
+   "larmorx_mib": 505.8,
+   "freesurfer_mib": 557.9
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "fix",
    "larmorx_mib": 505.5,
-   "freesurfer_mib": 557.6
+   "freesurfer_mib": 557.9
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 154.0,
+   "larmorx_mib": 153.9,
    "freesurfer_mib": 150.1
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 153.6,
+   "larmorx_mib": 154.1,
    "freesurfer_mib": 150.1
   }
  ],
- "extra": [
-  {
-   "case": "x1",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "differs (exit 0)"
-  },
-  {
-   "case": "x2",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "differs (exit 0)"
-  },
-  {
-   "case": "x3",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "same"
-  },
-  {
-   "case": "x4",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "same"
-  },
-  {
-   "case": "x5",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "same"
-  },
-  {
-   "case": "x6",
-   "official_exit": 134,
-   "verdict": "SAME",
-   "default": "differs (exit 0)"
-  },
-  {
-   "case": "x7",
-   "official_exit": 0,
-   "verdict": "SAME",
-   "default": "differs (exit 0)"
-  }
- ],
+ "extra": [],
  "speed": {
   "rows": [
    {
@@ -182,24 +139,24 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 31.65,
-    "port_s": 12.62,
+    "freesurfer_s": 24.2,
+    "port_s": 9.15,
     "per_step_s": [
      [
-      12.03,
-      2.7
+      8.28,
+      1.75
      ],
      [
-      5.27,
-      4.06
+      3.66,
+      2.51
      ],
      [
-      9.81,
-      2.33
+      8.44,
+      1.99
      ],
      [
-      4.54,
-      3.52
+      3.82,
+      2.9
      ]
     ],
     "port_faster_in_every_step": true,
@@ -214,24 +171,24 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 25.87,
-    "port_s": 9.91,
+    "freesurfer_s": 24.53,
+    "port_s": 9.48,
     "per_step_s": [
      [
-      9.35,
-      1.82
+      8.68,
+      1.67
      ],
      [
-      4.0,
-      3.16
+      3.52,
+      2.63
      ],
      [
-      9.03,
-      2.1
+      8.85,
+      2.27
      ],
      [
-      3.49,
-      2.83
+      3.48,
+      2.91
      ]
     ],
     "port_faster_in_every_step": true,
@@ -246,32 +203,32 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 25.93,
-    "port_s": 10.29,
+    "freesurfer_s": 23.35,
+    "port_s": 8.49,
     "per_step_s": [
      [
-      9.08,
-      2.03
+      8.4,
+      1.96
      ],
      [
-      3.77,
-      3.12
+      3.21,
+      2.41
      ],
      [
-      9.59,
-      2.17
+      8.64,
+      1.83
      ],
      [
-      3.49,
-      2.98
+      3.09,
+      2.29
      ]
     ],
     "port_faster_in_every_step": true,
     "exit_ok": true
    }
   ],
-  "beside": "2026-12-20 01:56-02:04 (relay 66), beside the clean room's relay 34 and track A's relay 73 (load 18 to 23 on 32 threads); no recorded step runs relay 67's options, and the re-timing waits for track D's surface-read work (relay 70)",
-  "build_commit": "e53cfa10"
+  "beside": "track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; timings with build b72da8fd (the program's code unchanged in b40459d6), 11:57-12:02",
+  "build_commit": "b40459d6"
  },
  "not_ported": []
 }

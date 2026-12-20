@@ -49,7 +49,9 @@ use std::io::Write;
 
 use larmorx_core::defects::{FS_1531, FS_1532, FS_1533};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
-use larmorx_freesurfer_core::cstd::{atof, atoi, double_to_int_x86, fmt_f, format_double, strtol10};
+use larmorx_freesurfer_core::cstd::{
+    atof, atoi, double_to_int_x86, fmt_f, format_double, strtol10,
+};
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -64,11 +66,11 @@ use larmorx_freesurfer_core::utils::{file_name_only, get_vm_peak, nint, stricmp}
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
 use larmorx_freesurfer_deform::inflate::inflate_to_sphere;
 use larmorx_freesurfer_deform::integrate::{quick_sphere, unfold};
-use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
 use larmorx_freesurfer_deform::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LINE_MINIMIZE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM,
     IntegrationParms,
 };
+use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES};
@@ -310,7 +312,11 @@ fn scan_f(g: &mut Globals, s: &str) -> Option<f32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.f(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `sscanf(s, "%d", &x)`: the value when one converts.
@@ -318,7 +324,11 @@ fn scan_d(g: &mut Globals, s: &str) -> Option<i32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.d(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `%2.<p>f` of a value.
@@ -615,11 +625,7 @@ pub fn get_option(
         p.nbhd_size = atof_int(g, &a);
         let b = val(g, r, 2)?;
         p.max_nbrs = atof_int(g, &b);
-        say!(
-            "nbr size = {}, max neighbors = {}",
-            p.nbhd_size,
-            p.max_nbrs
-        );
+        say!("nbr size = {}, max neighbors = {}", p.nbhd_size, p.max_nbrs);
         return Ok(2);
     }
     if is(g, "dt_dec") {
@@ -887,10 +893,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     // `abs` of a float (C++'s overload) and `MAX(a, b)` (`a >= b ? a : b`): the largest extent
     // of the bounding box
     let cmax = |a: f32, b: f32| if a >= b { a } else { b };
-    let max_dim = cmax(
-        (mris.xhi - mris.xlo).abs(),
-        (mris.yhi - mris.ylo).abs(),
-    );
+    let max_dim = cmax((mris.xhi - mris.xlo).abs(), (mris.yhi - mris.ylo).abs());
     let max_dim = cmax(max_dim, (mris.zhi - mris.zlo).abs());
     if f64::from(max_dim) > 0.75 * f64::from(DEFAULT_RADIUS) {
         let ratio = div64(0.75 * f64::from(DEFAULT_RADIUS), f64::from(max_dim)) as f32;

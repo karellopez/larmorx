@@ -202,28 +202,40 @@ pub fn nonlinear_area_term(
         let d0 = scale_d(add3(scale_f(axn, -1.0), bxn), delta);
         let d1 = scale_d(bxn, -delta);
         let d2 = scale_d(axn, delta);
-        Some((AreaMoves { vs, d: [d0, d1, d2] }, [orig_area, area, scale]))
+        Some((
+            AreaMoves {
+                vs,
+                d: [d0, d1, d2],
+            },
+            [orig_area, area, scale],
+        ))
     };
     let gdiag_no = g.gdiag_no;
     let mut lines = String::new();
-    par::map_store(g.threads.max(1), nfaces(mris), mris, value, |mris, fno, t| {
-        let Some((mv, pr)) = t else { return };
-        let diag = mv.vs.iter().any(|&v| v as i32 == gdiag_no);
-        if diag {
-            lines.push_str(&format!(
-                "face {fno}, orig area {}, area, {}, delta = {}\n",
-                f(pr[0], 2),
-                f(pr[1], 2),
-                f(pr[2], 2)
-            ));
-        }
-        for k in 0..3 {
-            grad_add(mris, mv.vs[k], mv.d[k]);
-            if mv.vs[k] as i32 == gdiag_no {
-                lines.push_str(&term_line(mv.vs[k], mv.d[k]));
+    par::map_store(
+        g.threads.max(1),
+        nfaces(mris),
+        mris,
+        value,
+        |mris, fno, t| {
+            let Some((mv, pr)) = t else { return };
+            let diag = mv.vs.iter().any(|&v| v as i32 == gdiag_no);
+            if diag {
+                lines.push_str(&format!(
+                    "face {fno}, orig area {}, area, {}, delta = {}\n",
+                    f(pr[0], 2),
+                    f(pr[1], 2),
+                    f(pr[2], 2)
+                ));
             }
-        }
-    });
+            for k in 0..3 {
+                grad_add(mris, mv.vs[k], mv.d[k]);
+                if mv.vs[k] as i32 == gdiag_no {
+                    lines.push_str(&term_line(mv.vs[k], mv.d[k]));
+                }
+            }
+        },
+    );
     let _ = out.write_all(lines.as_bytes());
     NO_ERROR
 }
@@ -350,50 +362,56 @@ pub fn angle_area_terms(
     let gdiag_no = g.gdiag_no;
     let area_on = !fzero(f64::from(l_area));
     let mut lines = String::new();
-    par::map_store(g.threads.max(1), nfaces(mris), mris, value, |mris, fno, t| {
-        let Some((mv, pr, am)) = t else { return };
-        let diag = mv.vs.iter().any(|&v| v as i32 == gdiag_no);
-        if area_on && diag {
-            lines.push_str(&format!(
-                "face {fno}, orig area {}, area, {}, delta = {}\n",
-                f(f64::from(pr[0]), 2),
-                f(f64::from(pr[1]), 2),
-                f(f64::from(pr[2]), 2)
-            ));
-        }
-        for k in 0..3 {
-            grad_add(mris, mv.vs[k], mv.d[k]);
-            if mv.vs[k] as i32 == gdiag_no && area_on {
-                lines.push_str(&term_line(mv.vs[k], mv.d[k]));
-            }
-        }
-        let Some(am) = am else { return };
-        for ano in 0..3 {
-            if diag {
-                let p = am.pr[ano];
+    par::map_store(
+        g.threads.max(1),
+        nfaces(mris),
+        mris,
+        value,
+        |mris, fno, t| {
+            let Some((mv, pr, am)) = t else { return };
+            let diag = mv.vs.iter().any(|&v| v as i32 == gdiag_no);
+            if area_on && diag {
                 lines.push_str(&format!(
-                    "face {fno}, ano {ano}, orig angle {}, current angle {}, delta {}\n",
-                    fmt_f(degrees(p[0]), 2, 1),
-                    fmt_f(degrees(p[1]), 2, 1),
-                    fmt_f(degrees(p[2]), 2, 1)
+                    "face {fno}, orig area {}, area, {}, delta = {}\n",
+                    f(f64::from(pr[0]), 2),
+                    f(f64::from(pr[1]), 2),
+                    f(f64::from(pr[2]), 2)
                 ));
             }
-            let [va, vb, vo] = am.v[ano];
-            let [d_va, d_vb, d_vo] = am.d[ano];
-            grad_add(mris, va, d_va);
-            if va as i32 == gdiag_no {
-                lines.push_str(&term_line(gdiag_no as usize, am.va_print[ano]));
+            for k in 0..3 {
+                grad_add(mris, mv.vs[k], mv.d[k]);
+                if mv.vs[k] as i32 == gdiag_no && area_on {
+                    lines.push_str(&term_line(mv.vs[k], mv.d[k]));
+                }
             }
-            grad_add(mris, vb, d_vb);
-            if vb as i32 == gdiag_no {
-                lines.push_str(&term_line(gdiag_no as usize, d_vb));
+            let Some(am) = am else { return };
+            for ano in 0..3 {
+                if diag {
+                    let p = am.pr[ano];
+                    lines.push_str(&format!(
+                        "face {fno}, ano {ano}, orig angle {}, current angle {}, delta {}\n",
+                        fmt_f(degrees(p[0]), 2, 1),
+                        fmt_f(degrees(p[1]), 2, 1),
+                        fmt_f(degrees(p[2]), 2, 1)
+                    ));
+                }
+                let [va, vb, vo] = am.v[ano];
+                let [d_va, d_vb, d_vo] = am.d[ano];
+                grad_add(mris, va, d_va);
+                if va as i32 == gdiag_no {
+                    lines.push_str(&term_line(gdiag_no as usize, am.va_print[ano]));
+                }
+                grad_add(mris, vb, d_vb);
+                if vb as i32 == gdiag_no {
+                    lines.push_str(&term_line(gdiag_no as usize, d_vb));
+                }
+                grad_sub(mris, vo, d_vo);
+                if vo as i32 == gdiag_no {
+                    lines.push_str(&term_line(gdiag_no as usize, d_vo));
+                }
             }
-            grad_sub(mris, vo, d_vo);
-            if vo as i32 == gdiag_no {
-                lines.push_str(&term_line(gdiag_no as usize, d_vo));
-            }
-        }
-    });
+        },
+    );
     let _ = out.write_all(lines.as_bytes());
     NO_ERROR
 }
@@ -446,21 +464,27 @@ pub fn convexity_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_conve
     };
     let gdiag_no = g.gdiag_no;
     let mut lines = String::new();
-    par::map_store(g.threads.max(1), nverts(mris), mris, value, |mris, vno, t| {
-        let Some(d) = t else { return };
-        let v = mris.vertex_mut(vno);
-        v.dx = add64(f64::from(v.dx), d[0]) as f32;
-        v.dy = add64(f64::from(v.dy), d[1]) as f32;
-        v.dz = add64(f64::from(v.dz), d[2]) as f32;
-        if vno as i32 == gdiag_no {
-            lines.push_str(&format!(
-                "v {vno} convexity term: ({}, {}, {})\n",
-                f(d[0], 3),
-                f(d[1], 3),
-                f(d[2], 3)
-            ));
-        }
-    });
+    par::map_store(
+        g.threads.max(1),
+        nverts(mris),
+        mris,
+        value,
+        |mris, vno, t| {
+            let Some(d) = t else { return };
+            let v = mris.vertex_mut(vno);
+            v.dx = add64(f64::from(v.dx), d[0]) as f32;
+            v.dy = add64(f64::from(v.dy), d[1]) as f32;
+            v.dz = add64(f64::from(v.dz), d[2]) as f32;
+            if vno as i32 == gdiag_no {
+                lines.push_str(&format!(
+                    "v {vno} convexity term: ({}, {}, {})\n",
+                    f(d[0], 3),
+                    f(d[1], 3),
+                    f(d[2], 3)
+                ));
+            }
+        },
+    );
     let _ = out.write_all(lines.as_bytes());
     NO_ERROR
 }

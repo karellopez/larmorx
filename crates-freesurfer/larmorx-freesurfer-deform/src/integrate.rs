@@ -131,19 +131,27 @@ pub fn compute_error(
         let orig_area = facenorm::get_face_norm(mris, fno).orig_area;
         ntriangles += 1;
         let face = mris.face(fno);
-        let delta = sub64(mul64(area_scale, f64::from(face.area)), f64::from(orig_area));
+        let delta = sub64(
+            mul64(area_scale, f64::from(face.area)),
+            f64::from(orig_area),
+        );
         sse_area = add64(sse_area, mul64(delta, delta));
         for ano in 0..3 {
             let d = f64::from(delta_angle(face.angle[ano], face.orig_angle[ano]));
             sse_angle = add64(sse_angle, mul64(d, d));
         }
         if !sse_area.is_finite() || !sse_angle.is_finite() {
-            let ff = |x: f64| larmorx_freesurfer_core::cstd::format_double("%f", x).unwrap_or_default();
+            let ff =
+                |x: f64| larmorx_freesurfer_core::cstd::format_double("%f", x).unwrap_or_default();
             log::error_exit(
                 g,
                 io.err,
                 ERROR_BADPARM,
-                &format!("sse ({}, {}) is not finite at face {fno}!\n", ff(sse_area), ff(sse_angle)),
+                &format!(
+                    "sse ({}, {}) is not finite at face {fno}!\n",
+                    ff(sse_area),
+                    ff(sse_angle)
+                ),
             )?;
         }
     }
@@ -211,8 +219,7 @@ pub fn log_status(
         mul64(100.0, f64::from(mris.neg_orig_area)),
         f64::from(mris.orig_area),
     );
-    let line;
-    if parms.l_thick_min != 0.0
+    let line = if parms.l_thick_min != 0.0
         || parms.l_thick_parallel != 0.0
         || parms.l_thick_normal != 0.0
         || parms.l_ashburner_triangle != 0.0
@@ -229,7 +236,7 @@ pub fn log_status(
         } else {
             0.0
         };
-        line = format!(
+        format!(
             "{:03}: dt: {}, sse: {}  neg: {negative} (%{}:%{}), avgs: {}, {}%\n",
             parms.t,
             f(f64::from(dt), 4),
@@ -238,7 +245,7 @@ pub fn log_status(
             f(neg_orig_pct, 2),
             parms.n_averages,
             f(f64::from(pct_change), 2)
-        );
+        )
     } else {
         let (sse, rms) = if do_sse {
             let (s, r) = compute_error(g, sg, io, mris, parms)?;
@@ -251,7 +258,7 @@ pub fn log_status(
         }
         // `DEGREES(x)`: `(360 x) / (2 M_PI)` in double
         let degrees = div64(mul64(360.0, f64::from(rms[1])), 2.0 * std::f64::consts::PI) as f32;
-        line = format!(
+        format!(
             "{:03}: dt: {}, sse: {} ({}, {}, {}), neg: {negative} (%{}:%{}), avgs: {}\n",
             parms.t,
             f(f64::from(dt), 2),
@@ -262,8 +269,8 @@ pub fn log_status(
             f(neg_pct, 3),
             f(neg_orig_pct, 2),
             parms.n_averages
-        );
-    }
+        )
+    };
     if to_fp {
         if let Some(fp) = parms.fp.as_mut() {
             let _ = fp.write_all(line.as_bytes());
@@ -288,17 +295,43 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
             "the adaptive time step (mrisAdaptiveTimeStep)",
             parms.integration_type == INTEGRATE_ADAPTIVE,
         ),
-        ("the nonlinear distance term", !fzero(f64::from(parms.l_nldist))),
-        ("the repulsive ratio term", !fzero(f64::from(parms.l_repulse_ratio))),
+        (
+            "the nonlinear distance term",
+            !fzero(f64::from(parms.l_nldist)),
+        ),
+        (
+            "the repulsive ratio term",
+            !fzero(f64::from(parms.l_repulse_ratio)),
+        ),
         ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
-        ("the nonlinear spring term", !fzero(f64::from(parms.l_nlspring))),
-        ("the nonlinear tangential spring term", !fzero(f64::from(parms.l_nltspring))),
-        ("the correlation terms", !fzero(f64::from(parms.l_corr + parms.l_pcorr))),
-        ("the thickness terms", parms.l_thick_min != 0.0 || parms.l_thick_parallel != 0.0
-            || parms.l_thick_normal != 0.0 || parms.l_thick_spring != 0.0
-            || parms.l_ashburner_triangle != 0.0),
-        ("the gradient volumes of verbose diagnostics (dx<t>.mgz)", verbose_write),
-        ("the removal of negative areas between steps", parms.remove_neg != 0),
+        (
+            "the nonlinear spring term",
+            !fzero(f64::from(parms.l_nlspring)),
+        ),
+        (
+            "the nonlinear tangential spring term",
+            !fzero(f64::from(parms.l_nltspring)),
+        ),
+        (
+            "the correlation terms",
+            !fzero(f64::from(parms.l_corr + parms.l_pcorr)),
+        ),
+        (
+            "the thickness terms",
+            parms.l_thick_min != 0.0
+                || parms.l_thick_parallel != 0.0
+                || parms.l_thick_normal != 0.0
+                || parms.l_thick_spring != 0.0
+                || parms.l_ashburner_triangle != 0.0,
+        ),
+        (
+            "the gradient volumes of verbose diagnostics (dx<t>.mgz)",
+            verbose_write,
+        ),
+        (
+            "the removal of negative areas between steps",
+            parms.remove_neg != 0,
+        ),
     ];
     for (what, unported) in list {
         if unported {
@@ -421,7 +454,12 @@ pub fn integrate(
         mp::compute_metric_properties(g, sg, io, mris)?;
         if g.gdiag_no >= 0 && diag::verbose_on(g) && g.gdiag_no < mris.nvertices {
             let h = mris.vertex(g.gdiag_no as usize).H;
-            let _ = writeln!(io.out, "v {} curvature = {}", g.gdiag_no, f(f64::from(h), 3));
+            let _ = writeln!(
+                io.out,
+                "v {} curvature = {}",
+                g.gdiag_no,
+                f(f64::from(h), 3)
+            );
         }
         sse = compute_sse(g, sg, io, mris, parms)?;
         if !fzero(old_sse) && div64(sub64(old_sse, sse), old_sse) < sse_thresh {
@@ -440,7 +478,16 @@ pub fn integrate(
             nsmall = 0;
         }
         parms.t += 1;
-        log_status(g, sg, io, mris, parms, false, delta_t as f32, old_sse as f32)?;
+        log_status(
+            g,
+            sg,
+            io,
+            mris,
+            parms,
+            false,
+            delta_t as f32,
+            old_sse as f32,
+        )?;
         if dwrite {
             log_status(g, sg, io, mris, parms, true, delta_t as f32, -1.0)?;
         }
@@ -594,7 +641,11 @@ fn sampled_nbrs(mris: &Mris, parms: &IntegrationParms) -> Vec<i32> {
 fn nbrs_line(mris: &Mris, parms: &IntegrationParms, nbrs: &[i32]) -> String {
     let mut s = String::new();
     for i in (i32::from(mris.nsize) + 1)..=parms.nbhd_size {
-        let n = usize::try_from(i).ok().and_then(|i| nbrs.get(i)).copied().unwrap_or(0);
+        let n = usize::try_from(i)
+            .ok()
+            .and_then(|i| nbrs.get(i))
+            .copied()
+            .unwrap_or(0);
         if n != 0 {
             s.push_str(&format!("{i}: {n} | "));
         }
@@ -610,8 +661,8 @@ fn nbrs_line(mris: &Mris, parms: &IntegrationParms, nbrs: &[i32]) -> String {
 /// to `max_nbrs` vertices of each larger ring are sampled ([`sampdist::sample_distances`]). With
 /// `DIAG_WRITE` the log `<hemi>.<base_name>.out` opened and the parameters (and sampled sizes)
 /// logged; with `DIAG_SHOW` the sizes on standard output and the parameters on standard error.
-/// `IP_RETRY_INTEGRATION` set; unless `IPFLAG_QUICK`, `tol` becomes `tol * 1024 / sqrt(n_averages
-/// + 1)`. Four epochs with `NEG_AREA_K` 10, 40, 160, 640 (the process's value times 4 each time):
+/// `IP_RETRY_INTEGRATION` set; unless `IPFLAG_QUICK`, `tol` becomes `tol * 1024 /
+/// sqrt(n_averages + 1)`. Four epochs with `NEG_AREA_K` 10, 40, 160, 640 (the process's value times 4 each time):
 /// each repeats `epoch <e> (K=<%2.1f>), pass <p>, starting sse = <%2.2f>`, an integration epoch
 /// ([`integration_epoch`]) and `pass <p> complete, delta sse/iter = <%2.2f>/<steps> = <%2.5f>`
 /// while the SSE's fall per step (relative) exceeds `tol`. `NEG_AREA_K` restored; `final distance
@@ -694,7 +745,8 @@ pub fn quick_sphere(
                 f(div64(sub64(last_sse, sse), last_sse), 2),
                 fmt_f(pct_change, 2, 5)
             );
-            if !(pct_change > parms.tol) {
+            // `while (pct_change > tol)`: a NaN change ends the passes too
+            if pct_change.partial_cmp(&parms.tol) != Some(std::cmp::Ordering::Greater) {
                 break;
             }
         }
@@ -702,13 +754,14 @@ pub fn quick_sphere(
     }
     sg.neg_area_k = orig_k;
     let pct_error = metric::percent_distance_error(g, io, mris)?;
-    let _ = writeln!(io.out, "final distance error %{}", f(f64::from(pct_error as f32), 2));
+    let _ = writeln!(
+        io.out,
+        "final distance error %{}",
+        f(f64::from(pct_error as f32), 2)
+    );
     project_surface(g, sg, io, mris)?;
     let msec = start.milliseconds();
-    let hours = f(
-        f64::from(div(msec as f32, 1000.0 * 60.0 * 60.0)),
-        2,
-    );
+    let hours = f(f64::from(div(msec as f32, 1000.0 * 60.0 * 60.0)), 2);
     if show {
         log_status(g, sg, io, mris, parms, false, 0.0, -1.0)?;
         let _ = writeln!(io.out, "optimization complete.");
@@ -731,6 +784,7 @@ const NEG_AREA_RATIOS: [f32; 5] = [1e-6, 1e-5, 1e-3, 1e-2, 1e-1];
 /// `MAX_NEG_AREA_PCT`.
 pub const MAX_NEG_AREA_PCT: f32 = 0.005;
 
+#[allow(clippy::too_many_arguments)]
 /// `mrisRemoveNegativeArea(mris, parms, base_averages, min_area_pct, max_passes)`: the steps taken
 /// (`max_passes` is not used).
 ///
@@ -896,7 +950,11 @@ pub fn unfold(
         log::error_exit(g, io.err, ERROR_BADPARM, &msg)
     };
     if parms.complete_dist_mat != 0 {
-        unported(g, io, "the complete distance matrix (MRIScomputeAllDistances)")?;
+        unported(
+            g,
+            io,
+            "the complete distance matrix (MRIScomputeAllDistances)",
+        )?;
     }
     if dwrite {
         ensure_log(io, dir, mris, parms, "MRISunfold", 2321)?;
@@ -951,7 +1009,11 @@ pub fn unfold(
             let pct_error = metric::percent_distance_error(g, io, mris)?;
             let pe = f(f64::from(pct_error as f32), 2);
             if dwrite && let Some(fp) = parms.fp.as_mut() {
-                let _ = writeln!(fp, "pass {passno}: epoch {} of 3 starting distance error %{pe}", i + 1);
+                let _ = writeln!(
+                    fp,
+                    "pass {passno}: epoch {} of 3 starting distance error %{pe}",
+                    i + 1
+                );
             }
             let _ = writeln!(
                 io.out,
@@ -1000,14 +1062,22 @@ pub fn unfold(
     if io.env.get("MRIS_SPHERE_NEW_BEHAVIOR").is_none() {
         mris.avg_nbrs = incorrect_avg_nbrs;
     }
-    let navgs = if base_averages > 32 { 32 } else { base_averages };
+    let navgs = if base_averages > 32 {
+        32
+    } else {
+        base_averages
+    };
     remove_negative_area(g, sg, io, dir, mris, parms, navgs, MAX_NEG_AREA_PCT)?;
     nbhd::reset_neighborhood_size(g, io, mris, 3)?;
     if mris.status == MrisStatus::PLANE && parms.complete_dist_mat == 0 {
         unported(g, io, "the final smoothing of a plane")?;
     }
     let pct_error = metric::percent_distance_error(g, io, mris)?;
-    let _ = writeln!(io.out, "final distance error %{}", f(f64::from(pct_error as f32), 2));
+    let _ = writeln!(
+        io.out,
+        "final distance error %{}",
+        f(f64::from(pct_error as f32), 2)
+    );
     project_surface(g, sg, io, mris)?;
     let msec = start.milliseconds();
     let hours = f(f64::from(div(msec as f32, 1000.0 * 60.0 * 60.0)), 2);

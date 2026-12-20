@@ -28,13 +28,26 @@ pub const N: usize = 6;
 /// arguments; `--version`; an input that does not exist.
 pub fn cases() -> Vec<Vec<String>> {
     let c: [&[&str]; 9] = [
-        &["-q", "-p", "6", "-a", "128", "-seed", "1234", "lh.cube", "lh.q0"],
+        &[
+            "-q", "-p", "6", "-a", "128", "-seed", "1234", "lh.cube", "lh.q0",
+        ],
         &["-seed", "1234", "-a", "4", "-N", "3", "lh.cube", "lh.s1"],
         &[
-            "-q", "-a", "8", "-N", "4", "-in", "30", "-angle", "0.2", "-convex",
-            "0.5", "-RA", "rh.cube", "rh.q2",
+            "-q", "-a", "8", "-N", "4", "-in", "30", "-angle", "0.2", "-convex", "0.5", "-RA",
+            "rh.cube", "rh.q2",
         ],
-        &["-NLAREA", "0.5", "-a", "4", "-N", "3", "-remove_negative", "0", "rh.cube", "rh.s3"],
+        &[
+            "-NLAREA",
+            "0.5",
+            "-a",
+            "4",
+            "-N",
+            "3",
+            "-remove_negative",
+            "0",
+            "rh.cube",
+            "rh.s3",
+        ],
         &["-dist"],
         &["-z", "lh.cube", "lh.o5"],
         &[],

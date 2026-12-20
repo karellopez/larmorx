@@ -451,6 +451,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_extract_main_component",
     "mris_inflate",
     "mris_smooth",
+    "mris_sphere",
     "seg2cc",
 )
 

@@ -412,7 +412,7 @@ pub fn gca_map_renormalize_with_histograms(
         let _ = writeln!(out, "renormalizing input #{frame}");
         for j in 0..lh.nlabels as usize {
             let l = lh.labels[j];
-            if l < 0 || l >= MAX_CMA_LABELS {
+            if !(0..MAX_CMA_LABELS).contains(&l) {
                 return Err(malformed(g, err, &fname, "a label out of range"));
             }
             let lu = l as usize;

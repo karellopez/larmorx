@@ -27,6 +27,7 @@ pub mod mris_extract_main_component;
 pub mod mris_inflate;
 pub mod mris_remove_intersection;
 pub mod mris_smooth;
+pub mod mris_sphere;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -65,5 +66,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_euler_number::main::NAME,
         run: mris_euler_number::main::run,
+    },
+    Program {
+        name: mris_sphere::main::NAME,
+        run: mris_sphere::main::run,
     },
 ];

@@ -170,6 +170,9 @@ pub fn distance_term(
         .env
         .get("VDIAG2")
         .map_or(-1, |s| atoi(s.as_encoded_bytes()));
+    if !fzero(f64::from(parms.l_nldist)) {
+        nonlinear_distance_term(g, io.out, mris, parms);
+    }
     let l_dist = parms.l_dist;
     if f64::from(l_dist).abs() < 1e-15 {
         return Ok(NO_ERROR);
@@ -852,6 +855,153 @@ pub fn sphere_term(
     });
     for l in lines {
         let _ = writeln!(out, "{l}");
+    }
+    NO_ERROR
+}
+
+/// `mrisComputeNonlinearDistanceTerm(mris, parms)` (`utils/mrisurf_compute_dxyz.cpp` 2726-2832;
+/// relay 72 of track D, for `mris_sphere -NLDIST`): nothing when `l_nldist` is FZERO. The scale: 1
+/// for a patch, `sqrtf(orig_area / total_area)` for a parameterized sphere, else `sqrtf(orig_area /
+/// (total_area - neg_area))` while `neg_area < total_area`, else `sqrtf(orig_area / total_area)`.
+/// Each unripped vertex with neighbours (its first `vtotal`), in vertex order: for each unripped
+/// neighbour, `e = scale dist - dist_orig`, the unit offset (`float`; an offset whose squared length
+/// is DZERO skipped; the reciprocal of its length 1 when FZERO); unless the original distance is
+/// FZERO, `e` times `1 / (1 + expf(-dt / d0))` (`float`, glibc's `expf`); the offset times `e`
+/// summed; the sum times `1 / avg_nbrs`, its normal component taken out; `l_nldist` times it added
+/// to the gradient (all in `float`). The vertex `Gdiag_no` prints its neighbours' lines and total
+/// with `DIAG_SHOW` and its term always.
+pub fn nonlinear_distance_term(
+    g: &Globals,
+    out: &mut dyn Write,
+    mris: &mut Mris,
+    parms: &IntegrationParms,
+) -> i32 {
+    let l_dist = parms.l_nldist;
+    if fzero(f64::from(l_dist)) {
+        return NO_ERROR;
+    }
+    let norm = div(1.0, mris.avg_nbrs);
+    let scale = if mris.patch != 0 {
+        1.0
+    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE {
+        sqrt(div(mris.orig_area, mris.total_area))
+    } else if mris.neg_area < mris.total_area {
+        sqrt(div(mris.orig_area, sub(mris.total_area, mris.neg_area)))
+    } else {
+        sqrt(div(mris.orig_area, mris.total_area))
+    };
+    let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
+    let verbose = larmorx_freesurfer_core::diag::verbose_on(g);
+    if show && verbose {
+        let _ = writeln!(out, "distance scale = {}", f(f64::from(scale), 3));
+    }
+    for vno in 0..nverts(mris) {
+        let vt = mris.topology(vno);
+        let v = mris.vertex(vno);
+        let vnum = vt.vtotal;
+        if v.ripflag != 0 || vnum <= 0 {
+            continue;
+        }
+        let diag = vno as i32 == g.gdiag_no;
+        let mut delta = [0.0f32; 3];
+        let nrm = [v.nx, v.ny, v.nz];
+        let p = [v.x, v.y, v.z];
+        if diag && show && verbose {
+            let _ = writeln!(
+                out,
+                "computing distance term for v {vno} @ ({}, {}, {})",
+                f(f64::from(p[0]), 2),
+                f(f64::from(p[1]), 2),
+                f(f64::from(p[2]), 2)
+            );
+        }
+        for (n, &m) in nbrs(mris, vno, vnum).iter().enumerate() {
+            let vn = mris.vertex(usize::try_from(m).expect("a neighbour"));
+            if vn.ripflag != 0 {
+                continue;
+            }
+            let d0 = v.dist_orig.as_deref().map_or(0.0, |o| o[n]);
+            let dt = mul(scale, v.dist.as_deref().map_or(0.0, |d| d[n]));
+            let mut e = sub(dt, d0);
+            let mut y = [sub(vn.x, p[0]), sub(vn.y, p[1]), sub(vn.z, p[2])];
+            let sq = add(add(mul(y[0], y[0]), mul(y[1], y[1])), mul(y[2], y[2]));
+            if f64::from(sq).abs() < 1e-15 {
+                continue;
+            }
+            let mut len = sqrt64(f64::from(sq)) as f32;
+            len = if fzero(f64::from(len)) {
+                1.0
+            } else {
+                div(1.0, len)
+            };
+            y = [mul(y[0], len), mul(y[1], len), mul(y[2], len)];
+            if !fzero(f64::from(d0)) {
+                let ratio = div(dt, d0);
+                let k = div(
+                    1.0,
+                    add(1.0, larmorx_core::math::expf_glibc(mul(-1.0, ratio))),
+                );
+                e = mul(e, k);
+            }
+            y = [mul(y[0], e), mul(y[1], e), mul(y[2], e)];
+            delta = [
+                add(y[0], delta[0]),
+                add(y[1], delta[1]),
+                add(y[2], delta[2]),
+            ];
+            if diag && show {
+                let _ = writeln!(
+                    out,
+                    "nbr {n} ({m:06}) @ ({}, {}, {}), d0 {}, dt {}, delta {}\n\ty={}, {}, {})",
+                    f(f64::from(vn.x), 2),
+                    f(f64::from(vn.y), 2),
+                    f(f64::from(vn.z), 2),
+                    f(f64::from(d0), 2),
+                    f(f64::from(dt), 2),
+                    f(f64::from(e), 3),
+                    f(f64::from(y[0]), 3),
+                    f(f64::from(y[1]), 3),
+                    f(f64::from(y[2]), 3)
+                );
+            }
+        }
+        delta = [
+            mul(delta[0], norm),
+            mul(delta[1], norm),
+            mul(delta[2], norm),
+        ];
+        if diag && show {
+            let _ = writeln!(
+                out,
+                "total delta=({}, {}, {})",
+                f(f64::from(delta[0]), 3),
+                f(f64::from(delta[1]), 3),
+                f(f64::from(delta[2]), 3)
+            );
+        }
+        let nc = add(
+            add(mul(nrm[0], delta[0]), mul(nrm[1], delta[1])),
+            mul(nrm[2], delta[2]),
+        );
+        let nn = [mul(nrm[0], -nc), mul(nrm[1], -nc), mul(nrm[2], -nc)];
+        delta = [
+            add(delta[0], nn[0]),
+            add(delta[1], nn[1]),
+            add(delta[2], nn[2]),
+        ];
+        let v = mris.vertex_mut(vno);
+        v.dx = add(v.dx, mul(l_dist, delta[0]));
+        v.dy = add(v.dy, mul(l_dist, delta[1]));
+        v.dz = add(v.dz, mul(l_dist, delta[2]));
+        if diag {
+            let _ = writeln!(
+                out,
+                "v {vno}, distance term: ({}, {}, {})",
+                f(f64::from(v.dx), 3),
+                f(f64::from(v.dy), 3),
+                f(f64::from(v.dz), 3)
+            );
+        }
     }
     NO_ERROR
 }

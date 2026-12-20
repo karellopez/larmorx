@@ -15,14 +15,18 @@
 //! `mri_binarize`); relay 64 of track C added [`extract`] (a surface's main connected component,
 //! for `mris_extract_main_component`); relay 66 of track D [`terms`] (`MRISmarkedSpringTerm`) and
 //! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path; relay 69 of track C
-//! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`.
+//! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`; relay 72 of track D
+//! [`areaterms`] (the area, nonlinear area and convexity terms) and [`integrate`]
+//! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`.
 #![forbid(unsafe_code)]
 
+pub mod areaterms;
 pub mod curv;
 pub mod dxyz;
 pub mod extract;
 pub mod hinges;
 pub mod inflate;
+pub mod integrate;
 pub mod intersect;
 pub mod linemin;
 pub mod parms;

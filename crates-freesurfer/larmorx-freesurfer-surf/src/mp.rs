@@ -2055,6 +2055,28 @@ pub(crate) fn sphere_distance(vi: &SphereInfo, vi2: &SphereInfo) -> f32 {
         return 0.0;
     }
     let [x2, y2, z2] = vi2.unnormalized;
+    // relay 73 of track D (speed): `XYZApproxAngle_knownLength` in plain arithmetic first (the
+    // same operations in the same order: the same bits unless a NaN arises, and a NaN anywhere
+    // reaches the result), the SSE-rule computation only for a NaN result
+    {
+        let n = &vi.normalized;
+        let dot = ((f64::from(n.x) * f64::from(x2) + f64::from(n.y) * f64::from(y2))
+            + f64::from(z2) * f64::from(n.z)) as f32;
+        let mut norm = vi2.length;
+        if dot.abs() > norm {
+            norm = dot.abs();
+        }
+        let acos_input = f64::from(dot / norm);
+        let angle = if acos_input < f64::from(0.99f32) {
+            larmorx_core::math::acos(acos_input) as f32
+        } else {
+            (2.0 * (1.0 - acos_input)).sqrt() as f32
+        };
+        let d = angle.abs() * vi.length;
+        if !d.is_nan() {
+            return d;
+        }
+    }
     let angle = larmorx_freesurfer_core::matrix_ops::xyz_approx_angle_known_length(
         &vi.normalized,
         x2,
@@ -2718,6 +2740,29 @@ pub(crate) fn avg_dist(
     // added in the ranges' order: the one thread's sums at any count
     let ranges = romp_partials(0, mris.nvertices);
     let parts = crate::par::map_ranges(threads, &ranges, mris, |mris, lo, hi| {
+        // relay 73 of track D (speed): plain arithmetic first (the same operations in the same
+        // order: the same bits unless a NaN arises, and a NaN in a sum stays there), the range
+        // again with SSE's NaN rules only when a sum came out NaN
+        let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
+        for vno in lo..hi {
+            if ripped(vno) {
+                continue;
+            }
+            let vnum = i32::from(mris.topology(vno).vnum);
+            for (m, vno2) in nbrs_iter(mris, vno, vnum).enumerate() {
+                if ripped(vno2) {
+                    continue;
+                }
+                let d = f64::from(dist(vno, m));
+                sum += d;
+                // `Sum2 += d*d` compiled as `d*d + Sum2`
+                sum2 = d * d + sum2;
+                n += 1.0;
+            }
+        }
+        if !(sum.is_nan() || sum2.is_nan()) {
+            return (sum, sum2, n);
+        }
         let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
         for vno in lo..hi {
             if ripped(vno) {
@@ -2730,7 +2775,6 @@ pub(crate) fn avg_dist(
                 }
                 let d = f64::from(dist(vno, m));
                 sum = add64(sum, d);
-                // `Sum2 += d*d` compiled as `d*d + Sum2`
                 sum2 = add64(mul64(d, d), sum2);
                 n = add64(n, 1.0);
             }

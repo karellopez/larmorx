@@ -24,6 +24,8 @@ use larmorx_freesurfer_surf::aaa::MrisStatus;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::metric;
+use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
+use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::mris::Mris;
 
 use crate::dxyz::fix_missing;
@@ -125,7 +127,8 @@ pub fn tangential_spring_energy(mris: &Mris) -> f64 {
 /// total_area)` for a parameterized sphere; else `sqrt(orig_area / (total_area - neg_area))` while
 /// `neg_area < total_area`, otherwise `sqrt(orig_area / total_area)` (in `float`). Over the
 /// unripped vertices and their unripped neighbours (`vtotal`) with a found original distance, the
-/// sum of `(scale * dist - dist_orig)^2` (in double), vertex by vertex. An original distance of 0
+/// sum of `(scale * dist - dist_orig)^2` (in double), vertex by vertex, as FreeSurfer's
+/// reproducible sum (128 fixed ranges of vertices, on the run's threads; the ranges' sums in order). An original distance of 0
 /// beyond the surface's allowance (`nvertices * avg_nbrs * 0.001`, 0.01 for a sphere) prints
 /// `v[<vno>]->dist_orig[<n>] = <%f>!!!!, count_dist_orig_zeros:<count>` on standard error; past
 /// 100 of them the zero distances are listed (`>>> dump of head zeroes`, at most 31) and the
@@ -182,25 +185,54 @@ pub fn distance_error(
     let per = if sphere { 0.01 } else { 0.001 };
     let acceptable = (f64::from(mris.nvertices as f32 * mris.avg_nbrs) * per) as i32;
     let rip: Vec<i8> = (0..nverts(mris)).map(|v| mris.vertex(v).ripflag).collect();
-    let mut zeros = 0i32;
-    let mut err_cnt = 0i32;
-    let mut sse_dist = 0.0f64;
-    for vno in 0..nverts(mris) {
-        let v = mris.vertex(vno);
-        if v.ripflag != 0 {
-            continue;
+    // FreeSurfer's reproducible sum (`ROMP_Distributor`): the vertices in up to 128 fixed ranges,
+    // each summed from 0 on the run's threads, the ranges' sums added in order to 0; each range
+    // also says whether it met an original distance of 0
+    let ranges = romp_partials(0, mris.nvertices);
+    let parts = par::map_ranges(g.threads.max(1), &ranges, &*mris, |m, lo, hi| {
+        let mut sum = 0.0f64;
+        let mut zero = false;
+        for vno in lo..hi {
+            if rip[vno] != 0 {
+                continue;
+            }
+            let v = m.vertex(vno);
+            let mut v_sse = 0.0f64;
+            for (n, &vn_vno) in nbrs(m, vno, m.topology(vno).vtotal).iter().enumerate() {
+                if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
+                    continue;
+                }
+                let dist_orig_n = v.dist_orig.as_deref().map_or(0.0f32, |o| o[n]);
+                if dist_orig_n >= UNFOUND_DIST {
+                    continue;
+                }
+                zero |= dzero(f64::from(dist_orig_n));
+                let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
+                let delta = sub64(mul64(dist_scale, f64::from(dist[n])), f64::from(dist_orig_n));
+                v_sse = add64(v_sse, mul64(delta, delta));
+            }
+            sum = add64(sum, v_sse);
         }
-        let mut v_sse = 0.0f64;
-        let list = nbrs(mris, vno, mris.topology(vno).vtotal);
-        for (n, &vn_vno) in list.iter().enumerate() {
-            if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
+        (sum, zero)
+    });
+    if parts.iter().any(|p| p.1) {
+        // the zero distances' messages, in vertex order (FreeSurfer's one-thread order; its
+        // threads share the count and print in any order)
+        let mut zeros = 0i32;
+        let mut err_cnt = 0i32;
+        for vno in 0..nverts(mris) {
+            if rip[vno] != 0 {
                 continue;
             }
-            let dist_orig_n = v.dist_orig.as_deref().map_or(0.0f32, |o| o[n]);
-            if dist_orig_n >= UNFOUND_DIST {
-                continue;
-            }
-            if dzero(f64::from(dist_orig_n)) {
+            let v = mris.vertex(vno);
+            for (n, &vn_vno) in nbrs(mris, vno, mris.topology(vno).vtotal).iter().enumerate() {
+                if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
+                    continue;
+                }
+                let dist_orig_n = v.dist_orig.as_deref().map_or(0.0f32, |o| o[n]);
+                if dist_orig_n >= UNFOUND_DIST || !dzero(f64::from(dist_orig_n)) {
+                    continue;
+                }
                 let over = zeros > acceptable;
                 zeros += 1;
                 if over {
@@ -222,12 +254,10 @@ pub fn distance_error(
                     }
                 }
             }
-            let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
-            let delta = sub64(mul64(dist_scale, f64::from(dist[n])), f64::from(dist_orig_n));
-            v_sse = add64(v_sse, mul64(delta, delta));
         }
-        sse_dist = add64(sse_dist, v_sse);
     }
+    let sums: Vec<f64> = parts.iter().map(|p| p.0).collect();
+    let sse_dist = romp_total(0.0, &sums);
     Ok(sse_dist)
 }
 

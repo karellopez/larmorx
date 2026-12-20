@@ -51,7 +51,7 @@ DIAG_PREFIXES = ("-v", "-w")
 
 Y1021 = "y" * 1021
 
-# (name, arguments, port only)
+# (name, arguments, port only[, extra environment])
 CASES = [
     ("recon1", ["-no-save-sulc", "lh.in", "lh.inflated.nofix"], False),
     ("recon2", ["lh.in", "lh.inflated"], False),
@@ -91,6 +91,8 @@ CASES = [
     ("rusage", ["-rusage", "ru.txt", "-n", "2", "lh.in", "lh.inflated"], False),
     ("rusagelast", ["lh.in", "lh.inflated", "-rusage"], False),
     ("outdir", ["-n", "2", "lh.in", "sub/lh.inflated"], False),
+    ("logsse", ["-n", "2", "-a", "8", "-dist", "0.3", "-spring", "0.1", "-tspring", "0.1", "-angle",
+                "0.2", "-area", "0.2", "lh.in", "lh.inflated"], False, {"FREESURFER_logSSE": "1"}),
     ("noargs", [], False),
     ("onearg", ["lh.in"], False),
     ("help", ["--help"], False),
@@ -226,7 +228,9 @@ def main() -> int:
     given = {"lh.in", "rh.in", "surf.in"}
     only = set(filter(None, a.only.split(",")))
     bad = 0
-    for name, args, port_only in CASES:
+    for case in CASES:
+        name, args, port_only = case[:3]
+        extra = case[3] if len(case) > 3 else {}
         if only and name not in only:
             continue
         if not port_only and any(w.lower().startswith(DIAG_PREFIXES) for w in args):
@@ -242,7 +246,7 @@ def main() -> int:
                 inputs = sorted(p for p in d.rglob("*") if p.is_file())
                 done = oracle_cache.run(
                     ["mris_inflate", *args],
-                    env=dict(env),
+                    env={**env, **extra},
                     cwd=d,
                     outputs=[d],
                     policy=POLICY,
@@ -252,7 +256,7 @@ def main() -> int:
                 )
                 rc, out, err = status(done.returncode), done.stdout, done.stderr
             else:
-                e = dict(env)
+                e = {**env, **extra}
                 p = subprocess.run(
                     [a.port, "--n-threads", "1", "--upstream-defects", "reproduce", "freesurfer",
                      "mris_inflate", *args],

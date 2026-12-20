@@ -1,0 +1,126 @@
+# FreeSurfer 8.2.0's `mris_inflate`: findings (track D, relay 69)
+
+**Closed to FreeSurfer clean-room implementers** (it names FreeSurfer's functions and code). The behaviour is in
+`specs/mris_inflate.md`; this file holds the mechanisms behind it and the port's decisions.
+
+## 1. What runs
+
+`mris_inflate/mris_inflate.cpp`'s `main`: `MRISread`, the `vg.xsize < 0.8` iteration scaling, `MRISaddCommandLine`,
+`MRIStalairachTransform(mris, mris)` (`-T`), `MRISaverageRadius`, `MRISsetNeighborhoodSizeAndDist(nbrs)`,
+`MRISsaveVertexPositions(WHITE_VERTICES)`, `MRIScomputeNormals`, `MRISsaveNormals(WHITE_VERTICES)`,
+`MRISstoreMetricProperties`, `MRISaverageVertexPositions(navgs)`, `MRISscaleBrainArea`, then
+`MRISinflateBrain` (`utils/mrisurf_integrate.cpp` 2727-2955) unless `l_sphere` is nonzero without `-explode`
+(`MRISinflateToSphere`, not ported). Then `MRIScenter`, `MRISscaleBrainArea` (unless `-scale 0`), `MRISwrite`,
+`MRISzeroMeanCurvature` (unless `-mm`: `mrisComputeSulcInMM` is commented out, so `-mm` only skips the zero mean),
+`MRISwriteCurvature(<path>/<hemi>.<sulc>)`, `PrintRUsage`, `WriteRUsage`, the timer line.
+
+`MRISinflateBrain`'s momentum path, per step: `mrisTearStressedRegions` (without `explode_flag`: `MRISsaveVertexPositions
+(TMP_VERTICES)`, `oripflag = ripflag`, a stress loop with no effect, `MRISremoveRipped`), `MRISclearGradient`,
+`mrisComputeDistanceTerm`, `mrisComputeSphereTerm` / `mrisComputeExpansionTerm` (weights 0 unless `-sphere` with
+`-explode`), `MRISaverageGradients(n_averages)`, the normal, nonlinear, tangential, nonlinear tangential, quadratic
+curvature, spring, Laplacian and normalized spring terms (each returns at once for a zero weight; `mris_inflate` has no
+option for `l_nlspring`, `l_nltspring`, `l_lap`, `l_expand`, `l_nldist`), `MRISmomentumTimeStep(momentum, dt, tol, 0)`,
+`mrisTrackTotalDistanceNew` (the sulcal depth in `curv`), `MRIScomputeMetricProperties`, `MRIScomputeSSE` (its value
+discarded), `MRISrmsTPHeight`. The port (fs.deform: `parms.rs`, `dxyz.rs`, `sse.rs`, `inflate.rs`) refuses the paths
+whose functions are not ported (`-explode`, `-lm`, `-curv`, a nonzero sphere/expansion/nonlinear weight) with an error
+naming them, before any output file.
+
+## 2. The momentum step's length is `sqrtf` (a fix of relay 66's port)
+
+`MRISmomentumTimeStep` writes `double mag = sqrt(v->odx * v->odx + v->ody * v->ody + v->odz * v->odz)` with `float`
+fields: in C++ `sqrt(float)` is the `float` overload, and the official build's object code has `sqrtss` followed by
+`cvtss2sd` (`mrisurf_timeStep.cpp.o`, the unit oracle's build). fs.deform's `timestep.rs` (relay 66, for `mris_smooth
+-g`) took the root of the widened sum in double. The two agree unless a step is longer than 1 mm (`MAX_MOMENTUM_MM`),
+where `1 / mag` then scales it: recon-all's surfaces never reach it (all 48 recorded calls reproduced before the
+fix); fsaverage5's `lh.white` (about 4 mm between vertices) does from the first step (10,127 of 10,242 vertices off by
+up to 6.3e-5 mm before the fix; found by the stage trace, `INFLATE_TRACE`, §8). `mris_smooth`'s probe never had a
+`-g` step past 1 mm; its spec is corrected.
+
+## 3. FS-1303: the zero-distance dump reads the wrong index
+
+`mrisComputeDistanceError` (`utils/mrisurf_sseTerms.cpp` 1555-1745) counts original distances that are `DZERO` and,
+past `acceptableNumberOfZeros` (`nvertices * avg_nbrs * 0.001`, 0.01 for a sphere), reports each; after more than
+`max_errs` (100) reports it dumps zeros (`>>> dump of head zeroes `) and `ErrorExit(ERROR_BADLOOP, ...)`. The dump's
+inner loop runs `dump_n` over each vertex's `vtotal` but reads `dump_vt->v[n]` and `dump_v->dist_orig[n]` with the
+outer loop's `n` (the failing neighbour's index): every vertex is tested at one fixed position, and a vertex whose
+`vtotal` is not above `n` is read past its list (memory past the list's end: class a). Rule A: larmorx lists each
+vertex's own zero distances; `reproduce` uses `n` and takes a position past a vertex's list as no zero distance (the
+memory there is not reproduced). The loop is serial in the official build (`if_ROMP(fast)` is below
+`romp_level = assume_reproducible`), so the counts and order are deterministic.
+
+## 4. FS-1305: an option's value missing
+
+`get_option` checks `argc < 2` before reading a value, but `argc` is at least 2 whenever an option is read, so a
+value-taking option given last reads `argv[2] == NULL`: `strcpy`, `atof`, `atoi`, `atol` and `sscanf` of `NULL` crash
+(signal 11), losing standard output's buffer. `-rusage` only stores the pointer: no crash; its `nargs = 1` then leaves
+too few arguments and the help ends the run (status 1). The `print_usage()` under `argc < 2` (which never exits) is
+dead code. Rule A for the crash: the option named and the help (status 1); `reproduce`: status 139.
+
+## 5. Dead and inert options
+
+- `-scale <x>` is caught by the earlier `scale_brain || scale` branch (`scale_brain = atoi`); the later `scale` branch
+  (`parms.scale`, `desired_rms_height = -1`) is unreachable, so `parms.scale` stays 0 and `MRISinflateBrain`'s
+  rescaling inside the loop never runs in `mris_inflate` (ported for other callers).
+- The second `area` branch (`l_parea`) is unreachable: `-area` sets `l_area` (the negative-area SSE weight only).
+- `-B` (`base_dt`), `-E` (`epsilon`), `-tol`, `-error_ratio`, `-dt_inc`, `-dt_dec`, `-hvariable` change settings the
+  momentum path never reads (`tol` is passed to `MRISmomentumTimeStep`, which ignores it).
+- `-threads n` is `omp_set_num_threads(n)` with `n` from `sscanf` (uninitialized when no number: the port keeps the
+  run's count). `-seed` sets the generator nothing here uses.
+- `-angle`, `-area` only weigh the SSE, whose value is unused: observable only through its `sse not finite`
+  exit and `FREESURFER_logSSE`.
+- `-V n` sets `Gdiag_no`, `-W n` sets `DIAG_WRITE`: never on the official program (the licence check prints the
+  licence file from a diagnostic level of 1); ported from the source and run on the port only.
+
+## 6. Threads
+
+`mrisComputeDistanceTerm`'s loop is `#pragma omp parallel for if_ROMP(assume_reproducible) schedule(static, 1)`:
+parallel in the official build, with per-thread vectors and no reduction; each vertex reads positions, normals and
+its own distance lists and writes only its own gradient, so the result is the one-thread result. The port runs it on
+the run's threads (`par::map_store`: values computed on the threads, stored in vertex order; the diagnostic lines then
+come in vertex order, where FreeSurfer's threads print in any order). `mrisComputeNormalizedSpringTerm`
+(`if_ROMP(experimental)`, below the level: serial), `MRIScomputeSSE`'s face loop and `mrisComputeDistanceError`
+(`if_ROMP(fast)`: serial), `MRISaverageGradients` (no OpenMP) and `MRISrmsTPHeight` (no OpenMP) are serial in both.
+The metric properties run on threads as fs.surf's (relays 64-68). Replays at one thread reproduce the recordings made
+at four.
+
+## 7. Memory
+
+`tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`, ds000005's left surfaces, one thread): larmorx 186.1 / 187.5
+MiB (`-no-save-sulc` call, reproduce / fix) and 185.9 / 186.6 MiB (final call) against FreeSurfer's 184.5 and 185.0
+MiB (relay 69, 2026-12-20).
+
+## 8. Speed
+
+Stage bench (relay 69): `validation/probes/fs-speed/read_bench.cpp`'s `inflate` stage times FreeSurfer's calls of
+`main`'s preparation and `MRISinflateBrain`'s momentum loop (the unit oracle's library, the official build's flags)
+and `crates-freesurfer/larmorx-freesurfer-deform/examples/fs_inflate_timing.rs` the port's, stage by stage, with the
+same FNV-1a digest after (equal: `2af9498a34dcf446` on ds000005's `lh.smoothwm.nofix`); `INFLATE_TRACE=k` prints the
+digests (positions, normals, areas, distances; and gradient, step, curvature) after every call of the first `k` steps
+on both sides, which located §2. One thread, 60 steps, ds000005's `lh.smoothwm.nofix` (134k vertices), load 25-28
+from other agents, one round each:
+
+| stage | FreeSurfer s | port s (before the columns) | port s (columns, flat list) |
+|---|---|---|---|
+| tear (positions saved, rip copy, `MRISremoveRipped`) | 1.95 / 2.24 | 0.45 | 0.49 |
+| clear gradient | 0.17 / 0.17 | 0.14 | 0.16 |
+| distance term | 4.78 / 4.57 | 4.42 | 4.42 |
+| gradient averaging | 1.32 / 1.68 | 2.64 | 2.03 |
+| normalized spring | 1.66 / 1.90 | 2.65 | 2.22 |
+| momentum step | 0.54 / 0.68 | 0.80 | 0.98 |
+| curvature tracking | 0.25 / 0.27 | 0.29 | 0.36 |
+| metric properties | 5.51 / 6.28 | 7.49 | 9.07 |
+| SSE | 1.42 / 1.52 | 1.36 | 1.72 |
+| RMS height | 2.62 / 3.07 | 3.20 | 3.43 |
+| total | 20.55 / 22.95 | 23.89 | 25.54 |
+
+(FreeSurfer's two figures are the two rounds beside the port's two builds; the load moved between rounds.) The port's
+column changes (`cols.rs`'s `PosRip`, the averaging's flat list) cut the per-neighbour record reads; what remains is
+mostly the metric properties (the copy's load and unload, the distances at two hops: §8's open item) and the record
+sweeps (each 464-byte record per vertex per sweep).
+
+## 9. Not ported yet
+
+`MRISinflateToSphere` (`-sphere` without `-explode`), the exploding form (`-explode`: `mrisTearStressedRegions`'
+link removal, `MRISrenumberRemovingRippedFacesAndVertices`, the patch's snapshots), `mrisLineMinimize` /
+`mrisLineMinimizeSearch` / `mrisAdaptiveTimeStep` (`-lm`), `mrisComputeQuadraticCurvatureTerm` and
+`mrisComputeQuadraticCurvatureSSE` (`-curv`), and the thickness weights' vector-field snapshot.

@@ -137,7 +137,7 @@ pub(crate) fn map_store_lists<S, R, T, V, W>(
 /// up to `threads` threads (contiguous runs of ranges, one per thread) when the ranges hold at
 /// least [`MIN_PARALLEL`] iterations, else on one; the results in the ranges' order, so sums
 /// over them in that order are the one thread's for any thread count.
-pub(crate) fn map_ranges<S, R, F>(threads: usize, ranges: &[(i32, i32)], state: &S, f: F) -> Vec<R>
+pub fn map_ranges<S, R, F>(threads: usize, ranges: &[(i32, i32)], state: &S, f: F) -> Vec<R>
 where
     S: Sync,
     R: Send,

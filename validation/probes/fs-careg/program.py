@@ -363,6 +363,9 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     # -renorm_map with two inputs (relay 73): FreeSurfer crashes in the first (FS-1352)
     "map": (["-renorm_map", "-levels", "1", "-n", "1", *R2], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R2], {}),
+    # relay 75: -W with two inputs (the target volume has one frame; FreeSurfer writes the second
+    # input's means past it)
+    "W": (["-W", "2", "-levels", "1", "-n", "1", *R2], {}),
 }
 
 #: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:

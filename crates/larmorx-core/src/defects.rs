@@ -3879,6 +3879,8 @@ defects! {
         "mri_ca_register -twm with a control point inside the volume whose atlas position falls outside the atlas's prior grid: the program reads the point's hemisphere through a missing prior and crashes (a segmentation fault); larmorx uses the nearest prior point on the grid, with a notice (reproduce: the crash)";
     FS_1362 = "FS-1362", "FreeSurfer", true,
         "mri_ca_register -twm with a control point file that does not read (missing, or a label that does not load): the number of points is memory the program never wrote (its runs: no point; it continues after the reader's error); larmorx reads no point, with a notice, in both modes";
+    FS_1363 = "FS-1363", "FreeSurfer", true,
+        "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

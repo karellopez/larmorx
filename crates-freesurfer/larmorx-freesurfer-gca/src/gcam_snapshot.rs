@@ -11,6 +11,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use larmorx_core::defects::FS_1363;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
@@ -27,6 +28,9 @@ use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_morph_field_from_atlas};
 use crate::gcam_init::gc_of;
 use crate::gcam_parms::GcamParms;
 use crate::morph::gcam_morph_to_atlas;
+
+/// A crash of the original, as the port's programs give it (128 + `SIGSEGV`).
+const SEGFAULT: i32 = 139;
 
 /// `MRIwriteImageViews(mri, base_name, target_size)` in the folder given: the atlas crate's.
 pub type ViewsFn = fn(
@@ -69,6 +73,8 @@ fn not_ported(g: &mut Globals, err: &mut dyn Write, func: &str, what: &str) -> R
 /// itself into floats; another type is not supported (`GCAMbuildMostLikelyVolume: unsupported
 /// image type <t>`, the volume left as it is). Voxels whose prior point falls outside the morph's
 /// grid (a morph not on the prior grid: FreeSurfer reads past its nodes) are left as they are.
+/// FS-1363: a volume of fewer frames than the inputs gets only its own frames (FreeSurfer writes
+/// past them and crashes; reproduce: the crash, before any voxel).
 pub fn gcam_build_most_likely_volume(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -98,6 +104,22 @@ pub fn gcam_build_most_likely_volume(
         log::error_printf(g, err, log::ERROR_UNSUPPORTED, &msg);
         return Ok(());
     }
+    // FS-1363: a target of fewer frames than the inputs (main's float volume of one frame)
+    let nframes = if gcam.ninputs > mri.nframes {
+        g.notices.add(
+            &FS_1363,
+            format!(
+                "-W: the most likely volume has {} frame(s) for {} inputs: FreeSurfer writes the others past it and crashes; larmorx writes the first {}",
+                mri.nframes, gcam.ninputs, mri.nframes
+            ),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        mri.nframes
+    } else {
+        gcam.ninputs
+    };
     let m = voxel_to_prior_matrix(gca, mri);
     let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
     for z in 0..d {
@@ -114,7 +136,7 @@ pub fn gcam_build_most_likely_volume(
                 if n.invalid == GCAM_POSITION_INVALID {
                     continue;
                 }
-                for f in 0..gcam.ninputs {
+                for f in 0..nframes {
                     let val = match n.gc {
                         Some(r) => gc_of(gca, r).means.get(f as usize).copied().unwrap_or(0.0),
                         None => 0.0,

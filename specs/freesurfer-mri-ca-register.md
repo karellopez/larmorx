@@ -2147,10 +2147,11 @@ unit in the last place; the renormalisation's printed lines differ only in Right
 both sides): **1.10319 on both**, all six printed digits; (4) `-NONEG 2 -levels 1 -N 1` (the renormalised atlas's
 energy after the first step, registration 4 with `λ_L` 0): 0.973832 against 0.973985, **1.57e-4**. So the
 renormalised atlas and its energy are FreeSurfer's, and the difference is the first step's positions: a small,
-systematic difference (the candidate's value moves by 9e-6 under the affine's last-digit changes, FreeSurfer's by
-2.7e-5) that the renormalised atlas's energy weighs about seven times as heavily as the original atlas's, because the
-first step was taken on the original atlas and its positions lie farther from the renormalised energy's minimum.
-Within the tolerance (§6.3 item 9); nothing in the printed values shows the step's cause.
+systematic difference (the candidate's value moves by about 1e-5 under the affine's last-digit changes, the clean
+room's measurement, FreeSurfer's by at most 4.1e-6, above) that the renormalised atlas's energy weighs about seven
+times as heavily as the original atlas's (a reading, not measured: the step was taken on the original atlas, whose
+energy is nearly stationary along it, while the renormalised one is not). Within the tolerance (§6.3 item 9); nothing
+in the printed values shows the step's cause.
 
 What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.33 to 1.09 mm on average in
 the brain and 0.86 to 3.36 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's

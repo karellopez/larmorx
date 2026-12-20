@@ -244,6 +244,15 @@ fn write_holes(g: &mut Globals, r: &mut Run, outfile: &str, holes: i32) -> Resul
     }
 }
 
+/// The surface at the program's end: FreeSurfer ends with `exit(0)` without freeing it, and the
+/// port leaves its release to the process's end as well. A recon-all surface's million small
+/// allocations take about 12 ms to release (3 % of the run, measured: relay 70's
+/// `docs/findings/freesurfer-mris-euler-number.md` §4); a run inside another process (the golden
+/// tests' small surfaces) keeps that memory until the process ends.
+fn leave(mris: larmorx_freesurfer_surf::mris::Mris) {
+    std::mem::forget(mris);
+}
+
 /// `mris_euler_number`'s `main`.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     let argv0: Vec<String> = std::iter::once(NAME.to_owned())
@@ -291,13 +300,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     print_counts(io.out, &c, 1 - c.euler / 2);
     let dno = topological_defect_index(&mris);
     let _ = writeln!(io.out, "\ntotal defect index = {dno}");
-    if let Some(outfile) = o.outfile.clone()
-        && !o.patch_flag
-    {
-        write_holes(g, r, &outfile, 1 - c.euler / 2)?;
-        return Ok(());
-    }
     if !o.patch_flag {
+        leave(mris);
+        if let Some(outfile) = o.outfile.clone() {
+            write_holes(g, r, &outfile, 1 - c.euler / 2)?;
+        }
         return Ok(());
     }
     remove_topological_defects(g, &mut sg, &mut io, &mut mris, o.curv_thresh);
@@ -327,6 +334,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     let _ = writeln!(io.out, "writing out patched surface to {fname}");
     let answer = write_patch(g, &mut io, r.dir, &mut mris, &fname);
+    leave(mris);
     if answer != 0 {
         g.notices.add(
             &FS_1518,

@@ -383,6 +383,9 @@ pub fn integrate(
     }
     project_surface(g, sg, io, mris)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
+    // relay 73 of track D (speed): the 1-hop lists in one array for the averaging while the
+    // steps change none (released before each return)
+    sg.ring_retain(mris);
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -511,6 +514,7 @@ pub fn integrate(
         t += 1;
     }
     let _ = delta_t;
+    sg.ring_release();
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
     Ok(parms.t - parms.start_t)
 }

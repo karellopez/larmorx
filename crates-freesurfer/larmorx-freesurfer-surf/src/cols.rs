@@ -29,3 +29,46 @@ impl PosRip {
         PosRip { pos, rip }
     }
 }
+
+/// Every vertex's first `vnum` neighbours (its 1-hop list) in one array (relay 73 of track D,
+/// speed): the lists one after another in vertex order, read straight through by the loops that
+/// visit every vertex's neighbours, instead of one allocation per vertex. A loop reads it only
+/// while no 1-hop list changes; the values are the lists' own.
+#[derive(Debug)]
+pub struct Ring {
+    /// Where each vertex's list starts in `nbr` (`n + 1` entries).
+    pub off: Vec<u32>,
+    /// The lists.
+    pub nbr: Vec<i32>,
+}
+
+impl Ring {
+    /// The 1-hop lists of `mris` as they are now; `None` when a vertex's `vnum` passes its list
+    /// (or the list is missing), where the loops' own reads would fail as they do without it.
+    pub fn of(mris: &Mris) -> Option<Ring> {
+        let n = usize::try_from(mris.nvertices).unwrap_or(0);
+        let tops = mris.vertices_topology.as_deref().unwrap_or(&[]);
+        if tops.len() < n {
+            return None;
+        }
+        let mut off = Vec::with_capacity(n + 1);
+        let mut nbr = Vec::with_capacity(6 * n);
+        off.push(0u32);
+        for t in &tops[..n] {
+            let k = usize::try_from(t.vnum).unwrap_or(0);
+            if k > 0 {
+                let l = t.v.as_deref()?;
+                nbr.extend_from_slice(l.get(..k)?);
+            }
+            off.push(u32::try_from(nbr.len()).ok()?);
+        }
+        Some(Ring { off, nbr })
+    }
+
+    /// Vertex `vno`'s 1-hop list.
+    #[inline]
+    #[must_use]
+    pub fn list(&self, vno: usize) -> &[i32] {
+        &self.nbr[self.off[vno] as usize..self.off[vno + 1] as usize]
+    }
+}

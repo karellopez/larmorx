@@ -123,17 +123,20 @@ pub fn average_gradients(
         });
     }
     let rip = &rip;
+    // the 1-hop lists kept in one array by the caller (relay 73 of track D), when they are this
+    // surface's
+    let ring = sg.ring.as_ref().filter(|r| r.off.len() == n + 1);
     // each vertex's unripped neighbours (none for a ripped vertex), in its own order
     let nbrs_of = |vno: usize| {
-        let vt = &tops[vno];
-        let k = if rip[vno] {
-            0
+        let l: &[i32] = if rip[vno] {
+            &[]
+        } else if let Some(r) = ring {
+            r.list(vno)
         } else {
-            usize::try_from(vt.vnum).unwrap_or(0)
+            let vt = &tops[vno];
+            &vt.v.as_deref().unwrap_or(&[])[..usize::try_from(vt.vnum).unwrap_or(0)]
         };
-        vt.v.as_deref().unwrap_or(&[])[..k]
-            .iter()
-            .filter(|&&x| !rip[x as usize])
+        l.iter().filter(|&&x| !rip[x as usize])
     };
     let mut cnt: Vec<u32> = vec![0; n];
     {

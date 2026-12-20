@@ -1830,9 +1830,32 @@ the user's decision of the same evening) (MUST: this rule, exactly):
     left / right per head: the candidate's 129 / 257, 554 / 347, 1,214 / 807, 3,093 / 672, 1,036 / 1,473, 288 / 1,910
     mm³, summed 6,314 / 5,466; FreeSurfer's band 161 / 420, 198 / 557, 340 / 1,374, 2,588 / 14,961, 518 / 2,839, 472 /
     1,678, summed 4,277 / 21,829), so against FreeSurfer's smaller left spread its left structures miss more.
-    @@AFFINE@@ The whole-trial rule does not judge the sides (no part of it looks at them; the line by side is
-    printed for information), and pooling a structure's limit with its homologue's is not done: the asymmetry is
-    FreeSurfer's (above).
+    **The jumps.** FreeSurfer's right cerebral white matter falls run by run into separate groups (the six differences
+    from the recorded run, sorted, with the largest step between neighbours 4 to 26 times the median step on five
+    heads: ds004173-sub-603309's -18,643, -18,601, -17,785, -17,198, -16,516 and +1,023 mm³; ds005003-sub-RS001's
+    -3,123 to -2,253 and +1,196, +5,183; ds005454-sub-16's -2,490 to -2,123 and +825 to +1,268), discrete outcomes
+    rather than a spread, while its left white matter varies continuously (the step ratio 1.4 to 2.5); the right
+    limits hold those jumps, the left ones do not. **Whether FreeSurfer's own arithmetic shows the same sides**
+    (relay 37: twelve whole runs of FreeSurfer on each head's recorded inputs with only the affine's last digit
+    changed, `aff1` and `aff2` of `compare.py runs --affine-seeds 1,2`, the same change as item 9's realisations;
+    `asymmetry.py` parts 3 and 6) **(observed)**: these runs move the morph about as much as the band's (mean
+    displacement in the brain 0.21 to 0.83 mm against the band's averages of 0.34 to 0.64; left and right halves
+    0.517 and 0.538 mm, the band's 0.484 and 0.553), they land in the right's groups (ds005003-sub-RS001's first run
+    in its group of four, ds005454-sub-16's in its group near -2,400 mm³; ds004173-sub-603309's two in a group the
+    band's six did not show, about +3,800 mm³), and, judged each as a one-run candidate against the band (rule B for six
+    runs and one, `t(0.95, 5) × √(1/6 + 1)`), **they miss 9 of 178 left volume checks (0.051), 9 of 180 right ones
+    (0.050)** and 2 of 72 midline ones: exactly the rate the per-structure limits are built for, on each side. So
+    FreeSurfer's asymmetry is its own, in its response to its inputs and to its arithmetic alike, and each
+    structure's limit judges each side correctly; pooling a structure's limit with its homologue's would not (it
+    passes a program as good as FreeSurfer with only 0.815, `trial_rule.py --pool 2,3`). The clean room's runs,
+    judged the same way, miss 65 of 623 left volume checks (0.104), 32 of 630 right ones (0.051) and 12 of 252
+    midline ones (0.048): its right and midline structures differ from FreeSurfer's as often as FreeSurfer's own
+    arithmetic makes them differ, its left ones twice as often (the white matter and cortex among them: its jumps of
+    2,799 mm³ on ds000228-sub-pixar008's recorded inputs and 3,536 on ds002422-sub-02's `p2`, where FreeSurfer's six
+    band runs and its two arithmetic-level runs stay within 1,153). That is a real, left-sided difference of the
+    candidate, measured; the whole-trial rule allows it (no structure misses on four or more heads, at most six per
+    head), and the per-side figures are printed for the clean room to find its cause. The whole-trial rule does not
+    judge the sides (no part of it looks at them; the line by side is printed for information).
 
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
 what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one

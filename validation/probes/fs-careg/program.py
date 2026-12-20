@@ -60,6 +60,8 @@ TIMES = (
         r"\1<T> hours <N> threads",
     ),
     (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
+    # FS-1359 (relay 74): -twm's count of points out of bounds, a number FreeSurfer never passed
+    (re.compile(r"(!!!!! )-?\d+( control points rejected for being out of bounds)"), r"\1<N>\2"),
 )
 
 S = ["-T", "small.lta", "small.mgh", "small.gca", "out.m3z"]
@@ -221,6 +223,35 @@ SMALL: dict[str, list[str]] = {
     "prevrelabel": ["-X", "init.m3z", "-relabel_avgs", "256", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
+    # -twm (relay 74: temporal lobe white matter control points): tkregister and scanner RAS, a
+    # label, points outside the volume (FS-1359), a bad useRealRAS, a missing file (FS-1362),
+    # without -T (FreeSurfer crashes: FS-1360), points outside the atlas's prior grid (FS-1361)
+    "twm": ["-twm", "twm.dat", "-levels", "1", "-n", "1", *S],
+    "twmout": ["-twm", "twm_out.dat", "-levels", "1", "-n", "1", *S],
+    "twmreal": ["-twm", "twm_real.dat", "-levels", "1", "-n", "1", *S],
+    "twmlabel": ["-twm", "twm.label", "-levels", "1", "-n", "1", *S],
+    "twmbad": ["-twm", "twm_bad.dat", "-levels", "1", "-n", "1", *S],
+    "twmmissing": ["-twm", "nothere.dat", "-levels", "1", "-n", "1", *S],
+    "twmnot": ["-twm", "twm.dat", "-levels", "1", "-n", "1", "small.mgh", "small.gca", "out.m3z"],
+    "twmcorners": ["-twm", "twm_corners.dat", "-levels", "1", "-n", "1", *S],
+}
+
+#: -twm's control point files (relay 74)
+TWM_FILES = {
+    "twm.dat": "0 0 0\n5 3 -2\n-4 -2 1\n0 0 0\ninfo\nnumpoints 4\nuseRealRAS 0\n",
+    "twm_out.dat": "0 0 0\n100 0 0\n0 -90 0\n5 3 -2\ninfo\nnumpoints 4\nuseRealRAS 0\n",
+    "twm_real.dat": "0 0 0\n5 3 -2\ninfo\nnumpoints 2\nuseRealRAS 1\n",
+    "twm_bad.dat": "0 0 0\ninfo\nnumpoints 1\nuseRealRAS 2\n",
+    "twm.label": "#!ascii label  , from subject  vox2ras=TkReg\n2\n"
+    "0  0.000  0.000  0.000 0.0000000000\n1  5.000  3.000  -2.000 0.0000000000\n",
+    "twm_corners.dat": "".join(
+        f"{sx * a} {sy * b} {sz * c}\n"
+        for a, b, c in ((11.5, 9.5, 8.5), (11, 9, 8), (10, 8, 7))
+        for sx in (-1, 1)
+        for sy in (-1, 1)
+        for sz in (-1, 1)
+    )
+    + "info\nnumpoints 24\nuseRealRAS 0\n",
 }
 
 R = ["-T", "renorm.lta", "renorm.mgh", "renorm.gca", "out.m3z"]
@@ -721,7 +752,8 @@ def main(argv: list[str] | None = None) -> int:
                                        "# a comment\n3 Left_Cerebral_Cortex 0.95 2.5 70\n"
                                        "41 Right_Cerebral_White_Matter 1.02 -1.0 105\n"),
                            ("ri2.txt", "2 X 0.98 1.0 100\n4 Left-Lateral-Ventricle 1.1 0 20\n"),
-                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n")):  # fmt: skip
+                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n"),
+                           *TWM_FILES.items()):  # fmt: skip
             f = init.parent / name
             f.write_text(text, encoding="utf-8")
             files[name] = f

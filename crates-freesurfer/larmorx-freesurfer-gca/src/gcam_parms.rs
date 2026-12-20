@@ -72,4 +72,23 @@ pub struct GcamParms {
     pub lame_mu: f64,
     pub lame_lambda: f64,
     pub enable_zero_passes: i32,
+    /// `mri_twm` (`mri_ca_register -twm`, relay 74): the temporal white matter control points'
+    /// volume the label term reads, with what writing its morphed copy needs.
+    pub twm: Option<TwmVolume>,
+}
+
+/// The `-twm` volume (`parms.mri_twm`, bytes: 1 at each control point) and the run's folder and
+/// environment its morphed copy `twm.morphed.mgz` is written with (relay 74). Copies of the
+/// parameters share the volume; two are equal when they share it.
+#[derive(Clone, Debug)]
+pub struct TwmVolume {
+    pub mri: std::sync::Arc<larmorx_freesurfer_mri::mri::Mri>,
+    pub dir: Option<std::path::PathBuf>,
+    pub env: larmorx_freesurfer_core::run::Environment,
+}
+
+impl PartialEq for TwmVolume {
+    fn eq(&self, o: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.mri, &o.mri) && self.dir == o.dir && self.env == o.env
+    }
 }

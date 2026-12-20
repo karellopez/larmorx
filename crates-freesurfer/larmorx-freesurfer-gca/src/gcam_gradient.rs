@@ -428,7 +428,7 @@ fn gcam_compute_gradient_work(
         mri,
         parms.l_label,
         parms.label_dist,
-        None,
+        parms.twm.as_ref(),
     )?;
     gcam_log_likelihood_term(
         g,

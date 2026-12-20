@@ -18,7 +18,9 @@ use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_io::mriio::mri_write;
 use larmorx_freesurfer_io::streams::Io;
 use larmorx_freesurfer_mri::ctab::{ColorTable, ColorTableEntry};
-use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence};
+use larmorx_freesurfer_mri::mri::{
+    MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence,
+};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::write_annotation;
@@ -526,7 +528,7 @@ fn relay67_inputs(g: &mut Globals, dir: &Path, ps: &[[f32; 3]]) {
     write_mri(g, &mut m, &dir.join("mask.mgh"));
     let mut m = per_vertex(g, n as i32 - 1, 1, 1, &|k, _| k as f32);
     write_mri(g, &mut m, &dir.join("small.mgh"));
-    if n % 2 == 0 {
+    if n.is_multiple_of(2) {
         let mut m = per_vertex(g, n as i32 / 2, 2, 1, &|k, _| mv(k, 0));
         write_mri(g, &mut m, &dir.join("mask2.mgh"));
     } else {
@@ -542,9 +544,8 @@ fn relay67_inputs(g: &mut Globals, dir: &Path, ps: &[[f32; 3]]) {
     }
     w("mask.w", &wf);
     // an annotation: four colours by height, with holes
-    let ct = |k: usize| -> (i32, i32, i32) {
-        [(20, 30, 40), (100, 0, 0), (0, 100, 0), (0, 0, 100)][k]
-    };
+    let ct =
+        |k: usize| -> (i32, i32, i32) { [(20, 30, 40), (100, 0, 0), (0, 100, 0), (0, 0, 100)][k] };
     let seg = |k: usize| -> usize {
         let z = ps[k][2];
         let base = if z > 3.0 {
@@ -554,7 +555,11 @@ fn relay67_inputs(g: &mut Globals, dir: &Path, ps: &[[f32; 3]]) {
         } else {
             3
         };
-        if k % 23 == 0 { (base % 3) + 1 } else { base }
+        if k.is_multiple_of(23) {
+            (base % 3) + 1
+        } else {
+            base
+        }
     };
     let mut table = ColorTable {
         fname: b"golden".to_vec(),

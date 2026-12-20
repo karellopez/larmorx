@@ -33,7 +33,7 @@ use crate::valfile::read_values;
 /// What [`load_surf_vals`] ended with.
 pub enum SurfVals {
     /// The values: one voxel per vertex (`nvertices x 1 x 1 x frames`).
-    Vals(Mri),
+    Vals(Box<Mri>),
     /// `NULL` (its message printed).
     Null,
     /// FS-1495, `reproduce`: FreeSurfer crashes on the null format (status 139).
@@ -164,12 +164,7 @@ pub fn load_surf_vals(
         if vals.height != 1 || vals.depth != 1 {
             let reshapefactor = vals.height.wrapping_mul(vals.depth);
             let _ = writeln!(io.out, "Reshaping {reshapefactor}");
-            let shape = [
-                reshapefactor.wrapping_mul(vals.width),
-                1,
-                1,
-                vals.nframes,
-            ];
+            let shape = [reshapefactor.wrapping_mul(vals.width), 1, 1, vals.nframes];
             // FreeSurfer goes on with what mri_reshape returns (NULL only for a count that cannot
             // change, which a reshape to one row never asks)
             match mri_reshape(g, io.out, io.err, &mut vals, shape)? {
@@ -190,7 +185,7 @@ pub fn load_surf_vals(
         vals
     };
     let _ = writeln!(io.out, "Done Loading {srcvalfile}");
-    Ok(SurfVals::Vals(vals))
+    Ok(SurfVals::Vals(Box::new(vals)))
 }
 
 fn c_str(s: &[u8]) -> Vec<u8> {

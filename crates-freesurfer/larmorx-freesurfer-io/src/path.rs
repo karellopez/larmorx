@@ -214,7 +214,9 @@ pub fn path_read_many(
     // the last point read (FreeSurfer's locals keep their values from point to point)
     let mut last = PathPoint::default();
     let mut e = 0;
-    let head = |what: &str, n: i32| format!("Error reading file {fname}\n     line number {n}\n     {what}\n");
+    let head = |what: &str, n: i32| {
+        format!("Error reading file {fname}\n     line number {n}\n     {what}\n")
+    };
     while !fp.feof() {
         if !next_line(g, err, &mut fp, &mut line) && read_forever(g, err, &fp, fname) {
             return Err(Fatal::Exit(1));
@@ -469,7 +471,15 @@ mod tests {
         let (r, _) = read(UpstreamDefects::Fix, t);
         let (code, paths) = r.expect("read");
         assert_eq!((code, paths.len()), (NO_ERROR, 2));
-        assert_eq!(paths[0].points[1], PathPoint { x: -0.5, y: 4.25, z: 10.0, vno: -1 });
+        assert_eq!(
+            paths[0].points[1],
+            PathPoint {
+                x: -0.5,
+                y: 4.25,
+                z: 10.0,
+                vno: -1
+            }
+        );
         assert_eq!(paths[0].name, b"p.path");
         let d = tempfile::tempdir().expect("a folder");
         let mut g = Globals::new(UpstreamDefects::Fix);

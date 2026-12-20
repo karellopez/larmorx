@@ -283,7 +283,10 @@ pub fn mask_surf_label(
     }
     let np = usize::try_from(lbl.n_points).unwrap_or(0).min(lbl.lv.len());
     if !lbl.lv[..np].iter().any(|lv| lv.vno != 0) {
-        let _ = writeln!(out, "ERROR: MaskSurfLabel: all label vertices are 0, proably");
+        let _ = writeln!(
+            out,
+            "ERROR: MaskSurfLabel: all label vertices are 0, proably"
+        );
         let _ = writeln!(out, "       not a label created from a surface");
         return Ok(None);
     }
@@ -357,7 +360,7 @@ pub fn mask_surf_label(
 /// What [`label_bary_fill`] ended with.
 pub enum BaryFill {
     /// The filled label.
-    Label(Label),
+    Label(Box<Label>),
     /// The label's mask failed (a point beyond the surface's vertices; its message printed):
     /// FreeSurfer then crashes.
     NoMask,
@@ -401,10 +404,7 @@ pub fn label_bary_fill(
         if g.notices.reproduce() { 0.1 } else { delta }
     };
     if step.is_nan() || step <= 0.0 {
-        let _ = writeln!(
-            io.err,
-            "ERROR: LabelBaryFill: a step of {delta} never ends"
-        );
+        let _ = writeln!(io.err, "ERROR: LabelBaryFill: a step of {delta} never ends");
         return Err(Fatal::Exit(1));
     }
     // about (1 / step + 2)^2 / 2 weights a face: a step that would make more points than a
@@ -469,14 +469,7 @@ pub fn label_bary_fill(
         }
     }
     let total = (w.len() as i32).wrapping_mul(inside.len() as i32);
-    let mut out = label_alloc(
-        g,
-        io.env,
-        io.err,
-        total,
-        Some(&srclabel.subject_name),
-        None,
-    )?;
+    let mut out = label_alloc(g, io.env, io.err, total, Some(&srclabel.subject_name), None)?;
     out.n_points = total;
     let mut nth = 0usize;
     for &k in &inside {
@@ -497,5 +490,5 @@ pub fn label_bary_fill(
             nth += 1;
         }
     }
-    Ok(BaryFill::Label(out))
+    Ok(BaryFill::Label(Box::new(out)))
 }

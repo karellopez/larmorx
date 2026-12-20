@@ -239,7 +239,10 @@ fn read_path_label(g: &mut Globals, r: &mut Run, srclabelfile: &str) -> Result<L
     let _ = writeln!(r.out, "INFO: Attempting to read a path file.");
     let dir = r.dir;
     if !path_is_path_file(g, r.err, dir, srclabelfile)? {
-        return Err(fail(r, &format!("ERROR: {srclabelfile} is not a path file")));
+        return Err(fail(
+            r,
+            &format!("ERROR: {srclabelfile} is not a path file"),
+        ));
     }
     let paths = match path_read_many(g, r.err, dir, srclabelfile)? {
         ReadMany::Aborted => return Err(Fatal::Exit(ABORTED)),
@@ -860,7 +863,7 @@ fn surface_mapping(
             None,
         )?;
         let mask = match vals {
-            SurfVals::Vals(m) => m,
+            SurfVals::Vals(m) => *m,
             SurfVals::Null => return Err(Fatal::Exit(1)),
             SurfVals::Crash => return Err(Fatal::Exit(SEGFAULT)),
         };
@@ -1400,7 +1403,7 @@ fn stand_alone(
             let _ = writeln!(r.out, "delta = {}", fmt_f(shown, 0, 6));
             let filled = label_bary_fill(g, &mut io(r), &s, &lab, delta)?;
             let outlab = match filled {
-                BaryFill::Label(l) => l,
+                BaryFill::Label(l) => *l,
                 BaryFill::NoMask => {
                     return Err(missing(
                         g,

@@ -29,14 +29,15 @@
 //! reset to `nbrs`. Then projected onto a sphere of the target radius (100 mm), its neighbourhood
 //! set to `nbrs` (2; 1 with `-q`), an everted surface (more than 80 % of its faces negative)
 //! everted back; with `-q` (and not `-L`) the tessellation's statistics on standard error and the
-//! quick spherical unfolding (fs.deform's [`quick_sphere`]). Unless `-L`, `writing spherical brain
+//! quick spherical unfolding (fs.deform's [`quick_sphere`]), without it the unfolding (fs.deform's
+//! [`unfold`]); unless `-q` or `-remove_negative 0`, the negative faces smoothed away (fs.deform's
+//! [`remove_overlap_with_smoothing`], at most 1,000 steps). Unless `-L`, `writing spherical brain
 //! to <out>` and the surface written (without its volume geometry with `-remove-vol-geom`); the
 //! hours it took, `FSRUNTIME@ mris_sphere <hours> hours <threads> threads`, `#VMPC# mris_sphere
 //! VmPeak  <kB>` and `mris_sphere done`, status 0.
 //!
-//! Not ported yet (each ends with `<what> is not ported yet (larmorx)`, `ERROR_BADPARM`): the
-//! unfolding without `-q` (`MRISunfold`), the removal of negative areas
-//! (`MRISremoveOverlapWithSmoothing`, the default without `-q`), `-T` (`MRIStransform`), `-expand`
+//! Not ported yet (each ends with `<what> is not ported yet (larmorx)`, `ERROR_BADPARM`): `-T`
+//! (`MRIStransform`), `-expand`
 //! (`MRISexpandSurface`), and fs.deform's line search (`-lm`), adaptive steps (`-adaptive`) and
 //! nonlinear distance term (`-NLDIST`).
 //!
@@ -62,7 +63,8 @@ use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::{file_name_only, get_vm_peak, nint, stricmp};
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
 use larmorx_freesurfer_deform::inflate::inflate_to_sphere;
-use larmorx_freesurfer_deform::integrate::quick_sphere;
+use larmorx_freesurfer_deform::integrate::{quick_sphere, unfold};
+use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
 use larmorx_freesurfer_deform::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LINE_MINIMIZE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM,
     IntegrationParms,
@@ -940,6 +942,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let scale = div64(o.target_radius, f64::from(DEFAULT_RADIUS * SCALE_UP)) as f32;
         mp::scale_brain(&mut mris, scale);
         o.parms.start_t = ip.start_t;
+        // `mrisLogIntegrationParms`' `static int first`: one for the process
+        o.parms.log_first_done = ip.log_first_done;
         nbhd::reset_neighborhood_size(g, &mut io, &mut mris, o.nbrs)?;
     }
     if g.gdiag & DIAG_WRITE != 0 && diag::verbose_on(g) {
@@ -981,15 +985,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             )?;
         }
     } else {
-        unported(g, io.err, "the unfolding without -q (MRISunfold)")?;
+        unfold(
+            g,
+            &mut sg,
+            &mut io,
+            r.dir,
+            &mut mris,
+            &mut o.parms,
+            o.max_passes,
+        )?;
     }
     if o.remove_negative != 0 {
         o.parms.niterations = 1000;
-        unported(
-            g,
-            io.err,
-            "the removal of negative areas (MRISremoveOverlapWithSmoothing)",
-        )?;
+        remove_overlap_with_smoothing(g, &mut sg, &mut io, r.dir, &mut mris, &mut o.parms)?;
     }
     if !o.load {
         flush(io.out);

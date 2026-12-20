@@ -6,7 +6,8 @@
 //! (lines 242-345) and `MRISquickSphere` (lines 2596-2723), with `utils/mrisurf_deform.cpp`'s
 //! `mrisLogStatus` (lines 508-640) and `utils/mrisurf_sseTerms.cpp`'s `SseTerms_MRIS::Error`
 //! (`mrisComputeError`, lines 2422-2502): [`integrate`], [`integration_epoch`], [`quick_sphere`],
-//! [`log_status`], [`compute_error`].
+//! [`log_status`], [`compute_error`]; `MRISunfold` (lines 2283-2590) and `utils/mrisurf_deform.cpp`'s
+//! `mrisRemoveNegativeArea` (lines 2001-2143): [`unfold`], [`remove_negative_area`].
 
 use std::io::Write;
 use std::path::Path;
@@ -24,7 +25,8 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{
-    facenorm, metric, mp, positions, props, props6, props7, sampdist, topology, toprest, valmarks,
+    facenorm, metric, mp, nbhd, positions, props, props6, props7, sampdist, topology, toprest,
+    valmarks,
 };
 
 use crate::inflate::{bounded, open_log, write_snapshot};
@@ -636,7 +638,7 @@ pub fn quick_sphere(
     let dwrite = g.gdiag & DIAG_WRITE != 0;
     let show = g.gdiag & DIAG_SHOW != 0;
     if dwrite {
-        ensure_log(io, dir, mris, parms, "MRISquickSphere", 2621)?;
+        ensure_log(io, dir, mris, parms, "MRISquickSphere", 2622)?;
         log_parms_fp(g, io, mris, parms);
         if use_dists {
             let line = nbrs_line(mris, parms, &nbrs);
@@ -722,4 +724,347 @@ pub fn quick_sphere(
         }
     }
     Ok(())
+}
+
+/// `neg_area_ratios`: the distance weights of `mrisRemoveNegativeArea`'s passes.
+const NEG_AREA_RATIOS: [f32; 5] = [1e-6, 1e-5, 1e-3, 1e-2, 1e-1];
+/// `MAX_NEG_AREA_PCT`.
+pub const MAX_NEG_AREA_PCT: f32 = 0.005;
+
+/// `mrisRemoveNegativeArea(mris, parms, base_averages, min_area_pct, max_passes)`: the steps taken
+/// (`max_passes` is not used).
+///
+/// With `DIAG_WRITE` and no log open, `<hemi>.<base_name>.out` opened and the parameters logged;
+/// with `DIAG_SHOW` the parameters on standard error. Nothing when the negative area is at most
+/// `min_area_pct` percent of the whole. Otherwise the area, parallel area, nonlinear area, spring,
+/// distance and correlation weights set to 0; the term kept is the correlation (or else the
+/// distance), the one removing negative area the area (`l_area` or `l_parea` set before), else the
+/// nonlinear area, else the spring. Five passes: that term's weight 1, the kept one's 1e-6, 1e-5,
+/// 1e-3, 1e-2, 1e-1 (with `DIAG_SHOW` `<num>/<denom> = <%2.3f>` on standard output, with
+/// `DIAG_WRITE` in the log); each integrates ([`integrate`]) with `n_averages` from
+/// `base_averages` down by quarters to 0, `start_t` advanced. The weights restored (the nonlinear
+/// area's is not: it keeps the passes' value), `niterations`, `tol`, `n_averages` too.
+pub fn remove_negative_area(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    base_averages: i32,
+    min_area_pct: f32,
+) -> Result<i32, Fatal> {
+    let dwrite = g.gdiag & DIAG_WRITE != 0;
+    let show = g.gdiag & DIAG_SHOW != 0;
+    if dwrite && parms.fp.is_none() {
+        ensure_log(io, dir, mris, parms, "mrisRemoveNegativeArea", 2017)?;
+        log_parms_fp(g, io, mris, parms);
+    }
+    if show {
+        log_parms_err(g, io, mris, parms);
+    }
+    let pct_neg = div64(
+        mul64(100.0, f64::from(mris.neg_area)),
+        f64::from(mris.neg_area + mris.total_area),
+    ) as f32;
+    if pct_neg <= min_area_pct {
+        return Ok(0);
+    }
+    let tol = parms.tol;
+    let niter = parms.niterations;
+    let old_averages = parms.n_averages;
+    let (l_area, l_parea, l_nlarea, l_spring, l_dist, l_corr) = (
+        parms.l_area,
+        parms.l_parea,
+        parms.l_nlarea,
+        parms.l_spring,
+        parms.l_dist,
+        parms.l_corr,
+    );
+    parms.l_area = 0.0;
+    parms.l_parea = 0.0;
+    parms.l_dist = 0.0;
+    parms.l_corr = 0.0;
+    parms.l_spring = 0.0;
+    parms.l_nlarea = 0.0;
+    let cmod = 1.0f32;
+    let denom_corr = !fzero(f64::from(l_corr));
+    let sdenom = if denom_corr { "corr" } else { "dist" };
+    // 0 area, 1 nlarea, 2 spring
+    let (snum, which) = if !fzero(f64::from(l_area)) {
+        ("area", 0)
+    } else if !fzero(f64::from(l_nlarea)) {
+        ("nlarea", 1)
+    } else if !fzero(f64::from(l_parea)) {
+        ("area", 0)
+    } else {
+        ("spring", 2)
+    };
+    let mut total_steps = 0i32;
+    for ratio_d in NEG_AREA_RATIOS {
+        match which {
+            0 => parms.l_area = 1.0,
+            1 => parms.l_nlarea = 1.0,
+            _ => parms.l_spring = 1.0,
+        }
+        let denom = cmod * ratio_d;
+        if denom_corr {
+            parms.l_corr = denom;
+        } else {
+            parms.l_dist = denom;
+        }
+        let ratio = div(1.0, denom);
+        let line = format!("{snum}/{sdenom} = {}\n", f(f64::from(ratio), 3));
+        if show {
+            let _ = io.out.write_all(line.as_bytes());
+        }
+        if dwrite && let Some(fp) = parms.fp.as_mut() {
+            let _ = fp.write_all(line.as_bytes());
+        }
+        let mut n_averages = base_averages;
+        loop {
+            parms.n_averages = n_averages;
+            let steps = integrate(g, sg, io, dir, mris, parms, n_averages)?;
+            parms.start_t += steps;
+            total_steps += steps;
+            if n_averages == 0 {
+                break;
+            }
+            n_averages /= 4;
+        }
+    }
+    parms.n_averages = old_averages;
+    parms.l_area = l_area;
+    parms.l_parea = l_parea;
+    parms.l_spring = l_spring;
+    parms.l_dist = l_dist;
+    parms.l_corr = l_corr;
+    parms.niterations = niter;
+    parms.tol = tol;
+    Ok(total_steps)
+}
+
+/// `area_coefs` and `dist_coefs`: the weights of `MRISunfold`'s three epochs.
+const AREA_COEFS: [f32; 3] = [1.0, 1.0, 0.1];
+const DIST_COEFS: [f32; 3] = [0.1, 1.0, 1.0];
+
+/// `MRISunfold(mris, parms, max_passes)` (`utils/mrisurf_integrate.cpp` 2283-2590): `mris_sphere`
+/// without `-q`.
+///
+/// `MRISunfold() max_passes = <n> -------`, the parameters (`mrisLogIntegrationParms` on standard
+/// output) and a line of dashes. A quadrangle file's triangle links removed. With `DIAG_WRITE` the
+/// log opened and the parameters and sampled sizes logged; with `DIAG_SHOW` the sizes on standard
+/// output and the parameters on standard error. Then `max_passes` passes: the original surface's
+/// metric properties and its distances to `max_nbrs` vertices of each ring up to `nbhd_size`
+/// sampled ([`sampdist::sample_distances`]), the current positions' metric properties, the
+/// momentum cleared (`FS_MEASURE_DISTANCES` set: `outputting distance errors to distance.log...`,
+/// each pair's original and sampled distance into `distance.log`, status 1); unless
+/// `IPFLAG_QUICK`, `  mrisRemoveNegativeArea()` and the negative area removed
+/// ([`remove_negative_area`] at `tol` 0.5 and at most 30 steps); then three epochs (the last
+/// skipped on a sphere) with the distance and area (or nonlinear area) weights 0.1/1, 1/1, 1/0.1,
+/// each after `pass <p>: epoch <e> of 3 starting distance error %<%2.2f>`. Then `unfolding complete -
+/// removing small folds...`, `starting distance error %<%2.2f>`; the remaining folds removed with
+/// the nonlinear area weight 1, the distance weight 0.1, `tol` 0.01 (`removing remaining folds...`;
+/// the neighbourhood reset to 1 with its old mean neighbour count kept unless
+/// `MRIS_SPHERE_NEW_BEHAVIOR` is set, at most 32 averages), the neighbourhood reset to 3; `final
+/// distance error %<%2.2f>`; the surface projected; with `DIAG_SHOW`/`DIAG_WRITE` the status and
+/// the hours; `MRISunfold() return, current seed <seed>`.
+pub fn unfold(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    max_passes: i32,
+) -> Result<(), Fatal> {
+    let _ = writeln!(io.out, "MRISunfold() max_passes = {max_passes} -------");
+    {
+        let first = !parms.log_first_done;
+        parms.log_first_done = true;
+        log_integration_parms(g, io.env, &mut *io.out, mris, parms, first);
+    }
+    let _ = writeln!(io.out, "--------------------");
+    let use_nl_area = !fzero(f64::from(parms.l_nlarea));
+    toprest::remove_triangle_links(g, sg, io, mris)?;
+    let start = Timer::new();
+    let nbrs = sampled_nbrs(mris, parms);
+    let dwrite = g.gdiag & DIAG_WRITE != 0;
+    let show = g.gdiag & DIAG_SHOW != 0;
+    let unported = |g: &mut Globals, io: &mut Io, what: &str| -> Result<(), Fatal> {
+        let msg = format!("MRISunfold: {what} is not ported yet (larmorx)");
+        log::error_exit(g, io.err, ERROR_BADPARM, &msg)
+    };
+    if parms.complete_dist_mat != 0 {
+        unported(g, io, "the complete distance matrix (MRIScomputeAllDistances)")?;
+    }
+    if dwrite {
+        ensure_log(io, dir, mris, parms, "MRISunfold", 2321)?;
+        log_parms_fp(g, io, mris, parms);
+        let line = nbrs_line(mris, parms, &nbrs);
+        if let Some(fp) = parms.fp.as_mut() {
+            let _ = fp.write_all(line.as_bytes());
+        }
+    }
+    if show {
+        let _ = io.out.write_all(nbrs_line(mris, parms, &nbrs).as_bytes());
+        log_parms_err(g, io, mris, parms);
+    }
+    let base_averages = parms.n_averages;
+    let niter = parms.niterations;
+    for passno in 0..max_passes {
+        if show {
+            let _ = write!(io.out, "resampling long-range distances");
+        }
+        positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+        positions::restore_vertex_positions(g, io, mris, ORIGINAL_VERTICES)?;
+        mp::compute_metric_properties(g, sg, io, mris)?;
+        sampdist::sample_distances(g, io, dir, mris, &nbrs, parms.nbhd_size)?;
+        positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+        mp::compute_metric_properties(g, sg, io, mris)?;
+        valmarks::clear_momentum(mris);
+        if io.env.get("FS_MEASURE_DISTANCES").is_some() {
+            measure_distances(io, dir, mris);
+            return Err(Fatal::Exit(1));
+        }
+        if io.env.get("FS_DISTURB_DISTANCES").is_some() {
+            unported(g, io, "FS_DISTURB_DISTANCES (MRISdisturbOriginalDistances)")?;
+        }
+        if io.env.get("FS_SPHERE").is_some() || io.env.get("FS_PLANE").is_some() {
+            unported(g, io, "FS_SPHERE and FS_PLANE (MRISstoreAnalyticDistances)")?;
+        }
+        if parms.flags & IPFLAG_QUICK == 0 {
+            let tol = parms.tol;
+            parms.tol = 0.5;
+            if niter > 30 {
+                parms.niterations = 30;
+            }
+            let _ = writeln!(io.out, "  mrisRemoveNegativeArea()");
+            remove_negative_area(g, sg, io, dir, mris, parms, base_averages, MAX_NEG_AREA_PCT)?;
+            parms.niterations = niter;
+            parms.tol = tol;
+        }
+        for i in 0..3usize {
+            if mris.status == MrisStatus::SPHERE && i == 2 {
+                continue;
+            }
+            let pct_error = metric::percent_distance_error(g, io, mris)?;
+            let pe = f(f64::from(pct_error as f32), 2);
+            if dwrite && let Some(fp) = parms.fp.as_mut() {
+                let _ = writeln!(fp, "pass {passno}: epoch {} of 3 starting distance error %{pe}", i + 1);
+            }
+            let _ = writeln!(
+                io.out,
+                "pass {}: epoch {} of 3 starting distance error %{pe}",
+                passno + 1,
+                i + 1
+            );
+            parms.l_dist = DIST_COEFS[i];
+            if use_nl_area {
+                parms.l_nlarea = AREA_COEFS[i];
+            } else {
+                parms.l_area = AREA_COEFS[i];
+            }
+            // `ANGLE_AREA_SCALE * l_area`, ANGLE_AREA_SCALE 0.0
+            parms.l_angle = (0.0 * f64::from(parms.l_area)) as f32;
+            if i == 2 {
+                parms.starting_sse = compute_sse(g, sg, io, mris, parms)?;
+            }
+            integration_epoch(g, sg, io, dir, mris, parms, base_averages)?;
+        }
+        if use_nl_area {
+            parms.l_nlarea = AREA_COEFS[2];
+        } else {
+            parms.l_area = AREA_COEFS[2];
+        }
+        parms.l_dist = DIST_COEFS[2];
+        parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
+    }
+    let _ = writeln!(io.out, "unfolding complete - removing small folds...");
+    let pct_error = metric::percent_distance_error(g, io, mris)?;
+    let pe = f(f64::from(pct_error as f32), 2);
+    if dwrite && let Some(fp) = parms.fp.as_mut() {
+        let _ = writeln!(fp, "starting distance error %{pe}");
+    }
+    let _ = writeln!(io.out, "starting distance error %{pe}");
+    parms.l_nlarea = 1.0;
+    parms.l_area = 0.0;
+    parms.l_dist = 0.1;
+    parms.l_angle = (0.0 * f64::from(parms.l_nlarea)) as f32;
+    parms.niterations = niter;
+    parms.tol = 1e-2;
+    toprest::store_vtotal_in_v3num(mris);
+    let _ = writeln!(io.out, "removing remaining folds...");
+    let incorrect_avg_nbrs = mris.avg_nbrs;
+    nbhd::reset_neighborhood_size(g, io, mris, 1)?;
+    if io.env.get("MRIS_SPHERE_NEW_BEHAVIOR").is_none() {
+        mris.avg_nbrs = incorrect_avg_nbrs;
+    }
+    let navgs = if base_averages > 32 { 32 } else { base_averages };
+    remove_negative_area(g, sg, io, dir, mris, parms, navgs, MAX_NEG_AREA_PCT)?;
+    nbhd::reset_neighborhood_size(g, io, mris, 3)?;
+    if mris.status == MrisStatus::PLANE && parms.complete_dist_mat == 0 {
+        unported(g, io, "the final smoothing of a plane")?;
+    }
+    let pct_error = metric::percent_distance_error(g, io, mris)?;
+    let _ = writeln!(io.out, "final distance error %{}", f(f64::from(pct_error as f32), 2));
+    project_surface(g, sg, io, mris)?;
+    let msec = start.milliseconds();
+    let hours = f(f64::from(div(msec as f32, 1000.0 * 60.0 * 60.0)), 2);
+    if show {
+        log_status(g, sg, io, mris, parms, false, 0.0, -1.0)?;
+        let _ = writeln!(io.out, "optimization complete.");
+        let _ = writeln!(io.out, "unfolding took {hours} hours");
+    }
+    if dwrite {
+        if let Some(fp) = parms.fp.as_mut() {
+            let _ = writeln!(fp, "unfolding took {hours} hours");
+        }
+        log_status(g, sg, io, mris, parms, true, 0.0, -1.0)?;
+        if let Some(fp) = parms.fp.as_mut() {
+            let _ = writeln!(fp, "final distance error %{}", f(pct_error, 2));
+        }
+        parms.fp = None;
+    }
+    let _ = writeln!(
+        io.out,
+        "MRISunfold() return, current seed {}",
+        larmorx_freesurfer_core::random::get_random_seed(g)
+    );
+    let _ = io.out.flush();
+    Ok(())
+}
+
+/// `FS_MEASURE_DISTANCES`: `outputting distance errors to distance.log...` on standard output and,
+/// for each unripped vertex and each unripped neighbour of its whole neighbourhood, `<original
+/// distance %2.4f>  <sampled original distance %2.4f>` (the first from the original positions,
+/// `float` differences squared and summed, its root in double stored as `float`) into
+/// `distance.log` in the current folder.
+fn measure_distances(io: &mut Io, dir: Option<&Path>, mris: &Mris) {
+    let _ = writeln!(io.out, "outputting distance errors to distance.log...");
+    let mut s = String::new();
+    for vno in 0..usize::try_from(mris.nvertices).unwrap_or(0) {
+        let v = mris.vertex(vno);
+        if v.ripflag != 0 {
+            continue;
+        }
+        let vt = mris.topology(vno);
+        let total = usize::try_from(vt.vtotal).unwrap_or(0);
+        let list = vt.v.as_deref().map_or(&[][..], |l| &l[..total]);
+        for (n, &m) in list.iter().enumerate() {
+            let vn = mris.vertex(usize::try_from(m).expect("a neighbour"));
+            if vn.ripflag != 0 {
+                continue;
+            }
+            let (dx, dy, dz) = (vn.origx - v.origx, vn.origy - v.origy, vn.origz - v.origz);
+            let d = (f64::from(dx * dx + dy * dy + dz * dz)).sqrt() as f32;
+            let o = v.dist_orig.as_deref().map_or(0.0, |o| o[n]);
+            s.push_str(&format!("{}  {}\n", f(f64::from(d), 4), f(f64::from(o), 4)));
+        }
+    }
+    let path = match dir {
+        Some(d) => d.join("distance.log"),
+        None => Path::new("distance.log").to_path_buf(),
+    };
+    let _ = std::fs::write(path, s);
 }

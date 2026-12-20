@@ -308,15 +308,15 @@ fn register(
             p.put_err(b"mri_ca_register: only one input volume is supported yet\n");
             return 1;
         }
-        let image = Image {
-            dims: [
+        let image = Image::new(
+            [
                 input.geometry.width as usize,
                 input.geometry.height as usize,
                 input.geometry.depth as usize,
             ],
-            sizes: input.geometry.sizes.map(|v| v as f64),
-            data: input.frame(0).to_vec(),
-        };
+            input.geometry.sizes.map(|v| v as f64),
+            input.frame(0).to_vec(),
+        );
         let gauss = Gaussians::new(&atlas);
         // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map,
         // made before registration 1 (in both modes, rule D until measured).

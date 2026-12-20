@@ -13,12 +13,42 @@ pub struct Image {
     /// The voxel sizes (x, y, z).
     pub sizes: [f64; 3],
     pub data: Vec<f32>,
+    /// The same voxels as bytes when every one is exactly a byte value (recon-all's input and
+    /// its blurs, rounded to bytes after each pass): the samplers read these, a quarter of the
+    /// memory traffic for the same values (relay 35; FREE: the data layout).
+    bytes: Option<Vec<u8>>,
+}
+
+/// `data` as bytes when every value is exactly one (the same bits back as `f32`, so `-0.0`
+/// and fractions are not).
+fn pack(data: &[f32]) -> Option<Vec<u8>> {
+    let exact = |v: f32| v >= 0.0 && v <= 255.0 && (v as u8 as f32).to_bits() == v.to_bits();
+    if data.par_iter().with_min_len(1 << 16).all(|&v| exact(v)) {
+        Some(
+            data.par_iter()
+                .with_min_len(1 << 16)
+                .map(|&v| v as u8)
+                .collect(),
+        )
+    } else {
+        None
+    }
 }
 
 impl Image {
-    #[inline]
-    fn at(&self, x: usize, y: usize, z: usize) -> f64 {
-        self.data[x + self.dims[0] * (y + self.dims[1] * z)] as f64
+    /// A volume from its voxels (x fastest).
+    pub fn new(dims: [usize; 3], sizes: [f64; 3], data: Vec<f32>) -> Image {
+        let bytes = if crate::descent::experiment("NOBYTES") {
+            None
+        } else {
+            pack(&data)
+        };
+        Image {
+            dims,
+            sizes,
+            data,
+            bytes,
+        }
     }
 
     /// Whether `(x, y, z)` is unambiguously outside (the nearest integer, ties to even, outside
@@ -37,6 +67,15 @@ impl Image {
     /// The trilinear sample at `p` (outside: 0).
     #[inline]
     pub fn sample(&self, p: [f64; 3]) -> f64 {
+        match &self.bytes {
+            Some(b) => self.sample_by(p, |i| f64::from(b[i])),
+            None => self.sample_by(p, |i| f64::from(self.data[i])),
+        }
+    }
+
+    /// The trilinear sample at `p` with the voxel at index `i` read by `at(i)`.
+    #[inline(always)]
+    fn sample_by(&self, p: [f64; 3], at: impl Fn(usize) -> f64) -> f64 {
         if self.outside(p) {
             return 0.0;
         }
@@ -57,37 +96,47 @@ impl Image {
             q[a] = (mi + 1).min(ext - 1);
             f[a] = c - mi as f64;
         }
+        let (w, h) = (self.dims[0], self.dims[1]);
+        let ix = |x: usize, y: usize, z: usize| at(x + w * (y + h * z));
         let (fx, fy, fz) = (f[0], f[1], f[2]);
         let (gx, gy, gz) = (1.0 - fx, 1.0 - fy, 1.0 - fz);
-        gx * gy * gz * self.at(m[0], m[1], m[2])
-            + gx * gy * fz * self.at(m[0], m[1], q[2])
-            + gx * fy * gz * self.at(m[0], q[1], m[2])
-            + gx * fy * fz * self.at(m[0], q[1], q[2])
-            + fx * gy * gz * self.at(q[0], m[1], m[2])
-            + fx * gy * fz * self.at(q[0], m[1], q[2])
-            + fx * fy * gz * self.at(q[0], q[1], m[2])
-            + fx * fy * fz * self.at(q[0], q[1], q[2])
+        gx * gy * gz * ix(m[0], m[1], m[2])
+            + gx * gy * fz * ix(m[0], m[1], q[2])
+            + gx * fy * gz * ix(m[0], q[1], m[2])
+            + gx * fy * fz * ix(m[0], q[1], q[2])
+            + fx * gy * gz * ix(q[0], m[1], m[2])
+            + fx * gy * fz * ix(q[0], m[1], q[2])
+            + fx * fy * gz * ix(q[0], q[1], m[2])
+            + fx * fy * fz * ix(q[0], q[1], q[2])
     }
 
     /// The gradient at `p`: six trilinear samples at `p +- 1` per axis (at `p` itself where the
     /// neighbour is not inside `[0, extent - 1]`), `(plus - minus) / (2 size)`.
     #[inline]
     pub fn gradient(&self, p: [f64; 3]) -> [f64; 3] {
+        match &self.bytes {
+            Some(b) => self.gradient_by(p, |i| f64::from(b[i])),
+            None => self.gradient_by(p, |i| f64::from(self.data[i])),
+        }
+    }
+
+    #[inline(always)]
+    fn gradient_by(&self, p: [f64; 3], at: impl Fn(usize) -> f64 + Copy) -> [f64; 3] {
         let mut g = [0.0f64; 3];
         for a in 0..3 {
             let ext = (self.dims[a] - 1) as f64;
             let mut pp = p;
             pp[a] = p[a] + 1.0;
             let plus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample(pp)
+                self.sample_by(pp, at)
             } else {
-                self.sample(p)
+                self.sample_by(p, at)
             };
             pp[a] = p[a] - 1.0;
             let minus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample(pp)
+                self.sample_by(pp, at)
             } else {
-                self.sample(p)
+                self.sample_by(p, at)
             };
             g[a] = (plus - minus) / (2.0 * self.sizes[a]);
         }
@@ -141,12 +190,28 @@ pub fn gaussian_kernel_max(sigma: f64, max_len: i64) -> Vec<f32> {
 /// nearest voxel taken past the ends: each line copied once into a buffer padded with its end
 /// voxels, then a plain sum per output voxel (taps in order).
 pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    convolve_axis_into(data, dims, k, axis, &mut out);
+    out
+}
+
+/// [`convolve_axis`] into `out` (resized; its memory kept between calls).
+pub fn convolve_axis_into(
+    data: &[f32],
+    dims: [usize; 3],
+    k: &[f32],
+    axis: usize,
+    out: &mut Vec<f32>,
+) {
     let [w, h, d] = dims;
     let half = (k.len() / 2) as i64;
     let plane = w * h;
-    let mut out = vec![0.0f32; data.len()];
+    out.resize(data.len(), 0.0);
+    out.par_iter_mut()
+        .with_min_len(1 << 14)
+        .for_each(|v| *v = 0.0);
     if data.is_empty() {
-        return out;
+        return;
     }
     // Each output keeps its own sum over the taps in order (from 0.0), so the result does not
     // depend on how the outputs are grouped: whole rows of outputs advance one tap at a time,
@@ -186,7 +251,6 @@ pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> 
             }
         }),
     }
-    out
 }
 
 /// One pass's sums stored in the volume's type `kind` (spec §4.5 step 3, §4.11's `-B`): integer
@@ -227,11 +291,7 @@ pub fn blur(img: &Image, sigma: f64, kind: i32) -> Image {
     store_in_type(&mut b, kind);
     let mut c = convolve_axis(&b, img.dims, &k, 2);
     store_in_type(&mut c, kind);
-    Image {
-        dims: img.dims,
-        sizes: img.sizes,
-        data: c,
-    }
+    Image::new(img.dims, img.sizes, c)
 }
 
 /// `-B`'s blur (spec §4.11): every frame of `data` (extents `dims`, `frames` frames) convolved

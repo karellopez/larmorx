@@ -105,6 +105,25 @@ def pair_means(per_head: dict) -> list[float | None]:
     return out
 
 
+def states_part(per_head: dict) -> None:
+    """1b. The two halves' white matter and cortex run by run: FreeSurfer's six signed differences from the recorded
+    run (mm3), sorted, and the largest step between two neighbours against the median step (a ratio far above 1: the
+    runs fall into separate groups, discrete outcomes rather than a spread)."""
+    print(
+        "1b. FreeSurfer's six signed differences, sorted (mm3), and the largest step / the median step:"
+    )
+    for head, h in per_head.items():
+        cells = []
+        for k in ("2", "41", "3", "42"):
+            if k not in h["keys"]:
+                continue
+            x = np.sort(h["vol"][:, h["keys"].index(k)])
+            steps = np.diff(x)
+            ratio = steps.max() / max(np.median(steps), 1.0)
+            cells.append(f"{k}: " + " ".join(f"{v:+.0f}" for v in x) + f" ({ratio:.1f})")
+        print(f"  {head}: " + "; ".join(cells))
+
+
 def loo_part(sim: tr.Sim) -> None:
     loo = tr.leave_one_out(sim)
     count = {"left": 0, "right": 0, "midline": 0}
@@ -275,6 +294,7 @@ def main() -> int:
         per_head[h["head"]] = h
     sim = tr.Sim(hs, tr.pooled(hs))
     band_part(per_head)
+    states_part(per_head)
     loo_part(sim)
     affine_part(band, per_head)
     if a.cand:

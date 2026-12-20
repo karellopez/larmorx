@@ -42,6 +42,17 @@ python -P $T trial --freesurfer          # FreeSurfer's own runs, each against i
 python -P $T first-steps [--heads <heads>] [--fs --affine-seeds 1,2] [--candidate '<command line>' --tag <tag>] [--judge]
 python -P limits_chance.py               # how often a candidate as good as FreeSurfer passes the displacement limits
 python -P battery_chance.py              # ... and every required check of the trial (no programs run)
+# the whole-trial rule (spec section 6.3 item 11, the user's decision of 2026-12-17 evening; relay 37): its pass
+# chance for a program as good as FreeSurfer (two models, and FreeSurfer's runs against themselves) and its power
+python -P trial_rule.py [--design 'Dk:2:0.9995 S:11:4'] [--shape folded] [--draws 200000] [--power-draws 40000]
+# left against right (spec section 6.3 item 11): FreeSurfer's band, its aff<k> runs, a candidate's trial file
+python -P asymmetry.py [--cand <file written by trial --json>]
+# FreeSurfer's whole runs on the recorded inputs with the affine's last digit changed (aff<seed>; relay 37)
+scripts/orchestration/boxed.sh 24 python -P $T runs --heads <six heads> --affine-seeds 1,2 --threads 4 --budget 8 \
+  --log oracles/logs/<log>
+# FreeSurfer and a candidate on the same settings, their init RMS side by side (spec section 6.3 item 9, relay 37)
+python -P $T experiment --head ds005454-sub-16 --tag atlas1 --extra '-tol 0.25 -SMOOTH 40 -levels 1 -N 1' \
+  --without=-align-after --no-label --threads 1 --candidate '<command line>' --cand-tag <tag>
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)

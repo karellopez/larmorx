@@ -2132,6 +2132,26 @@ never moved; 1.6e-4 on ds005454-sub-16, where it moved by at most 4.1e-6; 7.4e-6
 moved most): an implementation that rounds differently throughout moves the value by more than one change of the
 affine does, on most heads up to about 5e-5.
 
+**ds005454-sub-16's first step, 1.6e-4: the step, not the renormalisation** **(observed**, relay 37, the clean room's
+item 228; `compare.py experiment ... --candidate`, FreeSurfer through the cache and the clean room's relay-34 build,
+both at one thread; logs `<workspace>/oracles/logs/fs-ca-register-r37-item228*-2026-12-20.log`**)**. The judged value
+after the first step is measured with the atlas renormalised after registration 1 (§4.9). Four short runs separate
+the two: (1) with `-tol 0.25 -SMOOTH 40 -levels 1 -N 1` before recon-all's arguments and without `-align-after`
+(registration 1 as recon-all's, no renormalisation, then registration 4: §4.5), registration 4's `init RMS` is the
+energy after registration 1's first step with the **original** atlas: FreeSurfer 0.947759, the candidate 0.94778,
+relative **2.2e-5** (ds000005-sub-01: 0.712239 and 0.712198, 5.8e-5); (2) `-write_gca` with `-levels 1 -N 1`: the
+two programs' renormalised atlases (42,381,584 bytes each) differ in 7 of their single-precision numbers, each by one
+unit in the last place; the renormalisation's printed lines differ only in Right_Caudate's `gca=75.2` against
+`75.3` and Right_Cerebellum_Cortex's `mri peak = 0.04726` against `0.04727` and 12,689 against 12,688 voxels; (3)
+`-NONEG 2 -levels 1 -N 0` (no step: the renormalised atlas's energy at the affine placement, the same positions on
+both sides): **1.10319 on both**, all six printed digits; (4) `-NONEG 2 -levels 1 -N 1` (the renormalised atlas's
+energy after the first step, registration 4 with `λ_L` 0): 0.973832 against 0.973985, **1.57e-4**. So the
+renormalised atlas and its energy are FreeSurfer's, and the difference is the first step's positions: a small,
+systematic difference (the candidate's value moves by 9e-6 under the affine's last-digit changes, FreeSurfer's by
+2.7e-5) that the renormalised atlas's energy weighs about seven times as heavily as the original atlas's, because the
+first step was taken on the original atlas and its positions lie farther from the renormalised energy's minimum.
+Within the tolerance (§6.3 item 9); nothing in the printed values shows the step's cause.
+
 What the band shows: quantisation-level noise in `norm.mgz` moves FreeSurfer's morph by 0.33 to 1.09 mm on average in
 the brain and 0.86 to 3.36 mm at the 95th percentile (largest node moves 7 to 23 mm), beyond PLAN.md §11.3's
 registration row (0.2 and 0.5 mm) in every realisation, so the band, not the row, decides; the labels it gives differ

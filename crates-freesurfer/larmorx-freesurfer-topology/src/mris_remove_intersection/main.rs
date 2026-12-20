@@ -101,6 +101,9 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
+    // the process's name as the kernel gives it (recon-all runs the program by name), which
+    // `-notches`' colour table prints when its random numbers have no seed
+    g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
     let mut cout: Vec<u8> = Vec::new();
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);

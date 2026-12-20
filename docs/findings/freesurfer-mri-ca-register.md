@@ -997,3 +997,17 @@ over the nodes in z, y, x order, times `(float)(1 / wt)`).
   morph identical in `reproduce` on both and in the default on the renorm case (no atlas label
   without a scale); the default on ds000005 differs (init RMS 0.852842 against 0.853798: the six
   labels kept at their means).
+
+## `-cross-sequence-new` (relay 73)
+
+`GCAmapRenormalizeByClass` (`utils/gca.cpp` 17669-17977) ported in fs.gca `map_renorm.rs`: three
+class scales (CSF, grey, white) from histograms of the image's voxels whose most probable label
+(prior times conditional density, over the voxel's node) belongs to the class, every voxel of the
+image mapped through the transform (FreeSurfer recomputes the voxels' labels for each class; so does
+the port, the conditional density's messages included); each label up to the largest prior label
+mapped to a class scale or a mix; the means' order repaired by moving a swapped pair to their
+average plus and minus a quarter of their original difference. FS-1357 (a): a node label above the
+largest prior label reads a scale never written (here 1, with a notice; no recon-all atlas has
+one). With a previous morph (`-X`/`-L`) the program gives the morph as the transform: not ported yet
+(its message). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
+official = reproduce = fix; the pin test `histo_norm_and_class_renormalization_give_the_official_outputs`.

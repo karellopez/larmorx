@@ -3789,6 +3789,18 @@ defects! {
         "mri_label2label --baryfill with a delta that is not a number prints delta = and a value it never set; larmorx gives a clear error by default (status 1; reproduce: 0.000000 printed, noted)";
     FS_1502 = "FS-1502", "FreeSurfer", true,
         "mri_label2label --baryfill with a label point at a negative vertex (a volume label's) writes into the memory before its vertex mask, and glibc aborts the program when the mask is freed (status 134, double free or corruption (out) measured for a surface of fewer than 32,768 vertices; the program's buffered output lost); larmorx leaves such points out of the mask by default (reproduce: the abort)";
+    FS_1503 = "FS-1503", "FreeSurfer", true,
+        "defect2seg --cortex without --s cannot work: no option names the segmentation the cortex label is made from, so the cortex step runs without one and fails (ERROR:, status 1) after the output and temporary folders and the log are made; larmorx gives a clear error first by default";
+    FS_1504 = "FS-1504", "FreeSurfer", true,
+        "defect2seg's log line Defect2seg-Run-Time-Min gives the run's seconds divided by 50, not 60; larmorx divides by 60 by default";
+    FS_1505 = "FS-1505", "FreeSurfer", true,
+        "defect2seg without --s stops with 'SUBJECTS_DIR: Undefined variable.' (status 1) when SUBJECTS_DIR is not set, after making its output folder, temporary folder and the log's first lines, although it never uses the subjects folder; larmorx leaves the log line 'setenv SUBJECTS_DIR' empty and goes on by default";
+    FS_1506 = "FS-1506", "FreeSurfer", true,
+        "defect2seg --sd <dir> always ends the script with 'setenv: Too many arguments.' (status 1) before anything is done; larmorx sets SUBJECTS_DIR to <dir> by default";
+    FS_1507 = "FS-1507", "FreeSurfer", true,
+        "defect2seg --lh and --rh with fewer than their four words say 'requires three arguments'; larmorx says four by default";
+    FS_1508 = "FS-1508", "FreeSurfer", true,
+        "defect2seg --s ignores --log and --nolog: the log is always <subject>/scripts/defect2seg.log; larmorx honours them by default";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

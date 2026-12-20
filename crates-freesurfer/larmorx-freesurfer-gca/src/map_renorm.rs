@@ -674,7 +674,25 @@ pub fn gca_map_renormalize_by_class(
             for x in 0..mri.vg.width {
                 for y in 0..mri.vg.height {
                     for z in 0..mri.vg.depth {
-                        // GCAsourceVoxelToNode (its code always NO_ERROR), getGCAP
+                        // GCAsourceVoxelToNode (its code always NO_ERROR), then getGCAP: two
+                        // lookups of the same point. A linear transform gives it twice without a
+                        // side effect (one lookup here); a morph samples twice, and a morph that
+                        // was never inverted prints its error at each (relay 74: FreeSurfer's two
+                        // lines per voxel with -cross-sequence-new and a previous morph)
+                        let is_morph =
+                            transform.ttype == larmorx_freesurfer_mri::lta::MORPH_3D_TYPE;
+                        if is_morph {
+                            crate::gca::gca_source_voxel_to_prior(
+                                g,
+                                out,
+                                err,
+                                env,
+                                gca,
+                                &tal,
+                                transform,
+                                [x, y, z],
+                            )?;
+                        }
                         let (pc, p) = crate::gca::gca_source_voxel_to_prior(
                             g,
                             out,

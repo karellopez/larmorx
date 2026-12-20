@@ -3864,11 +3864,23 @@ defects! {
     FS_1353 = "FS-1353", "FreeSurfer", true,
         "mri_ca_register -renorm_map and -cross-sequence: the scale of a label the label loop never reached (an atlas label above the label above 100 that ended it, in the first frame) and the mode printed for an inferior lateral ventricle the atlas has no class of are values FreeSurfer never computed (memory contents); larmorx scales such a label by 1 and prints the label's mode over the atlas, with a notice";
     FS_1354 = "FS-1354", "FreeSurfer", true,
-        "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file and applies to the atlas's classes of those labels (recon-all's atlas has five such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
+        "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file (those lines differ from run to run) and applies to the atlas's classes of those labels (recon-all's atlas has six such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
     FS_1356 = "FS-1356", "FreeSurfer", true,
         "mri_ca_register -histo-norm with a label histogram library (label_scales.dat) that ends early or does not parse: FreeSurfer reads through a null pointer or keeps values it never read; larmorx stops with a clear error in both modes";
     FS_1357 = "FS-1357", "FreeSurfer", true,
         "mri_ca_register -cross-sequence-new (the atlas renormalized by tissue class): a label of the atlas's classes above its largest prior label is scaled by a value FreeSurfer never computed (memory contents); larmorx scales it by 1, with a notice";
+    FS_1358 = "FS-1358", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new with a previous morph (-X or -L): the morph is used to look up each voxel's place in the atlas without being inverted, so every lookup fails (\"TransformSample: gcam has not been inverted!\" twice per voxel and tissue class) and nothing is renormalized; larmorx inverts the morph first, as the -renorm_map path with a previous morph does, with a notice (reproduce: FreeSurfer's lines and no renormalization)";
+    FS_1359 = "FS-1359", "FreeSurfer", true,
+        "mri_ca_register -twm with control points outside the input volume: the message '!!!!! <n> control points rejected for being out of bounds !!!!!!' prints a number it was never given (different in each run); larmorx prints the number of points rejected, with a notice, in both modes";
+    FS_1360 = "FS-1360", "FreeSurfer", true,
+        "mri_ca_register -twm without -T: a control point inside the volume is looked up in the atlas through a transform that does not exist yet, and the program crashes (a segmentation fault); larmorx uses the identity transform, as the program does later without -T, with a notice (reproduce: the crash)";
+    FS_1361 = "FS-1361", "FreeSurfer", true,
+        "mri_ca_register -twm with a control point inside the volume whose atlas position falls outside the atlas's prior grid: the program reads the point's hemisphere through a missing prior and crashes (a segmentation fault); larmorx uses the nearest prior point on the grid, with a notice (reproduce: the crash)";
+    FS_1362 = "FS-1362", "FreeSurfer", true,
+        "mri_ca_register -twm with a control point file that does not read (missing, or a label that does not load): the number of points is memory the program never wrote (its runs: no point; it continues after the reader's error); larmorx reads no point, with a notice, in both modes";
+    FS_1363 = "FS-1363", "FreeSurfer", true,
+        "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

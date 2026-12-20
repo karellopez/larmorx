@@ -217,6 +217,14 @@ reset on, **one agent at a time**, to save usage:
   atlas there; FS-1353), -histo-norm (FS-1354..FS-1356), -cross-sequence-new (FS-1357) ported, with a previous morph
   for -renorm_map; the small cases at 1 and 4 threads and the check sets identical at 9aa818d1; the validation record
   waits for the twelve head replays (relay 74).
+  Track A's relays 74 and 75 (batch 160): the validation record (docs/validation/freesurfer-mri-ca-register: 72 small
+  cases, eight function sets, the six heads' recon-all step reproduced in both modes, memory, speed at 1, 4 and 8
+  threads); -cross-sequence-new with a previous morph (FS-1358), -twm (FS-1359..FS-1362), -histo-norm's memory lines
+  measured to vary between FreeSurfer's runs (FS-1354; never cached); -bigventricles (FreeSurfer's ventricle and caudate
+  histograms count no sample on integer images, so its threshold falls to 0.3 and the ventricles never grow: FS-20,
+  corrected by default), -W (every official run scanned by the licence guard: no licence line), -write_grad,
+  GCAM_YGRAD, -uncompress (FS-1363). Left: -align / -secondpassrenorm, gradient atlases, GCAM_WRITE_SAMPLES/LABELS,
+  the DIAG_VERBOSE files; the threads' start cost per step on small inputs.
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

@@ -254,20 +254,25 @@ def main(argv: list[str] | None = None) -> int:
         "",
     ]
     for s in speeds:
+        # by thread count, `reproduce` before the default (`fix`)
+        rows = sorted(s["threads"].values(), key=lambda v: (v["threads"], v["mode"] != "reproduce"))
         parts = [
-            f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_median_s']} s, larmorx "
+            f"{v['threads']} thread{'s' if v['threads'] != 1 else ''}, "
+            f"{'reproduce' if v['mode'] == 'reproduce' else 'the default (' + v['mode'] + ')'}: "
+            f"FreeSurfer {v['official_median_s']} s, larmorx "
             f"{v['port_median_s']} s ({v['runs']} runs; the port's slowest {v['port_slowest_s']} s, "
             f"FreeSurfer's fastest {v['official_fastest_s']} s)"
-            for t, v in s["threads"].items()
+            for v in rows
         ]
         md.append(f"- {s['head']}: " + "; ".join(parts) + ".")
     md += [
         "",
         "## Defects",
         "",
-        "FS-271 to FS-280, FS-1346 to FS-1349, FS-1401 to FS-1416, FS-1481 to FS-1486 "
+        "FS-271 to FS-280, FS-1346 to FS-1349, FS-1352 to FS-1357, FS-1401 to FS-1416, FS-1481 to "
+        "FS-1486 "
         "(`docs/findings/upstream-defects.md`; the mechanisms in "
-        "`docs/findings/freesurfer-mri-ca-register.md`), with FS-01, FS-1471, FS-1477 and "
+        "`docs/findings/freesurfer-mri-ca-register.md`), with FS-01, FS-1378, FS-1471, FS-1477 and "
         "GLIBC-07 from the library modules.",
         "",
     ]

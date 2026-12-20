@@ -25,6 +25,8 @@ Run it inside ``scripts/orchestration/boxed.sh`` (a head's run holds the atlas a
 from __future__ import annotations
 
 import argparse
+import contextlib
+import gzip
 import hashlib
 import json
 import os
@@ -60,6 +62,15 @@ TIMES = (
         r"\1<T> hours <N> threads",
     ),
     (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
+    # relay 75: GCAMregisterLevel's step line with Gdiag set (-W): its three times
+    (
+        re.compile(r"(#GCMRL# .* tFOTS )\S+( tGradient )\S+( tsec )\S+"),
+        r"\1<T>\2<T>\3<T>",
+    ),
+    # relay 75: GCAMcomputeVentricleExpansionGradient's TIMER_INTERVAL_END line (milliseconds)
+    (re.compile(r"(gcamorph\.cpp:16792 interval took )\d+( msec)"), r"\1<T>\2"),
+    # FS-1359 (relay 74): -twm's count of points out of bounds, a number FreeSurfer never passed
+    (re.compile(r"(!!!!! )-?\d+( control points rejected for being out of bounds)"), r"\1<N>\2"),
 )
 
 S = ["-T", "small.lta", "small.mgh", "small.gca", "out.m3z"]
@@ -125,6 +136,16 @@ SMALL: dict[str, list[str]] = {
     "optimal": ["-optimal", "-levels", "2", *S],
     "noneg0": ["-noneg", "0", "-levels", "2", *S],
     "neg1": ["-neg", "1", "-levels", "2", *S],
+    # relay 75: -bigventricles (GCAMregisterVentricles) on an atlas whose ventricle label has no
+    # class anywhere and no caudate
+    "bigvent": ["-bigventricles", "-levels", "1", "-n", "1", *S],
+    # relay 75: -W (DIAG_WRITE: the target, the snapshots, the log; the licence guard scans them)
+    "W": ["-W", "1", "-levels", "1", "-n", "2", *S],
+    "W-from-atlas": ["-W", "2", "-FROM_ATLAS", "-levels", "1", "-n", "2", *S],
+    "write-grad": ["-write_grad", "-levels", "1", "-n", "2", *S],
+    # relay 75: -uncompress (gcamRemoveCompressedNodes); -rthresh 0.95 makes most nodes compressed
+    "uncompress": ["-uncompress", "-levels", "1", "-n", "3", *S],
+    "uncompress-r": ["-uncompress", "-rthresh", "0.95", "-levels", "2", "-n", "3", *S],
     "prints": [
         "-nobright",
         "-uncompress",
@@ -221,6 +242,35 @@ SMALL: dict[str, list[str]] = {
     "prevrelabel": ["-X", "init.m3z", "-relabel_avgs", "256", "-levels", "1", "-n", "1", *S],
     "invert": ["-invert-and-save", "init.m3z", "inv.m3z"],
     "invertmissing": ["-invert-and-save", "nothere.m3z", "inv.m3z"],
+    # -twm (relay 74: temporal lobe white matter control points): tkregister and scanner RAS, a
+    # label, points outside the volume (FS-1359), a bad useRealRAS, a missing file (FS-1362),
+    # without -T (FreeSurfer crashes: FS-1360), points outside the atlas's prior grid (FS-1361)
+    "twm": ["-twm", "twm.dat", "-levels", "1", "-n", "1", *S],
+    "twmout": ["-twm", "twm_out.dat", "-levels", "1", "-n", "1", *S],
+    "twmreal": ["-twm", "twm_real.dat", "-levels", "1", "-n", "1", *S],
+    "twmlabel": ["-twm", "twm.label", "-levels", "1", "-n", "1", *S],
+    "twmbad": ["-twm", "twm_bad.dat", "-levels", "1", "-n", "1", *S],
+    "twmmissing": ["-twm", "nothere.dat", "-levels", "1", "-n", "1", *S],
+    "twmnot": ["-twm", "twm.dat", "-levels", "1", "-n", "1", "small.mgh", "small.gca", "out.m3z"],
+    "twmcorners": ["-twm", "twm_corners.dat", "-levels", "1", "-n", "1", *S],
+}
+
+#: -twm's control point files (relay 74)
+TWM_FILES = {
+    "twm.dat": "0 0 0\n5 3 -2\n-4 -2 1\n0 0 0\ninfo\nnumpoints 4\nuseRealRAS 0\n",
+    "twm_out.dat": "0 0 0\n100 0 0\n0 -90 0\n5 3 -2\ninfo\nnumpoints 4\nuseRealRAS 0\n",
+    "twm_real.dat": "0 0 0\n5 3 -2\ninfo\nnumpoints 2\nuseRealRAS 1\n",
+    "twm_bad.dat": "0 0 0\ninfo\nnumpoints 1\nuseRealRAS 2\n",
+    "twm.label": "#!ascii label  , from subject  vox2ras=TkReg\n2\n"
+    "0  0.000  0.000  0.000 0.0000000000\n1  5.000  3.000  -2.000 0.0000000000\n",
+    "twm_corners.dat": "".join(
+        f"{sx * a} {sy * b} {sz * c}\n"
+        for a, b, c in ((11.5, 9.5, 8.5), (11, 9, 8), (10, 8, 7))
+        for sx in (-1, 1)
+        for sy in (-1, 1)
+        for sz in (-1, 1)
+    )
+    + "info\nnumpoints 24\nuseRealRAS 0\n",
 }
 
 R = ["-T", "renorm.lta", "renorm.mgh", "renorm.gca", "out.m3z"]
@@ -242,6 +292,27 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "histo-exit": (["-histo-norm", "-levels", "1", "-n", "1", *R], {"EXIT_AFTER_INT": "1"}),
     # relay 73: -cross-sequence-new (the renormalization by tissue class)
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R], {}),
+    # relay 75: -bigventricles (lateral ventricles 4 and 43, the right caudate only)
+    "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *R], {}),
+    # relay 75: -W with a longer schedule, with GCAM_WRITE_MEAN and DONT_COMPRESS
+    "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
+    "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
+    "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    "uncompress": (["-uncompress", "-rthresh", "0.9", "-levels", "2", "-n", "3", *R], {}),
+    "uncompress-W": (
+        ["-uncompress", "-W", "2", "-rthresh", "0.9", "-levels", "1", "-n", "3", *R],
+        {},
+    ),
+    "W-ygrad": (
+        ["-W", "2", "-levels", "1", "-n", "2", *R],
+        {"GCAM_YGRAD": "1", "GCAM_YGRAD_AFTER": "1"},
+    ),
+    # -W with -align-after: the structures' eroded volumes and histograms, the appended log
+    "W-align": (["-W", "3", "-align-after", "-levels", "1", "-n", "1", *R], {}),
+    "W-align-from-atlas": (
+        ["-W", "4", "-FROM_ATLAS", "-align-after", "-levels", "1", "-n", "1", *R],
+        {},
+    ),
 }
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
@@ -256,6 +327,11 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
     "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    # relay 75: -bigventricles with the inferior lateral ventricles; with a previous morph
+    "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-W": (["-bigventricles", "-W", "4", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-write-grad": (["-bigventricles", "-write_grad", "-levels", "1", "-n", "1", *M], {}),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [
@@ -307,6 +383,9 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     # -renorm_map with two inputs (relay 73): FreeSurfer crashes in the first (FS-1352)
     "map": (["-renorm_map", "-levels", "1", "-n", "1", *R2], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R2], {}),
+    # relay 75: -W with two inputs (the target volume has one frame; FreeSurfer writes the second
+    # input's means past it)
+    "W": (["-W", "2", "-levels", "1", "-n", "1", *R2], {}),
 }
 
 #: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:
@@ -362,6 +441,9 @@ def pin_mask(text: str) -> str:
             cut = k + 6 if k >= 0 else None
         elif " tmin = " in line:
             cut = line.find(" tmin = ") + 8
+        elif " interval took " in line:
+            # relay 75: TIMER_INTERVAL_END's lines (-bigventricles)
+            cut = line.find(" interval took ") + 15
         else:
             cut = next((len(p) for p in PIN_PREFIXES if line.startswith(p)), None)
         out.append(line if cut is None else line[:cut] + "<>\n")
@@ -441,6 +523,8 @@ def pins(ws: Path) -> None:
         ("mapren-map2", MAPREN["map2"], mapren_case(ws)[1]),
         ("histolib", RENORM["histo"], histolib_case(ws, rfiles)),
         ("renorm-crossnew", RENORM["crossnew"], rfiles),
+        # relay 75: -bigventricles (GCAMregisterVentricles; v.mgz written by grow_ventricles)
+        ("mapren-bigvent", MAPREN["bigvent"], mapren_case(ws)[1]),
     ]:
         tag = (
             name if name.startswith(("small", "renorm-", "mapren", "histo")) else f"renorm2 {name}"
@@ -469,6 +553,9 @@ def pins(ws: Path) -> None:
         m = d / "out.m3z"
         if m.is_file():
             print(f"{tag} m3z", hashlib.sha256(m.read_bytes()).hexdigest())
+        v = d / "v.mgz"
+        if v.is_file():
+            print(f"{tag} v.mgz", hashlib.sha256(v.read_bytes()).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
             b = t.read_bytes()
@@ -603,6 +690,56 @@ def prepare(root: Path, name: str, files: dict[str, Path]) -> Path:
     return d
 
 
+def sets_diag_write(args: list[str]) -> bool:
+    """Whether the command line sets FreeSurfer's ``DIAG_WRITE`` flag: ``-W <n>`` (the options'
+    first letter compared without case) or ``-write_grad`` (relay 75)."""
+    return any(a.lower() in ("-w", "-write_grad") for a in args)
+
+
+def licence_guard(d: Path, blobs: list[bytes]) -> None:
+    """Relay 75, for the runs that set ``DIAG_WRITE`` (``-W``, ``-write_grad``): FreeSurfer's
+    licence check prints the licence file's contents only with a diagnostic level above 0
+    (``Gdiag_no``, set by ``-V`` or ``DIAG_NO``, never here); ``-W`` sets only the flag
+    ``DIAG_WRITE``, which the check never reads (``utils/chklc.cpp``). Every output of such a run is
+    scanned anyway before anything keeps or prints it: the SHA-256 of each line against those of the
+    licence file's lines, and each licence line of 8 bytes or more as a substring (``.gz`` and
+    ``.mgz`` files read decompressed). Any match: the case folder deleted and the probe stopped with
+    the counts only. The licence file is read in place; no line of it is printed, copied or kept
+    beyond this function."""
+    lic = freesurfer_env().get("FS_LICENSE")
+    if not lic or not Path(lic).is_file():
+        raise SystemExit("licence guard: no licence file to scan for (the run is not kept)")
+    lines = [x.strip() for x in Path(lic).read_bytes().splitlines()]
+    lines = [x for x in lines if x]
+    hashes = {hashlib.sha256(x).digest() for x in lines}
+    long_lines = [x for x in lines if len(x) >= 8]
+
+    def hits(b: bytes, hashes: set[bytes], long_lines: list[bytes]) -> int:
+        n = sum(1 for x in b.splitlines() if hashlib.sha256(x.strip()).digest() in hashes)
+        return n + sum(1 for x in long_lines if x in b)
+
+    found, scanned = 0, 0
+    for b in blobs:
+        scanned += 1
+        found += hits(b, hashes, long_lines)
+    for p in sorted(d.rglob("*")):
+        if not p.is_file():
+            continue
+        b = p.read_bytes()
+        if p.suffix in (".gz", ".mgz"):
+            with contextlib.suppress(OSError, EOFError):
+                b = gzip.decompress(b)
+        scanned += 1
+        found += hits(b, hashes, long_lines)
+    del lines, long_lines, hashes
+    if found:
+        shutil.rmtree(d, ignore_errors=True)
+        raise SystemExit(
+            f"licence guard: {found} match(es) in {scanned} outputs; the case folder deleted"
+        )
+    print(f"licence guard: {scanned} outputs scanned, 0 matches")
+
+
 def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
                  extra: dict[str, str] | None = None) -> dict:  # fmt: skip
     exe = ws / FS_HOME / "bin" / "mri_ca_register"
@@ -620,6 +757,18 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
         outputs=[d],
         policy=oracle_cache.Policy(
             threads=1,
+            # FS-1354: -histo-norm writes the scales of labels without a library histogram from
+            # memory it never wrote; those lines of the label intensities file differ from run to
+            # run (relay 74: three runs of ds000005's call, three files; 106 of 5,308 lines)
+            never=(
+                "FS-1354: -histo-norm's label intensities hold memory never written"
+                if "-histo-norm" in args
+                # relay 75: a run with DIAG_WRITE is scanned for the licence file's lines before
+                # anything keeps it (licence_guard)
+                else "DIAG_WRITE: scanned by the licence guard, never kept"
+                if sets_diag_write(args)
+                else ""
+            ),
             family="freesurfer",
             formats="freesurfer",
             volatile=tuple(t.pattern for t, _ in TIMES),
@@ -629,6 +778,10 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
         inputs=[d / k for k in files],
     )
     rc = done.returncode
+    if sets_diag_write(args):
+        outs = [x if isinstance(x, bytes) else (x or "").encode("utf-8", "surrogateescape")
+                for x in (done.stdout, done.stderr)]  # fmt: skip
+        licence_guard(d, outs)
     return {
         "status": "TIMEOUT" if rc is None else rc & 0xFF if rc >= 0 else f"CRASH {-rc}",
         "stdout": mask(done.stdout if isinstance(done.stdout, str) else done.stdout.decode(), d),
@@ -713,7 +866,8 @@ def main(argv: list[str] | None = None) -> int:
                                        "# a comment\n3 Left_Cerebral_Cortex 0.95 2.5 70\n"
                                        "41 Right_Cerebral_White_Matter 1.02 -1.0 105\n"),
                            ("ri2.txt", "2 X 0.98 1.0 100\n4 Left-Lateral-Ventricle 1.1 0 20\n"),
-                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n")):  # fmt: skip
+                           ("ri_bad.txt", "2 X 1.04 0.5 107\n3 X 0.95\n41 X 1.1 2 9\n"),
+                           *TWM_FILES.items()):  # fmt: skip
             f = init.parent / name
             f.write_text(text, encoding="utf-8")
             files[name] = f

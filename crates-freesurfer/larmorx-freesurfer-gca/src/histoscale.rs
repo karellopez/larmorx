@@ -98,6 +98,48 @@ pub fn gca_label_mean(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
     means
 }
 
+/// `GCAlabelVar(gca, label, vars)`: as [`gca_label_mean`] with the classes' covariances: input
+/// `r`'s sum adds the entries of the covariance's row `r` from the diagonal on (`covars[v] *
+/// prior`, `float`; one input: the variance; more: the row's covariances too, as FreeSurfer
+/// sums them), divided by the summed priors (`double`); zeros when they sum to 0.
+pub fn gca_label_var(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
+    let nu = gca.ninputs.max(0) as usize;
+    let mut vars = vec![0f32; nu.max(1)];
+    let mut wt = 0.0f64;
+    for zn in 0..gca.node_depth {
+        for yn in 0..gca.node_height {
+            for xn in 0..gca.node_width {
+                let gcan = gca.node(xn, yn, zn);
+                let nl = (gcan.nlabels.max(0) as usize).min(gcan.labels.len());
+                for n in 0..nl {
+                    if i32::from(gcan.labels[n]) != label {
+                        continue;
+                    }
+                    let gc = &gcan.gcs[n];
+                    let prior = get_node_prior(g, gca, label, xn, yn, zn);
+                    if prior != 0.0 {
+                        wt = sse::add64(wt, f64::from(prior));
+                        let mut v = 0usize;
+                        for r in 0..nu {
+                            for _c in r..nu {
+                                vars[r] = sse::add(vars[r], sse::mul(gc.covars[v], prior));
+                                v += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if wt.abs() < f64::from(f32::EPSILON) {
+        return vars;
+    }
+    for m in vars.iter_mut().take(nu) {
+        *m = sse::div64(f64::from(*m), wt) as f32;
+    }
+    vars
+}
+
 /// `gcaGetLabelHistogram(gca, label, frame, 0)`: 256 bins of width 1 (`bins[b] = b`), each class
 /// of `label` adding its prior to the bin of its mean (`nint`, clamped to the bins).
 pub fn gca_get_label_histogram(

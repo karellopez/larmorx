@@ -22,7 +22,8 @@ counts and ``-p`` of the surface before the topology fix (``?h.orig.nofix``). ``
 ``--extra <larmorx-freesurfer>``: the cases the golden test cannot hold (Linux only): ``-p`` whose
 patch cannot be written (a folder of the patch's name: FS-1518) and ``-p`` with surface names of
 1,018 and 1,019 bytes (FS-1519: the second aborts FreeSurfer); the official program against the
-port in both modes.
+port in both modes. Their last parts are long (196 and 197 bytes), so their folders stay below
+992 bytes, from which FreeSurfer's surface read aborts before the program's own buffer is reached.
 
 ``--time <larmorx-freesurfer>``: the recorded call on four runs (both hemispheres), FreeSurfer's
 program (run directly, uncached) and the port alternating in each round at the same thread count
@@ -258,12 +259,16 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
         shutil.rmtree(root)
     (root / "in").mkdir(parents=True)
     example("inputs", root / "in")
-    (root / "in" / "a").mkdir()
+    # surface names whose last part is long, so their folder (821 bytes) stays below what the
+    # surface read itself refuses (a folder of 992 bytes or more: FreeSurfer's read aborts first)
+    long196, long197 = "lh.cube" + "x" * 189, "lh.cube" + "x" * 190
+    for long in (long196, long197):
+        shutil.copyfile(root / "in" / "lh.cube", root / "in" / long)
     cases = [
         ("patch-is-a-folder", ["-p", "lh.cube"], ["lh.cube.edit/"]),
-        ("name-1018", ["-p", "./" * 503 + "a/../lh.cube"], ["lh.cube.edit"]),
-        ("name-1019", ["-p", "./" * 506 + "lh.cube"], ["lh.cube.edit"]),
-        ("name-1019-o", ["-p", "-o", "h.txt", "./" * 506 + "lh.cube"], ["lh.cube.edit", "h.txt"]),
+        ("name-1018", ["-p", "./" * 411 + long196], [f"{long196}.edit"]),
+        ("name-1019", ["-p", "./" * 411 + long197], [f"{long197}.edit"]),
+        ("name-1019-o", ["-p", "-o", "h.txt", "./" * 411 + long197], [f"{long197}.edit", "h.txt"]),
     ]
     bad = 0
     for name, args, outs in cases:

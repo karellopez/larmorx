@@ -91,7 +91,9 @@ use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
 };
-use larmorx_freesurfer_gca::map_renorm::{gca_map_renormalize, prior_to_source_rows};
+use larmorx_freesurfer_gca::map_renorm::{
+    gca_map_renormalize, gca_map_renormalize_by_class, prior_to_source_rows,
+};
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
@@ -2576,11 +2578,25 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
         }
     } else if o.renormalize_new {
-        return Err(not_ported(
-            g,
-            r,
-            "-cross-sequence-new (GCAmapRenormalizeByClass)",
-        ));
+        if o.xform_name.is_none() {
+            // -cross-sequence-new: GCAmapRenormalizeByClass (relay 73; FS-1357)
+            gca_map_renormalize_by_class(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &mut transform,
+            )?;
+        } else {
+            return Err(not_ported(
+                g,
+                r,
+                "-cross-sequence-new with a previous morph (GCAmapRenormalizeByClass of the morph)",
+            ));
+        }
     } else if o.renormalize_align {
         return Err(not_ported(
             g,

@@ -1090,6 +1090,46 @@ fn renorm_like(
     std::fs::write(dir.join(format!("{stem}.lta")), lta).expect("the transform");
 }
 
+/// A small library of label histograms (`label_scales.dat`, relay 73, for `mri_ca_register
+/// -histo-norm` on the renormalization case): six subjects of two acquisition types, five labels
+/// (2, 3, 4, 41, 42; the label values 0 to 4 get scale 1 first, the case's other labels none:
+/// FS-1354), a comment and a blank line in the header; each subject's whole-head histogram and
+/// each label's a triangle of half width 20 around the label's intensity times the subject's
+/// factor (`(90 + 4 s) / 100`, integer arithmetic).
+pub fn histolib_file(dir: &Path) {
+    const LABELS: [(i32, i32); 5] = [(2, 104), (3, 62), (4, 16), (41, 104), (42, 62)];
+    let tri = |c: i32, i: i32, h: i32| (h - (i - c).abs()).max(0);
+    let mut t = String::from(
+        "nsubjects = 6\nntypes = 2\n# the library of relay 73\n\nnlabels = 5\n#labels\n",
+    );
+    let names: Vec<String> = LABELS.iter().map(|l| l.0.to_string()).collect();
+    t.push_str(&names.join(" "));
+    t.push_str(" \n");
+    for s in 0..6i32 {
+        t.push_str(&format!("subject = s{s} type = {}\n", s % 2));
+        let all: Vec<String> = (0..256)
+            .map(|i| {
+                let v: i32 = LABELS
+                    .iter()
+                    .map(|&(_, c)| tri(c * (90 + 4 * s) / 100, i, 20))
+                    .sum();
+                (v + (i * 7 + s * 13) % 3).to_string()
+            })
+            .collect();
+        t.push_str(&all.join(" "));
+        t.push('\n');
+        for &(l, c) in &LABELS {
+            t.push_str(&format!("label = {l}\n"));
+            let h: Vec<String> = (0..256)
+                .map(|i| tri(c * (90 + 4 * s) / 100, i, 20).to_string())
+                .collect();
+            t.push_str(&h.join(" "));
+            t.push('\n');
+        }
+    }
+    std::fs::write(dir.join("label_scales.dat"), t).expect("the library");
+}
+
 /// The renormalization case with two inputs (`renorm2.gca`, `renorm2a.mgh`, `renorm2b.mgh`,
 /// `renorm2.lta`; relay 71, for the likelihood energy and term of several inputs and FS-279): the
 /// layout of [`renorm_inputs`], an atlas of two inputs (each class's second mean the first's

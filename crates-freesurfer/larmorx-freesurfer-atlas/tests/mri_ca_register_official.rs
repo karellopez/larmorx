@@ -491,3 +491,108 @@ fn renorm_map_gives_the_official_outputs() {
         }
     }
 }
+
+/// `-histo-norm` with the small library `probe::histolib_file` in the run's folder (relay 73;
+/// `program.py`'s `histolib-histo`) and `-cross-sequence-new` (`RENORM["crossnew"]`), on the
+/// renormalization case.
+const HISTOLIB_STDOUT_SHA256: &str =
+    "7bf2e02c58183bb254c52644caa2019042e6e6acd23160df72fad45bb5e91f15";
+const HISTOLIB_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const HISTOLIB_M3Z_SHA256: &str =
+    "8556634083af8d14661d2582effc0455df617dde620ac332e6973a1ffca36942";
+/// The label intensities file's lines of the labels FreeSurfer computes (0 to 4, 41, 42); the
+/// others hold memory FreeSurfer never wrote (FS-1354).
+const HISTOLIB_INTENSITIES_SHA256: &str =
+    "285e0120a969355b36d63fa0ac845cad583f05efc016cc6d4fab3326c6245613";
+const CROSSNEW_STDOUT_SHA256: &str =
+    "a718a51a0c44ad2a66a5a422756eaadbcfc6cf16608b6ed1f747d94d19daa728";
+const CROSSNEW_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const CROSSNEW_M3Z_SHA256: &str =
+    "f6a28f794c22bc8aec94fba59ae44a51a84d1debce71e1ba4a8d2694de2d99d7";
+
+/// `-histo-norm`: `reproduce` gives the official outputs at 1 and 3 threads (the labels without a
+/// histogram scaled by 0, as FreeSurfer's memory held), the default another morph with FS-1354's
+/// notice (those labels kept); `-cross-sequence-new`: the official outputs in both modes.
+#[test]
+fn histo_norm_and_class_renormalization_give_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::renorm_inputs(dir.path());
+    probe::histolib_file(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let tail = [
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "renorm.lta",
+        "renorm.mgh",
+        "renorm.gca",
+        "out.m3z",
+    ];
+    let run = |mode: UpstreamDefects, threads: usize, first: &str| {
+        let args: Vec<String> = std::iter::once(first)
+            .chain(tail)
+            .map(|s| s.to_string())
+            .collect();
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let mut notes = Vec::new();
+        g.notices.print(&mut notes);
+        (
+            status,
+            out,
+            err,
+            String::from_utf8_lossy(&notes).to_string(),
+        )
+    };
+    for threads in [1, 3] {
+        let (status, out, err, _) = run(UpstreamDefects::Reproduce, threads, "-histo-norm");
+        let what = format!("-histo-norm reproduce at {threads} threads");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        assert_eq!(hex(&masked(&out)), HISTOLIB_STDOUT_SHA256, "{what}");
+        assert_eq!(hex(&err), HISTOLIB_STDERR_SHA256, "{what}");
+        let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+        assert_eq!(hex(&m3z), HISTOLIB_M3Z_SHA256, "{what}");
+        let t = std::fs::read_to_string(dir.path().join("out.label_intensities.txt")).unwrap();
+        let kept: String = t
+            .split_inclusive('\n')
+            .filter(|l| {
+                let n: i32 = l.split(' ').next().unwrap().parse().unwrap();
+                n <= 4 || n == 41 || n == 42
+            })
+            .collect();
+        assert_eq!(hex(kept.as_bytes()), HISTOLIB_INTENSITIES_SHA256, "{what}");
+    }
+    let (status, _, err, notes) = run(UpstreamDefects::Fix, 2, "-histo-norm");
+    assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+    assert!(notes.contains("FS-1354"), "{notes}");
+    let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+    assert_ne!(
+        hex(&m3z),
+        HISTOLIB_M3Z_SHA256,
+        "the default keeps the labels FreeSurfer zeroes"
+    );
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            let (status, out, err, _) = run(mode, threads, "-cross-sequence-new");
+            let what = format!("-cross-sequence-new {mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert_eq!(hex(&masked(&out)), CROSSNEW_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), CROSSNEW_STDERR_SHA256, "{what}");
+            let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+            assert_eq!(hex(&m3z), CROSSNEW_M3Z_SHA256, "{what}");
+        }
+    }
+}

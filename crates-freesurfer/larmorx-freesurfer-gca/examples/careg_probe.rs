@@ -8,6 +8,7 @@
 //!     careg_probe small <dir>      (writes the official test's small inputs into <dir>)
 //!     careg_probe renorm <dir>     (writes the renormalization case's inputs into <dir>)
 //!     careg_probe mapren <dir>     (the -renorm_map case: mapren.gca, mapren.mgh, mapren.lta)
+//!     careg_probe histolib <dir>   (a small label_scales.dat for -histo-norm)
 //!     careg_probe renorm2 <dir>    (the same with two inputs: renorm2.gca, renorm2a.mgh, renorm2b.mgh)
 
 #[path = "../tests/careg/probe.rs"]
@@ -30,6 +31,10 @@ fn main() {
     }
     if args.len() == 3 && args[1] == "mapren" {
         probe::mapren_inputs(std::path::Path::new(&args[2]));
+        return;
+    }
+    if args.len() == 3 && args[1] == "histolib" {
+        probe::histolib_file(std::path::Path::new(&args[2]));
         return;
     }
     if args.len() == 3 && args[1] == "renorm2" {

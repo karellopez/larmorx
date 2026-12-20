@@ -42,7 +42,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1352, FS_1353};
+use larmorx_core::defects::{FS_1352, FS_1353, FS_1357};
 use larmorx_freesurfer_core::diag::DIAG_WRITE;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -574,6 +574,339 @@ fn scale_nodes(
                             cf("%2.1f", delta_i)
                         );
                     }
+                    sort_ranks(&mut ranks_after);
+                    i = 0;
+                    let over = niter > 9;
+                    niter += 1;
+                    if over {
+                        break;
+                    }
+                }
+                for k in 0..nl {
+                    if fzero(f64::from(scales[k])) {
+                        continue;
+                    }
+                    gca.nodes[idx].gcs[k].means[frame] = means_after[k] as f32;
+                }
+            }
+        }
+    }
+}
+
+/// `GCAmapRenormalizeByClass(gca, mri, transform)` (`utils/gca.cpp` 17669-17977; `mri_ca_register
+/// -cross-sequence-new`): for each input frame, each tissue class (CSF, grey matter, white
+/// matter) gets a scale from its histogram, as [`gca_map_renormalize`]'s labels do (the class's
+/// mode over the atlas, `GCAclassMode`; the line `<CSF|GM|WM> (<c>): mode = ...`): every voxel of
+/// the image whose value is not zero and whose node does not hold only an unknown label adds the
+/// prior of its most probable label (the largest prior times conditional density over the node's
+/// classes, the first of equal ones) when that label belongs to the class and its prior is at
+/// least 0.5; at most 50 such voxels leave the class's scale 1; else the smoothed histogram's
+/// highest peak over the mode. Each label from 0 to the atlas's largest prior label whose mode is
+/// not zero then takes its class's scale, the white-and-grey structures a mix (ventral DC 0.2 grey,
+/// thalamus and pallidum 0.6, putamen 0.8), the inferior lateral ventricles the CSF scale, the
+/// hippocampus, amygdala, accumbens and cerebellar cortex the grey scale, the cerebellar white
+/// matter and the brain stem the white scale, any other 1 (`<name> (<l>): scaling by <s> = <new>
+/// (was <mode>)`); a label without a mode scale 1, silently. Every node's class means are scaled,
+/// the order of the means kept by moving a swapped pair to their average plus and minus a quarter
+/// of their original difference (at most ten repairs). FS-1357: a node label above the largest
+/// prior label has a scale FreeSurfer never wrote (here 1, with a notice).
+#[allow(clippy::too_many_arguments, non_upper_case_globals)]
+pub fn gca_map_renormalize_by_class(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &larmorx_freesurfer_core::run::Environment,
+    dir: Option<&Path>,
+    gca: &mut Gca,
+    mri: &Mri,
+    transform: &mut Transform,
+) -> Result<(), Fatal> {
+    use larmorx_freesurfer_volume::cma::*;
+    let libm = larmorx_core::math::Libm::quiet(g.mode());
+    let tal = crate::samples::template_to_prior_matrix(gca);
+    let max_label = crate::gca_smooth::gca_max_label(gca);
+    let n = MAX_CMA_LABELS as usize;
+    let mut label_scales: Vec<Option<f32>> = vec![None; n];
+    let ninputs = gca.ninputs.max(1);
+    for frame in 0..mri.nframes.max(0) {
+        let fr = frame as usize;
+        let _ = writeln!(out, "renormalizing input #{frame}");
+        let (fmin, fmax) = match mri_val_range_frame(g, err, mri, frame)? {
+            (_, Some(r)) => r,
+            (_, None) => (0.0, 0.0),
+        };
+        let nbins = 256;
+        let mut h = histo_alloc(g, err, nbins)?;
+        let mut hs = match histo_copy(g, &h, None) {
+            Ret::New(c) => c,
+            _ => unreachable!("HISTOcopy without an output makes one"),
+        };
+        let mut class_scales = [1.0f32; NTISSUE_CLASSES as usize];
+        let name = |c: i32| match c {
+            CSF_CLASS => "CSF",
+            GM_CLASS => "GM",
+            _ => "WM",
+        };
+        for c in 0..NTISSUE_CLASSES {
+            let cu = c as usize;
+            class_scales[cu] = 1.0;
+            let modes = crate::edit::gca_class_mode(g, gca, c);
+            let mode = modes.get(fr).copied().unwrap_or(0.0);
+            let _ = writeln!(
+                out,
+                "{} ({c}): mode = {}",
+                name(c),
+                cf("%2.2f", f64::from(mode))
+            );
+            if fzero(f64::from(mode)) {
+                continue;
+            }
+            histo_clear_in_place(&mut h);
+            h.bin_size = (f64::from(sse::sub(fmax, fmin)) / 255.0) as f32;
+            if h.bin_size < 1.0 && (mri.mtype == MRI_UCHAR || mri.mtype == MRI_SHORT) {
+                h.bin_size = 1.0;
+            }
+            for i in 0..nbins as usize {
+                h.bins[i] = sse::mul((i + 1) as f32, h.bin_size);
+            }
+            let mut num = 0i32;
+            let mut vals = vec![0.0f32; ninputs as usize];
+            for x in 0..mri.vg.width {
+                for y in 0..mri.vg.height {
+                    for z in 0..mri.vg.depth {
+                        // GCAsourceVoxelToNode (its code always NO_ERROR), getGCAP
+                        let (pc, p) = crate::gca::gca_source_voxel_to_prior(
+                            g,
+                            out,
+                            err,
+                            env,
+                            gca,
+                            &tal,
+                            transform,
+                            [x, y, z],
+                        )?;
+                        if pc != NO_ERROR {
+                            continue;
+                        }
+                        let nn = crate::gca::gca_prior_to_node(g, gca, p);
+                        let Some(gcap) = gca.prior(p[0], p[1], p[2]) else {
+                            continue;
+                        };
+                        let gcan = gca.node(nn[0], nn[1], nn[2]);
+                        let nl = (gcan.nlabels.max(0) as usize).min(gcan.gcs.len());
+                        if nl == 1 && is_unknown(i32::from(gcan.labels[0])) {
+                            continue;
+                        }
+                        crate::samples::load_vals(
+                            g, err, mri, x as f32, y as f32, z as f32, &mut vals, ninputs,
+                        );
+                        let val = f64::from(vals[fr.min(vals.len() - 1)]);
+                        if fzero(val) {
+                            // skull stripped
+                            continue;
+                        }
+                        let mut max_p = f64::NEG_INFINITY;
+                        let mut max_p_label = 0i32;
+                        for k in 0..nl {
+                            let l = i32::from(gcan.labels[k]);
+                            let d = crate::regional::gca_compute_conditional_density(
+                                g,
+                                out,
+                                err,
+                                &libm,
+                                &gcan.gcs[k],
+                                &vals,
+                                ninputs,
+                            )?;
+                            let p = sse::mul64(d, f64::from(get_prior(gcap, l)));
+                            if k == 0 || p > max_p {
+                                max_p = p;
+                                max_p_label = l;
+                            }
+                        }
+                        if !is_class(max_p_label, c) {
+                            continue;
+                        }
+                        let prior = get_prior(gcap, max_p_label);
+                        if prior < PTHRESH {
+                            continue;
+                        }
+                        let mut bin = nint(
+                            g,
+                            sse::div64(sse::sub64(val, f64::from(fmin)), f64::from(h.bin_size)),
+                        );
+                        if bin >= h.nbins {
+                            bin = h.nbins - 1;
+                        } else if bin < 0 {
+                            bin = 0;
+                        }
+                        let b = bin as usize;
+                        h.counts[b] = sse::add(h.counts[b], prior);
+                        num += 1;
+                    }
+                }
+            }
+            if num <= 50 {
+                continue;
+            }
+            histo_fill_holes(g, &mut h);
+            if c == g.gdiag_no {
+                histo_plot(&h, dir, "h.plt");
+            }
+            let _ = histo_smooth(g, &h, Some(&mut hs), 1.0);
+            if c == g.gdiag_no {
+                histo_plot(&hs, dir, "hs.plt");
+            }
+            let pk = histo_find_highest_peak_in_region(&h, 0, h.nbins);
+            let spk = histo_find_highest_peak_in_region(&hs, 0, hs.nbins);
+            let peak = if pk >= 0 { h.bins[pk as usize] } else { 0.0 };
+            let smooth_peak = if spk >= 0 { hs.bins[spk as usize] } else { 0.0 };
+            class_scales[cu] = sse::div(smooth_peak, mode);
+            let _ = writeln!(
+                out,
+                "{} ({c}): peak at {}, smooth at {} ({num} voxels), scaling by {}",
+                name(c),
+                cf("%2.2f", f64::from(peak)),
+                cf("%2.2f", f64::from(smooth_peak)),
+                cf("%2.2f", f64::from(class_scales[cu]))
+            );
+        }
+        let (gm, wm, csf) = (
+            f64::from(class_scales[GM_CLASS as usize]),
+            f64::from(class_scales[WM_CLASS as usize]),
+            f64::from(class_scales[CSF_CLASS as usize]),
+        );
+        let mix = |k: f64| sse::add64(sse::mul64(k, gm), sse::mul64(1.0 - k, wm)) as f32;
+        for l in 0..=max_label.min(MAX_CMA_LABELS - 1) {
+            let lu = l as usize;
+            let mode = crate::edit::gca_label_mode(g, gca, l)
+                .get(fr)
+                .copied()
+                .unwrap_or(0.0);
+            if fzero(f64::from(mode)) {
+                // no real data
+                label_scales[lu] = Some(1.0);
+                continue;
+            }
+            let s = if is_gray_class(l) {
+                gm as f32
+            } else if is_csf_class(l) {
+                csf as f32
+            } else if is_white_class(l) {
+                wm as f32
+            } else {
+                match l {
+                    Right_VentralDC | Left_VentralDC => mix(0.2),
+                    Left_Thalamus | Right_Thalamus => mix(0.6),
+                    Left_Pallidum | Right_Pallidum => mix(0.6),
+                    Left_Putamen | Right_Putamen => mix(0.8),
+                    Left_Inf_Lat_Vent | Right_Inf_Lat_Vent => csf as f32,
+                    Left_Hippocampus
+                    | Right_Hippocampus
+                    | Left_Amygdala
+                    | Right_Amygdala
+                    | Left_Accumbens_area
+                    | Right_Accumbens_area
+                    | Left_Cerebellum_Cortex
+                    | Left_Cerebellum_Exterior
+                    | Right_Cerebellum_Cortex
+                    | Right_Cerebellum_Exterior
+                    | Right_Cerebral_Exterior
+                    | Left_Cerebral_Exterior => gm as f32,
+                    Right_Cerebellum_White_Matter | Left_Cerebellum_White_Matter | Brain_Stem => {
+                        wm as f32
+                    }
+                    _ => 1.0,
+                }
+            };
+            label_scales[lu] = Some(s);
+            let _ = writeln!(
+                out,
+                "{} ({l}): scaling by {} = {} (was {})",
+                cma_label_to_name(l),
+                cf("%2.2f", f64::from(s)),
+                cf("%2.1f", f64::from(sse::mul(mode, s))),
+                cf("%2.1f", f64::from(mode))
+            );
+        }
+        scale_nodes_by_class(g, gca, &label_scales, fr);
+    }
+    Ok(())
+}
+
+/// `GCAmapRenormalizeByClass`'s last part for `frame` (see [`gca_map_renormalize_by_class`]).
+fn scale_nodes_by_class(
+    g: &mut Globals,
+    gca: &mut Gca,
+    label_scales: &[Option<f32>],
+    frame: usize,
+) {
+    for xn in 0..gca.node_width {
+        for yn in 0..gca.node_height {
+            for zn in 0..gca.node_depth {
+                let Some(idx) = crate::covar::node_index(gca, xn, yn, zn) else {
+                    continue;
+                };
+                let nl = (gca.nodes[idx].nlabels.max(0) as usize).min(gca.nodes[idx].gcs.len());
+                if nl == 0 {
+                    continue;
+                }
+                let labels: Vec<i32> = (0..nl)
+                    .map(|i| i32::from(gca.nodes[idx].labels[i]))
+                    .collect();
+                let scales: Vec<f32> = labels
+                    .iter()
+                    .map(|&l| match label_scales.get(l.max(0) as usize).copied().flatten() {
+                        Some(s) => s,
+                        None => {
+                            g.notices.add(
+                                &FS_1357,
+                                format!("GCAmapRenormalizeByClass: label {l} of the atlas's classes is above its largest prior label: FreeSurfer scales it by memory it never wrote; larmorx by 1"),
+                            );
+                            1.0
+                        }
+                    })
+                    .collect();
+                let means_before: Vec<f64> = (0..nl)
+                    .map(|i| f64::from(gca.nodes[idx].gcs[i].means[frame]))
+                    .collect();
+                let mut ranks_before: Vec<Rank> = (0..nl)
+                    .map(|i| Rank {
+                        label: labels[i],
+                        prob: means_before[i] as f32,
+                        index: i,
+                    })
+                    .collect();
+                sort_ranks(&mut ranks_before);
+                let mut means_after: Vec<f64> = (0..nl)
+                    .map(|i| sse::mul64(means_before[i], f64::from(scales[i])))
+                    .collect();
+                let mut ranks_after: Vec<Rank> = (0..nl)
+                    .map(|i| Rank {
+                        label: labels[i],
+                        prob: means_after[i] as f32,
+                        index: i,
+                    })
+                    .collect();
+                sort_ranks(&mut ranks_after);
+                let mut niter = 0;
+                let mut i = 0usize;
+                while i < nl {
+                    if ranks_before[i].label == ranks_after[i].label {
+                        i += 1;
+                        continue;
+                    }
+                    let j = (0..nl)
+                        .find(|&j| ranks_after[j].label == ranks_before[i].label)
+                        .unwrap_or(nl - 1);
+                    let (ai, bi) = (ranks_after[i].index, ranks_before[i].index);
+                    let diff = sse::sub64(means_before[ai], means_before[bi]);
+                    let avg = sse::div64(sse::add64(means_after[ai], means_after[bi]), 2.0);
+                    means_after[ai] = sse::add64(avg, sse::div64(diff, 4.0));
+                    ranks_after[i].prob = means_after[ai] as f32;
+                    let aj = ranks_after[j].index;
+                    means_after[aj] = sse::sub64(avg, sse::div64(diff, 4.0));
+                    ranks_after[j].prob = means_after[aj] as f32;
                     sort_ranks(&mut ranks_after);
                     i = 0;
                     let over = niter > 9;

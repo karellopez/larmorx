@@ -160,3 +160,16 @@ the label intensities files and the morphs compared.
   rule D measurement through track E's `compare.py trial` (the measuring setting
   `LARMORX_MEASURE_FS1482=morph-inverse`, removed after the measurement: the findings name the commit
   that still has it).
+- 2026-12-20 (relay 75): `program.py` cases for `-bigventricles` (`bigvent`, `renorm-bigvent`,
+  `mapren-bigvent`, `mapren-bigvent-prev`, `-W`, `-write_grad`), `-W` (`W`, `W-from-atlas`,
+  `renorm-W`, `-mean`, `-nocomp`, `-ygrad`, `-align`, `-align-from-atlas`, `renorm2-W`), `write-grad`
+  and `-uncompress` (`uncompress`, `uncompress-r`, `renorm-uncompress`, `renorm-uncompress-W`); the
+  masks of the `#GCMRL#` line's times and of `TIMER_INTERVAL_END`'s line. **The licence guard**: every
+  official run whose options set `DIAG_WRITE` (`-W`, `-write_grad`) is never cached and has its
+  standard output, standard error and every written file (`.gz`/`.mgz` decompressed) scanned for the
+  licence file's lines (SHA-256 of each line; lines of 8 bytes or more as substrings) before anything
+  keeps or prints it; a match deletes the case folder and stops with the counts only (FreeSurfer prints
+  the licence only with a diagnostic level above 0, which these options never set: the findings).
+  `--pins` also prints `mapren-bigvent`'s hashes (`v.mgz` included). `time_bigvent.sh <workspace>
+  <larmorx-freesurfer> [rounds] [threads]`: `-bigventricles` on the mapren case, FreeSurfer and the port
+  alternating.

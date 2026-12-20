@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.4-16 (mris_inflate, the whole program but -sphere, -explode, -lm and -curv)",
- "commit": "ff1ff607bd6b",
+ "commit": "1c720a6a2db9dee1cc9863a41d3effcf55991598",
  "date": "2026-12-20",
  "platform": "Linux x86_64",
  "check_probe": {
@@ -694,26 +694,26 @@
   {
    "case": "nofix",
    "mode": "reproduce",
-   "larmorx_mib": 186.9,
-   "freesurfer_mib": 184.5
+   "larmorx_mib": 185.6,
+   "freesurfer_mib": 184.1
   },
   {
    "case": "nofix",
    "mode": "fix",
-   "larmorx_mib": 186.5,
-   "freesurfer_mib": 184.5
+   "larmorx_mib": 186.1,
+   "freesurfer_mib": 184.1
   },
   {
    "case": "final",
    "mode": "reproduce",
-   "larmorx_mib": 187.6,
-   "freesurfer_mib": 184.5
+   "larmorx_mib": 186.4,
+   "freesurfer_mib": 183.2
   },
   {
    "case": "final",
    "mode": "fix",
-   "larmorx_mib": 187.0,
-   "freesurfer_mib": 184.5
+   "larmorx_mib": 185.8,
+   "freesurfer_mib": 183.2
   }
  ],
  "speed": [
@@ -721,22 +721,22 @@
    "head": "ds000005-sub-01-classic",
    "threads": {
     "1": {
-     "runs": 3,
-     "official_s": 35.27,
-     "port_s": 41.73
+     "runs": 5,
+     "official_s": 28.45,
+     "port_s": 24.25
     },
     "4": {
-     "runs": 3,
-     "official_s": 28.69,
-     "port_s": 33.25
+     "runs": 5,
+     "official_s": 16.76,
+     "port_s": 10.2
     },
     "8": {
-     "runs": 3,
-     "official_s": 26.33,
-     "port_s": 29.83
+     "runs": 5,
+     "official_s": 15.66,
+     "port_s": 9.45
     }
    }
   }
  ],
- "memory_speed_measured": "the speed measured with the build of 4aa02004 (before the distance error's threaded sum of 5786c620), 3 alternating rounds, load 20-30 from two other agents' relays; the memory with this commit's build"
+ "memory_speed_measured": ""
 }

@@ -131,6 +131,31 @@ column changes (`cols.rs`'s `PosRip`, the averaging's flat list) cut the per-nei
 mostly the metric properties (the copy's load and unload, the distances at two hops: §8's open item) and the record
 sweeps (each 464-byte record per vertex per sweep).
 
+Relay 70 (the speed rule met). Causes found with `crates-freesurfer/larmorx-freesurfer-surf/examples/fs_mp_timing.rs`
+(the metric properties' parts timed: the free, the copy's load, its computation, its unload, its release, with a
+digest after) and gdb sampling (`validation/probes/fs-speed/gsample.sh` with `DEPTH=`, `marks.py`):
+(1) the copy (`MRIS_MP`, about 28 MB on ds000005's `lh.smoothwm.nofix`) was made and freed at every call; glibc gave
+its arrays fresh pages each time (445,000 minor page faults a run against FreeSurfer's 81,000; with
+`MALLOC_MMAP_THRESHOLD_` and `MALLOC_TRIM_THRESHOLD_` raised, 46,000): the load took 15-19 ms a call against
+FreeSurfer's 4.4 ms; (2) the values computed on the threads were stored on one (the distances, the normals, the
+vertex areas: at 8 threads the computation still took 1.4 s of 60 calls); (3) the steps FreeSurfer runs on one thread
+were slower per thread (each operation's NaN check). The changes, every value the same: the copy kept between the
+inflation's calls (`SurfGlobals::mp_keep`) and lean (the columns the computation never reads or writes left out:
+the white, pial and white-normal inputs, the canonical coordinates, curvatures and face numbers; the surface keeps
+its own); the load, the unload, the distances, normals and vertex areas in parts on the threads; the averaging, the
+normalized spring term, the tangent planes, the RMS height and the momentum step on the threads (sums whose order
+changes their bits taken in FreeSurfer's order on one thread); plain arithmetic first where a NaN reaches the result
+(the operation computed again with SSE's NaN rules only then). Page faults a run: 140,000. Memory 185.6-186.4 MiB
+(FreeSurfer 183.2-184.1); `mris_smooth`'s calls 178.8-179.9 MiB (its read's lean copy; FreeSurfer 184.0-184.1).
+
+`time_steps.py` (record `docs/validation/freesurfer-mris-inflate.md`, build of 1c720a6a): ds000005's two calls, 5
+alternating rounds, load 12-50 from other agents' runs (mri_ca_register replays among them), sums of the medians:
+FreeSurfer 28.45 / 16.76 / 15.66 s, larmorx 24.25 / 10.20 / 9.45 s at 1 / 4 / 8 threads (0.85x / 0.61x / 0.60x).
+The stage bench at 8 threads (one round, load 13-20): FreeSurfer 7.51 s, the port 4.53 s; FreeSurfer's stages that
+stay ahead at one thread are the metric properties (3.3 against 3.7-3.9 s), the averaging (0.9 against 1.2-1.4 s),
+the normalized spring term (0.9 against 1.2-1.3 s) and the RMS height (1.3 against 1.4 s); the port's tear (0.3
+against 1.1 s) and distance term (1.8-2.2 against 2.5-2.9 s) make up for them.
+
 ## 9. Not ported yet
 
 `MRISinflateToSphere` (`-sphere` without `-explode`), the exploding form (`-explode`: `mrisTearStressedRegions`'

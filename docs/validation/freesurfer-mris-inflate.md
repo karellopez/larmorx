@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_inflate` (replica)
 
-Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `ff1ff607bd6b` with `validation/probes/fs-inflate/record.py` (queue item 3.4-16: the whole program but four paths not ported yet: `-sphere` without `-explode`, `-explode`, `-lm` and `-curv`, which end with an error naming them).
+Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `1c720a6a2db9dee1cc9863a41d3effcf55991598` with `validation/probes/fs-inflate/record.py` (queue item 3.4-16: the whole program but four paths not ported yet: `-sphere` without `-explode`, `-explode`, `-lm` and `-curv`, which end with an error naming them).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_inflate/) on larmorx-freesurfer-deform (the inflation by momentum steps, its gradient terms, the SSE, the integration parameters and their log, the snapshots) and the surface functions of larmorx-freesurfer-surf (the read and write, the neighbourhood and its distances, the metric properties, the gradients' averaging, the RMS height above the tangent planes), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_inflate ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_inflate) and recon-all's recorded calls on the six FreeSurfer reference heads.
@@ -22,18 +22,18 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`: recon-all's two calls on ds000005's left surfaces, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the speed measured with the build of 4aa02004 (before the distance error's threaded sum of 5786c620), 3 alternating rounds, load 20-30 from two other agents' relays; the memory with this commit's build:
+`tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`: recon-all's two calls on ds000005's left surfaces, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `nofix` (reproduce): larmorx 186.9 MiB, FreeSurfer 184.5 MiB.
-- `nofix` (fix): larmorx 186.5 MiB, FreeSurfer 184.5 MiB.
-- `final` (reproduce): larmorx 187.6 MiB, FreeSurfer 184.5 MiB.
-- `final` (fix): larmorx 187.0 MiB, FreeSurfer 184.5 MiB.
+- `nofix` (reproduce): larmorx 185.6 MiB, FreeSurfer 184.1 MiB.
+- `nofix` (fix): larmorx 186.1 MiB, FreeSurfer 184.1 MiB.
+- `final` (reproduce): larmorx 186.4 MiB, FreeSurfer 183.2 MiB.
+- `final` (fix): larmorx 185.8 MiB, FreeSurfer 183.2 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the sum of the calls' medians in seconds (other agents ran beside them); the speed measured with the build of 4aa02004 (before the distance error's threaded sum of 5786c620), 3 alternating rounds, load 20-30 from two other agents' relays; the memory with this commit's build:
+`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the sum of the calls' medians in seconds (other agents ran beside them):
 
-- ds000005-sub-01-classic: 1 thread: FreeSurfer 35.27 s, larmorx 41.73 s (3 runs each); 4 threads: FreeSurfer 28.69 s, larmorx 33.25 s (3 runs each); 8 threads: FreeSurfer 26.33 s, larmorx 29.83 s (3 runs each).
+- ds000005-sub-01-classic: 1 thread: FreeSurfer 28.45 s, larmorx 24.25 s (5 runs each); 4 threads: FreeSurfer 16.76 s, larmorx 10.2 s (5 runs each); 8 threads: FreeSurfer 15.66 s, larmorx 9.45 s (5 runs each).
 
 ## Defects
 

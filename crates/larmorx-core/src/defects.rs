@@ -3801,6 +3801,20 @@ defects! {
         "defect2seg --lh and --rh with fewer than their four words say 'requires three arguments'; larmorx says four by default";
     FS_1508 = "FS-1508", "FreeSurfer", true,
         "defect2seg --s ignores --log and --nolog: the log is always <subject>/scripts/defect2seg.log; larmorx honours them by default";
+    FS_1509 = "FS-1509", "FreeSurfer", true,
+        "mris_remove_intersection ends with status 0 (after its last message) when its output surface cannot be written: larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+    FS_1510 = "FS-1510", "FreeSurfer", true,
+        "mris_remove_intersection's options -V, -map, -notches and -remove-hah given fewer values than they read: FreeSurfer reads past its arguments and crashes (status 139) or, past the end of the list, takes the process's environment strings as names; larmorx gives a clear error by default (status 1; reproduce: the crash, a name past the list's end taken as missing, noted)";
+    FS_1511 = "FS-1511", "FreeSurfer", true,
+        "mris_remove_intersection -notches and -remove-hah with a number that does not parse (a distance, threshold, cluster size, dilation or smoothing count) use a value that was never set; larmorx gives a clear error by default (status 1; reproduce: 0, noted)";
+    FS_1512 = "FS-1512", "FreeSurfer", true,
+        "mris_remove_intersection -notches and -remove-hah end with status 0 when an output (the point set, the cluster volume, the hinge mask) cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
+    FS_1513 = "FS-1513", "FreeSurfer", true,
+        "mris_remove_intersection -notches with a label holding a vertex number beyond the surface's vertices prints the mask's error and goes on as if no label were given; larmorx gives a clear error by default (status 1; reproduce: FreeSurfer's)";
+    FS_1514 = "FS-1514", "FreeSurfer", true,
+        "mris_remove_intersection -notches with a pial surface of fewer vertices than the white surface reads past the pial surface's vertices for a notch's centroid; larmorx gives a clear error by default (status 1; reproduce: those coordinates taken as 0, noted)";
+    FS_1515 = "FS-1515", "FreeSurfer", true,
+        "mris_remove_intersection -remove-hah with an STL output surface writes it and ends with status 1 without its last lines (the STL writer answers 1 when it succeeds); larmorx ends with status 0 after them by default (reproduce: 1)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

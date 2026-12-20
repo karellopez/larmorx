@@ -148,20 +148,21 @@ mod tests {
         let mut errs = Vec::new();
         {
             let s = streams(&g, &mut real);
-            let mut o = s.out();
-            o.write_all(&[b'a'; 5000]).unwrap();
             {
-                let mut e = s.err(&mut errs);
-                // a C library message: no flush
-                e.write_all(b"plain\n").unwrap();
+                let mut o = s.out();
+                o.write_all(&[b'a'; 5000]).unwrap();
+                {
+                    let mut e = s.err(&mut errs);
+                    // a C library message: no flush
+                    e.write_all(b"plain\n").unwrap();
+                }
+                g.stderr.mark_cxx_message();
+                {
+                    let mut e = s.err(&mut errs);
+                    e.write_all(b"error: x\n").unwrap();
+                }
+                o.write_all(b"tail").unwrap();
             }
-            g.stderr.mark_cxx_message();
-            {
-                let mut e = s.err(&mut errs);
-                e.write_all(b"error: x\n").unwrap();
-            }
-            o.write_all(b"tail").unwrap();
-            drop(o);
             s.finish(true);
         }
         // the full buffer, then the rest flushed by the C++ message; the tail lost in a crash

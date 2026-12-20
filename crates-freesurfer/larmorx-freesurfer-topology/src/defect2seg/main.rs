@@ -29,8 +29,8 @@
 //! - **FS-1504**: `Defect2seg-Run-Time-Min` is the seconds divided by 50; corrected: by 60.
 //! - **FS-1505**: without `--s` and `SUBJECTS_DIR` the script stops at its log's `setenv
 //!   SUBJECTS_DIR` line (`Undefined variable.`); corrected: the line left empty.
-//! - **FS-1506**: `--sd <dir>` always ends the script (`setenv: Too many arguments.`);
-//!   corrected: `SUBJECTS_DIR` set to `<dir>`.
+//! - **FS-1506**: `--sd <dir>` always ends the script (`setenv: Too many arguments.`, status 0,
+//!   nothing done); corrected: `SUBJECTS_DIR` set to `<dir>`.
 //! - **FS-1507**: `--lh` and `--rh` without their four words say `requires three arguments`;
 //!   corrected: `four`.
 //! - **FS-1508**: `--log` and `--nolog` are ignored with `--s`; corrected: honoured.
@@ -206,7 +206,11 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     let t_start = larmorx_freesurfer_core::ctime::now();
     // set outdir = `dirname $outputseg`; mkdir -p; pushd; set outdir = `pwd`; popd
     let Some(outputseg) = o.outputseg.clone() else {
-        return sh.stop("outputseg: Undefined variable.");
+        // the substitution fails (outdir empty), then `mkdir -p` and `pushd` of no word
+        let _ = writeln!(sh.err, "outputseg: Undefined variable.");
+        let _ = writeln!(sh.err, "mkdir: missing operand");
+        let _ = writeln!(sh.err, "Try 'mkdir --help' for more information.");
+        return sh.stop("pushd: No other directory.");
     };
     let outdir = csh::dirname(&outputseg);
     sh.mkdir_p(&outdir);
@@ -486,18 +490,20 @@ fn parse_args(sh: &mut Sh, args: &[String], o: &mut Opts) -> Flow {
             "--t" => o.template = Some(take(sh, args, &mut i, &flag, 1)?.remove(0)),
             "--sd" => {
                 let v = take(sh, args, &mut i, &flag, 1)?.remove(0);
-                // FS-1506: `setenv SUBJECTS_DIR = $argv[1]`: three words for setenv
+                // FS-1506: `setenv SUBJECTS_DIR = $argv[1]; shift;`: three words for setenv;
+                // tcsh runs the rest of the line (`shift`) and ends with its status, 0
                 if sh.reproduce() {
                     sh.notice(
                         &FS_1506,
-                        "defect2seg --sd: 'setenv: Too many arguments.', as in FreeSurfer",
+                        "defect2seg --sd: 'setenv: Too many arguments.' and status 0, nothing done, as in FreeSurfer",
                     );
-                    return sh.stop("setenv: Too many arguments.");
+                    let _ = writeln!(sh.err, "setenv: Too many arguments.");
+                    return Err(0);
                 }
                 sh.notice(
                     &FS_1506,
                     format!(
-                        "defect2seg --sd: SUBJECTS_DIR set to '{v}' (FreeSurfer ends with 'setenv: Too many arguments.')"
+                        "defect2seg --sd: SUBJECTS_DIR set to '{v}' (FreeSurfer ends with 'setenv: Too many arguments.' and status 0, nothing done)"
                     ),
                 );
                 sh.env.set("SUBJECTS_DIR", &v);

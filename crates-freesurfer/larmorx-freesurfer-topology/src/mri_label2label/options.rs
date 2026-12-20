@@ -28,12 +28,11 @@ use larmorx_freesurfer_core::version::get_version;
 use larmorx_freesurfer_io::identify::MRI_VOLUME_TYPE_UNKNOWN;
 use larmorx_freesurfer_io::mriio::mri_read_header;
 use larmorx_freesurfer_mri::mri::Mri;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's streams, environment and folder; standard output kept as the C library buffers
 /// it.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b Path>,

@@ -3796,7 +3796,7 @@ defects! {
     FS_1505 = "FS-1505", "FreeSurfer", true,
         "defect2seg without --s stops with 'SUBJECTS_DIR: Undefined variable.' (status 1) when SUBJECTS_DIR is not set, after making its output folder, temporary folder and the log's first lines, although it never uses the subjects folder; larmorx leaves the log line 'setenv SUBJECTS_DIR' empty and goes on by default";
     FS_1506 = "FS-1506", "FreeSurfer", true,
-        "defect2seg --sd <dir> always ends the script with 'setenv: Too many arguments.' (status 1) before anything is done; larmorx sets SUBJECTS_DIR to <dir> by default";
+        "defect2seg --sd <dir> always ends the script with 'setenv: Too many arguments.' and exit status 0, before anything is done: a caller sees success and no outputs; larmorx sets SUBJECTS_DIR to <dir> by default";
     FS_1507 = "FS-1507", "FreeSurfer", true,
         "defect2seg --lh and --rh with fewer than their four words say 'requires three arguments'; larmorx says four by default";
     FS_1508 = "FS-1508", "FreeSurfer", true,

@@ -219,13 +219,13 @@ pub fn cases() -> Vec<(Vec<String>, Vec<String>)> {
         .collect()
 }
 
-fn io() -> (std::io::Sink, std::io::Sink) {
+pub fn io() -> (std::io::Sink, std::io::Sink) {
     (std::io::sink(), std::io::sink())
 }
 
 /// A 32^3 volume of the geometry of the other golden tests (a scanner centre off the origin), its
 /// voxels from `f`.
-fn volume(g: &mut Globals, mtype: i32, f: &dyn Fn(i32, i32, i32) -> i32) -> Mri {
+pub fn volume(g: &mut Globals, mtype: i32, f: &dyn Fn(i32, i32, i32) -> i32) -> Mri {
     let (mut o, mut e) = io();
     let mut m = mri_alloc(g, &mut o, &mut e, N, N, N, mtype).expect("a volume");
     m.vg.xsize = 1.0;
@@ -255,19 +255,19 @@ fn volume(g: &mut Globals, mtype: i32, f: &dyn Fn(i32, i32, i32) -> i32) -> Mri 
 
 /// Twice the distance's square from the voxel's centre to `(cx, cy, cz)` in half voxels: `(2 dx +
 /// 1)^2 + ...`.
-fn d2(x: i32, y: i32, z: i32, c: (i32, i32, i32)) -> i32 {
+pub fn d2(x: i32, y: i32, z: i32, c: (i32, i32, i32)) -> i32 {
     let (dx, dy, dz) = (2 * (x - c.0) + 1, 2 * (y - c.1) + 1, 2 * (z - c.2) + 1);
     dx * dx + dy * dy + dz * dz
 }
 
-fn write_mri(g: &mut Globals, m: &mut Mri, p: &Path) {
+pub fn write_mri(g: &mut Globals, m: &mut Mri, p: &Path) {
     let (mut o, mut e) = io();
     let env = Environment::default();
     let s = p.to_str().expect("a UTF-8 name");
     mri_write(g, &mut o, &mut e, &env, None, m, s, None, -1).expect("written");
 }
 
-fn tessellate(dir: &Path, args: &[&str]) {
+pub fn tessellate(dir: &Path, args: &[&str]) {
     let settings = Settings {
         threads: 1,
         mode: UpstreamDefects::Reproduce,
@@ -283,7 +283,7 @@ fn tessellate(dir: &Path, args: &[&str]) {
 }
 
 /// A surface's vertex positions (the current ones, as read).
-fn positions(g: &mut Globals, p: &Path) -> Vec<[f32; 3]> {
+pub fn positions(g: &mut Globals, p: &Path) -> Vec<[f32; 3]> {
     let env = Environment::from_pairs([("OMP_NUM_THREADS", "1")]);
     let (mut o, mut e) = io();
     let mut sg = SurfGlobals::default();
@@ -320,7 +320,7 @@ fn label(space: &str, pts: &[(i32, [f32; 3], f32)]) -> Vec<u8> {
 }
 
 /// A curvature file of `n` values.
-fn curv(n: usize, faces: i32, f: &dyn Fn(usize) -> f32) -> Vec<u8> {
+pub fn curv(n: usize, faces: i32, f: &dyn Fn(usize) -> f32) -> Vec<u8> {
     let mut b = vec![0xff, 0xff, 0xff];
     for v in [n as i32, faces, 1] {
         b.extend_from_slice(&v.to_be_bytes());

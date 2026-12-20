@@ -101,7 +101,6 @@ use larmorx_freesurfer_volume::ltaapply::devolve_xfm;
 use larmorx_freesurfer_volume::ltaread::lta_read_ex;
 use larmorx_freesurfer_volume::mri2ops::mri_fix_ento_wm;
 use larmorx_freesurfer_volume::voxops::mri_seg_id_list;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 use larmorx_freesurfer_volumes::mri_segstats::main::RegLta;
 
 use super::options::{
@@ -121,12 +120,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = crate::cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut e = streams.err(&mut terr);
+        let mut o = streams.out();
         let mut r = Run {
-            out: &mut cout,
-            err: &mut terr,
+            out: &mut o,
+            err: &mut e,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -136,15 +137,9 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     // a crash loses what the C library had not written yet
-    let keep = if (i32::from(status) == SEGFAULT || i32::from(status) == ABORTED)
-        && g.notices.reproduce()
-    {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    let crashed =
+        (i32::from(status) == SEGFAULT || i32::from(status) == ABORTED) && g.notices.reproduce();
+    streams.finish(crashed);
     g.notices.print(err);
     status
 }

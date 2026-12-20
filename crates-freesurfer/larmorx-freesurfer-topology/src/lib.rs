@@ -17,6 +17,7 @@
 
 use larmorx_freesurfer_core::run::Program;
 
+pub mod cstdout;
 pub mod defect2seg;
 pub mod mri_label2label;
 pub mod mri_tessellate;

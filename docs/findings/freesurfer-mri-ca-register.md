@@ -1195,3 +1195,13 @@ Still not ported in `mri_ca_register` (each ends with "is not ported yet"): `-al
 `gcamWriteDiagnostics`, `bin_smooth.mgz`: they need the `DIAG` variable, which the licence rule keeps
 out of every official run). `l_dtrans`, `l_binary`, `l_area_smoothness`, `constrain_jacobian` and
 `GCAMregrid` have no option in `mri_ca_register`.
+
+## Speed of `-bigventricles` (relay 75, a first look)
+
+`validation/probes/fs-careg/time_bigvent.sh` (the mapren case, `-bigventricles -levels 1 -n 1`, FreeSurfer and the
+port alternating, 3 rounds each, boxed; other agents' runs on the machine, load 7 to 15): 1 thread FreeSurfer 0.87 to
+0.88 s, the port 0.73 to 0.74 s; 4 threads FreeSurfer 0.48 to 0.51 s, the port 1.13 to 1.16 s; 8 threads FreeSurfer
+0.53 to 0.54 s, the port 1.48 to 1.49 s. On this 16^3 grid the port's threads cost more than they save (each
+parallel step starts its threads; the ventricles' descent makes thousands of such steps): not yet at FreeSurfer's speed
+above one thread. ds000005's recorded inputs (`-bigventricles -levels 1 -n 1`): FreeSurfer at one thread spends about
+50 minutes per ventricle registration (three per run).

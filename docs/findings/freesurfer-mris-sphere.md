@@ -74,3 +74,12 @@ threads.
 `-adaptive` (`mrisAdaptiveTimeStep`), `-NLDIST` (`mrisComputeNonlinearDistanceTerm` and its SSE), and the environment's
 `FS_DISTURB_DISTANCES` (`MRISdisturbOriginalDistances`), `FS_SPHERE` / `FS_PLANE` (`MRISstoreAnalyticDistances`): each
 ends with an error naming it.
+
+## 6. FS-120 (rule D, for `mris_sphere`)
+
+FS-120 (the default metric properties leave the faces' angles unwritten) waited for `mris_sphere`'s port. In
+`mris_sphere` the angles are read only by the angle term (`l_angle`: 0 in both recorded calls; `MRISunfold` sets
+`l_angle = ANGLE_AREA_SCALE × l_area` with `ANGLE_AREA_SCALE` 0.0, so only `-q -angle w` weighs it), by the SSE's angle
+sum (`relevant_angle`, which `SSE_TERMS` never adds) and by `mrisComputeError` (the `-debug` status lines). So the
+recorded calls and every default path give the same bits whatever FS-120's switch: no measurable effect here; the
+measurement remains `mris_register`'s.

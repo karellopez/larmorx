@@ -29,8 +29,11 @@ edges, the 13-character word types, the owner's missing lines, `readBrukerVolume
 voxel-to-RAS matrix). **Part 8 (§56-64) by its relay 36 (2026-12-17)**, the same way (§64's plan on the same probe,
 rebuilt with part 8's commands; parts 1 to 7's hashes checked on the rebuilt probe, all unchanged; §56 to §63 read
 through as a clean-room reader: each returned error's code, `Gerror` otherwise unchanged, `ImageFree`, the pixel sizes
-`ImageCopy` does not copy, the byte conversion in words). Each part says which of its functions FreeSurfer runs on
-threads (§1, §10, §19, §25, §34, §40, §48, §56: none). Only the
+`ImageCopy` does not copy, the byte conversion in words). **Part 9 (§65-74, fs.labels' text colour tables) by its
+relay 37 (2026-12-20)**, the same way (§74's plan on the same probe, rebuilt with part 9's commands; parts 1 to 8's
+hashes checked on the rebuilt probe, six moved on memory lines only; §65 to §73 read through as a clean-room reader
+against the probe's lines: the head schemas' `schema` line, the rest as written). Each part says which of its
+functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -2856,7 +2859,8 @@ with a 1,024-byte buffer (a longer line is taken in pieces of 1,023 bytes, each 
 ends what the line holds), numbers and names with `sscanf` (`%d`, `%s`; `specs/freesurfer-maths.md`
 §18.1 for `errno`). "Standard output" messages are `printf`s. The random colours come from fs.core's
 `randomNumber(0, 255)` rounded by `nint` (`specs/freesurfer-core.md` §9 and §11: the stream
-`setRandomSeed` starts, `FREESURFER_SEED` or the clock when none was set).
+`setRandomSeed` starts, `FREESURFER_SEED` or the clock when none was set). None of part 9's functions runs on
+threads in FreeSurfer: one answer at any thread count.
 
 ## 66. Reading a text colour table (`CTABreadASCII`, `CTABreadASCII2`)
 

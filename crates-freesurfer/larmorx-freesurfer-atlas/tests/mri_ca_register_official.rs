@@ -749,8 +749,8 @@ fn temporal_white_matter_points_give_the_official_outputs() {
 
 /// `-bigventricles` on the `-renorm_map` case's inputs (relay 75; `program.py`'s
 /// `MAPREN["bigvent"]`, its official pins by `--pins`): the ventricles registered three times
-/// (`GCAMregisterVentricles`), `v.mgz` (the last grown ventricle estimate). Reproduce at 1 and 3
-/// threads: the official outputs; the default: FS-20 corrected, so the ventricle and caudate
+/// (`GCAMregisterVentricles`), `v.mgz` (the last grown ventricle estimate). Reproduce at 3
+/// threads: the official outputs; the default (1 thread): FS-20 corrected, so the ventricle and caudate
 /// histograms count their samples and the robust fits set the threshold (FreeSurfer's count none
 /// on integer images: `caudate distribution could not be robustly estimated`).
 const BIGVENT_STDOUT_SHA256: &str =

@@ -1142,7 +1142,7 @@ with `most_likely_label`, `GCAMcomputeVentricleExpansionGradient`, `grow_ventric
 `Gdiag_no` comes only from `-V` and `DIAG_NO`, which the probes refuse. The official runs with
 `DIAG_WRITE` went through `program.py`'s `licence_guard` anyway (never cached; standard output,
 standard error and every written file, compressed ones decompressed, scanned for the licence file's
-lines by SHA-256 and as substrings): 20 runs, 0 matches.
+lines by SHA-256 and as substrings): 25 runs, 0 matches.
 
 - `write_snapshot` (`utils/gcamorph.cpp` 5070-5232) in fs.gca `gcam_snapshot.rs`: the input morphed
   to the atlas (`GCAMmorphToAtlas`, or with `-FROM_ATLAS` the means' field `GCAMmorphFieldFromAtlas`)

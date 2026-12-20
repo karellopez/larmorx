@@ -249,8 +249,9 @@ reset on, **one agent at a time**, to save usage:
 - **Merges:** a batch every two or three relays (or once a day), verified while the next relay works (machine
   time, not usage); main CI-green before a relay that depends on the batch starts.
 - **Usage:** the pace line again (30 % at the weekly reset plus 10 % a day; `usage.py check` before every
-  relay). A relay costs about 0.5 to 0.7 % of the week, so about 14 relays a day at most; the orchestrator starts
-  a fresh session at clean stops (its long context is the costliest actor).
+  relay). A relay costs about 1.4 % of the week with the orchestrator's share (measured 2026-12-20), so about 8
+  relays a day, counted per calendar day (the user, 2026-12-20; decision log); the orchestrator starts a fresh session
+  at clean stops (its long context is the costliest actor).
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.

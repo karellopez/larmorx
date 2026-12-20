@@ -401,8 +401,8 @@ pub fn merge_neighboring_defects(io: &mut Io, mris: &mut Mris, mut dl: DefectLis
             }
         }
         let mut merged = false;
-        for j in 1..ndefects + 1 {
-            if nd[j] < 2 {
+        for (j, &count) in nd.iter().enumerate().skip(1) {
+            if count < 2 {
                 continue;
             }
             merged = true;

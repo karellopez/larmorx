@@ -110,7 +110,7 @@ pub fn build_corrected(
     mp::compute_metric_properties(g, sg, io, mris)?;
 
     let mut new_nvertices = 0i32;
-    for vno in 0..nv {
+    for (vno, trans) in vertex_trans.iter_mut().enumerate() {
         if vno as i32 == g.gdiag_no {
             diag_break();
         }
@@ -133,7 +133,7 @@ pub fn build_corrected(
         )?;
         mc.topology_mut(dst).num = mris.topology(vno).num;
         mc.vertex_mut(dst).border = 0;
-        vertex_trans[vno] = new_nvertices;
+        *trans = new_nvertices;
         new_nvertices += 1;
     }
     for d in &dl.defects {

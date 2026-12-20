@@ -445,7 +445,7 @@ pub fn curvature_log_likelihood(
             bin
         }
     };
-    let (w, h) = (mri_k1_k2.width as i32, mri_k1_k2.height as i32);
+    let (w, h) = (mri_k1_k2.width, mri_k1_k2.height);
     let (xs, ys) = (mri_k1_k2.xstart, mri_k1_k2.ystart);
     let (xz, yz) = (mri_k1_k2.vg.xsize, mri_k1_k2.vg.ysize);
     for i in 0..usize::try_from(tp.nvertices).unwrap_or(0) {
@@ -797,8 +797,8 @@ pub fn compute_defect_statistics(
             f3(-1.0 / f64::from(k2m))
         );
         let (mut k1, mut vk1, mut k2, mut vk2) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-        for i in 0..mri_k1_k2.width as i32 {
-            for j in 0..mri_k1_k2.height as i32 {
+        for i in 0..mri_k1_k2.width {
+            for j in 0..mri_k1_k2.height {
                 let c = fvox(g, io.err, mri_k1_k2, i, j)?;
                 let val = add(mri_k1_k2.xstart, mul(i as f32, mri_k1_k2.vg.xsize));
                 k1 = add(k1, mul(val, c));

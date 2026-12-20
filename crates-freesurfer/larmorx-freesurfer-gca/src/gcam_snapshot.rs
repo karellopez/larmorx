@@ -237,11 +237,11 @@ pub fn write_snapshot(
             mri_write(g, out, err, env, dir, m, &fname, None, MGZ_INTENT_UNKNOWN)?;
         }
     }
-    if parms.diag_morph_from_atlas == 0 || parms.diag_write_snapshots != 0 {
-        if let Some(m) = morphed.as_ref() {
-            let size = g.image_size;
-            (diag.views)(g, out, err, dir, m, &base_name, size)?;
-        }
+    if (parms.diag_morph_from_atlas == 0 || parms.diag_write_snapshots != 0)
+        && let Some(m) = morphed.as_ref()
+    {
+        let size = g.image_size;
+        (diag.views)(g, out, err, dir, m, &base_name, size)?;
     }
     if env.get("GCAM_WRITE_SAMPLES").is_some() || env.get("GCAM_WRITE_LABELS").is_some() {
         not_ported(

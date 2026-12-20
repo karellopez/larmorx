@@ -22,7 +22,7 @@ pub struct Image {
 /// `data` as bytes when every value is exactly one (the same bits back as `f32`, so `-0.0`
 /// and fractions are not).
 fn pack(data: &[f32]) -> Option<Vec<u8>> {
-    let exact = |v: f32| v >= 0.0 && v <= 255.0 && (v as u8 as f32).to_bits() == v.to_bits();
+    let exact = |v: f32| (0.0..=255.0).contains(&v) && (v as u8 as f32).to_bits() == v.to_bits();
     if data.par_iter().with_min_len(1 << 16).all(|&v| exact(v)) {
         Some(
             data.par_iter()

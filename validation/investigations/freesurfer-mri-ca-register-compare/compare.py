@@ -1035,6 +1035,17 @@ def wide_limits(b: dict | None) -> tuple[float, float]:
             max(FLOOR["disp_p95_mm"], b["disp_p95_avg_mm"] + f * b["disp_p95_sd_mm"]))  # fmt: skip
 
 
+#: The left-hemisphere structures of the judged set and their right homologues (FreeSurfer's colour
+#: table: Left-* and Right-*), for the sides line of the whole-trial verdict.
+HOMOLOGUES = {2: 41, 3: 42, 4: 43, 5: 44, 7: 46, 8: 47, 10: 49, 11: 50, 12: 51, 13: 52, 17: 53, 18: 54,
+              26: 58, 28: 60, 30: 62, 31: 63}  # fmt: skip
+
+
+def side_of(key: str) -> str:
+    k = int(key)
+    return "left" if k in HOMOLOGUES else "right" if k in HOMOLOGUES.values() else "midline"
+
+
 def whole_trial(summaries: dict[str, dict]) -> tuple[bool | None, list[str]]:
     """The whole-trial rule (``WHOLE_RULE``, the spec's §6.3 item 11) on the heads' summaries; None (no
     verdict) while a head is incomplete or fewer than the six trial heads are judged."""
@@ -1076,6 +1087,14 @@ def whole_trial(summaries: dict[str, dict]) -> tuple[bool | None, list[str]]:
     ]  # fmt: skip
     ok = all(c for _, c in checks)
     lines = [f"  {'ok' if c else 'FAILS'}: {t}" for t, c in checks]
+    # For information, not the verdict: the misses' sides (the spec's §6.3 item 11, relay 37: a program as
+    # good as FreeSurfer puts about 41 % of its volume misses on left structures, ``asymmetry.py``).
+    sides = {"left": 0, "right": 0, "midline": 0}
+    for s in summaries.values():
+        for k in s["misses"]:
+            sides[side_of(k)] += 1
+    lines.append("  for information: structures with a miss by side: "
+                 + ", ".join(f"{k} {v}" for k, v in sides.items()))  # fmt: skip
     why = [t.split(":")[0] for t, c in checks if not c]
     return ok, [f"WHOLE TRIAL (the rule of §6.3 item 11): {'PASS' if ok else 'FAIL'}"
                 + (f" ({'; '.join(why)})" if why else ""), *lines]  # fmt: skip

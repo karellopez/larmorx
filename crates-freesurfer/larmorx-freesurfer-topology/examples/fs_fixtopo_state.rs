@@ -16,6 +16,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_defect::correct::{Correction, correct_topology, defect_distributions};
+use larmorx_freesurfer_defect::tessellate::{Inputs, tessellate_defect_head};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_topology::mris_fix_topology::main::{Run, prepare};
@@ -84,15 +85,44 @@ fn main() {
     };
     // the per-defect distributions, every defect in turn
     let mut hd = Vec::new();
+    let mut tabs = Vec::new();
     for i in 0..st.dl.ndefects() {
         defect_distributions(&mut g, None, &mut p.mris, &mut st, i);
         for h in [&st.h_white, &st.h_gray, &st.h_border, &st.h_grad] {
             hd.push(h.clone());
         }
+        let inp = Inputs {
+            mri: &p.mri,
+            h_k1: &st.h_k1,
+            h_k2: &st.h_k2,
+            mri_k1_k2: &st.mri_k1_k2,
+            mri_gray_white: &st.mri_gray_white,
+            h_dot: &st.h_dot,
+        };
+        let mut io = Io {
+            out: &mut out,
+            err: &mut err,
+            env: &env,
+        };
+        let t = tessellate_defect_head(
+            &mut g,
+            &mut p.sg,
+            &mut io,
+            &p.mris,
+            &st.corrected.mris,
+            &mut st.dl.defects[i],
+            &st.corrected.vertex_trans,
+            &inp,
+            &st.h_white,
+            &st.h_gray,
+            &parms,
+        )
+        .expect("the edge table");
+        tabs.push(t.unwrap_or_default());
     }
     let mris = &p.mris;
     let mut b = Vec::new();
-    b.extend_from_slice(b"FIXTOPO2");
+    b.extend_from_slice(b"FIXTOPO3");
     wi(&mut b, mris.nvertices);
     wi(&mut b, mris.nfaces);
     wi(&mut b, st.dl.ndefects() as i32);
@@ -202,6 +232,34 @@ fn main() {
     }
     for h in &hd {
         histo(&mut b, h);
+    }
+    for (d, t) in st.dl.defects.iter().zip(&tabs) {
+        for f in [
+            d.white_mean,
+            d.gray_mean,
+            d.white_mean_ll,
+            d.gray_mean_ll,
+            d.k1_mean,
+            d.k2_mean,
+        ] {
+            wf(&mut b, f);
+        }
+        wi(&mut b, t.et.len() as i32);
+        wi(&mut b, t.npairs);
+        wi(&mut b, t.ndiscarded);
+        for e in &t.et {
+            wi(&mut b, e.vno1);
+            wi(&mut b, e.vno2);
+            wf(&mut b, e.len);
+            wi(&mut b, i32::from(e.used));
+        }
+        wi(&mut b, t.es.len() as i32);
+        for e in &t.es {
+            wi(&mut b, e.n);
+            wi(&mut b, e.vno1);
+            wi(&mut b, e.vno2);
+            wi(&mut b, e.segment);
+        }
     }
     for vno in 0..mris.nvertices as usize {
         let v = mris.vertex(vno);

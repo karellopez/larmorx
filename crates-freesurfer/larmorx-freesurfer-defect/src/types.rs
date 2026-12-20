@@ -40,14 +40,8 @@ pub const MAX_DEFECTS: usize = 25_000;
 /// `MAX_INT_FACES`: the size of the ambiguous-face search's list.
 pub const MAX_INT_FACES: usize = 100_000;
 
-/// `EDGE`: two vertices, a length and a use count.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Edge {
-    pub vno1: i32,
-    pub vno2: i32,
-    pub len: f32,
-    pub used: i16,
-}
+/// `EDGE`: two vertices, a length and a use count (fs.surf's, for `edgesIntersect`).
+pub use larmorx_freesurfer_surf::edges::Edge;
 
 /// `FACE_DEFECT_LIST`: for each face of the surface, the overlapping faces found with it (empty:
 /// `nfaces` 0, no list).

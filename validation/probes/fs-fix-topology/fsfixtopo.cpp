@@ -28,6 +28,123 @@ static void histo(FILE *fp, HISTOGRAM *h)
   for (int i = 0; i < h->nbins; i++) wf(fp, h->counts[i]);
 }
 
+
+// part 3a: mrisTessellateDefect_wkr's edge table (mrisurf_defect.cpp 11218-11545, unchanged but for
+// the diagnostic branches), returned instead of searched
+static EDGE *probe_edge_table(MRIS *mris, MRIS *mris_corrected, DEFECT *defect, int *vertex_trans, MRI *mri,
+                              int *pnedges, int *pnpairs, int *pndiscarded, ES **pes, int *pnes)
+{
+  static int vlist[MAX_DEFECT_VERTICES];
+  int i, j, n, nvertices, nedges, ndiscarded, nes;
+  VERTEX *v, *v2;
+  EDGE *et;
+  double x, y, z, xv, yv, zv, val, total, dx, dy, dz, d, wval, gval, Ix, Iy, Iz;
+  float norm1[3], norm2[3], nx, ny, nz;
+  ES *es;
+  for (nes = nvertices = i = 0; i < defect->nvertices; i++)
+    if (defect->status[i] == KEEP_VERTEX) vlist[nvertices++] = defect->vertices[i];
+  for (i = 0; i < defect->nborder; i++) vlist[nvertices++] = defect->border[i];
+  *pnedges = *pnpairs = *pndiscarded = *pnes = 0;
+  *pes = NULL;
+  if (nvertices == 0) return NULL;
+  nedges = (nvertices * (nvertices - 1)) / 2;
+  et = (EDGE *)calloc(nedges, sizeof(EDGE));
+  n = 0;
+  for (i = 0; i < nvertices; i++) {
+    v = &mris->vertices[vlist[i]];
+    for (j = i + 1; j < nvertices; j++, n++) {
+      mrisComputeOrigNormal(mris, vlist[i], norm1);
+      mrisComputeOrigNormal(mris, vlist[j], norm2);
+      nx = (norm1[0] + norm2[0]) / 2;
+      ny = (norm1[1] + norm2[1]) / 2;
+      nz = (norm1[2] + norm2[2]) / 2;
+      total = sqrt(nx * nx + ny * ny + nz * nz);
+      if (FZERO(total)) total = 1;
+      nx /= total;
+      ny /= total;
+      nz /= total;
+      v2 = &mris->vertices[vlist[j]];
+      x = (v->origx + v2->origx) / 2;
+      y = (v->origy + v2->origy) / 2;
+      z = (v->origz + v2->origz) / 2;
+      mriSurfaceRASToVoxel(x, y, z, &xv, &yv, &zv);
+      MRIsampleVolumeGradient(mri, xv, yv, zv, &Ix, &Iy, &Iz);
+      et[n].vno1 = vertex_trans[vlist[i]];
+      et[n].vno2 = vertex_trans[vlist[j]];
+      wval = (v->val2 + v2->val2) / 2;
+      gval = (v->val2bak + v2->val2bak) / 2;
+      x = v->origx;
+      y = v->origy;
+      z = v->origz;
+      mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total = fabs(val - gval);
+      mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - wval);
+      x = v2->origx;
+      y = v2->origy;
+      z = v2->origz;
+      mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - gval);
+      mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - wval);
+      dx = v2->origx - v->origx;
+      dy = v2->origy - v->origy;
+      dz = v2->origz - v->origz;
+      for (d = .1; d <= .9; d += .1) {
+        x = v->origx + d * dx;
+        y = v->origy + d * dy;
+        z = v->origz + d * dz;
+        mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+        MRIsampleVolume(mri, xv, yv, zv, &val);
+        total += fabs(val - gval);
+        mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+        MRIsampleVolume(mri, xv, yv, zv, &val);
+        total += fabs(val - wval);
+      }
+      et[n].len = total / (4.0 + 18.0);
+      if (edgeExists(mris_corrected, et[n].vno1, et[n].vno2)) et[n].used = USED_IN_TESSELLATION;
+      if (!edgeExists(mris, vlist[i], vlist[j]))
+        et[n].len += 100;
+      else {
+        if (et[n].used == USED_IN_TESSELLATION) continue;
+        et[n].used = USED_IN_ORIGINAL_TESSELLATION;
+        nes++;
+      }
+    }
+  }
+  for (ndiscarded = i = 0; i < nedges; i++) {
+    if (et[i].used != USED_IN_TESSELLATION) continue;
+    for (j = i + 1; j < nedges; j++) {
+      if (et[j].used == USED_IN_TESSELLATION) continue;
+      if (edgesIntersect(mris_corrected, &et[i], &et[j])) {
+        ndiscarded++;
+        if (j < nedges - 1) memmove(&et[j], &et[j + 1], (nedges - j - 1) * sizeof(EDGE));
+        nedges--;
+        j--;
+      }
+    }
+  }
+  qsort(et, nedges, sizeof(EDGE), compare_edge_length);
+  es = (ES *)malloc((nes + 1) * sizeof(ES));
+  for (nes = i = 0; i < nedges; i++)
+    if (et[i].used == USED_IN_ORIGINAL_TESSELLATION) {
+      es[nes].vno1 = et[i].vno1;
+      es[nes].vno2 = et[i].vno2;
+      es[nes].segment = -1;
+      es[nes++].n = i;
+    }
+  *pnedges = nedges;
+  *pnpairs = n;
+  *pndiscarded = ndiscarded;
+  *pes = es;
+  *pnes = nes;
+  return et;
+}
+
 int main(int argc, char *argv[])
 {
   if (argc != 6 || strcmp(argv[1], "state")) {
@@ -306,6 +423,11 @@ int main(int argc, char *argv[])
   mrisMarkAllDefects(mris, dl, 0);
   // the per-defect distributions, every defect in turn (no retessellation between them here)
   HISTOGRAM **hd = (HISTOGRAM **)calloc(4 * (dl->ndefects + 1), sizeof(HISTOGRAM *));
+  struct Tab {
+    EDGE *et;
+    ES *es;
+    int nedges, npairs, ndiscarded, nes;
+  } *tabs = (struct Tab *)calloc(dl->ndefects + 1, sizeof(struct Tab));
   for (i = 0; i < dl->ndefects; i++) {
     mrisMarkAllDefects(mris, dl, 1);
     mrisComputeGrayWhiteBorderDistributions(mris, mri, &dl->defects[i], h_white, h_gray, h_border, h_grad);
@@ -314,12 +436,19 @@ int main(int argc, char *argv[])
     hd[4 * i + 1] = HISTOcopy(h_gray, NULL);
     hd[4 * i + 2] = HISTOcopy(h_border, NULL);
     hd[4 * i + 3] = HISTOcopy(h_grad, NULL);
+    // part 3a: the head of mrisTessellateDefect (its message, the statistics, the edge table)
+    defect = &dl->defects[i];
+    fprintf(stderr, "CORRECTING DEFECT %d (vertices=%d, convex hull=%d, v0=%d)\n", defect->defect_number,
+            defect->nvertices, defect->nchull, defect->vertices[0]);
+    computeDefectStatistics(mri, mris, defect, h_white, h_gray, mri_gray_white, h_k1, h_k2, mri_k1_k2, 0);
+    tabs[i].et = probe_edge_table(mris, mris_corrected, defect, vertex_trans, mri, &tabs[i].nedges,
+                                  &tabs[i].npairs, &tabs[i].ndiscarded, &tabs[i].es, &tabs[i].nes);
   }
 
   // the dump (the format of fs_fixtopo_state.rs)
   FILE *fp = fopen(argv[2], "wb");
   if (!fp) return 4;
-  fwrite("FIXTOPO2", 1, 8, fp);
+  fwrite("FIXTOPO3", 1, 8, fp);
   wi(fp, mris->nvertices);
   wi(fp, mris->nfaces);
   wi(fp, dl->ndefects);
@@ -386,6 +515,29 @@ int main(int argc, char *argv[])
     for (unsigned k = 0; k < 8; k++) wf(fp, fl[k]);
   }
   for (i = 0; i < 4 * dl->ndefects; i++) histo(fp, hd[i]);
+  // part 3a's dump: per defect its statistics and edge table
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    float fl[] = {defect->white_mean, defect->gray_mean, defect->white_mean_ll, defect->gray_mean_ll,
+                  defect->k1_mean, defect->k2_mean};
+    for (unsigned k = 0; k < 6; k++) wf(fp, fl[k]);
+    wi(fp, tabs[i].nedges);
+    wi(fp, tabs[i].npairs);
+    wi(fp, tabs[i].ndiscarded);
+    for (n = 0; n < tabs[i].nedges; n++) {
+      wi(fp, tabs[i].et[n].vno1);
+      wi(fp, tabs[i].et[n].vno2);
+      wf(fp, tabs[i].et[n].len);
+      wi(fp, tabs[i].et[n].used);
+    }
+    wi(fp, tabs[i].nes);
+    for (n = 0; n < tabs[i].nes; n++) {
+      wi(fp, tabs[i].es[n].n);
+      wi(fp, tabs[i].es[n].vno1);
+      wi(fp, tabs[i].es[n].vno2);
+      wi(fp, tabs[i].es[n].segment);
+    }
+  }
   for (vno = 0; vno < mris->nvertices; vno++) {
     VERTEX const *v = &mris->vertices[vno];
     float fl[] = {v->x, v->y, v->z, v->nx, v->ny, v->nz, v->k1, v->k2, v->area, v->val, v->val2, v->val2bak};

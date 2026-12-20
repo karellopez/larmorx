@@ -602,3 +602,186 @@ pub fn compute_gray_white_border_distributions(
     }
     mark_defect(mris, defect, 0);
 }
+
+/// One histogram's mean and variance over its bins holding at least 1 % of its largest count
+/// (each bin's value its lower edge, `bins[n] - bin_size / 2` in `double` made `float`; the sums in
+/// `float`); the variance `max(0, E[x²] - mean²)`.
+fn histo_mean_var(h: &Histogram) -> (f32, f32) {
+    let n = usize::try_from(h.nbins).unwrap_or(0);
+    let mut max = 0.0f32;
+    for &c in &h.counts[..n] {
+        if c > max {
+            max = c;
+        }
+    }
+    let (mut total, mut mean, mut var) = (0.0f32, 0.0f32, 0.0f32);
+    for k in 0..n {
+        let val = sub64(f64::from(h.bins[k]), f64::from(h.bin_size) / 2.0) as f32;
+        if f64::from(h.counts[k]) < f64::from(max) / 100.0 {
+            continue;
+        }
+        mean = add(mean, larmorx_freesurfer_core::sse::mul(val, h.counts[k]));
+        var = add(
+            var,
+            larmorx_freesurfer_core::sse::mul(larmorx_freesurfer_core::sse::mul(val, val), h.counts[k]),
+        );
+        total = add(total, h.counts[k]);
+    }
+    mean = div(mean, total);
+    var = div(var, total);
+    var = sub(var, larmorx_freesurfer_core::sse::mul(mean, mean));
+    if var < 0.0 {
+        var = 0.0;
+    }
+    (mean, var)
+}
+
+/// `computeDefectStatistics(mri, mris, defect, h_white, h_gray, mri_gw, h_k1, h_k2, mri_k1_k2,
+/// verbose)`: the defect's mean voxel position and intensity over its vertices' original positions
+/// (`float` sums); the white and gray histograms' means and variances ([`histo_mean_var`]): the
+/// defect's `white_mean` and `gray_mean`, and their logs (`float`) of the histograms' counts at
+/// `nint(mean)` (clamped) as `white_mean_ll`, `gray_mean_ll`; the principal-curvature histograms'
+/// means as `k1_mean`, `k2_mean`. With `verbose` the location, the intensities (also from the
+/// joint histogram) and the curvatures (also from the joint image) are printed on standard error.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_defect_statistics(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mri: &Mri,
+    mris: &Mris,
+    defect: &mut Defect,
+    h_white: &Histogram,
+    h_gray: &Histogram,
+    mri_gw: &Mri,
+    h_k1: &Histogram,
+    h_k2: &Histogram,
+    mri_k1_k2: &Mri,
+    verbose: bool,
+) -> Result<(), Fatal> {
+    use larmorx_freesurfer_core::cstd::fmt_f;
+    use larmorx_freesurfer_core::sse::mul;
+    let (mut cx, mut cy, mut cz, mut ival) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    for &vno in &defect.vertices {
+        let v = mris.vertex(vno as usize);
+        let (x, y, z) = (v.origx, v.origy, v.origz);
+        let (xv, yv, zv) = to_voxel(g, sg, io, f64::from(x), f64::from(y), f64::from(z))?;
+        cx = add(cx, xv as f32);
+        cy = add(cy, yv as f32);
+        cz = add(cz, zv as f32);
+        let mut int_val = 0.0;
+        sample_volume(g, io.err, mri, xv, yv, zv, &mut int_val);
+        ival = add(ival, int_val as f32);
+    }
+    let nv = defect.vertices.len() as f32;
+    cx = div(cx, nv);
+    cy = div(cy, nv);
+    cz = div(cz, nv);
+    ival = div(ival, nv);
+    if verbose {
+        let _ = write!(
+            io.err,
+            "   computing statistics for defect {}: {} vertices\n   location: [ ({},{},{}) - average intensity = {} ]\n",
+            defect.defect_number,
+            defect.vertices.len(),
+            cvtt(cx),
+            cvtt(cy),
+            cvtt(cz),
+            fmt_f(f64::from(ival), 3, 3)
+        );
+    }
+    let (white_val, wv) = histo_mean_var(h_white);
+    let (gray_val, gv) = histo_mean_var(h_gray);
+    if verbose {
+        let f2 = |x: f64| fmt_f(x, 2, 2);
+        let _ = writeln!(
+            io.err,
+            "      -gray ( {} , {} )  -white ( {} , {} )",
+            f2(f64::from(gray_val)),
+            f2(f64::from(larmorx_freesurfer_core::sse::sqrt(gv))),
+            f2(f64::from(white_val)),
+            f2(f64::from(larmorx_freesurfer_core::sse::sqrt(wv)))
+        );
+        let (mut mw, mut mg, mut vw, mut vg) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        for i in 0..256 {
+            for j in 0..256 {
+                let c = fvox(g, io.err, mri_gw, i, j)?;
+                let val = i as f32;
+                mw = add(mw, mul(val, c));
+                vw = add(vw, mul(mul(val, val), c));
+                let val = j as f32;
+                mg = add(mg, mul(val, c));
+                vg = add(vg, mul(mul(val, val), c));
+            }
+        }
+        vw = sub(vw, mul(mw, mw));
+        vg = sub(vg, mul(mg, mg));
+        let _ = writeln!(
+            io.err,
+            "      -gray ( {} , {} )  -white ( {} , {} ) ",
+            f2(f64::from(mg)),
+            f2(f64::from(larmorx_freesurfer_core::sse::sqrt(vg))),
+            f2(f64::from(mw)),
+            f2(f64::from(larmorx_freesurfer_core::sse::sqrt(vw)))
+        );
+    }
+    let (mw, mg) = (white_val, gray_val);
+    defect.white_mean = mw;
+    defect.gray_mean = mg;
+    let bw = 0.max((h_white.nbins - 1).min(nint(g, f64::from(mw))));
+    defect.white_mean_ll = log_f(g, h_white.counts[bw as usize]);
+    let bg = 0.max((h_gray.nbins - 1).min(nint(g, f64::from(mg))));
+    defect.gray_mean_ll = log_f(g, h_gray.counts[bg as usize]);
+    if verbose {
+        let _ = writeln!(
+            io.err,
+            "      -intensity ({} [log = {} ]- {} [log = {} ])",
+            fmt_f(f64::from(mg), 0, 6),
+            fmt_f(f64::from(defect.gray_mean_ll), 0, 6),
+            fmt_f(f64::from(mw), 0, 6),
+            fmt_f(f64::from(defect.white_mean_ll), 0, 6)
+        );
+    }
+    let (k1m, vk1) = histo_mean_var(h_k1);
+    defect.k1_mean = k1m;
+    let (k2m, vk2) = histo_mean_var(h_k2);
+    defect.k2_mean = k2m;
+    if verbose {
+        let f3 = |x: f64| fmt_f(x, 3, 3);
+        let _ = writeln!(
+            io.err,
+            "      -curv (k1={} ({}) , r1 = {} | k2={} ({}), r2 = {} )",
+            f3(f64::from(k1m)),
+            f3(f64::from(larmorx_freesurfer_core::sse::sqrt(vk1))),
+            f3(-1.0 / f64::from(k1m)),
+            f3(f64::from(k2m)),
+            f3(f64::from(larmorx_freesurfer_core::sse::sqrt(vk2))),
+            f3(-1.0 / f64::from(k2m))
+        );
+        let (mut k1, mut vk1, mut k2, mut vk2) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        for i in 0..mri_k1_k2.width as i32 {
+            for j in 0..mri_k1_k2.height as i32 {
+                let c = fvox(g, io.err, mri_k1_k2, i, j)?;
+                let val = add(mri_k1_k2.xstart, mul(i as f32, mri_k1_k2.vg.xsize));
+                k1 = add(k1, mul(val, c));
+                vk1 = add(vk1, mul(mul(val, val), c));
+                let val = add(mri_k1_k2.ystart, mul(j as f32, mri_k1_k2.vg.ysize));
+                k2 = add(k2, mul(val, c));
+                vk2 = add(vk2, mul(mul(val, val), c));
+            }
+        }
+        vk1 = sub(vk1, mul(k1, k1));
+        vk2 = sub(vk2, mul(k2, k2));
+        let _ = writeln!(
+            io.err,
+            "      -curv (k1={} ({}) , r1 = {} | k2={} ({}), r2 = {} )",
+            f3(f64::from(k1)),
+            f3(f64::from(larmorx_freesurfer_core::sse::sqrt(vk1))),
+            f3(-1.0 / f64::from(k1)),
+            f3(f64::from(k2)),
+            f3(f64::from(larmorx_freesurfer_core::sse::sqrt(vk2))),
+            f3(-1.0 / f64::from(k2))
+        );
+    }
+    Ok(())
+}

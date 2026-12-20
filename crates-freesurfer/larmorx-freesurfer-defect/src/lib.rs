@@ -14,4 +14,5 @@ pub mod correct;
 pub mod corrected;
 pub mod segment;
 pub mod stats;
+pub mod tessellate;
 pub mod types;

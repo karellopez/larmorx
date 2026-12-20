@@ -17,7 +17,7 @@ CFIELDS = ("x y z origx origy origz cx cy cz tx ty tz nx ny nz val val2 val2bak 
 
 def parse(path):
     b = open(path, "rb").read()
-    assert b[:8] == b"FIXTOPO2", path
+    assert b[:8] == b"FIXTOPO3", path
     p = 8
     out = []
 
@@ -87,6 +87,15 @@ def parse(path):
             out.append((f"defect {d} h_{h} head", (n, w(), w(), w())))
             out.append((f"defect {d} h_{h} bins", tuple(w() for _ in range(n))))
             out.append((f"defect {d} h_{h} counts", tuple(w() for _ in range(n))))
+    # part 3a: per defect its statistics and edge table
+    for d in range(nd):
+        for f in "white_mean gray_mean white_mean_ll gray_mean_ll k1_mean k2_mean".split():
+            out.append((f"defect {d} {f}", w()))
+        ne, npairs, ndisc = i32(), i32(), i32()
+        out.append((f"defect {d} edge counts", (ne, npairs, ndisc)))
+        out.append((f"defect {d} edges", tuple((i32(), i32(), w(), i32()) for _ in range(ne))))
+        nes = i32()
+        out.append((f"defect {d} es", tuple((i32(), i32(), i32(), i32()) for _ in range(nes))))
     for v in range(nv):
         for f in "x y z nx ny nz k1 k2 area val val2 val2bak".split():
             out.append((f"after vertex {v} {f}", w()))

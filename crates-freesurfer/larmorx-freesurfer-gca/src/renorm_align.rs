@@ -408,7 +408,7 @@ fn structure_voxels(
                 }
             }
             // this part on this thread (its notices and messages in FreeSurfer's order)
-            None => region_voxels(g, err, &cx, z0, z1, &mut lists)?,
+            None => region_voxels(g, err, cx, z0, z1, &mut lists)?,
         }
     }
     Ok(lists)

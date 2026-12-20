@@ -458,11 +458,6 @@ fn ventricle_expansion_gradient(
     Ok(())
 }
 
-/// One pass of `grow_ventricles`: the ventricle volume dilated (into `dilated`, made at the first
-/// pass), the border (dilated minus the volume, into `border`), and each border voxel (in the
-/// voxel list's order) whose input window of `wsize` has its largest value below `thresh` added
-/// to the ventricles; both work volumes cleared. The count added.
-#[allow(clippy::too_many_arguments)]
 /// `MRImaxInNbhd(inputs, wsize, x, y, z, 0)` read straight from the volume's buffer (relay 76,
 /// speed only: FreeSurfer's loop of `MRIgetVoxVal` calls was the growth's largest cost): the
 /// window through the volume's own index tables, the largest value from -1e10 in `double` (NaNs
@@ -510,6 +505,11 @@ fn max_in_nbhd_fast(
     (max_val < 2147483648.0 && max_val > -2147483649.0).then_some(max_val as i32)
 }
 
+/// One pass of `grow_ventricles`: the ventricle volume dilated (into `dilated`, made at the first
+/// pass), the border (dilated minus the volume, into `border`), and each border voxel (in the
+/// voxel list's order) whose input window of `wsize` has its largest value below `thresh` added
+/// to the ventricles; both work volumes cleared. The count added.
+#[allow(clippy::too_many_arguments)]
 fn grow_pass(
     g: &mut Globals,
     out: &mut dyn Write,

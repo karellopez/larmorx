@@ -278,8 +278,8 @@ environment: its licence check prints the licence file from a diagnostic level o
    `-dt_dec`, `-hvariable`, `-angle`, `-area`, `-avgs`, `-nbrs` (1, 3), `-sulc`, `-name`, `-scale 0`, `-scale_brain`,
    `-mm`, `-save-sulc`, `-T`, `-threads`, `-seed`, `-rusage` (also last), `-lh`, `-rh`, an output in a subfolder, a
    surface named without a hemisphere; the help (`--help`, `-u`, `-h`, `-?`, an unknown option, `-` alone), the
-   version, missing values, a missing input. Streams compared with the resource usage's values and the minutes
-   masked. The replica gives the same exit statuses, streams and files in all 52 cases.
+   version, missing values, a missing input, one run with `FREESURFER_logSSE=1` (§5). Streams compared with the resource usage's values and the minutes
+   masked. The replica gives the same exit statuses, streams and files in all 51 cases.
 3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_inflate_golden.rs`): the official
    program's hash equals the replica's `reproduce` hash.
 

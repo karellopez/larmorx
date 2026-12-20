@@ -12,7 +12,7 @@
 pub(crate) const BLOCK: usize = 1 << 15;
 
 /// Below this many iterations the loop runs on one thread (starting threads would cost more).
-pub(crate) const MIN_PARALLEL: usize = 4096;
+pub const MIN_PARALLEL: usize = 4096;
 
 /// `for i in 0..n { let t = value(&state, i); store(&mut state, i, t) }` with the values of each
 /// block computed on up to `threads` threads (contiguous runs of iterations, one per thread) and
@@ -255,7 +255,7 @@ where
 
 /// Contiguous parts of `0..n`, one per thread, the `k`-th from `k n / t` to `(k + 1) n / t`; one
 /// part (all of it) with one thread or fewer than [`MIN_PARALLEL`] items (relay 70 of track D).
-pub(crate) fn parts(threads: usize, n: usize) -> Vec<(usize, usize)> {
+pub fn parts(threads: usize, n: usize) -> Vec<(usize, usize)> {
     if threads <= 1 || n < MIN_PARALLEL {
         return vec![(0, n)];
     }
@@ -264,7 +264,7 @@ pub(crate) fn parts(threads: usize, n: usize) -> Vec<(usize, usize)> {
 }
 
 /// `s` cut at the parts' bounds (the parts cover `0..s.len()` in order, as [`parts`] makes them).
-pub(crate) fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mut [T]> {
+pub fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mut [T]> {
     let mut out = Vec::with_capacity(parts.len());
     let mut rest = s;
     let mut pos = 0;
@@ -282,7 +282,7 @@ pub(crate) fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mu
 /// bounds), each part on its own thread (one part on the calling thread); the results in the
 /// parts' order. Each call writes only its own views, so the outputs are the one thread's at
 /// any count (relay 70 of track D).
-pub(crate) fn run_parts<C, R, F>(parts: &[(usize, usize)], items: Vec<C>, f: F) -> Vec<R>
+pub fn run_parts<C, R, F>(parts: &[(usize, usize)], items: Vec<C>, f: F) -> Vec<R>
 where
     C: Send,
     R: Send,

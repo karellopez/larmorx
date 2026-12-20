@@ -335,74 +335,122 @@ pub fn normalized_spring_term(
     }
     let dist_scale = spring_scale(mris);
     let num = f64::from(topology::valid_vertices(mris));
-    let mut dot_total = 0.0f64;
     let n = nverts(mris);
+    if n == 0 {
+        // `dot_avg` 0/num, nothing to change
+        return NO_ERROR;
+    }
     let pr = PosRip::of(mris);
-    for vno in 0..n {
-        let (sx, sy, sz, nx, ny, nz) = {
+    // relay 70 of track D (speed): each part of the vertices on its own thread, its vertices'
+    // terms added to their own gradients; the dot products' terms come back in vertex order and
+    // are summed here as FreeSurfer's loop sums them, so the result is the one thread's at any
+    // count (FreeSurfer runs this loop on one thread)
+    let ps = par::parts(g.threads, n);
+    let gdiag_no = g.gdiag_no;
+    let Mris {
+        vertices,
+        vertices_topology,
+        ..
+    } = &mut *mris;
+    let tops = &vertices_topology
+        .as_deref()
+        .expect("MRIS::vertices_topology is NULL")[..n];
+    let verts = &mut vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
+    let parts = par::run_parts(&ps, par::cut(verts, &ps), |lo, hi, vs| {
+        let mut terms = Vec::with_capacity(hi - lo);
+        let mut line = None;
+        for (k, v) in vs.iter_mut().enumerate() {
+            let vno = lo + k;
             if pr.rip[vno] != 0 {
                 continue;
             }
-            let v = mris.vertex(vno);
             let c = pr.pos[vno];
-            let vt = mris.topology(vno);
-            let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
+            let vnum = usize::try_from(tops[vno].vnum).unwrap_or(0);
+            let list: &[i32] = if vnum == 0 {
+                &[]
+            } else {
+                &tops[vno]
+                    .v
+                    .as_deref()
+                    .expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
+            };
+            // plain arithmetic first: the same operations in the same order give the same bits
+            // unless a NaN arises, and a NaN reaches the sum (a difference or sum with a NaN is
+            // a NaN), so only a NaN sum is computed again with SSE's NaN rules
+            let mut s = [0.0f32; 3];
             let mut count = 0i32;
-            for &m in nbrs(mris, vno, vt.vnum) {
+            for &m in list {
                 let j = usize::try_from(m).expect("a neighbour outside the surface");
                 if pr.rip[j] != 0 {
                     continue;
                 }
                 let p = pr.pos[j];
-                sx = add(sx, sub(p[0], c[0]));
-                sy = add(sy, sub(p[1], c[1]));
-                sz = add(sz, sub(p[2], c[2]));
+                s = [s[0] + (p[0] - c[0]), s[1] + (p[1] - c[1]), s[2] + (p[2] - c[2])];
                 count += 1;
             }
             if count == 0 {
                 continue;
             }
+            for i in 0..3 {
+                if s[i].is_nan() {
+                    let mut e = 0.0f32;
+                    for &m in list {
+                        let j = usize::try_from(m).expect("a neighbour outside the surface");
+                        if pr.rip[j] == 0 {
+                            e = add(e, sub(pr.pos[j][i], c[i]));
+                        }
+                    }
+                    s[i] = e;
+                }
+            }
             let multiplier = div(dist_scale, count as f32);
-            (
-                mul(sx, multiplier),
-                mul(sy, multiplier),
-                mul(sz, multiplier),
-                v.nx,
-                v.ny,
-                v.nz,
-            )
-        };
-        let dot = add(add(mul(nx, sx), mul(ny, sy)), mul(nz, sz));
-        dot_total = add64(dot_total, mul64(l_spring, f64::from(dot)));
-        let (px, py, pz) = (
-            mul64(l_spring, f64::from(sx)),
-            mul64(l_spring, f64::from(sy)),
-            mul64(l_spring, f64::from(sz)),
-        );
-        let v = mris.vertex_mut(vno);
-        v.dx = add64(f64::from(v.dx), px) as f32;
-        v.dy = add64(f64::from(v.dy), py) as f32;
-        v.dz = add64(f64::from(v.dz), pz) as f32;
-        if vno as i32 == g.gdiag_no {
-            let _ = writeln!(
-                out,
-                "v {vno} spring norm term: ({}, {}, {})",
-                f(px, 3),
-                f(py, 3),
-                f(pz, 3)
+            let (sx, sy, sz) = (
+                mul(s[0], multiplier),
+                mul(s[1], multiplier),
+                mul(s[2], multiplier),
             );
+            let dot = add(add(mul(v.nx, sx), mul(v.ny, sy)), mul(v.nz, sz));
+            terms.push(mul64(l_spring, f64::from(dot)));
+            let (px, py, pz) = (
+                mul64(l_spring, f64::from(sx)),
+                mul64(l_spring, f64::from(sy)),
+                mul64(l_spring, f64::from(sz)),
+            );
+            v.dx = add64(f64::from(v.dx), px) as f32;
+            v.dy = add64(f64::from(v.dy), py) as f32;
+            v.dz = add64(f64::from(v.dz), pz) as f32;
+            if vno as i32 == gdiag_no {
+                line = Some(format!(
+                    "v {vno} spring norm term: ({}, {}, {})",
+                    f(px, 3),
+                    f(py, 3),
+                    f(pz, 3)
+                ));
+            }
+        }
+        (terms, line)
+    });
+    let mut dot_total = 0.0f64;
+    for (terms, line) in parts {
+        for t in terms {
+            dot_total = add64(dot_total, t);
+        }
+        // the loop prints nothing else: the vertex's line after it is in the same place
+        if let Some(l) = line {
+            let _ = writeln!(out, "{l}");
         }
     }
     let dot_avg = div64(dot_total, num) as f32;
-    for vno in 0..n {
-        let v = mris.vertex_mut(vno);
-        if v.ripflag != 0 {
-            continue;
+    par::run_parts(&ps, par::cut(verts, &ps), |_, _, vs| {
+        for v in vs.iter_mut() {
+            if v.ripflag != 0 {
+                continue;
+            }
+            v.dx = sub(v.dx, mul(dot_avg, v.nx));
+            v.dy = sub(v.dy, mul(dot_avg, v.ny));
+            v.dz = sub(v.dz, mul(dot_avg, v.nz));
         }
-        v.dx = sub(v.dx, mul(dot_avg, v.nx));
-        v.dy = sub(v.dy, mul(dot_avg, v.ny));
-        v.dz = sub(v.dz, mul(dot_avg, v.nz));
-    }
+    });
     NO_ERROR
 }
 

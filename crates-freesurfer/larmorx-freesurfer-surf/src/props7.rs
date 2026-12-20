@@ -90,27 +90,68 @@ pub fn average_gradients(
     let n = nverts(mris);
     // which vertices change: unripped, with an unripped neighbour (counted with repeats); their
     // unripped neighbours in one flat list (`nb[offs[vno]..offs[vno + 1]]`, relay 69 of track D:
-    // no list allocated per vertex per call, the flags read from a column)
-    let rip: Vec<bool> = (0..n).map(|vno| mris.vertex(vno).ripflag != 0).collect();
-    let mut offs: Vec<u32> = Vec::with_capacity(n + 1);
-    let mut nb: Vec<u32> = Vec::new();
-    offs.push(0);
-    for vno in 0..n {
-        if !rip[vno] {
-            let vt = mris.topology(vno);
-            let k = usize::try_from(vt.vnum).unwrap_or(0);
-            for &x in &vt.v.as_deref().unwrap_or(&[])[..k] {
-                if !rip[x as usize] {
-                    nb.push(x as u32);
-                }
+    // no list allocated per vertex per call, the flags read from a column); relay 70: the flags,
+    // the gradients and each part's lists made on the run's threads, the lists joined in order
+    let ps = crate::par::parts(g.threads, n);
+    let (verts, tops) = if n == 0 {
+        (&[][..], &[][..])
+    } else {
+        (
+            &mris.vertices.as_deref().expect("MRIS::vertices is NULL")[..n],
+            &mris
+                .vertices_topology
+                .as_deref()
+                .expect("MRIS::vertices_topology is NULL")[..n],
+        )
+    };
+    let mut rip = vec![false; n];
+    let mut cur: Vec<[f32; 3]> = vec![[0.0; 3]; n];
+    {
+        let views: Vec<_> = crate::par::cut(&mut rip, &ps)
+            .into_iter()
+            .zip(crate::par::cut(&mut cur, &ps))
+            .collect();
+        crate::par::run_parts(&ps, views, |lo, hi, (r, c)| {
+            for (k, v) in verts[lo..hi].iter().enumerate() {
+                r[k] = v.ripflag != 0;
+                c[k] = [v.dx, v.dy, v.dz];
             }
-        }
-        offs.push(nb.len() as u32);
+        });
+    }
+    let rip = &rip;
+    let parts: Vec<(Vec<u32>, Vec<u32>)> =
+        crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
+            let (mut ends, mut nb) = (Vec::with_capacity(hi - lo), Vec::new());
+            for vno in lo..hi {
+                if !rip[vno] {
+                    let vt = &tops[vno];
+                    let k = usize::try_from(vt.vnum).unwrap_or(0);
+                    for &x in &vt.v.as_deref().unwrap_or(&[])[..k] {
+                        if !rip[x as usize] {
+                            nb.push(x as u32);
+                        }
+                    }
+                }
+                ends.push(nb.len() as u32);
+            }
+            (ends, nb)
+        });
+    let mut offs: Vec<u32> = Vec::with_capacity(n + 1);
+    let mut nb: Vec<u32> = Vec::with_capacity(parts.iter().map(|p| p.1.len()).sum());
+    offs.push(0);
+    for (ends, part) in parts {
+        let base = nb.len() as u32;
+        offs.extend(ends.into_iter().map(|e| base + e));
+        nb.extend_from_slice(&part);
     }
     let list = |vno: usize| &nb[offs[vno] as usize..offs[vno + 1] as usize];
-    let lonely = (0..n)
-        .filter(|&vno| list(vno).iter().any(|&x| list(x as usize).is_empty()))
-        .count();
+    let lonely: usize = crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
+        (lo..hi)
+            .filter(|&vno| list(vno).iter().any(|&x| list(x as usize).is_empty()))
+            .count()
+    })
+    .into_iter()
+    .sum();
     if lonely > 0 {
         g.notices.add(
             &FS_379,
@@ -130,40 +171,65 @@ pub fn average_gradients(
         }
         sg.avg_gradients_optimize = Some(!suppress);
     }
-    let mut cur: Vec<[f32; 3]> = (0..n)
-        .map(|vno| {
-            let v = mris.vertex(vno);
-            [v.dx, v.dy, v.dz]
-        })
-        .collect();
     let mut next = cur.clone();
     // the reciprocal of each list's count with the vertex, once
-    let inv: Vec<f32> = (0..n)
-        .map(|vno| div(1.0, (list(vno).len() + 1) as f32))
-        .collect();
+    let mut inv = vec![0.0f32; n];
+    {
+        let views = crate::par::cut(&mut inv, &ps);
+        crate::par::run_parts(&ps, views, |lo, hi, out| {
+            for vno in lo..hi {
+                out[vno - lo] = div(1.0, (list(vno).len() + 1) as f32);
+            }
+        });
+    }
+    // relay 70 of track D: each pass on the run's threads in contiguous parts of the vertices, as
+    // FreeSurfer's OpenMP loop over its chunks; a vertex reads only the previous pass, so each
+    // pass is the one thread's at any count
     for _ in 0..num_avgs {
-        for vno in 0..n {
-            let l = list(vno);
-            if l.is_empty() {
-                continue;
-            }
-            let mut d = cur[vno];
-            for &x in l {
-                let c = cur[x as usize];
-                for k in 0..3 {
-                    d[k] = add(d[k], c[k]);
+        let views = crate::par::cut(&mut next, &ps);
+        let cur_r = &cur;
+        crate::par::run_parts(&ps, views, |lo, hi, out| {
+            for vno in lo..hi {
+                let l = list(vno);
+                if l.is_empty() {
+                    continue;
                 }
+                // plain arithmetic first (relay 70 of track D, speed): the same operations in
+                // the same order give the same bits unless a NaN arises, and a NaN in a sum
+                // reaches its product (a sum or product with a NaN is a NaN), so only a NaN
+                // result is computed again with SSE's NaN rules
+                let mut d = cur_r[vno];
+                for &x in l {
+                    let c = cur_r[x as usize];
+                    d = [d[0] + c[0], d[1] + c[1], d[2] + c[2]];
+                }
+                let r = inv[vno];
+                let mut o = [d[0] * r, d[1] * r, d[2] * r];
+                for k in 0..3 {
+                    if o[k].is_nan() {
+                        let mut e = cur_r[vno][k];
+                        for &x in l {
+                            e = add(e, cur_r[x as usize][k]);
+                        }
+                        o[k] = mul(e, r);
+                    }
+                }
+                out[vno - lo] = o;
             }
-            let r = inv[vno];
-            next[vno] = [mul(d[0], r), mul(d[1], r), mul(d[2], r)];
-        }
+        });
         std::mem::swap(&mut cur, &mut next);
     }
-    for (vno, c) in cur.iter().enumerate() {
-        if !list(vno).is_empty() {
-            let v = mris.vertex_mut(vno);
-            [v.dx, v.dy, v.dz] = *c;
-        }
+    if n > 0 {
+        let cur = &cur;
+        let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
+        let views = crate::par::cut(verts, &ps);
+        crate::par::run_parts(&ps, views, |lo, _, vs| {
+            for (k, v) in vs.iter_mut().enumerate() {
+                if !list(lo + k).is_empty() {
+                    [v.dx, v.dy, v.dz] = cur[lo + k];
+                }
+            }
+        });
     }
     if let Some(d) = diag {
         let v = mris.vertex(d);

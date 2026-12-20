@@ -446,6 +446,8 @@ int main(int argc, char *argv[])
     ES *es2;
     SEGMENTATION *seg;
     int **orders;
+    int **patches;  // part 4: each first patch's retessellation, as a record
+    int nfaces_after;
   } *tabs = (struct Tab *)calloc(dl->ndefects + 1, sizeof(struct Tab));
   for (i = 0; i < dl->ndefects; i++) {
     mrisMarkAllDefects(mris, dl, 1);
@@ -512,13 +514,56 @@ int main(int argc, char *argv[])
         generateOrdering(&dp, t->seg, p);
         t->orders[p] = dp.ordering;
       }
+      // part 4: each first patch retessellated as mrisDefectPatchFitness begins (7444-7454:
+      // retessellateDefect, detectDefectFaces, computePatchEulerNumber, orientDefectFaces) and
+      // recorded, then the state put back as it ends (7491-7505)
+      t->patches = (int **)calloc(t->max_patches + 1, sizeof(int *));
+      for (int p = 0; p < t->max_patches; p++) {
+        DP dp;
+        memset(&dp, 0, sizeof(dp));
+        dp.nedges = nedges;
+        dp.defect = defect;
+        dp.etable = etable;
+        dp.ordering = t->orders[p];
+        dp.retessellation_mode = USE_ALL_VERTICES;
+        defect->vertex_trans = vertex_trans;
+        retessellateDefect(mris, mris_corrected, t->dvs, &dp);
+        detectDefectFaces(mris_corrected, &dp);
+        int euler = computePatchEulerNumber(mris_corrected, &dp);
+        orientDefectFaces(mris_corrected, &dp);
+        int nrec = 7 + dp.tp.nedges + 2 * dp.tp.nvertices + 3 * dp.tp.nfaces;
+        int *r = (int *)calloc(nrec + 1, sizeof(int)), k = 0;
+        r[k++] = nrec;
+        r[k++] = euler;
+        r[k++] = dp.tp.nedges;
+        r[k++] = dp.tp.nvertices;
+        r[k++] = dp.tp.ninside;
+        r[k++] = dp.tp.ndiscarded;
+        r[k++] = dp.tp.nfaces;
+        r[k++] = mris_corrected->nfaces;
+        for (n = 0; n < dp.tp.nedges; n++) r[k++] = dp.tp.edges[n];
+        for (n = 0; n < dp.tp.nvertices; n++) {
+          r[k++] = dp.tp.vertices[n];
+          r[k++] = mris_corrected->vertices[dp.tp.vertices[n]].undefval;
+        }
+        for (n = 0; n < dp.tp.nfaces; n++)
+          for (int c = 0; c < 3; c++) r[k++] = mris_corrected->faces[dp.tp.faces[n]].v[c];
+        t->patches[p] = r;
+        mrisRestoreVertexState(mris_corrected, t->dvs);
+        for (int j = 0; j < nedges; j++) {
+          if (etable->edges[j].used == USED_IN_NEW_TESSELLATION) etable->edges[j].used = NOT_USED;
+          if (etable->edges[j].used == USED_IN_BOTH_TESSELLATION) etable->edges[j].used = USED_IN_ORIGINAL_TESSELLATION;
+        }
+        TPfree(&dp.tp);
+      }
+      t->nfaces_after = mris_corrected->nfaces;
     }
   }
 
   // the dump (the format of fs_fixtopo_state.rs)
   FILE *fp = fopen(argv[2], "wb");
   if (!fp) return 4;
-  fwrite("FIXTOPO4", 1, 8, fp);
+  fwrite("FIXTOPO5", 1, 8, fp);
   wi(fp, mris->nvertices);
   wi(fp, mris->nfaces);
   wi(fp, dl->ndefects);
@@ -680,6 +725,9 @@ int main(int argc, char *argv[])
     }
     for (int p = 0; p < t->max_patches; p++)
       for (n = 0; n < t->nedges; n++) wi(fp, t->orders[p][n]);
+    for (int p = 0; p < t->max_patches; p++)
+      for (n = 0; n <= t->patches[p][0]; n++) wi(fp, t->patches[p][n]);
+    wi(fp, t->nfaces_after);
   }
   fclose(fp);
   (void)mri_wm;

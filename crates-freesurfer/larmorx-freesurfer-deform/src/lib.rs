@@ -20,6 +20,7 @@
 //! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`.
 #![forbid(unsafe_code)]
 
+pub mod addface;
 pub mod areaterms;
 pub mod curv;
 pub mod dxyz;

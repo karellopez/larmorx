@@ -13,8 +13,10 @@
 pub mod correct;
 pub mod corrected;
 pub mod dvs;
+pub mod greatarc;
 pub mod optimal;
 pub mod patch;
+pub mod retess;
 pub mod segment;
 pub mod segmentation;
 pub mod stats;

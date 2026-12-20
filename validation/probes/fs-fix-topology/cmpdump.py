@@ -63,7 +63,7 @@ CFIELDS = [
 def parse(path):
     with open(path, "rb") as fh:
         b = fh.read()
-    assert b[:8] == b"FIXTOPO4", path
+    assert b[:8] == b"FIXTOPO5", path
     p = 8
     out = []
 
@@ -188,6 +188,13 @@ def parse(path):
             out.append((f"defect {d} segment {k}", (n, block(n))))
         for k in range(mp):
             out.append((f"defect {d} order {k}", block(nedges_of[d])))
+        # part 4: each first patch's retessellation (euler, counts, nfaces of the surface, edges,
+        # vertices with undefval, faces), then the face count after the state was put back
+        for k in range(mp):
+            n = i32()
+            out.append((f"defect {d} patch {k} counts", tuple(i32() for _ in range(7))))
+            out.append((f"defect {d} patch {k} lists", block(n - 7)))
+        out.append((f"defect {d} nfaces after", i32()))
     assert p == len(b), (path, p, len(b))
     return out
 

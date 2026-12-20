@@ -28,14 +28,16 @@ use crate::types::{Defect, Edge, TopologyParms};
 use crate::volume::{DefectVolume, defect_volume_likelihood, mri_defect_volume};
 
 /// The search's state across defects (FreeSurfer's function statics): the weights read from the
-/// environment once, the count of searched defects (`dno`), the movie frame number and the vertex
-/// state record's hash clock.
+/// environment once, the count of searched defects (`dno`), the movie frame number, the vertex
+/// state record's hash clock and the crossing tests' state.
 #[derive(Clone, Debug)]
 pub struct GaStatics {
     pub first_time: bool,
     pub dno: i32,
     pub nmovies: i32,
     pub clock: HashClock,
+    /// The crossing tests' run-long state.
+    pub ist: crate::retess::IntersectStatics,
 }
 
 impl Default for GaStatics {
@@ -45,6 +47,7 @@ impl Default for GaStatics {
             dno: 0,
             nmovies: 1,
             clock: HashClock::default(),
+            ist: crate::retess::IntersectStatics::default(),
         }
     }
 }

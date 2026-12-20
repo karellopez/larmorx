@@ -127,7 +127,7 @@ CASES = [
     # the port's paths not ported yet, and the diagnostic options: the port only
     ("lm", ["-q", "-lm", "-a", "8", "lh.in", "lh.out"], False),
     ("adaptive", ["-q", "-adaptive", "-a", "8", "lh.in", "lh.out"], False),
-    ("nldist", ["-q", "-NLDIST", "0.5", "-a", "8", "lh.in", "lh.out"], False),
+    ("nldist", ["-q", "-seed", "3", "-NLDIST", "0.5", "-a", "8", "lh.in", "lh.out"], False),
     ("nldistfull", ["-seed", "5", "-NLDIST", "0.3", "-a", "16", "lh.in", "lh.out"], False),
     ("lmfull", ["-seed", "5", "-lm", "-a", "16", "rh.in", "rh.out"], False),
     ("adaptivefull", ["-seed", "5", "-adaptive", "-a", "16", "lh.in", "lh.out"], False),

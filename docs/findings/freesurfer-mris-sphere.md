@@ -70,10 +70,12 @@ threads.
 
 ## 5. Not ported yet
 
-`-T` (`MRIStransform` with an `LTA` and a volume), `-expand` (`MRISexpandSurface`), `-lm` (`mrisLineMinimizeSearch`),
-`-adaptive` (`mrisAdaptiveTimeStep`), `-NLDIST` (`mrisComputeNonlinearDistanceTerm` and its SSE), and the environment's
+`-T` (`MRIStransform` with an `LTA` and a volume), `-expand` (`MRISexpandSurface`), and the environment's
 `FS_DISTURB_DISTANCES` (`MRISdisturbOriginalDistances`), `FS_SPHERE` / `FS_PLANE` (`MRISstoreAnalyticDistances`): each
-ends with an error naming it.
+ends with an error naming it. `-lm` (`mrisLineMinimizeSearch`), `-adaptive` (`mrisAdaptiveTimeStep`) and `-NLDIST`
+(`mrisComputeNonlinearDistanceTerm`, `NonlinearDistanceSSE`) are ported (relay 72). In
+`mrisComputeNonlinearDistanceTerm` (C++), `exp(-1 * ratio)` and `sqrt` of a `float` resolve to the `float` overloads
+(`expf`, `sqrtf`); its scale has no sphere branch (unlike `mrisComputeDistanceTerm`'s).
 
 ## 6. FS-120 (rule D, for `mris_sphere`)
 

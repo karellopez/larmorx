@@ -3,8 +3,7 @@
 Status: in progress (queue item 3.4-17): the command line, the preparation, the inflation to a sphere, the quick
 spherical unfolding (`-q`), the unfolding without it, the removal of negative faces by smoothing, what it prints and
 writes, every message, the exit statuses, the defects with their switches and the validation plan (§14). Not yet
-described (the replica does not have them yet): `-T` (a linear transform and a volume), `-expand`, `-lm` (the binary
-line search), `-adaptive`, `-NLDIST`. Written by the replica's author (track D, relay 72) as the spec writer:
+described (the replica does not have them yet): `-T` (a linear transform and a volume) and `-expand`. Written by the replica's author (track D, relay 72) as the spec writer:
 behaviour, maths, conventions and messages, for the clean room, which works from this file, the library modules'
 specs and black-box runs of the official program only:
 
@@ -41,7 +40,7 @@ standard error:
 | `--help`, `--usage` | the help (§15) on standard output, status 1 | |
 | `--version` | the version line on standard error, status 1 | |
 | `-dist w` | distance weight (`%f` scan; unchanged when none) | `l_dist = %2.3f` |
-| `-lm` | the binary line search (not in the replica yet) | `integrating using binary search line minimization` |
+| `-lm` | the binary line search (§5) | `integrating using binary search line minimization` |
 | `-avgs n` | `atoi`: smooth the original positions `n` times | `smoothing original positions %d times before computing metrics` |
 | `-rotate a b g` | `atof` each (degrees, stored as float) | `rotating brain by (%2.1f, %2.1f, %2.1f)` |
 | `-openmp n`, `-threads n` | the thread count (`atoi`; below 1: 1) | `Setting OMP_NUM_THREADS=%d` |
@@ -52,7 +51,7 @@ standard error:
 | `-curv w`, `-area w`, `-spring w`, `-tspring w`, `-angle w` | weights (`%f` scans) | `using l_curv = %2.3f` (and `l_area`, `l_spring`, `l_tspring`, `l_angle`) |
 | `-iarea w`, `-itol x`, `-in n`, `-idt x`, `-iavgs n`, `-inlarea w`, `-ispring w` | the inflation's area weight, tolerance, steps, step, averages, nonlinear area, spring (`atof`/`atoi`) | `inflation l_area = %2.3f`, `inflation tol = %2.3f`, `inflation iterations = %d`, `inflation dt = %f`, `inflation averages = %d`, `inflation l_nlarea = %2.3f`, `inflation l_spring = %2.3f` |
 | `-itspring w`, `-convex w`, `-expand w`, `-spring_norm w`, `-sphere w` | the inflation's tangential spring, convexity, expansion, normalized spring, sphere weights (`%f`) | `using inflation l_tspring = %2.3f`, `using l_convex = %2.3f`, `using l_expand = %2.3f`, `using l_spring_norm = %2.3f`, `using l_sphere = %2.3f` |
-| `-adaptive` | adaptive steps (not in the replica yet) | `using adaptive time step integration` |
+| `-adaptive` | adaptive steps (§5) | `using adaptive time step integration` |
 | `-nbrs n` | neighbourhood size (`atoi`) | `using neighborhood size=%d` |
 | `-name s` | base name (FS-1533 at 1,024 bytes) | `using base name = %s` |
 | `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 1, ERROR_BADPARM's code as the core spec gives it) | `using tol = %2.2e` |
@@ -179,13 +178,49 @@ order to 0). The SSE's total gains `wn × error` after the negative-area term an
    `v <g> curvature = %2.5f, position = (%2.3f,%2.3f,%2.3f)`.
 3. Steps `t = t0 ... t0 + N − 1`: with a curvature weight the second fundamental form; the gradient cleared; the
    distance term; the area terms (above); the gradient averaged `a` times (§104.1); the spring, tangential spring
-   and quadratic curvature terms; the step: momentum (the momentum time step with momentum, step, `τ` and `a`), or
-   the line minimization (`specs/mris_inflate.md` §4b with the ellipsoid projection: the longest step `12.2 / μ`);
+   and quadratic curvature terms; the step: momentum (the momentum time step with momentum, step, `τ` and `a`), the
+   line minimization (`specs/mris_inflate.md` §4b with the ellipsoid projection: the longest step `12.2 / μ`), the
+   line search or the adaptive step (below);
    the projection back (§154); the metric properties; the SSE `S'`. A small step: `(S − S') / S < τ` (when `S` is
    not FZERO): 50,000 in a row or 15,000 in all (each other step takes 0.25 back from the total) end the steps. The
    step count raised; the status (§11). With the write bit and snapshots asked, every `n`-th step a snapshot. The
    steps end when `S'` is FZERO, when `100 (S − S') / S' < τ`, or when the step taken was FZERO; `S = S'`.
 4. The SSE once more. The steps taken returned.
+
+**The nonlinear distance term** (`-NLDIST w`, before the distance term; nothing when FZERO(w)): the scale 1 for a
+patch, `sqrtf(orig_area ⊘ total_area)` for a parameterized sphere, else `sqrtf(orig_area ⊘ (total_area ⊖ neg_area))`
+while `neg_area < total_area`, else `sqrtf(orig_area ⊘ total_area)` (a sphere is not special here). Each unripped
+vertex with `vtotal > 0`, in vertex order: `δ = 0`; for each unripped neighbour among its first `vtotal`: `d0` the
+original distance, `t = scale ⊗ dist`, `e = t ⊖ d0`; `y = p_j ⊖ p` (float); skipped when `(y.x⊗y.x ⊕ y.y⊗y.y) ⊕
+y.z⊗y.z` is DZERO; `l = (float)sqrt(that)`, `y = y ⊗ (FZERO(l) ? 1 : 1 ⊘ l)`; unless FZERO(d0), `e = e ⊗ (1 ⊘ (1 ⊕
+expf((−1) ⊗ (t ⊘ d0))))` (glibc 2.35's `expf`); `δ = (y ⊗ e) ⊕ δ`. Then `δ = δ ⊗ (1 ⊘ avg_nbrs)`, `c = (n.x⊗δ.x ⊕
+n.y⊗δ.y) ⊕ n.z⊗δ.z`, `δ = δ ⊕ n ⊗ (−c)`, the gradient `d = d ⊕ w ⊗ δ`. The vertex `g` prints `v <g>, distance term:
+(%2.3f, %2.3f, %2.3f)` (its gradient after), with the show bit each neighbour's `nbr <k> (<j %6.6d>) @ (%2.2f,
+%2.2f, %2.2f), d0 %2.2f, dt %2.2f, delta %2.3f` and `\ty=%2.3f, %2.3f, %2.3f)` and `total delta=(%2.3f, %2.3f,
+%2.3f)`; with the show and verbose bits `distance scale = %2.3f` and `computing distance term for v <g> @ (%2.2f, %2.2f,
+%2.2f)`. **Its error** (in the SSE after the nonlinear area's, `new sse_nl_dist : %f `): the SSE's distance scale of
+`specs/mris_inflate.md` §5 for a parameterized sphere and the others (widened); each unripped vertex, each neighbour
+among its first `vtotal` whose original distance is not FZERO: `log(1 + exp(scale × dist / d0))` (double, glibc's),
+summed per vertex, the vertex sums summed in order.
+
+**The line search** (`-lm`): over the unripped vertices the gradient lengths as in the line minimization, but the mean
+divides by the count of lengths that are not FZERO (as a float); a largest length FZERO: no step. The longest and
+shortest steps and the starting SSE as there; the steps `min_dt, 10 min_dt, ...` below `max_dt`, each SSE on the
+moved and projected surface (positions restored after, the metric properties not): the last at most the lowest so
+far is `t0` (none: `min_dt / 10`, its SSE computed). With the show and verbose bits `grad=%2.3f, max_del=%2.3f,
+mean=%2.3f, max_dt=%2.1f, starting dt=%2.3f, min_dt=%2.3f`. Then from the starting SSE, while the step `t` (from
+`t0`) is at least `min_dt`: the gradient applied with `t` (the positions stored first), projected, the metric
+properties, the SSE; at most the lowest so far: kept, the total grows by `t` (an ellipsoid projection whose total plus
+`t` passes `max_dt` stops the growth); else the step undone (the stored positions back, projected, their metric
+properties) and the growth stopped; a total plus `t` of at least `10 t0` stops the growth; `t` doubles while growing,
+else halves. The step's Δ is the total. With the write and verbose bits an empty `<base name's file name><t+1
+%04d>.dat`.
+
+**The adaptive step** (`-adaptive`): the SSE `S0`; the positions stored; a momentum step (momentum, `dt`, tolerance,
+averages); the SSE `S1`. When `S1 > S0`: the momentum cleared, `dt = dt × dt_decrease` (at least the base step);
+when `S1 / S0 > error_ratio`: with the show bit `sse increased by %2.0f%%, undoing time step...` (`(float)S1 / S0 ×
+100`), `dt` back to the base step when above it, the stored positions back and projected. Otherwise `dt = dt ×
+dt_increase`. The step's Δ is the momentum step's.
 
 **An epoch** (`b` averages): the area weight in use is the nonlinear area's, else the area's, the parallel area's,
 the spring's; the distance weight; with the show bit the parameters on standard error, with the write bit into the

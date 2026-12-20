@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-20-freesurfer-batch-161",
+ "dossier": "2026-12-20-freesurfer-batch-162",
  "edits": [
   {
    "added": null,
@@ -121,11 +121,11 @@
   }
  ],
  "evidence": {
-  "accesses": 649312,
+  "accesses": 649793,
   "agents": 675,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1182,
-  "archived_files": 1182,
+  "archive_checksums_matched": 1185,
+  "archived_files": 1185,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -866,14 +866,18 @@
    "2026-12-20-session-transcripts-freesurfer-batch-161": {
     "files": 5,
     "sha256": "d76b2f57554278bdb53efa74493a63ef264e82d9a145148b5dd0226418f6b602"
+   },
+   "2026-12-20-session-transcripts-freesurfer-batch-162": {
+    "files": 4,
+    "sha256": "0fb16a7b5ee296289934e113521e4979fca4425244b3ce0e75ae046927a82c4b"
    }
   },
-  "commits_printed": 6878,
+  "commits_printed": 6887,
   "distinct_transcripts": 679,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
    "agents_without_worktree": 570,
-   "bad_lines": 34,
+   "bad_lines": 35,
    "calls_without_result": 194,
    "compaction_parent_missing": 9,
    "compactions": 124,
@@ -881,13 +885,13 @@
    "refused_calls_restricted_accesses": 743,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 11691
+   "unresolved_paths": 11709
   },
-  "last_record": "2026-12-20 18:20 UTC",
+  "last_record": "2026-12-20 21:52 UTC",
   "live_files": 679,
-  "live_files_also_archived": 677,
+  "live_files_also_archived": 678,
   "sessions": 4,
-  "tool_calls": 182453,
+  "tool_calls": 182578,
   "tool_calls_by_tool": [
    [
     "Agent",
@@ -903,7 +907,7 @@
    ],
    [
     "Bash",
-    162314
+    162437
    ],
    [
     "CronCreate",
@@ -939,7 +943,7 @@
    ],
    [
     "SendMessage",
-    220
+    221
    ],
    [
     "SendUserFile",
@@ -951,7 +955,7 @@
    ],
    [
     "SubagentHandback",
-    706
+    707
    ],
    [
     "TaskOutput",
@@ -978,9 +982,9 @@
     7852
    ]
   ],
-  "transcript_bytes": 54112778240,
-  "transcript_files": 1861,
-  "unique_paths": 113641
+  "transcript_bytes": 54485083209,
+  "transcript_files": 1864,
+  "unique_paths": 113719
  },
  "levels": [
   [
@@ -1061,7 +1065,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "37f5bade"
+  "verdicts_repository": "77968671"
  },
  "overview": {
   "agents_by_role": [

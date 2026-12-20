@@ -141,7 +141,7 @@ fn main() {
     mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
     coords::set_original_xyz_from_xyz(&mut s);
     metric::compute_original_vertex_distances(&mut g, &mut io, &mut s).expect("orig");
-    compute_sse(&mut g, &mut io, &mut s, &mut p).expect("sse");
+    compute_sse(&mut g, &sg, &mut io, &mut s, &mut p).expect("sse");
     let mut rms = props2::rms_tp_height(&mut g, &mut io, &mut s);
     metric::clear_curvature(&mut s);
     lap(12, t);
@@ -216,7 +216,7 @@ fn main() {
             lap(9, t);
             tr(steps, "mp", &s);
             let t = Instant::now();
-            compute_sse(&mut g, &mut io, &mut s, &mut p).expect("sse");
+            compute_sse(&mut g, &sg, &mut io, &mut s, &mut p).expect("sse");
             lap(10, t);
             tr(steps, "sse", &s);
             let t = Instant::now();

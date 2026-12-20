@@ -43,7 +43,7 @@ const BOTH_HEMISPHERES: i32 = 3;
 
 /// `snprintf(buf, STRLEN, ...)` of `s`: past 1,023 bytes cut, with `<function>: Truncation on
 /// line <line>` on standard error.
-fn bounded(err: &mut dyn Write, s: String, function: &str, line: i32) -> String {
+pub(crate) fn bounded(err: &mut dyn Write, s: String, function: &str, line: i32) -> String {
     if s.len() < STRLEN {
         return s;
     }
@@ -151,7 +151,7 @@ pub fn write_snapshot(
 /// `INTEGRATION_PARMS_openFp(parms, name, mode)`: the log file opened (`w` truncates, `a`
 /// appends); a failure prints `<file>:<line> Error opening parms.fp using filename <name> mode
 /// <mode>` on standard error and ends the program with status 1.
-fn open_log(
+pub(crate) fn open_log(
     io: &mut Io,
     dir: Option<&Path>,
     parms: &mut IntegrationParms,
@@ -341,7 +341,7 @@ pub fn inflate_brain(
     }
     coords::set_original_xyz_from_xyz(mris);
     metric::compute_original_vertex_distances(g, io, mris)?;
-    compute_sse(g, io, mris, parms)?;
+    compute_sse(g, sg, io, mris, parms)?;
     let mut rms_height = props2::rms_tp_height(g, io, mris);
     if parms.start_t == 0 {
         if show {
@@ -406,7 +406,7 @@ pub fn inflate_brain(
             let delta_t = time_step(g, sg, io, dir, mris, parms)?;
             props4::track_total_distance(mris, true);
             mp::compute_metric_properties(g, sg, io, mris)?;
-            compute_sse(g, io, mris, parms)?;
+            compute_sse(g, sg, io, mris, parms)?;
             rms_height = props2::rms_tp_height(g, io, mris);
             if (n + 1) % 5 == 0 {
                 let line = format!(
@@ -560,7 +560,7 @@ pub fn inflate_to_sphere(
     if parms.start_t == 0 && parms.write_iterations > 0 && dwrite {
         write_snapshot(g, io, dir, mris, parms, 0)?;
     }
-    compute_sse(g, io, mris, parms)?;
+    compute_sse(g, sg, io, mris, parms)?;
     let mut n_averages = parms.n_averages;
     if parms.start_t == 0 {
         let _ = writeln!(
@@ -603,7 +603,7 @@ pub fn inflate_to_sphere(
             let delta_t = time_step(g, sg, io, dir, mris, parms)?;
             props4::track_total_distance(mris, false);
             mp::compute_metric_properties(g, sg, io, mris)?;
-            compute_sse(g, io, mris, parms)?;
+            compute_sse(g, sg, io, mris, parms)?;
             rms = radial(g, mris);
             if (n + 1) % 5 == 0 {
                 let dt = f(f64::from(delta_t as f32), 4);

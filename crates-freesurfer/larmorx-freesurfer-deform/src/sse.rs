@@ -4,7 +4,9 @@
 //! The sum of squared errors of a surface's deformation (`utils/mrisurf_sseTerms.cpp`'s
 //! `MRIScomputeSSE` for a surface, queue item 3.4-07; relay 69 of track D, for `mris_inflate`):
 //! [`compute_sse`] with the terms its callers' weights reach (the area and angle errors, the
-//! distance error, the spring and tangential spring energies), [`distance_error`],
+//! nonlinear area error of `mris_sphere` (relay 72: [`crate::areaterms::nonlinear_area_sse`], with
+//! the process's `NEG_AREA_K` from [`SurfGlobals::neg_area_k`]), the distance error, the spring
+//! and tangential spring energies), [`distance_error`],
 //! [`spring_energy`], [`tangential_spring_energy`].
 //!
 //! A term whose weight is 0 is 0 (FreeSurfer computes only the weighted ones). The terms no ported
@@ -20,7 +22,7 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{add64, div, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
-use larmorx_freesurfer_surf::aaa::MrisStatus;
+use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::metric;
@@ -429,6 +431,7 @@ pub fn sphere_error(mris: &Mris, l_sphere: f64, r0: f64, threads: usize) -> f64 
 /// `new sum = <%f> ` on standard output.
 pub fn compute_sse(
     g: &mut Globals,
+    sg: &SurfGlobals,
     io: &mut Io,
     mris: &mut Mris,
     parms: &mut IntegrationParms,
@@ -441,7 +444,6 @@ pub fn compute_sse(
         ("l_thick_parallel", parms.l_thick_parallel),
         ("l_thick_normal", parms.l_thick_normal),
         ("l_thick_spring", parms.l_thick_spring),
-        ("l_nlarea", parms.l_nlarea),
         ("l_nldist", parms.l_nldist),
         ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
@@ -473,6 +475,16 @@ pub fn compute_sse(
         let (_, n, a) = area_angle_sums(g, io, mris, area_scale)?;
         (neg_area, area) = (n, a);
     }
+    let sse_nl_area = if fzero(f64::from(parms.l_nlarea)) {
+        0.0
+    } else {
+        crate::areaterms::nonlinear_area_sse(
+            mris,
+            energy_area_scale(mris),
+            sg.neg_area_k,
+            g.threads,
+        )
+    };
     let sse_dist = if dzero(f64::from(parms.l_dist)) {
         0.0
     } else {
@@ -506,9 +518,10 @@ pub fn compute_sse(
     // `l_curv_scaled`: the curvature weight times CURV_SCALE (1000), in double
     let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
-    let terms: [(&str, f64); 7] = [
+    let terms: [(&str, f64); 8] = [
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
+        ("sse_nl_area", mul64(f64::from(parms.l_nlarea), sse_nl_area)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
         ("sse_spring", mul64(f64::from(parms.l_spring), sse_spring)),
         (

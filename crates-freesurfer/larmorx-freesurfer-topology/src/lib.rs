@@ -22,6 +22,7 @@ pub mod mris_defects_pointset;
 pub mod mris_extract_main_component;
 pub mod mris_inflate;
 pub mod mris_smooth;
+pub mod mris_sphere;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -44,5 +45,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_inflate::main::NAME,
         run: mris_inflate::main::run,
+    },
+    Program {
+        name: mris_sphere::main::NAME,
+        run: mris_sphere::main::run,
     },
 ];

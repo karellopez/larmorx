@@ -80,7 +80,7 @@ pub fn sse_as_though_gradient_applied(
     apply_gradient(g, io, mris, delta_t)?;
     project_surface(g, sg, io, mris)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
-    let sse = compute_sse(g, io, mris, parms)?;
+    let sse = compute_sse(g, sg, io, mris, parms)?;
     metric::restore_old_positions(g, io, mris)?;
     Ok(sse)
 }
@@ -169,7 +169,7 @@ pub fn line_minimize(
     let min_dt = div64(MIN_MM, mean_delta);
     let mut dt_in: Vec<f64> = Vec::with_capacity(5);
     let mut sse_out: Vec<f64> = Vec::with_capacity(5);
-    let starting_sse = compute_sse(g, io, mris, parms)?;
+    let starting_sse = compute_sse(g, sg, io, mris, parms)?;
     if dwrite_verbose {
         let name = format!("nn{}{:04}.dat", file_name(&parms.base_name), parms.t + 1);
         let mut s = String::new();

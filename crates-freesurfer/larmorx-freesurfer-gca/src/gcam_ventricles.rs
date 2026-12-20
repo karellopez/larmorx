@@ -37,7 +37,7 @@ use larmorx_freesurfer_filter::segment::{
 };
 use larmorx_freesurfer_filter::sobel::mri_sobel;
 use larmorx_freesurfer_io::mriio::mri_write;
-use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_SHORT, Mri, mri_alloc};
+use larmorx_freesurfer_mri::mri::{MAX_INDEX, MGZ_INTENT_UNKNOWN, MRI_SHORT, Mri, mri_alloc};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, Tri, mri_binarize, mri_clear, mri_clone};
 use larmorx_freesurfer_volume::arith::{mri_subtract, mri_val_range};
@@ -78,7 +78,7 @@ use crate::gcam_unfold::gcam_remove_negative_nodes;
 use crate::histoscale::{gca_label_mean, gca_label_var};
 use crate::p2s::PriorToSource;
 use crate::samples::{
-    gca_find_closest_valid_gc, gca_find_gc, load_vals, prior_to_template_matrix,
+    VoxelReader, gca_find_closest_valid_gc, gca_find_gc, load_vals, prior_to_template_matrix,
     template_to_prior_matrix,
 };
 use crate::transform::transform_sample_gcam;
@@ -463,6 +463,53 @@ fn ventricle_expansion_gradient(
 /// voxel list's order) whose input window of `wsize` has its largest value below `thresh` added
 /// to the ventricles; both work volumes cleared. The count added.
 #[allow(clippy::too_many_arguments)]
+/// `MRImaxInNbhd(inputs, wsize, x, y, z, 0)` read straight from the volume's buffer (relay 76,
+/// speed only: FreeSurfer's loop of `MRIgetVoxVal` calls was the growth's largest cost): the
+/// window through the volume's own index tables, the largest value from -1e10 in `double` (NaNs
+/// passed over), truncated to `int`. `None` where the library call must answer: a window past the
+/// index tables (FS-323) or a maximum outside `int`'s range (FS-12's notices).
+fn max_in_nbhd_fast(
+    r: &VoxelReader,
+    m: &Mri,
+    wsize: i32,
+    (x, y, z): (i32, i32, i32),
+) -> Option<i32> {
+    let whalf = (wsize - 1) / 2;
+    let tables = [
+        (m.xi.as_deref()?, m.vg.width, x),
+        (m.yi.as_deref()?, m.vg.height, y),
+        (m.zi.as_deref()?, m.vg.depth, z),
+    ];
+    for (t, n, c) in tables {
+        let (lo, hi) = (
+            i64::from(c) - i64::from(whalf),
+            i64::from(c) + i64::from(whalf),
+        );
+        let k = lo + i64::from(MAX_INDEX);
+        if k < 0
+            || hi + i64::from(MAX_INDEX) >= t.len() as i64
+            || hi >= i64::from(n) + i64::from(MAX_INDEX)
+        {
+            return None;
+        }
+    }
+    let (xt, yt, zt) = (tables[0].0, tables[1].0, tables[2].0);
+    let mut max_val = -1e10f64;
+    for zk in -whalf..=whalf {
+        let zi = Mri::index(zt, z + zk);
+        for yk in -whalf..=whalf {
+            let yi = Mri::index(yt, y + yk);
+            for xk in -whalf..=whalf {
+                let v = f64::from(r.at(Mri::index(xt, x + xk), yi, zi, 0));
+                if v > max_val {
+                    max_val = v;
+                }
+            }
+        }
+    }
+    (max_val < 2147483648.0 && max_val > -2147483649.0).then_some(max_val as i32)
+}
+
 fn grow_pass(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -507,8 +554,16 @@ fn grow_pass(
             .collect()
     };
     let mut nadded = 0;
+    let reader = VoxelReader::new(inputs);
     for p in pts {
-        if mri_max_in_nbhd(g, err, inputs, wsize, p[0], p[1], p[2], 0)? < thresh {
+        let fast = reader
+            .as_ref()
+            .and_then(|r| max_in_nbhd_fast(r, inputs, wsize, (p[0], p[1], p[2])));
+        let max = match fast {
+            Some(v) => v,
+            None => mri_max_in_nbhd(g, err, inputs, wsize, p[0], p[1], p[2], 0)?,
+        };
+        if max < thresh {
             nadded += 1;
             mri_set_vox_val(g, err, vent, p[0], p[1], p[2], 0, 1.0, 0)?;
         }

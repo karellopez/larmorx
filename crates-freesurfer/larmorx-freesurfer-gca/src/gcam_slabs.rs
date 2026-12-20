@@ -6,7 +6,7 @@
 //!
 //! FreeSurfer runs these loops over `x` on its OpenMP threads, each node computed from the
 //! unchanged positions and written only to its own fields. Here the columns of `x` are taken in
-//! chunks of at most [`SLAB_CHUNK`]; a round of chunks (one per thread) is computed from the
+//! chunks of at most [`SLAB_CHUNK`] (of `width / threads` on narrower grids); a round of chunks (one per thread) is computed from the
 //! unchanged morph, then each chunk's result is applied in `x` order before the next round, so the
 //! memory a loop adds stays a few chunks wide, and every value is the one the serial loop gives.
 //!
@@ -31,11 +31,16 @@ pub(crate) fn slab_rounds<C: Sync + ?Sized, R: Send>(
     mut apply: impl FnMut(&mut C, i32, i32, R),
 ) {
     let width = width.max(0);
-    let chunks: Vec<(i32, i32)> = (0..width)
-        .step_by(SLAB_CHUNK as usize)
-        .map(|lo| (lo, (lo + SLAB_CHUNK).min(width)))
-        .collect();
     let nt = threads.clamp(1, 64);
+    // narrow grids: chunks of width / threads columns, so each thread has one (relay 76: a
+    // 16-column grid ran on one thread); the values never depend on the chunks
+    let chunk = (width.max(1) as usize)
+        .div_ceil(nt)
+        .clamp(1, SLAB_CHUNK as usize) as i32;
+    let chunks: Vec<(i32, i32)> = (0..width)
+        .step_by(chunk as usize)
+        .map(|lo| (lo, (lo + chunk).min(width)))
+        .collect();
     for round in chunks.chunks(nt) {
         let view: &C = ctx;
         let results: Vec<R> = team::map(nt, round.to_vec(), |(lo, hi)| work(view, lo, hi));

@@ -932,15 +932,24 @@ fn store_metric(g: &Globals, gcam: &mut Gcam) {
     });
 }
 
+/// The fewest nodes a thread takes in the node loops that cost a few operations per node (relay
+/// 76: on a 16^3 grid the threads' hand-over cost more than the loop; the answers never depend on
+/// the count).
+pub(crate) const MIN_NODES_PER_THREAD: usize = 8192;
+
 /// `f` applied to every node, the nodes shared out among `threads` threads in consecutive runs
-/// (a loop whose nodes are each their own: the same result for any count).
+/// (a loop whose nodes are each their own: the same result for any count); at least
+/// [`MIN_NODES_PER_THREAD`] nodes per thread.
 pub(crate) fn for_each_node(
     threads: usize,
     nodes: &mut [GcamNode],
     f: impl Fn(&mut GcamNode) + Sync,
 ) {
-    let nt = threads.clamp(1, 64);
-    if nt == 1 || nodes.len() < 4096 {
+    let nt = threads
+        .clamp(1, 64)
+        .min(nodes.len() / MIN_NODES_PER_THREAD)
+        .max(1);
+    if nt == 1 {
         nodes.iter_mut().for_each(f);
         return;
     }
@@ -1019,7 +1028,11 @@ fn gcam_compute_metric_properties_work(
         );
     }
     let show_neg = env.get("SHOW_NEG").is_some();
-    let nt = g.threads.clamp(1, width.max(1) as usize);
+    let nt = g
+        .threads
+        .clamp(1, width.max(1) as usize)
+        .min(gcam.nodes.len() / MIN_NODES_PER_THREAD)
+        .max(1);
     if !show_neg && gcam.count() > 0 {
         let dims = (width, height, depth);
         let (neg, last) = if nt > 1 {

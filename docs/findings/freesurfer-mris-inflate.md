@@ -226,7 +226,20 @@ Speed (relay 71; `validation/probes/fs-speed/time_pair.py` on ds000005-sub-01-cl
 for bit against the matrices by `tests/mris_inflate_curv_fit.rs`); `-sphere 0.5 -n 3` 3.40 / 2.13 / 1.54 s against
 3.10 / 1.63 / 1.21 s; `-lm -spring 0.3 -n 2` 13.37 / 8.00 / 7.07 s against 12.52 / 5.78 / 5.07 s.
 
-Validation (relay 71): the probe's 16 new compared cases all SAME (`check.py`, 67 compared in all); the golden cases
-`-curv`, `-sphere`, `-lm`, `-explode 1` (139) and `-explode 2 -n 0` equal the official program's hash
-(`d065b5ad...`); ds000005-sub-01-classic's `lh.smoothwm` with `-curv 0.5`, `-sphere 0.5 -n 3` and `-lm -spring 0.3 -n
+**FS-1310 and the long names** (relay 69's open edges, decided in relay 71 from runs of the official program):
+`strcpy(parms.base_name, argv[2])` is `__strcpy_chk` against the member's 1,024 bytes (`-D_FORTIFY_SOURCE=2`, object
+size mode 1): a `-name` of 1,024 bytes or more aborts at the option (134), 1,023 runs. The base name taken from the
+output's name (`FileNameOnly(out_fname, fname)`, then `strcpy(parms.base_name, cp + 1)`) does not abort for an output
+name of 1,100 bytes (the copies there are not checked: FS-134's family); the run aborts later in `MRISwrite` (FS-126).
+An abort loses `stdout`'s unwritten buffer: `main`'s `fflush(stdout)` after `Reading` and `MRISinflateBrain`'s after
+each `\rstep` line (not `MRISinflateToSphere`'s lines) decide what is kept; the port's `run` keeps what its `flush()`
+calls (at the same two places) and the full 4,096-byte buffers since kept (`Stdout` in `main.rs`), for every abort (status
+134) and the program's own crashes. The `-v` distance log written where it cannot be created (relay 69's third edge)
+is a diagnostic path the official program cannot be run on (`-v` sets the diagnostic level): `mrisComputeDistanceTerm`
+(`mrisurf_compute_dxyz.cpp` 2694-2702) `fopen`s and `fprintf`s without a `NULL` check, as for `qcurv.dat`: FS-1309
+covers both (`dxyz.rs` `write_distance_log`, `curv.rs` `write_qcurv`).
+
+Validation (relay 71): the probe's 20 new compared cases all SAME (`check.py`, 71 compared in all); the golden cases
+`-curv`, `-sphere`, `-lm`, `-explode 1` (139), `-explode 2 -n 0` and a 1,024-byte `-name` (134) equal the official
+program's hash (`478b8339...`); ds000005-sub-01-classic's `lh.smoothwm` with `-curv 0.5`, `-sphere 0.5 -n 3` and `-lm -spring 0.3 -n
 2`: the same files with the port at 8 threads (`validation/probes/fs-inflate/realhead.py`).

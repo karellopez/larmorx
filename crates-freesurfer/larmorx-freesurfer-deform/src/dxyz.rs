@@ -14,7 +14,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_1308;
+use larmorx_core::defects::{FS_1308, FS_1309};
 use larmorx_freesurfer_core::cstd::{atoi, fmt_f};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
@@ -280,21 +280,24 @@ pub fn distance_term(
         let _ = writeln!(io.out, "{l}");
     }
     if let Some(vno) = log_vno {
-        write_distance_log(dir, mris, parms, vno, scale);
+        write_distance_log(g, dir, mris, parms, vno, scale)?;
     }
     Ok(NO_ERROR)
 }
 
 /// The vertex `Gdiag_no`'s log of a distance-term call: `v<vno>_dist_<call %04d>.log`, one line
 /// per neighbour `<i %03d>: <vno %05d>, <dist_orig %f>   <dist %f>   <dist - dist_orig / scale
-/// %f>` (FreeSurfer's static call count, from 0).
+/// %f>` (FreeSurfer's static call count, from 0). FS-1309: FreeSurfer writes without checking that
+/// the file was created and crashes where it was not; larmorx writes nothing then (`reproduce`:
+/// the crash's status 139).
 fn write_distance_log(
+    g: &mut Globals,
     dir: Option<&Path>,
     mris: &Mris,
     parms: &mut IntegrationParms,
     vno: usize,
     scale: f32,
-) {
+) -> Result<(), Fatal> {
     let name = format!("v{vno}_dist_{:04}.log", parms.dist_log_iter);
     parms.dist_log_iter += 1;
     let v = mris.vertex(vno);
@@ -315,7 +318,16 @@ fn write_distance_log(
         Some(d) => d.join(&name),
         None => Path::new(&name).to_path_buf(),
     };
-    let _ = std::fs::write(path, s);
+    if std::fs::write(path, s).is_err() {
+        g.notices.add(
+            &FS_1309,
+            format!("{name} cannot be created: nothing written (FreeSurfer writes through the missing file and crashes)"),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(139));
+        }
+    }
+    Ok(())
 }
 
 /// `mrisComputeNormalizedSpringTerm(mris, l_spring)`: nothing when `l_spring` is 0. Each unripped

@@ -34,11 +34,12 @@
 //! FS-1305 (an option's value missing: a crash), FS-134 (an output name of 1,024 bytes or more:
 //! its folder copied past a 1,024-byte buffer), FS-1303 (the distance error's list of zero
 //! distances), FS-1306 (the curvature's SSE dropped), FS-1307 (`-explode` stops at its first
-//! step), FS-1308 (the tear removes every other link), FS-1309 (`qcurv.dat` not checked).
+//! step), FS-1308 (the tear removes every other link), FS-1309 (`qcurv.dat` not checked),
+//! FS-1310 (`-name` of 1,024 bytes or more aborts).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_134, FS_1305};
+use larmorx_core::defects::{FS_134, FS_1305, FS_1310};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -77,6 +78,36 @@ pub const HELP_XML: &[u8] = include_bytes!("mris_inflate.help.xml");
 const SEGFAULT: i32 = 139;
 /// glibc's buffer of a standard output that is a pipe or a file: what a crash loses.
 const STDOUT_BUFFER: usize = 4096;
+/// The exit status of an abort (`SIGABRT`: the official build's checked copies).
+const ABORT: i32 = 134;
+
+/// Standard output as FreeSurfer's `stdout` buffers it: the bytes written, and how many of them an
+/// `fflush(stdout)` (the port's `flush()`) has written out (relay 71 of track D).
+#[derive(Default)]
+struct Stdout {
+    buf: Vec<u8>,
+    flushed: usize,
+}
+
+impl Write for Stdout {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.flushed = self.buf.len();
+        Ok(())
+    }
+}
+
+impl Stdout {
+    /// What a crash or an abort leaves written: what the last flush wrote out, then the full
+    /// 4,096-byte buffers written since.
+    fn kept(&self) -> usize {
+        self.flushed + (self.buf.len() - self.flushed) / STDOUT_BUFFER * STDOUT_BUFFER
+    }
+}
 /// `STRLEN`.
 const STRLEN: usize = 1024;
 /// `DEFAULT_ITERATIONS`.
@@ -163,13 +194,14 @@ pub struct Run<'a, 'b> {
 
 /// `mris_inflate`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; the program's own crashes (`reproduce`) lose
-/// what FreeSurfer had not written out (all but its full 4,096-byte buffers).
+/// Standard output is written when the run ends; the program's own crashes and the official
+/// build's aborts (`reproduce`: status 134) lose what FreeSurfer had not written out (all but what
+/// its `fflush(stdout)` calls wrote and the full 4,096-byte buffers since).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout: Vec<u8> = Vec::new();
+    let mut cout = Stdout::default();
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
         let mut r = Run {
@@ -183,14 +215,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Ok(()) => 0,
             Err(f) => f.status(),
         };
-        (status, r.lost)
+        (status, r.lost || i32::from(status) == ABORT)
     };
     let keep = if lost && g.notices.reproduce() {
-        cout.len() / STDOUT_BUFFER * STDOUT_BUFFER
+        cout.kept()
     } else {
-        cout.len()
+        cout.buf.len()
     };
-    let _ = out.write_all(&cout[..keep]);
+    let _ = out.write_all(&cout.buf[..keep]);
     let _ = out.flush();
     g.notices.print(err);
     status
@@ -270,7 +302,26 @@ pub fn get_option(
         return Err(Fatal::Exit(1));
     }
     if is(g, "name") {
-        p.base_name = value(g, r)?;
+        let v = value(g, r)?;
+        // `strcpy(parms.base_name, argv[2])` into its 1,024 bytes, which the official build checks
+        // (FS-1310)
+        if v.len() >= STRLEN {
+            g.notices.add(
+                &FS_1310,
+                format!(
+                    "{NAME}: -name of {} bytes, 1,024 or more, is taken whole (FreeSurfer aborts)",
+                    v.len()
+                ),
+            );
+            if g.notices.reproduce() {
+                let _ = r
+                    .err
+                    .write_all(b"*** buffer overflow detected ***: terminated\n");
+                r.lost = true;
+                return Err(Fatal::Exit(ABORT));
+            }
+        }
+        p.base_name = v;
         let _ = writeln!(r.err, "base name = {}", p.base_name);
         return Ok(1);
     }
@@ -573,6 +624,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "Not saving sulc");
     }
     let _ = writeln!(r.out, "Reading {in_fname}");
+    let _ = r.out.flush();
     let mut sg = SurfGlobals::default();
     let mut io = Io {
         out: &mut *r.out,

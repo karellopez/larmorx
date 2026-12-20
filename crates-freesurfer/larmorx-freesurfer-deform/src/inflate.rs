@@ -426,6 +426,7 @@ pub fn inflate_brain(
                         f(rms_height, 3),
                         f(desired_rms_height, 3)
                     );
+                    let _ = io.out.flush();
                 }
                 if dwrite && let Some(fp) = parms.fp.as_mut() {
                     let _ = writeln!(fp, "{line}");

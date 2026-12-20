@@ -388,8 +388,16 @@ steps, a thickness field's snapshot) end in the port with `<function>: <what> is
   `reproduce`: status 139.
 - **FS-1308** (rule A): the tear removes only every other link of a torn vertex (the 1st, 3rd, ... of its list as the
   removals shorten it). Default: all of them; `reproduce`: every other.
-- **FS-1309** (a crash): `qcurv.dat` (§4) that cannot be created: the official program writes through the missing file
-  and crashes. Default: nothing written; `reproduce`: status 139.
+- **FS-1309** (a crash): the diagnostic vertex's distance log or `qcurv.dat` (§4) that cannot be created: the official
+  program writes through the missing file and crashes. Default: nothing written; `reproduce`: status 139.
+- **FS-1310** (an abort): a `-name` value of 1,024 bytes or more: the official build's checked copy aborts at the option
+  (`*** buffer overflow detected ***: terminated` on standard error, status 134; standard output not yet written out is
+  lost). Default: the name taken whole; `reproduce`: the abort. A name of 1,023 bytes runs normally **(observed)**.
+- An output name of 1,024 bytes or more: the inflation runs, `writing inflated surface to <name>` is reported, then the
+  surface's writer aborts (the surface spec's long-name rule for writing, status 134) **(observed: a name of 1,100
+  bytes, with and without `-sphere`)**. Standard output at any abort or crash keeps what was written out: the program
+  writes its buffer out after `Reading <input>` and after each `\rstep` progress line of §3 (not in §3b), and full
+  4,096-byte buffers.
 - **FS-01** (every error message): the official build ends error messages without a NUL byte before the newline (core
   spec).
 
@@ -418,9 +426,11 @@ environment: its licence check prints the licence file from a diagnostic level o
    -1, `-n 0`, with `-a -1 -sphere`), `-sphere` (default, with `-lm`, with the SSE weights and `FREESURFER_logSSE`,
    `-tol 70` ending at once, `-a 0`, `-a -1`), `-lm` (default, with springs, with `-curv` and `FREESURFER_logSSE`, with
    `-dt`), `-curv` (0.5, -2). Streams compared with the resource usage's values and the minutes masked. The replica
-   gives the same exit statuses, streams and files in all 67 cases.
+   gives the same exit statuses, streams and files in all 71 cases (with `-name` of 1,023 and 1,024 bytes and an output
+   name of 1,100 bytes, with and without `-sphere`).
 3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_inflate_golden.rs`; since relay
-   71 with `-curv`, `-sphere`, `-lm`, `-explode` and `-explode -n 0`): the official program's hash equals the
+   71 with `-curv`, `-sphere`, `-lm`, `-explode`, `-explode -n 0` and a `-name` of 1,024 bytes): the official program's
+   hash equals the
    replica's `reproduce` hash.
 4. A recorded head's `lh.smoothwm` (about 123,000 vertices) with `-curv 0.5`, `-sphere 0.5 -n 3`, `-lm -spring 0.3
    -n 2`: the same files (the replica at 8 threads).

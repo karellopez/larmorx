@@ -24,10 +24,11 @@ pub const N: usize = 6;
 /// `-mm`, `-scale 0`; a missing value (FS-1305); an unknown option; no arguments; `--version`; an
 /// input that does not exist; `-f` and `-avgs`; then (relay 71) `-curv` (the quadratic curvature
 /// term), `-sphere` (the inflation to a sphere, on the right hemisphere), `-lm` (the line
-/// minimization), `-explode` (the tear, then FS-1307's failed assertion) and `-explode -n 0` (the
-/// patch written without a step).
+/// minimization), `-explode` (the tear, then FS-1307's failed assertion), `-explode -n 0` (the
+/// patch written without a step) and a `-name` of 1,024 bytes (FS-1310; `-name` and its value
+/// are one argument here, joined by the case list's maker).
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 15] = [
+    let c: [&[&str]; 16] = [
         &["-no-save-sulc", "lh.cube", "lh.i0"],
         &["lh.cube", "lh.i1"],
         &[
@@ -62,13 +63,27 @@ pub fn cases() -> Vec<Vec<String>> {
         &["-lm", "-spring", "0.5", "-n", "2", "lh.cube", "lh.i12"],
         &["-explode", "1", "lh.cube", "lh.i13"],
         &["-explode", "2", "-n", "0", "rh.cube", "rh.i14"],
+        &[NAME1024, "-n", "2", "lh.cube", "lh.i15"],
     ];
     c.iter()
-        .map(|a| a.iter().map(|s| (*s).to_owned()).collect())
+        .map(|a| {
+            a.iter()
+                .flat_map(|s| {
+                    if *s == NAME1024 {
+                        vec!["-name".to_owned(), "y".repeat(1024)]
+                    } else {
+                        vec![(*s).to_owned()]
+                    }
+                })
+                .collect()
+        })
         .collect()
 }
 
-pub const OUTPUTS: [&[&str]; 15] = [
+/// The case list's mark for `-name` with a value of 1,024 bytes.
+const NAME1024: &str = "-name=<1024 bytes>";
+
+pub const OUTPUTS: [&[&str]; 16] = [
     &["lh.i0"],
     &["lh.i1", "lh.sulc"],
     &["rh.i2", "rh.s2"],
@@ -84,6 +99,7 @@ pub const OUTPUTS: [&[&str]; 15] = [
     &["lh.i12", "lh.sulc"],
     &[],
     &["rh.i14", "rh.sulc"],
+    &["lh.i15", "lh.sulc"],
 ];
 
 struct Lcg(u64);

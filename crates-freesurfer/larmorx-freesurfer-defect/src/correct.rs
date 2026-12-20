@@ -10,7 +10,9 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_freesurfer_core::diag::{DIAG_SAVE_DIAGS, DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, diag_break};
+use larmorx_freesurfer_core::diag::{
+    DIAG_SAVE_DIAGS, DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, diag_break,
+};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{Histogram, histo_alloc};
 use larmorx_freesurfer_core::log::Fatal;
@@ -27,13 +29,14 @@ use larmorx_freesurfer_surf::{
 use larmorx_freesurfer_volume::coords::get_surface_ras_to_voxel_matrix;
 
 use crate::corrected::{Corrected, build_corrected};
+use crate::segment::{
+    find_defect_convex_hull, find_gray_white_border_mean, mark_all_defects,
+    mark_ambiguous_vertices, mark_retained_part_of_defect, merge_neighboring_defects,
+    rip_all_defects, segment_defects,
+};
 use crate::stats::{
     compute_gray_white_border_distributions, compute_joint_gray_white_border_distributions,
     compute_surface_statistics,
-};
-use crate::segment::{
-    find_defect_convex_hull, mark_all_defects, find_gray_white_border_mean, mark_ambiguous_vertices,
-    mark_retained_part_of_defect, merge_neighboring_defects, rip_all_defects, segment_defects,
 };
 use crate::types::{
     DISCARD_VERTEX, DefectList, FaceDefectList, GREEDY_SEARCH, MARK_AMBIGUOUS, MARK_SEGMENTED,
@@ -205,10 +208,8 @@ pub fn correct_topology(
                 if fequal(vn.x, v.x) && fequal(vn.y, v.y) && fequal(vn.z, v.z) {
                     counter += 1;
                     if show {
-                        let _ = writeln!(
-                            io.err,
-                            "defect {i}, vertices {vno} and {vno2} coincident!"
-                        );
+                        let _ =
+                            writeln!(io.err, "defect {i}, vertices {vno} and {vno2} coincident!");
                     }
                 }
             }

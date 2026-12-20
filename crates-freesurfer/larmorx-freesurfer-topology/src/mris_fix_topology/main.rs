@@ -62,7 +62,9 @@ use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::stricmp;
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
 use larmorx_freesurfer_defect::correct::{Correction, correct_topology};
-use larmorx_freesurfer_defect::types::{GENETIC_SEARCH, GREEDY_SEARCH, RANDOM_SEARCH, TopologyParms};
+use larmorx_freesurfer_defect::types::{
+    GENETIC_SEARCH, GREEDY_SEARCH, RANDOM_SEARCH, TopologyParms,
+};
 use larmorx_freesurfer_deform::smooth_sphere::smooth_on_sphere;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::mri::Mri;
@@ -205,13 +207,20 @@ fn argv(rest: &[String], k: usize) -> Arg<'_> {
 /// FS-1525: an option given fewer values than it reads. By default `mris_fix_topology: option
 /// <opt> needs <what>` on standard error, status 1; `reproduce` goes on as FreeSurfer does (a
 /// value past the list's end taken as missing, noted).
-fn missing(g: &mut Globals, r: &mut Run, opt: &str, what: &str, past_end: bool) -> Result<(), Fatal> {
+fn missing(
+    g: &mut Globals,
+    r: &mut Run,
+    opt: &str,
+    what: &str,
+    past_end: bool,
+) -> Result<(), Fatal> {
     let how = if past_end {
         "reads an argument past the list's end, which FreeSurfer takes from the process's environment strings (taken as missing)"
     } else {
         "given fewer values than it reads: FreeSurfer reads NULL"
     };
-    g.notices.add(&FS_1525, format!("{NAME}: option '{opt}' {how}"));
+    g.notices
+        .add(&FS_1525, format!("{NAME}: option '{opt}' {how}"));
     if g.notices.reproduce() {
         return Ok(());
     }
@@ -270,7 +279,9 @@ fn strcpy_checked(g: &mut Globals, r: &mut Run, what: &str, s: &str) -> Result<S
         ),
     );
     if g.notices.reproduce() {
-        let _ = r.err.write_all(b"*** buffer overflow detected ***: terminated\n");
+        let _ = r
+            .err
+            .write_all(b"*** buffer overflow detected ***: terminated\n");
         return Err(Fatal::Exit(ABORT));
     }
     let _ = writeln!(
@@ -676,7 +687,8 @@ fn get_option(
         let s = format!("OMP_NUM_THREADS={n}");
         // putenv(str) changes no later behaviour of the program; omp_set_num_threads(n): the
         // run's threads (OpenMP takes 1 for n <= 0)
-        g.threads = larmorx_freesurfer_core::romp::run_threads(usize::try_from(n.max(1)).unwrap_or(1));
+        g.threads =
+            larmorx_freesurfer_core::romp::run_threads(usize::try_from(n.max(1)).unwrap_or(1));
         let _ = writeln!(r.err, "Setting {s}");
         return Ok(1);
     }
@@ -826,7 +838,11 @@ fn print_parameters(r: &mut Run, p: &TopologyParms) {
         }
         _ => {}
     }
-    let _ = writeln!(e, "select all defect vertices :                    {}", p.keep);
+    let _ = writeln!(
+        e,
+        "select all defect vertices :                    {}",
+        p.keep
+    );
     let _ = writeln!(
         e,
         "ordering dependant retessellation:              {}",
@@ -837,9 +853,21 @@ fn print_parameters(r: &mut Run, p: &TopologyParms) {
         "use precomputed edge table :                    {}",
         p.edge_table
     );
-    let _ = writeln!(e, "smooth retessellated patch :                    {}", p.smooth);
-    let _ = writeln!(e, "match retessellated patch :                     {}", p.r#match);
-    let _ = writeln!(e, "verbose mode :                                  {}", p.verbose);
+    let _ = writeln!(
+        e,
+        "smooth retessellated patch :                    {}",
+        p.smooth
+    );
+    let _ = writeln!(
+        e,
+        "match retessellated patch :                     {}",
+        p.r#match
+    );
+    let _ = writeln!(
+        e,
+        "verbose mode :                                  {}",
+        p.verbose
+    );
     let _ = write!(e, "\n{stars}\n");
 }
 
@@ -864,7 +892,9 @@ fn volume_name(
                 ),
             );
             if g.notices.reproduce() {
-                let _ = r.err.write_all(b"*** buffer overflow detected ***: terminated\n");
+                let _ = r
+                    .err
+                    .write_all(b"*** buffer overflow detected ***: terminated\n");
                 return Err(Fatal::Exit(ABORT));
             }
         }
@@ -933,7 +963,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 io.err,
                 "{NAME}: the retessellation of the defects is not ported yet"
             );
-            let _ = (&o.out_name, o.noint, o.add, o.write_inflated, o.nsmooth, &o.suffix);
+            let _ = (
+                &o.out_name,
+                o.noint,
+                o.add,
+                o.write_inflated,
+                o.nsmooth,
+                &o.suffix,
+            );
             Err(Fatal::Exit(1))
         }
     }
@@ -1009,7 +1046,8 @@ pub fn prepare(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<Prepared
         err: &mut *r.err,
         env: &env,
     };
-    let Some(mut mris) = readwrite::read_over_alloc(g, &mut sg, &mut io, r.dir, &fname, 1.1)? else {
+    let Some(mut mris) = readwrite::read_over_alloc(g, &mut sg, &mut io, r.dir, &fname, 1.1)?
+    else {
         log::error_exit(
             g,
             io.err,
@@ -1098,8 +1136,14 @@ pub fn prepare(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<Prepared
         "Reading original properties of {}",
         shown(&o.orig_name)
     );
-    if vpos::read_original_properties(g, &mut sg, &mut io, r.dir, &mut mris, o.orig_name.as_deref())?
-        != NO_ERROR
+    if vpos::read_original_properties(
+        g,
+        &mut sg,
+        &mut io,
+        r.dir,
+        &mut mris,
+        o.orig_name.as_deref(),
+    )? != NO_ERROR
     {
         log::error_exit(
             g,

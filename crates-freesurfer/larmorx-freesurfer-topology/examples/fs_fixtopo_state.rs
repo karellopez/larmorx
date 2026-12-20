@@ -177,7 +177,8 @@ fn main() {
     histo(&mut b, &st.h_dot);
     for y in 0..100 {
         for x in 0..100 {
-            let v = mri_get_vox_val(&mut g, &mut err, &st.mri_k1_k2, x, y, 0, 0, 0).expect("a voxel");
+            let v =
+                mri_get_vox_val(&mut g, &mut err, &st.mri_k1_k2, x, y, 0, 0, 0).expect("a voxel");
             wf(&mut b, v);
         }
     }
@@ -224,7 +225,8 @@ fn main() {
     }
     for y in 0..256 {
         for x in 0..256 {
-            let v = mri_get_vox_val(&mut g, &mut err, &st.mri_gray_white, x, y, 0, 0, 0).expect("a voxel");
+            let v = mri_get_vox_val(&mut g, &mut err, &st.mri_gray_white, x, y, 0, 0, 0)
+                .expect("a voxel");
             wf(&mut b, v);
         }
     }
@@ -232,7 +234,14 @@ fn main() {
     wi(&mut b, tp.nvertices);
     wi(&mut b, tp.nfaces);
     for f in [
-        tp.face_ll, tp.vertex_ll, tp.curv_ll, tp.qcurv_ll, tp.fll, tp.vll, tp.cll, tp.qcll,
+        tp.face_ll,
+        tp.vertex_ll,
+        tp.curv_ll,
+        tp.qcurv_ll,
+        tp.fll,
+        tp.vll,
+        tp.cll,
+        tp.qcll,
     ] {
         wf(&mut b, f);
     }

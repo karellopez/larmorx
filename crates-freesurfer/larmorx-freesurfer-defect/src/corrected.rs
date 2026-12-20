@@ -5,10 +5,10 @@
 //! 8155-8418): the surface without the defects' inside vertices and their faces, the defects'
 //! vertices appended without neighbours, ready for the retessellation.
 
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::{BUILD_ROOT, diag_break};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
-use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::formats::MRIS_TRIANGULAR_SURFACE;
@@ -151,7 +151,9 @@ pub fn build_corrected(
             let v = mris.vertex(vno).clone();
             let dst = vno_dst as usize;
             copy_fields(mc.vertex_mut(dst), &v);
-            coords::set_original_xyz(g, io, &mut mc, vno_dst, v.origx, v.origy, v.origz, &file, 8277)?;
+            coords::set_original_xyz(
+                g, io, &mut mc, vno_dst, v.origx, v.origy, v.origz, &file, 8277,
+            )?;
             mc.topology_mut(dst).num = 0;
             topology::clear_vnum(g, sg, io.err, &mut mc, dst);
             if parms.search_mode != GREEDY_SEARCH && d.status[n] == DISCARD_VERTEX {

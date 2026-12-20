@@ -8,7 +8,6 @@
 //! original tessellation's edges listed. The searches that follow (genetic, random, greedy) are
 //! the next parts.
 
-
 use larmorx_core::glibc_qsort;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -119,7 +118,9 @@ pub fn edge_table(
                 g,
                 io.err,
                 ERROR_NOMEMORY,
-                &format!("mrisTessellateDefect: too many vertices in defect ({MAX_DEFECT_VERTICES})"),
+                &format!(
+                    "mrisTessellateDefect: too many vertices in defect ({MAX_DEFECT_VERTICES})"
+                ),
             )?;
         }
         if defect.status[i] == KEEP_VERTEX {
@@ -179,12 +180,12 @@ pub fn edge_table(
             let gval = f64::from(div(add(v.val2bak, v2.val2bak), 2.0));
             let (dnx, dny, dnz) = (f64::from(nx), f64::from(ny), f64::from(nz));
             let both = |g: &mut Globals,
-                            sg: &mut SurfGlobals,
-                            io: &mut Io,
-                            total: f64,
-                            x: f64,
-                            y: f64,
-                            z: f64|
+                        sg: &mut SurfGlobals,
+                        io: &mut Io,
+                        total: f64,
+                        x: f64,
+                        y: f64,
+                        z: f64|
              -> Result<f64, Fatal> {
                 let val = sample(g, sg, io, mri, x + 0.5 * dnx, y + 0.5 * dny, z + 0.5 * dnz)?;
                 let t = add64(total, sub64(val, gval).abs());
@@ -194,7 +195,11 @@ pub fn edge_table(
             let (x1, y1, z1) = (f64::from(v.origx), f64::from(v.origy), f64::from(v.origz));
             // the first end point's gray difference starts the sum (FreeSurfer's `total = fabs(...)`)
             let mut total = both(g, sg, io, 0.0, x1, y1, z1)?;
-            let (x2, y2, z2) = (f64::from(v2.origx), f64::from(v2.origy), f64::from(v2.origz));
+            let (x2, y2, z2) = (
+                f64::from(v2.origx),
+                f64::from(v2.origy),
+                f64::from(v2.origz),
+            );
             total = both(g, sg, io, total, x2, y2, z2)?;
             let dx = f64::from(v2.origx - v.origx);
             let dy = f64::from(v2.origy - v.origy);
@@ -333,5 +338,14 @@ pub fn tessellate_defect_head(
             false,
         )?;
     }
-    edge_table(g, sg, io, mris, mris_corrected, defect, vertex_trans, inp.mri)
+    edge_table(
+        g,
+        sg,
+        io,
+        mris,
+        mris_corrected,
+        defect,
+        vertex_trans,
+        inp.mri,
+    )
 }

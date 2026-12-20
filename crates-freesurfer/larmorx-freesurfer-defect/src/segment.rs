@@ -222,7 +222,15 @@ pub fn segment_defects(
             defect_number: dl.ndefects() as i32,
             ..Defect::default()
         };
-        segment_defect(g, io, mris, vno, &mut defect, mark_ambiguous, mark_segmented)?;
+        segment_defect(
+            g,
+            io,
+            mris,
+            vno,
+            &mut defect,
+            mark_ambiguous,
+            mark_segmented,
+        )?;
         if let Some(f) = fp.as_mut() {
             let mut s = format!(
                 "defect {} found with {} vertices, area {}\n\tcentroid ({},{},{})\n",

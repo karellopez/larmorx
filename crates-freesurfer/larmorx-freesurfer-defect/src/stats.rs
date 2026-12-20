@@ -18,7 +18,9 @@ use larmorx_core::defects::FS_1528;
 use larmorx_core::math;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::histo::{Histogram, histo_clear_in_place, histo_copy, histo_plot, histo_smooth};
+use larmorx_freesurfer_core::histo::{
+    Histogram, histo_clear_in_place, histo_copy, histo_plot, histo_smooth,
+};
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal};
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
@@ -228,10 +230,30 @@ pub fn compute_surface_statistics(
         f64::from(tp.qcurv_ll),
     );
     let e = &mut *io.err;
-    let _ = writeln!(e, "      -face       loglikelihood: {}  ({})", f4(fl), f4(fl / 2.0));
-    let _ = writeln!(e, "      -vertex     loglikelihood: {}  ({})", f4(vl), f4(vl / 2.0));
-    let _ = writeln!(e, "      -normal dot loglikelihood: {}  ({})", f4(cl), f4(cl));
-    let _ = writeln!(e, "      -quad curv  loglikelihood: {}  ({})", f4(ql), f4(ql / 2.0));
+    let _ = writeln!(
+        e,
+        "      -face       loglikelihood: {}  ({})",
+        f4(fl),
+        f4(fl / 2.0)
+    );
+    let _ = writeln!(
+        e,
+        "      -vertex     loglikelihood: {}  ({})",
+        f4(vl),
+        f4(vl / 2.0)
+    );
+    let _ = writeln!(
+        e,
+        "      -normal dot loglikelihood: {}  ({})",
+        f4(cl),
+        f4(cl)
+    );
+    let _ = writeln!(
+        e,
+        "      -quad curv  loglikelihood: {}  ({})",
+        f4(ql),
+        f4(ql / 2.0)
+    );
     let _ = writeln!(e, "      Total Loglikelihood : {}", f4(f64::from(total_ll)));
     positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
@@ -302,7 +324,15 @@ fn gray_white_sample(
     let mut gray_val = 0.0;
     sample_volume(g, io.err, mri, xv, yv, zv, &mut gray_val);
     let mut val = 0.0;
-    sample_volume(g, io.err, mri_gray_white, white_val, gray_val, 0.0, &mut val);
+    sample_volume(
+        g,
+        io.err,
+        mri_gray_white,
+        white_val,
+        gray_val,
+        0.0,
+        &mut val,
+    );
     Ok(val)
 }
 
@@ -346,7 +376,12 @@ pub fn vertex_mri_log_likelihood(
 /// (`nint((dot - bins[0]) / bin_size)`, clamped to the histogram) and the `float` log of its count
 /// summed; `curv_ll` the mean over the vertices of each vertex's mean, `cll` the area-weighted
 /// mean (0 without vertices).
-pub fn normal_dot_log_likelihood(g: &mut Globals, mris: &Mris, tp: &mut Tp, h_dot: &Histogram) -> f64 {
+pub fn normal_dot_log_likelihood(
+    g: &mut Globals,
+    mris: &Mris,
+    tp: &mut Tp,
+    h_dot: &Histogram,
+) -> f64 {
     let (mut total_ll, mut t_area, mut tc_area) = (0.0f64, 0.0f64, 0.0f64);
     let (b0, bs) = (f64::from(h_dot.bins[0]), f64::from(h_dot.bin_size));
     for i in 0..usize::try_from(tp.nvertices).unwrap_or(0) {
@@ -623,7 +658,10 @@ fn histo_mean_var(h: &Histogram) -> (f32, f32) {
         mean = add(mean, larmorx_freesurfer_core::sse::mul(val, h.counts[k]));
         var = add(
             var,
-            larmorx_freesurfer_core::sse::mul(larmorx_freesurfer_core::sse::mul(val, val), h.counts[k]),
+            larmorx_freesurfer_core::sse::mul(
+                larmorx_freesurfer_core::sse::mul(val, val),
+                h.counts[k],
+            ),
         );
         total = add(total, h.counts[k]);
     }

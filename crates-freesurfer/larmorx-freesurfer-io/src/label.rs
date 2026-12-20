@@ -651,13 +651,8 @@ pub fn label_read(
     Ok(area)
 }
 
-/// The bytes of a label file: `#!ascii label <name> , from subject <subject> vox2ras=<space>`,
-/// the count of points not deleted, and each such point as `%d  %2.3f  %2.3f  %2.3f %10.10f`.
-fn label_lines(area: &Label) -> Vec<Vec<u8>> {
-    let n = area.n_points.max(0) as usize;
-    let pts = &area.lv[..n.min(area.lv.len())];
-    let num = pts.iter().filter(|v| v.deleted == 0).count();
-    let mut lines = Vec::with_capacity(num + 2);
+/// The header line of a label file: `#!ascii label <name> , from subject <subject> vox2ras=<space>`.
+fn label_header(area: &Label) -> Vec<u8> {
     let mut h = b"#!ascii label ".to_vec();
     h.extend_from_slice(c_str(&area.name));
     h.extend_from_slice(b" , from subject ");
@@ -665,37 +660,45 @@ fn label_lines(area: &Label) -> Vec<Vec<u8>> {
     h.extend_from_slice(b" vox2ras=");
     h.extend_from_slice(c_str(&area.space));
     h.push(b'\n');
-    lines.push(h);
-    lines.push(format!("{num}\n").into_bytes());
-    for v in pts.iter().filter(|v| v.deleted == 0) {
-        lines.push(
-            format!(
-                "{}  {}  {}  {} {}\n",
-                v.vno,
-                fmt_f(f64::from(v.x), 2, 3),
-                fmt_f(f64::from(v.y), 2, 3),
-                fmt_f(f64::from(v.z), 2, 3),
-                fmt_f(f64::from(v.stat), 10, 10)
-            )
-            .into_bytes(),
-        );
-    }
-    lines
+    h
 }
 
-/// `LabelWriteInto(area, fp)`: the label's lines written to the stream; `NO_ERROR`, or 1 after
-/// `ERROR: writing to label file <k>` on standard output when a line does not write (1 the
+/// `LabelWriteInto(area, fp)`: the label's lines written to the stream (the header, the count of
+/// points not deleted, and each such point as `%d  %2.3f  %2.3f  %2.3f %10.10f`); `NO_ERROR`, or 1
+/// after `ERROR: writing to label file <k>` on standard output when a line does not write (1 the
 /// header, 2 the count, 3 a point). FS-428: FreeSurfer then closes the caller's stream, which
-/// [`label_write`] closes again; here the caller closes it once.
+/// [`label_write`] closes again; here the caller closes it once. The lines go to the stream one by
+/// one, as FreeSurfer's `fprintf`s (relay 67 of track C: a label of half a million points held all
+/// its lines at once before).
 pub fn label_write_into(g: &mut Globals, out: &mut dyn Write, area: &Label, fp: &mut CFile) -> i32 {
-    for (k, line) in label_lines(area).iter().enumerate() {
-        if !fp.put_bytes(line) {
-            let _ = writeln!(out, "ERROR: writing to label file {}", (k + 1).min(3));
-            g.notices.add(
-                &FS_428,
-                "LabelWriteInto: a write error (FreeSurfer closes the file, then LabelWrite closes it again): closed once",
-            );
-            return 1;
+    let n = area.n_points.max(0) as usize;
+    let pts = &area.lv[..n.min(area.lv.len())];
+    let num = pts.iter().filter(|v| v.deleted == 0).count();
+    let mut fail = |k: usize| {
+        let _ = writeln!(out, "ERROR: writing to label file {k}");
+        g.notices.add(
+            &FS_428,
+            "LabelWriteInto: a write error (FreeSurfer closes the file, then LabelWrite closes it again): closed once",
+        );
+        1
+    };
+    if !fp.put_bytes(&label_header(area)) {
+        return fail(1);
+    }
+    if !fp.put_bytes(format!("{num}\n").as_bytes()) {
+        return fail(2);
+    }
+    for v in pts.iter().filter(|v| v.deleted == 0) {
+        let line = format!(
+            "{}  {}  {}  {} {}\n",
+            v.vno,
+            fmt_f(f64::from(v.x), 2, 3),
+            fmt_f(f64::from(v.y), 2, 3),
+            fmt_f(f64::from(v.z), 2, 3),
+            fmt_f(f64::from(v.stat), 10, 10)
+        );
+        if !fp.put_bytes(line.as_bytes()) {
+            return fail(3);
         }
     }
     NO_ERROR

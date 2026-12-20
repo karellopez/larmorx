@@ -43,7 +43,7 @@ volume, one thread), ``mris_extract_main_component`` (``MRIS_EXTRACT_MAIN_COMPON
 one thread), ``mris_defects_pointset`` (``MRIS_DEFECTS_POINTSET_CASES``,
 2026-12-16: ``defect2seg``'s two calls on ds000005's files, one thread), ``mri_label2label``
 (``MRI_LABEL2LABEL_CASES``, 2026-12-20: recon-all's ``fsaverage`` mapping and ``--label-cortex`` on
-the recorded heads' files, one thread).
+the recorded heads' files, one thread; a source mask and ``--baryfill``, relay 67).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -5030,6 +5030,9 @@ MRI_LABEL2LABEL_CASES = [
     ("map", "ds000005-sub-01-classic"),
     ("cortex", "ds000005-sub-01-classic"),
     ("cortex", "ds005454-sub-16-v8"),
+    # relay 67: a source mask (the thickness as a paint file) and the barycentric fill
+    ("mask", "ds000005-sub-01-classic"),
+    ("bary", "ds000005-sub-01-classic"),
 ]
 
 
@@ -5063,6 +5066,25 @@ def test_mri_label2label_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
                  str(sd / "fsaverage/label/lh.BA1_exvivo.label"), "--trgsubject", subj,
                  "--trglabel", "./lh.BA1_exvivo.label", "--hemi", "lh", "--regmethod", "surface"]  # fmt: skip
         out = "lh.BA1_exvivo.label"
+    elif kind == "mask":
+        files = [
+            "fsaverage/surf/lh.sphere.reg",
+            "fsaverage/surf/lh.white",
+            f"{subj}/label/lh.BA1_exvivo.label",
+            f"{subj}/surf/lh.white",
+            f"{subj}/surf/lh.sphere.reg",
+            f"{subj}/surf/lh.thickness",
+        ]
+        words = ["--srcsubject", subj, "--srclabel", str(sd / f"{subj}/label/lh.BA1_exvivo.label"),
+                 "--trgsubject", "fsaverage", "--trglabel", "./lh.BA1.masked.label", "--hemi", "lh",
+                 "--regmethod", "surface", "--srcmask", str(sd / f"{subj}/surf/lh.thickness"), "2.5",
+                 "paint"]  # fmt: skip
+        out = "lh.BA1.masked.label"
+    elif kind == "bary":
+        files = [f"{subj}/surf/lh.white", f"{subj}/label/lh.BA1_exvivo.label"]
+        words = ["--baryfill", str(sd / f"{subj}/surf/lh.white"),
+                 str(sd / f"{subj}/label/lh.BA1_exvivo.label"), "0.1", "./lh.BA1.filled.label"]  # fmt: skip
+        out = "lh.BA1.filled.label"
     else:
         files = [f"{subj}/surf/lh.white.preaparc", f"{subj}/mri/aseg.presurf.mgz"]
         words = ["--label-cortex", str(sd / f"{subj}/surf/lh.white.preaparc"),
@@ -5108,5 +5130,7 @@ def test_mri_label2label_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
         assert mib <= allowance(fs_mib), (
             f"mri_label2label {kind} {run} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
         )
+        if kind == "mask" and mode == "fix":
+            continue  # FS-1498: the default keeps each masked point's own position
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
         assert c.same, f"mri_label2label {kind} {run} ({mode}): {c.verdict} {c.detail}"

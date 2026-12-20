@@ -288,10 +288,6 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
         g.gdiag & DIAG_WRITE != 0 && parms.write_iterations > 0 && diag::verbose_on(g);
     let list = [
         (
-            "the nonlinear distance term",
-            !fzero(f64::from(parms.l_nldist)),
-        ),
-        (
             "the repulsive ratio term",
             !fzero(f64::from(parms.l_repulse_ratio)),
         ),

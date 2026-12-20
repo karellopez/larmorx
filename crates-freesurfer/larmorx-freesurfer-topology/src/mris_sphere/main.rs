@@ -41,7 +41,8 @@
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mris-sphere.md`):
 //! FS-1531 (an option's value missing: a crash), FS-1532 (`-vnum`'s sizes beyond an `int`),
-//! FS-1533 (`-name` of 1,024 bytes or more aborts).
+//! FS-1533 (`-name` of 1,024 bytes or more aborts), FS-1534 (`-adaptive`'s error with the distances
+//! freed: a crash).
 
 use std::io::Write;
 
@@ -273,7 +274,10 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Ok(()) => 0,
             Err(f) => f.status(),
         };
-        (status, r.lost || i32::from(status) == ABORT)
+        (
+            status,
+            r.lost || i32::from(status) == ABORT || i32::from(status) == SEGFAULT,
+        )
     };
     let keep = if lost && g.notices.reproduce() {
         cout.kept()

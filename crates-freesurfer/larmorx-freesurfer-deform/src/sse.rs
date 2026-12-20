@@ -15,7 +15,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_1303;
+use larmorx_core::defects::{FS_1303, FS_1534};
 use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
@@ -170,6 +170,9 @@ pub fn distance_error(
         )?
     {
         metric::compute_original_vertex_distances(g, io, mris)?;
+    }
+    if mris.dist_alloced_flags & 1 == 0 && reads_freed_dists(mris, |o| o < UNFOUND_DIST) {
+        freed_dists(g, io, mris, "mrisComputeDistanceError")?;
     }
     let dist_scale: f64 = if mris.patch != 0 {
         1.0
@@ -487,7 +490,7 @@ pub fn compute_sse(
     let sse_nl_dist = if dzero(f64::from(parms.l_nldist)) {
         0.0
     } else {
-        nonlinear_distance_sse(mris)
+        nonlinear_distance_sse(g, io, mris)?
     };
     let sse_dist = if dzero(f64::from(parms.l_dist)) {
         0.0
@@ -596,7 +599,10 @@ fn log_sse(
 /// vertices and each of their first `vtotal` neighbours whose original distance is not FZERO,
 /// `log(1 + exp(scale dist / dist_orig))` (double; glibc's `exp` and `log`) summed per vertex, the
 /// vertices' sums summed in order.
-pub fn nonlinear_distance_sse(mris: &Mris) -> f64 {
+pub fn nonlinear_distance_sse(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> Result<f64, Fatal> {
+    if mris.dist_alloced_flags & 1 == 0 && reads_freed_dists(mris, |o| !fzero(f64::from(o))) {
+        freed_dists(g, io, mris, "mrisComputeNonlinearDistanceSSE")?;
+    }
     let scale = f64::from(if mris.patch != 0 {
         1.0
     } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE {
@@ -627,5 +633,41 @@ pub fn nonlinear_distance_sse(mris: &Mris) -> f64 {
         }
         sse = add64(sse, v_sse);
     }
-    sse
+    Ok(sse)
+}
+
+/// Whether an error loop would read a freed current distance: an unripped vertex with an unripped
+/// neighbour among its first `vtotal` whose original distance passes `read` (the loop reads the
+/// current distance only then).
+fn reads_freed_dists(mris: &Mris, read: impl Fn(f32) -> bool) -> bool {
+    (0..nverts(mris)).any(|vno| {
+        let v = mris.vertex(vno);
+        v.ripflag == 0
+            && v.dist.is_none()
+            && nbrs(mris, vno, mris.topology(vno).vtotal)
+                .iter()
+                .enumerate()
+                .any(|(n, &j)| {
+                    let j = usize::try_from(j).expect("a neighbour outside the surface");
+                    mris.vertex(j).ripflag == 0
+                        && read(v.dist_orig.as_deref().map_or(0.0, |o| o[n]))
+                })
+    })
+}
+
+/// FS-1534: an error loop about to read the freed current distances (FreeSurfer reads through the
+/// null pointer: a crash). `reproduce`: exit status 139; by default the distances computed first,
+/// as `FREESURFER_fix_mrisComputeDistanceError` would, with a notice.
+fn freed_dists(g: &mut Globals, io: &mut Io, mris: &mut Mris, function: &str) -> Result<(), Fatal> {
+    g.notices.add(
+        &FS_1534,
+        format!(
+            "{function}: the current distances are freed: FreeSurfer reads through a null pointer"
+        ),
+    );
+    if g.notices.reproduce() {
+        return Err(Fatal::Exit(139));
+    }
+    metric::compute_vertex_distances(g, io, mris)?;
+    Ok(())
 }

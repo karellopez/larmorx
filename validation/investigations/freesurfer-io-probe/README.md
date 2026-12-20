@@ -620,3 +620,15 @@ Part 3's groups (relay 26 of the spec finisher):
   calls): none unexplained in part 8 in either mode; with `--mode reproduce` the one `irules2` line of FS-189's `ctr`
   as before; with `--mode fix` one `imatz` line whose candidate run reached its 3-second alarm with the machine's load
   at about 22 (`imatz` alone again: none unexplained) (log `oracles/logs/fs-io-probe-r36-final-2026-12-17.log`).
+- Relay 37 (2026-12-20), the prebuilt probe from `544bd5a8` (parts 1 to 9, `8fd63db4...`): part 9's five groups (1,463
+  calls: `icra` 464 with 113 memory or crash lines, `ictq` 300 with 0, `ictw` 300 with 0, `ictr` 300 with 10,
+  `irules9` 99 with 32; no exits: every part-9 error returns) and parts 1 to 8 the same in five passes at seed 7 (the
+  cache refreshed, twice from it, twice without it); seed 13 without the cache (the spec's §74.2). Parts 1 to 8: 38
+  of their 44 hashes unchanged; `iread`, `irules1`, `ifst`, `irules2`, `imat4` and `irules5` changed on memory lines
+  only (`dump_diff.py` against the previous build run from a path of the official one's length: 0 lines memory in
+  neither; the spec's §74.1 gives their new hashes). Part 9's lines carry a 3-second alarm: with 1 second, two `icra`
+  calls of a few milliseconds reached it in one of the four runs while the machine's load was about 25 (the oracle
+  cache's disputes of that run). The probe as its own candidate over all nine parts (19,990 calls): none unexplained
+  with `--mode fix`; with `--mode reproduce` 4 lines whose FreeSurfer result depends on the environment's size
+  (`irules2`'s `ctr` of FS-189 as before, and on this build one `imat4` and two `irules5` lines of version-4 MATLAB
+  files), none in part 9 (log `oracles/logs/fs-io-probe-r37-final-2026-12-20.log`).

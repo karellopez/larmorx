@@ -3134,7 +3134,16 @@ past the table) or FS-420 (a size whose outcome depends on the machine's memory)
 both modes: the result, every printed field of every table and entry (the float colours bit for bit), `ctabDuplicates`,
 `errno`, `Gerror`, every message byte for byte (the C-style errors with their NUL byte under `reproduce`, FS-01,
 `specs/freesurfer-core.md`), the bytes of every written file, and the exit status of the calls that end the program.
-The probe as its own candidate: @@SELF9@@
+The probe as its own candidate: no unexplained difference in part 9 in either mode (its 1,463
+lines: with `--mode reproduce` 1,459 identical, 3 where FreeSurfer's reference run did not finish and the candidate's
+did, 1 memory line; with `--mode fix` all 1,463 identical) **(observed**, 2026-12-20, log
+`oracles/logs/fs-io-probe-r37-final-2026-12-20.log`**)**; the whole loop (parts 1 to 9, 19,990 calls) with `--mode
+reproduce` 19,640 identical, 6 FreeSurfer did not finish, 26 neither finished, 314 memory lines and 4 lines whose
+FreeSurfer result depends on the environment's size (memory FreeSurfer never wrote that the probe's four runs happen to
+share and the candidate's run, whose environment is larger, does not: `irules2`'s `ctr` of FS-189 as before, §47.3,
+and on the rebuilt probe one `imat4` and two `irules5` lines of version-4 MATLAB files, BOTH5's defects, which a
+candidate that notes them is allowed); with `--mode fix` 19,757 identical, 21 neither finished, 212 memory lines and 0
+unexplained.
 
 ### 74.4 The defects of part 9 (index)
 

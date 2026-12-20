@@ -1,6 +1,6 @@
 # `mris_sphere` (FreeSurfer 8.2.0): behaviour spec
 
-Status: in progress (queue item 3.4-17): the command line, the preparation, the inflation to a sphere, the quick
+Status: complete (queue item 3.4-17; relay 73 of track D): the command line, the preparation, the inflation to a sphere, the quick
 spherical unfolding (`-q`), the unfolding without it, the removal of negative faces by smoothing, what it prints and
 writes, every message, the exit statuses, the defects with their switches and the validation plan (§14); `-T` (a
 linear transform and a volume, §2.5a) and `-expand` (§3a) since relay 73. Written by the replica's author (track D,

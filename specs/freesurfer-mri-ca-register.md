@@ -2331,6 +2331,14 @@ on 2026-12-10, beside other agents' work: 2,015 to 2,070 s at four threads (the 
 The candidate's goal: faster at every thread count (no target number); the report names the thread counts and what
 else ran on the machine.
 
+**The clean room's first timing** (its relay 34, item 230; `compare.py speed --heads ds000005-sub-01 --threads 1,4,8
+--repeats 3` under the timing lock, 2026-12-20 03:35-08:31, beside tracks A and C's work, load 8 to 55; log
+`<workspace>/oracles/logs/fs-cleanroom-2-r34-speed.log`; its build of 528b2afc, which makes the same 706 gradients and
+the same morph as its trial build on that head) **(observed**, medians of three**)**: one thread FreeSurfer 4,067.0 s,
+the candidate 848.1 s (4.80 times as fast); four threads 1,903.6 s and 262.0 s (7.27 times); eight threads 1,819.6 s
+and 181.9 s (10.0 times). FreeSurfer gains 2.1 times from one to four threads and 2.2 times to eight, the candidate
+3.2 and 4.7 times.
+
 ## 8. Defects
 
 | ID | What FreeSurfer does | Default | `reproduce` |

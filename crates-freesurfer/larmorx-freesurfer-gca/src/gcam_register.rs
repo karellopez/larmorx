@@ -46,6 +46,7 @@ use crate::gcam_parms::{
 };
 use crate::gcam_snapshot::{pct_loop_save_before, write_snapshot};
 use crate::gcam_step::{gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient};
+use crate::gcam_uncompress::gcam_remove_compressed_nodes;
 use crate::gcam_unfold::gcam_remove_negative_nodes;
 
 /// `DZERO(x)`: `|x| < 1e-15`.
@@ -335,7 +336,18 @@ pub fn gcam_register_level(
         write_snapshot(g, out, err, env, gcam, gca, mri, parms, 0)?;
     }
     if parms.uncompress != 0 {
-        not_ported(g, err, "gcamRemoveCompressedNodes")?;
+        gcam_remove_compressed_nodes(
+            g,
+            out,
+            err,
+            env,
+            gcam,
+            gca,
+            mri,
+            parms,
+            parms.ratio_thresh as f32,
+            log.as_mut().map(|l| &mut **l as &mut dyn Write),
+        )?;
     }
     gcam_remove_status(gcam, GCAM_LABEL_NODE);
     gcam_remove_status(gcam, GCAM_IGNORE_LIKELIHOOD);
@@ -422,7 +434,18 @@ pub fn gcam_register_level(
             not_ported(g, err, "writing test.m3z")?;
         }
         if parms.uncompress != 0 {
-            not_ported(g, err, "gcamRemoveCompressedNodes")?;
+            gcam_remove_compressed_nodes(
+                g,
+                out,
+                err,
+                env,
+                gcam,
+                gca,
+                mri,
+                parms,
+                parms.ratio_thresh as f32,
+                log.as_mut().map(|l| &mut **l as &mut dyn Write),
+            )?;
         }
         if gcam.neg > 0 && parms.noneg == 1 {
             let mut i = 0;
@@ -559,7 +582,18 @@ pub fn gcam_register_level(
                             which = GCAM_INTEGRATE_OPTIMAL;
                             parms.dt = scaled_dt(parms.navgs, orig_dt);
                             if parms.uncompress != 0 {
-                                not_ported(g, err, "gcamRemoveCompressedNodes")?;
+                                gcam_remove_compressed_nodes(
+                                    g,
+                                    out,
+                                    err,
+                                    env,
+                                    gcam,
+                                    gca,
+                                    mri,
+                                    parms,
+                                    parms.ratio_thresh as f32,
+                                    log.as_mut().map(|l| &mut **l as &mut dyn Write),
+                                )?;
                             }
                         } else {
                             increasing = false;

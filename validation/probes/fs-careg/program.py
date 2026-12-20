@@ -143,6 +143,9 @@ SMALL: dict[str, list[str]] = {
     "W": ["-W", "1", "-levels", "1", "-n", "2", *S],
     "W-from-atlas": ["-W", "2", "-FROM_ATLAS", "-levels", "1", "-n", "2", *S],
     "write-grad": ["-write_grad", "-levels", "1", "-n", "2", *S],
+    # relay 75: -uncompress (gcamRemoveCompressedNodes); -rthresh 0.95 makes most nodes compressed
+    "uncompress": ["-uncompress", "-levels", "1", "-n", "3", *S],
+    "uncompress-r": ["-uncompress", "-rthresh", "0.95", "-levels", "2", "-n", "3", *S],
     "prints": [
         "-nobright",
         "-uncompress",
@@ -295,6 +298,11 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
     "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
     "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    "uncompress": (["-uncompress", "-rthresh", "0.9", "-levels", "2", "-n", "3", *R], {}),
+    "uncompress-W": (
+        ["-uncompress", "-W", "2", "-rthresh", "0.9", "-levels", "1", "-n", "3", *R],
+        {},
+    ),
     "W-ygrad": (
         ["-W", "2", "-levels", "1", "-n", "2", *R],
         {"GCAM_YGRAD": "1", "GCAM_YGRAD_AFTER": "1"},

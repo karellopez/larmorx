@@ -693,3 +693,54 @@ fn class_renormalization_with_a_previous_morph_gives_the_official_outputs() {
         }
     }
 }
+
+/// `-twm` with three control points in tkregister RAS on the small case (relay 74; the file of
+/// `program.py`'s probe `p-twm` `in3.dat`): the official outputs at 1 and 3 threads in both modes,
+/// `twm.morphed.mgz` (the control points' volume morphed to the atlas, written at each label term
+/// call) included.
+const TWM_STDOUT_SHA256: &str = "e208b6200d430b25da910a844a97fe4ceea2a61085074dab569c218596f1c0fe";
+const TWM_STDERR_SHA256: &str = "3dbade1f7b8b036f8217665d1eac25189a6f508dbe4b5f8127d0c5391e5934c8";
+const TWM_M3Z_SHA256: &str = "d0fb9114d5e3d1b58ab7f11b584ee99178e8c8c1f138b904ce83446c03df46f0";
+const TWM_MORPHED_SHA256: &str = "6523e9d902d6d2e9722f50e3bc055a12a6c4569847fcf09a25a57d6809766ae0";
+
+#[test]
+fn temporal_white_matter_points_give_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    std::fs::write(
+        dir.path().join("in3.dat"),
+        "0 0 0\n5 3 -2\n-4 -2 1\ninfo\nnumpoints 3\nuseRealRAS 0\n",
+    )
+    .unwrap();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = ["-twm", "in3.dat", "-levels", "1", "-n", "1"]
+        .iter()
+        .chain(ARGS.iter().filter(|a| **a != "-nobigventricles"))
+        .map(|s| s.to_string())
+        .collect();
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            // the morphed copy is a new file in each run, as in FreeSurfer's
+            let _ = std::fs::remove_file(dir.path().join("twm.morphed.mgz"));
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert_eq!(hex(&masked(&out)), TWM_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), TWM_STDERR_SHA256, "{what}");
+            let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+            assert_eq!(hex(&m3z), TWM_M3Z_SHA256, "{what}");
+            let m = std::fs::read(dir.path().join("twm.morphed.mgz")).unwrap();
+            assert_eq!(hex(&m), TWM_MORPHED_SHA256, "{what}");
+        }
+    }
+}

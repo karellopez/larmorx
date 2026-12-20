@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's `mris_inflate`: findings (track D, relay 69)
+# FreeSurfer 8.2.0's `mris_inflate`: findings (track D, relays 69 to 71)
 
 **Closed to FreeSurfer clean-room implementers** (it names FreeSurfer's functions and code). The behaviour is in
 `specs/mris_inflate.md`; this file holds the mechanisms behind it and the port's decisions.
@@ -10,7 +10,7 @@
 `MRISsaveVertexPositions(WHITE_VERTICES)`, `MRIScomputeNormals`, `MRISsaveNormals(WHITE_VERTICES)`,
 `MRISstoreMetricProperties`, `MRISaverageVertexPositions(navgs)`, `MRISscaleBrainArea`, then
 `MRISinflateBrain` (`utils/mrisurf_integrate.cpp` 2727-2955) unless `l_sphere` is nonzero without `-explode`
-(`MRISinflateToSphere`, not ported). Then `MRIScenter`, `MRISscaleBrainArea` (unless `-scale 0`), `MRISwrite`,
+(`MRISinflateToSphere`, 2961-3092, §10). Then `MRIScenter`, `MRISscaleBrainArea` (unless `-scale 0`), `MRISwrite`,
 `MRISzeroMeanCurvature` (unless `-mm`: `mrisComputeSulcInMM` is commented out, so `-mm` only skips the zero mean),
 `MRISwriteCurvature(<path>/<hemi>.<sulc>)`, `PrintRUsage`, `WriteRUsage`, the timer line.
 
@@ -21,9 +21,8 @@
 curvature, spring, Laplacian and normalized spring terms (each returns at once for a zero weight; `mris_inflate` has no
 option for `l_nlspring`, `l_nltspring`, `l_lap`, `l_expand`, `l_nldist`), `MRISmomentumTimeStep(momentum, dt, tol, 0)`,
 `mrisTrackTotalDistanceNew` (the sulcal depth in `curv`), `MRIScomputeMetricProperties`, `MRIScomputeSSE` (its value
-discarded), `MRISrmsTPHeight`. The port (fs.deform: `parms.rs`, `dxyz.rs`, `sse.rs`, `inflate.rs`) refuses the paths
-whose functions are not ported (`-explode`, `-lm`, `-curv`, a nonzero sphere/expansion/nonlinear weight) with an error
-naming them, before any output file.
+discarded), `MRISrmsTPHeight`. The port: fs.deform's `parms.rs`, `dxyz.rs`, `sse.rs`, `inflate.rs`, and since relay
+71 `curv.rs` and `linemin.rs` (§10); every path an option reaches is ported.
 
 ## 2. The momentum step's length is `sqrtf` (a fix of relay 66's port)
 
@@ -156,9 +155,69 @@ stay ahead at one thread are the metric properties (3.3 against 3.7-3.9 s), the 
 the normalized spring term (0.9 against 1.2-1.3 s) and the RMS height (1.3 against 1.4 s); the port's tear (0.3
 against 1.1 s) and distance term (1.8-2.2 against 2.5-2.9 s) make up for them.
 
-## 9. Not ported yet
+## 9. Not ported
 
-`MRISinflateToSphere` (`-sphere` without `-explode`), the exploding form (`-explode`: `mrisTearStressedRegions`'
-link removal, `MRISrenumberRemovingRippedFacesAndVertices`, the patch's snapshots), `mrisLineMinimize` /
-`mrisLineMinimizeSearch` / `mrisAdaptiveTimeStep` (`-lm`), `mrisComputeQuadraticCurvatureTerm` and
-`mrisComputeQuadraticCurvatureSSE` (`-curv`), and the thickness weights' vector-field snapshot.
+Nothing an option reaches. The integration types `INTEGRATE_LM_SEARCH` (`mrisLineMinimizeSearch`) and
+`INTEGRATE_ADAPTIVE` (`mrisAdaptiveTimeStep`), and the weights `l_nlspring`, `l_nltspring`, `l_lap`, `l_nldist`,
+`l_repulse_ratio`, `l_convex` (and the topology- and area-preserving `IPFLAG_*` steps of `mrisLineMinimize`), are never
+set by `mris_inflate` (its options set only `INTEGRATE_MOMENTUM` and `INTEGRATE_LINE_MINIMIZE`); the port refuses them
+by name. The thickness weights' vector-field snapshot is not reached either.
+
+## 10. The four last paths (relay 71)
+
+**`-curv`** (`mrisComputeQuadraticCurvatureTerm`, `utils/mrisurf_compute_dxyz.cpp` 1634-1741, and
+`SseTerms_MRIS::QuadraticCurvatureSSE`, `utils/mrisurf_sseTerms.cpp` 385-520, both `// BEVIN mris_make_surfaces`): per
+vertex a `vtotal` x 5 float `MATRIX` and `MatrixPseudoInverse` (fs.core's `matrix_pseudo_inverse`, track A's: bit-exact
+through `MatrixTranspose`, `MatrixMultiply`, `MatrixInverse`/`MatrixSVDInverse`), `MatrixMultiply(m_X_inv, v_Y, v_P)`
+into a per-thread reused `v_P`, `e = VECTOR_ELT(v_P, 5)`, `e *= l_curv` (double product, float store), `v->dx += e *
+v->nx` (float). The term's loop is `if_ROMP(assume_reproducible)` (OpenMP in the official build); the SSE's is a
+`ROMP_for` with `BEVIN_MRISCOMPUTEQUADRATICCURVATURESSE_REPRODUCIBLE` (also on threads). The port runs both fits in
+`par::parts` with a clone of `Globals` per part (fresh notices) and buffers for the two streams; a part that printed,
+noted or set `Gerror` makes the whole loop run again on one thread with the real state, so messages come in vertex
+order (`curv.rs`, `fits`). **FS-1306:** `QuadraticCurvatureSSE` sums `e * e` into `sse` and then `return (NO_ERROR)`:
+the SSE's `sse_curv` is always `l_curv * CURV_SCALE * 0`. Only the line minimization reads the SSE, so it matters for
+`-lm -curv` here, and for every caller that accepts or rejects steps by the SSE with a curvature weight
+(`mris_make_surfaces`, `mris_place_surface`'s `MRISpositionSurface`): rule D (measure when those are ported), kept in
+both modes. **FS-1309:** the `Gdiag_no` vertex `fopen("qcurv.dat", "w")`s and `fprintf`s without a `NULL` check.
+
+**`-lm`** (`mrisLineMinimize`, `utils/mrisurf_integrate.cpp` 1689-1965): every trial goes through
+`MRIScomputeSSE_asThoughGradientApplied` (`utils/mrisurf_deform.cpp` 995-1042), whose `MRIS_MP` form is switched off
+(`useNewBehaviour = false;` unconditionally): `MRISapplyGradient` (`MRISstoreCurrentPositions` + `MRIStranslate_
+along_vertex_dxdydz`, the vertex loop `assume_reproducible` but per vertex), `mrisProjectSurface`,
+`MRIScomputeMetricProperties`, `MRIScomputeSSE`, `MRISrestoreOldPositions` (positions only: the metric properties stay
+the moved surface's until the step's own `MRIScomputeMetricProperties`; `mrisTrackTotalDistanceNew` in between reads
+the stale normals, with `odx` = 0 since no momentum step runs: the sulcal depth stays 0). `RVECTOR_ELT(mP, i)` reads
+`rptr[1][i]` of a 3 x 1 matrix, i.e. its `i`-th element (contiguous). On fsaverage5 with the default weights every
+trial raises the SSE (the spring terms that drive the inflation have no SSE counterpart; `l_spring_norm`'s term is
+not in `SSE_TERMS`), so `dt = 0` wins at every step: the official `-lm` run never moves the surface (RMS 0.291 at every
+step, `explore1.log` of relay 71); with `-spring` and `-tspring` it does (`lmsprings`). Not registered as a defect:
+the line search works as written; the inflation's gradient simply has no SSE to lower (rule C, documented).
+
+**`-sphere`** (`MRISinflateToSphere`): `mrisComputeSphereTerm` (`mrisurf_compute_dxyz.cpp` 3826-3907) has no OpenMP
+pragma; `SphereError` (`mrisurf_sseTerms.cpp` 2090-2147) is `if_ROMP(experimental)` (one thread in the official
+build). The port computes the sphere term's pulls on the threads and stores them in vertex order (`par::map_store`),
+and the sphere error's squares in blocks of 1,024 on the threads, summed in vertex order on one
+(`par::map_blocks_ordered`). The sphere path uses `mrisTrackTotalDistance` (the gradient `dx`), not the `New` form
+(the momentum `odx`); its passes divide the averages by 4 and set `parms->dt = (sqrt((float)n_averages) + 1) *
+base_dt` (the `float` overload of `sqrt`); its log is `<lh|rh>.<base_name>.out` opened only when `parms->fp` is NULL.
+The default `tol` (1e-4) is never reached (`100 * rms / 128` stays near 50): all four passes run.
+
+**`-explode`**: `main` sets `mris->patch = 1`, `MRIScomputeMetricProperties`, `MRIScomputeSecondFundamentalForm`,
+`MRISuseMeanCurvature`, `MRISaverageCurvatures(mris, 10)`, `MRIScurvToD` (for `mrisWriteSnapshot`'s patch branch).
+`mrisTearStressedRegions` (`utils/mrisurf_deform.cpp` 2340-2425, `static int ncalls`, `EXPLODE_ITER` 1): the stress is
+the mean distance from `tx` to the unripped-at-start 1-hop neighbours' `tx` (double); a stressed vertex runs `for (m =
+0 ; m < vt->vnum ; m++) mrisRemoveLink(mris, vno, vt->v[m]);` while `mrisRemoveEdge` decrements `vnum` and `memmove`s
+the list: **FS-1308**, every other link (positions 0, 2, 4, ... of the original list). Then `MRISinflateBrain`'s
+`MRISsetOrigArea(mris); MRISrenumberRemovingRippedFacesAndVertices(mris);` whose first line is
+`cheapAssert(!mris->dist_alloced_flags)` (`utils/mrisurf_topology.cpp` 2859): the distances are always allocated
+there (`mrisComputeOriginalVertexDistances` before the loop, the step's metric properties), so **FS-1307**: every
+`-explode` run with a step ends at step 1 (status 139 after `assertFailed`'s lines; the official run flushes standard
+output first, so nothing is lost). The comment "used to happen inside MRISrenumberRemovingRippedFacesAndVertices"
+shows the renumbering was rewritten after the exploding form was last used. No exploding result exists to
+reproduce, so the port stops at the same place (FS-03's status 1 by default) rather than inventing one. The sphere
+term's `explode_flag` form (`r = 1`) is after the renumbering: never reached.
+
+Validation (relay 71): the probe's 16 new compared cases all SAME (`check.py`, 67 compared in all); the golden cases
+`-curv`, `-sphere`, `-lm`, `-explode 1` (139) and `-explode 2 -n 0` equal the official program's hash
+(`d065b5ad...`); ds000005-sub-01-classic's `lh.smoothwm` with `-curv 0.5`, `-sphere 0.5 -n 3` and `-lm -spring 0.3 -n
+2`: the same files with the port at 8 threads (`validation/probes/fs-inflate/realhead.py`).

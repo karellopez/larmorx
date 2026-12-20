@@ -14,8 +14,8 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-const OFFICIAL_SHA256: &str = "0952574eceaeeabeb8defe9538da7232f19829a336483c685e1a71d4786492c7";
-const FIX_SHA256: &str = "0f0d4ffd8252c6c7cea3d1171f982c8bc6dc868bb69e00966b6f59dc8a48af67";
+const OFFICIAL_SHA256: &str = "d065b5ad5625afd00effdd901f79506d72f3fa35636f53668fc13a4e503c787f";
+const FIX_SHA256: &str = "18de6b4df459e6e0b06d4c33c75f9362f1be48ae9db17e1bcf03b0ee0c8f6148";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");
@@ -47,8 +47,7 @@ fn fix_gives_the_recorded_outputs() {
     assert_eq!(cases_digest(UpstreamDefects::Fix), FIX_SHA256);
 }
 
-/// FS-1137: `-g 20 3` halves its steps to 1 and never to 2; the default takes 1 as the last stage
-/// and ends; `reproduce` ends with an error (FreeSurfer loops forever).
+/// The two digests, to record after a change (`--include-ignored print_digests --nocapture`).
 #[test]
 #[ignore]
 fn print_digests() {

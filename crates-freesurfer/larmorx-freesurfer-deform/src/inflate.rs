@@ -2,9 +2,9 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! A surface's inflation (`utils/mrisurf_integrate.cpp`'s `MRISinflateBrain`, lines 2727-2955,
-//! and `utils/mrisurf_io.cpp`'s `mrisWriteSnapshot`, lines 2221-2359; queue items 3.4-07 and
-//! 3.1's surface I/O; relay 69 of track D, for `mris_inflate`): [`inflate_brain`],
-//! [`write_snapshot`].
+//! and `MRISinflateToSphere`, lines 2961-3092, and `utils/mrisurf_io.cpp`'s `mrisWriteSnapshot`,
+//! lines 2221-2359; queue items 3.4-07 and 3.1's surface I/O; relays 69 and 71 of track D, for
+//! `mris_inflate`): [`inflate_brain`], [`inflate_to_sphere`], [`write_snapshot`].
 
 use std::io::Write;
 use std::path::Path;
@@ -277,10 +277,15 @@ fn time_step(
 /// Then, for `n_averages` from `parms.n_averages` down by halves to 0 (nothing when negative),
 /// with `l_dist = l_dist0 * sqrt(n_averages)` (in double, stored as `float`), up to
 /// `niterations` steps, numbered on from `start_t`: the stressed regions torn
-/// ([`dxyz::tear_stressed_regions`]); the gradient cleared; the distance term; the gradient
-/// averaged `n_averages` times; the normal, tangential and plain spring terms; the normalized
-/// spring term; a momentum time step (`n_averages` given as 0); the step's normal component
-/// added to the curvature; the metric properties; the SSE; the RMS height. Every 5th step `\rstep
+/// ([`dxyz::tear_stressed_regions`]; with `explode_flag` the original area set and the surface
+/// renumbered without its ripped faces and vertices, which FreeSurfer refuses while the surface
+/// holds its distances: the failed assertion, FS-1307); the gradient cleared; the distance,
+/// sphere and expansion terms; the gradient averaged `n_averages` times; the normal and
+/// tangential spring terms, the quadratic curvature term ([`curv::quadratic_curvature_term`]), the
+/// plain and normalized spring terms; the integration step (a momentum step with `n_averages`
+/// given as 0, or for any other type the line minimization, [`linemin::line_minimize`]); the
+/// step's old normal component added to the curvature; the metric properties; the SSE; the RMS
+/// height. Every 5th step `\rstep
 /// <n %03d>: RMS=<%2.3f> (target=<%2.3f>)   ` (with `DIAG_SHOW` `<n %3.3d>: dt: <%2.4f>, rms
 /// height=<%2.3f>, avgs=<n>, l_dist=<%2.2f>`; with `DIAG_WRITE` that line in the log); with
 /// `scale` above 0 the brain rescaled to its original area (with its message and the
@@ -289,9 +294,9 @@ fn time_step(
 /// (`desired_rms_height`), and so do the passes; `start_t` keeps the step reached. Then
 /// `\ninflation complete.` on standard output, the log closed.
 ///
-/// The line minimizations and the adaptive steps (`mris_inflate -lm`), the sphere, expansion,
-/// curvature and nonlinear terms and the exploding form (`-explode`) are not ported yet: a weight
-/// or a type that needs them ends with an error naming it.
+/// The line search and the adaptive step and the nonlinear, nonlinear tangential, Laplacian and
+/// nonlinear distance terms are not ported (no option of `mris_inflate` reaches them): a type or
+/// weight that needs them ends with an error naming it ([`refuse_unported`]).
 pub fn inflate_brain(
     g: &mut Globals,
     sg: &mut SurfGlobals,

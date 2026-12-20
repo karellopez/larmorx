@@ -19,13 +19,15 @@ use sha2::{Digest, Sha256};
 /// The cube's cells along an edge.
 pub const N: usize = 6;
 
-/// The command lines: recon-all's two calls; the defaults (curvature and area written); `-a`,
-/// `-normalize`, `-r`, `-c`, `-b`, `-n`; `-nbrs 3` on the right hemisphere; `-gt`, `-d`, `-p`;
-/// `-g` with 2 and with 4 steps (and `-m`); `-nbrs 4` (a failed assertion); a missing value
-/// (FS-1138) after an option that prints; an unknown option; no arguments; `--version`; an input
-/// that does not exist.
+/// The command lines: recon-all's two calls (without and with the sulcal depth); the momentum
+/// path's weights and steps on the right hemisphere; the SSE weights, `-spring_norm`, `-nbrs 3`,
+/// `-mm`, `-scale 0`; a missing value (FS-1305); an unknown option; no arguments; `--version`; an
+/// input that does not exist; `-f` and `-avgs`; then (relay 71) `-curv` (the quadratic curvature
+/// term), `-sphere` (the inflation to a sphere, on the right hemisphere), `-lm` (the line
+/// minimization), `-explode` (the tear, then FS-1307's failed assertion) and `-explode -n 0` (the
+/// patch written without a step).
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 10] = [
+    let c: [&[&str]; 15] = [
         &["-no-save-sulc", "lh.cube", "lh.i0"],
         &["lh.cube", "lh.i1"],
         &[
@@ -55,13 +57,18 @@ pub fn cases() -> Vec<Vec<String>> {
         &["--version"],
         &["nosuch.cube", "lh.i8"],
         &["-f", "0.5", "-avgs", "2", "lh.cube", "lh.i9"],
+        &["-curv", "0.5", "-n", "2", "lh.cube", "lh.i10"],
+        &["-sphere", "0.5", "-a", "4", "-n", "2", "rh.cube", "rh.i11"],
+        &["-lm", "-spring", "0.5", "-n", "2", "lh.cube", "lh.i12"],
+        &["-explode", "1", "lh.cube", "lh.i13"],
+        &["-explode", "2", "-n", "0", "rh.cube", "rh.i14"],
     ];
     c.iter()
         .map(|a| a.iter().map(|s| (*s).to_owned()).collect())
         .collect()
 }
 
-pub const OUTPUTS: [&[&str]; 10] = [
+pub const OUTPUTS: [&[&str]; 15] = [
     &["lh.i0"],
     &["lh.i1", "lh.sulc"],
     &["rh.i2", "rh.s2"],
@@ -72,6 +79,11 @@ pub const OUTPUTS: [&[&str]; 10] = [
     &[],
     &["lh.i8"],
     &["lh.i9", "lh.sulc"],
+    &["lh.i10", "lh.sulc"],
+    &["rh.i11", "rh.sulc"],
+    &["lh.i12", "lh.sulc"],
+    &[],
+    &["rh.i14", "rh.sulc"],
 ];
 
 struct Lcg(u64);

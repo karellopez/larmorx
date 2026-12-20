@@ -1041,3 +1041,51 @@ FreeSurfer's `stat`.
   first (`GCAMinvert`, as that path), with a notice; `reproduce`: FreeSurfer's lines and no
   renormalization. Checked: `program.py` mapren-crossnew-prev (official = reproduce, both standard
   errors whole; the fix noted).
+
+## `-twm` (relay 74)
+
+`main` 546-619 ported in the program (`twm_control_points`), the label term's twm path
+(`gcamLabelTermMainLoop`'s `mri_twm`, `utils/gcamorph.cpp` 8799-8803, 8896-8900, 8966-8969) in
+fs.gca `gcam_label.rs`; the volume travels in `GcamParms::twm` (`parms.mri_twm`) with the run's
+folder for `twm.morphed.mgz`.
+
+- `MRIreadControlPoints` (a control point file or a label), each point's voxel by
+  `MRIsurfaceRASToVoxel` (tkregister RAS) or `MRIworldToVoxel` (scanner RAS) of `parms.mri_twm`
+  (a byte volume with the input's header), `nint`ed; inside the volume (`MRIindexNotInVolume == 0`
+  of integers: fully inside) the voxel counts once (`count` grows only when it was 0), is set to 1,
+  and the input's first frame there gets `gc->means[0]` of the white matter class of the point's
+  hemisphere (`GCAisLeftHemisphere`: the left and right priors of `getGCAP`'s prior summed as
+  `float`s; `GCAfindSourceGC` through `GCAsourceVoxelToNode`), 100 without a class. Both lookups
+  go through the `-T` transform **as read** (the block runs before `TransformInvert`, line 639): a
+  morph `-T` prints `TransformSample: gcam has not been inverted!` at each.
+- The label term: at every call `GCAMmorphToAtlas(mri_twm, gcam, NULL, -1, SAMPLE_NEAREST)` written
+  as `twm.morphed.mgz` (relative: the working folder). In the main loop a control point at
+  `(nint(x), nint(yi), nint(z))` of the **unmorphed** volume ends the first scan (`min_dist = yk`,
+  found), and in the refining scan makes that sample the most likely (`log_p = 0`); a distance found
+  at a control point is not limited to `MAX_MLE_DIST`; the label nodes get `GCAM_MANUAL_LABEL`.
+  FreeSurfer clears each node's manual bit when its loop reaches the node (line 8810, before the
+  skips), so the bit set on the node below (`y + 1`, reached later) is gone at the end and the one
+  on the node above stays; the port clears every node first (its candidates found on threads), so
+  it sets the bit on the node above only (found by the head probe: with the bit on both, the second
+  registration's init RMS differed in its sixth digit).
+- **FS-1359 (f):** `ErrorPrintf(ERROR_BADFILE, "!!!!! %d control points rejected for being out of
+  bounds !!!!!!\n")` passes no number: `%d` prints a register (observed `1590568592`, `-557332848`,
+  `1946527376`, `569550480` in four runs of one call: a pointer's low 32 bits, `0xA390` in its last
+  16 bits each time). larmorx prints the number rejected in both modes, with a notice; `program.py`
+  masks the number (its `TIMES`, also the cache's volatile patterns).
+- **FS-1360 (a):** without `-T`, `transform` is still NULL at line 546 (the identity is allocated at
+  634): the first point inside the volume crashes in `GCAsourceVoxelToPrior` (signal 11). Default
+  (rule A): the identity; `reproduce`: the crash (139, standard output cut).
+- **FS-1361 (a):** a point inside the volume whose prior point falls outside the prior grid:
+  `getGCAP` returns NULL and `GCAisLeftHemisphere` reads `gcap->nlabels` (signal 11; the small
+  case's corners). Default (rule A): the clamped prior point (as `GCAfindSourceGC`'s node);
+  `reproduce`: the crash.
+- **FS-1362 (a):** a file that does not read (missing, or a label that does not load): `nctrl` and
+  `useRealRAS` are never written (`MRIreadControlPoints` returns before `*count`); FreeSurfer's runs
+  print `0 temporal lobe ...` and go on. larmorx reads no point in both modes, with a notice.
+- Checked: `program.py` small cases `twm`, `twmout`, `twmreal`, `twmlabel`, `twmbad`, `twmmissing`,
+  `twmnot`, `twmcorners` (2 threads): reproduce identical in all 8 (two FreeSurfer crashes); fix
+  identical in 3, noted in 5 (FS-01's NUL bytes, FS-1360, FS-1361). ds000005's recorded inputs with
+  6,400 control points on a 4 mm grid (`-nobigventricles -levels 1 -n 1`; FreeSurfer at 1 thread,
+  the port at 4): standard output, standard error, the morph and `twm.morphed.mgz` identical in
+  both modes. The pin test `temporal_white_matter_points_give_the_official_outputs`.

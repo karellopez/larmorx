@@ -323,6 +323,13 @@ FS-1351 in both when a node that is not position-invalid is left out.
 linear variant) with `GCAcomputeMAPlabelAtLocation` (`utils/gca.cpp`) and `gcaComputeLogDensity` (12299-12306);
 called by `GCAMinit` with relabelling and by `GCAMregister`'s relabelling (`gcam_register.rs`).
 
+**`-twm` and `-cross-sequence-new` with a previous morph (track A's relay 74).** `src/gcam_label.rs`: the
+`mri_twm` path of `gcamLabelTermMainLoop` (`utils/gcamorph.cpp` 8799-8803, 8896-8900, 8966-8969, 8986-9009:
+`GCAMmorphToAtlas` and `twm.morphed.mgz`, the control points as found white matter, `GCAM_MANUAL_LABEL` on the
+label nodes, cleared as the loop reaches each node, line 8810); `src/gcam_parms.rs` `TwmVolume`
+(`GCA_MORPH_PARMS.mri_twm`). `src/map_renorm.rs`: `GCAmapRenormalizeByClass`'s two lookups per voxel
+(`GCAsourceVoxelToNode`, 1202-1210, then `getGCAP`, 488-498) when the transform is a morph (FS-1358's path).
+
 **`-renorm_map`, `-cross-sequence`, `-cross-sequence-new`, `-histo-norm` (track A's relay 73).**
 `src/map_renorm.rs`: `GCAmapRenormalize` (`utils/gca.cpp` 17323-17667; FS-1352: its label loop's
 end test, dropped by GCC 8.4 for the out-of-bounds write of its last iteration, read from the unit

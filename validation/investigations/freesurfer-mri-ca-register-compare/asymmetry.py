@@ -139,6 +139,11 @@ def loo_part(sim: tr.Sim) -> None:
 
 def affine_part(band: dict, per_head: dict) -> None:
     rows, z_l, z_r, lr = [], [], [], []
+    beyond = {
+        "left": 0,
+        "right": 0,
+    }  # a run's signed difference outside the band's six (below the least, above the most)
+    n_pairs = 0
     for head, per in band["heads"].items():
         affs = sorted(k for k in per["variants"] if k.startswith("aff"))
         if not affs or head not in per_head:
@@ -148,7 +153,7 @@ def affine_part(band: dict, per_head: dict) -> None:
             lab = per["variants"][a]["labels"]
             ref = lab["volume_ref_mm3"]
             cells = []
-            for left, right in ((2, 41), (3, 42)):
+            for left, right in ((2, 41), (3, 42), (17, 53), (12, 51)):
                 d_l = abs(lab["volume_mm3"].get(str(left), 0.0) - ref.get(str(left), 0.0))
                 d_r = abs(lab["volume_mm3"].get(str(right), 0.0) - ref.get(str(right), 0.0))
                 cells.append(f"{left}/{right} {d_l:.0f}/{d_r:.0f}")
@@ -159,6 +164,11 @@ def affine_part(band: dict, per_head: dict) -> None:
                 d_l = abs(lab["volume_mm3"].get(str(left), 0.0) - ref.get(str(left), 0.0))
                 d_r = abs(lab["volume_mm3"].get(str(right), 0.0) - ref.get(str(right), 0.0))
                 b_l, b_r = np.abs(h["vol"][:, i]).mean(), np.abs(h["vol"][:, j]).mean()
+                s_l = lab["volume_mm3"].get(str(left), 0.0) - ref.get(str(left), 0.0)
+                s_r = lab["volume_mm3"].get(str(right), 0.0) - ref.get(str(right), 0.0)
+                beyond["left"] += not (h["vol"][:, i].min() <= s_l <= h["vol"][:, i].max())
+                beyond["right"] += not (h["vol"][:, j].min() <= s_r <= h["vol"][:, j].max())
+                n_pairs += 1
                 z_l.append(d_l / max(b_l, 0.5))
                 z_r.append(d_r / max(b_r, 0.5))
                 lr.append(np.log(max(d_l, 0.5) / max(d_r, 0.5)))
@@ -175,7 +185,9 @@ def affine_part(band: dict, per_head: dict) -> None:
     print(f"  all pairs and runs ({len(a)}): left smaller {int((a < 0).sum())}, mean log(left/right) "
           f"{a.mean():+.3f}; against the band's average absolute difference: left median {np.median(zl):.2f}, "
           f"right median {np.median(zr):.2f} (above 1 on the left {int((zl > 1).sum())}, on the right "
-          f"{int((zr > 1).sum())})")  # fmt: skip
+          f"{int((zr > 1).sum())}); outside the range of the band's six signed differences: left {beyond['left']}, "
+          f"right {beyond['right']} of {n_pairs} pairs and runs (for one more run from the band's own distribution "
+          f"2/7 of them each)")  # fmt: skip
 
 
 def cand_part(path: Path, sim: tr.Sim, per_head: dict, draws: int) -> None:

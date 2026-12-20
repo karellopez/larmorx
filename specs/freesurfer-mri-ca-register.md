@@ -1036,7 +1036,9 @@ step, its tolerance `t` and allowance `k` follow `K`: a searched step `t = tol`,
 momentum step `t = tol / 2`, `k = 2n` (with `-OPTIMAL` or `-FIXED`: `tol` and `n` throughout). After the step, with
 `c` its change (§4.6 step 2.5), in this order:
 
-1. **Improving**: `c ≥ c_prev` and `|c| ≥ FLT_EPSILON` (2⁻²³).
+1. **Improving**: `c ≥ c_prev` and `|c| ≥ FLT_EPSILON` (2⁻²³), and `c > 0`: item 2 makes a step with `c ≤ 0` not
+   improving whatever `c_prev` was, also after an undone step whose `c` was lower still (relay 37, the clean room's
+   item 229: reading this item without item 2 repeats an undone searched step to the 500th step).
 2. **Undo**: when `c ≤ 0` the step is not improving; its move is undone (the positions saved before it restored),
    `e := 1` (**set to 1**, whatever it was), and the RMS at the restored positions is computed again (with the label
    term's distances of this step's gradient, §4.8): it is `rms_last` for the next step, not the RMS before this step.

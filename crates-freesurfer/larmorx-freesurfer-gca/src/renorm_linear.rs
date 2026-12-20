@@ -25,7 +25,7 @@ use crate::transform::Transform;
 /// last with that label). `None` where the prior grid is left (`GCAsourceVoxelToPrior`'s
 /// `ERROR_BADPARM`); `Some(None)` where the point has no labels; `Some(Some((label, prior,
 /// None)))` where the node has no class of the label.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn most_likely_class<'a>(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -58,14 +58,15 @@ fn most_likely_class<'a>(
         }
     }
     let gcan = gca.node(n[0], n[1], n[2]);
-    let gc = gcan
-        .labels
+    let nl = (gcan.nlabels.max(0) as usize)
+        .min(gcan.labels.len())
+        .min(gcan.gcs.len());
+    let gc = gcan.labels[..nl]
         .iter()
-        .zip(gcan.gcs.iter())
-        .take(gcan.nlabels.max(0) as usize)
-        .filter(|(l, _)| i32::from(**l) == max_label)
-        .map(|(_, gc)| gc)
-        .last();
+        .zip(gcan.gcs[..nl].iter())
+        .rev()
+        .find(|(l, _)| i32::from(**l) == max_label)
+        .map(|(_, gc)| gc);
     Ok(Some(Some((max_label, max_prior, gc))))
 }
 

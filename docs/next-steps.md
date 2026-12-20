@@ -213,6 +213,10 @@ reset on, **one agent at a time**, to save usage:
   recorded heads reproduced in both modes; -gsmooth (FS-1350), -L with a morph registration (FS-1351: the smoothness
   energy's columns) and relabelling ported; FS-1482 decided by rule C (measured). Left (relay 73): the validation
   record, the options not ported yet (-renorm_map, -histo-norm, -twm, -W, -bigventricles, -align, ...).
+  Track A's relay 73 (batch 159): -renorm_map and -cross-sequence (FS-1352: FreeSurfer 8.2.0 crashes on every recon-all
+  atlas there; FS-1353), -histo-norm (FS-1354..FS-1356), -cross-sequence-new (FS-1357) ported, with a previous morph
+  for -renorm_map; the small cases at 1 and 4 threads and the check sets identical at 9aa818d1; the validation record
+  waits for the twelve head replays (relay 74).
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

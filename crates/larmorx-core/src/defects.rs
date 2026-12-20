@@ -3789,6 +3789,16 @@ defects! {
         "mri_ca_register -gsmooth with an atlas flagged as holding no classes (GCA_NO_GCS, the flag 0x10 in its header): a prior point whose smoothed neighbourhood keeps no label crashes the program (signal 11); larmorx gives it label 0 with prior 1, as every other such point, with a notice (reproduce: the crash)";
     FS_1351 = "FS-1351", "FreeSurfer", true,
         "mri_ca_register's smoothness energy leaves out every node of a column (fixed x and y) whose first node (z = 0) has an invalid position (a node mapped outside the image), as a centre and as a neighbour, so the energy, the printed RMS and the time steps change; corrected: only the nodes of invalid positions are left out (reproduce: the column)";
+    FS_1352 = "FS-1352", "FreeSurfer", true,
+        "mri_ca_register -renorm_map and -cross-sequence (the atlas's means renormalized by each label's histogram peak) crash (signal 11) unless the atlas holds a label above 100 with enough data: every recon-all atlas does not; larmorx ends the label loop after the last label and renormalizes, with a notice (reproduce: the crash, after the lines of every label)";
+    FS_1353 = "FS-1353", "FreeSurfer", true,
+        "mri_ca_register -renorm_map and -cross-sequence: the scale of a label the label loop never reached (an atlas label above the label above 100 that ended it, in the first frame) and the mode printed for an inferior lateral ventricle the atlas has no class of are values FreeSurfer never computed (memory contents); larmorx scales such a label by 1 and prints the label's mode over the atlas, with a notice";
+    FS_1354 = "FS-1354", "FreeSurfer", true,
+        "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file and applies to the atlas's classes of those labels (recon-all's atlas has five such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
+    FS_1356 = "FS-1356", "FreeSurfer", true,
+        "mri_ca_register -histo-norm with a label histogram library (label_scales.dat) that ends early or does not parse: FreeSurfer reads through a null pointer or keeps values it never read; larmorx stops with a clear error in both modes";
+    FS_1357 = "FS-1357", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new (the atlas renormalized by tissue class): a label of the atlas's classes above its largest prior label is scaled by a value FreeSurfer never computed (memory contents); larmorx scales it by 1, with a notice";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

@@ -23,7 +23,10 @@ candidate's ``compare.py trial --tag <tag> --json <file>``.
    per side, and how often a program as good as FreeSurfer (``trial_rule.py``'s models) would put as large a share
    of its misses on the left;
 5. **the morphs by side** (``--morphs [<tag>]``, reads the morphs: a few minutes): the mean displacement in the
-   brain's left and right halves, FreeSurfer's band and ``aff<k>`` runs and a candidate's.
+   brain's left and right halves, FreeSurfer's band and ``aff<k>`` runs and a candidate's;
+6. **each run as a one-run candidate** against the band's six (rule B for six and one): the volume misses by side of
+   FreeSurfer's ``aff<k>`` runs and of the candidate's runs (the decisive comparison: whether FreeSurfer's own
+   arithmetic-level changes miss as often on each side as the band says, and whether the candidate does).
 
     python -P asymmetry.py [--cand <trial.json>] [--draws 40000] [--morphs [<tag>]]
 """
@@ -307,6 +310,36 @@ def morph_sides(tag: str) -> None:
         )
 
 
+def one_run_misses(band: dict, cand: Path | None) -> None:
+    """6. Each run as a one-run candidate against the band's six (rule B for six and one, ``t(0.95, 5) x sqrt(1/6 +
+    1)``): the volume checks it misses on the left, the right and the midline; FreeSurfer's ``aff<k>`` runs (its own
+    arithmetic-level changes) and a candidate's runs (each against FreeSurfer's run on the same inputs)."""
+    f = 2.0150 * (1 / 6 + 1) ** 0.5
+    res = json.loads(cand.read_text()) if cand else {}
+    count = {"FreeSurfer aff": {}, "candidate": {}}
+    for head, per in band["heads"].items():
+        if "band" not in per:
+            continue
+        runs = {"FreeSurfer aff": [m for v, m in per["variants"].items() if v.startswith("aff")],
+                "candidate": list(res.get(head, {}).get("runs", {}).values())}  # fmt: skip
+        for k in per["judged"]:
+            vals = per["band"]["volume"][k]["values_mm3"]
+            lim = float(np.mean(vals) + f * np.std(vals, ddof=1))
+            for who, rr in runs.items():
+                for m in rr:
+                    lab = m["labels"]
+                    d = abs(lab["volume_mm3"].get(k, 0.0) - lab["volume_ref_mm3"].get(k, 0.0))
+                    c = count[who].setdefault(side(k), [0, 0])
+                    c[0] += d > lim + 1e-9
+                    c[1] += 1
+    print(
+        "6. each run as a one-run candidate against the band's six (rule B for six and one), volume misses by side:"
+    )
+    for who, c in count.items():
+        if c:
+            print(f"  {who}: " + ", ".join(f"{s} {m}/{n} ({m / n:.3f})" for s, (m, n) in c.items()))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cand", default="")
@@ -332,6 +365,7 @@ def main() -> int:
     affine_part(band, per_head)
     if a.cand:
         cand_part(Path(a.cand), sim, per_head, a.draws)
+    one_run_misses(band, Path(a.cand) if a.cand else None)
     if a.morphs is not None:
         morph_sides(a.morphs)
     print(f"(the sign-flip probability with six heads is at least {2 / 64:.3f})")

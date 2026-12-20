@@ -201,8 +201,13 @@ pub fn digest(path: &Path) -> String {
 /// The two streams as the golden hash takes them: standard output, then standard error without
 /// larmorx's notices.
 /// The run's text: standard output, `--`, standard error without the port's notices; the values
-/// that change from run to run (the resource usage, the minutes taken) as `X`.
+/// that change from run to run (the resource usage, the minutes taken) as `X`; line ends read as
+/// Python's text streams read them (`\r\n` and a lone `\r` as `\n`: the progress lines), as
+/// `check.py --golden` takes the official program's streams.
 pub fn mask(out: &str, err: &str) -> String {
+    let lines = |s: &str| s.replace("\r\n", "\n").replace('\r', "\n");
+    let (out, err) = (lines(out), lines(err));
+    let (out, err) = (out.as_str(), err.as_str());
     let mut t = String::new();
     for l in out.split_inclusive('\n') {
         let usage = ["utimesec", "stimesec", "ru_"]

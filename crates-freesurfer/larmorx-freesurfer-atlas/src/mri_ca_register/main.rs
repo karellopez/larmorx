@@ -87,6 +87,7 @@ use larmorx_freesurfer_gca::gcam_parms::{
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
 use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
+use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
 };
@@ -2504,11 +2505,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gcam_ignore_zero(g, r.err, &mut gcam, &gca, &mri_inputs);
     }
     if o.renorm_with_histos {
-        return Err(not_ported(
+        // -histo-norm: GCAmapRenormalizeWithHistograms (relay 73; FS-1354, FS-1356), with
+        // parms.base_name (`<base>.label_intensities.txt`) and main's arrays (not written by it)
+        let base_name = parms.base_name.clone();
+        gca_map_renormalize_with_histograms(
             g,
-            r,
-            "-histo-norm (GCAmapRenormalizeWithHistograms)",
-        ));
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gca,
+            &mri_inputs,
+            Some(&base_name),
+        )?;
     }
     if o.tl_fname.is_none() && o.register_wm_flag {
         // -wm: the white matter registered first

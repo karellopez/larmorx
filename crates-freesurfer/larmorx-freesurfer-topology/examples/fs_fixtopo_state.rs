@@ -7,7 +7,7 @@
 //! (written as the program writes them) and dumps the state into `<dump>` in the probe's format
 //! (`fsfixtopo.cpp`'s `dump`): every vertex's positions, values, curvature, mark and rip flag, the
 //! defects, the face lists, the three histograms and the 100 x 100 curvature image, as 32-bit
-//! little-endian words.
+//! little-endian words. `FIXTOPO_MODE=fix` runs larmorx's default mode (else `reproduce`).
 
 use std::io::Write;
 
@@ -49,7 +49,13 @@ fn main() {
         eprintln!("usage: fs_fixtopo_state <dump> <mris_fix_topology's arguments...>");
         std::process::exit(2);
     }
-    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    // `FIXTOPO_MODE=fix`: larmorx's default mode (the correctly rounded `log`, `logf`); otherwise
+    // `reproduce`
+    let mode = match std::env::var("FIXTOPO_MODE").as_deref() {
+        Ok("fix") => UpstreamDefects::Fix,
+        _ => UpstreamDefects::Reproduce,
+    };
+    let mut g = Globals::new(mode);
     let env = Environment::of_process();
     let (mut out, mut err) = (std::io::sink(), std::io::stderr());
     let mut r = Run {

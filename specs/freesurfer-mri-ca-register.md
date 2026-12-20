@@ -2438,8 +2438,10 @@ and 181.9 s (10.0 times). FreeSurfer gains 2.1 times from one to four threads an
   trial's; every check stays and is printed. A program as good as FreeSurfer passes it with 0.957 (independent checks)
   or 0.951 (one common factor), a program whose differences are 1.25 times FreeSurfer's in every measure with less than
   1 in 40,000; the morphs alone 1.25 times as far pass with 0.215. The clean room's relay-33 and 34 runs pass it on six
-  heads. Their misses fall on left structures 14 times of 18, which chance gives with about 0.002: FreeSurfer's band
-  is itself asymmetric (its left white matter and cortex respond less to the perturbed inputs on all six heads), and
-  the candidate's differences are about the same on both sides; the rule does not judge the sides (item 11, "left and
-  right").
+  heads. Their misses fall on left structures 14 times of 18, which chance gives with about 0.002. FreeSurfer's band
+  is itself asymmetric (its right white matter jumps between separate volumes, its left varies continuously), and
+  FreeSurfer's own whole runs with the affine's last digit changed (twelve, relay 37) miss 5 % of each side's volume
+  checks against the band: the asymmetry is FreeSurfer's, the per-structure limits stand. The clean room's runs miss
+  10.4 % of the left checks, 5.1 % of the right: a left-sided difference of the candidate, allowed by the whole-trial
+  rule, whose cause is the clean room's to find (item 11, "left and right").
 - Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.

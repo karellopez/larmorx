@@ -3029,6 +3029,8 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
     FS_1416 = "FS-1416", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
+    FS_1418 = "FS-1418", "FreeSurfer", true,
+        "mri_ca_register -align -read_lta with an array holding a structure's transform that cannot be inverted: the structure's moved volume is missing and FreeSurfer uses it (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

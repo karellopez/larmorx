@@ -274,6 +274,8 @@ TWM_FILES = {
 }
 
 R = ["-T", "renorm.lta", "renorm.mgh", "renorm.gca", "out.m3z"]
+#: relay 77: the same with renorm_out.lta (the atlas on the volume's middle)
+RO = ["-T", "renorm_out.lta", *R[2:]]
 #: the renormalization case's command lines (relay 69; ``careg_probe renorm``'s inputs), each with
 #: the environment it adds
 RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
@@ -313,7 +315,58 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
         ["-W", "4", "-FROM_ATLAS", "-align-after", "-levels", "1", "-n", "1", *R],
         {},
     ),
+    # relay 77: -align (the linear branch: each structure aligned, Farid's method), without the
+    # morph's reinitialisation (GCAMreinitWithLTA, not ported yet: "-align" alone counts as such);
+    # on renorm_out.lta (the structures off the volume's faces). "lin-edge" and "lin-in": the
+    # structures on the faces, FreeSurfer reads memory past the volume (FS-53): never identical
+    "lin": (["-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit": (["-align", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-second": (
+        ["-align", "-no-reinit", "-secondpassrenorm", "-levels", "1", "-n", "1", *RO],
+        {},
+    ),
+    "lin-after": (["-align-after", "-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-gca": (
+        ["-align", "-no-reinit", "-write_gca", "norm.gca", "-levels", "1", "-n", "1", *RO],
+        {},
+    ),
+    "lin-exit": (["-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {"EXIT_AFTER_INT": "1"}),
+    "lin-combos": (
+        ["-align", "-no-reinit", "-levels", "1", "-n", "1", *RO],
+        {"FS_USE_HISTO_COMBOS": "1"},
+    ),
+    "lin-W": (["-W", "3", "-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-grad": (["-write_grad", "-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
+    # -read_lta: out_array.lta (a written array: its transforms carry no labels) and none
+    "lin-read": (["-align", "-no-reinit", "-read_lta", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-read-none": (
+        [
+            "-align",
+            "-no-reinit",
+            "-read_lta",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "renorm_out.lta",
+            "renorm.mgh",
+            "renorm.gca",
+            "none.m3z",
+        ],
+        {},
+    ),
+    "lin-edge": (["-align", "-no-reinit", "-levels", "1", "-n", "1", *R], {}),
+    "lin-in": (
+        ["-align", "-no-reinit", "-levels", "1", "-n", "1", "-T", "renorm_in.lta", *R[2:]],
+        {},
+    ),
 }
+
+#: relay 77: the cases whose official run reads memory past the volume (FS-53: -align's structures on
+#: the volume's faces; three official runs of renorm-lin-edge gave three determinants, 0.850, 0.849
+#: and 0.837): counted as "memory" when the port notes FS-53, never compared
+MEMORY_CASES = {"renorm-lin-edge", "renorm-lin-in"}
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
 #: the -renorm_map case's command lines (relay 73; ``careg_probe mapren``'s inputs: label 251 ends
@@ -577,7 +630,24 @@ def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
     if old not in lta:
         raise SystemExit("renorm.lta's matrix changed: renorm_in.lta needs a new one")
     (case / "renorm_in.lta").write_text(lta.replace(old, inner), encoding="utf-8")
-    names = ("renorm.mgh", "renorm.gca", "renorm.lta", "renorm_in.lta")
+    # renorm_out.lta (relay 77): the transform grown by 1.3 about the volume's middle, so the
+    # voxels within 3 of the volume's faces fall outside the atlas's prior grid: -align's
+    # structures stay off the faces (a structure on the last slice makes FreeSurfer's alignment
+    # read memory past the volume, FS-53)
+    outer = "1.3 0.0 0.0 -4.8\n0.0 1.3 0.0 -4.8\n0.0 0.0 1.3 -4.8\n"
+    (case / "renorm_out.lta").write_text(lta.replace(old, outer), encoding="utf-8")
+    # out_array.lta (relay 77, for -read_lta): an array of two transforms as LTAwrite writes them
+    rows = "1.0 0.0 0.0 0.5\n0.0 1.0 0.0 -0.5\n0.0 0.0 1.0 0.25\n0.0 0.0 0.0 1.0\n"
+    (case / "out_array.lta").write_text(
+        "# transform file out_array.lta\n# created by probe\n\ntype      = 0 # LINEAR_VOX_TO_VOX\n"
+        "nxforms   = 2\n"
+        + "mean      = 0.0000 0.0000 0.0000\nsigma     = 10000.000\n1 4 4\n"
+        + rows
+        + "mean      = 0.0000 0.0000 0.0000\nsigma     = 10000.000\n1 4 4\n"
+        + rows,
+        encoding="utf-8",
+    )
+    names = ("renorm.mgh", "renorm.gca", "renorm.lta", "renorm_in.lta", "renorm_out.lta")
     return "renorm", {k: case / k for k in names}
 
 
@@ -673,6 +743,9 @@ def written(d: Path, inputs: set[str], histo: bool = False) -> dict[str, str]:
         if n in inputs or p.is_dir():
             continue
         b = p.read_bytes()
+        if n.endswith(".lta"):
+            # relay 77: LTAwrite's second line names the user and the time
+            b = re.sub(rb"(?m)^# created by .*$", b"# created by <U>", b)
         if histo and n.endswith(".label_intensities.txt"):
             ws = workspace()
             b = histo_defined(ws, b, d / "label_scales.dat") if ws else b
@@ -878,7 +951,11 @@ def main(argv: list[str] | None = None) -> int:
         _, rfiles = renorm_case(ws)
         for name, (args, extra) in RENORM.items():
             if only is None or f"renorm-{name}" in only:
-                cases.append((f"renorm-{name}", args, rfiles, extra))
+                # -read_lta reads the array out_array.lta (relay 77)
+                rf = rfiles
+                if "-read_lta" in args:
+                    rf = {**rfiles, "out_array.lta": rfiles["renorm.mgh"].parent / "out_array.lta"}
+                cases.append((f"renorm-{name}", args, rf, extra))
         u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
         for name, args in SMALL16.items():
             if only is None or f"small16-{name}" in only:
@@ -910,7 +987,7 @@ def main(argv: list[str] | None = None) -> int:
             cases.append((run, args, f, {}))
     results = []
     counts = {"cases": 0, "official_ok": 0, "reproduce_identical": 0, "fix_identical": 0,
-              "not_ported": 0, "fix_noted": 0}  # fmt: skip
+              "not_ported": 0, "fix_noted": 0, "memory": 0}  # fmt: skip
     for name, args, files, extra in cases:
         counts["cases"] += 1
         d = prepare(root, f"{name}-official", files)
@@ -925,6 +1002,11 @@ def main(argv: list[str] | None = None) -> int:
                 row[mode] = "not ported"
                 if mode == "reproduce":
                     counts["not_ported"] += 1
+                continue
+            if diff and name in MEMORY_CASES and "FS-53" in port["notes"]:
+                row[mode] = "memory (FS-53)"
+                if mode == "reproduce":
+                    counts["memory"] += 1
                 continue
             if diff is None:
                 counts[f"{mode}_identical"] += 1

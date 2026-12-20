@@ -104,16 +104,19 @@ use larmorx_freesurfer_gca::map_renorm::{
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
-use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
+use larmorx_freesurfer_gca::renorm_align::{
+    Alignment, Renormalization, gca_compute_renormalization_with_alignment,
+    gca_map_renormalize_with_alignment, gca_seq_renormalize_with_alignment,
+};
 use larmorx_freesurfer_gca::samples::{gca_find_gc, template_to_prior_matrix};
 use larmorx_freesurfer_gca::transform::{
-    Transform, transform_alloc, transform_invert, transform_read, transform_sample,
+    GcaLtaIo, Transform, transform_alloc, transform_invert, transform_read, transform_sample,
     transform_sample_inverse_float,
 };
 use larmorx_freesurfer_io::ctrpoints::{ControlInfo, mri_read_control_points};
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
+use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, Lta, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
@@ -127,6 +130,7 @@ use larmorx_freesurfer_volume::cma::{
 };
 use larmorx_freesurfer_volume::coords::surface_ras_to_voxel;
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
+use larmorx_freesurfer_volume::ltawrite::{lta_read, lta_write};
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
 use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
 use larmorx_freesurfer_volume::sample::{SAMPLE_TRILINEAR, sample_volume};
@@ -2740,6 +2744,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             "initial white matter registration complete - full registration..."
         );
     }
+    // -align: the fits (FreeSurfer's label_scales, ..., got_scales) and the log (`parms.log_fp`)
+    let mut align_scales: Option<Renormalization> = None;
+    let mut align_log: Option<std::fs::File> = None;
     if o.renormalize {
         if o.xform_name.is_none() {
             // -renorm_map / -cross-sequence: GCAmapRenormalize (relay 73; FS-1352, FS-1353)
@@ -2821,11 +2828,18 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             res?;
         }
     } else if o.renormalize_align {
-        return Err(not_ported(
+        renormalize_by_alignment(
             g,
             r,
-            "-align (GCAcomputeRenormalizationWithAlignment)",
-        ));
+            &o,
+            &mut parms,
+            &mut gca,
+            &mut gcam,
+            &mri_inputs,
+            &mut transform,
+            &mut align_scales,
+            &mut align_log,
+        )?;
     }
     if o.regularize_mean > 0.0 {
         gca_regularize_conditional_densities(g, &mut gca, o.regularize_mean);
@@ -2886,6 +2900,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if o.handle_expanded_ventricles {
+        if align_log.is_some() {
+            return Err(not_ported(
+                g,
+                r,
+                "-align with -W or -write_grad and -bigventricles (the renormalization's log kept open through the ventricles' registration)",
+            ));
+        }
         // the morph inverted (`TransformInvert`: GCAMinit's index volumes kept when they exist),
         // the ventricles registered three times with these parameters, then the parameters back
         // (`start_t` kept) and the current positions made the original ones
@@ -2927,6 +2948,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gcam_store_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     }
     gcam_compute_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
+    // -align with -W: the log its renormalization wrote, used and closed by the registration
     gcam_register(
         g,
         r.out,
@@ -2938,10 +2960,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         &loc,
         &mri_inputs,
         &mut parms,
-        None,
+        align_log.take(),
     )?;
     // -align-after with -W: the log the renormalization appends to, then the next registration's
-    let mut align_log: Option<std::fs::File> = None;
     if o.renormalize_align_after {
         let old_diag = g.gdiag;
         if parms.write_iterations == 0 {
@@ -2961,59 +2982,83 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 .open(resolve(r.dir, &name))
                 .ok();
         }
-        // no -align before it: the first (and last) renormalization, without the scales
-        let _ = writeln!(
-            r.out,
-            "Starting GCAmapRenormalizeWithAlignment() without scales"
-        );
-        let mytimer = Timer::new();
-        let base_name = parms.base_name.clone();
-        gca_map_renormalize_with_alignment(
-            g,
-            r.out,
-            r.err,
-            r.env,
-            r.dir,
-            &mut gca,
-            &mri_inputs,
-            &gcam,
-            align_log.as_mut().map(|f| f as &mut dyn Write),
-            Some(&base_name),
-            -1,
-        )?;
-        let _ = writeln!(
-            r.out,
-            "GCAmapRenormalizeWithAlignment() took {} min",
-            cf("%g", (mytimer.milliseconds() as f64 / 1000.0) / 60.0)
-        );
-        if parms.write_iterations != 0 {
-            // -W: the target after the renormalization, as <base>_target views and
-            // <base>_target1.mgz (the input itself with -FROM_ATLAS, as <base>_target.mgz)
-            let diag = parms.diag.clone().expect("set after the options");
-            let base = parms.base_name.clone();
-            if parms.diag_morph_from_atlas != 0 {
-                let m = mri_copy(g, r.out, r.err, &mri_inputs, None)?
-                    .into_new()
-                    .expect("a copy");
-                let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
-                write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
-            } else {
-                let a = &gcam.atlas;
-                let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
-                mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
-                gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
-                let (name, file) = (format!("{base}_target"), format!("{base}_target1.mgz"));
-                write_target(
-                    g,
-                    r.out,
-                    r.err,
-                    r.env,
-                    &diag,
-                    m,
-                    Some("careg"),
-                    &name,
-                    &file,
-                )?;
+        if let Some(sc) = align_scales.as_mut() {
+            // after -align: a sequential call, with the scales
+            let _ = writeln!(
+                r.out,
+                "Starting GCAseqRenormalizeWithAlignment() with scales"
+            );
+            let base_name = parms.base_name.clone();
+            gca_seq_renormalize_with_alignment(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                Alignment::Morph(&gcam),
+                None,
+                align_log.as_mut().map(|f| f as &mut dyn Write),
+                Some(&base_name),
+                -1,
+                sc,
+            )?;
+        } else {
+            // no -align before it: the first (and last) renormalization, without the scales
+            let _ = writeln!(
+                r.out,
+                "Starting GCAmapRenormalizeWithAlignment() without scales"
+            );
+            let mytimer = Timer::new();
+            let base_name = parms.base_name.clone();
+            gca_map_renormalize_with_alignment(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &gcam,
+                align_log.as_mut().map(|f| f as &mut dyn Write),
+                Some(&base_name),
+                -1,
+            )?;
+            let _ = writeln!(
+                r.out,
+                "GCAmapRenormalizeWithAlignment() took {} min",
+                cf("%g", (mytimer.milliseconds() as f64 / 1000.0) / 60.0)
+            );
+            if parms.write_iterations != 0 {
+                // -W: the target after the renormalization, as <base>_target views and
+                // <base>_target1.mgz (the input itself with -FROM_ATLAS, as <base>_target.mgz)
+                let diag = parms.diag.clone().expect("set after the options");
+                let base = parms.base_name.clone();
+                if parms.diag_morph_from_atlas != 0 {
+                    let m = mri_copy(g, r.out, r.err, &mri_inputs, None)?
+                        .into_new()
+                        .expect("a copy");
+                    let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
+                    write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
+                } else {
+                    let a = &gcam.atlas;
+                    let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
+                    mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
+                    gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
+                    let (name, file) = (format!("{base}_target"), format!("{base}_target1.mgz"));
+                    write_target(
+                        g,
+                        r.out,
+                        r.err,
+                        r.env,
+                        &diag,
+                        m,
+                        Some("careg"),
+                        &name,
+                        &file,
+                    )?;
+                }
             }
         }
         g.gdiag = old_diag;
@@ -3147,6 +3192,167 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         cf("%7.4f", msec as f64 / (1000.0 * 60.0 * 60.0))
     );
     let _ = r.out.flush();
+    Ok(())
+}
+
+/// main's `-align` branch (`renormalize_align`): with `DIAG_WRITE` the log `<base>.log` opened
+/// (`parms.log_fp`, for the fits and the next registration); `-read_lta`: the array
+/// `<base>_array.lta` read (`LTAread`; none when it cannot be read). Without a previous morph
+/// (`-X`/`-L`, cross-sectional) the atlas renormalized by structure alignment through the linear
+/// transform (`DIAG_WRITE` cleared for it without `-W`), the array given; with `-secondpassrenorm`
+/// twice (`2nd pass renormalization with updated intensity distributions`: the first without the
+/// array, the second sequential, merging the fits); `-write_gca`: `writing normalized gca to
+/// <name>...` and the atlas written. With a previous morph (longitudinal) the same through the
+/// morph inverted on the input's grid. `DIAG_WRITE` with `DIAG_VERBOSE`: `writing gca to
+/// <base>.gca...`; the array (unless read) written to `<base>_array.lta`. The fits are kept for
+/// `-align-after` (`align_scales`). Not ported yet: `DIAG_VERBOSE`'s checks (`gcam.lta`) and the
+/// morph's reinitialisation with the array (`GCAMreinitWithLTA`, `-align`'s default; `-no-reinit`
+/// after `-align` skips it).
+#[allow(clippy::too_many_arguments)]
+fn renormalize_by_alignment(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    parms: &GcamParms,
+    gca: &mut Gca,
+    gcam: &mut Gcam,
+    mri_inputs: &Mri,
+    transform: &mut Transform,
+    scales: &mut Option<Renormalization>,
+    log: &mut Option<std::fs::File>,
+) -> Result<(), Fatal> {
+    let base = parms.base_name.clone();
+    if g.gdiag & DIAG_WRITE != 0 {
+        *log = std::fs::File::create(resolve(r.dir, &format!("{base}.log"))).ok();
+    }
+    let mut lta: Option<Lta> = if o.read_lta {
+        let fname = format!("{base}_array.lta");
+        let mut io = GcaLtaIo { env: r.env };
+        lta_read(g, r.out, r.err, r.dir, &fname, &mut io)?
+    } else {
+        None
+    };
+    if let Some(xf) = o.xform_name.clone() {
+        // for longitudinal processing: the morph as the transform, inverted
+        let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
+        if ty != MORPH_3D_TYPE {
+            return Err(not_ported(
+                g,
+                r,
+                "-align with a previous transform whose name is not a morph's (.m3z)",
+            ));
+        }
+        gcam_invert(g, r.out, r.err, r.env, r.dir, gcam, Some(mri_inputs))?;
+        let how = Alignment::Morph(gcam);
+        align_passes(g, r, o, gca, mri_inputs, how, &mut lta, scales, log, &base)?;
+    } else {
+        let old_diag = g.gdiag;
+        if parms.write_iterations == 0 {
+            g.gdiag &= !DIAG_WRITE;
+        }
+        let how = Alignment::Linear(transform);
+        let res = align_passes(g, r, o, gca, mri_inputs, how, &mut lta, scales, log, &base);
+        g.gdiag = old_diag;
+        res?;
+        if let Some(name) = o.write_gca_fname.clone() {
+            let _ = writeln!(r.out, "writing normalized gca to {name}...");
+            gca_write(g, r.out, r.err, r.dir, gca, &name);
+        }
+    }
+    if g.gdiag & DIAG_WRITE != 0 && verbose_on(g) {
+        let fname = format!("{base}.gca");
+        let _ = writeln!(r.out, "writing gca to {fname}...");
+        gca_write(g, r.out, r.err, r.dir, gca, &fname);
+    }
+    if let Some(l) = lta.as_ref()
+        && !o.read_lta
+    {
+        // should put volume geometry into file, and probably change to RAS->RAS xform
+        lta_write(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            l,
+            &format!("{base}_array.lta"),
+        )?;
+    }
+    if verbose_on(g) {
+        return Err(not_ported(
+            g,
+            r,
+            "-align with DIAG_VERBOSE (gcam.lta, s.mgz, a.mgz, sa.mgz)",
+        ));
+    }
+    if o.reinit && o.xform_name.is_none() && lta.is_some() {
+        return Err(not_ported(
+            g,
+            r,
+            "-align's reinitialisation of the morph with the structures' transforms (GCAMreinitWithLTA)",
+        ));
+    }
+    Ok(())
+}
+
+/// The renormalization of `-align`'s branch: once with the array, or with `-secondpassrenorm`
+/// twice (the first without the array, then `2nd pass renormalization with updated intensity
+/// distributions` and the sequential one with it); the fits kept in `scales`.
+#[allow(clippy::too_many_arguments)]
+fn align_passes(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    gca: &mut Gca,
+    mri: &Mri,
+    mut how: Alignment,
+    lta: &mut Option<Lta>,
+    scales: &mut Option<Renormalization>,
+    log: &mut Option<std::fs::File>,
+    base: &str,
+) -> Result<(), Fatal> {
+    let first = gca_compute_renormalization_with_alignment(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        gca,
+        mri,
+        how.reborrow(),
+        if o.do_secondpass_renorm {
+            None
+        } else {
+            Some(lta)
+        },
+        log.as_mut().map(|f| f as &mut dyn Write),
+        Some(base),
+        -1,
+    )?;
+    let sc = scales.insert(first);
+    if o.do_secondpass_renorm {
+        // the sequential call gets the first's results; it overwrites the intensities' file
+        // with the combined results
+        let _ = writeln!(
+            r.out,
+            "2nd pass renormalization with updated intensity distributions"
+        );
+        gca_seq_renormalize_with_alignment(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            gca,
+            mri,
+            how,
+            Some(lta),
+            log.as_mut().map(|f| f as &mut dyn Write),
+            Some(base),
+            -1,
+            sc,
+        )?;
+    }
     Ok(())
 }
 

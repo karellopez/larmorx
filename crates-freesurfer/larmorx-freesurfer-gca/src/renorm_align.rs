@@ -57,11 +57,13 @@ use larmorx_freesurfer_core::histo::{
     histo_linear_scale_in_place, histo_make_pdf_in_place, histo_plot, histo_thresh_sum,
 };
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
+use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::{nint, resolve};
+use larmorx_freesurfer_mri::lta::{Lta, lta_alloc};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_SHORT, MRI_UCHAR, Mri, mri_alloc_sequence};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_binarize, mri_val_range_frame};
@@ -73,7 +75,7 @@ use larmorx_freesurfer_volume::cma::{
     Right_Accumbens_area, Right_Amygdala, Right_Caudate, Right_Cerebellum_Cortex,
     Right_Cerebellum_White_Matter, Right_Cerebral_Cortex, Right_Cerebral_White_Matter,
     Right_Hippocampus, Right_Inf_Lat_Vent, Right_Lateral_Ventricle, Right_Pallidum, Right_Putamen,
-    Right_Thalamus, Right_VentralDC, Third_Ventricle, is_csf, is_lat_vent,
+    Right_Thalamus, Right_VentralDC, Third_Ventricle, is_csf, is_gm, is_lat_vent,
 };
 use larmorx_freesurfer_volume::mriset::mri_erode;
 use larmorx_freesurfer_volume::sample::sample_volume_frame;
@@ -82,8 +84,9 @@ use crate::covar::node_index;
 use crate::gca::{Gca, gca_prior_to_node, gca_template_point_to_prior};
 use crate::gcam::{Gcam, cma_label_to_name};
 use crate::histoscale::{gca_apply_renormalization, gca_check, gca_get_label_histogram};
+use crate::renorm_linear::{LinearState, linear_structure};
 use crate::samples::{VoxelReader, get_node_prior, template_to_prior_matrix};
-use crate::transform::transform_sample_gcam;
+use crate::transform::{Transform, transform_sample_gcam};
 
 /// `align_labels`: the structures whose intensities are estimated, in FreeSurfer's order.
 pub const ALIGN_LABELS: [i32; 27] = [
@@ -746,6 +749,34 @@ struct Fits {
     computed: Vec<i32>,
 }
 
+/// What `GCAcomputeRenormalizationWithAlignment` maps the image's voxels through.
+pub enum Alignment<'a> {
+    /// A morph (inverted): nothing is aligned (`mri_ca_register -align-after`, `mri_ca_label`).
+    Morph(&'a Gcam),
+    /// A linear transform (`mri_ca_register -align`): each structure aligned to the image.
+    Linear(&'a mut Transform),
+}
+
+impl Alignment<'_> {
+    /// The same transform, for one more call.
+    pub fn reborrow(&mut self) -> Alignment<'_> {
+        match self {
+            Alignment::Morph(m) => Alignment::Morph(m),
+            Alignment::Linear(t) => Alignment::Linear(t),
+        }
+    }
+}
+
+/// The fits FreeSurfer copies to its caller (`plabel_scales`, `plabel_offsets`, `plabel_peaks`,
+/// `plabel_computed`): the last input's.
+#[derive(Clone, Debug)]
+pub struct Renormalization {
+    pub scales: Vec<f32>,
+    pub offsets: Vec<f32>,
+    pub peaks: Vec<f32>,
+    pub computed: Vec<i32>,
+}
+
 /// `GCAmapRenormalizeWithAlignment(gca, mri, transform, logfp, base_name, NULL, 0)` with a morph
 /// transform (`gcam`, inverted: its inverse index volumes), as `mri_ca_register -align-after` and
 /// `mri_ca_label` call it: for each frame of `mri`, the structures' fits (standard output: the
@@ -754,9 +785,8 @@ struct Fits {
 /// FreeSurfer's `Ggca_label`), and with a base name the file `<base>.label_intensities.txt` in
 /// `dir` (`<label> <name> <scale %2.2f> <offset %2.1f> <peak %2.0f>` for each label with a fit;
 /// `ERROR_NOFILE` when it cannot be opened; `EXIT_AFTER_INT` set: the program ends there, status
-/// 0). `NO_ERROR`. The linear branch (aligning each structure, `MRIfaridAlignImages`) is not
-/// ported yet; with `DIAG_WRITE` FreeSurfer writes each structure's volumes and histograms: not
-/// ported yet either (status 1).
+/// 0). `NO_ERROR`.
+/// With `DIAG_WRITE` each structure's eroded volume and histograms are written.
 #[allow(clippy::too_many_arguments)]
 pub fn gca_map_renormalize_with_alignment(
     g: &mut Globals,
@@ -767,17 +797,68 @@ pub fn gca_map_renormalize_with_alignment(
     gca: &mut Gca,
     mri: &Mri,
     gcam: &Gcam,
-    mut logfp: Option<&mut dyn Write>,
+    logfp: Option<&mut dyn Write>,
     base_name: Option<&str>,
     ggca_label: i32,
 ) -> Result<i32, Fatal> {
+    gca_compute_renormalization_with_alignment(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        gca,
+        mri,
+        Alignment::Morph(gcam),
+        None,
+        logfp,
+        base_name,
+        ggca_label,
+    )?;
+    Ok(NO_ERROR)
+}
+
+/// `GCAcomputeRenormalizationWithAlignment(gca, mri, transform, logfp, base_name, plta, 0, ...)`:
+/// as [`gca_map_renormalize_with_alignment`], through a morph or a linear transform
+/// ([`Alignment`]). With a linear transform each structure is aligned to the image first
+/// ([`crate::renorm_linear::linear_structure`]; peaks below 0.03 and histogram overlaps up to 0.001
+/// rejected, against 0.01 and none with a morph). `plta`: FreeSurfer's `plta` when the caller gives
+/// one: the array of transforms already found (a structure's transform looked up by its label);
+/// a structure's transform is then kept for the array (the cerebral cortex takes its side's white
+/// matter's), a fit counts as one that initialises the morph (computed 2) when its structure's
+/// alignment was valid, and at the end the kept transforms of those fits replace the array
+/// (`LTAalloc` on the image, each with its label; none: the array kept) and `<n> transforms
+/// computed` is printed. Returns the last input's fits.
+#[allow(clippy::too_many_arguments)]
+pub fn gca_compute_renormalization_with_alignment(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    gca: &mut Gca,
+    mri: &Mri,
+    how: Alignment,
+    plta: Option<&mut Option<Lta>>,
+    mut logfp: Option<&mut dyn Write>,
+    base_name: Option<&str>,
+    ggca_label: i32,
+) -> Result<Renormalization, Fatal> {
+    let (gcam, mut transform) = match how {
+        Alignment::Morph(m) => (Some(m), None),
+        Alignment::Linear(t) => (None, Some(t)),
+    };
+    let linear = gcam.is_none();
+    let mut lin = LinearState::new();
     // DIAG_WRITE's files (relay 75): each structure's eroded volume and histograms, named after
     // the base name (`(null)` without one, as glibc prints it)
     let diag_base = (g.gdiag & DIAG_WRITE != 0).then(|| base_name.unwrap_or("(null)").to_string());
     // a morph: trust the registration more
-    let peak_threshold = 0.01f32;
-    let overlap_threshold = -1.0f32;
-    let det = -1.0f64;
+    let (peak_threshold, overlap_threshold) = if linear {
+        (0.03f32, 0.001f32)
+    } else {
+        (0.01f32, -1.0f32)
+    };
     let nl = MAX_CMA_LABELS as usize;
     let mut f = Fits {
         scales: vec![0.0; nl],
@@ -794,6 +875,8 @@ pub fn gca_map_renormalize_with_alignment(
             f.scales[l] = 1.0;
             f.offsets[l] = 0.0;
             f.computed[l] = 0;
+            // not estimated yet
+            lin.m_by_label[l] = None;
         }
         let _ = writeln!(out, "renormalizing input #{frame}");
         // FS-279 (FS-1417 until 2026-12-15, retired as the same case): FreeSurfer builds every
@@ -818,21 +901,47 @@ pub fn gca_map_renormalize_with_alignment(
         let mut h_caudate = histo_alloc(g, err, nbins)?;
         let hists = LabelHistograms::new(g, gca, hframe);
         for (j, &l) in ALIGN_LABELS.iter().enumerate() {
-            if mri.nframes != gca.ninputs {
-                log::error_exit(
+            // the linear branch: the structure aligned (its moved volume and its transform)
+            let mut m_l: Option<Matrix> = None;
+            let mut aligned: Option<Mri> = None;
+            if let Some(tr) = transform.as_deref_mut() {
+                let lta = plta.as_deref().and_then(|p| p.as_ref());
+                let (a, m) = linear_structure(
                     g,
+                    out,
                     err,
-                    ERROR_BADPARM,
-                    &format!(
-                        "GCAbuildMostLikelyVolume: mri->frames ({}) does not match gca->ninputs ({})",
-                        mri.nframes, gca.ninputs
-                    ),
+                    env,
+                    dir,
+                    gca,
+                    mri,
+                    frame,
+                    l,
+                    tr,
+                    &mut lin,
+                    &f.computed,
+                    &f.scales,
+                    &f.offsets,
+                    lta,
+                    diag_base.as_deref(),
                 )?;
+                (aligned, m_l) = (Some(a), Some(m));
+            } else {
+                if mri.nframes != gca.ninputs {
+                    log::error_exit(
+                        g,
+                        err,
+                        ERROR_BADPARM,
+                        &format!(
+                            "GCAbuildMostLikelyVolume: mri->frames ({}) does not match gca->ninputs ({})",
+                            mri.nframes, gca.ninputs
+                        ),
+                    )?;
+                }
+                if regions.is_none() {
+                    let m = gcam.expect("the morph's branch");
+                    regions = Some(structure_voxels(g, err, gca, mri, m)?);
+                }
             }
-            if regions.is_none() {
-                regions = Some(structure_voxels(g, err, gca, mri, gcam)?);
-            }
-            let region = &regions.as_ref().expect("computed above")[j];
             histo_clear_in_place(&mut h_mri);
             h_mri.bin_size = (f64::from(sse::sub(fmax, fmin)) / 255.0) as f32;
             if h_mri.bin_size < 1.0 && (mri.mtype == MRI_UCHAR || mri.mtype == MRI_SHORT) {
@@ -845,20 +954,34 @@ pub fn gca_map_renormalize_with_alignment(
             let eroded_name = diag_base
                 .as_ref()
                 .map(|b| format!("{b}_label{l}_eroded.mgz"));
-            let num = structure_histogram(
-                g,
-                out,
-                err,
-                gca,
-                mri,
-                frame,
-                region,
-                white,
-                &borders,
-                &mut h_mri,
-                fmin,
-                eroded_name.as_deref().map(|n| (env, dir, n)),
-            )?;
+            let num = match aligned {
+                Some(a) => linear_histogram(
+                    g,
+                    out,
+                    err,
+                    mri,
+                    frame,
+                    a,
+                    &borders,
+                    &mut h_mri,
+                    fmin,
+                    eroded_name.as_deref().map(|n| (env, dir, n)),
+                )?,
+                None => structure_histogram(
+                    g,
+                    out,
+                    err,
+                    gca,
+                    mri,
+                    frame,
+                    &regions.as_ref().expect("computed above")[j],
+                    white,
+                    &borders,
+                    &mut h_mri,
+                    fmin,
+                    eroded_name.as_deref().map(|n| (env, dir, n)),
+                )?,
+            };
             let mut h_gca = hists.get(g, err, gca, l)?;
             let gca_peak = histo_find_highest_peak_in_region(&h_gca, 0, h_gca.nbins);
             histo_make_pdf_in_place(&mut h_gca);
@@ -935,6 +1058,13 @@ pub fn gca_map_renormalize_with_alignment(
                 }
                 continue;
             }
+            if let Some(m) = m_l.take()
+                && plta.is_some()
+                && !is_gm(l)
+            {
+                // store it for assembling an LTA later (GM will be copied from WM later)
+                lin.m_by_label[li] = Some(m);
+            }
             let mp = mri_peak as usize;
             if let Some(b) = diag_base.as_ref() {
                 histo_plot(&h_mri, dir, &format!("{b}_label{l}_mri.plt"));
@@ -964,7 +1094,8 @@ pub fn gca_map_renormalize_with_alignment(
                     continue;
                 }
                 // only allow certain labels to be used for initializing the 3d morph
-                f.computed[li] = if det > 0.0 { 2 } else { 1 };
+                // (which is what happens when computed[l] = 2)
+                f.computed[li] = if lin.det > 0.0 { 2 } else { 1 };
                 let _ = writeln!(
                     out,
                     "{} ({l}): linear fit = {} x + {} ({num} voxels, overlap={})",
@@ -984,6 +1115,7 @@ pub fn gca_map_renormalize_with_alignment(
                 if (s < 0.67 || s > 1.5) && !is_lat_vent(l) {
                     // scaling is unreliable, ignore it
                     f.computed[li] = 0;
+                    lin.m_by_label[li] = None;
                 }
                 f.peaks[li] = sse::add(sse::mul(f.peaks[li], f.scales[li]), f.offsets[li]);
                 let line = format!(
@@ -1136,6 +1268,9 @@ pub fn gca_map_renormalize_with_alignment(
         if f.computed[Left_Cerebral_Cortex as usize] == 0
             && f.computed[Left_Cerebral_White_Matter as usize] != 0
         {
+            if let Some(m) = lin.m_by_label[Left_Cerebral_White_Matter as usize].clone() {
+                lin.m_by_label[Left_Cerebral_Cortex as usize] = Some(m);
+            }
             set(&mut f, Left_Cerebral_Cortex, mean_gm_scale, mean_gm_offset);
         }
         if f.computed[Left_Cerebellum_Cortex as usize] == 0 {
@@ -1169,6 +1304,9 @@ pub fn gca_map_renormalize_with_alignment(
         if f.computed[Right_Cerebral_Cortex as usize] == 0
             && f.computed[Right_Cerebral_White_Matter as usize] != 0
         {
+            if let Some(m) = lin.m_by_label[Right_Cerebral_White_Matter as usize].clone() {
+                lin.m_by_label[Right_Cerebral_Cortex as usize] = Some(m);
+            }
             set(&mut f, Right_Cerebral_Cortex, mean_gm_scale, mean_gm_offset);
         }
         // lock some labels scaling to others that have been estimated
@@ -1256,7 +1394,7 @@ pub fn gca_map_renormalize_with_alignment(
             write_norm_offsets(g, out, err, dir, &f)?;
         }
         if let Some(base) = base_name {
-            write_label_intensities(g, out, err, env, dir, base, &f)?;
+            write_label_intensities(g, out, err, env, dir, base, &f, "intensity scales")?;
         }
         gca_check(g, err, gca);
         gca_apply_renormalization(
@@ -1270,7 +1408,196 @@ pub fn gca_map_renormalize_with_alignment(
             ggca_label,
         );
     }
+    if let Some(p) = plta {
+        // return linear transform array to caller
+        let kept: Vec<i32> = (0..nl)
+            .filter(|&l| lin.m_by_label[l].is_some() && f.computed[l] == 2)
+            .map(|l| l as i32)
+            .collect();
+        if !kept.is_empty() {
+            // should always be true
+            let mut lta = lta_alloc(g, out, err, kept.len() as i32, Some(mri))?;
+            for (i, &l) in kept.iter().enumerate() {
+                lta.xforms[i].m_l = lin.m_by_label[l as usize].take();
+                lta.xforms[i].label = l;
+            }
+            *p = Some(lta);
+        }
+        let _ = writeln!(out, "{} transforms computed", kept.len());
+    }
+    Ok(Renormalization {
+        scales: f.scales,
+        offsets: f.offsets,
+        peaks: f.peaks,
+        computed: f.computed,
+    })
+}
+
+/// `GCAseqRenormalizeWithAlignment(gca, mri, transform, logfp, base_name, plta, 0, old...)`
+/// (`mri_ca_register -secondpassrenorm`, and `-align-after` after `-align`): the renormalization
+/// computed again on the atlas as the previous one left it
+/// ([`gca_compute_renormalization_with_alignment`]), its fits merged into the previous ones `old`
+/// (a label fitted by both: the offset `new scale x old offset + new offset` and the scale the
+/// product, in `float`; fitted only now: the new fit; the peak and the computed flag the new ones);
+/// the log gets ` Labels after sequential adjustment:` and `label <name>: scaling by <%2.2f>  +
+/// <%2.1f> to <%2.0f>` for each fitted label; `DIAG_VERBOSE`: `norm_offset.plt` of the merged fits;
+/// with a base name `saving sequentially combined intensity scales to <base>.label_intensities.txt`
+/// and the file of the merged fits (`EXIT_AFTER_INT`: the program ends there, status 0).
+#[allow(clippy::too_many_arguments)]
+pub fn gca_seq_renormalize_with_alignment(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    gca: &mut Gca,
+    mri: &Mri,
+    how: Alignment,
+    plta: Option<&mut Option<Lta>>,
+    mut logfp: Option<&mut dyn Write>,
+    base_name: Option<&str>,
+    ggca_label: i32,
+    old: &mut Renormalization,
+) -> Result<i32, Fatal> {
+    let p = gca_compute_renormalization_with_alignment(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        gca,
+        mri,
+        how,
+        plta,
+        logfp.as_deref_mut().map(|f| f as &mut dyn Write),
+        base_name,
+        ggca_label,
+    )?;
+    // merge plabel with old_label results
+    for l in 0..old.computed.len().min(p.computed.len()) {
+        if p.computed[l] == 0 {
+            // not computed in this call: the old fit kept
+            continue;
+        }
+        if old.computed[l] != 0 {
+            old.offsets[l] = sse::add(sse::mul(p.scales[l], old.offsets[l]), p.offsets[l]);
+            old.scales[l] = sse::mul(old.scales[l], p.scales[l]);
+        } else {
+            old.offsets[l] = p.offsets[l];
+            old.scales[l] = p.scales[l];
+        }
+        old.peaks[l] = p.peaks[l];
+        old.computed[l] = p.computed[l];
+    }
+    let merged = Fits {
+        scales: old.scales.clone(),
+        offsets: old.offsets.clone(),
+        peaks: old.peaks.clone(),
+        computed: old.computed.clone(),
+    };
+    if let Some(fp) = logfp.as_deref_mut() {
+        let _ = writeln!(fp, " Labels after sequential adjustment:");
+        for l in 0..merged.computed.len() {
+            if merged.computed[l] != 0 {
+                let _ = writeln!(
+                    fp,
+                    "label {}: scaling by {}  + {} to {}",
+                    cma_label_to_name(l as i32),
+                    cf("%2.2f", f64::from(merged.scales[l])),
+                    cf("%2.1f", f64::from(merged.offsets[l])),
+                    cf("%2.0f", f64::from(merged.peaks[l]))
+                );
+            }
+        }
+        let _ = fp.flush();
+    }
+    if verbose_on(g) {
+        write_norm_offsets(g, out, err, dir, &merged)?;
+    }
+    if let Some(base) = base_name {
+        write_label_intensities(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            base,
+            &merged,
+            "sequentially combined intensity scales",
+        )?;
+    }
     Ok(NO_ERROR)
+}
+
+/// The linear branch's histogram of one structure: its moved volume `aligned` thresholded at 1 to 0
+/// and 128 (`MRIbinarize`; `DIAG_WRITE`: written as `eroded`), then each voxel (x outermost) under
+/// it whose image value in `frame` is not 0 (`FZERO`) and that is not a possible border counted in
+/// `h_mri`'s bin `nint((val - fmin) / bin_size)` (clamped to its bins). The voxels counted.
+#[allow(clippy::too_many_arguments)]
+fn linear_histogram(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    mri: &Mri,
+    frame: i32,
+    mut aligned: Mri,
+    borders: &[bool],
+    h_mri: &mut Histogram,
+    fmin: f32,
+    eroded: Option<(&Environment, Option<&Path>, &str)>,
+) -> Result<i32, Fatal> {
+    mri_binarize(g, out, err, Pair::Same(&mut aligned), 1.0, 0.0, 128.0)?;
+    if let Some((env, dir, name)) = eroded {
+        larmorx_freesurfer_io::mriio::mri_write(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            &mut aligned,
+            name,
+            None,
+            -1,
+        )?;
+    }
+    let (w, h) = (mri.vg.width, mri.vg.height);
+    let ra = VoxelReader::new(&aligned);
+    let rm = VoxelReader::new(mri);
+    let nbins = h_mri.nbins;
+    let mut num = 0i32;
+    for x in 0..aligned.vg.width {
+        for y in 0..aligned.vg.height {
+            for z in 0..aligned.vg.depth {
+                let val = whole_sample(g, err, &aligned, ra.as_ref(), x, y, z, frame);
+                if val.abs() < 1e-15 {
+                    // not in this structure
+                    continue;
+                }
+                let val = whole_sample(g, err, mri, rm.as_ref(), x, y, z, frame);
+                if fzero(val) {
+                    // skull stripped
+                    continue;
+                }
+                if borders[x as usize + w as usize * (y as usize + h as usize * z as usize)] {
+                    // avoid border voxels - matches erosion
+                    continue;
+                }
+                let mut bin = nint(
+                    g,
+                    sse::div64(sse::sub64(val, f64::from(fmin)), f64::from(h_mri.bin_size)),
+                );
+                if bin >= nbins {
+                    bin = nbins - 1;
+                } else if bin < 0 {
+                    bin = 0;
+                }
+                let b = bin as usize;
+                h_mri.counts[b] = sse::add(h_mri.counts[b], 1.0);
+                num += 1;
+            }
+        }
+    }
+    Ok(num)
 }
 
 /// A histogram's bins as `bin_size` 1, `min` 0, `max` 255 set them for the caudate and the medial
@@ -1532,9 +1859,9 @@ fn write_norm_offsets(
     Ok(())
 }
 
-/// `<base>.label_intensities.txt` in `dir`: `<label> <name> <scale %2.2f> <offset %2.1f> <peak
-/// %2.0f>` for each label with a fit; `ERROR_NOFILE` when it cannot be opened; `EXIT_AFTER_INT`
-/// set: the program ends, status 0.
+/// `<base>.label_intensities.txt` in `dir` (`saving <what> to <name>` on standard output):
+/// `<label> <name> <scale %2.2f> <offset %2.1f> <peak %2.0f>` for each label with a fit;
+/// `ERROR_NOFILE` when it cannot be opened; `EXIT_AFTER_INT` set: the program ends, status 0.
 #[allow(clippy::too_many_arguments)]
 fn write_label_intensities(
     g: &mut Globals,
@@ -1544,9 +1871,10 @@ fn write_label_intensities(
     dir: Option<&Path>,
     base: &str,
     f: &Fits,
+    what: &str,
 ) -> Result<(), Fatal> {
     let fname = format!("{base}.label_intensities.txt");
-    let _ = writeln!(out, "saving intensity scales to {fname}");
+    let _ = writeln!(out, "saving {what} to {fname}");
     let file = match std::fs::File::create(resolve(dir, &fname)) {
         Ok(file) => file,
         Err(e) => {

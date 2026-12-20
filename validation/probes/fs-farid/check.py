@@ -13,6 +13,7 @@ scripts/orchestration/boxed.sh.
 """
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -62,6 +63,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("port")
     ap.add_argument("--only", default="")
+    ap.add_argument("--pair", nargs=3, metavar=("NAME", "SOURCE", "TARGET"),
+                    help="relay 77: one pair of volume files (copied) instead of the generated ones")  # fmt: skip
     a = ap.parse_args()
     ws = workspace()
     exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-farid" / "fsfarid"
@@ -70,19 +73,26 @@ def main():
            "OMP_NUM_THREADS": "1", **freesurfer_env()}  # fmt: skip
     bad = 0
     n = 0
-    for name, src, tgt, dtype in cases():
+    pairs = cases() if a.pair is None else [(a.pair[0], Path(a.pair[1]), Path(a.pair[2]), None)]
+    for name, src, tgt, dtype in pairs:
         if only and name not in only:
             continue
         n += 1
         work = ws / "oracles" / "inputs" / "fs-farid" / name
         work.mkdir(parents=True, exist_ok=True)
-        save(work / "src.mgz", src, dtype)
-        save(work / "tgt.mgz", tgt, dtype)
         args = ["src.mgz", "tgt.mgz"]
+        if dtype is None:
+            # the files' own formats kept (named by their suffixes)
+            args = ["src" + "".join(src.suffixes), "tgt" + "".join(tgt.suffixes)]
+            shutil.copyfile(src, work / args[0])
+            shutil.copyfile(tgt, work / args[1])
+        else:
+            save(work / "src.mgz", src, dtype)
+            save(work / "tgt.mgz", tgt, dtype)
         done = oracle_cache.run([str(exe), *args], env=env, cwd=work,
                                 policy=oracle_cache.Policy(threads=1, family="freesurfer"),
                                 timeout=600, runner="fs-farid-probe",
-                                inputs=[work / "src.mgz", work / "tgt.mgz"])  # fmt: skip
+                                inputs=[work / x for x in args])  # fmt: skip
         for mode in ("reproduce", "fix"):
             p = subprocess.run([a.port, *args, mode], cwd=work, capture_output=True, text=True,
                                timeout=600, check=False)  # fmt: skip

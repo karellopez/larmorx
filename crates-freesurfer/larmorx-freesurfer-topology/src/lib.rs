@@ -10,7 +10,7 @@
 //! larmorx (Apache-2.0) never links this crate: it runs the `larmorx-freesurfer` program as a
 //! separate process (`docs/licensing.md`). Its programs so far: `mri_tessellate` (queue item 3.4-13), `mris_extract_main_component`
 //! (3.4-14), `mris_smooth` (3.4-15, track D), `mris_defects_pointset`
-//! (3.4-30), `mri_label2label` (3.4-29), `defect2seg` (3.4-31), `mris_remove_intersection` (3.4-33); `PROVENANCE.md` lists what each item translates (`docs/freesurfer/queue.md`).
+//! (3.4-30), `mri_label2label` (3.4-29), `defect2seg` (3.4-31), `mris_remove_intersection` (3.4-33), `mris_euler_number` (3.4-25); `PROVENANCE.md` lists what each item translates (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
 #![forbid(unsafe_code)]
@@ -22,6 +22,7 @@ pub mod defect2seg;
 pub mod mri_label2label;
 pub mod mri_tessellate;
 pub mod mris_defects_pointset;
+pub mod mris_euler_number;
 pub mod mris_extract_main_component;
 pub mod mris_remove_intersection;
 pub mod mris_smooth;
@@ -55,5 +56,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_remove_intersection::main::NAME,
         run: mris_remove_intersection::main::run,
+    },
+    Program {
+        name: mris_euler_number::main::NAME,
+        run: mris_euler_number::main::run,
     },
 ];

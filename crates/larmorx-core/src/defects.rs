@@ -3815,6 +3815,14 @@ defects! {
         "mris_remove_intersection -notches with a pial surface of fewer vertices than the white surface reads past the pial surface's vertices for a notch's centroid; larmorx gives a clear error by default (status 1; reproduce: those coordinates taken as 0, noted)";
     FS_1515 = "FS-1515", "FreeSurfer", true,
         "mris_remove_intersection -remove-hah with an STL output surface writes it and ends with status 1 without its last lines (the STL writer answers 1 when it succeeds); larmorx ends with status 0 after them by default (reproduce: 1)";
+    FS_1516 = "FS-1516", "FreeSurfer", true,
+        "mris_euler_number -t without its threshold (the last argument) crashes (status 139); larmorx gives a clear error by default (status 1; reproduce: the crash)";
+    FS_1517 = "FS-1517", "FreeSurfer", true,
+        "mris_euler_number -o with a file that cannot be opened for writing crashes (status 139) after its counts, which a pipe then loses; larmorx gives a clear error by default (status 1, the counts kept; reproduce: the crash)";
+    FS_1518 = "FS-1518", "FreeSurfer", true,
+        "mris_euler_number -p ends with status 0 when the patch cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
+    FS_1519 = "FS-1519", "FreeSurfer", true,
+        "mris_euler_number -p with a surface name of 1,019 bytes or more aborts (status 134) before the patch, its name too long for a 1,024-byte buffer; larmorx takes the name whole by default (reproduce: the abort)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

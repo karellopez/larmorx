@@ -330,7 +330,10 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   destination written at its place; `src/labels.rs` `MRIcomputeLabelNbhd`'s windows from dense tables
   (`WindowTables`), `MRIvoxelsInLabelWithPartialVolumeEffects` and `src/segs.rs` `MRIsegStats` visiting only the
   voxels their loops count (`in_loop_order`: found in memory order, sorted into the loops' order), `int_of` without
-  `trunc`'s call. Tests: `the_threaded_histo_segment_gives_one_threads_labels`,
+  `trunc`'s call. Relay 66 of track C: `src/labels.rs` `MRIlabelsInNbhd` of a window inside a byte, `int` or `float`
+  volume and `MRIlabelBoundingBox` of such a volume read straight from the buffer (`IntFrame`: values within 2^24,
+  the general path beyond and for NaNs), `mri_labels_in_nbhd_each` (several labels in one pass, as separate calls give
+  them). Tests: `the_threaded_histo_segment_gives_one_threads_labels`,
   `the_byte_window_histogram_gives_the_loops_counts`, `the_truncating_floor_gives_floors_integers`,
   `the_hoisted_rows_give_the_products_bits`, `the_window_tables_give_the_maps`,
   `the_prescan_gives_the_loops_volume` (with `MRIsegStats`).

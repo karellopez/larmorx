@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # relay 70: gsample.sh <work> <program> [args]: gdb runs the program; every PERIOD s (default 1) the outer loop records
 # the program's CPU seconds (/proc) and interrupts it; each stop prints the live thread count and thread 1's 14 frames.
+# DEPTH (default 14): the frames printed (relay 70 of track D).
 set -u
 D=$1; shift; P=$1; shift
 mkdir -p "$D"
 { echo "set pagination off"; echo "set print thread-events off"; echo "set confirm off"
   echo "handle SIGINT stop print nopass"; echo "set args $* > $D/prog.out 2> $D/prog.err"; echo "run"
-  for _ in $(seq 6000); do echo 'python print("NTHREADS", len(gdb.selected_inferior().threads()))'; echo "thread 1"; echo "bt 14"; echo "continue"; done; } > "$D/cmds.gdb"
+  for _ in $(seq 6000); do echo 'python print("NTHREADS", len(gdb.selected_inferior().threads()))'; echo "thread 1"; echo "bt ${DEPTH:-14}"; echo "continue"; done; } > "$D/cmds.gdb"
 gdb -batch -x "$D/cmds.gdb" "$P" > "$D/gdb.out" 2>&1 &
 GP=$!
 sleep 1

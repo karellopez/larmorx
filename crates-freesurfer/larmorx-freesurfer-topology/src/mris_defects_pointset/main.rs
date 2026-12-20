@@ -63,7 +63,6 @@ use larmorx_freesurfer_surf::alloc;
 use larmorx_freesurfer_surf::labelsurf::mris_label2mask;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::readwrite;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (`defect2seg` runs it by name).
 pub const NAME: &str = "mris_defects_pointset";
@@ -77,7 +76,7 @@ const SEGFAULT: i32 = 139;
 /// The program's streams, environment and working directory. Standard output is kept in `out`
 /// until the end (the C library's buffer: a crash in `reproduce` loses what it would).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -90,12 +89,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = crate::cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut e = streams.err(&mut terr);
+        let mut o = streams.out();
         let mut r = Run {
-            out: &mut cout,
-            err: &mut terr,
+            out: &mut o,
+            err: &mut e,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -105,13 +106,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     // a crash loses what the C library had not written yet
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }

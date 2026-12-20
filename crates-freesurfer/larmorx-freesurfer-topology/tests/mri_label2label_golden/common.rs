@@ -17,8 +17,11 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_io::mriio::mri_write;
 use larmorx_freesurfer_io::streams::Io;
-use larmorx_freesurfer_mri::mri::{MRI_INT, MRI_UCHAR, Mri, mri_alloc};
+use larmorx_freesurfer_mri::ctab::{ColorTable, ColorTableEntry};
+use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence};
+use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
+use larmorx_freesurfer_surf::annot::write_annotation;
 use larmorx_freesurfer_surf::readwrite;
 use sha2::{Digest, Sha256};
 
@@ -28,6 +31,7 @@ pub const N: i32 = 32;
 pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
     let map =
         "--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject trg --regmethod surface";
+    let pmap = "--srcsubject src --trgsubject trg --srclabel";
     let c: Vec<(String, Vec<&str>)> = vec![
         (format!("{map} --trglabel o1.label --hemi lh"), vec!["o1.label"]),
         (format!("{map} --trglabel o2.label --hemi lh --norevmap"), vec!["o2.label"]),
@@ -130,6 +134,56 @@ pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
         ("--label-cortex a b c".to_owned(), vec![]),
         ("--direct a".to_owned(), vec![]),
         ("--annot-fill-holes a b".to_owned(), vec![]),
+        // relay 67: path files
+        (format!("{pmap} sd/src/label/a2.path --trglabel o48.path --hemi lh --regmethod surface --usepathfiles"), vec!["o48.path"]),
+        (format!("{pmap} sd/src/label/b1.path --trglabel o49.path --hemi lh --regmethod surface --usepathfiles"), vec!["o49.path"]),
+        (format!("{pmap} sd/src/label/b1.path --trglabel o50.path --regmethod volume --usepathfiles"), vec!["o50.path"]),
+        (format!("{pmap} sd/src/label/badpt.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/lh.a.label --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/v3.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/vx.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/none.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/blank.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/empty.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/nonum.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/noend.path --trglabel o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        (format!("{pmap} sd/src/label/a2.path --trglabel nodir/o.path --hemi lh --regmethod surface --usepathfiles"), vec![]),
+        // the source mask
+        (format!("{map} --trglabel o62.label --hemi lh --srcmask mask.mgh 0.5 mgh"), vec!["o62.label"]),
+        (format!("{map} --trglabel o63.label --hemi lh --srcmask mask.mgh 0.5 mgh --srcmasksign pos --srcmaskframe 1"), vec!["o63.label"]),
+        (format!("{map} --trglabel o64.label --hemi lh --srcmask mask.mgh 0.5 mgh --srcmasksign neg"), vec!["o64.label"]),
+        (format!("{map} --trglabel o65.label --hemi lh --srcmask mask.mgh 0.5"), vec!["o65.label"]),
+        (format!("{map} --trglabel o66.label --hemi lh --srcmask thickness 0.6 curv"), vec!["o66.label"]),
+        (format!("{map} --trglabel o67.label --hemi lh --srcmask mask.w 0.5 paint"), vec!["o67.label"]),
+        (format!("{map} --trglabel o68.label --hemi lh --srcmask nosuch.w 0.5 w"), vec!["o68.label"]),
+        (format!("{map} --trglabel o.label --hemi lh --srcmask mask.mgh 0.5 mgh --srcmaskframe 5"), vec![]),
+        (format!("{map} --trglabel o.label --hemi lh --srcmask small.mgh 0.5 mgh"), vec![]),
+        (format!("{map} --trglabel o.label --hemi lh --srcmask mask.mgh 99 mgh"), vec![]),
+        (format!("{map} --trglabel o.label --hemi lh --srcmask mask.mgh 0.5 bogus"), vec![]),
+        (format!("{map} --trglabel o73.label --hemi lh --srcmask mask2.mgh 0.5 mgh"), vec!["o73.label"]),
+        (format!("{pmap} sd/src/label/zero.label --trglabel o.label --hemi lh --regmethod surface --srcmask mask.mgh 0.5 mgh"), vec![]),
+        (format!("{pmap} sd/src/label/lh.far.label --trglabel o.label --hemi lh --regmethod surface --srcmask mask.mgh 0.5 mgh"), vec![]),
+        ("--surf-label2mask sd/src/label/vol.label sd/src/surf/lh.white m76.mgh".to_owned(), vec!["m76.mgh"]),
+        // the barycentric fill
+        ("--baryfill sd/src/surf/lh.white sd/src/label/lh.a.label 0.1 b77.label".to_owned(), vec!["b77.label"]),
+        ("--baryfill sd/src/surf/lh.white sd/src/label/lh.a.label 0.25 b78.label".to_owned(), vec!["b78.label"]),
+        ("--baryfill sd/src/surf/lh.white sd/src/label/lh.a.label x b79.label".to_owned(), vec!["b79.label"]),
+        ("--baryfill sd/src/surf/lh.white sd/src/label/lh.a.label 0 b80.label".to_owned(), vec!["b80.label"]),
+        ("--baryfill sd/src/surf/lh.white sd/src/label/lh.far.label 0.1 b.label".to_owned(), vec![]),
+        ("--baryfill sd/src/surf/lh.white sd/src/label/vol.label 0.1 b82.label".to_owned(), vec!["b82.label"]),
+        ("--baryfill nosuch.surf sd/src/label/lh.a.label 0.1 b.label".to_owned(), vec![]),
+        ("--baryfill sd/src/surf/lh.white missing.label 0.1 b.label".to_owned(), vec![]),
+        // --direct annotations
+        (format!("{map} --trglabel o.label --hemi lh --direct sd/src/label/lh.g.annot ./o85.annot"), vec!["o85.annot"]),
+        (format!("{map} --trglabel o.label --hemi lh --direct sd/src/label/nosuch.annot ./o.annot"), vec![]),
+        (format!("{map} --trglabel o.label --srchemi lh --trghemi rh --direct sd/src/label/lh.g.annot ./o87.annot"), vec!["o87.annot"]),
+        // --annot-fill-holes
+        ("--annot-fill-holes sd/src/surf/lh.white annot.mgz f88.mgz".to_owned(), vec!["f88.mgz"]),
+        ("--annot-fill-holes nosuch.surf annot.mgz f.mgz".to_owned(), vec![]),
+        // the icosahedron (FREESURFER_HOME=fshome: an octahedron as order 0)
+        ("--srcsubject ico --srcicoorder 0 --srclabel ico.label --trgsubject trg --trglabel o90.label --hemi lh --regmethod surface".to_owned(), vec!["o90.label"]),
+        ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 0 --trglabel o91.label --hemi lh --regmethod surface".to_owned(), vec!["o91.label"]),
+        ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 3 --trglabel o.label --hemi lh --regmethod surface".to_owned(), vec![]),
     ];
     c.into_iter()
         .map(|(a, o)| (a.split_whitespace().map(str::to_owned).collect(), o))
@@ -360,6 +414,199 @@ pub fn write_inputs(dir: &Path) {
     };
     let mut m = volume(&mut g, MRI_INT, &aseg);
     write_mri(&mut g, &mut m, &dir.join("aseg.mgz"));
+    relay67_inputs(&mut g, dir, &ps);
+}
+
+/// A path file: `#` lines, then the text.
+fn path_text(points: &[(f32, f32, f32, i32)], version: i32, paths: usize) -> String {
+    let mut s = format!("# Path file\nVERSION {version}\n");
+    for k in 0..paths {
+        s.push_str(&format!("BEGINPATH\nNUMPOINTS {}\n", points.len() - k));
+        for p in &points[k..] {
+            if version == 1 {
+                s.push_str(&format!("{:.4} {:.4} {:.4}\n", p.0, p.1, p.2));
+            } else {
+                s.push_str(&format!("{:.4} {:.4} {:.4} {}\n", p.0, p.1, p.2, p.3));
+            }
+        }
+        s.push_str("ENDPATH\n");
+    }
+    s
+}
+
+/// A float volume of one voxel per vertex (`width` x `height` = `n`), `frames` frames, each voxel
+/// `f(vertex, frame)`.
+fn per_vertex(
+    g: &mut Globals,
+    width: i32,
+    height: i32,
+    frames: i32,
+    f: &dyn Fn(i32, i32) -> f32,
+) -> Mri {
+    let (mut o, mut e) = io();
+    let mut m = mri_alloc_sequence(g, &mut o, &mut e, width, height, 1, MRI_FLOAT, frames)
+        .expect("a volume");
+    for fr in 0..frames {
+        for r in 0..height {
+            for c in 0..width {
+                let v = f(r * width + c, fr);
+                mri_set_vox_val(g, &mut e, &mut m, c, r, 0, fr, v, 0).expect("set");
+            }
+        }
+    }
+    m
+}
+
+/// The inputs of relay 67's cases: path files, masks (a volume, a w file, a curvature), a label of
+/// vertex 0 only, an annotation and its volume, an octahedron as the icosahedron of order 0.
+fn relay67_inputs(g: &mut Globals, dir: &Path, ps: &[[f32; 3]]) {
+    let w = |name: &str, b: &[u8]| std::fs::write(dir.join(name), b).expect("written");
+    let n = ps.len();
+    let pts: Vec<(f32, f32, f32, i32)> = (0..n)
+        .filter(|k| k % 4 == 0 && ps[*k][2] > 0.0)
+        .map(|k| (ps[k][0], ps[k][1], ps[k][2], k as i32))
+        .collect();
+    let few: Vec<_> = pts.iter().take(6).copied().collect();
+    w("sd/src/label/a2.path", path_text(&pts, 2, 1).as_bytes());
+    w("sd/src/label/b1.path", path_text(&few, 1, 2).as_bytes());
+    w(
+        "sd/src/label/badpt.path",
+        b"# Path file\nVERSION 2\nBEGINPATH\nNUMPOINTS 2\n1.0 2.0 3.0 4\n1.0 2.0\nENDPATH\n",
+    );
+    w("sd/src/label/v3.path", b"# Path file\nVERSION 3\n");
+    w("sd/src/label/vx.path", b"# Path file\nVERSION x\n");
+    w("sd/src/label/none.path", b"# Path file\nVERSION 2\n");
+    w("sd/src/label/blank.path", b"# Path file\n\nVERSION 2\n");
+    w("sd/src/label/empty.path", b"");
+    w(
+        "sd/src/label/nonum.path",
+        b"# Path file\nVERSION 2\nBEGINPATH\nENDPATH\n",
+    );
+    w(
+        "sd/src/label/noend.path",
+        b"# Path file\nVERSION 2\nBEGINPATH\nNUMPOINTS 1\n1.0 2.0 3.0 4\n5.0 6.0 7.0 8\nENDPATH\n",
+    );
+    w(
+        "sd/src/label/zero.label",
+        &label("TkReg", &[(0, ps[0], 1.0), (0, ps[0], 2.0)]),
+    );
+    // masks: two frames (k % 3 / 2 - 0.25, and its negative); a w file; a volume of two rows
+    let mv = |k: i32, f: i32| {
+        let v = (k % 3) as f32 * 0.5 - 0.25;
+        if f == 0 { v } else { -v + (k % 2) as f32 }
+    };
+    let mut m = per_vertex(g, n as i32, 1, 2, &mv);
+    write_mri(g, &mut m, &dir.join("mask.mgh"));
+    let mut m = per_vertex(g, n as i32 - 1, 1, 1, &|k, _| k as f32);
+    write_mri(g, &mut m, &dir.join("small.mgh"));
+    if n % 2 == 0 {
+        let mut m = per_vertex(g, n as i32 / 2, 2, 1, &|k, _| mv(k, 0));
+        write_mri(g, &mut m, &dir.join("mask2.mgh"));
+    } else {
+        let mut m = per_vertex(g, n as i32, 1, 1, &|k, _| mv(k, 0));
+        write_mri(g, &mut m, &dir.join("mask2.mgh"));
+    }
+    let mut wf = vec![0u8, 0];
+    let entries: Vec<usize> = (0..n).filter(|k| k % 3 != 1).collect();
+    wf.extend_from_slice(&(entries.len() as u32).to_be_bytes()[1..]);
+    for k in &entries {
+        wf.extend_from_slice(&(*k as u32).to_be_bytes()[1..]);
+        wf.extend_from_slice(&mv(*k as i32, 0).to_bits().to_be_bytes());
+    }
+    w("mask.w", &wf);
+    // an annotation: four colours by height, with holes
+    let ct = |k: usize| -> (i32, i32, i32) {
+        [(20, 30, 40), (100, 0, 0), (0, 100, 0), (0, 0, 100)][k]
+    };
+    let seg = |k: usize| -> usize {
+        let z = ps[k][2];
+        let base = if z > 3.0 {
+            1
+        } else if z < -3.0 {
+            2
+        } else {
+            3
+        };
+        if k % 23 == 0 { (base % 3) + 1 } else { base }
+    };
+    let mut table = ColorTable {
+        fname: b"golden".to_vec(),
+        version: 2,
+        ..ColorTable::default()
+    };
+    for k in 0..4 {
+        let (r, gg, b) = ct(k);
+        table.entries.push(Some(Box::new(ColorTableEntry {
+            name: format!("part{k}").into_bytes(),
+            ri: r,
+            gi: gg,
+            bi: b,
+            ai: 255,
+            rf: r as f32 / 255.0,
+            gf: gg as f32 / 255.0,
+            bf: b as f32 / 255.0,
+            af: 1.0,
+            ..ColorTableEntry::default()
+        })));
+    }
+    {
+        let env = Environment::from_pairs([("OMP_NUM_THREADS", "1")]);
+        let (mut o, mut e) = io();
+        let mut sg = SurfGlobals::default();
+        let mut sio = Io {
+            out: &mut o,
+            err: &mut e,
+            env: &env,
+        };
+        let p = dir.join("sd/src/surf/lh.white");
+        let mut s = readwrite::read(g, &mut sg, &mut sio, None, p.to_str().expect("UTF-8"), true)
+            .expect("no fatal error")
+            .expect("a surface");
+        for k in 0..n {
+            let (r, gg, b) = ct(seg(k));
+            s.vertex_mut(k).annotation = r + gg * 256 + b * 65536;
+        }
+        s.ct = Some(table.clone());
+        let a = dir.join("sd/src/label/lh.g.annot");
+        let st = write_annotation(
+            g,
+            &mut sg,
+            &mut sio,
+            None,
+            &mut s,
+            a.to_str().expect("UTF-8"),
+            true,
+        )
+        .expect("no fatal error");
+        assert_eq!(st, 0, "the annotation written");
+    }
+    let mut av = {
+        let (mut o, mut e) = io();
+        let mut m = mri_alloc(g, &mut o, &mut e, n as i32, 1, 1, MRI_INT).expect("a volume");
+        for k in 0..n {
+            mri_set_vox_val(g, &mut e, &mut m, k as i32, 0, 0, 0, seg(k) as f32, 0).expect("set");
+        }
+        m.ct = Some(table);
+        m
+    };
+    write_mri(g, &mut av, &dir.join("annot.mgz"));
+    // the octahedron as FreeSurfer's order-0 icosahedron file, and a label on it
+    std::fs::create_dir_all(dir.join("fshome/lib/bem")).expect("a folder");
+    w(
+        "fshome/lib/bem/ic0.tri",
+        b"6\n1 0.0 0.0 1.0\n2 1.0 0.0 0.0\n3 0.0 1.0 0.0\n4 -1.0 0.0 0.0\n5 0.0 -1.0 0.0\n6 0.0 0.0 -1.0\n8\n1 1 3 2\n2 1 4 3\n3 1 5 4\n4 1 2 5\n5 6 2 3\n6 6 3 4\n7 6 4 5\n8 6 5 2\n",
+    );
+    w(
+        "ico.label",
+        &label(
+            "TkReg",
+            &[
+                (0, [0.0, 0.0, 100.0], 1.0),
+                (1, [100.0, 0.0, 0.0], 2.0),
+                (2, [0.0, 100.0, 0.0], 3.0),
+            ],
+        ),
+    );
 }
 
 /// An output's digest (SHA-256 hex; `absent` for a file the run did not write).

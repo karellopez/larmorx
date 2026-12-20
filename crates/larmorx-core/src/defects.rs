@@ -3787,6 +3787,8 @@ defects! {
         "mri_label2label --baryfill prints its delta but always fills the faces at barycentric steps of 0.1; larmorx fills them at steps of delta by default (reproduce: 0.1), noted when they differ; a delta that is not above 0 is an error in both modes";
     FS_1501 = "FS-1501", "FreeSurfer", true,
         "mri_label2label --baryfill with a delta that is not a number prints delta = and a value it never set; larmorx gives a clear error by default (status 1; reproduce: 0.000000 printed, noted)";
+    FS_1502 = "FS-1502", "FreeSurfer", true,
+        "mri_label2label --baryfill with a label point at a negative vertex (a volume label's) writes into the memory before its vertex mask, and glibc aborts the program when the mask is freed (status 134, double free or corruption (out) measured for a surface of fewer than 32,768 vertices; the program's buffered output lost); larmorx leaves such points out of the mask by default (reproduce: the abort)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

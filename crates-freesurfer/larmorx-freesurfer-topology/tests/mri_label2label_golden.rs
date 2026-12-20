@@ -14,12 +14,18 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-20 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gave the same): 48 cases.
-const OFFICIAL_SHA256: &str = "ce74b4cc21c515c2153e71356e0ce0498e9d9a915cd86d0af50cb88b5107742b";
+/// `reproduce` gave the same): 92 cases (relay 67 added the path files, the source masks, the
+/// barycentric fill, `--direct`, `--annot-fill-holes` and the icosahedron).
+const OFFICIAL_SHA256: &str = "fe9872f9b601ee0273d6910be6b23320e1cbef00276ff34a1bd1f4040342f16e";
 /// The port's default on Linux x64: FS-1453 (the point at the vertex count assigned), FS-1454
 /// (`--to-scanner` converts), FS-1456 (`--paint` writes only the painted points, each with its own
-/// statistic), FS-1458 (`--sample`'s message).
-const FIX_SHA256: &str = "10caaed9266e60afaf13aea6fcddeda4a952777fb7d16818fc3adb93a84650db";
+/// statistic), FS-1458 (`--sample`'s message), FS-1491 (a point line that does not read: an error,
+/// not glibc's abort), FS-1495 (a mask without its format read by its name), FS-1496 (a curvature
+/// mask found in `SUBJECTS_DIR`), FS-1497 (an unreadable values file: an error), FS-1498 (masked
+/// points keep their own positions), FS-1499 (the warning only for several paths; no path: an
+/// error), FS-1500 (the fill's step is `delta`), FS-1501 (a delta that is not a number: an error),
+/// FS-1502 (vertex -1 points left out of the fill's mask).
+const FIX_SHA256: &str = "03411d79caceb28cd76e5d1c03017d82d22ea2d8a498602b421e7be62b6aa52a";
 
 fn digest(mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");

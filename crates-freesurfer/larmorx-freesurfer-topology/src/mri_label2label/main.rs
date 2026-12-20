@@ -1408,6 +1408,7 @@ fn stand_alone(
                         &format!("--baryfill: the mask of {label} on {surf} could not be made"),
                     ));
                 }
+                BaryFill::Aborted => return Err(Fatal::Exit(ABORTED)),
             };
             let _ = writeln!(r.out, "writing to {out}");
             write_label(g, r, &outlab, &out)?;

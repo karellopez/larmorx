@@ -287,7 +287,7 @@ pub fn path_read_many(
                     g.notices.add(
                         &FS_1493,
                         format!(
-                            "{fname}: a path before any VERSION line: FreeSurfer reads it with a version it never set"
+                            "{fname}: a path before any VERSION line: FreeSurfer reads it with a version it never set (its points' positions are memory never written: not numbers here, vertex -1)"
                         ),
                     );
                     if !g.notices.reproduce() {
@@ -298,7 +298,15 @@ pub fn path_read_many(
                         );
                         return Ok(ReadMany::Done(code, Vec::new()));
                     }
-                    // what the official build does (measured): no point line is read as one
+                    // what the official build does (measured on the golden case): no point line is
+                    // read; the points keep values never set (vertex -1 and positions that match no
+                    // vertex there: here not numbers, from their bits)
+                    last = PathPoint {
+                        x: f32::from_bits(0x7fc0_0000),
+                        y: f32::from_bits(0x7fc0_0000),
+                        z: f32::from_bits(0x7fc0_0000),
+                        vno: -1,
+                    };
                     0
                 }
             };
@@ -434,5 +442,88 @@ pub fn path_create_from_label(label: &Label) -> FsPath {
                 vno: lv.vno,
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+
+    fn read(mode: UpstreamDefects, text: &[u8]) -> (Option<(i32, Vec<FsPath>)>, String) {
+        let d = tempfile::tempdir().expect("a folder");
+        std::fs::write(d.path().join("p.path"), text).expect("written");
+        let mut g = Globals::new(mode);
+        let mut err = Vec::new();
+        let r = path_read_many(&mut g, &mut err, Some(d.path()), "p.path").expect("no exit");
+        let r = match r {
+            ReadMany::Done(c, p) => Some((c, p)),
+            ReadMany::Aborted => None,
+        };
+        (r, String::from_utf8_lossy(&err).into_owned())
+    }
+
+    #[test]
+    fn a_path_of_each_version_reads_and_writes_back() {
+        let t = b"# Path file\nVERSION 1\nBEGINPATH\nNUMVERTICES 2\n1 2 3\n-0.5 4.25 1e1\nENDPATH\nBEGINPATH\nNUMPOINTS 1\n7 8 9\nENDPATH\n";
+        let (r, _) = read(UpstreamDefects::Fix, t);
+        let (code, paths) = r.expect("read");
+        assert_eq!((code, paths.len()), (NO_ERROR, 2));
+        assert_eq!(paths[0].points[1], PathPoint { x: -0.5, y: 4.25, z: 10.0, vno: -1 });
+        assert_eq!(paths[0].name, b"p.path");
+        let d = tempfile::tempdir().expect("a folder");
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let mut err = Vec::new();
+        let st = path_write_many(&mut g, &mut err, Some(d.path()), "o.path", &paths[..1]);
+        assert_eq!(st.expect("no exit"), NO_ERROR);
+        let back = std::fs::read_to_string(d.path().join("o.path")).expect("written");
+        assert_eq!(
+            back,
+            "# Path file\nVERSION 2\nBEGINPATH\nNUMPOINTS 2\n1.000000 2.000000 3.000000 -1\n-0.500000 4.250000 10.000000 -1\nENDPATH\n"
+        );
+    }
+
+    #[test]
+    fn a_path_before_its_version_is_an_error_or_memory_never_written() {
+        let t = b"# Path\nBEGINPATH\nNUMPOINTS 2\n1 2 3 4\n5 6 7 8\nENDPATH\n";
+        let (r, e) = read(UpstreamDefects::Fix, t);
+        assert_eq!(r.expect("read").0, ERROR_BADPARM);
+        assert!(e.contains("no VERSION line before the path"));
+        let (r, _) = read(UpstreamDefects::Reproduce, t);
+        let (code, paths) = r.expect("read");
+        assert_eq!(code, NO_ERROR);
+        assert!(paths[0].points.iter().all(|p| p.vno == -1 && p.x.is_nan()));
+    }
+
+    #[test]
+    fn a_point_line_that_does_not_read_aborts_in_reproduce() {
+        let t = b"# Path\nVERSION 2\nBEGINPATH\nNUMPOINTS 1\n1 2 3\nENDPATH\n";
+        let (r, e) = read(UpstreamDefects::Reproduce, t);
+        assert!(r.is_none());
+        assert_eq!(e, DOUBLE_FREE);
+        let (r, e) = read(UpstreamDefects::Fix, t);
+        assert_eq!(r.expect("read").0, ERROR_BADPARM);
+        assert!(e.contains("couldn't read three floats and an int"));
+    }
+
+    #[test]
+    fn the_check_wants_a_comment_naming_path() {
+        let d = tempfile::tempdir().expect("a folder");
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let mut err = Vec::new();
+        for (name, text, want) in [
+            ("a", &b"# a Path file\nx\n"[..], true),
+            ("b", b"x\n# Path\n", true),
+            ("c", b"Path\n#path\n", false),
+            ("d", b"", false),
+        ] {
+            std::fs::write(d.path().join(name), text).expect("written");
+            let got = path_is_path_file(&mut g, &mut err, Some(d.path()), name).expect("no exit");
+            assert_eq!(got, want, "{name}");
+        }
+        // a folder is read forever by FreeSurfer: an error here
+        std::fs::create_dir(d.path().join("dir")).expect("a folder");
+        let r = path_is_path_file(&mut g, &mut err, Some(d.path()), "dir");
+        assert_eq!(r, Err(Fatal::Exit(1)));
     }
 }

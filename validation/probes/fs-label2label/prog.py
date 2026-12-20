@@ -150,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
             "OMP_NUM_THREADS": "1", "USER": "golden", "FS_DISABLE_LANG": "1"}  # fmt: skip
     genv.update(freesurfer_env())
     genv["SUBJECTS_DIR"] = "sd"
+    # the cases' own FreeSurfer folder (the octahedron as the icosahedron of order 0); the
+    # licence comes from FS_LICENSE
+    genv["FREESURFER_HOME"] = "fshome"
     build(a.jobs)
     if not a.golden:
         raise SystemExit("use --golden")

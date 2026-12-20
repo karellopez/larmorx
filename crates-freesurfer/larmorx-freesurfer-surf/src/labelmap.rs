@@ -13,7 +13,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1453, FS_1498, FS_1500};
+use larmorx_core::defects::{FS_1453, FS_1498, FS_1500, FS_1502};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::run::Environment;
@@ -361,7 +361,14 @@ pub enum BaryFill {
     /// The label's mask failed (a point beyond the surface's vertices; its message printed):
     /// FreeSurfer then crashes.
     NoMask,
+    /// FS-1502, `reproduce`: a point at a negative vertex made FreeSurfer write before the mask's
+    /// memory, and glibc aborts when the mask is freed (its message printed; status 134).
+    Aborted,
 }
+
+/// glibc 2.35's message when FreeSurfer frees the mask it wrote before (FS-1502; measured with a
+/// mask of fewer than 32,768 vertices, kept in the heap).
+pub const MASK_CORRUPTED: &str = "double free or corruption (out)\n";
 
 /// `LabelBaryFill(mris, srclabel, delta)`: the points of every face that has a corner in the label
 /// (`MRISlabel2Mask`, a corner's mask value at least 0.5) at the barycentric weights `l1`, `l2` from
@@ -371,7 +378,10 @@ pub enum BaryFill {
 /// subject name: `SUBJECTS_DIR` must be set) of exactly those points (vertex -1, statistic 0).
 ///
 /// **FS-1500:** FreeSurfer's step is always 0.1, whatever `delta` asks; by default the step is
-/// `delta` (`reproduce`: 0.1), noted when they differ. A step that is not above 0 or is not a
+/// `delta` (`reproduce`: 0.1), noted when they differ. **FS-1502:** a label point at a negative
+/// vertex (a volume label's) is written before the mask's memory by FreeSurfer, and glibc aborts
+/// the program when the mask is freed; by default such points are left out of the mask
+/// (`reproduce`: the abort, [`BaryFill::Aborted`]). A step that is not above 0 or is not a
 /// number would never end: larmorx stops with an error in both modes (`Err(Fatal::Exit(1))`).
 #[allow(clippy::too_many_arguments)]
 pub fn label_bary_fill(
@@ -411,6 +421,22 @@ pub fn label_bary_fill(
         larmorx_freesurfer_core::ret::Ret::New(m) => m,
         _ => return Ok(BaryFill::NoMask),
     };
+    let np = usize::try_from(srclabel.n_points)
+        .unwrap_or(0)
+        .min(srclabel.lv.len());
+    let negative = srclabel.lv[..np].iter().filter(|lv| lv.vno < 0).count();
+    if negative > 0 {
+        g.notices.add(
+            &FS_1502,
+            format!(
+                "LabelBaryFill: {negative} label points at a negative vertex: FreeSurfer writes before the mask's memory and glibc aborts when it is freed (status 134); larmorx leaves them out of the mask"
+            ),
+        );
+        if g.notices.reproduce() {
+            let _ = io.err.write_all(MASK_CORRUPTED.as_bytes());
+            return Ok(BaryFill::Aborted);
+        }
+    }
     let weights = || {
         let mut w = Vec::new();
         let mut l1 = 0.0f64;

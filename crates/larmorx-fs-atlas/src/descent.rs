@@ -618,7 +618,7 @@ impl Reg<'_> {
             } else {
                 100.0 * (rms_last - new_rms) / rms_last
             };
-            let improving = c >= c_prev && c.abs() >= f64::from(f32::EPSILON);
+            let improving = is_improving(c, c_prev);
             let mut step_rms = new_rms;
             if c <= 0.0 {
                 // undone: the saved positions back, the end mark set to 1, the RMS there again
@@ -713,6 +713,16 @@ impl Reg<'_> {
             line(p, "");
         }
     }
+}
+
+/// Whether a step whose RMS changed by `c` percent improves more than the previous step's
+/// `c_prev` (§4.7, the exact rule's items 1 and 2): `c >= c_prev` and `|c| >= FLT_EPSILON`, and
+/// never when `c <= 0` (such a step is undone). So an undone step that follows an undone step of
+/// the other kind ends the descent (relay 34: read as improving when its `c` was not below the
+/// previous undone step's, that searched step was repeated, identical and undone, up to the 500th
+/// step; the positions, and so the morph, the same, the time up to five times as long).
+fn is_improving(c: f64, c_prev: f64) -> bool {
+    c > 0.0 && c >= c_prev && c.abs() >= f64::from(f32::EPSILON)
 }
 
 /// `dst := src`, copied on threads.
@@ -1026,6 +1036,21 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
+    /// §4.7's exact rule, items 1 and 2: a step with `c <= 0` is never improving (relay 34: an
+    /// undone searched step after an undone momentum step, its `c` above the previous one's).
+    #[test]
+    fn undone_step_never_improving() {
+        use super::is_improving;
+        assert!(!is_improving(-0.0763, -0.1356));
+        assert!(!is_improving(-0.0763, -0.0763));
+        assert!(!is_improving(0.0, -0.1));
+        assert!(!is_improving(1e-9, 0.0));
+        assert!(!is_improving(0.1, 0.2));
+        assert!(is_improving(0.2, 0.1));
+        assert!(is_improving(0.1, 0.1));
+        assert!(is_improving(0.05, -0.1));
+    }
+
     use std::io::Write;
     use std::sync::{Arc, Mutex};
 

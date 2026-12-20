@@ -118,9 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
     compare = "COMPARE-PASS" in golden_text
     memory = []
-    pat = re.compile(
-        r"(mris_remesh \S+) \((\w+)\): larmorx ([\d.]+) MiB, FreeSurfer ([\d.]+)"
-    )
+    pat = re.compile(r"(mris_remesh \S+) \((\w+)\): larmorx ([\d.]+) MiB, FreeSurfer ([\d.]+)")
     for mm in pat.finditer(a.memory.read_text(encoding="utf-8")):
         memory.append(
             {

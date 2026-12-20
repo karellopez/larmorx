@@ -347,3 +347,111 @@ pub fn pct_loop_save_before(
     );
     write_target(g, out, err, env, &diag, m, Some("gcamorph"), &name, &file)
 }
+
+/// The gradient files of `-write_grad` (and of `DIAG_WRITE` with `DIAG_VERBOSE`): `writing
+/// gradients to ...<prefix>d[xyz]<tag>_<i, 4 digits>.mgz`, then the morph's x, y and z gradients
+/// (`GCAMwriteMRI`) as `<prefix>dx<tag>_<i>.mgz` and so on, in the run's folder. `gcamComputeGradient`
+/// writes them before the smoothing (`<base>_` and `b`) and after it (`<base>_`, no tag),
+/// `GCAMcomputeVentricleExpansionGradient` with no prefix and no tag.
+#[allow(clippy::too_many_arguments)]
+pub fn write_gradient_files(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &Gcam,
+    parms: &GcamParms,
+    prefix: &str,
+    tag: &str,
+    i: i32,
+) -> Result<(), Fatal> {
+    let Some(diag) = parms.diag.clone() else {
+        return not_ported(
+            g,
+            err,
+            "gcamComputeGradient",
+            "gradient files without the program's folder",
+        );
+    };
+    let dir = diag.dir.as_deref();
+    let _ = writeln!(
+        out,
+        "writing gradients to ...{prefix}d[xyz]{tag}_{i:04}.mgz"
+    );
+    for (axis, which) in [
+        ("x", crate::gcam::GCAM_X_GRAD),
+        ("y", crate::gcam::GCAM_Y_GRAD),
+        ("z", crate::gcam::GCAM_Z_GRAD),
+    ] {
+        let mut m = crate::gcam::gcam_write_mri(g, out, err, gcam, which)?;
+        let name = format!("{prefix}d{axis}{tag}_{i:04}.mgz");
+        mri_write(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            &mut m,
+            &name,
+            None,
+            MGZ_INTENT_UNKNOWN,
+        )?;
+    }
+    Ok(())
+}
+
+/// `gcamComputeGradient`'s y gradient files (`-W` with `GCAM_YGRAD`, `GCAM_YGRAD_AFTER`): the y
+/// gradient morphed from the atlas onto the image's grid (`GCAMmorphFieldFromAtlas`, which
+/// rebuilds the morph's inverse) as `<base>_ygrad_<when>_<i, 4 digits>.mgz` (`writing <what> to
+/// <name>...`).
+#[allow(clippy::too_many_arguments)]
+pub fn write_ygrad(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    gcam: &mut Gcam,
+    gca: &Gca,
+    mri: &Mri,
+    parms: &GcamParms,
+    when: &str,
+    what: &str,
+    i: i32,
+) -> Result<(), Fatal> {
+    let Some(diag) = parms.diag.clone() else {
+        return not_ported(
+            g,
+            err,
+            "gcamComputeGradient",
+            "gradient files without the program's folder",
+        );
+    };
+    let dir = diag.dir.as_deref();
+    let m = gcam_morph_field_from_atlas(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        gcam,
+        Some(gca),
+        mri,
+        crate::gcam::GCAM_Y_GRAD,
+    )?;
+    let name = format!("{}_ygrad_{when}_{i:04}.mgz", parms.base_name);
+    let _ = writeln!(out, "writing {what} to {name}...");
+    if let Some(mut m) = m {
+        mri_write(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            &mut m,
+            &name,
+            None,
+            MGZ_INTENT_UNKNOWN,
+        )?;
+    }
+    Ok(())
+}

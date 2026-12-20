@@ -142,6 +142,7 @@ SMALL: dict[str, list[str]] = {
     # relay 75: -W (DIAG_WRITE: the target, the snapshots, the log; the licence guard scans them)
     "W": ["-W", "1", "-levels", "1", "-n", "2", *S],
     "W-from-atlas": ["-W", "2", "-FROM_ATLAS", "-levels", "1", "-n", "2", *S],
+    "write-grad": ["-write_grad", "-levels", "1", "-n", "2", *S],
     "prints": [
         "-nobright",
         "-uncompress",
@@ -294,6 +295,10 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
     "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
     "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    "W-ygrad": (
+        ["-W", "2", "-levels", "1", "-n", "2", *R],
+        {"GCAM_YGRAD": "1", "GCAM_YGRAD_AFTER": "1"},
+    ),
     # -W with -align-after: the structures' eroded volumes and histograms, the appended log
     "W-align": (["-W", "3", "-align-after", "-levels", "1", "-n", "1", *R], {}),
     "W-align-from-atlas": (
@@ -318,6 +323,7 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-W": (["-bigventricles", "-W", "4", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-write-grad": (["-bigventricles", "-write_grad", "-levels", "1", "-n", "1", *M], {}),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [

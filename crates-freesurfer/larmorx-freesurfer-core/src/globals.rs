@@ -140,6 +140,9 @@ pub struct Globals {
     /// gcamorph.cpp's `int gcam_write_grad` (`mri_ca_register -write_grad` sets it to 1; above 1
     /// the time-step search lists the first ten folded nodes).
     pub gcam_write_grad: i32,
+    /// `GCAMcomputeVentricleExpansionGradient`'s `static int i`: its calls so far (relay 75;
+    /// `-write_grad` writes its gradients while it is below 20).
+    pub vent_grad_calls: i32,
     /// gcamorph.cpp's `static int Gxneg, Gyneg, Gzneg` (-1 at start): the last node
     /// `gcamComputeMetricProperties` counted as negative (`GCAMremoveNegativeNodes` prints it).
     pub gcam_neg_node: (i32, i32, i32),
@@ -330,6 +333,7 @@ impl Globals {
             gcam_jacterm_width_reported: false,
             gcam_smooth_width_reported: false,
             gcam_write_grad: 0,
+            vent_grad_calls: 0,
             gcam_neg_node: (-1, -1, -1),
             gcam_calls: Arc::new(GcamCalls::default()),
             fs_tiff_debug: false,

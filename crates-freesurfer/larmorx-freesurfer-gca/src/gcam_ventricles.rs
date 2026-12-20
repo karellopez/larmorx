@@ -69,7 +69,7 @@ use crate::gcam_parms::{GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRAT
 use crate::gcam_register::{
     gcam_check, gcam_show_compressed, ginvalid, log_integration_parms, open_log,
 };
-use crate::gcam_snapshot::write_snapshot;
+use crate::gcam_snapshot::{write_gradient_files, write_snapshot};
 use crate::gcam_step::{gcam_apply_gradient, gcam_clear_momentum};
 use crate::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
@@ -360,6 +360,7 @@ fn ventricle_expansion_gradient(
     gca: &Gca,
     mri: &Mri,
     mri_vent: &Mri,
+    parms: &GcamParms,
 ) -> Result<(), Fatal> {
     let lh_means = gca_label_mean(g, gca, Left_Lateral_Ventricle);
     let rh_means = gca_label_mean(g, gca, Right_Lateral_Ventricle);
@@ -445,13 +446,14 @@ fn ventricle_expansion_gradient(
         "{}",
         timer.interval_line(&format!("{BUILD_ROOT}/utils/gcamorph.cpp"), 16792)
     );
-    if (g.gdiag & DIAG_WRITE != 0 && verbose_on(g)) || g.gcam_write_grad != 0 {
-        not_ported(
-            g,
-            err,
-            "GCAMcomputeVentricleExpansionGradient",
-            "writing the gradients (d[xyz]_<n>.mgz)",
-        )?;
+    // `static int i`, counted at each call
+    g.vent_grad_calls += 1;
+    let i = g.vent_grad_calls;
+    if (g.gdiag & DIAG_WRITE != 0 && verbose_on(g))
+        || (g.gcam_write_grad != 0 && i < 20)
+        || g.gcam_write_grad > 1
+    {
+        write_gradient_files(g, out, err, env, gcam, parms, "", "", i)?;
     }
     Ok(())
 }
@@ -1065,7 +1067,7 @@ pub fn gcam_register_ventricles(
         loop {
             gcam_copy_node_positions(g, err, gcam, CURRENT_POSITIONS, SAVED2_POSITIONS);
             gcam_clear_gradient(gcam);
-            ventricle_expansion_gradient(g, out, err, env, gcam, gca, mri, &vent)?;
+            ventricle_expansion_gradient(g, out, err, env, gcam, gca, mri, &vent, parms)?;
             gcam_log_likelihood_term(
                 g,
                 out,

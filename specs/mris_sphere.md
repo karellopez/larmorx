@@ -311,3 +311,71 @@ licence check prints the licence file from a diagnostic level of 1):
 2. fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, every option of §1
    and the failures (`validation/probes/fs-sphere/check.py`'s cases).
 3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_sphere_golden.rs`).
+
+## 15. The help text **(observed)**
+
+`--help`, `-u`, `-h`, `-?` and a wrong argument count print this (the help file rendered as `specs/freesurfer-core.md` says), then end with status 1:
+
+```
+				Help
+
+NAME
+	mris_sphere
+
+SYNOPSIS
+	mris_sphere [options] <surface file> <patch file name> <output patch>
+
+DESCRIPTION
+	This program will add a template into an average surface
+
+POSITIONAL ARGUMENTS
+	surface file
+
+	patch file name
+
+	output patch
+
+REQUIRED FLAGGED ARGUMENTS
+	********************************************************
+
+OPTIONAL FLAGGED ARGUMENTS
+	********************************************************
+
+	-t xform 
+		Apply xform to the surface
+
+	-o origname 
+		Eg, white
+
+	-p max_passes 
+		max passes 
+
+	-q 
+		remove negative = 0
+
+	-l 
+		set load=1
+
+	-s scale 
+		scale brain by scale
+
+	-left-right-reverse 
+		Left-right reverse the input (good for topofit)
+
+	-threads threads 
+		Set number of OpenMP threads
+
+	-no-vol-geom
+		Do not save with volume geom (good for spheres)
+
+	-w No-of-iters-skip
+		write out a snapshot of every nth iter
+
+	See code for more 
+		See code for more
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+
+```

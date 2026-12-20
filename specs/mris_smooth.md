@@ -187,7 +187,8 @@ vertex's gradient `dx dy dz`.
 **The momentum time step** (`dt`, momentum `m`, `n_averages`): `Δ = dt × sqrt(n_averages + 1)` (double). The
 distances freed (§15). Each unripped vertex, in vertex order: its step `o = Δ × d + (float)(m ⊗ o_previous)` per axis
 (the second product in `float`, the sum in double, stored as `float`; `d` its gradient, `o` its previous step); when
-the step's length `sqrt(o·o)` (the dot product in `float`, the root in double) exceeds 1 mm the step is multiplied
+the step's length `sqrtf(o·o)` (the dot product and the root in `float`, then widened to double; corrected in
+relay 69: `specs/mris_inflate.md` §4) exceeds 1 mm the step is multiplied
 by `1 / length` (double, stored as `float`); the vertex moved by it (`x ⊕ ox`, ...; the surface's coordinate setter
 with its bounding box). Then the surface projected back onto its kind (§154). A spherical patch's step is not part of
 this program's reach.

@@ -12,13 +12,13 @@
 pub(crate) const BLOCK: usize = 1 << 15;
 
 /// Below this many iterations the loop runs on one thread (starting threads would cost more).
-pub(crate) const MIN_PARALLEL: usize = 4096;
+pub const MIN_PARALLEL: usize = 4096;
 
 /// `for i in 0..n { let t = value(&state, i); store(&mut state, i, t) }` with the values of each
 /// block computed on up to `threads` threads (contiguous runs of iterations, one per thread) and
 /// stored in increasing order of `i`. The same as the plain loop whenever no `store` changes what
 /// a `value` of the same loop reads.
-pub(crate) fn map_store<S, T, V, W>(threads: usize, n: usize, state: &mut S, value: V, mut store: W)
+pub fn map_store<S, T, V, W>(threads: usize, n: usize, state: &mut S, value: V, mut store: W)
 where
     S: Sync,
     T: Send,
@@ -137,7 +137,7 @@ pub(crate) fn map_store_lists<S, R, T, V, W>(
 /// up to `threads` threads (contiguous runs of ranges, one per thread) when the ranges hold at
 /// least [`MIN_PARALLEL`] iterations, else on one; the results in the ranges' order, so sums
 /// over them in that order are the one thread's for any thread count.
-pub(crate) fn map_ranges<S, R, F>(threads: usize, ranges: &[(i32, i32)], state: &S, f: F) -> Vec<R>
+pub fn map_ranges<S, R, F>(threads: usize, ranges: &[(i32, i32)], state: &S, f: F) -> Vec<R>
 where
     S: Sync,
     R: Send,
@@ -253,9 +253,148 @@ where
     })
 }
 
+/// Contiguous parts of `0..n`, one per thread, the `k`-th from `k n / t` to `(k + 1) n / t`; one
+/// part (all of it) with one thread or fewer than [`MIN_PARALLEL`] items (relay 70 of track D).
+pub fn parts(threads: usize, n: usize) -> Vec<(usize, usize)> {
+    if threads <= 1 || n < MIN_PARALLEL {
+        return vec![(0, n)];
+    }
+    let t = threads.min(n);
+    (0..t).map(|k| (k * n / t, (k + 1) * n / t)).collect()
+}
+
+/// `s` cut at the parts' bounds (the parts cover `0..s.len()` in order, as [`parts`] makes them).
+pub fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mut [T]> {
+    let mut out = Vec::with_capacity(parts.len());
+    let mut rest = s;
+    let mut pos = 0;
+    for &(lo, hi) in parts {
+        let (_, r) = std::mem::take(&mut rest).split_at_mut(lo - pos);
+        let (v, r) = r.split_at_mut(hi - lo);
+        out.push(v);
+        rest = r;
+        pos = hi;
+    }
+    out
+}
+
+/// `f(lo, hi, item)` for each part with its own item (views of the outputs cut at the part's
+/// bounds), each part on its own thread (one part on the calling thread); the results in the
+/// parts' order. Each call writes only its own views, so the outputs are the one thread's at
+/// any count (relay 70 of track D).
+pub fn run_parts<C, R, F>(parts: &[(usize, usize)], items: Vec<C>, f: F) -> Vec<R>
+where
+    C: Send,
+    R: Send,
+    F: Fn(usize, usize, C) -> R + Sync,
+{
+    assert_eq!(items.len(), parts.len(), "one item per part");
+    if parts.len() <= 1 {
+        return parts
+            .iter()
+            .zip(items)
+            .map(|(&(lo, hi), c)| f(lo, hi, c))
+            .collect();
+    }
+    let f = &f;
+    std::thread::scope(|sc| {
+        let mut it = parts.iter().zip(items);
+        let (&(lo0, hi0), c0) = it.next().expect("a part");
+        let hs: Vec<_> = it
+            .map(|(&(lo, hi), c)| sc.spawn(move || f(lo, hi, c)))
+            .collect();
+        let mut out = Vec::with_capacity(parts.len());
+        out.push(f(lo0, hi0, c0));
+        out.extend(
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))),
+        );
+        out
+    })
+}
+
+/// `sink(f(b))` for `b` in `0..nblocks`, in increasing order on the calling thread, with the
+/// blocks computed on up to `threads` threads (worker `k` computes blocks `k`, `k + t`, ...;
+/// each keeps at most two finished blocks waiting), so a sum over the blocks' values in `sink`
+/// is the one thread's for any thread count while the memory waiting stays a few blocks (relay
+/// 70 of track D: the RMS height's terms, summed in FreeSurfer's order).
+pub fn map_blocks_ordered<T, F, S>(threads: usize, nblocks: usize, f: F, mut sink: S)
+where
+    T: Send,
+    F: Fn(usize) -> T + Sync,
+    S: FnMut(T),
+{
+    if threads <= 1 || nblocks <= 1 {
+        for b in 0..nblocks {
+            sink(f(b));
+        }
+        return;
+    }
+    let t = threads.min(nblocks);
+    let f = &f;
+    std::thread::scope(|sc| {
+        let rxs: Vec<std::sync::mpsc::Receiver<T>> = (0..t)
+            .map(|k| {
+                let (tx, rx) = std::sync::mpsc::sync_channel::<T>(2);
+                sc.spawn(move || {
+                    let mut b = k;
+                    while b < nblocks {
+                        if tx.send(f(b)).is_err() {
+                            return;
+                        }
+                        b += t;
+                    }
+                });
+                rx
+            })
+            .collect();
+        for b in 0..nblocks {
+            // a worker that panicked closes its channel: the scope's join raises its panic
+            match rxs[b % t].recv() {
+                Ok(v) => sink(v),
+                Err(_) => break,
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The blocks reach the sink in order with the plain loop's values (relay 70).
+    #[test]
+    fn blocks_in_order() {
+        for nblocks in [0usize, 1, 2, 7, 100] {
+            for threads in [1, 2, 3, 8] {
+                let mut got = Vec::new();
+                map_blocks_ordered(threads, nblocks, |b| b * 3 + 1, |v| got.push(v));
+                assert_eq!(got, (0..nblocks).map(|b| b * 3 + 1).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    /// The parts cover the items in order and the views write each item once (relay 70).
+    #[test]
+    fn parts_cut_run() {
+        for n in [0usize, 1, 4095, 4096, 70_001] {
+            for threads in [1, 2, 3, 8] {
+                let ps = parts(threads, n);
+                assert_eq!(ps.first().map(|p| p.0), Some(0));
+                assert_eq!(ps.last().map(|p| p.1), Some(n));
+                let mut out = vec![0u64; n];
+                let views = cut(&mut out, &ps);
+                let sums = run_parts(&ps, views, |lo, hi, v| {
+                    for i in lo..hi {
+                        v[i - lo] = i as u64 * 7 + 1;
+                    }
+                    (lo..hi).map(|i| i as u64).sum::<u64>()
+                });
+                assert!(out.iter().enumerate().all(|(i, &x)| x == i as u64 * 7 + 1));
+                assert_eq!(sums.iter().sum::<u64>(), (0..n as u64).sum::<u64>());
+            }
+        }
+    }
 
     /// Each range writes its own views and the results come in order, at any thread count.
     #[test]

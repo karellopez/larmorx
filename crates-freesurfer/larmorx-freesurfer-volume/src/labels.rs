@@ -1414,7 +1414,7 @@ impl<'a> IntFrame<'a> {
         let o = (x as usize + y as usize * self.vpr + z as usize * self.vps) * self.size;
         if self.float {
             let f = f32::from_le_bytes(self.data[o..o + 4].try_into().expect("4 bytes"));
-            if !(f.abs() <= 16_777_216.0) {
+            if f.is_nan() || f.abs() > 16_777_216.0 {
                 return None;
             }
             let d = f64::from(f);

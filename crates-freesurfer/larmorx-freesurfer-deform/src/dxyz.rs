@@ -21,10 +21,10 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sub};
 use larmorx_freesurfer_core::utils::{LogicProblemResponse, cope_with_logic_problem2};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
+use larmorx_freesurfer_surf::cols::PosRip;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
-use larmorx_freesurfer_surf::cols::PosRip;
 use larmorx_freesurfer_surf::{metric, par, positions, topology, toprest};
 
 use crate::parms::IntegrationParms;
@@ -59,8 +59,7 @@ fn nbrs(mris: &Mris, vno: usize, n: i16) -> &[i32] {
 fn distance_term_scale(mris: &Mris) -> f32 {
     if mris.patch != 0 {
         1.0
-    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE || mris.status == MrisStatus::SPHERE
-    {
+    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE || mris.status == MrisStatus::SPHERE {
         sqrt(div(mris.orig_area, mris.total_area))
     } else if mris.neg_area < mris.total_area {
         sqrt(div(mris.orig_area, sub(mris.total_area, mris.neg_area)))
@@ -162,8 +161,14 @@ pub fn distance_term(
     {
         metric::compute_original_vertex_distances(g, io, mris)?;
     }
-    let diag_vno1 = io.env.get("VDIAG1").map_or(-1, |s| atoi(s.as_encoded_bytes()));
-    let diag_vno2 = io.env.get("VDIAG2").map_or(-1, |s| atoi(s.as_encoded_bytes()));
+    let diag_vno1 = io
+        .env
+        .get("VDIAG1")
+        .map_or(-1, |s| atoi(s.as_encoded_bytes()));
+    let diag_vno2 = io
+        .env
+        .get("VDIAG2")
+        .map_or(-1, |s| atoi(s.as_encoded_bytes()));
     let l_dist = parms.l_dist;
     if f64::from(l_dist).abs() < 1e-15 {
         return Ok(NO_ERROR);

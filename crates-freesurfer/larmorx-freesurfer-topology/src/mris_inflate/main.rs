@@ -218,7 +218,11 @@ fn scan_f(g: &mut Globals, s: &str) -> Option<f32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.f(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `sscanf(s, "%d", &x)`: the value when one converts.
@@ -226,7 +230,11 @@ fn scan_d(g: &mut Globals, s: &str) -> Option<i32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.d(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `%2.<p>f` of a value.
@@ -271,7 +279,11 @@ pub fn get_option(
         let v = value(g, r)?;
         p.explode_flag = 1;
         p.stressthresh = atof(v.as_bytes());
-        let _ = writeln!(r.out, "exploding with stress threshold {}", f(p.stressthresh, 3));
+        let _ = writeln!(
+            r.out,
+            "exploding with stress threshold {}",
+            f(p.stressthresh, 3)
+        );
         return Ok(1);
     }
     if is(g, "sulc") {
@@ -327,7 +339,8 @@ pub fn get_option(
         // variable unset; the run's count is kept then)
         let v = value(g, r)?;
         if let Some(n) = scan_d(g, &v) {
-            g.threads = larmorx_freesurfer_core::romp::run_threads(usize::try_from(n.max(1)).unwrap_or(1));
+            g.threads =
+                larmorx_freesurfer_core::romp::run_threads(usize::try_from(n.max(1)).unwrap_or(1));
         }
         return Ok(1);
     }
@@ -464,11 +477,7 @@ pub fn get_option(
         }
         Some(b'F') => {
             p.desired_rms_height = atof(value(g, r)?.as_bytes());
-            let _ = writeln!(
-                r.err,
-                "desired rms height = {}",
-                f(p.desired_rms_height, 9)
-            );
+            let _ = writeln!(r.err, "desired rms height = {}", f(p.desired_rms_height, 9));
             Ok(1)
         }
         Some(b'B') => {
@@ -650,6 +659,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     let msec = then.milliseconds();
     let minutes = larmorx_freesurfer_core::sse::div(msec as f32, 60.0 * 1000.0);
-    let _ = writeln!(io.err, "inflation took {} minutes", f(f64::from(minutes), 1));
+    let _ = writeln!(
+        io.err,
+        "inflation took {} minutes",
+        f(f64::from(minutes), 1)
+    );
     Ok(())
 }

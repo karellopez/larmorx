@@ -247,7 +247,10 @@ pub fn log_integration_parms(
         ));
         s.push_str(&format!("nfields {}\n", p.nfields));
         s.push_str(&format!("scale {}\n", lf(p.scale)));
-        s.push_str(&format!("desired_rms_height {}\n", lf(p.desired_rms_height)));
+        s.push_str(&format!(
+            "desired_rms_height {}\n",
+            lf(p.desired_rms_height)
+        ));
         s.push_str(&format!("momentum {}\n", lf(p.momentum)));
         s.push_str(&format!("nbhd_size {}\n", p.nbhd_size));
         s.push_str(&format!("max_nbrs {}\n", p.max_nbrs));

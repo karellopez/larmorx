@@ -87,12 +87,7 @@ pub fn write_snapshot(
         2243,
     );
     let fname = if let Some(at) = base_name.find(".geo") {
-        bounded(
-            io.err,
-            format!("{}{t:04}.geo", &base_name[..at]),
-            F,
-            2250,
-        )
+        bounded(io.err, format!("{}{t:04}.geo", &base_name[..at]), F, 2250)
     } else {
         bounded(io.err, format!("{base_name}{t:04}"), F, 2257)
     };
@@ -114,7 +109,8 @@ pub fn write_snapshot(
         let _ = writeln!(io.out, "done.");
     }
     if mris.status == MrisStatus::PARAMETERIZED_SPHERE && diag::verbose_on(g) {
-        let msg = "mrisWriteSnapshot: a parameterized sphere's snapshot is not ported yet (larmorx)";
+        let msg =
+            "mrisWriteSnapshot: a parameterized sphere's snapshot is not ported yet (larmorx)";
         log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
     }
     if !fzero(f64::from(parms.l_area)) && diag::verbose_on(g) {
@@ -217,14 +213,23 @@ pub fn inflate_brain(
         ),
         ("the sphere term", !fzero(f64::from(parms.l_sphere))),
         ("the expansion term", !fzero(f64::from(parms.l_expand))),
-        ("the curvature term (-curv)", !fzero(f64::from(parms.l_curv))),
-        ("the nonlinear spring term", !fzero(f64::from(parms.l_nlspring))),
+        (
+            "the curvature term (-curv)",
+            !fzero(f64::from(parms.l_curv)),
+        ),
+        (
+            "the nonlinear spring term",
+            !fzero(f64::from(parms.l_nlspring)),
+        ),
         (
             "the nonlinear tangential spring term",
             !fzero(f64::from(parms.l_nltspring)),
         ),
         ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
-        ("the nonlinear distance term", !fzero(f64::from(parms.l_nldist))),
+        (
+            "the nonlinear distance term",
+            !fzero(f64::from(parms.l_nldist)),
+        ),
     ] {
         if unported {
             let msg = format!("MRISinflateBrain: {what} is not ported yet (larmorx)");

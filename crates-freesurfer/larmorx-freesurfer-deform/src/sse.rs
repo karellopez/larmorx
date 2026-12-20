@@ -25,8 +25,8 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::metric;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
-use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::par;
 
 use crate::dxyz::fix_missing;
 use crate::parms::IntegrationParms;
@@ -181,7 +181,8 @@ pub fn distance_error(
     } else {
         f64::from(sqrt(div(mris.orig_area, mris.total_area)))
     };
-    let sphere = mris.status == MrisStatus::PARAMETERIZED_SPHERE || mris.status == MrisStatus::SPHERE;
+    let sphere =
+        mris.status == MrisStatus::PARAMETERIZED_SPHERE || mris.status == MrisStatus::SPHERE;
     let per = if sphere { 0.01 } else { 0.001 };
     let acceptable = (f64::from(mris.nvertices as f32 * mris.avg_nbrs) * per) as i32;
     let rip: Vec<i8> = (0..nverts(mris)).map(|v| mris.vertex(v).ripflag).collect();
@@ -208,7 +209,10 @@ pub fn distance_error(
                 }
                 zero |= dzero(f64::from(dist_orig_n));
                 let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
-                let delta = sub64(mul64(dist_scale, f64::from(dist[n])), f64::from(dist_orig_n));
+                let delta = sub64(
+                    mul64(dist_scale, f64::from(dist[n])),
+                    f64::from(dist_orig_n),
+                );
                 v_sse = add64(v_sse, mul64(delta, delta));
             }
             sum = add64(sum, v_sse);
@@ -225,7 +229,10 @@ pub fn distance_error(
                 continue;
             }
             let v = mris.vertex(vno);
-            for (n, &vn_vno) in nbrs(mris, vno, mris.topology(vno).vtotal).iter().enumerate() {
+            for (n, &vn_vno) in nbrs(mris, vno, mris.topology(vno).vtotal)
+                .iter()
+                .enumerate()
+            {
                 if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
                     continue;
                 }
@@ -290,10 +297,20 @@ fn dump_zeros(
         for i in 0..total {
             let k = if reproduce { n_fail } else { i };
             // an index past the vertex's list (FreeSurfer: memory past it) reads as no zero
-            let (Some(&vn), Some(o)) = (all.get(k), v.dist_orig.as_deref().map_or(Some(0.0), |o| o.get(k).copied())) else {
+            let (Some(&vn), Some(o)) = (
+                all.get(k),
+                v.dist_orig
+                    .as_deref()
+                    .map_or(Some(0.0), |o| o.get(k).copied()),
+            ) else {
                 continue;
             };
-            if rip.get(usize::try_from(vn).unwrap_or(usize::MAX)).copied().unwrap_or(0) != 0 {
+            if rip
+                .get(usize::try_from(vn).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(0)
+                != 0
+            {
                 continue;
             }
             if !dzero(f64::from(o)) {
@@ -332,7 +349,10 @@ fn area_angle_sums(
         }
         let orig_area = facenorm::get_face_norm(mris, fno).orig_area;
         let face = mris.face(fno);
-        let delta = sub64(mul64(area_scale, f64::from(face.area)), f64::from(orig_area));
+        let delta = sub64(
+            mul64(area_scale, f64::from(face.area)),
+            f64::from(orig_area),
+        );
         if face.area < 0.0 {
             neg = add64(neg, mul64(delta, delta));
         }
@@ -392,9 +412,7 @@ pub fn compute_sse(
         ("l_expandwrap", parms.l_expandwrap),
     ] {
         if !fzero(f64::from(w)) {
-            let msg = format!(
-                "MRIScomputeSSE: the {name} term is not ported yet (larmorx)"
-            );
+            let msg = format!("MRIScomputeSSE: the {name} term is not ported yet (larmorx)");
             log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
         }
     }
@@ -432,7 +450,10 @@ pub fn compute_sse(
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
         ("sse_spring", mul64(f64::from(parms.l_spring), sse_spring)),
-        ("sse_tspring", mul64(f64::from(parms.l_tspring), sse_tspring)),
+        (
+            "sse_tspring",
+            mul64(f64::from(parms.l_tspring), sse_tspring),
+        ),
     ];
     let mut sse = 0.0f64;
     for &(_, t) in &terms {
@@ -449,7 +470,13 @@ pub fn compute_sse(
 }
 
 /// The lines `FREESURFER_logSSE` prints for one call.
-fn log_sse(out: &mut dyn Write, mris: &Mris, parms: &IntegrationParms, terms: &[(&str, f64)], sse: f64) {
+fn log_sse(
+    out: &mut dyn Write,
+    mris: &Mris,
+    parms: &IntegrationParms,
+    terms: &[(&str, f64)],
+    sse: f64,
+) {
     let ff = |x: f64| format_double("%f", x).unwrap_or_default();
     let elt = |name: &str, x: f32| format!(" {name}:{}\n", ff(f64::from(x)));
     let mut s = format!("logSSE:{} \n", parms.log_sse_count);

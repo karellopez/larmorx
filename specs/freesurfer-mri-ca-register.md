@@ -18,22 +18,23 @@ Each rule of the method is marked:
 A clean room is judged by §6: its morph and the labels made from it must lie within FreeSurfer's own spread on the
 recorded heads, its messages must keep their form (§5), and its command line must behave as §2 says.
 
-**Status (relay 36 of the spec writer, 2026-12-17).**
+**Status (relay 37 of the spec writer, 2026-12-20).**
 
-| Part | State | Changed in relay 34 (the user's seven runs, the clean room's items 213 to 220, track A's relay-70 facts) | Changed in relay 35 (the user's limits of 2026-12-16, the clean room's items 222 and 223) | Changed in relay 36 (the user's answers of 2026-12-17: rule B, six heads, the first steps, the volumes) |
+| Part | State | Changed in relay 35 (the user's limits of 2026-12-16, the clean room's items 222 and 223) | Changed in relay 36 (the user's answers of 2026-12-17: rule B, six heads, the first steps, the volumes) | Changed in relay 37 (the whole-trial rule the user chose on 2026-12-17; the clean room's items 226 to 230) |
 |---|---|---|---|---|
 | §1 Where it runs | READY | | | |
-| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | §2.2 and FS-271: a missing name an option only keeps gives the same message by default (status 1), FreeSurfer's `(null)` under `reproduce` (track A's relay 70) | | |
-| §3 The files | READY (§3.6's format with §4.9) | §3.3: a `.gcz` atlas is a gzip file (218) | | |
-| §4 The method | READY: §4.1 to §4.11 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse, the other stated options) | §4.5 step 3: the blurred input keeps the input's type, bytes rounded after each pass for recon-all's input (213, the likelihood direction's cause), and at most as many sub-levels as levels (215); §4.5: how the options set the four registrations (214); §4.7 step 2: the direction of the byte blur, normalised from `FLT_EPSILON` (213); §4.9 step 11: the means kept in double, a `δ` below `FLT_EPSILON` never made ±1 (217), `j` the lowest class after of the label before (219), the scales' precision; §4.11: `-ri`'s messages confirmed (216), `-B` and the blurs of a 16-bit unsigned input (216, FS-1486), `-write_gca`'s gzip (218) | §4.5: the renormalisation after registration 1 follows `-align-after` alone, `-NONEG 2` included (223; checked on FreeSurfer's run) | |
+| §2 The command line | READY: the parsing, messages and exit statuses (**observed**, §6.6's cases), `-invert-and-save` (§2.5 with §4.10); the effects of the options recon-all does not use are stated, their methods are not (§2.4), except `-TWM`'s (§4.8) | | | |
+| §3 The files | READY (§3.6's format with §4.9) | | | |
+| §4 The method | READY: §4.1 to §4.11 (the model, the initial morph and its nearest-class search, the energies, the schedule, the descent, the gradient's terms, the step search, the unfolding and the fold descent, the label term, the renormalisation, the morph's inverse, the other stated options) | §4.5: the renormalisation after registration 1 follows `-align-after` alone, `-NONEG 2` included (223; checked on FreeSurfer's run) | | |
 | §5 Standard output | READY | | | |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, the band (§6.4: six perturbed realisations on each of six heads; threads 1/4/8 byte-identical), the acceptance on six heads, seven runs each, against FreeSurfer's six-run average plus a margin (rule B), with the first steps and the structures' volumes (§6.3) | §6.3: seven runs per head (the recorded inputs and `p1` to `p6`, the user's decision of 2026-12-15), no verdict on fewer; §6.4: the band re-measured on six realisations, the limits on three and on six side by side (they rose on two heads, doubled on ds005003-sub-RS001 from one run); §6.3's observation of the clean room's relay-31 and relay-32 runs under them; §6.5: `trial` names the missing runs, `--observe`; §6.7: the step counts of `p4` to `p6` | §6.3 item 5 and §6.4: the displacement limits are FreeSurfer's six-run average plus a one-sided 95 % margin (the user's decision of 2026-12-16), the largest kept for reference; §6.3: the first verdicts (the clean room's relay-33 runs: PASS on the three heads); §6.4: what the self-check compares and why it must pass | **§6.3 items 5 and 7 to 10: rule B's limits (average + 1.1210 × sd), six heads, the first steps (`-levels 1 -N 1`, within 3e-4), the structures' volumes (rule B per judged structure); §6.4: the three new heads' band, the limits on six heads, the volumes' limits and the structures left out, the first steps' sensitivity; §6.5: the new commands, the verdicts and the whole battery's chance** |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the plan, the tool, the band (§6.4: six perturbed realisations on each of six heads; threads 1/4/8 byte-identical), the acceptance on six heads, seven runs each, against FreeSurfer's six-run average plus a margin (rule B), with the first steps and the structures' volumes (§6.3) | §6.3 item 5 and §6.4: the displacement limits are FreeSurfer's six-run average plus a one-sided 95 % margin (the user's decision of 2026-12-16), the largest kept for reference; §6.3: the first verdicts (the clean room's relay-33 runs: PASS on the three heads); §6.4: what the self-check compares and why it must pass | **§6.3 items 5 and 7 to 10: rule B's limits (average + 1.1210 × sd), six heads, the first steps (`-levels 1 -N 1`, within 3e-4), the structures' volumes (rule B per judged structure); §6.4: the three new heads' band, the limits on six heads, the volumes' limits and the structures left out, the first steps' sensitivity; §6.5: the new commands, the verdicts and the whole battery's chance** | **§6.3 item 11: the whole trial (the user's decision of 2026-12-17, evening): every check shown, the verdict allows the misses chance gives (two heads outside rule B, none outside a wide limit, 11 structures with a miss per head, none on four or more heads); its pass chance (0.957 / 0.951) and power; left and right (FreeSurfer's band is asymmetric, the clean room's misses are 14 of 18 left); the clean room's relay-33/34 runs on six heads: the whole trial passes; §6.4: ds005454-sub-16's first step is the step, not the renormalisation (the clean room's item 228); §6.5: `trial_rule.py`, `asymmetry.py`, `experiment`'s `--without`, `--no-label`, `--candidate`** |
 | §7 The speed plan | READY | | | |
-| §8 Defects | READY | FS-271's columns (the kept names); FS-1483's line count (216); FS-1486 (a 16-bit unsigned input is never blurred) | | |
+| §8 Defects | READY | | | |
 
 The clean room may start from the whole spec: every part is final, and §6's tool runs on FreeSurfer itself and on
-the candidate. Relay 36's changes are in bold above (its column): the user's answers of 2026-12-17, computed from
-§6.4's measured runs (FreeSurfer's runs on the three new heads and its first-steps runs, relay 36). Earlier relays'
+the candidate. Relay 37's changes are in bold above (its column): the whole-trial rule the user chose on the
+evening of 2026-12-17, designed with its numbers from §6.4's band (`trial_rule.py`; it applies once the orchestrator
+has checked its pass chance and power), and the answers to the clean room's items 226 to 230. Earlier relays'
 changes: this file's history.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy),
@@ -2357,7 +2358,7 @@ else ran on the machine.
 | FS-1484 | `-scale_smoothness 0`: after each pass but the last, the distance weight is divided by 16 (twice by 4) while the smoothness and elastic weights are divided by 4, and at the registration's end the distance weight is not restored with the others, so each later registration starts from the reduced weight (§4.11; only with `-DIST`, whose weight is otherwise 0) | rule D: kept in both modes until measured | the same |
 | FS-1486 | a 16-bit unsigned input is never blurred: the Gaussian convolution into the input's own type refuses the type in each of its three passes (three C-style errors `MRIconvolve1d: unsupported dst pixel format 10` on standard error per blur) and leaves the input as it was: §4.5 step 3's blurs give the unblurred input and `-B` does nothing (§4.11) | blurred as the other integer inputs are: each pass rounded to the nearest integer and stored as an unsigned 16-bit value, without the messages (rule A) | FreeSurfer's: the input unblurred, the three lines per blur |
 
-## 9. Open items (after relay 36 of the spec writer)
+## 9. Open items (after relay 37 of the spec writer)
 
 - Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit), relay 32
   another (the barrier's original volumes were said to be recomputed at each reset; they never are, §4.4, §4.5 step
@@ -2400,4 +2401,12 @@ else ran on the machine.
   relay-33 runs fail on the volumes alone on their three heads and have no runs on the new ones. The whole battery's
   chance for a program as good as FreeSurfer (§6.3, `battery_chance.py`) is the user's to weigh: the rule stays as
   decided until the user changes it.
+- §6.3 item 11 (relay 37, the user's decision of 2026-12-17, evening: "Whole trial at 95 %"): the verdict is the whole
+  trial's; every check stays and is printed. A program as good as FreeSurfer passes it with 0.957 (independent checks)
+  or 0.951 (one common factor), a program whose differences are 1.25 times FreeSurfer's in every measure with less than
+  1 in 40,000; the morphs alone 1.25 times as far pass with 0.215. The clean room's relay-33 and 34 runs pass it on six
+  heads. Their misses fall on left structures 14 times of 18, which chance gives with about 0.002: FreeSurfer's band
+  is itself asymmetric (its left white matter and cortex respond less to the perturbed inputs on all six heads), and
+  the candidate's differences are about the same on both sides; the rule does not judge the sides (item 11, "left and
+  right").
 - Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.

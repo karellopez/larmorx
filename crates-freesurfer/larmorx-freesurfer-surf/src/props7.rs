@@ -119,30 +119,48 @@ pub fn average_gradients(
         });
     }
     let rip = &rip;
-    let parts: Vec<(Vec<u32>, Vec<u32>)> =
-        crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
-            let (mut ends, mut nb) = (Vec::with_capacity(hi - lo), Vec::new());
+    // each vertex's unripped neighbours (none for a ripped vertex), in its own order
+    let nbrs_of = |vno: usize| {
+        let vt = &tops[vno];
+        let k = if rip[vno] {
+            0
+        } else {
+            usize::try_from(vt.vnum).unwrap_or(0)
+        };
+        vt.v.as_deref().unwrap_or(&[])[..k]
+            .iter()
+            .filter(|&&x| !rip[x as usize])
+    };
+    // the counts by part on the threads, their running sum here, then each part's lists written
+    // into its own stretch of the flat list (no part's list copied)
+    let mut offs: Vec<u32> = vec![0; n + 1];
+    {
+        let views = crate::par::cut(&mut offs[1..], &ps);
+        crate::par::run_parts(&ps, views, |lo, hi, out| {
             for vno in lo..hi {
-                if !rip[vno] {
-                    let vt = &tops[vno];
-                    let k = usize::try_from(vt.vnum).unwrap_or(0);
-                    for &x in &vt.v.as_deref().unwrap_or(&[])[..k] {
-                        if !rip[x as usize] {
-                            nb.push(x as u32);
-                        }
-                    }
-                }
-                ends.push(nb.len() as u32);
+                out[vno - lo] = nbrs_of(vno).count() as u32;
             }
-            (ends, nb)
         });
-    let mut offs: Vec<u32> = Vec::with_capacity(n + 1);
-    let mut nb: Vec<u32> = Vec::with_capacity(parts.iter().map(|p| p.1.len()).sum());
-    offs.push(0);
-    for (ends, part) in parts {
-        let base = nb.len() as u32;
-        offs.extend(ends.into_iter().map(|e| base + e));
-        nb.extend_from_slice(&part);
+    }
+    for i in 1..=n {
+        offs[i] += offs[i - 1];
+    }
+    let mut nb: Vec<u32> = vec![0; offs[n] as usize];
+    {
+        let bounds: Vec<(usize, usize)> = ps
+            .iter()
+            .map(|&(lo, hi)| (offs[lo] as usize, offs[hi] as usize))
+            .collect();
+        let views = crate::par::cut(&mut nb, &bounds);
+        crate::par::run_parts(&ps, views, |lo, hi, out| {
+            let mut k = 0;
+            for vno in lo..hi {
+                for &x in nbrs_of(vno) {
+                    out[k] = x as u32;
+                    k += 1;
+                }
+            }
+        });
     }
     let list = |vno: usize| &nb[offs[vno] as usize..offs[vno + 1] as usize];
     let lonely: usize = crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {

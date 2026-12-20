@@ -45,6 +45,8 @@ fn main() {
     // KEEP=1: one copy for every round (as `compute_metric_properties` keeps it while
     // `SurfGlobals::mp_keep` is set)
     let keep = std::env::var_os("KEEP").is_some();
+    // LEAN=1: the default computation's lean copy
+    let lean = std::env::var_os("LEAN").is_some();
     let mut spare = mp::mp_ctr();
     let t_all = Instant::now();
     for _ in 0..rounds {
@@ -57,7 +59,7 @@ fn main() {
         dist::free_dists_but_not_orig(&mut s);
         acc[0] += t.elapsed().as_secs_f64();
         let t = Instant::now();
-        mp::mp_load(&mut m, &mut s, false, None, g.threads);
+        mp::mp_load_with(&mut m, &mut s, false, None, g.threads, lean);
         acc[1] += t.elapsed().as_secs_f64();
         let t = Instant::now();
         mp::compute_metric_properties_mp(&mut g, &sg, &mut io, &mut m, &mut s).expect("mp");

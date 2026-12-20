@@ -383,6 +383,16 @@ fn column<T: Copy>(mut v: Vec<T>, n: usize, fill: T) -> Vec<T> {
     v
 }
 
+/// `c` cut at the parts' bounds when it holds `n` values, else (a lean copy's left-out column) an
+/// empty view for each part.
+fn cut_or_empty<'a, T>(c: &'a mut [T], n: usize, ps: &[(usize, usize)]) -> Vec<&'a mut [T]> {
+    if c.len() == n {
+        crate::par::cut(c, ps)
+    } else {
+        ps.iter().map(|_| <&mut [T]>::default()).collect()
+    }
+}
+
 /// An input column's array taken back from a copy for reuse (empty when shared or absent).
 fn reclaim<T: Clone>(a: Option<Arc<Vec<T>>>) -> Vec<T> {
     a.and_then(|a| Arc::try_unwrap(a).ok()).unwrap_or_default()
@@ -442,8 +452,25 @@ pub fn mp_load(
     mp: &mut MrisMp,
     mris: &mut Mris,
     load_outputs: bool,
+    dxyz: Option<(&mut [f32], &mut [f32], &mut [f32])>,
+    threads: usize,
+) {
+    mp_load_with(mp, mris, load_outputs, dxyz, threads, false);
+}
+
+/// [`mp_load`], with `lean` (relay 70 of track D, speed and memory; the default computation's
+/// copy, [`compute_metric_properties`] without the comparison) leaving out the columns the
+/// computation never reads or writes: the white and pial coordinates and white normals (inputs
+/// the unload only compares with the surface's own, which nothing changes in between) and the
+/// canonical coordinates, curvatures and face numbers (copied back unchanged). The unload then
+/// takes the surface's own values for them, so the surface ends the same.
+pub fn mp_load_with(
+    mp: &mut MrisMp,
+    mris: &mut Mris,
+    load_outputs: bool,
     mut dxyz: Option<(&mut [f32], &mut [f32], &mut [f32])>,
     threads: usize,
+    lean: bool,
 ) {
     let old = std::mem::take(mp);
     let nv = usz(mris.nvertices);
@@ -534,21 +561,23 @@ pub fn mp_load(
                 .as_deref()
                 .expect("MRIS::vertices_topology is NULL")[..nv]
         };
-        let own = |v: Option<Vec<f32>>| column(v.unwrap_or_default(), nv, 0.0);
-        let shared_own = |v: In<f32>| column(reclaim(v), nv, 0.0);
+        // a lean copy's left-out columns are empty (none of their values is written)
+        let nl = if lean { 0 } else { nv };
+        let own = |v: Option<Vec<f32>>, n: usize| column(v.unwrap_or_default(), n, 0.0);
+        let shared_own = |v: In<f32>| column(reclaim(v), nl, 0.0);
         let mut fcols: [Vec<f32>; VCOLS] = [
-            own(v_x),
-            own(v_y),
-            own(v_z),
-            own(v_cx),
-            own(v_cy),
-            own(v_cz),
-            own(v_curv),
-            own(v_origarea),
-            own(v_area),
-            own(v_nx),
-            own(v_ny),
-            own(v_nz),
+            own(v_x, nv),
+            own(v_y, nv),
+            own(v_z, nv),
+            own(v_cx, nl),
+            own(v_cy, nl),
+            own(v_cz, nl),
+            own(v_curv, nl),
+            own(v_origarea, nv),
+            own(v_area, nv),
+            own(v_nx, nv),
+            own(v_ny, nv),
+            own(v_nz, nv),
             shared_own(v_whitex),
             shared_own(v_whitey),
             shared_own(v_whitez),
@@ -562,18 +591,18 @@ pub fn mp_load(
         let mut ripflag = column(reclaim(v_ripflag), nv, 0i8);
         let mut border = column(v_border.unwrap_or_default(), nv, 0i8);
         let mut vsize = column(reclaim(v_vsize), nv, 0i32);
-        let mut fno = column(v_fno.unwrap_or_default(), nv, 0i32);
+        let mut fno = column(v_fno.unwrap_or_default(), nl, 0i32);
         let mut neg = plane.then(|| column(v_neg.unwrap_or_default(), nv, 0i8));
         {
             let ps = crate::par::parts(threads, nv);
             let mut fc: Vec<_> = fcols
                 .iter_mut()
-                .map(|c| crate::par::cut(c, &ps).into_iter())
+                .map(|c| cut_or_empty(c, nv, &ps).into_iter())
                 .collect();
             let mut rc = crate::par::cut(&mut ripflag, &ps).into_iter();
             let mut bc = crate::par::cut(&mut border, &ps).into_iter();
             let mut sc = crate::par::cut(&mut vsize, &ps).into_iter();
-            let mut oc = crate::par::cut(&mut fno, &ps).into_iter();
+            let mut oc = cut_or_empty(&mut fno, nv, &ps).into_iter();
             let mut nc = neg.as_mut().map(|n| crate::par::cut(n, &ps).into_iter());
             let views: Vec<VertexViews> = ps
                 .iter()
@@ -617,14 +646,17 @@ pub fn mp_load(
                 for (k, (v, t)) in verts[lo..hi].iter().zip(&tops[lo..hi]).enumerate() {
                     r[k] = v.ripflag;
                     vs[k] = crate::topology::vsize_of(t);
-                    (wx[k], wy[k], wz[k]) = (v.whitex, v.whitey, v.whitez);
-                    (px[k], py[k], pz[k]) = (v.pialx, v.pialy, v.pialz);
-                    (wnx[k], wny[k], wnz[k]) = (v.wnx, v.wny, v.wnz);
+                    if !lean {
+                        (wx[k], wy[k], wz[k]) = (v.whitex, v.whitey, v.whitez);
+                        (px[k], py[k], pz[k]) = (v.pialx, v.pialy, v.pialz);
+                        (wnx[k], wny[k], wnz[k]) = (v.wnx, v.wny, v.wnz);
+                        (cx[k], cy[k], cz[k]) = (v.cx, v.cy, v.cz);
+                        curv[k] = v.curv;
+                        fo[k] = v.fno;
+                    }
                     (x[k], y[k], z[k]) = (v.x, v.y, v.z);
                     bo[k] = v.border;
-                    (cx[k], cy[k], cz[k]) = (v.cx, v.cy, v.cz);
-                    (curv[k], oa[k]) = (v.curv, v.origarea);
-                    fo[k] = v.fno;
+                    oa[k] = v.origarea;
                     ar[k] = if load_outputs { v.area } else { 0.0 };
                     // FS-121: the normals start as the surface's
                     (nx[k], ny[k], nz[k]) = (v.nx, v.ny, v.nz);
@@ -661,15 +693,16 @@ pub fn mp_load(
         ] = fcols;
         mp.v_ripflag = Some(Arc::new(ripflag));
         mp.v_vsize = Some(Arc::new(vsize));
-        mp.v_whitex = Some(Arc::new(wx));
-        mp.v_whitey = Some(Arc::new(wy));
-        mp.v_whitez = Some(Arc::new(wz));
-        mp.v_pialx = Some(Arc::new(px));
-        mp.v_pialy = Some(Arc::new(py));
-        mp.v_pialz = Some(Arc::new(pz));
-        mp.v_wnx = Some(Arc::new(wnx));
-        mp.v_wny = Some(Arc::new(wny));
-        mp.v_wnz = Some(Arc::new(wnz));
+        let input = |c: Vec<f32>| (!lean).then(|| Arc::new(c));
+        mp.v_whitex = input(wx);
+        mp.v_whitey = input(wy);
+        mp.v_whitez = input(wz);
+        mp.v_pialx = input(px);
+        mp.v_pialy = input(py);
+        mp.v_pialz = input(pz);
+        mp.v_wnx = input(wnx);
+        mp.v_wny = input(wny);
+        mp.v_wnz = input(wnz);
         mp.v_x = Some(x);
         mp.v_y = Some(y);
         mp.v_z = Some(z);
@@ -678,12 +711,13 @@ pub fn mp_load(
         cap.resize(nv, 0);
         mp.v_dist_capacity = Some(cap);
         mp.v_border = Some(border);
-        mp.v_cx = Some(cx);
-        mp.v_cy = Some(cy);
-        mp.v_cz = Some(cz);
-        mp.v_curv = Some(curv);
+        let passed = |c: Vec<f32>| (!lean).then_some(c);
+        mp.v_cx = passed(cx);
+        mp.v_cy = passed(cy);
+        mp.v_cz = passed(cz);
+        mp.v_curv = passed(curv);
         mp.v_origarea = Some(origarea);
-        mp.v_fno = Some(fno);
+        mp.v_fno = (!lean).then_some(fno);
         mp.v_area = Some(area);
         mp.v_nx = Some(nx);
         mp.v_ny = Some(ny);
@@ -866,32 +900,36 @@ fn unload_vertices_fast(threads: usize, mris: &mut Mris, mp: &mut MrisMp) -> Vec
         ..
     } = mp;
     let vrip = shared(v_ripflag, "v_ripflag");
-    let ins = [
-        shared(v_whitex, ""),
-        shared(v_whitey, ""),
-        shared(v_whitez, ""),
-        shared(v_pialx, ""),
-        shared(v_pialy, ""),
-        shared(v_pialz, ""),
-        shared(v_wnx, ""),
-        shared(v_wny, ""),
-        shared(v_wnz, ""),
-    ];
+    // the inputs and the columns passed through: all there (a full copy) or none (a lean one)
+    let in_cols = [
+        v_whitex, v_whitey, v_whitez, v_pialx, v_pialy, v_pialz, v_wnx, v_wny, v_wnz,
+    ]
+    .map(|c| c.as_deref().map(Vec::as_slice));
+    let ins: Option<[&[f32]; 9]> = if in_cols.iter().all(Option::is_some) {
+        Some(in_cols.map(|c| c.expect("present")))
+    } else if in_cols.iter().all(Option::is_none) {
+        None
+    } else {
+        return nothing;
+    };
+    let pass_cols = [v_cx, v_cy, v_cz, v_curv].map(|c| c.as_deref());
+    let passed: Option<([&[f32]; 4], &[i32])> =
+        match (pass_cols.iter().all(Option::is_some), v_fno.as_deref()) {
+            (true, Some(f)) => Some((pass_cols.map(|c| c.expect("present")), f)),
+            (false, None) if pass_cols.iter().all(Option::is_none) => None,
+            _ => return nothing,
+        };
     let outs = [
         arr(v_x, "v_x"),
         arr(v_y, "v_y"),
         arr(v_z, "v_z"),
-        arr(v_cx, "v_cx"),
-        arr(v_cy, "v_cy"),
-        arr(v_cz, "v_cz"),
-        arr(v_curv, "v_curv"),
         arr(v_origarea, "v_origarea"),
         arr(v_area, "v_area"),
         arr(v_nx, "v_nx"),
         arr(v_ny, "v_ny"),
         arr(v_nz, "v_nz"),
     ];
-    let (border, fno) = (arr(v_border, "v_border"), arr(v_fno, "v_fno"));
+    let border = arr(v_border, "v_border");
     let neg = v_neg.as_deref();
     type Views<'a> = (
         &'a mut [Vertex],
@@ -937,10 +975,14 @@ fn unload_vertices_fast(threads: usize, mris: &mut Mris, mp: &mut MrisMp) -> Vec
                 v.whitex, v.whitey, v.whitez, v.pialx, v.pialy, v.pialz, v.wnx, v.wny, v.wnz,
             ];
             let quiet = v.ripflag == vrip[vno]
-                && mine
-                    .iter()
-                    .zip(&ins)
-                    .all(|(a, b)| *a == b[vno] && !a.is_nan());
+                && match &ins {
+                    Some(ins) => mine
+                        .iter()
+                        .zip(ins)
+                        .all(|(a, b)| *a == b[vno] && !a.is_nan()),
+                    // a lean copy's inputs are the surface's own
+                    None => mine.iter().all(|a| !a.is_nan()),
+                };
             if !quiet || (ds[k].is_some() && caps[k] < v.dist_capacity) {
                 return (vno, moved);
             }
@@ -961,10 +1003,13 @@ fn unload_vertices_fast(threads: usize, mris: &mut Mris, mp: &mut MrisMp) -> Vec
             }
             (v.x, v.y, v.z) = (outs[0][vno], outs[1][vno], outs[2][vno]);
             v.border = border[vno];
-            (v.cx, v.cy, v.cz) = (outs[3][vno], outs[4][vno], outs[5][vno]);
-            (v.curv, v.origarea) = (outs[6][vno], outs[7][vno]);
-            (v.fno, v.area) = (fno[vno], outs[8][vno]);
-            (v.nx, v.ny, v.nz) = (outs[9][vno], outs[10][vno], outs[11][vno]);
+            if let Some((p, fno)) = &passed {
+                (v.cx, v.cy, v.cz) = (p[0][vno], p[1][vno], p[2][vno]);
+                v.curv = p[3][vno];
+                v.fno = fno[vno];
+            }
+            (v.origarea, v.area) = (outs[3][vno], outs[4][vno]);
+            (v.nx, v.ny, v.nz) = (outs[5][vno], outs[6][vno], outs[7][vno]);
         }
         (hi, moved)
     });
@@ -1243,30 +1288,35 @@ pub fn mp_unload(
     // the copy's columns read once, before the vertices (speed, relay 66 of track D; the copy
     // made by [`mp_load`] holds every one)
     let vrip = shared(&mp.v_ripflag, "v_ripflag");
-    let ins = [
-        shared(&mp.v_whitex, ""),
-        shared(&mp.v_whitey, ""),
-        shared(&mp.v_whitez, ""),
-        shared(&mp.v_pialx, ""),
-        shared(&mp.v_pialy, ""),
-        shared(&mp.v_pialz, ""),
-        shared(&mp.v_wnx, ""),
-        shared(&mp.v_wny, ""),
-        shared(&mp.v_wnz, ""),
-    ];
+    // a lean copy (relay 70 of track D) has no inputs: the surface's own values stand for them
+    let ins: [Option<&[f32]>; 9] = [
+        &mp.v_whitex,
+        &mp.v_whitey,
+        &mp.v_whitez,
+        &mp.v_pialx,
+        &mp.v_pialy,
+        &mp.v_pialz,
+        &mp.v_wnx,
+        &mp.v_wny,
+        &mp.v_wnz,
+    ]
+    .map(|c| c.as_deref().map(Vec::as_slice));
     let (mx, my, mz) = (
         arr(&mp.v_x, "v_x"),
         arr(&mp.v_y, "v_y"),
         arr(&mp.v_z, "v_z"),
     );
     let mborder = arr(&mp.v_border, "v_border");
-    let (mcx, mcy, mcz) = (
-        arr(&mp.v_cx, "v_cx"),
-        arr(&mp.v_cy, "v_cy"),
-        arr(&mp.v_cz, "v_cz"),
+    // absent in a lean copy (relay 70 of track D): the surface keeps its own
+    let (ocx, ocy, ocz, ocurv, ofno) = (
+        mp.v_cx.as_deref(),
+        mp.v_cy.as_deref(),
+        mp.v_cz.as_deref(),
+        mp.v_curv.as_deref(),
+        mp.v_fno.as_deref(),
     );
-    let (mcurv, morigarea) = (arr(&mp.v_curv, "v_curv"), arr(&mp.v_origarea, "v_origarea"));
-    let (mfno, marea) = (arr(&mp.v_fno, "v_fno"), arr(&mp.v_area, "v_area"));
+    let morigarea = arr(&mp.v_origarea, "v_origarea");
+    let marea = arr(&mp.v_area, "v_area");
     let (mnx, mny, mnz) = (
         arr(&mp.v_nx, "v_nx"),
         arr(&mp.v_ny, "v_ny"),
@@ -1328,12 +1378,13 @@ pub fn mp_unload(
             let mine = [
                 v.whitex, v.whitey, v.whitez, v.pialx, v.pialy, v.pialz, v.wnx, v.wny, v.wnz,
             ];
+            let theirs: [f32; 9] = std::array::from_fn(|k| ins[k].map_or(mine[k], |c| c[vno]));
             // the fast answer first: every input equal (bits or `==`), nothing to report
             let same = v.ripflag == vrip[vno]
                 && mine
                     .iter()
-                    .zip(&ins)
-                    .all(|(a, b)| *a == b[vno] || a.to_bits() == b[vno].to_bits());
+                    .zip(&theirs)
+                    .all(|(a, b)| *a == *b || a.to_bits() == b.to_bits());
             const NAMES: [&str; 9] = [
                 "v->whitex",
                 "v->whitey",
@@ -1349,14 +1400,14 @@ pub fn mp_unload(
                 let (a, b) = (f64::from(v.ripflag as f32), f64::from(vrip[vno] as f32));
                 c.cmp(vno as i32, a, b, "v->ripflag");
                 for k in 0..9 {
-                    let (a, b) = (f64::from(mine[k]), f64::from(ins[k][vno]));
+                    let (a, b) = (f64::from(mine[k]), f64::from(theirs[k]));
                     c.cmp(vno as i32, a, b, NAMES[k]);
                 }
             } else {
                 // equal values compare as nothing; equal NaNs still meet FS-122's rule, in order
                 for k in 0..9 {
                     if mine[k].is_nan() {
-                        let (a, b) = (f64::from(mine[k]), f64::from(ins[k][vno]));
+                        let (a, b) = (f64::from(mine[k]), f64::from(theirs[k]));
                         c.cmp(vno as i32, a, b, NAMES[k]);
                     }
                 }
@@ -1369,6 +1420,9 @@ pub fn mp_unload(
                     c.cmp(vno as i32, a, f64::from($m[vno]), $name);
                 };
             }
+            let full = "the comparison's copy is a full one";
+            let (mcx, mcy, mcz) = (ocx.expect(full), ocy.expect(full), ocz.expect(full));
+            let (mcurv, mfno) = (ocurv.expect(full), ofno.expect(full));
             vertex_field!(x, mx, "v->x");
             vertex_field!(y, my, "v->y");
             vertex_field!(z, mz, "v->z");
@@ -1387,9 +1441,17 @@ pub fn mp_unload(
             let v = mris.vertex_mut(vno);
             (v.x, v.y, v.z) = (mx[vno], my[vno], mz[vno]);
             v.border = mborder[vno];
-            (v.cx, v.cy, v.cz) = (mcx[vno], mcy[vno], mcz[vno]);
-            (v.curv, v.origarea) = (mcurv[vno], morigarea[vno]);
-            (v.fno, v.area) = (mfno[vno], marea[vno]);
+            if let (Some(cx), Some(cy), Some(cz)) = (ocx, ocy, ocz) {
+                (v.cx, v.cy, v.cz) = (cx[vno], cy[vno], cz[vno]);
+            }
+            if let Some(curv) = ocurv {
+                v.curv = curv[vno];
+            }
+            v.origarea = morigarea[vno];
+            if let Some(fno) = ofno {
+                v.fno = fno[vno];
+            }
+            v.area = marea[vno];
             (v.nx, v.ny, v.nz) = (mnx[vno], mny[vno], mnz[vno]);
         }
     }
@@ -2933,7 +2995,7 @@ pub fn compute_metric_properties(
     };
     if use_new {
         dist::free_dists_but_not_orig(mris);
-        mp_load(&mut mp, mris, false, None, g.threads);
+        mp_load_with(&mut mp, mris, false, None, g.threads, !use_old);
         compute_metric_properties_mp(g, sg, io, &mut mp, mris)?;
     }
     if use_old {

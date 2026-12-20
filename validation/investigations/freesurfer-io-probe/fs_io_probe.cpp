@@ -7,7 +7,8 @@
 // volumes, two GIFTI helpers, the diffusion files and names; part 4: the volume formats' numbers and
 // words, mri_identify and its tests, the stem helpers, Bruker's folders, the Signa and DICOM probes;
 // part 5: mosaics and MATLAB .mat files; part 6: volumes read by name, MGH and MGZ, the .xfm and
-// registration files; part 7: Bruker ParaVision studies), linked against the unit oracle's
+// registration files; part 7: Bruker ParaVision studies; part 8: 2-D images; part 9: text colour tables
+// and their lookups, tissue-type schemas, merging), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -58,6 +59,7 @@
 #include "matfile.h"
 #include "registerio.h"
 #include "image.h"
+#include "utils.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -2499,8 +2501,300 @@ static void call8(const std::string &c)
   puti(Gerror);
 }
 
+// ---- part 9: text colour tables and lookups (README.md, "Commands of part 9") -----------------
+
+// a part-9 table: null, or k<version>,<nentries>,<idbase>,<file name x-hex>,<schema x-hex>[,<index>/
+// <name x-hex>/<ri>/<gi>/<bi>/<ai>/<rf>/<gf>/<bf>/<af>/<tissue type>/<count>]... (the float colours
+// as their bits; the other places empty; no tissue-type table)
+static COLOR_TABLE *getct9(const std::string &t)
+{
+  if (t == "null") return NULL;
+  if (t.empty() || t[0] != 'k') bad("a part-9 colour table must start with k");
+  std::vector<std::string> p = splitc(t.substr(1), ',');
+  if (p.size() < 5) bad("a part-9 colour table has a version, a count, an idbase, a name and a schema");
+  COLOR_TABLE *ct = (COLOR_TABLE *)calloc(1, sizeof(COLOR_TABLE));
+  ct->version = ival(p[0]);
+  ct->nentries = ival(p[1]);
+  ct->idbase = ival(p[2]);
+  ct->entries = (CTE **)calloc(ct->nentries > 0 ? (size_t)ct->nentries : 1, sizeof(CTE *));
+  std::string fn = xstr(p[3]), sc = xstr(p[4]);
+  if (fn.size() >= STRLEN || sc.size() >= STRLEN || fn.find('\0') != std::string::npos ||
+      sc.find('\0') != std::string::npos)
+    bad("a table name or schema of 1023 bytes at most, no NUL");
+  memcpy(ct->fname, fn.data(), fn.size());
+  memcpy(ct->TissueTypeSchema, sc.data(), sc.size());
+  for (size_t k = 5; k < p.size(); k++) {
+    std::vector<std::string> q = splitc(p[k], '/');
+    if (q.size() != 12) bad("a part-9 entry has 12 fields");
+    int i = ival(q[0]);
+    if (i < 0 || i >= ct->nentries || ct->entries[i]) bad("an entry's index");
+    CTE *e = (CTE *)calloc(1, sizeof(CTE));
+    std::string nm = xstr(q[1]);
+    if (nm.size() >= STRLEN || nm.find('\0') != std::string::npos) bad("an entry name of 1023 bytes at most, no NUL");
+    memcpy(e->name, nm.data(), nm.size());
+    e->ri = ival(q[2]);
+    e->gi = ival(q[3]);
+    e->bi = ival(q[4]);
+    e->ai = ival(q[5]);
+    e->rf = fbits(q[6]);
+    e->gf = fbits(q[7]);
+    e->bf = fbits(q[8]);
+    e->af = fbits(q[9]);
+    e->TissueType = ival(q[10]);
+    e->count = ival(q[11]);
+    ct->entries[i] = e;
+  }
+  return ct;
+}
+// a table printed (part 9): null, or its version, nentries, idbase, file name (to its NUL; the
+// fixture's absolute folder as <fx>) and schema; then each entry in place order, 64 at most, as
+// <index> <name> <ri> <gi> <bi> <ai>, the bits of rf gf bf af and, unless `full` is false, <tissue
+// type> <count>; then the count of entries and the FNV-1a 64 hash (offset basis cbf29ce484222325) of
+// all their printed forms, each followed by \n; then `tt` and its tissue-type table the same way
+// (`ttfull` for its entries' last two fields; its own tissue-type table as null or set)
+static void putct9(COLOR_TABLE *ct, bool full, bool ttfull, int depth = 0)
+{
+  if (!ct) {
+    out("null");
+    return;
+  }
+  puti(ct->version);
+  puti(ct->nentries);
+  puti(ct->idbase);
+  std::string fn = maskfx(std::string(ct->fname, strnlen(ct->fname, STRLEN)));
+  out(hexbytes(fn.data(), fn.size()));
+  out(hexbytes(ct->TissueTypeSchema, strnlen(ct->TissueTypeSchema, STRLEN)));
+  uint64_t h = 0xcbf29ce484222325ULL;
+  long n = 0;
+  for (int i = 0; i < ct->nentries; i++) {
+    CTE *e = ct->entries[i];
+    if (!e) continue;
+    std::string save = R;
+    R.clear();
+    puti(i);
+    out(hexbytes(e->name, strnlen(e->name, STRLEN)));
+    puti(e->ri);
+    puti(e->gi);
+    puti(e->bi);
+    puti(e->ai);
+    putbits(&e->rf, 4);
+    putbits(&e->gf, 4);
+    putbits(&e->bf, 4);
+    putbits(&e->af, 4);
+    if (full) {
+      puti(e->TissueType);
+      puti(e->count);
+    }
+    std::string one = R;
+    R = save;
+    if (n < 64) R += one;
+    one.back() = '\n';
+    h = fnv((const unsigned char *)one.data(), one.size(), h);
+    n++;
+  }
+  puti(n);
+  char b[17];
+  snprintf(b, sizeof b, "%016" PRIx64, h);
+  out(b);
+  if (depth == 0) {
+    out("tt");
+    putct9(ct->ctabTissueType, ttfull, false, 1);
+  } else
+    out(ct->ctabTissueType ? "set" : "null");
+}
+// a text table's file: x<hex> written to `made` (in fx), or @<name> a name of the fixture as it is
+static std::string ctfile9(const char *made)
+{
+  const std::string &src = tok();
+  if (!src.empty() && src[0] == '@') return src.substr(1);
+  P--;
+  spit(made, getx());
+  return made;
+}
+// the default table's environment: <C> the text of FreeSurferColorLUT.txt in the fixture's folder h
+// (FREESURFER_HOME set to it; `-`: h without that file; null: FREESURFER_HOME not set), <sd>
+// SUBJECTS_DIR set to the fixture's folder (1) or not (0), <bvec> FS_DESIRED_BVEC_SPACE (a string,
+// null: not set). h holds nothing else: no licence file.
+static void defaultenv9()
+{
+  remove("h/FreeSurferColorLUT.txt");
+  const std::string &a = tok();
+  if (a == "null")
+    unsetenv("FREESURFER_HOME");
+  else {
+    mkdir("h", 0755);
+    if (a != "-") {
+      P--;
+      spit("h/FreeSurferColorLUT.txt", getx());
+    }
+    setenv("FREESURFER_HOME", (FXDIR + "/h").c_str(), 1);
+  }
+  if (ival(tok()))
+    setenv("SUBJECTS_DIR", FXDIR.c_str(), 1);
+  else
+    unsetenv("SUBJECTS_DIR");
+  std::string bv;
+  if (getxn(&bv))
+    setenv("FS_DESIRED_BVEC_SPACE", bv.c_str(), 1);
+  else
+    unsetenv("FS_DESIRED_BVEC_SPACE");
+}
+// a seed: n (setRandomSeed not called), or the seed setRandomSeed is called with
+static void seed9()
+{
+  const std::string &s = tok();
+  if (s != "n") setRandomSeed((long)strtoll(s.c_str(), NULL, 10));
+}
+static void call9(const std::string &c)
+{
+  // every command: Gerror's value before the call first, printed last
+  Gerror = (int)geti();
+  if (c == "cra" || c == "crt") {
+    std::string name = ctfile9("t.ctab");
+    std::string k = c == "cra" ? tok() : "";
+    ctabDuplicates = -7;
+    errno = 0;
+    COLOR_TABLE *ct = c == "crt" ? CTABreadASCIIttHeader(name.c_str())
+                      : k == "a" ? CTABreadASCII(name.c_str())
+                                 : CTABreadASCII2(name.c_str(), ival(k));
+    int e = errno;
+    putct9(ct, true, true);
+    if (c == "cra") puti(ctabDuplicates);
+    puti(e);
+  } else if (c == "ctd" || c == "cts") {
+    COLOR_TABLE *t = NULL;
+    std::string schema;
+    if (c == "cts") {
+      seed9();
+      t = getct9(tok());
+      schema = getx();
+    }
+    defaultenv9();
+    errno = 0;
+    COLOR_TABLE *ct = c == "ctd" ? CTABreadDefault() : TissueTypeSchema(t, schema.c_str());
+    // a schema's tissue-type table is CTABalloc's (its entries' last two fields never written)
+    putct9(ct, true, c == "ctd");
+    if (c == "cts") out(ct && ct == t ? "same" : "other");
+  } else if (c == "cal") {
+    seed9();
+    int n = (int)geti();
+    errno = 0;
+    COLOR_TABLE *ct = CTABalloc(n);
+    int e = errno;
+    // CTABalloc's entries: their last two fields never written
+    putct9(ct, false, false);
+    puti(e);
+  } else if (c == "cun" || c == "crn") {
+    seed9();
+    COLOR_TABLE *t = getct9(tok());
+    int nmax = c == "cun" ? (int)geti() : 0;
+    puti(c == "cun" ? CTABunique(t, nmax) : CTABrandom(t));
+    putct9(t, true, true);
+  } else if (c == "ccr") {
+    COLOR_TABLE *t = getct9(tok());
+    int stop = (int)geti();
+    puti(CTABcountRepeats(t, stop));
+  } else if (c == "cq") {
+    COLOR_TABLE *t = getct9(tok());
+    while (more()) {
+      std::string op, v;
+      split_op(tok(), &op, &v);
+      std::vector<std::string> a = splitc(v, ':');
+      out(op);
+      int x = -7, y = -7, z = -7;
+      if (op == "nv") {
+        puti(CTABgetNumberOfValidEntries(t, &x));
+        puti(x);
+      } else if (op == "nt") {
+        puti(CTABgetNumberOfTotalEntries(t, &x));
+        puti(x);
+      } else if (op == "iv") {
+        puti(CTABisEntryValid(t, ival(a[0]), &x));
+        puti(x);
+      } else if (op == "he") {
+        puti(CTABhasEntry(t, ival(a[0])) ? 1 : 0);
+      } else if (op == "rgb") {
+        puti(CTABrgbAtIndexi(t, ival(a[0]), &x, &y, &z));
+        puti(x);
+        puti(y);
+        puti(z);
+      } else if (op == "cn") {
+        if (a.size() != 2) bad("cn:<index>:<length>");
+        size_t len = (size_t)strtoul(a[1].c_str(), NULL, 10);
+        if (len > 4096) bad("cn: a length of 4096 at most");
+        std::vector<char> buf(len + 1, '~');
+        puti(CTABcopyName(t, ival(a[0]), buf.data(), len));
+        out(hexbytes(buf.data(), len));
+      } else if (op == "ra") {
+        if (a.size() != 3) bad("ra:<r>:<g>:<b>");
+        puti(CTABrgb2Annotation(ival(a[0]), ival(a[1]), ival(a[2])));
+      } else if (op == "ni") {
+        puti(CTABentryNameToIndex(xstr(v).c_str(), t));
+      } else if (op == "na") {
+        puti(CTABentryNameToAnnotation(xstr(v).c_str(), t));
+      } else if (op == "ai") {
+        puti(CTABannotationAtIndex(t, ival(a[0]), &x));
+        puti(x);
+      } else if (op == "fa") {
+        puti(CTABfindAnnotation(t, ival(a[0]), &x));
+        puti(x);
+      } else if (op == "fi") {
+        puti(CTABfindIndexFromAnnotation(t, ival(a[0]), &x));
+        puti(x);
+      } else if (op == "fr") {
+        if (a.size() != 3) bad("fr:<r>:<g>:<b>");
+        puti(CTABfindRGBi(t, ival(a[0]), ival(a[1]), ival(a[2]), &x));
+        puti(x);
+      } else if (op == "fn") {
+        puti(CTABfindName(t, xstr(v).c_str(), &x));
+        puti(x);
+      } else if (op == "fd") {
+        fflush(stdout);
+        puti(CTABfindDuplicateNames(t));
+        fflush(stdout);
+      } else
+        bad("unknown cq operation");
+      puti(Gerror);
+    }
+  } else if (c == "cpw") {
+    COLOR_TABLE *t = getct9(tok());
+    const std::string &w = tok();
+    std::string name = w == "-" ? "o.ctab" : w[0] == '@' ? w.substr(1) : xstr(w);
+    if (w == "-") remove("o.ctab");
+    errno = 0;
+    fflush(stdout);
+    int r = CTABwriteFileASCII(t, name.c_str());
+    fflush(stdout);
+    int e = errno;
+    puti(r);
+    puti(e);
+    if (w == "-") {
+      putwritten("o.ctab");
+      remove("o.ctab");
+    }
+  } else if (c == "cps") {
+    COLOR_TABLE *t = getct9(tok());
+    fflush(stdout);
+    puti(CTABprintASCII(t, stdout));
+    fflush(stdout);
+  } else if (c == "cme") {
+    COLOR_TABLE *t = getct9(tok());
+    COLOR_TABLE *m = getct9(tok());
+    puti(CTABmerge(t, m));
+    putct9(t, true, true);
+  } else
+    bad("unknown command");
+  puti(Gerror);
+}
+
 static void call(const std::string &c)
 {
+  if (c == "cra" || c == "crt" || c == "ctd" || c == "cts" || c == "cal" || c == "cun" || c == "crn" ||
+      c == "ccr" || c == "cq" || c == "cpw" || c == "cps" || c == "cme") {
+    call9(c);
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
   if (c == "ial" || c == "ifr" || c == "icp" || c == "ica" || c == "ick" || c == "iss" || c == "icf" ||
       c == "irs" || c == "isd" || c == "isu" || c == "ird" || c == "ic1" || c == "ir1") {
     call8(c);
@@ -2870,7 +3164,8 @@ static std::string run_line(const Toks &line)
   // fixture's absolute folder as <fx>
   const std::string &cmd = line[first < line.size() ? first : 0];
   bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr" ||
-            cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv";
+            cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv" || cmd == "ctd" ||
+            cmd == "cts";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

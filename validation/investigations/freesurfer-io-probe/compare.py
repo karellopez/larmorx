@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39; part 6, §47; part 7, §55): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39; part 6, §47; part 7, §55; part 8, §64; part 9, §74): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 
@@ -164,6 +164,11 @@ BOTH8 = "FS-405,FS-409"
 #: part 8's pixel formats (§56): bytes, shorts, integers, floats, doubles, RGB, RGB with a zero byte,
 #: a pyramid, a complex one, and one FreeSurfer does not know
 IMG_FORMATS = (0, 1, 2, 3, 6, 35, 36, 50, 4, 99)
+#: part 9 (§74): lines where FreeSurfer stores a table entry outside the table (FS-413, FS-418), crashes
+#: or stores outside on a broken tissue-type line (FS-414), crashes without the default table (FS-416)
+#: or on an empty place (FS-417), whose outcome depends on the machine's memory (FS-420), or overflows
+#: a name buffer (FS-11): allowed in both modes
+BOTH9 = "FS-11,FS-413,FS-414,FS-416,FS-417,FS-418,FS-420"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -4542,6 +4547,331 @@ class Gen:
         return [Batch("irules8", "irules8", alarm1(L), both=BOTH8),
                 Batch("irules8", "irules8-big", alarm1(big), both=BOTH8, guards=False)]  # fmt: skip
 
+    # -- part 9 (§65 to §73): text colour tables and lookups
+    NAMES9: ClassVar[list[bytes]] = [
+        b"Unknown", b"Left-Cerebral-White-Matter", b"Left-Cerebral-Cortex", b"Right-Hippocampus", b"wm",
+        b"WM", b"cortex", b"CSF", b"ctx-lh-bankssts", b"a", b"A", b"x#y", b"\xc3\xa9t\xc3\xa9", b"\xff\xfe",
+        b"name with spaces", b"tab\there", b"v\x0bt\x0cf\rr", b"Left_Accumbens_area", b"left_accumbens_AREA",
+    ]  # fmt: skip
+
+    @classmethod
+    def name9(cls, r: random.Random, maxlen: int = 60) -> bytes:
+        k = r.random()
+        if k < 0.5:
+            return r.choice(cls.NAMES9)
+        if k < 0.6:
+            return bytes(r.choice(b"abcXYZ-_09") for _ in range(r.randint(28, 34)))
+        if k < 0.65:
+            return b""
+        return bytes(r.choice(b"abcdefABCDEF-_.0123456789") for _ in range(r.randint(1, maxlen)))
+
+    @staticmethod
+    def ent9(i: int, nm: bytes, ri: int, gi: int, bi: int, ai: int, tt: int = -1, cnt: int = 0,
+             fl: tuple[int, int, int, int] | None = None) -> str:  # fmt: skip
+        """An entry of a table given (README.md, "Commands of part 9"): the float colours, unless
+        given, as a table read from a file has them (the component over 255, in double, as a float)."""
+        if fl is None:
+            fl = tuple(to_f32bits(v / 255.0) for v in (ri, gi, bi, ai))
+        return (
+            f"{i}/{xs(nm)}/{ri}/{gi}/{bi}/{ai}/" + "/".join(f"{b:08x}" for b in fl) + f"/{tt}/{cnt}"
+        )
+
+    @staticmethod
+    def kt(
+        n: int, ents: list[str], v: int = 2, idbase: int = 0, fn: bytes = b"t", sc: bytes = b""
+    ) -> str:
+        return f"k{v},{n},{idbase},{xs(fn)},{xs(sc)}" + "".join("," + e for e in ents)
+
+    def table9(
+        self, r: random.Random, full: float = 0.5, n: int | None = None
+    ) -> tuple[str, int, list]:
+        """A table given: 0 to 12 places (some empty unless ``full`` draws a full one), names of
+        every kind (repeats and case variants), colours 0 to 255 (now and then beyond), repeated
+        colours, tissue types and counts."""
+        n = r.randint(0, 12) if n is None else n
+        whole = r.random() < full
+        cols = [(r.randint(0, 255), r.randint(0, 255), r.randint(0, 255)) for _ in range(3)]
+        ents, kept = [], []
+        for i in range(n):
+            if not whole and r.random() < 0.3:
+                continue
+            c = r.choice(cols) if r.random() < 0.3 else tuple(
+                r.choice([0, 255, r.randint(0, 255), r.randint(0, 255), -1, 256, 300]) if r.random() < 0.1
+                else r.randint(0, 255) for _ in range(3))  # fmt: skip
+            a = r.choice([255, 255, 0, 100, r.randint(0, 255), 256, -5])
+            nm = self.name9(r)
+            ents.append(
+                self.ent9(i, nm, *c, a, r.choice([-1, 0, 1, 2, 3, 4, 7]), r.choice([0, 0, 5, -3]))
+            )
+            kept.append((i, nm, c))
+        idbase = r.choice([0, 0, 0, 1000, -2, 2**31 - 5])
+        fn = r.choice([b"t", b"", b"tables/lut.txt", b"x" * 40])
+        return (
+            self.kt(
+                n, ents, r.choice([2, 2, 1, 0]), idbase, fn, r.choice([b"", b"default-jan-2014"])
+            ),
+            n,
+            kept,
+        )
+
+    def text9(self, r: random.Random) -> bytes:
+        """A text colour table: entry lines (every separator, signs, numbers beyond int, stray
+        characters, a seventh column or not, duplicates, names with #, case variants, bytes beyond
+        ASCII), comments, blank lines, CR LF, long lines, NUL bytes, #ctTType lines whole and broken,
+        lines of vertical tabs and form feeds."""
+        out = []
+        top = r.choice([5, 12, 40, 300, 2000])
+        for _ in range(r.randint(0, 14)):
+            k = r.random()
+            sep = r.choice([b" ", b"\t", b"  ", b" \t ", b"\t\t"])
+            if k < 0.6:
+                sv = (str(r.randint(0, top)) if r.random() < 0.95 else r.choice(
+                    ["-1", "-3", "+4", "007", "2147483648", "3000000000", "12x", "1.5", "0"])).encode()  # fmt: skip
+                nm = self.name9(r, 40).replace(b" ", b"_").replace(b"\t", b"_") or b"n"
+                cs = [
+                    str(r.choice([r.randint(0, 255)] * 5 + [-1, 256, 999, 2**31])).encode()
+                    for _ in range(4)
+                ]
+                fields = [sv, nm, *cs]
+                if r.random() < 0.3:
+                    fields.append(str(r.choice([0, 1, 2, 3, 4, -1, 99])).encode())
+                if r.random() < 0.08:
+                    fields = fields[: r.randint(1, 5)]
+                line = sep.join(fields)
+                if r.random() < 0.08:
+                    line += b" # a comment"
+            elif k < 0.72:
+                line = r.choice(
+                    [b"# comment", b"   # indented", b"#", b"##", b"#ctTTypes 1 a 1 2 3 0"]
+                )
+            elif k < 0.8:
+                line = b""
+            elif k < 0.95:
+                sv = str(r.choice([0, 1, 2, 3, r.randint(0, 9), -1])).encode()
+                fields = [b"#ctTType", sv, self.name9(r, 12).replace(b" ", b"_") or b"t",
+                          *[str(r.randint(0, 255)).encode() for _ in range(4)]]  # fmt: skip
+                if r.random() < 0.05:
+                    fields = fields[: r.randint(2, 6)]
+                line = sep.join(fields)
+            elif k < 0.96:
+                line = r.choice([b" \x0b ", b"\x0c", b"\t\r", b"x\x00y", b"1 a 1 2 3 0\x00tail"])
+            else:
+                line = (
+                    b"%d " % r.randint(0, top)
+                    + b"n" * r.choice([1000, 1030, 1100, 2100])
+                    + b" 1 2 3 0"
+                )
+            out.append(line)
+        eol = b"\r\n" if r.random() < 0.15 else b"\n"
+        text = eol.join(out)
+        if out and r.random() < 0.85:
+            text += eol
+        return text
+
+    def icra(self) -> list[Batch]:
+        """§66 and §67: text tables read with and without the duplicate-name check (and by
+        CTABreadASCII), their tissue-type lines read alone."""
+        r = self.rng("icra")
+        L = []
+        for _ in range(450):
+            t = xs(self.text9(r))
+            k = r.random()
+            if k < 0.75:
+                L.append(f"cra {self.gerr(r)} {t} {r.choice(['0', '1', 'a'])}")
+            else:
+                L.append(f"crt {self.gerr(r)} {t}")
+        for f in ("@missing", "@d", "@nr", "@ln", "@f", "@bad", "@ro/x"):
+            L.append(f"cra 0 {f} 1")
+            L.append(f"crt 0 {f}")
+        return [Batch("icra", "icra", alarm1(L), both=BOTH9)]
+
+    def ictq(self) -> list[Batch]:
+        """§70: every lookup on tables with empty places, indices inside and outside, components
+        inside and outside 0 to 255, names of every case and length, annotations of every kind."""
+        r = self.rng("ictq")
+        L = []
+        for _ in range(300):
+            t, n, kept = self.table9(r)
+            ops = []
+            for _ in range(r.randint(1, 10)):
+                i = r.choice([r.randint(-2, n + 2), r.randint(0, max(n - 1, 0)), -1, n, 2**31 - 1])
+                nm = r.choice([e[1] for e in kept] or [b"a"]) if r.random() < 0.6 else self.name9(r)
+                if r.random() < 0.3:
+                    nm = nm.swapcase()
+                c = r.choice([e[2] for e in kept] or [(1, 2, 3)]) if r.random() < 0.6 else tuple(
+                    r.choice([0, 255, -1, 256, r.randint(0, 255)]) for _ in range(3))  # fmt: skip
+                a = (
+                    c[0] + c[1] * 256 + c[2] * 65536
+                    if r.random() < 0.7
+                    else r.choice([-1, 0, 2**24, 2**31 - 1])
+                )
+                op = r.choice(["nv", "nt", "iv", "he", "rgb", "cn", "ra", "ni", "na", "ai", "fa", "fi", "fr",
+                               "fn", "fd"])  # fmt: skip
+                if op in ("iv", "he", "rgb", "ai"):
+                    ops.append(f"{op}:{i}")
+                elif op == "cn":
+                    ops.append(f"cn:{i}:{r.choice([0, 1, 3, 10, 30, 64])}")
+                elif op in ("ra", "fr"):
+                    ops.append(f"{op}:{c[0]}:{c[1]}:{c[2]}")
+                elif op in ("ni", "na", "fn"):
+                    ops.append(f"{op}:{xs(nm)}")
+                elif op in ("fa", "fi"):
+                    ops.append(f"{op}:{a}")
+                else:
+                    ops.append(op)
+            L.append(f"cq {self.gerr(r)} {t} " + " ".join(ops))
+        return [Batch("ictq", "ictq", alarm1(L), both=BOTH9)]
+
+    def ictw(self) -> list[Batch]:
+        """§71: tables written to a file (and to places that do not open) and printed, with and
+        without DIAG_INFO, names with white-space bytes and longer than 30 bytes, idbase."""
+        r = self.rng("ictw")
+        L = []
+        for _ in range(300):
+            t, _n, _kept = self.table9(r)
+            pre = "+gdiag=10000 " if r.random() < 0.2 else ""
+            if r.random() < 0.6:
+                w = r.choice(["-"] * 6 + ["@d", "@nr", "@missing/x", "@ro/y", "@d/"])
+                L.append(f"{pre}cpw {self.gerr(r)} {t} {w}")
+            else:
+                L.append(f"{pre}cps {self.gerr(r)} {t}")
+        return [Batch("ictw", "ictw", alarm1(L), both=BOTH9)]
+
+    def ictr(self) -> list[Batch]:
+        """§69, §72 and §73: tables of random colours (allocated, made unique, redrawn), repeats
+        counted, tissue-type schemas of given tables holding the schemas' structure numbers, merges."""
+        r = self.rng("ictr")
+        L = []
+        lists = [0, 3, 42, 8, 47, 17, 53, 18, 54, 13, 52, 10, 49, 51, 12, 50, 11, 26, 58, 28, 60, 16, 126, 174,
+                 29, 61, 80, 172, 179, 267, 819, 820, 843, 844, 865, 866, 869, 870, 2, 41, 7, 46, 690, 691, 77,
+                 78, 79, 85, 930, 192, 251, 252, 253, 254, 255, 34, 66, 821, 822, 853, 14, 15, 24, 257, 4, 43,
+                 5, 44, 31, 63, 72, 30, 62, 914, 75, 76, 258, 165, 259, 118, 124, 127, 129, 135, 143, 145, 167,
+                 262, 263, 264, 902, 907, 908, 909, 911, 915, 916, 1000, 1035, 2000, 2035, 3000, 3035, 4000,
+                 4035, 3201, 3207, 4201, 4207, 1100, 1181, 2100, 2181, 3100, 3181, 4100, 4181, 5001, 5002,
+                 11100, 11300, 12100, 12300, 1, 6, 9, 999, 5000, 11099, 12301]  # fmt: skip
+        for _ in range(300):
+            k = r.random()
+            # never 0: a seed of 0 leaves the generator unseeded, so its draws come from the clock
+            seed = r.choice(["1", "7", "13", "20261220", "-5", "2"])
+            if k < 0.2:
+                L.append(
+                    f"cal {self.gerr(r)} {seed} {r.choice([1, 2, 5, 6, 30, 255, r.randint(0, 300)])}"
+                )
+            elif k < 0.4:
+                t, _n, _ = self.table9(r, full=0.9, n=r.randint(1, 12))
+                L.append(f"cun {self.gerr(r)} {seed} {t} {r.choice([100, 1, 5, 0, -1, 3])}")
+            elif k < 0.5:
+                t, _n, _ = self.table9(r, full=0.9, n=r.randint(1, 12))
+                L.append(f"crn {self.gerr(r)} {seed} {t}")
+            elif k < 0.65:
+                t, _n, _ = self.table9(r, full=0.9, n=r.randint(1, 12))
+                L.append(f"ccr {self.gerr(r)} {t} {r.choice([0, 1])}")
+            elif k < 0.85:
+                ids = sorted(set(r.sample(lists, r.randint(1, 25))))
+                n = ids[-1] + 1
+                ents = [self.ent9(i, self.name9(r), r.randint(0, 255), r.randint(0, 255), r.randint(0, 255), 255,
+                                  r.choice([-1, 9]), 0) for i in ids]  # fmt: skip
+                sc = r.choice([b"default-jan-2014", b"default-jan-2014+head", b"default-apr-2019+head", b"bad",
+                               b"default-jan-2014 "])  # fmt: skip
+                L.append(f"cts {self.gerr(r)} {seed} {self.kt(n, ents)} {xs(sc)} null 0 null")
+            else:
+                t, n, _ = self.table9(r, full=0.7)
+                m, _mn, _ = self.table9(r, full=0.7, n=r.randint(0, max(n, 1)))
+                L.append(f"cme {self.gerr(r)} {t} {m}")
+        return [Batch("ictr", "ictr", alarm1(L), both=BOTH9)]
+
+    def irules9(self) -> list[Batch]:
+        """Fixed cases of §65 to §73, each defect and message once: the default table's environment
+        (FREESURFER_HOME unset, set without the file, with the file; SUBJECTS_DIR; the b-vector
+        space), FS-413's structure numbers outside the table, FS-414's broken tissue-type lines,
+        FS-416, FS-417's empty places, FS-418's larger merge, FS-419, FS-420's sizes, FS-11's long
+        name, the schemas on the default table, CTABunique's tries, a seed not set and FREESURFER_SEED."""
+        lut = (b"#$Id: a colour table\n0   Unknown  0 0 0 0\n2  Left-Cerebral-White-Matter 245 245 245 0\n"
+               b"3  Left-Cerebral-Cortex 205 62 78 0\n4 Left-Lateral-Ventricle 120 18 134 0\n"
+               b"41 Right-Cerebral-White-Matter 0 225 0 0\n42 Right-Cerebral-Cortex 205 62 78 0\n"
+               b"1000 ctx-lh-unknown 25 5 25 0\n3201 wm-lh-frontal-lobe 235 35 95 0\n"
+               b"258 Head-ExtraCerebral 150 150 200 0\n#ctTType 0 unknown 0 0 0 0\n"
+               b"#ctTType 1 cortex 205 62 78 0\n#ctTType 3 wm 0 255 0 0\n")  # fmt: skip
+        L = [
+            f"ctd 0 {xs(lut)} 1 null",
+            f"ctd 0 {xs(lut)} 0 null",
+            "ctd 0 null 1 null",
+            "ctd 0 - 1 null",
+            f"ctd 0 {xs(lut)} 1 {xs('0')}",
+            f"ctd 0 {xs(lut)} 1 {xs('1')}",
+            f"ctd 0 {xs(lut)} 1 {xs('2')}",
+            f"ctd 0 {xs(lut)} 1 {xs('x')}",
+            f"ctd 0 {xs(b'0 Unknown 0 0 0 0')} 1 null",
+            f"ctd -4 {xs(lut)} 1 null",
+            # the schemas on the default table (no table given)
+            f"cts 0 7 null {xs('default-jan-2014')} {xs(lut)} 1 null",
+            f"cts 0 7 null {xs('default-jan-2014+head')} {xs(lut)} 1 null",
+            f"cts 0 7 null {xs('default-apr-2019+head')} {xs(lut)} 1 null",
+            f"cts 0 7 null {xs('default-jan-2014')} null 1 null",
+            f"cts 0 7 null {xs('default-jan-2014')} - 1 null",
+            f"cts 0 7 null {xs('other')} {xs(lut)} 1 null",
+            # a seed not set, then FREESURFER_SEED
+            "+env=FREESURFER_SEED=5 cal 0 n 4",
+            "+env=FREESURFER_SEED=5 cal 0 7 4",
+            # CTABunique's tries: one colour only, so never unique; 0 and 1 tries; a table of 1
+            f"cun 0 7 {self.kt(3, [self.ent9(i, b'e', 1, 1, 1, 255) for i in range(3)])} 0",
+            f"cun 0 7 {self.kt(3, [self.ent9(i, b'e', 1, 1, 1, 255) for i in range(3)])} 1",
+            f"cun 0 7 {self.kt(1, [self.ent9(0, b'e', 1, 1, 1, 255)])} 100",
+            f"ccr 0 {self.kt(4, [self.ent9(i, b'e', 9, 9, 9, 255) for i in range(4)])} 0",
+            f"ccr 0 {self.kt(4, [self.ent9(i, b'e', 9, 9, 9, 255) for i in range(4)])} 1",
+            # FS-417: empty places, a table without entry 0, CTABalloc(0)
+            f"cun 0 7 {self.kt(3, [self.ent9(0, b'a', 1, 2, 3, 255), self.ent9(2, b'b', 4, 5, 6, 255)])} 100",
+            f"cun 0 7 {self.kt(3, [self.ent9(1, b'a', 1, 2, 3, 255), self.ent9(2, b'b', 4, 5, 6, 255)])} 100",
+            f"crn 0 7 {self.kt(3, [self.ent9(0, b'a', 1, 2, 3, 255)])}",
+            f"ccr 0 {self.kt(3, [self.ent9(0, b'a', 1, 2, 3, 255)])} 0",
+            "cal 0 7 0",
+            "cal 0 7 -1",
+            "cal 5 7 -1",
+            # FS-418: a merge of more places; equal places replaced whole
+            f"cme 0 {self.kt(2, [self.ent9(0, b'a', 1, 2, 3, 255)])} "
+            f"{self.kt(4, [self.ent9(1, b'b', 4, 5, 6, 255, 3, 9), self.ent9(3, b'c', 7, 8, 9, 0)])}",
+            f"cme 0 {self.kt(2, [self.ent9(0, b'a', 1, 2, 3, 255)])} {self.kt(2, [self.ent9(0, b'z', 9, 9, 9, 0, 2, 4)])}",
+            # FS-11: a lookup name of 1,024 bytes and more
+            f"cq 0 {self.kt(2, [self.ent9(0, b'a', 1, 2, 3, 255)])} ni:{xs(b'n' * 1100)}",
+            f"cq 0 {self.kt(2, [self.ent9(0, b'a', 1, 2, 3, 255)])} ni:{xs(b'n' * 1023)} fn:{xs(b'a' * 1000)}",
+            # a name kept whole when longer than 30 bytes, deblanked, idbase wrapping, alpha beyond 255
+            f"cps 0 {self.kt(3, [self.ent9(0, b'a b' * 20, 1, 2, 3, 300), self.ent9(2, b' ' + bytes([9, 10]), 1, 2, 3, -5)], 2, 2**31 - 2)}",
+            f"+gdiag=10000 cpw 0 {self.kt(1, [self.ent9(0, b'x', 1, 2, 3, 255)], 2, 0, b'w' * 1022)} -",
+        ]
+        texts = [
+            # FS-413: a negative structure number; the largest number's line with # in its name
+            b"0 a 1 2 3 0\n-2 b 1 2 3 0\n3 c 1 2 3 0\n",
+            b"0 a 1 2 3 0\n5 b#c 1 2 3 0\n2 c 1 2 3 0\n",
+            b"0 a 1 2 3 0\n70000 b 1 2 3 0\n",
+            # FS-414: a line of vertical tabs and form feeds; #ctTType without a second item; broken lines
+            b"0 a 1 2 3 0\n\x0b\x0c\r\n#ctTType 0 u 0 0 0 0\n",
+            b"0 a 1 2 3 0\n#ctTType\n",
+            b"0 a 1 2 3 0\n#ctTType 1 c 1 2 3 0\n#ctTType 2 x\n",
+            b"0 a 1 2 3 0\n#ctTType 0 c 1 2 3 0\n#ctTType -1 x 1 2 3 0\n",
+            b"0 a 1 2 3 0\n#ctTType 2 c 1 2 3 0\n#ctTType 5 x 1 2 3 0\n#ctTType 7 y 1\n",
+            b"0 a 1 2 3 0\n\t#ctTType 0 c 1 2 3 0\n #ctTType 1 d 4 5 6 7\n",
+            # only structure 0; nothing; comments; a duplicate with the check on and off
+            b"0 Unknown 0 0 0 0\n",
+            b"",
+            b"# only\n\n#\n",
+            b"0 a 1 2 3 0\n1 b 1 2 3 0\n1 c 4 5 6 0\n2 a 1 2 3 0\n3 A 1 2 3 0\n",
+            # a line of 1,023 bytes and more (each piece a line), a NUL byte
+            b"0 a 1 2 3 0\n" + b"1 " + b"z" * 1021 + b" 1 2 3 0\n",
+            b"0 a 1 2 3 0\n1 b\x00c 1 2 3 0\n",
+        ]
+        for t in texts:
+            for k in ("0", "1", "a"):
+                L.append(f"cra 0 {xs(t)} {k}")
+            L.append(f"crt 0 {xs(t)}")
+        big = [
+            # FS-420: sizes above 2^24 and CTABalloc above 2^20
+            f"@10 cra 0 {xs(b'0 a 1 2 3 0' + bytes([10]) + b'16777216 b 1 2 3 0' + bytes([10]))} 1",
+            "@10 cal 0 7 1048577",
+            "@10 cal 0 7 1048576",
+        ]
+        return [Batch("irules9", "irules9", alarm1(L), both=BOTH9),
+                Batch("irules9", "irules9-big", big, both=BOTH9, guards=False)]  # fmt: skip
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -4711,6 +5041,11 @@ GROUPS = [
     "iscl",
     "ired",
     "irules8",
+    "icra",
+    "ictq",
+    "ictw",
+    "ictr",
+    "irules9",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

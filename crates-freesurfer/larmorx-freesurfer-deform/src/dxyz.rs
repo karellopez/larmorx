@@ -369,10 +369,7 @@ pub fn normalized_spring_term(
             let list: &[i32] = if vnum == 0 {
                 &[]
             } else {
-                &tops[vno]
-                    .v
-                    .as_deref()
-                    .expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
+                &tops[vno].v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
             };
             // plain arithmetic first: the same operations in the same order give the same bits
             // unless a NaN arises, and a NaN reaches the sum (a difference or sum with a NaN is
@@ -385,7 +382,11 @@ pub fn normalized_spring_term(
                     continue;
                 }
                 let p = pr.pos[j];
-                s = [s[0] + (p[0] - c[0]), s[1] + (p[1] - c[1]), s[2] + (p[2] - c[2])];
+                s = [
+                    s[0] + (p[0] - c[0]),
+                    s[1] + (p[1] - c[1]),
+                    s[2] + (p[2] - c[2]),
+                ];
                 count += 1;
             }
             if count == 0 {

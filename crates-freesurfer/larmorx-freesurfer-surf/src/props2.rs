@@ -408,6 +408,44 @@ pub fn sample_face_normal(mris: &Mris, fno: usize, p: [f64; 3]) -> [f32; 3] {
     out
 }
 
+/// One neighbour's squared height `(n . d)² / |d|²` for [`rms_tp_height`] (`d` the offset from
+/// `c` to `p` in `float`, the rest in `double`), `None` when `|d|²` is below `FLT_EPSILON`. Plain
+/// arithmetic first (relay 70 of track D, speed): the same operations in the same order give the
+/// same bits unless a NaN arises, and a NaN reaches the squared length or the height, so only
+/// then is the term computed again with SSE's NaN rules.
+#[inline]
+fn tp_term(c: [f32; 3], p: [f32; 3], n: (f64, f64, f64)) -> Option<f64> {
+    let x = f64::from(p[0] - c[0]);
+    let y = f64::from(p[1] - c[1]);
+    let z = f64::from(p[2] - c[2]);
+    let d = (x * x + y * y) + z * z;
+    if !d.is_nan() {
+        if fzero64(d) {
+            return None;
+        }
+        let dot = (x * n.0 + y * n.1) + z * n.2;
+        let t = (dot * dot) / d;
+        if !t.is_nan() {
+            return Some(t);
+        }
+    }
+    tp_term_sse(c, p, n)
+}
+
+#[cold]
+#[inline(never)]
+fn tp_term_sse(c: [f32; 3], p: [f32; 3], n: (f64, f64, f64)) -> Option<f64> {
+    let x = f64::from(sub(p[0], c[0]));
+    let y = f64::from(sub(p[1], c[1]));
+    let z = f64::from(sub(p[2], c[2]));
+    let d = add64(add64(mul64(x, x), mul64(y, y)), mul64(z, z));
+    if fzero64(d) {
+        return None;
+    }
+    let dot = add64(add64(mul64(x, n.0), mul64(y, n.1)), mul64(z, n.2));
+    Some(div64(mul64(dot, dot), d))
+}
+
 /// `MRISrmsTPHeight(mris)`: 0 for a plane (`MRIS_PLANE`); otherwise the tangent planes are
 /// recomputed (`mrisComputeTangentPlanes`) and the root of the mean, over every unripped
 /// neighbour (at a squared distance of `FLT_EPSILON` or more) of every unripped vertex, of the
@@ -422,36 +460,53 @@ pub fn rms_tp_height(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> f64 {
     compute_tangent_planes(g, io, mris);
     // the neighbours' positions and flags from columns (speed, relay 69 of track D)
     let pr = crate::cols::PosRip::of(mris);
-    for vno in 0..nverts(mris) {
-        if pr.rip[vno] != 0 {
-            continue;
-        }
-        let v = mris.vertex(vno);
-        let vt = mris.topology(vno);
-        if vt.vtotal <= 0 {
-            continue;
-        }
-        let c = pr.pos[vno];
-        let (nx, ny, nz) = (f64::from(v.nx), f64::from(v.ny), f64::from(v.nz));
-        let nbrs = vt.v.as_deref().unwrap_or(&[]);
-        for &n in &nbrs[..vt.vtotal as usize] {
-            let j = n as usize;
-            if pr.rip[j] != 0 {
-                continue;
+    // relay 70 of track D (speed): the terms of blocks of vertices computed on the run's threads
+    // and summed here in FreeSurfer's order (vertex by vertex, neighbour by neighbour), so the sum
+    // is the one thread's at any count while only a few blocks of terms wait
+    const BLOCK: usize = 1024;
+    let n = nverts(mris);
+    let threads = if n < crate::par::MIN_PARALLEL {
+        1
+    } else {
+        g.threads
+    };
+    let m: &Mris = mris;
+    crate::par::map_blocks_ordered(
+        threads,
+        n.div_ceil(BLOCK),
+        |b| {
+            let mut terms = Vec::new();
+            for vno in b * BLOCK..n.min((b + 1) * BLOCK) {
+                if pr.rip[vno] != 0 {
+                    continue;
+                }
+                let v = m.vertex(vno);
+                let vt = m.topology(vno);
+                if vt.vtotal <= 0 {
+                    continue;
+                }
+                let c = pr.pos[vno];
+                let nrm = (f64::from(v.nx), f64::from(v.ny), f64::from(v.nz));
+                let nbrs = vt.v.as_deref().unwrap_or(&[]);
+                for &nb in &nbrs[..vt.vtotal as usize] {
+                    let j = nb as usize;
+                    if pr.rip[j] != 0 {
+                        continue;
+                    }
+                    if let Some(t) = tp_term(c, pr.pos[j], nrm) {
+                        terms.push(t);
+                    }
+                }
             }
-            let p = pr.pos[j];
-            let x = f64::from(sub(p[0], c[0]));
-            let y = f64::from(sub(p[1], c[1]));
-            let z = f64::from(sub(p[2], c[2]));
-            let d = add64(add64(mul64(x, x), mul64(y, y)), mul64(z, z));
-            if fzero64(d) {
-                continue;
+            terms
+        },
+        |terms| {
+            for t in terms {
+                avg = add64(t, avg);
+                total += 1;
             }
-            let dot = add64(add64(mul64(x, nx), mul64(y, ny)), mul64(z, nz));
-            avg = add64(div64(mul64(dot, dot), d), avg);
-            total += 1;
-        }
-    }
+        },
+    );
     sqrt64(div64(avg, f64::from(total)))
 }
 

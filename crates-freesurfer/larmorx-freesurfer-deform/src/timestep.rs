@@ -34,6 +34,33 @@ fn f(x: f64, p: usize) -> String {
     fmt_f(x, 2, p)
 }
 
+/// One unripped vertex's momentum step ([`momentum_time_step`]): `odx = delta_t * dx + momentum *
+/// odx` (and `ody`, `odz`; the second product in `float`, the sum in double, stored as `float`),
+/// its length in `float` (`sqrtf`), scaled to length 1 when longer; the new position returned.
+#[inline]
+fn vertex_step(
+    v: &mut larmorx_freesurfer_surf::mris::Vertex,
+    delta_t: f64,
+    momentum: f32,
+) -> (f32, f32, f32) {
+    let step = |d: f32, o: f32| -> f32 {
+        add64(mul64(delta_t, f64::from(d)), f64::from(mul(momentum, o))) as f32
+    };
+    v.odx = step(v.dx, v.odx);
+    v.ody = step(v.dy, v.ody);
+    v.odz = step(v.dz, v.odz);
+    let len2 = add(add(mul(v.odx, v.odx), mul(v.ody, v.ody)), mul(v.odz, v.odz));
+    // `sqrt` of a `float` sum is `sqrtf` (the official build's `sqrtss`), widened to double
+    let mut mag = f64::from(sqrt(len2));
+    if mag > MAX_MOMENTUM_MM {
+        mag = div64(MAX_MOMENTUM_MM, mag);
+        v.odx = mul64(f64::from(v.odx), mag) as f32;
+        v.ody = mul64(f64::from(v.ody), mag) as f32;
+        v.odz = mul64(f64::from(v.odz), mag) as f32;
+    }
+    (add(v.x, v.odx), add(v.y, v.ody), add(v.z, v.odz))
+}
+
 /// `MRISmomentumTimeStep(mris, momentum, dt, tol, n_averages)`: the step `delta_t = dt *
 /// sqrt(n_averages + 1)` (in double). A rigid body: its angles' steps `da = delta_t * alpha +
 /// momentum * da` (and `db`, `dg` from `beta`, `gamma`) and the surface rotated by them
@@ -79,28 +106,36 @@ pub fn momentum_time_step(
     dist::free_dists_but_not_orig(mris);
     let file = time_step_cpp();
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
+    let diag_here = usize::try_from(g.gdiag_no).is_ok_and(|d| d < n);
+    if n > 0 && mris.dist_alloced_flags & 1 == 0 && !diag_here {
+        // relay 70 of track D (speed): with the distances freed (no logic problem to report) and
+        // no diagnostic vertex to print, each vertex's step and position are its own: parts of
+        // the vertices on the run's threads (FreeSurfer's loop runs on one), the same values
+        let ps = larmorx_freesurfer_surf::par::parts(g.threads, n);
+        let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
+        larmorx_freesurfer_surf::par::run_parts(
+            &ps,
+            larmorx_freesurfer_surf::par::cut(verts, &ps),
+            |_, _, vs| {
+                for v in vs.iter_mut() {
+                    if v.ripflag != 0 {
+                        continue;
+                    }
+                    let (x, y, z) = vertex_step(v, delta_t, momentum);
+                    (v.x, v.y, v.z) = (x, y, z);
+                }
+            },
+        );
+        project_surface(g, sg, io, mris)?;
+        return Ok(delta_t);
+    }
     for vno in 0..n {
         let (x, y, z) = {
             let v = mris.vertex_mut(vno);
             if v.ripflag != 0 {
                 continue;
             }
-            let step = |d: f32, o: f32| -> f32 {
-                add64(mul64(delta_t, f64::from(d)), f64::from(mul(momentum, o))) as f32
-            };
-            v.odx = step(v.dx, v.odx);
-            v.ody = step(v.dy, v.ody);
-            v.odz = step(v.dz, v.odz);
-            let len2 = add(add(mul(v.odx, v.odx), mul(v.ody, v.ody)), mul(v.odz, v.odz));
-            // `sqrt` of a `float` sum is `sqrtf` (the official build's `sqrtss`), widened to double
-            let mut mag = f64::from(sqrt(len2));
-            if mag > MAX_MOMENTUM_MM {
-                mag = div64(MAX_MOMENTUM_MM, mag);
-                v.odx = mul64(f64::from(v.odx), mag) as f32;
-                v.ody = mul64(f64::from(v.ody), mag) as f32;
-                v.odz = mul64(f64::from(v.odz), mag) as f32;
-            }
-            (add(v.x, v.odx), add(v.y, v.ody), add(v.z, v.odz))
+            vertex_step(v, delta_t, momentum)
         };
         if vno as i32 == g.gdiag_no {
             let v = mris.vertex(vno);

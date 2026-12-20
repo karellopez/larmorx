@@ -313,9 +313,66 @@ where
     })
 }
 
+/// `sink(f(b))` for `b` in `0..nblocks`, in increasing order on the calling thread, with the
+/// blocks computed on up to `threads` threads (worker `k` computes blocks `k`, `k + t`, ...;
+/// each keeps at most two finished blocks waiting), so a sum over the blocks' values in `sink`
+/// is the one thread's for any thread count while the memory waiting stays a few blocks (relay
+/// 70 of track D: the RMS height's terms, summed in FreeSurfer's order).
+pub fn map_blocks_ordered<T, F, S>(threads: usize, nblocks: usize, f: F, mut sink: S)
+where
+    T: Send,
+    F: Fn(usize) -> T + Sync,
+    S: FnMut(T),
+{
+    if threads <= 1 || nblocks <= 1 {
+        for b in 0..nblocks {
+            sink(f(b));
+        }
+        return;
+    }
+    let t = threads.min(nblocks);
+    let f = &f;
+    std::thread::scope(|sc| {
+        let rxs: Vec<std::sync::mpsc::Receiver<T>> = (0..t)
+            .map(|k| {
+                let (tx, rx) = std::sync::mpsc::sync_channel::<T>(2);
+                sc.spawn(move || {
+                    let mut b = k;
+                    while b < nblocks {
+                        if tx.send(f(b)).is_err() {
+                            return;
+                        }
+                        b += t;
+                    }
+                });
+                rx
+            })
+            .collect();
+        for b in 0..nblocks {
+            // a worker that panicked closes its channel: the scope's join raises its panic
+            match rxs[b % t].recv() {
+                Ok(v) => sink(v),
+                Err(_) => break,
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The blocks reach the sink in order with the plain loop's values (relay 70).
+    #[test]
+    fn blocks_in_order() {
+        for nblocks in [0usize, 1, 2, 7, 100] {
+            for threads in [1, 2, 3, 8] {
+                let mut got = Vec::new();
+                map_blocks_ordered(threads, nblocks, |b| b * 3 + 1, |v| got.push(v));
+                assert_eq!(got, (0..nblocks).map(|b| b * 3 + 1).collect::<Vec<_>>());
+            }
+        }
+    }
 
     /// The parts cover the items in order and the views write each item once (relay 70).
     #[test]

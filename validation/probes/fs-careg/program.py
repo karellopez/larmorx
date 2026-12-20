@@ -60,6 +60,8 @@ TIMES = (
         r"\1<T> hours <N> threads",
     ),
     (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
+    # relay 75: GCAMcomputeVentricleExpansionGradient's TIMER_INTERVAL_END line (milliseconds)
+    (re.compile(r"(gcamorph\.cpp:16792 interval took )\d+( msec)"), r"\1<T>\2"),
     # FS-1359 (relay 74): -twm's count of points out of bounds, a number FreeSurfer never passed
     (re.compile(r"(!!!!! )-?\d+( control points rejected for being out of bounds)"), r"\1<N>\2"),
 )
@@ -127,6 +129,9 @@ SMALL: dict[str, list[str]] = {
     "optimal": ["-optimal", "-levels", "2", *S],
     "noneg0": ["-noneg", "0", "-levels", "2", *S],
     "neg1": ["-neg", "1", "-levels", "2", *S],
+    # relay 75: -bigventricles (GCAMregisterVentricles) on an atlas whose ventricle label has no
+    # class anywhere and no caudate
+    "bigvent": ["-bigventricles", "-levels", "1", "-n", "1", *S],
     "prints": [
         "-nobright",
         "-uncompress",
@@ -273,6 +278,8 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "histo-exit": (["-histo-norm", "-levels", "1", "-n", "1", *R], {"EXIT_AFTER_INT": "1"}),
     # relay 73: -cross-sequence-new (the renormalization by tissue class)
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R], {}),
+    # relay 75: -bigventricles (lateral ventricles 4 and 43, the right caudate only)
+    "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *R], {}),
 }
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
@@ -287,6 +294,9 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
     "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    # relay 75: -bigventricles with the inferior lateral ventricles; with a previous morph
+    "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [

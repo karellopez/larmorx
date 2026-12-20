@@ -89,6 +89,7 @@ use larmorx_freesurfer_gca::gcam_parms::{
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
 use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
+use larmorx_freesurfer_gca::gcam_ventricles::gcam_register_ventricles;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
@@ -2846,7 +2847,45 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if o.handle_expanded_ventricles {
-        return Err(not_ported(g, r, "-bigventricles (GCAMregisterVentricles)"));
+        // the morph inverted (`TransformInvert`: GCAMinit's index volumes kept when they exist),
+        // the ventricles registered three times with these parameters, then the parameters back
+        // (`start_t` kept) and the current positions made the original ones
+        gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+        let old_parms = parms.clone();
+        parms.l_log_likelihood = 0.05;
+        parms.tol = 0.01;
+        parms.l_label = 0.0;
+        // FreeSurfer: "defaults to 10 when renormalizing by alignment"
+        parms.l_smoothness = 1.0;
+        parms.uncompress = 0;
+        parms.ratio_thresh = 0.25;
+        parms.navgs = 16 * 1024;
+        parms.integration_type = GCAM_INTEGRATE_OPTIMAL;
+        parms.noneg = 0;
+        let _ = writeln!(r.out, "registering ventricular system...");
+        for _ in 0..3 {
+            gcam_register_ventricles(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gcam,
+                &gca,
+                &loc,
+                &mri_inputs,
+                &mut parms,
+            )?;
+        }
+        let start_t = parms.start_t;
+        parms = old_parms;
+        parms.start_t = start_t;
+        let _ = writeln!(
+            r.out,
+            "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+        );
+        gcam_copy_node_positions(g, r.err, &mut gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
+        gcam_store_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     }
     gcam_compute_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     gcam_register(

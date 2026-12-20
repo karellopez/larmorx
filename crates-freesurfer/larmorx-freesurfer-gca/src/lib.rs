@@ -41,6 +41,7 @@ pub(crate) mod gcam_slabs;
 pub mod gcam_step;
 pub mod gcam_terms;
 pub mod gcam_unfold;
+pub mod gcam_ventricles;
 pub mod gcam_write;
 pub mod histo_norm;
 pub mod histoscale;

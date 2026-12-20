@@ -257,7 +257,7 @@ pub fn gcam_check(
 
 /// gcamorph.cpp's `Ginvalid` after the last metric properties of the morph as it stands: its
 /// nodes with an invalid position or area (each counted once).
-fn ginvalid(gcam: &Gcam) -> i32 {
+pub(crate) fn ginvalid(gcam: &Gcam) -> i32 {
     gcam.nodes.iter().filter(|n| n.invalid != 0).count() as i32
 }
 
@@ -664,7 +664,7 @@ const MAX_PYRAMID_LEVELS: i32 = 20;
 
 /// The log file `GCAMregister` opens with `DIAG_WRITE` (`<base_name>.log`, written anew when
 /// `start_t` is 0, else appended to); `None` when it cannot be opened (FreeSurfer's `NULL`).
-fn open_log(dir: Option<&Path>, parms: &GcamParms) -> Option<std::fs::File> {
+pub(crate) fn open_log(dir: Option<&Path>, parms: &GcamParms) -> Option<std::fs::File> {
     let name = format!("{}.log", parms.base_name);
     let path = match dir {
         Some(d) if !Path::new(&name).is_absolute() => d.join(&name),

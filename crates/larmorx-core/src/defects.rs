@@ -3853,6 +3853,18 @@ defects! {
         "mris_remesh --desired-face-area with an area of 0, a negative zero, NaN or one so small that the vertex count it asks for is outside the int range converts that count without a defined result (x86-64 gives INT_MIN, so the remesher stops with its message about the target vertex count, status 1); larmorx gives a clear error by default (reproduce: FreeSurfer's message)";
     FS_1522 = "FS-1522", "FreeSurfer", true,
         "mris_remesh ends with status 0 and mris_remesh done when its output surface cannot be written; larmorx ends with status 1 after the write's message by default (reproduce: status 0)";
+    FS_1523 = "FS-1523", "FreeSurfer", true,
+        "mris_fix_topology -sphere_smooth with a negative count smooths the sphere for about four billion rounds (the count runs down past its smallest value), so the program never ends in practice; larmorx gives a clear error by default (reproduce: an error at the endless loop)";
+    FS_1524 = "FS-1524", "FreeSurfer", true,
+        "mris_fix_topology writes a defect found after its first 25,000 past the end of its defect list (memory it does not own); larmorx keeps every defect, in both modes, noted";
+    FS_1525 = "FS-1525", "FreeSurfer", true,
+        "mris_fix_topology with an option's value missing at the end of its arguments (or the hemisphere missing after the subject) uses a missing name, printed and used as (null), or crashes converting a missing number (status 139); larmorx gives a clear error by default";
+    FS_1526 = "FS-1526", "FreeSurfer", true,
+        "mris_fix_topology with an -sdir folder, an -suffix or a SUBJECTS_DIR of 1,024 bytes or more aborts (status 134) on its 1,024-byte buffer; larmorx gives a clear error by default";
+    FS_1527 = "FS-1527", "FreeSurfer", true,
+        "mris_fix_topology aborts (status 134) when the brain or white-matter volume's name it builds is 1,020 bytes or more long before .mgz is added (its 1,024-byte buffer); larmorx uses the whole name by default";
+    FS_1528 = "FS-1528", "FreeSurfer", true,
+        "mris_fix_topology's per-defect white, gray, border and gradient histograms count a value whose bin is just past the last (a white or gray value of 255.5 or more, a gradient rounded past the range) one place past their counts (memory the program does not own); larmorx counts it in the last bin by default (reproduce: dropped), noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

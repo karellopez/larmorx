@@ -24,6 +24,7 @@ pub mod mri_tessellate;
 pub mod mris_defects_pointset;
 pub mod mris_euler_number;
 pub mod mris_extract_main_component;
+pub mod mris_fix_topology;
 pub mod mris_inflate;
 pub mod mris_remesh;
 pub mod mris_remove_intersection;
@@ -75,5 +76,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_remesh::main::NAME,
         run: mris_remesh::main::run,
+    },
+    Program {
+        name: mris_fix_topology::main::NAME,
+        run: mris_fix_topology::main::run,
     },
 ];

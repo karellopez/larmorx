@@ -2,12 +2,12 @@
  "tool": "mris_inflate",
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
- "queue": "3.4-16 (mris_inflate, the whole program but -sphere, -explode, -lm and -curv)",
- "commit": "1c720a6a2db9dee1cc9863a41d3effcf55991598",
+ "queue": "3.4-16 (mris_inflate, the whole program)",
+ "commit": "ab9af4cc3ac9e916b691a2f7336d4e612d1443cc",
  "date": "2026-12-20",
  "platform": "Linux x86_64",
  "check_probe": {
-  "same": 51,
+  "same": 71,
   "port_only": 7,
   "differ": 0,
   "passed": true
@@ -687,33 +687,33 @@
   }
  ],
  "golden": {
-  "reproduce": "0952574eceaeeabeb8defe9538da7232f19829a336483c685e1a71d4786492c7",
-  "fix": "0f0d4ffd8252c6c7cea3d1171f982c8bc6dc868bb69e00966b6f59dc8a48af67"
+  "reproduce": "478b83390708abf8b11cb5276b543ef59e306fd2a2ba9faa3d15a18c2a48e3bf",
+  "fix": "8d5a99c699f4ebfd1ecabf5890dea79e7cc7d307f1cb717b449ea9a74fbeda0b"
  },
  "memory": [
   {
    "case": "nofix",
    "mode": "reproduce",
    "larmorx_mib": 185.6,
-   "freesurfer_mib": 184.1
+   "freesurfer_mib": 183.8
   },
   {
    "case": "nofix",
    "mode": "fix",
-   "larmorx_mib": 186.1,
-   "freesurfer_mib": 184.1
+   "larmorx_mib": 186.2,
+   "freesurfer_mib": 183.8
   },
   {
    "case": "final",
    "mode": "reproduce",
    "larmorx_mib": 186.4,
-   "freesurfer_mib": 183.2
+   "freesurfer_mib": 183.9
   },
   {
    "case": "final",
    "mode": "fix",
-   "larmorx_mib": 185.8,
-   "freesurfer_mib": 183.2
+   "larmorx_mib": 186.5,
+   "freesurfer_mib": 183.9
   }
  ],
  "speed": [
@@ -722,18 +722,18 @@
    "threads": {
     "1": {
      "runs": 5,
-     "official_s": 28.45,
-     "port_s": 24.25
+     "official_s": 24.07,
+     "port_s": 20.51
     },
     "4": {
      "runs": 5,
-     "official_s": 16.76,
-     "port_s": 10.2
+     "official_s": 15.27,
+     "port_s": 9.35
     },
     "8": {
      "runs": 5,
-     "official_s": 15.66,
-     "port_s": 9.45
+     "official_s": 13.73,
+     "port_s": 8.05
     }
    }
   }

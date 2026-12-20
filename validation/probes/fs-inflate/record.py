@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         "tool": "mris_inflate",
         "upstream": "FreeSurfer 8.2.0",
         "status": "experimental",
-        "queue": "3.4-16 (mris_inflate, the whole program but -sphere, -explode, -lm and -curv)",
+        "queue": "3.4-16 (mris_inflate, the whole program)",
         "commit": a.commit or commit(),
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
@@ -151,12 +151,15 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit "
         f"`{rec['commit']}` with `validation/probes/fs-inflate/record.py` (queue item 3.4-16: the "
-        "whole program but four paths not ported yet: `-sphere` without `-explode`, `-explode`, `-lm` "
-        "and `-curv`, which end with an error naming them).",
+        "whole program, every path an option reaches: the inflation by momentum steps or by line "
+        "minimization (`-lm`) with the curvature term (`-curv`), the inflation to a sphere (`-sphere` "
+        "without `-explode`) and the exploding form (`-explode`, which stops at its first step as "
+        "FreeSurfer 8.2.0 does, FS-1307).",
         "",
         "- **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_inflate/) on "
-        "larmorx-freesurfer-deform (the inflation by momentum steps, its gradient terms, the SSE, the "
-        "integration parameters and their log, the snapshots) and the surface functions of "
+        "larmorx-freesurfer-deform (the inflation by momentum steps or line minimization, the "
+        "inflation to a sphere, the gradient terms, the tear, the SSE, the integration parameters "
+        "and their log, the snapshots) and the surface functions of "
         "larmorx-freesurfer-surf (the read and write, the neighbourhood and its distances, the metric "
         "properties, the gradients' averaging, the RMS height above the tangent planes), the "
         "larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] "
@@ -195,15 +198,22 @@ def main(argv: list[str] | None = None) -> int:
         "official program at one thread through the oracle-output cache; exit status, both streams "
         "(the resource usage's values and the minutes masked) and every file the run leaves (a "
         f"surface's command lines aside), case by case: {cp['same']} identical, {cp['differ']} "
-        f"different, {cp['port_only']} on the port only (the paths not ported yet, the diagnostic "
-        "options, a name no file system takes)" + (" (CHECK-PASS)." if cp["passed"] else "."),
+        f"different, {cp['port_only']} on the port only (the diagnostic options, which the official "
+        "program cannot be given, and a name no file system takes)"
+        + (" (CHECK-PASS)." if cp["passed"] else "."),
+        "",
+        "`validation/probes/fs-inflate/realhead.py`: `-curv 0.5`, `-sphere 0.5 -n 3` and `-lm -spring "
+        "0.3 -n 2` on ds000005-sub-01-classic's `lh.smoothwm` (about 123,000 vertices), the port at "
+        "8 threads: the same files (relay 71 of track D).",
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-topology/tests/mris_inflate_golden.rs`: 10 cases on a "
+        "`crates-freesurfer/larmorx-freesurfer-topology/tests/mris_inflate_golden.rs`: 16 cases on a "
         "218-vertex closed surface made with integer arithmetic (recon-all's two calls, the weights "
         "and steps on a right hemisphere, the SSE weights with 3 hops and `-mm -scale 0`, a missing "
-        "value, an unknown option, no arguments, `--version`, a missing input, an early stop), on "
+        "value, an unknown option, no arguments, `--version`, a missing input, an early stop, "
+        "`-curv`, `-sphere`, `-lm`, `-explode` (its failed assertion), `-explode -n 0`, a `-name` of "
+        "1,024 bytes (FS-1310's abort)), on "
         f"every platform: `reproduce` `{a.golden}` (the official program's value on the same inputs, "
         f"`check.py --golden`), `fix` `{a.golden_fix}`.",
         "",

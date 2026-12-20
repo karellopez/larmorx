@@ -56,6 +56,18 @@ fn digest(m: &Mris) -> u64 {
     h
 }
 
+/// The gradient, the step and the curvature too (read_bench.cpp's `digest_grad`).
+fn digest_grad(m: &Mris) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for vno in 0..usize::try_from(m.nvertices).unwrap_or(0) {
+        let v = m.vertex(vno);
+        for x in [v.x, v.y, v.z, v.dx, v.dy, v.dz, v.odx, v.ody, v.odz, v.curv] {
+            fnv(&mut h, &x.to_bits().to_le_bytes());
+        }
+    }
+    h
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     assert!(
@@ -134,6 +146,21 @@ fn main() {
     lap(12, t);
     let l_dist0 = f64::from(p.l_dist);
     let mut steps = 0;
+    // INFLATE_TRACE=k: the digests after every call of the first k steps (read_bench's trace)
+    let trace: i32 = std::env::var("INFLATE_TRACE")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0);
+    let tr = |steps: i32, what: &str, s: &Mris| {
+        if steps < trace {
+            println!(
+                "trace {steps} {what} {:016x} {:016x}",
+                digest(s),
+                digest_grad(s)
+            );
+        }
+    };
+    tr(steps, "start", &s);
     let mut na = p.n_averages;
     while na >= 0 {
         p.l_dist = (l_dist0 * f64::from(na).sqrt()) as f32;
@@ -142,23 +169,29 @@ fn main() {
             let t = Instant::now();
             dxyz::tear_stressed_regions(&mut g, &mut sg, &mut io, &mut s, &p).expect("tear");
             lap(1, t);
+            tr(steps, "tear", &s);
             let t = Instant::now();
             valmarks::clear_gradient(&mut s);
             lap(2, t);
+            tr(steps, "clear", &s);
             let t = Instant::now();
             dxyz::distance_term(&mut g, &mut sg, &mut io, None, &mut s, &mut p).expect("dist");
             lap(3, t);
+            tr(steps, "dist", &s);
             let t = Instant::now();
             props7::average_gradients(&mut g, &mut sg, &mut io, &mut s, na);
             lap(4, t);
+            tr(steps, "avg", &s);
             let t = Instant::now();
             dxyz::normal_spring_term(&mut s, f64::from(p.l_nspring));
             dxyz::tangential_spring_term(&mut s, f64::from(p.l_tspring));
             dxyz::spring_term(&g, io.out, &mut s, f64::from(p.l_spring));
             lap(5, t);
+            tr(steps, "springs", &s);
             let t = Instant::now();
             dxyz::normalized_spring_term(&g, io.out, &mut s, f64::from(p.l_spring_norm));
             lap(6, t);
+            tr(steps, "normspring", &s);
             let t = Instant::now();
             momentum_time_step(
                 &mut g,
@@ -172,18 +205,23 @@ fn main() {
             )
             .expect("step");
             lap(7, t);
+            tr(steps, "step", &s);
             let t = Instant::now();
             props4::track_total_distance(&mut s, true);
             lap(8, t);
+            tr(steps, "track", &s);
             let t = Instant::now();
             mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
             lap(9, t);
+            tr(steps, "mp", &s);
             let t = Instant::now();
             compute_sse(&mut g, &mut io, &mut s, &mut p).expect("sse");
             lap(10, t);
+            tr(steps, "sse", &s);
             let t = Instant::now();
             rms = props2::rms_tp_height(&mut g, &mut io, &mut s);
             lap(11, t);
+            tr(steps, "rms", &s);
             steps += 1;
             if rms < p.desired_rms_height {
                 break;

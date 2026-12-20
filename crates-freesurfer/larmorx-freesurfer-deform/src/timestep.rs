@@ -39,7 +39,8 @@ fn f(x: f64, p: usize) -> String {
 /// momentum * da` (and `db`, `dg` from `beta`, `gamma`) and the surface rotated by them
 /// (`MRISrotate`). Any other surface: its distances freed (`MRISfreeDistsButNotOrig`), then each
 /// unripped vertex's step `odx = delta_t * dx + momentum * odx` (and `ody`, `odz`; the second
-/// product in `float`, the sum in double, stored as `float`), scaled to length 1 when longer
+/// product in `float`, the sum in double, stored as `float`), its length taken in `float`
+/// (relay 69: `sqrtf`, as the official build), scaled to length 1 when longer
 /// (`MAX_MOMENTUM_MM`), added to the vertex's position (`MRISsetXYZ`); for the vertex `Gdiag_no`
 /// first `moving v <vno> by (<odx>, <ody>, <odz>) dot=<step . normal>--><x, y, z>` and `n = (<nx,
 /// ny, nz>), total dist=<|xyz - origxyz|>, total dot = <(xyz - origxyz) . normal>` on standard
@@ -91,7 +92,8 @@ pub fn momentum_time_step(
             v.ody = step(v.dy, v.ody);
             v.odz = step(v.dz, v.odz);
             let len2 = add(add(mul(v.odx, v.odx), mul(v.ody, v.ody)), mul(v.odz, v.odz));
-            let mut mag = sqrt64(f64::from(len2));
+            // `sqrt` of a `float` sum is `sqrtf` (the official build's `sqrtss`), widened to double
+            let mut mag = f64::from(sqrt(len2));
             if mag > MAX_MOMENTUM_MM {
                 mag = div64(MAX_MOMENTUM_MM, mag);
                 v.odx = mul64(f64::from(v.odx), mag) as f32;

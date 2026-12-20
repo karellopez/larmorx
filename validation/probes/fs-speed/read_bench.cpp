@@ -60,6 +60,18 @@ static void fnv(uint64_t *h, const void *p, size_t n)
   }
 }
 
+// relay 69 of track D: the gradient, the step and the curvature too (the inflation's trace)
+static uint64_t digest_grad(MRIS *m)
+{
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (int vno = 0; vno < m->nvertices; vno++) {
+    VERTEX *v = &m->vertices[vno];
+    float xs[10] = {v->x, v->y, v->z, v->dx, v->dy, v->dz, v->odx, v->ody, v->odz, v->curv};
+    for (int k = 0; k < 10; k++) fnv(&h, &xs[k], 4);
+  }
+  return h;
+}
+
 static uint64_t digest(MRIS *m)
 {
   uint64_t h = 0xcbf29ce484222325ull;
@@ -324,25 +336,31 @@ int main(int argc, char **argv)
     acc[12] += now() - s;
     double l_dist0 = parms.l_dist;
     int steps = 0;
+    // INFLATE_TRACE=k: the digests after every call of the first k steps
+    int trace = getenv("INFLATE_TRACE") ? atoi(getenv("INFLATE_TRACE")) : 0;
+    auto tr = [&](const char *what) {
+      if (steps < trace) printf("trace %d %s %016" PRIx64 " %016" PRIx64 "\n", steps, what, digest(keep), digest_grad(keep));
+    };
+    tr("start");
     for (int na = parms.n_averages; na >= 0; na /= 2) {
       parms.l_dist = l_dist0 * sqrt(na);
       int n;
       for (n = parms.start_t; n < parms.start_t + parms.niterations; n++) {
-        s = now(); mrisTearStressedRegions(keep, &parms); acc[1] += now() - s;
-        s = now(); MRISclearGradient(keep); acc[2] += now() - s;
-        s = now(); mrisComputeDistanceTerm(keep, &parms); acc[3] += now() - s;
-        s = now(); MRISaverageGradients(keep, na); acc[4] += now() - s;
+        s = now(); mrisTearStressedRegions(keep, &parms); acc[1] += now() - s; tr("tear");
+        s = now(); MRISclearGradient(keep); acc[2] += now() - s; tr("clear");
+        s = now(); mrisComputeDistanceTerm(keep, &parms); acc[3] += now() - s; tr("dist");
+        s = now(); MRISaverageGradients(keep, na); acc[4] += now() - s; tr("avg");
         s = now();
         mrisComputeNormalSpringTerm(keep, parms.l_nspring);
         mrisComputeTangentialSpringTerm(keep, parms.l_tspring);
         mrisComputeSpringTerm(keep, parms.l_spring);
-        acc[5] += now() - s;
-        s = now(); mrisComputeNormalizedSpringTerm(keep, parms.l_spring_norm); acc[6] += now() - s;
-        s = now(); MRISmomentumTimeStep(keep, parms.momentum, parms.dt, parms.tol, 0); acc[7] += now() - s;
-        s = now(); mrisTrackTotalDistanceNew(keep); acc[8] += now() - s;
-        s = now(); MRIScomputeMetricProperties(keep); acc[9] += now() - s;
-        s = now(); MRIScomputeSSE(keep, &parms); acc[10] += now() - s;
-        s = now(); rms = MRISrmsTPHeight(keep); acc[11] += now() - s;
+        acc[5] += now() - s; tr("springs");
+        s = now(); mrisComputeNormalizedSpringTerm(keep, parms.l_spring_norm); acc[6] += now() - s; tr("normspring");
+        s = now(); MRISmomentumTimeStep(keep, parms.momentum, parms.dt, parms.tol, 0); acc[7] += now() - s; tr("step");
+        s = now(); mrisTrackTotalDistanceNew(keep); acc[8] += now() - s; tr("track");
+        s = now(); MRIScomputeMetricProperties(keep); acc[9] += now() - s; tr("mp");
+        s = now(); MRIScomputeSSE(keep, &parms); acc[10] += now() - s; tr("sse");
+        s = now(); rms = MRISrmsTPHeight(keep); acc[11] += now() - s; tr("rms");
         steps++;
         if (rms < parms.desired_rms_height) break;
       }

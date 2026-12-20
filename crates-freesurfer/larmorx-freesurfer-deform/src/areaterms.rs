@@ -23,6 +23,7 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
 use larmorx_freesurfer_surf::aaa::MrisStatus;
+use larmorx_freesurfer_surf::cols::PosRip;
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_surf::mris::Mris;
@@ -425,24 +426,27 @@ pub fn convexity_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_conve
     if fzero(l_convex) {
         return NO_ERROR;
     }
+    // the positions and rip flags as columns (speed: the same values; no step moves a vertex)
+    let pr = PosRip::of(mris);
     let value = |mris: &Mris, vno: usize| -> Option<[f64; 3]> {
-        let v = mris.vertex(vno);
-        if v.ripflag != 0 {
+        if pr.rip[vno] != 0 {
             return None;
         }
-        let (x, y, z) = (v.x, v.y, v.z);
+        let v = mris.vertex(vno);
+        let [x, y, z] = pr.pos[vno];
         let vt = mris.topology(vno);
         let vnum = usize::try_from(vt.vnum).unwrap_or(0);
         let list = vt.v.as_deref().map_or(&[][..], |l| &l[..vnum]);
         let mut s = [0.0f32; 3];
         let mut n = 0i32;
         for &m in list {
-            let vn = mris.vertex(vno_of(m));
-            if vn.ripflag == 0 {
+            let j = vno_of(m);
+            if pr.rip[j] == 0 {
+                let p = pr.pos[j];
                 s = [
-                    add(s[0], sub(vn.x, x)),
-                    add(s[1], sub(vn.y, y)),
-                    add(s[2], sub(vn.z, z)),
+                    add(s[0], sub(p[0], x)),
+                    add(s[1], sub(p[1], y)),
+                    add(s[2], sub(p[2], z)),
                 ];
                 n += 1;
             }

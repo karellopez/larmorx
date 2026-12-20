@@ -203,22 +203,42 @@ pub fn distance_error(
                 continue;
             }
             let v = m.vertex(vno);
+            let list = nbrs(m, vno, m.topology(vno).vtotal);
+            // relay 73 of track D (speed): the lists taken once per vertex, and plain arithmetic
+            // first: the same operations in the same order give the same bits unless a NaN
+            // arises, and a NaN reaches the vertex's sum (a sum or product with a NaN is a NaN),
+            // so only a NaN sum is computed again with SSE's NaN rules
+            let orig = v.dist_orig.as_deref();
+            let mut dist: Option<&[f32]> = None;
             let mut v_sse = 0.0f64;
-            for (n, &vn_vno) in nbrs(m, vno, m.topology(vno).vtotal).iter().enumerate() {
+            for (n, &vn_vno) in list.iter().enumerate() {
                 if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
                     continue;
                 }
-                let dist_orig_n = v.dist_orig.as_deref().map_or(0.0f32, |o| o[n]);
+                let dist_orig_n = orig.map_or(0.0f32, |o| o[n]);
                 if dist_orig_n >= UNFOUND_DIST {
                     continue;
                 }
                 zero |= dzero(f64::from(dist_orig_n));
-                let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
-                let delta = sub64(
-                    mul64(dist_scale, f64::from(dist[n])),
-                    f64::from(dist_orig_n),
-                );
-                v_sse = add64(v_sse, mul64(delta, delta));
+                let d =
+                    *dist.get_or_insert_with(|| v.dist.as_deref().expect("VERTEX::dist is NULL"));
+                let delta = dist_scale * f64::from(d[n]) - f64::from(dist_orig_n);
+                v_sse += delta * delta;
+            }
+            if v_sse.is_nan() {
+                v_sse = 0.0;
+                let d = v.dist.as_deref().expect("VERTEX::dist is NULL");
+                for (n, &vn_vno) in list.iter().enumerate() {
+                    if rip[usize::try_from(vn_vno).expect("a neighbour outside the surface")] != 0 {
+                        continue;
+                    }
+                    let dist_orig_n = orig.map_or(0.0f32, |o| o[n]);
+                    if dist_orig_n >= UNFOUND_DIST {
+                        continue;
+                    }
+                    let delta = sub64(mul64(dist_scale, f64::from(d[n])), f64::from(dist_orig_n));
+                    v_sse = add64(v_sse, mul64(delta, delta));
+                }
             }
             sum = add64(sum, v_sse);
         }

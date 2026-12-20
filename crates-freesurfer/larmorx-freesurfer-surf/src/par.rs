@@ -520,3 +520,83 @@ mod tests {
         }
     }
 }
+
+/// A barrier for `n` threads that spins briefly, then yields (relay 73 of track D: the passes of
+/// the gradients' averaging meet at it once per pass, as FreeSurfer's OpenMP threads meet at the
+/// end of each parallel loop; a lock-and-wake barrier costs more than a short pass). A thread's
+/// writes before [`SpinBarrier::wait`] are seen by every thread after it.
+pub struct SpinBarrier {
+    n: usize,
+    count: std::sync::atomic::AtomicUsize,
+    generation: std::sync::atomic::AtomicUsize,
+}
+
+impl SpinBarrier {
+    /// A barrier for `n` threads.
+    #[must_use]
+    pub fn new(n: usize) -> Self {
+        Self {
+            n,
+            count: std::sync::atomic::AtomicUsize::new(0),
+            generation: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    /// Waits until all `n` threads have called it (then the next round begins).
+    pub fn wait(&self) {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
+        let generation = self.generation.load(Acquire);
+        if self.count.fetch_add(1, AcqRel) + 1 == self.n {
+            self.count.store(0, Relaxed);
+            self.generation.fetch_add(1, Release);
+            return;
+        }
+        let mut spins = 0u32;
+        while self.generation.load(Acquire) == generation {
+            if spins < 1 << 14 {
+                std::hint::spin_loop();
+                spins += 1;
+            } else {
+                std::thread::yield_now();
+            }
+        }
+    }
+}
+
+/// `f(k, lo, hi, item)` for each part with its own item, each part on its own thread for the
+/// whole call (one part on the calling thread), with a [`SpinBarrier`] the parts share (relay 73
+/// of track D: loops of many short rounds, which [`run_parts`] would start threads for again and
+/// again); the results in the parts' order.
+pub fn run_parts_barrier<C, R, F>(parts: &[(usize, usize)], items: Vec<C>, f: F) -> Vec<R>
+where
+    C: Send,
+    R: Send,
+    F: Fn(usize, usize, usize, C, &SpinBarrier) -> R + Sync,
+{
+    assert_eq!(items.len(), parts.len(), "one item per part");
+    let barrier = SpinBarrier::new(parts.len());
+    let (f, b) = (&f, &barrier);
+    if parts.len() <= 1 {
+        return parts
+            .iter()
+            .zip(items)
+            .enumerate()
+            .map(|(k, (&(lo, hi), c))| f(k, lo, hi, c, b))
+            .collect();
+    }
+    std::thread::scope(|sc| {
+        let mut it = parts.iter().zip(items).enumerate();
+        let first = it.next();
+        let hs: Vec<_> = it
+            .map(|(k, (&(lo, hi), c))| sc.spawn(move || f(k, lo, hi, c, b)))
+            .collect();
+        let mut out = Vec::with_capacity(parts.len());
+        if let Some((k, (&(lo, hi), c))) = first {
+            out.push(f(k, lo, hi, c, b));
+        }
+        for h in hs {
+            out.push(h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+        }
+        out
+    })
+}

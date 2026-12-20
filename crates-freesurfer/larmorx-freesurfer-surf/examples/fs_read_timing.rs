@@ -30,7 +30,7 @@ use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::{
-    metric, mp, mp_slow, nbhd, props5, props6, props10, readwrite, toprest, trifile,
+    metric, mp, mp_slow, nbhd, props5, props6, props7, props10, readwrite, toprest, trifile,
 };
 
 fn median(mut t: Vec<f64>) -> f64 {
@@ -87,6 +87,17 @@ fn digest(m: &Mris) -> u64 {
         }
     }
     fnv(&mut h, &m.total_area.to_bits().to_le_bytes());
+    h
+}
+
+/// read_bench's `digest_grad`: the positions, gradients, steps and curvatures (relay 73 of track D).
+fn digest_grad(m: &Mris) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for v in m.vertices.as_deref().unwrap_or(&[]) {
+        for x in [v.x, v.y, v.z, v.dx, v.dy, v.dz, v.odx, v.ody, v.odz, v.curv] {
+            fnv(&mut h, &x.to_bits().to_le_bytes());
+        }
+    }
     h
 }
 
@@ -249,6 +260,22 @@ fn main() {
         let _ = time("mrisComputeVertexDistances", rounds, &mut || {
             metric::compute_vertex_distances(&mut g, &mut io, &mut s).expect("distances");
         });
+    }
+    if only.is_some() && want("avg") {
+        // relay 73 of track D: `MRISaverageGradients` alone, as read_bench's `avg` stage
+        for count in [16, 1024] {
+            let mut t = Vec::new();
+            for _ in 0..rounds {
+                for v in s.vertices.as_deref_mut().unwrap_or(&mut []) {
+                    (v.dx, v.dy, v.dz) = (v.x / 64.0, v.y / 64.0, v.z / 64.0);
+                }
+                let st = Instant::now();
+                props7::average_gradients(&mut g, &mut sg, &mut io, &mut s, count);
+                t.push(st.elapsed().as_secs_f64());
+            }
+            println!("MRISaverageGradients({count}) {:.6} s", median(t));
+            println!("digest avg{count} {:016x}", digest_grad(&s));
+        }
     }
     if want("load") {
         // relay 66 of track D: the metric properties' copy loaded and freed

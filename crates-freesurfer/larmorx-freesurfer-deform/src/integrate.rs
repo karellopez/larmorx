@@ -672,6 +672,9 @@ pub fn quick_sphere(
     let _ = max_passes;
     let orig_k = sg.neg_area_k;
     let start = Timer::new();
+    // relay 73 of track D (speed): the metric properties' copy kept from call to call, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     toprest::remove_triangle_links(g, sg, io, mris)?;
     let use_dists = (f64::from(parms.l_dist).abs() >= 1e-15
         || f64::from(parms.l_nldist).abs() >= 1e-15)
@@ -767,6 +770,7 @@ pub fn quick_sphere(
             let _ = writeln!(fp, "final distance error %{}", f(pct_error, 2));
         }
     }
+    sg.mp_release();
     Ok(())
 }
 
@@ -931,6 +935,9 @@ pub fn unfold(
     }
     let _ = writeln!(io.out, "--------------------");
     let use_nl_area = !fzero(f64::from(parms.l_nlarea));
+    // relay 73 of track D (speed): the metric properties' copy kept from call to call, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     toprest::remove_triangle_links(g, sg, io, mris)?;
     let start = Timer::new();
     let nbrs = sampled_nbrs(mris, parms);
@@ -1093,6 +1100,7 @@ pub fn unfold(
         larmorx_freesurfer_core::random::get_random_seed(g)
     );
     let _ = io.out.flush();
+    sg.mp_release();
     Ok(())
 }
 

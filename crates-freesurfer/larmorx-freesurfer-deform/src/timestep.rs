@@ -334,6 +334,9 @@ pub fn remove_overlap_with_smoothing(
     parms: &mut crate::parms::IntegrationParms,
 ) -> Result<i32, Fatal> {
     use larmorx_freesurfer_surf::{mp, props};
+    // relay 73 of track D (speed): the metric properties' copy kept from step to step, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     parms.dt = 0.99;
     parms.max_nbrs = 0;
     let mut min_neg_iter = 0i32;
@@ -426,6 +429,7 @@ pub fn remove_overlap_with_smoothing(
     parms.fp = None;
     parms.t += parms.start_t;
     parms.start_t = parms.t;
+    sg.mp_release();
     Ok(0)
 }
 

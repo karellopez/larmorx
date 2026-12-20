@@ -178,6 +178,22 @@ heads. `battery_chance.py`: a program exactly as good as FreeSurfer passes every
 checks (the volumes about 3.2 per head, the Dice 1.4). Logs `<workspace>/oracles/logs/fs-ca-register-r36-*-2026-12-17.log`.
 The tool's Dice means no longer count the background as a structure (relay 36; each mean about 0.002 lower).
 
+Relay 37 (2026-12-20), the whole-trial rule (spec section 6.3 item 11; `trial_rule.py --draws 200000 --power-draws
+40000 --design 'Dk:2:0.9995 S:11:4'`): a program as good as FreeSurfer passes the whole trial with 0.957 (independent
+checks) and 0.951 (one common factor), 0.934 / 0.928 with the least favourable volume shape; FreeSurfer's runs against
+themselves (one left out per head, 46,656 ways) 0.587 against the models' 0.698 / 0.549 for that configuration;
+power: every difference x1.25, x1.5, x2: 0.000; the morphs alone x1.25 0.215, x1.5 0.001; one hemisphere x1.25 or
+x1.5: 0.000; one structure's volume moved by 2x its band difference on every head 0.023 (at most 0.129), by 3x 0.000.
+`trial --tag r33b` on six heads: WHOLE TRIAL PASS (no head passes every check); `trial --freesurfer`: 6 of 6 and
+PASS. FreeSurfer's twelve whole runs with the affine's last digit changed (`runs --affine-seeds 1,2`, 4 threads, log
+`<workspace>/oracles/logs/careg-affine-runs-r37.log`): `asymmetry.py --cand <r33b trial json> --morphs r33b`: each as
+a one-run candidate against the band misses 9 of 178 left and 9 of 180 right volume checks (0.051, 0.050); the clean
+room's runs 65 of 623 left (0.104), 32 of 630 right (0.051) (log
+`<workspace>/oracles/logs/fs-ca-register-r37-band-aff-2026-12-20.log`). The clean room's item 228 (`experiment ...
+--without=-align-after --no-label --candidate`, logs `fs-ca-register-r37-item228*-2026-12-20.log`): its first step
+agrees within 2.2e-5 with the original atlas, the renormalised atlas's energy at the affine placement in all six
+digits, after the first step 1.57e-4 (spec section 6.4).
+
 Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
 print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15
 with `-B 1`; its morphs with the default blur, with `-B 1` and with `-S 0` are byte-identical (FreeSurfer never blurs

@@ -3865,6 +3865,14 @@ defects! {
         "mris_fix_topology aborts (status 134) when the brain or white-matter volume's name it builds is 1,020 bytes or more long before .mgz is added (its 1,024-byte buffer); larmorx uses the whole name by default";
     FS_1528 = "FS-1528", "FreeSurfer", true,
         "mris_fix_topology's per-defect white, gray, border and gradient histograms count a value whose bin is just past the last (a white or gray value of 255.5 or more, a gradient rounded past the range) one place past their counts (memory the program does not own); larmorx counts it in the last bin by default (reproduce: dropped), noted";
+    FS_1529 = "FS-1529", "FreeSurfer", true,
+        "mris_fix_topology's genetic search reads its white and gray intensity histograms outside their 256 bins when a defect's volume holds an intensity below -0.5 (or a mean past the last bin): memory the program does not own; larmorx reads the nearest bin, in both modes, noted";
+    FS_1530 = "FS-1530", "FreeSurfer", true,
+        "mris_fix_topology's genetic search stores each sampled intensity of a defect's volume as a byte without a range check: an intensity outside 0 to 255 after truncation (a float volume) is a conversion C leaves undefined, the low byte on x86-64; larmorx clamps it to 0 to 255 by default (reproduce: the low byte), noted";
+    FS_1561 = "FS-1561", "FreeSurfer", true,
+        "mris_fix_topology's messages for the weights set through FS_QCURV, FS_CURV, FS_MRI and FS_UNMRI (setting <name> = <value>) print the weight in force before the setting (1.000), not the value set; larmorx prints the value set by default (reproduce: 1.000), noted";
+    FS_1562 = "FS-1562", "FreeSurfer", true,
+        "mris_fix_topology's genetic search clusters the defect's crossing edges in fixed-size lists (room for 25 more edges at a vertex than its neighbours in the corrected surface, 40 clusters around an edge) and writes past them when a vertex or an edge has more (memory the program does not own); larmorx's lists grow, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

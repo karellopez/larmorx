@@ -84,17 +84,21 @@ has no new line; `--surf-label2mask` refuses any further argument (`nargc != 3`)
 
 ## 4. Measurements
 
-- Replays: every recorded `mri_label2label` step of the 12 heads (888), both modes: see the record
-  (`docs/validation/freesurfer-mri-label2label.md`).
+- Replays (build `e53cfa10`, 2026-12-20 01:12-01:55): every recorded `mri_label2label` step of the 12
+  heads, 888 steps, reproduced in `reproduce` and in the default (the labels byte for byte).
 - Golden: 48 cases (every option the port runs, the errors), the official program's value
   `ce74b4cc...` equals the port's `reproduce` (`validation/probes/fs-label2label/prog.py --golden
-  --compare`: 0 cases differ).
-- Speed (2026-12-20 01:0x-01:2x, `validation/probes/fs-speed/time_steps.py`, both sides alternating
-  in one boxed loop, 3 rounds, medians; two other agents' runs on the machine, load 14-22): steps
-  `--label-cortex` and the first `fsaverage` label on ds000005 (classic) and ds005454 (v8), totals
-  FreeSurfer 34.1 / 30.7 / 32.0 s against the port's 19.3 / 17.6 / 17.6 s at 1 / 4 / 8 threads
-  (before the `float` segmentation's fast path: the v8 cortex step 8.3 s against 11.3). The
-  phases (example `fs_label2label_phases`): the surface reads dominate the mapping (about 0.6 to
-  1.0 s each under that load, three per step); `MRIScortexLabel` 7.2 s at first, 1.2 s with the
-  matrix made once, the windows from the buffer and the queue fill; the reverse searches 4.1 s
-  through the vertices, 0.8 s through the positions.
+  --compare`: 0 cases differ); Windows x64 the same (the cross-check, `TMP` behind a junction).
+- Memory (one thread): 462 MiB against FreeSurfer's 514 for an `fsaverage` label; 294-311 against
+  298-314 MiB for `--label-cortex` (ds000005 classic's `int` and ds005454 v8's `float` segmentation).
+- Speed (2026-12-20 01:56-02:04, `validation/probes/fs-speed/time_steps.py`, both sides alternating in
+  one boxed loop, 3 rounds, medians; the other agents' relays running, load 18-23): the cortex label
+  and the first `fsaverage` label on ds000005 (classic) and ds005454 (v8), totals FreeSurfer 29.4 /
+  25.3 / 25.1 s against the port's 11.1 / 9.6 / 9.4 s at 1 / 4 / 8 threads, the port faster in every
+  step (cortex labels 4 to 5 times, `fsaverage` labels 1.2 to 1.4 times). Before this relay's speed
+  work the port was slower (the cortex label 13.0 s against 9.3, a label 7.2 against 5.0 at one
+  thread): `MRIScortexLabel` took 7.2 s (the per-call matrix inversion, the windows through the
+  generic voxel reads, the segments' repeated passes), now 1.2 s; the reverse searches 4.1 s through
+  the vertices, now 0.8 s through the positions (phases from the example `fs_label2label_phases`).
+  The surface reads (three per `fsaverage` label, about 0.6 to 1.0 s each under that load) are now
+  most of a label's time; fs.surf's reader is track D's.

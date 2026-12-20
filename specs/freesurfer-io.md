@@ -2991,7 +2991,8 @@ tissue type schema <schema> unrecognized` + newline (standard output), no table.
 Both schemas: `TissueTypeSchemaDefaultHead` first prints `Entering TissueTypeSchemaDefaultHead()`.
 Without a table, `FSENVgetenv` and §66 of `$FREESURFER_HOME/FreeSurferColorLUT.txt` (FS-416: when
 either gives nothing FreeSurfer crashes; both modes no table). The schema name becomes
-`default-jan-2014`, resp. `default-apr-2019+head` (then `schema <name>` printed). The tissue-type
+`default-jan-2014`, resp. `default-apr-2019+head` (the head schemas then print `schema default-apr-2019+head` +
+newline, the default one nothing more: **observed**, relay 37). The tissue-type
 table is `CTABalloc(5)`, resp. `CTABalloc(6)` (§69: the random draws happen), its first entries then
 renamed and recoloured (integer colours only): `unknown` 0 0 0, `cortex` 205 62 78, `subcort_gm` 230
 148 34, `wm` 0 255 0, `csf` 120 18 134 and (head) `head` 150 150 200; its float colours stay those

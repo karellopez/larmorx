@@ -4844,20 +4844,27 @@ class Gen:
             b"0 a 1 2 3 0\n5 b#c 1 2 3 0\n2 c 1 2 3 0\n",
             b"0 a 1 2 3 0\n70000 b 1 2 3 0\n",
             # FS-414: a line of vertical tabs and form feeds; #ctTType without a second item; broken lines
-            b"0 a 1 2 3 0\n\x0b\x0c\r\n#ctTType 0 u 0 0 0 0\n",
-            b"0 a 1 2 3 0\n#ctTType\n",
-            b"0 a 1 2 3 0\n#ctTType 1 c 1 2 3 0\n#ctTType 2 x\n",
-            b"0 a 1 2 3 0\n#ctTType 0 c 1 2 3 0\n#ctTType -1 x 1 2 3 0\n",
-            b"0 a 1 2 3 0\n#ctTType 2 c 1 2 3 0\n#ctTType 5 x 1 2 3 0\n#ctTType 7 y 1\n",
-            b"0 a 1 2 3 0\n\t#ctTType 0 c 1 2 3 0\n #ctTType 1 d 4 5 6 7\n",
+            # (each text with a structure above 0, so the table is read and its tissue-type lines reached)
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n\x0b\x0c\r\n#ctTType 0 u 0 0 0 0\n",
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n#ctTType\n",
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n#ctTType 1 c 1 2 3 0\n#ctTType 2 x\n",
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n#ctTType 0 c 1 2 3 0\n#ctTType -1 x 1 2 3 0\n",
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n#ctTType 2 c 1 2 3 0\n#ctTType 5 x 1 2 3 0\n#ctTType 7 y 1\n",
+            b"0 a 1 2 3 0\n1 b 4 5 6 0\n\t#ctTType 0 c 1 2 3 0\n #ctTType 1 d 4 5 6 7\n",
             # only structure 0; nothing; comments; a duplicate with the check on and off
             b"0 Unknown 0 0 0 0\n",
             b"",
             b"# only\n\n#\n",
             b"0 a 1 2 3 0\n1 b 1 2 3 0\n1 c 4 5 6 0\n2 a 1 2 3 0\n3 A 1 2 3 0\n",
             # a line of 1,023 bytes and more (each piece a line), a NUL byte
-            b"0 a 1 2 3 0\n" + b"1 " + b"z" * 1021 + b" 1 2 3 0\n",
-            b"0 a 1 2 3 0\n1 b\x00c 1 2 3 0\n",
+            b"0 a 1 2 3 0\n"
+            + b"1 "
+            + b"z" * 1021
+            + b" 1 2 3 0\n2 c 1 2 3 0\n"
+            + b"3 "
+            + b"y" * 1015
+            + b" 1 2 3 0\n",
+            b"0 a 1 2 3 0\n1 b\x00c 1 2 3 0\n2 c 1 2 3 0\n",
         ]
         for t in texts:
             for k in ("0", "1", "a"):

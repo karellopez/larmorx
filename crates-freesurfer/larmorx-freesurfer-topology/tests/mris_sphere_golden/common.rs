@@ -37,6 +37,8 @@ pub fn cases() -> Vec<Vec<String>> {
             "rh.cube", "rh.q2",
         ],
         &[
+            "-seed",
+            "7",
             "-NLAREA",
             "0.5",
             "-a",

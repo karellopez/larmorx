@@ -362,3 +362,13 @@ FS-1363. `src/gcam_uncompress.rs` (new): `gcamRemoveCompressedNodes` (9502-9633)
 `GCAcomputeRenormalizationWithAlignment`'s morph branch (15433-15437, 15633-15638, 15735-15738).
 `src/gcam_parms.rs`: `parms.diag` (the snapshots' folder and the atlas crate's
 `MRIwriteImageViews`).
+
+Track A's relay 76 (`mri_ca_register -bigventricles`' speed; the first piece of `-align`; FreeSurfer
+8.2.0): `src/farid.rs` (new): `utils/mrimorph.cpp` `MRIfaridAlignImages` (6753-6787),
+`ComputeStepTransform` (6789-6939), `farid_align` (6941-7049); its example `examples/fs_farid_probe.rs`
+(the probe `validation/probes/fs-farid`). `src/gcam_ventricles.rs`: `grow_ventricles`' `MRImaxInNbhd`
+(`utils/mri.cpp`) read straight from the input's buffer through its index tables (speed only, the
+same bits). `src/gcam_slabs.rs`, `src/gcam.rs`, `src/gcam_energy.rs`, `src/gcam_gradient.rs`,
+`src/gcam_init.rs`, `src/morph.rs`, `src/renorm_align.rs`, `src/samples.rs`: the parallel steps on
+fs.core's `team` (larmorx's own, a kept pool of threads, as OpenMP keeps its team; no FreeSurfer code)
+and at least 8,192 nodes per thread in the node loops (speed only, the same bits).

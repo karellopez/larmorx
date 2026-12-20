@@ -1,8 +1,9 @@
-# FreeSurfer's `mri_label2label`: findings of the replica (track C, relay 66)
+# FreeSurfer's `mri_label2label`: findings of the replica (track C, relays 66 and 67)
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer 8.2.0's source,
 `mri_label2label/mri_label2label.cpp`, `utils/label.cpp`, `utils/mrisutils.cpp`,
-`utils/mrisurf_defect.cpp`, `utils/icosahedron.cpp`, `utils/mri.cpp`; `docs/freesurfer/README.md`).
+`utils/mrisurf_defect.cpp`, `utils/icosahedron.cpp`, `utils/mri.cpp`, `utils/path.cpp`,
+`utils/mrisurf_mri.cpp`; `docs/freesurfer/README.md`).
 
 The replica: `crates-freesurfer/larmorx-freesurfer-topology/src/mri_label2label/` (queue item
 3.4-29), with its library pieces in fs.surf's new `cortexlabel.rs` and `labelmap.rs`. recon-all runs
@@ -76,18 +77,38 @@ aseg.presurf.mgz 1 ../label/?h.cortex+hipamyg.label` (in `mri/`); `defect2seg --
 | FS-1457 | `--paint` uses the painted surface's vertex number in the source registration surface: a number beyond it (a painted surface with more vertices) or -1 (none found) reads outside the vertices | a clear error, status 1; `reproduce` status 139 |
 | FS-1458 | `--sample`'s `ErrorExit(ERROR_NOFILE, "%s: could not load sampling surface %s", sample_surf_file)` passes one argument for two `%s`: on this machine glibc prints `error: <file>: could not load sampling surface (null) ` (the second argument a null pointer), status 255 (golden case 27) | `<program>: could not load sampling surface <file>`; `reproduce` the observed line |
 | FS-1459 | a label that cannot be written: `ERROR: writing label file`, then `mri_label2label: Done`, status 0 | status 1 after the error line |
-| FS-1460 | a missing object the next step dereferences: `--xfm` unreadable (`lta_transform->xforms`), `--surf-label2mask` or `--outmask`/`--outstat` with a vertex beyond the surface (`MRIwrite(NULL)`, `MRIsetVoxVal(NULL)`), an inversion that fails (`MRISlabelInvert`'s null), `--annot-fill-holes` with a hole label that cannot be made: crash | a clear error, status 1; `reproduce` status 139 |
+| FS-1460 | a missing object the next step dereferences: `--xfm` unreadable (`lta_transform->xforms`), `--surf-label2mask` or `--outmask`/`--outstat` with a vertex beyond the surface (`MRIwrite(NULL)`, `MRIsetVoxVal(NULL)`), an inversion that fails (`MRISlabelInvert`'s null), `--annot-fill-holes` with a hole label that cannot be made, `--baryfill` with a label vertex beyond the surface (`LabelBaryFill`'s `MRIgetVoxVal` of the null mask): crash | a clear error, status 1; `reproduce` status 139 |
+| FS-1491 | `PathReadMany`'s point-line error branches `free(path)` and then `if (path) free(path)` again (and leave `points` behind): glibc 2.35 aborts with `free(): double free detected in tcache 2` (the 112-byte `PATH` block is a tcache block), status 134, before the `ErrorReturn` message; standard output's buffer is lost (golden case 51) | the message and `ERROR reading <f>`, status 1 (rule B: a crash is never reproduced by default); `reproduce` the abort |
+| FS-1492 | `PathAlloc` refuses a negative count; the `ErrorReturn` format `size %d / line number %d` is given `num_points, fname, line_number`: the second `%d` prints the low 32 bits of `fname`'s address (a stack address: ASLR changes it; measured -1455653558, 1535262026, -1933386422 in three runs, `prog.py --extra`) | the line number, both modes, noted (memory contents never reproduced) |
+| FS-1493 | `version` is an uninitialised `int` until a `VERSION` line: a path before it goes through `switch (version)` with no case taken: no point line is checked and each point takes the uninitialised `x, y, z, vno` (measured: vertex -1 and positions that the mapping could assign in one run and not in the next, so the program ended with status 1 or 0 with a path written) | `... no VERSION line before the path`, status 1 (rule B); `reproduce` vertex -1 and NaN positions (from their bits), noted; not a golden case (it varies) |
+| FS-1494 | `PathIsPathFileStream`'s `line` is `malloc(1024)` never written when the first `getline` fails (an empty file: its first byte is memory contents, then not `#`); a folder: `fopen` succeeds, every `getline` fails with `EISDIR` without setting end-of-file, and `while (!feof(fp) && !found)` never ends (an `ErrorPrintf` each time) | the empty buffer taken as empty (not a path file); a folder an error, status 1, both modes |
+| FS-1495 | `srcmaskfmt` stays `NULL` when `--srcmask` has no third argument: `MRISloadSurfVals` prints `as (null)` and `strcmp(typestring, "curv")` dereferences it: crash, status 139 (golden case 64) | the format from the file's name (`MRI_VOLUME_TYPE_UNKNOWN`: `mri_identify`), rule A; `reproduce` the crash |
+| FS-1496 | `MRISloadSurfVals` sets `subjectsdir` from the environment only when it is given no surface; with `SrcSurfReg` it builds the curvature name from a null `subjectsdir`: `(null)/<subject>/surf/<hemi>.<file>` (golden case 65) | `SUBJECTS_DIR` from the environment (the function's own comment: "If the subjectsdir string is NULL, then it reads SUBJECTS_DIR from the environment"), rule A |
+| FS-1497 | the `paint`/`w` branch ignores `MRISreadValues`' status: an unreadable file leaves `val` as `MRISread` set it (0) and the mask is all zeros (golden case 67: at threshold 0.5 no point is kept: `WARNING: MaskSurfLabel: no overlap between label and mask`, status 1) | `ERROR: could not read <file>`, status 1 (rule B) |
+| FS-1498 | `MaskSurfLabel` copies `x, y, z, stat` from `lbl->lv[noverlap]` instead of `lbl->lv[n]` (the vertex from `lv[n]`): after the first point left out, each kept point carries an earlier point's position and statistic (golden cases 61-63, 66, 72; real head x1, x2) | each point's own (rule A), noted when they differ |
+| FS-1499 | `if (numpathsread > 0)` prints the multiple-paths warning for any path; with none `paths` is `NULL` and `PathConvertToLabel(paths[0])` crashes (golden case 55) | the warning for more than one path (rule A, a message); no path `ERROR: <f> holds no path`, status 1 |
+| FS-1500 | `LabelBaryFill(mris, srclabel, delta)` never uses `delta`: its loops step by the literal `.1` | steps of `delta` (rule A: the help and the printed `delta = ` say it controls the fill; no recon-all or fMRIPrep call uses `--baryfill`), noted; a step not above 0 an error in both modes (it would never end) |
+| FS-1501 | `double delta;` uninitialised; `sscanf("%lf")` of a word leaves it, and `printf("delta = %lf\n", delta)` prints stack contents | an error, status 1 (rule B); `reproduce` `delta = 0.000000` (the fill never reads it), noted |
+| FS-1502 | `MRISlabel2Mask` sets `MRIsetVoxVal(mask, -1, 0, 0, 0, 1)` for a point at vertex -1: 4 bytes before the mask's voxels (the high half of the heap block's size field); `MRIfree` then makes glibc abort, `double free or corruption (out)`, status 134 (golden case 81; real head x6, 130,000 vertices: the same message) | the point left out of the mask (rule B), `reproduce` the abort (its message measured for both sizes) |
 
 Also kept as FreeSurfer has them (the program's behaviour, documented): `--direct` with too few
 arguments says `needs 1 argument` though it takes two; the volume mapping's `printf` of the xfm name
 has no new line; `--surf-label2mask` refuses any further argument (`nargc != 3`).
 
+Relay 67 (2026-12-20): the golden cases of relay 66 named their labels without a folder, so
+`LabelWrite` put them into `sd/<target subject>/label/` and the test hashed them as absent: its
+hash covered the messages, not the labels (the 888 replays compared the labels). Every label output
+is now named `./<name>` (one case keeps a plain name and is read from the subject's folder); the
+mistake is the probe's, not the port's (the replays had compared every label byte for byte).
+
 ## 4. Measurements
 
 - Replays (build `e53cfa10`, 2026-12-20 01:12-01:55): every recorded `mri_label2label` step of the 12
   heads, 888 steps, reproduced in `reproduce` and in the default (the labels byte for byte).
-- Golden: 48 cases (every option the port runs, the errors), the official program's value
-  `ce74b4cc...` equals the port's `reproduce` (`validation/probes/fs-label2label/prog.py --golden
+- Golden (relay 67): 93 cases (every option, the path files, the masks, `--baryfill`, `--direct`,
+  `--annot-fill-holes`, the icosahedron, the errors), the official program's value `40ec7253...`
+  equals the port's `reproduce`; `prog.py --extra` (7 cases on `ds000005-sub-01-classic`): all the
+  official program's results. Relay 66's 48 cases: `ce74b4cc...` equal to the port's `reproduce` (`validation/probes/fs-label2label/prog.py --golden
   --compare`: 0 cases differ); Windows x64 the same (the cross-check, `TMP` behind a junction).
 - Memory (one thread): 462 MiB against FreeSurfer's 514 for an `fsaverage` label; 294-311 against
   298-314 MiB for `--label-cortex` (ds000005 classic's `int` and ds005454 v8's `float` segmentation).

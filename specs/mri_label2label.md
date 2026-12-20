@@ -1,10 +1,9 @@
 # `mri_label2label` (FreeSurfer 8.2.0): behaviour spec
 
-Status: in progress (queue item 3.4-29: the command line, the surface and volume mappings, the
-direct annotation mapping, the four stand-alone options, what it prints and writes, the exit
-statuses, the defects with their switches, the validation plan; not yet specified: `--usepathfiles`,
-`--srcmask`, `--baryfill`, which the replica does not run yet either). Written by the replica's
-author (track C, relay 66) as the spec writer: behaviour, maths, conventions and messages, for the
+Status: complete (queue item 3.4-29: the command line, the surface and volume mappings, the
+direct annotation mapping, the four stand-alone options, path files, source masks, what it prints
+and writes, the exit statuses, the defects with their switches, the validation plan). Written by
+the replica's author (track C, relays 66 and 67) as the spec writer: behaviour, maths, conventions and messages, for the
 clean room (`larmorx-fs-topology`), which works from this file, the library modules' specs
 (`specs/freesurfer-surfio.md` for reading surfaces, their vertex hash tables and their searches,
 `specs/freesurfer-io.md` for volumes, labels and transforms, `specs/freesurfer-core.md` for the
@@ -35,7 +34,7 @@ that does not read (C `sscanf` of `%d`, `%f`, `%lf`) leaves the setting as it wa
 | `--debug` | | each option printed as `<n left> <option>` before it is read; the paint loop prints each point (§3.5) |
 | `--hash` / `--nohash` | | the hash tables used (default) or not |
 | `--revmap` / `--norevmap` | | the reverse mapping (§3.6) done (default) or not |
-| `--usepathfiles` | | the label read from and written to a tksurfer path file (not specified yet) |
+| `--usepathfiles` | | the source label read from a tksurfer path file and the target written as one (§2, §7.3, §9) |
 | `--srclabel`, `--trglabel` | file | the source and target labels |
 | `--srcsubject`, `--trgsubject` | name | the subjects (`ico`: the icosahedron; `talairach` refused with the surface method) |
 | `--s` | name | both subjects |
@@ -62,13 +61,13 @@ that does not read (C `sscanf` of `%d`, `%f`, `%lf`) leaves the setting as it wa
 | `--to-scanner` | volume | its header read now (unreadable: status 1); the label converted to scanner RAS (§2; FS-1454) |
 | `--to-tkr` | volume | its header read now (unreadable: status 1); the label converted to tkregister RAS before the mapping |
 | `--direct` | src annot, trg annot | the direct annotation mapping (§5) |
-| `--srcmask` | file, `%f` threshold[, format] | (not specified yet) the format taken when the next argument is not a flag |
+| `--srcmask` | file, `%f` threshold[, format] | the source mask (§3.4a); the format taken when the next argument does not start with `--` |
 | `--srcmasksign` | `abs`, `pos` or `neg` | another word: `ERROR: srcmasksign = <w>, must be either abs, pos, or neg` (standard output), status 1 |
 | `--srcmaskframe` | `%d` | |
 | `--Gdiag_no` | `atoi` | the diagnostic vertex; prints `Gdiag_no set to <n>` |
 | `--surf-label2mask` | label, surface, mask | stand-alone (§6.1); exactly three arguments must remain, else `--surf-label2mask label surf mask` (standard output), status 1 |
 | `--label-cortex` | surface, aseg, keep, label[, entowm] | stand-alone (§6.2); fewer than four: two lines (§6.2), status 1 |
-| `--baryfill` | surface, label, delta, label | stand-alone (not specified yet) |
+| `--baryfill` | surface, label, delta, label | stand-alone (§6.4) |
 | `--annot-fill-holes` | surface, annotation, output | stand-alone (§6.3) |
 
 A stand-alone option runs where it stands: the options before it are set, those after it never
@@ -111,7 +110,12 @@ environment`, status 1) and `FREESURFER_HOME` (none: `ERROR: FREESURFER_HOME not
 environment`, status 1) printed as `SUBJECTS_DIR    <dir>` and `FREESURFER_HOME <dir>`.
 
 `Loading source label.`, the label read (unreadable: `ERROR reading <file>` on standard error, status
-1). `--to-tkr` with a label not in tkregister RAS: `Converting label to TkReg RAS`, converted through
+1). With `--usepathfiles` instead: `INFO: Attempting to read a path file.`; the file must be a path
+file (§7.3; else `ERROR: <file> is not a path file`, standard error, status 1) and read (else its
+messages and `ERROR reading <file>`, standard error, status 1); `WARNING: Multiple paths read, only
+using first one.` for more than one path (FS-1499); the label is the first path's points (positions
+and vertex numbers, statistic 0, tkregister RAS, no subject); no conversion (`--to-tkr` and
+`--to-scanner` are skipped). `--to-tkr` with a label not in tkregister RAS: `Converting label to TkReg RAS`, converted through
 the template's header. (`--to-scanner`: §8, FS-1454.) `Found <n> points in source label.`; both
 streams flushed.
 
@@ -143,6 +147,9 @@ Note: a target label made with a subject name needs `SUBJECTS_DIR` in the enviro
    source registration hash (res=<%g>).`: vertex tables of the current positions at the resolution.
 4. `--projfrac`: `Reading thickness <SD>/<srcsubject>/surf/<srchemi>.thickness` read into the target
    surface's curvature (the *source* subject's thickness), `Done`.
+4a. **Source mask** (`--srcmask <file> <thresh> [<format>]`): `INFO: masking label`; the mask
+   values loaded with the source registration surface as the template (§7.4; a failure: status 1);
+   the label masked (§7.5; a failure: status 1); `Found <n> points in source label after masking.`
 5. `--src-invert`: `Inverting source label`, the label replaced by the source surface's vertices it
    does not hold.
 6. **Forward mapping.** A target label with the target subject's name, of as many places as source
@@ -233,6 +240,10 @@ mapped!`); `writing mapped annotation to <file>`, written (status ignored); stat
    in increasing order); per value a label of its vertices (current positions) with its holes on the
    surface filled; an `int` volume (the annotation's colour table) of each filled label's value at
    its vertices, later values over earlier; written; the write's status.
+4. `--baryfill surf label delta out`: the surface (unreadable: status 1) and the label (unreadable:
+   status 1) read; `delta` read with `%lf` (FS-1501); `delta = <%lf>`; the filled label (§7.6;
+   a point beyond the surface: FS-1460; a point at a negative vertex: FS-1502); `writing to <out>`;
+   written (its status ignored); status 0.
 
 ## 7. Library behaviour this program needs
 
@@ -269,6 +280,61 @@ unassigned vertices in label - building spatial LUT...` and `assigning vertex nu
 point (FS-1453) given the closest vertex in its hash bucket (`float` distance, from 10000), else of
 the whole surface; duplicates flagged; `Couldn't assign <n> vertices.` for those left at -1.
 
+### 7.3 Path files
+
+A path file is text read line by line (C's `getline`: a line with its newline; at the end of the
+file nothing is read and the line buffer keeps the previous line). **The check:** the file opens and
+a line starting with `#` and containing `Path` comes before its end (each read that finds the end:
+`error: Couldn't read file` on standard error). **The read**, line by line (the line number counts
+every line read, the failed read at the end included): a line starting with `#` is skipped; a line
+read at the end of the file (no newline) is skipped; `VERSION` first: `VERSION %d` (does not read:
+`Error reading file <f>` / `     line number <n>` / `     couldn't read version number`; not 1 or 2:
+`Error reading file <f>` / `     wrong version <v>`); `BEGINPATH` first: the next line must start
+with `NUMVERTICES` or `NUMPOINTS` (else `... expected NUMVERTICES`) and give `NUMVERTICES %d` or
+`NUMPOINTS %d` without reaching the end of the file (else `... couldn't read NUMPOINTS number`); a
+negative count (FS-1492); then that many lines, `%f %f %f` (version 1, vertex -1) or `%f %f %f %d`
+(version 2), none of them reaching the end of the file (FS-1491); then a line starting with
+`ENDPATH` (else `... expected ENDPATH`); any other line, an empty one included: `... no expected
+keyword found`. Each error is an `error:` message (`errno`'s text first when set) and the read
+fails. A path before any `VERSION` line: FS-1493. **The write:** `# Path file`, `VERSION 2`, and per
+path `BEGINPATH`, `NUMPOINTS <n>`, one line `%f %f %f %d` per point (position, vertex), `ENDPATH`; a
+file that does not open: `error: Couldn't open <f>` (`errno`'s text first).
+
+### 7.4 Surface values as a mask
+
+`Loading surface source data <file> as <format>` (`(null)` without one: FS-1495). By the format:
+`curv`: the curvature file `<SD>/<subject>/surf/<hemi>.<file>` (the template surface's subject name
+and hemisphere, `lh` or `rh`; `<SD>`: FS-1496), `Reading curvature file <name>`, read into the
+surface (else `ERROR: reading curvature`); `paint` or `w`: the surface's values file read (a volume
+of one value per vertex, a curvature file or a w file; FS-1497); any other: a volume read in that
+format (`string_to_type`'s names; unknown: `ERROR: typestring <t> unrecognized`; unreadable: its
+messages and `ERROR: could not read <file> as type <n>`), reshaped to one row when it has more than
+one row or slice (`Reshaping <rows x slices>`), whose columns must be the vertex count (else `ERROR:
+dimension inconsistency in source data`, `       Number of surface vertices = <n>`, `       Number
+of value vertices = <m>`). Then `Done Loading <file>`. The values: one `float` per vertex and
+frame. Every message here on standard output.
+
+### 7.5 The label masked
+
+A frame at or beyond the mask's frames: `ERROR:  MaskSurfLabel: specified frame <f> is greater than
+the number of frame <n>`; every point's vertex 0: `ERROR: MaskSurfLabel: all label vertices are 0,
+proably` and `       not a label created from a surface`; then, in order, each point's vertex beyond
+the mask's columns stops it (`ERROR: MaskSurfLabel: label vertex <k> has vno <v> which is larger than
+the number of vertices <n> in mask`); its value at that vertex and frame (a negative vertex gives
+0), made absolute for `abs`, negated for `neg`; kept when not below the threshold (FS-1498). No point
+kept: `WARNING: MaskSurfLabel: no overlap between label and mask`. Each case a failure (standard
+output). The masked label needs `SUBJECTS_DIR` in the environment (a label with a subject name).
+
+### 7.6 The barycentric fill
+
+The label's vertex mask (§3.12's construction; a vertex beyond the surface: the mask fails). The
+weights: `l1` from 0 in steps of 0.1 (`double` sums) while `l1 <= 1`, inside it `l2` the same, the
+pairs with `l1 + l2 <= 1` kept, in that order (FS-1500); `l3 = 1 - (l1 + l2)`. Every face, in order,
+with a corner whose mask value is at least 0.5 gives one point per pair: `l1 v1 + l2 v2 + l3 v3`
+(each product and sum in `double` of the corners' current `float` positions, in that order), stored
+as `float`, vertex -1, statistic 0. The label (the source label's subject name: `SUBJECTS_DIR` must be
+set) holds exactly those points.
+
 ## 8. Defects and switches
 
 The default corrects; `reproduce` gives the official program's behaviour:
@@ -294,18 +360,58 @@ The default corrects; `reproduce` gives the official program's behaviour:
 - **FS-1459**: an unwritten target label: `ERROR: writing label file`, `mri_label2label: Done`,
   status 0; by default status 1 after the error line.
 - **FS-1460**: a missing transform, mask or label the next step needs: crash; by default an error,
-  status 1.
+  status 1 (also `--baryfill` with a label point beyond the surface).
+- **FS-1491**: a path's point line that does not read (or reaches the end of the file): the official
+  program aborts (standard error `free(): double free detected in tcache 2`, status 134, standard
+  output's buffer lost) before its message; by default the message (`... couldn't read three floats`
+  or `... couldn't read three floats and an int`) and `ERROR reading <f>`, status 1.
+- **FS-1492**: a negative point count: `Error creating path of` / `     size <n>` / `     line number
+  <garbage>` / `     couldn't read NUMPOINTS number` (the line number varies from run to run; observed
+  -1455653558, 1535262026); larmorx prints the line number in both modes.
+- **FS-1493**: a path before any `VERSION` line is read with a version never set (observed: no point
+  line read; the points' positions vary from run to run, so the mapping fails or succeeds); by
+  default `... no VERSION line before the path`, status 1; `reproduce` gives the points vertex -1 and
+  positions that are not numbers.
+- **FS-1494**: an empty path file: the check reads a line buffer never written (taken as empty: not a
+  path file); a folder: read forever (`error: Is a directory` and `error: Couldn't read file` each
+  time); larmorx stops a folder with `ERROR: <f> cannot be read (FreeSurfer reads it forever)`,
+  status 1, in both modes.
+- **FS-1495**: `--srcmask` without a format: crash (status 139); by default the format the file's
+  name says.
+- **FS-1496**: the `curv` format looks under `(null)/<subject>/surf/`; by default under `SUBJECTS_DIR`.
+- **FS-1497**: a `paint`/`w` file that does not read: the vertices' values as they were (0); by
+  default `ERROR: could not read <file>`, status 1.
+- **FS-1498**: a kept point takes the position and statistic of the source point at the kept count
+  (its own vertex); by default its own.
+- **FS-1499**: the multiple-paths warning for one path too; no path: crash (status 139); by default
+  the warning only for more than one, and `ERROR: <f> holds no path`, status 1.
+- **FS-1500**: `--baryfill`'s step is always 0.1; by default `delta` (a step not above 0: `ERROR:
+  LabelBaryFill: a step of <d> never ends`, status 1, both modes).
+- **FS-1501**: `--baryfill` with a delta that does not read prints a value never set; by default
+  `ERROR: --baryfill: delta '<w>' is not a number`, status 1; `reproduce` prints `delta = 0.000000`.
+- **FS-1502**: `--baryfill` with a label point at a negative vertex: the official program writes before
+  its mask's memory and aborts when the mask is freed (standard error `double free or corruption
+  (out)`, status 134, standard output lost; observed on a 1,898- and a 130,000-vertex surface); by
+  default the point is left out of the mask.
 
 ## 9. The output
 
 `Writing label file <file> <points>` (the count before duplicates are dropped), the label written
 (points not flagged deleted; header `#!ascii label  , from subject <subject> vox2ras=<space>`;
-space `TkReg`, or `scanner` with `--scanner`); `mri_label2label: Done` and an empty line; status 0.
+space `TkReg`, or `scanner` with `--scanner`; a name without `/` goes to
+`$SUBJECTS_DIR/<target subject>/label/`); `mri_label2label: Done` and an empty line; status 0.
+With `--usepathfiles`: `Writing path file <file> ` (a blank before the newline), the target label's
+points (deleted ones included) as one path (§7.3; not written: `ERROR writing <file>` on standard
+error, status 1); no `--sample`; `mri_label2label: Done`, an empty line, status 0.
 
 ## 10. Observed (the official program)
 
 - recon-all's 888 calls on the 12 recorded heads (72 `fsaverage` labels and 2 cortex labels per
   head): every label the recorded one.
+- The 93 black-box cases of §11 and seven real-head cases (`ds000005-sub-01-classic`: a mask of
+  `lh.w-g.pct.mgh`, of `lh.thickness` as `paint` with `pos`, the icosahedron of order 7, `--direct` of
+  `lh.aparc.annot` onto `fsaverage`, `--baryfill` of `lh.BA1_exvivo.label` and of a label with a
+  vertex -1 point, a path file of that label): the official program's exit status, streams and files.
 - FreeSurfer's step times on this machine (one thread): about 5 s per `fsaverage` label, 10 to 11 s
   per cortex label (observed).
 
@@ -319,7 +425,14 @@ space `TkReg`, or `scanner` with `--scanner`); `mri_label2label: Done` and an em
   runs (each projection, inversion, morphology, masks, `--scanner`, cross-hemisphere names, given
   registration files, paint with and without `--dminmin` and `--debug`, the three volume matrices,
   `--to-tkr`, `--to-scanner`, `--sample` with a good and a missing surface, `--label-cortex` with
-  keep 1 and 0 on a segmentation with ventricle, putamen, thalamus and lesion, `--surf-label2mask`)
+  keep 1 and 0 on a segmentation with ventricle, putamen, thalamus and lesion, `--surf-label2mask`
+  (also of a volume label), path files of both versions with one and two paths, onto both mappings,
+  and each failure of §7.3, masks (an MGH volume of two frames with each sign and frame, one of two
+  rows, a w file, a curvature, a missing w file, no format, a wrong frame, a wrong size, no overlap,
+  an unknown format, an all-zero label, a vertex beyond the mask), `--baryfill` (delta 0.1, 0.25, a
+  word, 0, a label beyond the surface, a volume label, missing inputs), `--direct` (same and other
+  hemisphere, a missing annotation), `--annot-fill-holes`, the icosahedron as source and target
+  (`FREESURFER_HOME` a folder holding an octahedron as `lib/bem/ic0.tri`; with and without the hash)
   and the errors of §1 and §1.1; compare exit status, both streams (`FREESURFER_HOME`'s line masked)
   and each output's bytes.
 - Golden cases on every platform (the same cases; inputs with integer arithmetic).

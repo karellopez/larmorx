@@ -458,6 +458,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",
+    "mris_sphere",
     "seg2cc",
 )
 

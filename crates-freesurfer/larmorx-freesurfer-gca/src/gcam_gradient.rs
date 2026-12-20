@@ -29,6 +29,7 @@ use crate::gcam_init::gc_of;
 use crate::gcam_label::gcam_label_term;
 use crate::gcam_parms::GcamParms;
 use crate::gcam_slabs::parts_mut;
+use crate::gcam_snapshot::{write_gradient_files, write_ygrad};
 use crate::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
 };
@@ -409,6 +410,9 @@ fn gcam_compute_gradient_work(
     mri_smooth: &Mri,
     parms: &GcamParms,
 ) -> Result<(), Fatal> {
+    // `static int i`: the calls before this one (the counter of gcamorph.h counts each call at
+    // its end, as `i++` does)
+    let i = g.gcam_calls.get(gcam_call::GRADIENT).0;
     if let Some(name) = unported_terms(parms) {
         log::error_exit(
             g,
@@ -428,7 +432,7 @@ fn gcam_compute_gradient_work(
         mri,
         parms.l_label,
         parms.label_dist,
-        None,
+        parms.twm.as_ref(),
     )?;
     gcam_log_likelihood_term(
         g,
@@ -445,32 +449,66 @@ fn gcam_compute_gradient_work(
     gcam_limit_gradient_magnitude(g, out, err, gcam, gca, parms, mri)?;
     let snapshots = parms.write_iterations > 0 && g.gdiag & DIAG_WRITE != 0;
     if snapshots && env.get("GCAM_YGRAD").is_some() && parms.l_label > 0.0 {
-        log::error_exit(
+        write_ygrad(
             g,
+            out,
             err,
-            ERROR_BADPARM,
-            "gcamComputeGradient: writing the y gradient (GCAM_YGRAD) is not ported yet (larmorx)",
+            env,
+            gcam,
+            gca,
+            mri,
+            parms,
+            "before",
+            "y gradient",
+            i,
         )?;
     }
-    // FreeSurfer writes the gradients with DIAG_WRITE and DIAG_VERBOSE, and with gcam_write_grad
-    // (`-write_grad`) at its first ten calls (always when above 1): from the first call on
-    if (g.gdiag & DIAG_WRITE != 0 && verbose_on(g)) || g.gcam_write_grad != 0 {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "gcamComputeGradient: writing the gradients is not ported yet (larmorx)",
-        )?;
+    // the gradients with DIAG_WRITE and DIAG_VERBOSE, and with gcam_write_grad (`-write_grad`)
+    // at its first ten calls (always when above 1); the smoothed input as s.mgz at the first
+    let grad_files = (g.gdiag & DIAG_WRITE != 0 && verbose_on(g))
+        || (g.gcam_write_grad != 0 && i < 10)
+        || g.gcam_write_grad > 1;
+    if grad_files {
+        let prefix = format!("{}_", parms.base_name);
+        write_gradient_files(g, out, err, env, gcam, parms, &prefix, "b", i)?;
+        if i == 0 {
+            let dir = parms.diag.as_ref().and_then(|d| d.dir.clone());
+            let mut s = larmorx_freesurfer_mri::copy::mri_copy(g, out, err, mri_smooth, None)?
+                .into_new()
+                .expect("a copy");
+            larmorx_freesurfer_io::mriio::mri_write(
+                g,
+                out,
+                err,
+                env,
+                dir.as_deref(),
+                &mut s,
+                "s.mgz",
+                None,
+                larmorx_freesurfer_mri::mri::MGZ_INTENT_UNKNOWN,
+            )?;
+        }
     }
     gcam_smooth_gradient(g, out, err, gcam, parms.navgs)?;
     fix_borders(gcam);
     if snapshots && env.get("GCAM_YGRAD_AFTER").is_some() {
-        log::error_exit(
+        write_ygrad(
             g,
+            out,
             err,
-            ERROR_BADPARM,
-            "gcamComputeGradient: writing the smoothed y gradient (GCAM_YGRAD_AFTER) is not ported yet (larmorx)",
+            env,
+            gcam,
+            gca,
+            mri,
+            parms,
+            "after",
+            "smoothed y gradient",
+            i,
         )?;
+    }
+    if grad_files {
+        let prefix = format!("{}_", parms.base_name);
+        write_gradient_files(g, out, err, env, gcam, parms, &prefix, "", i)?;
     }
     Ok(())
 }

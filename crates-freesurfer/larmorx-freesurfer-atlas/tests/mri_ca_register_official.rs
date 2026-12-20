@@ -51,6 +51,8 @@ fn masked(b: &[u8]) -> Vec<u8> {
             line.rfind(" tsec ").map(|k| k + 6)
         } else if let Some(k) = line.find(" tmin = ") {
             Some(k + 8)
+        } else if let Some(k) = line.find(" interval took ") {
+            Some(k + 15)
         } else {
             [
                 "GCAMregister done in ",
@@ -594,5 +596,274 @@ fn histo_norm_and_class_renormalization_give_the_official_outputs() {
             let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
             assert_eq!(hex(&m3z), CROSSNEW_M3Z_SHA256, "{what}");
         }
+    }
+}
+
+/// `-cross-sequence-new` with a previous morph (`-X init.m3z`, the case's GCAMinit morph written by
+/// `careg_probe`'s `write`) on the -renorm_map case (relay 74; `program.py`'s
+/// `mapren-crossnew-prev`): FreeSurfer passes the morph without inverting it, so each voxel's two
+/// lookups fail (`error: No such file or directory` and `error: TransformSample: gcam has not been
+/// inverted! ` for each, 393,216 lines) and nothing is renormalized.
+const CROSSPREV_INIT_SHA256: &str =
+    "d550dc481dc28a9e9ff4d63bb82d67dfdf2fb74b3caa02a4a7be5365fb7b730a";
+const CROSSPREV_STDOUT_SHA256: &str =
+    "afe1cc4252d2771e5e41c5b4d8d8e2d16205cf34813c029a262b5ad62fd82eed";
+const CROSSPREV_STDERR_SHA256: &str =
+    "8bd598cb5ab8b953ed09f7ccc7dbf6b9d4caa3cce5be41550db795ddba88f034";
+const CROSSPREV_M3Z_SHA256: &str =
+    "187767f487bcc134f2fd05100243e10f68c613b6106ec84ea00af63ccb8133a6";
+
+/// `reproduce` gives the official outputs at 1 and 3 threads; the default inverts the morph first
+/// and renormalizes, with FS-1358's notice.
+#[test]
+fn class_renormalization_with_a_previous_morph_gives_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::mapren_inputs(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let init: Vec<String> = [
+        "mapren.mgh",
+        "-",
+        "mapren.gca",
+        "mapren.lta",
+        "write",
+        "init.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (status, _, err) = probe::run(UpstreamDefects::Fix, 1, &init, Some(dir.path()), &env);
+    assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+    let m = std::fs::read(dir.path().join("init.m3z")).unwrap();
+    assert_eq!(hex(&m), CROSSPREV_INIT_SHA256, "the probe's init.m3z");
+    let args: Vec<String> = [
+        "-cross-sequence-new",
+        "-X",
+        "init.m3z",
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "mapren.lta",
+        "mapren.mgh",
+        "mapren.gca",
+        "out.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    for (mode, threads) in [
+        (UpstreamDefects::Reproduce, 1),
+        (UpstreamDefects::Reproduce, 3),
+        (UpstreamDefects::Fix, 2),
+    ] {
+        // the files the -X path writes are new in each run, as in FreeSurfer's (their `stat` sets
+        // the errno its messages then print)
+        for f in ["out.invalid.mgz", "out.status.mgz"] {
+            let _ = std::fs::remove_file(dir.path().join(f));
+        }
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let mut notes = Vec::new();
+        g.notices.print(&mut notes);
+        let notes = String::from_utf8_lossy(&notes).to_string();
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}");
+        let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+        if matches!(mode, UpstreamDefects::Reproduce) {
+            assert_eq!(hex(&masked(&out)), CROSSPREV_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), CROSSPREV_STDERR_SHA256, "{what}");
+            assert_eq!(hex(&m3z), CROSSPREV_M3Z_SHA256, "{what}");
+            assert!(!notes.contains("FS-1358"), "{what}: {notes}");
+        } else {
+            assert!(notes.contains("FS-1358"), "{what}: {notes}");
+            assert!(err.len() < 1000, "{what}: no failed lookup");
+            assert!(
+                String::from_utf8_lossy(&out).contains("CSF (0): peak at "),
+                "{what}: the classes' histograms"
+            );
+            assert_ne!(hex(&m3z), CROSSPREV_M3Z_SHA256, "{what}");
+        }
+    }
+}
+
+/// `-twm` with three control points in tkregister RAS on the small case (relay 74; the file of
+/// `program.py`'s probe `p-twm` `in3.dat`): the official outputs at 1 and 3 threads in both modes,
+/// `twm.morphed.mgz` (the control points' volume morphed to the atlas, written at each label term
+/// call) included.
+const TWM_STDOUT_SHA256: &str = "e208b6200d430b25da910a844a97fe4ceea2a61085074dab569c218596f1c0fe";
+const TWM_STDERR_SHA256: &str = "3dbade1f7b8b036f8217665d1eac25189a6f508dbe4b5f8127d0c5391e5934c8";
+const TWM_M3Z_SHA256: &str = "d0fb9114d5e3d1b58ab7f11b584ee99178e8c8c1f138b904ce83446c03df46f0";
+const TWM_MORPHED_SHA256: &str = "6523e9d902d6d2e9722f50e3bc055a12a6c4569847fcf09a25a57d6809766ae0";
+
+#[test]
+fn temporal_white_matter_points_give_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    std::fs::write(
+        dir.path().join("in3.dat"),
+        "0 0 0\n5 3 -2\n-4 -2 1\ninfo\nnumpoints 3\nuseRealRAS 0\n",
+    )
+    .unwrap();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = ["-twm", "in3.dat", "-levels", "1", "-n", "1"]
+        .iter()
+        .chain(ARGS.iter().filter(|a| **a != "-nobigventricles"))
+        .map(|s| s.to_string())
+        .collect();
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        for threads in [1, 3] {
+            // the morphed copy is a new file in each run, as in FreeSurfer's
+            let _ = std::fs::remove_file(dir.path().join("twm.morphed.mgz"));
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = run_with(
+                &mut g,
+                &args,
+                &env,
+                Some(dir.path()),
+                threads,
+                &mut out,
+                &mut err,
+            );
+            let what = format!("{mode:?} at {threads} threads");
+            assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+            assert_eq!(hex(&masked(&out)), TWM_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), TWM_STDERR_SHA256, "{what}");
+            let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+            assert_eq!(hex(&m3z), TWM_M3Z_SHA256, "{what}");
+            let m = std::fs::read(dir.path().join("twm.morphed.mgz")).unwrap();
+            assert_eq!(hex(&m), TWM_MORPHED_SHA256, "{what}");
+        }
+    }
+}
+
+/// `-bigventricles` on the `-renorm_map` case's inputs (relay 75; `program.py`'s
+/// `MAPREN["bigvent"]`, its official pins by `--pins`): the ventricles registered three times
+/// (`GCAMregisterVentricles`), `v.mgz` (the last grown ventricle estimate). Reproduce at 3
+/// threads: the official outputs; the default (1 thread): FS-20 corrected, so the ventricle and caudate
+/// histograms count their samples and the robust fits set the threshold (FreeSurfer's count none
+/// on integer images: `caudate distribution could not be robustly estimated`).
+const BIGVENT_STDOUT_SHA256: &str =
+    "52ec3ebfeeac7d298c006fdd5dfbf1d7d8161e3f7d844dd6d92e4dcaecfad032";
+const BIGVENT_STDERR_SHA256: &str =
+    "f0146e5f0f0338cd0f8c6ebd038acdc880633a1369ad28cab7e1db57c5e3f8b7";
+const BIGVENT_M3Z_SHA256: &str = "08653a8b5e2f6b426cd21d4c8114450db4dbe6af7c20bbfcc7060e05ab387ac8";
+const BIGVENT_V_SHA256: &str = "5e0e866c463581a023afd9b270ddfd6620b31ddf6b31c45bb75d796690641ee9";
+
+#[test]
+fn big_ventricles_give_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::mapren_inputs(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = [
+        "-bigventricles",
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "mapren.lta",
+        "mapren.mgh",
+        "mapren.gca",
+        "out.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    // two runs (the 16,384-average smoothing of the ventricles' descent is slow in a debug build):
+    // the official outputs at 3 threads, the default at 1
+    for (mode, threads) in [(UpstreamDefects::Reproduce, 3), (UpstreamDefects::Fix, 1)] {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let mut notes = Vec::new();
+        g.notices.print(&mut notes);
+        let notes = String::from_utf8_lossy(&notes).to_string();
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+        let v = std::fs::read(dir.path().join("v.mgz")).unwrap();
+        if matches!(mode, UpstreamDefects::Reproduce) {
+            assert_eq!(hex(&masked(&out)), BIGVENT_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), BIGVENT_STDERR_SHA256, "{what}");
+            assert_eq!(hex(&m3z), BIGVENT_M3Z_SHA256, "{what}");
+            assert_eq!(hex(&v), BIGVENT_V_SHA256, "{what}");
+        } else {
+            assert!(notes.contains("FS-20"), "{what}: {notes}");
+            assert!(
+                String::from_utf8_lossy(&out).contains("using robust Gaussian fitting"),
+                "{what}: the histograms' fits"
+            );
+            assert_ne!(hex(&m3z), BIGVENT_M3Z_SHA256, "{what}");
+        }
+    }
+}
+
+/// `-W 1` on the small case with a short schedule (relay 75; `program.py`'s `SMALL["W"]`): the
+/// files FreeSurfer writes with `DIAG_WRITE` (the target views and volume, a snapshot and its
+/// three views at each step, the log, the morph), one SHA-256 over their names and contents,
+/// from the official run of `program.py` (its licence guard scanned every output: no match), at
+/// 1 and 4 threads in reproduce.
+const W_FILES_SHA256: &str = "15c5e824e0ad66912d3ff1c56da20dfa25d663830324873f8e37f00886af67ba";
+
+#[test]
+fn diagnostic_writes_give_the_official_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = ["-W", "1", "-levels", "1", "-n", "2"]
+        .iter()
+        .chain(ARGS.iter().filter(|a| **a != "-nobigventricles"))
+        .map(|s| s.to_string())
+        .collect();
+    for threads in [1, 4] {
+        for e in std::fs::read_dir(dir.path()).unwrap() {
+            let _ = std::fs::remove_file(e.unwrap().path());
+        }
+        probe::small_inputs(dir.path());
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(status, 0, "{threads}: {}", String::from_utf8_lossy(&err));
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|n| !n.starts_with("small."))
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 26, "{threads}: {names:?}");
+        let mut h = Sha256::new();
+        for n in &names {
+            h.update(n.as_bytes());
+            h.update([0u8]);
+            h.update(Sha256::digest(std::fs::read(dir.path().join(n)).unwrap()));
+        }
+        let got: String = h.finalize().iter().map(|x| format!("{x:02x}")).collect();
+        assert_eq!(got, W_FILES_SHA256, "{threads} threads: the written files");
     }
 }

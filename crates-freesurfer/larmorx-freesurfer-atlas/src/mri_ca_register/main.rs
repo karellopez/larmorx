@@ -33,7 +33,8 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{
-    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477, FS_1483,
+    FS_271, FS_1347, FS_1348, FS_1358, FS_1359, FS_1360, FS_1361, FS_1362, FS_1409, FS_1410,
+    FS_1411, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
@@ -68,7 +69,9 @@ use larmorx_freesurfer_gca::flash::{
     gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
     gca_renormalize_to_flash,
 };
-use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_source_voxel_to_prior};
+use larmorx_freesurfer_gca::gca::{
+    GCA_FLASH, GCA_PARAM, Gca, gca_prior_to_node, gca_source_voxel_to_prior,
+};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcam::{
     CURRENT_POSITIONS, GCAM_AREA_INVALID, GCAM_INVALID, GCAM_POSITION_INVALID, GCAM_STATUS, Gcam,
@@ -82,10 +85,14 @@ use larmorx_freesurfer_gca::gcam_init::{
     gcam_ignore_zero, gcam_init, gcam_init_previous, gcam_set_label_status, gcam_set_status,
 };
 use larmorx_freesurfer_gca::gcam_parms::{
-    GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
+    GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms, TwmVolume,
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
+use larmorx_freesurfer_gca::gcam_snapshot::{
+    DiagWrite, gcam_build_most_likely_volume, write_target,
+};
 use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
+use larmorx_freesurfer_gca::gcam_ventricles::gcam_register_ventricles;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
@@ -98,24 +105,27 @@ use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::gca_map_renormalize_with_alignment;
-use larmorx_freesurfer_gca::samples::template_to_prior_matrix;
+use larmorx_freesurfer_gca::samples::{gca_find_gc, template_to_prior_matrix};
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read, transform_sample,
     transform_sample_inverse_float,
 };
+use larmorx_freesurfer_io::ctrpoints::{ControlInfo, mri_read_control_points};
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{
-    MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
+    MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
+use larmorx_freesurfer_mri::vol_geom::world_to_voxel;
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
-use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_clone, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
     MAX_CMA_LABEL, MAX_CMA_LABELS, Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
-    Right_Cerebral_White_Matter, is_unknown,
+    Right_Cerebral_White_Matter, is_lh_class, is_rh_class, is_unknown,
 };
+use larmorx_freesurfer_volume::coords::surface_ras_to_voxel;
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
 use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
@@ -867,6 +877,164 @@ fn read_label_intensities(
         );
     }
     Ok((scales, offsets))
+}
+
+/// `-twm <file>` (`main` 546-619; relay 74): the temporal lobe white matter control points
+/// (`MRIreadControlPoints`: a control point file or a label) marked in a byte volume of the
+/// input's geometry (`parms.mri_twm`, the label term's), each point's voxel (tkregister RAS:
+/// `MRIsurfaceRASToVoxel`; scanner RAS: `MRIworldToVoxel`; any other `useRealRAS` ends the
+/// program, `MRI3dUseFileControlPoints has bad useRealRAS flag <n>`) rounded; inside the volume
+/// it is set to 1 and the input's first frame there to the mean of the atlas's white matter class
+/// (the point's hemisphere by its prior's left and right priors, `GCAisLeftHemisphere`; the class
+/// at its node, `GCAfindSourceGC`; 100 when the node has none), through the `-T` transform as read
+/// (not yet inverted). Points outside: `!!!!! <n> control points rejected for being out of bounds
+/// !!!!!!` as an error (FS-1359); then `<k> temporal lobe white matter control points read from
+/// file <file>` (`k` the voxels set, each once). FS-1360: no `-T`; FS-1361: a point outside the
+/// atlas's prior grid; FS-1362: a file that does not read.
+fn twm_control_points(
+    g: &mut Globals,
+    r: &mut Run,
+    gca: &Gca,
+    mri_inputs: &mut Mri,
+    transform: Option<&mut Transform>,
+    fname: &str,
+) -> Result<Mri, Fatal> {
+    let mut twm = mri_alloc(
+        g,
+        r.out,
+        r.err,
+        mri_inputs.vg.width,
+        mri_inputs.vg.height,
+        mri_inputs.vg.depth,
+        MRI_UCHAR,
+    )?;
+    mri_copy_header(g, r.out, r.err, mri_inputs, Some(&mut twm))?;
+    let mut info = ControlInfo::default();
+    let points = mri_read_control_points(g, r.env, r.out, r.err, r.dir, fname, &mut info)?;
+    let (points, nctrl) = match points {
+        Some(p) => {
+            let n = info.count.max(0);
+            (p, n)
+        }
+        None => {
+            // FS-1362: the point count main never set (memory contents; FreeSurfer's runs: none)
+            g.notices.add(
+                &FS_1362,
+                format!("-twm {fname}: the control points do not read; FreeSurfer's point count is memory it never wrote (its runs: no point); larmorx reads none"),
+            );
+            (Vec::new(), 0)
+        }
+    };
+    // FS-1360: without -T FreeSurfer has no transform yet here (it crashes at the first point
+    // inside the volume); by default the identity the program uses later without -T
+    let no_transform = transform.is_none();
+    let mut identity = if no_transform {
+        transform_alloc(g, r.out, r.err, LINEAR_VOX_TO_VOX, None)?
+    } else {
+        None
+    };
+    let mut transform = match transform {
+        Some(t) => Some(t),
+        None => identity.as_mut(),
+    };
+    let tal = template_to_prior_matrix(gca);
+    let (w, h, d) = (twm.vg.width, twm.vg.height, twm.vg.depth);
+    let (mut count, mut bad) = (0i32, 0i32);
+    for i in 0..nctrl as usize {
+        let Some(p) = points.get(i).copied() else {
+            break;
+        };
+        let v = match info.use_real_ras {
+            0 => surface_ras_to_voxel(g, r.out, r.err, &mut twm.vg, p.x, p.y, p.z)?.1,
+            1 => {
+                let (a, b, c) = world_to_voxel(g, r.out, r.err, &mut twm.vg, p.x, p.y, p.z)?;
+                [a, b, c]
+            }
+            u => {
+                return Err(error_exit(
+                    g,
+                    r,
+                    ERROR_BADPARM,
+                    &format!("MRI3dUseFileControlPoints has bad useRealRAS flag {u}\n"),
+                ));
+            }
+        };
+        let (x, y, z) = (nint(g, v[0]), nint(g, v[1]), nint(g, v[2]));
+        if !(x >= 0 && x < w && y >= 0 && y < h && z >= 0 && z < d) {
+            bad += 1;
+            continue;
+        }
+        if mri_get_vox_val(g, r.err, &twm, x, y, z, 0, 0)? == 0.0 {
+            count += 1;
+        }
+        mri_set_vox_val(g, r.err, &mut twm, x, y, z, 0, 1.0, 0)?;
+        if no_transform {
+            g.notices.add(
+                &FS_1360,
+                "-twm without -T: FreeSurfer looks the control points up through a transform it has not made yet and crashes; larmorx uses the identity, as the program does later without -T".to_string(),
+            );
+            if g.notices.reproduce() {
+                return Err(Fatal::Exit(SEGFAULT));
+            }
+        }
+        let Some(t) = transform.as_deref_mut() else {
+            return Err(Fatal::Exit(1));
+        };
+        // GCAisLeftHemisphere: getGCAP's prior point
+        let (pc, pp) = gca_source_voxel_to_prior(g, r.out, r.err, r.env, gca, &tal, t, [x, y, z])?;
+        if pc != NO_ERROR {
+            g.notices.add(
+                &FS_1361,
+                format!("-twm: the control point at voxel ({x}, {y}, {z}) falls outside the atlas's prior grid: FreeSurfer reads its hemisphere through a null prior and crashes; larmorx reads the nearest prior point"),
+            );
+            if g.notices.reproduce() {
+                return Err(Fatal::Exit(SEGFAULT));
+            }
+        }
+        let (mut lh_prior, mut rh_prior) = (0.0f32, 0.0f32);
+        if let Some(gcap) = gca.prior(pp[0], pp[1], pp[2]) {
+            let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
+            for n in 0..nl {
+                if is_lh_class(i32::from(gcap.labels[n])) {
+                    lh_prior = sse::add(lh_prior, gcap.priors[n]);
+                } else if is_rh_class(i32::from(gcap.labels[n])) {
+                    rh_prior = sse::add(rh_prior, gcap.priors[n]);
+                }
+            }
+        }
+        let label = if lh_prior > rh_prior {
+            Left_Cerebral_White_Matter
+        } else {
+            Right_Cerebral_White_Matter
+        };
+        // GCAfindSourceGC: GCAsourceVoxelToNode (its code always NO_ERROR), the class at the node
+        let (_, np) = gca_source_voxel_to_prior(g, r.out, r.err, r.env, gca, &tal, t, [x, y, z])?;
+        let nn = gca_prior_to_node(g, gca, np);
+        let val = match gca_find_gc(gca, nn[0], nn[1], nn[2], label) {
+            Some(gc) => gc.means[0],
+            None => 100.0,
+        };
+        mri_set_vox_val(g, r.err, mri_inputs, x, y, z, 0, val, 0)?;
+    }
+    if bad > 0 {
+        // FS-1359: FreeSurfer's message gives no number for its `%d` (a register's contents,
+        // different in each run); larmorx the points rejected
+        g.notices.add(
+            &FS_1359,
+            format!("-twm: {bad} control points out of bounds: FreeSurfer's message prints a number it was never given (different in each run); larmorx prints how many"),
+        );
+        log::error_printf(
+            g,
+            r.err,
+            ERROR_BADFILE,
+            &format!("!!!!! {bad} control points rejected for being out of bounds !!!!!!\n"),
+        );
+    }
+    let _ = writeln!(
+        r.out,
+        "{count} temporal lobe white matter control points read from file {fname}"
+    );
+    Ok(twm)
 }
 
 /// `-X <morph>` / `-L <morph> <registration>` (`main` 732-772; relay 71): the morph read
@@ -1998,6 +2166,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let gca_fname = argv[at + ninputs].clone();
     let out_fname = argv[at + ninputs + 1].clone();
     parms.base_name = file_name_remove_extension(&file_name_only(&out_fname));
+    // the snapshots' folder and image views (-W, relay 75)
+    parms.diag = Some(DiagWrite {
+        dir: r.dir.map(Path::to_path_buf),
+        views: crate::views::mri_write_image_views,
+    });
     let _ = writeln!(r.out, "logging results to {}.log", parms.base_name);
     let start = Timer::new();
     // the inputs, one frame each
@@ -2306,12 +2479,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         mri_erase_border_planes(g, r.err, &mut seg, 1)?;
         gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, -1)?;
     }
-    if o.twm_fname.is_some() {
-        return Err(not_ported(
-            g,
-            r,
-            "-twm (the temporal white matter control points)",
-        ));
+    if let Some(fname) = o.twm_fname.clone() {
+        let twm = twm_control_points(g, r, &gca, &mut mri_inputs, o.transform.as_mut(), &fname)?;
+        parms.twm = Some(TwmVolume {
+            mri: std::sync::Arc::new(twm),
+            dir: r.dir.map(Path::to_path_buf),
+            env: r.env.clone(),
+        });
     }
     if let Some(fname) = o.tissue_parms_fname.clone() {
         // the FLASH forward model
@@ -2453,11 +2627,25 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             false,
         )?;
         if parms.write_iterations != 0 {
-            return Err(not_ported(
+            // -W: the temporal lobe atlas's most likely volume on a clone of the input (whose
+            // extent must be the atlas's), its last frame alone, as <base>_target
+            let mut m = mri_clone(g, r.out, r.err, &mri_inputs, None)?
+                .into_new()
+                .expect("a clone");
+            gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca_tl, &mut m)?;
+            let diag = parms.diag.clone().expect("set after the options");
+            let base = parms.base_name.clone();
+            write_target(
                 g,
-                r,
-                "-TL with -W (the atlas's most likely volume)",
-            ));
+                r.out,
+                r.err,
+                r.env,
+                &diag,
+                m,
+                Some("careg"),
+                &format!("{base}_target"),
+                &format!("{base}_target.mgz"),
+            )?;
         }
         gcam_register(
             g,
@@ -2591,8 +2779,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &mut transform,
             )?;
         } else {
-            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name; not
-            // inverted first, as FreeSurfer's main does not)
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name).
+            // FS-1358 (rule A): FreeSurfer's main does not invert it first (its -renorm_map path
+            // does), so every voxel's lookup fails ("TransformSample: gcam has not been
+            // inverted!", twice per voxel and class) and nothing is renormalized; larmorx inverts
+            // it on the input's grid, as -renorm_map's path; `reproduce` keeps FreeSurfer's run
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
             if ty != MORPH_3D_TYPE {
@@ -2601,6 +2792,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     r,
                     "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
                 ));
+            }
+            if !g.notices.reproduce() {
+                g.notices.add(
+                    &FS_1358,
+                    "-cross-sequence-new with a previous morph: FreeSurfer uses the morph without inverting it, so no voxel is looked up and nothing is renormalized; larmorx inverts it first".to_string(),
+                );
+                gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             }
             let mut trans = Transform::new(
                 MORPH_3D_TYPE,
@@ -2633,7 +2831,24 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_conditional_densities(g, &mut gca, o.regularize_mean);
     }
     if parms.write_iterations != 0 {
-        return Err(not_ported(g, r, "-W (the target volumes and snapshots)"));
+        // -W: the target, the input itself when morphing from the atlas (-FROM_ATLAS), else the
+        // atlas's most likely volume (a float volume of the atlas's extent with the input's
+        // header), as <base>_target views and <base>_target.mgz
+        let diag = parms.diag.clone().expect("set after the options");
+        let base = parms.base_name.clone();
+        let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
+        let m = if parms.diag_morph_from_atlas != 0 {
+            mri_copy(g, r.out, r.err, &mri_inputs, None)?
+                .into_new()
+                .expect("a copy")
+        } else {
+            let a = &gcam.atlas;
+            let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
+            mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
+            gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
+            m
+        };
+        write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
     }
     if o.reset {
         gcam_copy_node_positions(g, r.err, &mut gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
@@ -2671,7 +2886,45 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if o.handle_expanded_ventricles {
-        return Err(not_ported(g, r, "-bigventricles (GCAMregisterVentricles)"));
+        // the morph inverted (`TransformInvert`: GCAMinit's index volumes kept when they exist),
+        // the ventricles registered three times with these parameters, then the parameters back
+        // (`start_t` kept) and the current positions made the original ones
+        gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+        let old_parms = parms.clone();
+        parms.l_log_likelihood = 0.05;
+        parms.tol = 0.01;
+        parms.l_label = 0.0;
+        // FreeSurfer: "defaults to 10 when renormalizing by alignment"
+        parms.l_smoothness = 1.0;
+        parms.uncompress = 0;
+        parms.ratio_thresh = 0.25;
+        parms.navgs = 16 * 1024;
+        parms.integration_type = GCAM_INTEGRATE_OPTIMAL;
+        parms.noneg = 0;
+        let _ = writeln!(r.out, "registering ventricular system...");
+        for _ in 0..3 {
+            gcam_register_ventricles(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gcam,
+                &gca,
+                &loc,
+                &mri_inputs,
+                &mut parms,
+            )?;
+        }
+        let start_t = parms.start_t;
+        parms = old_parms;
+        parms.start_t = start_t;
+        let _ = writeln!(
+            r.out,
+            "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+        );
+        gcam_copy_node_positions(g, r.err, &mut gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
+        gcam_store_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     }
     gcam_compute_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     gcam_register(
@@ -2687,6 +2940,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         &mut parms,
         None,
     )?;
+    // -align-after with -W: the log the renormalization appends to, then the next registration's
+    let mut align_log: Option<std::fs::File> = None;
     if o.renormalize_align_after {
         let old_diag = g.gdiag;
         if parms.write_iterations == 0 {
@@ -2697,7 +2952,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         // measurement)
         gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
         if g.gdiag & DIAG_WRITE != 0 {
-            return Err(not_ported(g, r, "-align-after's log file"));
+            // -W: the log appended to (FreeSurfer's parms.log_fp, kept open for the next
+            // registration, which closes it)
+            let name = format!("{}.log", parms.base_name);
+            align_log = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(resolve(r.dir, &name))
+                .ok();
         }
         // no -align before it: the first (and last) renormalization, without the scales
         let _ = writeln!(
@@ -2706,12 +2968,54 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
         let mytimer = Timer::new();
         let base_name = parms.base_name.clone();
-        map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
+        gca_map_renormalize_with_alignment(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gca,
+            &mri_inputs,
+            &gcam,
+            align_log.as_mut().map(|f| f as &mut dyn Write),
+            Some(&base_name),
+            -1,
+        )?;
         let _ = writeln!(
             r.out,
             "GCAmapRenormalizeWithAlignment() took {} min",
             cf("%g", (mytimer.milliseconds() as f64 / 1000.0) / 60.0)
         );
+        if parms.write_iterations != 0 {
+            // -W: the target after the renormalization, as <base>_target views and
+            // <base>_target1.mgz (the input itself with -FROM_ATLAS, as <base>_target.mgz)
+            let diag = parms.diag.clone().expect("set after the options");
+            let base = parms.base_name.clone();
+            if parms.diag_morph_from_atlas != 0 {
+                let m = mri_copy(g, r.out, r.err, &mri_inputs, None)?
+                    .into_new()
+                    .expect("a copy");
+                let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
+                write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
+            } else {
+                let a = &gcam.atlas;
+                let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
+                mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
+                gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
+                let (name, file) = (format!("{base}_target"), format!("{base}_target1.mgz"));
+                write_target(
+                    g,
+                    r.out,
+                    r.err,
+                    r.env,
+                    &diag,
+                    m,
+                    Some("careg"),
+                    &name,
+                    &file,
+                )?;
+            }
+        }
         g.gdiag = old_diag;
         if let Some(name) = o.write_gca_fname.clone() {
             let _ = writeln!(r.out, "writing normalized gca to {name}...");
@@ -2733,7 +3037,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &loc,
                 &mri_inputs,
                 &mut parms,
-                None,
+                align_log.take(),
             )?;
             let _ = writeln!(
                 r.out,
@@ -2783,7 +3087,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &loc,
             &mri_inputs,
             &mut parms,
-            None,
+            align_log.take(),
         )?;
     }
     // the atlas's file name kept in the morph

@@ -1,0 +1,315 @@
+{
+ "tool": "mri_ca_register",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.3 (mri_ca_register, the whole program)",
+ "commit": "9aa818d1ab93",
+ "date": "2026-12-20",
+ "platform": "Linux x86_64",
+ "program": [
+  {
+   "cases": 72,
+   "threads": 1,
+   "official_ok": 72,
+   "reproduce_identical": 72,
+   "fix_identical": 47,
+   "not_ported": 0,
+   "fix_noted": 25
+  },
+  {
+   "cases": 72,
+   "threads": 4,
+   "official_ok": 72,
+   "reproduce_identical": 72,
+   "fix_identical": 47,
+   "not_ported": 0,
+   "fix_noted": 25
+  }
+ ],
+ "sets": [
+  {
+   "set": "init",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "terms",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "label",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "grad",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "fots",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "level",
+   "threads": 4,
+   "runs": 2,
+   "official_ok": 2,
+   "reproduce_identical": 2,
+   "fix_identical": 2
+  },
+  {
+   "set": "small",
+   "threads": 4,
+   "runs": 1,
+   "official_ok": 1,
+   "reproduce_identical": 1,
+   "fix_identical": 1
+  },
+  {
+   "set": "descent",
+   "threads": 4,
+   "runs": 1,
+   "official_ok": 1,
+   "reproduce_identical": 1,
+   "fix_identical": 1
+  }
+ ],
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0015-mri_ca_register",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "memory": [
+  {
+   "case": "recon-all-short",
+   "mode": "reproduce",
+   "larmorx_mib": 1206.6,
+   "freesurfer_mib": 1277.3
+  },
+  {
+   "case": "recon-all-short",
+   "mode": "fix",
+   "larmorx_mib": 1206.6,
+   "freesurfer_mib": 1277.3
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01",
+   "threads": {
+    "1-fix": {
+     "threads": 1,
+     "mode": "fix",
+     "runs": 3,
+     "official_s": [
+      5530.3,
+      4422.9,
+      4594.3
+     ],
+     "port_s": [
+      3490.8,
+      3313.3,
+      3231.5
+     ],
+     "official_median_s": 4594.3,
+     "port_median_s": 3313.3,
+     "port_slowest_s": 3490.8,
+     "official_fastest_s": 4422.9
+    },
+    "1": {
+     "threads": 1,
+     "mode": "reproduce",
+     "runs": 2,
+     "official_s": [
+      5309.0,
+      4194.6
+     ],
+     "port_s": [
+      3256.2,
+      2813.8
+     ],
+     "official_median_s": 4751.8,
+     "port_median_s": 3035.0,
+     "port_slowest_s": 3256.2,
+     "official_fastest_s": 4194.6
+    },
+    "4-fix": {
+     "threads": 4,
+     "mode": "fix",
+     "runs": 3,
+     "official_s": [
+      2672.2,
+      2724.8,
+      2472.0
+     ],
+     "port_s": [
+      1539.6,
+      1567.6,
+      1523.6
+     ],
+     "official_median_s": 2672.2,
+     "port_median_s": 1539.6,
+     "port_slowest_s": 1567.6,
+     "official_fastest_s": 2472.0
+    },
+    "4": {
+     "threads": 4,
+     "mode": "reproduce",
+     "runs": 3,
+     "official_s": [
+      2122.8,
+      1978.9,
+      1923.7
+     ],
+     "port_s": [
+      1313.7,
+      1242.9,
+      1366.3
+     ],
+     "official_median_s": 1978.9,
+     "port_median_s": 1313.7,
+     "port_slowest_s": 1366.3,
+     "official_fastest_s": 1923.7
+    },
+    "8-fix": {
+     "threads": 8,
+     "mode": "fix",
+     "runs": 3,
+     "official_s": [
+      2335.6,
+      2239.9,
+      2018.5
+     ],
+     "port_s": [
+      1309.4,
+      1430.3,
+      1085.2
+     ],
+     "official_median_s": 2239.9,
+     "port_median_s": 1309.4,
+     "port_slowest_s": 1430.3,
+     "official_fastest_s": 2018.5
+    },
+    "8": {
+     "threads": 8,
+     "mode": "reproduce",
+     "runs": 3,
+     "official_s": [
+      1674.9,
+      1790.2,
+      2349.5
+     ],
+     "port_s": [
+      932.2,
+      1351.7,
+      1006.6
+     ],
+     "official_median_s": 1790.2,
+     "port_median_s": 1006.6,
+     "port_slowest_s": 1351.7,
+     "official_fastest_s": 1674.9
+    }
+   }
+  }
+ ],
+ "memory_speed_measured": "runs, replays and memory at 9aa818d1 (relay 73); speed on recon-all's call of ds000005 (classic): reproduce at 8 and 4 threads relay 70's build, at 1 thread relay 71's (130968e8), the default (fix) relay 72's build 316d5ce3 of 731061ff; every timed pair gave the same morph and intensities; each figure FreeSurfer and the port alternating in one boxed loop, the same thread count on both sides"
+}

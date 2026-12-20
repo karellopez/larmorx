@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE help [
+<!ENTITY lt "#38;#60;">
+<!ENTITY gt "&#62;">
+<!ENTITY amp "&#38;#38;">
+<!ELEMENT help (name , synopsis , description , arguments+ , outputs* , example* , bugs* , reporting* , see-also*)*>
+<!ELEMENT name (#PCDATA)>
+<!ELEMENT synopsis (#PCDATA)>
+<!ELEMENT description (#PCDATA)>
+<!ELEMENT arguments (positional* , required-flagged* , optional-flagged*)*>
+<!ELEMENT positional (intro* , argument* , explanation*)*>
+<!ELEMENT required-flagged (intro* , argument* , explanation*)*>
+<!ELEMENT optional-flagged (intro* , argument* , explanation*)*>
+<!ELEMENT intro (#PCDATA)>
+<!ELEMENT argument (#PCDATA)>
+<!ELEMENT explanation (#PCDATA)>
+<!ELEMENT outputs (output* , explanation*)>
+<!ELEMENT output (#PCDATA)>
+<!ELEMENT example (#PCDATA)>
+<!ELEMENT bugs (#PCDATA)>
+<!ELEMENT reporting (#PCDATA)>
+<!ELEMENT see-also (#PCDATA)>
+]>
+
+<help>
+	<name>mris_sphere</name>
+	<synopsis>mris_sphere [options] &lt;surface file&gt; &lt;patch file name&gt; &lt;output patch&gt;</synopsis>
+	<description>This program will add a template into an average surface</description>
+  <arguments>
+    <positional>
+      <argument>surface file</argument>
+      <argument>patch file name</argument>
+      <argument>output patch</argument>
+    </positional>
+    <required-flagged>
+      <intro>********************************************************</intro>
+    </required-flagged>
+    <optional-flagged>
+      <intro>********************************************************</intro>
+      <argument>-t xform </argument>
+      <explanation>Apply xform to the surface</explanation>
+      <argument>-o origname </argument>
+      <explanation>Eg, white</explanation>
+      <argument>-p max_passes </argument>
+      <explanation> max passes </explanation>
+      <argument>-q </argument>
+      <explanation>remove negative = 0</explanation>
+      <argument>-l </argument>
+      <explanation>set load=1</explanation>
+      <argument>-s scale </argument>
+      <explanation>scale brain by scale</explanation>
+      <argument>-left-right-reverse </argument>
+      <explanation>Left-right reverse the input (good for topofit)</explanation>
+      <argument>-threads threads </argument>
+      <explanation>Set number of OpenMP threads</explanation>
+      <argument>-no-vol-geom</argument>
+      <explanation>Do not save with volume geom (good for spheres)</explanation>
+      <argument>-w No-of-iters-skip</argument>
+      <explanation>write out a snapshot of every nth iter</explanation>
+      <argument>See code for more </argument>
+      <explanation>See code for more</explanation>
+    </optional-flagged>
+  </arguments>
+  <reporting>Report bugs to &lt;freesurfer@nmr.mgh.harvard.edu&gt;</reporting>
+</help>
+

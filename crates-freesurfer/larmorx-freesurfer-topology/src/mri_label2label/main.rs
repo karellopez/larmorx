@@ -52,8 +52,8 @@ use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::version::handle_version_option;
 use larmorx_freesurfer_gca::transform::GcaLtaIo;
 use larmorx_freesurfer_io::label::{
-    LABEL_COORDS_SCANNER_RAS, LABEL_COORDS_TKREG_RAS, Label, label_alloc, label_copy,
-    label_read, label_realloc, label_remove_duplicates, label_remove_overlap, label_write,
+    LABEL_COORDS_SCANNER_RAS, LABEL_COORDS_TKREG_RAS, Label, label_alloc, label_copy, label_read,
+    label_realloc, label_remove_duplicates, label_remove_overlap, label_write,
 };
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_io::registerio::{Register, regio_read_register};
@@ -69,7 +69,7 @@ use larmorx_freesurfer_surf::labelmap::{
     label_fill_unassigned_vertices, label_unassign, read_ico_by_order,
 };
 use larmorx_freesurfer_surf::labelsurf::{
-    label_dilate, label_erode, label_remove_holes_surf, mris_label2mask, mris_label_invert,
+    label_dilate, label_erode, label_remove_holes_surf, mris_label_invert, mris_label2mask,
 };
 use larmorx_freesurfer_surf::metric::average_radius;
 use larmorx_freesurfer_surf::mht::Mht;
@@ -169,7 +169,17 @@ fn read_volume(g: &mut Globals, r: &mut Run, name: &str) -> Result<Option<Mri>, 
 
 /// `MRIwrite(mri, name)`: its status.
 fn write_volume(g: &mut Globals, r: &mut Run, mri: &mut Mri, name: &str) -> Result<i32, Fatal> {
-    mri_write(g, r.out, r.err, r.env, r.dir, mri, name, None, MGZ_INTENT_UNKNOWN)
+    mri_write(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        mri,
+        name,
+        None,
+        MGZ_INTENT_UNKNOWN,
+    )
 }
 
 /// `LabelRead(NULL, name)`.
@@ -224,7 +234,9 @@ struct FirstPoint(Vec<i32>);
 impl FirstPoint {
     fn new(area: &Label, nvertices: i32) -> FirstPoint {
         let mut first = vec![-1i32; usize::try_from(nvertices).unwrap_or(0)];
-        let n = usize::try_from(area.n_points).unwrap_or(0).min(area.lv.len());
+        let n = usize::try_from(area.n_points)
+            .unwrap_or(0)
+            .min(area.lv.len());
         for (k, lv) in area.lv[..n].iter().enumerate() {
             if let Some(f) = usize::try_from(lv.vno).ok().and_then(|v| first.get_mut(v))
                 && *f < 0
@@ -387,7 +399,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let _ = writeln!(r.out, "ERROR: writing label file");
         g.notices.add(
             &FS_1459,
-            format!("{NAME}: the label {trglabelfile} was not written: FreeSurfer ends with status 0"),
+            format!(
+                "{NAME}: the label {trglabelfile} was not written: FreeSurfer ends with status 0"
+            ),
         );
         if !g.notices.reproduce() {
             return Err(Fatal::Exit(1));
@@ -512,7 +526,11 @@ fn volume_mapping(
         Some(trglabelfile.as_bytes()),
     )?;
     trglabel.n_points = srclabel.n_points;
-    let _ = writeln!(r.out, "Starting volumetric mapping {} points", trglabel.n_points);
+    let _ = writeln!(
+        r.out,
+        "Starting volumetric mapping {} points",
+        trglabel.n_points
+    );
 
     let env = r.env.clone();
     let mut m = match &o.reg_file {
@@ -521,7 +539,10 @@ fn volume_mapping(
                 let _ = write!(r.out, "Reading in xmf file {xfm}");
                 let mut lio = GcaLtaIo { env: &env };
                 let lta = lta_read_ex(g, r.out, r.err, r.dir, xfm, &mut lio)?;
-                match lta.and_then(|l| l.xforms.into_iter().next()).and_then(|x| x.m_l) {
+                match lta
+                    .and_then(|l| l.xforms.into_iter().next())
+                    .and_then(|x| x.m_l)
+                {
                     Some(m) => m,
                     None => {
                         return Err(missing(
@@ -587,7 +608,14 @@ fn volume_mapping(
         xyz_src.set_relt(1, 1, s.x);
         xyz_src.set_relt(2, 1, s.y);
         xyz_src.set_relt(3, 1, s.z);
-        matrix_multiply(g, r.out, r.err, Some(&m), Some(&xyz_src), Some(&mut xyz_trg))?;
+        matrix_multiply(
+            g,
+            r.out,
+            r.err,
+            Some(&m),
+            Some(&xyz_src),
+            Some(&mut xyz_trg),
+        )?;
         let t = &mut trglabel.lv[n];
         t.vno = s.vno;
         t.x = xyz_trg.relt(1, 1);
@@ -644,7 +672,15 @@ fn surface_mapping(
         }
         {
             let lio = &mut io(r);
-            label_fill_unassigned_vertices(g, sg, lio, &mut s, &mut srclabel, WHITE_VERTICES, None)?;
+            label_fill_unassigned_vertices(
+                g,
+                sg,
+                lio,
+                &mut s,
+                &mut srclabel,
+                WHITE_VERTICES,
+                None,
+            )?;
         }
         if o.do_rescale {
             let _ = write!(r.out, "Rescaling ... ");
@@ -777,7 +813,10 @@ fn surface_mapping(
 
     let mut paint: Option<(Mris, Option<Mht>)> = None;
     if o.do_paint {
-        let name = format!("{sd}/{srcsubject}/surf/{srchemi}.{}", cs(&o.paint_surf_name));
+        let name = format!(
+            "{sd}/{srcsubject}/surf/{srchemi}.{}",
+            cs(&o.paint_surf_name)
+        );
         let _ = writeln!(r.out, "Painting onto {name}");
         let Some(ps) = read_surface(g, sg, r, &name)? else {
             let _ = writeln!(r.out, "ERROR: could not read {name}");
@@ -969,7 +1008,8 @@ fn surface_mapping(
                         let p = [v.x, v.y, v.z];
                         let out = &mut *r.out;
                         let _ = writeln!(out, "ERROR: srcvtxno = {s} < 0");
-                        let _ = writeln!(out, "trgvtxno = {trgvtxno}, dmin = {}", fg(f64::from(dmin)));
+                        let _ =
+                            writeln!(out, "trgvtxno = {trgvtxno}, dmin = {}", fg(f64::from(dmin)));
                         let _ = writeln!(
                             out,
                             "trgregxyz = {}, {}, {}",
@@ -977,7 +1017,10 @@ fn surface_mapping(
                             fg(f64::from(p[1])),
                             fg(f64::from(p[2]))
                         );
-                        let _ = writeln!(out, "  This means that a vertex in the target surface could");
+                        let _ = writeln!(
+                            out,
+                            "  This means that a vertex in the target surface could"
+                        );
                         let _ = writeln!(out, "  not be mapped to a vertex in the source surface");
                         let _ = writeln!(out, "  because the xyz of the target is outside of the ");
                         let _ = writeln!(out, "  range of the hash table.");
@@ -1043,22 +1086,54 @@ fn surface_mapping(
         let lio = &mut io(r);
         if o.label_ring > 0 {
             let interior = label_copy(g, lio.env, lio.err, &trglabel, None)?;
-            label_dilate(g, lio, &mut trglabel, ts, o.label_ring, CURRENT_VERTICES, None)?;
+            label_dilate(
+                g,
+                lio,
+                &mut trglabel,
+                ts,
+                o.label_ring,
+                CURRENT_VERTICES,
+                None,
+            )?;
             label_remove_overlap(g, &mut trglabel, &interior);
         }
         if o.label_dilate != 0 {
-            label_dilate(g, lio, &mut trglabel, ts, o.label_dilate, CURRENT_VERTICES, None)?;
+            label_dilate(
+                g,
+                lio,
+                &mut trglabel,
+                ts,
+                o.label_dilate,
+                CURRENT_VERTICES,
+                None,
+            )?;
         }
         if o.label_erode != 0 {
             label_erode(g, lio, &mut trglabel, ts, o.label_erode)?;
         }
         if o.label_close != 0 {
-            label_dilate(g, lio, &mut trglabel, ts, o.label_close, CURRENT_VERTICES, None)?;
+            label_dilate(
+                g,
+                lio,
+                &mut trglabel,
+                ts,
+                o.label_close,
+                CURRENT_VERTICES,
+                None,
+            )?;
             label_erode(g, lio, &mut trglabel, ts, o.label_close)?;
         }
         if o.label_open != 0 {
             label_erode(g, lio, &mut trglabel, ts, o.label_open)?;
-            label_dilate(g, lio, &mut trglabel, ts, o.label_open, CURRENT_VERTICES, None)?;
+            label_dilate(
+                g,
+                lio,
+                &mut trglabel,
+                ts,
+                o.label_open,
+                CURRENT_VERTICES,
+                None,
+            )?;
         }
     }
 
@@ -1175,7 +1250,9 @@ fn stand_alone(
                     if !g.notices.reproduce() {
                         return Err(fail(
                             r,
-                            &format!("ERROR: --label-cortex: KeepHipAmyg01 '{keep}' is not a number"),
+                            &format!(
+                                "ERROR: --label-cortex: KeepHipAmyg01 '{keep}' is not a number"
+                            ),
                         ));
                     }
                     0
@@ -1237,7 +1314,9 @@ fn annot_fill_holes(
             return Err(missing(
                 g,
                 r,
-                &format!("--annot-fill-holes: vertex {vno}'s number {segid} is not in the annotation's list"),
+                &format!(
+                    "--annot-fill-holes: vertex {vno}'s number {segid} is not in the annotation's list"
+                ),
             ));
         };
         let v = surf.vertex(vno as usize);

@@ -26,7 +26,8 @@ pub const N: i32 = 32;
 
 /// The cases: each a command line (no blanks inside an argument) and the files it writes.
 pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
-    let map = "--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject trg --regmethod surface";
+    let map =
+        "--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject trg --regmethod surface";
     let c: Vec<(String, Vec<&str>)> = vec![
         (format!("{map} --trglabel o1.label --hemi lh"), vec!["o1.label"]),
         (format!("{map} --trglabel o2.label --hemi lh --norevmap"), vec!["o2.label"]),
@@ -222,7 +223,10 @@ fn positions(g: &mut Globals, p: &Path) -> Vec<[f32; 3]> {
 /// A label file: `(vno, x, y, z, stat)` points (`%.3f`, `%.10f`), the coordinates' kind in its
 /// header.
 fn label(space: &str, pts: &[(i32, [f32; 3], f32)]) -> Vec<u8> {
-    let mut s = format!("#!ascii label  , from subject golden vox2ras={space}\n{}\n", pts.len());
+    let mut s = format!(
+        "#!ascii label  , from subject golden vox2ras={space}\n{}\n",
+        pts.len()
+    );
     for (v, p, st) in pts {
         s.push_str(&format!(
             "{v}  {:.3}  {:.3}  {:.3} {:.10}\n",
@@ -257,8 +261,20 @@ pub fn write_inputs(dir: &Path) {
             std::fs::create_dir_all(dir.join("sd").join(s).join(f)).expect("a folder");
         }
     }
-    let src = |x, y, z| if d2(x, y, z, (16, 16, 16)) < 400 { 255 } else { 0 };
-    let trg = |x, y, z| if d2(x, y, z, (15, 17, 16)) < 324 { 255 } else { 0 };
+    let src = |x, y, z| {
+        if d2(x, y, z, (16, 16, 16)) < 400 {
+            255
+        } else {
+            0
+        }
+    };
+    let trg = |x, y, z| {
+        if d2(x, y, z, (15, 17, 16)) < 324 {
+            255
+        } else {
+            0
+        }
+    };
     let mut v = volume(&mut g, MRI_UCHAR, &src);
     write_mri(&mut g, &mut v, &dir.join("src.mgz"));
     let mut v = volume(&mut g, MRI_UCHAR, &trg);
@@ -309,7 +325,11 @@ pub fn write_inputs(dir: &Path) {
         .map(|k| {
             let p = ps[k * (n / 12)];
             let f = if k % 3 == 0 { 2.0 } else { 1.0 };
-            (k as i32 - 1, [p[0] * f, p[1] * f + 0.5, p[2] * f], k as f32 * 0.25)
+            (
+                k as i32 - 1,
+                [p[0] * f, p[1] * f + 0.5, p[2] * f],
+                k as f32 * 0.25,
+            )
         })
         .collect();
     w("sd/src/label/vol.label", &label("TkReg", &vol));
@@ -396,8 +416,9 @@ pub fn run_args(
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status =
-        larmorx_freesurfer_topology::mri_label2label::main::run(args, &settings, &mut out, &mut err);
+    let status = larmorx_freesurfer_topology::mri_label2label::main::run(
+        args, &settings, &mut out, &mut err,
+    );
     let text = mask(
         &String::from_utf8_lossy(&out),
         &String::from_utf8_lossy(&err),
@@ -410,7 +431,10 @@ pub fn cases_digest(dir: &Path, mode: UpstreamDefects, threads: usize) -> String
     let mut h = Sha256::new();
     for (k, (args, outs)) in cases().iter().enumerate() {
         let (status, text) = run_args(dir, args, outs, mode, threads);
-        h.update(format!("case {k} {status}\n{}\n", text.trim_end_matches('\n')));
+        h.update(format!(
+            "case {k} {status}\n{}\n",
+            text.trim_end_matches('\n')
+        ));
         for name in outs {
             h.update(format!("{name} {}\n", digest(&dir.join(name))));
         }

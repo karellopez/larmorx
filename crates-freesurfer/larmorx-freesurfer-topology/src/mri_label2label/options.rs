@@ -172,7 +172,11 @@ pub fn scan_d(g: &mut Globals, s: &str) -> Option<i32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.d(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `sscanf(s, "%f", &v)`, as [`scan_d`].
@@ -180,7 +184,11 @@ pub fn scan_f(g: &mut Globals, s: &str) -> Option<f32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.f(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `sscanf(s, "%lf", &v)`, as [`scan_d`].
@@ -188,7 +196,11 @@ pub fn scan_lf(g: &mut Globals, s: &str) -> Option<f64> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.lf(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `isflag(flag)`: at least two characters, the first two dashes.
@@ -608,13 +620,22 @@ pub fn check_options(r: &mut Run, o: &mut Options) -> Result<(), Fatal> {
             ));
         }
         if o.out_mask_file.is_some() {
-            return Err(fail_out(r, "ERROR: cannot specify outmask with vol reg method"));
+            return Err(fail_out(
+                r,
+                "ERROR: cannot specify outmask with vol reg method",
+            ));
         }
         if o.src_inv {
-            return Err(fail_out(r, "ERROR: cannot specify src-invert with vol reg method"));
+            return Err(fail_out(
+                r,
+                "ERROR: cannot specify src-invert with vol reg method",
+            ));
         }
         if o.trg_inv {
-            return Err(fail_out(r, "ERROR: cannot specify trg-invert with vol reg method"));
+            return Err(fail_out(
+                r,
+                "ERROR: cannot specify trg-invert with vol reg method",
+            ));
         }
     }
     if srcsubject == "ico" && o.srcicoorder < 0 {

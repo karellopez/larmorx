@@ -29,8 +29,7 @@ use crate::mris::Mris;
 use crate::props::{Positions, compute_vertex_spacing_stats, find_closest_in, find_closest_vertex};
 use crate::sras::mris_surface_ras_from_voxel;
 use crate::views::{
-    CANONICAL_VERTICES, CURRENT_VERTICES, ORIGINAL_VERTICES, WHITE_VERTICES,
-    vertex_coord2xyz_float,
+    CANONICAL_VERTICES, CURRENT_VERTICES, ORIGINAL_VERTICES, WHITE_VERTICES, vertex_coord2xyz_float,
 };
 
 /// `labelGetSurfaceRasCoords(area, lv, ...)`: a point's tkregister RAS position: its coordinates
@@ -103,7 +102,9 @@ pub fn label_fill_unassigned_vertices(
     let stats = compute_vertex_spacing_stats(g, sg, io, mris, coords)?;
     let max_spacing = stats.max;
     let nv = mris.nvertices;
-    let npts = usize::try_from(area.n_points).unwrap_or(0).min(area.lv.len());
+    let npts = usize::try_from(area.n_points)
+        .unwrap_or(0)
+        .min(area.lv.len());
     let unassigned = area.lv[..npts]
         .iter()
         .filter(|lv| !(lv.vno >= 0 && lv.vno < nv))
@@ -115,7 +116,8 @@ pub fn label_fill_unassigned_vertices(
         io.err,
         "{unassigned} unassigned vertices in label - building spatial LUT..."
     );
-    let mht = Mht::create_vertex_table_resolution(g, io.err, mris, coords, (2.0 * max_spacing) as f32)?;
+    let mht =
+        Mht::create_vertex_table_resolution(g, io.err, mris, coords, (2.0 * max_spacing) as f32)?;
     let _ = writeln!(io.err, "assigning vertex numbers to label...");
     // the geometry alone serves (FreeSurfer allocates the template's voxels too)
     let mut tmpl = match template {
@@ -128,8 +130,9 @@ pub fn label_fill_unassigned_vertices(
         }
         _ => {
             let vg = mris.vg.clone();
-            let mut t =
-                mri_alloc_header(g, io.out, io.err, vg.width, vg.height, vg.depth, MRI_UCHAR, 1)?;
+            let mut t = mri_alloc_header(
+                g, io.out, io.err, vg.width, vg.height, vg.depth, MRI_UCHAR, 1,
+            )?;
             use_vol_geom_to_mri(g, io.out, io.err, &vg, &mut t.vg)?;
             t
         }
@@ -163,7 +166,8 @@ pub fn label_fill_unassigned_vertices(
         let (mut min_dist, mut min_vno) = (10000.0f32, -1i32);
         if let Some((_, bins)) = mht.acq_bucket(g, io.err, x, y, z)? {
             for &bvno in bins {
-                let (vx, vy, vz) = vertex_coord2xyz_float(g, io.err, mris.vertex(bvno as usize), coords)?;
+                let (vx, vy, vz) =
+                    vertex_coord2xyz_float(g, io.err, mris.vertex(bvno as usize), coords)?;
                 let (dx, dy, dz) = (vx - x, vy - y, vz - z);
                 let dist = (dx * dx + dy * dy + dz * dz).sqrt();
                 if dist < min_dist {
@@ -198,7 +202,9 @@ pub fn label_fill_unassigned_vertices(
 
 /// `LabelUnassign(area)`: every point's vertex -1. `NO_ERROR`.
 pub fn label_unassign(area: &mut Label) -> i32 {
-    let n = usize::try_from(area.n_points).unwrap_or(0).min(area.lv.len());
+    let n = usize::try_from(area.n_points)
+        .unwrap_or(0)
+        .min(area.lv.len());
     for lv in &mut area.lv[..n] {
         lv.vno = -1;
     }
@@ -221,7 +227,8 @@ pub fn read_ico_by_order(
     let Some(home) = io
         .env
         .get("FREESURFER_HOME")
-        .map(|h| h.to_string_lossy().into_owned()) else {
+        .map(|h| h.to_string_lossy().into_owned())
+    else {
         log::error_exit(g, io.err, ERROR_BADPARM, "FREESURFER_HOME must be defined")?;
         return Ok(None);
     };
@@ -230,7 +237,10 @@ pub fn read_ico_by_order(
     let scale = if rescale > 0.0 { rescale } else { 1.0 };
     let surf = ico_read_over_alloc(g, sg, io, dir, &trifile, 1.0, scale)?;
     if surf.is_none() {
-        let _ = writeln!(io.err, "ERROR: ReadIcoByOrder: failed reading icosahedron file");
+        let _ = writeln!(
+            io.err,
+            "ERROR: ReadIcoByOrder: failed reading icosahedron file"
+        );
     }
     Ok(surf)
 }

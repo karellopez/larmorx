@@ -93,8 +93,16 @@ fn main() {
         .expect("no fatal error")
         .expect("a label");
     lap(&mut t, "label");
-    label_fill_unassigned_vertices(&mut g, &mut sg, &mut io, &mut src, &mut lb, WHITE_VERTICES, None)
-        .expect("no fatal error");
+    label_fill_unassigned_vertices(
+        &mut g,
+        &mut sg,
+        &mut io,
+        &mut src,
+        &mut lb,
+        WHITE_VERTICES,
+        None,
+    )
+    .expect("no fatal error");
     lap(&mut t, "fill unassigned");
     let r = average_radius(&src) as f32;
     scale_brain(&mut src, 100.0 / r);
@@ -136,7 +144,10 @@ fn main() {
             .expect("found");
         same += usize::from(s == found[v as usize]);
     }
-    lap(&mut t, &format!("reverse lookups at positions ({same} same)"));
+    lap(
+        &mut t,
+        &format!("reverse lookups at positions ({same} same)"),
+    );
     let hits = found
         .iter()
         .take(2000)

@@ -12,7 +12,6 @@
 // The loops index as FreeSurfer's C does (one vertex number for several arrays).
 #![allow(clippy::needless_range_loop)]
 
-
 use larmorx_core::defects::{FS_1451, FS_1452};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, format_double};
 use larmorx_freesurfer_core::diag;
@@ -323,10 +322,14 @@ pub fn cortex_label(
     if let Some(s) = io
         .env
         .get("FS_NUCACC_IS_MEDIAL_WALL")
-        .map(|v| v.to_string_lossy().into_owned()) {
+        .map(|v| v.to_string_lossy().into_owned())
+    {
         scan_d(g, &s, &mut nucacc);
     }
-    let _ = writeln!(io.out, " Generating cortex label... RemoveHipAmgy={keep_hip_amyg}");
+    let _ = writeln!(
+        io.out,
+        " Generating cortex label... RemoveHipAmgy={keep_hip_amyg}"
+    );
     let _ = writeln!(io.out, " NucAccIsMedialWall={nucacc}");
     let _ = writeln!(io.out, " mris->useRealRAS={}", mris.useRealRAS);
 
@@ -519,7 +522,11 @@ pub fn cortex_label(
     if gno > 0
         && let Some(d) = diag_vertex
     {
-        let _ = writeln!(io.out, "vno {gno}, Post Loop marked={}", mris.vertex(d).marked);
+        let _ = writeln!(
+            io.out,
+            "vno {gno}, Post Loop marked={}",
+            mris.vertex(d).marked
+        );
     }
 
     // remove small holes that should not be non-cortex
@@ -556,7 +563,11 @@ pub fn cortex_label(
     if gno >= 0
         && let Some(d) = diag_vertex
     {
-        let not = if mris.vertex(d).marked != 0 { "" } else { "NOT " };
+        let not = if mris.vertex(d).marked != 0 {
+            ""
+        } else {
+            "NOT "
+        };
         let _ = writeln!(io.out, "v {gno}: is {not}in cortex label");
     }
     label_from_marked_surface(g, io, mris)

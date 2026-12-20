@@ -21,9 +21,11 @@ counts and ``-p`` of the surface before the topology fix (``?h.orig.nofix``). ``
 
 ``--extra <larmorx-freesurfer>``: the cases the golden test cannot hold (Linux only): ``-p`` whose
 patch cannot be written (a folder of the patch's name: FS-1518) and ``-p`` with surface names of
-1,018 and 1,019 bytes (FS-1519: the second aborts FreeSurfer); the official program against the
-port in both modes. Their last parts are long (196 and 197 bytes), so their folders stay below
-992 bytes, from which FreeSurfer's surface read aborts before the program's own buffer is reached.
+1,018 and 1,019 bytes (FS-1519: the second aborts FreeSurfer), the official program against the
+port in both modes. Their last parts are long (196 and 197 bytes), so their folders (821 bytes)
+stay below 992 bytes, from which FreeSurfer's surface read aborts before the program's own buffer
+is reached; that limit is measured too (the official program alone on names of 999 and 1,000
+bytes whose folders are 991 and 992 bytes).
 
 ``--time <larmorx-freesurfer>``: the recorded call on four runs (both hemispheres), FreeSurfer's
 program (run directly, uncached) and the port alternating in each round at the same thread count
@@ -299,6 +301,16 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
               f"{'differs' if got['fix'] != got['reproduce'] else 'is the same'}")  # fmt: skip
         if not same:
             print(got["official"][1], "\n----\n", got["reproduce"][1])
+    # the read's own limit (fs.surf's FS-356, not this program's): the official program alone on
+    # names of 999 and 1,000 bytes whose folder is 991 and 992 bytes ("./" repeated)
+    (root / "in" / "a").mkdir()
+    for size, name in ((999, "./" * 496 + "lh.cube"), (1000, "./" * 494 + "a/../lh.cube")):
+        assert len(name) == size, len(name)
+        d = root / f"read-limit-{size}"
+        shutil.copytree(root / "in", d)
+        done = official([name], dict(env), d, "fs-euler-number-prog-extra")
+        print(f"read-limit {size} official: exit {status(done.returncode)}, "
+              f"{done.stderr.strip()[:60]!r}")  # fmt: skip
     print("EXTRA-PASS" if bad == 0 else f"EXTRA-FAIL {bad}")
     return 1 if bad else 0
 

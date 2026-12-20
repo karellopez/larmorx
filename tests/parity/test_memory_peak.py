@@ -46,7 +46,9 @@ one thread), ``mris_defects_pointset`` (``MRIS_DEFECTS_POINTSET_CASES``,
 the recorded heads' files, one thread; a source mask and ``--baryfill``, relay 67), ``defect2seg``
 (``DEFECT2SEG_CASES``, 2026-12-20: recon-all's call on ds000005's classic files, one thread),
 ``mris_remove_intersection`` (``MRIS_REMOVE_INTERSECTION_CASES``, 2026-12-20: recon-all's call on
-two classic recordings, one with intersections no smoothing removes, one thread).
+two classic recordings, one with intersections no smoothing removes, one thread), ``mris_euler_number``
+(``MRIS_EULER_NUMBER_CASES``, 2026-12-20: recon-all's call on two classic recordings and ``-p`` on
+one, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -5317,3 +5319,85 @@ def test_mris_remove_intersection_replica_needs_no_more_memory_than_freesurfer(
             o_dir / surf, r_dir / surf, fsfiles.Context(any_directory=True), name=surf
         )
         assert c.same, f"mris_remove_intersection {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mris_euler_number`` (queue item 3.4-25): recon-all's call (``../surf/lh.orig.premesh``) on two
+#: classic recordings (ds000005 sub-01, ds004173 sub-603309), and ``-p`` (the steep links removed,
+#: the patch written) on ds004173's surface, one thread.
+MRIS_EULER_NUMBER_CASES = [
+    ("ds000005", "ds000005-sub-01-classic", False),
+    ("ds004173", "ds004173-sub-603309-classic", False),
+    ("ds004173-p", "ds004173-sub-603309-classic", True),
+]
+
+
+@pytest.mark.parametrize(("name", "run", "patch"), MRIS_EULER_NUMBER_CASES)
+def test_mris_euler_number_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run, patch):
+    import json
+
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_euler_number" if ws else None
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    step = "0040-mris_remesh"
+    if exe is None or not exe.is_file() or not (record / "steps" / f"{step}.json").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    surf = "lh.orig.premesh"
+    # the surface as recon-all's call read it: the remesher's input, which nothing changes between
+    sha = json.loads((record / "steps" / f"{step}.json").read_text(encoding="utf-8"))["before"][
+        f"surf/{surf}"
+    ]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+            shutil.copyfile(record / "blobs" / sha[:2] / sha, d / surf)
+
+        reset()
+        return reset
+
+    words = ["-p", surf] if patch else [surf]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_euler_number", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_euler_number"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mris_euler_number {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_euler_number {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if patch:
+            edit = f"{surf}.edit"
+            assert (r_dir / edit).read_bytes() == (o_dir / edit).read_bytes(), (
+                f"mris_euler_number {name} ({mode}): the patch differs"
+            )

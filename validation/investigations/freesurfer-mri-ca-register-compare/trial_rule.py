@@ -128,7 +128,9 @@ class Sim:
         )
 
     def run(self, rng: np.random.Generator, draws: int, model: str = "ind", worse: tuple = (),
-            n_band: int = 6, n_cand: int = 7, shape: str = "param", chunk: int = 4000) -> dict:  # fmt: skip
+            n_band: int = 6, n_cand: int = 7, shape: str = "param", chunk: int = 4000,
+            pool: frozenset[str] = frozenset(), pool_model: frozenset[str] = frozenset(),
+            fixed_band: bool = False) -> dict:  # fmt: skip
         hn, g = len(self.hs), len(self.names)
         dz = np.empty((draws, hn, 2), dtype=np.float32)
         dice_miss = np.zeros((draws, hn, g), dtype=bool)
@@ -166,7 +168,19 @@ class Sim:
                 if shape == "folded":
                     v = np.abs(h["vol"]).mean(0) / sqrt(2 / np.pi) * noise(k, "vol")
                 else:
-                    v = h["vol"].mean(0) + h["vol"].std(0, ddof=1) * noise(k, "vol")
+                    vm, vs = h["vol"].mean(0), h["vol"].std(0, ddof=1)
+                    # ``pool_model``: a pair's two structures drawn alike, from their twelve band values together
+                    # (the model in which a jump FreeSurfer's six runs showed on one side can happen on the other)
+                    for key in pool_model:
+                        pair = [h["keys"].index(x) for x in pair_of(key) if x in h["keys"]]
+                        if len(pair) == 2:
+                            both = np.concatenate([h["vol"][:, pair[0]], h["vol"][:, pair[1]]])
+                            vm[pair], vs[pair] = both.mean(), both.std(ddof=1)
+                    v = vm + vs * noise(k, "vol")
+                if (
+                    fixed_band
+                ):  # the band as measured (the limits of the trial itself), the candidate drawn
+                    x[:, :n_band], c[:, :n_band], v[:, :n_band] = h["disp"], h["dice"], h["vol"]
                 xc, cc, vc = x[:, n_band:], c[:, n_band:], v[:, n_band:]
                 for w in worse:
                     xc, cc, vc = w(h, xc, cc, vc)
@@ -181,8 +195,26 @@ class Sim:
                 lim_c = np.minimum(FLOOR_DICE, band_c.min(1))
                 dice_miss[at : at + d, hi, cols] = cc.mean(1) < lim_c - 1e-12
                 lim_v = band_v.mean(1) + fb * band_v.std(1, ddof=1)
+                # ``pool``: a structure's volume limit from its own and its homologue's band values together
+                # (rule B with twice the band's runs), the structures named and their homologues
+                for key in pool:
+                    pair = [h["keys"].index(k) for k in pair_of(key) if k in h["keys"]]
+                    if len(pair) == 2:
+                        both = np.concatenate(
+                            [band_v[:, :, pair[0]], band_v[:, :, pair[1]]], axis=1
+                        )
+                        lim = both.mean(1) + factor(2 * n_band, n_cand) * both.std(1, ddof=1)
+                        lim_v[:, pair[0]] = lim
+                        lim_v[:, pair[1]] = lim
                 vol_miss[at : at + d, hi, cols] = np.abs(vc).mean(1) > lim_v + 1e-9
         return {"dz": dz, "dice": dice_miss, "vol": vol_miss, "df": n_band - 1}
+
+
+def pair_of(key: str) -> tuple[str, str]:
+    """A left structure and its right homologue (either given)."""
+    k = int(key)
+    left = k if k in HOMOLOGUES else next(a for a, b in HOMOLOGUES.items() if b == k)
+    return str(left), str(HOMOLOGUES[left])
 
 
 # ---------------------------------------------------------------- the worse programs
@@ -307,11 +339,33 @@ def main() -> int:
     ap.add_argument("--design", default="")
     ap.add_argument("--shape", choices=("param", "folded"), default="param")
     ap.add_argument("--band", default=str(HERE / "band.json"))
+    ap.add_argument(
+        "--pool", default="", help="left structures whose volume limit pools the homologue's (2,3)"
+    )
+    ap.add_argument(
+        "--pool-model", default="", help="left structures drawn alike with their homologue (2,3)"
+    )
+    ap.add_argument(
+        "--fixed-band",
+        action="store_true",
+        help="the band as measured; only the candidate's runs drawn",
+    )
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
     hs = load(Path(a.band))
     rho = pooled(hs)
     sim = Sim(hs, rho)
+    if a.pool or a.pool_model or a.fixed_band:
+        pool = frozenset(a.pool.split(",")) if a.pool else frozenset()
+        pm = frozenset(a.pool_model.split(",")) if a.pool_model else frozenset()
+        run0 = sim.run
+
+        def run1(*x, **k):  # the options for every simulation of the six-against-seven trial
+            if k.get("n_band", 6) == 6:
+                k = dict(k, pool=pool, pool_model=pm, fixed_band=a.fixed_band)
+            return run0(*x, **k)
+
+        sim.run = run1  # type: ignore[method-assign]
     print(f"heads {len(hs)}; structures judged {sum(len(h['keys']) for h in hs)}; pooled correlations "
           + ", ".join(f"{k} {v:.3f}" for k, v in rho.items())
           + f"; the displacements' pair {sim.r_disp:.3f}; volume shape: {a.shape}; draws {a.draws} (as good), "

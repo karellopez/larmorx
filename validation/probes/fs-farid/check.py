@@ -46,7 +46,12 @@ def save(path, data, dtype):
 def cases():
     tgt = blob((16, 16, 16), 3.0, 200.0)
     yield "shift", np.rint(0.9 * blob((17.5, 15, 16.5), 3.0, 200.0)), np.rint(tgt), np.uint8
-    yield "stretch", np.rint(blob((16, 16, 16), 3.0, 200.0, (1.1, 1.0, 0.95))), np.rint(tgt), np.uint8
+    yield (
+        "stretch",
+        np.rint(blob((16, 16, 16), 3.0, 200.0, (1.1, 1.0, 0.95))),
+        np.rint(tgt),
+        np.uint8,
+    )
     yield "float", 0.75 * blob((16.25, 16.5, 15.5), 2.5, 180.0), tgt, np.float32
     yield "short", np.rint(9.0 * blob((15, 17, 16), 3.0, 200.0)), np.rint(10.0 * tgt), np.int16
     yield "same", np.rint(tgt), np.rint(tgt), np.uint8
@@ -92,7 +97,9 @@ def main():
             else:
                 notes = p.stderr.strip().replace("\n", " | ")[:120]
                 last = [ln for ln in done.stdout.splitlines() if not ln.startswith("m ")]
-                print(f"case {name} {mode}: identical ({'; '.join(last)[:80]}){' notes ' + notes if notes else ''}")
+                print(
+                    f"case {name} {mode}: identical ({'; '.join(last)[:80]}){' notes ' + notes if notes else ''}"
+                )
     print(f"{n} cases, {bad} differences")
     return 1 if bad else 0
 

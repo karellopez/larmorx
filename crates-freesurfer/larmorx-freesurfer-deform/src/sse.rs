@@ -15,7 +15,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1303, FS_1534};
+use larmorx_core::defects::{FS_1303, FS_1534, FS_1535};
 use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
@@ -490,7 +490,16 @@ pub fn compute_sse(
     let sse_nl_dist = if dzero(f64::from(parms.l_nldist)) {
         0.0
     } else {
-        nonlinear_distance_sse(g, io, mris)?
+        // FS-1535: FreeSurfer's routine returns the tangential spring energy
+        g.notices.add(
+            &FS_1535,
+            "the nonlinear distance error: FreeSurfer counts the tangential spring energy",
+        );
+        if g.notices.reproduce() {
+            tangential_spring_energy(mris)
+        } else {
+            nonlinear_distance_sse(g, io, mris)?
+        }
     };
     let sse_dist = if dzero(f64::from(parms.l_dist)) {
         0.0

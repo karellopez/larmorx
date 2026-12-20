@@ -26,9 +26,10 @@ pub const N: usize = 6;
 /// and the area-matching radius on the right hemisphere; the unfolding with the nonlinear area
 /// weight and no removal of negative faces (cases 2 and 3 with few steps, for the same reason); a missing value (FS-1531); an unknown option; no
 /// arguments; `--version`; an input that does not exist; the quick path with `-expand` (FS-1536:
-/// FreeSurfer's crash in `reproduce`, the corrected expansion and both inflations by default).
+/// FreeSurfer's crash in `reproduce`, the corrected expansion and both inflations by default); the
+/// quick path after `-T` (the surface moved through a voxel-to-voxel transform and written as `xfm`).
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 10] = [
+    let c: [&[&str]; 11] = [
         &[
             "-q", "-p", "6", "-a", "128", "-seed", "1234", "lh.cube", "lh.q0",
         ],
@@ -59,13 +60,16 @@ pub fn cases() -> Vec<Vec<String>> {
         &[
             "-q", "-expand", "0.5", "-a", "8", "-in", "30", "lh.cube", "lh.e9",
         ],
+        &[
+            "-T", "a.lta", "v.mgh", "-q", "-a", "8", "-in", "30", "lh.cube", "lh.t10",
+        ],
     ];
     c.iter()
         .map(|a| a.iter().map(|s| (*s).to_owned()).collect())
         .collect()
 }
 
-pub const OUTPUTS: [&[&str]; 10] = [
+pub const OUTPUTS: [&[&str]; 11] = [
     &["lh.q0"],
     &["lh.s1"],
     &["rh.q2"],
@@ -76,6 +80,7 @@ pub const OUTPUTS: [&[&str]; 10] = [
     &[],
     &[],
     &["lh.e9"],
+    &["lh.t10", "xfm"],
 ];
 
 struct Lcg(u64);
@@ -162,12 +167,49 @@ pub fn cube_file() -> Vec<u8> {
     b
 }
 
-/// Writes the inputs into `dir`: the cube as each hemisphere's input and original surface.
+/// `-T`'s volume (relay 73): an uncompressed MGH file of 32 x 32 x 32 one-byte voxels of 1 mm
+/// (`(x + 2y + 3z) mod 7`), oriented as a conformed volume (x to -R, y to -S, z to A), centred at
+/// 0; its header's unused bytes zero.
+pub fn volume_file() -> Vec<u8> {
+    let mut b = Vec::new();
+    for v in [1i32, 32, 32, 32, 1, 0, 0] {
+        b.extend_from_slice(&v.to_be_bytes());
+    }
+    b.extend_from_slice(&1i16.to_be_bytes());
+    for f in [
+        1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ] {
+        b.extend_from_slice(&f.to_be_bytes());
+    }
+    b.resize(284, 0);
+    for z in 0..32u32 {
+        for y in 0..32u32 {
+            for x in 0..32u32 {
+                b.push(((x + 2 * y + 3 * z) % 7) as u8);
+            }
+        }
+    }
+    b
+}
+
+/// `-T`'s transform (relay 73): a voxel-to-voxel linear transform of the volume onto itself
+/// (a shear of 1/16 and a move of (1, -2, 3) voxels), with both volumes' geometry.
+pub fn lta_text() -> String {
+    let geometry = "valid = 1  # volume info valid\nfilename = v.mgh\nvolume = 32 32 32\nvoxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\nxras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\nyras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00\nzras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00\ncras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n";
+    format!(
+        "# transform file a.lta\ntype      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 10000.0000\n1 4 4\n1 0.0625 0 1\n0 1 0 -2\n0 0 1 3\n0 0 0 1\nsrc volume info\n{geometry}dst volume info\n{geometry}"
+    )
+}
+
+/// Writes the inputs into `dir`: the cube as each hemisphere's input and original surface, and
+/// `-T`'s volume and transform.
 pub fn write_inputs(dir: &Path) {
     let b = cube_file();
     for name in ["lh.cube", "rh.cube", "lh.smoothwm", "rh.smoothwm"] {
         std::fs::write(dir.join(name), &b).expect("an input");
     }
+    std::fs::write(dir.join("v.mgh"), volume_file()).expect("an input");
+    std::fs::write(dir.join("a.lta"), lta_text()).expect("an input");
 }
 
 /// A surface or curvature file's digest: its bytes with the volatile parts left out (a triangle

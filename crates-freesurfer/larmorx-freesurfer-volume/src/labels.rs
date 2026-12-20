@@ -40,7 +40,9 @@ use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_INT, MRI_SHORT, MRI_UCHAR, Mri, MriRegion};
+use larmorx_freesurfer_mri::mri::{
+    MAX_INDEX, MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, Mri, MriRegion,
+};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::{Pair, mri_clone, mri_val_range};
@@ -1360,14 +1362,15 @@ pub fn mri_labels_in_nbhd(
     Ok(count)
 }
 
-/// Frame 0 of a byte or `int` volume read straight from its buffer as whole labels (relay 66 of
-/// track C, for `MRIScortexLabel`'s windows and bounding boxes): the voxel at `x + y vox_per_row
-/// + z vox_per_slice`, the place [`larmorx_freesurfer_mri::voxel::FrameReader`] and
-/// `MRIgetVoxVal` read. A value within 2^24 of 0 is its own label (its `float` exact, `nint` and
-/// `(int)` of it the value); [`IntFrame::get`] gives `None` beyond, where the general path's
-/// conversions and notices are needed.
+/// Frame 0 of a byte, `int` or `float` volume read straight from its buffer as whole labels
+/// (relay 66 of track C, for `MRIScortexLabel`'s windows and bounding boxes): the voxel at `x + y
+/// vox_per_row + z vox_per_slice`, the place [`larmorx_freesurfer_mri::voxel::FrameReader`] and
+/// `MRIgetVoxVal` read. A value within 2^24 of 0 gives its label as `nint` (`round`) or `(int)`
+/// of its `float` would; [`IntFrame::get`] gives `None` beyond (or for a NaN), where the general
+/// path's conversions and notices are needed.
 struct IntFrame<'a> {
     data: &'a [u8],
+    float: bool,
     size: usize,
     vpr: usize,
     vps: usize,
@@ -1377,7 +1380,7 @@ impl<'a> IntFrame<'a> {
     fn of(mri: &'a Mri) -> Option<IntFrame<'a>> {
         let size = match mri.mtype {
             MRI_UCHAR => 1usize,
-            MRI_INT => 4,
+            MRI_INT | MRI_FLOAT => 4,
             _ => return None,
         };
         mri.frame_reader(0)?;
@@ -1397,16 +1400,32 @@ impl<'a> IntFrame<'a> {
         }
         Some(IntFrame {
             data,
+            float: mri.mtype == MRI_FLOAT,
             size,
             vpr,
             vps,
         })
     }
 
-    /// The label at `(x, y, z)` (within the extent), `None` beyond 2^24.
+    /// The label at `(x, y, z)` (within the extent): `nint` (`round`) or `(int)` of the voxel's
+    /// `float`; `None` beyond 2^24 or for a NaN.
     #[inline]
-    fn get(&self, x: i32, y: i32, z: i32) -> Option<i32> {
+    fn get(&self, x: i32, y: i32, z: i32, round: bool) -> Option<i32> {
         let o = (x as usize + y as usize * self.vpr + z as usize * self.vps) * self.size;
+        if self.float {
+            let f = f32::from_le_bytes(self.data[o..o + 4].try_into().expect("4 bytes"));
+            if !(f.abs() <= 16_777_216.0) {
+                return None;
+            }
+            let d = f64::from(f);
+            return Some(if !round {
+                d as i32
+            } else if d < 0.0 {
+                (d - 0.5) as i32
+            } else {
+                (d + 0.5) as i32
+            });
+        }
         let v = if self.size == 1 {
             i32::from(self.data[o])
         } else {
@@ -1452,7 +1471,7 @@ fn labels_in_nbhd_inside(
     for zi in z0..=z1 {
         for yi in y0..=y1 {
             for xi in x0..=x1 {
-                let v = f.get(xi, yi, zi)?;
+                let v = f.get(xi, yi, zi, true)?;
                 for (k, &l) in labels.iter().enumerate() {
                     if v == l {
                         counts[k] += 1;
@@ -1592,7 +1611,7 @@ fn label_bounding_box_plain(mri: &Mri, label: i32, region: &mut MriRegion) -> Op
     for z in 0..mri.vg.depth {
         for y in 0..mri.vg.height {
             for x in 0..mri.vg.width {
-                if f.get(x, y, z)? == label {
+                if f.get(x, y, z, false)? == label {
                     region.x = region.x.min(x);
                     region.y = region.y.min(y);
                     region.z = region.z.min(z);

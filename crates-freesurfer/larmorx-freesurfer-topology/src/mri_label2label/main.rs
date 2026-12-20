@@ -512,7 +512,7 @@ fn volume_mapping(
         Some(trglabelfile.as_bytes()),
     )?;
     trglabel.n_points = srclabel.n_points;
-    let _ = writeln!(r.out, "Starting volumetric mapping {}", trglabel.n_points);
+    let _ = writeln!(r.out, "Starting volumetric mapping {} points", trglabel.n_points);
 
     let env = r.env.clone();
     let mut m = match &o.reg_file {

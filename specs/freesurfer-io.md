@@ -3044,7 +3044,17 @@ not, `FS_DESIRED_BVEC_SPACE` set or not. Part 9's commands cannot reach FreeSurf
 (`licence_reach.py` on the rebuilt probe still finds part 6's six commands only; the folder `FREESURFER_HOME` names
 holds no licence file). The probe was rebuilt for part 9 (from commit 544bd5a8, sha256 `8fd63db4...`; the build adds
 part 9's calls); parts 1 to 8's cases are unchanged and their hashes were checked on it (§9.2, §18.2, §24.2, §33.2,
-§39.2, §47.2, §55.2, §64.2): @@OLDPARTS9@@
+§39.2, §47.2, §55.2, §64.2): 38 of their 44 hashes are unchanged at seed
+7 in five passes (through the cache with every entry re-run, twice from it, twice without it); the other six,
+`iread`, `irules1`, `ifst`, `irules2`, `imat4` and `irules5`, changed on memory lines only: `dump_diff.py` between
+their dumps from the new build and from the previous one (17b17e5d, run from a path of the official one's length,
+which gives relay 36's recorded hashes exactly for five of them; `imat4`'s differs there too) finds 0 lines that are
+memory in neither run and 0 different results on lines marked memory in one (59, 9, 5, 70, 53 and 7 lines memory in
+both; 18, 2, 2, 10, 11 and 2 in one). At seed 13 the same five but `ifst` changed, the others are unchanged
+**(observed**, 2026-12-20, logs `oracles/logs/fs-io-probe-r37-final-2026-12-20.log` and `...-r37-oldbuild-...`**)**.
+The new reference hashes of those six at seed 7: `iread` `5e816e15...`, `irules1` `06a25827...`, `ifst`
+`bd2e3485...`, `irules2` `e20884c0...`, `imat4` `332c0e7b...`, `irules5` `1827613c...` (§9.2, §18.2 and §39.2
+record the earlier builds' values).
 
 ### 74.2 The groups and their reference hashes
 

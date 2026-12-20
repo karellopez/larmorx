@@ -3056,7 +3056,23 @@ the machine's load was about 25, relay 37). **(observed)** on the reference mach
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-20, log
 `oracles/logs/fs-io-probe-r37-final-2026-12-20.log`):
 
-@@TABLE9@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `icra` | 66, 67 | 464 | 113 | 0 | 0 | `bc6678909753346c1ca12f5fd70f281cd4a2989b437a690f7ae968dc04c1ba51` |
+| `ictq` | 70 | 300 | 0 | 0 | 0 | `d4d9fbed17e297d9b462a9925cb0e1666463da17018ebde7740caeaace1c2699` |
+| `ictw` | 71 | 300 | 0 | 0 | 0 | `940e0ca6ae07b99530cf307f023e9f6eadb21b30517b988688bd72abe9ad8569` |
+| `ictr` | 69, 72, 73 | 300 | 10 | 0 | 0 | `8ac2279dbbeecc00fe89fafd880d88db588e47aa895cf1d4ab591314e1639305` |
+| `irules9` | 66 to 73 | 99 | 32 | 0 | 0 | `0b543aa7b7a0e27c230844b821adcee5ccd93d2c629c3dd0380cbeab360c68cd` |
+| all | | 1,463 | 155 | 0 | 0 | |
+
+(`irules9` holds fixed cases only, its 96 lines and `irules9-big`'s 3: the same hash at every seed.) With `--seed 13`, without the cache, the same day: `icra` `818e4aeb...` (121 memory or
+crash), `ictq` `56cbcb9d...` (0), `ictw` `5d499865...` (0), `ictr` `c4d0f1fd...` (9) (**(observed)**). The memory and
+crash lines are FS-413's (a structure number outside the table on the second pass: a crash, or a `Duplicate` message
+and an entry read from memory FreeSurfer does not own), FS-414's (a tissue-type line of white space only or without
+a second item: `error: asking for item <n>, but <n> items in string` and a crash; a broken line: values from memory
+never written), FS-416's (no default table: a crash, its messages lost with it when standard output is not a
+terminal), FS-417's (an empty place: a crash), FS-418's (a larger merge: a crash) and FS-11's (`*** buffer overflow
+detected ***`, signal 6). No call exits the program: every part-9 error returns.
 
 The groups: `icra` (§66, §67: 450 generated text tables, each read by `cra` with the check off, on or by
 `CTABreadASCII` (three quarters) or by `crt` (a quarter), `Gerror` 0 or now and then -4, 5 or -2 before the call; then

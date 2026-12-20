@@ -3838,7 +3838,7 @@ defects! {
     FS_1519 = "FS-1519", "FreeSurfer", true,
         "mris_euler_number -p with a surface name of 1,019 bytes or more aborts (status 134) before the patch, its name too long for a 1,024-byte buffer; larmorx takes the name whole by default (reproduce: the abort)";
     FS_1520 = "FS-1520", "FreeSurfer", true,
-        "mris_remesh aborts (status 134, its last output lines lost) when one of its remesher's internal checks fails: a surface with a border or an edge of more than two triangles, a --nvert target the contraction cannot reach, --nvert with --iters 0; larmorx ends with status 1 after the same message by default (reproduce: the abort)";
+        "mris_remesh aborts (status 134, its output lines not yet written out lost) when one of its remesher's internal checks fails (seen: a --nvert target the edge contractions cannot reach, --nvert with --iters 0); larmorx ends with status 1 after the same message by default (reproduce: the abort)";
     FS_1521 = "FS-1521", "FreeSurfer", true,
         "mris_remesh --desired-face-area with an area of 0, a negative zero, NaN or one so small that the vertex count it asks for is outside the int range converts that count without a defined result (x86-64 gives INT_MIN, so the remesher stops with its message about the target vertex count, status 1); larmorx gives a clear error by default (reproduce: FreeSurfer's message)";
     FS_1522 = "FS-1522", "FreeSurfer", true,

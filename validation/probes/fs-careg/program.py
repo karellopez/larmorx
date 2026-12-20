@@ -321,6 +321,11 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     # structures on the faces, FreeSurfer reads memory past the volume (FS-53): never identical
     "lin": (["-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
     "lin-reinit": (["-align", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit-W": (["-W", "2", "-align", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit-second": (["-align", "-secondpassrenorm", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit-unc": (["-align", "-uncompress", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit-read": (["-align", "-read_lta", "-levels", "1", "-n", "1", *RO], {}),
+    "lin-reinit-long": (["-align", "-levels", "2", "-n", "3", *RO], {}),
     "lin-second": (
         ["-align", "-no-reinit", "-secondpassrenorm", "-levels", "1", "-n", "1", *RO],
         {},

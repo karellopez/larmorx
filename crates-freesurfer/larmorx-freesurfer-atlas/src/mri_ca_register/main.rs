@@ -88,6 +88,7 @@ use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms, TwmVolume,
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
+use larmorx_freesurfer_gca::gcam_reinit::gcam_reinit_with_lta;
 use larmorx_freesurfer_gca::gcam_snapshot::{
     DiagWrite, gcam_build_most_likely_volume, write_target,
 };
@@ -3205,15 +3206,15 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
 /// <name>...` and the atlas written. With a previous morph (longitudinal) the same through the
 /// morph inverted on the input's grid. `DIAG_WRITE` with `DIAG_VERBOSE`: `writing gca to
 /// <base>.gca...`; the array (unless read) written to `<base>_array.lta`. The fits are kept for
-/// `-align-after` (`align_scales`). Not ported yet: `DIAG_VERBOSE`'s checks (`gcam.lta`) and the
-/// morph's reinitialisation with the array (`GCAMreinitWithLTA`, `-align`'s default; `-no-reinit`
-/// after `-align` skips it).
+/// `-align-after` (`align_scales`). With `-align`'s reinitialisation (its default; `-no-reinit`
+/// after it skips it), cross-sectional and with an array: the morph reinitialised with it
+/// (`GCAMreinitWithLTA`). Not ported yet: `DIAG_VERBOSE`'s checks (`gcam.lta`).
 #[allow(clippy::too_many_arguments)]
 fn renormalize_by_alignment(
     g: &mut Globals,
     r: &mut Run,
     o: &Options,
-    parms: &GcamParms,
+    parms: &mut GcamParms,
     gca: &mut Gca,
     gcam: &mut Gcam,
     mri_inputs: &Mri,
@@ -3285,12 +3286,15 @@ fn renormalize_by_alignment(
             "-align with DIAG_VERBOSE (gcam.lta, s.mgz, a.mgz, sa.mgz)",
         ));
     }
-    if o.reinit && o.xform_name.is_none() && lta.is_some() {
-        return Err(not_ported(
-            g,
-            r,
-            "-align's reinitialisation of the morph with the structures' transforms (GCAMreinitWithLTA)",
-        ));
+    if o.reinit
+        && o.xform_name.is_none()
+        && let Some(l) = lta.as_ref()
+    {
+        // the morph reinitialised with the structures' transforms (the log kept open for the
+        // registration)
+        gcam_reinit_with_lta(
+            g, r.out, r.err, r.env, r.dir, gcam, gca, l, mri_inputs, parms, log,
+        )?;
     }
     Ok(())
 }

@@ -234,6 +234,63 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "align-short": (["-align-after", "-levels", "1", "-n", "1", *R], {}),
     # relay 71: -nobright with a transform that keeps every voxel inside the atlas
     "nobright": (["-nobright", "-levels", "1", "-n", "1", "-T", "renorm_in.lta", *R[2:]], {}),
+    # relay 73: -renorm_map on an atlas without a label above 100 (FS-1352: FreeSurfer crashes)
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *R], {}),
+    # relay 73: -histo-norm (the library of label histograms; FS-1354: the label intensities
+    # file's lines of labels FreeSurfer never computed are compared apart, see histo_defined)
+    "histo": (["-histo-norm", "-levels", "1", "-n", "1", *R], {}),
+    "histo-exit": (["-histo-norm", "-levels", "1", "-n", "1", *R], {"EXIT_AFTER_INT": "1"}),
+    # relay 73: -cross-sequence-new (the renormalization by tissue class)
+    "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R], {}),
+}
+
+M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
+#: the -renorm_map case's command lines (relay 73; ``careg_probe mapren``'s inputs: label 251 ends
+#: FreeSurfer's label loop, so its renormalization runs to the end), each with the environment it
+#: adds; ``init.m3z`` the port's GCAMinit of the case
+MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *M], {}),
+    "cross": (["-cross-sequence", "-levels", "1", "-n", "1", *M], {}),
+    "map-default": (["-nobigventricles", "-renorm_map", *M], {}),
+    "map-prev": (["-renorm_map", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
+    "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
+    "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
+    "map2": (
+        [
+            "-renorm_map",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "mapren2.lta",
+            "mapren2.mgh",
+            "mapren2.gca",
+            "out.m3z",
+        ],
+        {},
+    ),
+    "map2-node": (
+        [
+            "-renorm_map",
+            "-debug_node",
+            "1",
+            "1",
+            "1",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "mapren2.lta",
+            "mapren2.mgh",
+            "mapren2.gca",
+            "out.m3z",
+        ],
+        {},
+    ),
 }
 
 R2 = ["-T", "renorm2.lta", "renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "out.m3z"]
@@ -247,6 +304,9 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     "one": (["-T", "renorm2.lta", "renorm2a.mgh", "renorm2.gca", "out.m3z"], {}),
     # -gsmooth with two inputs (relay 72): the covariances' upper triangle, only the first set to 25
     "gsmooth": (["-gsmooth", "3", "-levels", "1", "-n", "1", *R2], {}),
+    # -renorm_map with two inputs (relay 73): FreeSurfer crashes in the first (FS-1352)
+    "map": (["-renorm_map", "-levels", "1", "-n", "1", *R2], {}),
+    "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R2], {}),
 }
 
 #: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:
@@ -376,8 +436,15 @@ def pins(ws: Path) -> None:
         ("align-short", RENORM2["align-short"], r2files),
         ("small16-blur", (SMALL16["blur"], {}), u16),
         ("small-gsmooth", (SMALL["gsmooth"], {}), files),
+        # relay 73: -renorm_map (FreeSurfer's crash without a label above 100; the mapren2 case)
+        ("renorm-map", RENORM["map"], rfiles),
+        ("mapren-map2", MAPREN["map2"], mapren_case(ws)[1]),
+        ("histolib", RENORM["histo"], histolib_case(ws, rfiles)),
+        ("renorm-crossnew", RENORM["crossnew"], rfiles),
     ]:
-        tag = name if name.startswith("small") else f"renorm2 {name}"
+        tag = (
+            name if name.startswith(("small", "renorm-", "mapren", "histo")) else f"renorm2 {name}"
+        )
         d = prepare(root, f"pins-{tag.replace(' ', '-')}-official", cfiles)
         done = oracle_cache.run(
             [exe.name, *args],
@@ -399,10 +466,15 @@ def pins(ws: Path) -> None:
         print(f"{tag} status", done.returncode)
         print(f"{tag} stdout", hashlib.sha256(pin_mask(so).encode()).hexdigest())
         print(f"{tag} stderr", hashlib.sha256(se.encode()).hexdigest())
-        print(f"{tag} m3z", hashlib.sha256((d / "out.m3z").read_bytes()).hexdigest())
+        m = d / "out.m3z"
+        if m.is_file():
+            print(f"{tag} m3z", hashlib.sha256(m.read_bytes()).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
-            print(f"{tag} label_intensities", hashlib.sha256(t.read_bytes()).hexdigest())
+            b = t.read_bytes()
+            if "-histo-norm" in args:
+                b = histo_defined(ws, b, d / "label_scales.dat")
+            print(f"{tag} label_intensities", hashlib.sha256(b).hexdigest())
 
 
 def renorm_case(ws: Path) -> tuple[str, dict[str, Path]]:
@@ -431,6 +503,38 @@ def renorm2_case(ws: Path) -> tuple[str, dict[str, Path]]:
     return "renorm2", {k: case / k for k in names}
 
 
+def mapren_case(ws: Path) -> tuple[str, dict[str, Path]]:
+    """The -renorm_map case's inputs (relay 73), written by ``careg_probe mapren``, with
+    ``init.m3z`` (the port's GCAMinit of the case, for ``-X``)."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "mapren"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "mapren", str(case)], check=True)
+    if not (case / "init.m3z").is_file():
+        subprocess.run([str(EXAMPLE), "fix", "1", "mapren.mgh", "-", "mapren.gca", "mapren.lta",
+                        "write", "init.m3z"], cwd=case, check=True,
+                       capture_output=True)  # fmt: skip
+    names = (
+        "mapren.mgh",
+        "mapren.gca",
+        "mapren.lta",
+        "init.m3z",
+        "mapren2.mgh",
+        "mapren2.gca",
+        "mapren2.lta",
+    )
+    return "mapren", {k: case / k for k in names}
+
+
+def histolib_case(ws: Path, rfiles: dict[str, Path]) -> dict[str, Path]:
+    """The renormalization case with a small library of label histograms in its folder
+    (``label_scales.dat``, written by ``careg_probe histolib``; relay 73): ``-histo-norm`` reads it
+    in place of FreeSurfer's."""
+    case = ws / "oracles" / "inputs" / "fs-careg" / "histolib"
+    case.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(EXAMPLE), "histolib", str(case)], check=True)
+    return {**rfiles, "label_scales.dat": case / "label_scales.dat"}
+
+
 def small_nogcs(files: dict[str, Path]) -> Path:
     """``nogcs.gca`` beside the small case's atlas: its flags (the header's eighth integer) 0x11,
     ``GCA_NO_GCS`` beside ``GCA_NO_MRF`` (relay 72)."""
@@ -456,13 +560,36 @@ def small16(files: dict[str, Path]) -> Path:
     return dst
 
 
-def written(d: Path, inputs: set[str]) -> dict[str, str]:
+def histo_defined(ws: Path, text: bytes, local: Path | None = None) -> bytes:
+    """A ``-histo-norm`` run's label intensities file without the lines of the labels FreeSurfer
+    never gives a scale (FS-1354: memory contents): only labels below the library's label count
+    and the library's labels (``local``, the case's own ``label_scales.dat``, else
+    ``$FREESURFER_HOME/average/label_scales.dat``) are kept."""
+    src = (
+        local
+        if local is not None and local.is_file()
+        else ws / FS_HOME / "average" / "label_scales.dat"
+    )
+    lib = src.read_text(encoding="utf-8").splitlines()
+    rows = [x.split("#")[0].strip() for x in lib[:12]]
+    rows = [x for x in rows if x]
+    nlabels = int(rows[2].split("=")[1])
+    keep = set(range(nlabels)) | {int(t) for t in rows[3].split()}
+    lines = text.decode("utf-8", "surrogateescape").splitlines(keepends=True)
+    return "".join(x for x in lines if int(x.split()[0]) in keep).encode("utf-8", "surrogateescape")
+
+
+def written(d: Path, inputs: set[str], histo: bool = False) -> dict[str, str]:
     out = {}
     for p in sorted(d.rglob("*")):
         n = str(p.relative_to(d))
         if n in inputs or p.is_dir():
             continue
-        out[n] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+        b = p.read_bytes()
+        if histo and n.endswith(".label_intensities.txt"):
+            ws = workspace()
+            b = histo_defined(ws, b, d / "label_scales.dat") if ws else b
+        out[n] = hashlib.sha256(b).hexdigest()[:16]
     return out
 
 
@@ -506,7 +633,7 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
         "status": "TIMEOUT" if rc is None else rc & 0xFF if rc >= 0 else f"CRASH {-rc}",
         "stdout": mask(done.stdout if isinstance(done.stdout, str) else done.stdout.decode(), d),
         "stderr": mask(done.stderr if isinstance(done.stderr, str) else done.stderr.decode(), d),
-        "files": written(d, set(files)),
+        "files": written(d, set(files), "-histo-norm" in args),
     }
 
 
@@ -530,7 +657,7 @@ def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, thread
         "status": crash.get(rc, rc & 0xFF) if rc >= 0 else f"CRASH {-rc}",
         "stdout": mask(p.stdout.decode("utf-8", "surrogateescape"), d),
         "stderr": mask("\n".join(err), d),
-        "files": written(d, set(files)),
+        "files": written(d, set(files), "-histo-norm" in args),
         "notes": sorted({n.split()[3] for n in notes if len(n.split()) > 3}),
     }
 
@@ -612,6 +739,15 @@ def main(argv: list[str] | None = None) -> int:
         for name, (args, extra) in RENORM2.items():
             if only is None or f"renorm2-{name}" in only:
                 cases.append((f"renorm2-{name}", args, r2files, extra))
+        hfiles = histolib_case(ws, rfiles)
+        for name in ("histo", "histo-exit"):
+            if only is None or f"histolib-{name}" in only:
+                args, extra = RENORM[name]
+                cases.append((f"histolib-{name}", args, hfiles, extra))
+        _, mfiles = mapren_case(ws)
+        for name, (args, extra) in MAPREN.items():
+            if only is None or f"mapren-{name}" in only:
+                cases.append((f"mapren-{name}", args, mfiles, extra))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}

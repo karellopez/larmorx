@@ -124,6 +124,9 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     // relay 61 of track A): the results never depend on them
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
+    // the process's name as the kernel gives it (recon-all's defect2seg runs the program by
+    // name), which `--defects`' colour table prints when its random numbers have no seed
+    g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
         let mut r = Run {

@@ -408,10 +408,13 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: run again under the new keys), ``mris_smooth`` from relay 67 of track D (its probes' names are
 #: decided by their suffixes: their runs keep their keys), ``mris_inflate`` from relay 69 of track D
 #: (its probe's names are decided by their suffixes), ``mris_defects_pointset`` from relay 65
-#: of track C (its probe's first runs, keyed without it, run again under the new keys).
+#: of track C (its probe's first runs, keyed without it, run again under the new keys),
+#: ``mri_label2label`` from relay 66 of track C (likewise), ``defect2seg`` from relay 68 of track C
+#: (its probe's runs are never stored; the memory test's first run, keyed without it, runs again).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
+    "defect2seg",
     "fs_temp_file",
     "fscalc",
     "fsunit",
@@ -430,6 +433,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_em_register",
     "mri_fill",
     "mri_info",
+    "mri_label2label",
     "mri_label2vol",
     "mri_make_uchar",
     "mri_mask",

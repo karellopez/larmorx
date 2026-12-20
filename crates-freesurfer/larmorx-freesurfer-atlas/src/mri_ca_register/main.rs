@@ -2591,11 +2591,36 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &mut transform,
             )?;
         } else {
-            return Err(not_ported(
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name; not
+            // inverted first, as FreeSurfer's main does not)
+            let xf = o.xform_name.clone().unwrap_or_default();
+            let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
+            if ty != MORPH_3D_TYPE {
+                return Err(not_ported(
+                    g,
+                    r,
+                    "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
+                ));
+            }
+            let mut trans = Transform::new(
+                MORPH_3D_TYPE,
+                larmorx_freesurfer_gca::transform::Xform::Morph(Box::new(gcam)),
+            );
+            let res = gca_map_renormalize_by_class(
                 g,
-                r,
-                "-cross-sequence-new with a previous morph (GCAmapRenormalizeByClass of the morph)",
-            ));
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &mut trans,
+            );
+            gcam = match trans.xform {
+                larmorx_freesurfer_gca::transform::Xform::Morph(b) => *b,
+                larmorx_freesurfer_gca::transform::Xform::Lta(_) => unreachable!("the morph"),
+            };
+            res?;
         }
     } else if o.renormalize_align {
         return Err(not_ported(

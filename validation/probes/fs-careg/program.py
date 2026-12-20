@@ -255,6 +255,7 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "map-prev": (["-renorm_map", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
+    "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [

@@ -168,7 +168,7 @@ fn main() {
         let mut n = p.start_t;
         while n < p.start_t + p.niterations {
             let t = Instant::now();
-            dxyz::tear_stressed_regions(&mut g, &mut sg, &mut io, &mut s, &p).expect("tear");
+            dxyz::tear_stressed_regions(&mut g, &mut sg, &mut io, &mut s, &mut p).expect("tear");
             lap(1, t);
             tr(steps, "tear", &s);
             let t = Instant::now();

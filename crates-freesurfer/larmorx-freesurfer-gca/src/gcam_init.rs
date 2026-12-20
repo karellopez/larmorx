@@ -27,6 +27,7 @@ use larmorx_freesurfer_core::matrix::{matrix_copy, mul_rows4, rows4x4};
 use larmorx_freesurfer_core::matrix_ops::matrix_determinant;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri, mri_alloc};
 use larmorx_freesurfer_mri::vol_geom::VolGeom;
@@ -465,16 +466,14 @@ fn inverse_index_volumes(
         fill(0, ca, cb, cc);
     } else {
         let per = du.div_ceil(nt) * slice;
-        let fill = &fill;
-        std::thread::scope(|sc| {
-            for (k, ((sa, sb), sc2)) in ca
-                .chunks_mut(per)
-                .zip(cb.chunks_mut(per))
-                .zip(cc.chunks_mut(per))
-                .enumerate()
-            {
-                sc.spawn(move || fill(k * (per / slice), sa, sb, sc2));
-            }
+        let parts: Vec<_> = ca
+            .chunks_mut(per)
+            .zip(cb.chunks_mut(per))
+            .zip(cc.chunks_mut(per))
+            .enumerate()
+            .collect();
+        team::run(nt, parts, |(k, ((sa, sb), sc2))| {
+            fill(k * (per / slice), sa, sb, sc2)
         });
     }
     Ok(true)

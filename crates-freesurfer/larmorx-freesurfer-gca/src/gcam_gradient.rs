@@ -15,6 +15,7 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_filter::conv::{mri_convolve_gaussian, mri_gaussian1d};
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_volume::arith::Pair;
@@ -205,12 +206,9 @@ fn grad_into(gcam: &Gcam, which: i32, m: &mut Mri, threads: usize) {
         fill(0, &mut c[..plane * d]);
         return;
     }
-    std::thread::scope(|s| {
-        for (k, part) in c[..plane * d].chunks_mut(per * plane).enumerate() {
-            let fill = &fill;
-            s.spawn(move || fill(k * per, part));
-        }
-    });
+    let parts: Vec<(usize, &mut [u8])> =
+        c[..plane * d].chunks_mut(per * plane).enumerate().collect();
+    team::run(threads, parts, |(k, part)| fill(k * per, part));
 }
 
 /// `gcamReadMRI(gcam, mri, which)` of a gradient field: each node whose position is valid takes
@@ -251,12 +249,9 @@ fn grad_from(gcam: &mut Gcam, which: i32, sm: &Mri, threads: usize) {
         read(0, nodes);
         return;
     }
-    std::thread::scope(|s| {
-        for (k, part) in nodes.chunks_mut(per * col).enumerate() {
-            let read = &read;
-            s.spawn(move || read(k * per, part));
-        }
-    });
+    let parts: Vec<(usize, &mut [crate::gcam::GcamNode])> =
+        nodes.chunks_mut(per * col).enumerate().collect();
+    team::run(threads, parts, |(k, part)| read(k * per, part));
 }
 
 /// `gcamSmoothGradient(gcam, navgs)`: nothing for `navgs` at most 0. Each gradient field written

@@ -7,7 +7,6 @@
 //! surface at 2 and 3 hops; the program's outputs against FreeSurfer's own are
 //! `mris_inflate_golden`'s and the probe's.
 
-#[allow(dead_code)]
 #[path = "mris_inflate_golden/common.rs"]
 mod common;
 

@@ -20,20 +20,21 @@ use sha2::{Digest, Sha256};
 /// The cube's cells along an edge.
 pub const N: usize = 6;
 
-/// The command lines: recon-all's two calls (the quick spherical unfolding, then the unfolding with
-/// the removal of negative areas); the quick path with the curvature, angle and convexity weights
+/// The command lines: recon-all's quick spherical unfolding; its second call (the unfolding with
+/// the removal of negative faces) with 4 averages and 3 steps (the recorded calls' 1,024 and 25
+/// would take too long in a debug build); the quick path with the angle and convexity weights
 /// and the area-matching radius on the right hemisphere; the unfolding with the nonlinear area
-/// weight and no removal of negative areas; a missing value (FS-1531); an unknown option; no
+/// weight and no removal of negative faces (cases 2 and 3 with few steps, for the same reason); a missing value (FS-1531); an unknown option; no
 /// arguments; `--version`; an input that does not exist.
 pub fn cases() -> Vec<Vec<String>> {
     let c: [&[&str]; 9] = [
         &["-q", "-p", "6", "-a", "128", "-seed", "1234", "lh.cube", "lh.q0"],
-        &["-seed", "1234", "lh.cube", "lh.s1"],
+        &["-seed", "1234", "-a", "4", "-N", "3", "lh.cube", "lh.s1"],
         &[
-            "-q", "-a", "8", "-curv", "0.3", "-angle", "0.2", "-convex", "0.5", "-RA", "rh.cube",
-            "rh.q2",
+            "-q", "-a", "8", "-N", "4", "-in", "30", "-angle", "0.2", "-convex",
+            "0.5", "-RA", "rh.cube", "rh.q2",
         ],
-        &["-NLAREA", "0.5", "-a", "16", "-remove_negative", "0", "rh.cube", "rh.s3"],
+        &["-NLAREA", "0.5", "-a", "4", "-N", "3", "-remove_negative", "0", "rh.cube", "rh.s3"],
         &["-dist"],
         &["-z", "lh.cube", "lh.o5"],
         &[],

@@ -58,18 +58,20 @@ def build(jobs: int) -> None:
     )  # fmt: skip
 
 
-def official(args: list[str], env: dict[str, str], d: Path, runner: str):
+def official(args: list[str], env: dict[str, str], d: Path, runner: str,
+             inputs: list[Path] | None = None, never: str = ""):  # fmt: skip
     if any("Gdiag" in a or "DIAG" in a for a in args):
         raise SystemExit("a diagnostic option: refused")
+    own = sorted(p for p in d.rglob("*") if p.is_file())
     return oracle_cache.run(
         [PROGRAM, *args],
         env=env,
         cwd=d,
         outputs=[d],
-        policy=POLICY,
+        policy=POLICY.but_never(never),
         timeout=3600,
         runner=runner,
-        inputs=sorted(p for p in d.rglob("*") if p.is_file()),
+        inputs=sorted(set(own) | set(inputs or [])),
     )
 
 
@@ -136,11 +138,109 @@ def golden(ws: Path, env: dict[str, str], port: Path | None) -> int:
     return 0
 
 
+EXTRA_RUN = "ds000005-sub-01-classic"
+
+
+def extra(ws: Path, env: dict[str, str], port: Path) -> int:
+    """The paths the golden inputs cannot hold, on a recorded head (``ds000005-sub-01-classic``,
+    its subjects folder read in place, FreeSurfer's own home): a source mask of a real overlay
+    and of the thickness as a paint file, the icosahedron of order 7, ``--direct`` of the head's
+    ``lh.aparc.annot`` onto ``fsaverage``, ``--baryfill`` of a real label (and of a label with a
+    point at vertex -1: FS-1502's abort on a large surface), a path file of a real label; each
+    the official program against the port (``reproduce``; the default's outputs printed beside).
+    Then FS-1492: a path of -2 points, the official program twice, uncached (its line number
+    changes from run to run)."""
+    sd = ws / "oracles" / "freesurfer-8.2.0" / "runs" / EXTRA_RUN / "subjects"
+    s = sd / "sub-01"
+    root = ws / "oracles" / "inputs" / "fs-label2label-prog" / "extra"
+    if root.exists():
+        shutil.rmtree(root)
+    (root / "in").mkdir(parents=True)
+    lab = s / "label" / "lh.BA1_exvivo.label"
+    lines = lab.read_text(encoding="utf-8").splitlines()
+    pts = [ln.split() for ln in lines[2:]]
+    (root / "in" / "neg.label").write_text(
+        f"{lines[0]}\n2\n{' '.join(pts[0])}\n-1 {' '.join(pts[1][1:])}\n", encoding="utf-8"
+    )
+    body = "".join(f"{p[1]} {p[2]} {p[3]} {p[0]}\n" for p in pts)
+    (root / "in" / "ba1.path").write_text(
+        f"# Path file\nVERSION 2\nBEGINPATH\nNUMPOINTS {len(pts)}\n{body}ENDPATH\n",
+        encoding="utf-8",
+    )
+    (root / "in" / "neg.path").write_text(
+        "# Path file\nVERSION 2\nBEGINPATH\nNUMPOINTS -2\nENDPATH\n", encoding="utf-8"
+    )
+    fsa = sd / "fsaverage" / "surf"
+    m = f"--srcsubject sub-01 --srclabel {lab} --trgsubject fsaverage --hemi lh --regmethod surface"
+    ico = f"--srcsubject sub-01 --srclabel {lab} --trgsubject ico --trgicoorder 7 --hemi lh --regmethod surface"
+    reads = [s / "surf" / "lh.sphere.reg", s / "surf" / "lh.white", fsa / "lh.white",
+             fsa / "lh.sphere.reg", lab]  # fmt: skip
+    cases = [
+        (f"{m} --trglabel ./x1.label --srcmask {s}/surf/lh.w-g.pct.mgh 20 mgh", ["./x1.label"],
+         [s / "surf" / "lh.w-g.pct.mgh"]),
+        (f"{m} --trglabel ./x2.label --srcmask {s}/surf/lh.thickness 2.5 paint --srcmasksign pos",
+         ["./x2.label"], [s / "surf" / "lh.thickness"]),
+        (f"{ico} --trglabel ./x3.label", ["./x3.label"], []),
+        (f"{m} --trglabel x.label --direct {s}/label/lh.aparc.annot ./x4.annot", ["x4.annot"],
+         [s / "label" / "lh.aparc.annot"]),
+        (f"--baryfill {s}/surf/lh.white {lab} 0.1 ./x5.label", ["./x5.label"], []),
+        (f"--baryfill {s}/surf/lh.white neg.label 0.1 ./x6.label", ["./x6.label"], []),
+        ("--srcsubject sub-01 --srclabel ba1.path --trgsubject fsaverage --hemi lh --regmethod surface --trglabel x7.path --usepathfiles",
+         ["x7.path"], []),
+    ]  # fmt: skip
+    e = dict(env)
+    e["SUBJECTS_DIR"] = str(sd)
+    e["FREESURFER_HOME"] = str(ws / FS_HOME)
+    failed = 0
+    for k, (args, outs, more) in enumerate(cases):
+        got = {}
+        for side in ("official", "reproduce", "fix"):
+            d = root / f"{side}-{k}"
+            shutil.copytree(root / "in", d)
+            if side == "official":
+                done = official(args.split(), dict(e), d, "fs-label2label-prog-extra",
+                                inputs=reads + more)  # fmt: skip
+                rc, so, se = status(done.returncode), done.stdout, done.stderr
+            else:
+                q = subprocess.run(
+                    [str(port), "--n-threads", "1", "--upstream-defects", side, "freesurfer",
+                     PROGRAM, *args.split()],
+                    env=dict(e), cwd=d, capture_output=True, text=True, timeout=3600, check=False,
+                )  # fmt: skip
+                rc, so, se = status(q.returncode), q.stdout, q.stderr
+            got[side] = (rc, masked(root, f"{side}-{k}", so, se),
+                         {n: digest(d / n) for n in outs})  # fmt: skip
+        same = got["official"] == got["reproduce"]
+        failed += not same
+        if not same:
+            (root / f"diff-{k}.txt").write_text(
+                f"{got['official']}\n{got['reproduce']}\n", encoding="utf-8"
+            )
+        fix = "same" if got["fix"] == got["reproduce"] else f"differs (exit {got['fix'][0]})"
+        print(
+            f"x{k + 1}: official exit {got['official'][0]}: {'SAME' if same else 'DIFF'}; default {fix}",
+            flush=True,
+        )
+    # FS-1492: two fresh official runs
+    nums = []
+    for k in range(2):
+        d = root / f"neg-{k}"
+        shutil.copytree(root / "in", d)
+        done = official(["--srcsubject", "sub-01", "--srclabel", "neg.path", "--trgsubject", "fsaverage",
+                         "--hemi", "lh", "--regmethod", "surface", "--trglabel", "o.path", "--usepathfiles"],
+                        dict(e), d, "fs-label2label-prog-extra", never="FS-1492: a pointer's low bits printed")  # fmt: skip
+        nums += [ln for ln in done.stderr.splitlines() if "line number" in ln]
+    print(f"FS-1492: the official line numbers {nums}")
+    print("EXTRA-PASS" if failed == 0 else f"EXTRA-FAIL ({failed})")
+    return 0 if failed == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--golden", action="store_true", help="the golden cases' official value")
     ap.add_argument("--compare", type=Path, help="the port's larmorx-freesurfer, case by case")
+    ap.add_argument("--extra", type=Path, help="the real-head cases with this larmorx-freesurfer")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
@@ -154,8 +254,10 @@ def main(argv: list[str] | None = None) -> int:
     # licence comes from FS_LICENSE
     genv["FREESURFER_HOME"] = "fshome"
     build(a.jobs)
+    if a.extra:
+        return extra(ws, genv, a.extra.resolve())
     if not a.golden:
-        raise SystemExit("use --golden")
+        raise SystemExit("use --golden or --extra")
     return golden(ws, genv, a.compare.resolve() if a.compare else None)
 
 

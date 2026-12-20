@@ -14,9 +14,9 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-20 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gave the same): 92 cases (relay 67 added the path files, the source masks, the
+/// `reproduce` gave the same): 93 cases (relay 67 added the path files, the source masks, the
 /// barycentric fill, `--direct`, `--annot-fill-holes` and the icosahedron).
-const OFFICIAL_SHA256: &str = "fe9872f9b601ee0273d6910be6b23320e1cbef00276ff34a1bd1f4040342f16e";
+const OFFICIAL_SHA256: &str = "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871";
 /// The port's default on Linux x64: FS-1453 (the point at the vertex count assigned), FS-1454
 /// (`--to-scanner` converts), FS-1456 (`--paint` writes only the painted points, each with its own
 /// statistic), FS-1458 (`--sample`'s message), FS-1491 (a point line that does not read: an error,
@@ -25,7 +25,7 @@ const OFFICIAL_SHA256: &str = "fe9872f9b601ee0273d6910be6b23320e1cbef00276ff34a1
 /// points keep their own positions), FS-1499 (the warning only for several paths; no path: an
 /// error), FS-1500 (the fill's step is `delta`), FS-1501 (a delta that is not a number: an error),
 /// FS-1502 (vertex -1 points left out of the fill's mask).
-const FIX_SHA256: &str = "03411d79caceb28cd76e5d1c03017d82d22ea2d8a498602b421e7be62b6aa52a";
+const FIX_SHA256: &str = "bf59a697924c3c9623189e10ba758e0f719a0e78c519454cdf7494bd7c274535";
 
 fn digest(mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");

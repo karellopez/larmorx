@@ -28,12 +28,13 @@ use sha2::{Digest, Sha256};
 pub const N: i32 = 32;
 
 /// The cases: each a command line (no blanks inside an argument) and the files it writes.
-pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
+pub fn cases() -> Vec<(Vec<String>, Vec<String>)> {
     let map =
         "--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject trg --regmethod surface";
     let pmap = "--srcsubject src --trgsubject trg --srclabel";
     let c: Vec<(String, Vec<&str>)> = vec![
-        (format!("{map} --trglabel o1.label --hemi lh"), vec!["o1.label"]),
+        // a label name without a folder goes to the target subject's label folder (LabelWrite)
+        (format!("{map} --trglabel o1.label --hemi lh"), vec!["sd/trg/label/o1.label"]),
         (format!("{map} --trglabel o2.label --hemi lh --norevmap"), vec!["o2.label"]),
         (format!("{map} --trglabel o3.label --hemi lh --nohash"), vec!["o3.label"]),
         (format!("{map} --trglabel o4.label --hemi lh --projabs 0.5"), vec!["o4.label"]),
@@ -181,12 +182,38 @@ pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
         ("--annot-fill-holes sd/src/surf/lh.white annot.mgz f88.mgz".to_owned(), vec!["f88.mgz"]),
         ("--annot-fill-holes nosuch.surf annot.mgz f.mgz".to_owned(), vec![]),
         // the icosahedron (FREESURFER_HOME=fshome: an octahedron as order 0)
-        ("--srcsubject ico --srcicoorder 0 --srclabel ico.label --trgsubject trg --trglabel o90.label --hemi lh --regmethod surface".to_owned(), vec!["o90.label"]),
-        ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 0 --trglabel o91.label --hemi lh --regmethod surface".to_owned(), vec!["o91.label"]),
+        // (the octahedron's vertices are too far apart for the hash tables: --nohash maps, the
+        // tables' message otherwise)
+        ("--srcsubject ico --srcicoorder 0 --srclabel ico.label --trgsubject trg --trglabel o90.label --hemi lh --regmethod surface --nohash".to_owned(), vec!["o90.label"]),
+        ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 0 --trglabel o91.label --hemi lh --regmethod surface --nohash".to_owned(), vec!["o91.label"]),
+        ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 0 --trglabel o.label --hemi lh --regmethod surface".to_owned(), vec![]),
         ("--srcsubject src --srclabel sd/src/label/lh.a.label --trgsubject ico --trgicoorder 3 --trglabel o.label --hemi lh --regmethod surface".to_owned(), vec![]),
     ];
+    // the other labels written are named `./<name>` (written where the program runs)
     c.into_iter()
-        .map(|(a, o)| (a.split_whitespace().map(str::to_owned).collect(), o))
+        .map(|(a, o)| {
+            let outs: Vec<String> = o
+                .iter()
+                .map(|n| {
+                    if n.ends_with(".label") && !n.contains('/') {
+                        format!("./{n}")
+                    } else {
+                        (*n).to_owned()
+                    }
+                })
+                .collect();
+            let args = a
+                .split_whitespace()
+                .map(|t| {
+                    if outs.iter().any(|x| x.strip_prefix("./") == Some(t)) {
+                        format!("./{t}")
+                    } else {
+                        t.to_owned()
+                    }
+                })
+                .collect();
+            (args, outs)
+        })
         .collect()
 }
 
@@ -644,7 +671,7 @@ pub fn mask(out: &str, err: &str) -> String {
 pub fn run_args(
     dir: &Path,
     args: &[String],
-    outs: &[&str],
+    outs: &[String],
     mode: UpstreamDefects,
     threads: usize,
 ) -> (u8, String) {

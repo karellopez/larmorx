@@ -1234,3 +1234,12 @@ identical 67, noted 50, as before); the morphs of 1 and 4 threads identical.
 load 11 to 15: track C's and D's probes and the orchestrator's verification), medians: 1 thread FreeSurfer 0.911 s,
 the port 0.667 s; 4 threads 0.633 s and 0.506 s; 8 threads 0.572 s and 0.513 s. The port is now faster at every count
 (before: 0.73, 1.13 and 1.48 s).
+
+The head (`validation/probes/fs-speed/time_ca_register.sh` with `VENTRICLES=-bigventricles`: ds000005's recorded
+call, recon-all's `-nobigventricles` replaced by `-bigventricles`, with `-levels 1 -n 1` and `-align-after`, the
+port at relay 76's efc10ae1, `reproduce`; one round per count, FreeSurfer then the port, under the timing lock;
+the three ventricle registrations are most of the run, and their length does not depend on `-levels`/`-n`):
+8 threads FreeSurfer 1,813 s, the port 1,210 s; 4 threads 1,790 s and 1,141 s; 1 thread 3,544 s and 2,420 s. The
+morph and the label intensities identical at every count. Other runs on the machine meanwhile: tracks C's and D's
+probes and replays, this relay's ds000005 `mlvs` probe (one thread, during the 8-thread pair), load 5 to 25. FreeSurfer
+gains nothing from 8 threads over 4 on this call (its ventricle steps are mostly serial); neither does the port.

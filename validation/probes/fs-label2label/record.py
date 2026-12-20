@@ -91,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--build", required=True, help="the commit the measured binary was built from")
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
+    ap.add_argument("--times-build", default="", help="the commit the timed binary was built from")
+    ap.add_argument("--extra-log", type=Path, help="prog.py --extra's output (the real-head cases)")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
     stamp = commit()
@@ -108,6 +110,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     ]
     times = speed(json.loads(a.times.read_text(encoding="utf-8")))
+    extra = []
+    if a.extra_log:
+        el = a.extra_log.read_text(encoding="utf-8")
+        extra = [
+            {"case": em[1], "official_exit": int(em[2]), "verdict": em[3], "default": em[4]}
+            for em in re.finditer(r"^(x\d+): official exit (\d+): (\w+); default (.+)$", el, re.M)
+        ]
     payload = {
         "name": NAME,
         "tool": "mri_label2label (FreeSurfer 8.2.0)",
@@ -130,8 +139,9 @@ def main(argv: list[str] | None = None) -> int:
             "cases_differ": int(c[1]) if c else None,
         },
         "memory": memory,
-        "speed": {"rows": times, "beside": a.beside},
-        "not_ported": ["--usepathfiles", "--srcmask", "--baryfill"],
+        "extra": extra,
+        "speed": {"rows": times, "beside": a.beside, "build_commit": a.times_build or a.build},
+        "not_ported": [],
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -140,8 +150,8 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {payload['generated']} on {payload['platform']} from "
         f"commit `{stamp}` with `validation/probes/fs-label2label/record.py` (queue item 3.4-29; the "
-        f"whole program but `--usepathfiles`, `--srcmask` and `--baryfill`); the binary measured "
-        f"was built from `{a.build}`.",
+        f"whole program: every option, message and exit status); the binary measured was built "
+        f"from `{a.build}`.",
         "",
         f"- **Replica:** {payload['replica']} (`larmorx-freesurfer [--upstream-defects "
         "reproduce|fix] freesurfer mri_label2label ...`).",
@@ -167,13 +177,34 @@ def main(argv: list[str] | None = None) -> int:
         f"`crates-freesurfer/larmorx-freesurfer-topology/tests/mri_label2label_golden.rs`: {ncases} "
         "cases on two tessellated balls as subjects (`fs_label2label_golden`: labels with vertices, "
         "without, at the vertex count, far, in scanner RAS; transforms, a registration, an LTA, a "
-        "segmentation with ventricle, putamen, thalamus and lesion), every option the port runs and "
-        "the errors, on every platform: `reproduce` "
+        "segmentation with ventricle, putamen, thalamus and lesion; path files, masks of each kind, "
+        "an annotation and its volume, an octahedron as the icosahedron of order 0), every option "
+        "and the errors, on every platform: `reproduce` "
         f"`{a.golden}`; the official program's value on the same inputs (`prog.py --golden`): "
         f"`{official}` ({'the same' if official == a.golden else 'DIFFERENT'}; case by case "
         f"`--compare`: {payload['golden']['cases_differ']} differ); the default `{a.golden_fix}` "
-        "(FS-1453, FS-1454, FS-1456, FS-1458 corrected).",
+        "(FS-1453, FS-1454, FS-1456, FS-1458, FS-1491, FS-1495 to FS-1502 corrected).",
         "",
+    ]
+    if extra:
+        lines += [
+            "## Real-head cases",
+            "",
+            "`prog.py --extra` on `ds000005-sub-01-classic` (its subjects folder read in place, "
+            "FreeSurfer's own home; the official program against the port's `reproduce`, the "
+            "default beside): x1 a mask of `lh.w-g.pct.mgh`, x2 `lh.thickness` as a paint mask with "
+            "`pos`, x3 the icosahedron of order 7, x4 `--direct` of `lh.aparc.annot` onto "
+            "`fsaverage`, x5 `--baryfill` of `lh.BA1_exvivo.label`, x6 `--baryfill` of a label "
+            "with a point at vertex -1 (FS-1502), x7 a path file of that label:",
+            "",
+        ]
+        lines += [
+            f"- {e['case']}: official exit {e['official_exit']}, **{e['verdict']}**; the default "
+            f"{e['default']}."
+            for e in extra
+        ]
+        lines += [""]
+    lines += [
         "## Memory",
         "",
         "`tests/parity/test_memory_peak.py::test_mri_label2label_replica_needs_no_more_memory_than_"
@@ -192,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "`validation/probes/fs-speed/time_steps.py` (FreeSurfer's program and the port alternating "
         "in each round, the same thread count on both sides, medians; seconds, FreeSurfer then the "
-        f"port): {a.beside}",
+        f"port; the binary built from `{a.times_build or a.build}`): {a.beside}",
         "",
     ]
     for t in times:
@@ -204,8 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     lines += [
         "",
-        "Not ported yet: `--usepathfiles`, `--srcmask`, `--baryfill` (each ends with `is not "
-        "ported yet`, status 1). Findings: `docs/findings/freesurfer-mri-label2label.md`.",
+        "Findings: `docs/findings/freesurfer-mri-label2label.md`.",
         "",
     ]
     (a.out / f"{NAME}.md").write_text("\n".join(lines), encoding="utf-8")

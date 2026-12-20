@@ -14,8 +14,9 @@ times masked) and every file the run leaves in its folder, provenance aside
 (``larmorx_validation.freesurfer.files.same_result``). A case is refused when it would give the
 official program a diagnostic setting (``-V``/``-v...`` but ``-vnum``, ``-W``/``-w...``,
 ``-debug``, or ``DIAG`` in the environment): its licence check prints the licence file from a
-diagnostic level of 1. The diagnostic options and the paths the port does not have yet run on the
-port only.
+diagnostic level of 1. The diagnostic options, the paths the port does not have yet and a run without
+a seed (FreeSurfer then seeds its generator from the clock) run on the port only; every case that
+draws random numbers (the sampled distances without ``-q``, ``-dist`` with ``-q``, ``-D``) gives a seed.
 
     python -P validation/probes/fs-sphere/check.py <larmorx-freesurfer> [--only <case,...>]
     python -P validation/probes/fs-sphere/check.py --golden
@@ -59,8 +60,8 @@ CASES = [
     ("recon_threads", ["-threads", "2", "-seed", "1234", "rh.in", "rh.sphere"], False),
     ("recon5", ["-threads", "1", "-seed", "1234", "f5/lh.in", "f5/lh.sphere"], False),
     ("noseed", ["-q", "lh.in", "lh.out"], False),
-    ("defaults_noseed", ["lh.in", "lh.out"], False),
-    ("qopts", ["-q", "-a", "16", "-dist", "0.5", "-tol", "0.5", "-N", "5", "-curv", "0.3",
+    ("defaults_envseed", ["-a", "64", "lh.in", "lh.out"], False, {"FREESURFER_SEED": "99"}),
+    ("qopts", ["-q", "-seed", "3", "-a", "16", "-dist", "0.5", "-tol", "0.5", "-N", "5", "-curv", "0.3",
                "-angle", "0.2", "-spring", "0.2", "-tspring", "0.1", "-PAREA", "0.3", "lh.in",
                "lh.out"], False),
     ("qinflate", ["-q", "-in", "40", "-idt", "0.5", "-itol", "2", "-iavgs", "4", "-iarea", "0.2",
@@ -70,7 +71,7 @@ CASES = [
     ("qsteps", ["-q", "-dt", "0.1", "-B", "2", "-M", "0.5", "-error_ratio", "1.1", "-dt_inc", "1.1",
                 "-dt_dec", "0.9", "-a", "8", "lh.in", "lh.out"], False),
     ("qnbrs", ["-q", "-nbrs", "2", "-a", "8", "lh.in", "lh.out"], False),
-    ("qvnum", ["-q", "-vnum", "3", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
+    ("qvnum", ["-q", "-seed", "3", "-vnum", "3", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
     ("qradius", ["-q", "-RADIUS", "50", "-a", "8", "lh.in", "lh.out"], False),
     ("qra", ["-q", "-RA", "-a", "8", "lh.in", "lh.out"], False),
     ("qscale", ["-q", "-S", "0.5", "-a", "8", "lh.in", "lh.out"], False),
@@ -89,15 +90,15 @@ CASES = [
     ("qload", ["-q", "-L", "lh.in", "lh.out"], False),
     ("qopenmp", ["-openmp", "2", "-q", "-a", "8", "lh.in", "lh.out"], False),
     ("qlogsse", ["-q", "-a", "8", "lh.in", "lh.out"], False, {"FREESURFER_logSSE": "1"}),
-    ("inflate", ["-I", "-in", "30", "-a", "16", "-P", "1", "lh.in", "lh.out"], False),
-    ("orig", ["-O", "white", "-a", "64", "lh.in", "lh.out"], False),
-    ("avgs", ["-avgs", "3", "-a", "64", "lh.in", "lh.out"], False),
-    ("passes", ["-P", "2", "-a", "32", "-N", "10", "lh.in", "lh.out"], False),
-    ("nlarea", ["-NLAREA", "0.5", "-a", "64", "rh.in", "rh.out"], False),
-    ("area", ["-area", "0.5", "-dist", "0.5", "-a", "64", "lh.in", "lh.out"], False),
-    ("noremneg", ["-remove_negative", "0", "-a", "64", "lh.in", "lh.out"], False),
-    ("mom", ["-M", "0.5", "-dt", "0.2", "-a", "64", "lh.in", "lh.out"], False),
-    ("tol", ["-tol", "2", "-a", "64", "lh.in", "lh.out"], False),
+    ("inflate", ["-seed", "5", "-I", "-in", "30", "-a", "16", "-P", "1", "lh.in", "lh.out"], False),
+    ("orig", ["-seed", "5", "-O", "white", "-a", "64", "lh.in", "lh.out"], False),
+    ("avgs", ["-seed", "5", "-avgs", "3", "-a", "64", "lh.in", "lh.out"], False),
+    ("passes", ["-seed", "5", "-P", "2", "-a", "32", "-N", "10", "lh.in", "lh.out"], False),
+    ("nlarea", ["-seed", "5", "-NLAREA", "0.5", "-a", "64", "rh.in", "rh.out"], False),
+    ("area", ["-seed", "5", "-area", "0.5", "-dist", "0.5", "-a", "64", "lh.in", "lh.out"], False),
+    ("noremneg", ["-seed", "5", "-remove_negative", "0", "-a", "64", "lh.in", "lh.out"], False),
+    ("mom", ["-seed", "5", "-M", "0.5", "-dt", "0.2", "-a", "64", "lh.in", "lh.out"], False),
+    ("tol", ["-seed", "5", "-tol", "2", "-a", "64", "lh.in", "lh.out"], False),
     ("tolbad", ["-tol", "abc", "lh.in", "lh.out"], False),
     ("distbad", ["-q", "-dist", "abc", "-a", "8", "lh.in", "lh.out"], False),
     ("noorig", ["-O", "nosuch", "lh.in", "lh.out"], False),
@@ -111,7 +112,7 @@ CASES = [
     ("hletter", ["-h", "lh.in", "lh.out"], False),
     ("question", ["-?"], False),
     ("version", ["--version"], False),
-    ("version2", ["--version", "lh.in", "lh.out"], False),
+    ("version2", ["--version", "-seed", "3", "-q", "-a", "8", "lh.in", "lh.out"], False),
     ("unknown", ["-z", "lh.in", "lh.out"], False),
     ("dash", ["-", "lh.in", "lh.out"], False),
     ("missing", ["-dist"], False),
@@ -132,7 +133,9 @@ CASES = [
     ("debug", ["-q", "-debug", "-a", "8", "lh.in", "lh.out"], True),
     ("wdiag", ["-q", "-W", "5", "-a", "8", "lh.in", "lh.out"], True),
     ("vdiag", ["-q", "-V", "5", "-a", "8", "lh.in", "lh.out"], True),
-    ("debugfull", ["-debug", "-a", "16", "lh.in", "lh.out"], True),
+    ("debugfull", ["-seed", "5", "-debug", "-a", "16", "lh.in", "lh.out"], True),
+    # no seed: FreeSurfer seeds from the clock (FS-04), so only the port's run is shown
+    ("unseeded", ["-a", "16", "lh.in", "lh.out"], True),
 ]  # fmt: skip
 
 

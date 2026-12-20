@@ -259,6 +259,8 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
+    // `/proc/self/comm` as FreeSurfer's program gets it (the unseeded generator's message)
+    g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
     let mut cout = Stdout::default();
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
@@ -945,8 +947,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let scale = div64(o.target_radius, f64::from(DEFAULT_RADIUS * SCALE_UP)) as f32;
         mp::scale_brain(&mut mris, scale);
         o.parms.start_t = ip.start_t;
-        // `mrisLogIntegrationParms`' `static int first`: one for the process
+        // the statics of the process (`mrisLogIntegrationParms`' `first`, `MRIScomputeSSE`'s
+        // `logSSECount` and `logSSE`, `mrisComputeDistanceTerm`'s `iter`, `mrisTearStressedRegions`'
+        // call count), kept in the parameters: the inflation's carry on into the unfolding's
         o.parms.log_first_done = ip.log_first_done;
+        o.parms.log_sse_count = ip.log_sse_count;
+        o.parms.log_sse = ip.log_sse;
+        o.parms.dist_log_iter = ip.dist_log_iter;
+        o.parms.tear_calls = ip.tear_calls;
         nbhd::reset_neighborhood_size(g, &mut io, &mut mris, o.nbrs)?;
     }
     if g.gdiag & DIAG_WRITE != 0 && diag::verbose_on(g) {

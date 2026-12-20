@@ -351,6 +351,7 @@ dependencies = [
  "larmorx-freesurfer-mri",
  "larmorx-freesurfer-volume",
  "larmorx-io",
+ "rayon",
  "sha2",
  "tempfile",
 ]

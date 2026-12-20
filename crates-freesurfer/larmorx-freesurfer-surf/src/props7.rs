@@ -165,8 +165,8 @@ pub fn average_gradients(
     let orders: Vec<(Vec<u32>, Vec<u32>)> =
         crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
             let (mut on, mut off) = (Vec::new(), Vec::new());
-            for vno in lo..hi {
-                if cnt[vno] > 0 {
+            for (vno, &c) in cnt.iter().enumerate().take(hi).skip(lo) {
+                if c > 0 {
                     on.push(vno as u32);
                 } else {
                     off.push(vno as u32);

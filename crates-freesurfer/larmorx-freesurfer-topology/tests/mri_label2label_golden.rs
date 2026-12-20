@@ -14,12 +14,12 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-20 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gave the same): 47 cases.
-const OFFICIAL_SHA256: &str = "a0d8cad288078550c82803cef4032db0dcb02a320f633681b27c3dce3909f53b";
+/// `reproduce` gave the same): 48 cases.
+const OFFICIAL_SHA256: &str = "ce74b4cc21c515c2153e71356e0ce0498e9d9a915cd86d0af50cb88b5107742b";
 /// The port's default on Linux x64: FS-1453 (the point at the vertex count assigned), FS-1454
 /// (`--to-scanner` converts), FS-1456 (`--paint` writes only the painted points, each with its own
-/// statistic).
-const FIX_SHA256: &str = "fd47fca8f55badf369389ec2668295668cac3166303991e36e99a4bb2f7e1a6b";
+/// statistic), FS-1458 (`--sample`'s message).
+const FIX_SHA256: &str = "10caaed9266e60afaf13aea6fcddeda4a952777fb7d16818fc3adb93a84650db";
 
 fn digest(mode: UpstreamDefects, threads: usize) -> String {
     let dir = tempfile::tempdir().expect("a folder");

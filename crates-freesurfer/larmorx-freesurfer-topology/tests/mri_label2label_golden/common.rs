@@ -108,6 +108,7 @@ pub fn cases() -> Vec<(Vec<String>, Vec<&'static str>)> {
             "--srcsubject src --srclabel sd/src/label/lh.far.label --trgsubject trg --trglabel o27.label --hemi lh --regmethod surface".to_owned(),
             vec!["o27.label"],
         ),
+        (format!("{map} --trglabel o.label --hemi lh --sample nosuch.surf"), vec!["o.label"]),
         (String::new(), vec![]),
         ("--help".to_owned(), vec![]),
         ("--version".to_owned(), vec![]),

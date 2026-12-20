@@ -3760,7 +3760,7 @@ defects! {
     FS_1457 = "FS-1457", "FreeSurfer", true,
         "mri_label2label --paint onto a surface with more vertices than the source registration surface (or with no vertex found) reads outside the registration surface's vertices; larmorx gives a clear error by default (status 1; reproduce: status 139)";
     FS_1458 = "FS-1458", "FreeSurfer", true,
-        "mri_label2label --sample with a surface that cannot be read prints its error message with an argument missing (the surface's name in the program's place, then what the missing argument reads); larmorx prints the program's name and the surface's by default (status 2 in both modes)";
+        "mri_label2label --sample with a surface that cannot be read prints its error message with an argument missing (the surface's name in the program's place, then what the missing argument reads); larmorx prints the program's name and the surface's by default (status 255 in both modes)";
     FS_1459 = "FS-1459", "FreeSurfer", true,
         "mri_label2label ends with status 0 (after ERROR: writing label file and its last message) when the target label cannot be written; larmorx ends with status 1 by default (reproduce: 0)";
     FS_1460 = "FS-1460", "FreeSurfer", true,

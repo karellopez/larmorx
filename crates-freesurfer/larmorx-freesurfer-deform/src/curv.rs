@@ -18,10 +18,13 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_1309, Notices};
+use larmorx_core::vnl_qr::Qr;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{
+    MATRIX_REAL, Matrix, dot_float, matrix_alloc, matrix_multiply,
+};
 use larmorx_freesurfer_core::matrix_decomp::matrix_pseudo_inverse;
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::ret::Ret;
@@ -112,6 +115,78 @@ fn fit(
     })
 }
 
+/// The arrays [`fit_fast`] reuses from vertex to vertex.
+#[derive(Default)]
+struct FastBuf {
+    cols: [Vec<f32>; 5],
+    h: Vec<f32>,
+    pinv5: Vec<f32>,
+}
+
+/// The fit of vertex `vno` (unripped) by plain arrays (relay 71 of track D, speed): the same
+/// operations and the same `float` sums as [`fit`]'s matrices (the transpose, the products' sums
+/// as [`dot_float`] takes them, `vnl_qr<float>`'s inverse of the 5 x 5 product) for a vertex with at
+/// least 5 neighbours whose product inverts with finite numbers and no rank-deficient column, of
+/// which the matrices print or note nothing; only the coefficient `e` (the inverse's 5th row) is
+/// carried through. `None` otherwise: the caller takes [`fit`].
+fn fit_fast(mris: &Mris, vno: usize, b: &mut FastBuf) -> Option<f32> {
+    let vt = mris.topology(vno);
+    let v = mris.vertex(vno);
+    let m = usize::try_from(vt.vtotal).unwrap_or(0);
+    if m < 5 {
+        return None;
+    }
+    let list = &vt.v.as_deref()?[..m];
+    let n_ = [v.nx, v.ny, v.nz];
+    let e1 = [v.e1x, v.e1y, v.e1z];
+    let e2 = [v.e2x, v.e2y, v.e2z];
+    for c in b.cols.iter_mut() {
+        c.clear();
+    }
+    b.h.clear();
+    for &vn_no in list {
+        let vn = mris.vertex(usize::try_from(vn_no).ok()?);
+        let nbr = [sub(vn.x, v.x), sub(vn.y, v.y), sub(vn.z, v.z)];
+        let ui = dot(e1, nbr);
+        let vi = dot(e2, nbr);
+        b.h.push(dot(nbr, n_));
+        b.cols[0].push(mul(ui, ui));
+        b.cols[1].push(mul(vi, vi));
+        b.cols[2].push(ui);
+        b.cols[3].push(vi);
+        b.cols[4].push(1.0);
+    }
+    // XᵀX: row r of Xᵀ (column r of X) by column c of X
+    let mut xtx = [0f32; 25];
+    for r in 0..5 {
+        for c in 0..5 {
+            xtx[r * 5 + c] = dot_float(&b.cols[r], &b.cols[c]);
+        }
+    }
+    let qr = Qr::<f32>::new(&xtx, 5, 5);
+    if qr.determinant() == 0.0 {
+        return None;
+    }
+    let (inv, infos) = qr.inverse();
+    if infos.iter().any(|&i| i > 0) || inv.iter().any(|x| !x.is_finite()) {
+        return None;
+    }
+    // the pseudo-inverse's 5th row: the inverse's 5th row by each column of Xᵀ (row of X)
+    let row5 = &inv[20..25];
+    b.pinv5.clear();
+    for j in 0..m {
+        let xrow = [
+            b.cols[0][j],
+            b.cols[1][j],
+            b.cols[2][j],
+            b.cols[3][j],
+            b.cols[4][j],
+        ];
+        b.pinv5.push(dot_float(row5, &xrow));
+    }
+    Some(dot_float(&b.pinv5, &b.h))
+}
+
 /// The fits of every unripped vertex (`None` for a ripped one), on the run's threads; on one thread
 /// in vertex order when a part printed or noted anything (then `out` and `err` get the messages in
 /// FreeSurfer's one-thread order).
@@ -120,6 +195,7 @@ fn fits(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Vec<Option<Fit>>, F
     let gdiag_no = g.gdiag_no;
     let serial = |g: &mut Globals, io: &mut Io| -> Result<Vec<Option<Fit>>, Fatal> {
         let mut v_p = None;
+        let mut fb = FastBuf::default();
         let mut all = Vec::with_capacity(n);
         for vno in 0..n {
             if mris.vertex(vno).ripflag != 0 {
@@ -127,6 +203,13 @@ fn fits(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Vec<Option<Fit>>, F
                 continue;
             }
             let keep = vno as i32 == gdiag_no;
+            if !keep && let Some(e) = fit_fast(mris, vno, &mut fb) {
+                all.push(Some(Fit {
+                    e: Some(e),
+                    data: Vec::new(),
+                }));
+                continue;
+            }
             all.push(Some(fit(g, io.out, io.err, mris, vno, &mut v_p, keep)?));
         }
         Ok(all)
@@ -148,6 +231,7 @@ fn fits(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Vec<Option<Fit>>, F
     let done: Vec<Part> = par::run_parts(&ps, items, |lo, hi, mut gl| {
         let (mut o, mut e) = (Vec::new(), Vec::new());
         let mut v_p = None;
+        let mut fb = FastBuf::default();
         let mut all = Vec::with_capacity(hi - lo);
         for vno in lo..hi {
             if mris.vertex(vno).ripflag != 0 {
@@ -155,6 +239,13 @@ fn fits(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Vec<Option<Fit>>, F
                 continue;
             }
             let keep = vno as i32 == gdiag_no;
+            if !keep && let Some(x) = fit_fast(mris, vno, &mut fb) {
+                all.push(Some(Fit {
+                    e: Some(x),
+                    data: Vec::new(),
+                }));
+                continue;
+            }
             match fit(&mut gl, &mut o, &mut e, mris, vno, &mut v_p, keep) {
                 Ok(x) => all.push(Some(x)),
                 Err(f) => return (Err(f), false),
@@ -285,4 +376,35 @@ pub fn quadratic_curvature_sse(
     }
     let _ = sse;
     Ok(f64::from(NO_ERROR))
+}
+
+/// For the tests (relay 71 of track D): each unripped vertex's fit by both paths ([`fit_fast`] and
+/// [`fit`], the tangent planes as they stand): the count of vertices the plain arrays took, of those
+/// whose two `e` have the same bits with nothing printed or noted by the matrices, and of those the
+/// plain arrays left to the matrices.
+pub fn compare_fit_paths(g: &mut Globals, mris: &Mris) -> Result<(usize, usize, usize), Fatal> {
+    let (mut fast, mut same, mut slow) = (0, 0, 0);
+    let mut fb = FastBuf::default();
+    let mut v_p = None;
+    for vno in 0..nverts(mris) {
+        if mris.vertex(vno).ripflag != 0 {
+            continue;
+        }
+        let quick = fit_fast(mris, vno, &mut fb);
+        let mut gl = g.clone();
+        gl.notices = Notices::new(g.notices.mode());
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let full = fit(&mut gl, &mut o, &mut e, mris, vno, &mut v_p, false)?;
+        match quick {
+            Some(q) => {
+                fast += 1;
+                let quiet = o.is_empty() && e.is_empty() && gl.notices.is_empty();
+                if quiet && full.e.map(f32::to_bits) == Some(q.to_bits()) {
+                    same += 1;
+                }
+            }
+            None => slow += 1,
+        }
+    }
+    Ok((fast, same, slow))
 }

@@ -217,6 +217,15 @@ shows the renumbering was rewritten after the exploding form was last used. No e
 reproduce, so the port stops at the same place (FS-03's status 1 by default) rather than inventing one. The sphere
 term's `explode_flag` form (`r = 1`) is after the renumbering: never reached.
 
+Speed (relay 71; `validation/probes/fs-speed/time_pair.py` on ds000005-sub-01-classic's `lh.smoothwm`, FreeSurfer
+(`-threads n`) and the port alternating in one 20 GiB box, medians of 3, track C's relay and the clean room's
+`mri_ca_register` timing beside, load 5-13): `-curv 0.5` FreeSurfer 52.17 / 19.50 / 16.02 s, port 38.32 / 13.19 /
+9.63 s at 1 / 4 / 8 threads (first build, through fs.core's matrices: 86.39 / 26.88 / 16.94 s against 51.78 / 21.47 /
+16.86 s, so the fit's arithmetic is now done on plain arrays with the same `float` sums, `dot_float`, and
+`vnl_qr<float>`'s inverse, the matrices kept for any vertex the arrays cannot take: `curv.rs` `fit_fast`, checked bit
+for bit against the matrices by `tests/mris_inflate_curv_fit.rs`); `-sphere 0.5 -n 3` 3.40 / 2.13 / 1.54 s against
+3.10 / 1.63 / 1.21 s; `-lm -spring 0.3 -n 2` 13.37 / 8.00 / 7.07 s against 12.52 / 5.78 / 5.07 s.
+
 Validation (relay 71): the probe's 16 new compared cases all SAME (`check.py`, 67 compared in all); the golden cases
 `-curv`, `-sphere`, `-lm`, `-explode 1` (139) and `-explode 2 -n 0` equal the official program's hash
 (`d065b5ad...`); ds000005-sub-01-classic's `lh.smoothwm` with `-curv 0.5`, `-sphere 0.5 -n 3` and `-lm -spring 0.3 -n

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `mris_remesh`'s remesher (`mris_remesh/remesher.cpp` and `remesher.h`, Martin Reuter's
+//! `mris_remesh`'s remesher (`mris_remesh/remesher.cpp` and `remesher.h`: FreeSurfer's
 //! implementation of Botsch and Kobelt's isotropic remeshing, 2004): the mesh tables of
 //! [`Remesher`] (points, triangles, the vertex-to-edge matrix `v_to_e`, the edge, triangle and
 //! vertex tables), the long edges split at their midpoints and the short ones contracted, each

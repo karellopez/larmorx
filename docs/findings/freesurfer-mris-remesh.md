@@ -91,8 +91,8 @@ the metadata copy, the quality statistics and the writer are fs.surf's; `MRISrem
   case, `validation/probes/fs-remesh/prog.py --compare`); the default `fd4fc793...`.
 - Speed (`validation/probes/fs-speed/time_steps.py`, recon-all's call on three runs, both hemispheres, FreeSurfer
   and the port alternating, 3 rounds, medians summed; `--upstream-defects fix`; beside: two other agents' relays and
-  FreeSurfer runs, load 12 to 24): 1 thread FreeSurfer 206.3 s, port 96.1 s; 4 threads 190.3 s against 88.6 s; 8
-  threads 167.7 s against 77.8 s (2.1 to 2.2 times faster; faster in every step). The remesher itself takes about 6 s of
+  FreeSurfer runs, load 12 to 24): 1 thread FreeSurfer 217.0 s, port 102.7 s; 4 threads 201.2 s against 90.9 s; 8
+  threads 175.4 s against 79.2 s (2.1 to 2.2 times faster; faster in every step). The remesher itself takes about 6 s of
   a ds004173 step's 39 s at one thread; the rest is `MRISremoveIntersections` (fs.deform, about 38 s there: its 100
   marking steps on a surface whose 156 intersections no smoothing removes), which is at FreeSurfer's speed; FreeSurfer's
   threads only shorten its read and metric properties.

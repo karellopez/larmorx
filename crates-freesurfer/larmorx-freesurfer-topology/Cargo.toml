@@ -12,6 +12,7 @@ larmorx-core.workspace = true
 larmorx-freesurfer-core.workspace = true
 larmorx-freesurfer-defect.workspace = true
 larmorx-freesurfer-deform.workspace = true
+larmorx-freesurfer-gca.workspace = true
 larmorx-freesurfer-io.workspace = true
 larmorx-freesurfer-mri.workspace = true
 larmorx-freesurfer-surf.workspace = true

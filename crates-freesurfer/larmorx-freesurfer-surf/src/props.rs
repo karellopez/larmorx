@@ -151,30 +151,51 @@ pub fn faces_common_edge_length_find(
 /// squared length below 1e-15 and verbose diagnostics, `vertex <vno>: degenerate tangent plane` on
 /// standard error; `e2 = n x e1`; both normalized (`V3_NORMALIZE`) into `e1` and `e2`.
 pub fn compute_tangent_planes(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> i32 {
-    for vno in 0..nverts(mris) {
+    let n = nverts(mris);
+    if !verbose_on(g) && n > 0 {
+        // relay 70 of track D (speed): each vertex's planes from its own normal, in parts on the
+        // run's threads (no line to print in order without verbose diagnostics)
+        let ps = crate::par::parts(g.threads, n);
+        let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
+        crate::par::run_parts(&ps, crate::par::cut(verts, &ps), |_, _, vs| {
+            for v in vs.iter_mut() {
+                let (e1, e2) = tangent_plane(v.nx, v.ny, v.nz).0;
+                (v.e1x, v.e1y, v.e1z) = (e1[0], e1[1], e1[2]);
+                (v.e2x, v.e2y, v.e2z) = (e2[0], e2[1], e2[2]);
+            }
+        });
+        return NO_ERROR;
+    }
+    for vno in 0..n {
         let v = mris.vertex(vno);
-        let n = [v.nx, v.ny, v.nz];
-        let mut e1 = v3_cross(n, [v.ny, v.nz, v.nx], false);
-        // VectorLen: the sum from the first row, `float`
-        let len = sqrt(add(
-            add(mul(e1[0], e1[0]), mul(e1[1], e1[1])),
-            mul(e1[2], e1[2]),
-        ));
-        if len < 0.001 {
-            e1 = v3_cross(n, [v.ny, -v.nz, v.nx], false);
-        }
-        let len_sq = add(add(mul(e1[0], e1[0]), mul(e1[1], e1[1])), mul(e1[2], e1[2]));
-        if f64::from(len_sq).abs() < 1e-15 && verbose_on(g) {
+        let ((e1, e2), degenerate) = tangent_plane(v.nx, v.ny, v.nz);
+        if degenerate && verbose_on(g) {
             let _ = writeln!(io.err, "vertex {vno}: degenerate tangent plane");
         }
-        let e2 = v3_cross(n, e1, true);
-        let e1 = v3_normalize(e1);
-        let e2 = v3_normalize(e2);
         let v = mris.vertex_mut(vno);
         (v.e1x, v.e1y, v.e1z) = (e1[0], e1[1], e1[2]);
         (v.e2x, v.e2y, v.e2z) = (e2[0], e2[1], e2[2]);
     }
     NO_ERROR
+}
+
+/// One vertex's tangent plane ([`compute_tangent_planes`]): the normalized `e1` and `e2`, and
+/// whether `e1`'s squared length is below 1e-15 (a degenerate plane).
+fn tangent_plane(nx: f32, ny: f32, nz: f32) -> (([f32; 3], [f32; 3]), bool) {
+    let n = [nx, ny, nz];
+    let mut e1 = v3_cross(n, [ny, nz, nx], false);
+    // VectorLen: the sum from the first row, `float`
+    let len = sqrt(add(
+        add(mul(e1[0], e1[0]), mul(e1[1], e1[1])),
+        mul(e1[2], e1[2]),
+    ));
+    if len < 0.001 {
+        e1 = v3_cross(n, [ny, -nz, nx], false);
+    }
+    let len_sq = add(add(mul(e1[0], e1[0]), mul(e1[1], e1[1])), mul(e1[2], e1[2]));
+    let degenerate = f64::from(len_sq).abs() < 1e-15;
+    let e2 = v3_cross(n, e1, true);
+    ((v3_normalize(e1), v3_normalize(e2)), degenerate)
 }
 
 /// `MRISstoreTangentPlanes(mris, which)`: each unripped vertex's `e1` and `e2` copied into `pe1`

@@ -41,7 +41,7 @@ use larmorx_core::defects::{Defect, FS_1277, FS_1278};
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{errno_of, strerror};
-use larmorx_freesurfer_core::run::{Environment, Settings};
+use larmorx_freesurfer_core::run::{Environment, Program, Settings};
 use larmorx_freesurfer_core::system;
 
 use crate::csh;
@@ -602,12 +602,27 @@ impl<'a> Sh<'a> {
     /// The program's status, the pipe's bytes; larmorx's own notice lines (`larmorx: ...`) go to
     /// the script's standard error instead (they are not FreeSurfer's).
     pub fn run_merged(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+        self.run_merged_in(&[crate::PROGRAMS], prog, args)
+    }
+
+    /// [`Sh::run_merged`] with the programs of `tables` (the first of the name; a script of
+    /// another crate gives its own programs and this crate's).
+    pub fn run_merged_in(
+        &mut self,
+        tables: &[&[Program]],
+        prog: &str,
+        args: &[String],
+    ) -> (u8, Vec<u8>) {
         let settings = self.child();
         let pipe = std::cell::RefCell::new(Pipe::default());
         let status = {
             let mut o = PipeOut(&pipe);
             let mut e = PipeErr(&pipe);
-            match crate::PROGRAMS.iter().find(|p| p.name == prog) {
+            match tables
+                .iter()
+                .flat_map(|t| t.iter())
+                .find(|p| p.name == prog)
+            {
                 Some(p) => (p.run)(args, &settings, &mut o, &mut e),
                 None => {
                     let _ = writeln!(e, "{prog}: Command not found.");
@@ -1144,10 +1159,15 @@ impl Usage {
 /// (the decimal read as an x87 `long double`, rounded to two places), then read back as a word
 /// (the leading blanks dropped): the scripts' `...-Run-Time-Hours`.
 pub fn run_time_hours(seconds: i64) -> String {
+    run_time_in(seconds, 3600)
+}
+
+/// [`run_time_hours`] for `bc -l`'s `<seconds>/<per>` (`per` above 0; 3600 for hours).
+pub fn run_time_in(seconds: i64, per: u128) -> String {
     let neg = seconds < 0;
     let s = seconds.unsigned_abs() as u128;
-    // the value in units of 1e-20 hours, truncated as bc's scale 20
-    let units = s * 100_000_000_000_000_000_000u128 / 3600;
+    // the value in units of 1e-20 of `per` seconds, truncated as bc's scale 20
+    let units = s * 100_000_000_000_000_000_000u128 / per;
     // printf rounds the long double nearest to it: ties of two places only when the hundredths'
     // rest is exactly half (5e17 units), decided by the long double's side of the decimal
     let hundredths = units / 1_000_000_000_000_000_000;

@@ -256,7 +256,7 @@ fn main() {
         for _ in 0..rounds {
             let mut mp = mp::mp_ctr();
             let st = Instant::now();
-            mp::mp_load(&mut mp, &mut s, false, None);
+            mp::mp_load(&mut mp, &mut s, false, None, g.threads);
             t.push(st.elapsed().as_secs_f64());
             mp::mp_dtr(&mut mp);
         }

@@ -17,9 +17,15 @@
 //! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path.
 #![forbid(unsafe_code)]
 
+pub mod curv;
+pub mod dxyz;
 pub mod extract;
+pub mod inflate;
 pub mod intersect;
+pub mod linemin;
+pub mod parms;
 pub mod project;
+pub mod sse;
 pub mod terms;
 pub mod tess;
 pub mod timestep;

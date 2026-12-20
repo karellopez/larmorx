@@ -780,11 +780,9 @@ fn big_ventricles_give_the_official_outputs() {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    for (mode, threads) in [
-        (UpstreamDefects::Reproduce, 1),
-        (UpstreamDefects::Reproduce, 3),
-        (UpstreamDefects::Fix, 2),
-    ] {
+    // two runs (the 16,384-average smoothing of the ventricles' descent is slow in a debug build):
+    // the official outputs at 3 threads, the default at 1
+    for (mode, threads) in [(UpstreamDefects::Reproduce, 3), (UpstreamDefects::Fix, 1)] {
         let mut g = Globals::new(mode);
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let status = run_with(

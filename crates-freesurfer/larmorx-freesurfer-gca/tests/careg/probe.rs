@@ -46,12 +46,13 @@ use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use larmorx_freesurfer_gca::histoscale::gca_free_gibbs;
 use larmorx_freesurfer_gca::read::gca_read;
+use larmorx_freesurfer_gca::renorm_linear::gca_build_most_likely_volume_for_structure;
 use larmorx_freesurfer_gca::transform::{transform_alloc, transform_invert, transform_read};
 use larmorx_freesurfer_io::mriio::mri_read;
 use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{Mri, mri_alloc_sequence, mri_copy_header};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
-use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_copy_frame};
 use larmorx_freesurfer_volume::mriset::mri_mask;
 
 /// Why the probe stopped before its ops ended.
@@ -715,6 +716,31 @@ fn ops(
             "tsmooth" => gcam_smoothness_term(g, out, &mut gcam, parms.l_smoothness),
             "tjac" => {
                 gcam_jacobian_term(g, out, err, &mut gcam, parms.l_jacobian, parms.ratio_thresh)
+            }
+            "mlvs" => {
+                // relay 76: GCAbuildMostLikelyVolumeForStructure into clones of the input
+                let (l, b) = (
+                    arg(a)?,
+                    need(args.get(a + 2).cloned(), "mlvs needs a label and a border")?,
+                );
+                let (label, border) = (l.parse().unwrap_or(0), b.parse().unwrap_or(0));
+                let mut seg = mri_clone(g, out, err, &mri_inputs, None)?.unwrap_new();
+                let mut labs = mri_clone(g, out, err, &mri_inputs, None)?.unwrap_new();
+                gca_build_most_likely_volume_for_structure(
+                    g,
+                    out,
+                    err,
+                    env,
+                    &gca,
+                    &mut seg,
+                    label,
+                    border,
+                    &mut transform,
+                    Some(&mut labs),
+                )?;
+                let (hs, hl) = (fnv_mri(g, &seg), fnv_mri(g, &labs));
+                let _ = writeln!(out, "mlvs {label} {border} seg {hs:016x} labels {hl:016x}");
+                a += 2;
             }
             "parm" => {
                 let (n, v) = (

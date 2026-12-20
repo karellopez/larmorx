@@ -2794,3 +2794,31 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   read back from the disk and compared file by file before the laptop copy was removed; a stub folder keeps each name
   with the restore command. The folders the tools use (the transcripts the clean-room audit reads, its dossiers, the
   notes' mirror) stay on the laptop; the hourly evidence backup copies them.
+
+- **The whole-trial rule, designed** (track E's relay 37, 2026-12-20; the spec's §6.3 item 11, `trial_rule.py`;
+  the orchestrator re-ran it with other seeds on 2026-12-20, 0.956 / 0.952, and it applies since): every check stays and is printed, and the trial passes when (1) on at
+  least four of the six heads both displacement measures are within rule B's limit and on every head within a wide
+  limit (FreeSurfer's average + 3.8215 x sd, the one-sided 99.95 % bound); (2) on every head at most 11 judged
+  structures have a miss (Dice below its limit or volume outside it, a structure counted once); (3) no structure
+  misses on four or more heads ("most heads"); (4) the first steps and each run's own checks hold on every head. A
+  program as good as FreeSurfer (each check drawn from FreeSurfer's six band values) passes with 0.957 (checks
+  independent) and 0.951 (one common factor with the correlations measured over the band's runs), 0.934 / 0.928 with
+  every volume difference drawn in the least favourable shape; FreeSurfer's own runs, each judged as a one-run
+  candidate against the other five in all 46,656 ways, pass 0.587, between the two models' 0.698 and 0.549 for that
+  harder configuration, so the models describe FreeSurfer's real runs. Power (P(pass) of clearly worse programs): every
+  difference 1.25, 1.5 or 2 times FreeSurfer's own: below 1 in 40,000; the morphs alone 1.25 times as far: 0.215, 1.5
+  times: 0.001; one hemisphere's structures 1.25 or 1.5 times: below 1 in 40,000; one structure's volume moved on
+  every head by twice FreeSurfer's own average difference: 0.023 on average (at most 0.13), by three times: below
+  0.002. The designs compared (every head's displacements at 0.995; 9, 10 or 12 structures; three or five heads for a
+  repeated miss; at most one head outside rule B) either pass such a program less than 95 % of the time or catch less.
+  The clean room's relay-33 and 34 runs pass the whole trial on six heads (no head outside rule B, at most 6
+  structures with a miss on a head, none on four or more heads), though none passes every check; 14 of their 18
+  misses are left structures, which chance gives with about 0.002. FreeSurfer's band is itself asymmetric (its right
+  white matter jumps between separate volumes from run to run, its left varies continuously); twelve whole runs of
+  FreeSurfer with only the affine's last digit changed show the asymmetry is FreeSurfer's own: judged each as a one-run
+  candidate against the band, they miss 5.1 % of the left volume checks and 5.0 % of the right, the rate the limits
+  are built for, so each structure keeps its own limit (pooling a structure's limit with its homologue's would pass a
+  program as good as FreeSurfer only 82 % of the time). The clean room's runs miss 10.4 % on the left and 5.1 % on the
+  right: a left-sided difference of the candidate, measured and shown, which the whole-trial rule allows (no
+  structure misses on four or more heads). The rule does not judge the sides; the orchestrator may put that pattern to
+  the user.

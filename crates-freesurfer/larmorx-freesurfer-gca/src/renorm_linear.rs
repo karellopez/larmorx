@@ -421,10 +421,11 @@ pub(crate) fn linear_structure(
                     (Left_Cerebral_Cortex, Left_Cerebral_White_Matter),
                     (Right_Cerebral_Cortex, Right_Cerebral_White_Matter),
                 ] {
-                    if l == gm && computed[wm as usize] != 0 {
-                        if let Some(m) = st.m_by_label[wm as usize].as_ref() {
-                            m_l = m.clone();
-                        }
+                    if l == gm
+                        && computed[wm as usize] != 0
+                        && let Some(m) = st.m_by_label[wm as usize].as_ref()
+                    {
+                        m_l = m.clone();
                     }
                 }
             }

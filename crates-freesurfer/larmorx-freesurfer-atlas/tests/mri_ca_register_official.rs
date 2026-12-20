@@ -867,3 +867,94 @@ fn diagnostic_writes_give_the_official_files() {
         assert_eq!(got, W_FILES_SHA256, "{threads} threads: the written files");
     }
 }
+
+/// `-align` on the renormalization case through the transform grown by 1.3 (relay 77;
+/// `program.py`'s `RENORM["lin-reinit"]`: the structures stay off the volume's faces): the
+/// structures aligned by Farid's method, the atlas renormalized, the array of their transforms
+/// written, the morph reinitialised with it (`GCAMreinitWithLTA`), a short registration; the
+/// official program's pins from `program.py --pins` (one thread), the array's second line (the
+/// user and the time) masked.
+const ALIGN_STDOUT_SHA256: &str =
+    "ce0b6def1da558dd9d661416e341a5ecbab03c0c5ba2bf841f40ab6fc629d5ce";
+const ALIGN_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const ALIGN_M3Z_SHA256: &str = "d34757eab4094814a40a193337cd3c93630dc6a3a4c0ea9497b35ba9c75cc37a";
+const ALIGN_ARRAY_SHA256: &str = "393fd31e1a1371f89ead4e096e613a02025c5d8e9dc8b2d8e8dde8a3906e8437";
+const ALIGN_INTENSITIES_SHA256: &str =
+    "c017269caaacbaf68056113464924895067b1bbd7e3965d4937144f77fc3bde7";
+
+/// An LTA file's `# created by` line masked (`program.py`'s mask).
+fn lta_masked(b: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(b);
+    let mut out = String::new();
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("# created by ") {
+            out.push_str("# created by <U>");
+            if line.ends_with('\n') {
+                out.push('\n');
+            }
+        } else {
+            out.push_str(line);
+        }
+    }
+    out.into_bytes()
+}
+
+#[test]
+fn align_gives_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::renorm_inputs(dir.path());
+    // renorm_out.lta: the transform grown by 1.3 about the volume's middle (program.py's)
+    let lta = std::fs::read_to_string(dir.path().join("renorm.lta")).unwrap();
+    let old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n";
+    let outer = "1.3 0.0 0.0 -4.8\n0.0 1.3 0.0 -4.8\n0.0 0.0 1.3 -4.8\n";
+    assert!(lta.contains(old), "renorm.lta's matrix changed");
+    std::fs::write(dir.path().join("renorm_out.lta"), lta.replace(old, outer)).unwrap();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = [
+        "-align",
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "renorm_out.lta",
+        "renorm.mgh",
+        "renorm.gca",
+        "out.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    // one run (about 45 s in a debug build; both modes at 4 threads: program.py's lin-reinit)
+    let (mode, threads) = (UpstreamDefects::Reproduce, 3);
+    {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        let read = |n: &str| std::fs::read(dir.path().join(n)).unwrap();
+        assert_eq!(hex(&masked(&out)), ALIGN_STDOUT_SHA256, "{what}");
+        assert_eq!(hex(&err), ALIGN_STDERR_SHA256, "{what}");
+        assert_eq!(hex(&read("out.m3z")), ALIGN_M3Z_SHA256, "{what}");
+        assert_eq!(
+            hex(&lta_masked(&read("out_array.lta"))),
+            ALIGN_ARRAY_SHA256,
+            "{what}"
+        );
+        assert_eq!(
+            hex(&read("out.label_intensities.txt")),
+            ALIGN_INTENSITIES_SHA256,
+            "{what}"
+        );
+    }
+}

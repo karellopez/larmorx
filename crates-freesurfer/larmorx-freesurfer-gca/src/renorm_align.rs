@@ -1495,7 +1495,7 @@ pub fn gca_seq_renormalize_with_alignment(
         peaks: old.peaks.clone(),
         computed: old.computed.clone(),
     };
-    if let Some(fp) = logfp.as_deref_mut() {
+    if let Some(fp) = logfp {
         let _ = writeln!(fp, " Labels after sequential adjustment:");
         for l in 0..merged.computed.len() {
             if merged.computed[l] != 0 {

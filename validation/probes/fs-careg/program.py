@@ -583,6 +583,8 @@ def pins(ws: Path) -> None:
         ("renorm-crossnew", RENORM["crossnew"], rfiles),
         # relay 75: -bigventricles (GCAMregisterVentricles; v.mgz written by grow_ventricles)
         ("mapren-bigvent", MAPREN["bigvent"], mapren_case(ws)[1]),
+        # relay 77: -align (the linear branch, the morph reinitialised with the array)
+        ("renorm-lin-reinit", RENORM["lin-reinit"], rfiles),
     ]:
         tag = (
             name if name.startswith(("small", "renorm-", "mapren", "histo")) else f"renorm2 {name}"
@@ -614,6 +616,11 @@ def pins(ws: Path) -> None:
         v = d / "v.mgz"
         if v.is_file():
             print(f"{tag} v.mgz", hashlib.sha256(v.read_bytes()).hexdigest())
+        a = d / "out_array.lta"
+        if a.is_file():
+            # LTAwrite's second line (the user and the time) masked as the test masks it
+            b = re.sub(rb"(?m)^# created by .*$", b"# created by <U>", a.read_bytes())
+            print(f"{tag} array", hashlib.sha256(b).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
             b = t.read_bytes()

@@ -73,6 +73,7 @@ use larmorx_freesurfer_surf::labelsurf::{
 };
 use larmorx_freesurfer_surf::metric::average_radius;
 use larmorx_freesurfer_surf::mht::Mht;
+use larmorx_freesurfer_surf::mhtfind::VertexPositions;
 use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::props::find_closest_vertex;
@@ -736,6 +737,9 @@ fn surface_mapping(
             o.hashres,
         )?);
     }
+    // the tables' surfaces' positions, for the many searches (the same answers)
+    let trg_pos = trg_hash.as_ref().and_then(|h| h.vertex_positions(&trg_reg));
+    let src_pos = src_hash.as_ref().and_then(|h| h.vertex_positions(&src));
     if o.useprojfrac {
         let fname = format!("{sd}/{srcsubject}/surf/{srchemi}.thickness");
         let _ = writeln!(r.out, "Reading thickness {fname}");
@@ -869,8 +873,7 @@ fn surface_mapping(
         }
         let trgvtxno = match &trg_hash {
             Some(h) => {
-                let (t, dmin) =
-                    h.find_closest_vertex_no2(g, r.out, r.err, &trg_reg, &src, srcvtxno)?;
+                let (t, dmin) = closest_no2(g, r, h, trg_pos.as_ref(), &trg_reg, &src, srcvtxno)?;
                 if t < 0 {
                     let v = src.vertex(srcvtxno as usize);
                     let (x, y, z) = (v.x, v.y, v.z);
@@ -960,7 +963,7 @@ fn surface_mapping(
             let srcvtxno = match &src_hash {
                 Some(h) => {
                     let (s, dmin) =
-                        h.find_closest_vertex_no2(g, r.out, r.err, &src, &trg_reg, trgvtxno)?;
+                        closest_no2(g, r, h, src_pos.as_ref(), &src, &trg_reg, trgvtxno)?;
                     if s < 0 {
                         let v = trg_reg.vertex(trgvtxno as usize);
                         let p = [v.x, v.y, v.z];
@@ -1080,6 +1083,29 @@ fn surface_mapping(
     }
     drop((src, trg_reg, trg_hash, trg_surf));
     Ok(trglabel)
+}
+
+/// `MHTfindClosestVertexNo2(mht, mris, mris_for_v, vertex vno)`: through the table's surface's
+/// positions taken beforehand when there are some (`Mht::find_closest_vertex_no_xyz_at`, the same
+/// answer: the probe is the vertex's current position, as the table's position set; `vno` is
+/// always one of `mris_for_v`'s here).
+#[allow(clippy::too_many_arguments)]
+fn closest_no2(
+    g: &mut Globals,
+    r: &mut Run,
+    h: &Mht,
+    pos: Option<&VertexPositions>,
+    mris: &Mris,
+    mris_for_v: &Mris,
+    vno: i32,
+) -> Result<(i32, f32), Fatal> {
+    match pos {
+        Some(pos) if h.which() == CURRENT_VERTICES && (0..mris_for_v.nvertices).contains(&vno) => {
+            let v = mris_for_v.vertex(vno as usize);
+            h.find_closest_vertex_no_xyz_at(g, r.err, mris, pos, [v.x, v.y, v.z])
+        }
+        _ => h.find_closest_vertex_no2(g, r.out, r.err, mris, mris_for_v, vno),
+    }
 }
 
 /// The projection along the target vertex's normal: `--projabs`' distance, or `--projfrac`'s

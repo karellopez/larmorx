@@ -40,7 +40,7 @@ use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_SHORT, MRI_UCHAR, Mri, MriRegion};
+use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_INT, MRI_SHORT, MRI_UCHAR, Mri, MriRegion};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::{Pair, mri_clone, mri_val_range};
@@ -1338,6 +1338,10 @@ pub fn mri_labels_in_nbhd(
     whalf: i32,
     label: i32,
 ) -> Result<i32, Fatal> {
+    let mut one = [0i32];
+    if labels_in_nbhd_inside(mri, x, y, z, whalf, &[label], &mut one).is_some() {
+        return Ok(one[0]);
+    }
     let mut count = 0;
     window(
         g,
@@ -1354,6 +1358,134 @@ pub fn mri_labels_in_nbhd(
         },
     )?;
     Ok(count)
+}
+
+/// Frame 0 of a byte or `int` volume read straight from its buffer as whole labels (relay 66 of
+/// track C, for `MRIScortexLabel`'s windows and bounding boxes): the voxel at `x + y vox_per_row
+/// + z vox_per_slice`, the place [`larmorx_freesurfer_mri::voxel::FrameReader`] and
+/// `MRIgetVoxVal` read. A value within 2^24 of 0 is its own label (its `float` exact, `nint` and
+/// `(int)` of it the value); [`IntFrame::get`] gives `None` beyond, where the general path's
+/// conversions and notices are needed.
+struct IntFrame<'a> {
+    data: &'a [u8],
+    size: usize,
+    vpr: usize,
+    vps: usize,
+}
+
+impl<'a> IntFrame<'a> {
+    fn of(mri: &'a Mri) -> Option<IntFrame<'a>> {
+        let size = match mri.mtype {
+            MRI_UCHAR => 1usize,
+            MRI_INT => 4,
+            _ => return None,
+        };
+        mri.frame_reader(0)?;
+        let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
+        if w < 1 || h < 1 || d < 1 {
+            return None;
+        }
+        let vpr = usize::try_from(mri.vox_per_row).ok()?;
+        let vps = usize::try_from(mri.vox_per_slice).ok()?;
+        let last = (w as usize - 1)
+            .checked_add((h as usize - 1).checked_mul(vpr)?)?
+            .checked_add((d as usize - 1).checked_mul(vps)?)?;
+        let end = last.checked_add(1)?.checked_mul(size)?;
+        let data = mri.chunk.as_deref()?;
+        if end > data.len() || end as u64 > mri.bytes_total {
+            return None;
+        }
+        Some(IntFrame {
+            data,
+            size,
+            vpr,
+            vps,
+        })
+    }
+
+    /// The label at `(x, y, z)` (within the extent), `None` beyond 2^24.
+    #[inline]
+    fn get(&self, x: i32, y: i32, z: i32) -> Option<i32> {
+        let o = (x as usize + y as usize * self.vpr + z as usize * self.vps) * self.size;
+        let v = if self.size == 1 {
+            i32::from(self.data[o])
+        } else {
+            i32::from_le_bytes(self.data[o..o + 4].try_into().expect("4 bytes"))
+        };
+        (-(1 << 24)..=(1 << 24)).contains(&v).then_some(v)
+    }
+}
+
+/// The window's extent along one axis when it lies inside the volume and the index table is the
+/// identity there.
+fn inside_axis(c: i32, whalf: i32, n: i32, t: &Option<Vec<i32>>) -> Option<(i32, i32)> {
+    let (lo, hi) = (c.checked_sub(whalf)?, c.checked_add(whalf)?);
+    if whalf < 0 || lo < 0 || hi >= n {
+        return None;
+    }
+    let t = t.as_deref()?;
+    for i in lo..=hi {
+        if t.get(usize::try_from(i.checked_add(MAX_INDEX)?).ok()?) != Some(&i) {
+            return None;
+        }
+    }
+    Some((lo, hi))
+}
+
+/// [`mri_labels_in_nbhd`] of each of `labels` for a window inside a byte or `int` volume, in one
+/// pass ([`IntFrame`]); `None` where the general path is needed.
+#[allow(clippy::too_many_arguments)]
+fn labels_in_nbhd_inside(
+    mri: &Mri,
+    x: i32,
+    y: i32,
+    z: i32,
+    whalf: i32,
+    labels: &[i32],
+    counts: &mut [i32],
+) -> Option<()> {
+    let (x0, x1) = inside_axis(x, whalf, mri.vg.width, &mri.xi)?;
+    let (y0, y1) = inside_axis(y, whalf, mri.vg.height, &mri.yi)?;
+    let (z0, z1) = inside_axis(z, whalf, mri.vg.depth, &mri.zi)?;
+    let f = IntFrame::of(mri)?;
+    counts.iter_mut().for_each(|c| *c = 0);
+    for zi in z0..=z1 {
+        for yi in y0..=y1 {
+            for xi in x0..=x1 {
+                let v = f.get(xi, yi, zi)?;
+                for (k, &l) in labels.iter().enumerate() {
+                    if v == l {
+                        counts[k] += 1;
+                    }
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+/// `MRIlabelsInNbhd(mri, x, y, z, whalf, label)` of each of `labels`, as separate calls in that
+/// order would give them (one pass over a window inside a byte or `int` volume; relay 66 of
+/// track C).
+#[allow(clippy::too_many_arguments)]
+pub fn mri_labels_in_nbhd_each(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    x: i32,
+    y: i32,
+    z: i32,
+    whalf: i32,
+    labels: &[i32],
+) -> Result<Vec<i32>, Fatal> {
+    let mut counts = vec![0i32; labels.len()];
+    if labels_in_nbhd_inside(mri, x, y, z, whalf, labels, &mut counts).is_some() {
+        return Ok(counts);
+    }
+    for (k, &l) in labels.iter().enumerate() {
+        counts[k] = mri_labels_in_nbhd(g, err, mri, x, y, z, whalf, l)?;
+    }
+    Ok(counts)
 }
 
 /// `MRIlabelsInPlanarNbhd(mri, x, y, z, whalf, label, which)`: as [`mri_labels_in_nbhd`] in the
@@ -1423,6 +1555,12 @@ pub fn mri_label_bounding_box(
     region.x = mri.vg.width;
     region.y = mri.vg.height;
     region.z = mri.vg.depth;
+    if label_bounding_box_plain(mri, label, region).is_some() {
+        return Ok(NO_ERROR);
+    }
+    region.x = mri.vg.width;
+    region.y = mri.vg.height;
+    region.z = mri.vg.depth;
     let (mut x1, mut y1, mut z1) = (-1, -1, -1);
     for x in 0..mri.vg.width {
         for y in 0..mri.vg.height {
@@ -1443,6 +1581,32 @@ pub fn mri_label_bounding_box(
     region.dy = y1.wrapping_sub(region.y).wrapping_add(1);
     region.dz = z1.wrapping_sub(region.z).wrapping_add(1);
     Ok(NO_ERROR)
+}
+
+/// [`mri_label_bounding_box`] of a byte or `int` volume in memory order ([`IntFrame`]; the box
+/// does not depend on the order); `None`, with `region` to be set again, where the general path
+/// is needed (another type, or a value beyond 2^24).
+fn label_bounding_box_plain(mri: &Mri, label: i32, region: &mut MriRegion) -> Option<()> {
+    let f = IntFrame::of(mri)?;
+    let (mut x1, mut y1, mut z1) = (-1, -1, -1);
+    for z in 0..mri.vg.depth {
+        for y in 0..mri.vg.height {
+            for x in 0..mri.vg.width {
+                if f.get(x, y, z)? == label {
+                    region.x = region.x.min(x);
+                    region.y = region.y.min(y);
+                    region.z = region.z.min(z);
+                    x1 = x1.max(x);
+                    y1 = y1.max(y);
+                    z1 = z1.max(z);
+                }
+            }
+        }
+    }
+    region.dx = x1.wrapping_sub(region.x).wrapping_add(1);
+    region.dy = y1.wrapping_sub(region.y).wrapping_add(1);
+    region.dz = z1.wrapping_sub(region.z).wrapping_add(1);
+    Some(())
 }
 
 /// `MRIfillBox(mri, box, fillval)`: frame 0's voxels of the box (cut to the volume; its end

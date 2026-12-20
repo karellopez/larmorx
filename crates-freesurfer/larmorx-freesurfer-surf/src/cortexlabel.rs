@@ -35,13 +35,15 @@ use larmorx_freesurfer_volume::cma::{
 use larmorx_freesurfer_volume::coords::{
     SAMPLE_NEAREST, surface_ras_to_voxel, voxel_from_surface_ras,
 };
-use larmorx_freesurfer_volume::labels::{mri_label_bounding_box, mri_labels_in_nbhd};
+use larmorx_freesurfer_volume::labels::{
+    mri_label_bounding_box, mri_labels_in_nbhd, mri_labels_in_nbhd_each,
+};
 use larmorx_freesurfer_volume::sample::sample_volume_type;
 
 use crate::aaa::SurfGlobals;
 use crate::coords::Io;
 use crate::discrete::{clear_marks, dilate_marked, set_marks};
-use crate::labelsurf::{label_area, label_dilate, label_erode, label_fill_marked, label_mark, label_unmark};
+use crate::labelsurf::{label_area, label_dilate, label_erode, label_mark, label_unmark};
 use crate::mris::Mris;
 use crate::props11::vertex_to_voxel;
 use crate::valmarks::{erode_marked, invert_marks};
@@ -79,6 +81,7 @@ pub fn segment_marked(
         }
     }
     let mut labels = Vec::new();
+    let mut nbrs = Vec::new();
     let mut start = 0usize;
     loop {
         let found = (start..nv).find(|&vno| {
@@ -94,7 +97,7 @@ pub fn segment_marked(
         let v = mris.vertex(vno);
         (area.lv[0].x, area.lv[0].y, area.lv[0].z) = (v.x, v.y, v.z);
         area.lv[0].vno = vno as i32;
-        label_fill_marked(g, &mut area, mris);
+        fill_marked(&mut area, mris, &mut nbrs);
         // the area (a double) against the float bound
         if label_area(g, &area, mris) >= f64::from(min_label_area) {
             labels.push(label_copy(g, io.env, io.err, &area, None)?);
@@ -104,6 +107,51 @@ pub fn segment_marked(
         mris.vertex_mut(vno).marked = m;
     }
     Ok(labels)
+}
+
+/// `LabelFillMarked(area, mris)` for a label whose points all name vertices of the surface (as
+/// [`segment_marked`]'s do), as one queue: each point in turn (those added included) has its
+/// vertex marked 2 and, when that vertex is not ripped, each unripped neighbour marked 1 marked 2
+/// and added (its vertex and current position) while the label has room. FreeSurfer's passes
+/// visit the points present at each pass's start again and again; a point visited once finds no
+/// neighbour marked 1 the next time (marks only become 2), so its points, their order and the
+/// marks are the same, without the passes' repeated visits.
+fn fill_marked(area: &mut Label, mris: &mut Mris, nbrs: &mut Vec<i32>) {
+    let max = area.max_points;
+    let mut count = area.n_points;
+    let mut n = 0usize;
+    while (n as i32) < count && count < max {
+        let vno = area.lv[n].vno as usize;
+        n += 1;
+        mris.vertex_mut(vno).marked = 2;
+        if mris.vertex(vno).ripflag != 0 {
+            continue;
+        }
+        nbrs.clear();
+        {
+            let vt = mris.topology(vno);
+            let v = vt.v.as_deref().unwrap_or(&[]);
+            nbrs.extend_from_slice(&v[..usize::try_from(vt.vnum).unwrap_or(0).min(v.len())]);
+        }
+        for &nb in nbrs.iter() {
+            let vn = mris.vertex_mut(nb as usize);
+            if vn.ripflag != 0 {
+                continue;
+            }
+            if vn.marked == 1 {
+                vn.marked = 2;
+                let (x, y, z) = (vn.x, vn.y, vn.z);
+                let lv = &mut area.lv[count as usize];
+                count += 1;
+                lv.vno = nb;
+                (lv.x, lv.y, lv.z) = (x, y, z);
+            }
+            if count >= max {
+                break;
+            }
+        }
+    }
+    area.n_points = count;
 }
 
 /// `LabelFromMarkedSurface(mris)`: a label (`LabelAlloc` of as many places as points, no names)
@@ -386,8 +434,17 @@ pub fn cortex_label(
         // the region between the callosum and the thalamus on the midline
         let pv = vertex_to_voxel(g, sg, io, mris, &v, &aseg)?;
         let (x, y, z) = (nint(g, pv[0]), nint(g, pv[1]), nint(g, pv[2]));
-        let left = mri_labels_in_nbhd(g, io.err, &aseg, x, y, z, 2, Left_Thalamus)?;
-        let right = mri_labels_in_nbhd(g, io.err, &aseg, x, y, z, 2, Right_Thalamus)?;
+        let lr = mri_labels_in_nbhd_each(
+            g,
+            io.err,
+            &aseg,
+            x,
+            y,
+            z,
+            2,
+            &[Left_Thalamus, Right_Thalamus],
+        )?;
+        let (left, right) = (lr[0], lr[1]);
         if left != 0 && left >= right {
             if mri_labels_in_nbhd(g, io.err, &aseg, x, y, z, 2, Left_Lateral_Ventricle)? > 0 {
                 mris.vertex_mut(vno).marked = 0;
@@ -436,8 +493,17 @@ pub fn cortex_label(
                 double_to_int_x86(p[1]),
                 double_to_int_x86(p[2]),
             );
-            let lh = mri_labels_in_nbhd(g, io.err, &aseg, xi, yi, zi, 5, Left_Cerebral_Cortex)?;
-            let rh = mri_labels_in_nbhd(g, io.err, &aseg, xi, yi, zi, 5, Right_Cerebral_Cortex)?;
+            let c = mri_labels_in_nbhd_each(
+                g,
+                io.err,
+                &aseg,
+                xi,
+                yi,
+                zi,
+                5,
+                &[Left_Cerebral_Cortex, Right_Cerebral_Cortex],
+            )?;
+            let (lh, rh) = (c[0], c[1]);
             if lh == 0 && rh == 0 {
                 mris.vertex_mut(vno).marked = 0;
                 if is_diag {

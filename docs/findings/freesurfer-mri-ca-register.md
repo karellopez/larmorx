@@ -1205,3 +1205,32 @@ port alternating, 3 rounds each, boxed; other agents' runs on the machine, load 
 parallel step starts its threads; the ventricles' descent makes thousands of such steps): not yet at FreeSurfer's speed
 above one thread. ds000005's recorded inputs (`-bigventricles -levels 1 -n 1`): FreeSurfer at one thread spends about
 50 minutes per ventricle registration (three per run).
+
+## Speed of `-bigventricles` (relay 76)
+
+Where the time went (the mapren case, 32^3 voxels on a 16^3 grid, `-bigventricles -levels 1 -n 1`):
+
+- **Thread starts.** Every parallel step of the port started its own threads (`std::thread::scope`): `strace -f -c`
+  counted 25,048 thread starts in one run at 4 threads (the ventricles' descent makes about 820 time-step trials, each
+  with its metric properties, energies and gradient smoothing; the smoothing alone 9 parallel steps). FreeSurfer's
+  OpenMP keeps one team of threads. Now (fs.core `team`, larmorx-core's kept pool of each thread count): 28 thread
+  starts per run, for fs.gca's parallel steps, fs.io's NaN scan and fs.filter's Gaussian rows.
+- **Narrow grids.** The energy and term loops cut the grid's `x` columns into chunks of 16: a 16-column grid was one
+  chunk, one thread. The chunks are now `width / threads` columns wide below 16 (the values never depend on the
+  chunks: each node is computed from the unchanged morph and the results are applied in `x` order).
+- **Tiny parallel steps.** The node loops of a few operations per node (the gradient's apply and undo) and the metric
+  properties now take at least 8,192 nodes per thread: on 4,096 nodes the pool's hand-over cost more than the loop.
+- **The growth's neighbourhood maximum.** `grow_ventricles` asks `MRImaxInNbhd` (windows of 7^3 and 9^3) at every
+  border voxel of every pass; through the library's per-voxel reader it took 0.115 s of a 0.79 s run at one thread
+  (FreeSurfer's whole growth: about 14 ms per call). The port now reads the input's buffer straight, through the
+  volume's own index tables (the library call answers where the window leaves the tables or the maximum leaves
+  `int`'s range). Still slow there and left as they are (track C's fs.volume, used by many programs):
+  `MRIsubtract` (about 1 ms per 32^3 pass, 30 ns per voxel) and `VLSTcreate` (0.5 ms per pass): 0.07 s of the run.
+
+The same bits at every count: program.py's 117 small cases at 3, 4 and 8 threads, reproduce identical in all 117 (fix
+identical 67, noted 50, as before); the morphs of 1 and 4 threads identical.
+
+`time_bigvent.sh`, 5 rounds per count, both sides alternating in one boxed loop (other agents' runs on the machine,
+load 11 to 15: track C's and D's probes and the orchestrator's verification), medians: 1 thread FreeSurfer 0.911 s,
+the port 0.667 s; 4 threads 0.633 s and 0.506 s; 8 threads 0.572 s and 0.513 s. The port is now faster at every count
+(before: 0.73, 1.13 and 1.48 s).

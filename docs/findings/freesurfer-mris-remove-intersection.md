@@ -111,4 +111,12 @@ The replica: `crates-freesurfer/larmorx-freesurfer-topology/src/mris_remove_inte
 
 ## 4. Speed and memory
 
-(Filled in below by the relay's measurements.)
+- **Speed** (`validation/probes/fs-speed/time_steps.py`, the recorded steps of ds000005, ds004173, ds000228
+  (classic) and ds005454 (v8), both hemispheres, 3 rounds alternating at equal thread counts, medians summed; the
+  default mode; 2026-12-20 08:01-08:13 beside the clean room's relay 34 and track D's relay 71, load 2.4 to 6.5):
+  FreeSurfer 40.57 / 39.45 / 39.15 s, port 35.69 / 35.27 / 34.41 s at 1 / 4 / 8 threads, the port faster in every
+  step at every count. The calls without intersections (about 2.6 s in FreeSurfer, 2.1 to 2.4 s in the port) are
+  the surface read and write; ds004173's left hemisphere (19.1 to 19.8 s against 18.2 to 18.7 s) is 17 rounds of
+  the face table, the intersection test and 100 soap-bubble passes, serial in both: the margin there is about 5 %.
+- **Memory** (`tests/parity/test_memory_peak.py`, ds000005's and ds004173's left hemispheres, one thread): 160.8 to
+  163.9 MiB against FreeSurfer's 301.5 and 307.8 MiB (both modes).

@@ -21,9 +21,11 @@ candidate's ``compare.py trial --tag <tag> --json <file>``.
    average absolute difference for that structure on that head (above 1: larger than the band);
 4. **a candidate** (``--cand``): its mean absolute and signed differences over its seven runs per pair, its misses
    per side, and how often a program as good as FreeSurfer (``trial_rule.py``'s models) would put as large a share
-   of its misses on the left.
+   of its misses on the left;
+5. **the morphs by side** (``--morphs [<tag>]``, reads the morphs: a few minutes): the mean displacement in the
+   brain's left and right halves, FreeSurfer's band and ``aff<k>`` runs and a candidate's.
 
-    python -P asymmetry.py [--cand <trial.json>] [--draws 40000]
+    python -P asymmetry.py [--cand <trial.json>] [--draws 40000] [--morphs [<tag>]]
 """
 
 from __future__ import annotations
@@ -196,10 +198,70 @@ def cand_part(path: Path, sim: tr.Sim, per_head: dict, draws: int) -> None:
           f"{(n_left[sel] >= miss['left']).mean() if sel.any() else float('nan'):.4f}")  # fmt: skip
 
 
+def morph_sides(tag: str) -> None:
+    """5. The morphs by side: per head, the mean displacement over the brain's nodes in the left half and the right
+    half (the side of a node's reference position against the midway point between the recorded labels' left and
+    right cerebral white matter): FreeSurfer's band runs and ``aff<k>`` runs against its recorded run, the
+    candidate's seven runs (``--morphs <tag>``) against FreeSurfer's run on the same inputs."""
+    import compare as cmp  # the comparison tool beside this file (its readers)
+
+    print(
+        f"5. the morphs by side (mean displacement in the brain, left / right, mm; candidate {tag or 'none'})"
+    )
+    tot: dict[str, list[tuple[float, float]]] = {}
+    for head in cmp.HEADS:
+        aseg = cmp.reference_files(head)[1]
+        if not aseg.is_file():
+            continue
+        lab = cmp.read_mgz(aseg)[0]
+        xl, xr = np.nonzero(lab == 2)[0].mean(), np.nonzero(lab == 41)[0].mean()
+        mid, left_high = (xl + xr) / 2, xl > xr
+        mask, sizes, _ = cmp.read_mgz(cmp.subject_mri(head) / "brainmask.mgz")
+        rows = []
+        pairs = [(f"p{k}", "recorded", f"p{k}") for k in range(1, 7)]
+        pairs += [(f"aff{k}", "recorded", f"aff{k}") for k in (1, 2)]
+        if tag:
+            pairs += [(cmp.cand_variant(tag, r), r, f"c-{r}") for r in cmp.REALISATIONS]
+        for variant, against, name in pairs:
+            morph = cmp.work(head, variant) / "mri" / "transforms" / "talairach.m3z"
+            ref = cmp.reference_files(head, against)[0]
+            if not (morph.is_file() and ref.is_file()):
+                continue
+            a, b = cmp.read_m3z(ref), cmp.read_m3z(morph)
+            valid = np.any(a["pos"] != 0, axis=-1) | np.any(a["orig"] != 0, axis=-1)
+            dist = np.linalg.norm((b["pos"] - a["pos"]) * sizes, axis=-1)
+            idx = np.rint(a["pos"]).astype(np.int64)
+            inside = np.all((idx >= 0) & (idx < np.array(mask.shape)), axis=-1) & valid
+            brain = np.zeros(valid.shape, dtype=bool)
+            sel = np.nonzero(inside)
+            brain[sel] = mask[idx[sel][:, 0], idx[sel][:, 1], idx[sel][:, 2]] > 0
+            on_left = (a["pos"][..., 0] > mid) if left_high else (a["pos"][..., 0] < mid)
+            m_l, m_r = float(dist[brain & on_left].mean()), float(dist[brain & ~on_left].mean())
+            kind = (
+                "candidate"
+                if name.startswith("c-")
+                else "affine"
+                if name.startswith("aff")
+                else "band"
+            )
+            tot.setdefault(kind, []).append((m_l, m_r))
+            rows.append(f"{name} {m_l:.3f}/{m_r:.3f}")
+        print(f"  {head}: " + "; ".join(rows))
+    for kind, v in tot.items():
+        x = np.array(v)
+        print(
+            f"  {kind}: {len(x)} runs, left smaller in {int((x[:, 0] < x[:, 1]).sum())}, mean left / right "
+            f"{x[:, 0].mean():.3f} / {x[:, 1].mean():.3f} mm"
+        )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cand", default="")
     ap.add_argument("--draws", type=int, default=40_000)
+    ap.add_argument(
+        "--morphs", nargs="?", const="", default=None, help="the morphs by side (a candidate tag)"
+    )
     a = ap.parse_args()
     band = json.loads((HERE / "band.json").read_text())
     hs = tr.load(HERE / "band.json")
@@ -217,6 +279,8 @@ def main() -> int:
     affine_part(band, per_head)
     if a.cand:
         cand_part(Path(a.cand), sim, per_head, a.draws)
+    if a.morphs is not None:
+        morph_sides(a.morphs)
     print(f"(the sign-flip probability with six heads is at least {2 / 64:.3f})")
     return 0
 

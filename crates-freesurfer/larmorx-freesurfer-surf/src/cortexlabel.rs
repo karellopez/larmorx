@@ -580,10 +580,10 @@ pub fn cortex_label(
 /// marked vertices ([`label_from_marked_surface`]).
 ///
 /// **FS-1451:** no vertex left as cortex: FreeSurfer erodes a missing label and crashes (status
-/// 139); by default the error `MRIScortexLabelDECC: no vertex of the surface is cortex` and status
-/// 1. **FS-1452:** no segment of area 1 or more (the erosion took every point, or the segments are
+/// 139); by default the error `MRIScortexLabelDECC: no vertex of the surface is cortex`, status 1.
+/// **FS-1452:** no segment of area 1 or more (the erosion took every point, or the segments are
 /// smaller): FreeSurfer reads a missing first segment and crashes; by default the error
-/// `MRIScortexLabelDECC: no cortex segment of area 1 or more` and status 1.
+/// `MRIScortexLabelDECC: no cortex segment of area 1 or more`, status 1.
 #[allow(clippy::too_many_arguments)]
 pub fn cortex_label_decc(
     g: &mut Globals,

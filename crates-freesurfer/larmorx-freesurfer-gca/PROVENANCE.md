@@ -342,3 +342,23 @@ transform (`GCAgetPriorToSourceVoxelMatrix`, 1215-1232). `src/histo_norm.rs`:
 kept, FS-1356), `fgetl`'s buffer sizes (`STRLEN` 1024, `include/const.h`). The test probe
 `tests/careg/probe.rs` gains `mapren_inputs` (with `renorm_like`, the renorm case's generator made
 general: its files unchanged) and `histolib_file`.
+
+Track A's relay 75 (`mri_ca_register -bigventricles`, `-W`, `-write_grad`, `-uncompress`; FreeSurfer
+8.2.0): `src/gcam_ventricles.rs` (new): `utils/gcamorph.cpp` `gcamLabelToMRI` (16630-16655),
+`grow_ventricles` (16661-16716), `GCAMcomputeVentricleExpansionGradient` (16718-16812, its
+`TIMER_INTERVAL` line from `include/timer.h` 36-37), `GCAMregisterVentricles` (16814-17279),
+`most_likely_label` (17282-17300); `utils/gca.cpp` `GCAcomputeVoxelLikelihoods` (12210-12229),
+`GCAcomputeLabelPosterior` (20488-20517), `GCAlabelProbability` (8745-8775), `getGCAPfloat` (500-510)
+and `GCAsourceFloatVoxelToPrior` (1128-1162) of a morph. `src/histoscale.rs`: `GCAlabelVar`
+(11118-11155). `src/gcam_snapshot.rs` (new): `write_snapshot` (5070-5232),
+`GCAMbuildMostLikelyVolume` (7308-7400), `GCAMregister_pctLoop_saveBefore` (698-726), the
+gradient files of `gcamComputeGradient` (5785-5865) and of the ventricles' gradient (16794-16810);
+FS-1363. `src/gcam_uncompress.rs` (new): `gcamRemoveCompressedNodes` (9502-9633).
+`src/gcam_register.rs`: the snapshots and the uncompressing at their places in `GCAMregister` and
+`GCAMregisterLevel` (4703-4707, 4831-4832, 4885-4886, 4985-4986, 1083-1084, 763-764), `min_dt` as the
+`#GCMRL#` line prints it after a switch to fixed steps (4994-4998). `src/gcam.rs`: `GCAMwriteMRI`'s
+`GCAM_MEANS` (`gcamn->gc->means[0]`) for a morph with its atlas (`gcam_write_mri_gca`, used by
+`GCAMmorphFieldFromAtlas`). `src/renorm_align.rs`: the `DIAG_WRITE` files of
+`GCAcomputeRenormalizationWithAlignment`'s morph branch (15433-15437, 15633-15638, 15735-15738).
+`src/gcam_parms.rs`: `parms.diag` (the snapshots' folder and the atlas crate's
+`MRIwriteImageViews`).

@@ -1089,3 +1089,109 @@ folder for `twm.morphed.mgz`.
   6,400 control points on a 4 mm grid (`-nobigventricles -levels 1 -n 1`; FreeSurfer at 1 thread,
   the port at 4): standard output, standard error, the morph and `twm.morphed.mgz` identical in
   both modes. The pin test `temporal_white_matter_points_give_the_official_outputs`.
+
+## `-bigventricles` (relay 75)
+
+`main` 1375-1408 ported in the program; `GCAMregisterVentricles` (`utils/gcamorph.cpp` 16814-17279)
+with `most_likely_label`, `GCAMcomputeVentricleExpansionGradient`, `grow_ventricles` and
+`gcamLabelToMRI` in fs.gca `gcam_ventricles.rs`; `GCAlabelVar` in `histoscale.rs`.
+
+- The morph is inverted once (`TransformInvert`: GCAMinit's index volumes kept, as for
+  `-align-after`, FS-1482) and the registration's parameters changed (`l_log_likelihood` 0.05, `tol`
+  0.01, no label term, `l_smoothness` 1, `ratio_thresh` 0.25, 16,384 averages, optimal steps, folds
+  removed); three calls of `GCAMregisterVentricles`, then the parameters back but `start_t`, and the
+  current positions made the original ones ("resetting metric properties"). The image voxels are
+  mapped through that one inverse during all three calls (FreeSurfer never recomputes it); the
+  atlas's prior points through the morph's current positions (`GCApriorToSourceVoxelFloat`).
+- The time step is not set back at the end of a call (`parms->dt` keeps the last step): the next
+  call's `orig_dt` is it. `navgs` is set back to its value at the loop's start.
+- `GCAlabelVar` sums, for each input `r`, the covariance entries of row `r` from the diagonal on
+  (with one input: the variance; with more, off-diagonal covariances too).
+- `GCAcomputeLabelPosterior` loads the input's values at the point and never uses them;
+  `GCAlabelProbability` passes its `float` point to `GCAsourceVoxelToNode`, which takes `int`s (C's
+  truncation). `GCAsourceVoxelToNode` always returns `NO_ERROR`, so `GCAcomputeVoxelLikelihoods`
+  computes every voxel's densities at its clamped node. Their `exp` underflows set `errno` to
+  `ERANGE` (FreeSurfer's later error messages print it: the small case's `MRIsegmentFill: invalid
+  segment #0`).
+- `grow_ventricles` writes `v.mgz` into the working folder at its end (twice per call: six times,
+  the last one stays). `GCAMcomputeVentricleExpansionGradient` prints its node loop's time on
+  standard output (`TIMER_INTERVAL_END`: `<build path>/utils/gcamorph.cpp:16792 interval took <ms>
+  msec`; `program.py` masks the number).
+- **FS-20 decides the threshold.** The ventricle and caudate histograms (`HISTOinit(h, nbins, 0,
+  nbins - 1)`: bin size 1) get each voxel by `HISTOaddSample`, which gives a sample exactly at a bin's
+  value no weight (FS-20): on an integer image (every conformed `norm.mgz`) both histograms stay
+  empty, `HISTOrobustGaussianFit` gives a mean of 0 and a deviation of 0.1, so FreeSurfer always
+  takes "caudate distribution could not be robustly estimated" and a threshold of 0.3, converted to
+  0 for `grow_ventricles`: no voxel is ever added (`MRImaxInNbhd(...) < 0`). The ventricle estimate
+  is the atlas-based one, eroded once. larmorx's default (FS-20 corrected, rule A) counts the
+  samples, fits both distributions and grows the ventricles as the code intends (the mapren case:
+  `new thresh at 46.0 (V: 18.0 +- 1.4, C: 66.0 +- 1.0)`); `reproduce` gives FreeSurfer's.
+- An atlas with no ventricle voxel found ends with `MRIhistogramLabel`'s negative bin count
+  (`HISTOalloc(-19999): could not allocate histogram`, status 254) in both modes, as FreeSurfer
+  (the small case).
+- Checked: `program.py` small cases `bigvent`, `renorm-bigvent`, `mapren-bigvent`,
+  `mapren-bigvent-prev`, `mapren-bigvent-W`, `mapren-bigvent-write-grad` (1 thread): reproduce
+  identical in all 6; fix noted (FS-20). The pin test `big_ventricles_give_the_official_outputs`
+  (`v.mgz` included).
+
+## `-W`, `-write_grad`, `GCAM_YGRAD` (relay 75)
+
+**The licence file.** `utils/chklc.cpp`'s `chklc()` prints the licence file's contents (and the
+"Trying license file" lines) only under `Gdiag_no > 0`; it never tests `Gdiag`'s flags. `-W` and
+`-write_grad` set only `Gdiag |= DIAG_WRITE` (and `parms.write_iterations`, `gcam_write_grad`);
+`Gdiag_no` comes only from `-V` and `DIAG_NO`, which the probes refuse. The official runs with
+`DIAG_WRITE` went through `program.py`'s `licence_guard` anyway (never cached; standard output,
+standard error and every written file, compressed ones decompressed, scanned for the licence file's
+lines by SHA-256 and as substrings): 20 runs, 0 matches.
+
+- `write_snapshot` (`utils/gcamorph.cpp` 5070-5232) in fs.gca `gcam_snapshot.rs`: the input morphed
+  to the atlas (`GCAMmorphToAtlas`, or with `-FROM_ATLAS` the means' field `GCAMmorphFieldFromAtlas`)
+  as `<base>_<iter %04d>.mgz` (`.mgh` with `DONT_COMPRESS`; `_intensity` with `GCAM_WRITE_MEAN`) and
+  its three TIFF views; at a level's start (`start_t` 0), every `-W` steps, after a `noneg -1`
+  registration, and in `-bigventricles`' descent. The label samples of `GCAM_WRITE_SAMPLES` and
+  `GCAM_WRITE_LABELS` are not ported yet.
+- The targets: `GCAMbuildMostLikelyVolume` (`7308-7400`) into a float volume of the atlas's extent
+  with the input's header (`<base>_target` views and `<base>_target.mgz`), after `-TL`'s registration
+  start (a clone of the input), at each relabelling level (`GCAMregister_pctLoop_saveBefore`:
+  `<base>_target<level>`), and after `-align-after`'s renormalization (`<base>_target1.mgz`).
+- `GCAMmorphFieldFromAtlas(GCAM_MEANS)` reads `gcamn->gc->means[0]`: the port's `GCAMwriteMRI` gave
+  0 for every node (it had only morphs read from files); with the atlas it now gives the class's
+  mean (`gcam_write_mri_gca`).
+- The `#GCMRL#` line (printed whenever `Gdiag` is not 0) shows `min_dt`, which the switch to fixed
+  steps sets when it was 0: the port now prints that step (it printed 0).
+- `-align-after` with `-W`: the log `<base>.log` opened for appending before the renormalization
+  (its fits' lines) and used by the next registration, which closes it; each structure's eroded
+  volume `<base>_label<l>_eroded.mgz` and its histograms `<base>_label<l>_mri.plt`, `_gca.plt`,
+  `_gca_scaled.plt`. The linear branch's `_label<l>.mgz` and `_label<l>_after.mgz` stay with
+  `-align` (not ported yet).
+- `-write_grad`: `gcamComputeGradient`'s gradients before (`<base>_d[xyz]b_<i>.mgz`) and after
+  (`<base>_d[xyz]_<i>.mgz`) the smoothing at its first ten calls, `s.mgz` (the smoothed input) at the
+  first; `GCAMcomputeVentricleExpansionGradient`'s (`d[xyz]_<i>.mgz`, no base name) at its first 19.
+  `GCAM_YGRAD` / `GCAM_YGRAD_AFTER` with `-W`: `<base>_ygrad_before_<i>.mgz` / `_after_`.
+- **FS-1363 (a):** with several inputs, main's target is a float volume of one frame and
+  `GCAMbuildMostLikelyVolume` writes each input's mean into its own frame: the second writes past the
+  volume (the official run: signal 11, before any file). Default (rule A): the first frame only,
+  with a notice; `reproduce`: the crash (139).
+- Checked: `program.py` small cases `W`, `W-from-atlas`, `write-grad`, `renorm-W`, `renorm-W-mean`,
+  `renorm-W-nocomp`, `renorm-W-ygrad`, `renorm-W-align`, `renorm-W-align-from-atlas`,
+  `renorm2-W` (FS-1363), `mapren-bigvent-W`, `mapren-bigvent-write-grad`: reproduce identical in all
+  (every written file); fix noted (FS-874 and FS-932 change the snapshots, FS-1363, FS-20). The pin
+  test `diagnostic_writes_give_the_official_files` (the 26 files of `-W 1`, one hash).
+
+## `-uncompress` (relay 75)
+
+`gcamRemoveCompressedNodes` (`utils/gcamorph.cpp` 9502-9633) in fs.gca `gcam_uncompress.rs`, at
+`GCAMregisterLevel`'s three places (the level's start, after each step, the switch back to optimal
+steps). Jacobian-only steps (every other weight 0, no averaging, `exp_k` 5) until no node is
+compressed below the ratio, the compressed count stops falling or 150 steps; the parameters set back
+at the end. Checked: `program.py` `uncompress`, `uncompress-r` (`-rthresh 0.95`),
+`renorm-uncompress`, `renorm-uncompress-W` (`-rthresh 0.9`): reproduce identical (the loop's 260 to
+1,769 step lines); fix identical but where `-W`'s snapshots carry FS-874/FS-932.
+
+Still not ported in `mri_ca_register` (each ends with "is not ported yet"): `-align` and
+`-secondpassrenorm` (the linear renormalization: each structure aligned, `<base>_array.lta`,
+`GCAseqRenormalizeWithAlignment`), an atlas with gradient inputs, the label samples of
+`GCAM_WRITE_SAMPLES`/`GCAM_WRITE_LABELS`, and the `DIAG_VERBOSE` files (`test.m3z`,
+`gcamWriteDiagnostics`, `bin_smooth.mgz`: they need the `DIAG` variable, which the licence rule keeps
+out of every official run). `l_dtrans`, `l_binary`, `l_area_smoothness`, `constrain_jacobian` and
+`GCAMregrid` have no option in `mri_ca_register`.

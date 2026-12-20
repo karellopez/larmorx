@@ -2822,3 +2822,16 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   right: a left-sided difference of the candidate, measured and shown, which the whole-trial rule allows (no
   structure misses on four or more heads). The rule does not judge the sides; the orchestrator may put that pattern to
   the user.
+
+## 2026-12-20: back to 8 relays a day (the user)
+
+- On 2026-12-20 the orchestrator started 18 relays, more than the plan's "about 15 a day" (2026-12-10, for the user's
+  vacation), watching only the pace line. Measured over that day (the account's weekly figure from 0 % at the reset,
+  Saturday 23:00, to 26 % at 18:04), a relay with the orchestrator's own share costs about 1.4 % of the week: 15 a day
+  is about 21 % a day against the pace line's 10 %, so the work would have stopped at the pace line the next morning.
+  The orchestrator explained this and recommended about 7 to 8 a day; the user: "Yes, we should go back to 8. Just let
+  the other ones finish of now."
+- So: **about 8 relays per calendar day, counted strictly** (the day's launches counted before every launch; the pace
+  line stays as a second stop), up to three at once. The relays running at the decision finished; nothing new started
+  that day; merges, checks and the site went on (machine work).
+

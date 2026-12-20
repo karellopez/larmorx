@@ -200,6 +200,27 @@ def cand_part(path: Path, sim: tr.Sim, per_head: dict, draws: int) -> None:
         cells = [f"{lft}/{rgt} {absd[str(lft)]:.0f}/{absd[str(rgt)]:.0f} ({sgn[str(lft)]:+.0f}/{sgn[str(rgt)]:+.0f})"
                  for lft, rgt in PAIRS[:3] if str(lft) in absd and str(rgt) in absd]  # fmt: skip
         print(f"  {head}: " + "; ".join(cells))
+    # per pair and head: the candidate's mean absolute difference over its seven runs against FreeSurfer's band's
+    # mean absolute difference (above 1: larger than FreeSurfer's own), left and right
+    rl, rr, lc, lb = [], [], [], []
+    for head, res in d.items():
+        if head not in per_head:
+            continue
+        h = per_head[head]
+        runs = list(res["runs"].values())
+        for lft, rgt in PAIRS:
+            if str(lft) not in h["keys"] or str(rgt) not in h["keys"]:
+                continue
+            c = [np.mean([abs(r["labels"]["volume_mm3"].get(str(k), 0.0) - r["labels"]["volume_ref_mm3"].get(str(k), 0.0))
+                          for r in runs]) for k in (lft, rgt)]  # fmt: skip
+            b = [np.abs(h["vol"][:, h["keys"].index(str(k))]).mean() for k in (lft, rgt)]
+            rl.append(c[0] / max(b[0], 0.5))
+            rr.append(c[1] / max(b[1], 0.5))
+            lc.append(np.log(max(c[0], 0.5) / max(c[1], 0.5)))
+            lb.append(np.log(max(b[0], 0.5) / max(b[1], 0.5)))
+    print(f"  the candidate's mean absolute difference against the band's ({len(rl)} pairs and heads): left median "
+          f"{np.median(rl):.2f} (mean {np.mean(rl):.2f}), right median {np.median(rr):.2f} (mean {np.mean(rr):.2f}); "
+          f"mean log(left/right) the candidate {np.mean(lc):+.3f}, the band {np.mean(lb):+.3f}")  # fmt: skip
     total = sum(miss.values())
     print("  misses: " + ", ".join(f"{s} {n}" for s, n in miss.items()) + f" (of {total})")
     rng = np.random.default_rng(20261220)

@@ -152,3 +152,10 @@ position columns per inflation step for the convexity and normalized spring term
 distance error in plain arithmetic with the NaN recompute; the surface library's loops on a kept pool of threads (a
 read started some 600 threads). The averaging of 1,024 passes on ds000005's `lh.smoothwm.nofix`: FreeSurfer 0.54 /
 0.17 / 0.125 s, the port 2.16 / 0.22 / 0.37 s before, 0.58-0.63 / 0.22-0.25 / 0.13 s after (1 / 4 / 8 threads).
+
+The second call (`-threads 4 -seed 1234 ../surf/lh.inflated ../surf/lh.sphere`) on ds000005 spends about 60 % of its
+time at one thread in `MRISremoveOverlapWithSmoothing` (two `MRIScomputeMetricProperties` per step, through
+`mrisSmoothingTimeStep` and the loop, at 3 hops on the sphere: `XYZApproxAngle_knownLength` per distance). There the
+port's distances took 818 samples against FreeSurfer's 639 (gdb, 0.25 s); the sphere distance and the mean
+inter-vertex distance's sums in plain arithmetic (SSE's NaN rules only for a NaN result: the same bits) made the call
+8 % faster (relay 73's second change).

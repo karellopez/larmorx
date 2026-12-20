@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compares two state dumps of fsfixtopo / fs_fixtopo_state (the format in fsfixtopo.cpp): SAME,
+or the first difference by section, record and field. CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS.
+
+    python -P cmpdump.py <fs dump> <port dump>
+"""
+import struct
+import sys
+
+VFIELDS = ("x y z origx origy origz cx cy cz tx ty tz nx ny nz val val2 val2bak curv area "
+           "origarea").split() + ["marked", "ripflag"]
+
+
+def parse(path):
+    b = open(path, "rb").read()
+    assert b[:8] == b"FIXTOPO1", path
+    p = 8
+    out = []
+
+    def i32():
+        nonlocal p
+        v = struct.unpack_from("<i", b, p)[0]
+        p += 4
+        return v
+
+    def w():
+        nonlocal p
+        v = b[p:p + 4]
+        p += 4
+        return v.hex()
+
+    nv, nf, nd = i32(), i32(), i32()
+    out.append(("head", (nv, nf, nd)))
+    for v in range(nv):
+        for f in VFIELDS:
+            out.append((f"vertex {v} {f}", w()))
+    for d in range(nd):
+        out.append((f"defect {d} number", i32()))
+        n = i32()
+        out.append((f"defect {d} nvertices", n))
+        out.append((f"defect {d} vertices", tuple(i32() for _ in range(n))))
+        out.append((f"defect {d} status", tuple(i32() for _ in range(n))))
+        n = i32()
+        out.append((f"defect {d} border", tuple(i32() for _ in range(n))))
+        n = i32()
+        out.append((f"defect {d} chull", tuple(i32() for _ in range(n))))
+        for f in "area cx cy cz nx ny nz".split():
+            out.append((f"defect {d} {f}", w()))
+    nfl = i32()
+    for fno in range(nfl):
+        n = i32()
+        out.append((f"fdl {fno}", tuple(i32() for _ in range(n))))
+    for h in ("h_k1", "h_k2", "h_dot"):
+        n = i32()
+        out.append((f"{h} head", (n, w(), w(), w())))
+        out.append((f"{h} bins", tuple(w() for _ in range(n))))
+        out.append((f"{h} counts", tuple(w() for _ in range(n))))
+    out.append(("k1k2", tuple(w() for _ in range(10000))))
+    assert p == len(b), (path, p, len(b))
+    return out
+
+
+a, b = parse(sys.argv[1]), parse(sys.argv[2])
+if len(a) != len(b):
+    print(f"DIFF record counts {len(a)} {len(b)}; heads {a[0]} {b[0]}")
+    sys.exit(1)
+ndiff = 0
+for (ka, va), (kb, vb) in zip(a, b):
+    if ka != kb or va != vb:
+        if ndiff < 5:
+            print(f"DIFF {ka}: {str(va)[:200]} | {str(vb)[:200]}")
+        ndiff += 1
+if ndiff:
+    print(f"DIFF {ndiff} records")
+    sys.exit(1)
+print(f"SAME {len(a)} records")

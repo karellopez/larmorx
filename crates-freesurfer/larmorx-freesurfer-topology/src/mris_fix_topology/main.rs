@@ -65,8 +65,10 @@ use larmorx_freesurfer_defect::correct::{Correction, correct_topology};
 use larmorx_freesurfer_defect::types::{GENETIC_SEARCH, GREEDY_SEARCH, RANDOM_SEARCH, TopologyParms};
 use larmorx_freesurfer_deform::smooth_sphere::smooth_on_sphere;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
+use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::toprest::compute_euler_number;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{mp, mrisurf, positions, project, readwrite, vpos};
@@ -871,8 +873,75 @@ fn volume_name(
     Ok(fname)
 }
 
+/// The program's state when `MRIScorrectTopology` is called: the options, the surface (its
+/// canonical, original and temporary positions set, the canonical ones current), the volumes.
+pub struct Prepared {
+    o: Options,
+    pub sg: SurfGlobals,
+    pub mris: Mris,
+    pub mri: Mri,
+    pub mri_wm: Mri,
+}
+
+impl Prepared {
+    /// The topology parameters the options set.
+    pub fn parms(&self) -> &TopologyParms {
+        &self.o.parms
+    }
+
+    /// `defectbasename` as `%s` prints it.
+    pub fn defectbase(&self) -> &str {
+        shown(&self.o.defectbasename)
+    }
+
+    /// `-diagonly`.
+    pub fn exit_after_diag(&self) -> bool {
+        self.o.exit_after_diag
+    }
+}
+
 /// `mris_fix_topology`'s `main(argc, argv)` with `args` = `argv[1..]`.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
+    let Prepared {
+        o,
+        mut sg,
+        mut mris,
+        mri,
+        mri_wm: _,
+    } = prepare(g, r, args)?;
+    let env = r.env.clone();
+    let mut io = Io {
+        out: &mut *r.out,
+        err: &mut *r.err,
+        env: &env,
+    };
+    let corrected = correct_topology(
+        g,
+        &mut sg,
+        &mut io,
+        r.dir,
+        &mut mris,
+        &mri,
+        &o.parms,
+        Some(shown(&o.defectbasename)),
+        o.exit_after_diag,
+    )?;
+    match corrected {
+        Correction::AfterDiag => Err(Fatal::Exit(0)),
+        Correction::Segmented(_) => {
+            let _ = writeln!(
+                io.err,
+                "{NAME}: the retessellation of the defects is not ported yet"
+            );
+            let _ = (&o.out_name, o.noint, o.add, o.write_inflated, o.nsmooth, &o.suffix);
+            Err(Fatal::Exit(1))
+        }
+    }
+}
+
+/// `main` up to the call of `MRIScorrectTopology` (lines 90-270): the options, the inputs read
+/// and prepared.
+pub fn prepare(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<Prepared, Fatal> {
     let argv0: Vec<String> = std::iter::once(NAME.to_owned())
         .chain(args.iter().cloned())
         .collect();
@@ -1010,7 +1079,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let wm = shown(&o.wm_name).to_owned();
     let fname = volume_name(g, r2, &sdir, &sname, &wm, o.mgz, 237)?;
     let _ = writeln!(r2.out, "reading wm segmentation from {wm}...");
-    let Some(_mri_wm) = mri_read_volume(g, r2.out, r2.err, &env, r.dir, &fname)? else {
+    let Some(mri_wm) = mri_read_volume(g, r2.out, r2.err, &env, r.dir, &fname)? else {
         log::error_exit(
             g,
             r2.err,
@@ -1066,26 +1135,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         io.err,
         "using quasi-homeomorphic spherical map to tessellate cortical surface..."
     );
-    let corrected = correct_topology(
-        g,
-        &mut sg,
-        &mut io,
-        r.dir,
-        &mut mris,
-        &mri,
-        &o.parms,
-        Some(shown(&o.defectbasename)),
-        o.exit_after_diag,
-    )?;
-    match corrected {
-        Correction::AfterDiag => Err(Fatal::Exit(0)),
-        Correction::Segmented(_) => {
-            let _ = writeln!(
-                io.err,
-                "{NAME}: the retessellation of the defects is not ported yet"
-            );
-            let _ = (&o.out_name, o.noint, o.add, o.write_inflated, o.nsmooth, &o.suffix);
-            Err(Fatal::Exit(1))
-        }
-    }
+    Ok(Prepared {
+        o,
+        sg,
+        mris,
+        mri,
+        mri_wm,
+    })
 }

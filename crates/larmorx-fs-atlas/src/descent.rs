@@ -735,14 +735,14 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
 
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
-fn trace() -> bool {
+pub(crate) fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
 /// FreeSurfer's behaviour).
-fn experiment(name: &str) -> bool {
+pub(crate) fn experiment(name: &str) -> bool {
     static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     X.get_or_init(|| {
         std::env::var("LARMORX_CAREG_X")

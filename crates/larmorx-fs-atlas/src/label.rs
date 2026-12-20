@@ -328,6 +328,7 @@ impl LabelTerm {
         // step 2: the outliers, then the fill
         let trusted: Vec<bool> = marked.to_vec();
         let mut trusted = trusted;
+        let mut removed_all = 0;
         for _ in 0..100 {
             let mut sd: Vec<(f32, usize)> = Vec::new();
             for &i in &nodes {
@@ -411,11 +412,13 @@ impl LabelTerm {
                     }
                 }
             }
+            removed_all += removed;
             if removed == 0 {
                 break;
             }
         }
         let mut filled = vec![false; dist.len()];
+        let mut fill_passes = 0;
         // the distances as they stand at each pass's start (only the label nodes' change)
         let mut snapshot = vec![0.0f64; dist.len()];
         for _ in 0..100 {
@@ -424,8 +427,11 @@ impl LabelTerm {
             }
             let mut change = 0.0f64;
             let mut newly = Vec::new();
+            // every untrusted label node, the filled ones again in every pass (their values
+            // relax until the largest change is below 0.05; relay 35: filling each node once moved
+            // the first step's energy by 1.6e-4 on ds005454-sub-16)
             for &i in &nodes {
-                if !marked[i] || trusted[i] || filled[i] {
+                if !marked[i] || trusted[i] {
                     continue;
                 }
                 let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
@@ -453,6 +459,7 @@ impl LabelTerm {
                     newly.push(i);
                 }
             }
+            fill_passes += 1;
             for i in newly {
                 filled[i] = true;
             }
@@ -504,6 +511,22 @@ impl LabelTerm {
             } else {
                 energy += dist[i].abs();
             }
+        }
+        if crate::descent::trace() {
+            let left = nodes
+                .iter()
+                .filter(|&&i| marked[i] && reg.label[i] == 17)
+                .count();
+            let right = nodes
+                .iter()
+                .filter(|&&i| marked[i] && reg.label[i] == 53)
+                .count();
+            eprintln!(
+                "trace labelterm searched {} nodes {} removed {removed_all} filled {} passes {fill_passes} hippo-left {left} hippo-right {right}",
+                found.len(),
+                nodes.len(),
+                filled.iter().filter(|&&v| v).count()
+            );
         }
         let _ = NO_CLASS;
         energy

@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-label2label",
  "tool": "mri_label2label (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "0dd4cc856f5f",
- "build_commit": "e53cfa10",
+ "larmorx_commit": "5f368a67d024",
+ "build_commit": "a14050f9",
  "generated": "2026-12-20",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_label2label/) on larmorx-freesurfer-surf (cortexlabel.rs, labelmap.rs, the surface reader, hash tables and label functions), the larmorx-freesurfer program",
@@ -30,7 +30,7 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 4731.2
+    "replayed": 2640.9
    }
   },
   "fix": {
@@ -54,53 +54,121 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 3837.1
+    "replayed": 3126.0
    }
   }
  },
  "golden": {
-  "cases": 48,
-  "reproduce": "ce74b4cc21c515c2153e71356e0ce0498e9d9a915cd86d0af50cb88b5107742b",
-  "fix": "10caaed9266e60afaf13aea6fcddeda4a952777fb7d16818fc3adb93a84650db",
-  "official": "ce74b4cc21c515c2153e71356e0ce0498e9d9a915cd86d0af50cb88b5107742b",
+  "cases": 93,
+  "reproduce": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
+  "fix": "bf59a697924c3c9623189e10ba758e0f719a0e78c519454cdf7494bd7c274535",
+  "official": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
   "cases_differ": 0
  },
  "memory": [
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 461.5,
-   "freesurfer_mib": 514.0
+   "larmorx_mib": 462.2,
+   "freesurfer_mib": 514.4
   },
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 462.2,
-   "freesurfer_mib": 514.0
+   "larmorx_mib": 461.8,
+   "freesurfer_mib": 514.4
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 295.6,
-   "freesurfer_mib": 297.8
+   "larmorx_mib": 295.2,
+   "freesurfer_mib": 297.0
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 293.8,
-   "freesurfer_mib": 297.8
+   "larmorx_mib": 294.0,
+   "freesurfer_mib": 297.0
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "reproduce",
-   "larmorx_mib": 311.0,
-   "freesurfer_mib": 314.3
+   "larmorx_mib": 311.9,
+   "freesurfer_mib": 313.9
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "fix",
-   "larmorx_mib": 311.3,
-   "freesurfer_mib": 314.3
+   "larmorx_mib": 312.4,
+   "freesurfer_mib": 313.9
+  },
+  {
+   "case": "mri_label2label mask ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 505.5,
+   "freesurfer_mib": 557.6
+  },
+  {
+   "case": "mri_label2label mask ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 505.5,
+   "freesurfer_mib": 557.6
+  },
+  {
+   "case": "mri_label2label bary ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 154.0,
+   "freesurfer_mib": 150.1
+  },
+  {
+   "case": "mri_label2label bary ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 153.6,
+   "freesurfer_mib": 150.1
+  }
+ ],
+ "extra": [
+  {
+   "case": "x1",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x2",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x3",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x4",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x5",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x6",
+   "official_exit": 134,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x7",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
   }
  ],
  "speed": {
@@ -202,11 +270,8 @@
     "exit_ok": true
    }
   ],
-  "beside": "2026-12-20 01:56-02:04, beside the clean room's relay 34 and track A's relay 73 (load 18 to 23 on 32 threads)"
+  "beside": "2026-12-20 01:56-02:04 (relay 66), beside the clean room's relay 34 and track A's relay 73 (load 18 to 23 on 32 threads); no recorded step runs relay 67's options, and the re-timing waits for track D's surface-read work (relay 70)",
+  "build_commit": "e53cfa10"
  },
- "not_ported": [
-  "--usepathfiles",
-  "--srcmask",
-  "--baryfill"
- ]
+ "not_ported": []
 }

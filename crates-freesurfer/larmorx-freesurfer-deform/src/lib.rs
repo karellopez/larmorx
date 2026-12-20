@@ -16,12 +16,14 @@
 //! for `mris_extract_main_component`); relay 66 of track D [`terms`] (`MRISmarkedSpringTerm`) and
 //! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path; relay 72 of track D
 //! [`areaterms`] (the area, nonlinear area and convexity terms) and [`integrate`]
-//! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`.
+//! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`; relay 73 of track
+//! D [`expand`] (`MRISexpandSurface`, `mris_sphere -expand`'s path).
 #![forbid(unsafe_code)]
 
 pub mod areaterms;
 pub mod curv;
 pub mod dxyz;
+pub mod expand;
 pub mod extract;
 pub mod inflate;
 pub mod integrate;

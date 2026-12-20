@@ -25,7 +25,7 @@ use larmorx_freesurfer_surf::{
     valfile, valmarks,
 };
 
-use larmorx_core::defects::FS_1307;
+use larmorx_core::defects::{FS_1307, FS_1536};
 
 use crate::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM, IntegrationParms,
@@ -635,6 +635,15 @@ pub fn inflate_to_sphere(
             };
             let delta_t = time_step(g, sg, io, dir, mris, parms)?;
             props4::track_total_distance(mris, false);
+            if parms.l_spring.is_nan() && g.notices.reproduce() {
+                // FS-1536 (-expand): the NaN spring weight has moved the vertices to NaN, and
+                // FreeSurfer's metric properties crash in the fast arctangent (signal 11)
+                g.notices.add(
+                    &FS_1536,
+                    "the inflation's spring weight is NaN: FreeSurfer's metric properties crash on the NaN positions (signal 11)",
+                );
+                return Err(Fatal::Exit(139));
+            }
             mp::compute_metric_properties(g, sg, io, mris)?;
             compute_sse(g, sg, io, mris, parms)?;
             rms = radial(g, mris);

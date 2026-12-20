@@ -25,9 +25,10 @@ pub const N: usize = 6;
 /// would take too long in a debug build); the quick path with the angle and convexity weights
 /// and the area-matching radius on the right hemisphere; the unfolding with the nonlinear area
 /// weight and no removal of negative faces (cases 2 and 3 with few steps, for the same reason); a missing value (FS-1531); an unknown option; no
-/// arguments; `--version`; an input that does not exist.
+/// arguments; `--version`; an input that does not exist; the quick path with `-expand` (FS-1536:
+/// FreeSurfer's crash in `reproduce`, the corrected expansion and both inflations by default).
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 9] = [
+    let c: [&[&str]; 10] = [
         &[
             "-q", "-p", "6", "-a", "128", "-seed", "1234", "lh.cube", "lh.q0",
         ],
@@ -55,13 +56,16 @@ pub fn cases() -> Vec<Vec<String>> {
         &[],
         &["--version"],
         &["nosuch.cube", "lh.o8"],
+        &[
+            "-q", "-expand", "0.5", "-a", "8", "-in", "30", "lh.cube", "lh.e9",
+        ],
     ];
     c.iter()
         .map(|a| a.iter().map(|s| (*s).to_owned()).collect())
         .collect()
 }
 
-pub const OUTPUTS: [&[&str]; 9] = [
+pub const OUTPUTS: [&[&str]; 10] = [
     &["lh.q0"],
     &["lh.s1"],
     &["rh.q2"],
@@ -71,6 +75,7 @@ pub const OUTPUTS: [&[&str]; 9] = [
     &[],
     &[],
     &[],
+    &["lh.e9"],
 ];
 
 struct Lcg(u64);

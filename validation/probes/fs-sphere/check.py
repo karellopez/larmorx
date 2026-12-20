@@ -167,6 +167,8 @@ VOLATILE = [
     (re.compile(r"^#VMPC# mris_sphere VmPeak +\d+$", re.M), "#VMPC# mris_sphere VmPeak X"),
     (re.compile(r"negative triangles  VmPeak \d+$", re.M), "negative triangles  VmPeak X"),
     (re.compile(r"^unfolding took [0-9.]+ hours$", re.M), "unfolding took X hours"),
+    # the case's own folder in a full path (mghRead's message, -T): <name>-fs or <name>-port
+    (re.compile(r"/cases/([^/\s]+)-(?:fs|port)/"), r"/cases/\1-X/"),
 ]  # fmt: skip
 
 

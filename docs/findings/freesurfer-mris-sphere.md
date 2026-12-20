@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's `mris_sphere`: findings (track D, relay 72)
+# FreeSurfer 8.2.0's `mris_sphere`: findings (track D, relays 72 and 73)
 
 **Closed to FreeSurfer clean-room implementers** (it names FreeSurfer's functions and code). The behaviour is in
 `specs/mris_sphere.md`; this file holds the mechanisms behind it and the port's decisions.
@@ -79,7 +79,7 @@ threads.
 
 ## 5. Not ported yet
 
-`-T` (`MRIStransform` with an `LTA` and a volume), `-expand` (`MRISexpandSurface`), and the environment's
+(Relay 73: `-T` and `-expand` ported, §7 and §8.) The environment's
 `FS_DISTURB_DISTANCES` (`MRISdisturbOriginalDistances`), `FS_SPHERE` / `FS_PLANE` (`MRISstoreAnalyticDistances`): each
 ends with an error naming it. `-lm` (`mrisLineMinimizeSearch`), `-adaptive` (`mrisAdaptiveTimeStep`) and `-NLDIST`
 (`mrisComputeNonlinearDistanceTerm`, `NonlinearDistanceSSE`) are ported (relay 72). In
@@ -94,3 +94,61 @@ FS-120 (the default metric properties leave the faces' angles unwritten) waited 
 sum (`relevant_angle`, which `SSE_TERMS` never adds) and by `mrisComputeError` (the `-debug` status lines). So the
 recorded calls and every default path give the same bits whatever FS-120's switch: no measurable effect here; the
 measurement remains `mris_register`'s.
+
+## 7. `-T` and FS-1537 (relay 73)
+
+`main` reads the transform with `LTAread(xform_fname)` and the volume with `MRIread(vol_fname)`; each failure ends with
+`ErrorExit(ERROR_NOFILE, "%s: could not load %s", <name>)`: two `%s`, one argument, so the second reads the next
+variadic register. Every observed run printed `(null)` (status 255: `ERROR_NOFILE`'s `exit`), the LTA reader's and
+`mghRead`'s own messages before it (relay73's exploration, the probe cases `xform_nolta`, `xform_novol`). FS-1537: the
+port prints `mris_sphere: could not load <name>` by default, the observed text in `reproduce`. Then
+`transform.type = lta->type`, `MRIStransform(mris, mri, &transform, mri)` (fs.gca's `surftransform::mris_transform` with
+`Volumes::Same`, track A's relay 45) and `MRISwrite(mris, "xfm")`. A voxel-to-voxel transform (ds000005's `cc_up.lta`)
+and a RAS-to-RAS one (`talairach.xfm.lta`) with fsaverage's `orig.mgz` give the official outputs bit for bit.
+
+## 8. `-expand` and FS-1536 (relay 73)
+
+`mris_sphere` calls `MRISexpandSurface(mris, target_radius/2, &inflation_parms, 0, 1)` (`utils/mrisurf_timeStep.cpp`
+2056-2402) after `MRISsaveVertexPositions(CANONICAL_VERTICES)`, then `l_expand = parms.l_expand = 0` (the inflation's
+`l_expand` stays), `MRIScenter`, `MRISinflateToSphere`, and because `inflation_parms.l_expand > 0` a second
+`MRISinflateToSphere` with `l_expand` 0 and `niterations += inflate_iterations * .1`. In the expansion:
+`inflation_parms` is a fresh `INTEGRATION_PARMS` (its constructor sets `l_location` 0, `min_averages` 0) with
+`n_averages = inflate_avgs` (0 unless `-iavgs`). So `nrounds = log2(0) - log2(1) + 2` is minus infinity, converted to
+`int` (x86-64: `0x80000000`); `niter = nint(2 * fabs(distance) / (l_location * nrounds * nsurfaces * dt * MAX_EXP_MM))`
+divides by ±0 (`fabs` of a `float` is the `float` overload; the first three factors multiply in `float`), and `nint`
+of ±infinity or NaN is −2147483648. The averages loop runs once (`avgs` 0): `l_spring = l_spring_orig *
+sqrt((float)0 / (float)0)` is NaN (sign bit set: `-nan` printed, observed with `stdbuf -o0`), the step loop `for (n =
+start_t; n < start_t + niter; n++)` runs no step, `start_t += niter` makes it −2147483648. The inflation then adds
+`mrisComputeSpringTerm(mris, NaN)` (`FZERO(NaN)` is false) to every gradient; the momentum step moves the vertices to NaN
+and the next `MRIScomputeMetricProperties` crashes in `fastApproxAtan2f` (its table index from a NaN is
+−2147483648, a read 8 GiB before the table: SIGSEGV; gdb on the symbolled build: `fastApproxAtan2f` ←
+`MRISMP_computeTriangleProperties._omp_fn.24` ← `MRIScomputeMetricProperties` ← `MRISinflateToSphere`). With `-iavgs N`
+(N ≥ 1) the factor is `sqrt(0/N) = 0` (no NaN), but the first round leaves `start_t` −2147483648 and the next round's
+loop runs from there to `start_t + niter` (wrapped to 0): 2^31 steps, observed running for 10 minutes before it was
+stopped. Rule A (FS-1536): the port takes `niter` 0 when the quotient is not finite and a factor 1 for `sqrt(0/0)`;
+`reproduce` keeps FreeSurfer's numbers, returns status 139 just before the inflation's first metric properties when the
+spring weight is NaN (no output lies between), and stops with an error where the 2^31-step round would begin. Its
+other paths (the integration steps, thickness, several surfaces, the diagnostic files, the vertex smoothing) are not
+reachable from `mris_sphere` and end with `... is not ported yet`.
+
+## 9. Speed (relay 73)
+
+Profiles (gdb sampling of the port and of FreeSurfer's program built with symbols from the tag,
+`validation/probes/fs-speed/build_symbols.sh mris_sphere/mris_sphere.cpp`) of the quick call at one thread: the port
+lost in the projection's orientation (`mrisOrientEllipsoid`'s face loop, about twice FreeSurfer's samples: its
+corners read from the 464-byte vertex records), the gradients' averaging (three times: FreeSurfer lays its data out as
+`datas`/`controls`/`neighbors` and, above 150 passes, sorts each block of 2^14 vertices by neighbour count:
+`MRISaverageGradients_index_le`), the normalized spring and convexity terms (each vertex's 1-hop list one allocation
+of its own) and the distance error (lists looked up per neighbour); it won in the metric properties (FreeSurfer's
+`MRISMP_load`/`unload` and `makeDist2` reallocations: 3.35 million page faults, 7 s of system time against the port's
+50 thousand and 0.1 s). FreeSurfer's two orientation loops are OpenMP (`shown_reproducible`), its averaging passes too
+(`assume_reproducible`, 16 chunks at most). Changes, every bit kept (replays, probe, goldens; the averaging stage's
+digests equal FreeSurfer's at 1, 2, 3 and 8 threads, `read_bench avg` against `fs_read_timing ... avg`): the metric
+properties' copy kept through the unfolding and the overlap removal; the orientation from the projection's position
+column, on threads; the averaging in FreeSurfer's layout with the order of its optimisation, one NaN test per vertex,
+on threads that live for all the passes and meet at a spinning barrier (a thread start per pass cost 0.1 s per 1,024
+passes at 8 threads); the 1-hop lists in one array while the inflation or the integration changes none; one set of
+position columns per inflation step for the convexity and normalized spring terms; the convexity term and the
+distance error in plain arithmetic with the NaN recompute; the surface library's loops on a kept pool of threads (a
+read started some 600 threads). The averaging of 1,024 passes on ds000005's `lh.smoothwm.nofix`: FreeSurfer 0.54 /
+0.17 / 0.125 s, the port 2.16 / 0.22 / 0.37 s before, 0.58-0.63 / 0.22-0.25 / 0.13 s after (1 / 4 / 8 threads).

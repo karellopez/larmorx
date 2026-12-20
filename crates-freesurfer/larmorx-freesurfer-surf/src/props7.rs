@@ -88,26 +88,28 @@ pub fn average_gradients(
         );
     }
     let n = nverts(mris);
-    // which vertices change: unripped, with an unripped neighbour (counted with repeats)
-    let mut lists: Vec<Option<Vec<usize>>> = vec![None; n];
-    for (vno, list) in lists.iter_mut().enumerate() {
-        if mris.vertex(vno).ripflag != 0 {
-            continue;
+    // which vertices change: unripped, with an unripped neighbour (counted with repeats); their
+    // unripped neighbours in one flat list (`nb[offs[vno]..offs[vno + 1]]`, relay 69 of track D:
+    // no list allocated per vertex per call, the flags read from a column)
+    let rip: Vec<bool> = (0..n).map(|vno| mris.vertex(vno).ripflag != 0).collect();
+    let mut offs: Vec<u32> = Vec::with_capacity(n + 1);
+    let mut nb: Vec<u32> = Vec::new();
+    offs.push(0);
+    for vno in 0..n {
+        if !rip[vno] {
+            let vt = mris.topology(vno);
+            let k = usize::try_from(vt.vnum).unwrap_or(0);
+            for &x in &vt.v.as_deref().unwrap_or(&[])[..k] {
+                if !rip[x as usize] {
+                    nb.push(x as u32);
+                }
+            }
         }
-        let nb: Vec<usize> = neighbours(mris, vno)
-            .into_iter()
-            .filter(|&x| mris.vertex(x).ripflag == 0)
-            .collect();
-        if !nb.is_empty() {
-            *list = Some(nb);
-        }
+        offs.push(nb.len() as u32);
     }
+    let list = |vno: usize| &nb[offs[vno] as usize..offs[vno + 1] as usize];
     let lonely = (0..n)
-        .filter(|&vno| {
-            lists[vno]
-                .as_ref()
-                .is_some_and(|nb| nb.iter().any(|&x| lists[x].is_none()))
-        })
+        .filter(|&vno| list(vno).iter().any(|&x| list(x as usize).is_empty()))
         .count();
     if lonely > 0 {
         g.notices.add(
@@ -135,22 +137,30 @@ pub fn average_gradients(
         })
         .collect();
     let mut next = cur.clone();
+    // the reciprocal of each list's count with the vertex, once
+    let inv: Vec<f32> = (0..n)
+        .map(|vno| div(1.0, (list(vno).len() + 1) as f32))
+        .collect();
     for _ in 0..num_avgs {
-        for (vno, list) in lists.iter().enumerate() {
-            let Some(nb) = list else { continue };
+        for vno in 0..n {
+            let l = list(vno);
+            if l.is_empty() {
+                continue;
+            }
             let mut d = cur[vno];
-            for &x in nb {
+            for &x in l {
+                let c = cur[x as usize];
                 for k in 0..3 {
-                    d[k] = add(d[k], cur[x][k]);
+                    d[k] = add(d[k], c[k]);
                 }
             }
-            let inv = div(1.0, (nb.len() + 1) as f32);
-            next[vno] = [mul(d[0], inv), mul(d[1], inv), mul(d[2], inv)];
+            let r = inv[vno];
+            next[vno] = [mul(d[0], r), mul(d[1], r), mul(d[2], r)];
         }
         std::mem::swap(&mut cur, &mut next);
     }
-    for (vno, list) in lists.iter().enumerate() {
-        if list.is_some() {
+    for vno in 0..n {
+        if !list(vno).is_empty() {
             let v = mris.vertex_mut(vno);
             [v.dx, v.dy, v.dz] = cur[vno];
         }

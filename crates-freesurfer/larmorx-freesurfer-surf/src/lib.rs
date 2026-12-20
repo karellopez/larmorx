@@ -100,6 +100,7 @@ pub mod annot;
 pub mod base;
 pub mod basemisc;
 pub mod binarize;
+pub mod cols;
 pub mod coords;
 pub mod curvfile;
 pub mod curvio;

@@ -24,6 +24,7 @@ use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
+use larmorx_freesurfer_surf::cols::PosRip;
 use larmorx_freesurfer_surf::{metric, par, positions, topology, toprest};
 
 use crate::parms::IntegrationParms;
@@ -173,27 +174,32 @@ pub fn distance_term(
     let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
     let threads = g.threads.max(1);
     let n = nverts(mris);
+    // the neighbours' positions and flags from columns (speed, relay 69): no step of the loop
+    // moves a vertex or changes a flag
+    let pr = PosRip::of(mris);
     let value = |m: &Mris, vno: usize| -> Option<DistValue> {
         let vt = m.topology(vno);
         let v = m.vertex(vno);
         if v.ripflag != 0 || vt.vtotal <= 0 {
             return None;
         }
+        let (vx, vy, vz) = (v.x, v.y, v.z);
         let pair = vno as i32 == diag_vno1 || vno as i32 == diag_vno2;
         let mut lines = Vec::new();
         let mut d = [0.0f32; 3];
         let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
         let dist_orig = v.dist_orig.as_deref();
         for (k, &vn_no) in nbrs(m, vno, vt.vtotal).iter().enumerate() {
-            let vn = m.vertex(usize::try_from(vn_no).expect("a neighbour outside the surface"));
-            if vn.ripflag != 0 {
+            let j = usize::try_from(vn_no).expect("a neighbour outside the surface");
+            if pr.rip[j] != 0 {
                 continue;
             }
+            let p = pr.pos[j];
             let dist_orig_n = dist_orig.map_or(0.0, |o| o[k]);
             let d0 = div(dist_orig_n, scale);
             let dt = dist[k];
             let delta = sub(dt, d0);
-            let mut y = [sub(vn.x, v.x), sub(vn.y, v.y), sub(vn.z, v.z)];
+            let mut y = [sub(p[0], vx), sub(p[1], vy), sub(p[2], vz)];
             let len_sq = add(add(mul(y[0], y[0]), mul(y[1], y[1])), mul(y[2], y[2]));
             if f64::from(len_sq).abs() < 1e-15 {
                 continue;
@@ -214,9 +220,9 @@ pub fn distance_term(
             {
                 lines.push(format!(
                     "nbr {k} ({vn_no:06}) @ ({}, {}, {}), d0 {}, dt {}, delta {}\n\ty={}, {}, {})",
-                    f(f64::from(vn.x), 2),
-                    f(f64::from(vn.y), 2),
-                    f(f64::from(vn.z), 2),
+                    f(f64::from(p[0]), 2),
+                    f(f64::from(p[1]), 2),
+                    f(f64::from(p[2]), 2),
                     f(f64::from(d0), 2),
                     f(f64::from(dt), 2),
                     f(f64::from(delta), 3),
@@ -326,23 +332,26 @@ pub fn normalized_spring_term(
     let num = f64::from(topology::valid_vertices(mris));
     let mut dot_total = 0.0f64;
     let n = nverts(mris);
+    let pr = PosRip::of(mris);
     for vno in 0..n {
         let (sx, sy, sz, nx, ny, nz) = {
-            let v = mris.vertex(vno);
-            if v.ripflag != 0 {
+            if pr.rip[vno] != 0 {
                 continue;
             }
+            let v = mris.vertex(vno);
+            let c = pr.pos[vno];
             let vt = mris.topology(vno);
             let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
             let mut count = 0i32;
             for &m in nbrs(mris, vno, vt.vnum) {
-                let vn = mris.vertex(usize::try_from(m).expect("a neighbour outside the surface"));
-                if vn.ripflag != 0 {
+                let j = usize::try_from(m).expect("a neighbour outside the surface");
+                if pr.rip[j] != 0 {
                     continue;
                 }
-                sx = add(sx, sub(vn.x, v.x));
-                sy = add(sy, sub(vn.y, v.y));
-                sz = add(sz, sub(vn.z, v.z));
+                let p = pr.pos[j];
+                sx = add(sx, sub(p[0], c[0]));
+                sy = add(sy, sub(p[1], c[1]));
+                sz = add(sz, sub(p[2], c[2]));
                 count += 1;
             }
             if count == 0 {
@@ -394,18 +403,18 @@ pub fn normalized_spring_term(
 
 /// The sum of a vertex's offsets to its unripped 1-hop neighbours (`float`, neighbour by
 /// neighbour) and their count.
-fn nbr_offsets(mris: &Mris, vno: usize) -> ([f32; 3], i32) {
-    let v = mris.vertex(vno);
-    let (x, y, z) = (v.x, v.y, v.z);
+fn nbr_offsets(mris: &Mris, pr: &PosRip, vno: usize) -> ([f32; 3], i32) {
+    let [x, y, z] = pr.pos[vno];
     let mut s = [0.0f32; 3];
     let mut count = 0;
     for &m in nbrs(mris, vno, mris.topology(vno).vnum) {
-        let vn = mris.vertex(usize::try_from(m).expect("a neighbour outside the surface"));
-        if vn.ripflag == 0 {
+        let j = usize::try_from(m).expect("a neighbour outside the surface");
+        if pr.rip[j] == 0 {
+            let p = pr.pos[j];
             s = [
-                add(s[0], sub(vn.x, x)),
-                add(s[1], sub(vn.y, y)),
-                add(s[2], sub(vn.z, z)),
+                add(s[0], sub(p[0], x)),
+                add(s[1], sub(p[1], y)),
+                add(s[2], sub(p[2], z)),
             ];
             count += 1;
         }
@@ -423,6 +432,7 @@ pub fn spring_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_spring: 
         return NO_ERROR;
     }
     let dist_scale = spring_scale(mris);
+    let pr = PosRip::of(mris);
     for vno in 0..nverts(mris) {
         {
             let v = mris.vertex(vno);
@@ -430,7 +440,7 @@ pub fn spring_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_spring: 
                 continue;
             }
         }
-        let (mut s, count) = nbr_offsets(mris, vno);
+        let (mut s, count) = nbr_offsets(mris, &pr, vno);
         if count > 0 {
             let c = count as f32;
             s = [
@@ -463,8 +473,8 @@ pub fn spring_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_spring: 
 
 /// The mean offset of a vertex to its unripped 1-hop neighbours (`s / n` in `float` when there
 /// are any) and the component along its normal, `nc = s . n`.
-fn mean_offset_and_normal(mris: &Mris, vno: usize) -> ([f32; 3], f32, [f32; 3]) {
-    let (mut s, count) = nbr_offsets(mris, vno);
+fn mean_offset_and_normal(mris: &Mris, pr: &PosRip, vno: usize) -> ([f32; 3], f32, [f32; 3]) {
+    let (mut s, count) = nbr_offsets(mris, pr, vno);
     if count > 0 {
         let c = count as f32;
         s = [div(s[0], c), div(s[1], c), div(s[2], c)];
@@ -483,10 +493,11 @@ pub fn normal_spring_term(mris: &mut Mris, l_spring: f64) {
     if fzero(l_spring) {
         return;
     }
+    let pr = PosRip::of(mris);
     for vno in 0..nverts(mris) {
         let mut d = [0.0f32; 3];
         if mris.vertex(vno).ripflag == 0 {
-            let (_, nc, n) = mean_offset_and_normal(mris, vno);
+            let (_, nc, n) = mean_offset_and_normal(mris, &pr, vno);
             let k = mul64(l_spring, f64::from(nc));
             d = [
                 mul64(k, f64::from(n[0])) as f32,
@@ -509,6 +520,7 @@ pub fn tangential_spring_term(mris: &mut Mris, l_spring: f64) {
     if fzero(l_spring) {
         return;
     }
+    let pr = PosRip::of(mris);
     for vno in 0..nverts(mris) {
         let mut d = [0.0f32; 3];
         let skip = {
@@ -516,7 +528,7 @@ pub fn tangential_spring_term(mris: &mut Mris, l_spring: f64) {
             v.ripflag != 0 || (v.border != 0 && v.neg == 0)
         };
         if !skip {
-            let (s, nc, n) = mean_offset_and_normal(mris, vno);
+            let (s, nc, n) = mean_offset_and_normal(mris, &pr, vno);
             for k in 0..3 {
                 d[k] = mul64(l_spring, f64::from(sub(s[k], mul(nc, n[k])))) as f32;
             }

@@ -16,7 +16,8 @@
 // and MRISresetNeighborhoodSize(1) on a surface read by MRISreadOverAlloc outside the clock, relay
 // 66; sff: mris_smooth's calls on the read surface, relay 66: MRIScomputeSecondFundamentalForm at 2
 // hops, MRISaverageCurvatures(10), MRISaverageVertexPositions(10); all by default; mem, only when
-// named, relay 67: mris_smooth's sequence with the resident memory after each step), the first
+// named, relay 67: mris_smooth's sequence with the resident memory after each step; inflate, only
+// when named, relay 69: mris_inflate's default call stage by stage), the first
 // three then timed once (for a sampling profile of one stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
 // libraries.
 #include "mrisurf.h"
@@ -33,6 +34,17 @@
 #include <vector>
 
 MRIS *fssurfio_read_triangle_file(const char *fname, double nVFMultiplier);
+// relay 69 of track D: the inflation's calls (utils' own headers, not include/)
+int mrisTearStressedRegions(MRIS *mris, INTEGRATION_PARMS *parms);
+int mrisComputeDistanceTerm(MRIS *mris, INTEGRATION_PARMS *parms);
+void mrisComputeNormalSpringTerm(MRIS *mris, double l_spring);
+void mrisComputeTangentialSpringTerm(MRIS *mris, double l_spring);
+int mrisComputeSpringTerm(MRIS *mris, double l_spring);
+int mrisComputeNormalizedSpringTerm(MRIS *mris, double const l_spring);
+double MRISmomentumTimeStep(MRIS *mris, float momentum, float dt, float tol, float n_averages);
+int mrisTrackTotalDistanceNew(MRIS *mris);
+int mrisComputeOriginalVertexDistances(MRIS *mris);
+double MRIScomputeSSE(MRIS *mris, INTEGRATION_PARMS *parms);
 
 static double now()
 {
@@ -277,6 +289,70 @@ int main(int argc, char **argv)
       MRISfree(&m);
     }
     printf("MRISsetNeighborhoodSizeAndDist(3) %.6f s\n", median(t));
+  }
+  if (only && want("inflate")) {
+    // relay 69 of track D: mris_inflate's default call on the read surface (mris_inflate.cpp's main
+    // and MRISinflateBrain's momentum loop, the calls in their order), each call's seconds summed
+    // per stage; the digest after (the port's example fs_inflate_timing times the same stages)
+    static INTEGRATION_PARMS parms;
+    parms.projection = NO_PROJECTION; parms.desired_rms_height = 0.015; parms.tol = 1e-4;
+    parms.epsilon = EPSILON; parms.dt = 0.9; parms.base_dt = 0.9; parms.n_averages = 16;
+    parms.l_dist = 0.1f; parms.l_spring_norm = 1.0; parms.niterations = 10;
+    parms.integration_type = INTEGRATE_MOMENTUM; parms.momentum = 0.9; parms.dt_increase = 1.0;
+    parms.dt_decrease = 1.0; parms.error_ratio = 50.0;
+    if (keep->vg.xsize < .8 && keep->vg.xsize > 0)
+      parms.niterations = nint((float)parms.niterations / keep->vg.xsize);
+    const char *names[] = {"prep", "tear", "clear", "dist", "avg", "springs", "normspring", "step",
+                           "track", "mp", "sse", "rms", "start"};
+    double acc[13] = {0};
+    double s = now();
+    MRISsetNeighborhoodSizeAndDist(keep, 2);
+    MRISsaveVertexPositions(keep, WHITE_VERTICES);
+    MRIScomputeNormals(keep);
+    MRISsaveNormals(keep, WHITE_VERTICES);
+    MRISstoreMetricProperties(keep);
+    MRISaverageVertexPositions(keep, 0);
+    MRISscaleBrainArea(keep);
+    acc[0] += now() - s;
+    s = now();
+    MRIScomputeMetricProperties(keep);
+    MRISsetOriginalXYZfromXYZ(keep);
+    mrisComputeOriginalVertexDistances(keep);
+    MRIScomputeSSE(keep, &parms);
+    double rms = MRISrmsTPHeight(keep);
+    MRISclearCurvature(keep);
+    acc[12] += now() - s;
+    double l_dist0 = parms.l_dist;
+    int steps = 0;
+    for (int na = parms.n_averages; na >= 0; na /= 2) {
+      parms.l_dist = l_dist0 * sqrt(na);
+      int n;
+      for (n = parms.start_t; n < parms.start_t + parms.niterations; n++) {
+        s = now(); mrisTearStressedRegions(keep, &parms); acc[1] += now() - s;
+        s = now(); MRISclearGradient(keep); acc[2] += now() - s;
+        s = now(); mrisComputeDistanceTerm(keep, &parms); acc[3] += now() - s;
+        s = now(); MRISaverageGradients(keep, na); acc[4] += now() - s;
+        s = now();
+        mrisComputeNormalSpringTerm(keep, parms.l_nspring);
+        mrisComputeTangentialSpringTerm(keep, parms.l_tspring);
+        mrisComputeSpringTerm(keep, parms.l_spring);
+        acc[5] += now() - s;
+        s = now(); mrisComputeNormalizedSpringTerm(keep, parms.l_spring_norm); acc[6] += now() - s;
+        s = now(); MRISmomentumTimeStep(keep, parms.momentum, parms.dt, parms.tol, 0); acc[7] += now() - s;
+        s = now(); mrisTrackTotalDistanceNew(keep); acc[8] += now() - s;
+        s = now(); MRIScomputeMetricProperties(keep); acc[9] += now() - s;
+        s = now(); MRIScomputeSSE(keep, &parms); acc[10] += now() - s;
+        s = now(); rms = MRISrmsTPHeight(keep); acc[11] += now() - s;
+        steps++;
+        if (rms < parms.desired_rms_height) break;
+      }
+      parms.start_t = n;
+      if (!na || rms < parms.desired_rms_height) break;
+    }
+    double total = 0;
+    for (int k = 0; k < 13; k++) { printf("stage %-10s %.6f s\n", names[k], acc[k]); total += acc[k]; }
+    printf("inflate steps %d rms %.6f total %.6f s\n", steps, rms, total);
+    printf("digest inflate %016" PRIx64 "\n", digest(keep));
   }
   return 0;
 }

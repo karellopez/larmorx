@@ -420,25 +420,29 @@ pub fn rms_tp_height(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> f64 {
     let mut avg = 0.0f64;
     let mut total = 0i32;
     compute_tangent_planes(g, io, mris);
+    // the neighbours' positions and flags from columns (speed, relay 69 of track D)
+    let pr = crate::cols::PosRip::of(mris);
     for vno in 0..nverts(mris) {
-        let v = mris.vertex(vno);
-        if v.ripflag != 0 {
+        if pr.rip[vno] != 0 {
             continue;
         }
+        let v = mris.vertex(vno);
         let vt = mris.topology(vno);
         if vt.vtotal <= 0 {
             continue;
         }
+        let c = pr.pos[vno];
         let (nx, ny, nz) = (f64::from(v.nx), f64::from(v.ny), f64::from(v.nz));
         let nbrs = vt.v.as_deref().unwrap_or(&[]);
         for &n in &nbrs[..vt.vtotal as usize] {
-            let vn = mris.vertex(n as usize);
-            if vn.ripflag != 0 {
+            let j = n as usize;
+            if pr.rip[j] != 0 {
                 continue;
             }
-            let x = f64::from(sub(vn.x, v.x));
-            let y = f64::from(sub(vn.y, v.y));
-            let z = f64::from(sub(vn.z, v.z));
+            let p = pr.pos[j];
+            let x = f64::from(sub(p[0], c[0]));
+            let y = f64::from(sub(p[1], c[1]));
+            let z = f64::from(sub(p[2], c[2]));
             let d = add64(add64(mul64(x, x), mul64(y, y)), mul64(z, z));
             if fzero64(d) {
                 continue;

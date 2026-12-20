@@ -159,10 +159,10 @@ pub fn average_gradients(
         }
         std::mem::swap(&mut cur, &mut next);
     }
-    for vno in 0..n {
+    for (vno, c) in cur.iter().enumerate() {
         if !list(vno).is_empty() {
             let v = mris.vertex_mut(vno);
-            [v.dx, v.dy, v.dz] = cur[vno];
+            [v.dx, v.dy, v.dz] = *c;
         }
     }
     if let Some(d) = diag {

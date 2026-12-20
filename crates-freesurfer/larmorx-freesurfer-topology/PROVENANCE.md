@@ -20,13 +20,18 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 | `src/mris_extract_main_component/mris_extract_main_component.help.xml` | `mri_mc/mris_extract_main_component.help.xml` | copied as it is (the help's text) |
 | `src/mris_defects_pointset/main.rs` | `mris_defects_pointset/mris_defects_pointset.cpp` (`main`, `sras2ras`) (queue item 3.4-30, relay 65 of track C) | FreeSurfer's `ArgumentParser` (fs.core), `MRISread` (fs.surf), `MRIread`, `LabelRead` (fs.io), `MRISlabel2Mask` (fs.surf), the centroids in `double` per defect (only the defects with vertices kept: a map instead of FreeSurfer's vector of `ndefects` lists, the same additions in the same order), `RASFromSurfaceRAS_` of a header with the surface's geometry and `MatrixMultiply` in `float`, the point-set writers (fs.labels); standard output buffered as the C library's (`mri_mask`'s `Cout`); FS-1398, FS-1399, FS-1400 |
 | `src/mris_defects_pointset/mris_defects_pointset.help.xml` | `mris_defects_pointset/mris_defects_pointset.help.xml` | copied as it is (the help's text) |
+| `src/mri_label2label/options.rs` | `mri_label2label/mri_label2label.cpp` 908-1250 (`parse_commandline`), 1252-1426 (`usage_exit`, `print_usage`, `print_help`), 1428-1503 (`dump_options`, `print_version`, `argnerr`, `isflag`, `nth_is_arg`), 1505-1601 (`check_options`, `singledash`) (queue item 3.4-29, relay 66 of track C) | the options (case-blind for the eight FreeSurfer compares that way), `sscanf`/`atoi` readings, the usage and help texts, the four stand-alone options returned to the program; FS-1454's switch kept as FreeSurfer's never-set flag |
+| `src/mri_label2label/main.rs` | `mri_label2label/mri_label2label.cpp` 73-131 (`AnnotFillHoles`), 236-903 (`main`), 1180-1239 (the stand-alone `--surf-label2mask`, `--label-cortex`, `--baryfill`, `--annot-fill-holes`) | the surface mapping (fs.surf's `MRISread`, `MRISreadWhiteCoordinates`, `LabelFillUnassignedVertices`, `MRISaverageRadius`, `MRISscaleBrain`, the vertex hash tables and their searches; FreeSurfer's per-vertex `LabelHasVertex` scans as a first-point index, the same answers; `MHTfindClosestVertexNo2` through the table surface's positions taken once, `find_closest_vertex_no_xyz_at`, the same answers), the volume mapping (`DevolveXFM`, `LTAreadEx`, `regio_read_register`, `MatrixInverse`, `MatrixMultiply`), `--direct`, `--label-cortex` (fs.surf's `MRIScortexLabelDECC`), the label writer; standard output buffered as the C library's (`mri_mask`'s `Cout`; lost at a crash or at glibc's abort); `--usepathfiles` (fs.io's `path`), `--srcmask` (fs.surf's `surfvals` and `MaskSurfLabel`), `--baryfill` (fs.surf's `LabelBaryFill`) since relay 67; FS-1454 to FS-1460, FS-1499, FS-1501 |
+| `src/defect2seg/main.rs` | `scripts/defect2seg` (387 lines of tcsh; queue item 3.4-31, relay 68 of track C) | the script on the volumes crate's shell model (`src/script.rs`: tcsh 6.21.00, GNU coreutils 8.32, measured; `run_merged_in` runs this crate's `mri_label2label` and `mris_defects_pointset` and the volumes crate's `mri_label2vol` in the process); its options, checks, both forms (`--s`, the explicit `--o --t --lh --rh`), the three steps per hemisphere, the log, the temporary folder, the end lines; FS-1503 to FS-1508 (below); the program `defect2seg` of `larmorx-freesurfer` |
+| `src/defect2seg/help.txt` | `scripts/defect2seg`, its lines after `BEGINHELP` | copied as it is (the help's text) |
+| `src/cstdout.rs` | glibc's standard output buffer and libstdc++'s tie of `std::cerr` to `std::cout`, as measured (no FreeSurfer code) | the programs' standard output passed on when the C library would write it (full 4,096-byte buffers, flushes, before each C++ error message), so a pipe of both streams gets FreeSurfer's order; used by `mri_label2label` and `mris_defects_pointset` (relay 68) |
 | `src/mris_smooth/main.rs` | `mris_smooth/mris_smooth.cpp` 1-517 (the settings, `main` with its `-gt` and `-g` paths, `get_option`, `print_usage`, `print_help`, `print_version`); `include/const.h` (`STRLEN`), `include/mrisurf.h` (`LEFT_HEMISPHERE`) (queue item 3.4-15, relay 66 of track D) | the options (compared without case; then by the first letter), the surface read, smoothed (`MRISaverageVertexPositions`; `-gt`: soap-bubble smoothing of the unmarked vertices; `-g`: the Gaussian curvature smoothing with fs.deform's spring term and momentum step), the curvature and area files and the surface written; standard output kept until the end, lost on the program's own crashes as FreeSurfer's buffer would be (kept on a failed assertion, which FreeSurfer flushes); FS-1137 to FS-1139, FS-134 |
 | `src/mris_smooth/curvature.rs` | `mris_smooth/mris_smooth.cpp` 518-912 (`MRISfindCurvatureThreshold`, `MRIShistoThresholdGaussianCurvatureToMarked`, `count_big_curvatures`, `MRISthresholdGaussianCurvatureToMarked`; `MRISthresholdPrincipalCurvatures` not translated: its only call is in `#if 0`) | the threshold of `-gt` from the cumulative histogram of `|K|`, the histogram threshold and the Gaussian thresholds of `-g` (x86-64's conversion of a bin number, FS-1136) |
 | `src/mris_smooth/mris_smooth.help.xml` | `mris_smooth/mris_smooth.help.xml` | copied as it is (the help's text) |
 
 Third-party code in these files: none (the audit of CLAUDE.md rule 3: `mri_tessellate.cpp`,
-`mris_extract_main_component.cpp` (Florent Segonne's), `mris_smooth.cpp` and `mris_defects_pointset.cpp` are
-FreeSurfer's own).
+`mris_extract_main_component.cpp` (Florent Segonne's), `mris_smooth.cpp`, `mris_defects_pointset.cpp`, `mri_label2label.cpp` and
+the tcsh script `defect2seg` are FreeSurfer's own).
 
 ## Changes from the originals
 
@@ -44,6 +49,22 @@ FreeSurfer's own).
   crash when no defect reaches 1 and the vertex left out past the list), FS-1399 (a label beyond the
   surface: an error, status 1; `reproduce` the crash), FS-1400 (an unwritten point set: status 1;
   `reproduce` 0), FS-17 (values beyond `int`: saturated; `reproduce` `INT_MIN`).
+- `mri_label2label`'s defects (`docs/findings/freesurfer-mri-label2label.md`): FS-1454 (`--to-scanner`
+  converts; `reproduce` unconverted), FS-1455 (`--label-cortex`'s switch not a number: an error; `reproduce` 0),
+  FS-1456 (`--paint`: only the painted points, each its own statistic; `reproduce` FreeSurfer's count and
+  places), FS-1457 (`--paint` beyond the source surface: an error; `reproduce` the crash), FS-1458 (`--sample`'s
+  message with its arguments; `reproduce` the surface's name first and `(null)`), FS-1459 (an unwritten label:
+  status 1; `reproduce` 0), FS-1460 (a missing transform, mask or label: an error; `reproduce` the crash),
+  FS-1499 (the path warning only for several paths, no path an error; `reproduce` the warning for one and the
+  crash), FS-1501 (`--baryfill`'s delta not a number: an error; `reproduce` 0 printed); fs.surf's FS-1451 to
+  FS-1453, FS-1495 to FS-1498, FS-1500, FS-1502; fs.io's FS-1491 to FS-1494.
+- `defect2seg`'s defects (`larmorx_core::defects`, `docs/findings/freesurfer-defect2seg.md`): FS-1503 (`--cortex`
+  without `--s`: a clear error first; `reproduce` the cortex step without a segmentation, which fails), FS-1504
+  (the minutes line: seconds / 60; `reproduce` / 50), FS-1505 (no `SUBJECTS_DIR` without `--s`: its log line
+  empty; `reproduce` the stop), FS-1506 (`--sd`: `SUBJECTS_DIR` set; `reproduce` tcsh's `setenv: Too many
+  arguments.` and status 0), FS-1507 (`--lh`, `--rh` short: `four arguments`; `reproduce` `three`), FS-1508
+  (`--log`, `--nolog` with `--s` honoured; `reproduce` ignored); the shell's FS-1274, FS-1277, FS-1278 (the
+  volumes crate's `script.rs`, `docs/findings/freesurfer-seg2cc.md`).
 - `mris_smooth`'s defects (`larmorx_core::defects`, `docs/findings/freesurfer-mris-smooth.md`):
   FS-1136 (a curvature 2^31 histogram bins or more above the smallest: marked; `reproduce` unmarked),
   FS-1137 (`-g` with steps that never halve to 2: a count below 2 taken as the last stage; `reproduce`

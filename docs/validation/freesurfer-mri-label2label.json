@@ -1,0 +1,277 @@
+{
+ "name": "freesurfer-mri-label2label",
+ "tool": "mri_label2label (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "5f368a67d024",
+ "build_commit": "a14050f9",
+ "generated": "2026-12-20",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_label2label/) on larmorx-freesurfer-surf (cortexlabel.rs, labelmap.rs, the surface reader, hash tables and label functions), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_label2label) and its recon-all runs' recorded mri_label2label steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 888,
+   "verdicts": {
+    "REPRODUCED": 888
+   },
+   "seconds": {
+    "recorded": 3020.3,
+    "replayed": 2640.9
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 888,
+   "verdicts": {
+    "REPRODUCED": 888
+   },
+   "seconds": {
+    "recorded": 3020.3,
+    "replayed": 3126.0
+   }
+  }
+ },
+ "golden": {
+  "cases": 93,
+  "reproduce": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
+  "fix": "bf59a697924c3c9623189e10ba758e0f719a0e78c519454cdf7494bd7c274535",
+  "official": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
+  "cases_differ": 0
+ },
+ "memory": [
+  {
+   "case": "mri_label2label map ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 462.2,
+   "freesurfer_mib": 514.4
+  },
+  {
+   "case": "mri_label2label map ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 461.8,
+   "freesurfer_mib": 514.4
+  },
+  {
+   "case": "mri_label2label cortex ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 295.2,
+   "freesurfer_mib": 297.0
+  },
+  {
+   "case": "mri_label2label cortex ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 294.0,
+   "freesurfer_mib": 297.0
+  },
+  {
+   "case": "mri_label2label cortex ds005454-sub-16-v8",
+   "mode": "reproduce",
+   "larmorx_mib": 311.9,
+   "freesurfer_mib": 313.9
+  },
+  {
+   "case": "mri_label2label cortex ds005454-sub-16-v8",
+   "mode": "fix",
+   "larmorx_mib": 312.4,
+   "freesurfer_mib": 313.9
+  },
+  {
+   "case": "mri_label2label mask ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 505.5,
+   "freesurfer_mib": 557.6
+  },
+  {
+   "case": "mri_label2label mask ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 505.5,
+   "freesurfer_mib": 557.6
+  },
+  {
+   "case": "mri_label2label bary ds000005-sub-01-classic",
+   "mode": "reproduce",
+   "larmorx_mib": 154.0,
+   "freesurfer_mib": 150.1
+  },
+  {
+   "case": "mri_label2label bary ds000005-sub-01-classic",
+   "mode": "fix",
+   "larmorx_mib": 153.6,
+   "freesurfer_mib": 150.1
+  }
+ ],
+ "extra": [
+  {
+   "case": "x1",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x2",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x3",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x4",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x5",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x6",
+   "official_exit": 134,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x7",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": [
+     "ds000005-sub-01-classic 0049-mri_label2label",
+     "ds000005-sub-01-classic 0111-mri_label2label",
+     "ds005454-sub-16-v8 0052-mri_label2label",
+     "ds005454-sub-16-v8 0114-mri_label2label"
+    ],
+    "rounds": 3,
+    "freesurfer_s": 31.65,
+    "port_s": 12.62,
+    "per_step_s": [
+     [
+      12.03,
+      2.7
+     ],
+     [
+      5.27,
+      4.06
+     ],
+     [
+      9.81,
+      2.33
+     ],
+     [
+      4.54,
+      3.52
+     ]
+    ],
+    "port_faster_in_every_step": true,
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": [
+     "ds000005-sub-01-classic 0049-mri_label2label",
+     "ds000005-sub-01-classic 0111-mri_label2label",
+     "ds005454-sub-16-v8 0052-mri_label2label",
+     "ds005454-sub-16-v8 0114-mri_label2label"
+    ],
+    "rounds": 3,
+    "freesurfer_s": 25.87,
+    "port_s": 9.91,
+    "per_step_s": [
+     [
+      9.35,
+      1.82
+     ],
+     [
+      4.0,
+      3.16
+     ],
+     [
+      9.03,
+      2.1
+     ],
+     [
+      3.49,
+      2.83
+     ]
+    ],
+    "port_faster_in_every_step": true,
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": [
+     "ds000005-sub-01-classic 0049-mri_label2label",
+     "ds000005-sub-01-classic 0111-mri_label2label",
+     "ds005454-sub-16-v8 0052-mri_label2label",
+     "ds005454-sub-16-v8 0114-mri_label2label"
+    ],
+    "rounds": 3,
+    "freesurfer_s": 25.93,
+    "port_s": 10.29,
+    "per_step_s": [
+     [
+      9.08,
+      2.03
+     ],
+     [
+      3.77,
+      3.12
+     ],
+     [
+      9.59,
+      2.17
+     ],
+     [
+      3.49,
+      2.98
+     ]
+    ],
+    "port_faster_in_every_step": true,
+    "exit_ok": true
+   }
+  ],
+  "beside": "2026-12-20 01:56-02:04 (relay 66), beside the clean room's relay 34 and track A's relay 73 (load 18 to 23 on 32 threads); no recorded step runs relay 67's options, and the re-timing waits for track D's surface-read work (relay 70)",
+  "build_commit": "e53cfa10"
+ },
+ "not_ported": []
+}

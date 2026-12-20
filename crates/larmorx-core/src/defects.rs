@@ -3853,6 +3853,8 @@ defects! {
         "mris_fix_topology with an -sdir folder, an -suffix or a SUBJECTS_DIR of 1,024 bytes or more aborts (status 134) on its 1,024-byte buffer; larmorx gives a clear error by default";
     FS_1527 = "FS-1527", "FreeSurfer", true,
         "mris_fix_topology aborts (status 134) when the brain or white-matter volume's name it builds is 1,020 bytes or more long before .mgz is added (its 1,024-byte buffer); larmorx uses the whole name by default";
+    FS_1528 = "FS-1528", "FreeSurfer", true,
+        "mris_fix_topology's per-defect white, gray, border and gradient histograms count a value whose bin is just past the last (a white or gray value of 255.5 or more, a gradient rounded past the range) one place past their counts (memory the program does not own); larmorx counts it in the last bin by default (reproduce: dropped), noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

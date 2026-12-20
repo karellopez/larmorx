@@ -11,5 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod correct;
+pub mod corrected;
 pub mod segment;
+pub mod stats;
 pub mod types;

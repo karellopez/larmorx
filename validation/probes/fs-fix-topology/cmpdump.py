@@ -11,9 +11,13 @@ VFIELDS = ("x y z origx origy origz cx cy cz tx ty tz nx ny nz val val2 val2bak 
            "origarea").split() + ["marked", "ripflag"]
 
 
+CFIELDS = ("x y z origx origy origz cx cy cz tx ty tz nx ny nz val val2 val2bak curv k1 "
+           "k2").split()
+
+
 def parse(path):
     b = open(path, "rb").read()
-    assert b[:8] == b"FIXTOPO1", path
+    assert b[:8] == b"FIXTOPO2", path
     p = 8
     out = []
 
@@ -30,6 +34,7 @@ def parse(path):
         return v.hex()
 
     nv, nf, nd = i32(), i32(), i32()
+    nf0 = nf
     out.append(("head", (nv, nf, nd)))
     for v in range(nv):
         for f in VFIELDS:
@@ -56,6 +61,36 @@ def parse(path):
         out.append((f"{h} bins", tuple(w() for _ in range(n))))
         out.append((f"{h} counts", tuple(w() for _ in range(n))))
     out.append(("k1k2", tuple(w() for _ in range(10000))))
+    # part 2: the corrected surface's first form, the maps, the joint histogram, the initial
+    # statistics, the per-defect distributions, the uncorrected surface after them
+    cnv, cnf = i32(), i32()
+    out.append(("corrected head", (cnv, cnf)))
+    for v in range(cnv):
+        for f in CFIELDS:
+            out.append((f"corrected vertex {v} {f}", w()))
+        ripflag, num, vnum, vtotal, nsmax, nscur = (i32() for _ in range(6))
+        out.append((f"corrected vertex {v} counts", (ripflag, num, vnum, vtotal, nsmax, nscur)))
+        out.append((f"corrected vertex {v} f", tuple(i32() for _ in range(num))))
+        out.append((f"corrected vertex {v} n", tuple(i32() for _ in range(num))))
+        out.append((f"corrected vertex {v} v", tuple(i32() for _ in range(vnum))))
+    for fno in range(cnf):
+        out.append((f"corrected face {fno}", (i32(), i32(), i32())))
+    out.append(("vertex_trans", tuple(i32() for _ in range(nv))))
+    out.append(("face_trans", tuple(i32() for _ in range(nf))))
+    out.append(("gray_white", tuple(w() for _ in range(65536))))
+    out.append(("tp0 counts", (i32(), i32())))
+    for f in "face_ll vertex_ll curv_ll qcurv_ll fll vll cll qcll".split():
+        out.append((f"tp0 {f}", w()))
+    for d in range(nd):
+        for h in ("white", "gray", "border", "grad"):
+            n = i32()
+            out.append((f"defect {d} h_{h} head", (n, w(), w(), w())))
+            out.append((f"defect {d} h_{h} bins", tuple(w() for _ in range(n))))
+            out.append((f"defect {d} h_{h} counts", tuple(w() for _ in range(n))))
+    for v in range(nv):
+        for f in "x y z nx ny nz k1 k2 area val val2 val2bak".split():
+            out.append((f"after vertex {v} {f}", w()))
+        out.append((f"after vertex {v} marked", i32()))
     assert p == len(b), (path, p, len(b))
     return out
 

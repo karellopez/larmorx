@@ -204,3 +204,30 @@ impl Default for TopologyParms {
         }
     }
 }
+
+/// `TESSELLATED_PATCH` (`TP`): a retessellation's vertices (the inside ones first), faces and
+/// edges, with their counts (FreeSurfer's lists may be longer than the counts in use), and its
+/// fitness terms (each the mean log-likelihood; the second set weighted by area).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tp {
+    pub vertices: Vec<i32>,
+    pub nvertices: i32,
+    pub ninside: i32,
+    pub ndiscarded: i32,
+    pub faces: Vec<i32>,
+    pub nfaces: i32,
+    pub edges: Vec<i32>,
+    pub nedges: i32,
+    pub face_ll: f32,
+    pub vertex_ll: f32,
+    pub curv_ll: f32,
+    pub qcurv_ll: f32,
+    pub mri_ll: f32,
+    pub unmri_ll: f32,
+    pub fll: f32,
+    pub vll: f32,
+    pub cll: f32,
+    pub qcll: f32,
+    pub mrill: f32,
+    pub unmrill: f32,
+}

@@ -26,12 +26,18 @@ use larmorx_freesurfer_surf::{
 };
 use larmorx_freesurfer_volume::coords::get_surface_ras_to_voxel_matrix;
 
+use crate::corrected::{Corrected, build_corrected};
+use crate::stats::{
+    compute_gray_white_border_distributions, compute_joint_gray_white_border_distributions,
+    compute_surface_statistics,
+};
 use crate::segment::{
-    find_defect_convex_hull, find_gray_white_border_mean, mark_ambiguous_vertices,
+    find_defect_convex_hull, mark_all_defects, find_gray_white_border_mean, mark_ambiguous_vertices,
     mark_retained_part_of_defect, merge_neighboring_defects, rip_all_defects, segment_defects,
 };
 use crate::types::{
-    DISCARD_VERTEX, DefectList, FaceDefectList, MARK_AMBIGUOUS, MARK_SEGMENTED, TopologyParms,
+    DISCARD_VERTEX, DefectList, FaceDefectList, GREEDY_SEARCH, MARK_AMBIGUOUS, MARK_SEGMENTED,
+    TopologyParms, Tp,
 };
 
 /// `LEFT_HEMISPHERE`.
@@ -55,6 +61,40 @@ pub struct State {
     pub h_k2: Histogram,
     pub h_dot: Histogram,
     pub mri_k1_k2: Mri,
+    /// The corrected surface's first form ([`build_corrected`]).
+    pub corrected: Corrected,
+    /// The joint gray/white histogram (256 x 256, `float`).
+    pub mri_gray_white: Mri,
+    pub h_gray: Histogram,
+    pub h_white: Histogram,
+    pub h_border: Histogram,
+    pub h_grad: Histogram,
+    /// The initial surface statistics (not in the greedy search).
+    pub tp0: Option<Tp>,
+}
+
+/// The per-defect distributions before a defect's retessellation (lines 8436-8447): the defects
+/// marked, [`compute_gray_white_border_distributions`] for defect `i` into the state's four
+/// histograms, the marks cleared.
+pub fn defect_distributions(
+    g: &mut Globals,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    st: &mut State,
+    i: usize,
+) {
+    mark_all_defects(mris, &st.dl, 1);
+    compute_gray_white_border_distributions(
+        g,
+        dir,
+        mris,
+        &st.dl.defects[i],
+        &mut st.h_white,
+        &mut st.h_gray,
+        &mut st.h_border,
+        &mut st.h_grad,
+    );
+    mark_all_defects(mris, &st.dl, 0);
 }
 
 /// `FEQUAL(a, b)` of two `float`s: `fabs(a - b) < FLT_EPSILON` in `float`.
@@ -294,6 +334,33 @@ pub fn correct_topology(
     if exit_after_diag {
         return Ok(Correction::AfterDiag);
     }
+
+    let corrected = build_corrected(g, sg, io, mris, &dl, parms)?;
+    let h_gray = histo_alloc(g, io.err, 256)?;
+    let h_white = histo_alloc(g, io.err, 256)?;
+    let h_border = histo_alloc(g, io.err, 256)?;
+    let h_grad = histo_alloc(g, io.err, 256)?;
+    let mut mri_gray_white = mri_alloc(g, io.out, io.err, 256, 256, 1, MRI_FLOAT)?;
+    mark_all_defects(mris, &dl, 1);
+    compute_joint_gray_white_border_distributions(g, sg, io, dir, mris, mri, &mut mri_gray_white)?;
+    let tp0 = if parms.search_mode != GREEDY_SEARCH {
+        Some(compute_surface_statistics(
+            g,
+            sg,
+            io,
+            dir,
+            mris,
+            mri,
+            &h_k1,
+            &h_k2,
+            &mri_k1_k2,
+            &mri_gray_white,
+            &h_dot,
+        )?)
+    } else {
+        None
+    };
+    mark_all_defects(mris, &dl, 0);
     Ok(Correction::Segmented(Box::new(State {
         fdl,
         dl,
@@ -302,6 +369,13 @@ pub fn correct_topology(
         h_k2,
         h_dot,
         mri_k1_k2,
+        corrected,
+        mri_gray_white,
+        h_gray,
+        h_white,
+        h_border,
+        h_grad,
+        tp0,
     })))
 }
 

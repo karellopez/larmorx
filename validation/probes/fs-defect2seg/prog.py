@@ -310,7 +310,7 @@ def timing(ws: Path, port: Path, counts: list[int], rounds: int, out_json: Path 
                             "--s",
                             "sub-01",
                             "--cortex",
-                        ]  # fmt: skip
+                        ]
                     )
                     t0 = time.perf_counter()
                     p = subprocess.run(argv, cwd=d, env=env, capture_output=True, check=False)

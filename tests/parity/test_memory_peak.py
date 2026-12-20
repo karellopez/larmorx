@@ -43,7 +43,8 @@ volume, one thread), ``mris_extract_main_component`` (``MRIS_EXTRACT_MAIN_COMPON
 one thread), ``mris_defects_pointset`` (``MRIS_DEFECTS_POINTSET_CASES``,
 2026-12-16: ``defect2seg``'s two calls on ds000005's files, one thread), ``mri_label2label``
 (``MRI_LABEL2LABEL_CASES``, 2026-12-20: recon-all's ``fsaverage`` mapping and ``--label-cortex`` on
-the recorded heads' files, one thread; a source mask and ``--baryfill``, relay 67).
+the recorded heads' files, one thread; a source mask and ``--baryfill``, relay 67), ``defect2seg``
+(``DEFECT2SEG_CASES``, 2026-12-20: recon-all's call on ds000005's classic files, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -5134,3 +5135,96 @@ def test_mri_label2label_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
             continue  # FS-1498: the default keeps each masked point's own position
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
         assert c.same, f"mri_label2label {kind} {run} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``defect2seg`` (queue item 3.4-31, track C's relay 68): recon-all's call ``--s sub-01 --cortex``
+#: (for each hemisphere mri_label2label --label-cortex, mri_label2vol --defects and
+#: mris_defects_pointset) on a recorded head's files, one thread, ``FREESURFER_SEED`` set (the
+#: defect segmentation's colour table), against FreeSurfer's script, whose process tree's peak is
+#: its largest program's; the port runs the three programs in its own process.
+DEFECT2SEG_CASES = [("ds000005-sub-01-classic",)]
+
+
+@pytest.mark.parametrize(("run",), DEFECT2SEG_CASES)
+def test_defect2seg_replica_needs_no_more_memory_than_freesurfer(tmp_path, run):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "defect2seg" if ws else None
+    subj = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / "sub-01" if ws else None
+    )
+    files = ("surf/lh.orig.nofix", "surf/rh.orig.nofix", "surf/lh.defect_labels",
+             "surf/rh.defect_labels", "mri/orig.mgz", "mri/aseg.presurf.mgz")  # fmt: skip
+    if exe is None or not exe.is_file() or not all((subj / f).is_file() for f in files):
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+
+    def env_of(d: Path) -> dict[str, str]:
+        return {
+            "PATH": f"{exe.parent}:/usr/bin:/bin",
+            "LC_ALL": "C",
+            "LANG": "C",
+            "TZ": "UTC",
+            "OMP_NUM_THREADS": "1",
+            "USER": "memory",
+            "HOME": str(d),
+            "FS_DISABLE_LANG": "1",
+            "FREESURFER_SEED": "1234",
+            **freesurfer_env(),
+            "SUBJECTS_DIR": str(d / "subj"),
+        }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for f in ("surf", "mri", "label", "scripts"):
+                (d / "subj" / "sub-01" / f).mkdir(parents=True)
+            for f in files:
+                shutil.copyfile(subj / f, d / "subj" / "sub-01" / f)
+
+        reset()
+        return reset
+
+    # the varying lines: dates, run times, the process number, peaks
+    volatile = (
+        r"(?m)^(?:[A-Z][a-z]{2} ){2}[ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$",
+        r"(?<=Started at ).*",
+        r"(?<=Ended   at ).*",
+        r"(?<=-Run-Time-Sec )\d+",
+        r"(?<=-Run-Time-Min )[\d.]+",
+        r"(?<=-Run-Time-Hours )[\d.]+",
+        r"(?m)(?<=^pid )\d+",
+        r"(?<=#VMPC# mris_defects_pointset )\d+",
+    )
+    words = ["--s", "sub-01", "--cortex"]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["defect2seg", *words], env_of(o_dir), "freesurfer", fresh(o_dir), o_dir, volatile,
+        "freesurfer",
+    )  # fmt: skip
+    assert code == 0
+    outs = ("mri/surface.defects.mgz", "surf/lh.defects.pointset", "surf/rh.defects.pointset",
+            "label/lh.nofix.cortex.label", "label/rh.nofix.cortex.label")  # fmt: skip
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "defect2seg", *words]
+        code, mib = _peak(cmd, env_of(r_dir), r_dir)
+        assert code == 0
+        print(f"defect2seg {run} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"defect2seg {run} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        for out in outs:
+            a = o_dir / "subj" / "sub-01" / out
+            b = r_dir / "subj" / "sub-01" / out
+            c = fsfiles.compare(a, b, fsfiles.Context(any_directory=True), name=Path(out).name)
+            assert c.same, f"defect2seg {run} ({mode}) {out}: {c.verdict} {c.detail}"

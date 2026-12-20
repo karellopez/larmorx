@@ -65,6 +65,15 @@ threads.
   out of range or NaN gives `INT_MIN`).
 - **FS-1533** (crash): `strcpy(parms.base_name, argv[2])` into `char base_name[STRLEN]`; the official build's
   `__strcpy_chk` aborts at 1,024 bytes or more.
+- **FS-1534** (crash): `mrisAdaptiveTimeStep` calls `MRIScomputeSSE` after `MRISmomentumTimeStep`, which freed the
+  current distances (`MRISfreeDistsButNotOrig` before `MRISsetXYZ`); `mrisComputeDistanceError`'s
+  `copeWithLogicProblem("FREESURFER_fix_mrisComputeDistanceError", ...)` does nothing without the variable and the
+  loop reads `v->dist[n]` through NULL: `mris_sphere -adaptive` without `-q` (distance weight 1) always crashes at its
+  first step (observed: status 139 after the parameters' log). `NonlinearDistanceSSE` would read them too.
+- **FS-1535** (class c): `SseTerms_MRIS::NonlinearDistanceSSE()` (`utils/mrisurf_sseTerms.cpp` 363-366) returns
+  `SseTerms_Template_for_SurfaceFromMRIS::TangentialSpringEnergy()`, so `mrisComputeNonlinearDistanceSSE` (the
+  `ELT` wrapper) gives the tangential spring energy; the template's own `NonlinearDistanceSSE` (215-237) is unused.
+  Rule A: the replica's default computes the template's error.
 - Inert options: `-R` toggles `randomly_project`, which nothing reads; `-rusage` stores a name nothing writes; `-S`
   sets `parms.scale`, which `mrisIntegrationEpoch`'s sphere branch changes and only the parameters' long log prints; `-P` is not used by `MRISquickSphere`; `-notal` prints the same message as `-talairach`.
 

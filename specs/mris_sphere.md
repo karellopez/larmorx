@@ -198,10 +198,11 @@ n.y⊗δ.y) ⊕ n.z⊗δ.z`, `δ = δ ⊕ n ⊗ (−c)`, the gradient `d = d ⊕
 (%2.3f, %2.3f, %2.3f)` (its gradient after), with the show bit each neighbour's `nbr <k> (<j %6.6d>) @ (%2.2f,
 %2.2f, %2.2f), d0 %2.2f, dt %2.2f, delta %2.3f` and `\ty=%2.3f, %2.3f, %2.3f)` and `total delta=(%2.3f, %2.3f,
 %2.3f)`; with the show and verbose bits `distance scale = %2.3f` and `computing distance term for v <g> @ (%2.2f, %2.2f,
-%2.2f)`. **Its error** (in the SSE after the nonlinear area's, `new sse_nl_dist : %f `): the SSE's distance scale of
-`specs/mris_inflate.md` §5 for a parameterized sphere and the others (widened); each unripped vertex, each neighbour
-among its first `vtotal` whose original distance is not FZERO: `log(1 + exp(scale × dist / d0))` (double, glibc's),
-summed per vertex, the vertex sums summed in order.
+%2.2f)`. **Its error** (in the SSE after the nonlinear area's, `new sse_nl_dist : %f `): FreeSurfer counts the
+tangential spring energy (`specs/mris_inflate.md` §5) there (FS-1535, `reproduce`); the replica's default counts the
+nonlinear distance error: the SSE's distance scale of `specs/mris_inflate.md` §5 for a parameterized sphere and the
+others (widened); each unripped vertex, each neighbour among its first `vtotal` whose original distance is not FZERO:
+`log(1 + exp(scale × dist / d0))` (double, glibc's), summed per vertex, the vertex sums summed in order.
 
 **The line search** (`-lm`): over the unripped vertices the gradient lengths as in the line minimization, but the mean
 divides by the count of lengths that are not FZERO (as a float); a largest length FZERO: no step. The longest and
@@ -220,7 +221,9 @@ else halves. The step's Δ is the total. With the write and verbose bits an empt
 averages); the SSE `S1`. When `S1 > S0`: the momentum cleared, `dt = dt × dt_decrease` (at least the base step);
 when `S1 / S0 > error_ratio`: with the show bit `sse increased by %2.0f%%, undoing time step...` (`(float)S1 / S0 ×
 100`), `dt` back to the base step when above it, the stored positions back and projected. Otherwise `dt = dt ×
-dt_increase`. The step's Δ is the momentum step's.
+dt_increase`. The step's Δ is the momentum step's. The momentum step frees the current distances, so with a
+distance weight the second SSE reads distances that are gone: FreeSurfer crashes there (FS-1534; `-adaptive` without
+`-q` always ends with status 139 after the unfolding's parameters).
 
 **An epoch** (`b` averages): the area weight in use is the nonlinear area's, else the area's, the parallel area's,
 the spring's; the distance weight; with the show bit the parameters on standard error, with the write bit into the
@@ -334,6 +337,11 @@ threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 th
   Default: clamped to the range (NaN: 0) with a notice; `reproduce`: −2147483648.
 - **FS-1533** `-name` of 1,024 bytes or more: FreeSurfer aborts (`*** buffer overflow detected ***: terminated`,
   status 134). Default: the name taken whole; `reproduce`: the abort.
+- **FS-1534** an SSE with a distance (or nonlinear distance) weight while the current distances are freed (the
+  adaptive step's second SSE): FreeSurfer crashes (status 139; standard output not yet written out lost). Default: the
+  distances computed first (as `FREESURFER_fix_mrisComputeDistanceError` set would), a notice; `reproduce`: 139.
+- **FS-1535** the nonlinear distance error: FreeSurfer counts the tangential spring energy. Default: the nonlinear
+  distance error (rule A); `reproduce`: the tangential spring energy.
 
 ## 14. Validation plan (for the clean room)
 

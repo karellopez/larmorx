@@ -56,15 +56,35 @@ unknown (its first letter `V`).
 
 ## 3. Validation
 
-- **Recorded calls** (`prog.py --real`, 1 thread; build of 392bb978's program): 18 runs (12 heads x stream plus the six
-  classic runs at one thread), both hemispheres: the recorded call (`?h.orig.premesh`) official == reproduce == fix
-  (exit status, both streams) and the official text == recon-all's log for the call where the log keeps it; on every
-  third run also `-p -o holes.txt` (patch and holes file bytes), the counts of `?h.orig.nofix` with `-o` and `-p` on
-  it: see the record (`docs/validation/freesurfer-mris-euler-number.md`) for the numbers.
+- **Recorded calls** (`prog.py --real`, 1 thread; builds of 392bb978 and b40459d6, the merged tree, both): 18 runs
+  (12 heads x stream plus the six classic runs at one thread), both hemispheres: the recorded call (`?h.orig.premesh`),
+  and on every third run `-p -o holes.txt` (patch and holes file bytes), the counts of `?h.orig.nofix` with `-o` and `-p`
+  on it (Euler numbers -20 to -216): 72 of 72 official == reproduce == fix (exit status, both streams, files); the
+  official text == recon-all's log for 36 of 36 recorded calls.
 - **Golden** (`tests/mris_euler_number_golden.rs`, 28 cases): official `8a2d9c18` == reproduce (debug and release);
   fix `b8aac889`. `prog.py --compare`: 28 of 28 SAME.
 - **Extra** (`prog.py --extra`, Linux): FS-1518 and FS-1519 (1,018 and 1,019 bytes) official == reproduce.
 
 ## 4. Speed and memory
 
-Filled from the record's measurements (`prog.py --time`, `tests/parity/test_memory_peak.py`).
+`prog.py --time` (recon-all's call on four runs, both hemispheres, 5 rounds, FreeSurfer and the port alternating;
+beside: track D's relay 72 and the spec writer's relay 37, load 11 to 20):
+
+| build | threads | FreeSurfer | port |
+|---|---|---|---|
+| efd5819b (before the merge of batch 159) | 1 / 4 / 8 | 2.53 / 2.05 / 1.97 s | 2.73 / 2.31 / 2.26 s |
+| b72da8fd (batch 159's read) | 1 / 4 / 8 | 2.53 / 2.06 / 2.05 s | 2.65 / 2.20 / 2.14 s |
+| b40459d6 (the surface left to the process's end) | 1 / 4 / 8 | 2.82 / 2.27 / 2.16 s | 2.81 / 2.36 / 2.30 s |
+
+The program is the surface read (about 0.30 s of a 0.32 s call at one thread: `fs_read_timing`, `MRISread` 0.27 to
+0.30 s) and a count. FreeSurfer ends with `exit(0)` without `MRISfree`; the port dropped the surface (about a million
+small allocations, about 12 ms, measured by an A/B of two builds alternating: 0.3577 against 0.3456 s), so it now
+leaves the surface to the process's end (`main.rs`'s `leave`). That brings one thread to parity; at 4 and 8 threads
+the port is still 4 % and 6 % slower: FreeSurfer's read gains about 70 ms a call from 4 threads, the port's about
+56 ms (the triangle file's read and the 3-hop neighbourhoods are serial in both; the metric properties and the
+distances are threaded in both). The read is fs.surf's (track D's): the speed rule's next item for the library
+(track C's relay 71 first, with track D).
+
+Memory (`tests/parity/test_memory_peak.py`, one thread): ds000005 lh 138.0 MiB against FreeSurfer's 134.4, ds004173
+lh 136.3 to 136.6 against 133.2, ds004173 lh with `-p` 136.2 to 136.4 against 132.6 (both modes; the rule's allowance
+is 10 % plus 8 MiB).

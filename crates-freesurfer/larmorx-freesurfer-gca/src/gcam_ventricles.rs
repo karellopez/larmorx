@@ -69,6 +69,7 @@ use crate::gcam_parms::{GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRAT
 use crate::gcam_register::{
     gcam_check, gcam_show_compressed, ginvalid, log_integration_parms, open_log,
 };
+use crate::gcam_snapshot::write_snapshot;
 use crate::gcam_step::{gcam_apply_gradient, gcam_clear_momentum};
 use crate::gcam_terms::{
     gcam_clear_gradient, gcam_jacobian_term, gcam_log_likelihood_term, gcam_smoothness_term,
@@ -1024,7 +1025,7 @@ pub fn gcam_register_ventricles(
     }
     let tol = parms.tol;
     if parms.write_iterations != 0 && g.gdiag & DIAG_WRITE != 0 && parms.start_t == 0 {
-        not_ported(g, err, "GCAMregisterVentricles", "write_snapshot")?;
+        write_snapshot(g, out, err, env, gcam, gca, mri, parms, 0)?;
     }
     let mut n = 0i32;
     let passno = 1;
@@ -1157,7 +1158,8 @@ pub fn gcam_register_ventricles(
                 && (n + 1) % parms.write_iterations == 0
                 && g.gdiag & DIAG_WRITE != 0
             {
-                not_ported(g, err, "GCAMregisterVentricles", "write_snapshot")?;
+                let t = parms.start_t + n + 1;
+                write_snapshot(g, out, err, env, gcam, gca, mri, parms, t)?;
             }
             last_rms = rms;
             step_line(

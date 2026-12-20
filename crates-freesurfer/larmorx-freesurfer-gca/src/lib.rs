@@ -38,6 +38,7 @@ pub mod gcam_label;
 pub mod gcam_parms;
 pub mod gcam_register;
 pub(crate) mod gcam_slabs;
+pub mod gcam_snapshot;
 pub mod gcam_step;
 pub mod gcam_terms;
 pub mod gcam_unfold;

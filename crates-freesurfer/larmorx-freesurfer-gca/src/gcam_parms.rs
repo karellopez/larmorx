@@ -75,6 +75,9 @@ pub struct GcamParms {
     /// `mri_twm` (`mri_ca_register -twm`, relay 74): the temporal white matter control points'
     /// volume the label term reads, with what writing its morphed copy needs.
     pub twm: Option<TwmVolume>,
+    /// The snapshots' folder and image-view writer (`mri_ca_register -W`, relay 75; FreeSurfer's
+    /// `write_snapshot` writes into the working folder and calls `MRIwriteImageViews` directly).
+    pub diag: Option<crate::gcam_snapshot::DiagWrite>,
 }
 
 /// The `-twm` volume (`parms.mri_twm`, bytes: 1 at each control point) and the run's folder and

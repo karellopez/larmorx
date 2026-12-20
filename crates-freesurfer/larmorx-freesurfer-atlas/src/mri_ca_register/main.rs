@@ -88,6 +88,9 @@ use larmorx_freesurfer_gca::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms, TwmVolume,
 };
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
+use larmorx_freesurfer_gca::gcam_snapshot::{
+    DiagWrite, gcam_build_most_likely_volume, write_target,
+};
 use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_ventricles::gcam_register_ventricles;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
@@ -112,11 +115,11 @@ use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::{LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{
-    MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
+    MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
 use larmorx_freesurfer_mri::vol_geom::world_to_voxel;
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
-use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_copy_frame};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clear, mri_clone, mri_copy_frame};
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Cerebral_White_Matter,
     MAX_CMA_LABEL, MAX_CMA_LABELS, Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
@@ -2163,6 +2166,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let gca_fname = argv[at + ninputs].clone();
     let out_fname = argv[at + ninputs + 1].clone();
     parms.base_name = file_name_remove_extension(&file_name_only(&out_fname));
+    // the snapshots' folder and image views (-W, relay 75)
+    parms.diag = Some(DiagWrite {
+        dir: r.dir.map(Path::to_path_buf),
+        views: crate::views::mri_write_image_views,
+    });
     let _ = writeln!(r.out, "logging results to {}.log", parms.base_name);
     let start = Timer::new();
     // the inputs, one frame each
@@ -2619,11 +2627,25 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             false,
         )?;
         if parms.write_iterations != 0 {
-            return Err(not_ported(
+            // -W: the temporal lobe atlas's most likely volume on a clone of the input (whose
+            // extent must be the atlas's), its last frame alone, as <base>_target
+            let mut m = mri_clone(g, r.out, r.err, &mri_inputs, None)?
+                .into_new()
+                .expect("a clone");
+            gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca_tl, &mut m)?;
+            let diag = parms.diag.clone().expect("set after the options");
+            let base = parms.base_name.clone();
+            write_target(
                 g,
-                r,
-                "-TL with -W (the atlas's most likely volume)",
-            ));
+                r.out,
+                r.err,
+                r.env,
+                &diag,
+                m,
+                Some("careg"),
+                &format!("{base}_target"),
+                &format!("{base}_target.mgz"),
+            )?;
         }
         gcam_register(
             g,
@@ -2809,7 +2831,24 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_conditional_densities(g, &mut gca, o.regularize_mean);
     }
     if parms.write_iterations != 0 {
-        return Err(not_ported(g, r, "-W (the target volumes and snapshots)"));
+        // -W: the target, the input itself when morphing from the atlas (-FROM_ATLAS), else the
+        // atlas's most likely volume (a float volume of the atlas's extent with the input's
+        // header), as <base>_target views and <base>_target.mgz
+        let diag = parms.diag.clone().expect("set after the options");
+        let base = parms.base_name.clone();
+        let (name, file) = (format!("{base}_target"), format!("{base}_target.mgz"));
+        let m = if parms.diag_morph_from_atlas != 0 {
+            mri_copy(g, r.out, r.err, &mri_inputs, None)?
+                .into_new()
+                .expect("a copy")
+        } else {
+            let a = &gcam.atlas;
+            let mut m = mri_alloc(g, r.out, r.err, a.width, a.height, a.depth, MRI_FLOAT)?;
+            mri_copy_header(g, r.out, r.err, &mri_inputs, Some(&mut m))?;
+            gcam_build_most_likely_volume(g, r.out, r.err, &gcam, &gca, &mut m)?;
+            m
+        };
+        write_target(g, r.out, r.err, r.env, &diag, m, None, &name, &file)?;
     }
     if o.reset {
         gcam_copy_node_positions(g, r.err, &mut gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);

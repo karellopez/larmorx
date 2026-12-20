@@ -44,6 +44,7 @@ use crate::gcam_label::gcam_remove_status;
 use crate::gcam_parms::{
     GCAM_INTEGRATE_BOTH, GCAM_INTEGRATE_FIXED, GCAM_INTEGRATE_OPTIMAL, GcamParms,
 };
+use crate::gcam_snapshot::{pct_loop_save_before, write_snapshot};
 use crate::gcam_step::{gcam_apply_gradient, gcam_clear_momentum, gcam_undo_gradient};
 use crate::gcam_unfold::gcam_remove_negative_nodes;
 
@@ -331,7 +332,7 @@ pub fn gcam_register_level(
         not_ported(g, err, "the Jacobian histogram")?;
     }
     if parms.write_iterations != 0 && g.gdiag & DIAG_WRITE != 0 && parms.start_t == 0 {
-        not_ported(g, err, "write_snapshot")?;
+        write_snapshot(g, out, err, env, gcam, gca, mri, parms, 0)?;
     }
     if parms.uncompress != 0 {
         not_ported(g, err, "gcamRemoveCompressedNodes")?;
@@ -463,7 +464,7 @@ pub fn gcam_register_level(
                 }
             }
         }
-        let min_dt = parms.dt;
+        let mut min_dt = parms.dt;
         if parms.noneg >= 0 {
             gcam_remove_negative_nodes(g, out, err, env, gcam, gca, mri, parms)?;
             if gcam.neg > 0 {
@@ -482,7 +483,7 @@ pub fn gcam_register_level(
             && (n + 1) % parms.write_iterations == 0
             && g.gdiag & DIAG_WRITE != 0
         {
-            not_ported(g, err, "write_snapshot")?;
+            write_snapshot(g, out, err, env, gcam, gca, mri, parms, n + 1)?;
         }
         let mut rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
         let last_pct_change = pct_change;
@@ -567,7 +568,9 @@ pub fn gcam_register_level(
                             if !dzero(min_dt) {
                                 parms.dt = min_dt;
                             } else {
-                                parms.dt = scaled_dt(parms.navgs, orig_dt);
+                                // the step the `#GCMRL#` line then prints (relay 75)
+                                min_dt = scaled_dt(parms.navgs, orig_dt);
+                                parms.dt = min_dt;
                             }
                         }
                         if g.gdiag & DIAG_SHOW != 0 {
@@ -870,6 +873,9 @@ pub fn gcam_register(
                 // GCAMregister_pctLoop: one pass (it never iterates)
                 if (level != parms.levels - 1) && parms.relabel != 0 {
                     gcam_compute_labels(g, out, err, gcam, Some(gca), mri, loc)?;
+                    if parms.write_iterations != 0 {
+                        pct_loop_save_before(g, out, err, env, gcam, gca, mri, parms, level)?;
+                    }
                 }
                 let last_rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
                 parms.start_rms = last_rms;
@@ -937,7 +943,9 @@ pub fn gcam_register(
             parms.noneg
         );
         if parms.write_iterations != 0 && g.gdiag & DIAG_WRITE != 0 {
-            not_ported_in(g, err, "GCAMregister", "write_snapshot")?;
+            parms.start_t += 1;
+            let t = parms.start_t;
+            write_snapshot(g, out, err, env, gcam, gca, mri, parms, t)?;
         }
     }
     parms.sigma = base_sigma;

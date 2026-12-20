@@ -1931,12 +1931,37 @@ pub fn gcam_write_mri(
     gcam: &Gcam,
     which: i32,
 ) -> Result<Mri, Fatal> {
+    gcam_write_mri_gca(g, out, err, gcam, None, which)
+}
+
+/// [`gcam_write_mri`] of a morph whose nodes point into the atlas `gca` (FreeSurfer's
+/// `gcam->gca`; relay 75): `GCAM_MEANS` is then each node's class's first mean (0 without a
+/// class), as `gcamn->gc->means[0]`.
+pub fn gcam_write_mri_gca(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+    gca: Option<&crate::gca::Gca>,
+    which: i32,
+) -> Result<Mri, Fatal> {
     let mut m = atlas_volume(g, out, err, gcam, 1)?;
     let libm = Libm::new(g.mode());
     for x in 0..gcam.width.max(0) {
         for y in 0..gcam.height.max(0) {
             for z in 0..gcam.depth.max(0) {
-                let Some(d) = node_value(&libm, gcam.node(x, y, z), which) else {
+                let node = gcam.node(x, y, z);
+                let v = match (which, gca, node.gc) {
+                    (GCAM_MEANS, Some(gca), Some(r)) => Some(
+                        crate::gcam_init::gc_of(gca, r)
+                            .means
+                            .first()
+                            .copied()
+                            .unwrap_or(0.0),
+                    ),
+                    _ => node_value(&libm, node, which),
+                };
+                let Some(d) = v else {
                     log::error_exit(
                         g,
                         err,
@@ -2162,7 +2187,8 @@ fn write_diag(
 }
 
 /// `GCAMmorphFieldFromAtlas(gcam, mri, which, 0, 0)` for the fields `mri_read` asks it for (the
-/// node coordinates and the rest of its list): the field as an atlas volume ([`gcam_write_mri`]),
+/// node coordinates and the rest of its list) and `write_snapshot`'s means (`gca`: the morph's
+/// atlas, [`gcam_write_mri_gca`]): the field as an atlas volume,
 /// the inverse rebuilt ([`gcam_invert`]), and a volume like `mri` (short for labels, float
 /// otherwise) whose voxel takes the atlas volume's value at its inverse's indices (`nint` of
 /// each), nothing where they fall outside the atlas grid. An unsupported field: `None` after
@@ -2175,10 +2201,11 @@ pub fn gcam_morph_field_from_atlas(
     env: &Environment,
     dir: Option<&Path>,
     gcam: &mut Gcam,
+    gca: Option<&crate::gca::Gca>,
     mri: &Mri,
     which: i32,
 ) -> Result<Option<Mri>, Fatal> {
-    let atlas = gcam_write_mri(g, out, err, gcam, which)?;
+    let atlas = gcam_write_mri_gca(g, out, err, gcam, gca, which)?;
     gcam.mri_xind = None;
     gcam.mri_yind = None;
     gcam.mri_zind = None;
@@ -2301,7 +2328,7 @@ pub fn read_morph(
         mri_copy_vol_geom_to_mri(&mut template, &im);
         mri_set_resolution(g, out, err, &mut template, im.xsize, im.ysize, im.zsize)?;
         vol_geom::reinit_cache(g, out, err, &mut template.vg)?;
-        gcam_morph_field_from_atlas(g, out, err, env, dir, &mut gcam, &template, which)?
+        gcam_morph_field_from_atlas(g, out, err, env, dir, &mut gcam, None, &template, which)?
     } else {
         Some(gcam_write_mri(g, out, err, &gcam, which)?)
     };

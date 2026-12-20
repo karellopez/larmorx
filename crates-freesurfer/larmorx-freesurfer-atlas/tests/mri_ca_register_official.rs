@@ -51,6 +51,8 @@ fn masked(b: &[u8]) -> Vec<u8> {
             line.rfind(" tsec ").map(|k| k + 6)
         } else if let Some(k) = line.find(" tmin = ") {
             Some(k + 8)
+        } else if let Some(k) = line.find(" interval took ") {
+            Some(k + 15)
         } else {
             [
                 "GCAMregister done in ",

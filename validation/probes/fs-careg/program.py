@@ -25,6 +25,8 @@ Run it inside ``scripts/orchestration/boxed.sh`` (a head's run holds the atlas a
 from __future__ import annotations
 
 import argparse
+import contextlib
+import gzip
 import hashlib
 import json
 import os
@@ -60,6 +62,11 @@ TIMES = (
         r"\1<T> hours <N> threads",
     ),
     (re.compile(r"(GCAmapRenormalizeWithAlignment\(\) took )\S+"), r"\1<T>"),
+    # relay 75: GCAMregisterLevel's step line with Gdiag set (-W): its three times
+    (
+        re.compile(r"(#GCMRL# .* tFOTS )\S+( tGradient )\S+( tsec )\S+"),
+        r"\1<T>\2<T>\3<T>",
+    ),
     # relay 75: GCAMcomputeVentricleExpansionGradient's TIMER_INTERVAL_END line (milliseconds)
     (re.compile(r"(gcamorph\.cpp:16792 interval took )\d+( msec)"), r"\1<T>\2"),
     # FS-1359 (relay 74): -twm's count of points out of bounds, a number FreeSurfer never passed
@@ -132,6 +139,9 @@ SMALL: dict[str, list[str]] = {
     # relay 75: -bigventricles (GCAMregisterVentricles) on an atlas whose ventricle label has no
     # class anywhere and no caudate
     "bigvent": ["-bigventricles", "-levels", "1", "-n", "1", *S],
+    # relay 75: -W (DIAG_WRITE: the target, the snapshots, the log; the licence guard scans them)
+    "W": ["-W", "1", "-levels", "1", "-n", "2", *S],
+    "W-from-atlas": ["-W", "2", "-FROM_ATLAS", "-levels", "1", "-n", "2", *S],
     "prints": [
         "-nobright",
         "-uncompress",
@@ -280,6 +290,10 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *R], {}),
     # relay 75: -bigventricles (lateral ventricles 4 and 43, the right caudate only)
     "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *R], {}),
+    # relay 75: -W with a longer schedule, with GCAM_WRITE_MEAN and DONT_COMPRESS
+    "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
+    "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
+    "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
 }
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
@@ -297,6 +311,7 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     # relay 75: -bigventricles with the inferior lateral ventricles; with a previous morph
     "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    "bigvent-W": (["-bigventricles", "-W", "4", "-levels", "1", "-n", "1", *M], {}),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [
@@ -403,6 +418,9 @@ def pin_mask(text: str) -> str:
             cut = k + 6 if k >= 0 else None
         elif " tmin = " in line:
             cut = line.find(" tmin = ") + 8
+        elif " interval took " in line:
+            # relay 75: TIMER_INTERVAL_END's lines (-bigventricles)
+            cut = line.find(" interval took ") + 15
         else:
             cut = next((len(p) for p in PIN_PREFIXES if line.startswith(p)), None)
         out.append(line if cut is None else line[:cut] + "<>\n")
@@ -482,6 +500,8 @@ def pins(ws: Path) -> None:
         ("mapren-map2", MAPREN["map2"], mapren_case(ws)[1]),
         ("histolib", RENORM["histo"], histolib_case(ws, rfiles)),
         ("renorm-crossnew", RENORM["crossnew"], rfiles),
+        # relay 75: -bigventricles (GCAMregisterVentricles; v.mgz written by grow_ventricles)
+        ("mapren-bigvent", MAPREN["bigvent"], mapren_case(ws)[1]),
     ]:
         tag = (
             name if name.startswith(("small", "renorm-", "mapren", "histo")) else f"renorm2 {name}"
@@ -510,6 +530,9 @@ def pins(ws: Path) -> None:
         m = d / "out.m3z"
         if m.is_file():
             print(f"{tag} m3z", hashlib.sha256(m.read_bytes()).hexdigest())
+        v = d / "v.mgz"
+        if v.is_file():
+            print(f"{tag} v.mgz", hashlib.sha256(v.read_bytes()).hexdigest())
         t = d / "out.label_intensities.txt"
         if t.is_file():
             b = t.read_bytes()
@@ -644,6 +667,56 @@ def prepare(root: Path, name: str, files: dict[str, Path]) -> Path:
     return d
 
 
+def sets_diag_write(args: list[str]) -> bool:
+    """Whether the command line sets FreeSurfer's ``DIAG_WRITE`` flag: ``-W <n>`` (the options'
+    first letter compared without case) or ``-write_grad`` (relay 75)."""
+    return any(a.lower() in ("-w", "-write_grad") for a in args)
+
+
+def licence_guard(d: Path, blobs: list[bytes]) -> None:
+    """Relay 75, for the runs that set ``DIAG_WRITE`` (``-W``, ``-write_grad``): FreeSurfer's
+    licence check prints the licence file's contents only with a diagnostic level above 0
+    (``Gdiag_no``, set by ``-V`` or ``DIAG_NO``, never here); ``-W`` sets only the flag
+    ``DIAG_WRITE``, which the check never reads (``utils/chklc.cpp``). Every output of such a run is
+    scanned anyway before anything keeps or prints it: the SHA-256 of each line against those of the
+    licence file's lines, and each licence line of 8 bytes or more as a substring (``.gz`` and
+    ``.mgz`` files read decompressed). Any match: the case folder deleted and the probe stopped with
+    the counts only. The licence file is read in place; no line of it is printed, copied or kept
+    beyond this function."""
+    lic = freesurfer_env().get("FS_LICENSE")
+    if not lic or not Path(lic).is_file():
+        raise SystemExit("licence guard: no licence file to scan for (the run is not kept)")
+    lines = [x.strip() for x in Path(lic).read_bytes().splitlines()]
+    lines = [x for x in lines if x]
+    hashes = {hashlib.sha256(x).digest() for x in lines}
+    long_lines = [x for x in lines if len(x) >= 8]
+
+    def hits(b: bytes, hashes: set[bytes], long_lines: list[bytes]) -> int:
+        n = sum(1 for x in b.splitlines() if hashlib.sha256(x.strip()).digest() in hashes)
+        return n + sum(1 for x in long_lines if x in b)
+
+    found, scanned = 0, 0
+    for b in blobs:
+        scanned += 1
+        found += hits(b, hashes, long_lines)
+    for p in sorted(d.rglob("*")):
+        if not p.is_file():
+            continue
+        b = p.read_bytes()
+        if p.suffix in (".gz", ".mgz"):
+            with contextlib.suppress(OSError, EOFError):
+                b = gzip.decompress(b)
+        scanned += 1
+        found += hits(b, hashes, long_lines)
+    del lines, long_lines, hashes
+    if found:
+        shutil.rmtree(d, ignore_errors=True)
+        raise SystemExit(
+            f"licence guard: {found} match(es) in {scanned} outputs; the case folder deleted"
+        )
+    print(f"licence guard: {scanned} outputs scanned, 0 matches")
+
+
 def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
                  extra: dict[str, str] | None = None) -> dict:  # fmt: skip
     exe = ws / FS_HOME / "bin" / "mri_ca_register"
@@ -667,6 +740,10 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
             never=(
                 "FS-1354: -histo-norm's label intensities hold memory never written"
                 if "-histo-norm" in args
+                # relay 75: a run with DIAG_WRITE is scanned for the licence file's lines before
+                # anything keeps it (licence_guard)
+                else "DIAG_WRITE: scanned by the licence guard, never kept"
+                if sets_diag_write(args)
                 else ""
             ),
             family="freesurfer",
@@ -678,6 +755,10 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
         inputs=[d / k for k in files],
     )
     rc = done.returncode
+    if sets_diag_write(args):
+        outs = [x if isinstance(x, bytes) else (x or "").encode("utf-8", "surrogateescape")
+                for x in (done.stdout, done.stderr)]  # fmt: skip
+        licence_guard(d, outs)
     return {
         "status": "TIMEOUT" if rc is None else rc & 0xFF if rc >= 0 else f"CRASH {-rc}",
         "stdout": mask(done.stdout if isinstance(done.stdout, str) else done.stdout.decode(), d),

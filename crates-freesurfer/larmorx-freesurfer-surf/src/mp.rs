@@ -2755,8 +2755,9 @@ pub(crate) fn avg_dist(
                 }
                 let d = f64::from(dist(vno, m));
                 sum += d;
-                // `Sum2 += d*d` compiled as `d*d + Sum2`
-                sum2 = d * d + sum2;
+                // `Sum2 += d*d` (compiled as `d*d + Sum2`: the operands' order matters only for
+                // a NaN, which the second pass gives)
+                sum2 += d * d;
                 n += 1.0;
             }
         }

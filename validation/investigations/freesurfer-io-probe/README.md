@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 8)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 9)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -14,7 +14,9 @@ MATLAB `.mat` files written and read) and its part 6 (§40 to §47: volumes read
 tags after an MGH volume's data, FreeSurfer's `.xfm` reader, tkregister's registration files) and its part 7 (§48 to
 §55: Bruker ParaVision studies: a parameter line split, the reconstruction's sizes, the reconstruction, the
 acquisition, the geometry, a study read whole or as a header and its voxels) and its part 8 (§56 to §64: FreeSurfer's
-2-D images: made and freed, sized, copied, cleared, their frames copied, scaled, reduced).
+2-D images: made and freed, sized, copied, cleared, their frames copied, scaled, reduced) and its part 9 (§65 to §74:
+text colour tables read, their tissue-type lines, the default table, tables of random colours, the counts, tests and
+lookups, a table written and printed, the tissue-type schemas, merging).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -27,7 +29,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55 and §64: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55, §64 and §74: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 4 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, 4 groups of seeded cases and 1 of fixed cases (`irules9`) for part 9, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -280,13 +282,53 @@ into one too small, `ImageFree`), so a new image at its address is printed whole
 
 Part 8's commands cannot reach the licence check (`licence_reach.py`, below).
 
+### Commands of part 9
+
+Part 9's commands call FreeSurfer's text colour-table functions (the spec's §66 to §73). Each command's first argument
+`G` is the value `Gerror` takes before the call; the line ends with `Gerror`'s value after it. A **table given** is
+one token: `null` (no table), or `k<version>,<nentries>,<idbase>,<file name>,<schema>[,<index>/<name>/<ri>/<gi>/<bi>/
+<ai>/<rf>/<gf>/<bf>/<af>/<tissue type>/<count>]...` (the names as strings, 1,023 bytes at most, no NUL; the float
+colours as their bits; the places not given empty; no tissue-type table). A **table printed** is `null`, or its
+version, place count, `idbase`, file name (to its NUL; the fixture's absolute folder as `<fx>`) and schema name; then
+each entry in place order, 64 at most, as `<index> <name> <ri> <gi> <bi> <ai>`, the bits of `rf gf bf af` and `<tissue
+type> <count>` (left out for the tables `CTABalloc` makes, whose last two fields FreeSurfer never writes); then the
+count of entries and the FNV-1a 64 hash (offset basis `cbf29ce484222325`, prime `100000001b3`) of all their printed
+forms, each as its tokens joined by single blanks and followed by a newline; then `tt` and its tissue-type table the
+same way (its entries' last two fields left out for a schema's table, `CTABalloc`'s; its own tissue-type table as
+`null` or `set`). A **table file** is `x<hex>` (those bytes written to `t.ctab` in the fixture folder) or `@<name>`
+(a fixture name as it is). A **seed** is `n` (`setRandomSeed` not called: with `FREESURFER_SEED` set by `+env=` the
+draws start from it, else from the clock, and the loop never gives one) or the number `setRandomSeed` is called with.
+The **default table's environment** `C sd bvec`: `C` the text of `FreeSurferColorLUT.txt` written into the fixture's
+folder `h`, `FREESURFER_HOME` set to that folder for the call (`-`: the folder without that file; `null`:
+`FREESURFER_HOME` not set; the folder holds no licence file), `sd` 1 for `SUBJECTS_DIR` set to the fixture folder, 0
+for it not set, `bvec` a string for `FS_DESIRED_BVEC_SPACE` or `null` for it not set.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `cra G F k` | `ctabDuplicates` set to -7, then `CTABreadASCII2(file, k)` (`k` 0 or 1), or `CTABreadASCII(file)` (`k` `a`) [§66, §67] | the table, `ctabDuplicates`, `errno` |
+| `crt G F` | `CTABreadASCIIttHeader(file)` [§67] | the table, `errno` |
+| `ctd G C sd bvec` | `CTABreadDefault()` in that environment [§68] | the table |
+| `cts G seed T schema C sd bvec` | the seed, then `TissueTypeSchema(T, schema)` (the schema a string) in that environment [§72] | the table returned, then `same` when it is `T`, else `other` |
+| `cal G seed n` | the seed, then `CTABalloc(n)` [§69] | the table (no tissue types or counts), `errno` |
+| `cun G seed T nmax`, `crn G seed T` | the seed, then `CTABunique(T, nmax)`, `CTABrandom(T)` [§69] | the result and `T` |
+| `ccr G T stop` | `CTABcountRepeats(T, stop)` [§69] | the result |
+| `cq G T op...` | each operation in order on `T` [§70]: `nv` `CTABgetNumberOfValidEntries`, `nt` `CTABgetNumberOfTotalEntries`, `iv:<i>` `CTABisEntryValid`, `he:<i>` `CTABhasEntry`, `rgb:<i>` `CTABrgbAtIndexi`, `cn:<i>:<len>` `CTABcopyName` into a buffer of `len` bytes filled with `~` first (4,096 at most), `ra:<r>:<g>:<b>` `CTABrgb2Annotation`, `ni:<name>` `CTABentryNameToIndex`, `na:<name>` `CTABentryNameToAnnotation`, `ai:<i>` `CTABannotationAtIndex`, `fa:<a>` `CTABfindAnnotation`, `fi:<a>` `CTABfindIndexFromAnnotation`, `fr:<r>:<g>:<b>` `CTABfindRGBi`, `fn:<name>` `CTABfindName`, `fd` `CTABfindDuplicateNames` (the names as strings; every output set to -7 first) | for each operation its name, its result, its outputs (`rgb` three, `cn` the buffer's `len` bytes, `iv` `nv` `nt` `ai` `fa` `fi` `fr` `fn` one), then `Gerror` |
+| `cpw G T W` | `CTABwriteFileASCII(T, name)`: `W` `-` for `o.ctab` (removed first), `@<name>` a fixture name, or a string [§71] | the result, `errno`, then for `-` the file's bytes (`nofile` when there is none) |
+| `cps G T` | `CTABprintASCII(T, stdout)` [§71] | the result (the table's text is the call's standard output) |
+| `cme G T M` | `CTABmerge(T, M)` [§73] | the result and `T` |
+
+`DIAG_INFO` for `cpw` and `cps` is the line's `+gdiag=10000`. Part 9's commands cannot reach the licence check
+(`licence_reach.py`, below).
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
 (`FREESURFER_HOME` or `FS_LICENSE` naming it). Parts 1 to 5's commands cannot reach it; part 6's six commands, `mgr`,
 `mrd`, `mrh`, `mri`, `rrr` and `xfm`, can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec
 writer's or the orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a
-volume reader which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
+volume reader which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot, nor
+parts 8 and 9's commands; part 9's `ctd` and `cts` set `FREESURFER_HOME` for their own call only, to the fixture's
+folder `h`, which holds no licence file). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
 above 0 (`+gdiagno=`) on one of them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets
 `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`; the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only,
 so a call that reaches the check ends with `FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence
@@ -334,9 +376,11 @@ there is memory contents, a crash or the machine's memory, the spec's §18.3; FS
 FS-204, FS-205, FS-207, FS-209, FS-211, FS-214, FS-216, FS-217 or FS-219 (the spec's §24.3: memory contents, an
 address, a crash or a size beyond the probe's memory in FreeSurfer), in part 4's groups on a line where it noted
 FS-221, FS-227 or FS-228 (the spec's §33: a name past FreeSurfer's buffers, a value written past its room, a crash),
-in parts 5 to 8's groups on a line where it noted one of `compare.py`'s `BOTH5`, `BOTH6`, `BOTH7` or `BOTH8` (the
-spec's §39.3, §47.3, §55.3 and §64.3; part 8's: FS-405, an image's pixels read or written outside them, and FS-409,
-the freed image `ImageRescale` returns), and on a line where
+in parts 5 to 9's groups on a line where it noted one of `compare.py`'s `BOTH5`, `BOTH6`, `BOTH7`, `BOTH8` or `BOTH9`
+(the spec's §39.3, §47.3, §55.3, §64.3 and §74.3; part 8's: FS-405, an image's pixels read or written outside them,
+and FS-409, the freed image `ImageRescale` returns; part 9's: FS-11, FS-413, FS-414, FS-416, FS-417, FS-418 and
+FS-420, a table entry stored outside the table, a crash, a name buffer overflowed, an outcome that depends on the
+machine's memory), and on a line where
 it noted FS-49, FS-167 or FS-192 with a notice whose line does not hold the words `as in FreeSurfer` (a number cut
 by the end of the file that the candidate filled with 0 for memory contents, the spec's §17.1); a line whose notices
 of those three all say `as in FreeSurfer` is compared in `--mode reproduce`. Every call gets 10 seconds (`@10`), the

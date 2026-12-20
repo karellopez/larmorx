@@ -3020,7 +3020,115 @@ type, count) into the same place of `table`, replacing what was there; returns 0
 `merge` with more places than `table` makes FreeSurfer write past `table`; by default `table` grows
 to hold them (rule A), `reproduce` leaves those entries out; noted.
 
-## 74. Validation plan (part 9)
+## 74. Validation plan (part 9, black box)
+
+Made ready for the clean room by the spec finisher's relay 37 (2026-12-20). The replica's own checks (§74.6, the
+replica author's record) are not part of this plan.
+
+### 74.1 The probe
+
+Part 9's commands on the same prebuilt probe as parts 1 to 8 (§9.1; the probe folder's README, "Commands of part 9",
+says what each takes and prints): `cra` (§66: `CTABreadASCII2` with the duplicate-name check off or on, or
+`CTABreadASCII`, `ctabDuplicates` set to -7 before), `crt` (§67's `CTABreadASCIIttHeader`), `ctd` (§68's
+`CTABreadDefault`), `cts` (§72's `TissueTypeSchema`), `cal` (§69's `CTABalloc`), `cun` and `crn` (§69's `CTABunique`
+and `CTABrandom`), `ccr` (§69's `CTABcountRepeats`), `cq` (every lookup of §70 in a row on one table), `cpw` and `cps`
+(§71's `CTABwriteFileASCII` and `CTABprintASCII`, `DIAG_INFO` by the line's `+gdiag=10000`) and `cme` (§73's
+`CTABmerge`), each with `Gerror`'s value before the call as its first argument and `Gerror` printed last. A table
+read from a text is printed whole (every field of every entry, the float colours as bits, its tissue-type table),
+a table given whole as one token; the random colours' commands take the seed `setRandomSeed` is given (never 0, which
+leaves the generator unseeded so that its draws come from the clock: `specs/freesurfer-core.md` §9); `ctd` and `cts`
+make the default table's environment for their own call: `FREESURFER_HOME` set to a folder of the fixture holding
+`FreeSurferColorLUT.txt` with the given text (or without it, or `FREESURFER_HOME` not set), `SUBJECTS_DIR` set or
+not, `FS_DESIRED_BVEC_SPACE` set or not. Part 9's commands cannot reach FreeSurfer's licence check
+(`licence_reach.py` on the rebuilt probe still finds part 6's six commands only; the folder `FREESURFER_HOME` names
+holds no licence file). The probe was rebuilt for part 9 (from commit 544bd5a8, sha256 `8fd63db4...`; the build adds
+part 9's calls); parts 1 to 8's cases are unchanged and their hashes were checked on it (§9.2, §18.2, §24.2, §33.2,
+§39.2, §47.2, §55.2, §64.2): @@OLDPARTS9@@
+
+### 74.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; `irules9`'s three
+sizes beyond 2^20 and 2^24 in a batch of their own without the guard runs). **(observed)** on the reference machine
+(glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
+`LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-20, log
+`oracles/logs/fs-io-probe-r37-final-2026-12-20.log`):
+
+@@TABLE9@@
+
+The groups: `icra` (§66, §67: 450 generated text tables, each read by `cra` with the check off, on or by
+`CTABreadASCII` (three quarters) or by `crt` (a quarter), `Gerror` 0 or now and then -4, 5 or -2 before the call; then
+`cra` and `crt` of the fixture's missing name, folder, unreadable file, link, 16-byte file, broken link and file in
+the read-only folder). A generated table has 0 to 14 lines ending in LF or now and then CR LF (the last line's end
+left out now and then): entry lines (60 %: a structure number from 0 up to 5, 12, 40, 300 or 2,000, or 5 % of the time
+-1, -3, +4, 007, 2147483648, 3000000000, 12x, 1.5 or 0; a name from a list of real and odd ones (case variants,
+`x#y`, bytes beyond ASCII, white-space bytes made `_`) or random letters, digits and `-_.` of 1 to 40 bytes or 28 to
+34; four components, each 0 to 255 or now and then -1, 256, 999 or 2^31; a seventh column a third of the time; now and
+then only 1 to 5 fields, or a comment after the line; the separators one or two blanks or tabs), comments (12 %: `#
+comment`, an indented one, `#`, `##`, `#ctTTypes ...`), empty lines (8 %), `#ctTType` lines (15 %: a structure number
+0 to 9 or -1, a name, four numbers; 5 % of them cut after 2 to 6 fields), a line of a vertical tab, a form feed, a tab
+and CR, or holding a NUL byte (1 %), and a line of 1,000 to 2,100 bytes (4 %). `ictq` (§70: 300 lines of `cq`, each 1
+to 10 lookups on a given table of 0 to 12 places (half of them with empty places), indices inside, outside, -1, the
+count and 2^31 - 1, names of the table's entries (a third of them with their case swapped) or others, colours of the
+table's entries or beyond 0 to 255, annotations of those colours or -1, 0, 2^24, 2^31 - 1, buffers of 0 to 64 bytes).
+`ictw` (§71: 300 tables given, 60 % written by `cpw` (to `o.ctab`, and now and then to the fixture's folder, unreadable
+file, a missing folder, the read-only folder, a name ending in `/`), 40 % printed by `cps`, a fifth with `DIAG_INFO`;
+names of every kind (white-space bytes, longer than 30 bytes, empty), `idbase` 0, 1,000, -2 or 2^31 - 5, alpha values
+beyond 0 to 255, file names of 0 to 40 bytes). `ictr` (§69, §72, §73: 300 lines, a fifth `cal` of 0 to 300 places,
+a fifth `cun` of a table of 1 to 12 places with 100, 5, 3, 1, 0 or -1 tries, a tenth `crn`, 15 % `ccr` with and without
+stopping, a fifth `cts` of a table holding 1 to 25 of the schemas' structure numbers and range bounds (and numbers
+just outside them) with each schema name, an unknown one and one with a trailing blank, 15 % `cme` of two tables;
+seeds 1, 7, 13, 20261220, -5 and 2). `irules9` (fixed: the default table read with each environment (the file there,
+the folder without it, `FREESURFER_HOME` not set, `SUBJECTS_DIR` not set, `FS_DESIRED_BVEC_SPACE` 0, 1, 2 and `x`, a
+table of structure 0 only, `Gerror` -4 before); the three schemas and an unknown one on the default table and with
+it missing; `CTABalloc` with the seed unset and `FREESURFER_SEED` 5, and with a seed; `CTABunique` with 0, 1 and 100
+tries on tables of one repeated colour and of one place; `CTABcountRepeats` of four equal colours; FS-417's empty
+places and a table without place 0 in `CTABunique`, `CTABrandom` and `CTABcountRepeats`, `CTABalloc` of 0 and -1
+(with `Gerror` 0 and 5); FS-418's merge of more places, and a merge of equal places; FS-11's lookup names of 1,100
+bytes, and of 1,023 and 1,000; a printed table with a name of 60 bytes with blanks, a name of white space only, alpha
+300 and -5, `idbase` 2^31 - 2; a written table whose file name has 1,022 bytes, with `DIAG_INFO`; 14 texts each read by
+`cra` (off, on, `CTABreadASCII`) and `crt`: FS-413's negative structure number and the largest number's line with `#`
+in its name, a number of 70,000; FS-414's line of a vertical tab and a form feed, `#ctTType` alone, cut, with a
+negative number, a number beyond the table, a short line, indented lines; structure 0 alone, nothing, comments only,
+duplicate numbers and names in both cases, a line of 1,023 bytes and more, a NUL byte), and `irules9-big` (FS-420: a
+structure number of 2^24, `CTABalloc` of 2^20 + 1 and 2^20 places).
+
+### 74.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-11 (a lookup name of 1,024 bytes or more), FS-413
+(a structure number outside the table on the second pass), FS-414 (a tissue-type line FreeSurfer crashes on or stores
+from memory it never wrote or outside the table), FS-416 (the default table missing: FreeSurfer crashes), FS-417 (an
+empty place in the random colours' functions: FreeSurfer crashes), FS-418 (a merge of more places: FreeSurfer writes
+past the table) or FS-420 (a size whose outcome depends on the machine's memory). Every other line is compared in
+both modes: the result, every printed field of every table and entry (the float colours bit for bit), `ctabDuplicates`,
+`errno`, `Gerror`, every message byte for byte (the C-style errors with their NUL byte under `reproduce`, FS-01,
+`specs/freesurfer-core.md`), the bytes of every written file, and the exit status of the calls that end the program.
+The probe as its own candidate: @@SELF9@@
+
+### 74.4 The defects of part 9 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-11 | a lookup name of 1,024 bytes or more overflows FreeSurfer's compare buffer (§70; `specs/freesurfer-core.md`) | the whole string compared, noted | the same | allowed in both modes |
+| FS-413 | a structure number outside the table on the second pass (§66) | negative: an error, no table; larger: the table grows | both lines left out | allowed in both modes |
+| FS-414 | a tissue-type line of white space only, without a second item, or whose fields do not read (§67) | skipped; no tissue-type table; an error, no tissue-type table | skipped; no table with FreeSurfer's message; the earlier lines' values | allowed in both modes |
+| FS-415 | the tissue-type file left open (§67) | closed, no notice | closed | nothing visible |
+| FS-416 | no default table (§68, §72): FreeSurfer crashes | no table after the messages, noted | the same | allowed in both modes |
+| FS-417 | an empty place, or no place 0, in the random colours' functions (§69): FreeSurfer crashes | skipped, no `unknown` entry, noted | the same | allowed in both modes |
+| FS-418 | a merge of more places (§73) | the table grows | those entries left out | allowed in both modes |
+| FS-419 | a schema's tissue-type table keeps float colours that do not match its integer ones (§72) | kept (rule C) | the same | compared |
+| FS-420 | sizes above 2^24 (a text table) or 2^20 (`CTABalloc`) (§66, §69) | refused as a failed allocation, noted | the same | allowed in both modes |
+
+### 74.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: tables whose files
+are read while being written, other platforms' file errors and messages (Linux's are the reference), lines of more
+than 64 MiB, `FREESURFER_HOME` names longer than FreeSurfer's buffers. Golden cases for the other platforms are the
+clean room's own (CLAUDE.md rule 10).
+
+### 74.6 What the replica measured (not part of this plan)
 
 The probe's commands (`validation/probes/fs-io/`, piece 10): `cra` (`CTABreadASCII2` with and without
 the duplicate-name check, `ctabDuplicates` set to -7 before), `crt` (`CTABreadASCIIttHeader`), `ctd`

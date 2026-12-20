@@ -1,0 +1,376 @@
+{
+ "name": "freesurfer-mris-remove-intersection",
+ "tool": "mris_remove_intersection (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "64d877809ea9",
+ "generated": "2026-12-20",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_remove_intersection/) on larmorx-freesurfer-deform (src/intersect.rs: MRISremoveIntersections; src/hinges.rs: MRISremoveHighAngleHinges) and larmorx-freesurfer-surf (MRISread, mrisMarkIntersections, MRISmarkEdge, MRISwrite), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_remove_intersection) and its recon-all runs' recorded mris_remove_intersection steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 362.5,
+    "replayed": 239.1
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 362.5,
+    "replayed": 234.9
+   }
+  }
+ },
+ "golden_sha256": {
+  "reproduce": "b127ca642e3b140a65f0ec95b9ee858d9a98bf32c77e553343d1d7aa3a96a520",
+  "fix": "0b0be889f818ebc32170e3123f1b854083cf18b91843a02b98da274b855bb99d",
+  "official": "b127ca642e3b140a65f0ec95b9ee858d9a98bf32c77e553343d1d7aa3a96a520"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 0,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "memory": [
+  {
+   "case": "mris_remove_intersection ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 163.9,
+   "freesurfer_mib": 301.5
+  },
+  {
+   "case": "mris_remove_intersection ds000005",
+   "mode": "fix",
+   "larmorx_mib": 163.2,
+   "freesurfer_mib": 301.5
+  },
+  {
+   "case": "mris_remove_intersection ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 160.9,
+   "freesurfer_mib": 307.8
+  },
+  {
+   "case": "mris_remove_intersection ds004173",
+   "mode": "fix",
+   "larmorx_mib": 160.8,
+   "freesurfer_mib": 307.8
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 8,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 40.57,
+    "port_s": 35.69,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      2.7,
+      20.07
+     ],
+     "port": [
+      2.31,
+      18.43
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 8,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 39.45,
+    "port_s": 35.27,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      2.58,
+      19.89
+     ],
+     "port": [
+      2.29,
+      18.8
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 8,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds000228-sub-pixar008-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 39.15,
+    "port_s": 34.41,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      2.64,
+      19.91
+     ],
+     "port": [
+      2.14,
+      18.48
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "2026-12-20 08:01-08:13, the clean room's relay 34 and track D's relay 71 running beside (load average 2.4 to 6.5); the port's build of 62c3778c (the same code paths as the record's commit, which adds only the process's name for -notches' unseeded colour table)"
+ }
+}

@@ -14,12 +14,14 @@
 //! tessellation of a volume, `utils/mrisurf_timeStep.cpp`, and `MRIvolTopoFix`, for
 //! `mri_binarize`); relay 64 of track C added [`extract`] (a surface's main connected component,
 //! for `mris_extract_main_component`); relay 66 of track D [`terms`] (`MRISmarkedSpringTerm`) and
-//! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path.
+//! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path; relay 69 of track C
+//! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`.
 #![forbid(unsafe_code)]
 
 pub mod curv;
 pub mod dxyz;
 pub mod extract;
+pub mod hinges;
 pub mod inflate;
 pub mod intersect;
 pub mod linemin;

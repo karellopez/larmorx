@@ -33,7 +33,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{
-    FS_271, FS_1347, FS_1348, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477, FS_1483,
+    FS_271, FS_1347, FS_1348, FS_1358, FS_1409, FS_1410, FS_1411, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
@@ -2591,8 +2591,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &mut transform,
             )?;
         } else {
-            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name; not
-            // inverted first, as FreeSurfer's main does not)
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name).
+            // FS-1358 (rule A): FreeSurfer's main does not invert it first (its -renorm_map path
+            // does), so every voxel's lookup fails ("TransformSample: gcam has not been
+            // inverted!", twice per voxel and class) and nothing is renormalized; larmorx inverts
+            // it on the input's grid, as -renorm_map's path; `reproduce` keeps FreeSurfer's run
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
             if ty != MORPH_3D_TYPE {
@@ -2601,6 +2604,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     r,
                     "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
                 ));
+            }
+            if !g.notices.reproduce() {
+                g.notices.add(
+                    &FS_1358,
+                    "-cross-sequence-new with a previous morph: FreeSurfer uses the morph without inverting it, so no voxel is looked up and nothing is renormalized; larmorx inverts it first".to_string(),
+                );
+                gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             }
             let mut trans = Transform::new(
                 MORPH_3D_TYPE,

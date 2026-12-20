@@ -983,6 +983,15 @@ over the nodes in z, y, x order, times `(float)(1 / wt)`).
   scale 1, offset 0; `reproduce`: 0 and 0, which gives FreeSurfer's morph on both inputs (byte for
   byte) and every line of the file but those memory lines (`program.py` compares the file without
   them: `histo_defined`).
+  *Measured (relay 74):* the memory lines differ from run to run. Three runs of the official program
+  on ds000005's recorded inputs (`-nobigventricles -histo-norm -levels 1 -n 1`, one thread, one run at
+  a time in its own folder, no oracle cache; `validation/probes/fs-careg/README.md`, "-histo-norm's
+  runs") wrote three different `talairach.label_intensities.txt` files: 106 of 5,308 lines differ
+  (labels 4406 to 5058, offsets such as `-0.0`, `99464252800106496.0`,
+  `3349933446152137443110813696000.0`), while the lines `histo_defined` keeps and the morph are
+  identical in all three. So the official run's file is never cached (`program.py`'s policy: FS-1354);
+  the oracle cache's entry of 2026-12-20 01:2x that disagreed with a fresh run (101 lines, up to
+  9.4e37) was this variation, not only the overlap of two runs in one folder.
 - **FS-1355 (c, rule C, kept, no switch):** `lhFindMostSimilarAcquisitionType` prints the first
   subject's similarity but leaves it out of its acquisition type's average (its loop starts at the
   second subject). The averages decide which subjects' fits are used; whether counting the first
@@ -1008,6 +1017,27 @@ the port, the conditional density's messages included); each label up to the lar
 mapped to a class scale or a mix; the means' order repaired by moving a swapped pair to their
 average plus and minus a quarter of their original difference. FS-1357 (a): a node label above the
 largest prior label reads a scale never written (here 1, with a notice; no recon-all atlas has
-one). With a previous morph (`-X`/`-L`) the program gives the morph as the transform: not ported yet
-(its message). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
+one). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
 official = reproduce = fix; the pin test `histo_norm_and_class_renormalization_give_the_official_outputs`.
+
+**With a previous morph (`-X`/`-L`; relays 73 and 74).** `main` (`mri_ca_register.cpp` 1034-1048)
+wraps the morph in a `TRANSFORM` of `TransformFileNameType(xform_name)` and passes it to
+`GCAmapRenormalizeByClass` without `TransformInvert` (its `-renorm_map` branch just above,
+1013-1031, inverts it). For a voxel the function calls `GCAsourceVoxelToNode` (which calls
+`GCAsourceVoxelToPrior` and always returns `NO_ERROR`) and then `getGCAP` (`GCAsourceVoxelToPrior`
+again): two `TransformSample` calls, each of which fails with `ErrorReturn(ERROR_UNSUPPORTED,
+"TransformSample: gcam has not been inverted!")` and leaves the point at 0. `ErrorPrintf` prints
+`strerror(errno)` first while `errno` is set (`utils/log.cpp` 127-133): `errno` is ENOENT from the
+`stat` of `MRIwriteType` (`mriio.cpp` 1124) on the new `<base>.invalid.mgz` written just before, so
+FreeSurfer's standard error holds `error: No such file or directory` / `error: TransformSample: gcam
+has not been inverted! ` for every voxel twice per tissue class and frame (393,216 lines on the
+mapren case's 32^3 image, one frame). Relay 73's port did one lookup per voxel (half the lines);
+relay 74 looks up twice when the transform is a morph (a linear transform's second lookup has no
+side effect and is skipped). The port's `mri_write_type` already sets ENOENT on the new file, as
+FreeSurfer's `stat`.
+- **FS-1358 (c, rule A):** every lookup fails, so every voxel falls on the prior grid's corner, no
+  class collects a histogram and nothing is renormalized, while the option asks for it and the same
+  program's `-renorm_map` path inverts the morph. Default: the morph inverted on the input's grid
+  first (`GCAMinvert`, as that path), with a notice; `reproduce`: FreeSurfer's lines and no
+  renormalization. Checked: `program.py` mapren-crossnew-prev (official = reproduce, both standard
+  errors whole; the fix noted).

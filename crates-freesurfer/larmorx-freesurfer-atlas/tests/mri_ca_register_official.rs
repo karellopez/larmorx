@@ -596,3 +596,100 @@ fn histo_norm_and_class_renormalization_give_the_official_outputs() {
         }
     }
 }
+
+/// `-cross-sequence-new` with a previous morph (`-X init.m3z`, the case's GCAMinit morph written by
+/// `careg_probe`'s `write`) on the -renorm_map case (relay 74; `program.py`'s
+/// `mapren-crossnew-prev`): FreeSurfer passes the morph without inverting it, so each voxel's two
+/// lookups fail (`error: No such file or directory` and `error: TransformSample: gcam has not been
+/// inverted! ` for each, 393,216 lines) and nothing is renormalized.
+const CROSSPREV_INIT_SHA256: &str =
+    "d550dc481dc28a9e9ff4d63bb82d67dfdf2fb74b3caa02a4a7be5365fb7b730a";
+const CROSSPREV_STDOUT_SHA256: &str =
+    "afe1cc4252d2771e5e41c5b4d8d8e2d16205cf34813c029a262b5ad62fd82eed";
+const CROSSPREV_STDERR_SHA256: &str =
+    "8bd598cb5ab8b953ed09f7ccc7dbf6b9d4caa3cce5be41550db795ddba88f034";
+const CROSSPREV_M3Z_SHA256: &str =
+    "187767f487bcc134f2fd05100243e10f68c613b6106ec84ea00af63ccb8133a6";
+
+/// `reproduce` gives the official outputs at 1 and 3 threads; the default inverts the morph first
+/// and renormalizes, with FS-1358's notice.
+#[test]
+fn class_renormalization_with_a_previous_morph_gives_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::mapren_inputs(dir.path());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let init: Vec<String> = [
+        "mapren.mgh",
+        "-",
+        "mapren.gca",
+        "mapren.lta",
+        "write",
+        "init.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (status, _, err) = probe::run(UpstreamDefects::Fix, 1, &init, Some(dir.path()), &env);
+    assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+    let m = std::fs::read(dir.path().join("init.m3z")).unwrap();
+    assert_eq!(hex(&m), CROSSPREV_INIT_SHA256, "the probe's init.m3z");
+    let args: Vec<String> = [
+        "-cross-sequence-new",
+        "-X",
+        "init.m3z",
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "mapren.lta",
+        "mapren.mgh",
+        "mapren.gca",
+        "out.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    for (mode, threads) in [
+        (UpstreamDefects::Reproduce, 1),
+        (UpstreamDefects::Reproduce, 3),
+        (UpstreamDefects::Fix, 2),
+    ] {
+        // the files the -X path writes are new in each run, as in FreeSurfer's (their `stat` sets
+        // the errno its messages then print)
+        for f in ["out.invalid.mgz", "out.status.mgz"] {
+            let _ = std::fs::remove_file(dir.path().join(f));
+        }
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let mut notes = Vec::new();
+        g.notices.print(&mut notes);
+        let notes = String::from_utf8_lossy(&notes).to_string();
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}");
+        let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+        if matches!(mode, UpstreamDefects::Reproduce) {
+            assert_eq!(hex(&masked(&out)), CROSSPREV_STDOUT_SHA256, "{what}");
+            assert_eq!(hex(&err), CROSSPREV_STDERR_SHA256, "{what}");
+            assert_eq!(hex(&m3z), CROSSPREV_M3Z_SHA256, "{what}");
+            assert!(!notes.contains("FS-1358"), "{what}: {notes}");
+        } else {
+            assert!(notes.contains("FS-1358"), "{what}: {notes}");
+            assert!(err.len() < 1000, "{what}: no failed lookup");
+            assert!(
+                String::from_utf8_lossy(&out).contains("CSF (0): peak at "),
+                "{what}: the classes' histograms"
+            );
+            assert_ne!(hex(&m3z), CROSSPREV_M3Z_SHA256, "{what}");
+        }
+    }
+}

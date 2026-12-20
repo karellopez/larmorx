@@ -620,6 +620,14 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
         outputs=[d],
         policy=oracle_cache.Policy(
             threads=1,
+            # FS-1354: -histo-norm writes the scales of labels without a library histogram from
+            # memory it never wrote; those lines of the label intensities file differ from run to
+            # run (relay 74: three runs of ds000005's call, three files; 106 of 5,308 lines)
+            never=(
+                "FS-1354: -histo-norm's label intensities hold memory never written"
+                if "-histo-norm" in args
+                else ""
+            ),
             family="freesurfer",
             formats="freesurfer",
             volatile=tuple(t.pattern for t, _ in TIMES),

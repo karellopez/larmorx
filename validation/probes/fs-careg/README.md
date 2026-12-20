@@ -63,6 +63,19 @@ compared bit for bit before the next piece is ported (track A relays 64 onwards)
       python -P validation/probes/fs-careg/program.py --cases small [--only default,mask] [--threads N]
       python -P validation/probes/fs-careg/program.py --cases heads --runs ds000005 --args "-nobigventricles -levels 2 -n 4" --threads 4
 
+## -histo-norm's runs
+
+`histo_runs.sh <workspace> <folder> [n]` (relay 74): FreeSurfer's own `-histo-norm` on ds000005's
+recorded inputs, n runs one after the other, each in its own folder, without the oracle cache; then
+the label intensities files and the morphs compared.
+
+    scripts/orchestration/boxed.sh 8 bash validation/probes/fs-careg/histo_runs.sh <workspace> <scratch>/histo 2
+
+- 2026-12-20 (relay 74): two runs, and relay 73's direct run: three different label intensities
+  files (106 of 5,308 lines differ, labels 4406 to 5058: FS-1354's memory lines); the lines
+  `program.py` keeps (`histo_defined`, 52) and the morph identical in all three. So `program.py`
+  never caches an official `-histo-norm` run (its policy names FS-1354).
+
 ## Measured
 
 - 2026-12-10 (relay 64): sets `init` (GCAMinit's state, its `.m3z`, the energies at the start and

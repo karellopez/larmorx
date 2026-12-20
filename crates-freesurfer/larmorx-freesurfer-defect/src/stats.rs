@@ -501,7 +501,7 @@ pub fn compute_gray_white_border_distributions(
             if vn2.marked != 0 {
                 continue;
             }
-            let grad = sub64(f64::from(vn2.val2), f64::from(vn2.val2bak));
+            let grad = f64::from(sub(vn2.val2, vn2.val2bak));
             if grad < min_grad {
                 min_grad = grad;
             }
@@ -553,7 +553,7 @@ pub fn compute_gray_white_border_distributions(
             count(g, h_gray, b, "gray");
             let b = nint(g, f64::from(val));
             count(g, h_border, b, "border");
-            let grad = sub64(f64::from(val2), f64::from(val2bak));
+            let grad = f64::from(sub(val2, val2bak));
             let b = cvtt64(div64(sub64(grad, min_grad), bin_size));
             count(g, h_grad, b, "gradient");
             mris.vertex_mut(n2 as usize).marked = 1;

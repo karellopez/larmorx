@@ -3,7 +3,7 @@
 // 2026 Karel Lopez Vilaret.
 //! The momentum time step of a surface (`utils/mrisurf_timeStep.cpp`, queue item 3.4-07; relay
 //! 66 of track D, for `mris_smooth`'s `-g` path): [`momentum_time_step`]; relay 72, for
-//! `mris_sphere`: [`smoothing_time_step`] and [`remove_overlap_with_smoothing`].
+//! `mris_sphere`: [`smoothing_time_step`], [`remove_overlap_with_smoothing`] and [`adaptive_time_step`].
 
 use std::io::Write;
 
@@ -427,4 +427,60 @@ pub fn remove_overlap_with_smoothing(
     parms.t += parms.start_t;
     parms.start_t = parms.t;
     Ok(0)
+}
+
+/// `mrisAdaptiveTimeStep(mris, parms)` (`utils/mrisurf_timeStep.cpp` 253-292; relay 72 of track D, for
+/// `mris_sphere -adaptive`): the SSE before; the current positions stored; a momentum step
+/// ([`momentum_time_step`] with the momentum, `dt`, `tol` and `n_averages` as `float`); the SSE
+/// after. When it rose: the momentum cleared, `dt` times `dt_decrease` (at least `base_dt`); when it
+/// rose by more than `error_ratio`, with `DIAG_SHOW` `sse increased by <%2.0f>%, undoing time
+/// step...`, `dt` back to `base_dt` (when above), the step undone (the stored positions back) and the
+/// surface projected onto its kind. When it fell: `dt` times `dt_increase`. The step's length is
+/// returned.
+pub fn adaptive_time_step(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut crate::parms::IntegrationParms,
+) -> Result<f64, Fatal> {
+    use larmorx_freesurfer_surf::{metric, valmarks};
+    let starting_sse = crate::sse::compute_sse(g, sg, io, mris, parms)?;
+    metric::store_current_positions(g, io, mris)?;
+    let delta_t = momentum_time_step(
+        g,
+        sg,
+        io,
+        mris,
+        parms.momentum as f32,
+        parms.dt as f32,
+        parms.tol as f32,
+        parms.n_averages as f32,
+    )?;
+    let sse = crate::sse::compute_sse(g, sg, io, mris, parms)?;
+    if sse > starting_sse {
+        valmarks::clear_momentum(mris);
+        parms.dt = mul64(parms.dt, parms.dt_decrease);
+        if parms.dt <= parms.base_dt {
+            parms.dt = parms.base_dt;
+        }
+        if div64(sse, starting_sse) > parms.error_ratio {
+            if g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0 {
+                let pct = mul64(div64(f64::from(sse as f32), starting_sse), 100.0);
+                let _ = writeln!(
+                    io.out,
+                    "sse increased by {}%, undoing time step...",
+                    fmt_f(pct, 2, 0)
+                );
+            }
+            if parms.dt > parms.base_dt {
+                parms.dt = parms.base_dt;
+            }
+            metric::restore_old_positions(g, io, mris)?;
+            project_surface(g, sg, io, mris)?;
+        }
+    } else {
+        parms.dt = mul64(parms.dt, parms.dt_increase);
+    }
+    Ok(delta_t)
 }

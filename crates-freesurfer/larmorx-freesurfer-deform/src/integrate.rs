@@ -288,14 +288,6 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
         g.gdiag & DIAG_WRITE != 0 && parms.write_iterations > 0 && diag::verbose_on(g);
     let list = [
         (
-            "the line search (mrisLineMinimizeSearch)",
-            parms.integration_type == INTEGRATE_LM_SEARCH,
-        ),
-        (
-            "the adaptive time step (mrisAdaptiveTimeStep)",
-            parms.integration_type == INTEGRATE_ADAPTIVE,
-        ),
-        (
             "the nonlinear distance term",
             !fzero(f64::from(parms.l_nldist)),
         ),
@@ -354,8 +346,9 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
 /// Then up to `niterations` steps numbered on from `start_t`: the second fundamental form when
 /// `l_curv` is set; the gradient cleared; the distance term, the area terms
 /// ([`areaterms::angle_area_terms`]), the gradient averaged `n_averages` times, the spring,
-/// tangential spring and quadratic curvature terms; the step (the line minimization, or a momentum
-/// step); the surface projected, its metric properties, the SSE. A step that lowers the SSE by
+/// tangential spring and quadratic curvature terms; the step (the line minimization, the line
+/// search: [`linemin::line_minimize_search`], a momentum step, or an adaptive step:
+/// [`crate::timestep::adaptive_time_step`]); the surface projected, its metric properties, the SSE. A step that lowers the SSE by
 /// less than the tolerance (relatively) counts as small (50,000 in a row, or 15,000 in all, each
 /// larger step taking back a quarter, end the steps); the status logged; with `DIAG_WRITE` and
 /// `write_iterations` a snapshot every `write_iterations` steps; the steps end when the SSE is 0,
@@ -448,6 +441,8 @@ pub fn integrate(
                 tol as f32,
                 parms.n_averages as f32,
             )?,
+            INTEGRATE_ADAPTIVE => crate::timestep::adaptive_time_step(g, sg, io, mris, parms)?,
+            INTEGRATE_LM_SEARCH => linemin::line_minimize_search(g, sg, io, dir, mris, parms)?,
             _ => linemin::line_minimize(g, sg, io, dir, mris, parms)?,
         };
         project_surface(g, sg, io, mris)?;

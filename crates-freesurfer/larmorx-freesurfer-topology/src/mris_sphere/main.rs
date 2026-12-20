@@ -37,9 +37,7 @@
 //! VmPeak  <kB>` and `mris_sphere done`, status 0.
 //!
 //! Not ported yet (each ends with `<what> is not ported yet (larmorx)`, `ERROR_BADPARM`): `-T`
-//! (`MRIStransform`), `-expand`
-//! (`MRISexpandSurface`), and fs.deform's line search (`-lm`), adaptive steps (`-adaptive`) and
-//! nonlinear distance term (`-NLDIST`).
+//! (`MRIStransform`) and `-expand` (`MRISexpandSurface`).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mris-sphere.md`):
 //! FS-1531 (an option's value missing: a crash), FS-1532 (`-vnum`'s sizes beyond an `int`),

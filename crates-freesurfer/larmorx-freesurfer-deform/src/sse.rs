@@ -20,7 +20,7 @@ use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
-use larmorx_freesurfer_core::sse::{add64, div, mul64, sqrt, sqrt64, sub, sub64};
+use larmorx_freesurfer_core::sse::{add64, div, div64, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
@@ -444,7 +444,6 @@ pub fn compute_sse(
         ("l_thick_parallel", parms.l_thick_parallel),
         ("l_thick_normal", parms.l_thick_normal),
         ("l_thick_spring", parms.l_thick_spring),
-        ("l_nldist", parms.l_nldist),
         ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
         ("l_corr", parms.l_corr + parms.l_pcorr),
@@ -485,6 +484,11 @@ pub fn compute_sse(
             g.threads,
         )
     };
+    let sse_nl_dist = if dzero(f64::from(parms.l_nldist)) {
+        0.0
+    } else {
+        nonlinear_distance_sse(mris)
+    };
     let sse_dist = if dzero(f64::from(parms.l_dist)) {
         0.0
     } else {
@@ -518,10 +522,11 @@ pub fn compute_sse(
     // `l_curv_scaled`: the curvature weight times CURV_SCALE (1000), in double
     let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
-    let terms: [(&str, f64); 8] = [
+    let terms: [(&str, f64); 9] = [
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
         ("sse_nl_area", mul64(f64::from(parms.l_nlarea), sse_nl_area)),
+        ("sse_nl_dist", mul64(f64::from(parms.l_nldist), sse_nl_dist)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
         ("sse_spring", mul64(f64::from(parms.l_spring), sse_spring)),
         (
@@ -582,4 +587,45 @@ fn log_sse(
     }
     s.push_str(&format!("new sum = {} \n", ff(sse)));
     let _ = out.write_all(s.as_bytes());
+}
+
+/// `SseTerms_DistortedSurfaces::NonlinearDistanceSSE` (`utils/mrisurf_sseTerms.cpp` 215-237; relay
+/// 72 of track D, for `mris_sphere -NLDIST`): the scale 1 for a patch, else `sqrtf(orig_area /
+/// total_area)` for a parameterized sphere, `sqrtf(orig_area / (total_area - neg_area))` while
+/// `neg_area < total_area`, else `sqrtf(orig_area / total_area)` (widened); over the unripped
+/// vertices and each of their first `vtotal` neighbours whose original distance is not FZERO,
+/// `log(1 + exp(scale dist / dist_orig))` (double; glibc's `exp` and `log`) summed per vertex, the
+/// vertices' sums summed in order.
+pub fn nonlinear_distance_sse(mris: &Mris) -> f64 {
+    let scale = f64::from(if mris.patch != 0 {
+        1.0
+    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE {
+        sqrt(div(mris.orig_area, mris.total_area))
+    } else if mris.neg_area < mris.total_area {
+        sqrt(div(mris.orig_area, sub(mris.total_area, mris.neg_area)))
+    } else {
+        sqrt(div(mris.orig_area, mris.total_area))
+    });
+    let mut sse = 0.0f64;
+    for vno in 0..nverts(mris) {
+        let v = mris.vertex(vno);
+        if v.ripflag != 0 {
+            continue;
+        }
+        let total = usize::try_from(mris.topology(vno).vtotal).unwrap_or(0);
+        let mut v_sse = 0.0f64;
+        for n in 0..total {
+            let o = v.dist_orig.as_deref().map_or(0.0, |o| o[n]);
+            if fzero(f64::from(o)) {
+                continue;
+            }
+            let d = v.dist.as_deref().map_or(0.0, |d| d[n]);
+            let ratio = div64(mul64(scale, f64::from(d)), f64::from(o));
+            let delta =
+                larmorx_core::math::log_glibc(add64(1.0, larmorx_core::math::exp_glibc(ratio)));
+            v_sse = add64(v_sse, delta);
+        }
+        sse = add64(sse, v_sse);
+    }
+    sse
 }

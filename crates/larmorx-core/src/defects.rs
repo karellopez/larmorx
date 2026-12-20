@@ -3733,6 +3733,20 @@ defects! {
         "mris_smooth given an option without its value (the last argument) reads past its arguments and crashes (signal 11): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
     FS_1139 = "FS-1139", "FreeSurfer", true,
         "mris_smooth copies a curvature or area name (-c, -b) or a -g snapshot's name into a 1,024-byte buffer that the official build checks: 1,024 bytes or more abort it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1303 = "FS-1303", "FreeSurfer", true,
+        "a surface deformation that weighs the distance error (mris_inflate's) ends after more than 100 original distances of 0 beyond its allowance, first listing up to 31 of them; FreeSurfer's list reads each vertex's entries at the position of the distance that failed rather than its own, so it names wrong entries and reads past the end of a vertex's shorter list: larmorx lists each vertex's own zero distances by default (reproduce: FreeSurfer's positions, a position past a vertex's list taken as no zero distance), noted";
+    FS_1305 = "FS-1305", "FreeSurfer", true,
+        "mris_inflate given an option without its value (the last argument) reads past its arguments and crashes (signal 11; -rusage alone ends with the help instead): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
+    FS_1306 = "FS-1306", "FreeSurfer", true,
+        "a surface deformation's quadratic curvature weight (mris_inflate -curv) never counts in its error sum: the curvature's error is computed and then dropped (0 is added), so a step chosen by the error sum (mris_inflate -lm -curv) ignores the curvature: kept (rule D: measured when the programs that weigh the curvature in their steps are ported)";
+    FS_1307 = "FS-1307", "FreeSurfer", true,
+        "mris_inflate -explode stops at its first step with a failed assertion (exit status 139, after the tear's report): the torn surface is renumbered while it still holds its vertex distances, which the renumbering refuses, so the exploding inflation never produces a surface unless no step runs (-n 0, a negative -a): larmorx stops at the same place with status 1 by default (FS-03), noted; reproduce: 139";
+    FS_1308 = "FS-1308", "FreeSurfer", true,
+        "mris_inflate -explode removes only every other link of each vertex it tears (its first neighbour's, its third's, ...: the list shortens under the walk): larmorx removes all of them by default (reproduce: every other), noted";
+    FS_1309 = "FS-1309", "FreeSurfer", true,
+        "mris_inflate with a diagnostic vertex (-V) writes that vertex's distance log (v<vno>_dist_<call>.log) and, with -curv, its fit (qcurv.dat) in the current folder without checking that the file could be created: where it cannot, the program crashes (signal 11): larmorx writes nothing there by default, noted (reproduce: the crash's status)";
+    FS_1310 = "FS-1310", "FreeSurfer", true,
+        "mris_inflate copies its -name value into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,
@@ -3867,6 +3881,16 @@ defects! {
         "mri_ca_register -gsmooth with an atlas flagged as holding no classes (GCA_NO_GCS, the flag 0x10 in its header): a prior point whose smoothed neighbourhood keeps no label crashes the program (signal 11); larmorx gives it label 0 with prior 1, as every other such point, with a notice (reproduce: the crash)";
     FS_1351 = "FS-1351", "FreeSurfer", true,
         "mri_ca_register's smoothness energy leaves out every node of a column (fixed x and y) whose first node (z = 0) has an invalid position (a node mapped outside the image), as a centre and as a neighbour, so the energy, the printed RMS and the time steps change; corrected: only the nodes of invalid positions are left out (reproduce: the column)";
+    FS_1352 = "FS-1352", "FreeSurfer", true,
+        "mri_ca_register -renorm_map and -cross-sequence (the atlas's means renormalized by each label's histogram peak) crash (signal 11) unless the atlas holds a label above 100 with enough data: every recon-all atlas does not; larmorx ends the label loop after the last label and renormalizes, with a notice (reproduce: the crash, after the lines of every label)";
+    FS_1353 = "FS-1353", "FreeSurfer", true,
+        "mri_ca_register -renorm_map and -cross-sequence: the scale of a label the label loop never reached (an atlas label above the label above 100 that ended it, in the first frame) and the mode printed for an inferior lateral ventricle the atlas has no class of are values FreeSurfer never computed (memory contents); larmorx scales such a label by 1 and prints the label's mode over the atlas, with a notice";
+    FS_1354 = "FS-1354", "FreeSurfer", true,
+        "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file and applies to the atlas's classes of those labels (recon-all's atlas has five such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
+    FS_1356 = "FS-1356", "FreeSurfer", true,
+        "mri_ca_register -histo-norm with a label histogram library (label_scales.dat) that ends early or does not parse: FreeSurfer reads through a null pointer or keeps values it never read; larmorx stops with a clear error in both modes";
+    FS_1357 = "FS-1357", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new (the atlas renormalized by tissue class): a label of the atlas's classes above its largest prior label is scaled by a value FreeSurfer never computed (memory contents); larmorx scales it by 1, with a notice";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
 }

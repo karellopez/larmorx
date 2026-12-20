@@ -18,10 +18,16 @@
 //! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`.
 #![forbid(unsafe_code)]
 
+pub mod curv;
+pub mod dxyz;
 pub mod extract;
 pub mod hinges;
+pub mod inflate;
 pub mod intersect;
+pub mod linemin;
+pub mod parms;
 pub mod project;
+pub mod sse;
 pub mod terms;
 pub mod tess;
 pub mod timestep;

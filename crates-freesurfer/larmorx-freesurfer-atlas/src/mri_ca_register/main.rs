@@ -87,8 +87,12 @@ use larmorx_freesurfer_gca::gcam_parms::{
 use larmorx_freesurfer_gca::gcam_register::gcam_register;
 use larmorx_freesurfer_gca::gcam_unfold::gcam_remove_negative_nodes;
 use larmorx_freesurfer_gca::gcam_write::gcam_write;
+use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_free_gibbs, gca_histo_scale_image_intensities,
+};
+use larmorx_freesurfer_gca::map_renorm::{
+    gca_map_renormalize, gca_map_renormalize_by_class, prior_to_source_rows,
 };
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
@@ -2503,11 +2507,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gcam_ignore_zero(g, r.err, &mut gcam, &gca, &mri_inputs);
     }
     if o.renorm_with_histos {
-        return Err(not_ported(
+        // -histo-norm: GCAmapRenormalizeWithHistograms (relay 73; FS-1354, FS-1356), with
+        // parms.base_name (`<base>.label_intensities.txt`) and main's arrays (not written by it)
+        let base_name = parms.base_name.clone();
+        gca_map_renormalize_with_histograms(
             g,
-            r,
-            "-histo-norm (GCAmapRenormalizeWithHistograms)",
-        ));
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &mut gca,
+            &mri_inputs,
+            Some(&base_name),
+        )?;
     }
     if o.tl_fname.is_none() && o.register_wm_flag {
         // -wm: the white matter registered first
@@ -2541,13 +2553,75 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         );
     }
     if o.renormalize {
-        return Err(not_ported(g, r, "-renorm_map (GCAmapRenormalize)"));
+        if o.xform_name.is_none() {
+            // -renorm_map / -cross-sequence: GCAmapRenormalize (relay 73; FS-1352, FS-1353)
+            let rows =
+                prior_to_source_rows(g, r.out, r.err, &gca, &transform, "GCAmapRenormalize")?;
+            gca_map_renormalize(g, r.out, r.err, r.dir, &mut gca, &mri_inputs, &rows)?;
+        } else {
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name),
+            // inverted on the input's grid, then the structures' alignment renormalization
+            // (GCAcomputeRenormalizationWithAlignment: the same fits and rescaling as
+            // -align-after's, `<base>.label_intensities.txt`; main's copies of the scales are
+            // read by no later step)
+            let xf = o.xform_name.clone().unwrap_or_default();
+            let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
+            if ty != MORPH_3D_TYPE {
+                return Err(not_ported(
+                    g,
+                    r,
+                    "-renorm_map with a previous morph whose name is not a morph's (.m3z)",
+                ));
+            }
+            gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
+            let base_name = parms.base_name.clone();
+            map_renormalize_with_alignment(g, r, &mut gca, &mri_inputs, &mut gcam, &base_name)?;
+        }
     } else if o.renormalize_new {
-        return Err(not_ported(
-            g,
-            r,
-            "-cross-sequence-new (GCAmapRenormalizeByClass)",
-        ));
+        if o.xform_name.is_none() {
+            // -cross-sequence-new: GCAmapRenormalizeByClass (relay 73; FS-1357)
+            gca_map_renormalize_by_class(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &mut transform,
+            )?;
+        } else {
+            // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name; not
+            // inverted first, as FreeSurfer's main does not)
+            let xf = o.xform_name.clone().unwrap_or_default();
+            let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
+            if ty != MORPH_3D_TYPE {
+                return Err(not_ported(
+                    g,
+                    r,
+                    "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
+                ));
+            }
+            let mut trans = Transform::new(
+                MORPH_3D_TYPE,
+                larmorx_freesurfer_gca::transform::Xform::Morph(Box::new(gcam)),
+            );
+            let res = gca_map_renormalize_by_class(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &mut trans,
+            );
+            gcam = match trans.xform {
+                larmorx_freesurfer_gca::transform::Xform::Morph(b) => *b,
+                larmorx_freesurfer_gca::transform::Xform::Lta(_) => unreachable!("the morph"),
+            };
+            res?;
+        }
     } else if o.renormalize_align {
         return Err(not_ported(
             g,

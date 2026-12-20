@@ -406,7 +406,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: of track D (its probe's names are decided by their suffixes: its first runs keep their keys),
 #: ``mri_ca_register`` from relay 68 of track A (its program probe's first runs, keyed without it,
 #: run again under the new keys), ``mris_smooth`` from relay 67 of track D (its probes' names are
-#: decided by their suffixes: their runs keep their keys), ``mris_defects_pointset`` from relay 65
+#: decided by their suffixes: their runs keep their keys), ``mris_inflate`` from relay 69 of track D
+#: (its probe's names are decided by their suffixes), ``mris_defects_pointset`` from relay 65
 #: of track C (its probe's first runs, keyed without it, run again under the new keys),
 #: ``mri_label2label`` from relay 66 of track C (likewise), ``defect2seg`` from relay 68 of track C
 #: (its probe's runs are never stored; the memory test's first run, keyed without it, runs again),
@@ -452,6 +453,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_extract_main_component",
+    "mris_inflate",
     "mris_remove_intersection",
     "mris_smooth",
     "seg2cc",

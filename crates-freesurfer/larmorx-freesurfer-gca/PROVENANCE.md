@@ -322,3 +322,16 @@ FS-1351 in both when a node that is not position-invalid is left out.
 (`utils/gcamorph.cpp` 7112-7226; `GCAM_VERSION` 1 and `USE_LINEAR_GCA_COMPUTE_LABELS` 0: neither dump nor the
 linear variant) with `GCAcomputeMAPlabelAtLocation` (`utils/gca.cpp`) and `gcaComputeLogDensity` (12299-12306);
 called by `GCAMinit` with relabelling and by `GCAMregister`'s relabelling (`gcam_register.rs`).
+
+**`-renorm_map`, `-cross-sequence`, `-cross-sequence-new`, `-histo-norm` (track A's relay 73).**
+`src/map_renorm.rs`: `GCAmapRenormalize` (`utils/gca.cpp` 17323-17667; FS-1352: its label loop's
+end test, dropped by GCC 8.4 for the out-of-bounds write of its last iteration, read from the unit
+oracle's `gca.cpp.o`, the official code: the loop ends after `MAX_CMA_LABELS - 1` by default and
+crashes under `reproduce`; FS-1353), the diagonal entry of `GCAlabelCovariance` (14369-14412) it reads,
+`GCAmapRenormalizeByClass` (17669-17977; FS-1357) and the prior-to-source matrix of a voxel-to-voxel
+transform (`GCAgetPriorToSourceVoxelMatrix`, 1215-1232). `src/histo_norm.rs`:
+`GCAmapRenormalizeWithHistograms` (14929-15144; FS-1354), `lhRead`, `lhAlloc`,
+`lhFindMostSimilarAcquisitionType`, `lhComputeMRIHistos`, `lhComputeSimilarity` (14721-14927; FS-1355
+kept, FS-1356), `fgetl`'s buffer sizes (`STRLEN` 1024, `include/const.h`). The test probe
+`tests/careg/probe.rs` gains `mapren_inputs` (with `renorm_like`, the renorm case's generator made
+general: its files unchanged) and `histolib_file`.

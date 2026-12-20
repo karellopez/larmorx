@@ -925,3 +925,89 @@ relay72-fs1482.log`):
 The corrected mapping moves the morph and the labels beyond FreeSurfer's own run-to-run spread on two of the three
 heads (the replica without it gives FreeSurfer's results exactly), and nothing measured shows it better: rule C,
 FreeSurfer's mapping kept in both modes and the measuring setting removed (relay 72).
+
+## `-renorm_map` and `-cross-sequence` (relay 73)
+
+`GCAmapRenormalize` (`utils/gca.cpp` 17323-17667) ported in fs.gca `map_renorm.rs`, with the one
+entry of `GCAlabelCovariance` it reads (the diagonal entry of the frame: float products and sums
+over the nodes in z, y, x order, times `(float)(1 / wt)`).
+
+- **FS-1352 (a): the label loop has no end.** The loop is `for (l = 0; l <= MAX_CMA_LABELS; l++)`
+  and its first statement writes `label_scales[l] = 1` into a `float[MAX_CMA_LABELS]` (5,308
+  entries): the last iteration writes one past the array. GCC 8.4 at `-O3` takes the out-of-bounds
+  write as impossible and drops the loop's end test: in the unit oracle's `gca.cpp.o` (the code of
+  the official program) the loop increments `l` at offset 0x7f2 and jumps back with no comparison;
+  its only exit is the `break` after a label above 100 reaches its "AFTER PRIOR" line. On the stack
+  `label_scales` is at `rsp + 0xbe20` and `label_modes` right after it (`rsp + 0x11110`), so the
+  first stray write lands on `label_modes[0]`; then the loop writes 1.0 every four bytes up the
+  stack until it leaves the mapped stack: signal 11. Every recon-all atlas ends at label 85, so
+  `-renorm_map` and `-cross-sequence` crash on every recon-all input: observed on the renorm case
+  (0.49 s) and on ds000005's recorded inputs with `RB_all_2020-01-02.gca` (`-renorm_map
+  -nobigventricles -levels 1 -n 1`: 1,049 s at one thread, the lines of every label printed first,
+  then status 139 with standard output cut at stdio's buffer). By default (rule A) the loop ends
+  after label `MAX_CMA_LABELS - 1` and the renormalization runs (a notice); `reproduce` crashes after
+  the same lines (the port's run: 3.3 s, the same cut output but for the thread-count line).
+- **FS-1353 (a): values never computed.** A label above the label that ended the loop keeps a scale
+  never written (its first frame) and is applied to the atlas's classes; an inferior lateral
+  ventricle without a covariance prints a mode never computed. Here scale 1 and the label's mode
+  over the atlas, with a notice (both modes: memory contents).
+- **Kept (rule C):** when no peak lies near a label's mode (`HISTOfindCurrentPeak` gives -1), the
+  label's scale stays the one from the histogram's highest peak, with no check for an excessive
+  scale (the excessive-scale rejection and the second-peak test reset the scale to 1 before their
+  `continue`; this path does not). On `mapren2` the left thalamus is scaled by 2.11 and the right
+  putamen by 0.46 this way. A sequence of another contrast (`-cross-sequence`'s purpose) may rely
+  on it: kept, no switch.
+- **Cases:** `careg_probe mapren` writes `mapren.*` (the renorm case's layout with label 251 where
+  the left white matter's back part was, so FreeSurfer's loop ends, and the inferior lateral
+  ventricles beside the lateral ventricles) and `mapren2.*` (two scales kept from the highest peak,
+  a second peak found, an excessive scale rejected, ten order repairs at a node). `program.py`:
+  renorm-map and renorm2-map (FreeSurfer's crash; reproduce identical, the default runs on),
+  mapren-map, -cross, -map-default, -map-prev (`-X`: the alignment renormalization of the morph),
+  -map-align, -map2 and -map2-node (`-debug_node 1 1 1`: the order repair's lines): official =
+  reproduce = fix at one thread. The pin test `renorm_map_gives_the_official_outputs` (atlas
+  crate) holds mapren2's official outputs in both modes at 1 and 3 threads and the crash.
+
+## `-histo-norm` (relay 73)
+
+`GCAmapRenormalizeWithHistograms` (`utils/gca.cpp` 14929-15144) with the library reader (`lhRead`,
+`lhAlloc`, `lhFindMostSimilarAcquisitionType`) ported in fs.gca `histo_norm.rs`.
+
+- **FS-1354 (a): scales never computed.** The function sets scale 1 and offset 0 for the label
+  *values* 0 to `nlabels - 1` (35 in FreeSurfer's `average/label_scales.dat`) and the scales of the
+  library's labels; every other label's scale and offset are stack memory, written into
+  `<base>.label_intensities.txt` and passed to `GCAapplyRenormalization`. The shipped library lists
+  `59` where the right thalamus (49) belongs (`... 46 47 59 50 51 ...`), so recon-all's atlas has
+  six labels without a scale: 49, 62, 72, 77, 80, 85. FreeSurfer's runs (the renorm case and
+  ds000005's recorded inputs, short schedule) show 0.00 and 0.0 for those six and other bytes
+  (`-nan`, `-38970280894334500864.0`, ...) for about a hundred labels no atlas has. Default (rule A):
+  scale 1, offset 0; `reproduce`: 0 and 0, which gives FreeSurfer's morph on both inputs (byte for
+  byte) and every line of the file but those memory lines (`program.py` compares the file without
+  them: `histo_defined`).
+- **FS-1355 (c, rule C, kept, no switch):** `lhFindMostSimilarAcquisitionType` prints the first
+  subject's similarity but leaves it out of its acquisition type's average (its loop starts at the
+  second subject). The averages decide which subjects' fits are used; whether counting the first
+  subject would help is unknown and no measurement is planned: FreeSurfer's choice is kept.
+- **FS-1356 (a):** a library that ends early or whose lines do not parse (a missing header line,
+  fewer labels than `nlabels`, a subject's name of 100 bytes or more, a type outside `[0, ntypes)`,
+  a histogram line without a first count, more labels than subjects: `lhAlloc` sizes the label list
+  by the subject count) makes FreeSurfer read through null pointers or keep values it never read;
+  here a clear error in both modes (rule B).
+- **Checked:** the official program on the renorm case and on ds000005's inputs against the port in
+  both modes (4 threads): standard output identical but the times, standard error identical, the
+  morph identical in `reproduce` on both and in the default on the renorm case (no atlas label
+  without a scale); the default on ds000005 differs (init RMS 0.852842 against 0.853798: the six
+  labels kept at their means).
+
+## `-cross-sequence-new` (relay 73)
+
+`GCAmapRenormalizeByClass` (`utils/gca.cpp` 17669-17977) ported in fs.gca `map_renorm.rs`: three
+class scales (CSF, grey, white) from histograms of the image's voxels whose most probable label
+(prior times conditional density, over the voxel's node) belongs to the class, every voxel of the
+image mapped through the transform (FreeSurfer recomputes the voxels' labels for each class; so does
+the port, the conditional density's messages included); each label up to the largest prior label
+mapped to a class scale or a mix; the means' order repaired by moving a swapped pair to their
+average plus and minus a quarter of their original difference. FS-1357 (a): a node label above the
+largest prior label reads a scale never written (here 1, with a notice; no recon-all atlas has
+one). With a previous morph (`-X`/`-L`) the program gives the morph as the transform: not ported yet
+(its message). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
+official = reproduce = fix; the pin test `histo_norm_and_class_renormalization_give_the_official_outputs`.

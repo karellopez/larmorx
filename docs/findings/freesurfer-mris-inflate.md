@@ -79,9 +79,22 @@ its own distance lists and writes only its own gradient, so the result is the on
 the run's threads (`par::map_store`: values computed on the threads, stored in vertex order; the diagnostic lines then
 come in vertex order, where FreeSurfer's threads print in any order). `mrisComputeNormalizedSpringTerm`
 (`if_ROMP(experimental)`, below the level: serial), `MRIScomputeSSE`'s face loop and `mrisComputeDistanceError`
-(`if_ROMP(fast)`: serial), `MRISaverageGradients` (no OpenMP) and `MRISrmsTPHeight` (no OpenMP) are serial in both.
-The metric properties run on threads as fs.surf's (relays 64-68). Replays at one thread reproduce the recordings made
-at four.
+(`if_ROMP(fast)`: serial), `MRISrmsTPHeight`, `mrisComputeTangentPlanes` and `MRISmomentumTimeStep` (no OpenMP) are
+serial in FreeSurfer. Correction (relay 70): `MRISaverageGradients`' passes do run on OpenMP's threads
+(`mrisurf_metricProperties.cpp` 9730-9768: `#pragma omp parallel for if_ROMP(assume_reproducible)` over at most 16
+chunks of the compacted vertex list, balanced by neighbour counts; each entry reads only the previous pass, so the
+result is the one-thread result); relay 69 had it serial. The metric properties run on threads as fs.surf's (relays
+64-68; relay 70 below). Replays at one thread reproduce the recordings made at four.
+
+Relay 70 (speed, the user's rule "at least FreeSurfer's speed at 1, 4 and 8 threads"): the port also runs on its
+threads the loops FreeSurfer runs on one where their values do not depend on the order: the averaging's set-up and
+write-back, the normalized spring term (its per-vertex terms on the threads; the dot products' double sum then added
+in vertex order on one thread, as FreeSurfer's loop adds them; the `Gdiag_no` line printed after the loop, where
+nothing else prints), the tangent planes (without verbose diagnostics), the RMS height (blocks of 1,024 vertices'
+terms computed on the threads and added on one in FreeSurfer's order: `par::map_blocks_ordered`, at most two finished
+blocks waiting per thread) and the momentum step (with the distances freed and no diagnostic vertex in the surface;
+otherwise the serial loop). Every value is computed by the same operations in the same order; only the threads
+differ. Replays at 8 threads reproduce the recordings.
 
 ## 7. Memory
 

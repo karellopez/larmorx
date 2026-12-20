@@ -233,9 +233,12 @@ spec), and writes them to the `-rusage` file; reports `inflation took %2.1f minu
 
 ## 8. Threads
 
-The distance term runs on the run's threads (`-threads n` or larmorx's thread count); every other step on one. Each
-vertex's term reads positions no vertex writes in that term, so the outputs are the same for any thread count
-**(observed: the official program's recorded runs at 1 and 4 threads give the same files; the port's at 1 and 6)**.
+The official program runs the distance term, the gradient averaging's passes and the metric properties on the run's
+threads (`-threads n` or larmorx's thread count), the other steps on one. Each vertex's value in those steps reads
+only values that step does not write, and every sum whose order changes its bits is taken in the one-thread order, so
+the outputs are the same for any thread count **(observed: the official program's recorded runs at 1 and 4 threads
+give the same files; the replica's at 1, 6 and 8)**. An implementation may run any step on threads under the same
+condition.
 
 ## 9. Not ported yet
 

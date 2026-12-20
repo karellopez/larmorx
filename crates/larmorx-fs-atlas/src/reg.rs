@@ -439,83 +439,99 @@ impl<'a> Reg<'a> {
         let this = &*self;
         let dsp = &disp;
         let offs = neighbour_offsets(ny, nz);
+        let plane = ny * nz;
         let parts: Vec<[f64; 4]> = (0..nx)
             .into_par_iter()
-            .map(|x| {
-                let mut ll = 0.0f64;
-                let mut jac = 0.0f64;
-                let mut sm = 0.0f64;
-                let mut neg = 0.0f64;
-                for y in 0..ny {
-                    for z in 0..nz {
-                        let i = this.idx(x, y, z);
-                        // likelihood
-                        if w.l_ll != 0.0 && !this.skip[i] && !this.label_node[i] {
-                            let v = this.image.sample(at(i));
-                            let c = this.class[i];
-                            ll += if c != NO_CLASS {
-                                let c = c as usize;
-                                let d = v - this.gauss.mean[c];
-                                d * d * this.gauss.ivar[c] + this.gauss.logdet[c]
-                            } else {
-                                v * v / 4.0
-                            };
-                        }
-                        // Jacobian barrier
-                        let (a1, a2) = this.node_volumes_by(at, x, y, z);
-                        let (o1, o2) = (this.a1o[i], this.a2o[i]);
-                        if !a1.is_nan() && !o1.is_nan() && o1 != 0.0 {
-                            let e = -k * a1 / o1;
-                            jac += if e > 200.0 { 0.0 } else { barrier(e) };
-                        }
-                        if !a2.is_nan() && !o2.is_nan() && o2 != 0.0 {
-                            let e = -k * a2 / o2;
-                            jac += if e > 200.0 { 200.0 } else { barrier(e) };
-                        }
-                        if is_negative(a1, a2, o1, o2) {
-                            neg += 1.0;
-                        }
-                        // smoothness
-                        if do_smooth {
-                            let d0 = dsp[i];
-                            let mut s = 0.0f64;
-                            let mut cnt = 0u32;
-                            let inner =
-                                x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
-                            if inner {
-                                // the same 26 neighbours in the same order, without the clamps
-                                for &o in &offs {
-                                    let e = sub(dsp[(i as isize + o) as usize], d0);
-                                    s += dot(e, e);
-                                }
-                                cnt = 26;
-                            } else {
-                                for dx in -1i64..=1 {
-                                    let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-                                    for dy in -1i64..=1 {
-                                        let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-                                        for dz in -1i64..=1 {
-                                            if dx == 0 && dy == 0 && dz == 0 {
-                                                continue;
+            .map_init(
+                || (vec![0.0f64; 2 * plane], vec![0u8; 2 * plane]),
+                |(eb, kind), x| {
+                    let mut ll = 0.0f64;
+                    let mut jac = 0.0f64;
+                    let mut sm = 0.0f64;
+                    let mut neg = 0.0f64;
+                    for y in 0..ny {
+                        for z in 0..nz {
+                            let i = this.idx(x, y, z);
+                            // likelihood
+                            if w.l_ll != 0.0 && !this.skip[i] && !this.label_node[i] {
+                                let v = this.image.sample(at(i));
+                                let c = this.class[i];
+                                ll += if c != NO_CLASS {
+                                    let c = c as usize;
+                                    let d = v - this.gauss.mean[c];
+                                    d * d * this.gauss.ivar[c] + this.gauss.logdet[c]
+                                } else {
+                                    v * v / 4.0
+                                };
+                            }
+                            // Jacobian barrier: each term's argument kept, its exponential taken for
+                            // the whole slab at once below and the terms added in node order then
+                            // (FREE: the same values in the same order as one at a time)
+                            let (a1, a2) = this.node_volumes_by(at, x, y, z);
+                            let (o1, o2) = (this.a1o[i], this.a2o[i]);
+                            let j = 2 * (y * nz + z);
+                            (eb[j], kind[j]) = barrier_arg(a1, o1, k, 0.0);
+                            (eb[j + 1], kind[j + 1]) = barrier_arg(a2, o2, k, 200.0);
+                            if is_negative(a1, a2, o1, o2) {
+                                neg += 1.0;
+                            }
+                            // smoothness
+                            if do_smooth {
+                                let d0 = dsp[i];
+                                let mut s = 0.0f64;
+                                let mut cnt = 0u32;
+                                let inner = x > 0
+                                    && y > 0
+                                    && z > 0
+                                    && x + 1 < nx
+                                    && y + 1 < ny
+                                    && z + 1 < nz;
+                                if inner {
+                                    // the same 26 neighbours in the same order, without the clamps
+                                    for &o in &offs {
+                                        let e = sub(dsp[(i as isize + o) as usize], d0);
+                                        s += dot(e, e);
+                                    }
+                                    cnt = 26;
+                                } else {
+                                    for dx in -1i64..=1 {
+                                        let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
+                                        for dy in -1i64..=1 {
+                                            let qy =
+                                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
+                                            for dz in -1i64..=1 {
+                                                if dx == 0 && dy == 0 && dz == 0 {
+                                                    continue;
+                                                }
+                                                let qz = (z as i64 + dz).clamp(0, nz as i64 - 1)
+                                                    as usize;
+                                                let q = this.idx(qx, qy, qz);
+                                                let e = sub(dsp[q], d0);
+                                                s += dot(e, e);
+                                                cnt += 1;
                                             }
-                                            let qz =
-                                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
-                                            let q = this.idx(qx, qy, qz);
-                                            let e = sub(dsp[q], d0);
-                                            s += dot(e, e);
-                                            cnt += 1;
                                         }
                                     }
                                 }
-                            }
-                            if cnt > 0 {
-                                sm += s / cnt as f64;
+                                if cnt > 0 {
+                                    sm += s / cnt as f64;
+                                }
                             }
                         }
                     }
-                }
-                [ll, jac, sm, neg]
-            })
+                    larmorx_core::math::exp_in_place(eb);
+                    for (&v, &c) in eb.iter().zip(kind.iter()) {
+                        match c {
+                            BARRIER_NONE => {}
+                            BARRIER_LOW => jac += 0.0,
+                            BARRIER_HIGH0 => jac += 0.0,
+                            BARRIER_HIGH200 => jac += 200.0,
+                            _ => jac += larmorx_core::math::log1p(v),
+                        }
+                    }
+                    [ll, jac, sm, neg]
+                },
+            )
             .collect();
         self.disp = disp;
         let mut e = Energy::default();
@@ -800,14 +816,15 @@ impl<'a> Reg<'a> {
                 let mut a1_cur = vec![Ppd::NONE; plane];
                 let mut a2_cur = vec![Ppd::NONE; plane];
                 let mut a2_next = vec![Ppd::NONE; plane];
+                let mut eb = vec![0.0f64; plane];
                 if x0 > 0 {
-                    self.slab_first(p, k, x0 - 1, &mut a1_prev);
+                    self.slab_first(p, k, x0 - 1, &mut a1_prev, &mut eb);
                 }
-                self.slab_second(p, k, x0, &mut a2_cur);
+                self.slab_second(p, k, x0, &mut a2_cur, &mut eb);
                 for x in x0..x1 {
-                    self.slab_first(p, k, x, &mut a1_cur);
+                    self.slab_first(p, k, x, &mut a1_cur, &mut eb);
                     if x + 1 < nx {
-                        self.slab_second(p, k, x + 1, &mut a2_next);
+                        self.slab_second(p, k, x + 1, &mut a2_next, &mut eb);
                     }
                     let o = &mut part[(x - x0) * plane..(x - x0 + 1) * plane];
                     for y in 0..ny {
@@ -830,7 +847,7 @@ impl<'a> Reg<'a> {
     }
 
     /// The first parallelepipeds of slab `x` (corner `c`, nodes `c + e_x`, `c + e_y`, `c + e_z`).
-    fn slab_first(&self, p: &[P3], k: f64, x: usize, out: &mut [Ppd]) {
+    fn slab_first(&self, p: &[P3], k: f64, x: usize, out: &mut [Ppd], eb: &mut [f64]) {
         let [nx, ny, nz] = self.dims;
         for y in 0..ny {
             for z in 0..nz {
@@ -843,21 +860,30 @@ impl<'a> Reg<'a> {
                     let vz = sub(p[self.idx(x, y, z + 1)], c);
                     let cr = [cross(vy, vz), cross(vz, vx), cross(vx, vy)];
                     let a = dot(cr[0], vx);
+                    let o = self.a1o[i];
+                    eb[j] = weight_arg(a, o, k);
                     Ppd {
                         cr,
-                        w: jacobian_weight(a, self.a1o[i], k),
+                        // the original volume until the weights are made; NaN: weight 0
+                        w: if o.is_nan() || o == 0.0 || a.is_nan() {
+                            f64::NAN
+                        } else {
+                            o
+                        },
                         exists: true,
                     }
                 } else {
+                    eb[j] = 0.0;
                     Ppd::NONE
                 };
             }
         }
+        weights_from_args(out, eb, k);
     }
 
     /// The second parallelepipeds of slab `x` (corner `c`, nodes `c - e_x`, `c - e_y`,
     /// `c - e_z`).
-    fn slab_second(&self, p: &[P3], k: f64, x: usize, out: &mut [Ppd]) {
+    fn slab_second(&self, p: &[P3], k: f64, x: usize, out: &mut [Ppd], eb: &mut [f64]) {
         let [_, ny, nz] = self.dims;
         for y in 0..ny {
             for z in 0..nz {
@@ -870,16 +896,25 @@ impl<'a> Reg<'a> {
                     let vz = sub(p[self.idx(x, y, z - 1)], c);
                     let cr = [cross(vy, vz), cross(vz, vx), cross(vx, vy)];
                     let a = dot(cr[0], vx);
+                    let o = self.a2o[i];
+                    eb[j] = weight_arg(a, o, k);
                     Ppd {
                         cr,
-                        w: jacobian_weight(a, self.a2o[i], k),
+                        // the original volume until the weights are made; NaN: weight 0
+                        w: if o.is_nan() || o == 0.0 || a.is_nan() {
+                            f64::NAN
+                        } else {
+                            o
+                        },
                         exists: true,
                     }
                 } else {
+                    eb[j] = 0.0;
                     Ppd::NONE
                 };
             }
         }
+        weights_from_args(out, eb, k);
     }
 
     /// A gradient's buffer back for the next one.
@@ -906,9 +941,36 @@ impl<'a> Reg<'a> {
     }
 }
 
+/// `jacobian_weight`'s exponent for a parallelepiped of volume `a` and original volume `o`
+/// (0 where the weight is 0).
+#[inline]
+fn weight_arg(a: f64, o: f64, k: f64) -> f64 {
+    if o.is_nan() || o == 0.0 || a.is_nan() {
+        return 0.0;
+    }
+    (k * a / o).min(200.0)
+}
+
+/// A slab's Jacobian weights (§4.7 step 4): `out[j].w` holds the parallelepiped's original
+/// volume `o` (NaN where `jacobian_weight` gives 0) and `eb[j]` [`weight_arg`]'s exponent;
+/// the exponentials are taken for the slab at once (exactly [`larmorx_core::math::exp`]'s
+/// values), then `w = (k / o) / (1 + exp)`: the same numbers as `jacobian_weight` one at a
+/// time.
+fn weights_from_args(out: &mut [Ppd], eb: &mut [f64], k: f64) {
+    larmorx_core::math::exp_in_place(eb);
+    for (q, &x) in out.iter_mut().zip(eb.iter()) {
+        if !q.exists {
+            continue;
+        }
+        let o = q.w;
+        q.w = if o.is_nan() { 0.0 } else { (k / o) / (1.0 + x) };
+    }
+}
+
 /// The Jacobian term's weight of a parallelepiped of volume `a` and original volume `o`:
 /// `(k / o) / (1 + exp(min(k a / o, 200)))`, 0 where it has none.
 #[inline]
+#[cfg(test)]
 fn jacobian_weight(a: f64, o: f64, k: f64) -> f64 {
     if o.is_nan() || o == 0.0 || a.is_nan() {
         return 0.0;
@@ -1027,6 +1089,38 @@ fn displacements(p: &[P3], orig: &[P3], out: &mut Vec<P3>) {
         .enumerate()
         .with_min_len(4096)
         .for_each(|(i, o)| *o = sub(p[i], orig[i]));
+}
+
+/// A barrier term's kind (see [`barrier_arg`]).
+const BARRIER_NONE: u8 = 0;
+const BARRIER_LOW: u8 = 1;
+const BARRIER_HIGH0: u8 = 2;
+const BARRIER_HIGH200: u8 = 3;
+const BARRIER_EXP: u8 = 4;
+
+/// A parallelepiped's barrier term (§4.4's `E_J`) before its exponential: none (no volume or
+/// original volume 0), 0 below `e = -30` (as [`barrier`]), `high` above 200 (FS-272: 0 for the
+/// first parallelepiped, 200 for the second), else `log1p(exp(e))` with `e = -k a / a0` returned.
+#[inline]
+fn barrier_arg(a: f64, o: f64, k: f64, high: f64) -> (f64, u8) {
+    if a.is_nan() || o.is_nan() || o == 0.0 {
+        return (0.0, BARRIER_NONE);
+    }
+    let e = -k * a / o;
+    if e > 200.0 {
+        (
+            0.0,
+            if high == 0.0 {
+                BARRIER_HIGH0
+            } else {
+                BARRIER_HIGH200
+            },
+        )
+    } else if e < -30.0 {
+        (0.0, BARRIER_LOW)
+    } else {
+        (e, BARRIER_EXP)
+    }
 }
 
 /// `log(1 + exp(e))` (the barrier's value at `e = -k a / a0`), 0 where it is below `1e-13`.
@@ -1242,5 +1336,76 @@ impl Reg<'_> {
         };
         self.gradient(&wl, 0);
         t.elapsed().as_secs_f64() * 1e3
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The batched exponentials give the one-at-a-time values bit for bit (relay 35): the
+    /// Jacobian weights and the barrier's terms, over volumes from far inverted to far expanded,
+    /// 0, NaN and the original volume's edge cases.
+    #[test]
+    fn batched_exponentials_same_bits() {
+        let k = 20.0;
+        let mut cases: Vec<(f64, f64)> = Vec::new();
+        for i in -400..=400 {
+            let r = i as f64 / 37.0;
+            for o in [1.0, 7.999, 0.5, -2.0] {
+                cases.push((r * o, o));
+            }
+        }
+        cases.extend([
+            (f64::NAN, 1.0),
+            (1.0, f64::NAN),
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (-0.0, 1.0),
+        ]);
+        let mut out: Vec<Ppd> = cases
+            .iter()
+            .map(|&(a, o)| Ppd {
+                cr: [[0.0; 3]; 3],
+                w: if o.is_nan() || o == 0.0 || a.is_nan() {
+                    f64::NAN
+                } else {
+                    o
+                },
+                exists: true,
+            })
+            .collect();
+        let mut eb: Vec<f64> = cases.iter().map(|&(a, o)| weight_arg(a, o, k)).collect();
+        weights_from_args(&mut out, &mut eb, k);
+        for (q, &(a, o)) in out.iter().zip(&cases) {
+            assert_eq!(q.w.to_bits(), jacobian_weight(a, o, k).to_bits(), "{a} {o}");
+        }
+        for high in [0.0, 200.0] {
+            let args: Vec<(f64, u8)> = cases
+                .iter()
+                .map(|&(a, o)| barrier_arg(a, o, k, high))
+                .collect();
+            let mut e: Vec<f64> = args.iter().map(|v| v.0).collect();
+            larmorx_core::math::exp_in_place(&mut e);
+            for ((&(a, o), &(arg, kind)), &x) in cases.iter().zip(&args).zip(&e) {
+                let one = if a.is_nan() || o.is_nan() || o == 0.0 {
+                    None
+                } else {
+                    let e = -k * a / o;
+                    Some(if e > 200.0 { high } else { barrier(e) })
+                };
+                let batch = match kind {
+                    BARRIER_NONE => None,
+                    BARRIER_LOW | BARRIER_HIGH0 => Some(0.0),
+                    BARRIER_HIGH200 => Some(200.0),
+                    _ => Some(larmorx_core::math::log1p(x)),
+                };
+                assert_eq!(
+                    one.map(f64::to_bits),
+                    batch.map(f64::to_bits),
+                    "{a} {o} {arg}"
+                );
+            }
+        }
     }
 }

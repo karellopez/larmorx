@@ -18,7 +18,7 @@ use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADLOOP, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
-use larmorx_freesurfer_core::sse::{add64, div, mul64, sqrt, sub, sub64};
+use larmorx_freesurfer_core::sse::{add64, div, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
 use larmorx_freesurfer_surf::aaa::MrisStatus;
 use larmorx_freesurfer_surf::coords::Io;
@@ -377,6 +377,52 @@ fn area_angle_sums(
     Ok((angle, neg, area))
 }
 
+/// `CURV_SCALE`: the curvature weight's scale in the SSE.
+const CURV_SCALE: f64 = 1000.0;
+
+/// `mrisComputeSphereError(mris, l_sphere, r0)`: 0 when `l_sphere` is 0; otherwise, over the
+/// unripped vertices in vertex order, the squared difference between `r0` and the vertex's distance
+/// from the middle of the surface's bounding box (`(lo + hi) / 2` in `float`; the distance in
+/// double), summed in double (not weighted: the SSE weighs it). FreeSurfer's loop is serial
+/// (`experimental`); the port computes the squares in blocks on the run's threads and sums them on
+/// one in vertex order.
+pub fn sphere_error(mris: &Mris, l_sphere: f64, r0: f64, threads: usize) -> f64 {
+    if fzero(l_sphere) {
+        return 0.0;
+    }
+    let half = |lo: f32, hi: f32| {
+        f64::from(larmorx_freesurfer_core::sse::div(
+            larmorx_freesurfer_core::sse::add(lo, hi),
+            2.0,
+        ))
+    };
+    let x0 = half(mris.xlo, mris.xhi);
+    let y0 = half(mris.ylo, mris.yhi);
+    let z0 = half(mris.zlo, mris.zhi);
+    let term = |vno: usize| -> Option<f64> {
+        let v = mris.vertex(vno);
+        if v.ripflag != 0 {
+            return None;
+        }
+        let x = sub64(f64::from(v.x), x0);
+        let y = sub64(f64::from(v.y), y0);
+        let z = sub64(f64::from(v.z), z0);
+        let r = sqrt64(add64(add64(mul64(x, x), mul64(y, y)), mul64(z, z)));
+        let del = sub64(r0, r);
+        Some(mul64(del, del))
+    };
+    const B: usize = 1024;
+    let n = nverts(mris);
+    let mut sse = 0.0f64;
+    let block = |b: usize| -> Vec<f64> { (b * B..n.min((b + 1) * B)).filter_map(term).collect() };
+    par::map_blocks_ordered(threads, n.div_ceil(B), block, |ts| {
+        for t in ts {
+            sse = add64(sse, t);
+        }
+    });
+    sse
+}
+
 /// `MRIScomputeSSE(mris, parms)`: the weighted sum of the error terms in FreeSurfer's order. With
 /// `FREESURFER_logSSE` set at its first call, every call prints `logSSE:<count> `, the distance
 /// state of vertex 0 when `l_dist` is set, each non-zero weighted term (`new <name> : <%f> `) and
@@ -399,7 +445,6 @@ pub fn compute_sse(
         ("l_nldist", parms.l_nldist),
         ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
-        ("l_curv", parms.l_curv),
         ("l_corr", parms.l_corr + parms.l_pcorr),
         ("l_intensity", parms.l_intensity),
         ("l_location", parms.l_location),
@@ -407,7 +452,6 @@ pub fn compute_sse(
         ("l_dura", parms.l_dura),
         ("l_histo", parms.l_histo),
         ("l_grad", parms.l_grad),
-        ("l_sphere", parms.l_sphere),
         ("l_shrinkwrap", parms.l_shrinkwrap),
         ("l_expandwrap", parms.l_expandwrap),
     ] {
@@ -444,8 +488,25 @@ pub fn compute_sse(
     } else {
         tangential_spring_energy(mris)
     };
+    let sse_curv = if dzero(f64::from(parms.l_curv)) {
+        0.0
+    } else {
+        crate::curv::quadratic_curvature_sse(g, io, mris, f64::from(parms.l_curv))?
+    };
+    let sse_sphere = if dzero(f64::from(parms.l_sphere)) {
+        0.0
+    } else {
+        sphere_error(
+            mris,
+            f64::from(parms.l_sphere),
+            f64::from(parms.a),
+            g.threads,
+        )
+    };
+    // `l_curv_scaled`: the curvature weight times CURV_SCALE (1000), in double
+    let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
-    let terms: [(&str, f64); 5] = [
+    let terms: [(&str, f64); 7] = [
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
@@ -454,6 +515,8 @@ pub fn compute_sse(
             "sse_tspring",
             mul64(f64::from(parms.l_tspring), sse_tspring),
         ),
+        ("sse_curv", mul64(l_curv_scaled, sse_curv)),
+        ("sse_sphere", mul64(f64::from(parms.l_sphere), sse_sphere)),
     ];
     let mut sse = 0.0f64;
     for &(_, t) in &terms {

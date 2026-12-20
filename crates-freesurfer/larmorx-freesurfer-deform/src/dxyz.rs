@@ -14,11 +14,12 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_1308;
 use larmorx_freesurfer_core::cstd::{atoi, fmt_f};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix_ops::fzero;
-use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sub};
+use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::{LogicProblemResponse, cope_with_logic_problem2};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::cols::PosRip;
@@ -594,24 +595,251 @@ pub fn tangential_spring_term(mris: &mut Mris, l_spring: f64) {
     }
 }
 
-/// `mrisTearStressedRegions(mris, parms)`: the positions saved (`TMP_VERTICES`), each vertex's
-/// `oripflag` set to its `ripflag`; without `explode_flag` the stress of each vertex (the mean
-/// distance to its 1-hop neighbours) changes nothing; then the ripped vertices' faces removed
-/// (`MRISremoveRipped`). The exploding form (links of vertices at or above `stressthresh` removed,
-/// `max stress = ...`) belongs to `mris_inflate -explode`, which is not ported yet.
+/// `mrisTearStressedRegions(mris, parms)`: FreeSurfer's count of its calls raised (a `static`, kept
+/// in `parms.tear_calls`); the positions saved (`TMP_VERTICES`), each vertex's `oripflag` set to its
+/// `ripflag` and the ripped vertices counted. Each vertex not ripped before the call (in vertex
+/// order) has a stress: the mean distance, in double, from its saved position to those of its 1-hop
+/// neighbours (`vnum`, as the list stands then) not ripped before the call. Without `explode_flag`
+/// it changes nothing. With it (`mris_inflate -explode`): the largest stress kept; a vertex whose
+/// stress is at least `stressthresh` is counted, makes the surface a patch and has its links
+/// removed ([`toprest::remove_link`]): all of them by default; FreeSurfer walks the list while each
+/// removal shortens it, so it removes every other one (FS-1308, `reproduce`). Then the ripped
+/// vertices' faces removed (`MRISremoveRipped`). With `explode_flag`: `max stress = <%2.2f>, nrip =
+/// <n>, nv = <nvertices>, nf = <nfaces>`; at the first call with a negative threshold the threshold
+/// becomes the largest stress (`!!!!!!!!! setting thresh flag to <%2.2f>`); from the first call on
+/// the Euler counts `euler # = v-e+f = 2g-2: <v> - <e> + <f> = <euler> --> <2 - euler> holes` (all
+/// on standard output).
 pub fn tear_stressed_regions(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
     mris: &mut Mris,
-    parms: &IntegrationParms,
+    parms: &mut IntegrationParms,
 ) -> Result<i32, Fatal> {
-    debug_assert_eq!(parms.explode_flag, 0, "the exploding form is not ported");
+    parms.tear_calls = parms.tear_calls.wrapping_add(1);
+    let ncalls = parms.tear_calls;
     positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    let mut nrip = 0i32;
     for vno in 0..nverts(mris) {
         let v = mris.vertex_mut(vno);
+        if v.ripflag != 0 {
+            nrip += 1;
+        }
         v.oripflag = v.ripflag;
     }
+    let explode = parms.explode_flag != 0;
+    let mut max_stress = 0.0f64;
+    if explode {
+        let reproduce = g.notices.reproduce();
+        let mut skipped = 0usize;
+        for vno in 0..nverts(mris) {
+            if mris.vertex(vno).oripflag != 0 {
+                continue;
+            }
+            let v = mris.vertex(vno);
+            let (x, y, z) = (f64::from(v.tx), f64::from(v.ty), f64::from(v.tz));
+            let (mut sd, mut n) = (0.0f64, 0i32);
+            for &m in nbrs(mris, vno, mris.topology(vno).vnum) {
+                let vn = mris.vertex(usize::try_from(m).expect("a neighbour outside the surface"));
+                if vn.oripflag != 0 {
+                    continue;
+                }
+                let dx = sub64(f64::from(vn.tx), x);
+                let dy = sub64(f64::from(vn.ty), y);
+                let dz = sub64(f64::from(vn.tz), z);
+                let d = sqrt64(add64(add64(mul64(dx, dx), mul64(dy, dy)), mul64(dz, dz)));
+                sd = add64(sd, d);
+                n += 1;
+            }
+            if n == 0 {
+                continue;
+            }
+            let stress = div64(sd, f64::from(n));
+            if stress > max_stress {
+                max_stress = stress;
+            }
+            if stress >= parms.stressthresh {
+                nrip += 1;
+                mris.patch = 1;
+                if reproduce {
+                    // FreeSurfer's walk: `for (m = 0; m < vt->vnum; m++)` over the shrinking list
+                    let mut m = 0usize;
+                    while m < usize::try_from(mris.topology(vno).vnum).unwrap_or(0) {
+                        let to = nbrs(mris, vno, mris.topology(vno).vnum)[m];
+                        toprest::remove_link(g, sg, io.err, mris, vno, to as usize);
+                        m += 1;
+                    }
+                } else {
+                    let list = nbrs(mris, vno, mris.topology(vno).vnum).to_vec();
+                    let walked = list.len().div_ceil(2);
+                    skipped += list.len() - walked;
+                    for to in list {
+                        toprest::remove_link(g, sg, io.err, mris, vno, to as usize);
+                    }
+                }
+            }
+        }
+        if skipped > 0 {
+            g.notices.add(
+                &FS_1308,
+                format!("mris_inflate -explode: every link of each torn vertex removed ({skipped} more than FreeSurfer, which removes every other one)"),
+            );
+        }
+    }
     toprest::remove_ripped(g, sg, io, mris)?;
+    if explode {
+        let _ = writeln!(
+            io.out,
+            "max stress = {}, nrip = {nrip}, nv = {}, nf = {}",
+            f(max_stress, 2),
+            mris.nvertices,
+            mris.nfaces
+        );
+        if ncalls == EXPLODE_ITER && parms.stressthresh < 0.0 {
+            parms.stressthresh = max_stress;
+            let _ = writeln!(
+                io.out,
+                "!!!!!!!!! setting thresh flag to {}",
+                f(parms.stressthresh, 2)
+            );
+        }
+        if ncalls >= EXPLODE_ITER {
+            let c = toprest::compute_euler_number(mris);
+            let _ = writeln!(
+                io.out,
+                "euler # = v-e+f = 2g-2: {} - {} + {} = {} --> {} holes",
+                c.nvertices,
+                c.nedges,
+                c.nfaces,
+                c.euler,
+                2 - c.euler
+            );
+        }
+    }
     Ok(NO_ERROR)
+}
+
+/// `mrisComputeExpansionTerm(mris, l_expand)`: nothing when `l_expand` is 0; each unripped vertex
+/// pushed along its normal by `l_expand` (in double, stored as `float`); the vertex `Gdiag_no`
+/// prints `v <vno> expansion term: (<%2.3f>, <%2.3f>, <%2.3f>)`.
+pub fn expansion_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_expand: f64) -> i32 {
+    if fzero(l_expand) {
+        return NO_ERROR;
+    }
+    for vno in 0..nverts(mris) {
+        let v = mris.vertex_mut(vno);
+        if v.ripflag != 0 {
+            continue;
+        }
+        let e = [
+            mul64(l_expand, f64::from(v.nx)),
+            mul64(l_expand, f64::from(v.ny)),
+            mul64(l_expand, f64::from(v.nz)),
+        ];
+        v.dx = add64(f64::from(v.dx), e[0]) as f32;
+        v.dy = add64(f64::from(v.dy), e[1]) as f32;
+        v.dz = add64(f64::from(v.dz), e[2]) as f32;
+        if vno as i32 == g.gdiag_no {
+            let _ = writeln!(
+                out,
+                "v {vno} expansion term: ({}, {}, {})",
+                f(e[0], 3),
+                f(e[1], 3),
+                f(e[2], 3)
+            );
+        }
+    }
+    NO_ERROR
+}
+
+/// `EXPLODE_ITER`: the tear's call from which the Euler counts are printed.
+const EXPLODE_ITER: i32 = 1;
+
+/// `mrisComputeSphereTerm(mris, l_sphere, radius, explode_flag)`: nothing when `l_sphere` is 0.
+/// The centre is the middle of the surface's bounding box (`(lo + hi) / 2` in `float`); a negative
+/// radius becomes the largest distance of an unripped vertex from it plus 1. Each unripped vertex
+/// at a nonzero distance `r` from the centre (in `float`) is pulled along its unit direction from
+/// the centre by `l_sphere` times `(radius - r) / radius` (1 with `explode_flag`), in double, stored
+/// as `float`; the vertex `Gdiag_no` prints `v <vno> sphere    term: (<dx>, <dy>, <dz>), r=<%2.2f>`
+/// (its gradient after the term). FreeSurfer's loop is serial; the port computes each vertex's pull
+/// on the run's threads and stores them in vertex order (no vertex reads another's).
+pub fn sphere_term(
+    g: &Globals,
+    out: &mut dyn Write,
+    mris: &mut Mris,
+    l_sphere: f64,
+    radius: f32,
+    explode_flag: i32,
+) -> i32 {
+    if fzero(l_sphere) {
+        return NO_ERROR;
+    }
+    let half = |lo: f32, hi: f32| div(add(lo, hi), 2.0);
+    let x0 = half(mris.xlo, mris.xhi);
+    let y0 = half(mris.ylo, mris.yhi);
+    let z0 = half(mris.zlo, mris.zhi);
+    let n = nverts(mris);
+    let mut radius = radius;
+    let dist = |x: f32, y: f32, z: f32| -> f32 {
+        let (x, y, z) = (sub(x, x0), sub(y, y0), sub(z, z0));
+        sqrt(add(add(mul(x, x), mul(y, y)), mul(z, z)))
+    };
+    if radius < 0.0 {
+        radius = 0.0;
+        for vno in 0..n {
+            let v = mris.vertex(vno);
+            if v.ripflag != 0 {
+                continue;
+            }
+            let r = dist(v.x, v.y, v.z);
+            if r > radius {
+                radius = r;
+            }
+        }
+        radius = add(radius, 1.0);
+    }
+    let gdiag_no = g.gdiag_no;
+    let value = |m: &Mris, vno: usize| -> Option<(f32, [f32; 3])> {
+        let v = m.vertex(vno);
+        if v.ripflag != 0 {
+            return None;
+        }
+        let (x, y, z) = (sub(v.x, x0), sub(v.y, y0), sub(v.z, z0));
+        let r = sqrt(add(add(mul(x, x), mul(y, y)), mul(z, z)));
+        if fzero(f64::from(r)) {
+            return None;
+        }
+        let (x, y, z) = (div(x, r), div(y, r), div(z, r));
+        let r = if explode_flag != 0 {
+            1.0
+        } else {
+            div(sub(radius, r), radius)
+        };
+        let k = mul64(f64::from(r), l_sphere);
+        let d = [
+            add64(f64::from(v.dx), mul64(k, f64::from(x))) as f32,
+            add64(f64::from(v.dy), mul64(k, f64::from(y))) as f32,
+            add64(f64::from(v.dz), mul64(k, f64::from(z))) as f32,
+        ];
+        Some((r, d))
+    };
+    let mut lines = Vec::new();
+    par::map_store(g.threads.max(1), n, mris, value, |m, vno, t| {
+        let Some((r, d)) = t else { return };
+        let v = m.vertex_mut(vno);
+        (v.dx, v.dy, v.dz) = (d[0], d[1], d[2]);
+        if vno as i32 == gdiag_no {
+            lines.push(format!(
+                "v {vno} sphere    term: ({}, {}, {}), r={}",
+                f(f64::from(d[0]), 3),
+                f(f64::from(d[1]), 3),
+                f(f64::from(d[2]), 3),
+                f(f64::from(r), 2)
+            ));
+        }
+    });
+    for l in lines {
+        let _ = writeln!(out, "{l}");
+    }
+    NO_ERROR
 }

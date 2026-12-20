@@ -20,18 +20,21 @@
 //! `-T`; `avg radius = ..., total surface area = ...`; the neighbourhood (`nbrs`, 2) with its
 //! distances, the positions and normals kept as the white surface's, the metric properties
 //! stored, the positions averaged `navgs` times (0), the brain's area rescaled; the inflation
-//! (fs.deform's [`inflate_brain`]); `writing inflated surface to <out>`, the surface centred and
+//! (fs.deform's [`inflate_brain`]; with `-explode` the surface first becomes a patch whose mean
+//! curvature, averaged 10 times, is kept in `d`), or with a sphere weight and no `-explode` the
+//! inflation to a sphere (fs.deform's [`inflate_to_sphere`]); `writing inflated surface to <out>`,
+//! the surface centred and
 //! (unless `-scale 0`) rescaled, written; the sulcal depth made zero-mean (unless `-mm`) and,
 //! unless `-no-save-sulc`, written as `<folder of out>/<lh|rh>.<sulc>`; the resource usage on
 //! standard output (and into the `-rusage` file), `inflation took <minutes> minutes`, status 0.
 //!
-//! Not ported yet (the program ends with an error naming them): `-sphere` without `-explode`
-//! (`MRISinflateToSphere`), `-explode`, `-lm`, `-curv`.
+//! Every path is ported (relay 71 of track D: `-sphere`, `-explode`, `-lm`, `-curv`).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mris-inflate.md`):
 //! FS-1305 (an option's value missing: a crash), FS-134 (an output name of 1,024 bytes or more:
 //! its folder copied past a 1,024-byte buffer), FS-1303 (the distance error's list of zero
-//! distances).
+//! distances), FS-1306 (the curvature's SSE dropped), FS-1307 (`-explode` stops at its first
+//! step), FS-1308 (the tear removes every other link), FS-1309 (`qcurv.dat` not checked).
 
 use std::io::Write;
 
@@ -41,7 +44,7 @@ use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
-use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
+use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::system;
@@ -50,7 +53,7 @@ use larmorx_freesurfer_core::utils::{
     file_name_only, file_name_path, nint, print_rusage, stricmp, write_rusage,
 };
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
-use larmorx_freesurfer_deform::inflate::inflate_brain;
+use larmorx_freesurfer_deform::inflate::{inflate_brain, inflate_to_sphere};
 use larmorx_freesurfer_deform::parms::{
     EPSILON, INTEGRATE_LINE_MINIMIZE, INTEGRATE_MOMENTUM, IPFLAG_HVARIABLE, IntegrationParms,
     NO_PROJECTION,
@@ -60,7 +63,8 @@ use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::WHITE_VERTICES;
 use larmorx_freesurfer_surf::{
-    curvfile, metric, mp, mp_slow, mrisurf, nbhd, positions, props11, readwrite,
+    curvfile, metric, mp, mp_slow, mrisurf, nbhd, positions, props5, props6, props10, props11,
+    readwrite, valcopy,
 };
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -616,10 +620,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     metric::average_vertex_positions(g, &mut io, &mut mris, o.navgs)?;
     mp::scale_brain_area(g, &mut sg, &mut io, &mut mris)?;
     if fzero(f64::from(o.parms.l_sphere)) || o.parms.explode_flag > 0 {
+        if o.parms.explode_flag != 0 {
+            // the exploding form: a patch, its mean curvature averaged 10 times kept in `d` (the
+            // patch snapshots write it)
+            mris.patch = 1;
+            mp::compute_metric_properties(g, &mut sg, &mut io, &mut mris)?;
+            props6::compute_second_fundamental_form(g, &mut sg, &mut io, r.dir, &mut mris)?;
+            props5::use_mean_curvature(&mut mris);
+            props10::mris_average_curvatures(&mut mris, 10);
+            valcopy::curv_to_d(&mut mris);
+        }
         inflate_brain(g, &mut sg, &mut io, r.dir, &mut mris, &mut o.parms)?;
     } else {
-        let msg = format!("{NAME}: -sphere (MRISinflateToSphere) is not ported yet (larmorx)");
-        log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+        inflate_to_sphere(g, &mut sg, &mut io, r.dir, &mut mris, &mut o.parms)?;
     }
     let _ = writeln!(io.err, "writing inflated surface to {out_fname}");
     coords::center(&mut mris);

@@ -13,8 +13,9 @@ file the run leaves in its folder, provenance aside (``larmorx_validation.freesu
 same_result``; the ``-rusage`` file by name only). A case is refused when it would give the
 official program a diagnostic setting (an option starting with ``-v`` or ``-w``, or ``DIAG`` in
 the environment): its licence check prints the licence file from a diagnostic level of 1. The
-paths not ported yet (``-explode``, ``-sphere``, ``-lm``, ``-curv``), the diagnostic options and a
-sulcal-depth name cut at 1,023 bytes (no file system takes it) run on the port only.
+diagnostic options and a sulcal-depth name cut at 1,023 bytes (no file system takes it) run on the
+port only; every other path is compared (``-explode``, ``-sphere``, ``-lm``, ``-curv`` since relay
+71 of track D).
 
     python -P validation/probes/fs-inflate/check.py <larmorx-freesurfer> [--only <case,...>]
     python -P validation/probes/fs-inflate/check.py --golden
@@ -109,12 +110,34 @@ CASES = [
     ("missing3", ["-name"], False),
     ("noinput", ["nosuch.in", "lh.out"], False),
     ("trunc", ["-sulc", Y1021, "-n", "1", "lh.in", "lh.inflated"], True),
-    ("explode", ["-explode", "2", "lh.in", "lh.inflated"], True),
-    ("sphere", ["-sphere", "0.5", "lh.in", "lh.inflated"], True),
-    ("lm", ["-lm", "lh.in", "lh.inflated"], True),
-    ("curv", ["-curv", "0.5", "lh.in", "lh.inflated"], True),
+    ("explode", ["-explode", "2", "lh.in", "lh.inflated"], False),
+    ("explodeneg", ["-explode", "-1", "lh.in", "lh.inflated"], False),
+    ("explode0", ["-explode", "2", "-n", "0", "lh.in", "lh.inflated"], False),
+    ("explodeaneg", ["-explode", "3", "-a", "-1", "-sphere", "0.5", "rh.in", "rh.inflated"],
+     False),
+    ("sphere", ["-sphere", "0.5", "lh.in", "lh.inflated"], False),
+    ("spherelm", ["-sphere", "0.5", "-lm", "-n", "2", "lh.in", "lh.inflated"], False),
+    ("spheresse", ["-sphere", "1", "-curv", "0.5", "-spring", "0.2", "-tspring", "0.2", "-angle",
+                   "0.1", "-n", "3", "rh.in", "rh.inflated"], False, {"FREESURFER_logSSE": "1"}),
+    ("spheretol", ["-sphere", "1", "-tol", "70", "lh.in", "lh.inflated"], False),
+    ("spherea0", ["-sphere", "0.5", "-a", "0", "-n", "3", "lh.in", "lh.inflated"], False),
+    ("sphereaneg", ["-sphere", "0.5", "-a", "-1", "lh.in", "lh.inflated"], False),
+    ("lm", ["-lm", "lh.in", "lh.inflated"], False),
+    ("lmsprings", ["-lm", "-spring", "0.5", "-tspring", "0.5", "-n", "5", "lh.in", "lh.inflated"],
+     False),
+    ("lmcurv", ["-lm", "-curv", "0.5", "-n", "3", "lh.in", "lh.inflated"], False,
+     {"FREESURFER_logSSE": "1"}),
+    ("lmdt", ["-lm", "-dt", "0.5", "-n", "2", "lh.in", "lh.inflated"], False),
+    ("curv", ["-curv", "0.5", "lh.in", "lh.inflated"], False),
+    ("curvneg", ["-curv", "-2", "-n", "4", "rh.in", "rh.inflated"], False),
     ("vdiag", ["-v", "5", "-n", "1", "lh.in", "lh.inflated"], True),
+    ("vdiagcurv", ["-v", "5", "-curv", "0.5", "-sphere", "0.5", "-explode", "2", "-n", "1",
+                   "lh.in", "lh.inflated"], True),
+    ("vdiagsphere", ["-v", "7", "-sphere", "0.5", "-curv", "0.5", "-n", "1", "lh.in",
+                     "lh.inflated"], True),
     ("wdiag", ["-w", "2", "-n", "2", "lh.in", "lh.inflated"], True),
+    ("wdiagexplode", ["-w", "1", "-explode", "2", "lh.in", "lh.inflated"], True),
+    ("wdiagsphere", ["-w", "5", "-sphere", "0.5", "-n", "5", "lh.in", "lh.inflated"], True),
 ]  # fmt: skip
 
 

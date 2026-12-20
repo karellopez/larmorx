@@ -14,19 +14,25 @@ use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix_ops::fzero;
-use larmorx_freesurfer_core::sse::{div, mul64, sqrt, sqrt64};
+use larmorx_freesurfer_core::sse::{div, div64, mul64, sqrt, sqrt64};
 use larmorx_freesurfer_core::utils::file_name_path;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::{
-    metric, mp, props, props2, props4, props7, readwrite, sfile, toprest, valmarks,
+    curvfile, metric, mp, props, props2, props4, props7, readwrite, sfile, toprest, valcopy,
+    valfile, valmarks,
 };
 
-use crate::dxyz;
-use crate::parms::{INTEGRATE_MOMENTUM, IntegrationParms, log_integration_parms};
+use larmorx_core::defects::FS_1307;
+
+use crate::parms::{
+    INTEGRATE_ADAPTIVE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM, IntegrationParms,
+    log_integration_parms,
+};
 use crate::sse::compute_sse;
 use crate::timestep::momentum_time_step;
+use crate::{curv, dxyz, linemin};
 
 /// `STRLEN`.
 const STRLEN: usize = 1024;
@@ -61,9 +67,11 @@ fn f(x: f64, p: usize) -> String {
 /// %04d>.geo`, else `<base><t %04d>` (each cut at 1,023 bytes with `mrisWriteSnapshot:
 /// Truncation on line <line>`). With `DIAG_SHOW` `writing <name>` (no line end) on standard
 /// output; the surface written (`MRISwrite`); with `DIAG_SHOW` `done.`. With verbose diagnostics
-/// and an area weight, the area error as `<base><t %04d>.area_error`. A patch's snapshot (its
-/// patch file and curvature) belongs to `mris_inflate -explode` (not ported yet), as do the
-/// thickness weights' vector field, a parameterized sphere's and the correlation's files.
+/// and an area weight, the area error as `<base><t %04d>.area_error`. A patch (`mris_inflate
+/// -explode`) is written as a surface, then `\nwriting patch to <name>.patch` and its patch file
+/// (`MRISwritePatch`), then its `d` values as its curvature (`MRISdToCurv`), `\nwriting curvature to
+/// <name>.curv` and that curvature file (`MRISwriteCurvature`), all on standard output. The
+/// thickness weights' vector field and a parameterized sphere's files are not ported yet.
 pub fn write_snapshot(
     g: &mut Globals,
     io: &mut Io,
@@ -95,16 +103,26 @@ pub fn write_snapshot(
     if show {
         let _ = write!(io.out, "writing {fname}");
     }
-    if mris.patch != 0
-        || parms.l_thick_normal > 0.0
+    if mris.patch != 0 {
+        // the surface, then its patch and its `d` values as a curvature beside it
+        readwrite::write(g, io, dir, mris, &fname)?;
+        let patch = format!("{fname}.patch");
+        let _ = writeln!(io.out, "\nwriting patch to {patch}");
+        valfile::write_patch(g, io, dir, mris, &patch);
+        let curv = format!("{fname}.curv");
+        valcopy::d_to_curv(mris);
+        let _ = writeln!(io.out, "\nwriting curvature to {curv}");
+        curvfile::write_curvature(g, io, dir, mris, &curv, None)?;
+    } else if parms.l_thick_normal > 0.0
         || parms.l_thick_parallel > 0.0
         || parms.l_thick_min > 0.0
         || parms.l_thick_spring != 0.0
     {
-        let msg = "mrisWriteSnapshot: a patch's or a thickness field's snapshot is not ported yet (larmorx)";
+        let msg = "mrisWriteSnapshot: a thickness field's snapshot is not ported yet (larmorx)";
         log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
+    } else {
+        readwrite::write(g, io, dir, mris, &fname)?;
     }
-    readwrite::write(g, io, dir, mris, &fname)?;
     if show {
         let _ = writeln!(io.out, "done.");
     }
@@ -167,6 +185,83 @@ fn open_log(
     }
 }
 
+/// The integration types no ported caller reaches and the weights `MRISinflateBrain` (`sphere`
+/// false) or `MRISinflateToSphere` (`sphere` true) would read without a ported term: an error naming
+/// the first (`<function>: <what> is not ported yet (larmorx)`, `ERROR_BADPARM`).
+fn refuse_unported(
+    g: &mut Globals,
+    io: &mut Io,
+    parms: &IntegrationParms,
+    function: &str,
+    sphere: bool,
+) -> Result<(), Fatal> {
+    let mut list = vec![
+        (
+            "the line search (mrisLineMinimizeSearch)",
+            parms.integration_type == INTEGRATE_LM_SEARCH,
+        ),
+        (
+            "the adaptive time step (mrisAdaptiveTimeStep)",
+            parms.integration_type == INTEGRATE_ADAPTIVE,
+        ),
+        (
+            "the nonlinear spring term",
+            !fzero(f64::from(parms.l_nlspring)),
+        ),
+        (
+            "the nonlinear tangential spring term",
+            !fzero(f64::from(parms.l_nltspring)),
+        ),
+        ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
+    ];
+    if sphere {
+        list.push((
+            "the repulsive ratio term",
+            !fzero(f64::from(parms.l_repulse_ratio)),
+        ));
+        list.push(("the convexity term", !fzero(f64::from(parms.l_convex))));
+    } else {
+        list.push((
+            "the nonlinear distance term",
+            !fzero(f64::from(parms.l_nldist)),
+        ));
+    }
+    for (what, unported) in list {
+        if unported {
+            let msg = format!("{function}: {what} is not ported yet (larmorx)");
+            log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+        }
+    }
+    Ok(())
+}
+
+/// The integration step of `MRISinflateBrain` and `MRISinflateToSphere`: the momentum step
+/// (`MRISmomentumTimeStep(mris, momentum, dt, tol, 0)`, its `float` arguments) for
+/// `INTEGRATE_MOMENTUM`, the line minimization ([`linemin::line_minimize`]) for every other type
+/// (the line search and the adaptive step are refused before: [`refuse_unported`]).
+fn time_step(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<f64, Fatal> {
+    if parms.integration_type == INTEGRATE_MOMENTUM {
+        return momentum_time_step(
+            g,
+            sg,
+            io,
+            mris,
+            parms.momentum as f32,
+            parms.dt as f32,
+            parms.tol as f32,
+            0.0,
+        );
+    }
+    linemin::line_minimize(g, sg, io, dir, mris, parms)
+}
+
 /// `MRISinflateBrain(mris, parms)`.
 ///
 /// A quadrangle file's triangle links removed. With `DIAG_WRITE` the log `<base_name>.out`
@@ -205,37 +300,7 @@ pub fn inflate_brain(
     mris: &mut Mris,
     parms: &mut IntegrationParms,
 ) -> Result<i32, Fatal> {
-    for (what, unported) in [
-        ("the exploding form (-explode)", parms.explode_flag != 0),
-        (
-            "a line minimization or adaptive step (-lm)",
-            parms.integration_type != INTEGRATE_MOMENTUM,
-        ),
-        ("the sphere term", !fzero(f64::from(parms.l_sphere))),
-        ("the expansion term", !fzero(f64::from(parms.l_expand))),
-        (
-            "the curvature term (-curv)",
-            !fzero(f64::from(parms.l_curv)),
-        ),
-        (
-            "the nonlinear spring term",
-            !fzero(f64::from(parms.l_nlspring)),
-        ),
-        (
-            "the nonlinear tangential spring term",
-            !fzero(f64::from(parms.l_nltspring)),
-        ),
-        ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
-        (
-            "the nonlinear distance term",
-            !fzero(f64::from(parms.l_nldist)),
-        ),
-    ] {
-        if unported {
-            let msg = format!("MRISinflateBrain: {what} is not ported yet (larmorx)");
-            log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
-        }
-    }
+    refuse_unported(g, io, parms, "MRISinflateBrain", false)?;
     let write_iterations = parms.write_iterations;
     toprest::remove_triangle_links(g, sg, io, mris)?;
     let dwrite = g.gdiag & DIAG_WRITE != 0;
@@ -306,23 +371,34 @@ pub fn inflate_brain(
         let mut n = parms.start_t;
         while n < parms.start_t.wrapping_add(niterations) {
             dxyz::tear_stressed_regions(g, sg, io, mris, parms)?;
+            if parms.explode_flag != 0 {
+                metric::set_orig_area(mris);
+                if mris.dist_alloced_flags != 0 {
+                    g.notices.add(
+                        &FS_1307,
+                        "mris_inflate -explode: the torn surface's renumbering refuses its vertex distances (FreeSurfer's failed assertion): the run ends here",
+                    );
+                }
+                toprest::renumber_removing_ripped_faces_and_vertices(g, sg, io, mris)?;
+            }
             valmarks::clear_gradient(mris);
             dxyz::distance_term(g, sg, io, dir, mris, parms)?;
+            dxyz::sphere_term(
+                g,
+                io.out,
+                mris,
+                f64::from(parms.l_sphere),
+                parms.a,
+                parms.explode_flag,
+            );
+            dxyz::expansion_term(g, io.out, mris, f64::from(parms.l_expand));
             props7::average_gradients(g, sg, io, mris, n_averages);
             dxyz::normal_spring_term(mris, f64::from(parms.l_nspring));
             dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
+            curv::quadratic_curvature_term(g, io, dir, mris, f64::from(parms.l_curv))?;
             dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
             dxyz::normalized_spring_term(g, io.out, mris, f64::from(parms.l_spring_norm));
-            let delta_t = momentum_time_step(
-                g,
-                sg,
-                io,
-                mris,
-                parms.momentum as f32,
-                parms.dt as f32,
-                parms.tol as f32,
-                0.0,
-            )?;
+            let delta_t = time_step(g, sg, io, dir, mris, parms)?;
             props4::track_total_distance(mris, true);
             mp::compute_metric_properties(g, sg, io, mris)?;
             compute_sse(g, io, mris, parms)?;
@@ -385,6 +461,177 @@ pub fn inflate_brain(
     }
     sg.mp_release();
     let _ = write!(io.out, "\ninflation complete.\n");
+    if dwrite {
+        parms.fp = None;
+    }
+    Ok(NO_ERROR)
+}
+
+/// `MRISinflateToSphere(mris, parms)` (`utils/mrisurf_integrate.cpp` lines 2961-3092; relay 71 of
+/// track D, for `mris_inflate -sphere`).
+///
+/// `Entering MRISinflateToSphere()` on standard output; a quadrangle file's triangle links removed.
+/// With `DIAG_WRITE` the log `<rh|lh>.<base_name>.out` (`rh` for a right hemisphere, else `lh`; cut
+/// at 1,023 bytes with `MRISinflateToSphere: Truncation on line 2980`) opened when no log is open
+/// (`w`, or `a` when `start_t` is not 0) and the parameters logged; with `DIAG_SHOW` logged on
+/// standard error. The metric properties computed and stored as the reference. The RMS radial
+/// error: the root of the sphere error ([`crate::sse::sphere_error`] with weight 1 and radius
+/// `parms.a`) over the vertex count; `inflating to sphere (rms error < <tol a / 100 %2.2f>)`. With
+/// `write_iterations` and `DIAG_WRITE` (and `start_t` 0) snapshot 0. The SSE (its value unused).
+/// When `start_t` is 0: `000: dt: 0.0000, rms radial error=<%2.3f>, avgs=<n>` (and in the log),
+/// the curvature cleared (it collects the sulcal depth).
+///
+/// Then, for `n_averages` from `parms.n_averages` down by quarters to 0 (nothing when negative),
+/// with `parms.n_averages` set to it and `parms.dt` to `(sqrtf(n_averages) + 1) * dt` (the first
+/// `dt`), up to `niterations` steps numbered on from `start_t`: the gradient cleared; the distance,
+/// sphere and expansion terms; the tangential spring term; the gradient averaged `n_averages`
+/// times; the spring and normalized spring terms; the integration step (momentum or line
+/// minimization); the step's normal component added to the curvature (`mrisTrackTotalDistance`);
+/// the metric properties; the SSE; the RMS radial error. Every 5th step `<n %03d>/<last>: dt:
+/// <%2.4f>, rms radial error=<%2.3f>, avgs=<n>` (and in the log without `/<last>`); with
+/// `write_iterations` and `DIAG_WRITE` a snapshot every `write_iterations` steps; the steps end
+/// once `100 rms / a` is below `tol`, and so do the passes; `start_t` keeps the step reached;
+/// between passes `reducing # of averages to <n / 4>`. Then `\nspherical inflation complete.`, the
+/// log closed.
+pub fn inflate_to_sphere(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<i32, Fatal> {
+    let _ = writeln!(io.out, "Entering MRISinflateToSphere()");
+    refuse_unported(g, io, parms, "MRISinflateToSphere", true)?;
+    toprest::remove_triangle_links(g, sg, io, mris)?;
+    let write_iterations = parms.write_iterations;
+    let dwrite = g.gdiag & DIAG_WRITE != 0;
+    let show = g.gdiag & DIAG_SHOW != 0;
+    if dwrite {
+        let hemi = if mris.hemisphere == RIGHT_HEMISPHERE {
+            "rh"
+        } else {
+            "lh"
+        };
+        let fname = bounded(
+            io.err,
+            format!("{hemi}.{}.out", parms.base_name),
+            "MRISinflateToSphere",
+            2980,
+        );
+        if parms.fp.is_none() {
+            open_log(io, dir, parms, &fname, parms.start_t != 0)?;
+        }
+        let first = !parms.log_first_done;
+        parms.log_first_done = true;
+        if let Some(mut fp) = parms.fp.take() {
+            log_integration_parms(g, io.env, &mut fp, mris, parms, first);
+            parms.fp = Some(fp);
+        }
+    }
+    if show {
+        let first = !parms.log_first_done;
+        parms.log_first_done = true;
+        log_integration_parms(g, io.env, &mut *io.err, mris, parms, first);
+    }
+    sg.mp_retain();
+    mp::compute_metric_properties(g, sg, io, mris)?;
+    let niterations = parms.niterations;
+    metric::store_metric_properties(mris);
+    let a = f64::from(parms.a);
+    let radial = |g: &Globals, mris: &Mris| {
+        sqrt64(div64(
+            crate::sse::sphere_error(mris, 1.0, a, g.threads),
+            f64::from(mris.nvertices),
+        ))
+    };
+    let mut rms = radial(g, mris);
+    let _ = writeln!(
+        io.out,
+        "inflating to sphere (rms error < {})",
+        f(div64(mul64(parms.tol, a), 100.0), 2)
+    );
+    if parms.start_t == 0 && parms.write_iterations > 0 && dwrite {
+        write_snapshot(g, io, dir, mris, parms, 0)?;
+    }
+    compute_sse(g, io, mris, parms)?;
+    let mut n_averages = parms.n_averages;
+    if parms.start_t == 0 {
+        let _ = writeln!(
+            io.out,
+            "000: dt: 0.0000, rms radial error={}, avgs={n_averages}",
+            f(f64::from(rms as f32), 3)
+        );
+        if dwrite && let Some(fp) = parms.fp.as_mut() {
+            let _ = writeln!(
+                fp,
+                "000: dt: 0.0000, rms radial error={}, avgs={n_averages}",
+                f(rms, 3)
+            );
+        }
+        metric::clear_curvature(mris);
+    }
+    let base_dt = parms.dt;
+    while n_averages >= 0 {
+        parms.n_averages = n_averages;
+        let root = larmorx_freesurfer_core::sse::add(sqrt(n_averages as f32), 1.0);
+        parms.dt = mul64(f64::from(root), base_dt);
+        let last = parms.start_t.wrapping_add(niterations);
+        let mut n = parms.start_t;
+        while n < last {
+            valmarks::clear_gradient(mris);
+            dxyz::distance_term(g, sg, io, dir, mris, parms)?;
+            dxyz::sphere_term(
+                g,
+                io.out,
+                mris,
+                f64::from(parms.l_sphere),
+                parms.a,
+                parms.explode_flag,
+            );
+            dxyz::expansion_term(g, io.out, mris, f64::from(parms.l_expand));
+            dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
+            props7::average_gradients(g, sg, io, mris, n_averages);
+            dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
+            dxyz::normalized_spring_term(g, io.out, mris, f64::from(parms.l_spring_norm));
+            let delta_t = time_step(g, sg, io, dir, mris, parms)?;
+            props4::track_total_distance(mris, false);
+            mp::compute_metric_properties(g, sg, io, mris)?;
+            compute_sse(g, io, mris, parms)?;
+            rms = radial(g, mris);
+            if (n + 1) % 5 == 0 {
+                let dt = f(f64::from(delta_t as f32), 4);
+                let r = f(f64::from(rms as f32), 3);
+                let _ = writeln!(
+                    io.out,
+                    "{:03}/{last}: dt: {dt}, rms radial error={r}, avgs={n_averages}",
+                    n + 1
+                );
+                if dwrite && let Some(fp) = parms.fp.as_mut() {
+                    let _ = writeln!(
+                        fp,
+                        "{:03}: dt: {dt}, rms radial error={r}, avgs={n_averages}",
+                        n + 1
+                    );
+                }
+            }
+            if parms.write_iterations > 0 && (n + 1) % write_iterations == 0 && dwrite {
+                write_snapshot(g, io, dir, mris, parms, n + 1)?;
+            }
+            if div64(mul64(100.0, rms), a) < parms.tol {
+                break;
+            }
+            n += 1;
+        }
+        parms.start_t = n;
+        if n_averages == 0 || div64(mul64(100.0, rms), a) < parms.tol {
+            break;
+        }
+        let _ = writeln!(io.out, "reducing # of averages to {}", n_averages / 4);
+        n_averages /= 4;
+    }
+    sg.mp_release();
+    let _ = write!(io.out, "\nspherical inflation complete.\n");
     if dwrite {
         parms.fp = None;
     }

@@ -123,6 +123,8 @@ pub struct IntegrationParms {
     pub min_dist: f64,
     pub stressthresh: f64,
     pub explode_flag: i32,
+    /// `mrisTearStressedRegions`' static count of its calls (one run, one count).
+    pub tear_calls: i32,
     /// `parms->fp`: the log file (`INTEGRATION_PARMS_openFp`), written unbuffered.
     pub fp: Option<std::fs::File>,
     /// `mrisLogIntegrationParms`' `static int first` (the run's: its first log adds the long

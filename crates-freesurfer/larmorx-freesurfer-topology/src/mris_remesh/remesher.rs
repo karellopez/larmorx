@@ -69,9 +69,9 @@ impl Cx<'_> {
     /// the abort (`reproduce`: status 134, the run's standard output not written out lost) or, by
     /// default, status 1 (FS-1520).
     pub fn fail(&mut self, line: u32, function: &str, test: &str) -> Fatal {
-        let _ = write!(
+        let _ = writeln!(
             self.err,
-            "mris_remesh: {BUILD_ROOT}/mris_remesh/remesher.cpp:{line}: {function}: Assertion `{test}' failed.\n"
+            "mris_remesh: {BUILD_ROOT}/mris_remesh/remesher.cpp:{line}: {function}: Assertion `{test}' failed."
         );
         let _ = self.err.flush();
         self.g.notices.add(
@@ -475,7 +475,9 @@ pub struct PQueue {
     greater: bool,
 }
 
-/// `std::pair<double, int>`'s `operator<`.
+/// `std::pair<double, int>`'s `operator<` (written as C++ writes it: with NaN lengths the negated
+/// comparison is what decides).
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn pair_less(a: (f64, i32), b: (f64, i32)) -> bool {
     a.0 < b.0 || (!(b.0 < a.0) && a.1 < b.1)
 }
@@ -1406,9 +1408,9 @@ impl Remesher {
         }
     }
 
-    /// `insertVertexOnEdge(Vector(v1, v2, w))`: a point on edge `v1`-`v2` (at `w * v1 + (1 - w)
-    /// * v2`), the edge and its triangles split; the tables updated but `v_to_t`. Returns the
-    /// new point's number.
+    /// `insertVertexOnEdge(Vector(v1, v2, w))`: a point on edge `v1`-`v2` (`w` times `v1` plus
+    /// `1 - w` times `v2`), the edge and its triangles split; the tables updated but `v_to_t`.
+    /// Returns the new point's number.
     fn insert_vertex_on_edge(&mut self, cx: &mut Cx, v1o: i32, v2o: i32, wo: f64) -> Res<i32> {
         let (mut v1, mut v2) = (v1o, v2o);
         if v1 > v2 {
@@ -1921,35 +1923,23 @@ impl Remesher {
                 F_REPLACE,
                 "e_to_v[edge][0] == vold || e_to_v[edge][1] == vold"
             );
-            let vother;
-            if ev[0] == vold {
-                if ev[1] == vnew {
-                    continue;
-                }
-                if vtip0 >= 0 && ev[1] == vtip0 {
-                    continue;
-                }
-                if vtip1 >= 0 && ev[1] == vtip1 {
-                    continue;
-                }
-                if !simulate {
-                    self.e_to_v[eu].v[0] = vnew;
-                }
-                vother = ev[1];
+            // the stored vold's slot and the other end (FreeSurfer's two symmetric branches)
+            let (slot, vother) = if ev[0] == vold {
+                (0, ev[1])
             } else {
-                if ev[0] == vnew {
-                    continue;
-                }
-                if vtip0 >= 0 && ev[0] == vtip0 {
-                    continue;
-                }
-                if vtip1 >= 0 && ev[0] == vtip1 {
-                    continue;
-                }
-                if !simulate {
-                    self.e_to_v[eu].v[1] = vnew;
-                }
-                vother = ev[0];
+                (1, ev[0])
+            };
+            if vother == vnew {
+                continue;
+            }
+            if vtip0 >= 0 && vother == vtip0 {
+                continue;
+            }
+            if vtip1 >= 0 && vother == vtip1 {
+                continue;
+            }
+            if !simulate {
+                self.e_to_v[eu].v[slot] = vnew;
             }
             check!(cx, vother != vold, 1827, F_REPLACE, "vother != vold");
             check!(cx, vother != vnew, 1828, F_REPLACE, "vother != vnew");

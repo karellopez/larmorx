@@ -13,6 +13,7 @@
 # (talairach.m3z decompressed, talairach.label_intensities.txt) are the same (track A's relay 69). Run it inside a
 # memory box (scripts/orchestration/boxed.sh, about 3 GiB a side); no diagnostic level is set on the official program.
 # LX_UPSTREAM_DEFECTS=fix times the port's default mode instead of reproduce (relay 72); the lines name the mode.
+# VENTRICLES=-bigventricles puts that option in place of the call's -nobigventricles (relay 76).
 set -u
 B=$1; N=$2; shift 2
 TH=()
@@ -32,7 +33,7 @@ prep() {
   cp "$MRI/norm.mgz" "$MRI/brainmask.mgz" "$T/$1/"
   cp "$MRI/transforms/talairach.lta" "$T/$1/transforms/"
 }
-ARGS="$PRE -nobigventricles -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz $FSH/average/RB_all_2020-01-02.gca transforms/talairach.m3z"
+ARGS="$PRE ${VENTRICLES:--nobigventricles} -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz $FSH/average/RB_all_2020-01-02.gca transforms/talairach.m3z"
 t() { local s e rc; s=$(date +%s.%N); "$@" > out.txt 2> err.txt; rc=$?; e=$(date +%s.%N); printf "rc=%s %.1f" "$rc" "$(echo "$e - $s" | bc)"; }
 same() {
   python3 - "$1" "$2" <<'PY'

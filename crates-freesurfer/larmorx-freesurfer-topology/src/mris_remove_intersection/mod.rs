@@ -8,9 +8,9 @@
 //! the intersecting vertices), `-notches` (`GetNotches`: the notches of a white surface as a point
 //! set and a cluster volume) and `-remove-hah` (high-angle hinges smoothed away).
 //!
-//! - [`main`]: the program (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`,
-//!   `print_version`), its entry point [`main::run`];
-//! - [`notches`]: `GetNotches`.
+//! - [`main`] holds the program (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`,
+//!   `print_version`) and its entry point [`main::run`];
+//! - [`notches`] holds `GetNotches`.
 //!
 //! The removal itself is fs.deform's `larmorx_freesurfer_deform::intersect`
 //! (`MRISremoveIntersections`), the hinges' `larmorx_freesurfer_deform::hinges`

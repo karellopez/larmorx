@@ -109,6 +109,23 @@ TRIAL_HEADS = tuple(HEADS)
 #: the limits move by less than 1e-5 mm).
 T_ONE_SIDED_95 = {1: 6.3138, 2: 2.9200, 3: 2.3534, 4: 2.1318, 5: 2.0150, 6: 1.9432, 7: 1.8946,
                   8: 1.8595, 9: 1.8331}  # fmt: skip
+#: The whole-trial rule (the user's decision of 2026-12-17 evening, "Whole trial at 95 %"; designed in
+#: relay 37 with ``trial_rule.py``, the spec's §6.3 item 11): every check of §6.3 is made and shown, and the
+#: trial passes when (1) both displacement measures are within rule B's limit on all heads but at most
+#: ``heads_outside_rule_b`` and within the wide limit (average + ``t(wide_level, 5) x sqrt(1/6 + 1/7) x
+#: sd``, 3.8215 x sd) on every head; (2) every head has at most ``misses_per_head`` judged structures with
+#: a miss (Dice below its limit or volume outside its limit, a structure counted once); (3) no structure
+#: has a miss on ``repeat_heads`` or more heads; (4) the first steps agree and every run keeps its own
+#: checks on every head. A program as good as FreeSurfer passes it with 0.957 (independent checks) and
+#: 0.952 (one common factor); see ``trial_rule.py``.
+WHOLE_RULE = {
+    "heads_outside_rule_b": 2,
+    "wide_level": 0.9995,
+    "misses_per_head": 11,
+    "repeat_heads": 4,
+}
+#: t(0.9995, 5), four decimals (6.86883), for the wide displacement limit.
+T_ONE_SIDED_9995_5 = 6.8688
 
 
 # ---------------------------------------------------------------- places
@@ -307,14 +324,17 @@ def register(
     extra: tuple[str, ...] = (),
     ushort: bool = False,
     affine_seed: int | None = None,
+    drop: tuple[str, ...] = (),
 ) -> dict:
+    """FreeSurfer's ``mri_ca_register`` through the cache on the variant's inputs: ``extra`` before
+    recon-all's arguments, the flags in ``drop`` left out of them."""
     mri = prepare(head, variant, seed, affine_seed)
     if ushort:  # the same values as unsigned 16-bit voxels
         to_ushort(mri / "norm.mgz")
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     t0 = time.monotonic()
     done = oracle_cache.run(
-        ["mri_ca_register", *extra, *fill(ARGS)],
+        ["mri_ca_register", *extra, *(a for a in fill(ARGS) if a not in drop)],
         env=official_env(threads, mri.parent),
         cwd=mri,
         outputs=[mri],
@@ -363,7 +383,9 @@ def job(args: argparse.Namespace) -> int:
         return 0
     if args.kind == "register":
         seed = int(variant[1:]) if variant.startswith("p") else None
-        r = register(head, variant, args.threads, seed)
+        # ``aff<k>``: the recorded inputs with the affine's last digit changed (seed k), a whole run
+        affine = int(variant[3:]) if variant.startswith("aff") else None
+        r = register(head, variant, args.threads, seed, affine_seed=affine)
         text = json.dumps({"head": head, "variant": variant, "register": r})
         print(text, flush=True)
         if r["status"] == 0:
@@ -381,9 +403,12 @@ def job(args: argparse.Namespace) -> int:
 
 def runs(args: argparse.Namespace) -> int:
     """The band's runs as jobs under a thread budget: the reference's labels, each perturbed
-    realisation (``p<seed>``) at ``--threads``, and the unperturbed inputs at 8 threads (``t8``)."""
+    realisation (``p<seed>``) at ``--threads``, and the unperturbed inputs at 8 threads (``t8``);
+    ``--affine-seeds``: whole runs on the recorded inputs with the affine's last digit changed
+    (``aff<seed>``, ``perturb_lta``; the asymmetry check, ``asymmetry.py``), after the band's."""
     heads = args.heads.split(",")
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else []
+    affine = [int(s) for s in args.affine_seeds.split(",")] if args.affine_seeds else []
     t8 = args.t8.split(",") if args.t8 else []
     jobs: list[tuple[str, str, str, int]] = [(h, "ref", "label", 1) for h in heads]
     for i, s in enumerate(seeds):
@@ -391,6 +416,8 @@ def runs(args: argparse.Namespace) -> int:
         if i == 0 and t8:  # the first 8-thread check after the first round
             jobs.append((t8[0], "t8", "register", 8))
     jobs += [(h, "t8", "register", 8) for h in t8[1 if seeds else 0 :]]
+    for s in affine:
+        jobs += [(h, f"aff{s}", "register", args.threads) for h in heads]
     free = [args.budget]
     cond = threading.Condition()
     log = Path(args.log) if args.log else None
@@ -633,9 +660,11 @@ def band(args: argparse.Namespace) -> int:
         if reference_files(head)[1].is_file():  # the judged structures (§6.3 item 4)
             per["judged"] = judged_structures(head)
         # FreeSurfer's own runs with recon-all's arguments only: the perturbed realisations and the
-        # eight-thread run (candidates, experiments and runs with other options are not the band).
+        # eight-thread run (candidates, experiments and runs with other options are not the band);
+        # the whole runs with the affine's last digit changed (``aff<k>``) are kept beside them, never
+        # in the band's limits.
         for d in sorted(p for p in root.iterdir() if p.is_dir()):
-            if d.name not in (*REALISATIONS[1:], "t8"):
+            if d.name not in (*REALISATIONS[1:], "t8") and not re.fullmatch(r"aff\d+", d.name):
                 continue
             m = variant_measures(head, d.name)
             if m is not None:
@@ -887,7 +916,7 @@ def trial_judge(
     b: dict | None,
     observe: bool = False,
     first: tuple[bool | None, list[str]] = (None, []),
-) -> tuple[bool, list[str]]:
+) -> tuple[bool, list[str], dict]:
     """The several-runs rule (the spec's §6.3) on one head: each run measured against FreeSurfer's
     run on the same inputs; per measure the mean over the runs against the band's limit (its average
     displacement plus a one-sided 95 % margin, the user's decision of 2026-12-16; its smallest Dice per
@@ -901,6 +930,7 @@ def trial_judge(
     lines = []
     missing = [r for r in REALISATIONS if r not in runs]
     lim_mean, lim_p95 = limits(b)
+    summary: dict = {"complete": False}
     run_ok = True
     for r in REALISATIONS:
         if r not in runs:
@@ -921,7 +951,7 @@ def trial_judge(
     if missing and (not observe or not runs):
         lines.append(f"verdict: none, INCOMPLETE ({len(runs)} of {len(REALISATIONS)} runs; missing "
                      f"{', '.join(missing)})")  # fmt: skip
-        return False, lines
+        return False, lines, summary
     vals = [v for v, _ in runs.values()]
     mean_mean = float(np.mean([v["morph"]["brain"]["mean_mm"] for v in vals]))
     mean_p95 = float(np.mean([v["morph"]["brain"]["p95_mm"] for v in vals]))
@@ -964,16 +994,91 @@ def trial_judge(
     if missing:  # observe: the figures above are an observation on fewer runs than the rule's
         lines.append(f"verdict: none, an observation on {len(runs)} of {len(REALISATIONS)} runs "
                      f"(missing {', '.join(missing)})")  # fmt: skip
-        return False, lines
+        return False, lines, summary
     if first[0] is None:  # the first-steps runs are missing: no verdict
         lines.append("verdict: none, INCOMPLETE (the first-steps runs)")
-        return False, lines
+        return False, lines, summary
+    wide = wide_limits(b)
+    summary = {
+        "complete": True,
+        "rule_b_ok": ok_mean and ok_p95,
+        "wide_ok": mean_mean <= wide[0] and mean_p95 <= wide[1],
+        "wide": wide,
+        "dice_misses": [x.split(":")[0] for x in outside],
+        "volume_misses": [x.split(":")[0] for x in vol_out],
+        "first": bool(first[0]),
+        "runs_ok": run_ok,
+    }
+    summary["misses"] = sorted(set(summary["dice_misses"]) | set(summary["volume_misses"]), key=int)
+    lines.append(f"for the whole-trial rule: displacement within rule B {'yes' if summary['rule_b_ok'] else 'NO'}"
+                 f", within the wide limit (mean {wide[0]:.4f}, p95 {wide[1]:.4f} mm) "
+                 f"{'yes' if summary['wide_ok'] else 'NO'}; structures with a miss "
+                 f"{len(summary['misses'])}" + (f" ({', '.join(summary['misses'])})" if summary["misses"]
+                                                 else ""))  # fmt: skip
     ok = ok_mean and ok_p95 and not outside and not vol_out and first[0] and run_ok
     why = [w for w, bad in (("displacement", not (ok_mean and ok_p95)), ("Dice", bool(outside)),
                             ("volumes", bool(vol_out)), ("first steps", not first[0]),
                             ("a run's fixed fields, folds or line forms", not run_ok)) if bad]  # fmt: skip
-    lines.append(f"verdict: {'PASS' if ok else 'FAIL'}" + (f" ({', '.join(why)})" if why else ""))
-    return ok, lines
+    lines.append(
+        f"every check: {'PASS' if ok else 'FAIL'}" + (f" ({', '.join(why)})" if why else "")
+    )
+    return ok, lines, summary
+
+
+def wide_limits(b: dict | None) -> tuple[float, float]:
+    """The head's wide displacement limits (mean, 95th percentile; mm) for the whole-trial rule: the
+    band's average plus ``t(0.9995, 5) x sqrt(1/6 + 1/7) x sd``, at least PLAN.md's floor."""
+    if not b or "disp_mean_avg_mm" not in b:
+        return limits(b)
+    f = T_ONE_SIDED_9995_5 * float(np.sqrt(1 / 6 + 1 / len(REALISATIONS)))
+    return (max(FLOOR["disp_mean_mm"], b["disp_mean_avg_mm"] + f * b["disp_mean_sd_mm"]),
+            max(FLOOR["disp_p95_mm"], b["disp_p95_avg_mm"] + f * b["disp_p95_sd_mm"]))  # fmt: skip
+
+
+def whole_trial(summaries: dict[str, dict]) -> tuple[bool | None, list[str]]:
+    """The whole-trial rule (``WHOLE_RULE``, the spec's §6.3 item 11) on the heads' summaries; None (no
+    verdict) while a head is incomplete or fewer than the six trial heads are judged."""
+    rule = WHOLE_RULE
+    incomplete = [h for h, s in summaries.items() if not s.get("complete")]
+    absent = [h for h in TRIAL_HEADS if h not in summaries]
+    if incomplete or absent:
+        return None, [f"WHOLE TRIAL: none, INCOMPLETE (heads without a verdict: "
+                      f"{', '.join(incomplete + absent)})"]  # fmt: skip
+    out_b = [h for h, s in summaries.items() if not s["rule_b_ok"]]
+    out_w = [h for h, s in summaries.items() if not s["wide_ok"]]
+    many = {
+        h: len(s["misses"])
+        for h, s in summaries.items()
+        if len(s["misses"]) > rule["misses_per_head"]
+    }
+    heads_of: dict[str, list[str]] = {}
+    for h, s in summaries.items():
+        for k in s["misses"]:
+            heads_of.setdefault(k, []).append(h)
+    repeat = {k: v for k, v in heads_of.items() if len(v) >= rule["repeat_heads"]}
+    first = [h for h, s in summaries.items() if not s["first"]]
+    runs = [h for h, s in summaries.items() if not s["runs_ok"]]
+    checks = [
+        (f"displacement: heads outside rule B {len(out_b)} (at most {rule['heads_outside_rule_b']})"
+         + (f": {', '.join(out_b)}" if out_b else ""), len(out_b) <= rule["heads_outside_rule_b"]),
+        (f"displacement: heads outside the wide limit {len(out_w)} (none allowed)"
+         + (f": {', '.join(out_w)}" if out_w else ""), not out_w),
+        ("structures with a miss per head: " + ", ".join(f"{h} {len(s['misses'])}" for h, s in summaries.items())
+         + f" (at most {rule['misses_per_head']})", not many),
+        (f"structures with a miss on {rule['repeat_heads']} or more heads: {len(repeat)}"
+         + (": " + "; ".join(f"{k} on {len(v)}" for k, v in repeat.items()) if repeat else "")
+         + "; on two or three: " + (", ".join(f"{k} ({len(v)})" for k, v in sorted(
+             heads_of.items(), key=lambda kv: int(kv[0])) if 2 <= len(v) < rule["repeat_heads"]) or "none"),
+         not repeat),
+        (f"first steps: heads outside {len(first)}" + (f": {', '.join(first)}" if first else ""), not first),
+        (f"each run's own checks: heads with a failing run {len(runs)}" + (f": {', '.join(runs)}" if runs else ""),
+         not runs),
+    ]  # fmt: skip
+    ok = all(c for _, c in checks)
+    lines = [f"  {'ok' if c else 'FAILS'}: {t}" for t, c in checks]
+    why = [t.split(":")[0] for t, c in checks if not c]
+    return ok, [f"WHOLE TRIAL (the rule of §6.3 item 11): {'PASS' if ok else 'FAIL'}"
+                + (f" ({'; '.join(why)})" if why else ""), *lines]  # fmt: skip
 
 
 def trial(args: argparse.Namespace) -> int:
@@ -986,6 +1091,7 @@ def trial(args: argparse.Namespace) -> int:
     checks remain)."""
     heads = args.heads.split(",") if args.heads else list(TRIAL_HEADS)
     result: dict = {}
+    summaries: dict[str, dict] = {}
     passed = 0
     for head in heads:
         if args.freesurfer:
@@ -1006,17 +1112,22 @@ def trial(args: argparse.Namespace) -> int:
                 if first_values(head, cand_first_variant(args.tag, k)) is None:
                     run_candidate_first(head, args.tag, k, args.candidate, args.threads)
         first = first_judge(head, None if args.freesurfer else args.tag)
-        ok, lines = trial_judge(head, runs, head_band(head), args.observe, first)
+        ok, lines, summaries[head] = trial_judge(head, runs, head_band(head), args.observe, first)
         passed += ok
         who = "FreeSurfer" if args.freesurfer else f"cand-{args.tag}"
         print(f"{head} ({who}):")
         for line in lines:
             print("  " + line)
-        result[head] = {"pass": ok, "runs": {r: v for r, (v, _) in runs.items()}}
-    print(f"heads passed: {passed} of {len(heads)}")
+        result[head] = {"pass": ok, "summary": summaries[head],
+                        "runs": {r: v for r, (v, _) in runs.items()}}  # fmt: skip
+    print(f"heads passing every check: {passed} of {len(heads)}")
+    whole, lines = whole_trial(summaries)
+    for line in lines:
+        print(line)
     if args.json:
+        result["whole_trial"] = whole
         Path(args.json).write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
-    return 0 if passed == len(heads) else 1
+    return 0 if whole else 1
 
 
 def log_summary(lines: list[str]) -> list[str]:
@@ -1040,15 +1151,45 @@ def experiment(args: argparse.Namespace) -> int:
     cache (variant ``exp-<tag>``), its labels, and its measures beside the band, as a candidate's."""
     head, variant = args.head, f"exp-{args.tag}"
     extra = tuple(shlex.split(args.extra))
-    r = register(head, variant, args.threads, None, extra)
+    drop = tuple(shlex.split(args.without))
+    bad = [a for a in drop if a not in ("-align-after", "-nobigventricles")]
+    if bad:  # recon-all's two flags without a value; the others take one
+        raise SystemExit(f"--without takes -align-after or -nobigventricles only: {' '.join(bad)}")
+    r = register(head, variant, args.threads, None, extra, drop=drop)
     d = work(head, variant)
-    (d / "EXTRA.txt").write_text(" ".join(extra) + "\n")
-    print(f"FreeSurfer with {' '.join(extra)}: exit {r['status']} "
-          f"({'served' if r['served'] else 'run'}, {r['seconds']} s at {args.threads} threads)")  # fmt: skip
+    (d / "EXTRA.txt").write_text(" ".join(extra) + (f"\nwithout {' '.join(drop)}" if drop else "")
+                                 + "\n")  # fmt: skip
+    print(f"FreeSurfer with {' '.join(extra)}" + (f", without {' '.join(drop)}" if drop else "")
+          + f": exit {r['status']} ({'served' if r['served'] else 'run'}, {r['seconds']} s at "
+          f"{args.threads} threads)")  # fmt: skip
     morph = d / "mri" / "transforms" / "talairach.m3z"
     if r["status"] != 0 or not morph.is_file():
         print("no morph written")
         return 1
+    # the candidate's same run (no cache), its init RMS values beside FreeSurfer's
+    if args.candidate:
+        cv = f"cand-{args.cand_tag}-exp-{args.tag}"
+        mri = prepare(head, cv, None)
+        (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
+        env = official_env(args.threads, mri.parent)
+        env["PATH"] = "/usr/bin:/bin"
+        cmd = [*shlex.split(args.candidate), *extra, *(a for a in fill(ARGS) if a not in drop)]
+        p = subprocess.run(cmd, cwd=mri, env=env, capture_output=True, text=True, timeout=6 * 3600)
+        (mri.parent / "register.log").write_text(p.stdout + p.stderr)
+        (mri.parent / "CANDIDATE.txt").write_text(
+            f"command {args.candidate}\nthreads {args.threads}\nextra {' '.join(extra)}\nwithout "
+            f"{' '.join(drop)}\nexit {p.returncode}\n"
+        )
+        f = init_rms((d / "register.log").read_text(errors="replace").splitlines())
+        c = init_rms((p.stdout + p.stderr).splitlines())
+        print(f"candidate {args.cand_tag}: exit {p.returncode}; init RMS, FreeSurfer / candidate / "
+              "relative difference:")  # fmt: skip
+        for i in range(max(len(f), len(c))):
+            fv = f[i] if i < len(f) else float("nan")
+            cv_ = c[i] if i < len(c) else float("nan")
+            print(f"  {i + 1}: {fv:g} / {cv_:g} / {abs(cv_ - fv) / fv:.2e}")
+    if args.no_label:
+        return 0
     lr = label(head, morph, d / "label")
     print(f"labels: exit {lr['status']} ({'served' if lr['served'] else 'run'})")
     m = variant_measures(head, variant)
@@ -1624,6 +1765,7 @@ def main() -> int:
     r.add_argument("--seeds", default="")
     r.add_argument("--threads", type=int, default=4)
     r.add_argument("--t8", default="")
+    r.add_argument("--affine-seeds", default="")
     r.add_argument("--budget", type=int, default=8)
     r.add_argument("--log", default="")
     j = sub.add_parser("job")
@@ -1673,6 +1815,10 @@ def main() -> int:
     x.add_argument("--tag", required=True)
     x.add_argument("--extra", required=True)
     x.add_argument("--threads", type=int, default=8)
+    x.add_argument("--without", default="")
+    x.add_argument("--no-label", action="store_true")
+    x.add_argument("--candidate", default="")
+    x.add_argument("--cand-tag", default="1")
     fi = sub.add_parser("first-steps")
     fi.add_argument("--heads", default="")
     fi.add_argument("--fs", action="store_true")

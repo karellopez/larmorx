@@ -20,6 +20,7 @@ use larmorx_freesurfer_core::run::Program;
 pub mod mri_tessellate;
 pub mod mris_defects_pointset;
 pub mod mris_extract_main_component;
+pub mod mris_inflate;
 pub mod mris_smooth;
 
 /// The programs of this crate, by their original names.
@@ -39,5 +40,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_defects_pointset::main::NAME,
         run: mris_defects_pointset::main::run,
+    },
+    Program {
+        name: mris_inflate::main::NAME,
+        run: mris_inflate::main::run,
     },
 ];

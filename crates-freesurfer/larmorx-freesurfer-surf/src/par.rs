@@ -18,7 +18,7 @@ pub(crate) const MIN_PARALLEL: usize = 4096;
 /// block computed on up to `threads` threads (contiguous runs of iterations, one per thread) and
 /// stored in increasing order of `i`. The same as the plain loop whenever no `store` changes what
 /// a `value` of the same loop reads.
-pub(crate) fn map_store<S, T, V, W>(threads: usize, n: usize, state: &mut S, value: V, mut store: W)
+pub fn map_store<S, T, V, W>(threads: usize, n: usize, state: &mut S, value: V, mut store: W)
 where
     S: Sync,
     T: Send,

@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The gradient terms of a surface's deformation that `mris_inflate` reaches
+//! (`utils/mrisurf_compute_dxyz.cpp`, queue item 3.4-05, and `utils/mrisurf_deform.cpp`'s
+//! `mrisTearStressedRegions`, item 3.4-06; relay 69 of track D): [`distance_term`] (on the run's
+//! threads, as FreeSurfer's OpenMP loop), [`normalized_spring_term`], [`spring_term`],
+//! [`normal_spring_term`], [`tangential_spring_term`], [`tear_stressed_regions`].
+//!
+//! Each term adds to the vertices' gradient `dx, dy, dz`. Every operation keeps the C
+//! expression's type (`float` or `double`) and order, with SSE's NaN rules
+//! (`larmorx_freesurfer_core::sse`).
+
+use std::io::Write;
+use std::path::Path;
+
+use larmorx_freesurfer_core::cstd::{atoi, fmt_f};
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
+use larmorx_freesurfer_core::matrix_ops::fzero;
+use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sub};
+use larmorx_freesurfer_core::utils::{LogicProblemResponse, cope_with_logic_problem2};
+use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
+use larmorx_freesurfer_surf::coords::Io;
+use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::views::TMP_VERTICES;
+use larmorx_freesurfer_surf::{metric, par, positions, topology, toprest};
+
+use crate::parms::IntegrationParms;
+
+/// `%2.2f`, `%2.3f` of a value.
+fn f(x: f64, p: usize) -> String {
+    fmt_f(x, 2, p)
+}
+
+/// The vertex count as a `usize`.
+fn nverts(mris: &Mris) -> usize {
+    usize::try_from(mris.nvertices).unwrap_or(0)
+}
+
+/// The first `n` entries of a vertex's neighbour list (`vt->v`), `n` its `vnum` or `vtotal`.
+fn nbrs(mris: &Mris, vno: usize, n: i16) -> &[i32] {
+    let n = usize::try_from(n).unwrap_or(0);
+    if n == 0 {
+        return &[];
+    }
+    &mris
+        .topology(vno)
+        .v
+        .as_deref()
+        .expect("VERTEX_TOPOLOGY::v is NULL")[..n]
+}
+
+/// The METRIC_SCALE distance scale of the distance term: 1 for a patch; `sqrt(orig_area /
+/// total_area)` for a sphere or a parameterized sphere; otherwise `sqrt(orig_area / (total_area -
+/// neg_area))` while `neg_area < total_area`, else `sqrt(orig_area / total_area)` (all in
+/// `float`).
+fn distance_term_scale(mris: &Mris) -> f32 {
+    if mris.patch != 0 {
+        1.0
+    } else if mris.status == MrisStatus::PARAMETERIZED_SPHERE || mris.status == MrisStatus::SPHERE
+    {
+        sqrt(div(mris.orig_area, mris.total_area))
+    } else if mris.neg_area < mris.total_area {
+        sqrt(div(mris.orig_area, sub(mris.total_area, mris.neg_area)))
+    } else {
+        sqrt(div(mris.orig_area, mris.total_area))
+    }
+}
+
+/// The METRIC_SCALE scale of the spring terms: 1 for a patch, else `sqrt(orig_area /
+/// total_area)` (in `float`).
+fn spring_scale(mris: &Mris) -> f32 {
+    if mris.patch != 0 {
+        1.0
+    } else {
+        sqrt(div(mris.orig_area, mris.total_area))
+    }
+}
+
+/// One vertex's distance term: its delta and the diagnostic lines of its neighbour loop.
+struct DistValue {
+    delta: [f32; 3],
+    lines: Vec<String>,
+}
+
+/// The `copeWithLogicProblem` the distance functions call when their distances are missing
+/// (`FREESURFER_fix_<function>`): `true` to compute them (`fix`).
+pub(crate) fn fix_missing(
+    g: &mut Globals,
+    io: &mut Io,
+    var: &str,
+    msg: &str,
+    line: i32,
+    function: &str,
+) -> Result<bool, Fatal> {
+    let file = format!(
+        "{}/utils/{}",
+        larmorx_freesurfer_core::diag::BUILD_ROOT,
+        if function == "mrisComputeDistanceTerm" {
+            "mrisurf_compute_dxyz.cpp"
+        } else {
+            "mrisurf_sseTerms.cpp"
+        }
+    );
+    let (r, _) = cope_with_logic_problem2(
+        g,
+        io.env,
+        io.out,
+        io.err,
+        Some(var),
+        msg,
+        &file,
+        line,
+        function,
+    )?;
+    Ok(r == LogicProblemResponse::Fix)
+}
+
+/// `mrisComputeDistanceTerm(mris, parms)`. Missing current or original distances are computed
+/// only when `FREESURFER_fix_mrisComputeDistanceTerm` is set (`copeWithLogicProblem`); the
+/// nonlinear distance term would come first (its weight is 0 in every ported caller). Nothing
+/// when `l_dist` is 0. Each unripped vertex with neighbours (`vtotal`, its whole neighbourhood),
+/// on the run's threads (FreeSurfer's OpenMP loop: each vertex reads positions no iteration
+/// writes, so the result is the one thread's): for each unripped neighbour at a nonzero offset,
+/// the unit offset times `dist - dist_orig / scale` summed; the sum times `1 / avg_nbrs`, its
+/// normal component taken out; `l_dist` times it added to the gradient (all in `float`). With the
+/// environment's `VDIAG1` and `VDIAG2` a pair of neighbours prints its values; the vertex
+/// `Gdiag_no` prints its term and writes `v<vno>_dist_<call %04d>.log` (its neighbours' original
+/// and current distances) in the current folder.
+pub fn distance_term(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<i32, Fatal> {
+    let _ = sg;
+    if mris.dist_alloced_flags & 1 == 0
+        && fix_missing(
+            g,
+            io,
+            "FREESURFER_fix_mrisComputeDistanceTerm",
+            "should have computed distances already",
+            2522,
+            "mrisComputeDistanceTerm",
+        )?
+    {
+        metric::compute_vertex_distances(g, io, mris)?;
+    }
+    if mris.dist_alloced_flags & 2 == 0
+        && fix_missing(
+            g,
+            io,
+            "FREESURFER_fix_mrisComputeDistanceTerm",
+            "should have computed dist_origs already",
+            2530,
+            "mrisComputeDistanceTerm",
+        )?
+    {
+        metric::compute_original_vertex_distances(g, io, mris)?;
+    }
+    let diag_vno1 = io.env.get("VDIAG1").map_or(-1, |s| atoi(s.as_encoded_bytes()));
+    let diag_vno2 = io.env.get("VDIAG2").map_or(-1, |s| atoi(s.as_encoded_bytes()));
+    let l_dist = parms.l_dist;
+    if f64::from(l_dist).abs() < 1e-15 {
+        return Ok(NO_ERROR);
+    }
+    let norm = div(1.0, mris.avg_nbrs);
+    let scale = distance_term_scale(mris);
+    let gdiag_no = g.gdiag_no;
+    let show = g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0;
+    let threads = g.threads.max(1);
+    let n = nverts(mris);
+    let value = |m: &Mris, vno: usize| -> Option<DistValue> {
+        let vt = m.topology(vno);
+        let v = m.vertex(vno);
+        if v.ripflag != 0 || vt.vtotal <= 0 {
+            return None;
+        }
+        let pair = vno as i32 == diag_vno1 || vno as i32 == diag_vno2;
+        let mut lines = Vec::new();
+        let mut d = [0.0f32; 3];
+        let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
+        let dist_orig = v.dist_orig.as_deref();
+        for (k, &vn_no) in nbrs(m, vno, vt.vtotal).iter().enumerate() {
+            let vn = m.vertex(usize::try_from(vn_no).expect("a neighbour outside the surface"));
+            if vn.ripflag != 0 {
+                continue;
+            }
+            let dist_orig_n = dist_orig.map_or(0.0, |o| o[k]);
+            let d0 = div(dist_orig_n, scale);
+            let dt = dist[k];
+            let delta = sub(dt, d0);
+            let mut y = [sub(vn.x, v.x), sub(vn.y, v.y), sub(vn.z, v.z)];
+            let len_sq = add(add(mul(y[0], y[0]), mul(y[1], y[1])), mul(y[2], y[2]));
+            if f64::from(len_sq).abs() < 1e-15 {
+                continue;
+            }
+            // V3_NORMALIZE: `len = sqrt(...)` in float, 1 when FZERO, else 1 / len
+            let len = sqrt(len_sq);
+            let s = if fzero(f64::from(len)) {
+                1.0
+            } else {
+                div(1.0, len)
+            };
+            y = [mul(y[0], s), mul(y[1], s), mul(y[2], s)];
+            y = [mul(y[0], delta), mul(y[1], delta), mul(y[2], delta)];
+            d = [add(y[0], d[0]), add(y[1], d[1]), add(y[2], d[2])];
+            if pair
+                && ((vno as i32 == diag_vno1 && vn_no == diag_vno2)
+                    || (vno as i32 == diag_vno2 && vn_no == diag_vno1))
+            {
+                lines.push(format!(
+                    "nbr {k} ({vn_no:06}) @ ({}, {}, {}), d0 {}, dt {}, delta {}\n\ty={}, {}, {})",
+                    f(f64::from(vn.x), 2),
+                    f(f64::from(vn.y), 2),
+                    f(f64::from(vn.z), 2),
+                    f(f64::from(d0), 2),
+                    f(f64::from(dt), 2),
+                    f(f64::from(delta), 3),
+                    f(f64::from(y[0]), 3),
+                    f(f64::from(y[1]), 3),
+                    f(f64::from(y[2]), 3)
+                ));
+            }
+        }
+        d = [mul(d[0], norm), mul(d[1], norm), mul(d[2], norm)];
+        let diag = vno as i32 == gdiag_no || vno as i32 == diag_vno1;
+        if diag && show {
+            lines.push(format!(
+                "total delta=({}, {}, {})",
+                f(f64::from(d[0]), 3),
+                f(f64::from(d[1]), 3),
+                f(f64::from(d[2]), 3)
+            ));
+        }
+        // take out the normal component: `nc = n . delta`, `n * -nc` added
+        let nc = add(add(mul(v.nx, d[0]), mul(v.ny, d[1])), mul(v.nz, d[2]));
+        let neg = -nc;
+        let nn = [mul(v.nx, neg), mul(v.ny, neg), mul(v.nz, neg)];
+        d = [add(d[0], nn[0]), add(d[1], nn[1]), add(d[2], nn[2])];
+        Some(DistValue { delta: d, lines })
+    };
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut log_vno: Option<usize> = None;
+    par::map_store(threads, n, mris, value, |m, vno, t| {
+        let Some(t) = t else { return };
+        out_lines.extend(t.lines);
+        let v = m.vertex_mut(vno);
+        v.dx = add(v.dx, mul(l_dist, t.delta[0]));
+        v.dy = add(v.dy, mul(l_dist, t.delta[1]));
+        v.dz = add(v.dz, mul(l_dist, t.delta[2]));
+        if vno as i32 == gdiag_no || vno as i32 == diag_vno1 {
+            out_lines.push(format!(
+                "v {vno}, distance term: ({}, {}, {})",
+                f(f64::from(v.dx), 3),
+                f(f64::from(v.dy), 3),
+                f(f64::from(v.dz), 3)
+            ));
+        }
+        if vno as i32 == gdiag_no {
+            log_vno = Some(vno);
+        }
+    });
+    for l in &out_lines {
+        let _ = writeln!(io.out, "{l}");
+    }
+    if let Some(vno) = log_vno {
+        write_distance_log(dir, mris, parms, vno, scale);
+    }
+    Ok(NO_ERROR)
+}
+
+/// The vertex `Gdiag_no`'s log of a distance-term call: `v<vno>_dist_<call %04d>.log`, one line
+/// per neighbour `<i %03d>: <vno %05d>, <dist_orig %f>   <dist %f>   <dist - dist_orig / scale
+/// %f>` (FreeSurfer's static call count, from 0).
+fn write_distance_log(
+    dir: Option<&Path>,
+    mris: &Mris,
+    parms: &mut IntegrationParms,
+    vno: usize,
+    scale: f32,
+) {
+    let name = format!("v{vno}_dist_{:04}.log", parms.dist_log_iter);
+    parms.dist_log_iter += 1;
+    let v = mris.vertex(vno);
+    let vt = mris.topology(vno);
+    let mut s = String::new();
+    let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
+    for (i, &n) in nbrs(mris, vno, vt.vtotal).iter().enumerate() {
+        let o = v.dist_orig.as_deref().map_or(0.0f32, |o| o[i]);
+        let e = sub(dist[i], div(o, scale));
+        s.push_str(&format!(
+            "{i:03}: {n:05}, {:.6}   {:.6}   {:.6}\n",
+            f64::from(o),
+            f64::from(dist[i]),
+            f64::from(e)
+        ));
+    }
+    let path = match dir {
+        Some(d) => d.join(&name),
+        None => Path::new(&name).to_path_buf(),
+    };
+    let _ = std::fs::write(path, s);
+}
+
+/// `mrisComputeNormalizedSpringTerm(mris, l_spring)`: nothing when `l_spring` is 0. Each unripped
+/// vertex with unripped 1-hop neighbours (in vertex order): the mean offset to them (`float`)
+/// times the scale (1 for a patch, else `sqrt(orig_area / total_area)`); `l_spring` times its
+/// normal component summed in double, `l_spring` times it added to the gradient (in double,
+/// stored as `float`); the vertex `Gdiag_no` prints `v <vno> spring norm term: (<x>, <y>, <z>)`.
+/// Then the mean normal component over the unripped vertices (`MRISvalidVertices`, in `float`)
+/// times each vertex's normal is taken from its gradient.
+pub fn normalized_spring_term(
+    g: &Globals,
+    out: &mut dyn Write,
+    mris: &mut Mris,
+    l_spring: f64,
+) -> i32 {
+    if fzero(l_spring) {
+        return NO_ERROR;
+    }
+    let dist_scale = spring_scale(mris);
+    let num = f64::from(topology::valid_vertices(mris));
+    let mut dot_total = 0.0f64;
+    let n = nverts(mris);
+    for vno in 0..n {
+        let (sx, sy, sz, nx, ny, nz) = {
+            let v = mris.vertex(vno);
+            if v.ripflag != 0 {
+                continue;
+            }
+            let vt = mris.topology(vno);
+            let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
+            let mut count = 0i32;
+            for &m in nbrs(mris, vno, vt.vnum) {
+                let vn = mris.vertex(usize::try_from(m).expect("a neighbour outside the surface"));
+                if vn.ripflag != 0 {
+                    continue;
+                }
+                sx = add(sx, sub(vn.x, v.x));
+                sy = add(sy, sub(vn.y, v.y));
+                sz = add(sz, sub(vn.z, v.z));
+                count += 1;
+            }
+            if count == 0 {
+                continue;
+            }
+            let multiplier = div(dist_scale, count as f32);
+            (
+                mul(sx, multiplier),
+                mul(sy, multiplier),
+                mul(sz, multiplier),
+                v.nx,
+                v.ny,
+                v.nz,
+            )
+        };
+        let dot = add(add(mul(nx, sx), mul(ny, sy)), mul(nz, sz));
+        dot_total = add64(dot_total, mul64(l_spring, f64::from(dot)));
+        let (px, py, pz) = (
+            mul64(l_spring, f64::from(sx)),
+            mul64(l_spring, f64::from(sy)),
+            mul64(l_spring, f64::from(sz)),
+        );
+        let v = mris.vertex_mut(vno);
+        v.dx = add64(f64::from(v.dx), px) as f32;
+        v.dy = add64(f64::from(v.dy), py) as f32;
+        v.dz = add64(f64::from(v.dz), pz) as f32;
+        if vno as i32 == g.gdiag_no {
+            let _ = writeln!(
+                out,
+                "v {vno} spring norm term: ({}, {}, {})",
+                f(px, 3),
+                f(py, 3),
+                f(pz, 3)
+            );
+        }
+    }
+    let dot_avg = div64(dot_total, num) as f32;
+    for vno in 0..n {
+        let v = mris.vertex_mut(vno);
+        if v.ripflag != 0 {
+            continue;
+        }
+        v.dx = sub(v.dx, mul(dot_avg, v.nx));
+        v.dy = sub(v.dy, mul(dot_avg, v.ny));
+        v.dz = sub(v.dz, mul(dot_avg, v.nz));
+    }
+    NO_ERROR
+}
+
+/// The sum of a vertex's offsets to its unripped 1-hop neighbours (`float`, neighbour by
+/// neighbour) and their count.
+fn nbr_offsets(mris: &Mris, vno: usize) -> ([f32; 3], i32) {
+    let v = mris.vertex(vno);
+    let (x, y, z) = (v.x, v.y, v.z);
+    let mut s = [0.0f32; 3];
+    let mut count = 0;
+    for &m in nbrs(mris, vno, mris.topology(vno).vnum) {
+        let vn = mris.vertex(usize::try_from(m).expect("a neighbour outside the surface"));
+        if vn.ripflag == 0 {
+            s = [
+                add(s[0], sub(vn.x, x)),
+                add(s[1], sub(vn.y, y)),
+                add(s[2], sub(vn.z, z)),
+            ];
+            count += 1;
+        }
+    }
+    (s, count)
+}
+
+/// `mrisComputeSpringTerm(mris, l_spring)`: nothing when `l_spring` is 0. Each unripped vertex
+/// that is not a border vertex with a positive area (in vertex order): the mean offset to its
+/// unripped 1-hop neighbours, as `scale * s / n` (`float`; 1 for a patch, else `sqrt(orig_area /
+/// total_area)`), times `l_spring` (in double, stored as `float`), added to the gradient; the
+/// vertex `Gdiag_no` prints `v <vno> spring term:         (<x>, <y>, <z>)`.
+pub fn spring_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_spring: f64) -> i32 {
+    if fzero(l_spring) {
+        return NO_ERROR;
+    }
+    let dist_scale = spring_scale(mris);
+    for vno in 0..nverts(mris) {
+        {
+            let v = mris.vertex(vno);
+            if v.ripflag != 0 || (v.border != 0 && v.neg == 0) {
+                continue;
+            }
+        }
+        let (mut s, count) = nbr_offsets(mris, vno);
+        if count > 0 {
+            let c = count as f32;
+            s = [
+                div(mul(dist_scale, s[0]), c),
+                div(mul(dist_scale, s[1]), c),
+                div(mul(dist_scale, s[2]), c),
+            ];
+        }
+        let s = [
+            mul64(f64::from(s[0]), l_spring) as f32,
+            mul64(f64::from(s[1]), l_spring) as f32,
+            mul64(f64::from(s[2]), l_spring) as f32,
+        ];
+        let v = mris.vertex_mut(vno);
+        v.dx = add(v.dx, s[0]);
+        v.dy = add(v.dy, s[1]);
+        v.dz = add(v.dz, s[2]);
+        if vno as i32 == g.gdiag_no {
+            let _ = writeln!(
+                out,
+                "v {vno} spring term:         ({}, {}, {})",
+                f(f64::from(s[0]), 3),
+                f(f64::from(s[1]), 3),
+                f(f64::from(s[2]), 3)
+            );
+        }
+    }
+    NO_ERROR
+}
+
+/// The mean offset of a vertex to its unripped 1-hop neighbours (`s / n` in `float` when there
+/// are any) and the component along its normal, `nc = s . n`.
+fn mean_offset_and_normal(mris: &Mris, vno: usize) -> ([f32; 3], f32, [f32; 3]) {
+    let (mut s, count) = nbr_offsets(mris, vno);
+    if count > 0 {
+        let c = count as f32;
+        s = [div(s[0], c), div(s[1], c), div(s[2], c)];
+    }
+    let v = mris.vertex(vno);
+    let n = [v.nx, v.ny, v.nz];
+    let nc = add(add(mul(s[0], n[0]), mul(s[1], n[1])), mul(s[2], n[2]));
+    (s, nc, n)
+}
+
+/// `mrisComputeNormalSpringTerm(mris, l_spring)`: nothing when `l_spring` is 0. Each unripped
+/// vertex (in vertex order, border vertices too): the mean offset to its unripped 1-hop
+/// neighbours, its normal component `nc`, and `l_spring * nc * n` (in double, stored as `float`)
+/// added to the gradient.
+pub fn normal_spring_term(mris: &mut Mris, l_spring: f64) {
+    if fzero(l_spring) {
+        return;
+    }
+    for vno in 0..nverts(mris) {
+        let mut d = [0.0f32; 3];
+        if mris.vertex(vno).ripflag == 0 {
+            let (_, nc, n) = mean_offset_and_normal(mris, vno);
+            let k = mul64(l_spring, f64::from(nc));
+            d = [
+                mul64(k, f64::from(n[0])) as f32,
+                mul64(k, f64::from(n[1])) as f32,
+                mul64(k, f64::from(n[2])) as f32,
+            ];
+        }
+        let v = mris.vertex_mut(vno);
+        v.dx = add(v.dx, d[0]);
+        v.dy = add(v.dy, d[1]);
+        v.dz = add(v.dz, d[2]);
+    }
+}
+
+/// `mrisComputeTangentialSpringTerm(mris, l_spring)`: nothing when `l_spring` is 0. Each unripped
+/// vertex that is not a border vertex with a positive area (in vertex order): the mean offset `s`
+/// to its unripped 1-hop neighbours less its normal component, `l_spring * (s - nc n)` (in double,
+/// stored as `float`), added to the gradient.
+pub fn tangential_spring_term(mris: &mut Mris, l_spring: f64) {
+    if fzero(l_spring) {
+        return;
+    }
+    for vno in 0..nverts(mris) {
+        let mut d = [0.0f32; 3];
+        let skip = {
+            let v = mris.vertex(vno);
+            v.ripflag != 0 || (v.border != 0 && v.neg == 0)
+        };
+        if !skip {
+            let (s, nc, n) = mean_offset_and_normal(mris, vno);
+            for k in 0..3 {
+                d[k] = mul64(l_spring, f64::from(sub(s[k], mul(nc, n[k])))) as f32;
+            }
+        }
+        let v = mris.vertex_mut(vno);
+        v.dx = add(v.dx, d[0]);
+        v.dy = add(v.dy, d[1]);
+        v.dz = add(v.dz, d[2]);
+    }
+}
+
+/// `mrisTearStressedRegions(mris, parms)`: the positions saved (`TMP_VERTICES`), each vertex's
+/// `oripflag` set to its `ripflag`; without `explode_flag` the stress of each vertex (the mean
+/// distance to its 1-hop neighbours) changes nothing; then the ripped vertices' faces removed
+/// (`MRISremoveRipped`). The exploding form (links of vertices at or above `stressthresh` removed,
+/// `max stress = ...`) belongs to `mris_inflate -explode`, which is not ported yet.
+pub fn tear_stressed_regions(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &IntegrationParms,
+) -> Result<i32, Fatal> {
+    debug_assert_eq!(parms.explode_flag, 0, "the exploding form is not ported");
+    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    for vno in 0..nverts(mris) {
+        let v = mris.vertex_mut(vno);
+        v.oripflag = v.ripflag;
+    }
+    toprest::remove_ripped(g, sg, io, mris)?;
+    Ok(NO_ERROR)
+}

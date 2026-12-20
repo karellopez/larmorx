@@ -2,7 +2,7 @@
  "name": "freesurfer-defect2seg",
  "tool": "defect2seg (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "0e3161ac4424",
+ "larmorx_commit": "9c01c1bf5f16",
  "generated": "2026-12-20",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/defect2seg/) on the volumes crate's shell model (src/script.rs), running mri_label2label, mri_label2vol and mris_defects_pointset in its process, the larmorx-freesurfer program",
@@ -79,14 +79,14 @@
    "status_line": "status 0"
   },
   {
-   "run": "ds002422-sub-02-v8",
+   "run": "ds000005-sub-01-classic",
    "threads": 4,
    "reproduce_same": true,
    "fix_same": true,
    "status_line": "status 0"
   },
   {
-   "run": "ds004173-sub-603309-classic",
+   "run": "ds005454-sub-16-classic",
    "threads": 4,
    "reproduce_same": true,
    "fix_same": true,
@@ -97,14 +97,14 @@
   {
    "run": "ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 317.2,
-   "freesurfer_mib": 318.5
+   "larmorx_mib": 326.6,
+   "freesurfer_mib": 317.8
   },
   {
    "run": "ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 324.6,
-   "freesurfer_mib": 318.5
+   "larmorx_mib": 327.6,
+   "freesurfer_mib": 317.8
   }
  ],
  "speed": {
@@ -113,21 +113,21 @@
     "threads": 1,
     "calls": 4,
     "rounds": 3,
-    "freesurfer_s": 65.9,
-    "port_s": 19.31,
+    "freesurfer_s": 71.24,
+    "port_s": 20.18,
     "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": {
-      "ds000005-sub-01-classic": 16.111,
-      "ds000228-sub-pixar008-classic": 15.803,
-      "ds002422-sub-02-v8": 18.042,
-      "ds005454-sub-16-v8": 15.948
+      "ds000005-sub-01-classic": 17.344,
+      "ds000228-sub-pixar008-classic": 17.604,
+      "ds002422-sub-02-v8": 19.455,
+      "ds005454-sub-16-v8": 16.833
      },
      "port": {
-      "ds000005-sub-01-classic": 4.473,
-      "ds000228-sub-pixar008-classic": 4.45,
-      "ds002422-sub-02-v8": 5.519,
-      "ds005454-sub-16-v8": 4.87
+      "ds000005-sub-01-classic": 4.628,
+      "ds000228-sub-pixar008-classic": 4.565,
+      "ds002422-sub-02-v8": 5.742,
+      "ds005454-sub-16-v8": 5.25
      }
     },
     "exit_ok": true
@@ -136,21 +136,21 @@
     "threads": 4,
     "calls": 4,
     "rounds": 3,
-    "freesurfer_s": 65.76,
-    "port_s": 17.91,
+    "freesurfer_s": 69.18,
+    "port_s": 18.57,
     "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": {
-      "ds000005-sub-01-classic": 15.71,
-      "ds000228-sub-pixar008-classic": 15.847,
-      "ds002422-sub-02-v8": 18.758,
-      "ds005454-sub-16-v8": 15.441
+      "ds000005-sub-01-classic": 16.262,
+      "ds000228-sub-pixar008-classic": 16.326,
+      "ds002422-sub-02-v8": 19.956,
+      "ds005454-sub-16-v8": 16.635
      },
      "port": {
-      "ds000005-sub-01-classic": 4.096,
-      "ds000228-sub-pixar008-classic": 4.029,
-      "ds002422-sub-02-v8": 5.201,
-      "ds005454-sub-16-v8": 4.584
+      "ds000005-sub-01-classic": 4.138,
+      "ds000228-sub-pixar008-classic": 4.222,
+      "ds002422-sub-02-v8": 5.422,
+      "ds005454-sub-16-v8": 4.792
      }
     },
     "exit_ok": true
@@ -159,26 +159,26 @@
     "threads": 8,
     "calls": 4,
     "rounds": 3,
-    "freesurfer_s": 65.07,
-    "port_s": 17.24,
+    "freesurfer_s": 66.88,
+    "port_s": 17.68,
     "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": {
-      "ds000005-sub-01-classic": 15.908,
-      "ds000228-sub-pixar008-classic": 15.455,
-      "ds002422-sub-02-v8": 17.793,
-      "ds005454-sub-16-v8": 15.913
+      "ds000005-sub-01-classic": 16.0,
+      "ds000228-sub-pixar008-classic": 15.71,
+      "ds002422-sub-02-v8": 18.732,
+      "ds005454-sub-16-v8": 16.44
      },
      "port": {
-      "ds000005-sub-01-classic": 4.028,
-      "ds000228-sub-pixar008-classic": 3.853,
-      "ds002422-sub-02-v8": 5.024,
-      "ds005454-sub-16-v8": 4.339
+      "ds000005-sub-01-classic": 4.057,
+      "ds000228-sub-pixar008-classic": 3.912,
+      "ds002422-sub-02-v8": 5.131,
+      "ds005454-sub-16-v8": 4.577
      }
     },
     "exit_ok": true
    }
   ],
-  "beside": "an official mri_ca_register run (the clean room's timing, about 2.4 cores) and track D's relay 71 (builds and tests); the port's build is commit 0e3161ac's (the same binary as e4436f28's)"
+  "beside": "track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b72da8fd (the program's code unchanged in b40459d6), 11:46-11:57"
  }
 }

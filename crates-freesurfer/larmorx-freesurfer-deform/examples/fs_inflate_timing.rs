@@ -137,6 +137,7 @@ fn main() {
     mp::scale_brain_area(&mut g, &mut sg, &mut io, &mut s).expect("scale");
     lap(0, t);
     let t = Instant::now();
+    sg.mp_retain();
     mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut s).expect("mp");
     coords::set_original_xyz_from_xyz(&mut s);
     metric::compute_original_vertex_distances(&mut g, &mut io, &mut s).expect("orig");

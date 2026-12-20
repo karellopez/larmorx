@@ -253,9 +253,91 @@ where
     })
 }
 
+/// Contiguous parts of `0..n`, one per thread, the `k`-th from `k n / t` to `(k + 1) n / t`; one
+/// part (all of it) with one thread or fewer than [`MIN_PARALLEL`] items (relay 70 of track D).
+pub(crate) fn parts(threads: usize, n: usize) -> Vec<(usize, usize)> {
+    if threads <= 1 || n < MIN_PARALLEL {
+        return vec![(0, n)];
+    }
+    let t = threads.min(n);
+    (0..t).map(|k| (k * n / t, (k + 1) * n / t)).collect()
+}
+
+/// `s` cut at the parts' bounds (the parts cover `0..s.len()` in order, as [`parts`] makes them).
+pub(crate) fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mut [T]> {
+    let mut out = Vec::with_capacity(parts.len());
+    let mut rest = s;
+    let mut pos = 0;
+    for &(lo, hi) in parts {
+        let (_, r) = std::mem::take(&mut rest).split_at_mut(lo - pos);
+        let (v, r) = r.split_at_mut(hi - lo);
+        out.push(v);
+        rest = r;
+        pos = hi;
+    }
+    out
+}
+
+/// `f(lo, hi, item)` for each part with its own item (views of the outputs cut at the part's
+/// bounds), each part on its own thread (one part on the calling thread); the results in the
+/// parts' order. Each call writes only its own views, so the outputs are the one thread's at
+/// any count (relay 70 of track D).
+pub(crate) fn run_parts<C, R, F>(parts: &[(usize, usize)], items: Vec<C>, f: F) -> Vec<R>
+where
+    C: Send,
+    R: Send,
+    F: Fn(usize, usize, C) -> R + Sync,
+{
+    assert_eq!(items.len(), parts.len(), "one item per part");
+    if parts.len() <= 1 {
+        return parts
+            .iter()
+            .zip(items)
+            .map(|(&(lo, hi), c)| f(lo, hi, c))
+            .collect();
+    }
+    let f = &f;
+    std::thread::scope(|sc| {
+        let mut it = parts.iter().zip(items);
+        let (&(lo0, hi0), c0) = it.next().expect("a part");
+        let hs: Vec<_> = it
+            .map(|(&(lo, hi), c)| sc.spawn(move || f(lo, hi, c)))
+            .collect();
+        let mut out = Vec::with_capacity(parts.len());
+        out.push(f(lo0, hi0, c0));
+        out.extend(
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))),
+        );
+        out
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The parts cover the items in order and the views write each item once (relay 70).
+    #[test]
+    fn parts_cut_run() {
+        for n in [0usize, 1, 4095, 4096, 70_001] {
+            for threads in [1, 2, 3, 8] {
+                let ps = parts(threads, n);
+                assert_eq!(ps.first().map(|p| p.0), Some(0));
+                assert_eq!(ps.last().map(|p| p.1), Some(n));
+                let mut out = vec![0u64; n];
+                let views = cut(&mut out, &ps);
+                let sums = run_parts(&ps, views, |lo, hi, v| {
+                    for i in lo..hi {
+                        v[i - lo] = i as u64 * 7 + 1;
+                    }
+                    (lo..hi).map(|i| i as u64).sum::<u64>()
+                });
+                assert!(out.iter().enumerate().all(|(i, &x)| x == i as u64 * 7 + 1));
+                assert_eq!(sums.iter().sum::<u64>(), (0..n as u64).sum::<u64>());
+            }
+        }
+    }
 
     /// Each range writes its own views and the results come in order, at any thread count.
     #[test]

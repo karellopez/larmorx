@@ -260,6 +260,9 @@ pub fn inflate_brain(
         parms.log_first_done = true;
         log_integration_parms(g, io.env, &mut *io.err, mris, parms, first);
     }
+    // relay 70 of track D (speed): the metric properties' copy kept from step to step, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     mp::compute_metric_properties(g, sg, io, mris)?;
     let niterations = parms.niterations;
     let desired_rms_height = parms.desired_rms_height;
@@ -380,6 +383,7 @@ pub fn inflate_brain(
         }
         n_averages /= 2;
     }
+    sg.mp_release();
     let _ = write!(io.out, "\ninflation complete.\n");
     if dwrite {
         parms.fp = None;

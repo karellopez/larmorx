@@ -354,6 +354,13 @@ pub struct SurfGlobals {
     /// `comparisonWkr`'s `static int count` (`mrisurf_metricProperties_fast.h` line 333): the
     /// comparison lines printed so far (the first also prints `b <file>:335  needed`).
     pub mp_comparisons: i32,
+    /// Relay 70 of track D (speed, not FreeSurfer's): while set, [`crate::mp::compute_metric_properties`]
+    /// keeps its copy's arrays for its next call ([`SurfGlobals::mp_spare`]) instead of freeing
+    /// them, so a loop of many calls on one surface makes them once. A caller sets it around such
+    /// a loop and clears it after ([`SurfGlobals::mp_release`]); the values are the same either way.
+    pub mp_keep: bool,
+    /// The copy kept for the next call while [`SurfGlobals::mp_keep`] is set.
+    pub mp_spare: Option<Box<crate::mris_mp::MrisMp>>,
     /// FS-120's correction, on request (not FreeSurfer's; `false` by default): with
     /// [`larmorx_core::defects::UpstreamDefects::Fix`], the default computation of the metric
     /// properties writes the faces' angles back into the surface, as FreeSurfer's two other
@@ -452,6 +459,8 @@ impl Default for SurfGlobals {
             nsigmas: SIGMAS_DEFAULT.len() as f64,
             mp_calls: 0,
             mp_comparisons: 0,
+            mp_keep: false,
+            mp_spare: None,
             fs120_write_face_angles: false,
             fs368_restore_current: false,
             readval_frame: -1,
@@ -479,6 +488,19 @@ impl Default for SurfGlobals {
             atable: Default::default(),
             sclust_by_dist: Default::default(),
         }
+    }
+}
+
+impl SurfGlobals {
+    /// The metric properties' copy kept between calls from now on ([`SurfGlobals::mp_keep`]).
+    pub fn mp_retain(&mut self) {
+        self.mp_keep = true;
+    }
+
+    /// The kept copy freed and no longer kept.
+    pub fn mp_release(&mut self) {
+        self.mp_keep = false;
+        self.mp_spare = None;
     }
 }
 

@@ -1,0 +1,313 @@
+# `mris_sphere` (FreeSurfer 8.2.0): behaviour spec
+
+Status: in progress (queue item 3.4-17): the command line, the preparation, the inflation to a sphere, the quick
+spherical unfolding (`-q`), the unfolding without it, the removal of negative faces by smoothing, what it prints and
+writes, every message, the exit statuses, the defects with their switches and the validation plan (§14). Not yet
+described (the replica does not have them yet): `-T` (a linear transform and a volume), `-expand`, `-lm` (the binary
+line search), `-adaptive`, `-NLDIST`. Written by the replica's author (track D, relay 72) as the spec writer:
+behaviour, maths, conventions and messages, for the clean room, which works from this file, the library modules'
+specs and black-box runs of the official program only:
+
+- `specs/freesurfer-surfio.md`: the surface read (§85, §86), the original properties' read (§124), the
+  neighbourhood sizes (§88) and their reset (§144.3), the metric properties (§38) and storing them (§28), saved
+  positions (§25), the averaging of positions (§18), the gradients' averaging (§104.1), the neighbour distances and
+  the percent distance error (§20), the sampled long-range distances (§140.1), the projection onto a sphere (§152.2),
+  the projection back onto a surface's kind (§154), the negative faces and the tessellation statistics (§94), the
+  eversion and the removal of triangle links (§144), marks and their dilation (§99, §138), the momentum and the
+  gradient cleared (§138), the Talairach move (§126.1), a surface written by its name (§82), the command lines a
+  surface keeps (§8), disturbing the vertices (§45);
+- `specs/mris_inflate.md`: the inflation to a sphere (§3b), the terms (§4: the distance, sphere, spring, tangential
+  spring, normalized spring and quadratic curvature terms), the line minimization (§4b), the SSE (§5), the log of the
+  integration parameters (§7);
+- `specs/mris_smooth.md`: the momentum time step (§5, with `specs/mris_inflate.md` §4's correction of its length);
+- `specs/freesurfer-core.md`: the version options, the help, the random seed, C's `atoi`/`atof`/`sscanf`, `nint`,
+  the error messages and exit codes, the peak memory (`VmPeak`).
+
+Conventions: as `specs/freesurfer-surfio.md` §1 (`float` arithmetic single precision with one rounding per operation
+in the order written, ⊕ ⊖ ⊗ ⊘ in float, + - × / in double; sums from 0 in face or vertex order; C's `printf`
+conversions). "Prints" is standard output; "reports" is standard error. FZERO(x) is `|x| < 2^-23`, DZERO(x) `|x| <
+1e-15`. `K` is the process's negative-area constant (10 at the start). `M_PI` is the double nearest π.
+**(observed)** marks what runs of the official program showed.
+
+## 1. The command line
+
+`mris_sphere [options] <input surface> <output surface>`. The whole command line is kept for the output surface,
+then the version options are handled (core spec). Options are read while the next argument starts with `-`, compared
+without case; an option's value is the next argument (a missing one: FS-1531, §12). Each prints its message on
+standard error:
+
+| option | effect | message |
+|---|---|---|
+| `--help`, `--usage` | the help (§15) on standard output, status 1 | |
+| `--version` | the version line on standard error, status 1 | |
+| `-dist w` | distance weight (`%f` scan; unchanged when none) | `l_dist = %2.3f` |
+| `-lm` | the binary line search (not in the replica yet) | `integrating using binary search line minimization` |
+| `-avgs n` | `atoi`: smooth the original positions `n` times | `smoothing original positions %d times before computing metrics` |
+| `-rotate a b g` | `atof` each (degrees, stored as float) | `rotating brain by (%2.1f, %2.1f, %2.1f)` |
+| `-openmp n`, `-threads n` | the thread count (`atoi`; below 1: 1) | `Setting OMP_NUM_THREADS=%d` |
+| `-rusage f` | kept, never used | |
+| `-talairach` / `-notal` | the Talairach move on / off | both `transforming surface into Talairach space.` |
+| `-remove_negative n` | `atoi`; 0 skips §10 | `%sremoving negative triangles with iterative smoothing` (`not ` when 0) |
+| `-dt x` | step `atof`; base step `scale_b × dt` | `momentum with dt = %2.2f` |
+| `-curv w`, `-area w`, `-spring w`, `-tspring w`, `-angle w` | weights (`%f` scans) | `using l_curv = %2.3f` (and `l_area`, `l_spring`, `l_tspring`, `l_angle`) |
+| `-iarea w`, `-itol x`, `-in n`, `-idt x`, `-iavgs n`, `-inlarea w`, `-ispring w` | the inflation's area weight, tolerance, steps, step, averages, nonlinear area, spring (`atof`/`atoi`) | `inflation l_area = %2.3f`, `inflation tol = %2.3f`, `inflation iterations = %d`, `inflation dt = %f`, `inflation averages = %d`, `inflation l_nlarea = %2.3f`, `inflation l_spring = %2.3f` |
+| `-itspring w`, `-convex w`, `-expand w`, `-spring_norm w`, `-sphere w` | the inflation's tangential spring, convexity, expansion, normalized spring, sphere weights (`%f`) | `using inflation l_tspring = %2.3f`, `using l_convex = %2.3f`, `using l_expand = %2.3f`, `using l_spring_norm = %2.3f`, `using l_sphere = %2.3f` |
+| `-adaptive` | adaptive steps (not in the replica yet) | `using adaptive time step integration` |
+| `-nbrs n` | neighbourhood size (`atoi`) | `using neighborhood size=%d` |
+| `-name s` | base name (FS-1533 at 1,024 bytes) | `using base name = %s` |
+| `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 1, ERROR_BADPARM's code as the core spec gives it) | `using tol = %2.2e` |
+| `-error_ratio x`, `-dt_inc x`, `-dt_dec x` | `atof` | `error_ratio=%2.3f`, `dt_increase=%2.3f`, `dt_decrease=%2.3f` |
+| `-NLAREA w`, `-PAREA w`, `-NLDIST w` | `atof` (as float) | `nlarea = %2.3f`, `parea = %2.3f`, `nldist = %2.3f` |
+| `-RADIUS r` | target radius `atof` | `target radius = %2.3f` |
+| `-RA` | the radius whose sphere has the surface's area | `computing area-matching target radius` |
+| `-debug` | the show bit (§11) | `enabling DIAG_SHOW for debug` |
+| `-vnum a b`, `-distances a b` | ring size and per-ring count (`atof` converted to `int`, FS-1532) | `nbr size = %d, max neighbors = %d` |
+| `-seed n` | the random seed (`atol`) | `setting seed for random number genererator to %d` (`atoi`) |
+| `-left-right-reverse` | §2.6 | |
+| `-remove-vol-geom`, `-no-vol-geom` | the output without its volume geometry | |
+
+Then by the first letter (upper-cased): `T f v` (a transform and a volume; not in the replica yet; two values, no
+crash when missing), `O s` (the original surface's name, `using %s as original surface...`, `(null)` when missing),
+`P n` (passes, `limitting unfolding to %d passes`), `Q` (§3), `L` (load: no inflation, no quick unfolding, nothing
+written), `B x` (`scale_b`, base step `scale_b × dt`, no message), `S x` (a scale, `scaling brain by = %2.3f`; it only
+sets the integration's scale), `V n` (the diagnostic vertex), `D x` (disturb, `disturbing vertex positions by
+%2.3f`), `R` (toggles a flag nothing reads, `using random placement for projection.`), `M x` (momentum steps with
+momentum `x`, `momentum = %2.2f`), `W n` (the write bit and the snapshot interval, `%d` scan, `using write
+iterations = %d`), `I` (inflate first, `inflating brain...`), `A n` (`%d` scan, `using n_averages = %d`), `N n` (`%d`
+scan, `using niterations = %d`); `?`, `H`, `U`: the help, status 1; anything else (`-` alone too): `unknown option
+<argument>` on standard error, status 1. Fewer or more than two arguments left: the help, status 1.
+
+**Defaults.** Step 0.05, ellipsoid projection, tolerance 0.5, 1,024 averages (down to 0), distance weight 1, area
+weight 1, other weights 0, 25 steps, snapshots every 1,000 steps, line minimization, momentum 0.9, `dt_increase`
+1.01, `dt_decrease` 0.99, `error_ratio` 1.03, ring size 7 with 8 vertices per ring, neighbourhood 2, 1 pass, base
+name empty, the original surface `smoothwm`, target radius 100, removal of negative faces on. The inflation's
+defaults: 1,000 steps, 0 averages, tolerance 1, step 0.9, convexity 1, normalized spring 1, sphere 0.025, the other
+weights 0.
+
+**`-q`** (the quick form): no removal of negative faces, inflation on, 300 inflation steps, 3 passes, neighbourhood 1,
+spring, distance, parallel-area and area weights 0, nonlinear area weight 1, tolerance 0.1, 32 averages.
+
+## 2. The read and the preparation
+
+1. Prints `version: <version>` and `available threads: <n>` (the run's thread count). With an empty base name: the
+   output's file name (after its last `/`, cut at its last `#`, then `@`), the part after its first `.` (none:
+   `sphere`).
+2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 1); the command
+   line added. With `-D x` (not FZERO): reports `disturbing vertex positions...`, the vertices disturbed by `x` (§45).
+3. Without `-q`: reports `reading original vertex positions...`; the original surface (`<surface's folder>/<lh|rh>.
+   <name>`) read as the original positions with their properties (§124); a failure: status 1 after its messages.
+4. `-avgs n` above 0: reports `smoothing...`; the original positions averaged `n` times (the current ones kept).
+5. Any of the three angles not FZERO: reports `rotating...`; the surface rotated by `RADIANS(angle)` = `(2 M_PI ×
+   angle) / 360` (double, given as float); written as `rot` (§82). `-talairach`: reports `talairach...`; the Talairach
+   move (§126.1); written as `tal`.
+6. `-left-right-reverse`: prints `Left-right reversing input`; every vertex's `x` negated through the 4 × 4 float
+   matrix `diag(-1, 1, 1, 1)` (the distances freed first); prints `Reversing face order`; every face's corner order
+   reversed.
+7. The extent `m = max(max(|xhi ⊖ xlo|, |yhi ⊖ ylo|), |zhi ⊖ zlo|)` (float absolute values; `max(a, b)` is `a` when
+   `a ≥ b`, else `b`). When `m > 75` (double): `ratio = (float)(75 / m)`, prints `scaling brain by %2.3f...`, every
+   vertex scaled by `ratio` about 0.
+8. `-RA`: the radius `sqrt(total_area / (4 M_PI))` (double), prints `setting target radius to be %2.3f to match
+   surface areas`.
+
+## 3. The inflation (`-I` or `-q`, not `-L`)
+
+Reports `inflating...`. The surface centred (its bounding box's centre moved to 0). A fresh set of parameters (every
+weight 0) with the base name, the snapshot interval, the inflation's steps, normalized spring, spring, nonlinear area,
+area, averages, expansion, tangential spring, sphere and convexity weights, radius `a = 200` (float), the inflation's
+tolerance, momentum steps with momentum 0.9 and the inflation's step. The current positions saved as the canonical
+ones. The surface centred again; its origin set to its centre. The inflation to a sphere (`specs/mris_inflate.md`
+§3b) with one more term after the expansion term: **the convexity term** (weight `w`; nothing when FZERO(w)): each
+unripped vertex: `s` the sum of offsets `p_j ⊖ p` over its unripped 1-hop neighbours (float, in list order), divided
+by their count `n` when `n > 0` (`s ⊘ (float)n`); `c = (s.x ⊗ n.x ⊕ s.y ⊗ n.y) ⊕ s.z ⊗ n.z` (the vertex normal);
+`c = 0` when `c < 0`; `t = c ⊗ n`; the gradient `d = (float)(d + w × t)` per axis (double). No vertex's term depends
+on another's gradient. The vertex `g` prints `v <g> convexity term: (%2.3f, %2.3f, %2.3f)` (`w × t`, double).
+
+Then every vertex scaled by `(float)(R / 200)` about 0 (`R` the target radius), the step count kept for the next
+integration, the neighbourhood reset to `nbrs` (§144.3).
+
+## 4. The projection and the eversion
+
+With the write bit and the verbose bit the surface written as `before`. A debug message `should but doesn't set
+orig xyz here` (only with the verbose bit). Reports `projecting onto sphere...`; the surface projected onto the sphere
+of radius `R` (§152.2; the status becomes a sphere); with both bits written as `after`. Reports `surface projected -
+minimizing metric distortion...`. The neighbourhood set to `nbrs` (§88). When the negative faces (§94) number more
+than `nint(0.8 × nfaces)`: prints `!!!!!!!!!  everted surface detected (countNegativeFaces:<n> >
+allowedNegativeFaces:<m>) - correcting !!!!!!!!!!!!!!` and the surface everted (§144.7).
+
+## 5. The integration step and its terms
+
+**The area terms** (in the gradient, after the distance term). The area scale: `orig_area ⊘ total_area` for a sphere
+or a parameterized sphere that is not a patch, else 1.
+
+- **Nonlinear area** (weight `wn`, not FZERO): each unripped face in face order, with its cached normal `n` (float)
+  and original area `A0`, its corners `v0, v1, v2`, `a = v1 ⊖ v0`, `b = v2 ⊖ v0`: `A = scale × area` (double, the
+  scale widened), `r = A` clamped to `±400 / K` (double), `k = wn / (1 + exp(K × r))`, `δ = k × (A − A0)` (double;
+  `exp` as glibc 2.35's); `ax = a × n`, `bx = b × n` (float cross products: `(a.y⊗n.z ⊖ a.z⊗n.y, a.z⊗n.x ⊖ a.x⊗n.z,
+  a.x⊗n.y ⊖ a.y⊗n.x)`); `v0` gets `(float)(((-1 ⊗ ax) ⊕ bx) × δ)`, `v1` `(float)(bx × (−δ))`, `v2` `(float)(ax × δ)`
+  added (float sums), per axis. A face with a corner `g` prints `face <fno>, orig area %2.2f, area, %2.2f, delta =
+  %2.2f` (`A0`, `A`, `k`), each corner that is `g` `\tv <g>, area/angle term = (%2.3f %2.3f, %2.3f)` (its move).
+- **Area and parallel area** (weights `wa`, `wp`; nothing more when both and the angle weight are FZERO): each
+  unripped face, `A = scale ⊗ area` (float), `δ = 0`; `δ = δ ⊕ wp ⊗ (A ⊖ A0)` when `wp` is not FZERO; `δ = δ ⊕ wa ⊗ (A ⊖
+  A0)` when `wa` is not FZERO and `A ≤ 0`; the corners move by `((-1 ⊗ ax) ⊕ bx) ⊗ δ`, `bx ⊗ (−δ)`, `ax ⊗ δ` (float).
+  With `wa` not FZERO, a face with a corner `g` prints the line above (with this `δ`) and each such corner its move.
+- **Angles** (weight `wn_a`, not FZERO): after a face's area moves, for each corner `o` (0, 1, 2) with the two others
+  `(a, b)` = (`v2`, `v1`), (`v0`, `v2`), (`v1`, `v0`): `e` = the angle's difference to its original (the core spec's
+  angle difference, float), 0 when the angle is ≥ 0 on a plane or a sphere; `e = e ⊗ wn_a`; `ea = a ⊖ o`, `eb = b ⊖
+  o`; `t = (ea × n) ⊗ (e ⊘ |ea|²)` (0 ⊗ ... when FZERO(|ea|²); `|·|²` as `(x⊗x ⊕ y⊗y) ⊕ z⊗z`); `u = (n × eb) ⊗ (e ⊘
+  |eb|²)` likewise; `a` gets `t` added, `b` gets `u` added, `o` gets `t ⊕ u` subtracted. A face with a corner `g`
+  prints `face <fno>, ano <k>, orig angle %2.1f, current angle %2.1f, delta %2.1f` (degrees `(360 × x) / (2 M_PI)`,
+  the difference before the weight) and `\tv <g>, area/angle term = (...)` for each of `a`, `b`, `o` that is `g`
+  (for `a` the previous move's vector, as the official program prints it).
+
+Only one thread's order matters: each face's moves are added in face order.
+
+**The nonlinear area error** (in the SSE, weight `wn` not FZERO): `scale` = 1 for a patch, else `orig_area ⊘
+total_area` (float, widened); for each unripped face `r = min(max(−400/K, scale × area), 400/K)` (`max(x, y)` = `y`
+when `x < y`, else `x`; `min(x, y)` = `y` when `y < x`, else `x`: a NaN area gives `−400/K`), the error `log(1 +
+exp(K r)) / K − r` (double; glibc 2.35's `exp` and `log`); the faces cut into at most 128 contiguous ranges as
+`specs/mris_inflate.md` §5's distance error is (each range summed from 0 in face order, the range sums added in
+order to 0). The SSE's total gains `wn × error` after the negative-area term and before the distance term; with
+`FREESURFER_logSSE` its line is `new sse_nl_area : %f `.
+
+**One integration** (`N` steps at `a` averages; the run's step count `t0` and the parameters as they stand):
+
+1. With the write bit and no log open: the log `<lh|rh>.<base name>.out` opened (`w` when `t0` is 0, else appended;
+   the name cut at 1,023 bytes with `MRISintegrate: Truncation on line 421` reported) and the parameters logged.
+2. The tolerance `τ = tol × sqrt((a + 1) / 1024)` (double). With the show bit prints `integrating with navgs=<a> and
+   tol=%2.3e`. The surface projected back onto its kind (§154), the metric properties, the SSE `S`. At `t0` = 0 the
+   status (§11; with the write bit also into the log, and snapshot 0 when snapshots are asked). The vertex `g` prints
+   `v <g> curvature = %2.5f, position = (%2.3f,%2.3f,%2.3f)`.
+3. Steps `t = t0 ... t0 + N − 1`: with a curvature weight the second fundamental form; the gradient cleared; the
+   distance term; the area terms (above); the gradient averaged `a` times (§104.1); the spring, tangential spring
+   and quadratic curvature terms; the step: momentum (the momentum time step with momentum, step, `τ` and `a`), or
+   the line minimization (`specs/mris_inflate.md` §4b with the ellipsoid projection: the longest step `12.2 / μ`);
+   the projection back (§154); the metric properties; the SSE `S'`. A small step: `(S − S') / S < τ` (when `S` is
+   not FZERO): 50,000 in a row or 15,000 in all (each other step takes 0.25 back from the total) end the steps. The
+   step count raised; the status (§11). With the write bit and snapshots asked, every `n`-th step a snapshot. The
+   steps end when `S'` is FZERO, when `100 (S − S') / S' < τ`, or when the step taken was FZERO; `S = S'`.
+4. The SSE once more. The steps taken returned.
+
+**An epoch** (`b` averages): the area weight in use is the nonlinear area's, else the area's, the parallel area's,
+the spring's; the distance weight; with the show bit the parameters on standard error, with the write bit into the
+log; when the distance weight is not FZERO, `<nlarea|area|parea|spring>/dist = %2.3f` (float ratio) printed with the
+show bit and logged with the write bit. Then for `a = b, b/4, b/16, ...` (integer quarters) until `a` equals 0 (the
+smallest count): an integration with `a`; for `a > 0` with the line minimization, prints `taking momentum steps...`,
+10 momentum steps (an integration), then the line minimization again; the run's step count advanced by each. On a
+sphere the integration's scale times `dt_decrease`, at least 1. The averages restored.
+
+## 6. The quick spherical unfolding (`-q`, not `-L`)
+
+Reports the tessellation statistics (§94). A quadrangle file's triangle links removed. Distances are used when the
+distance or nonlinear distance weight is not DZERO and the ring size exceeds the neighbourhood (`-q` sets both to 0:
+not used): then the original positions' long-range distances sampled (§140.1: `max_nbrs` vertices from each ring
+`nbrs + 1 ... ring size`), the current positions back, the momentum cleared. With the write bit the log opened
+(`MRISquickSphere: Truncation on line 2622` for a long name), the parameters logged and, with distances, `<i>: <n> |
+` per ring and a line end; with the show bit the rings on standard output and the parameters on standard error.
+
+The tolerance becomes `tol × 1024 / sqrt(b + 1)` (`b` the averages; `-q`: 0.1 × 1024 / sqrt(129) ≈ 9.0157). Four
+epochs with `K` = 10, 40, 160, 640: each repeats `epoch <e> (K=%2.1f), pass <p>, starting sse = %2.2f` (the SSE `S0`),
+an epoch (§5) of `s` steps, the SSE `S1`, `pass <p> complete, delta sse/iter = %2.2f/<s> = %2.5f` (`(S0 − S1) / S0`
+and `(S0 − S1) / (S0 × s)`) while that last value is above the tolerance (a NaN ends it). `K` back to 10. Prints
+`final distance error %%%2.2f` (§20, as a float); the surface projected back. With the show bit the status, `optimization
+complete.` and `unfolding took %2.2f hours`; with the write bit the hours, the status and `final distance error
+%%%2.2f` (double) in the log, which stays open. The passes (`-p`) are not used.
+
+## 7. The unfolding (without `-q`)
+
+1. Prints `MRISunfold() max_passes = <passes> -------`, the parameters (`specs/mris_inflate.md` §7's log, on standard
+   output; the run's first log adds its long list) and `--------------------`. A quadrangle file's triangle links
+   removed. The rings: `max_nbrs` for each size from the neighbourhood + 1 to the ring size. With the write bit the log
+   (`MRISunfold: Truncation on line 2321`), the parameters and the rings; with the show bit the rings on standard
+   output and the parameters on standard error.
+2. Each pass: the current positions saved; the original positions' metric properties and their long-range distances
+   sampled (§140.1; the random generator: `-seed`); the current positions back, their metric properties; the
+   momentum cleared. With `FS_MEASURE_DISTANCES` set: prints `outputting distance errors to distance.log...`, writes
+   `distance.log` (for each unripped vertex and each unripped neighbour among its first `vtotal`: `%2.4f  %2.4f`, the
+   original positions' distance — float differences squared and summed, the root in double stored as float — and the
+   sampled original distance) and ends with status 1. `FS_DISTURB_DISTANCES`, `FS_SPHERE`, `FS_PLANE`: not in the
+   replica yet. Then prints `  mrisRemoveNegativeArea()` and removes negative area (§9) at tolerance 0.5 with at most
+   30 steps (the steps and tolerance restored after). Then the epochs `e = 1, 2, 3` (the third skipped on a sphere:
+   always here): prints `pass <p>: epoch <e> of 3 starting distance error %%%2.2f` (with the write bit the log gets
+   `pass <p − 1>: ...`); distance weight 0.1, 1, 1 and area weight (the nonlinear area's when it was set) 1, 1, 0.1;
+   angle weight 0; an epoch (§5). After the epochs the weights of the third.
+3. Prints `unfolding complete - removing small folds...` and `starting distance error %%%2.2f` (also in the log).
+   Nonlinear area weight 1, area 0, distance 0.1 (float), angle 0, the steps restored, tolerance 0.01; every vertex's
+   3-hop count set to its `vtotal` (§144.3); prints `removing remaining folds...`; the neighbourhood reset to 1, its
+   mean neighbour count put back as it was before the reset unless `MRIS_SPHERE_NEW_BEHAVIOR` is set; negative area
+   removed (§9) with at most 32 averages; the neighbourhood reset to 3.
+4. Prints `final distance error %%%2.2f`; the surface projected back; with the show and write bits as in §6 (the log
+   closed); prints `MRISunfold() return, current seed <seed>`.
+
+## 8. (reserved)
+
+## 9. Removing negative area
+
+With the write bit and no log open, the log opened (`mrisRemoveNegativeArea: Truncation on line 2017`) and the
+parameters logged; with the show bit the parameters on standard error. Nothing when `100 × neg_area / (neg_area +
+total_area)` (float) is at most 0.005. Otherwise the tolerance, steps and averages kept; the area, parallel area,
+nonlinear area, spring, distance and correlation weights set to 0. The weight kept is the distance's; the removing
+one the area's (when the area or parallel area weight was set), else the nonlinear area's, else the spring's. Five
+passes: the removing weight 1, the distance weight 1e-6, 1e-5, 1e-3, 1e-2, 1e-1 (float); `<area|nlarea|spring>/dist =
+%2.3f` (float `1 ⊘ w`) printed with the show bit and logged with the write bit; integrations (§5) with `b, b/4, ...,
+0` averages, the run's step count advanced. Then the averages, the area, parallel area, spring, distance and
+correlation weights, the steps and the tolerance restored; the nonlinear area weight keeps the passes' value.
+
+## 10. Removing negative faces by smoothing (unless `-q` or `-remove_negative 0`)
+
+The steps limit 1,000; step `dt = 0.99`, the dilation 0, the step count from the run's. With the write bit and no log,
+the log appended. Prints `-01: dt=0.0000, <n %3d> negative triangles  VmPeak <kB>`. While negative faces remain:
+every 100th step (by the run's count) `%03d: dt=%2.4f, %d negative triangles` in the log; prints `%03d: dt=%2.4f, %3d
+negative triangles`; one smoothing step: the metric properties; the marks cleared; every face (ripped too) of
+negative area marks its corners and sets their areas to −1; the marks dilated `dilation` times (§99); each marked
+vertex's gradient the mean of `p_j − p` over its unripped 1-hop neighbours (double, from float positions; stored as
+float); the current distances freed; each unripped marked vertex moved to `(float)(p + d × dt)` (double); the marks
+cleared. The step count raised; the projection back; the metric properties; the negative faces counted. A new lowest
+count is remembered with its step; otherwise every 10th step after it `dt × 0.95` (while `dt > 0.01`), or, more than
+50 steps after it and more than 25 after the last widening, the dilation raised to 1 once (`expanding nbhd size to 1`,
+`dt` 0.99). More than 1,000 steps after the lowest: `terminating loop due to lack of progress`, the end. An unchanged
+count for the 27th time in a row (and the dilation still 0) widens likewise. The loop ends once the steps since the
+start exceed the limit. Then `%03d: %d negative triangles` when some remain; the log closed; the run's step count
+becomes the steps plus the count at the start.
+
+## 11. Diagnostics
+
+- **The status** (the show bit only): with a tangential spring weight `%03d: dt: %2.4f, sse: %2.1f  neg: %d
+  (%%%2.3f:%%%2.2f), avgs: %d, %2.2f%%` (the SSE only when both distance sets exist, else 0; the change from the
+  previous SSE in percent when that is positive); otherwise `%03d: dt: %2.2f, sse: %2.1f (%2.3f, %2.1f, %2.3f), neg:
+  %d (%%%2.3f:%%%2.2f), avgs: %d` with the RMS area error, the RMS angle error in degrees and the RMS distance error
+  (all float; the area and angle sums over the unripped faces in double, the distance error over the pairs counted as
+  `vtotal + 1` per unripped vertex), the negative faces, `100 neg_area / (neg_area + total_area)`, `100
+  neg_orig_area / orig_area`, the averages. To standard error, or the log.
+- The write bit (`-W n`): the log `<lh|rh>.<base name>.out` in the current folder, snapshots every `n` steps (as in
+  `specs/mris_inflate.md` §7). The verbose bit (only from the environment) adds the `before`/`after` surfaces.
+- The diagnostic vertex (`-V g`): the terms' lines above, the smoothing step's `v <g> --> <n> spring term:
+  (...)` and `v <g> spring term:         (...)` lines.
+
+## 12. Threads
+
+The run's thread count (`-threads`, or the larmorx setting) never changes a result: every term, sum and step gives
+the one-thread bits for any count (the nonlinear area error's 128 ranges are summed in order). FreeSurfer's own
+threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 threads are reproduced at 1 and 8
+**(observed)**.
+
+## 13. The defects (`larmorx_core::defects`)
+
+- **FS-1531** a missing option value: FreeSurfer reads past its arguments and crashes (status 139; `-rusage`, `-T`,
+  `-O` alone end with the help instead). Default: `mris_sphere: option <opt> needs a value` and the help, status 1;
+  `reproduce`: 139 with the standard output not yet written out lost.
+- **FS-1532** `-vnum`/`-distances` values beyond the `int` range or NaN: FreeSurfer gets −2147483648 (x86-64).
+  Default: clamped to the range (NaN: 0) with a notice; `reproduce`: −2147483648.
+- **FS-1533** `-name` of 1,024 bytes or more: FreeSurfer aborts (`*** buffer overflow detected ***: terminated`,
+  status 134). Default: the name taken whole; `reproduce`: the abort.
+
+## 14. Validation plan (for the clean room)
+
+Black-box, against the official program (never with `-V`, `-W` or `-debug`, never with `DIAG` in the environment: its
+licence check prints the licence file from a diagnostic level of 1):
+
+1. recon-all's four calls per run on the recorded heads (`-q -p 6 -a 128 -seed 1234 ../surf/?h.inflated.nofix
+   ../surf/?h.qsphere.nofix`; `-threads 4 -seed 1234 ../surf/?h.inflated ../surf/?h.sphere`): every output the same,
+   provenance aside. The replica reproduces the 24 recorded quick calls of the 12 runs in both modes.
+2. fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, every option of §1
+   and the failures (`validation/probes/fs-sphere/check.py`'s cases).
+3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_sphere_golden.rs`).

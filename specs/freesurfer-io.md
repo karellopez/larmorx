@@ -3048,8 +3048,10 @@ part 9's calls); parts 1 to 8's cases are unchanged and their hashes were checke
 
 ### 74.2 The groups and their reference hashes
 
-`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; `irules9`'s three
-sizes beyond 2^20 and 2^24 in a batch of their own without the guard runs). **(observed)** on the reference machine
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; every line with an
+alarm of 3 seconds, `@3`, and `irules9`'s three sizes beyond 2^20 and 2^24 with 10, in a batch of their own without
+the guard runs: with 1 second, two `icra` calls of a few milliseconds reached the alarm in one of the four runs while
+the machine's load was about 25, relay 37). **(observed)** on the reference machine
 (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
 `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice without it (2026-12-20, log
 `oracles/logs/fs-io-probe-r37-final-2026-12-20.log`):

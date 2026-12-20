@@ -4683,7 +4683,7 @@ class Gen:
         for f in ("@missing", "@d", "@nr", "@ln", "@f", "@bad", "@ro/x"):
             L.append(f"cra 0 {f} 1")
             L.append(f"crt 0 {f}")
-        return [Batch("icra", "icra", alarm1(L), both=BOTH9)]
+        return [Batch("icra", "icra", alarm3(L), both=BOTH9)]
 
     def ictq(self) -> list[Batch]:
         """§70: every lookup on tables with empty places, indices inside and outside, components
@@ -4720,7 +4720,7 @@ class Gen:
                 else:
                     ops.append(op)
             L.append(f"cq {self.gerr(r)} {t} " + " ".join(ops))
-        return [Batch("ictq", "ictq", alarm1(L), both=BOTH9)]
+        return [Batch("ictq", "ictq", alarm3(L), both=BOTH9)]
 
     def ictw(self) -> list[Batch]:
         """§71: tables written to a file (and to places that do not open) and printed, with and
@@ -4735,7 +4735,7 @@ class Gen:
                 L.append(f"{pre}cpw {self.gerr(r)} {t} {w}")
             else:
                 L.append(f"{pre}cps {self.gerr(r)} {t}")
-        return [Batch("ictw", "ictw", alarm1(L), both=BOTH9)]
+        return [Batch("ictw", "ictw", alarm3(L), both=BOTH9)]
 
     def ictr(self) -> list[Batch]:
         """§69, §72 and §73: tables of random colours (allocated, made unique, redrawn), repeats
@@ -4778,7 +4778,7 @@ class Gen:
                 t, n, _ = self.table9(r, full=0.7)
                 m, _mn, _ = self.table9(r, full=0.7, n=r.randint(0, max(n, 1)))
                 L.append(f"cme {self.gerr(r)} {t} {m}")
-        return [Batch("ictr", "ictr", alarm1(L), both=BOTH9)]
+        return [Batch("ictr", "ictr", alarm3(L), both=BOTH9)]
 
     def irules9(self) -> list[Batch]:
         """Fixed cases of §65 to §73, each defect and message once: the default table's environment
@@ -4876,7 +4876,7 @@ class Gen:
             "@10 cal 0 7 1048577",
             "@10 cal 0 7 1048576",
         ]
-        return [Batch("irules9", "irules9", alarm1(L), both=BOTH9),
+        return [Batch("irules9", "irules9", alarm3(L), both=BOTH9),
                 Batch("irules9", "irules9-big", big, both=BOTH9, guards=False)]  # fmt: skip
 
 
@@ -4888,7 +4888,9 @@ def alarm1(lines: list[str]) -> list[str]:
 
 
 def alarm3(lines: list[str]) -> list[str]:
-    """``imat4`` and ``imatz`` with an alarm of 3 seconds (relay 34, ``alarm_times.py``): their calls
+    """Part 9's groups (relay 37: two ``icra`` calls of a few milliseconds reached a 1-second alarm in one of the
+    four runs while the machine's load was about 25, oracle-cache disputes of 2026-12-20) and ``imat4`` and
+    ``imatz`` with an alarm of 3 seconds (relay 34, ``alarm_times.py``): their calls
     that finish with a result take at most 0.8 seconds in any of the four runs (the guard allocator's
     included); the others end by a crash when the address space is full (after 0.3 to 6 seconds, as
     the reading goes) or never, and both count as no result (``Batch.timeout_unstable``)."""

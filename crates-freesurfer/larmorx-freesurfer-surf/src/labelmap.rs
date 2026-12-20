@@ -10,16 +10,19 @@
 //! FS-1453: a point whose vertex number is the surface's vertex count is counted as unassigned
 //! but left as it is.
 
+use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_1453;
+use larmorx_core::defects::{FS_1453, FS_1498, FS_1500};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
+use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_io::label::{
-    LABEL_COORDS_SCANNER_RAS, LABEL_COORDS_TKREG_RAS, Label, label_remove_duplicates,
+    LABEL_COORDS_SCANNER_RAS, LABEL_COORDS_TKREG_RAS, Label, label_alloc, label_remove_duplicates,
 };
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri, mri_alloc_header, use_vol_geom_to_mri};
 use larmorx_freesurfer_mri::vol_geom::world_to_voxel;
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 
 use crate::aaa::SurfGlobals;
 use crate::coords::Io;
@@ -243,4 +246,230 @@ pub fn read_ico_by_order(
         );
     }
     Ok(surf)
+}
+
+/// `MaskSurfLabel(lbl, SurfMask, thresh, masksign, frame)`: a new label (`LabelAlloc` with the
+/// label's subject name: `SUBJECTS_DIR` must be set) of the points whose vertex's mask value (one
+/// voxel per vertex, frame `frame`; its absolute value for `abs`, its negative for `neg`) is not
+/// below `thresh`, in order. `None` after (on standard output) `ERROR:  MaskSurfLabel: specified
+/// frame <f> is greater than the number of frame <n>` for a frame the mask does not have, `ERROR:
+/// MaskSurfLabel: all label vertices are 0, proably` and `       not a label created from a
+/// surface` when every point's vertex is 0, `ERROR: MaskSurfLabel: label vertex <k> has vno <v>
+/// which is larger than the number of vertices <n> in mask` at a point beyond the mask, or
+/// `WARNING: MaskSurfLabel: no overlap between label and mask` when no point is kept.
+///
+/// **FS-1498:** FreeSurfer gives a kept point the position and statistic of the label's point at
+/// the kept count (its vertex number its own); by default each point keeps its own (`reproduce`:
+/// FreeSurfer's), noted when they differ.
+#[allow(clippy::too_many_arguments)]
+pub fn mask_surf_label(
+    g: &mut Globals,
+    env: &Environment,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    lbl: &Label,
+    mask: &Mri,
+    thresh: f32,
+    masksign: &str,
+    frame: i32,
+) -> Result<Option<Label>, Fatal> {
+    if frame >= mask.nframes {
+        let _ = writeln!(
+            out,
+            "ERROR:  MaskSurfLabel: specified frame {frame} is greater than the number of frame {}",
+            mask.nframes
+        );
+        return Ok(None);
+    }
+    let np = usize::try_from(lbl.n_points).unwrap_or(0).min(lbl.lv.len());
+    if !lbl.lv[..np].iter().any(|lv| lv.vno != 0) {
+        let _ = writeln!(out, "ERROR: MaskSurfLabel: all label vertices are 0, proably");
+        let _ = writeln!(out, "       not a label created from a surface");
+        return Ok(None);
+    }
+    let mut msk = label_alloc(
+        g,
+        env,
+        err,
+        lbl.n_points,
+        Some(&lbl.subject_name),
+        Some(b"labelfilenamehere"),
+    )?;
+    msk.n_points = lbl.n_points;
+    let mut noverlap = 0usize;
+    let mut moved = 0usize;
+    for (n, lv) in lbl.lv[..np].iter().enumerate() {
+        let vno = lv.vno;
+        if vno >= mask.width {
+            let _ = writeln!(
+                out,
+                "ERROR: MaskSurfLabel: label vertex {n} has vno {vno} which is larger than the number of vertices {} in mask",
+                mask.width
+            );
+            return Ok(None);
+        }
+        let mut maskval = mri_get_vox_val(g, err, mask, vno, 0, 0, frame, 0)?;
+        if masksign == "abs" {
+            maskval = maskval.abs();
+        }
+        if masksign == "neg" {
+            maskval = -maskval;
+        }
+        if maskval < thresh {
+            continue;
+        }
+        let src = if g.notices.reproduce() {
+            &lbl.lv[noverlap]
+        } else {
+            lv
+        };
+        if noverlap != n {
+            let o = &lbl.lv[noverlap];
+            if (o.x, o.y, o.z, o.stat) != (lv.x, lv.y, lv.z, lv.stat) {
+                moved += 1;
+            }
+        }
+        let (x, y, z, stat) = (src.x, src.y, src.z, src.stat);
+        let d = &mut msk.lv[noverlap];
+        d.vno = vno;
+        (d.x, d.y, d.z, d.stat) = (x, y, z, stat);
+        noverlap += 1;
+    }
+    if moved > 0 {
+        g.notices.add(
+            &FS_1498,
+            format!(
+                "MaskSurfLabel: {moved} kept points take another point's position and statistic in FreeSurfer"
+            ),
+        );
+    }
+    if noverlap == 0 {
+        let _ = writeln!(
+            out,
+            "WARNING: MaskSurfLabel: no overlap between label and mask"
+        );
+        return Ok(None);
+    }
+    msk.n_points = noverlap as i32;
+    Ok(Some(msk))
+}
+
+/// What [`label_bary_fill`] ended with.
+pub enum BaryFill {
+    /// The filled label.
+    Label(Label),
+    /// The label's mask failed (a point beyond the surface's vertices; its message printed):
+    /// FreeSurfer then crashes.
+    NoMask,
+}
+
+/// `LabelBaryFill(mris, srclabel, delta)`: the points of every face that has a corner in the label
+/// (`MRISlabel2Mask`, a corner's mask value at least 0.5) at the barycentric weights `l1`, `l2` from
+/// 0 by 0.1 (`double` sums, while not above 1; pairs whose sum is above 1 left out), `l3 = 1 - (l1
+/// + l2)`, each point `l1 v1 + l2 v2 + l3 v3` of the face's corners' current positions in `double`,
+/// stored as `float`; faces in order, `l1` outer. A new label (`LabelAlloc` with the label's
+/// subject name: `SUBJECTS_DIR` must be set) of exactly those points (vertex -1, statistic 0).
+///
+/// **FS-1500:** FreeSurfer's step is always 0.1, whatever `delta` asks; by default the step is
+/// `delta` (`reproduce`: 0.1), noted when they differ. A step that is not above 0 or is not a
+/// number would never end: larmorx stops with an error in both modes (`Err(Fatal::Exit(1))`).
+#[allow(clippy::too_many_arguments)]
+pub fn label_bary_fill(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &Mris,
+    srclabel: &Label,
+    delta: f64,
+) -> Result<BaryFill, Fatal> {
+    let step = if delta == 0.1 {
+        0.1
+    } else {
+        g.notices.add(
+            &FS_1500,
+            format!("LabelBaryFill: a step of {delta}: FreeSurfer's step is always 0.1"),
+        );
+        if g.notices.reproduce() { 0.1 } else { delta }
+    };
+    if step.is_nan() || step <= 0.0 {
+        let _ = writeln!(
+            io.err,
+            "ERROR: LabelBaryFill: a step of {delta} never ends"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    // about (1 / step + 2)^2 / 2 weights a face: a step that would make more points than a
+    // label holds is an error (only reachable with the corrected step)
+    let per_face = (1.0 / step + 2.0).powi(2) / 2.0;
+    if per_face * f64::from(mris.nfaces.max(1)) > f64::from(i32::MAX) {
+        let _ = writeln!(
+            io.err,
+            "ERROR: LabelBaryFill: a step of {delta} makes more points than a label holds"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    let mask = match crate::labelsurf::mris_label2mask(g, io, mris, srclabel, None, 0, false)? {
+        larmorx_freesurfer_core::ret::Ret::New(m) => m,
+        _ => return Ok(BaryFill::NoMask),
+    };
+    let weights = || {
+        let mut w = Vec::new();
+        let mut l1 = 0.0f64;
+        while l1 <= 1.0 {
+            let mut l2 = 0.0f64;
+            while l2 <= 1.0 {
+                if l1 + l2 <= 1.0 {
+                    w.push((l1, l2));
+                }
+                l2 += step;
+            }
+            l1 += step;
+        }
+        w
+    };
+    let w = weights();
+    let mut inside = Vec::new();
+    for k in 0..usize::try_from(mris.nfaces).unwrap_or(0) {
+        let f = mris.face(k);
+        let mut ok = false;
+        for &v in f.v.iter() {
+            if mri_get_vox_val(g, io.err, &mask, v, 0, 0, 0, 0)? < 0.5 {
+                continue;
+            }
+            ok = true;
+            break;
+        }
+        if ok {
+            inside.push(k);
+        }
+    }
+    let total = (w.len() as i32).wrapping_mul(inside.len() as i32);
+    let mut out = label_alloc(
+        g,
+        io.env,
+        io.err,
+        total,
+        Some(&srclabel.subject_name),
+        None,
+    )?;
+    out.n_points = total;
+    let mut nth = 0usize;
+    for &k in &inside {
+        let f = mris.face(k);
+        let (v1, v2, v3) = (
+            mris.vertex(f.v[0] as usize),
+            mris.vertex(f.v[1] as usize),
+            mris.vertex(f.v[2] as usize),
+        );
+        for &(l1, l2) in &w {
+            let l3 = 1.0 - (l1 + l2);
+            let x = l1 * f64::from(v1.x) + l2 * f64::from(v2.x) + l3 * f64::from(v3.x);
+            let y = l1 * f64::from(v1.y) + l2 * f64::from(v2.y) + l3 * f64::from(v3.y);
+            let z = l1 * f64::from(v1.z) + l2 * f64::from(v2.z) + l3 * f64::from(v3.z);
+            if let Some(lv) = out.lv.get_mut(nth) {
+                (lv.x, lv.y, lv.z) = (x as f32, y as f32, z as f32);
+            }
+            nth += 1;
+        }
+    }
+    Ok(BaryFill::Label(out))
 }

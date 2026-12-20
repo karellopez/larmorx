@@ -3765,6 +3765,28 @@ defects! {
         "mri_label2label ends with status 0 (after ERROR: writing label file and its last message) when the target label cannot be written; larmorx ends with status 1 by default (reproduce: 0)";
     FS_1460 = "FS-1460", "FreeSurfer", true,
         "mri_label2label crashes (status 139) when a transform, mask or label its next step needs is missing: an --xfm file that cannot be read, a --surf-label2mask or --outmask label with a vertex beyond the surface, an inversion or --annot-fill-holes label that cannot be made; larmorx gives a clear error by default (status 1)";
+    FS_1491 = "FS-1491", "FreeSurfer", true,
+        "mri_label2label --usepathfiles with a path whose point line does not read (or ends the file) frees the path twice and glibc aborts the program (status 134, its double-free message, the program's buffered output lost) before the error message; larmorx prints the error and ends with status 1 by default (reproduce: the abort)";
+    FS_1492 = "FS-1492", "FreeSurfer", true,
+        "mri_label2label --usepathfiles with a path of a negative point count prints an error message whose line number is the low bits of an address (it changes from run to run); larmorx prints the line number, in both modes, noted";
+    FS_1493 = "FS-1493", "FreeSurfer", true,
+        "mri_label2label --usepathfiles with a path before any VERSION line reads the path with a version it never set; larmorx gives a clear error by default (status 1; reproduce: the official build's reading), noted";
+    FS_1494 = "FS-1494", "FreeSurfer", true,
+        "mri_label2label --usepathfiles with a path file that is empty checks a line buffer it never wrote, and with a folder in its place reads it forever (an error line each time); larmorx takes the empty buffer as empty and stops a folder with a clear error (status 1), in both modes, noted";
+    FS_1495 = "FS-1495", "FreeSurfer", true,
+        "mri_label2label --srcmask without its format crashes (status 139) while loading the mask; larmorx reads the mask in the format its file's name says by default (reproduce: the crash), noted";
+    FS_1496 = "FS-1496", "FreeSurfer", true,
+        "mri_label2label --srcmask <name> <thresh> curv looks for the curvature file under a folder named (null) instead of the subjects folder; larmorx looks in SUBJECTS_DIR by default (reproduce: (null)), noted";
+    FS_1497 = "FS-1497", "FreeSurfer", true,
+        "mri_label2label --srcmask <file> <thresh> paint (or w) with a values file that cannot be read goes on with the vertices' values as they were (zeros), so the mask is built from them; larmorx gives a clear error by default (status 1; reproduce: the zeros), noted";
+    FS_1498 = "FS-1498", "FreeSurfer", true,
+        "mri_label2label --srcmask gives each point it keeps the position and statistic of the source label's point at the kept count (its vertex number its own), so after a point is left out the kept points carry other points' positions and statistics; larmorx keeps each point's own by default (reproduce: FreeSurfer's), noted when they differ";
+    FS_1499 = "FS-1499", "FreeSurfer", true,
+        "mri_label2label --usepathfiles prints WARNING: Multiple paths read, only using first one. for any path file with one path or more, and crashes (status 139) on a path file with no path; larmorx prints the warning only for more than one path by default (reproduce: always) and gives a clear error for no path (status 1; reproduce: the crash)";
+    FS_1500 = "FS-1500", "FreeSurfer", true,
+        "mri_label2label --baryfill prints its delta but always fills the faces at barycentric steps of 0.1; larmorx fills them at steps of delta by default (reproduce: 0.1), noted when they differ; a delta that is not above 0 is an error in both modes";
+    FS_1501 = "FS-1501", "FreeSurfer", true,
+        "mri_label2label --baryfill with a delta that is not a number prints delta = and a value it never set; larmorx gives a clear error by default (status 1; reproduce: 0.000000 printed, noted)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

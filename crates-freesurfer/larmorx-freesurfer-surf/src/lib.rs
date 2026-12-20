@@ -156,6 +156,7 @@ pub mod sras;
 pub mod stl;
 pub mod surfbase;
 pub mod surfmri;
+pub mod surfvals;
 pub mod surfread;
 pub mod topology;
 pub mod toprest;

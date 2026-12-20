@@ -15,9 +15,10 @@
 //! and `--label-cortex`. FreeSurfer has no threads here; the surface reads' loops run on the
 //! settings' threads (fs.surf), with one answer for any count.
 //!
-//! Not ported yet (each ends with `mri_label2label: <what> is not ported yet (larmorx)`, status 1):
-//! `--usepathfiles` (tksurfer path files), `--srcmask` (`MRISloadSurfVals`), `--baryfill`
-//! (`LabelBaryFill`).
+//! `--usepathfiles` reads the source label from a tksurfer path file and writes the target as one
+//! (fs.io's `path`); `--srcmask` keeps the source points whose vertex passes a threshold of a
+//! surface values file (fs.surf's `surfvals` and `labelmap::mask_surf_label`); the stand-alone
+//! `--baryfill` fills a label's faces with barycentric points (`labelmap::label_bary_fill`).
 //!
 //! FreeSurfer's defects (`larmorx_core::defects`), corrected by default (`reproduce`:
 //! FreeSurfer's):
@@ -35,16 +36,23 @@
 //! - **FS-1460:** a transform, mask or label FreeSurfer's next step needs is missing (`--xfm`
 //!   unreadable; `--surf-label2mask` or `--outstat` with a vertex beyond the surface;
 //!   `--annot-fill-holes` with a hole label that cannot be made): FreeSurfer crashes (status
-//!   139); by default a clear error, status 1.
-//! - FS-1451 to FS-1453 (fs.surf's cortex label and `LabelFillUnassignedVertices`).
+//!   139); by default a clear error, status 1. Also `--baryfill` with a label vertex beyond the
+//!   surface.
+//! - **FS-1499:** `--usepathfiles` warns of several paths for one, and crashes on none.
+//! - **FS-1501:** `--baryfill` with a delta that is not a number prints a value never set.
+//! - FS-1451 to FS-1453 (fs.surf's cortex label and `LabelFillUnassignedVertices`), FS-1491 to
+//!   FS-1494 (fs.io's path files), FS-1495 to FS-1497 (fs.surf's surface values), FS-1498 and
+//!   FS-1500 (fs.surf's label mask and barycentric fill).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1454, FS_1455, FS_1456, FS_1457, FS_1458, FS_1459, FS_1460};
-use larmorx_freesurfer_core::cstd::format_double;
+use larmorx_core::defects::{
+    FS_1454, FS_1455, FS_1456, FS_1457, FS_1458, FS_1459, FS_1460, FS_1499, FS_1501,
+};
+use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
+use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, matrix_print};
 use larmorx_freesurfer_core::run::Settings;
@@ -56,6 +64,10 @@ use larmorx_freesurfer_io::label::{
     label_realloc, label_remove_duplicates, label_remove_overlap, label_write,
 };
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+use larmorx_freesurfer_io::path::{
+    ABORTED, ReadMany, path_convert_to_label, path_create_from_label, path_is_path_file,
+    path_read_many, path_write_many,
+};
 use larmorx_freesurfer_io::registerio::{Register, regio_read_register};
 use larmorx_freesurfer_mri::ctab::ctab_deep_copy;
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_INT, Mri, mri_alloc};
@@ -66,7 +78,8 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::cortexlabel::cortex_label_decc;
 use larmorx_freesurfer_surf::curvfile::read_curvature_file;
 use larmorx_freesurfer_surf::labelmap::{
-    label_fill_unassigned_vertices, label_unassign, read_ico_by_order,
+    BaryFill, label_bary_fill, label_fill_unassigned_vertices, label_unassign, mask_surf_label,
+    read_ico_by_order,
 };
 use larmorx_freesurfer_surf::labelsurf::{
     label_dilate, label_erode, label_remove_holes_surf, mris_label_invert, mris_label2mask,
@@ -78,6 +91,7 @@ use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::props::find_closest_vertex;
 use larmorx_freesurfer_surf::readwrite;
+use larmorx_freesurfer_surf::surfvals::{SurfVals, load_surf_vals};
 use larmorx_freesurfer_surf::views::{CURRENT_VERTICES, WHITE_VERTICES};
 use larmorx_freesurfer_surf::vpos::read_white_coordinates;
 use larmorx_freesurfer_volume::label_coords::{
@@ -92,7 +106,7 @@ use larmorx_freesurfer_volumes::mri_segstats::main::RegLta;
 
 use super::options::{
     Options, Run, StandAlone, check_options, cs, dump_options, fg, parse_commandline, scan_d,
-    usage_exit,
+    scan_lf, usage_exit,
 };
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -122,7 +136,9 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     // a crash loses what the C library had not written yet
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
+    let keep = if (i32::from(status) == SEGFAULT || i32::from(status) == ABORTED)
+        && g.notices.reproduce()
+    {
         cout.kept_by_crash()
     } else {
         cout.buf.len()
@@ -198,19 +214,6 @@ fn fail(r: &mut Run, text: &str) -> Fatal {
     Fatal::Exit(1)
 }
 
-/// The end of a path larmorx does not have yet.
-fn not_ported(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
-    match log::error_exit(
-        g,
-        r.err,
-        ERROR_BADPARM,
-        &format!("{NAME}: {what} is not ported yet (larmorx)"),
-    ) {
-        Err(f) => f,
-        Ok(()) => Fatal::Exit(1),
-    }
-}
-
 /// FS-1460: an object FreeSurfer's next step needs is missing: its crash (`reproduce`), else a
 /// clear error.
 fn missing(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
@@ -225,6 +228,53 @@ fn missing(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
         Err(f) => f,
         Ok(()) => Fatal::Exit(1),
     }
+}
+
+/// `--usepathfiles`' source label: `INFO: Attempting to read a path file.`; the file must be a path
+/// file (`ERROR: <f> is not a path file`, status 1) that reads (`ERROR reading <f>`, status 1;
+/// FS-1491's abort in `reproduce`); `WARNING: Multiple paths read, only using first one.` for more
+/// than one path (FS-1499: FreeSurfer prints it for one too, and crashes on none); its first path as
+/// the label (`Couldn't convert path to label` cannot happen).
+fn read_path_label(g: &mut Globals, r: &mut Run, srclabelfile: &str) -> Result<Label, Fatal> {
+    let _ = writeln!(r.out, "INFO: Attempting to read a path file.");
+    let dir = r.dir;
+    if !path_is_path_file(g, r.err, dir, srclabelfile)? {
+        return Err(fail(r, &format!("ERROR: {srclabelfile} is not a path file")));
+    }
+    let paths = match path_read_many(g, r.err, dir, srclabelfile)? {
+        ReadMany::Aborted => return Err(Fatal::Exit(ABORTED)),
+        ReadMany::Done(code, paths) => {
+            if code != NO_ERROR {
+                return Err(fail(r, &format!("ERROR reading {srclabelfile}")));
+            }
+            paths
+        }
+    };
+    if paths.len() == 1 {
+        g.notices.add(
+            &FS_1499,
+            format!("{NAME}: {srclabelfile} holds one path: FreeSurfer warns of several"),
+        );
+    }
+    let warn = if g.notices.reproduce() {
+        !paths.is_empty()
+    } else {
+        paths.len() > 1
+    };
+    if warn {
+        let _ = writeln!(r.out, "WARNING: Multiple paths read, only using first one.");
+    }
+    let Some(first) = paths.first() else {
+        g.notices.add(
+            &FS_1499,
+            format!("{NAME}: {srclabelfile} holds no path: FreeSurfer crashes (status 139)"),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        return Err(fail(r, &format!("ERROR: {srclabelfile} holds no path")));
+    };
+    path_convert_to_label(g, r.env, r.err, first)
 }
 
 /// `LabelHasVertex(vno, label)` for many vertices of one surface: each vertex's first point
@@ -311,15 +361,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
 
     // the source label
     let srclabelfile = o.srclabelfile.clone().unwrap_or_default();
-    if o.usepathfiles {
-        let _ = writeln!(r.out, "INFO: Attempting to read a path file.");
-        return Err(not_ported(g, r, "--usepathfiles (tksurfer path files)"));
-    }
-    let _ = writeln!(r.out, "Loading source label.");
-    let Some(mut srclabel) = read_label(g, r, &srclabelfile)? else {
-        return Err(fail(r, &format!("ERROR reading {srclabelfile}")));
+    let mut srclabel = if o.usepathfiles {
+        read_path_label(g, r, &srclabelfile)?
+    } else {
+        let _ = writeln!(r.out, "Loading source label.");
+        let Some(l) = read_label(g, r, &srclabelfile)? else {
+            return Err(fail(r, &format!("ERROR reading {srclabelfile}")));
+        };
+        l
     };
-    if o.to_scanner_template.is_some() && !o.to_scanner_coords {
+    if o.to_scanner_template.is_some() && !o.to_scanner_coords && !o.usepathfiles {
         g.notices.add(
             &FS_1454,
             "mri_label2label: --to-scanner reads its template but FreeSurfer never converts the label",
@@ -328,14 +379,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             o.to_scanner_coords = true;
         }
     }
-    if o.to_scanner_coords && srclabel.coords != LABEL_COORDS_SCANNER_RAS {
+    if !o.usepathfiles && o.to_scanner_coords && srclabel.coords != LABEL_COORDS_SCANNER_RAS {
         let _ = writeln!(r.out, "Converting label to scanner RAS");
         let mut t = o.to_scanner_template.take().expect("read by --to-scanner");
         let lio = &mut label_io(r);
         srclabel = label_to_scanner_ras(g, lio, &srclabel, &mut t, None, LabelDst::Same)?;
         o.to_scanner_template = Some(t);
     }
-    if o.to_tkr_coords && srclabel.coords != LABEL_COORDS_TKREG_RAS {
+    if !o.usepathfiles && o.to_tkr_coords && srclabel.coords != LABEL_COORDS_TKREG_RAS {
         let _ = writeln!(r.out, "Converting label to TkReg RAS");
         let mut t = o.to_tkr_template.take().expect("read by --to-tkr");
         let lio = &mut label_io(r);
@@ -363,6 +414,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
 
     let trglabelfile = o.trglabelfile.clone().unwrap_or_default();
+    if o.usepathfiles {
+        let path = path_create_from_label(&trglabel);
+        let _ = writeln!(r.out, "Writing path file {trglabelfile} ");
+        let dir = r.dir;
+        if path_write_many(g, r.err, dir, &trglabelfile, &[path])? != NO_ERROR {
+            return Err(fail(r, &format!("ERROR writing {trglabelfile}")));
+        }
+        let _ = writeln!(r.out, "{NAME}: Done\n");
+        return Ok(());
+    }
     if let Some(sample) = o.sample_surf_file.clone() {
         let Some(mut mris) = read_surface(g, &mut sg, r, &sample)? else {
             g.notices.add(
@@ -657,7 +718,7 @@ fn surface_mapping(
     let trgsurfreg = cs(&o.trgsurfreg).to_owned();
 
     // the source registration surface
-    let src = if srcsubject != "ico" {
+    let mut src = if srcsubject != "ico" {
         let name = match &o.srcsurfregfile {
             None => format!("{sd}/{srcsubject}/surf/{srchemi}.{srcsurfreg}"),
             Some(f) => f.clone(),
@@ -785,9 +846,48 @@ fn surface_mapping(
         let _ = writeln!(r.out, "Done");
     }
 
-    if o.srcmaskfile.is_some() {
+    if let Some(maskfile) = &o.srcmaskfile {
         let _ = writeln!(r.out, "INFO: masking label");
-        return Err(not_ported(g, r, "--srcmask (MRISloadSurfVals)"));
+        let dir = r.dir;
+        let vals = load_surf_vals(
+            g,
+            sg,
+            &mut io(r),
+            dir,
+            maskfile,
+            o.srcmaskfmt.as_deref(),
+            &mut src,
+            None,
+        )?;
+        let mask = match vals {
+            SurfVals::Vals(m) => m,
+            SurfVals::Null => return Err(Fatal::Exit(1)),
+            SurfVals::Crash => return Err(Fatal::Exit(SEGFAULT)),
+        };
+        let masked = mask_surf_label(
+            g,
+            r.env,
+            r.out,
+            r.err,
+            &srclabel,
+            &mask,
+            o.srcmaskthresh,
+            &o.srcmasksign,
+            o.srcmaskframe,
+        )?;
+        let Some(masked) = masked else {
+            return Err(Fatal::Exit(1));
+        };
+        srclabel = masked;
+        let _ = writeln!(
+            r.out,
+            "Found {} points in source label after masking.",
+            srclabel.n_points
+        );
+        if srclabel.n_points == 0 {
+            let _ = writeln!(r.out, "ERROR: no overlap between mask and label");
+            return Err(Fatal::Exit(1));
+        }
     }
 
     if o.src_inv {
@@ -1271,8 +1371,47 @@ fn stand_alone(
             };
             write_label(g, r, &lc, &out)?
         }
-        StandAlone::BaryFill(_) => {
-            return Err(not_ported(g, r, "--baryfill (LabelBaryFill)"));
+        StandAlone::BaryFill([surf, label, delta, out]) => {
+            let Some(s) = read_surface(g, sg, r, &surf)? else {
+                return Err(Fatal::Exit(1));
+            };
+            let Some(lab) = read_label(g, r, &label)? else {
+                return Err(Fatal::Exit(1));
+            };
+            let (delta, shown) = match scan_lf(g, &delta) {
+                Some(d) => (d, d),
+                None => {
+                    g.notices.add(
+                        &FS_1501,
+                        format!(
+                            "{NAME}: --baryfill's delta '{delta}' is not a number: FreeSurfer prints a value it never set (0 here)"
+                        ),
+                    );
+                    if !g.notices.reproduce() {
+                        return Err(fail(
+                            r,
+                            &format!("ERROR: --baryfill: delta '{delta}' is not a number"),
+                        ));
+                    }
+                    // FreeSurfer's fill never reads it
+                    (0.1, 0.0)
+                }
+            };
+            let _ = writeln!(r.out, "delta = {}", fmt_f(shown, 0, 6));
+            let filled = label_bary_fill(g, &mut io(r), &s, &lab, delta)?;
+            let outlab = match filled {
+                BaryFill::Label(l) => l,
+                BaryFill::NoMask => {
+                    return Err(missing(
+                        g,
+                        r,
+                        &format!("--baryfill: the mask of {label} on {surf} could not be made"),
+                    ));
+                }
+            };
+            let _ = writeln!(r.out, "writing to {out}");
+            write_label(g, r, &outlab, &out)?;
+            0
         }
         StandAlone::AnnotFillHoles([surf, annot, outannot]) => {
             let Some(mut s) = read_surface(g, sg, r, &surf)? else {

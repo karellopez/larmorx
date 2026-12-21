@@ -30,8 +30,8 @@ use crate::base::project_point_onto_sphere;
 use crate::coords::{self, Io};
 use crate::dist;
 use crate::mht::Mht;
-use crate::mp_slow::update_ellipsoid_surface;
-use crate::mris::Mris;
+use crate::mp_slow::{update_ellipsoid_surface, update_ellipsoid_surface_with};
+use crate::mris::{Mris, Vertex};
 use crate::props8;
 use crate::tritri::narrow;
 
@@ -106,9 +106,18 @@ pub fn project_onto_sphere(g: &mut Globals, io: &mut Io, mris: &mut Mris, r: f64
     dist::free_dists_but_not_orig(mris);
     let show = verbose_show(g);
     let mut total = 0f64;
-    for vno in 0..nverts(mris) {
-        let v = mris.vertex_mut(vno);
+    // relay 73 of track D (speed): every vertex's coordinates after the move also kept in a
+    // compact column, which the orientation's face loop reads (the same values)
+    let n = nverts(mris);
+    let mut pos: Vec<[f32; 3]> = Vec::with_capacity(n);
+    let verts: &mut [Vertex] = match mris.vertices.as_deref_mut() {
+        Some(vs) => &mut vs[..n],
+        None if n == 0 => &mut [],
+        None => panic!("MRIS::vertices is NULL"),
+    };
+    for v in verts.iter_mut() {
         if v.ripflag != 0 {
+            pos.push([v.x, v.y, v.z]);
             continue;
         }
         let (x, y, z) = (f64::from(v.x), f64::from(v.y), f64::from(v.z));
@@ -123,6 +132,7 @@ pub fn project_onto_sphere(g: &mut Globals, io: &mut Io, mris: &mut Mris, r: f64
         v.x = narrow(sub64(x, dx));
         v.y = narrow(sub64(y, dy));
         v.z = narrow(sub64(z, dz));
+        pos.push([v.x, v.y, v.z]);
         if show {
             let s = add64(add64(mul64(dy, dy), mul64(dx, dx)), mul64(dz, dz));
             total = add64(sqrt64(s), total);
@@ -140,7 +150,7 @@ pub fn project_onto_sphere(g: &mut Globals, io: &mut Io, mris: &mut Mris, r: f64
     } else {
         MrisStatus::SPHERE
     };
-    update_ellipsoid_surface(mris);
+    update_ellipsoid_surface_with(mris, g.threads, Some(&pos));
     NO_ERROR
 }
 

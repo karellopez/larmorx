@@ -36,17 +36,21 @@
 //! hours it took, `FSRUNTIME@ mris_sphere <hours> hours <threads> threads`, `#VMPC# mris_sphere
 //! VmPeak  <kB>` and `mris_sphere done`, status 0.
 //!
-//! Not ported yet (each ends with `<what> is not ported yet (larmorx)`, `ERROR_BADPARM`): `-T`
-//! (`MRIStransform`) and `-expand` (`MRISexpandSurface`).
+//! `-T <lta> <volume>` (relay 73): `xform...` on standard error, the transform and the volume read
+//! (either missing: `<name>: could not load ...`, FS-1537), the surface moved through them (fs.gca's
+//! `MRIStransform`) and written as `xfm`. `-expand <l>` (relay 73): before the inflation the
+//! expansion by half the target radius (fs.deform's [`expand_surface`], FS-1536), then the
+//! inflation with the expansion weight and a second one without it (10 % more steps).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mris-sphere.md`):
 //! FS-1531 (an option's value missing: a crash), FS-1532 (`-vnum`'s sizes beyond an `int`),
 //! FS-1533 (`-name` of 1,024 bytes or more aborts), FS-1534 (`-adaptive`'s error with the distances
-//! freed: a crash).
+//! freed: a crash), FS-1536 (`-expand`'s step count and spring weight not numbers: a crash or an
+//! endless round), FS-1537 (`-T`'s failure message).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1531, FS_1532, FS_1533};
+use larmorx_core::defects::{FS_1531, FS_1532, FS_1533, FS_1537};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{
     atof, atoi, double_to_int_x86, fmt_f, format_double, strtol10,
@@ -63,6 +67,7 @@ use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::{file_name_only, get_vm_peak, nint, stricmp};
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
+use larmorx_freesurfer_deform::expand::expand_surface;
 use larmorx_freesurfer_deform::inflate::inflate_to_sphere;
 use larmorx_freesurfer_deform::integrate::{quick_sphere, unfold};
 use larmorx_freesurfer_deform::parms::{
@@ -70,12 +75,16 @@ use larmorx_freesurfer_deform::parms::{
     IntegrationParms,
 };
 use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
+use larmorx_freesurfer_gca::surftransform::{Volumes, mris_transform};
+use larmorx_freesurfer_gca::transform::{GcaLtaIo, Transform, Xform};
+use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{
     metric, mp, mrisurf, nbhd, positions, project, props, props11, readwrite, toprest, vpos,
 };
+use larmorx_freesurfer_volume::ltawrite::lta_read;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_sphere";
@@ -766,14 +775,23 @@ pub fn get_option(
     }
 }
 
-/// A path of the program not ported yet: `<what> is not ported yet (larmorx)`, `ERROR_BADPARM`.
-fn unported(g: &mut Globals, err: &mut dyn Write, what: &str) -> Result<(), Fatal> {
-    log::error_exit(
-        g,
-        err,
-        ERROR_BADPARM,
-        &format!("{NAME}: {what} is not ported yet (larmorx)"),
-    )
+/// `-T`'s failure message (FS-1537): FreeSurfer's `"%s: could not load %s"` with the file's name
+/// alone prints `<name>: could not load (null)` (the next argument's register held 0 in every
+/// observed run); larmorx names the program and the file by default.
+fn could_not_load(g: &mut Globals, name: &str) -> String {
+    g.notices.add(
+        &FS_1537,
+        if g.notices.reproduce() {
+            "mris_sphere -T: the could-not-load message is given one value for its two %s (the second printed as (null), as observed)"
+        } else {
+            "mris_sphere -T: the could-not-load message names the program and the file (FreeSurfer: <file>: could not load (null))"
+        },
+    );
+    if g.notices.reproduce() {
+        format!("{name}: could not load (null)")
+    } else {
+        format!("{NAME}: could not load {name}")
+    }
 }
 
 /// `fflush(stdout)`: what standard output holds is written out (the port's buffer is marked).
@@ -878,10 +896,40 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         props11::talairach_transform_in_place(g, &mut io, &mut mris)?;
         readwrite::write(g, &mut io, r.dir, &mut mris, "tal")?;
     }
-    if o.xform_fname.is_some() {
+    if let Some(xform_fname) = o.xform_fname.clone() {
         flush(io.out);
         let _ = writeln!(io.err, "xform...");
-        unported(g, io.err, "-T (MRIStransform)")?;
+        flush(io.out);
+        // `LTAread(xform_fname)`; FS-1537: the failure's `"%s: could not load %s"` is given only
+        // the file's name, so its second `%s` prints what the next argument's register holds
+        let mut lio = GcaLtaIo { env: &env };
+        let lta = lta_read(g, io.out, io.err, r.dir, &xform_fname, &mut lio)?;
+        let Some(lta) = lta else {
+            let m = could_not_load(g, &xform_fname);
+            log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+            unreachable!("ErrorExit ends the program")
+        };
+        // `MRIread(vol_fname)` (an option list always gives -T its two values here: a missing
+        // one ends with the help, FS-1531)
+        let vol_fname = o.vol_fname.clone().unwrap_or_default();
+        let mri = mri_read_volume(g, io.out, io.err, &env, r.dir, &vol_fname)?;
+        let Some(mut mri) = mri else {
+            let m = could_not_load(g, &vol_fname);
+            log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+            unreachable!("ErrorExit ends the program")
+        };
+        let mut transform = Transform::new(lta.ltype, Xform::Lta(lta));
+        mris_transform(
+            g,
+            io.out,
+            io.err,
+            &env,
+            &mut mris,
+            Volumes::Same(&mut mri),
+            &mut transform,
+        )?;
+        drop(mri);
+        readwrite::write(g, &mut io, r.dir, &mut mris, "xfm")?;
     }
     if o.left_right_rev {
         let _ = writeln!(io.out, "Left-right reversing input");
@@ -939,13 +987,27 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         ip.dt = f64::from(o.inflate_dt);
         positions::save_vertex_positions(g, &mut io, &mut mris, CANONICAL_VERTICES)?;
         if o.l_expand > 0.0 {
-            unported(g, io.err, "-expand (MRISexpandSurface)")?;
+            // `MRISexpandSurface(mris, target_radius/2, &inflation_parms, 0, 1)` (FS-1536)
+            let distance = (o.target_radius / 2.0) as f32;
+            expand_surface(
+                g, &mut sg, &mut io, r.dir, &mut mris, distance, &mut ip, 0, 1,
+            )?;
+            o.l_expand = 0.0;
+            o.parms.l_expand = 0.0;
         }
         coords::center(&mut mris);
         mris.x0 = mris.xctr;
         mris.y0 = mris.yctr;
         mris.z0 = mris.zctr;
         inflate_to_sphere(g, &mut sg, &mut io, r.dir, &mut mris, &mut ip)?;
+        if ip.l_expand > 0.0 {
+            // `inflation_parms.niterations += (inflate_iterations*.1)`: int plus double, back to int
+            ip.l_expand = 0.0;
+            ip.niterations = larmorx_freesurfer_core::cstd::double_to_int_x86(
+                f64::from(ip.niterations) + f64::from(o.inflate_iterations) * 0.1,
+            );
+            inflate_to_sphere(g, &mut sg, &mut io, r.dir, &mut mris, &mut ip)?;
+        }
         let scale = div64(o.target_radius, f64::from(DEFAULT_RADIUS * SCALE_UP)) as f32;
         mp::scale_brain(&mut mris, scale);
         o.parms.start_t = ip.start_t;

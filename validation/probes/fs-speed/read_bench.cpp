@@ -17,7 +17,8 @@
 // 66; sff: mris_smooth's calls on the read surface, relay 66: MRIScomputeSecondFundamentalForm at 2
 // hops, MRISaverageCurvatures(10), MRISaverageVertexPositions(10); all by default; mem, only when
 // named, relay 67: mris_smooth's sequence with the resident memory after each step; inflate, only
-// when named, relay 69: mris_inflate's default call stage by stage), the first
+// when named, relay 69: mris_inflate's default call stage by stage; avg, only when named, relay
+// 73: MRISaverageGradients with 16 and 1,024 passes), the first
 // three then timed once (for a sampling profile of one stage), as fs_read_timing's. build_read_bench.sh builds it with the unit oracle's compiler, flags and
 // libraries.
 #include "mrisurf.h"
@@ -301,6 +302,26 @@ int main(int argc, char **argv)
       MRISfree(&m);
     }
     printf("MRISsetNeighborhoodSizeAndDist(3) %.6f s\n", median(t));
+  }
+  if (only && want("avg")) {
+    // relay 73 of track D: MRISaverageGradients alone on the read surface, the gradients set from
+    // the positions (dx = x / 64, dy = y / 64, dz = z / 64: exact), 16 and 1,024 passes (FreeSurfer
+    // reorders its lists above 150); the port's example fs_read_timing times the same calls
+    int counts[2] = {16, 1024};
+    for (int c = 0; c < 2; c++) {
+      t.clear();
+      for (int r = 0; r < rounds; r++) {
+        for (int vno = 0; vno < keep->nvertices; vno++) {
+          VERTEX *v = &keep->vertices[vno];
+          v->dx = v->x / 64.0f; v->dy = v->y / 64.0f; v->dz = v->z / 64.0f;
+        }
+        double s = now();
+        MRISaverageGradients(keep, counts[c]);
+        t.push_back(now() - s);
+      }
+      printf("MRISaverageGradients(%d) %.6f s\n", counts[c], median(t));
+      printf("digest avg%d %016" PRIx64 "\n", counts[c], digest_grad(keep));
+    }
   }
   if (only && want("inflate")) {
     // relay 69 of track D: mris_inflate's default call on the read surface (mris_inflate.cpp's main

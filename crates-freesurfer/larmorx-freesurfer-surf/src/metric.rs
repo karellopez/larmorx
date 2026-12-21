@@ -861,28 +861,24 @@ where
             .collect();
         let parts: Vec<Part> = {
             let (m, value) = (&*mris, &value);
-            std::thread::scope(|sc| {
-                let hs: Vec<_> = bounds
-                    .iter()
-                    .map(|&(a, b)| {
-                        sc.spawn(move || {
-                            let (mut rs, mut ends, mut buf) = (
-                                Vec::with_capacity(b - a),
-                                Vec::with_capacity(b - a),
-                                Vec::new(),
-                            );
-                            for vno in a..b {
-                                rs.push(value(m, vno, &mut buf));
-                                ends.push(buf.len());
-                            }
-                            (rs, ends, buf)
-                        })
-                    })
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                    .collect()
-            })
+            let jobs: Vec<par::Job<'_, Part>> = bounds
+                .iter()
+                .map(|&(a, b)| {
+                    Box::new(move || {
+                        let (mut rs, mut ends, mut buf) = (
+                            Vec::with_capacity(b - a),
+                            Vec::with_capacity(b - a),
+                            Vec::new(),
+                        );
+                        for vno in a..b {
+                            rs.push(value(m, vno, &mut buf));
+                            ends.push(buf.len());
+                        }
+                        (rs, ends, buf)
+                    }) as par::Job<'_, Part>
+                })
+                .collect();
+            par::run_all(threads, jobs)
         };
         let results: Vec<(i32, i32, bool)> = {
             let Mris {
@@ -914,34 +910,30 @@ where
                 });
                 jobs.push((a, vc, sc, part));
             }
-            std::thread::scope(|scope| {
-                let hs: Vec<_> = jobs
-                    .into_iter()
-                    .map(|(a, vc, mut sc, (rs, ends, buf))| {
-                        scope.spawn(move || {
-                            let (mut nz, mut err, mut set) = (0i32, 0i32, false);
-                            let mut start = 0;
-                            for (k, (r, end)) in rs.into_iter().zip(ends).enumerate() {
-                                let ds = &buf[start..end];
-                                start = end;
-                                let Some(z) = r else { continue };
-                                let v = &mut vc[k];
-                                if !check {
-                                    let slot = sc.as_deref_mut().map(|s| &mut s[k]);
-                                    let vsize = topology::vsize_of(&topo[a + k]);
-                                    set |= dist::change_parts(v, slot, orig, 0, vsize);
-                                }
-                                nz += i32::from(z);
-                                store_or_check(v, orig, check, ds, &mut err);
+            let jobs: Vec<par::Job<'_, (i32, i32, bool)>> = jobs
+                .into_iter()
+                .map(|(a, vc, mut sc, (rs, ends, buf))| {
+                    Box::new(move || {
+                        let (mut nz, mut err, mut set) = (0i32, 0i32, false);
+                        let mut start = 0;
+                        for (k, (r, end)) in rs.into_iter().zip(ends).enumerate() {
+                            let ds = &buf[start..end];
+                            start = end;
+                            let Some(z) = r else { continue };
+                            let v = &mut vc[k];
+                            if !check {
+                                let slot = sc.as_deref_mut().map(|s| &mut s[k]);
+                                let vsize = topology::vsize_of(&topo[a + k]);
+                                set |= dist::change_parts(v, slot, orig, 0, vsize);
                             }
-                            (nz, err, set)
-                        })
-                    })
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                    .collect()
-            })
+                            nz += i32::from(z);
+                            store_or_check(v, orig, check, ds, &mut err);
+                        }
+                        (nz, err, set)
+                    }) as par::Job<'_, (i32, i32, bool)>
+                })
+                .collect();
+            par::run_all(threads, jobs)
         };
         for (z, e, set) in results {
             nonzero += z;

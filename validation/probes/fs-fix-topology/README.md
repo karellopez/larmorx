@@ -69,3 +69,6 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   `fitdiff.py <fs dump> <port dump>` measures how far the fitnesses lie apart (the default mode's correctly rounded
   maths against glibc's): patches differing, the largest absolute and relative differences, defects whose best first
   patch changes.
+- Timing (relay 74): a replay wrapper that, on the rebuilt subject, runs `fsfixtopo state` (`OMP_NUM_THREADS=1`) and
+  `fs_fixtopo_state` with `FIXTOPO_THREADS` 1, 4 and 8 alternately for 3 rounds, timing each and comparing each port
+  dump with FreeSurfer's (`cmpdump.py`); `FIXTOPO_THREADS` sets the example's fitness thread count (default 1).

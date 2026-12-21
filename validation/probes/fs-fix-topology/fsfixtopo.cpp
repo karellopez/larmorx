@@ -13,6 +13,8 @@
 #include "mrisurf_defect.cpp"
 #include "mrisurf_project.h"
 
+#include <vector>
+
 const char *Progname = "mris_fix_topology";
 
 static void wi(FILE *fp, int v) { fwrite(&v, 4, 1, fp); }
@@ -143,6 +145,96 @@ static EDGE *probe_edge_table(MRIS *mris, MRIS *mris_corrected, DEFECT *defect, 
   *pes = es;
   *pnes = nes;
   return et;
+}
+
+static void rw(std::vector<int> &rec, float f)
+{
+  int w;
+  memcpy(&w, &f, 4);
+  rec.push_back(w);
+}
+
+// part 5 (relay 74): mrisDefectPatchFitness (mrisurf_defect.cpp 7414-7512), its calls unchanged, with
+// records: as part 4's, after the faces are oriented, the patch (Euler number, counts, the surface's
+// face count, edges, vertices with undefval, faces); before the state is put back, the fitness (two
+// words), the terms (face_ll, vertex_ll, curv_ll, qcurv_ll, unmri_ll, fll, vll, cll, qcll), each patch
+// vertex's original position, normal and principal curvatures, each defect vertex's curvbak and
+// fx/fy/fz, and the RANDOM_PATCH's use counts and vertex fitnesses
+static double probe_fitness(ComputeDefectContext *computeDefectContext, MRIS *mris, MRIS *mris_corrected, MRI *mri,
+                            DEFECT_PATCH *dp, int *vertex_trans, DEFECT_VERTEX_STATE *dvs, RP *rp,
+                            HISTOGRAM *h_k1, HISTOGRAM *h_k2, MRI *mri_k1_k2, HISTOGRAM *h_white,
+                            HISTOGRAM *h_gray, HISTOGRAM *h_border, HISTOGRAM *h_grad, MRI *mri_gray_white,
+                            HISTOGRAM *h_dot, TOPOLOGY_PARMS *parms, std::vector<int> &rec)
+{
+  int i, n, euler;
+  VERTEX *v;
+  DEFECT *defect = dp->defect;
+  defect->vertex_trans = vertex_trans;
+  dp->verbose_mode = parms->verbose;
+  TPinit(&dp->tp);
+  retessellateDefect(mris, mris_corrected, dvs, dp);
+  detectDefectFaces(mris_corrected, dp);
+  euler = computePatchEulerNumber(mris_corrected, dp);
+  orientDefectFaces(mris_corrected, dp);
+  rec.push_back(euler);
+  rec.push_back(dp->tp.nedges);
+  rec.push_back(dp->tp.nvertices);
+  rec.push_back(dp->tp.ninside);
+  rec.push_back(dp->tp.ndiscarded);
+  rec.push_back(dp->tp.nfaces);
+  rec.push_back(mris_corrected->nfaces);
+  for (n = 0; n < dp->tp.nedges; n++) rec.push_back(dp->tp.edges[n]);
+  for (n = 0; n < dp->tp.nvertices; n++) {
+    rec.push_back(dp->tp.vertices[n]);
+    rec.push_back(mris_corrected->vertices[dp->tp.vertices[n]].undefval);
+  }
+  for (n = 0; n < dp->tp.nfaces; n++)
+    for (int c = 0; c < 3; c++) rec.push_back(mris_corrected->faces[dp->tp.faces[n]].v[c]);
+  for (i = 0; i < defect->nvertices; i++) {
+    if (defect->status[i] == DISCARD_VERTEX) continue;
+    v = &mris_corrected->vertices[vertex_trans[defect->vertices[i]]];
+    v->fx = v->origx;
+    v->fy = v->origy;
+    v->fz = v->origz;
+  }
+  defectMatch(mri, mris_corrected, dp, parms->smooth, parms->match);
+  computeDisplacement(mris_corrected, dp);
+  computeDefectFaceNormals(mris_corrected, dp, NULL);
+  dp->fitness = mrisComputeDefectLogLikelihood(computeDefectContext, mris_corrected, mri, dp, h_k1, h_k2, mri_k1_k2,
+                                               h_white, h_gray, h_border, h_grad, mri_gray_white, h_dot, parms);
+  updateVertexStatistics(mris, mris_corrected, dvs, rp, dp, vertex_trans, dp->fitness);
+  int w[2];
+  memcpy(w, &dp->fitness, 8);
+  rec.push_back(w[0]);
+  rec.push_back(w[1]);
+  TP *tp = &dp->tp;
+  float terms[] = {tp->face_ll, tp->vertex_ll, tp->curv_ll, tp->qcurv_ll, tp->unmri_ll, tp->fll, tp->vll, tp->cll,
+                   tp->qcll};
+  for (unsigned k = 0; k < 9; k++) rw(rec, terms[k]);
+  for (n = 0; n < tp->nvertices; n++) {
+    v = &mris_corrected->vertices[tp->vertices[n]];
+    float f[] = {v->origx, v->origy, v->origz, v->nx, v->ny, v->nz, v->k1, v->k2};
+    for (unsigned k = 0; k < 8; k++) rw(rec, f[k]);
+  }
+  rec.push_back(defect->nvertices);
+  for (i = 0; i < defect->nvertices; i++) {
+    if (defect->status[i] == DISCARD_VERTEX) {
+      for (int k = 0; k < 4; k++) rec.push_back(0);
+      continue;
+    }
+    v = &mris_corrected->vertices[vertex_trans[defect->vertices[i]]];
+    float f[] = {v->curvbak, v->fx, v->fy, v->fz};
+    for (unsigned k = 0; k < 4; k++) rw(rec, f[k]);
+  }
+  for (i = 0; i < defect->nvertices; i++) rec.push_back(rp->nused[i]);
+  for (i = 0; i < defect->nvertices; i++) rw(rec, rp->vertex_fitness[i]);
+  mrisRestoreVertexState(mris_corrected, dvs);
+  for (i = 0; i < dp->nedges; i++) {
+    if (dp->etable->edges[i].used == USED_IN_NEW_TESSELLATION) dp->etable->edges[i].used = NOT_USED;
+    if (dp->etable->edges[i].used == USED_IN_BOTH_TESSELLATION) dp->etable->edges[i].used = USED_IN_ORIGINAL_TESSELLATION;
+  }
+  TPfree(&dp->tp);
+  return dp->fitness;
 }
 
 int main(int argc, char *argv[])
@@ -295,6 +387,8 @@ int main(int argc, char *argv[])
   parms.niters = -1;
   parms.defect_number = -1;
   parms.correct_defect = -1;
+  parms.smooth = 2;  // part 5 (relay 74): -ga's smoothing and matching of a patch
+  parms.match = 1;
   int fno, kept_vertices, *face_trans, *vertex_trans;
   FACE *f, *fdst;
   MRISclearMarks(mris);
@@ -448,6 +542,7 @@ int main(int argc, char *argv[])
     int **orders;
     int **patches;  // part 4: each first patch's retessellation, as a record
     int nfaces_after;
+    MRI *ms;  // part 5: the signed distance volume after the last first patch's fitness
   } *tabs = (struct Tab *)calloc(dl->ndefects + 1, sizeof(struct Tab));
   for (i = 0; i < dl->ndefects; i++) {
     mrisMarkAllDefects(mris, dl, 1);
@@ -514,9 +609,21 @@ int main(int argc, char *argv[])
         generateOrdering(&dp, t->seg, p);
         t->orders[p] = dp.ordering;
       }
-      // part 4: each first patch retessellated as mrisDefectPatchFitness begins (7444-7454:
-      // retessellateDefect, detectDefectFaces, computePatchEulerNumber, orientDefectFaces) and
-      // recorded, then the state put back as it ends (7491-7505)
+      // parts 4 and 5: each first patch's fitness as the genetic search computes it (12421-12468:
+      // a patch of the first orders, mrisDefectPatchFitness), with the retessellation recorded as
+      // the fitness begins and its terms recorded before the state is put back (probe_fitness),
+      // one ComputeDefectContext per defect (12379-12383, 13500) and the search's RANDOM_PATCH
+      // (12366-12371)
+      ComputeDefectContext cdc;
+      constructComputeDefectContext(&cdc);
+      MRI *ms = t->md ? MRIalloc(t->md->width, t->md->height, t->md->depth, MRI_FLOAT) : NULL;
+      t->ms = ms;
+      RP rp;
+      rp.best_ordering = (int *)malloc((nedges + 1) * sizeof(int));
+      rp.status = (char *)malloc(defect->nvertices + 1);
+      memmove(rp.status, defect->status, defect->nvertices * sizeof(char));
+      rp.nused = (int *)calloc(defect->nvertices + 1, sizeof(int));
+      rp.vertex_fitness = (float *)calloc(defect->nvertices + 1, sizeof(float));
       t->patches = (int **)calloc(t->max_patches + 1, sizeof(int *));
       for (int p = 0; p < t->max_patches; p++) {
         DP dp;
@@ -526,36 +633,20 @@ int main(int argc, char *argv[])
         dp.etable = etable;
         dp.ordering = t->orders[p];
         dp.retessellation_mode = USE_ALL_VERTICES;
-        defect->vertex_trans = vertex_trans;
-        retessellateDefect(mris, mris_corrected, t->dvs, &dp);
-        detectDefectFaces(mris_corrected, &dp);
-        int euler = computePatchEulerNumber(mris_corrected, &dp);
-        orientDefectFaces(mris_corrected, &dp);
-        int nrec = 7 + dp.tp.nedges + 2 * dp.tp.nvertices + 3 * dp.tp.nfaces;
-        int *r = (int *)calloc(nrec + 1, sizeof(int)), k = 0;
-        r[k++] = nrec;
-        r[k++] = euler;
-        r[k++] = dp.tp.nedges;
-        r[k++] = dp.tp.nvertices;
-        r[k++] = dp.tp.ninside;
-        r[k++] = dp.tp.ndiscarded;
-        r[k++] = dp.tp.nfaces;
-        r[k++] = mris_corrected->nfaces;
-        for (n = 0; n < dp.tp.nedges; n++) r[k++] = dp.tp.edges[n];
-        for (n = 0; n < dp.tp.nvertices; n++) {
-          r[k++] = dp.tp.vertices[n];
-          r[k++] = mris_corrected->vertices[dp.tp.vertices[n]].undefval;
-        }
-        for (n = 0; n < dp.tp.nfaces; n++)
-          for (int c = 0; c < 3; c++) r[k++] = mris_corrected->faces[dp.tp.faces[n]].v[c];
+        dp.mri_defect = t->md;
+        dp.mri_defect_white = t->mw;
+        dp.mri_defect_gray = t->mg;
+        dp.mri_defect_sign = ms;
+        dp.mri = mri;
+        std::vector<int> rec;
+        probe_fitness(&cdc, mris, mris_corrected, mri, &dp, vertex_trans, t->dvs, &rp, h_k1, h_k2, mri_k1_k2,
+                      h_white, h_gray, h_border, h_grad, mri_gray_white, h_dot, &parms, rec);
+        int *r = (int *)calloc(rec.size() + 1, sizeof(int));
+        r[0] = (int)rec.size();
+        memmove(r + 1, rec.data(), rec.size() * sizeof(int));
         t->patches[p] = r;
-        mrisRestoreVertexState(mris_corrected, t->dvs);
-        for (int j = 0; j < nedges; j++) {
-          if (etable->edges[j].used == USED_IN_NEW_TESSELLATION) etable->edges[j].used = NOT_USED;
-          if (etable->edges[j].used == USED_IN_BOTH_TESSELLATION) etable->edges[j].used = USED_IN_ORIGINAL_TESSELLATION;
-        }
-        TPfree(&dp.tp);
       }
+      destructComputeDefectContext(&cdc);
       t->nfaces_after = mris_corrected->nfaces;
     }
   }
@@ -563,7 +654,7 @@ int main(int argc, char *argv[])
   // the dump (the format of fs_fixtopo_state.rs)
   FILE *fp = fopen(argv[2], "wb");
   if (!fp) return 4;
-  fwrite("FIXTOPO5", 1, 8, fp);
+  fwrite("FIXTOPO6", 1, 8, fp);
   wi(fp, mris->nvertices);
   wi(fp, mris->nfaces);
   wi(fp, dl->ndefects);
@@ -727,6 +818,15 @@ int main(int argc, char *argv[])
       for (n = 0; n < t->nedges; n++) wi(fp, t->orders[p][n]);
     for (int p = 0; p < t->max_patches; p++)
       for (n = 0; n <= t->patches[p][0]; n++) wi(fp, t->patches[p][n]);
+    // part 5: the signed distance volume after the last first patch's fitness
+    if (t->ms) {
+      wi(fp, t->ms->width * t->ms->height * t->ms->depth);
+      for (int z = 0; z < t->ms->depth; z++)
+        for (int y = 0; y < t->ms->height; y++)
+          for (int x = 0; x < t->ms->width; x++) wf(fp, MRIFvox(t->ms, x, y, z));
+    }
+    else
+      wi(fp, 0);
     wi(fp, t->nfaces_after);
   }
   fclose(fp);

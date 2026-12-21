@@ -38,6 +38,8 @@ pub struct GaStatics {
     pub clock: HashClock,
     /// The crossing tests' run-long state.
     pub ist: crate::retess::IntersectStatics,
+    /// The fitness's run-long state (its weights, the volume term's environment switch).
+    pub ll: crate::fitness::LikelihoodStatics,
 }
 
 impl Default for GaStatics {
@@ -48,6 +50,7 @@ impl Default for GaStatics {
             nmovies: 1,
             clock: HashClock::default(),
             ist: crate::retess::IntersectStatics::default(),
+            ll: crate::fitness::LikelihoodStatics::default(),
         }
     }
 }

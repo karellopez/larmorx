@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_euler_number` (replica)
 
-Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `13568c14893e` with `validation/probes/fs-euler-number/record.py` (queue item 3.4-25; the whole program).
+Status `experimental`. Generated 2026-12-21 on Linux x86_64 from commit `15fe2855ac7b` with `validation/probes/fs-euler-number/record.py` (queue item 3.4-25; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_euler_number/: the program and MRISremoveTopologicalDefects) on larmorx-freesurfer-surf (MRISread, MRIScomputeEulerNumber, MRIStopologicalDefectIndex, mrisComputeTangentPlanes, mrisRemoveLink, MRISwritePatch), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_euler_number ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_euler_number) and the text its recon-all runs' logs hold for recon-all's calls (oracles/freesurfer-8.2.0/runs/).
@@ -31,17 +31,17 @@ Measured on the official program alone (the surface read's own limit, fs.surf's 
 
 `tests/parity/test_memory_peak.py::test_mris_euler_number_replica_needs_no_more_memory_than_freesurfer` (recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic surfaces and `-p` on the latter, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- mris_euler_number ds000005 (reproduce): 138.0 MiB, FreeSurfer 134.4 MiB.
-- mris_euler_number ds000005 (fix): 138.0 MiB, FreeSurfer 134.4 MiB.
-- mris_euler_number ds004173 (reproduce): 136.6 MiB, FreeSurfer 133.2 MiB.
-- mris_euler_number ds004173 (fix): 136.3 MiB, FreeSurfer 133.2 MiB.
-- mris_euler_number ds004173-p (reproduce): 136.4 MiB, FreeSurfer 132.6 MiB.
-- mris_euler_number ds004173-p (fix): 136.2 MiB, FreeSurfer 132.6 MiB.
+- mris_euler_number ds000005 (reproduce): 138.3 MiB, FreeSurfer 134.4 MiB.
+- mris_euler_number ds000005 (fix): 138.3 MiB, FreeSurfer 134.4 MiB.
+- mris_euler_number ds004173 (reproduce): 136.3 MiB, FreeSurfer 133.2 MiB.
+- mris_euler_number ds004173 (fix): 137.2 MiB, FreeSurfer 133.2 MiB.
+- mris_euler_number ds004173-p (reproduce): 137.2 MiB, FreeSurfer 132.6 MiB.
+- mris_euler_number ds004173-p (fix): 137.4 MiB, FreeSurfer 132.6 MiB.
 
 ## Speed
 
-`prog.py --time`: recon-all's call on four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b40459d6, 12:02-12:03.
+`prog.py --time`: recon-all's call on four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: build 1936ee0c (main f51e3847 = batch 163 merged; the code of 15fe2855), 11 rounds 05:29-05:31; beside: track D's relay 74 and the clean room's relay 35 (machine load 10 to 16), none of track C's runs.
 
-- 1 thread: 8 calls, 5 rounds; FreeSurfer 2.82 s, port **2.81 s** (each call 0.338 to 0.376 s against 0.337 to 0.382 s; the port faster in every call: no; exit statuses 0: yes).
-- 4 threads: 8 calls, 5 rounds; FreeSurfer 2.27 s, port **2.36 s** (each call 0.271 to 0.318 s against 0.273 to 0.303 s; the port faster in every call: no; exit statuses 0: yes).
-- 8 threads: 8 calls, 5 rounds; FreeSurfer 2.16 s, port **2.30 s** (each call 0.275 to 0.307 s against 0.252 to 0.281 s; the port faster in every call: no; exit statuses 0: yes).
+- 1 thread: 8 calls, 11 rounds; FreeSurfer 2.57 s, port **2.60 s** (each call 0.311 to 0.340 s against 0.314 to 0.343 s; the port faster in every call: no; exit statuses 0: yes).
+- 4 threads: 8 calls, 11 rounds; FreeSurfer 2.11 s, port **2.24 s** (each call 0.260 to 0.293 s against 0.252 to 0.279 s; the port faster in every call: no; exit statuses 0: yes).
+- 8 threads: 8 calls, 11 rounds; FreeSurfer 2.13 s, port **2.22 s** (each call 0.262 to 0.293 s against 0.261 to 0.276 s; the port faster in every call: no; exit statuses 0: yes).

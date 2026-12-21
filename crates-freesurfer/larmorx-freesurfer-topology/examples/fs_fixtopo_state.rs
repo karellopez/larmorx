@@ -16,17 +16,17 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_defect::correct::{Correction, correct_topology, defect_distributions};
+use larmorx_freesurfer_defect::fitness::{Stage, defect_patch_fitness, end_defect_context};
 use larmorx_freesurfer_defect::optimal::{GaStatics, Setup, ga_head, ga_setup, initial_orderings};
-use larmorx_freesurfer_defect::patch::DefectPatch;
-use larmorx_freesurfer_defect::retess::{
-    compute_patch_euler_number, detect_defect_faces, orient_defect_faces, restore_after_patch,
-    retessellate_defect,
-};
+use larmorx_freesurfer_defect::patch::{DefectPatch, RandomPatch};
 use larmorx_freesurfer_defect::segmentation::Segmentation;
 use larmorx_freesurfer_defect::tessellate::Es;
 use larmorx_freesurfer_defect::tessellate::{Inputs, tessellate_defect_head};
+use larmorx_freesurfer_defect::types::DISCARD_VERTEX;
+use larmorx_freesurfer_defect::unlikelihood::DefectContext;
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::coords::Io;
+use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_topology::mris_fix_topology::main::{Run, prepare};
 
 fn wi(b: &mut Vec<u8>, v: i32) {
@@ -64,6 +64,11 @@ fn main() {
         _ => UpstreamDefects::Reproduce,
     };
     let mut g = Globals::new(mode);
+    // `FIXTOPO_THREADS`: the fitness's thread count (1 by default)
+    let n_threads: usize = std::env::var("FIXTOPO_THREADS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(1);
     let env = Environment::of_process();
     let (mut out, mut err) = (std::io::sink(), std::io::stderr());
     let mut r = Run {
@@ -180,56 +185,101 @@ fn main() {
             l.max_patches,
         )
         .expect("the first orders");
-        // part 4: each first patch retessellated, recorded, the state put back
+        // parts 4 and 5: each first patch's fitness (`defect_patch_fitness`), its retessellation
+        // recorded when its faces are oriented and its terms before the state is put back, one
+        // defect context per defect
         let mut recs = Vec::new();
+        let mut ctx = DefectContext::default();
         for dp in dps.iter_mut() {
             let defect = &st.dl.defects[i];
             let mc = &mut st.corrected.mris;
             let vt = &st.corrected.vertex_trans;
-            retessellate_defect(
+            let mut r: Vec<i32> = Vec::new();
+            let mut watch = |stage: Stage, mc: &Mris, dp: &DefectPatch, rp: &RandomPatch| {
+                let tp = &dp.tp;
+                match stage {
+                    Stage::Oriented(euler) => {
+                        r.extend_from_slice(&[
+                            euler,
+                            tp.nedges,
+                            tp.nvertices,
+                            tp.ninside,
+                            tp.ndiscarded,
+                            tp.nfaces,
+                            mc.nfaces,
+                        ]);
+                        r.extend_from_slice(&tp.edges[..tp.nedges as usize]);
+                        for &v in &tp.vertices[..tp.nvertices as usize] {
+                            r.push(v);
+                            r.push(mc.vertex(v as usize).undefval);
+                        }
+                        for &f in &tp.faces[..tp.nfaces as usize] {
+                            r.extend_from_slice(&mc.face(f as usize).v);
+                        }
+                    }
+                    Stage::Scored => {
+                        let bits = dp.fitness.to_bits();
+                        r.push(bits as u32 as i32);
+                        r.push((bits >> 32) as u32 as i32);
+                        let w = |x: f32| x.to_bits() as i32;
+                        for x in [
+                            tp.face_ll,
+                            tp.vertex_ll,
+                            tp.curv_ll,
+                            tp.qcurv_ll,
+                            tp.unmri_ll,
+                            tp.fll,
+                            tp.vll,
+                            tp.cll,
+                            tp.qcll,
+                        ] {
+                            r.push(w(x));
+                        }
+                        for &v in &tp.vertices[..tp.nvertices as usize] {
+                            let v = mc.vertex(v as usize);
+                            for x in [v.origx, v.origy, v.origz, v.nx, v.ny, v.nz, v.k1, v.k2] {
+                                r.push(w(x));
+                            }
+                        }
+                        r.push(defect.nvertices() as i32);
+                        for (k, &dv) in defect.vertices.iter().enumerate() {
+                            if defect.status[k] == DISCARD_VERTEX {
+                                r.extend_from_slice(&[0; 4]);
+                                continue;
+                            }
+                            let v = mc.vertex(vt[dv as usize] as usize);
+                            for x in [v.curvbak, v.fx, v.fy, v.fz] {
+                                r.push(w(x));
+                            }
+                        }
+                        r.extend_from_slice(&rp.nused);
+                        for &x in &rp.vertex_fitness {
+                            r.push(w(x));
+                        }
+                    }
+                }
+            };
+            defect_patch_fitness(
                 &mut g,
                 &mut p.sg,
                 &mut io,
                 &mut gst.ist,
+                &mut gst.ll,
+                &mut ctx,
                 mc,
+                &inp,
                 defect,
                 vt,
                 dp,
-                &mut setup.etable,
+                &mut setup,
+                &parms,
+                n_threads,
+                Some(&mut watch),
             )
-            .expect("the retessellation");
-            detect_defect_faces(&mut g, &mut p.sg, &mut io, mc, defect, dp).expect("the faces");
-            let euler = compute_patch_euler_number(dp);
-            orient_defect_faces(mc, dp);
-            let tp = &dp.tp;
-            let mut r = vec![
-                euler,
-                tp.nedges,
-                tp.nvertices,
-                tp.ninside,
-                tp.ndiscarded,
-                tp.nfaces,
-                mc.nfaces,
-            ];
-            r.extend_from_slice(&tp.edges);
-            for &v in &tp.vertices {
-                r.push(v);
-                r.push(mc.vertex(v as usize).undefval);
-            }
-            for &f in &tp.faces {
-                r.extend_from_slice(&mc.face(f as usize).v);
-            }
+            .expect("the patch's fitness");
             recs.push(r);
-            restore_after_patch(
-                &mut g,
-                &mut p.sg,
-                &mut io,
-                mc,
-                &setup.dvs,
-                &mut setup.etable,
-            )
-            .expect("the state put back");
         }
+        end_defect_context(&mut st.corrected.mris, &mut ctx);
         let nfaces_after = st.corrected.mris.nfaces;
         gas.push((
             (l.max_patches, l.max_unchanged, l.max_edges),
@@ -244,7 +294,7 @@ fn main() {
     }
     let mris = &p.mris;
     let mut b = Vec::new();
-    b.extend_from_slice(b"FIXTOPO5");
+    b.extend_from_slice(b"FIXTOPO6");
     wi(&mut b, mris.nvertices);
     wi(&mut b, mris.nfaces);
     wi(&mut b, st.dl.ndefects() as i32);
@@ -485,6 +535,16 @@ fn main() {
             for &x in r {
                 wi(&mut b, x);
             }
+        }
+        // part 5: the signed distance volume after the last first patch's fitness
+        match &setup.vols {
+            Some(v) => {
+                wi(&mut b, v.sign.data.len() as i32);
+                for &x in &v.sign.data {
+                    wf(&mut b, x);
+                }
+            }
+            None => wi(&mut b, 0),
         }
         wi(&mut b, *nfaces_after);
     }

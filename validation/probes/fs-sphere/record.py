@@ -12,7 +12,7 @@ writes the record with the commit the runs were made from (a clean one: a record
 is redone).
 
     python -P validation/probes/fs-sphere/record.py --check <check.log> \\
-        --replay reproduce:<dir> fix:<dir> --memory <memory.log> --speed <time.json> \\
+        --replay reproduce:<dir> fix:<dir> --memory <memory.log> --speed <time.json>... \\
         --golden <official sha> --golden-fix <sha> [--commit <sha>] [--measured <text>]
 """
 
@@ -72,29 +72,25 @@ def check_probe(log: Path) -> dict:
     return {"same": same, "port_only": only, "differ": differ, "passed": passed}
 
 
-def speed(js: Path) -> list[dict]:
-    rows = json.loads(js.read_text(encoding="utf-8"))
-    per: dict[tuple[str, int], dict[str, float]] = {}
-    runs: dict[tuple[str, int], int] = {}
-    for r in rows:
-        k = (r["run"], int(r["threads"]))
-        p = per.setdefault(k, {"official": 0.0, "port": 0.0})
-        p["official"] += statistics.median(r["freesurfer"])
-        p["port"] += statistics.median(r["port"])
-        runs[k] = len(r["port"])
+def speed(files: list[Path]) -> list[dict]:
+    """Each recorded step's medians per thread count (relay 73: one row per head and step, from
+    one or more of time_steps.py's JSON files)."""
+    per: dict[tuple[str, str, int], dict] = {}
+    for js in files:
+        for r in json.loads(js.read_text(encoding="utf-8")):
+            per[(r["run"], r["step"], int(r["threads"]))] = {
+                "runs": len(r["port"]),
+                "official_s": round(statistics.median(r["freesurfer"]), 2),
+                "port_s": round(statistics.median(r["port"]), 2),
+            }
     out = []
-    for run in sorted({k[0] for k in per}):
+    for run, step in sorted({(k[0], k[1]) for k in per}):
         out.append(
             {
                 "head": run,
+                "step": step,
                 "threads": {
-                    str(t): {
-                        "runs": runs[(run, t)],
-                        "official_s": round(per[(run, t)]["official"], 2),
-                        "port_s": round(per[(run, t)]["port"], 2),
-                    }
-                    for (h, t) in sorted(per)
-                    if h == run
+                    str(t): per[(h, st, t)] for (h, st, t) in sorted(per) if (h, st) == (run, step)
                 },
             }
         )
@@ -106,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", type=Path, required=True)
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--memory", type=Path, required=True)
-    ap.add_argument("--speed", type=Path, required=True)
+    ap.add_argument("--speed", type=Path, nargs="+", required=True)
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
@@ -132,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
         "tool": "mris_sphere",
         "upstream": "FreeSurfer 8.2.0",
         "status": "experimental",
-        "queue": "3.4-17 (mris_sphere: every path but -T, -expand, -lm, -adaptive, -NLDIST)",
+        "queue": "3.4-17 (mris_sphere: complete)",
         "commit": a.commit or commit(),
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
@@ -152,8 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit "
         f"`{rec['commit']}` with `validation/probes/fs-sphere/record.py` (queue item 3.4-17: the "
         "program with the quick spherical unfolding (`-q`), the unfolding, the removal of negative "
-        "faces by smoothing and every option but `-T`, `-expand`, `-lm`, `-adaptive` and `-NLDIST`, "
-        "which end with an error naming them: not ported yet).",
+        "faces by smoothing and every option, `-T` and `-expand` among them: complete since relay 73 "
+        "of track D).",
         "",
         "- **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_sphere/) on "
         "larmorx-freesurfer-deform (the inflation to a sphere with the convexity term, the "
@@ -199,16 +195,18 @@ def main(argv: list[str] | None = None) -> int:
         "status, both streams (the hours and the peak memory masked) and every file the run leaves "
         f"(a surface's command lines aside), case by case: {cp['same']} identical, {cp['differ']} "
         f"different, {cp['port_only']} on the port only (the diagnostic options, which the official "
-        "program cannot be given, a run without a seed, and the paths not ported yet)"
+        "program cannot be given, a run without a seed, and `-expand` with inflation averages, whose "
+        "next round FreeSurfer runs for 2^31 steps: FS-1536)"
         + (" (CHECK-PASS)." if cp["passed"] else "."),
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-topology/tests/mris_sphere_golden.rs`: 9 cases on a "
+        "`crates-freesurfer/larmorx-freesurfer-topology/tests/mris_sphere_golden.rs`: 11 cases on a "
         "218-vertex closed surface made with integer arithmetic (recon-all's quick call, the "
         "unfolding with few averages and steps, the quick path with the angle and convexity weights "
         "and `-RA`, the unfolding with the nonlinear area weight, a missing value, an unknown option, "
-        "no arguments, `--version`, a missing input), on "
+        "no arguments, `--version`, a missing input, the quick path with `-expand` (FreeSurfer's "
+        "crash in `reproduce`) and after `-T` (a 32^3 volume and a voxel-to-voxel transform)), on "
         f"every platform: `reproduce` `{a.golden}` (the official program's value on the same inputs, "
         f"`check.py --golden`), `fix` `{a.golden_fix}`.",
         "",
@@ -230,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in "
         "one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the "
-        "sum of the calls' medians in seconds (other agents ran beside them)"
+        "medians of the rounds in seconds per call (other agents ran beside them)"
         + (f"; {a.measured}" if a.measured else "")
         + ":",
         "",
@@ -241,12 +239,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{v['port_s']} s ({v['runs']} runs each)"
             for t, v in s["threads"].items()
         ]
-        md.append(f"- {s['head']}: " + "; ".join(parts) + ".")
+        md.append(f"- {s['head']} {s['step']}: " + "; ".join(parts) + ".")
     md += [
         "",
         "## Defects",
         "",
-        "FS-1531, FS-1532 and FS-1533 (`docs/findings/upstream-defects.md`; the mechanisms in "
+        "FS-1531 to FS-1537 (`docs/findings/upstream-defects.md`; the mechanisms in "
         "`docs/findings/freesurfer-mris-sphere.md`), with FS-01 and FS-04 from the library "
         "modules.",
         "",

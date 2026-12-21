@@ -279,57 +279,125 @@ pub fn compute_avg_inter_vertex_dist(g: &mut Globals, mris: &mut Mris) -> f64 {
 /// copy's) gets its area and angles negated (times -1) and its cached normal negated; then the
 /// reproducible sums of the non-negative areas into `total_area`, of the negated negative ones into
 /// `neg_area`, of those faces' cached original areas into `neg_orig_area`. Returns `NO_ERROR`.
-fn orient_ellipsoid(mris: &mut Mris) -> i32 {
-    for fno in 0..usz(mris.nfaces) {
-        if mris.face(fno).ripflag != 0 {
-            continue;
-        }
-        let e = facenorm::get_face_norm(mris, fno);
-        if points_inwards(face_xyz(mris, fno), [e.nx, e.ny, e.nz]) {
-            // `*= -1.0f` compiled as a sign flip
-            let f = mris.face_mut(fno);
-            f.area = -f.area;
-            facenorm::set_face_norm(mris, fno, -e.nx, -e.ny, -e.nz);
-            for a in mris.face_mut(fno).angle.iter_mut() {
-                *a = -*a;
+///
+/// Relay 73 of track D (speed): FreeSurfer runs both face loops on OpenMP's threads
+/// (`shown_reproducible`); here the faces in contiguous parts on up to `threads` threads (each
+/// face changes only itself) and the sums' ranges on threads, added in the ranges' order, so the
+/// results are the one thread's at any count. The unripped faces' deferred normals are computed
+/// first, in order (each from its own corners' original coordinates, which the loop does not
+/// change: the same values as computed inside it). `pos`, when given, holds every vertex's current
+/// coordinates (the projection's column): the same values as the vertices', read from a compact
+/// column.
+fn orient_ellipsoid(mris: &mut Mris, threads: usize, pos: Option<&[[f32; 3]]>) -> i32 {
+    let nf = usz(mris.nfaces);
+    if nf > 0 {
+        let any = mris
+            .faceNormDeferredEntries
+            .as_ref()
+            .expect("MRIS::faceNormDeferredEntries is NULL")[..nf]
+            .iter()
+            .any(|d| d.deferred != 0);
+        if any {
+            for fno in 0..nf {
+                if mris.face(fno).ripflag == 0 {
+                    facenorm::get_face_norm(mris, fno);
+                }
             }
         }
+        let Mris {
+            faces,
+            vertices,
+            faceNormCacheEntries,
+            ..
+        } = &mut *mris;
+        let faces = &mut faces.as_mut().expect("MRIS::faces is NULL")[..nf];
+        let entries = &mut faceNormCacheEntries
+            .as_mut()
+            .expect("MRIS::faceNormCacheEntries is NULL")[..nf];
+        let verts = vertices.as_deref().unwrap_or(&[]);
+        let corner = |v: i32| -> [f32; 3] {
+            match pos {
+                Some(p) => p[vix(v)],
+                None => {
+                    let v = &verts[vix(v)];
+                    [v.x, v.y, v.z]
+                }
+            }
+        };
+        let ps = par::parts(threads, nf);
+        let views: Vec<_> = par::cut(faces, &ps)
+            .into_iter()
+            .zip(par::cut(entries, &ps))
+            .collect();
+        par::run_parts(&ps, views, |_, _, (fs, es)| {
+            for (f, e) in fs.iter_mut().zip(es.iter_mut()) {
+                if f.ripflag != 0 {
+                    continue;
+                }
+                let p = [corner(f.v[0]), corner(f.v[1]), corner(f.v[2])];
+                if points_inwards(p, [e.nx, e.ny, e.nz]) {
+                    // `*= -1.0f` compiled as a sign flip
+                    f.area = -f.area;
+                    (e.nx, e.ny, e.nz) = (-e.nx, -e.ny, -e.nz);
+                    for a in f.angle.iter_mut() {
+                        *a = -*a;
+                    }
+                }
+            }
+        });
     }
     mris.total_area = 0.0;
     mris.neg_orig_area = 0.0;
     mris.neg_area = 0.0;
-    let (mut ta, mut na, mut noa) = (Vec::new(), Vec::new(), Vec::new());
-    for (lo, hi) in romp_partials(0, mris.nfaces) {
-        let (mut t, mut n, mut o) = (0.0f64, 0.0f64, 0.0f64);
-        for fno in lo as usize..hi as usize {
-            if mris.face(fno).ripflag != 0 {
-                continue;
+    let ranges = romp_partials(0, mris.nfaces);
+    let sums = {
+        let m: &Mris = mris;
+        let faces = m.faces.as_deref().unwrap_or(&[]);
+        let entries = m.faceNormCacheEntries.as_deref().unwrap_or(&[]);
+        par::map_ranges(threads, &ranges, &(), |_, lo, hi| {
+            let (mut t, mut n, mut o) = (0.0f64, 0.0f64, 0.0f64);
+            for fno in lo..hi {
+                let f = &faces[fno];
+                if f.ripflag != 0 {
+                    continue;
+                }
+                let a = f.area;
+                // each term first (`term + partial`)
+                if a >= 0.0 {
+                    t = add64(f64::from(a), t);
+                } else {
+                    // an unripped face's normal is no longer deferred (the first loop)
+                    n = add64(f64::from(-a), n);
+                    o = add64(f64::from(entries[fno].orig_area), o);
+                }
             }
-            let a = mris.face(fno).area;
-            // each term first (`term + partial`)
-            if a >= 0.0 {
-                t = add64(f64::from(a), t);
-            } else {
-                let e = facenorm::get_face_norm(mris, fno);
-                n = add64(f64::from(-a), n);
-                o = add64(f64::from(e.orig_area), o);
-            }
-        }
-        ta.push(t);
-        na.push(n);
-        noa.push(o);
-    }
+            (t, n, o)
+        })
+    };
+    let ta: Vec<f64> = sums.iter().map(|s| s.0).collect();
+    let na: Vec<f64> = sums.iter().map(|s| s.1).collect();
+    let noa: Vec<f64> = sums.iter().map(|s| s.2).collect();
     mris.total_area = romp_total(0.0, &ta) as f32;
     mris.neg_orig_area = romp_total(0.0, &noa) as f32;
     mris.neg_area = romp_total(0.0, &na) as f32;
     0
 }
 
-/// `MRISupdateEllipsoidSurface(mris)`: [`orient_ellipsoid`] but for an unoriented sphere.
-/// Returns `NO_ERROR`.
+/// `MRISupdateEllipsoidSurface(mris)`: [`orient_ellipsoid`] but for an unoriented sphere (on one
+/// thread). Returns `NO_ERROR`.
 pub fn update_ellipsoid_surface(mris: &mut Mris) -> i32 {
+    update_ellipsoid_surface_with(mris, 1, None)
+}
+
+/// [`update_ellipsoid_surface`] on up to `threads` threads, the vertices' current coordinates
+/// read from `pos` when given (relay 73 of track D: the same results at any count).
+pub fn update_ellipsoid_surface_with(
+    mris: &mut Mris,
+    threads: usize,
+    pos: Option<&[[f32; 3]]>,
+) -> i32 {
     if mris.status != MrisStatus::UNORIENTED_SPHERE {
-        orient_ellipsoid(mris);
+        orient_ellipsoid(mris, threads, pos);
     }
     0
 }

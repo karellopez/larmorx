@@ -361,6 +361,10 @@ pub struct SurfGlobals {
     pub mp_keep: bool,
     /// The copy kept for the next call while [`SurfGlobals::mp_keep`] is set.
     pub mp_spare: Option<Box<crate::mris_mp::MrisMp>>,
+    /// Relay 73 of track D (speed, not FreeSurfer's): the surface's 1-hop lists in one array
+    /// ([`crate::cols::Ring`]) while a caller keeps them around a loop that changes no list
+    /// ([`SurfGlobals::ring_retain`]); [`crate::props7::average_gradients`] reads them from it.
+    pub ring: Option<crate::cols::Ring>,
     /// FS-120's correction, on request (not FreeSurfer's; `false` by default): with
     /// [`larmorx_core::defects::UpstreamDefects::Fix`], the default computation of the metric
     /// properties writes the faces' angles back into the surface, as FreeSurfer's two other
@@ -461,6 +465,7 @@ impl Default for SurfGlobals {
             mp_comparisons: 0,
             mp_keep: false,
             mp_spare: None,
+            ring: None,
             fs120_write_face_angles: false,
             fs368_restore_current: false,
             readval_frame: -1,
@@ -501,6 +506,17 @@ impl SurfGlobals {
     pub fn mp_release(&mut self) {
         self.mp_keep = false;
         self.mp_spare = None;
+    }
+
+    /// The surface's 1-hop lists kept in one array from now on ([`SurfGlobals::ring`]): the
+    /// caller changes no 1-hop list until [`SurfGlobals::ring_release`].
+    pub fn ring_retain(&mut self, mris: &crate::mris::Mris) {
+        self.ring = crate::cols::Ring::of(mris);
+    }
+
+    /// The kept lists freed.
+    pub fn ring_release(&mut self) {
+        self.ring = None;
     }
 }
 

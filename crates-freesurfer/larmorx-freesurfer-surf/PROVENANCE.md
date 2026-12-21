@@ -192,3 +192,11 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   thread) and `map_blocks_ordered` (blocks computed on the threads, handed in order to one thread
   for a sum in FreeSurfer's order); the copy's load and unload, its distances, normals and vertex
   areas, the averaging, the tangent planes and the RMS height use them (see the rows above).
+- Relay 73 of track D (speed, `mris_sphere`; the same bits: replays, probes, goldens): `src/par.rs`'s loops run on a
+  kept pool of threads per thread count (`run_all` on `rayon`, already linked through larmorx-core; a read started
+  some 600 threads before), `SpinBarrier` and `run_parts_barrier` (threads that live for many short rounds);
+  `src/props7.rs`' `MRISaverageGradients` in FreeSurfer's own layout (`datas`, `controls`, `neighbors`, ordered as
+  `MRISaverageGradients_index_le` orders them above 150 passes), its passes on those threads; `src/mp_slow.rs`'
+  `mrisOrientEllipsoid` on the run's threads (FreeSurfer's two loops are OpenMP, `shown_reproducible`) with the
+  corners from `src/project.rs`' position column (`MRISprojectOntoSphere`); `src/cols.rs`' `Ring` (larmorx's own: the
+  1-hop lists in one array, `SurfGlobals::ring`).

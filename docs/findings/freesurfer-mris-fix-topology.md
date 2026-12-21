@@ -260,8 +260,11 @@ as the recorded FreeSurfer runs. Memory (ds000005 rh): the port 429 MiB, FreeSur
 caches, the distances are 28 % of the port's time and the retessellation's crossing tests (the `GreatArcSet` and
 `edgesIntersect`) 28 %: the next speed work, if 8 threads need it.
 
-The search's draws, its patches' order and every message are FreeSurfer's: the whole program reproduces the 36
-recorded steps (`?h.orig.premesh` and the defect files) and recon-all.log's messages; the default mode (correctly
-rounded `logf`, `acosf`, `tanhf`, `exp`) follows FreeSurfer's search until a fitness differs in its last bit, after
-which the search may keep another patch (a different retessellation: ds000005 v8 both hemispheres, ds002422 classic
-lh among the first steps).
+The search's draws, its patches' order and every message are FreeSurfer's. The whole program on the 36 recorded steps
+(relay 75, `reproduce`, one thread, through the replay tool): **36 of 36 reproduced** (`?h.orig.premesh` and the three
+defect files; the surface's provenance aside), the messages **36 of 36** the same as recon-all.log's (as multisets of
+lines; paths, times and notices aside), 7,252 s in all against FreeSurfer's recorded 12,819 s. The default mode
+(correctly rounded `logf`, `acosf`, `tanhf`, `exp`) follows FreeSurfer's search until a fitness differs in its last
+bit, after which the search may keep another patch: the same surface as `reproduce` on 24 of 36 steps, another
+retessellation on 12 (the vertex counts differ by 5 to 209 of 76,000 to 166,000: ds000005 v8 both hemispheres,
+ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v8 lh, ds005454's six steps but v8 lh).

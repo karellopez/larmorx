@@ -150,12 +150,12 @@ pub fn ga_head(
     if nedges > 200_000 {
         advice(io, "An extra large defect has been detected...");
         l.max_unchanged = l.max_unchanged.min(1);
-        l.max_patches = l.max_patches.min(3).max(1);
+        l.max_patches = l.max_patches.clamp(1, 3);
         l.max_edges = l.max_edges.min(25);
     } else if nedges > 100_000 {
         advice(io, "A large defect has been detected...");
         l.max_unchanged = l.max_unchanged.min(1);
-        l.max_patches = l.max_patches.min(10).max(1);
+        l.max_patches = l.max_patches.clamp(1, 10);
         l.max_edges = l.max_edges.min(100);
     } else if nedges > 50_000 {
         l.max_patches = (l.max_patches / 2).max(1);

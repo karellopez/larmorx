@@ -632,10 +632,10 @@ pub fn orient_defect_faces(mris: &mut Mris, dp: &DefectPatch) {
             for (vno, place) in [(b, 2u8), (c, 1u8)] {
                 let vt = mris.topology_mut(vno as usize);
                 let num = usize::from(vt.num);
-                if let (Some(fl), Some(nl)) = (vt.f.as_deref(), vt.n.as_deref_mut()) {
-                    if let Some(m) = fl[..num].iter().position(|&x| x == fno) {
-                        nl[m] = place;
-                    }
+                if let (Some(fl), Some(nl)) = (vt.f.as_deref(), vt.n.as_deref_mut())
+                    && let Some(m) = fl[..num].iter().position(|&x| x == fno)
+                {
+                    nl[m] = place;
                 }
             }
         }

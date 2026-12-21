@@ -338,7 +338,7 @@ impl GreatArcSet {
         let mut p2h = add(mul(phw, w2d), mul(phh, h2d));
         let mut p3w = add(mul(pww, w3d), mul(pwh, h3d));
         let mut p3h = add(mul(phw, w3d), mul(phh, h3d));
-        if !(p1w >= 0.0) {
+        if p1w.is_nan() || p1w < 0.0 {
             return Err(diag::assert_failed(
                 g,
                 io.out,

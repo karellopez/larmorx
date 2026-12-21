@@ -328,6 +328,89 @@ original surface; smoothed in step 8), temporary, current.
 11. After each patch the saved state is put back (6.) and the edges' uses reset (added edges unused again, re-added
     original edges original again).
 
+## 4c. The fixer, part 4: a patch's fitness (`-ga`)
+
+Each patch of the search (the first ones of §4b, later the generations' children) is scored as follows, in this
+order; the surface is the corrected surface, the vertices "inside" the patch's first `ninside` vertices (the kept
+defect vertices its edges reach), "kept" a defect vertex not discarded. All arithmetic in `float` unless said.
+`-ga` sets smoothing type 2 and matching on (`-smooth`/`-match` change them; 0 turns each off).
+
+1. The patch is made (§4b 9-10: retessellation, faces, Euler number, orientation) and each kept defect vertex's
+   original position is copied to a spare position `f`.
+2. **Smoothing** (type `t`, 25 rounds, step `a = 0.1` in `double`; nothing when no vertex is inside or `t` is 0).
+   The patch's face normals (each face of a patch vertex, not ripped, once: the cross product of its original edges
+   from its first corner, normalized, §4's face normal) and vertex normals (the `float` sum of the vertex's face
+   normals over its `sqrtf` length; a length below `FLT_EPSILON` gives `normal vector of length zero at vertex <v>
+   with <n> faces` on standard error when the vertex has faces, and length 1) are recomputed where said.
+   - Type 1: each round, each inside vertex's new position `p + a (m - p)` (`m` the mean of its 1-hop neighbours'
+     original positions, `float` sums divided by the count), all moved together after the round.
+   - Type 2: `rmin = -1 / k1`, `rmax = -1 / k2` from the defect's mean curvatures (§4.6), `E = (1/rmin + 1/rmax) / 2`,
+     `F = 6 / (1/rmin - 1/rmax)`. Each round: normals; then for each inside vertex the sums over its 1-hop neighbours
+     taken **every other one** (the first, third, fifth, ...) of the offsets `d = q - p` and of their `sqrtf` lengths,
+     each divided by the neighbour count **rounded up to even** (§5: FS-1563): `s` and `sd`; `nc = s . n` (the vertex
+     normal), `sn = nc n`, `st = s - sn`, `r = sd² / (2 |nc|)`, `f = (1 + tanhf(F (1/r - E))) / 2`; the new position
+     `p + a (st + f sn)` (the sum in `double`). All moved after the round.
+   - Type 3: the inside vertices are chosen in passes: a vertex not yet chosen whose neighbours not yet chosen all
+     have an `undefval` (§4b 9's reach order) at least its own is chosen; passes repeat while one chooses. When more
+     than 50 % are chosen (`100 * chosen / inside`), type 2 runs instead (25 rounds, 0.1) and nothing more; else 20
+     rounds of type 1's move with step 0.5 on the chosen vertices, then type 2 for 20 rounds at 0.1.
+   - Other types: normals; each inside vertex's curvature `2 nc / sd²` (type 2's sums, every other neighbour) kept
+     in its `curv`; their mean and variance divided by the **patch's** vertex count (inside and border); the inside
+     vertices more than one standard deviation (`sqrtf`) from the mean get 25 rounds of type 1's move.
+   - Every type but 0 ends with the normals recomputed.
+3. **Matching** (40 rounds, step 0.5, `double`): each inside vertex `p` with normal `n` and neighbour mean `m`
+   (`double` sums, times `1 / count`): the brain volume sampled (trilinear, surface RAS to voxel) at `p - n/2`
+   (white), `p` (mid) and `p + n/2` (gray); `g = (white - gray) (mid - mean)`, `mean` the defect's white and gray means'
+   average (`float`), clamped to ±0.2; the new position `p + 0.5 (0.5 (m - p) + g n)`. All moved after the round, then
+   the patch's face normals (the faces found at the first round) and vertex normals.
+4. **Displacement**: each kept defect vertex's distance from `f` to its new original position (`sqrtf` of the
+   `float` sum of squares), its `curvbak`.
+5. The patch's face normals again (as in 2).
+6. **The fitness** `F = Σ w_k T_k` (in `double`), each term only with its weight above `FLT_EPSILON`. The weights are
+   the search's at the first patch scored in the run and stay so (the volume weight: the search's again after each
+   patch), the volume weight 0 for a patch whose defect volume is 5 voxels or fewer in some direction. The terms'
+   stored values are cleared first.
+   - Intensity: the vertex term then the face term of §4's statistics (vertices sampled along their normals, faces
+     at their centroids along their face normals), summed in `double`.
+   - Volume (below, 7.).
+   - Curvature: each patch vertex's tangent plane (`e1` = normal x (1, 0, 0), or x (0, 1, 0) when the first's
+     squared length is below `FLT_EPSILON`, normalized by `sqrtf`; `e2` = normal x `e1` normalized; a length below
+     `FLT_EPSILON` prints `first tangent vector of length zero at vertex <v>` / `second ...` and uses 1); for every
+     neighbour within its neighbourhood (`vtotal`) the original offset `y` gives `u = e1 . y`, `v = e2 . y` (`float`,
+     widened), the row `(u², 2uv, v²)` (as `float`) and the height `n . y`; `height / (u² + v²)` (when that is not
+     below `FLT_EPSILON`) gives the extremes. The least-squares fit `(UᵀU)⁻¹ Uᵀ z` in FreeSurfer's `float` matrices
+     (condition number and SVD inverse as §4) gives the Hessian `[[2c1, 2c2], [2c2, 2c3]]`; a condition number of
+     500000 or more gives `k1 = max`, `k2 = min`; else its eigenvalues (the eigen system, or the SVD's values when
+     that fails). A singular `UᵀU` gives 0 and 0. Then §4's curvature term over the patch vertices.
+   - Normal: §4's normal-dot term over the patch vertices (their vertex normals as they are now).
+   - Less 10,000,000 when some patch vertex and one of its 1-hop neighbours do not share exactly two faces.
+7. **The volume term.** At the first call of the run `FREESURFER_SUPPRESS_using_computeDefectContext` is looked at
+   (set: `Suppressing using computeDefectContext` on standard error; the result is the same). For every face of the
+   surface whose original corners' box, in voxels of the defect volume (`(int)(s (x - min) + 0.5)` as §4b 5) and
+   widened by `delta = (int)(2 s)` voxels each way, overlaps the volume: for every voxel of that clamped box, the
+   voxel's position `p` (`min + i / s` per axis), the face's corners `x0, x1, x2`, `vi = p - xi`:
+   - a quick skip: with the face's centre `c = 0.33 (x0 + x1 + x2)` and reach `R = 1.01 sqrtf(max |c - xi|²)`, the voxel
+     is skipped for this face when `0.98 |p - c|² > (|d| + R)²` (`d` the voxel's current distance);
+   - `n_f` the face normal, `ei = x(i+1) - xi`, `ni = n_f x ei`, `vali = vi . ni`; all three 0 or more: the
+     distance is `n_f . ((v0 + v1 + v2) * 0.3333333)`; else for each edge `i` with `vali <= 0`: `t = vi . ei`; `t < 0`:
+     the squared distance `|vi|²` signed by the corner's pseudo-normal (the sum of its faces' normals weighted by
+     their angles there, `acosf` of the clamped cosine) dotted with `vi`; `t < |ei|²`: `max(0, |vi|² - t² / |ei|²)`
+     signed by (n_f + the other face on that edge's normal) . `vi`; else the next corner's as the first case; the
+     first such edge sets the candidate, a later one replaces it only when strictly nearer. The candidate updates the
+     voxel when `1.01 d² >= squared` and `sqrtf(squared) <= |d|`; the distance's sign is that of the signing dot (0 or
+     less: negative), and the update takes the smaller magnitude, the positive one on a tie (the inside case updates
+     with the same rule). Voxels start at 1000 (reached by no face). The result is the same for any order of faces.
+   - Then over the voxels at least 3 from each face of the volume (slices, rows, columns) whose byte is not 0 and
+     whose distance is not 1000: the largest magnitude `D`; a distance above 0.5 adds the gray term (§4b 5) to a sum
+     that starts at the defect's gray mean log-likelihood with count 1; below -0.5 the white term likewise; each sum
+     divided by its count (`float`); the term is white + gray.
+   - Each kept defect vertex whose voxel from `f` is inside the volume: `curvbak *= min(1, |d| / clamp(D, 1, 2))`
+     (1 where the distance is 1000).
+8. **Vertex statistics**: the ends of every edge the patch uses are marked, the border unmarked; each kept defect
+   vertex marked has its running mean of `curvbak` updated (`(curvbak + n m) / (n + 1)`, `float`) and its count
+   increased; the marks cleared.
+9. The saved state is put back and the edges' uses reset (§4b 11).
+
 ## 5. Failures, defects and their switches (so far)
 
 `larmorx_core::defects`: FS-1523 (`-sphere_smooth` negative: FreeSurfer smooths for about 2^32 rounds; larmorx: a

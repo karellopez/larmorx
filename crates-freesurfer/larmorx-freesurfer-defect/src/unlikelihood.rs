@@ -61,9 +61,7 @@ pub struct DefectContext {
 /// `updateDistanceElt(f, distance, false)`: the smaller magnitude, the positive one on a tie.
 #[inline(always)]
 fn update_elt(f: &mut f32, distance: f32) {
-    if distance.abs() < f.abs() {
-        *f = distance;
-    } else if distance.abs() == f.abs() && distance > 0.0 {
+    if distance.abs() < f.abs() || (distance.abs() == f.abs() && distance > 0.0) {
         *f = distance;
     }
 }
@@ -79,9 +77,7 @@ fn update_elt_sq(f: &mut f32, sign_arg: f32, sq: f32) {
         return;
     }
     let distance = if sign_arg > 0.0 { pos } else { -pos };
-    if pos < f.abs() {
-        *f = distance;
-    } else if pos == f.abs() && distance > 0.0 {
+    if pos < f.abs() || (pos == f.abs() && distance > 0.0) {
         *f = distance;
     }
 }
@@ -496,5 +492,48 @@ fn distances(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tie_keeps_the_positive_distance_and_a_nan_is_never_stored() {
+        let mut f = -2.0f32;
+        update_elt(&mut f, 2.0);
+        assert_eq!(f, 2.0);
+        update_elt(&mut f, -2.0);
+        assert_eq!(f, 2.0);
+        update_elt(&mut f, f32::from_bits(0x7fc0_0001));
+        assert_eq!(f, 2.0);
+        update_elt(&mut f, -1.5);
+        assert_eq!(f, -1.5);
+        let mut npy = NPY;
+        update_elt(&mut npy, -NPY);
+        assert_eq!(npy, NPY);
+    }
+
+    #[test]
+    fn the_squared_form_skips_far_faces_and_signs_by_its_argument() {
+        let mut f = 1.0f32;
+        update_elt_sq(&mut f, 1.0, 1.02);
+        assert_eq!(f, 1.0);
+        update_elt_sq(&mut f, -1.0, 0.25);
+        assert_eq!(f, -0.5);
+        update_elt_sq(&mut f, 0.5, 0.25);
+        assert_eq!(f, 0.5);
+        let mut z = 1.0f32;
+        update_elt_sq(&mut z, 0.0, 0.0);
+        assert_eq!(z.to_bits(), (-0.0f32).to_bits());
+    }
+
+    #[test]
+    fn min3_and_max3_follow_the_macros() {
+        assert_eq!(min3(3.0, 1.0, 2.0), 1.0);
+        assert_eq!(max3(3.0, 1.0, 2.0), 3.0);
+        assert_eq!(min3(0.0, -0.0, 1.0).to_bits(), (-0.0f32).to_bits());
+        assert_eq!(max3(-0.0, 0.0, -1.0).to_bits(), (-0.0f32).to_bits());
     }
 }

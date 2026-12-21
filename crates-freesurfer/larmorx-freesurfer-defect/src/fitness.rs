@@ -1021,7 +1021,7 @@ pub fn defect_patch_fitness(
         &mut setup.rp,
         &setup.etable,
     );
-    if let Some(w) = watch.as_deref_mut() {
+    if let Some(w) = watch {
         w(Stage::Scored, mris_corrected, dp, &setup.rp);
     }
     restore_after_patch(g, sg, io, mris_corrected, &setup.dvs, &mut setup.etable)?;

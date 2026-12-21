@@ -232,6 +232,137 @@ pub fn retessellate_defects(
     Ok(())
 }
 
+/// The end of `MRIScorrectTopology` (lines 8765-8971, the genetic search's path): with
+/// `DIAG_SAVE_DIAGS` each defect's kept vertices' curvature its number plus 1 on the corrected
+/// surface, written (`writing corrected defect labels to <dir>/<hemi>.fixed.defect_labels.mgz`,
+/// standard output); the face lists checked (`mrisCheckSurface`); with `DIAG_SHOW` and verbose
+/// `checking corrected surface for self-intersection...`; the neighbourhoods forgotten; on standard
+/// error `computing original vertex metric properties...`, the original positions' metric
+/// properties, `storing new metric properties...`, `computing tessellation statistics...` and the
+/// statistics; every vertex marked but the defects' and their borders'; `performing soap bubble on
+/// retessellated vertices for <nsmooth> iterations...`, the soap bubble on the original positions,
+/// saved as the original ones; marks cleared; the statistics again; the temporary positions back;
+/// `tessellation finished, orienting corrected surface...`; `<m> mutations (<p>%), <c> crossovers
+/// (<p>%), <k> vertices were eliminated` (or `<k> vertices were eliminated` without any); the
+/// surface rebuilt without its ripped vertices and faces, with the uncorrected surface's
+/// hemisphere and name. The greedy search's faces and orientation and `-save`'s files are not
+/// ported yet (the search refuses them before).
+#[allow(clippy::too_many_arguments)]
+pub fn finish_correction(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &Mris,
+    st: State,
+    parms: &TopologyParms,
+    nsmooth: i32,
+    gst: &crate::optimal::GaStatics,
+) -> Result<Mris, Fatal> {
+    use larmorx_freesurfer_core::cstd::fmt_f;
+    use larmorx_freesurfer_surf::{props, props8, soap, toprest};
+    let State {
+        dl,
+        corrected: Corrected {
+            mris: mut mc,
+            vertex_trans,
+            ..
+        },
+        ..
+    } = st;
+    if g.gdiag & DIAG_SAVE_DIAGS != 0 {
+        metric::clear_curvature(&mut mc);
+        for (i, d) in dl.defects.iter().enumerate() {
+            for &v in &d.vertices {
+                let vd = mc.vertex_mut(vertex_trans[v as usize] as usize);
+                if vd.ripflag == 0 {
+                    vd.curv = (i + 1) as f32;
+                }
+            }
+        }
+        let path = larmorx_freesurfer_core::utils::file_name_path(&mris.fname);
+        let hemi = if mris.hemisphere == LEFT_HEMISPHERE {
+            "lh"
+        } else {
+            "rh"
+        };
+        let fname = format!("{path}/{hemi}.fixed.defect_labels.mgz");
+        let _ = writeln!(io.out, "writing corrected defect labels to {fname}");
+        write_curvature(g, io, dir, &mut mc, &fname, None)?;
+    }
+    if parms.search_mode == GREEDY_SEARCH {
+        let _ = writeln!(
+            io.err,
+            "mris_fix_topology: the greedy retessellation's faces are not ported yet"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    props8::check_surface(&mc, io);
+    if g.gdiag & DIAG_SHOW != 0 && g.gdiag & DIAG_VERBOSE != 0 {
+        let _ = writeln!(io.err, "checking corrected surface for self-intersection...");
+        positions::save_vertex_positions(g, io, &mut mc, TMP_VERTICES)?;
+        positions::restore_vertex_positions(g, io, &mut mc, ORIGINAL_VERTICES)?;
+        let mht = Mht::create_face_table(g, io.err, &mc)?;
+        drop(mht);
+        positions::restore_vertex_positions(g, io, &mut mc, TMP_VERTICES)?;
+    }
+    toprest::forget_neighborhoods(g, sg, io.err, &mut mc);
+    let _ = writeln!(io.err, "computing original vertex metric properties...");
+    positions::restore_vertex_positions(g, io, &mut mc, ORIGINAL_VERTICES)?;
+    mp::compute_metric_properties(g, sg, io, &mut mc)?;
+    let _ = writeln!(io.err, "storing new metric properties...");
+    let _ = writeln!(io.err, "computing tessellation statistics...");
+    let mut e: Vec<u8> = Vec::new();
+    props::print_tessellation_stats(g, sg, io, &mut mc, &mut e)?;
+    let _ = io.err.write_all(&e);
+    discrete::set_marks(&mut mc, 1);
+    let nv = mc.nvertices;
+    for d in &dl.defects {
+        for &v in d.vertices.iter().chain(d.border.iter()) {
+            let vno = vertex_trans[v as usize];
+            if vno < 0 || vno >= nv {
+                continue;
+            }
+            mc.vertex_mut(vno as usize).marked = 0;
+        }
+    }
+    let _ = writeln!(
+        io.err,
+        "performing soap bubble on retessellated vertices for {nsmooth} iterations..."
+    );
+    soap::soap_bubble_vertex_positions(g, io, &mut mc, nsmooth);
+    positions::save_vertex_positions(g, io, &mut mc, ORIGINAL_VERTICES)?;
+    discrete::clear_marks(&mut mc);
+    let mut e: Vec<u8> = Vec::new();
+    props::print_tessellation_stats(g, sg, io, &mut mc, &mut e)?;
+    let _ = io.err.write_all(&e);
+    positions::restore_vertex_positions(g, io, &mut mc, TMP_VERTICES)?;
+    let _ = writeln!(
+        io.err,
+        "tessellation finished, orienting corrected surface..."
+    );
+    let (nmut, ncross, nkilled) = (gst.nmut, gst.ncross, gst.nkilled);
+    if nmut + ncross > 0 {
+        let pct = |n: i64| {
+            let x = n as f32 * 100.0 / (nmut + ncross) as f32;
+            fmt_f(f64::from(x), 2, 1)
+        };
+        let _ = writeln!(
+            io.err,
+            "{nmut} mutations ({}%), {ncross} crossovers ({}%), {nkilled} vertices were eliminated",
+            pct(nmut),
+            pct(ncross)
+        );
+    } else {
+        let _ = writeln!(io.err, "{nkilled} vertices were eliminated");
+    }
+    let mut fin =
+        larmorx_freesurfer_deform::ripremove::remove_ripped_surface_elements(g, sg, io, &mc)?;
+    fin.hemisphere = mris.hemisphere;
+    fin.fname = mris.fname.clone();
+    Ok(fin)
+}
+
 /// `FEQUAL(a, b)` of two `float`s: `fabs(a - b) < FLT_EPSILON` in `float`.
 fn fequal(a: f32, b: f32) -> bool {
     (a - b).abs() < f32::EPSILON

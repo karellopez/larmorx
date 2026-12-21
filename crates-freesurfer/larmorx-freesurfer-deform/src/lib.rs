@@ -34,6 +34,7 @@ pub mod intersect;
 pub mod linemin;
 pub mod parms;
 pub mod project;
+pub mod ripremove;
 pub mod smooth_sphere;
 pub mod sse;
 pub mod terms;

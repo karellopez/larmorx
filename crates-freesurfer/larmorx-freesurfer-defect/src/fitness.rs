@@ -51,7 +51,7 @@ use crate::unlikelihood::{DefectContext, UnlikelihoodStatics, defect_mri_log_unl
 /// `TEMPORARY_RIPPED_FACE`: a face's rip flag while its normal is computed once.
 const TEMPORARY_RIPPED_FACE: i8 = 2;
 /// `FINAL_VERTEX` (`mrisurf_defect.h`).
-const FINAL_VERTEX: i16 = 2;
+pub(crate) const FINAL_VERTEX: i16 = 2;
 /// `ILL_CONDITIONED` (`mrisurf_base.h`).
 const ILL_CONDITIONED: f32 = 500000.0;
 

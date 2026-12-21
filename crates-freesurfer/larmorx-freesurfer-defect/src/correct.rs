@@ -100,6 +100,138 @@ pub fn defect_distributions(
     mark_all_defects(mris, &st.dl, 0);
 }
 
+/// A caller's look at the fixer after each defect's retessellation (the probes' records): the
+/// defect's index, the state, the search's run-long state and the Euler line's numbers (the
+/// surface's Euler number, its vertices, edges and faces; zeros in the greedy search, which prints
+/// none).
+pub type DefectWatch<'a> =
+    &'a mut dyn FnMut(usize, &State, &crate::optimal::GaStatics, [i32; 4]);
+
+/// The Euler number of the corrected surface as the per-defect lines count it: the faces, the
+/// vertices neither ripped nor alone, half their neighbour counts as edges.
+pub fn corrected_euler(mc: &Mris) -> [i32; 4] {
+    let nf = mc.nfaces;
+    let (mut ne, mut nv) = (0i32, 0i32);
+    for tt in 0..usize::try_from(mc.nvertices).unwrap_or(0) {
+        if mc.vertex(tt).ripflag != 0 {
+            continue;
+        }
+        let vnum = i32::from(mc.topology(tt).vnum);
+        if vnum == 0 {
+            continue;
+        }
+        ne += vnum;
+        nv += 1;
+    }
+    ne /= 2;
+    [nv + nf - ne, nv, ne, nf]
+}
+
+/// The retessellation of every defect in turn (`MRIScorrectTopology`, lines 8433-8755): with
+/// `correct_defect` only that defect; its distributions ([`defect_distributions`]); its
+/// retessellation ([`crate::search::tessellate_defect`]; `-mappings`' optimal mapping is not
+/// ported yet); outside the greedy search `After retessellation of defect <i> (v0=<vno>), euler
+/// #=<x> (<v>,<e>,<f>) : difference with theory (<t>) = <t - x> ` on standard error, the theory
+/// being `3 + <defect number> - <defects>`; after the defect `correct_defect` names, `TERMINATING
+/// PROGRAM AFTER CORRECTED DEFECT` (`ErrorExit`, `ERROR_BADPARM`).
+#[allow(clippy::too_many_arguments)]
+pub fn retessellate_defects(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    mri: &Mri,
+    st: &mut State,
+    parms: &mut TopologyParms,
+    gst: &mut crate::optimal::GaStatics,
+    n_threads: usize,
+    mut watch: Option<DefectWatch>,
+) -> Result<(), Fatal> {
+    let ndefects = st.dl.ndefects();
+    for i in 0..ndefects {
+        if parms.correct_defect >= 0 && i as i32 != parms.correct_defect {
+            continue;
+        }
+        if i as i32 == g.gdiag_no {
+            diag_break();
+        }
+        defect_distributions(g, dir, mris, st, i);
+        if parms.search_mode != GREEDY_SEARCH && parms.optimal_mapping != 0 {
+            let _ = writeln!(
+                io.err,
+                "mris_fix_topology: the optimal mapping of the defects (-mappings) is not ported yet"
+            );
+            return Err(Fatal::Exit(1));
+        }
+        {
+            let State {
+                dl,
+                corrected,
+                h_k1,
+                h_k2,
+                h_dot,
+                mri_k1_k2,
+                mri_gray_white,
+                h_white,
+                h_gray,
+                ..
+            } = &mut *st;
+            let inp = crate::tessellate::Inputs {
+                mri,
+                h_k1,
+                h_k2,
+                mri_k1_k2,
+                mri_gray_white,
+                h_dot,
+            };
+            crate::search::tessellate_defect(
+                g,
+                sg,
+                io,
+                gst,
+                mris,
+                &mut corrected.mris,
+                &mut dl.defects[i],
+                &corrected.vertex_trans,
+                &inp,
+                h_white,
+                h_gray,
+                parms,
+                n_threads,
+            )?;
+        }
+        let mut nums = [0i32; 4];
+        if parms.search_mode != GREEDY_SEARCH {
+            nums = corrected_euler(&st.corrected.mris);
+            let d = &st.dl.defects[i];
+            let theoric = 3 + d.defect_number - ndefects as i32;
+            let _ = writeln!(
+                io.err,
+                "After retessellation of defect {i} (v0={}), euler #={} ({},{},{}) : difference with theory ({theoric}) = {} ",
+                d.vertices[0],
+                nums[0],
+                nums[1],
+                nums[2],
+                nums[3],
+                theoric - nums[0]
+            );
+        }
+        if let Some(w) = watch.as_deref_mut() {
+            w(i, st, gst, nums);
+        }
+        if parms.correct_defect >= 0 && i as i32 == parms.correct_defect {
+            larmorx_freesurfer_core::log::error_exit(
+                g,
+                io.err,
+                larmorx_freesurfer_core::log::ERROR_BADPARM,
+                "TERMINATING PROGRAM AFTER CORRECTED DEFECT\n",
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// `FEQUAL(a, b)` of two `float`s: `fabs(a - b) < FLT_EPSILON` in `float`.
 fn fequal(a: f32, b: f32) -> bool {
     (a - b).abs() < f32::EPSILON

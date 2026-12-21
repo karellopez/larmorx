@@ -5,7 +5,7 @@
 //! `utils/mrisurf_defect.cpp` 12087-13559), in parts: its head (the weights from the environment,
 //! the debugging switches, the limits of large defects, the edge table, the defect volumes, the
 //! saved vertex state, the record of the best patch) and the first patches' orders. The patches'
-//! fitness and the generations are the next parts (the track's plan).
+//! fitness is in [`crate::fitness`], the generations and the patch kept in [`crate::search`].
 
 use larmorx_core::defects::FS_1561;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -40,6 +40,16 @@ pub struct GaStatics {
     pub ist: crate::retess::IntersectStatics,
     /// The fitness's run-long state (its weights, the volume term's environment switch).
     pub ll: crate::fitness::LikelihoodStatics,
+    /// The vertex elimination's count (`static int count = 1`): the rip flag the eliminated
+    /// vertices get, one more after each elimination of a search that stopped improving.
+    pub count: i32,
+    /// `deleteWorstVertices`'s `static float threshold` (4), halved at every call.
+    pub threshold: f32,
+    /// The run's counts of improving crossovers and mutations and of the eliminated vertices of the
+    /// patches kept (`ncross`, `nmut`, `nkilled`).
+    pub ncross: i64,
+    pub nmut: i64,
+    pub nkilled: i64,
 }
 
 impl Default for GaStatics {
@@ -51,6 +61,11 @@ impl Default for GaStatics {
             clock: HashClock::default(),
             ist: crate::retess::IntersectStatics::default(),
             ll: crate::fitness::LikelihoodStatics::default(),
+            count: 1,
+            threshold: 4.0,
+            ncross: 0,
+            nmut: 0,
+            nkilled: 0,
         }
     }
 }

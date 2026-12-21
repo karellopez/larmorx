@@ -15,7 +15,9 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
 use larmorx_freesurfer_core::run::Environment;
-use larmorx_freesurfer_defect::correct::{Correction, correct_topology, defect_distributions};
+use larmorx_freesurfer_defect::correct::{
+    Correction, State, correct_topology, defect_distributions, retessellate_defects,
+};
 use larmorx_freesurfer_defect::fitness::{Stage, defect_patch_fitness, end_defect_context};
 use larmorx_freesurfer_defect::optimal::{GaStatics, Setup, ga_head, ga_setup, initial_orderings};
 use larmorx_freesurfer_defect::patch::{DefectPatch, RandomPatch};
@@ -102,6 +104,111 @@ fn main() {
         eprintln!("correct_topology failed");
         std::process::exit(1);
     };
+    // part 6 (relay 75): `FIXTOPO_SEARCH` retessellates every defect in turn
+    // (`retessellate_defects`: the genetic search and the patch kept), recording each defect and at
+    // the end the whole corrected surface (fsfixtopo's `search` mode); `FIXTOPO_VERBOSE` sets the
+    // verbose mode
+    if std::env::var_os("FIXTOPO_SEARCH").is_some() {
+        if let Some(v) = std::env::var("FIXTOPO_VERBOSE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            parms.verbose = v;
+        }
+        let mut b = Vec::new();
+        b.extend_from_slice(b"FIXTOPO7");
+        wi(&mut b, st.dl.ndefects() as i32);
+        let mut nf0 = st.corrected.mris.nfaces;
+        let mut watch = |i: usize, st: &State, gst: &GaStatics, nums: [i32; 4]| {
+            let d = &st.dl.defects[i];
+            let mc = &st.corrected.mris;
+            let vt = &st.corrected.vertex_trans;
+            wi(&mut b, 0x7A7A_0000 | i as i32);
+            wi(&mut b, d.defect_number);
+            wf(&mut b, d.fitness);
+            wi(&mut b, d.intersect);
+            wi(&mut b, d.nvertices() as i32);
+            for &s in &d.status {
+                wi(&mut b, i32::from(s));
+            }
+            for x in nums {
+                wi(&mut b, x);
+            }
+            wi(&mut b, mc.nvertices);
+            wi(&mut b, nf0);
+            for f in nf0..mc.nfaces {
+                for k in mc.face(f as usize).v {
+                    wi(&mut b, k);
+                }
+            }
+            nf0 = mc.nfaces;
+            for &dv in &d.vertices {
+                let vno = vt[dv as usize];
+                wi(&mut b, vno);
+                if vno < 0 {
+                    continue;
+                }
+                let v = mc.vertex(vno as usize);
+                wi(&mut b, i32::from(v.ripflag));
+                wi(&mut b, i32::from(v.marked));
+                wi(&mut b, i32::from(mc.topology(vno as usize).vnum));
+                for x in [v.origx, v.origy, v.origz, v.x, v.y, v.z] {
+                    wf(&mut b, x);
+                }
+            }
+            wi(&mut b, gst.ncross as i32);
+            wi(&mut b, gst.nmut as i32);
+            wi(&mut b, gst.nkilled as i32);
+        };
+        let mut gst = GaStatics::default();
+        let r = retessellate_defects(
+            &mut g,
+            &mut p.sg,
+            &mut io,
+            None,
+            &mut p.mris,
+            &p.mri,
+            &mut st,
+            &mut parms,
+            &mut gst,
+            n_threads,
+            Some(&mut watch),
+        );
+        if let Err(e) = r {
+            eprintln!("retessellate_defects failed: {e:?}");
+            std::process::exit(1);
+        }
+        let mc = &st.corrected.mris;
+        wi(&mut b, 0x7B7B_7B7B);
+        wi(&mut b, mc.nvertices);
+        wi(&mut b, mc.nfaces);
+        for vno in 0..mc.nvertices as usize {
+            let v = mc.vertex(vno);
+            let t = mc.topology(vno);
+            wi(&mut b, i32::from(v.ripflag));
+            wi(&mut b, i32::from(v.marked));
+            wi(&mut b, i32::from(t.vnum));
+            let nb = t.v.as_deref().unwrap_or(&[]);
+            for n in 0..t.vnum.max(0) as usize {
+                wi(&mut b, nb[n]);
+            }
+            wi(&mut b, i32::from(t.num));
+            let fl = t.f.as_deref().unwrap_or(&[]);
+            for n in 0..usize::from(t.num) {
+                wi(&mut b, fl[n]);
+            }
+            for x in [v.x, v.y, v.z, v.origx, v.origy, v.origz] {
+                wf(&mut b, x);
+            }
+        }
+        for f in 0..mc.nfaces as usize {
+            for k in mc.face(f).v {
+                wi(&mut b, k);
+            }
+        }
+        std::fs::write(&a[1], &b).expect("the dump");
+        return;
+    }
     // the per-defect distributions, every defect in turn
     let mut hd = Vec::new();
     let mut tabs = Vec::new();

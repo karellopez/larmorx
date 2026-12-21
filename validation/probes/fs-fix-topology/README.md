@@ -62,3 +62,10 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   edges, vertices with `undefval`, oriented faces, the surface's face count) and the state put back after it (the
   face count). The all-steps result of both modes is in track C's NOTES (relay 73). Never edit `cmpdump.py` while a
   run compares with it (relay 73's first fix-mode run was spoiled that way).
+- Relay 74: `FIXTOPO6` scores each first patch with FreeSurfer's `mrisDefectPatchFitness` (`probe_fitness`, its body
+  with records: the retessellation, the fitness and terms, the patch vertices' positions, normals and curvatures, the
+  defect vertices' displacements, the use counts and vertex fitnesses; the signed distance volume per defect), with
+  `-ga`'s `smooth` 2 and `match` 1. `reproduce`: SAME on all 36 steps (5.2 to 11.4 million records each).
+  `fitdiff.py <fs dump> <port dump>` measures how far the fitnesses lie apart (the default mode's correctly rounded
+  maths against glibc's): patches differing, the largest absolute and relative differences, defects whose best first
+  patch changes.

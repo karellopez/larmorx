@@ -16,8 +16,8 @@
 //! at (the candidates are sorted by number, then each passes FreeSurfer's exact box test), and a
 //! voxel's distance is the least over the faces that reach it (positive preferred on a tie), so the
 //! result depends on the set of faces alone. The port tests every face in number order with the
-//! same exact test (relay 74 of track C: measured identical, with and without FreeSurfer's tree,
-//! on all 36 recorded steps; `docs/findings/freesurfer-mris-fix-topology.md`).
+//! same exact test (relay 74 of track C: identical to FreeSurfer with its tree on all 36 recorded
+//! steps; `docs/findings/freesurfer-mris-fix-topology.md`).
 //!
 //! Threads (FreeSurfer runs the face loop in parallel, one distance array per thread, merged at the
 //! end): the port splits the volume's columns (`i`) between threads, each thread taking every face

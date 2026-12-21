@@ -140,16 +140,6 @@ pub(crate) fn vface(mris: &Mris, vno: usize, n: usize) -> usize {
     usize::try_from(f).expect("a face number outside the surface")
 }
 
-/// The vertex's corner in its `n`-th face.
-pub(crate) fn vcorner(mris: &Mris, vno: usize, n: usize) -> usize {
-    usize::from(
-        mris.topology(vno)
-            .n
-            .as_ref()
-            .expect("VERTEX_TOPOLOGY::n is NULL")[n],
-    )
-}
-
 /// A vertex's first `count` neighbours, read in place ([`nbrs`] without the list's copy; speed,
 /// relay 60 of track A).
 pub(crate) fn nbrs_iter(mris: &Mris, vno: usize, count: i32) -> impl Iterator<Item = usize> + '_ {
@@ -1669,24 +1659,22 @@ pub(crate) fn reports_degenerate(s: MrisStatus) -> bool {
 #[inline]
 pub(crate) fn vertex_normal(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
 ) -> Option<([f32; 3], f32)> {
-    if let Some(r) = vertex_normal_plain(sg, mris, k, ripped, face, xyz) {
+    if let Some(r) = vertex_normal_plain(sg, vt, ripped, face, xyz) {
         return r;
     }
-    vertex_normal_sse(sg, mris, k, ripped, face, xyz)
+    vertex_normal_sse(sg, vt, ripped, face, xyz)
 }
 
 /// [`vertex_normal`] with SSE's NaN rules ([`add`], [`mul`], ...), for a vertex where a NaN arose.
 #[inline(never)]
 fn vertex_normal_sse(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
@@ -1694,13 +1682,15 @@ fn vertex_normal_sse(
     let mut snorm = [0.0f32; 3];
     let mut area = 0.0f32;
     let mut count = 0;
-    for n in 0..usize::from(mris.topology(k).num) {
-        let fno = vface(mris, k, n);
+    for n in 0..usize::from(vt.num) {
+        let f = vt.f.as_deref().expect("VERTEX_TOPOLOGY::f is NULL")[n];
+        let fno = usize::try_from(f).expect("a face number outside the surface");
         if ripped(fno) {
             continue;
         }
         count += 1;
-        let (a, b, c) = corners(&face(fno), vcorner(mris, k, n));
+        let corner = usize::from(vt.n.as_deref().expect("VERTEX_TOPOLOGY::n is NULL")[n]);
+        let (a, b, c) = corners(&face(fno), corner);
         let (p0, p1, p2) = (xyz(a), xyz(b), xyz(c));
         let norm = normal_face(sg, p0, p1, p2);
         snorm[0] = add(snorm[0], norm[0]);
@@ -1728,8 +1718,7 @@ fn vertex_normal_sse(
 #[inline]
 fn vertex_normal_plain(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
@@ -1747,7 +1736,6 @@ fn vertex_normal_plain(
     let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
     let mut area = 0.0f32;
     let mut count = 0;
-    let vt = mris.topology(k);
     let (fl, nl) = (vt.f.as_deref(), vt.n.as_deref());
     for n in 0..usize::from(vt.num) {
         let f = fl.expect("VERTEX_TOPOLOGY::f is NULL")[n];
@@ -1996,9 +1984,13 @@ fn normals_round_par(
         };
         let mut next = Vec::new();
         for &k in mine {
-            match vertex_normal(sg, mris, k, &|f| frip[f] != 0, &|f| faces[f], &|v| {
-                [vx[v], vy[v], vz[v]]
-            }) {
+            match vertex_normal(
+                sg,
+                mris.topology(k),
+                &|f| frip[f] != 0,
+                &|f| faces[f],
+                &|v| [vx[v], vy[v], vz[v]],
+            ) {
                 Some((snorm, a)) => {
                     let a = vertex_area_share(sg, a);
                     let i = k - lo;

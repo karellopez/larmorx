@@ -39,14 +39,44 @@ pub(crate) type Job<'a, R> = Box<dyn FnOnce() -> R + Send + 'a>;
 
 /// Every job run on the pool of `threads` threads ([`pool`]), the results in the jobs' order (a
 /// job's panic resumes here once all have ended).
+///
+/// Relay 74 of track D (speed): job `k` always runs on the pool's thread `k` (with more jobs than
+/// threads, `k`, `k + t`, ...), as OpenMP's static schedule gives part `k` to thread `k` at every
+/// loop, so a part's data tends to stay in the caches of the core that last used it (a job on
+/// whichever thread was free first made the lists of a part move between cores at every loop:
+/// the vertex distances' parts took 35 % longer at 8 threads). Called from one of the pool's own
+/// threads, the jobs go to whichever thread is free (its threads may all be busy).
 pub(crate) fn run_all<'a, R: Send + 'a>(threads: usize, jobs: Vec<Job<'a, R>>) -> Vec<R> {
-    let mut out: Vec<Option<R>> = Vec::with_capacity(jobs.len());
-    out.resize_with(jobs.len(), || None);
-    pool(threads).scope(|s| {
-        for (slot, job) in out.iter_mut().zip(jobs) {
-            s.spawn(move |_| *slot = Some(job()));
+    use std::sync::{Mutex, PoisonError};
+    let p = pool(threads);
+    let n = jobs.len();
+    let mut out: Vec<Option<R>> = Vec::with_capacity(n);
+    out.resize_with(n, || None);
+    if p.current_thread_index().is_some() {
+        p.scope(|s| {
+            for (slot, job) in out.iter_mut().zip(jobs) {
+                s.spawn(move |_| *slot = Some(job()));
+            }
+        });
+    } else {
+        let slots: Vec<Mutex<Option<Job<'a, R>>>> =
+            jobs.into_iter().map(|j| Mutex::new(Some(j))).collect();
+        let per_thread = p.broadcast(|ctx| {
+            let mut mine = Vec::new();
+            for k in (ctx.index()..n).step_by(ctx.num_threads().max(1)) {
+                let job = slots[k]
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                    .expect("each job taken once");
+                mine.push((k, job()));
+            }
+            mine
+        });
+        for (k, r) in per_thread.into_iter().flatten() {
+            out[k] = Some(r);
         }
-    });
+    }
     out.into_iter().map(|r| r.expect("every job ran")).collect()
 }
 

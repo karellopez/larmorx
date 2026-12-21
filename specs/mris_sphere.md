@@ -61,7 +61,7 @@ standard error:
 | `-RADIUS r` | target radius `atof` | `target radius = %2.3f` |
 | `-RA` | the radius whose sphere has the surface's area | `computing area-matching target radius` |
 | `-debug` | the show bit (§11) | `enabling DIAG_SHOW for debug` |
-| `-vnum a b`, `-distances a b` | ring size and per-ring count (`atof` converted to `int`, FS-1532) | `nbr size = %d, max neighbors = %d` |
+| `-vnum a b`, `-distances a b` | ring size and per-ring count (`atof` converted to `int`, FS-1532; 200 rings or more: FS-1538) | `nbr size = %d, max neighbors = %d` |
 | `-seed n` | the random seed (`atol`) | `setting seed for random number genererator to %d` (`atoi`) |
 | `-left-right-reverse` | §2.6 | |
 | `-remove-vol-geom`, `-no-vol-geom` | the output without its volume geometry | |
@@ -91,7 +91,7 @@ spring, distance, parallel-area and area weights 0, nonlinear area weight 1, tol
 
 1. Prints `version: <version>` and `available threads: <n>` (the run's thread count). With an empty base name: the
    output's file name (after its last `/`, cut at its last `#`, then `@`), the part after its first `.` (none:
-   `sphere`).
+   `sphere`); a name part of 1,024 bytes or more: FS-1540; a base name so made of 1,024 bytes or more: FS-1539.
 2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 1); the command
    line added. With `-D x` (not FZERO): reports `disturbing vertex positions...`, the vertices disturbed by `x` (§45).
 3. Without `-q`: reports `reading original vertex positions...`; the original surface (`<surface's folder>/<lh|rh>.
@@ -391,6 +391,25 @@ threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 th
 - **FS-1537** `-T`: a transform or volume that cannot be read gives `<name>: could not load (null)` (the message's
   second `%s` has no value). Default: `mris_sphere: could not load <name>`, a notice; `reproduce`: the observed
   message.
+- **FS-1538** `-vnum` with a ring size of 200 or more (relay 74, observed on the official build with a per-ring count
+  of 4; the sizes below are FreeSurfer's): up to 457 rings nothing observed changes (`-q` without `-dist`: the same
+  sphere as 199 rings; with `-dist` or without `-q`, 100 rings or more end in the sampling's error, §140.1). From 458
+  rings `-q` without `-dist` computes the whole sphere, then aborts: `*** stack smashing detected ***: terminated` on
+  standard error, status 134, no output surface, the standard output not yet written out lost. From 2,110 rings (`-q`
+  without `-dist`), 2,118 (`-q -dist`) or 2,112 (without `-q`) it crashes before the computation (status 139, the
+  standard output not yet written out lost). Other per-ring counts can change the crash (a count of 0 with 2,111 to
+  3,000 rings aborts as at 458 instead). Default: the sphere computed (the ring counts beyond the sizes used change
+  nothing), a notice where FreeSurfer's run would change; `reproduce`: the abort from 458 rings and the crash from the
+  three sizes.
+- **FS-1539** no `-name`, and the output's name gives a base name of 1,024 bytes or more (the part after its name
+  part's first `.`): FreeSurfer aborts before the surface is read (`*** buffer overflow detected ***: terminated`,
+  status 134; the standard output after `available threads` lost). Default: the base name taken whole (the output then
+  cannot be written: FS-126), a notice; `reproduce`: the abort.
+- **FS-1540** no `-name`, and the output's name part (after its last `/`) has 1,024 bytes or more: FreeSurfer's copy
+  of it overruns. Up to about 2,400 bytes nothing observed changes (the run goes on to FS-1539 or to the write,
+  FS-126); beyond that, at a length that depends on the environment and the other arguments, FreeSurfer crashes
+  (status 139 right after `available threads`) or aborts. Default and `reproduce`: the shorter names' outcome, a
+  notice.
 
 ## 14. Validation plan (for the clean room)
 
@@ -402,7 +421,9 @@ licence check prints the licence file from a diagnostic level of 1):
    provenance aside. The replica reproduces the 24 recorded quick calls of the 12 runs in both modes.
 2. fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, every option of §1
    and the failures (`validation/probes/fs-sphere/check.py`'s cases); `-T` with fsaverage's `orig.mgz` and two
-   recorded transforms (a voxel-to-voxel one and a RAS-to-RAS one), each missing in turn; `-expand` (status 139).
+   recorded transforms (a voxel-to-voxel one and a RAS-to-RAS one), each missing in turn; `-expand` (status 139);
+   `-vnum` of 250, 458 and 2,110 rings with `-q`, 2,117 and 2,118 with `-q -dist`, 100 and 2,112 without `-q`; output
+   names of 1,100 bytes with a dot after the hemisphere and with none (FS-1538 to FS-1540).
 3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_sphere_golden.rs`).
 
 ## 15. The help text **(observed)**

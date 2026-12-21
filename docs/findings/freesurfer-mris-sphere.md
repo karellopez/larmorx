@@ -159,3 +159,37 @@ time at one thread in `MRISremoveOverlapWithSmoothing` (two `MRIScomputeMetricPr
 port's distances took 818 samples against FreeSurfer's 639 (gdb, 0.25 s); the sphere distance and the mean
 inter-vertex distance's sums in plain arithmetic (SSE's NaN rules only for a NaN result: the same bits) made the call
 8 % faster (relay 73's second change).
+
+## 10. The open edges: `-vnum` of 200 rings or more, long output names (relay 74)
+
+Probed on the official build (relay 74's exploration on fsaverage4's `lh.inflated`, then the probe's cases `vnum250`,
+`vnum458`, `vnum2110`, `vnum_dist2117`, `vnum_dist2118`, `vnum_full100`, `vnum_full2112`, `outbase1100`,
+`outname1100`: all SAME with the port's `reproduce`).
+
+- **FS-1538.** `MRISquickSphere` and `MRISunfold` (`utils/mrisurf_integrate.cpp` 2598-2613, 2285-2310) fill `int
+  nbrs[MAX_NBHD_SIZE]` (200) with `max_nbrs` for every ring from `nsize + 1` to `nbhd_size`, with no bound. In
+  `MRISquickSphere`'s frame the array is followed by the `DIAG_WRITE` block's `char fname[STRLEN]` (1,024 bytes) and 8
+  bytes, then the stack protector's canary: index 458 is the first that reaches it (200 × 4 + 1,024 + 8 = 1,832 bytes),
+  so from 458 rings the function runs to its end and `__stack_chk_fail` aborts on return (`*** stack smashing detected
+  ***: terminated`, status 134; the bisection: 457 runs, 458 aborts). Rings 200 to 457 write into `fname` (rewritten by
+  the `snprintf` before any use) and padding: the sphere's coordinates equal 199 rings' bit for bit (200 and 250
+  compared). Further up the writes reach `main`'s frame: at index 2,110 (`-q` without `-dist`) a value there, used
+  during the computation, crashes the program (signal 11) when non-zero: with `max_nbrs` 0, 2,110 crashes (half of an
+  8-byte value written: the other half is not zero) but 2,111 to 3,000 abort as at 458 (both halves zero); with counts
+  1, 4, 10^6 and -1 every size from 2,110 crashes (3,000 with 1). With `-dist` (2,118) and without `-q` (2,112) the
+  crash comes first at those sizes; below them the sampling's own error (`max_nbhd >= 100`, `ErrorExit` before the
+  function returns, so no stack check) ends the run with status 248. The thresholds do not move with a 4,000-byte
+  extra environment variable (they lie in the frames, not at the stack's top); 100,000 rings crash as well (the stack's
+  top). The port models the observed thresholds for a non-zero count (`fs.deform`'s `ring_overrun`).
+- **FS-1539.** Without `-name`, `main` sets `parms.base_name` with `strcpy(parms.base_name, cp + 1)`: `parms` is a
+  static `INTEGRATION_PARMS`, so the official build's fortified copy knows the 1,024-byte size and aborts for 1,024
+  bytes or more (`*** buffer overflow detected ***: terminated`, status 134) right after `available threads` (flushed;
+  the rest of standard output lost).
+- **FS-1540.** Before that, `FileNameOnly(out_fname, fname)` (`utils/utils.cpp` 407-447) copies the last name part
+  with a plain `strcpy` into `main`'s `char fname[STRLEN]`, which the compiler cannot check (a pointer parameter). Up
+  to 2,466 bytes (the probe's exploration environment) nothing observed changes: the run continues and the output's
+  name then fails in `MRISwrite` (FS-126, abort 134 after the whole computation). From 2,467 bytes the copy reaches its
+  own source (the argument string lies above `main`'s frame: the copy then never meets its terminator) and the program
+  crashes (signal 11) right after `available threads`; with one more environment variable the length moves (2,466
+  crashed too), and at 20,000 bytes it aborts with `*** stack smashing detected ***` instead. Depending on the
+  environment and the arguments, the port reproduces the shorter names' outcome and notes the rest.

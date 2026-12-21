@@ -41,11 +41,20 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (`mrisComputeDefectMRILogUnlikelihood(_wkr)`, without the realm tree: section 5), `computeDefectTangentPlaneAtVertex`
   and `computeDefectSecondFundamentalForm` with the curvature term, the normal term, `mrisCheckDefectFaces`,
   `updateVertexStatistics`.
-- Not yet: the generations (crossover, mutation, elitism, `deleteWorstVertices`), the random and
-  greedy searches, `USE_SOME_VERTICES` (`-retessellation_mode`: `possiblyAddEdgesAndFaces`' other cases,
-  `removeVertex`, `possiblyAddNewFaces`), `-save`'s files, the end of the fixer and of `main`. A run without
-  `-diagonly` ends after the corrected surface's first form with `mris_fix_topology: the retessellation of the
-  defects is not ported yet` (status 1).
+- Relay 75 (fs.defect NEW `search`; `patch`'s crossover; `correct`'s loop and end; fs.deform NEW `ripremove.rs`):
+  the genetic search whole (`mrisComputeOptimalRetessellation_wkr` 12385-13500: both first-patch selections, the
+  generations with ranks, elitism, replacements, the selection's weights, crossovers
+  (`mrisCrossoverDefectPatches`), mutations, `deleteWorstVertices`, the patch kept with `mrisCountIntersectingFaces`,
+  every verbose message), `mrisTessellateDefect`'s dispatch (`USE_GA_TOPOLOGY_CORRECTION`,
+  `USE_RANDOM_TOPOLOGY_CORRECTION`), `MRIScorrectTopology`'s loop over the defects with its Euler lines and its end
+  (`mrisCheckSurface`, the statistics, the soap bubble, the counts' line, `MRISremoveRippedSurfaceElements`), and
+  `main`'s end (`MRISremoveIntersections`, the Euler line, the writes, `MRISmarkOrientationChanges`, the times). The
+  program runs recon-all's `-ga` call whole.
+- Not yet (each ends with `... is not ported yet`, status 1): the greedy search (the default without `-ga`:
+  `mrisRetessellateDefect`, `mrisAddAllDefectFaces`, `mrisOrientRetessellatedSurface`), the random search, `-add`'s
+  `MRISdivideLongEdges`, `-mappings` (`mrisFindOptimalDefectMapping`), `-save`/`-movie` (`savePatch`, the
+  segmentation's and the eliminated vertices' files), `FS_DEBUG_PATCH` naming another defect (`tessellatePatch`),
+  `USE_SOME_VERTICES` (`-retessellation_mode`), the `Gdiag & 0x1000000` snapshots.
 
 ## 2. The checks (relay 72)
 
@@ -145,7 +154,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - In `USE_ALL_VERTICES` mode the crossing edge a test returns is never read (only a discarded end would retry it,
   and nothing is discarded in that mode); `retessellateDefect` counts `nadded` and the longest edge for nothing.
 
-## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1563 so far)
+## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1570 so far)
 
 - FS-1523: `-sphere_smooth` with a negative count: `MRISsmoothOnSphere`'s `while (niters--)` runs about 2^32 rounds.
   Rule B: a clear error by default; `reproduce` stops with the same error (an endless loop is never run).
@@ -177,6 +186,32 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (`// ATH is this supposed to be incremented again?`): every other neighbour, divided by the final counter (the count
   rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Rule D:
   kept in both modes until the complete program can compare the full mean's surfaces with FreeSurfer's.
+- FS-1564: the selection's fill-out loop (12988-13000) draws the remaining crossover parents with
+  `exp(dp->fitness / two_sigma_sq) / fitness_norm`, where the first loop and `fitness_norm` use `exp((dp->fitness -
+  best) / two_sigma_sq)`: the fitnesses are negative log-likelihoods of tens, so the weights are near 0 (or overflow)
+  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c;
+  rule D: kept in both modes until the complete program can compare the relative weights' surfaces with FreeSurfer's.
+- FS-1565: `ranks[]` (a stack array) is read at `nselected - 1` (at least 1) and at every selected rank; with one patch
+  (`-patches 1`) `ranks[1]` was never written, and ranks collide when fitnesses are within `FLT_EPSILON` only pairwise
+  (`defectPatchRank`'s ties are not transitive), leaving earlier generations' (or the first generation's never
+  written) entries. Class a; larmorx's ranks start at 0 (the first patch) in both modes, noted when a never-written
+  rank is read.
+- FS-1566: `do p2 = selected[(int)randomNumber(0, ncrossovers - .001)]; while (p2 == p1);` loops forever when every
+  parent in the list is `p1`: with `-patches 2` (one crossover, one parent) at the first generation, or colliding
+  ranks. Class a (a hang); rule B: an error in both modes, named.
+- FS-1567: `deleteWorstVertices` discards every kept vertex with `nused == 0` (ripflag `count`), then returns 0 when
+  fewer than 10 vertices were kept: the caller's `ndeleted == 0` ends the elimination and the discarded vertices are
+  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; rule D: kept.
+- FS-1568: `deleteWorstVertices` compares `max_i` (the worst vertex's index) with the static `threshold`, not `max`
+  (its fitness), and `threshold /= 2.0f` runs for `fraction > 0.1` in `double`, which 0.1f (0.10000000149) passes:
+  both rates halve it at every call of the run, never reset across defects. Class c; rule D: kept.
+- FS-1569: `dps1`, `dps2`, `ranks`, `selected` are `MAX_PATCHES` (1,000) stack arrays: `-patches` above 1,000 writes
+  past them. Class a; larmorx's room grows in both modes, noted.
+- FS-1570: a negative `-patches` (no large-defect clamp) makes no patch; the loop then copies `dps[ranks[0]]` (never
+  written) and the patch kept takes `rp.best_ordering` (`malloc`, never written). Class a; rule B: an error in both
+  modes, named.
+- Not registered (no output reads them): `rp.best_fitness` is written, never read; `initial_mri_ll` copies `tp.mri_ll`
+  (never written: `TPinit` sets the arrays only), never read; `nfinalvertices` before the first best is 0.
 - Not registered (only reachable on paths not ported yet, P8): `intersectDefectEdges` revising a `GreatArcSet` it
   never made (`ctx->greatArcSet` NULL after an incomplete overlap list's test with `-edge_table`): a null pointer;
   the `GreatArcSet` callback reads `vt->v[entry->n]` of a vertex `removeVertex` emptied (`-retessellation_mode`).

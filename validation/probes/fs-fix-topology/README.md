@@ -72,3 +72,21 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
 - Timing (relay 74): a replay wrapper that, on the rebuilt subject, runs `fsfixtopo state` (`OMP_NUM_THREADS=1`) and
   `fs_fixtopo_state` with `FIXTOPO_THREADS` 1, 4 and 8 alternately for 3 rounds, timing each and comparing each port
   dump with FreeSurfer's (`cmpdump.py`); `FIXTOPO_THREADS` sets the example's fitness thread count (default 1).
+- Relay 75: `fsfixtopo search <dump> <sdir> <subject> <hemi>` runs the same head, then every defect in turn through
+  FreeSurfer's own `mrisTessellateDefect` (the genetic search and the patch kept), printing the per-defect Euler
+  lines; `FIXTOPO7` records each defect (its fitness, intersections, vertex states, the Euler numbers, the corrected
+  surface's new faces, its defect vertices' flags and positions, the run's crossover, mutation and elimination counts)
+  and the whole corrected surface at the end; `FIXTOPO_VERBOSE` sets the verbose mode. The port's side is the
+  example's `FIXTOPO_SEARCH=1`; `cmpsearch.py <fs dump> <port dump>` compares them. On 6 recorded steps (ds000005's
+  three runs, both hemispheres): `reproduce` SAME on 6 with the Euler lines equal to FreeSurfer's and recon-all.log's;
+  the default mode SAME on 4 (on ds000005 v8 the search's path changes at defect 12 (lh) and 4 (rh)).
+- The whole program (relay 75): `wrap-prog2.sh` (track C's scratch) replays each recorded step with the port's
+  program (`reproduce`, the replay comparing `?h.orig.premesh` and the defect files with the recording) and runs the
+  default mode beside it on a copy of the inputs; `cmplog.py <recon-all.log> <hemi> <port output>` compares the
+  port's messages with the recorded log's (as multisets of lines, paths, times and notices aside).
+- Golden cases (relay 75): `prog.py --golden [--compare <larmorx-freesurfer>]` runs the official program on the
+  inputs of the example `fs_fix_topology_golden` (a 98-vertex sphere with a handle, genus 1; 32^3 brain and
+  white-matter volumes) through the oracle-output cache and prints the value `tests/mris_fix_topology_golden.rs`
+  records; `--extra --compare <larmorx-freesurfer>` compares 18 further cases (the verbose modes and options) with the
+  official program. `record.py` writes `docs/validation/freesurfer-mris-fix-topology.{json,md}` from the replays,
+  the golden logs, the memory test's lines and `validation/probes/fs-speed/time_steps.py`'s timings.

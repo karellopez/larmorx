@@ -124,6 +124,17 @@ CASES = [
     ("missing_o", ["-O"], False),
     ("noinput", ["nosuch.in", "lh.out"], False),
     ("name1024", ["-q", "-name", "y" * 1024, "-a", "8", "lh.in", "lh.out"], False),
+    # relay 74: -vnum of 200 rings or more (FS-1538) and output names of 1,024 bytes or more
+    # without -name (FS-1539, FS-1540; FS-126 at the write)
+    ("vnum250", ["-q", "-vnum", "250", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum458", ["-q", "-vnum", "458", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum2110", ["-q", "-vnum", "2110", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_dist2117", ["-q", "-seed", "3", "-vnum", "2117", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_dist2118", ["-q", "-seed", "3", "-vnum", "2118", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_full100", ["-seed", "5", "-vnum", "100", "4", "-a", "16", "lh.in", "lh.out"], False),
+    ("vnum_full2112", ["-seed", "5", "-vnum", "2112", "4", "-a", "16", "lh.in", "lh.out"], False),
+    ("outbase1100", ["-q", "-seed", "1", "-a", "8", "lh.in", "lh." + "y" * 1100], False),
+    ("outname1100", ["-q", "-seed", "1", "-a", "8", "lh.in", "x" * 1100], False),
     # the port's paths not ported yet, and the diagnostic options: the port only
     ("lm", ["-q", "-lm", "-a", "8", "lh.in", "lh.out"], False),
     ("adaptive", ["-q", "-adaptive", "-a", "8", "lh.in", "lh.out"], False),

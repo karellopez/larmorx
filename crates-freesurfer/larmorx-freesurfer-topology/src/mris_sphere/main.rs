@@ -46,11 +46,12 @@
 //! FS-1531 (an option's value missing: a crash), FS-1532 (`-vnum`'s sizes beyond an `int`),
 //! FS-1533 (`-name` of 1,024 bytes or more aborts), FS-1534 (`-adaptive`'s error with the distances
 //! freed: a crash), FS-1536 (`-expand`'s step count and spring weight not numbers: a crash or an
-//! endless round), FS-1537 (`-T`'s failure message).
+//! endless round), FS-1537 (`-T`'s failure message), FS-1538 (`-vnum` of 200 rings or more, in
+//! fs.deform), FS-1539 and FS-1540 (an output name of 1,024 bytes or more without `-name`).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1531, FS_1532, FS_1533, FS_1537};
+use larmorx_core::defects::{FS_1531, FS_1532, FS_1533, FS_1537, FS_1539, FS_1540};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{
     atof, atoi, double_to_int_x86, fmt_f, format_double, strtol10,
@@ -831,10 +832,37 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     flush(r.out);
     if o.parms.base_name.is_empty() {
         let fname = file_name_only(&out_fname);
+        if fname.len() >= 1024 {
+            // FS-1540: FreeSurfer's copy of the name part overruns its 1,024-byte buffer
+            g.notices.add(
+                &FS_1540,
+                format!(
+                    "{NAME}: the output's last name part of {} bytes, 1,024 or more, is copied whole (FreeSurfer's copy overruns its buffer: from about 2,400 bytes, depending on the environment, it crashes)",
+                    fname.len()
+                ),
+            );
+        }
         o.parms.base_name = match fname.find('.') {
             Some(i) => fname[i + 1..].to_owned(),
             None => "sphere".to_owned(),
         };
+        if o.parms.base_name.len() >= 1024 {
+            // FS-1539: the base name's checked copy aborts the official build
+            g.notices.add(
+                &FS_1539,
+                format!(
+                    "{NAME}: a base name of {} bytes, 1,024 or more, from the output's name is taken whole (FreeSurfer aborts)",
+                    o.parms.base_name.len()
+                ),
+            );
+            if g.notices.reproduce() {
+                let _ = r
+                    .err
+                    .write_all(b"*** buffer overflow detected ***: terminated\n");
+                r.lost = true;
+                return Err(Fatal::Exit(ABORT));
+            }
+        }
     }
     let mut sg = SurfGlobals::default();
     let mut io = Io {

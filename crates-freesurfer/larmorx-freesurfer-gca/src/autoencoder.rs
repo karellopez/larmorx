@@ -259,6 +259,8 @@ fn print_matrix(g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write, m: Op
     let mut buf = Vec::new();
     matrix_print(g, Some(&mut buf), out, err, m, 5);
     let _ = out.write_all(&buf);
+    // MatrixPrint's fflush(stdout), after the matrix's lines (relay 78)
+    let _ = out.flush();
 }
 
 /// `AEdump(ae)` (1652) of a layer that is not being trained: with one input the line

@@ -402,6 +402,8 @@ fn print_matrix(g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write, m: &M
     let mut buf = Vec::new();
     matrix_print(g, Some(&mut buf), out, err, Some(m), 5);
     let _ = out.write_all(&buf);
+    // MatrixPrint's fflush(stdout), after the matrix's lines (relay 78)
+    let _ = out.flush();
 }
 
 /// `Warpfield::convert(gcam, dataformat, 0)`: a morph of type `GCAM_RAS` first converted to voxels

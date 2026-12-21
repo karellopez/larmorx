@@ -162,6 +162,8 @@ fn print_on_out(
     let mut buf = Vec::new();
     matrix_print(g, Some(&mut buf), out, err, m, 5);
     let _ = out.write_all(&buf);
+    // MatrixPrint's fflush(stdout), after the matrix's lines (relay 78)
+    let _ = out.flush();
 }
 
 /// The voxel size of the types `MRIreorder` moves (`None` for the others).

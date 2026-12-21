@@ -44,7 +44,16 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
-RECON = ["-orig_name", "orig.nofix", "-out_name", "orig.premesh", "-mgz", "-warnings", "-seed", "1234"]
+RECON = [
+    "-orig_name",
+    "orig.nofix",
+    "-out_name",
+    "orig.premesh",
+    "-mgz",
+    "-warnings",
+    "-seed",
+    "1234",
+]
 OPTS = ["-mgz", "-fast", "-verbose_low", "-warnings", "-errors", "-mri", "1", "-curv", "2",
         "-qcurv", "3", "-unmri", "4", "-pct", "0.5", "-nmin", "0", "-loop_pct", "0.3", "-smooth",
         "2", "-match", "0", "-inverted_contrast", "-detect_contrast", "-usual_contrast", "-asc",
@@ -119,7 +128,15 @@ def prepare(ws: Path, root: Path) -> set[str]:
     import nibabel.freesurfer as nfs
     import numpy as np
 
-    run = ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000005-sub-01-classic" / "subjects" / "sub-01"
+    run = (
+        ws
+        / "oracles"
+        / "freesurfer-8.2.0"
+        / "runs"
+        / "ds000005-sub-01-classic"
+        / "subjects"
+        / "sub-01"
+    )
     subjects = ws / FS_HOME / "subjects"
     src = root / "in"
     for sub in ("s/surf", "s/mri", "e2/surf", "x/surf"):
@@ -164,7 +181,7 @@ def main() -> int:
         extra = case[3] if len(case) > 3 else {}
         if only and name not in only:
             continue
-        if any(w == "-verbose" or w.lower().startswith("-v") and w.lower() != "-verbose_low"
+        if any(w == "-verbose" or (w.lower().startswith("-v") and w.lower() != "-verbose_low")
                for w in args):  # fmt: skip
             raise SystemExit(f"case {name}: a diagnostic option on the official program")
         got = {}

@@ -1389,7 +1389,10 @@ alternating; load 19 to 70): medians FreeSurfer / the port 1 thread 1.20 / 0.62 
   then onto standard output flushed before writing it: a crash after the warp reader's matrices kept 694 bytes of
   standard output against FreeSurfer's 854. Fixed in fs.gca (the warp reader, the morph writer, the LTA and
   autoencoder prints) and fs.io (`reorder`); `mri_coreg`'s helper (track C) has the same order.
-- **Counts (relay 78, 4 threads, the build of 6fddf2c0):** the 12 new `program.py` cases: `reproduce` identical in
-  `grad-xy`, `renorm-lin-bigvent-W` (status 254, `HISTOalloc(-19999)` in the ventricles' first call, the
-  same in both), `W-samples`, `W-samples-float`, `mapren-align-bigvent`; memory in `grad-x/y/z/float` (FS-1419) and the
-  three FS-1420 calls that aborted; the gradient reference 3 of 3 identical.
+- **Counts (relay 78, the final code of 586088a8):** `program.py --cases small` at 4 threads, 150 cases (135 + 15
+  new): `reproduce` 142 identical and 8 counted as memory (FS-53 twice, FS-1419 four times, the FS-1420 calls where
+  FreeSurfer aborted), `fix` 80 identical and 62 different with a notice; the gradient reference 3 of 3 and the warp
+  reference 3 of 3 identical. The 15 new cases at one thread: 9 identical, 6 memory, both references identical. The
+  new cases identical in `reproduce`: `grad-xy`, `renorm-lin-bigvent-W` (status 254, `HISTOalloc(-19999)` in the
+  ventricles' first call), `W-samples`, `W-samples-float`, `mapren-align-bigvent`, `mapren-map-warp`,
+  `mapren-crossnew-warp`, `mapren-align-warp`, and an FS-1420 call when FreeSurfer's run ended with status 0.

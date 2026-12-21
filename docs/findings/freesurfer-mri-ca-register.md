@@ -1322,3 +1322,59 @@ alignment and the reinitialisation's linear steps run on one thread (so do the p
 `validation/probes/fs-careg/time_align.sh` (the renormalization case through `renorm_out.lta`, 5 rounds per count,
 alternating; load 19 to 70): medians FreeSurfer / the port 1 thread 1.20 / 0.62 s, 4 threads 1.15 / 0.66 s, 8 threads
 1.26 / 0.79 s. The port is faster at every count on both.
+
+## Atlases with gradient inputs, `-align -W -bigventricles`, the snapshots' label samples (relay 78)
+
+- **An atlas with gradient inputs never gets them (FS-1419).** An atlas whose header flags ask for image gradients
+  (`GCA_XGRAD` 0x2, `GCA_YGRAD` 0x4, `GCA_ZGRAD` 0x8; `mri_ca_train -xgrad` and friends make them) expects, beside each
+  input, its x, y and z Sobel derivatives of the input smoothed by a Gaussian of sigma 1. `mri_ca_register`'s main
+  (650-700) computes them (`MRIgaussian1d(1, 30)`, `MRIconvolveGaussian`, `MRISeqchangeType` to float, `MRIxSobel`,
+  ...) and copies each into frame `ninputs * k + i` of the input with `MRIcopyFrame`, but the input volume holds only
+  its own frames (`mri_ca_train` allocates them, `mri_ca_register` does not): every copy fails with `error:
+  MRIcopyFrame: dst frame #<n> out of range (nframes=<n>)` and the rest of the program reads the atlas's
+  `ninputs` frames from a volume of fewer, past its buffer (`MRIgetVoxVal` with `f * vox_per_vol`). Observed on the
+  two-input renormalization atlas flagged 0x3 with one input (`rl78/p-grad`): status 0, four runs the same morph, and
+  not the morph of an explicit zero second input (init RMS 1.868 against 5.455): memory contents (the bytes after the
+  float copy's buffer). The port: `reproduce` prints the messages and reads zeros there (the input given zero frames
+  after the copies; `program.py` counts the four `grad-*` cases as memory); by default the input gets the frames
+  first, as `mri_ca_train` builds them, and the gradients are stored. Checked against the official program on
+  equivalent inputs (`program.py`'s `grad_reference`: the unflagged atlas given the input as float voxels and the
+  port's derivative, `careg_probe gradin`, as a second input): the x, y and z morphs identical byte for byte. An atlas
+  asking for more inputs than given: `must specify 2 inputs, not 1` (`grad-xy`, identical).
+- **Several inputs (FS-1421).** `MRIxSobel(mri_smooth, NULL, i)` filters the source's frame 0 and writes frame `i` of
+  a fresh one-frame volume (FS-555 for `i > 0`), and the copy takes frame 0 (zeros): every input's gradient is the
+  first input's or nothing. By default each input's own frame is filtered (no official comparison: FreeSurfer's
+  writes past the volume are memory corruption).
+- **`-align` with `-W` or `-write_grad` and `-bigventricles` (FS-1420).** `-align` opens `<base>.log` with `DIAG_WRITE`
+  and keeps it in `parms.log_fp`; main saves the parameters (`memmove(&old_parms, &parms)`) before the ventricles'
+  three registrations; the first writes into that log and closes it (`fclose`, `log_fp = NULL`), the next two open
+  their own (append); main then copies the saved parameters back, so `parms.log_fp` is the closed `FILE`, and
+  `GCAMregister` writes through it and closes it again at its end. The outcome depends on the heap: on
+  `mapren_mid.lta` (the transform 1.1 about the middle) two runs finished with status 0 and the registration's lines
+  in the log (113 lines), one finished with status 0 and them lost, others aborted (`free(): double free detected in
+  tcache 2`, status 134; a gdb backtrace at the abort: `fclose` called from main's `GCAMregister` call; under gdb
+  without address randomisation the same run exits 0), one crashed (status 139); with the transform 1.15 or 1.2 they
+  abort or crash; with `TZ=UTC` instead of the probe's `TZ=UTC0` the four calls aborted. The port: the first
+  ventricles' registration writes into `-align`'s log and closes it (`gcam_register_ventricles`'s new `log_fp`,
+  `GCAMregister`'s now a boxed writer); `reproduce` drops the following registration's lines (a sink) and goes on,
+  by default they are appended to `<base>.log`; `program.py` counts the calls where FreeSurfer aborted or crashed as
+  memory (`MEMORY_IF_CRASH`). Without `-W`, `-align -bigventricles` on `mapren_mid.lta` is identical in `reproduce`.
+- **`-align` on `mapren.lta`: the left pallidum reads past the volume (FS-53).** Its structure volume reaches the last
+  slice: Farid's central differences read `(0, 14, 32)` of a 32-slice volume (the port notes FS-53); three official
+  runs gave its determinant as 0.921, 0.924 and 0.920 (the port 0.915; `fs-farid --pair` on the official structure
+  volume: three runs, three results). The probe's `-align -bigventricles` cases use `mapren_mid.lta`.
+- **glibc's zone lookup leaves `errno` at ENOENT.** With `TZ=UTC0` (the probe's environment) the first local time
+  (`LTAwrite`'s `# created by ... on <date>`) opens `/usr/share/zoneinfo/UTC0`, fails, and parses the string instead:
+  `errno` stays ENOENT, and the ventricles' first error message after `-align` prints `error: No such file or
+  directory` before its own. The port does not model glibc's zone lookup (its date has no `Globals`); the probe gives
+  that case `TZ=UTC` (a zone file that exists). A real gap for a user whose `TZ` names no zone file: next relays.
+- **The snapshots' label samples (FS-1422).** With `GCAM_WRITE_SAMPLES` or `GCAM_WRITE_LABELS` each snapshot writes
+  `<base>_fsamples_<iter>.mgz` (a clone of the input holding each valid node's label at its rounded position) and
+  `<base>_labels_<iter>.mgz` (the nodes that ignore the likelihood, a 3 x 3 x 3 cube each, `mriFillRegion`). The
+  labels are stored with `MRIvox`, a byte at byte `x` of row `(y, z)`: with an input whose voxels are not bytes the
+  label lands inside another voxel's value. Ported (`gcam_snapshot.rs`'s `write_label_samples`): the uchar and float
+  cases identical in `reproduce` (`W-samples`, `W-samples-float`); by default the label is the voxel's value.
+- **Counts (relay 78, 4 threads, the build of 6fddf2c0):** the 12 new `program.py` cases: `reproduce` identical in
+  `grad-xy`, `renorm-lin-bigvent-W` (status 254, `HISTOalloc(-19999)` in the ventricles' first call, the
+  same in both), `W-samples`, `W-samples-float`, `mapren-align-bigvent`; memory in `grad-x/y/z/float` (FS-1419) and the
+  three FS-1420 calls that aborted; the gradient reference 3 of 3 identical.

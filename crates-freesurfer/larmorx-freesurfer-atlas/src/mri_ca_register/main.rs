@@ -22,12 +22,15 @@
 //! Paths not ported yet end with FreeSurfer's context and "is not ported yet" (the list in
 //! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
 //! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
-//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) is not ported yet.
+//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) its
+//! `renorm_linear` (relay 77). Left (relay 78): a previous morph (`-X`, `-L`) whose name is not a
+//! morph's with `-renorm_map`, `-cross-sequence-new` or `-align`, and `-align` with `DIAG_VERBOSE`.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-271 (an option without its values),
 //! FS-1409 (the T2 volume's message names the mask), FS-1410 (`-vf` into a file that cannot be
-//! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model).
+//! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model), FS-1419 and FS-1421
+//! (an atlas with gradient inputs), FS-1420 (`-align -W -bigventricles`: the log).
 
 use std::io::Write;
 use std::path::Path;

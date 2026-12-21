@@ -380,3 +380,10 @@ transform, the stored transforms `m_by_label` and the cerebral cortex's copies, 
 (15228-15418); `src/gcam_reinit.rs` (new): `utils/gcamorph.cpp` `GCAMreinitWithLTA` (11995-12281),
 `gcamComputeTargetGradient` (12283-12306), `gcamComputeOptimalTargetLinearTransform` (12308-12419),
 `gcamApplyLinearTransform` (12421-12447).
+
+Track A's relay 78 (FreeSurfer 8.2.0's `utils/gcamorph.cpp`): `src/gcam_snapshot.rs` `write_label_samples`, the label
+samples of `write_snapshot` (5173-5230; `mriFillRegion` 5053-5068 through `src/samples.rs`'s `mri_fill_region`, now
+`pub(crate)`); `src/gcam_ventricles.rs`: `GCAMregisterVentricles`' caller's log (`parms->log_fp`, 17044-17059 and
+17269-17273) as the new `log_fp` argument; `src/gcam_register.rs`: `GCAMregister`'s caller's log as a boxed writer.
+`tests/careg/probe.rs` `gradient_reference_inputs` (`careg_probe gradin`): the derivatives `mri_ca_register`'s main
+builds for an atlas with gradient inputs (`mri_ca_register.cpp` 650-700), written as volumes.

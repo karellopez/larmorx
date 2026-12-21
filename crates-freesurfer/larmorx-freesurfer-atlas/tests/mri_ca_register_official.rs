@@ -958,3 +958,156 @@ fn align_gives_the_official_outputs() {
         );
     }
 }
+
+/// An atlas flagged for x gradients (relay 78; `program.py`'s `GRAD["x"]` and its reference): the
+/// two-input case's atlas with the flags 0x3, one input. FreeSurfer's copies of the gradients fail
+/// and its registration reads past the input's frames (FS-1419: memory contents, never compared);
+/// the default gives the input the gradient frames, and its morph is the official program's on
+/// the unflagged atlas given the input as float voxels and the derivative as a second input
+/// (`program.py`'s `grad_reference`, one thread; `careg_probe gradin` writes those inputs).
+const GRAD_REFERENCE_M3Z_SHA256: &str =
+    "852df0a4b1b163c68ebcfbe10d949c12c6b56fa9cbad9288eb6c7ad038960540";
+
+#[test]
+fn gradient_atlas_gives_the_morph_of_its_gradients_as_inputs() {
+    use larmorx_core::defects::FS_1419;
+    let dir = tempfile::tempdir().unwrap();
+    probe::renorm2_inputs(dir.path());
+    std::fs::copy(dir.path().join("renorm2a.mgh"), dir.path().join("in.mgh")).unwrap();
+    let mut gca = std::fs::read(dir.path().join("renorm2.gca")).unwrap();
+    assert_eq!(gca[40..44], 1i32.to_be_bytes(), "the atlas's flags");
+    gca[40..44].copy_from_slice(&3i32.to_be_bytes());
+    std::fs::write(dir.path().join("grad.gca"), gca).unwrap();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let args: Vec<String> = [
+        "-levels",
+        "1",
+        "-n",
+        "1",
+        "-T",
+        "renorm2.lta",
+        "in.mgh",
+        "grad.gca",
+        "out.m3z",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    for (mode, threads) in [
+        (UpstreamDefects::Fix, 1),
+        (UpstreamDefects::Fix, 3),
+        (UpstreamDefects::Reproduce, 2),
+    ] {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        assert!(g.notices.contains(&FS_1419), "{what}");
+        let m3z = hex(&std::fs::read(dir.path().join("out.m3z")).unwrap());
+        if mode == UpstreamDefects::Fix {
+            assert_eq!(m3z, GRAD_REFERENCE_M3Z_SHA256, "{what}: the morph");
+        } else {
+            // FreeSurfer's message for the failed copy; zeros read past the input's frames
+            assert!(
+                String::from_utf8_lossy(&err)
+                    .contains("MRIcopyFrame: dst frame #1 out of range (nframes=1)"),
+                "{what}"
+            );
+            assert_ne!(m3z, GRAD_REFERENCE_M3Z_SHA256, "{what}: the morph");
+        }
+    }
+}
+
+/// `-W 2` with `GCAM_WRITE_SAMPLES` and `GCAM_WRITE_LABELS` on the renormalization case (relay 78;
+/// `program.py`'s `RENORM["W-samples"]` and `["W-samples-float"]`): the snapshots' label samples
+/// (`out_fsamples_<iter>.mgz`, `out_labels_<iter>.mgz` at steps 0 and 2), one SHA-256 over their
+/// names and contents, from the official runs (the licence guard scanned every output: no
+/// match). With the image as float voxels FreeSurfer writes each label as a byte inside the
+/// rows' values (FS-1422): `reproduce` gives the official files, the default other ones.
+const SAMPLES_SHA256: &str = "1555ad6055a0eab46139dfb3ca006303abc51fcb3fb89941869378983dd6c676";
+const SAMPLES_FLOAT_SHA256: &str =
+    "895f4751a0cfa727a1ecb374fd6a388ddd1c13ae0c76356dcd0b944c0a180f72";
+
+#[test]
+fn label_samples_give_the_official_files() {
+    use larmorx_core::defects::FS_1422;
+    let dir = tempfile::tempdir().unwrap();
+    let env = Environment::from_pairs([("GCAM_WRITE_SAMPLES", "1"), ("GCAM_WRITE_LABELS", "1")]);
+    for (image, mode, official) in [
+        ("renorm.mgh", UpstreamDefects::Fix, Some(SAMPLES_SHA256)),
+        (
+            "renormf.mgh",
+            UpstreamDefects::Reproduce,
+            Some(SAMPLES_FLOAT_SHA256),
+        ),
+        ("renormf.mgh", UpstreamDefects::Fix, None),
+    ] {
+        for e in std::fs::read_dir(dir.path()).unwrap() {
+            let _ = std::fs::remove_file(e.unwrap().path());
+        }
+        probe::renorm_inputs(dir.path());
+        // renormf.mgh: the image's header with the voxel type 3 (float) and each byte voxel as a
+        // big-endian float
+        let b = std::fs::read(dir.path().join("renorm.mgh")).unwrap();
+        let mut f = b[..284].to_vec();
+        f[20..24].copy_from_slice(&3i32.to_be_bytes());
+        for v in &b[284..284 + 32 * 32 * 32] {
+            f.extend_from_slice(&f32::from(*v).to_be_bytes());
+        }
+        f.extend_from_slice(&b[284 + 32 * 32 * 32..]);
+        std::fs::write(dir.path().join("renormf.mgh"), f).unwrap();
+        let args: Vec<String> = [
+            "-W",
+            "2",
+            "-levels",
+            "1",
+            "-n",
+            "2",
+            "-T",
+            "renorm.lta",
+            image,
+            "renorm.gca",
+            "out.m3z",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(&mut g, &args, &env, Some(dir.path()), 2, &mut out, &mut err);
+        let what = format!("{image} {mode:?}");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|n| n.contains("_fsamples_") || n.contains("_labels_"))
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 4, "{what}: {names:?}");
+        let mut h = Sha256::new();
+        for n in &names {
+            h.update(n.as_bytes());
+            h.update([0u8]);
+            h.update(Sha256::digest(std::fs::read(dir.path().join(n)).unwrap()));
+        }
+        let got: String = h.finalize().iter().map(|x| format!("{x:02x}")).collect();
+        assert_eq!(
+            g.notices.contains(&FS_1422),
+            image == "renormf.mgh",
+            "{what}"
+        );
+        match official {
+            Some(o) => assert_eq!(got, o, "{what}: the label samples"),
+            None => assert_ne!(got, SAMPLES_FLOAT_SHA256, "{what}: the labels as values"),
+        }
+    }
+}

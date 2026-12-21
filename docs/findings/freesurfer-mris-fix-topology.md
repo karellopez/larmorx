@@ -237,5 +237,31 @@ fitness is serial, as in FreeSurfer.
 Speed so far (parts 1 to 5 on ds000005 lh: the program's head, the defects, the statistics, every defect's edge table,
 the search's setup and its 10 first patches' fitness; FreeSurfer's probe at one thread, the port alternating with
 it, 3 rounds, medians, beside the other tracks' relays): FreeSurfer 10.24 s, the port 7.06 / 6.76 / 6.59 s at
-1 / 4 / 8 threads. Testing every face instead of the realm tree costs less than FreeSurfer's tree here. The whole
-program is timed at 1, 4 and 8 threads when it is complete.
+1 / 4 / 8 threads. Testing every face instead of the realm tree costs less than FreeSurfer's tree here.
+
+The whole search (relay 75): testing every face's box at every patch (about 234,000 faces on ds000005 lh, for each of
+the search's thousands of patches) took 44 % of the port's time, and the distances 27 %: the port was slower than
+FreeSurfer (292 s against about 197 s for FreeSurfer's own search on ds000005 lh, one thread). During a defect's
+search only the defect's vertices move (a patch smooths and matches its inside vertices; the saved state puts them
+back) and only the patch's faces (numbered from the face count before the patch) come and go. So the port keeps, per
+defect (`DefectContext`), the box test of every face of no defect, border or hull vertex below that count, and their
+distances when they cannot have changed (no face below the count holds a defect vertex; no patch face touches a fixed
+face's corner, which would change its pseudo-normals or the faces across its edges; verbose below 3, so the
+pseudo-normals' messages are never due), and adds the movable and the patch's faces on top. A voxel's distance is
+the least over the faces that reach it whatever their order (a face is skipped only when it is farther; only a zero
+distance's sign could follow the order, and no output reads it), so the result is the same: the search dump of
+ds000005 lh identical before and after, in both modes, at 1 and 4 threads; 292 s -> 101 s.
+
+Speed of the whole program (`validation/probes/fs-speed/time_steps.py`, recon-all's call on ds000005 sub-01 classic
+rh, FreeSurfer's program and the port alternating, 3 rounds, medians; beside: this relay's replays (2 processes), the
+other tracks' relays, load 10 to 17): FreeSurfer 113.0 / 64.8 s, the port 61.8 / 55.6 s at 1 / 4 threads (8 threads:
+track C's NOTES, relay 75). The replays' own times (one thread, 36 recorded steps): the port 1.7 to 2.4 times as fast
+as the recorded FreeSurfer runs. Memory (ds000005 rh): the port 429 MiB, FreeSurfer 698 MiB. At one thread, after the
+caches, the distances are 28 % of the port's time and the retessellation's crossing tests (the `GreatArcSet` and
+`edgesIntersect`) 28 %: the next speed work, if 8 threads need it.
+
+The search's draws, its patches' order and every message are FreeSurfer's: the whole program reproduces the 36
+recorded steps (`?h.orig.premesh` and the defect files) and recon-all.log's messages; the default mode (correctly
+rounded `logf`, `acosf`, `tanhf`, `exp`) follows FreeSurfer's search until a fitness differs in its last bit, after
+which the search may keep another patch (a different retessellation: ds000005 v8 both hemispheres, ds002422 classic
+lh among the first steps).

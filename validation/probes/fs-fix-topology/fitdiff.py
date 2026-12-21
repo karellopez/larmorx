@@ -13,7 +13,8 @@ import struct
 import sys
 
 src = (pathlib.Path(__file__).parent / "cmpdump.py").read_text()
-exec(src[: src.index("a, b = parse(")])  # noqa: S102 - the parser of cmpdump.py, beside this file
+# the parser of cmpdump.py, beside this file
+exec(src[: src.index("a, b = parse(")])
 
 
 def fitnesses(path):

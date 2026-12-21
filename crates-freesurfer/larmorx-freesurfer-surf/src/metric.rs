@@ -37,6 +37,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::defects::FS_114;
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal};
@@ -48,7 +49,7 @@ use crate::aaa::{self, DistanceFormula, mris_sort_compare_float};
 use crate::coords::{self, Io, Xyz, metric_properties_cpp};
 use crate::dist;
 use crate::facenorm;
-use crate::mris::Mris;
+use crate::mris::{Mris, VertexTopology};
 use crate::par;
 use crate::positions;
 use crate::topology;
@@ -581,8 +582,7 @@ pub fn compute_vertex_distances_wkr(
             [v.x, v.y, v.z]
         }
     };
-    let has_output = |m: &Mris, vno: usize| -> bool {
-        let v = m.vertex(vno);
+    let has_output = |v: &crate::mris::Vertex| -> bool {
         if orig {
             v.dist_orig.is_some()
         } else {
@@ -598,8 +598,7 @@ pub fn compute_vertex_distances_wkr(
     // ([`par::map_store_lists`]): the one thread's result at any count
     let threads = g.threads;
     // the count of distances of a vertex: vtotal, or (check) VERTEXvnum(vt, new_dist_nsize)
-    let count = |m: &Mris, vno: usize| -> usize {
-        let vt = m.topology(vno);
+    let count = |vt: &VertexTopology| -> usize {
         let c = if check {
             match new_dist_nsize {
                 1 => vt.vnum,
@@ -619,19 +618,9 @@ pub fn compute_vertex_distances_wkr(
             // the coordinates in a column, one pass over the vertex records (speed, relay 66 of
             // track D: each neighbour's coordinates read from its whole record cost a cache line
             // per neighbour; 12 bytes a vertex while the distances are computed)
-            let col: Vec<[f32; 3]> = mris
-                .vertices
-                .as_deref()
-                .unwrap_or(&[])
-                .iter()
-                .map(|q| {
-                    if orig {
-                        [q.origx, q.origy, q.origz]
-                    } else {
-                        [q.x, q.y, q.z]
-                    }
-                })
-                .collect();
+            // relay 74 of track D (the read at 4 and 8 threads): filled by parts on the run's
+            // threads
+            let col = position_column(threads, mris, orig);
             let col = &col;
             (nonzero_x, errors) = dist_lists(
                 threads,
@@ -639,24 +628,21 @@ pub fn compute_vertex_distances_wkr(
                 mris,
                 orig,
                 check,
-                |m, vno, ds: &mut Vec<f32>| {
-                    if m.vertex(vno).ripflag != 0 {
+                |v, topo, vno, ds: &mut Vec<f32>| {
+                    if v.ripflag != 0 {
                         return None;
                     }
-                    if check && !has_output(m, vno) {
+                    if check && !has_output(v) {
                         return None;
                     }
                     let p = col[vno];
-                    let total = count(m, vno);
+                    let vt = topo_of(topo, vno);
+                    let total = count(vt);
                     if total == 0 {
                         return Some(p[0] != 0.0);
                     }
                     // the lists read once (speed, relay 65 of track D)
-                    let list = &m
-                        .topology(vno)
-                        .v
-                        .as_deref()
-                        .expect("VERTEX_TOPOLOGY::v is NULL")[..total];
+                    let list = &vt.v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..total];
                     // the list's length set once (speed, relay 66 of track D)
                     ds.extend(list.iter().map(|&nb| {
                         let nb =
@@ -710,18 +696,19 @@ pub fn compute_vertex_distances_wkr(
                 mris,
                 orig,
                 check,
-                |m, vno, ds: &mut Vec<f32>| {
+                |v, topo, vno, ds: &mut Vec<f32>| {
                     let vi = info[vno];
                     if vi.ripped {
                         return None;
                     }
-                    if check && !has_output(m, vno) {
+                    if check && !has_output(v) {
                         return None;
                     }
                     let radius = vi.length;
-                    let total = count(m, vno);
+                    let vt = topo_of(topo, vno);
+                    let total = count(vt);
                     for k in 0..total {
-                        let vi2 = info[nbr(m, vno, k)];
+                        let vi2 = info[nbr_of(vt, k)];
                         let mut d = 0.0f32;
                         if !vi2.ripped_or_zero_length {
                             let [x2, y2, z2] = vi2.unnormalized;
@@ -816,7 +803,8 @@ fn dist_lists<V>(
     value: V,
 ) -> (i32, i32)
 where
-    V: Fn(&Mris, usize, &mut Vec<f32>) -> Option<bool> + Sync,
+    V: Fn(&crate::mris::Vertex, Option<&[VertexTopology]>, usize, &mut Vec<f32>) -> Option<bool>
+        + Sync,
 {
     let (mut nonzero, mut errors) = (0i32, 0i32);
     let flag = 1i8 << i8::from(orig);
@@ -835,7 +823,12 @@ where
         let mut buf = Vec::new();
         for vno in 0..n {
             buf.clear();
-            let Some(nz) = value(mris, vno, &mut buf) else {
+            let Some(nz) = value(
+                mris.vertex(vno),
+                mris.vertices_topology.as_deref(),
+                vno,
+                &mut buf,
+            ) else {
                 continue;
             };
             if !check {
@@ -850,101 +843,91 @@ where
         }
         return (nonzero, errors);
     }
-    type Part = (Vec<Option<bool>>, Vec<usize>, Vec<f32>);
-    let mut lo = 0;
-    while lo < n {
-        let hi = n.min(lo + par::BLOCK);
-        let len = hi - lo;
-        let nt = threads.min(len);
-        let bounds: Vec<(usize, usize)> = (0..nt)
-            .map(|k| (lo + k * len / nt, lo + (k + 1) * len / nt))
-            .collect();
-        let parts: Vec<Part> = {
-            let (m, value) = (&*mris, &value);
-            let jobs: Vec<par::Job<'_, Part>> = bounds
-                .iter()
-                .map(|&(a, b)| {
-                    Box::new(move || {
-                        let (mut rs, mut ends, mut buf) = (
-                            Vec::with_capacity(b - a),
-                            Vec::with_capacity(b - a),
-                            Vec::new(),
-                        );
-                        for vno in a..b {
-                            rs.push(value(m, vno, &mut buf));
-                            ends.push(buf.len());
-                        }
-                        (rs, ends, buf)
-                    }) as par::Job<'_, Part>
-                })
-                .collect();
-            par::run_all(threads, jobs)
+    // relay 74 of track D (speed, the read at 4 and 8 threads): one pass, each part of the
+    // vertices on its own thread computing each vertex's distances into one short buffer and
+    // storing them at once (before: per block of vertices, every list computed into one long
+    // buffer, then stored in a second pass)
+    let ps = par::parts(threads, n);
+    let results: Vec<(i32, i32, bool)> = {
+        let Mris {
+            vertices,
+            vertices_topology,
+            dist_storage,
+            dist_orig_storage,
+            ..
+        } = &mut *mris;
+        let verts = &mut vertices.as_deref_mut().expect("MRIS::vertices is NULL")[..n];
+        let topo = vertices_topology
+            .as_deref()
+            .expect("MRIS::vertices_topology is NULL");
+        let st = if orig {
+            dist_orig_storage
+        } else {
+            dist_storage
         };
-        let results: Vec<(i32, i32, bool)> = {
-            let Mris {
-                vertices,
-                vertices_topology,
-                dist_storage,
-                dist_orig_storage,
-                ..
-            } = &mut *mris;
-            let verts = &mut vertices.as_deref_mut().expect("MRIS::vertices is NULL")[lo..hi];
-            let topo = vertices_topology
-                .as_deref()
-                .expect("MRIS::vertices_topology is NULL");
-            let st = if orig {
-                dist_orig_storage
-            } else {
-                dist_storage
-            };
-            let mut srest = st.as_deref_mut().map(|s| &mut s[lo..hi]);
-            let mut vrest = verts;
-            let mut jobs = Vec::with_capacity(nt);
-            for (&(a, b), part) in bounds.iter().zip(parts) {
-                let (vc, vr) = std::mem::take(&mut vrest).split_at_mut(b - a);
-                vrest = vr;
-                let sc = srest.take().map(|s| {
-                    let (c, r) = s.split_at_mut(b - a);
-                    srest = Some(r);
-                    c
-                });
-                jobs.push((a, vc, sc, part));
-            }
-            let jobs: Vec<par::Job<'_, (i32, i32, bool)>> = jobs
-                .into_iter()
-                .map(|(a, vc, mut sc, (rs, ends, buf))| {
-                    Box::new(move || {
-                        let (mut nz, mut err, mut set) = (0i32, 0i32, false);
-                        let mut start = 0;
-                        for (k, (r, end)) in rs.into_iter().zip(ends).enumerate() {
-                            let ds = &buf[start..end];
-                            start = end;
-                            let Some(z) = r else { continue };
-                            let v = &mut vc[k];
-                            if !check {
-                                let slot = sc.as_deref_mut().map(|s| &mut s[k]);
-                                let vsize = topology::vsize_of(&topo[a + k]);
-                                set |= dist::change_parts(v, slot, orig, 0, vsize);
-                            }
-                            nz += i32::from(z);
-                            store_or_check(v, orig, check, ds, &mut err);
-                        }
-                        (nz, err, set)
-                    }) as par::Job<'_, (i32, i32, bool)>
-                })
-                .collect();
-            par::run_all(threads, jobs)
+        let slots: Vec<Option<&mut [Option<ThinList<f32>>]>> = match st.as_deref_mut() {
+            Some(s) => par::cut(&mut s[..n], &ps).into_iter().map(Some).collect(),
+            None => ps.iter().map(|_| None).collect(),
         };
-        for (z, e, set) in results {
-            nonzero += z;
-            errors += e;
-            if set {
-                mris.dist_alloced_flags |= flag;
+        let items: Vec<_> = par::cut(verts, &ps).into_iter().zip(slots).collect();
+        par::run_parts(&ps, items, |lo, _, (vc, mut sc)| {
+            let (mut nz, mut err, mut set) = (0i32, 0i32, false);
+            let mut buf = Vec::new();
+            for (k, v) in vc.iter_mut().enumerate() {
+                let vno = lo + k;
+                buf.clear();
+                let Some(z) = value(v, Some(topo), vno, &mut buf) else {
+                    continue;
+                };
+                if !check {
+                    let slot = sc.as_deref_mut().map(|s| &mut s[k]);
+                    let vsize = topology::vsize_of(&topo[vno]);
+                    set |= dist::change_parts(v, slot, orig, 0, vsize);
+                }
+                nz += i32::from(z);
+                store_or_check(v, orig, check, &buf, &mut err);
             }
+            (nz, err, set)
+        })
+    };
+    for (z, e, set) in results {
+        nonzero += z;
+        errors += e;
+        if set {
+            mris.dist_alloced_flags |= flag;
         }
-        lo = hi;
     }
     (nonzero, errors)
+}
+
+/// A vertex's topology record from the surface's array (`MRIS::vertices_topology[vno]`).
+fn topo_of(topo: Option<&[VertexTopology]>, vno: usize) -> &VertexTopology {
+    &topo.expect("MRIS::vertices_topology is NULL")[vno]
+}
+
+/// The `n`-th neighbour in a vertex's list.
+fn nbr_of(vt: &VertexTopology, n: usize) -> usize {
+    let v = vt.v.as_ref().expect("VERTEX_TOPOLOGY::v is NULL")[n];
+    usize::try_from(v).expect("a neighbour index outside the surface")
+}
+
+/// Every vertex's current (`orig` false) or original position in a column, filled by parts on
+/// `threads` threads (relay 74 of track D; the column of relay 66, made serially before).
+fn position_column(threads: usize, mris: &Mris, orig: bool) -> Vec<[f32; 3]> {
+    let vs = mris.vertices.as_deref().unwrap_or(&[]);
+    let mut col = vec![[0.0f32; 3]; vs.len()];
+    let ps = par::parts(threads, vs.len());
+    let items = par::cut(&mut col, &ps);
+    par::run_parts(&ps, items, |lo, hi, c| {
+        for (k, q) in vs[lo..hi].iter().enumerate() {
+            c[k] = if orig {
+                [q.origx, q.origy, q.origz]
+            } else {
+                [q.x, q.y, q.z]
+            };
+        }
+    });
+    col
 }
 
 /// Stores a vertex's distances (`check` false), or counts those that differ from the stored ones.

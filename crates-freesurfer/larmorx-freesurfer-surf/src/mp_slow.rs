@@ -22,6 +22,7 @@ use larmorx_freesurfer_core::sse::{add, add64, div, sub};
 use larmorx_freesurfer_core::utils::{fast_approx_atan2f_choice, fast_approx_atan2f_note};
 
 use crate::aaa::{MrisStatus, SurfGlobals};
+use crate::cols::PosRip;
 use crate::coords::{self, Io};
 use crate::facenorm;
 use crate::metric;
@@ -72,7 +73,190 @@ pub(crate) enum FaceStep {
 /// five rounds keeps its normal. The face loop and each round's vertex loop run on the run's
 /// threads (`g.threads`, as FreeSurfer's OpenMP loops), with the one thread's result at any count.
 /// Returns `NO_ERROR`.
+///
+/// Relay 74 of track D (speed, the surface read at 4 and 8 threads): the positions and rip flags
+/// read once into a column ([`PosRip::of_threads`]); each part of the faces computes and stores
+/// its own normals on its own thread, the border vertices then marked in face order; each part of
+/// the vertices computes and stores its own normals and areas ([`normals_round`]). Each part
+/// writes only its own entries and reads nothing a part writes, so every value is the one
+/// thread's; a surface whose arrays are shorter than its counts takes the records' path.
 pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mut Mris) -> i32 {
+    let (nv, nf) = (usz(mris.nvertices), usz(mris.nfaces));
+    let fits = |len: Option<usize>, n: usize| len.is_some_and(|l| l >= n);
+    if !(fits(mris.vertices.as_ref().map(Vec::len), nv)
+        && fits(mris.vertices_topology.as_ref().map(Vec::len), nv)
+        && fits(mris.faces.as_ref().map(Vec::len), nf)
+        && fits(mris.faceNormCacheEntries.as_ref().map(Vec::len), nf)
+        && fits(mris.faceNormDeferredEntries.as_ref().map(Vec::len), nf))
+    {
+        return compute_normals_records(g, sg, io, mris);
+    }
+    let threads = g.threads;
+    let mut col = PosRip::of_threads(mris, threads);
+    normals_faces(threads, mris, &col, nf);
+    let mut pending: Vec<usize> = (0..nv).filter(|&k| col.rip[k] == 0).collect();
+    let mut trial = 0;
+    while trial < 5 && !pending.is_empty() {
+        if trial > 0 {
+            // the previous round moved its degenerate vertices
+            col = PosRip::of_threads(mris, threads);
+        }
+        let mut next = normals_round(threads, sg, mris, &col, &pending);
+        if next.is_empty() {
+            break;
+        }
+        next.sort_unstable();
+        move_degenerate(g, io, mris, trial, &next);
+        pending = next;
+        trial += 1;
+    }
+    0
+}
+
+/// [`compute_normals`]' face loop by parts of the faces (relay 74 of track D): each part computes
+/// and stores its faces' cached normals from the column `col` (a vertex past it read from its
+/// record) and returns its ripped faces, whose vertices then become border vertices in face
+/// order.
+fn normals_faces(threads: usize, mris: &mut Mris, col: &PosRip, nf: usize) {
+    let n = col.pos.len();
+    let borders: Vec<Vec<usize>> = {
+        let Mris {
+            vertices,
+            faces,
+            faceNormCacheEntries,
+            faceNormDeferredEntries,
+            ..
+        } = &mut *mris;
+        let verts = vertices.as_deref().expect("MRIS::vertices is NULL");
+        let faces = &faces.as_deref().expect("MRIS::faces is NULL")[..nf];
+        let entries = &mut faceNormCacheEntries
+            .as_deref_mut()
+            .expect("MRIS::faceNormCacheEntries is NULL")[..nf];
+        let deferred = &mut faceNormDeferredEntries
+            .as_deref_mut()
+            .expect("MRIS::faceNormDeferredEntries is NULL")[..nf];
+        let ps = par::parts(threads, nf);
+        let items: Vec<_> = par::cut(entries, &ps)
+            .into_iter()
+            .zip(par::cut(deferred, &ps))
+            .collect();
+        let rip = |v: usize| {
+            if v < n { col.rip[v] } else { verts[v].ripflag }
+        };
+        let pos = |v: usize| {
+            if v < n {
+                col.pos[v]
+            } else {
+                let q = &verts[v];
+                [q.x, q.y, q.z]
+            }
+        };
+        par::run_parts(&ps, items, |lo, hi, (e, d)| {
+            let mut border = Vec::new();
+            for fno in lo..hi {
+                let f = &faces[fno];
+                if f.ripflag != 0 {
+                    border.push(fno);
+                } else if (0..3).any(|vi| rip(vix(f.v[vi])) == 0) {
+                    let nrm =
+                        face_area_normal([pos(vix(f.v[0])), pos(vix(f.v[1])), pos(vix(f.v[2]))]);
+                    let i = fno - lo;
+                    (e[i].nx, e[i].ny, e[i].nz) = (nrm[0], nrm[1], nrm[2]);
+                    d[i].deferred &= !1;
+                }
+            }
+            border
+        })
+    };
+    for fno in borders.into_iter().flatten() {
+        let v = mris.face(fno).v;
+        for vi in 0..3 {
+            mris.vertex_mut(vix(v[vi])).border = 1;
+        }
+    }
+}
+
+/// One round of [`compute_normals`]' vertex loop by parts of the vertex numbers (relay 74 of
+/// track D, as the copy's `normals_round_par`): each pending vertex's normal and area share from
+/// the column `col` (a vertex past it read from its record), stored by its part's thread (`area`,
+/// `origarea` when below 0, `nx`, `ny`, `nz`); those whose normal could not be computed returned
+/// in increasing order.
+fn normals_round(
+    threads: usize,
+    sg: &SurfGlobals,
+    mris: &mut Mris,
+    col: &PosRip,
+    pending: &[usize],
+) -> Vec<usize> {
+    let n = col.pos.len();
+    let ps = if pending.len() < par::MIN_PARALLEL {
+        vec![(0, n)]
+    } else {
+        par::parts(threads, n)
+    };
+    let Mris {
+        vertices,
+        vertices_topology,
+        faces,
+        ..
+    } = &mut *mris;
+    let (head, tail) = vertices
+        .as_deref_mut()
+        .expect("MRIS::vertices is NULL")
+        .split_at_mut(n);
+    let tail: &[crate::mris::Vertex] = tail;
+    let topo = vertices_topology
+        .as_deref()
+        .expect("MRIS::vertices_topology is NULL");
+    let faces = faces.as_deref().unwrap_or(&[]);
+    let views: Vec<(&[usize], &mut [crate::mris::Vertex])> = par::cut(head, &ps)
+        .into_iter()
+        .zip(&ps)
+        .map(|(vs, &(lo, hi))| {
+            let a = pending.partition_point(|&k| k < lo);
+            let b = pending.partition_point(|&k| k < hi);
+            (&pending[a..b], vs)
+        })
+        .collect();
+    let pos = |v: usize| {
+        if v < n {
+            col.pos[v]
+        } else {
+            let q = &tail[v - n];
+            [q.x, q.y, q.z]
+        }
+    };
+    par::run_parts(&ps, views, |lo, _, (mine, vs)| {
+        let mut next = Vec::new();
+        for &k in mine {
+            match vertex_normal(
+                sg,
+                &topo[k],
+                &|f| faces[f].ripflag != 0,
+                &|f| faces[f].v,
+                &pos,
+            ) {
+                Some((snorm, area)) => {
+                    let v = &mut vs[k - lo];
+                    v.area = vertex_area_share(sg, area);
+                    if v.origarea < 0.0 {
+                        v.origarea = v.area;
+                    }
+                    (v.nx, v.ny, v.nz) = (snorm[0], snorm[1], snorm[2]);
+                }
+                None => next.push(k),
+            }
+        }
+        next
+    })
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// [`compute_normals`] on the records themselves, for a surface whose arrays are shorter than
+/// its counts (the path before relay 74 of track D).
+fn compute_normals_records(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mut Mris) -> i32 {
     let nv = usz(mris.nvertices);
     // relay 64 of track D: FreeSurfer runs the face loop and each round's vertex loop on OpenMP's
     // threads (their iterations never meet: borders are set to the same value, each face writes
@@ -118,8 +302,7 @@ pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mu
                 let verts = m.vertices.as_deref().unwrap_or(&[]);
                 vertex_normal(
                     sg,
-                    m,
-                    pending[p],
+                    m.topology(pending[p]),
                     &|f| faces[f].ripflag != 0,
                     &|f| faces[f].v,
                     &|v| {
@@ -147,45 +330,53 @@ pub fn compute_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, mris: &mu
             break;
         }
         next.sort_unstable();
-        for &k in &next {
-            if reports_degenerate(mris.status) && diag::verbose_on(g) {
-                let _ = writeln!(io.err, "vertex {k}: degenerate normal");
-            }
-            let mut counter = 0;
-            let kk = k as i32;
-            let r = |c: &mut i32| fnv_hash(trial, kk, c, -RAN, RAN);
-            let d = r(&mut counter);
-            mris.vertex_mut(k).x = add(mris.vertex(k).x, d);
-            let d = r(&mut counter);
-            mris.vertex_mut(k).y = add(mris.vertex(k).y, d);
-            if mris.status == MrisStatus::PLANE || mris.status == MrisStatus::CUT {
-                continue;
-            }
-            let d = r(&mut counter);
-            mris.vertex_mut(k).z = add(mris.vertex(k).z, d);
-            let vnum = mris.topology(k).vnum;
-            for (n, vn) in nbrs(mris, k, i32::from(vnum)).into_iter().enumerate() {
-                if g.gdiag & DIAG_SHOW != 0 && diag::verbose_on(g) {
-                    let _ = writeln!(io.out, "   k={k:5} {n} nbr = {vn:5} / {vnum}");
-                }
-                let (dx, dy, dz) = (r(&mut counter), r(&mut counter), r(&mut counter));
-                let v = mris.vertex_mut(vn);
-                v.x = add(v.x, dx);
-                v.y = add(v.y, dy);
-                v.z = add(v.z, dz);
-            }
-            for n in 0..usize::from(mris.topology(k).num) {
-                let fno = vface(mris, k, n);
-                if mris.face(fno).ripflag != 0 {
-                    continue;
-                }
-                set_area_normal(mris, fno);
-            }
-        }
+        move_degenerate(g, io, mris, trial, &next);
         pending = next;
         trial += 1;
     }
     0
+}
+
+/// `MRIScomputeNormals`' step for the vertices whose normal could not be computed in round
+/// `trial` (in increasing order): each moved with its 1-hop neighbours by [`fnv_hash`]'s offsets
+/// and its unripped faces' normals computed again (relay 74 of track D: one function for both
+/// paths of [`compute_normals`]).
+fn move_degenerate(g: &mut Globals, io: &mut Io, mris: &mut Mris, trial: i32, next: &[usize]) {
+    for &k in next {
+        if reports_degenerate(mris.status) && diag::verbose_on(g) {
+            let _ = writeln!(io.err, "vertex {k}: degenerate normal");
+        }
+        let mut counter = 0;
+        let kk = k as i32;
+        let r = |c: &mut i32| fnv_hash(trial, kk, c, -RAN, RAN);
+        let d = r(&mut counter);
+        mris.vertex_mut(k).x = add(mris.vertex(k).x, d);
+        let d = r(&mut counter);
+        mris.vertex_mut(k).y = add(mris.vertex(k).y, d);
+        if mris.status == MrisStatus::PLANE || mris.status == MrisStatus::CUT {
+            continue;
+        }
+        let d = r(&mut counter);
+        mris.vertex_mut(k).z = add(mris.vertex(k).z, d);
+        let vnum = mris.topology(k).vnum;
+        for (n, vn) in nbrs(mris, k, i32::from(vnum)).into_iter().enumerate() {
+            if g.gdiag & DIAG_SHOW != 0 && diag::verbose_on(g) {
+                let _ = writeln!(io.out, "   k={k:5} {n} nbr = {vn:5} / {vnum}");
+            }
+            let (dx, dy, dz) = (r(&mut counter), r(&mut counter), r(&mut counter));
+            let v = mris.vertex_mut(vn);
+            v.x = add(v.x, dx);
+            v.y = add(v.y, dy);
+            v.z = add(v.z, dz);
+        }
+        for n in 0..usize::from(mris.topology(k).num) {
+            let fno = vface(mris, k, n);
+            if mris.face(fno).ripflag != 0 {
+                continue;
+            }
+            set_area_normal(mris, fno);
+        }
+    }
 }
 
 /// `MRIScomputeTriangleProperties(mris)`: each unripped face's area, cached unit normal and

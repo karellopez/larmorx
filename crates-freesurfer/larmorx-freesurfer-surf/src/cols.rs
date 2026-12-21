@@ -28,6 +28,27 @@ impl PosRip {
         }
         PosRip { pos, rip }
     }
+
+    /// [`PosRip::of`] filled by parts of the vertices on `threads` threads (relay 74 of track D,
+    /// the surface read's normals): the same columns.
+    pub fn of_threads(mris: &Mris, threads: usize) -> PosRip {
+        let vs = mris.vertices.as_deref().unwrap_or(&[]);
+        let n = usize::try_from(mris.nvertices).unwrap_or(0).min(vs.len());
+        let mut pos = vec![[0.0f32; 3]; n];
+        let mut rip = vec![0i8; n];
+        let ps = crate::par::parts(threads, n);
+        let items: Vec<(&mut [[f32; 3]], &mut [i8])> = crate::par::cut(&mut pos, &ps)
+            .into_iter()
+            .zip(crate::par::cut(&mut rip, &ps))
+            .collect();
+        crate::par::run_parts(&ps, items, |lo, hi, (p, r)| {
+            for (k, v) in vs[lo..hi].iter().enumerate() {
+                p[k] = [v.x, v.y, v.z];
+                r[k] = v.ripflag;
+            }
+        });
+        PosRip { pos, rip }
+    }
 }
 
 /// Every vertex's first `vnum` neighbours (its 1-hop list) in one array (relay 73 of track D,

@@ -178,9 +178,12 @@ pub fn gca_build_most_likely_volume_for_structure(
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
-                    let i = x as usize + w as usize * (y as usize + h as usize * z as usize);
+                    if mri_get_vox_val(g, err, mri, x, y, z, 0, 0)? > 0.0 {
+                        continue;
+                    }
                     // MRIareNonzeroInNbhd(mri, 2 border + 1, x, y, z), for all voxels at once
-                    if near[i] != NEAR {
+                    let i = x as usize + w as usize * (y as usize + h as usize * z as usize);
+                    if !near[i] {
                         continue;
                     }
                     let class =
@@ -205,71 +208,60 @@ pub fn gca_build_most_likely_volume_for_structure(
     Ok(())
 }
 
-/// A voxel above 0 in frame 0 (`POSITIVE`), or not and with one within the window (`NEAR`).
-const POSITIVE: u8 = 2;
-const NEAR: u8 = 1;
-
-/// For each voxel (x fastest): [`POSITIVE`] when its frame-0 value is above 0, else [`NEAR`]
-/// when a voxel of its window of `2 h + 1` (clipped to the volume, as the index tables clamp it)
-/// is above 0 (`MRIareNonzeroInNbhd`), else 0: the window's answer by three passes of a sliding
-/// count (speed only, the same answers as FreeSurfer's voxel-by-voxel search).
-fn nonzero_near(g: &mut Globals, err: &mut dyn Write, mri: &Mri, h: i32) -> Result<Vec<u8>, Fatal> {
+/// For each voxel (x fastest): whether a voxel of its window of `2 h + 1` (clipped to the volume,
+/// as the index tables clamp it) is above 0 in frame 0 (`MRIareNonzeroInNbhd`), by three passes of a
+/// sliding count over two buffers (speed only, the same answers as FreeSurfer's voxel-by-voxel
+/// search).
+fn nonzero_near(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &Mri,
+    h: i32,
+) -> Result<Vec<bool>, Fatal> {
     let (w, hh, d) = (
         mri.vg.width.max(0) as usize,
         mri.vg.height.max(0) as usize,
         mri.vg.depth.max(0) as usize,
     );
     let n = w * hh * d;
-    let mut pos = vec![false; n];
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let mut a = vec![false; n];
     for z in 0..d {
         for y in 0..hh {
             for x in 0..w {
                 let v = mri_get_vox_val(g, err, mri, x as i32, y as i32, z as i32, 0, 0)?;
-                pos[x + w * (y + hh * z)] = v > 0.0;
+                a[x + w * (y + hh * z)] = v > 0.0;
             }
         }
     }
     let h = h.max(0) as usize;
-    // one axis: each line's sliding window over the clipped range
-    let pass = |src: &[bool], len: usize, stride: usize, lines: &mut dyn Iterator<Item = usize>| {
-        let mut dst = vec![false; src.len()];
-        let mut pre = vec![0u32; len + 1];
-        for start in lines {
-            for k in 0..len {
-                pre[k + 1] = pre[k] + u32::from(src[start + k * stride]);
-            }
-            for k in 0..len {
-                let lo = k.saturating_sub(h);
-                let hi = (k + h).min(len - 1);
-                dst[start + k * stride] = pre[hi + 1] > pre[lo];
-            }
+    let mut b = vec![false; n];
+    let mut pre = vec![0u32; w.max(hh).max(d) + 1];
+    // one axis: each line's sliding window over the clipped range, from `src` into `dst`
+    let mut pass = |src: &[bool], dst: &mut [bool], len: usize, stride: usize, start: usize| {
+        for k in 0..len {
+            pre[k + 1] = pre[k] + u32::from(src[start + k * stride]);
         }
-        dst
+        for k in 0..len {
+            let lo = k.saturating_sub(h);
+            let hi = (k + h).min(len - 1);
+            dst[start + k * stride] = pre[hi + 1] > pre[lo];
+        }
     };
-    if n == 0 {
-        return Ok(Vec::new());
+    for l in 0..hh * d {
+        pass(&a, &mut b, w, 1, l * w);
     }
-    let a = pass(&pos, w, 1, &mut (0..hh * d).map(|l| l * w));
-    let b = pass(
-        &a,
-        hh,
-        w,
-        &mut (0..d).flat_map(|z| (0..w).map(move |x| x + w * hh * z)),
-    );
-    let c = pass(&b, d, w * hh, &mut (0..w * hh));
-    Ok(pos
-        .iter()
-        .zip(c.iter())
-        .map(|(&p, &q)| {
-            if p {
-                POSITIVE
-            } else if q {
-                NEAR
-            } else {
-                0
-            }
-        })
-        .collect())
+    for z in 0..d {
+        for x in 0..w {
+            pass(&b, &mut a, hh, w, x + w * hh * z);
+        }
+    }
+    for l in 0..w * hh {
+        pass(&a, &mut b, d, w * hh, l);
+    }
+    Ok(b)
 }
 
 /// What the linear branch keeps from structure to structure of one call: the structure and label

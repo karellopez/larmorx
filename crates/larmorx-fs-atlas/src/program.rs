@@ -373,6 +373,16 @@ fn register(
                     registered_map =
                         renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
                     &registered_map
+                } else if let Some(file) = std::env::var_os("LARMORX_CAREG_RENORM_MORPH") {
+                    // a diagnostic (relay 36): the inverse of a morph file's positions (another
+                    // run's final morph) as the map, to see the structures that morph gives
+                    let Some(m) = crate::invert::read_morph(file.as_encoded_bytes()) else {
+                        p.flush();
+                        p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
+                        return 1;
+                    };
+                    registered_map = renorm::inverse_prior_points(&m.pos, m.dims, image.dims);
+                    &registered_map
                 } else {
                     &affine_map
                 };

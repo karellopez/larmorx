@@ -442,6 +442,21 @@ pub fn renormalize(
                 n += 1;
             }
         }
+        if let Some(ls) = std::env::var_os("LARMORX_CAREG_RENORM_DUMP") {
+            // a diagnostic (relay 36): the structure's size and its MR histogram's counts
+            let ls = ls.to_string_lossy().into_owned();
+            if ls.split(',').any(|x| x == l.to_string()) {
+                let size = s.iter().filter(|&&v| v).count();
+                let nz: Vec<String> = (0..256)
+                    .filter(|&i| mr.counts[i] > 0.0)
+                    .map(|i| format!("{}:{}", i, mr.counts[i]))
+                    .collect();
+                eprintln!(
+                    "renorm dump {l} eroded {size} n {n} counts {}",
+                    nz.join(" ")
+                );
+            }
+        }
         // 3.3: the atlas histogram
         let mut at = atlas_histo(atlas, lu);
         let Some(g) = at.peak() else {

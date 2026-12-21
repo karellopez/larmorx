@@ -121,6 +121,9 @@ impl Reg<'_> {
                 let e = self.energy_line(g, dt, w, sm(dt));
                 let r = self.rms(&e);
                 let neg = e.negative > 0;
+                if trace_search() {
+                    eprintln!("trace try {dt:.6e} rms {r:.9} neg {}", e.negative);
+                }
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
                 while neg && close(dt, b) {
@@ -160,6 +163,9 @@ impl Reg<'_> {
             let t = k * star;
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
+            if trace_search() {
+                eprintln!("trace refine {t:.6e} rms {r:.9} neg {}", e.negative);
+            }
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 r_best = r;
@@ -169,6 +175,9 @@ impl Reg<'_> {
         if let Some(t) = parabola_minimum(&pairs) {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
+            if trace_search() {
+                eprintln!("trace vertex {t:.6e} rms {r:.9} neg {}", e.negative);
+            }
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 dt_best = t;
             }
@@ -737,6 +746,13 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
         .for_each(|(d, s)| d.copy_from_slice(s));
 }
 
+/// Whether `LARMORX_CAREG_TRACE_SEARCH` asks for a line per trial of the step search on standard
+/// error (a diagnostic outside FreeSurfer's output, relay 36).
+pub(crate) fn trace_search() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE_SEARCH").is_some_and(|v| !v.is_empty()))
+}
+
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 pub(crate) fn trace() -> bool {
@@ -796,9 +812,24 @@ fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
     use larmorx_core::vnl_fixed::{det3, inverse3};
     let mut m = [[0.0f32; 3]; 3];
     let mut v = [0.0f32; 3];
-    for &(t, r) in pairs {
-        let t = t as f32;
-        let row = [t * t, 2.0 * t, 1.0f32];
+    // experiments (relay 36): the rows from the double products (PARAB_DROWS), the solution as
+    // the pseudo-inverse's float product with the values (PARAB_PINV)
+    let drows = experiment("PARAB_DROWS");
+    let t1 = experiment("PARAB_T1");
+    let rows: Vec<[f32; 3]> = pairs
+        .iter()
+        .map(|&(t, _)| {
+            if t1 {
+                [(t * t) as f32, t as f32, 1.0f32]
+            } else if drows {
+                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
+            } else {
+                let t = t as f32;
+                [t * t, 2.0 * t, 1.0f32]
+            }
+        })
+        .collect();
+    for (row, &(_, r)) in rows.iter().zip(pairs) {
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
@@ -810,11 +841,25 @@ fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
         return None;
     }
     let inv = inverse3(&m);
-    let sol: [f32; 3] =
-        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2]);
+    let sol: [f32; 3] = if experiment("PARAB_PINV") {
+        // P = inv X' (each element a float sum over the three columns), then P y
+        std::array::from_fn(|i| {
+            let mut s = 0.0f32;
+            for (row, &(_, r)) in rows.iter().zip(pairs) {
+                let pik = inv[i][0] * row[0] + inv[i][1] * row[1] + inv[i][2] * row[2];
+                s += pik * r as f32;
+            }
+            s
+        })
+    } else {
+        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
+    };
     let (alpha, beta) = (sol[0], sol[1]);
     if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
         return None;
+    }
+    if t1 {
+        return Some(f64::from(-beta / (2.0 * alpha)));
     }
     Some(f64::from(-beta / alpha))
 }

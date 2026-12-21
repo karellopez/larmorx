@@ -12,6 +12,9 @@ cache's key. The environment is the example's (``env``: one thread) beside FreeS
 case sets a diagnostic level (no ``-V``, ``-diag``, ``DIAG`` or ``DIAG_NO``): the generator refuses
 any.
 
+``--extra`` (with ``--compare``): the example's further cases (verbose modes, options, recon-all's
+whole call), compared the same way (their value is not recorded).
+
 ``--compare <larmorx-freesurfer>``: the same cases, the official program's run (from the cache)
 beside the port's (``--upstream-defects reproduce``, run as a process), case by case: status,
 masked streams and outputs' digests; prints the cases that differ.
@@ -103,26 +106,32 @@ def masked(root: Path, tag: str, out: str, err: str) -> str:
     return example("mask", root / f"{tag}.out", root / f"{tag}.err")
 
 
-def cases() -> list[tuple[str, list[str], list[str]]]:
+def cases(which: str = "cases") -> list[tuple[str, list[str], list[str]]]:
     rows = []
-    for line in example("cases").splitlines():
+    for line in example(which).splitlines():
         k, args, outs = line.split("\t")
         rows.append((k, args.split(), outs.split()))
     return rows
 
 
-def golden(ws: Path, env: dict[str, str], port: Path | None) -> int:
+def golden(ws: Path, env: dict[str, str], port: Path | None, which: str = "cases") -> int:
     """The golden cases: the official program on the port's inputs, hashed as the test hashes the
     port's run; prints the value to record. With ``port``, each case also run by the port
     (``reproduce``) and compared."""
-    root = ws / "oracles" / "inputs" / "fs-fix-topology-prog" / "golden"
+    root = (
+        ws
+        / "oracles"
+        / "inputs"
+        / "fs-fix-topology-prog"
+        / ("golden" if which == "cases" else which)
+    )
     if root.exists():
         shutil.rmtree(root)
     (root / "in").mkdir(parents=True)
     example("inputs", root / "in")
     h = hashlib.sha256()
     bad = 0
-    for k, args, outs in cases():
+    for k, args, outs in cases(which):
         d = root / f"case-{k}"
         shutil.copytree(root / "in", d)
         done = official(args, dict(env), d, "fs-fix-topology-prog-golden")
@@ -161,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--golden", action="store_true", help="the golden cases' official value")
     ap.add_argument("--compare", type=Path, help="the port's larmorx-freesurfer, case by case")
+    ap.add_argument("--extra", action="store_true", help="the extra cases (with --compare)")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
@@ -175,7 +185,8 @@ def main(argv: list[str] | None = None) -> int:
         genv[k] = v
     if not (a.golden or a.compare):
         raise SystemExit("use --golden or --compare <larmorx-freesurfer>")
-    return golden(ws, genv, a.compare.resolve() if a.compare else None)
+    which = "extra-cases" if a.extra else "cases"
+    return golden(ws, genv, a.compare.resolve() if a.compare else None, which)
 
 
 if __name__ == "__main__":

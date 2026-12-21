@@ -90,6 +90,70 @@ pub fn cases() -> Vec<Case> {
     ]
 }
 
+/// Further cases `prog.py --extra` compares with the official program (not in the golden digest:
+/// each runs a whole search): the verbose modes (`-verbose`, `-verbose_low`, `-warnings`,
+/// `-errors`), `-intersect 1`, `-correct_defect 0`, `-wi` with a suffix, `-int`, recon-all's whole
+/// call (the generations to the end, the vertex elimination), 3 patches, no elimination, the first
+/// patches by mutation (`-select 0`), no volume term (`-unmri 0`), another seed, 2 unchanged
+/// generations, smoothing type 1 without matching, `-diagonly`.
+pub fn extra_cases() -> Vec<Case> {
+    let base: Vec<&'static str> = vec![
+        "-threads",
+        "1",
+        "-mgz",
+        "-sdir",
+        ".",
+        "-sphere",
+        "qsphere.nofix",
+        "-inflated",
+        "inflated.nofix",
+        "-orig",
+        "orig.nofix",
+        "-out",
+        "orig.premesh",
+        "-ga",
+        "-seed",
+        "1234",
+    ];
+    let short = ["-niters", "3", "-patches", "4"];
+    let with = |extra: &[&'static str], full: bool| -> Vec<&'static str> {
+        let mut v = base.clone();
+        if !full {
+            v.extend_from_slice(&short);
+        }
+        v.extend_from_slice(extra);
+        v.extend_from_slice(&["golden", "lh"]);
+        v
+    };
+    let wi = [
+        "golden/surf/lh.orig.premesh.x",
+        "golden/surf/lh.inflated.nofix.x",
+        "golden/surf/lh.defect_labels",
+        "golden/surf/lh.defect_borders",
+        "golden/surf/lh.defect_chull",
+    ];
+    vec![
+        c(&with(&["-verbose"], false), &OUTS),
+        c(&with(&["-verbose_low"], false), &OUTS),
+        c(&with(&["-warnings"], false), &OUTS),
+        c(&with(&["-errors"], false), &OUTS),
+        c(&with(&["-intersect", "1"], false), &OUTS),
+        c(&with(&["-correct_defect", "0"], false), &OUTS),
+        c(&with(&["-wi", "-suffix", ".x"], false), &wi),
+        c(&with(&["-int"], false), &OUTS),
+        c(&with(&[], true), &OUTS),
+        c(&with(&["-verbose_low"], true), &OUTS),
+        c(&with(&["-patches", "3"], false), &OUTS),
+        c(&with(&["-eliminate", "0"], true), &OUTS),
+        c(&with(&["-select", "0"], false), &OUTS),
+        c(&with(&["-unmri", "0"], false), &OUTS),
+        c(&with(&["-seed", "7"], false), &OUTS),
+        c(&with(&["-generations", "2"], true), &OUTS),
+        c(&with(&["-smooth", "1", "-match", "0"], false), &OUTS),
+        c(&with(&["-diagonly"], false), &OUTS),
+    ]
+}
+
 /// The inputs' names under the case folder.
 pub const INPUTS: [&str; 5] = [
     "golden/surf/lh.qsphere.nofix",

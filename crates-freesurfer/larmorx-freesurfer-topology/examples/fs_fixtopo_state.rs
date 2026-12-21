@@ -16,6 +16,14 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_defect::correct::{Correction, correct_topology, defect_distributions};
+use larmorx_freesurfer_defect::optimal::{GaStatics, Setup, ga_head, ga_setup, initial_orderings};
+use larmorx_freesurfer_defect::patch::DefectPatch;
+use larmorx_freesurfer_defect::retess::{
+    compute_patch_euler_number, detect_defect_faces, orient_defect_faces, restore_after_patch,
+    retessellate_defect,
+};
+use larmorx_freesurfer_defect::segmentation::Segmentation;
+use larmorx_freesurfer_defect::tessellate::Es;
 use larmorx_freesurfer_defect::tessellate::{Inputs, tessellate_defect_head};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::coords::Io;
@@ -68,7 +76,7 @@ fn main() {
         eprintln!("prepare failed");
         std::process::exit(1);
     };
-    let parms = p.parms().clone();
+    let mut parms = p.parms().clone();
     let base = p.defectbase().to_owned();
     let mut io = Io {
         out: &mut out,
@@ -92,6 +100,18 @@ fn main() {
     // the per-defect distributions, every defect in turn
     let mut hd = Vec::new();
     let mut tabs = Vec::new();
+    // parts 3b and 3c: per defect the search's limits, setup, clusters and first orders
+    let mut gst = GaStatics::default();
+    type Ga = (
+        (i32, i32, i32),
+        Setup,
+        Vec<Es>,
+        Option<Segmentation>,
+        Vec<DefectPatch>,
+        Vec<Vec<i32>>,
+        i32,
+    );
+    let mut gas: Vec<Ga> = Vec::new();
     for i in 0..st.dl.ndefects() {
         defect_distributions(&mut g, None, &mut p.mris, &mut st, i);
         for h in [&st.h_white, &st.h_gray, &st.h_border, &st.h_grad] {
@@ -124,11 +144,107 @@ fn main() {
             &parms,
         )
         .expect("the edge table");
-        tabs.push(t.unwrap_or_default());
+        let t = t.unwrap_or_default();
+        let mut io = Io {
+            out: &mut out,
+            err: &mut err,
+            env: &env,
+        };
+        let l = ga_head(&mut g, &mut io, &mut gst, &mut parms, t.et.len() as i32)
+            .expect("max_patches above 0");
+        let mut setup = ga_setup(
+            &mut g,
+            &mut p.sg,
+            &mut io,
+            &mut gst,
+            &parms,
+            &st.corrected.mris,
+            &p.mri,
+            &st.dl.defects[i],
+            &st.corrected.vertex_trans,
+            &t.et,
+            &st.h_white,
+            &st.h_gray,
+        )
+        .expect("the search's setup");
+        let mut es2 = t.es.clone();
+        let (seg, mut dps) = initial_orderings(
+            &mut g,
+            &mut io,
+            &parms,
+            &mut st.corrected.mris,
+            &st.dl.defects[i],
+            &st.corrected.vertex_trans,
+            &setup.etable,
+            &mut es2,
+            l.max_patches,
+        )
+        .expect("the first orders");
+        // part 4: each first patch retessellated, recorded, the state put back
+        let mut recs = Vec::new();
+        for dp in dps.iter_mut() {
+            let defect = &st.dl.defects[i];
+            let mc = &mut st.corrected.mris;
+            let vt = &st.corrected.vertex_trans;
+            retessellate_defect(
+                &mut g,
+                &mut p.sg,
+                &mut io,
+                &mut gst.ist,
+                mc,
+                defect,
+                vt,
+                dp,
+                &mut setup.etable,
+            )
+            .expect("the retessellation");
+            detect_defect_faces(&mut g, &mut p.sg, &mut io, mc, defect, dp).expect("the faces");
+            let euler = compute_patch_euler_number(dp);
+            orient_defect_faces(mc, dp);
+            let tp = &dp.tp;
+            let mut r = vec![
+                euler,
+                tp.nedges,
+                tp.nvertices,
+                tp.ninside,
+                tp.ndiscarded,
+                tp.nfaces,
+                mc.nfaces,
+            ];
+            r.extend_from_slice(&tp.edges);
+            for &v in &tp.vertices {
+                r.push(v);
+                r.push(mc.vertex(v as usize).undefval);
+            }
+            for &f in &tp.faces {
+                r.extend_from_slice(&mc.face(f as usize).v);
+            }
+            recs.push(r);
+            restore_after_patch(
+                &mut g,
+                &mut p.sg,
+                &mut io,
+                mc,
+                &setup.dvs,
+                &mut setup.etable,
+            )
+            .expect("the state put back");
+        }
+        let nfaces_after = st.corrected.mris.nfaces;
+        gas.push((
+            (l.max_patches, l.max_unchanged, l.max_edges),
+            setup,
+            es2,
+            seg,
+            dps,
+            recs,
+            nfaces_after,
+        ));
+        tabs.push(t);
     }
     let mris = &p.mris;
     let mut b = Vec::new();
-    b.extend_from_slice(b"FIXTOPO3");
+    b.extend_from_slice(b"FIXTOPO5");
     wi(&mut b, mris.nvertices);
     wi(&mut b, mris.nfaces);
     wi(&mut b, st.dl.ndefects() as i32);
@@ -284,6 +400,93 @@ fn main() {
             wf(&mut b, f);
         }
         wi(&mut b, i32::from(v.marked));
+    }
+    for ((mp, mu, me), setup, es2, seg, dps, recs, nfaces_after) in &gas {
+        wi(&mut b, *mp);
+        wi(&mut b, *mu);
+        wi(&mut b, *me);
+        let vols = setup.vols.as_ref().expect("the defect volumes");
+        let md = &vols.defect;
+        wi(&mut b, md.width);
+        wi(&mut b, md.height);
+        wi(&mut b, md.depth);
+        for f in [
+            md.xstart, md.ystart, md.zstart, md.xsize, md.ysize, md.zsize,
+        ] {
+            wf(&mut b, f);
+        }
+        for &v in &md.data {
+            wi(&mut b, i32::from(v));
+        }
+        for &v in &vols.white.data {
+            wf(&mut b, v);
+        }
+        for &v in &vols.gray.data {
+            wf(&mut b, v);
+        }
+        wi(&mut b, setup.dvs.vs.len() as i32);
+        wi(&mut b, setup.dvs.nfaces);
+        for vs in &setup.dvs.vs {
+            wi(&mut b, vs.vno);
+            wi(&mut b, i32::from(vs.vtotal));
+            if vs.vno < 0 || vs.vtotal < 0 {
+                continue;
+            }
+            for x in [vs.nsize_max, vs.nsize_cur] {
+                wi(&mut b, i32::from(x));
+            }
+            for x in [vs.vnum, vs.v2num, vs.v3num] {
+                wi(&mut b, i32::from(x));
+            }
+            wi(&mut b, i32::from(vs.num));
+            for &x in &vs.f {
+                wi(&mut b, x);
+            }
+            for &x in &vs.n {
+                wi(&mut b, i32::from(x));
+            }
+            wi(&mut b, vs.v.len() as i32);
+            for &x in &vs.v {
+                wi(&mut b, x);
+            }
+            for f in [vs.origx, vs.origy, vs.origz, vs.nx, vs.ny, vs.nz] {
+                wf(&mut b, f);
+            }
+        }
+        wi(&mut b, es2.len() as i32);
+        for e in es2 {
+            for x in [e.n, e.vno1, e.vno2, e.segment] {
+                wi(&mut b, x);
+            }
+        }
+        match seg {
+            Some(s) => {
+                wi(&mut b, s.nsegments);
+                wi(&mut b, s.max_segments() as i32);
+                for sg in &s.segments {
+                    wi(&mut b, sg.nedges());
+                    for &x in &sg.edges {
+                        wi(&mut b, x);
+                    }
+                }
+            }
+            None => {
+                wi(&mut b, -1);
+                wi(&mut b, 0);
+            }
+        }
+        for dp in dps {
+            for &x in &dp.ordering {
+                wi(&mut b, x);
+            }
+        }
+        for r in recs {
+            wi(&mut b, r.len() as i32);
+            for &x in r {
+                wi(&mut b, x);
+            }
+        }
+        wi(&mut b, *nfaces_after);
     }
     let mut f = std::fs::File::create(&a[1]).expect("the dump");
     f.write_all(&b).expect("the dump written");

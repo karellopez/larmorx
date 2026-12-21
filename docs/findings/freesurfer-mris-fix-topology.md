@@ -22,10 +22,23 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   `mrisComputeJointGrayWhiteBorderDistributions`; `mrisComputeSurfaceStatistics`; per defect
   `mrisComputeGrayWhiteBorderDistributions`, `CORRECTING DEFECT ...`, `computeDefectStatistics` and the worker's edge
   table (costs, existing and original edges, the discarded crossing edges, glibc's `qsort` order).
-- Not yet: the searches (`mrisComputeOptimalRetessellation` for `-ga`, `mrisComputeRandomRetessellation`,
-  `mrisRetessellateDefect`), the patch fitness and its volume term (`mrisComputeDefectMRILogUnlikelihood` with its
-  realm tree), the retessellation, the defect smoothing and matching, the end of the fixer and of `main`. A run
-  without `-diagonly` ends after the corrected surface's first form with `mris_fix_topology: the retessellation of the
+- Relay 73 (fs.defect `volume`, `dvs`, `patch`, `segmentation`, `optimal`, `greatarc`, `retess`; fs.deform NEW
+  `addface.rs`): the head of `mrisComputeOptimalRetessellation_wkr` (12180-12384: the `FS_QCURV`/`FS_CURV`/`FS_MRI`/
+  `FS_UNMRI` weights, `FS_DEBUG_PATCH`/`FS_DEBUG_PATCH_N`, the large-defect limits and messages, the `EDGE_TABLE`
+  with its overlap lists for `-edge_table`, `mriDefectVolume`, `defectVolumeLikelihood` (and `defectVolumeWM`),
+  `mrisRecordVertexState`/`mrisRestoreVertexState`, the `RANDOM_PATCH` record); with `initial_selection` the clusters
+  (`segmentIntersectingEdges` and its helpers) and the first patches' orders (`generateOrdering`,
+  `mrisMutateDefectPatch`; `mrisCopyDefectPatch`, `defectPatchRank` for the generations); a patch's retessellation
+  in `USE_ALL_VERTICES` mode (`retessellateDefect_wkr` with `intersectDefectEdges`' `GreatArcSet` way (realm.cpp
+  1700-2527), its one-by-one way (`FREESURFER_intersectDefectEdges_old`) and `intersectDefectConvexHullEdges`),
+  `detectDefectFaces` (`mrisAddFace` of `mrisurf_deform.cpp`), `computePatchEulerNumber`, `orientDefectFaces`, and
+  the state put back as `mrisDefectPatchFitness` ends.
+- Not yet: the patch fitness (`defectMatch`, `computeDisplacement`, `computeDefectFaceNormals`,
+  `mrisComputeDefectLogLikelihood` with its volume term `mrisComputeDefectMRILogUnlikelihood` and the realm tree,
+  `updateVertexStatistics`), the generations (crossover, mutation, elitism, `deleteWorstVertices`), the random and
+  greedy searches, `USE_SOME_VERTICES` (`-retessellation_mode`: `possiblyAddEdgesAndFaces`' other cases,
+  `removeVertex`, `possiblyAddNewFaces`), `-save`'s files, the end of the fixer and of `main`. A run without
+  `-diagonly` ends after the corrected surface's first form with `mris_fix_topology: the retessellation of the
   defects is not ported yet` (status 1).
 
 ## 2. The checks (relay 72)
@@ -49,6 +62,19 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - **First mismatch found and fixed**: `mrisComputeGrayWhiteBorderDistributions`' gradient `val2 - val2bak` is a
   `float` difference widened to `double` (the port had it in `double`): the gradient histogram's bin size differed in
   its last bit on 9 steps.
+- **Relay 73, the probe's dumps `FIXTOPO4` and `FIXTOPO5`.** The probe (`-seed 1234`'s `setRandomSeed` at its
+  start, `-ga`'s parameters) now runs per defect, after its edge table: the search's head (limits, the edge table
+  copy, `mriDefectVolume`, `defectVolumeLikelihood`, `mrisRecordVertexState`), `segmentIntersectingEdges` on a copy
+  of the original edges, `generateOrdering` for each of the `max_patches` first patches (the random draws in the same
+  order as the port's, the fitness left out: it draws nothing), then each first patch retessellated as
+  `mrisDefectPatchFitness` begins (`retessellateDefect`, `detectDefectFaces`, `computePatchEulerNumber`,
+  `orientDefectFaces`) and the state put back as it ends. Dumped: the limits, the three defect volumes (extent,
+  geometry, every voxel), the recorded vertex states, the reordered original edges with their clusters, the clusters,
+  every first order, every patch's Euler number, counts, edges, vertices (with `undefval`), oriented faces and the
+  surface's face count, and the face count after the state was put back. `FIXTOPO4`: `reproduce` SAME on all 36
+  steps. `FIXTOPO5`: see the relay's NOTES for the all-steps result (ds000005 lh SAME, 7,754,661 records).
+- **Relay 73's first mismatch**: `mrisRecordVertexState` records the defect's vertices and its convex hull, not its
+  border: `MRIS_FIX_TOPOLOGY_ERROR_MODE` is 1 (`include/mrisurf_base.h` 286).
 
 ## 3. Behaviours kept (FreeSurfer's, not defects)
 
@@ -68,8 +94,25 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - `mrisTessellateDefect_wkr`'s edge loop computes the volume gradient at each edge's midpoint and never uses it; its
   midpoint loop `for (d = .1; d <= .9; d += .1)` runs 9 times in `double` (the cost divided by 22 = 4 + 18).
 - `mrisCheckVertexFaceTopology` is `returnTrue()` in 8.2.0's build (`include/mrisurf.h` 2199).
+- `defectVolumeLikelihood` overwrites the edge marks `mriDefectVolume` put in the defect volume with the sampled
+  intensities (the marks are never read); `log` of a histogram's `float` count is the C++ `logf` (the object code
+  calls `logf`).
+- `generateOrdering` mutates the patch unless the LAST random place drawn for the clusters' order equals `i + 1`
+  (FreeSurfer reuses the variable `r` that first held the cluster's rank); `segmentEdge` adds an edge to the smaller
+  of the first two clusters only (`clusters[1]` compared with `clusters[0]` as often as there are clusters). Kept:
+  they decide the search's random path (rule C).
+- `mrisMutateDefectPatch`'s search for an edge of the original tessellation never runs (`NTRY` is 0).
+- `GreatArcSet`: `decideProjection` passes `h` and `w` the other way round to `greatArcSet_project`, so the grid's
+  `h` range is that of the `w` values and the reverse; `greatArcSet_project` sets `universal_cell` for a position
+  behind the tangent plane and clears it on the next line (only the grid's range check sends an arc to the universal
+  cell), printing `Large defect found - not a problem, but a curiousity` once per run on standard output (no recorded
+  step prints it); `decideProjection` tests `fabs(cx) >= fabs(cz)` twice. Its fast test in `float` can skip an edge
+  that `edgesIntersect` would find crossing (realm.cpp's own count: 4 in 6.7e7), so the `GreatArcSet` way and the
+  one-by-one way may differ: the port has both, FreeSurfer's default (the `GreatArcSet`) by default.
+- In `USE_ALL_VERTICES` mode the crossing edge a test returns is never read (only a discarded end would retry it,
+  and nothing is discarded in that mode); `retessellateDefect` counts `nadded` and the longest edge for nothing.
 
-## 4. Defects (FS-1523 to FS-1528 so far)
+## 4. Defects (FS-1523 to FS-1530, FS-1561, FS-1562 so far)
 
 - FS-1523: `-sphere_smooth` with a negative count: `MRISsmoothOnSphere`'s `while (niters--)` runs about 2^32 rounds.
   Rule B: a clear error by default; `reproduce` stops with the same error (an endless loop is never run).
@@ -86,10 +129,25 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - FS-1528: `mrisComputeGrayWhiteBorderDistributions` clamps bins to `[0, nbins]`, so a value at bin `nbins` (a white
   or gray value of 255.5 or more; a gradient rounded past the range) is counted one place past the histogram's counts.
   Rule A: the last bin by default; `reproduce` drops it (FreeSurfer's write lands outside its array).
+- FS-1529: `defectVolumeLikelihood` reads `h_white->counts[nint(MIN(val, white_mean))]` and
+  `h_gray->counts[nint(MAX(val, gray_mean))]` without a range check: an intensity below -0.5 (a float volume) or a
+  mean past bin 255 reads outside the 256 counts. Class a; the nearest bin in both modes, noted.
+- FS-1530: `defectVolumeLikelihood`'s `MRIvox(mri_defect, i, j, k) = val` converts a `double` to `unsigned char`;
+  outside 0 to 255 after truncation C leaves it undefined (x86-64: `cvttsd2si`, the low byte). Rule A (D13's
+  conversions): clamped by default, `reproduce` the low byte; noted. Unreachable for an `MRI_UCHAR` brain.
+- FS-1561: the weights' messages print the global weight (`l_qcurv` ..., 1.0 until the first likelihood sets them),
+  not the value just set in `parms`. Class f, rule A: the value set by default, `reproduce` FreeSurfer's.
+- FS-1562: `segmentIntersectingEdges`' per-vertex edge lists are allocated for `25 + vnum` entries (the corrected
+  surface's `vnum`) and filled without a check; `segmentEdge`'s `clusters[MAX_CLUSTERS]` (40) likewise. Class a:
+  the lists grow in both modes, noted.
+- Not registered (only reachable on paths not ported yet, P8): `intersectDefectEdges` revising a `GreatArcSet` it
+  never made (`ctx->greatArcSet` NULL after an incomplete overlap list's test with `-edge_table`): a null pointer;
+  the `GreatArcSet` callback reads `vt->v[entry->n]` of a vertex `removeVertex` emptied (`-retessellation_mode`).
 
 ## 5. Threads
 
-`mrisTessellateDefect_wkr`'s edge loop is `if_ROMP(serial)`: serial at any thread count. The parallel loop of the
+`mrisTessellateDefect_wkr`'s edge loop is `if_ROMP(serial)`: serial at any thread count. The search's head, the
+clusters, the orders and the retessellation (relay 73) are serial in FreeSurfer. The parallel loop of the
 fixer is `mrisComputeDefectMRILogUnlikelihood_wkr`'s (`if_ROMP(shown_reproducible)`, with critical sections and a
 per-thread pseudo-normal cache), not yet ported; recon-all passes `-threads 1` because the program's result changes
 with the count (`scripts/recon-all` 3728-3731).

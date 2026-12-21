@@ -21,6 +21,7 @@
 //! D [`expand`] (`MRISexpandSurface`, `mris_sphere -expand`'s path).
 #![forbid(unsafe_code)]
 
+pub mod addface;
 pub mod areaterms;
 pub mod curv;
 pub mod dxyz;

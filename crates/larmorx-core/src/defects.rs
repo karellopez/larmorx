@@ -3037,6 +3037,8 @@ defects! {
         "mri_ca_register -align with -W or -write_grad and -bigventricles: the registration after the ventricles' alignment writes its log through a log file already closed, then FreeSurfer aborts at its end ('free(): double free detected in tcache 2', status 134; no morph written); corrected: the registration's log lines appended to <base>.log and the program goes on";
     FS_1421 = "FS-1421", "FreeSurfer", true,
         "mri_ca_register with several inputs and an atlas with gradient inputs: the gradient of every input is filtered from the first input and written past a one-frame volume (memory corruption); corrected: each input's own gradient";
+    FS_1422 = "FS-1422", "FreeSurfer", true,
+        "mri_ca_register -W with GCAM_WRITE_SAMPLES or GCAM_WRITE_LABELS and an input whose voxels are not bytes: each node's label is written as one byte inside the row's values (the wrong voxel, part of another value) in the label samples volume; corrected: the label as the voxel's value";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

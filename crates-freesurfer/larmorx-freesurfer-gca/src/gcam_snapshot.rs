@@ -11,7 +11,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use larmorx_core::defects::FS_1363;
+use larmorx_core::defects::{FS_1363, FS_1422};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
@@ -161,8 +161,8 @@ pub fn gcam_build_most_likely_volume(
 /// `<base>_<iter, 4 digits>.mgz` (`.mgh` with `DONT_COMPRESS`; `writing snapshot to <name>`); with
 /// `GCAM_WRITE_MEAN` the trilinear morph (or the means' field) as `..._intensity.mgz` too; the
 /// image views of the last one (`<view>_<base>_<iter>.tif`) unless morphing from the atlas without
-/// `diag_write_snapshots`. The label samples of `GCAM_WRITE_SAMPLES` and `GCAM_WRITE_LABELS` are
-/// not ported yet.
+/// `diag_write_snapshots`; the label samples of `GCAM_WRITE_SAMPLES` and `GCAM_WRITE_LABELS`
+/// ([`write_label_samples`], relay 78).
 #[allow(clippy::too_many_arguments)]
 pub fn write_snapshot(
     g: &mut Globals,
@@ -243,12 +243,150 @@ pub fn write_snapshot(
         let size = g.image_size;
         (diag.views)(g, out, err, dir, m, &base_name, size)?;
     }
-    if env.get("GCAM_WRITE_SAMPLES").is_some() || env.get("GCAM_WRITE_LABELS").is_some() {
-        not_ported(
+    let (samples, labels) = (
+        env.get("GCAM_WRITE_SAMPLES").is_some(),
+        env.get("GCAM_WRITE_LABELS").is_some(),
+    );
+    if samples || labels {
+        write_label_samples(
+            g, out, err, env, dir, gcam, mri, parms, iter, samples, labels,
+        )?;
+    }
+    Ok(())
+}
+
+/// The snapshot's label samples (relay 78; gcamorph.cpp 5173-5230, FreeSurfer builds the volume at
+/// every snapshot and writes it only with `GCAM_WRITE_SAMPLES` or `GCAM_WRITE_LABELS`): a clone of
+/// the input (`MRIclone`: its type, frames and header, zeros) holding, at the voxel of each node's
+/// rounded position (`nint`, through the index tables; invalid nodes skipped), the node's label as
+/// a byte (`MRIvox`); with `GCAM_WRITE_SAMPLES` `writing samples to <base>_fsamples_<iter, 4
+/// digits>.mgz....` and the volume written; with `GCAM_WRITE_LABELS` the volume cleared, then for
+/// each valid node that ignores the likelihood (`GCAM_IGNORE_LIKELIHOOD` or
+/// `GCAM_NEVER_USE_LIKELIHOOD`) the 3 x 3 x 3 voxels around it set to its label (`mriFillRegion`,
+/// `MRIsetVoxVal`), `writing label samples to <base>_labels_<iter>.mgz....` and the volume
+/// written. FS-1422: `MRIvox` writes a byte into the row of a volume whose voxels are not bytes
+/// (byte `x` of row `(y, z)`): with an input of another type the label lands inside another voxel's
+/// value; `reproduce` writes that byte, by default the label is the voxel's value.
+#[allow(clippy::too_many_arguments)]
+fn write_label_samples(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    gcam: &Gcam,
+    mri: &Mri,
+    parms: &GcamParms,
+    iter: i32,
+    samples: bool,
+    labels: bool,
+) -> Result<(), Fatal> {
+    use crate::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_NEVER_USE_LIKELIHOOD};
+    use larmorx_freesurfer_mri::mri::mri_sizeof;
+    use larmorx_freesurfer_volume::arith::{mri_clear, mri_clone};
+    let Ret::New(mut s) = mri_clone(g, out, err, mri, None)? else {
+        unreachable!("MRIclone without a destination gives a new volume")
+    };
+    let (xt, yt, zt) = (
+        s.xi.clone().expect("index tables"),
+        s.yi.clone().expect("index tables"),
+        s.zi.clone().expect("index tables"),
+    );
+    let byte = s.mtype == MRI_UCHAR;
+    let size = mri_sizeof(s.mtype);
+    let (vpr, vps) = (s.vox_per_row, s.vox_per_slice);
+    let voxel = |g: &mut Globals, n: &crate::gcam::GcamNode| {
+        let xv = Mri::index(&xt, nint(g, n.x));
+        let yv = Mri::index(&yt, nint(g, n.y));
+        let zv = Mri::index(&zt, nint(g, n.z));
+        (xv, yv, zv)
+    };
+    let mut noted = false;
+    for x in 0..gcam.width {
+        for y in 0..gcam.height {
+            for z in 0..gcam.depth {
+                let n = gcam.node(x, y, z);
+                if n.invalid == GCAM_POSITION_INVALID {
+                    continue;
+                }
+                let (xv, yv, zv) = voxel(g, n);
+                if byte || g.notices.reproduce() {
+                    if !byte && !noted {
+                        noted = true;
+                        g.notices.add(
+                            &FS_1422,
+                            "write_snapshot: the label samples of an input whose voxels are not bytes: FreeSurfer writes each label as a byte inside the row's values".to_string(),
+                        );
+                    }
+                    // `MRIvox(mri, x, y, z)`: byte x of row (y, z) of frame 0
+                    let row = (zv as u64 * vps + yv as u64 * vpr) as usize * size;
+                    s.chunk.as_mut().expect("voxels")[row + xv as usize] = n.label as u8;
+                } else {
+                    if !noted {
+                        noted = true;
+                        g.notices.add(
+                            &FS_1422,
+                            "write_snapshot: the label samples of an input whose voxels are not bytes: the labels as the voxels' values (FreeSurfer writes each as a byte inside the row's values)".to_string(),
+                        );
+                    }
+                    mri_set_vox_val(g, err, &mut s, xv, yv, zv, 0, n.label as f32, 0)?;
+                }
+            }
+        }
+    }
+    if samples {
+        let fname = format!("{}_fsamples_{:04}.mgz", parms.base_name, iter);
+        let _ = writeln!(out, "writing samples to {fname}....");
+        mri_write(
             g,
+            out,
             err,
-            "write_snapshot",
-            "the label samples (GCAM_WRITE_SAMPLES, GCAM_WRITE_LABELS)",
+            env,
+            dir,
+            &mut s,
+            &fname,
+            None,
+            MGZ_INTENT_UNKNOWN,
+        )?;
+    }
+    if labels {
+        mri_clear(g, err, &mut s)?;
+        for x in 0..gcam.width {
+            for y in 0..gcam.height {
+                for z in 0..gcam.depth {
+                    let n = gcam.node(x, y, z);
+                    if n.invalid == GCAM_POSITION_INVALID {
+                        continue;
+                    }
+                    let (xv, yv, zv) = voxel(g, n);
+                    if n.status & (GCAM_IGNORE_LIKELIHOOD | GCAM_NEVER_USE_LIKELIHOOD) != 0 {
+                        crate::samples::mri_fill_region(
+                            g,
+                            err,
+                            &mut s,
+                            xv,
+                            yv,
+                            zv,
+                            0,
+                            n.label as f32,
+                            1,
+                        )?;
+                    }
+                }
+            }
+        }
+        let fname = format!("{}_labels_{:04}.mgz", parms.base_name, iter);
+        let _ = writeln!(out, "writing label samples to {fname}....");
+        mri_write(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            &mut s,
+            &fname,
+            None,
+            MGZ_INTENT_UNKNOWN,
         )?;
     }
     Ok(())

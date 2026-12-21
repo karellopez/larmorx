@@ -960,10 +960,11 @@ fn gca_find_best_sample(
     Some(s)
 }
 
-/// `mriFillRegion(mri, x, y, z, frame, fill_val, whalf)`: the cube of half-width `whalf` around
+/// `mriFillRegion(mri, x, y, z, frame, fill_val, whalf)` (and gcamorph.cpp's, of frame 0: the
+/// snapshots' label samples): the cube of half-width `whalf` around
 /// `(x, y, z)` set to `fill_val`, its coordinates clamped by the volume's index tables.
 #[allow(clippy::too_many_arguments)]
-fn mri_fill_region(
+pub(crate) fn mri_fill_region(
     g: &mut Globals,
     err: &mut dyn Write,
     mri: &mut Mri,

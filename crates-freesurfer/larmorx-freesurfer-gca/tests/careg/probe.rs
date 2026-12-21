@@ -1331,7 +1331,29 @@ pub fn gradient_reference_inputs(dir: &Path) {
     };
     let kernel = mri_gaussian1d(&mut g, &mut out, &mut err, 1.0, 30).expect("the kernel");
     let smooth = blur_input(&mut g, &mut out, &mut err, &input, &kernel, "gradin").expect("blur");
-    let mut write = |m: &mut Mri, name: &str| {
+    let gx = match mri_x_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIxSobel"),
+    };
+    let gy = match mri_y_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIySobel"),
+    };
+    let gz = match mri_z_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIzSobel"),
+    };
+    let f = mri_change_type(
+        &mut g, &mut out, &mut err, &env, &input, MRI_FLOAT, 0.0, 0.0, 1,
+    )
+    .expect("MRIchangeType")
+    .expect("a float volume");
+    for (mut m, name) in [
+        (f, "gradf.mgh"),
+        (gx, "gx.mgh"),
+        (gy, "gy.mgh"),
+        (gz, "gz.mgh"),
+    ] {
         let p = dir.join(name);
         let rc = mri_write(
             &mut g,
@@ -1339,32 +1361,11 @@ pub fn gradient_reference_inputs(dir: &Path) {
             &mut err,
             &env,
             None,
-            m,
+            &mut m,
             p.to_str().expect("a UTF-8 path"),
             None,
             0,
         );
         assert!(matches!(rc, Ok(0)), "{name} written");
-    };
-    let mut gx = match mri_x_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
-        Ok(Ret::New(m)) => m,
-        _ => panic!("MRIxSobel"),
-    };
-    let mut gy = match mri_y_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
-        Ok(Ret::New(m)) => m,
-        _ => panic!("MRIySobel"),
-    };
-    let mut gz = match mri_z_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
-        Ok(Ret::New(m)) => m,
-        _ => panic!("MRIzSobel"),
-    };
-    let mut f = mri_change_type(
-        &mut g, &mut out, &mut err, &env, &input, MRI_FLOAT, 0.0, 0.0, 1,
-    )
-    .expect("MRIchangeType")
-    .expect("a float volume");
-    write(&mut f, "gradf.mgh");
-    write(&mut gx, "gx.mgh");
-    write(&mut gy, "gy.mgh");
-    write(&mut gz, "gz.mgh");
+    }
 }

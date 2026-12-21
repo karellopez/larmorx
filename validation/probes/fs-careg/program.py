@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -300,6 +301,16 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
     "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
     "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    # relay 78: the snapshots' label samples (GCAM_WRITE_SAMPLES, GCAM_WRITE_LABELS); with the image
+    # as float voxels FreeSurfer writes each label as a byte inside the rows' values (FS-1422)
+    "W-samples": (
+        ["-W", "2", "-levels", "1", "-n", "2", *R],
+        {"GCAM_WRITE_SAMPLES": "1", "GCAM_WRITE_LABELS": "1"},
+    ),
+    "W-samples-float": (
+        ["-W", "2", "-levels", "1", "-n", "2", "-T", "renorm.lta", "renormf.mgh", *R[3:]],
+        {"GCAM_WRITE_SAMPLES": "1", "GCAM_WRITE_LABELS": "1"},
+    ),
     "uncompress": (["-uncompress", "-rthresh", "0.9", "-levels", "2", "-n", "3", *R], {}),
     "uncompress-W": (
         ["-uncompress", "-W", "2", "-rthresh", "0.9", "-levels", "1", "-n", "3", *R],
@@ -809,6 +820,22 @@ def grad_reference(ws: Path, root: Path, gfiles: dict[str, Path], threads: int) 
     return rows
 
 
+def renorm_float(files: dict[str, Path]) -> Path:
+    """``renormf.mgh`` beside the renormalization case's image: the same header with the voxel type
+    3 (float) and each byte voxel as a big-endian float (relay 78)."""
+    src = files["renorm.mgh"]
+    b = src.read_bytes()
+    head = bytearray(b[:284])
+    assert int.from_bytes(head[20:24], "big") == 0
+    n = int.from_bytes(b[4:8], "big") * int.from_bytes(b[8:12], "big")
+    n *= int.from_bytes(b[12:16], "big") * int.from_bytes(b[16:20], "big")
+    head[20:24] = (3).to_bytes(4, "big")
+    body = b"".join(struct.pack(">f", float(v)) for v in b[284 : 284 + n])
+    dst = src.parent / "renormf.mgh"
+    dst.write_bytes(bytes(head) + body + b[284 + n :])
+    return dst
+
+
 def small16(files: dict[str, Path]) -> Path:
     """``small16.mgh`` beside the small case's image: the same header with the voxel type 10
     (unsigned 16-bit) and each byte voxel as a big-endian 16-bit one (relay 71)."""
@@ -1060,6 +1087,8 @@ def main(argv: list[str] | None = None) -> int:
                 rf = rfiles
                 if "-read_lta" in args:
                     rf = {**rfiles, "out_array.lta": rfiles["renorm.mgh"].parent / "out_array.lta"}
+                if "renormf.mgh" in args:
+                    rf = {**rfiles, "renormf.mgh": renorm_float(rfiles)}
                 cases.append((f"renorm-{name}", args, rf, extra))
         u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
         for name, args in SMALL16.items():

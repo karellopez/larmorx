@@ -8,6 +8,7 @@ records of FreeSurfer's functions).
 
 import struct
 import sys
+from pathlib import Path
 
 
 class Reader:
@@ -82,14 +83,14 @@ def parse(data: bytes) -> list:
 
 
 def main() -> None:
-    a = open(sys.argv[1], "rb").read()
-    b = open(sys.argv[2], "rb").read()
+    a = Path(sys.argv[1]).read_bytes()
+    b = Path(sys.argv[2]).read_bytes()
     if a == b:
         print(f"SAME {(len(a) - 8) // 4} words")
         return
     ra, rb = parse(a), parse(b)
     shown = 0
-    for x, y in zip(ra, rb):
+    for x, y in zip(ra, rb, strict=False):
         if x != y:
             print(f"DIFF {x[0]}: {x[1]}: {str(x[2])[:200]} | {str(y[2])[:200]}")
             shown += 1

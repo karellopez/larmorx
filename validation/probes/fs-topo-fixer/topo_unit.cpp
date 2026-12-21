@@ -13,6 +13,7 @@
 #include "loop.h"
 #include "mrisurf.h"
 #include "mris_topology.h"
+#include "patchdisk.h"
 #include "surface.h"
 
 const char *Progname = "topo_unit";
@@ -27,6 +28,34 @@ static void fnv(const void *p, size_t n) {
 }
 static void hd(double x) { fnv(&x, 8); }
 static void hi(int x) { fnv(&x, 4); }
+
+// a surface's connectivity alone (no positions: a disk's vertices have none)
+static unsigned long long topo_digest(Surface *s) {
+  h = 0xcbf29ce484222325ULL;
+  hi(s->nvertices);
+  hi(s->nfaces);
+  hi(s->type_of_surface);
+  for (int n = 0; n < s->nvertices; n++) {
+    Vertex *v = &s->vertices[n];
+    hi(v->marked);
+    hi(v->fnum);
+    for (int k = 0; k < v->fnum; k++) {
+      hi(v->f[k]);
+      hi(v->n[k]);
+    }
+    hi(v->vnum);
+    for (int k = 0; k < v->vnum; k++) hi(v->v[k]);
+  }
+  for (int n = 0; n < s->nfaces; n++) {
+    Face *f = &s->faces[n];
+    for (int k = 0; k < 3; k++) {
+      hi(f->v[k]);
+      hi(f->f[k]);
+    }
+    hi(f->marked);
+  }
+  return (unsigned long long)h;
+}
 
 // a loop: its count and its faces in order
 static unsigned long long loop_digest(Loop &l) {
@@ -79,6 +108,13 @@ int main(int argc, char *argv[]) {
   if (argc != 2) {
     fprintf(stderr, "usage: topo_unit <surface>\n");
     return 1;
+  }
+  // the four disks
+  for (int k = 0; k < 5; k++) {
+    PatchDisk pd(k);
+    pd.Init();
+    printf("disk %d %016llx ring %d %016llx\n", k, topo_digest(&pd.disk), pd.ring.npoints,
+           loop_digest(pd.ring));
   }
   MRIS *mris = MRISread(argv[1]);
   if (!mris) return 1;

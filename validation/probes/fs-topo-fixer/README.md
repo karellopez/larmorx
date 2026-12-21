@@ -28,7 +28,7 @@ with `topo_unit.cpp` against the unit oracle into
 three smoothings, centring, scaling, `Clone`, `Expand`, `PrintDefectInfo` and an open surface (half
 the faces), one digest line per step; then on a fresh surface with every face in the defect,
 `FastLoop` (the loop finder): `FindLoop` from three seeds (both loops' faces in order) and
-`FindMinimalLoop` with three attempts after `setRandomSeed(1234)`.
+`FindMinimalLoop` with three attempts after `setRandomSeed(1234)`; first, the four disks of `PatchDisk` (and patch 4, which is patch 3) with their rings.
 
 Relay 74: fsaverage4's lh.white and lh.sphere, fsaverage5's rh.pial, ds000005-sub-01's
 lh.orig.nofix and lh.qsphere.nofix, ds005454-sub-16's (v8) rh.orig.nofix, the self-intersecting `x`

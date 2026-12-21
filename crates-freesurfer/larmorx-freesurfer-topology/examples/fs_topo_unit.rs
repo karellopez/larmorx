@@ -15,6 +15,7 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_topology::mris_topo_fixer::classes::{Loop, random};
 use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::FastLoop;
+use larmorx_freesurfer_topology::mris_topo_fixer::patchdisk::PatchDisk;
 use larmorx_freesurfer_topology::mris_topo_fixer::surface::{Surface, surface_from_mris};
 
 struct Fnv(u64);
@@ -36,6 +37,34 @@ impl Fnv {
 
 fn u(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
+}
+
+/// `topo_digest(s)` of the harness: the connectivity alone.
+fn topo_digest(s: &Surface) -> u64 {
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    h.i(s.nvertices);
+    h.i(s.nfaces);
+    h.i(s.type_of_surface);
+    for v in &s.vertices[..u(s.nvertices)] {
+        h.i(v.marked);
+        h.i(v.fnum);
+        for k in 0..u(v.fnum) {
+            h.i(v.f[k]);
+            h.i(v.n[k]);
+        }
+        h.i(v.vnum);
+        for k in 0..u(v.vnum) {
+            h.i(v.v[k]);
+        }
+    }
+    for f in &s.faces[..u(s.nfaces)] {
+        for k in 0..3 {
+            h.i(f.v[k]);
+            h.i(f.f[k]);
+        }
+        h.i(f.marked);
+    }
+    h.0
 }
 
 /// `loop_digest(l)` of the harness.
@@ -93,6 +122,16 @@ fn digest(s: &Surface, edges: bool, curv: bool) -> u64 {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     assert_eq!(args.len(), 2, "usage: fs_topo_unit <surface>");
+    for k in 0..5 {
+        let mut pd = PatchDisk::new(k);
+        pd.init();
+        println!(
+            "disk {k} {:016x} ring {} {:016x}",
+            topo_digest(&pd.disk),
+            pd.ring.npoints,
+            loop_digest(&pd.ring)
+        );
+    }
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     let mut sg = SurfGlobals::default();
     let env = Environment::of_process();

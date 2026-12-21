@@ -999,6 +999,8 @@ pub fn defect_patch_fitness(
     )?;
     compute_displacement(mris_corrected, defect, vertex_trans);
     compute_defect_face_normals(mris_corrected, &dp.tp, None);
+    // the face count before the patch (the volume term's cache of the faces no patch moves)
+    ctx.base_faces = setup.dvs.nfaces;
     dp.fitness = defect_log_likelihood(
         g,
         sg,

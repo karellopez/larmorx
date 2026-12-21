@@ -53,9 +53,43 @@ pub struct UnlikelihoodStatics {
 
 /// `ComputeDefectContext`: one per defect's search; whether its face normals were deferred (the
 /// end of the search computes every deferred one: `destructComputeDefectContext`).
-#[derive(Clone, Copy, Debug, Default)]
+///
+/// The port also keeps here, for the defect's search, the box test's answer for every face no
+/// patch can move (relay 75): during a defect's search only the defect's vertices move (a patch
+/// smooths and matches its inside vertices; the saved state puts them back) and only the patch's
+/// faces, numbered from the surface's face count before the patch (`base_faces`), come and go. A
+/// face of none of the defect's or its convex hull's vertices, numbered below that count, keeps
+/// its box test answer for the whole search; the others are tested at every patch, and the two
+/// lists merged in face order give the same candidates as testing every face.
+#[derive(Clone, Debug, Default)]
 pub struct DefectContext {
     pub deferred_norms: bool,
+    /// The surface's face count before the patch (set by the patch's fitness).
+    pub base_faces: i32,
+    cache: Option<CandidateCache>,
+    /// The pseudo-normals' room, one per vertex, cleared after each patch.
+    pn: Vec<Option<[f32; 3]>>,
+}
+
+/// The faces' box test answers kept for a defect's search.
+#[derive(Clone, Debug, Default)]
+struct CandidateCache {
+    base_faces: i32,
+    delta: i32,
+    /// The volume's extent and its first voxel's place (the box test's inputs).
+    extent: [i32; 3],
+    origin: [u32; 6],
+    /// The faces no patch moves that pass the box test, in face order.
+    fixed: Vec<(usize, [i32; 6])>,
+    /// The faces below `base_faces` with a vertex the search may move, in face order.
+    movable: Vec<usize>,
+    /// The fixed candidates' corners.
+    corner: Vec<bool>,
+    /// Whether no face below `base_faces` holds a defect vertex.
+    reusable: bool,
+    /// The fixed candidates' distances (`NPY` where none reaches), made at the first patch that
+    /// may reuse them.
+    fixed_dist: Option<Vec<f32>>,
 }
 
 /// `updateDistanceElt(f, distance, false)`: the smaller magnitude, the positive one on a tie.
@@ -142,6 +176,17 @@ fn candidate_faces(mris: &Mris, md: &DefectVolume<u8>, delta: i32) -> Vec<(usize
     let nfaces = usize::try_from(mris.nfaces).unwrap_or(0);
     let mut out = Vec::new();
     for fno in 0..nfaces {
+        if let Some(b) = box_test(mris, md, delta, fno) {
+            out.push((fno, b));
+        }
+    }
+    out
+}
+
+/// One face's box test: its box in voxels widened by `delta` when it overlaps the volume.
+#[inline]
+fn box_test(mris: &Mris, md: &DefectVolume<u8>, delta: i32, fno: usize) -> Option<[i32; 6]> {
+    {
         let f = mris.face(fno).v;
         let (v0, v1, v2) = (
             mris.vertex(f[0] as usize),
@@ -151,32 +196,28 @@ fn candidate_faces(mris: &Mris, md: &DefectVolume<u8>, delta: i32) -> Vec<(usize
         let (y0, y1, y2) = (v0.origy, v1.origy, v2.origy);
         let jmin_nobnd = md.jvol(min3(y0, y1, y2)).wrapping_sub(delta);
         if jmin_nobnd > md.height - 1 {
-            continue;
+            return None;
         }
         let (z0, z1, z2) = (v0.origz, v1.origz, v2.origz);
         let kmin_nobnd = md.kvol(min3(z0, z1, z2)).wrapping_sub(delta);
         if kmin_nobnd > md.depth - 1 {
-            continue;
+            return None;
         }
         let (x0, x1, x2) = (v0.origx, v1.origx, v2.origx);
         let imax_nobnd = md.ivol(max3(x0, x1, x2)).wrapping_add(delta);
         if imax_nobnd < 0 {
-            continue;
+            return None;
         }
         let jmax_nobnd = md.jvol(max3(y0, y1, y2)).wrapping_add(delta);
         let kmax_nobnd = md.kvol(max3(z0, z1, z2)).wrapping_add(delta);
         let imin_nobnd = md.ivol(min3(x0, x1, x2)).wrapping_sub(delta);
         if imin_nobnd > md.width - 1 || jmax_nobnd < 0 || kmax_nobnd < 0 {
-            continue;
+            return None;
         }
-        out.push((
-            fno,
-            [
-                imin_nobnd, imax_nobnd, jmin_nobnd, jmax_nobnd, kmin_nobnd, kmax_nobnd,
-            ],
-        ));
+        Some([
+            imin_nobnd, imax_nobnd, jmin_nobnd, jmax_nobnd, kmin_nobnd, kmax_nobnd,
+        ])
     }
-    out
 }
 
 /// `mrisComputeDefectMRILogUnlikelihood(context, mris, dp, h_border)` for the patch `tp` of
@@ -227,94 +268,32 @@ pub fn defect_mri_log_unlikelihood(
     }
     let md = &vols.defect;
     let delta = (2.0 * f64::from(md.xsize)) as i32;
-    let cands = candidate_faces(mris, md, delta);
-    // the vertices' pseudo-normals (FreeSurfer's shared cache: each vertex of a candidate face
-    // once, in the faces' order)
-    let nverts = usize::try_from(mris.nvertices).unwrap_or(0);
-    let mut pn: Vec<Option<[f32; 3]>> = vec![None; nverts];
-    for &(fno, _) in &cands {
-        for vno in mris.face(fno).v {
-            let vno = vno as usize;
-            if pn[vno].is_none() {
-                pn[vno] = Some(compute_vertex_pseudo_normal(g, io, mris, vno, verbose)?);
-            }
-        }
-    }
     let (w, h, d) = (md.width, md.height, md.depth);
-    let mut tasks = Vec::with_capacity(cands.len());
-    for &(fno, b) in &cands {
-        let f = mris.face(fno).v;
-        let pos = |vno: i32| {
-            let v = mris.vertex(vno as usize);
-            [v.origx, v.origy, v.origz]
-        };
-        let (p0, p1, p2) = (pos(f[0]), pos(f[1]), pos(f[2]));
-        let fno_i = fno as i32;
-        let o01 = find_other_edge_face(mris, fno_i, f[0], f[1]);
-        let o12 = find_other_edge_face(mris, fno_i, f[1], f[2]);
-        let o20 = find_other_edge_face(mris, fno_i, f[2], f[0]);
-        let nf = get_face_norm(mris, fno);
-        let nf0 = get_face_norm(mris, o01 as usize);
-        let nf1 = get_face_norm(mris, o12 as usize);
-        let nf2 = get_face_norm(mris, o20 as usize);
-        let n_f = [nf.nx, nf.ny, nf.nz];
-        let e0 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-        let e1 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
-        let e2 = [p0[0] - p2[0], p0[1] - p2[1], p0[2] - p2[2]];
-        let n_e = |o: &larmorx_freesurfer_surf::aaa::FaceNormCacheEntry| {
-            [nf.nx + o.nx, nf.ny + o.ny, nf.nz + o.nz]
-        };
-        // the centre (`0.33f` times the sum) and the farthest corner's distance, 1 % wider
-        let mut c = [0f32; 3];
-        for p in [p0, p1, p2] {
-            c[0] += p[0];
-            c[1] += p[1];
-            c[2] += p[2];
-        }
-        c = [c[0] * 0.33f32, c[1] * 0.33f32, c[2] * 0.33f32];
-        let mut far2 = 0f32;
-        for p in [p0, p1, p2] {
-            let (x, y, z) = (c[0] - p[0], c[1] - p[1], c[2] - p[2]);
-            let s = x * x + y * y + z * z;
-            far2 = if far2 >= s { far2 } else { s };
-        }
-        let reach = far2.sqrt() * 1.01f32;
-        let nv = |vno: i32| pn[vno as usize].unwrap_or([0.0; 3]);
-        tasks.push(Task {
-            imin: b[0].max(0),
-            imax: b[1].min(w - 1),
-            jmin: b[2].max(0),
-            jmax: b[3].min(h - 1),
-            kmin: b[4].max(0),
-            kmax: b[5].min(d - 1),
-            p0,
-            p1,
-            p2,
-            n_f,
-            n: [cross(n_f, e0), cross(n_f, e1), cross(n_f, e2)],
-            e: [e0, e1, e2],
-            n_e: [n_e(&nf0), n_e(&nf1), n_e(&nf2)],
-            n_v: [nv(f[0]), nv(f[1]), nv(f[2])],
-            sqr3_e: [sqr3(e0), sqr3(e1), sqr3(e2)],
-            c,
-            reach,
-        });
-    }
-    // the distances, columns split between threads (`i`-major: column, row, slice)
     let (wu, hu, du) = (w.max(0) as usize, h.max(0) as usize, d.max(0) as usize);
-    let mut dist = vec![NPY; wu * hu * du];
-    let col = hu * du;
-    if col > 0 && wu > 0 {
-        let threads = n_threads.max(1).min(wu);
-        let per = wu.div_ceil(threads);
-        let parts: Vec<(usize, &mut [f32])> = dist.chunks_mut(per * col).enumerate().collect();
-        let tasks = &tasks;
-        team::run(threads, parts, |(k, part)| {
-            let i0 = (k * per) as i32;
-            let i1 = i0 + (part.len() / col) as i32;
-            distances(tasks, md, part, i0, i1, hu, du);
-        });
-    }
+    let plan = plan_candidates(ctx, mris, md, delta, defect, vertex_trans, verbose);
+    let mut pn = std::mem::take(&mut ctx.pn);
+    let dist = match plan {
+        Plan::Full(cands) => {
+            let tasks = build_tasks(g, io, mris, md, &cands, &mut pn, verbose)?;
+            let mut dist = vec![NPY; wu * hu * du];
+            run_distances(&tasks, md, &mut dist, hu, du, n_threads);
+            dist
+        }
+        Plan::Cached(dynamic) => {
+            let c = ctx.cache.as_mut().expect("the cache");
+            if c.fixed_dist.is_none() {
+                let tasks = build_tasks(g, io, mris, md, &c.fixed, &mut pn, verbose)?;
+                let mut fd = vec![NPY; wu * hu * du];
+                run_distances(&tasks, md, &mut fd, hu, du, n_threads);
+                c.fixed_dist = Some(fd);
+            }
+            let mut dist = c.fixed_dist.clone().unwrap_or_default();
+            let tasks = build_tasks(g, io, mris, md, &dynamic, &mut pn, verbose)?;
+            run_distances(&tasks, md, &mut dist, hu, du, n_threads);
+            dist
+        }
+    };
+    ctx.pn = pn;
     // FreeSurfer's merge of its one thread's array into the volume
     let sign = &mut vols.sign;
     for i in 0..wu {
@@ -395,6 +374,240 @@ pub fn defect_mri_log_unlikelihood(
     }
     tp.unmri_ll = white_ll + gray_ll;
     Ok(f64::from(white_ll + gray_ll))
+}
+
+/// The faces to score at a patch: all of them tested now, or (the defect's cache valid for this
+/// patch) the movable and the patch's faces tested now on top of the fixed faces' distances.
+enum Plan {
+    Full(Vec<(usize, [i32; 6])>),
+    Cached(Vec<(usize, [i32; 6])>),
+}
+
+/// [`Plan`] for this patch. The fixed faces' distances are reused when nothing they read can have
+/// changed: the cache built for this face count and volume; no face below that count holding a
+/// defect vertex (so every face there keeps its corners); no patch face touching a fixed
+/// candidate's corner (so their pseudo-normals and the faces across their edges stay); `verbose`
+/// below 3 (the pseudo-normals' messages are then never printed). The distance of a voxel is the
+/// least over the faces that reach it whatever their order (a face is skipped only when it is
+/// farther; only a zero distance's sign could follow the order, and no output reads that sign),
+/// so the fixed faces' distances then the others' give the same result as every face in order.
+fn plan_candidates(
+    ctx: &mut DefectContext,
+    mris: &Mris,
+    md: &DefectVolume<u8>,
+    delta: i32,
+    defect: &Defect,
+    vertex_trans: &[i32],
+    verbose: i32,
+) -> Plan {
+    let nfaces = usize::try_from(mris.nfaces).unwrap_or(0);
+    let base = ctx.base_faces;
+    if base <= 0 || base as usize > nfaces || verbose >= 3 {
+        return Plan::Full(candidate_faces(mris, md, delta));
+    }
+    let extent = [md.width, md.height, md.depth];
+    let origin = [
+        md.xstart.to_bits(),
+        md.ystart.to_bits(),
+        md.zstart.to_bits(),
+        md.xsize.to_bits(),
+        md.ysize.to_bits(),
+        md.zsize.to_bits(),
+    ];
+    let fits = |c: &CandidateCache| {
+        c.base_faces == base && c.delta == delta && c.extent == extent && c.origin == origin
+    };
+    if !ctx.cache.as_ref().is_some_and(fits) {
+        let nverts = usize::try_from(mris.nvertices).unwrap_or(0);
+        // 1: a vertex the search may move or connect (the defect's, its border's, its hull's);
+        // 2: a defect vertex (moved by the patches)
+        let mut moves = vec![0u8; nverts];
+        for &v in defect.border.iter().chain(defect.chull.iter()) {
+            let t = vertex_trans[v as usize];
+            if t >= 0 {
+                moves[t as usize] = 1;
+            }
+        }
+        for &v in &defect.vertices {
+            let t = vertex_trans[v as usize];
+            if t >= 0 {
+                moves[t as usize] = 2;
+            }
+        }
+        let mut c = CandidateCache {
+            base_faces: base,
+            delta,
+            extent,
+            origin,
+            corner: vec![false; nverts],
+            reusable: true,
+            ..CandidateCache::default()
+        };
+        for fno in 0..base as usize {
+            let fv = mris.face(fno).v;
+            if fv.iter().any(|&v| moves[v as usize] == 2) {
+                c.reusable = false;
+            }
+            if fv.iter().any(|&v| moves[v as usize] != 0) {
+                c.movable.push(fno);
+            } else if let Some(b) = box_test(mris, md, delta, fno) {
+                c.fixed.push((fno, b));
+                for v in fv {
+                    c.corner[v as usize] = true;
+                }
+            }
+        }
+        ctx.cache = Some(c);
+    }
+    let c = ctx.cache.as_ref().expect("the cache");
+    let tested: Vec<(usize, [i32; 6])> = c
+        .movable
+        .iter()
+        .copied()
+        .chain(base as usize..nfaces)
+        .filter_map(|fno| box_test(mris, md, delta, fno).map(|b| (fno, b)))
+        .collect();
+    let reuse = c.reusable
+        && (base as usize..nfaces).all(|fno| {
+            mris.face(fno)
+                .v
+                .iter()
+                .all(|&v| !c.corner.get(v as usize).copied().unwrap_or(true))
+        });
+    if reuse {
+        return Plan::Cached(tested);
+    }
+    // every candidate in face order: the fixed faces' answers merged with those tested now
+    let mut out = Vec::with_capacity(c.fixed.len() + tested.len());
+    let mut fixed = c.fixed.iter().peekable();
+    for t in tested {
+        while let Some(&&f) = fixed.peek() {
+            if f.0 < t.0 {
+                out.push(f);
+                fixed.next();
+            } else {
+                break;
+            }
+        }
+        out.push(t);
+    }
+    out.extend(fixed.copied());
+    Plan::Full(out)
+}
+
+/// Each candidate face's distance task (lines 2085-2270): the pseudo-normals of its corners (each
+/// vertex once, in the faces' order, as FreeSurfer's shared cache), its corners, edges, normals
+/// and reach; the pseudo-normals' room cleared after.
+fn build_tasks(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &mut Mris,
+    md: &DefectVolume<u8>,
+    cands: &[(usize, [i32; 6])],
+    pn: &mut Vec<Option<[f32; 3]>>,
+    verbose: i32,
+) -> Result<Vec<Task>, Fatal> {
+    let nverts = usize::try_from(mris.nvertices).unwrap_or(0);
+    pn.resize(nverts, None);
+    let (w, h, d) = (md.width, md.height, md.depth);
+    for &(fno, _) in cands {
+        for vno in mris.face(fno).v {
+            let vno = vno as usize;
+            if pn[vno].is_none() {
+                pn[vno] = Some(compute_vertex_pseudo_normal(g, io, mris, vno, verbose)?);
+            }
+        }
+    }
+    let mut tasks = Vec::with_capacity(cands.len());
+    for &(fno, b) in cands {
+        let f = mris.face(fno).v;
+        let pos = |vno: i32| {
+            let v = mris.vertex(vno as usize);
+            [v.origx, v.origy, v.origz]
+        };
+        let (p0, p1, p2) = (pos(f[0]), pos(f[1]), pos(f[2]));
+        let fno_i = fno as i32;
+        let o01 = find_other_edge_face(mris, fno_i, f[0], f[1]);
+        let o12 = find_other_edge_face(mris, fno_i, f[1], f[2]);
+        let o20 = find_other_edge_face(mris, fno_i, f[2], f[0]);
+        let nf = get_face_norm(mris, fno);
+        let nf0 = get_face_norm(mris, o01 as usize);
+        let nf1 = get_face_norm(mris, o12 as usize);
+        let nf2 = get_face_norm(mris, o20 as usize);
+        let n_f = [nf.nx, nf.ny, nf.nz];
+        let e0 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+        let e1 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
+        let e2 = [p0[0] - p2[0], p0[1] - p2[1], p0[2] - p2[2]];
+        let n_e = |o: &larmorx_freesurfer_surf::aaa::FaceNormCacheEntry| {
+            [nf.nx + o.nx, nf.ny + o.ny, nf.nz + o.nz]
+        };
+        // the centre (`0.33f` times the sum) and the farthest corner's distance, 1 % wider
+        let mut c = [0f32; 3];
+        for p in [p0, p1, p2] {
+            c[0] += p[0];
+            c[1] += p[1];
+            c[2] += p[2];
+        }
+        c = [c[0] * 0.33f32, c[1] * 0.33f32, c[2] * 0.33f32];
+        let mut far2 = 0f32;
+        for p in [p0, p1, p2] {
+            let (x, y, z) = (c[0] - p[0], c[1] - p[1], c[2] - p[2]);
+            let s = x * x + y * y + z * z;
+            far2 = if far2 >= s { far2 } else { s };
+        }
+        let reach = far2.sqrt() * 1.01f32;
+        let nv = |vno: i32| pn[vno as usize].unwrap_or([0.0; 3]);
+        tasks.push(Task {
+            imin: b[0].max(0),
+            imax: b[1].min(w - 1),
+            jmin: b[2].max(0),
+            jmax: b[3].min(h - 1),
+            kmin: b[4].max(0),
+            kmax: b[5].min(d - 1),
+            p0,
+            p1,
+            p2,
+            n_f,
+            n: [cross(n_f, e0), cross(n_f, e1), cross(n_f, e2)],
+            e: [e0, e1, e2],
+            n_e: [n_e(&nf0), n_e(&nf1), n_e(&nf2)],
+            n_v: [nv(f[0]), nv(f[1]), nv(f[2])],
+            sqr3_e: [sqr3(e0), sqr3(e1), sqr3(e2)],
+            c,
+            reach,
+        });
+    }
+    for &(fno, _) in cands {
+        for vno in mris.face(fno).v {
+            pn[vno as usize] = None;
+        }
+    }
+    Ok(tasks)
+}
+
+/// The distances of `tasks` into `dist` (`i`-major: column, row, slice), the columns split between
+/// threads.
+fn run_distances(
+    tasks: &[Task],
+    md: &DefectVolume<u8>,
+    dist: &mut [f32],
+    hu: usize,
+    du: usize,
+    n_threads: usize,
+) {
+    let col = hu * du;
+    let wu = if col > 0 { dist.len() / col } else { 0 };
+    if col == 0 || wu == 0 || tasks.is_empty() {
+        return;
+    }
+    let threads = n_threads.max(1).min(wu);
+    let per = wu.div_ceil(threads);
+    let parts: Vec<(usize, &mut [f32])> = dist.chunks_mut(per * col).enumerate().collect();
+    team::run(threads, parts, |(k, part)| {
+        let i0 = (k * per) as i32;
+        let i1 = i0 + (part.len() / col) as i32;
+        distances(tasks, md, part, i0, i1, hu, du);
+    });
 }
 
 /// The distances of every task over the columns `i0..i1` (`part`, `i`-major), each task in turn

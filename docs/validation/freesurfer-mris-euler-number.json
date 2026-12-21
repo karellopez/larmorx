@@ -2,8 +2,8 @@
  "name": "freesurfer-mris-euler-number",
  "tool": "mris_euler_number (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "13568c14893e",
- "generated": "2026-12-20",
+ "larmorx_commit": "15fe2855ac7b",
+ "generated": "2026-12-21",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_euler_number/: the program and MRISremoveTopologicalDefects) on larmorx-freesurfer-surf (MRISread, MRIScomputeEulerNumber, MRIStopologicalDefectIndex, mrisComputeTangentPlanes, mrisRemoveLink, MRISwritePatch), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_euler_number) and the text its recon-all runs' logs hold for recon-all's calls (oracles/freesurfer-8.2.0/runs/)",
@@ -218,37 +218,37 @@
   {
    "case": "mris_euler_number ds000005",
    "mode": "reproduce",
-   "larmorx_mib": 138.0,
+   "larmorx_mib": 138.3,
    "freesurfer_mib": 134.4
   },
   {
    "case": "mris_euler_number ds000005",
    "mode": "fix",
-   "larmorx_mib": 138.0,
+   "larmorx_mib": 138.3,
    "freesurfer_mib": 134.4
   },
   {
    "case": "mris_euler_number ds004173",
    "mode": "reproduce",
-   "larmorx_mib": 136.6,
+   "larmorx_mib": 136.3,
    "freesurfer_mib": 133.2
   },
   {
    "case": "mris_euler_number ds004173",
    "mode": "fix",
-   "larmorx_mib": 136.3,
+   "larmorx_mib": 137.2,
    "freesurfer_mib": 133.2
   },
   {
    "case": "mris_euler_number ds004173-p",
    "mode": "reproduce",
-   "larmorx_mib": 136.4,
+   "larmorx_mib": 137.2,
    "freesurfer_mib": 132.6
   },
   {
    "case": "mris_euler_number ds004173-p",
    "mode": "fix",
-   "larmorx_mib": 136.2,
+   "larmorx_mib": 137.4,
    "freesurfer_mib": 132.6
   }
  ],
@@ -257,18 +257,18 @@
    {
     "threads": 1,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 2.82,
-    "port_s": 2.81,
+    "rounds": 11,
+    "freesurfer_s": 2.57,
+    "port_s": 2.6,
     "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.337,
-      0.382
+      0.314,
+      0.343
      ],
      "port": [
-      0.338,
-      0.376
+      0.311,
+      0.34
      ]
     },
     "exit_ok": true
@@ -276,18 +276,18 @@
    {
     "threads": 4,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 2.27,
-    "port_s": 2.36,
+    "rounds": 11,
+    "freesurfer_s": 2.11,
+    "port_s": 2.24,
     "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.273,
-      0.303
+      0.252,
+      0.279
      ],
      "port": [
-      0.271,
-      0.318
+      0.26,
+      0.293
      ]
     },
     "exit_ok": true
@@ -295,23 +295,23 @@
    {
     "threads": 8,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 2.16,
-    "port_s": 2.3,
+    "rounds": 11,
+    "freesurfer_s": 2.13,
+    "port_s": 2.22,
     "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.252,
-      0.281
+      0.261,
+      0.276
      ],
      "port": [
-      0.275,
-      0.307
+      0.262,
+      0.293
      ]
     },
     "exit_ok": true
    }
   ],
-  "beside": "track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b40459d6, 12:02-12:03"
+  "beside": "build 1936ee0c (main f51e3847 = batch 163 merged; the code of 15fe2855), 11 rounds 05:29-05:31; beside: track D's relay 74 and the clean room's relay 35 (machine load 10 to 16), none of track C's runs"
  }
 }

@@ -1243,3 +1243,82 @@ the three ventricle registrations are most of the run, and their length does not
 morph and the label intensities identical at every count. Other runs on the machine meanwhile: tracks C's and D's
 probes and replays, this relay's ds000005 `mlvs` probe (one thread, during the 8-thread pair), load 5 to 25. FreeSurfer
 gains nothing from 8 threads over 4 on this call (its ventricle steps are mostly serial); neither does the port.
+
+## `-align`: the linear branch, `-secondpassrenorm`, `-read_lta`, the reinitialisation (relay 77)
+
+`-align` (and `-align-cross-sequence`) renormalizes the atlas by structure alignment before the registration, through
+the linear transform (`GCAcomputeRenormalizationWithAlignment`'s branch for a transform that is not a morph,
+`utils/gca.cpp` 15228-15418), then reinitialises the morph with the structures' transforms (`GCAMreinitWithLTA`,
+`utils/gcamorph.cpp` 11995). Ported in relay 77 (fs.gca `renorm_align.rs`, `renorm_linear.rs`, `gcam_reinit.rs`; the
+atlas crate's `renormalize_by_alignment`):
+
+- **The structure volumes are reused.** FreeSurfer clones the image into the same two volumes (`mri_seg`,
+  `mri_labels`) for every structure (`MRIclone` into an existing volume copies only the header), and
+  `GCAbuildMostLikelyVolumeForStructure` leaves a voxel whose prior point has no labels, or whose node has no class of
+  its label, as it was: such voxels keep an earlier structure's value. The port keeps both volumes from structure to
+  structure (`LinearState`).
+- **The determinant carries over.** A structure whose transform comes from the caller's array (`-read_lta`) does not
+  compute a determinant; the fit's flag (2: its transform goes into the array and initialises the morph) uses the
+  determinant of the last structure aligned before it (-1 before any). An array written by `LTAwrite` holds no labels
+  (`LTAreadEx` reads none), so no structure is found in it: every structure is aligned again; only the
+  reinitialisation reads the array (its transforms apply to the nodes of label 0).
+- **The cerebral cortex takes the white matter's transform only with an array.** Its transform is the white matter's of
+  its side when that one was fitted and stored; transforms are stored only when the caller gives an array, so the first
+  call of `-secondpassrenorm` (without one) moves the cortex by the voxel transform (the identity here).
+- **`GCAMreinitWithLTA`'s numbers are `float`s.** Its RMS values, their change in percent, the step (`min_dt`) and
+  `orig_dt` are `float` variables: the step is rounded to `float` before it is taken (7,798.784180 against the
+  double's 7,798.784000 on the small case), and `parms->dt` is set back to the `float` of its value at the end, so the
+  following registration starts from that (55.488001 against 55.488000 at its first step). The port keeps the same
+  `float`s. The average of the array's transforms it computes is never used (its product is overwritten).
+- **A structure on the volume's last column, row or slice: memory contents (FS-53).** Farid's step takes the source's
+  central differences at every sample with `MRIgetVoxVal`, which checks only negative indices: at the last slice it
+  reads past the volume's buffer. On the small renormalization case through `renorm.lta` (the atlas fills the 32^3
+  volume) three official runs of the same command gave three different first determinants for the left pallidum
+  (0.850, 0.849, 0.837). The port notes FS-53 there (`reproduce`: 0 for memory it cannot know; by default the volume's
+  outside value). The probe's cases therefore use `renorm_out.lta` (the transform grown by 1.3: the structures keep 3
+  voxels from every face); `renorm-lin-edge` and `renorm-lin-in` stay as `MEMORY_CASES` (counted, never compared). A
+  head's structures never reach its faces.
+- **FS-1418** (new): a structure's transform from `-read_lta`'s array that cannot be inverted gives no moved volume,
+  which FreeSurfer then uses (a crash). Corrected: a clear stop (status 1); `reproduce`: status 139.
+
+Not ported yet (status 1, "is not ported yet"): `DIAG_VERBOSE`'s checks after the renormalization (`gcam.lta`,
+`s.mgz`, `a.mgz`, `sa.mgz`; FreeSurfer crashes when `gcam.lta` is missing), `-align` with `-W` or `-write_grad` and
+`-bigventricles` (the renormalization's log kept open through the ventricles' registration), and in the
+reinitialisation the binary term, an array of no transforms and an array whose labels no node has.
+
+program.py (4 threads, both modes): 18 `-align` cases on the renormalization case, the 16 comparable ones identical in
+`reproduce`
+(`lin`, `-secondpassrenorm`, `-align-after -align` (the sequential renormalization with the scales), `-write_gca`,
+`EXIT_AFTER_INT`, `FS_USE_HISTO_COMBOS`, `-W`, `-write_grad`, `-read_lta` with and without the file, the
+reinitialisation alone, with `-W`, `-secondpassrenorm`, `-uncompress`, `-read_lta` and a longer schedule); `fix`
+identical where no defect is noted (FS-874 with `-W`, FS-01 for the missing array's message); the 2 memory cases
+counted apart. The whole small suite (135 cases at 4 threads): `reproduce` 133 identical and 2 memory, `fix` 80
+identical and 53 different with a notice.
+`tests/mri_ca_register_official.rs`'s `align_gives_the_official_outputs` pins the official outputs (the morph, the
+array, the label intensities, both streams).
+
+## Speed of `-align` (relay 77)
+
+The first port of the structure step checked FreeSurfer's `MRIareNonzeroInNbhd` voxel by voxel in each border pass, as
+FreeSurfer does: a window of up to 11^3 voxels for each of the 16.7 million voxels of a head, per structure. The port
+took about 28 minutes at 4 threads on ds000005's call against FreeSurfer's 11 minutes at one thread. The port now
+answers the window test for every voxel at once (three passes of a sliding count along the axes, over the window
+clipped to the volume as FreeSurfer's index tables clamp it: the same answers), and skips the structure volume's
+`MRIsegment`, whose result FreeSurfer never reads (kept where it could end the program: an axis above 32,768 voxels).
+The structure volumes and their labels stay identical (the probe's `mlvs` set, both modes).
+
+Phases of the port at one thread (a scratch build with timers, ds000005): the 27 structures about 143 s (about 5 s
+each: the structure volume 2.8 s, Farid's alignment and the erosions 1.2 s, the moved volume 0.8 s, the histogram 0.25
+s), the reinitialisation 27 s, the short registration about 30 s. The structure volume, built 29 times, is the next
+place to gain (each voxel's most likely class computed once per call; FreeSurfer computes it in every build).
+
+`validation/probes/fs-speed/time_ca_register.sh` with `ALIGN=-align` (ds000005's recorded call with `-align` in place
+of `-align-after`, `-levels 1 -n 1`; the port at e6c6faac, `reproduce`; one round per count, FreeSurfer then the port,
+under the timing lock; other agents' builds and probes on the machine, load 13 to 32): 8 threads FreeSurfer 484.7 s,
+the port 169.0 s; 4 threads 445.4 s and 166.1 s; 1 thread 483.4 s and 191.7 s. The morph and the label intensities
+identical at every count. Neither side gains much from threads on this call: FreeSurfer's renormalization by
+alignment and the reinitialisation's linear steps run on one thread (so do the port's).
+
+`validation/probes/fs-careg/time_align.sh` (the renormalization case through `renorm_out.lta`, 5 rounds per count,
+alternating; load 19 to 70): medians FreeSurfer / the port 1 thread 1.20 / 0.62 s, 4 threads 1.15 / 0.66 s, 8 threads
+1.26 / 0.79 s. The port is faster at every count on both.

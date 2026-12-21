@@ -30,6 +30,7 @@ pub mod mris_remesh;
 pub mod mris_remove_intersection;
 pub mod mris_smooth;
 pub mod mris_sphere;
+pub mod mris_topo_fixer;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -80,5 +81,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_fix_topology::main::NAME,
         run: mris_fix_topology::main::run,
+    },
+    Program {
+        name: mris_topo_fixer::main::NAME,
+        run: mris_topo_fixer::main::run,
     },
 ];

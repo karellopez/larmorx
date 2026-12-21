@@ -22,7 +22,7 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt, sqrt64, sub, sub64};
 use larmorx_freesurfer_core::utils::{LogicProblemResponse, cope_with_logic_problem2};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
-use larmorx_freesurfer_surf::cols::PosRip;
+use larmorx_freesurfer_surf::cols::{PosRip, Ring};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
@@ -349,6 +349,24 @@ pub fn normalized_spring_term(
     if fzero(l_spring) {
         return NO_ERROR;
     }
+    let pr = PosRip::of(mris);
+    normalized_spring_term_with(g, out, mris, l_spring, &pr, None)
+}
+
+/// [`normalized_spring_term`] with the positions' and rip flags' columns of the surface as it is
+/// now (`pr`) and, when given, its 1-hop lists in one array (`ring`, [`Ring::of`]): the same
+/// values (relay 73 of track D: one set of columns for several terms of a step).
+pub fn normalized_spring_term_with(
+    g: &Globals,
+    out: &mut dyn Write,
+    mris: &mut Mris,
+    l_spring: f64,
+    pr: &PosRip,
+    ring: Option<&Ring>,
+) -> i32 {
+    if fzero(l_spring) {
+        return NO_ERROR;
+    }
     let dist_scale = spring_scale(mris);
     let num = f64::from(topology::valid_vertices(mris));
     let n = nverts(mris);
@@ -356,7 +374,7 @@ pub fn normalized_spring_term(
         // `dot_avg` 0/num, nothing to change
         return NO_ERROR;
     }
-    let pr = PosRip::of(mris);
+    let ring = ring.filter(|r| r.off.len() == n + 1);
     // relay 70 of track D (speed): each part of the vertices on its own thread, its vertices'
     // terms added to their own gradients; the dot products' terms come back in vertex order and
     // are summed here as FreeSurfer's loop sums them, so the result is the one thread's at any
@@ -381,11 +399,15 @@ pub fn normalized_spring_term(
                 continue;
             }
             let c = pr.pos[vno];
-            let vnum = usize::try_from(tops[vno].vnum).unwrap_or(0);
-            let list: &[i32] = if vnum == 0 {
-                &[]
+            let list: &[i32] = if let Some(r) = ring {
+                r.list(vno)
             } else {
-                &tops[vno].v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
+                let vnum = usize::try_from(tops[vno].vnum).unwrap_or(0);
+                if vnum == 0 {
+                    &[]
+                } else {
+                    &tops[vno].v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..vnum]
+                }
             };
             // plain arithmetic first: the same operations in the same order give the same bits
             // unless a NaN arises, and a NaN reaches the sum (a difference or sum with a NaN is

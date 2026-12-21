@@ -140,16 +140,6 @@ pub(crate) fn vface(mris: &Mris, vno: usize, n: usize) -> usize {
     usize::try_from(f).expect("a face number outside the surface")
 }
 
-/// The vertex's corner in its `n`-th face.
-pub(crate) fn vcorner(mris: &Mris, vno: usize, n: usize) -> usize {
-    usize::from(
-        mris.topology(vno)
-            .n
-            .as_ref()
-            .expect("VERTEX_TOPOLOGY::n is NULL")[n],
-    )
-}
-
 /// A vertex's first `count` neighbours, read in place ([`nbrs`] without the list's copy; speed,
 /// relay 60 of track A).
 pub(crate) fn nbrs_iter(mris: &Mris, vno: usize, count: i32) -> impl Iterator<Item = usize> + '_ {
@@ -1669,24 +1659,22 @@ pub(crate) fn reports_degenerate(s: MrisStatus) -> bool {
 #[inline]
 pub(crate) fn vertex_normal(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
 ) -> Option<([f32; 3], f32)> {
-    if let Some(r) = vertex_normal_plain(sg, mris, k, ripped, face, xyz) {
+    if let Some(r) = vertex_normal_plain(sg, vt, ripped, face, xyz) {
         return r;
     }
-    vertex_normal_sse(sg, mris, k, ripped, face, xyz)
+    vertex_normal_sse(sg, vt, ripped, face, xyz)
 }
 
 /// [`vertex_normal`] with SSE's NaN rules ([`add`], [`mul`], ...), for a vertex where a NaN arose.
 #[inline(never)]
 fn vertex_normal_sse(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
@@ -1694,13 +1682,15 @@ fn vertex_normal_sse(
     let mut snorm = [0.0f32; 3];
     let mut area = 0.0f32;
     let mut count = 0;
-    for n in 0..usize::from(mris.topology(k).num) {
-        let fno = vface(mris, k, n);
+    for n in 0..usize::from(vt.num) {
+        let f = vt.f.as_deref().expect("VERTEX_TOPOLOGY::f is NULL")[n];
+        let fno = usize::try_from(f).expect("a face number outside the surface");
         if ripped(fno) {
             continue;
         }
         count += 1;
-        let (a, b, c) = corners(&face(fno), vcorner(mris, k, n));
+        let corner = usize::from(vt.n.as_deref().expect("VERTEX_TOPOLOGY::n is NULL")[n]);
+        let (a, b, c) = corners(&face(fno), corner);
         let (p0, p1, p2) = (xyz(a), xyz(b), xyz(c));
         let norm = normal_face(sg, p0, p1, p2);
         snorm[0] = add(snorm[0], norm[0]);
@@ -1728,8 +1718,7 @@ fn vertex_normal_sse(
 #[inline]
 fn vertex_normal_plain(
     sg: &SurfGlobals,
-    mris: &Mris,
-    k: usize,
+    vt: &VertexTopology,
     ripped: &impl Fn(usize) -> bool,
     face: &impl Fn(usize) -> [i32; 3],
     xyz: &impl Fn(usize) -> [f32; 3],
@@ -1747,7 +1736,6 @@ fn vertex_normal_plain(
     let (mut sx, mut sy, mut sz) = (0.0f32, 0.0f32, 0.0f32);
     let mut area = 0.0f32;
     let mut count = 0;
-    let vt = mris.topology(k);
     let (fl, nl) = (vt.f.as_deref(), vt.n.as_deref());
     for n in 0..usize::from(vt.num) {
         let f = fl.expect("VERTEX_TOPOLOGY::f is NULL")[n];
@@ -1996,9 +1984,13 @@ fn normals_round_par(
         };
         let mut next = Vec::new();
         for &k in mine {
-            match vertex_normal(sg, mris, k, &|f| frip[f] != 0, &|f| faces[f], &|v| {
-                [vx[v], vy[v], vz[v]]
-            }) {
+            match vertex_normal(
+                sg,
+                mris.topology(k),
+                &|f| frip[f] != 0,
+                &|f| faces[f],
+                &|v| [vx[v], vy[v], vz[v]],
+            ) {
                 Some((snorm, a)) => {
                     let a = vertex_area_share(sg, a);
                     let i = k - lo;
@@ -2055,6 +2047,28 @@ pub(crate) fn sphere_distance(vi: &SphereInfo, vi2: &SphereInfo) -> f32 {
         return 0.0;
     }
     let [x2, y2, z2] = vi2.unnormalized;
+    // relay 73 of track D (speed): `XYZApproxAngle_knownLength` in plain arithmetic first (the
+    // same operations in the same order: the same bits unless a NaN arises, and a NaN anywhere
+    // reaches the result), the SSE-rule computation only for a NaN result
+    {
+        let n = &vi.normalized;
+        let dot = ((f64::from(n.x) * f64::from(x2) + f64::from(n.y) * f64::from(y2))
+            + f64::from(z2) * f64::from(n.z)) as f32;
+        let mut norm = vi2.length;
+        if dot.abs() > norm {
+            norm = dot.abs();
+        }
+        let acos_input = f64::from(dot / norm);
+        let angle = if acos_input < f64::from(0.99f32) {
+            larmorx_core::math::acos(acos_input) as f32
+        } else {
+            (2.0 * (1.0 - acos_input)).sqrt() as f32
+        };
+        let d = angle.abs() * vi.length;
+        if !d.is_nan() {
+            return d;
+        }
+    }
     let angle = larmorx_freesurfer_core::matrix_ops::xyz_approx_angle_known_length(
         &vi.normalized,
         x2,
@@ -2718,6 +2732,30 @@ pub(crate) fn avg_dist(
     // added in the ranges' order: the one thread's sums at any count
     let ranges = romp_partials(0, mris.nvertices);
     let parts = crate::par::map_ranges(threads, &ranges, mris, |mris, lo, hi| {
+        // relay 73 of track D (speed): plain arithmetic first (the same operations in the same
+        // order: the same bits unless a NaN arises, and a NaN in a sum stays there), the range
+        // again with SSE's NaN rules only when a sum came out NaN
+        let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
+        for vno in lo..hi {
+            if ripped(vno) {
+                continue;
+            }
+            let vnum = i32::from(mris.topology(vno).vnum);
+            for (m, vno2) in nbrs_iter(mris, vno, vnum).enumerate() {
+                if ripped(vno2) {
+                    continue;
+                }
+                let d = f64::from(dist(vno, m));
+                sum += d;
+                // `Sum2 += d*d` (compiled as `d*d + Sum2`: the operands' order matters only for
+                // a NaN, which the second pass gives)
+                sum2 += d * d;
+                n += 1.0;
+            }
+        }
+        if !(sum.is_nan() || sum2.is_nan()) {
+            return (sum, sum2, n);
+        }
         let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
         for vno in lo..hi {
             if ripped(vno) {
@@ -2730,7 +2768,6 @@ pub(crate) fn avg_dist(
                 }
                 let d = f64::from(dist(vno, m));
                 sum = add64(sum, d);
-                // `Sum2 += d*d` compiled as `d*d + Sum2`
                 sum2 = add64(mul64(d, d), sum2);
                 n = add64(n, 1.0);
             }

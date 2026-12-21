@@ -3029,6 +3029,8 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: reading the file norm_offset.plt (which the same step writes) ends the program at the end of the file ('Did not fscanf 3 items', status 1) unless the file's last line is the last label; corrected: the reading stops at the end of the file";
     FS_1416 = "FS-1416", "FreeSurfer", true,
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
+    FS_1418 = "FS-1418", "FreeSurfer", true,
+        "mri_ca_register -align -read_lta with an array holding a structure's transform that cannot be inverted: the structure's moved volume is missing and FreeSurfer uses it (a crash); corrected: a clear stop, status 1";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -3757,6 +3759,22 @@ defects! {
         "a surface deformation's error sum taken while the surface's current distances are freed (mris_sphere -adaptive without -q: the adaptive step's error after its momentum step) reads the missing distances and crashes (signal 11); larmorx computes them first by default (the correction FREESURFER_fix_mrisComputeDistanceError gives), with a notice; reproduce: the crash's status";
     FS_1535 = "FS-1535", "FreeSurfer", true,
         "a surface deformation's error sum with a nonlinear distance weight (mris_sphere -NLDIST) counts the tangential spring energy in place of the nonlinear distance error (the error's routine returns the other term), so the steps chosen by the error sum ignore the distances it weighs: larmorx counts the nonlinear distance error by default (rule A); reproduce: the tangential spring energy";
+    FS_1536 = "FS-1536", "FreeSurfer", true,
+        "mris_sphere -expand: the expansion before the inflation has no target weight, so its step count is not a number (-2147483648 on x86-64), and with no inflation averages (the default) its spring weight becomes NaN (0 x sqrt(0/0)): the inflation then moves every vertex to NaN and the program crashes (signal 11); with -iavgs of 1 or more the step count wraps the start time and the next round runs 2^31 steps (practically endless): larmorx takes no expansion step and keeps the spring weight by default (rule A), noted; reproduce: FreeSurfer's numbers, the crash's status, an error where the endless round begins";
+    FS_1537 = "FS-1537", "FreeSurfer", true,
+        "mris_sphere -T: when the transform or the volume cannot be read, the error message's format has two %s but is given only the file's name, so the second prints whatever the next argument's register holds ((null) in every observed run: <file>: could not load (null)): larmorx prints mris_sphere: could not load <file> by default, noted (reproduce: the observed message)";
+    FS_1538 = "FS-1538", "FreeSurfer", true,
+        "mris_sphere -vnum with 200 rings or more: the official build writes the per-ring sample counts past the end of a 200-entry table; from 458 rings the quick sphere (-q) without -dist computes the whole sphere and then aborts (*** stack smashing detected ***, exit status 134, no output surface), and from 2,110 rings (2,118 with -dist; 2,112 without -q, where 100 rings or more otherwise end in the sampling's own error) it crashes (signal 11) before the computation (observed with a count of 4; other counts can change the crash); larmorx runs the sphere by default (rule A: the ring counts beyond the array change nothing below those sizes), noted; reproduce: the abort and the crash at those sizes";
+    FS_1539 = "FS-1539", "FreeSurfer", true,
+        "mris_sphere without -name takes the base name from the output file's name after its first dot, copied into a 1,024-byte buffer that the official build checks: a base name of 1,024 bytes or more aborts it before the surface is read (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (the output's own name then fails as FS-126 says), noted; reproduce: the abort";
+    FS_1540 = "FS-1540", "FreeSurfer", true,
+        "mris_sphere without -name copies the output file's last name part into a 1,024-byte buffer with no check: a part of 1,024 bytes or more overruns it; below about 2,400 bytes nothing observed changes (the run continues, and the output's name then fails as FS-126 says), beyond that (a length that depends on the environment and the other arguments) the program crashes (signal 11) or aborts; larmorx copies the name whole, and reproduce gives the shorter names' outcome, noted";
+    FS_1541 = "FS-1541", "FreeSurfer", true,
+        "mris_topo_fixer with an option that takes a value given last, without it: the numeric options (-mri, -curv, -qcurv, -unmri, -pct, -nmin, -loop_pct, -smooth, -match, -seed, -V) crash (signal 11), and -orig_name or -out_name take no name and the program goes on with the environment's first variables as its subject and hemisphere; larmorx gives a clear error by default (mris_topo_fixer: option <opt> needs a value, status 1); reproduce: the crash, and for the two names the same clear error with a notice (the environment's order is not known)";
+    FS_1542 = "FS-1542", "FreeSurfer", true,
+        "mris_topo_fixer with no subject and no hemisphere after its options takes the environment's first variable as the hemisphere (and (null) as the subject), so its error names a surface such as <SUBJECTS_DIR>/(null)/surf/<variable>.orig; larmorx names (null) for both by default and in reproduce (the environment's order is not known), noted";
+    FS_1543 = "FS-1543", "FreeSurfer", true,
+        "mris_topo_fixer copies SUBJECTS_DIR into a 1,024-byte buffer that the official build checks: a value of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the value whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,
@@ -3865,6 +3883,16 @@ defects! {
         "mris_fix_topology aborts (status 134) when the brain or white-matter volume's name it builds is 1,020 bytes or more long before .mgz is added (its 1,024-byte buffer); larmorx uses the whole name by default";
     FS_1528 = "FS-1528", "FreeSurfer", true,
         "mris_fix_topology's per-defect white, gray, border and gradient histograms count a value whose bin is just past the last (a white or gray value of 255.5 or more, a gradient rounded past the range) one place past their counts (memory the program does not own); larmorx counts it in the last bin by default (reproduce: dropped), noted";
+    FS_1529 = "FS-1529", "FreeSurfer", true,
+        "mris_fix_topology's genetic search reads its white and gray intensity histograms outside their 256 bins when a defect's volume holds an intensity below -0.5 (or a mean past the last bin): memory the program does not own; larmorx reads the nearest bin, in both modes, noted";
+    FS_1530 = "FS-1530", "FreeSurfer", true,
+        "mris_fix_topology's genetic search stores each sampled intensity of a defect's volume as a byte without a range check: an intensity outside 0 to 255 after truncation (a float volume) is a conversion C leaves undefined, the low byte on x86-64; larmorx clamps it to 0 to 255 by default (reproduce: the low byte), noted";
+    FS_1561 = "FS-1561", "FreeSurfer", true,
+        "mris_fix_topology's messages for the weights set through FS_QCURV, FS_CURV, FS_MRI and FS_UNMRI (setting <name> = <value>) print the weight in force before the setting (1.000), not the value set; larmorx prints the value set by default (reproduce: 1.000), noted";
+    FS_1562 = "FS-1562", "FreeSurfer", true,
+        "mris_fix_topology's genetic search clusters the defect's crossing edges in fixed-size lists (room for 25 more edges at a vertex than its neighbours in the corrected surface, 40 clusters around an edge) and writes past them when a vertex or an edge has more (memory the program does not own); larmorx's lists grow, in both modes, noted";
+    FS_1563 = "FS-1563", "FreeSurfer", true,
+        "mris_fix_topology's genetic search smooths a candidate patch (smoothing types 2 and above, -ga's type 2) from the offsets of every other neighbour of a vertex, divided by the neighbour count rounded up to even (about half the mean offset): kept (rule D: whether the full mean finds better patches is measured once the program is complete)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

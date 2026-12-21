@@ -53,3 +53,22 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   §2). The three defect files identical in all 36 steps in both modes (the replays with
   `-diagonly`). The wrapper takes the mode in its own text: the replay tool passes recon-all's
   recorded environment to its command, not the caller's.
+- Relay 73 (2026-12-21): the dump `FIXTOPO4` adds, per defect after its edge table, the genetic search's start
+  (`-seed 1234`'s `setRandomSeed` at the probe's start, `-ga`'s parameters): its limits, the three defect volumes
+  (extent, geometry, every voxel), the recorded vertex states, the clusters of the original edges and the first
+  `max_patches` orders (the random draws in the search's order; the fitness, which draws nothing, left out).
+  `reproduce`: SAME on all 36 steps. `FIXTOPO5` adds each first patch's retessellation as the fitness begins
+  (`retessellateDefect`, `detectDefectFaces`, `computePatchEulerNumber`, `orientDefectFaces`: Euler number, counts,
+  edges, vertices with `undefval`, oriented faces, the surface's face count) and the state put back after it (the
+  face count). The all-steps result of both modes is in track C's NOTES (relay 73). Never edit `cmpdump.py` while a
+  run compares with it (relay 73's first fix-mode run was spoiled that way).
+- Relay 74: `FIXTOPO6` scores each first patch with FreeSurfer's `mrisDefectPatchFitness` (`probe_fitness`, its body
+  with records: the retessellation, the fitness and terms, the patch vertices' positions, normals and curvatures, the
+  defect vertices' displacements, the use counts and vertex fitnesses; the signed distance volume per defect), with
+  `-ga`'s `smooth` 2 and `match` 1. `reproduce`: SAME on all 36 steps (5.2 to 11.4 million records each).
+  `fitdiff.py <fs dump> <port dump>` measures how far the fitnesses lie apart (the default mode's correctly rounded
+  maths against glibc's): patches differing, the largest absolute and relative differences, defects whose best first
+  patch changes.
+- Timing (relay 74): a replay wrapper that, on the rebuilt subject, runs `fsfixtopo state` (`OMP_NUM_THREADS=1`) and
+  `fs_fixtopo_state` with `FIXTOPO_THREADS` 1, 4 and 8 alternately for 3 rounds, timing each and comparing each port
+  dump with FreeSurfer's (`cmpdump.py`); `FIXTOPO_THREADS` sets the example's fitness thread count (default 1).

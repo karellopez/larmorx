@@ -17,12 +17,15 @@
 //! [`timestep`] (`MRISmomentumTimeStep`), for `mris_smooth`'s `-g` path; relay 69 of track C
 //! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`; relay 72 of track D
 //! [`areaterms`] (the area, nonlinear area and convexity terms) and [`integrate`]
-//! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`.
+//! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`; relay 73 of track
+//! D [`expand`] (`MRISexpandSurface`, `mris_sphere -expand`'s path).
 #![forbid(unsafe_code)]
 
+pub mod addface;
 pub mod areaterms;
 pub mod curv;
 pub mod dxyz;
+pub mod expand;
 pub mod extract;
 pub mod hinges;
 pub mod inflate;

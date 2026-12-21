@@ -17,6 +17,7 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{div, div64, mul64, sqrt, sqrt64};
 use larmorx_freesurfer_core::utils::file_name_path;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
+use larmorx_freesurfer_surf::cols::PosRip;
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::{
@@ -24,7 +25,7 @@ use larmorx_freesurfer_surf::{
     valfile, valmarks,
 };
 
-use larmorx_core::defects::FS_1307;
+use larmorx_core::defects::{FS_1307, FS_1536};
 
 use crate::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM, IntegrationParms,
@@ -577,6 +578,13 @@ pub fn inflate_to_sphere(
         metric::clear_curvature(mris);
     }
     let base_dt = parms.dt;
+    // relay 73 of track D (speed): the 1-hop lists in one array while the steps change none (no
+    // tearing without `explode`), the positions' columns once per step for the convexity and the
+    // normalized spring terms (no term between them moves a vertex)
+    if parms.explode_flag == 0 {
+        sg.ring_retain(mris);
+    }
+    let columns = parms.l_convex != 0.0 || parms.l_spring_norm != 0.0;
     while n_averages >= 0 {
         parms.n_averages = n_averages;
         let root = larmorx_freesurfer_core::sse::add(sqrt(n_averages as f32), 1.0);
@@ -595,13 +603,47 @@ pub fn inflate_to_sphere(
                 parms.explode_flag,
             );
             dxyz::expansion_term(g, io.out, mris, f64::from(parms.l_expand));
-            crate::areaterms::convexity_term(g, io.out, mris, f64::from(parms.l_convex));
+            let pr = columns.then(|| PosRip::of(mris));
+            match &pr {
+                Some(pr) => crate::areaterms::convexity_term_with(
+                    g,
+                    io.out,
+                    mris,
+                    f64::from(parms.l_convex),
+                    pr,
+                    sg.ring.as_ref(),
+                ),
+                None => {
+                    crate::areaterms::convexity_term(g, io.out, mris, f64::from(parms.l_convex))
+                }
+            };
             dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
             props7::average_gradients(g, sg, io, mris, n_averages);
             dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
-            dxyz::normalized_spring_term(g, io.out, mris, f64::from(parms.l_spring_norm));
+            match &pr {
+                Some(pr) => dxyz::normalized_spring_term_with(
+                    g,
+                    io.out,
+                    mris,
+                    f64::from(parms.l_spring_norm),
+                    pr,
+                    sg.ring.as_ref(),
+                ),
+                None => {
+                    dxyz::normalized_spring_term(g, io.out, mris, f64::from(parms.l_spring_norm))
+                }
+            };
             let delta_t = time_step(g, sg, io, dir, mris, parms)?;
             props4::track_total_distance(mris, false);
+            if parms.l_spring.is_nan() && g.notices.reproduce() {
+                // FS-1536 (-expand): the NaN spring weight has moved the vertices to NaN, and
+                // FreeSurfer's metric properties crash in the fast arctangent (signal 11)
+                g.notices.add(
+                    &FS_1536,
+                    "the inflation's spring weight is NaN: FreeSurfer's metric properties crash on the NaN positions (signal 11)",
+                );
+                return Err(Fatal::Exit(139));
+            }
             mp::compute_metric_properties(g, sg, io, mris)?;
             compute_sse(g, sg, io, mris, parms)?;
             rms = radial(g, mris);
@@ -637,6 +679,7 @@ pub fn inflate_to_sphere(
         n_averages /= 4;
     }
     sg.mp_release();
+    sg.ring_release();
     let _ = write!(io.out, "\nspherical inflation complete.\n");
     if dwrite {
         parms.fp = None;

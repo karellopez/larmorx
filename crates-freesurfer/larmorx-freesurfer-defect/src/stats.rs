@@ -84,7 +84,7 @@ fn fvox(g: &mut Globals, err: &mut dyn Write, mri: &Mri, x: i32, y: i32) -> Resu
 }
 
 /// `mriSurfaceRASToVoxel(x, y, z)` (the voxel, 0s when the conversion gave none).
-fn to_voxel(
+pub(crate) fn to_voxel(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,

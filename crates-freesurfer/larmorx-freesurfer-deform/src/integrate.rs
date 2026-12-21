@@ -12,6 +12,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_1538;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -383,6 +384,9 @@ pub fn integrate(
     }
     project_surface(g, sg, io, mris)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
+    // relay 73 of track D (speed): the 1-hop lists in one array for the averaging while the
+    // steps change none (released before each return)
+    sg.ring_retain(mris);
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -511,6 +515,7 @@ pub fn integrate(
         t += 1;
     }
     let _ = delta_t;
+    sg.ring_release();
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
     Ok(parms.t - parms.start_t)
 }
@@ -628,6 +633,58 @@ fn sampled_nbrs(mris: &Mris, parms: &IntegrationParms) -> Vec<i32> {
     nbrs
 }
 
+/// What the official `mris_sphere` does after writing the ring sizes past its 200-entry table
+/// (FS-1538; measured on the official build, `validation/probes/fs-sphere/`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Overrun {
+    /// Nothing seen (or corrected).
+    None,
+    /// `reproduce`: the quick sphere aborts when it returns (status 134).
+    AbortAtEnd,
+}
+
+/// FS-1538: `nbhd_size` of 200 rings or more in the quick sphere (`quick`, with or without
+/// `use_dists`) or the unfolding. From 458 rings the quick sphere without distances aborts at
+/// its end; from 2,110 rings (2,118 with distances; the unfolding from 2,112) the official build
+/// crashes before the computation (signal 11). Noted where FreeSurfer's run changes; `reproduce`
+/// gives the abort (returned, for the caller's end) and the crash (here).
+fn ring_overrun(
+    g: &mut Globals,
+    parms: &IntegrationParms,
+    quick: bool,
+    use_dists: bool,
+) -> Result<Overrun, Fatal> {
+    let n = parms.nbhd_size;
+    let crash_from = match (quick, use_dists) {
+        (true, false) => 2110,
+        (true, true) => 2118,
+        (false, _) => 2112,
+    };
+    let crash = n >= crash_from;
+    let abort = !crash && quick && !use_dists && n >= 458;
+    if !crash && !abort {
+        return Ok(Overrun::None);
+    }
+    let what = if crash {
+        "crashes (signal 11) before the computation"
+    } else {
+        "computes the sphere, then aborts (*** stack smashing detected ***, status 134)"
+    };
+    g.notices.add(
+        &FS_1538,
+        format!(
+            "mris_sphere -vnum {n}: FreeSurfer writes the ring sizes past its 200-entry table and {what}"
+        ),
+    );
+    if !g.notices.reproduce() {
+        return Ok(Overrun::None);
+    }
+    if crash {
+        return Err(Fatal::Exit(139));
+    }
+    Ok(Overrun::AbortAtEnd)
+}
+
 /// `<i>: <n> | ` for each sampled size, then a line end.
 fn nbrs_line(mris: &Mris, parms: &IntegrationParms, nbrs: &[i32]) -> String {
     let mut s = String::new();
@@ -646,6 +703,8 @@ fn nbrs_line(mris: &Mris, parms: &IntegrationParms, nbrs: &[i32]) -> String {
 }
 
 /// `MRISquickSphere(mris, parms, max_passes)` (`mris_sphere -q`).
+///
+/// A `nbhd_size` of 200 rings or more: FS-1538 ([`ring_overrun`]).
 ///
 /// A quadrangle file's triangle links removed. Distances are used when `l_dist` or `l_nldist` is
 /// set and `nbhd_size` exceeds the surface's neighbourhood; then the original surface's distances
@@ -672,11 +731,15 @@ pub fn quick_sphere(
     let _ = max_passes;
     let orig_k = sg.neg_area_k;
     let start = Timer::new();
+    // relay 73 of track D (speed): the metric properties' copy kept from call to call, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     toprest::remove_triangle_links(g, sg, io, mris)?;
     let use_dists = (f64::from(parms.l_dist).abs() >= 1e-15
         || f64::from(parms.l_nldist).abs() >= 1e-15)
         && parms.nbhd_size > i32::from(mris.nsize);
     let nbrs = sampled_nbrs(mris, parms);
+    let overrun = ring_overrun(g, parms, true, use_dists)?;
     let dwrite = g.gdiag & DIAG_WRITE != 0;
     let show = g.gdiag & DIAG_SHOW != 0;
     if dwrite {
@@ -766,6 +829,14 @@ pub fn quick_sphere(
         if let Some(fp) = parms.fp.as_mut() {
             let _ = writeln!(fp, "final distance error %{}", f(pct_error, 2));
         }
+    }
+    sg.mp_release();
+    if overrun == Overrun::AbortAtEnd {
+        // FS-1538 (reproduce): the stack check when the quick sphere returns
+        let _ = io
+            .err
+            .write_all(b"*** stack smashing detected ***: terminated\n");
+        return Err(Fatal::Exit(134));
     }
     Ok(())
 }
@@ -914,6 +985,8 @@ const DIST_COEFS: [f32; 3] = [0.1, 1.0, 1.0];
 /// `MRIS_SPHERE_NEW_BEHAVIOR` is set, at most 32 averages), the neighbourhood reset to 3; `final
 /// distance error %<%2.2f>`; the surface projected; with `DIAG_SHOW`/`DIAG_WRITE` the status and
 /// the hours; `MRISunfold() return, current seed <seed>`.
+///
+/// A `nbhd_size` of 200 rings or more: FS-1538 ([`ring_overrun`]).
 pub fn unfold(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -931,9 +1004,13 @@ pub fn unfold(
     }
     let _ = writeln!(io.out, "--------------------");
     let use_nl_area = !fzero(f64::from(parms.l_nlarea));
+    // relay 73 of track D (speed): the metric properties' copy kept from call to call, freed at
+    // the end (the values are the same)
+    sg.mp_retain();
     toprest::remove_triangle_links(g, sg, io, mris)?;
     let start = Timer::new();
     let nbrs = sampled_nbrs(mris, parms);
+    ring_overrun(g, parms, false, false)?;
     let dwrite = g.gdiag & DIAG_WRITE != 0;
     let show = g.gdiag & DIAG_SHOW != 0;
     let unported = |g: &mut Globals, io: &mut Io, what: &str| -> Result<(), Fatal> {
@@ -1093,6 +1170,7 @@ pub fn unfold(
         larmorx_freesurfer_core::random::get_random_seed(g)
     );
     let _ = io.out.flush();
+    sg.mp_release();
     Ok(())
 }
 

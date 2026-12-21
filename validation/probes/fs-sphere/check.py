@@ -124,6 +124,17 @@ CASES = [
     ("missing_o", ["-O"], False),
     ("noinput", ["nosuch.in", "lh.out"], False),
     ("name1024", ["-q", "-name", "y" * 1024, "-a", "8", "lh.in", "lh.out"], False),
+    # relay 74: -vnum of 200 rings or more (FS-1538) and output names of 1,024 bytes or more
+    # without -name (FS-1539, FS-1540; FS-126 at the write)
+    ("vnum250", ["-q", "-vnum", "250", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum458", ["-q", "-vnum", "458", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum2110", ["-q", "-vnum", "2110", "4", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_dist2117", ["-q", "-seed", "3", "-vnum", "2117", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_dist2118", ["-q", "-seed", "3", "-vnum", "2118", "4", "-dist", "0.2", "-a", "8", "lh.in", "lh.out"], False),
+    ("vnum_full100", ["-seed", "5", "-vnum", "100", "4", "-a", "16", "lh.in", "lh.out"], False),
+    ("vnum_full2112", ["-seed", "5", "-vnum", "2112", "4", "-a", "16", "lh.in", "lh.out"], False),
+    ("outbase1100", ["-q", "-seed", "1", "-a", "8", "lh.in", "lh." + "y" * 1100], False),
+    ("outname1100", ["-q", "-seed", "1", "-a", "8", "lh.in", "x" * 1100], False),
     # the port's paths not ported yet, and the diagnostic options: the port only
     ("lm", ["-q", "-lm", "-a", "8", "lh.in", "lh.out"], False),
     ("adaptive", ["-q", "-adaptive", "-a", "8", "lh.in", "lh.out"], False),
@@ -131,14 +142,20 @@ CASES = [
     ("nldistfull", ["-seed", "5", "-NLDIST", "0.3", "-a", "16", "lh.in", "lh.out"], False),
     ("lmfull", ["-seed", "5", "-lm", "-a", "16", "rh.in", "rh.out"], False),
     ("adaptivefull", ["-seed", "5", "-adaptive", "-a", "16", "lh.in", "lh.out"], False),
-    ("expand", ["-q", "-expand", "0.5", "lh.in", "lh.out"], True),
-    ("xform", ["-T", "a.lta", "v.mgz", "-q", "lh.in", "lh.out"], True),
+    # -expand: FreeSurfer crashes in the inflation (FS-1536, signal 11); -T: the transforms (relay 73)
+    ("expand", ["-q", "-expand", "0.5", "-a", "8", "lh.in", "lh.out"], False),
+    ("xform", ["-T", "a.lta", "v.mgz", "-q", "-a", "8", "lh.in", "lh.out"], False),
+    ("xform_ras", ["-T", "t.lta", "v.mgz", "-q", "-a", "8", "lh.in", "lh.out"], False),
+    ("xform_nolta", ["-T", "nosuch.lta", "v.mgz", "-q", "lh.in", "lh.out"], False),
+    ("xform_novol", ["-T", "a.lta", "nosuch.mgz", "-q", "lh.in", "lh.out"], False),
     ("debug", ["-q", "-debug", "-a", "8", "lh.in", "lh.out"], True),
     ("wdiag", ["-q", "-W", "5", "-a", "8", "lh.in", "lh.out"], True),
     ("vdiag", ["-q", "-V", "5", "-a", "8", "lh.in", "lh.out"], True),
     ("debugfull", ["-seed", "5", "-debug", "-a", "16", "lh.in", "lh.out"], True),
     # no seed: FreeSurfer seeds from the clock (FS-04), so only the port's run is shown
     ("unseeded", ["-a", "16", "lh.in", "lh.out"], True),
+    # -expand with inflation averages: FreeSurfer's next round runs 2^31 steps (FS-1536)
+    ("expand_iavgs", ["-q", "-expand", "0.5", "-iavgs", "2", "-a", "8", "lh.in", "lh.out"], True),
 ]  # fmt: skip
 
 
@@ -161,6 +178,8 @@ VOLATILE = [
     (re.compile(r"^#VMPC# mris_sphere VmPeak +\d+$", re.M), "#VMPC# mris_sphere VmPeak X"),
     (re.compile(r"negative triangles  VmPeak \d+$", re.M), "negative triangles  VmPeak X"),
     (re.compile(r"^unfolding took [0-9.]+ hours$", re.M), "unfolding took X hours"),
+    # the case's own folder in a full path (mghRead's message, -T): <name>-fs or <name>-port
+    (re.compile(r"/cases/([^/\s]+)-(?:fs|port)/"), r"/cases/\1-X/"),
 ]  # fmt: skip
 
 
@@ -270,6 +289,17 @@ def main() -> int:
                     continue
                 shutil.copyfile(subjects / sub / "surf" / f"{hemi}.{src}", folder / f"{hemi}.{dst}")
                 given.add(str((folder / f"{hemi}.{dst}").relative_to(root / "in")))
+    # -T's inputs (relay 73): fsaverage's orig.mgz as the volume, ds000005's recorded cc_up.lta
+    # (voxel to voxel) and talairach.xfm.lta as the transforms
+    rec = ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000005-sub-01-classic" / "subjects"
+    xf = rec / "sub-01" / "mri" / "transforms"
+    # (in their own folder, copied only into the cases that name them: the other cases' inputs, and
+    # so their cached runs, stay as they were)
+    (root / "xin").mkdir()
+    for src, dst in ((subjects / "fsaverage" / "mri" / "orig.mgz", "v.mgz"),
+                     (xf / "cc_up.lta", "a.lta"), (xf / "talairach.xfm.lta", "t.lta")):  # fmt: skip
+        shutil.copyfile(src, root / "xin" / dst)
+        given.add(dst)
     only = set(filter(None, a.only.split(",")))
     bad = 0
     for case in CASES:
@@ -285,6 +315,9 @@ def main() -> int:
                 continue
             d = root / f"{name}-{side}"
             shutil.copytree(root / "in", d)
+            for x in ("v.mgz", "a.lta", "t.lta"):
+                if x in args:
+                    shutil.copyfile(root / "xin" / x, d / x)
             if side == "fs":
                 inputs = sorted(p for p in d.rglob("*") if p.is_file())
                 done = oracle_cache.run(

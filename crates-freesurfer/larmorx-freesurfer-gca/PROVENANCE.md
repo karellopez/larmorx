@@ -372,3 +372,11 @@ same bits). `src/gcam_slabs.rs`, `src/gcam.rs`, `src/gcam_energy.rs`, `src/gcam_
 `src/gcam_init.rs`, `src/morph.rs`, `src/renorm_align.rs`, `src/samples.rs`: the parallel steps on
 fs.core's `team` (larmorx's own, a kept pool of threads, as OpenMP keeps its team; no FreeSurfer code)
 and at least 8,192 nodes per thread in the node loops (speed only, the same bits).
+
+Track A's relay 77 (`mri_ca_register -align`; FreeSurfer 8.2.0): `src/renorm_align.rs`:
+`GCAcomputeRenormalizationWithAlignment`'s linear branch (`utils/gca.cpp` 15145-16273: the thresholds for a linear
+transform, the stored transforms `m_by_label` and the cerebral cortex's copies, the array at the end) and
+`GCAseqRenormalizeWithAlignment` (14577-14670); `src/renorm_linear.rs`: the linear branch's structure step
+(15228-15418); `src/gcam_reinit.rs` (new): `utils/gcamorph.cpp` `GCAMreinitWithLTA` (11995-12281),
+`gcamComputeTargetGradient` (12283-12306), `gcamComputeOptimalTargetLinearTransform` (12308-12419),
+`gcamApplyLinearTransform` (12421-12447).

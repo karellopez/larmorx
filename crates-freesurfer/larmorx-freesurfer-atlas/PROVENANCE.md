@@ -75,3 +75,8 @@ structure alignment before the registration (`GCAcomputeRenormalizationWithAlign
 `-align-after` (relay 69), `-renorm`, `-read_intensities`, `-nobright`, `-Z 0`, `-X`/`-L` (relay 71), `-gsmooth`
 (relay 72: fs.gca's `gca_smooth.rs`), `-L` with a morph registration and relabelling (`-relabel`,
 `-relabel_avgs`, with `-X` too: fs.gca's `gcam_compute_labels`) (relay 72).
+
+Track A's relay 77 (FreeSurfer 8.2.0's `mri_ca_register/mri_ca_register.cpp`): main's `-align` branch (1050-1240:
+the log, `-read_lta`, the cross-sectional and longitudinal renormalizations, `-secondpassrenorm`, `-write_gca`, the
+array written, the reinitialisation; `renormalize_by_alignment`, `align_passes`) and `-align-after`'s sequential
+renormalization with the scales (1498-1504).

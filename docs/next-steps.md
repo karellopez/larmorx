@@ -239,6 +239,15 @@ reset on, **one agent at a time**, to save usage:
   (fs.core's `team`), as OpenMP keeps its team, instead of starting threads at each of thousands of steps. -align
   started: Farid's alignment (`farid.rs`, probe `validation/probes/fs-farid`) and one structure's most likely volume
   (`renorm_linear.rs`) ported and identical to FreeSurfer's; the linear branch, -secondpassrenorm and -read_lta follow.
+  Track A's relay 77 (batch 164): -align complete: the linear renormalization by structure alignment (Farid's method,
+  the structure volumes, the array of transforms), -secondpassrenorm (the sequential renormalization), -align-after
+  after -align, -read_lta, -write_gca, the morph reinitialised with the array; 18 probe cases (16 identical in
+  reproduce, 2 that read memory past the volume: FS-53, which has no register row yet: "`mri_ca_register -align` with
+  a structure on the volume's last column, row or slice: Farid's alignment takes central differences past the
+  buffer; three official runs gave 0.850, 0.849 and 0.837 for one determinant; a head's structures never reach the
+  faces"); FS-1418; faster than FreeSurfer at 1, 4 and 8 threads (ds000005's call with -align: 191.7 / 166.1 / 169.0 s
+  against 483.4 / 445.4 / 484.7 s, outputs identical). Left: gradient atlases, GCAM_WRITE_SAMPLES/LABELS, the
+  DIAG_VERBOSE files, -align -W -bigventricles, the validation record re-made (relay 78).
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

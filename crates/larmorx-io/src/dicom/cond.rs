@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 AND LicenseRef-CTN
 //! CTN's conditions: the codes (`FORM_COND`), the messages of its object library (`dcmcond.c`),
 //! the C formatting of their arguments, and the condition stack (`condition.c`), with the defined
-//! behaviour of FS-90 where a message would overflow CTN's buffer.
+//! behaviour of FS-90 and FS-1571 where a message would overflow CTN's buffers.
 
 use std::fs::File;
 use std::sync::Arc;
@@ -425,7 +425,10 @@ impl CondStack {
     /// `COND_PushCondition(cond, format, args...)`: the message formatted, its first 256 bytes
     /// kept; when the stack reaches 98 entries it is printed to standard error with "CONDITION
     /// Stack overflow" and its top reset to entry 0. A message over 1,023 bytes (a long file
-    /// name) overflows CTN's buffer (FS-90): kept in full here before the cut to 256 bytes.
+    /// name) overflows CTN's buffer (FS-90): kept in full here before the cut to 256 bytes. A
+    /// message of 256 to 1,023 bytes is copied into the stack's 256-byte text with its ending
+    /// zero one byte past it (FS-1571; FreeSurfer's fortified build aborts there): cut to 256
+    /// bytes here, in both modes, noted.
     pub fn push(
         &mut self,
         cond: Condition,
@@ -444,6 +447,15 @@ impl CondStack {
         }
         if let Some(n) = text.iter().position(|&b| b == 0) {
             text.truncate(n);
+        }
+        if (TEXT_KEPT..FORMAT_BUFFER).contains(&text.len()) {
+            notices.add(
+                &defects::FS_1571,
+                format!(
+                    "a condition message of {} bytes cut to 256 (the original writes past its text)",
+                    text.len()
+                ),
+            );
         }
         text.truncate(TEXT_KEPT);
         self.ptr += 1;

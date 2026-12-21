@@ -159,7 +159,8 @@ fn the_stack_keeps_256_bytes_and_overflows_at_98() {
         &mut n,
     );
     assert_eq!(s.entries()[0].1.len(), 256);
-    assert!(n.is_empty());
+    // 300 bytes: the original writes its ending zero past the 256-byte text (FS-1571)
+    assert!(n.contains(&larmorx_core::defects::FS_1571));
     for i in 1..98 {
         s.push(
             DCM_NULLOBJECT,
@@ -191,6 +192,18 @@ fn the_stack_keeps_256_bytes_and_overflows_at_98() {
     assert_eq!(text, b"DCM faile");
     assert_eq!(s.pop(false), DCM_FILEOPENFAILED);
     assert_eq!(s.pop(false), COND_NORMAL);
+    // a message of 256 to 1,023 bytes is cut to 256 (FS-1571: the original writes past its text)
+    let long = vec![b'z'; 240];
+    let mut n = Notices::new(UpstreamDefects::Fix);
+    s.push(
+        DCM_FILEOPENFAILED,
+        ctn_message(DCM_FILEOPENFAILED),
+        &[Arg::Str(&long), Arg::Str(b"DCM_OpenFile")],
+        &mut out,
+        &mut n,
+    );
+    assert!(n.contains(&larmorx_core::defects::FS_1571));
+    assert_eq!(s.entries().last().map(|(_, t)| t.len()), Some(256));
     // a message of 1,024 bytes or more overflows CTN's buffer
     let huge = vec![b'y'; 1100];
     s.push(

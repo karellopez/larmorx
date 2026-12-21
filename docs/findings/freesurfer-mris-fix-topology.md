@@ -254,11 +254,11 @@ ds000005 lh identical before and after, in both modes, at 1 and 4 threads; 292 s
 
 Speed of the whole program (`validation/probes/fs-speed/time_steps.py`, recon-all's call on ds000005 sub-01 classic
 rh, FreeSurfer's program and the port alternating, 3 rounds, medians; beside: this relay's replays (2 processes), the
-other tracks' relays, load 10 to 17): FreeSurfer 113.0 / 64.8 s, the port 61.8 / 55.6 s at 1 / 4 threads (8 threads:
-track C's NOTES, relay 75). The replays' own times (one thread, 36 recorded steps): the port 1.7 to 2.4 times as fast
+other tracks' relays, load 10 to 17; 8 threads after the replays): FreeSurfer 113.0 / 64.8 / 54.5 s, the port
+**61.8 / 55.6 / 43.7 s** at 1 / 4 / 8 threads. The replays' own times (one thread, 36 recorded steps): the port 1.7 to 2.4 times as fast
 as the recorded FreeSurfer runs. Memory (ds000005 rh): the port 429 MiB, FreeSurfer 698 MiB. At one thread, after the
 caches, the distances are 28 % of the port's time and the retessellation's crossing tests (the `GreatArcSet` and
-`edgesIntersect`) 28 %: the next speed work, if 8 threads need it.
+`edgesIntersect`) 28 %: the next speed work.
 
 The search's draws, its patches' order and every message are FreeSurfer's. The whole program on the 36 recorded steps
 (relay 75, `reproduce`, one thread, through the replay tool): **36 of 36 reproduced** (`?h.orig.premesh` and the three

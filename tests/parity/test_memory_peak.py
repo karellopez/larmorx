@@ -35,7 +35,8 @@ recording, relay 54), ``mri_concat`` (``MRI_CONCAT_CASES``, 2026-11-23), ``mri_l
 ``mri_nu_correct.mni`` (``NU_CORRECT_CASES``, 2026-12-10), ``mri_em_register``
 (``MRI_EM_REGISTER_CASES``, 2026-12-10: recon-all's two calls on 8 threads), ``mri_ca_normalize``
 (``MRI_CA_NORMALIZE_CASES``, 2026-12-13: recon-all's call, one thread; 2026-12-15 the same with a morph), ``mri_ca_register``
-(``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads),
+(``MRI_CA_REGISTER_CASES``, 2026-12-14: recon-all's call with a short schedule on 8 threads; 2026-12-21, the same
+with ``-align``),
 ``mri_tessellate`` (``MRI_TESSELLATE_CASES``, 2026-12-15: recon-all's two calls on the filled
 volume, one thread), ``mris_extract_main_component`` (``MRIS_EXTRACT_MAIN_COMPONENT_CASES``,
 2026-12-16: recon-all's two calls on the surfaces ``mri_tessellate`` wrote, one thread), ``mris_smooth``
@@ -4634,6 +4635,26 @@ MRI_CA_REGISTER_CASES = [
             "-T",
             "transforms/talairach.lta",
             "-align-after",
+            "-mask",
+            "brainmask.mgz",
+            "norm.mgz",
+            "{fsh}/average/RB_all_2020-01-02.gca",
+            "transforms/talairach.m3z",
+        ],
+    ),
+    # track A's relay 78: -align (the renormalization by structure alignment through the linear
+    # transform, then the reinitialisation from its transforms) in place of -align-after
+    (
+        "align-short",
+        [
+            "-nobigventricles",
+            "-levels",
+            "1",
+            "-n",
+            "1",
+            "-T",
+            "transforms/talairach.lta",
+            "-align",
             "-mask",
             "brainmask.mgz",
             "norm.mgz",

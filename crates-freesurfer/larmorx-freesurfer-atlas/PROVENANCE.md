@@ -80,3 +80,9 @@ Track A's relay 77 (FreeSurfer 8.2.0's `mri_ca_register/mri_ca_register.cpp`): m
 the log, `-read_lta`, the cross-sectional and longitudinal renormalizations, `-secondpassrenorm`, `-write_gca`, the
 array written, the reinitialisation; `renormalize_by_alignment`, `align_passes`) and `-align-after`'s sequential
 renormalization with the scales (1498-1504).
+
+Track A's relay 78 (FreeSurfer 8.2.0's `mri_ca_register/mri_ca_register.cpp`): main's gradient inputs for an atlas
+flagged `GCA_XGRAD`, `GCA_YGRAD`, `GCA_ZGRAD` (459-473 and 650-700; `gradient_inputs`, `with_frames`, the frames laid
+out as `mri_ca_train/mri_ca_train.cpp` 505-520 allocates them), and the ventricles' registration with `-align`'s log
+(1375-1410: the saved parameters, the log closed by the first `GCAMregisterVentricles` and used again by
+`GCAMregister`).

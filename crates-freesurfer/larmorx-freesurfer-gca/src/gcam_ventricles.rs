@@ -832,7 +832,7 @@ fn image_histograms(
 fn step_line(
     g: &Globals,
     out: &mut dyn Write,
-    log: &mut Option<std::fs::File>,
+    log: &mut Option<Box<dyn Write>>,
     t: i32,
     dt: f64,
     rms: f64,
@@ -876,7 +876,9 @@ fn step_line(
 /// (`MRIhistogramLabel`; `ventricles.image.mgz` and its plot with `DIAG_WRITE`).
 ///
 /// Then the descent: `min_sigma` 0.4 when 0, `exp_k` and the levels as `GCAMregister` sets them;
-/// with `DIAG_WRITE` the log (`expanding ventricular system` and the parameters); the node labels
+/// with `DIAG_WRITE` the log (`expanding ventricular system` and the parameters: the caller's,
+/// `log_fp`, FreeSurfer's `parms->log_fp`, when it gives one, else `<base_name>.log` opened as
+/// `GCAMregister` opens it; without `DIAG_WRITE` the caller's is dropped); the node labels
 /// (relabelled from the input when `relabel_avgs >= navgs` and relabelling, else the most likely
 /// priors). `pass 1 of ventricular alignment`, then for `navgs` from its value down to 0 (each a
 /// quarter of the last; after the level at `min_avgs` or below none more), the smoothness weight
@@ -888,7 +890,8 @@ fn step_line(
 /// some remain), the RMS: an increase undoes the step (`rms increased (dt=...) - undoing
 /// step...`) and ends the level. `end_rms <%2.3f>, pct change = <%2.1f>%`; `navgs`, `sigma` and
 /// the smoothness weight set back (the time step is not: the next call starts from the last
-/// one), `start_t` advanced by the steps; `ventricular registration complete`.
+/// one), `start_t` advanced by the steps; `ventricular registration complete` (and the log
+/// closed).
 #[allow(clippy::too_many_arguments)]
 pub fn gcam_register_ventricles(
     g: &mut Globals,
@@ -901,6 +904,7 @@ pub fn gcam_register_ventricles(
     loc: &GcLocator,
     mri: &Mri,
     parms: &mut GcamParms,
+    log_fp: Option<Box<dyn Write>>,
 ) -> Result<i32, Fatal> {
     let libm = Libm::quiet(g.mode());
     let kernel = mri_gaussian1d(g, out, err, parms.sigma as f32, 100)?;
@@ -1062,7 +1066,7 @@ pub fn gcam_register_ventricles(
     }
     gcam.exp_k = parms.exp_k;
     let mut log = if g.gdiag & DIAG_WRITE != 0 {
-        let mut f = open_log(dir, parms);
+        let mut f = log_fp.or_else(|| open_log(dir, parms).map(|f| Box::new(f) as Box<dyn Write>));
         if let Some(fp) = f.as_mut() {
             let _ = writeln!(fp, "expanding ventricular system");
             log_integration_parms(fp, parms);

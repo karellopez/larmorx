@@ -777,11 +777,13 @@ pub(crate) fn unset_geometry(g: &mut Globals, what: &str) {
     );
 }
 
-/// `MatrixPrint(stdout, m)` (precision 5).
+/// `MatrixPrint(stdout, m)` (precision 5), ending with its `fflush(stdout)` (relay 78: after the
+/// matrix's lines, as a crash that follows keeps them).
 fn print_matrix(g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write, m: &Matrix) {
     let mut buf = Vec::new();
     matrix_print(g, Some(&mut buf), out, err, Some(m), 5);
     let _ = out.write_all(&buf);
+    let _ = out.flush();
 }
 
 /// `spacing * spacing * spacing` in C's `int` (FS-853: by default the exact cube).

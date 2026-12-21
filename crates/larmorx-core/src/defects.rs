@@ -3031,6 +3031,16 @@ defects! {
         "mri_ca_register -align-after (and mri_ca_label) with DIAG_VERBOSE: a file norm_offset.plt that cannot be opened for writing is written through a null stream (a crash); corrected: a clear stop, status 1";
     FS_1418 = "FS-1418", "FreeSurfer", true,
         "mri_ca_register -align -read_lta with an array holding a structure's transform that cannot be inverted: the structure's moved volume is missing and FreeSurfer uses it (a crash); corrected: a clear stop, status 1";
+    FS_1419 = "FS-1419", "FreeSurfer", true,
+        "mri_ca_register with an atlas whose inputs include image gradients (x, y or z): the gradients are never added to the input (FreeSurfer prints 'MRIcopyFrame: dst frame #<n> out of range (nframes=<n>)' for each) and the registration reads past the input's frames (memory contents); corrected: the input gets the gradient frames, as mri_ca_train builds them; reproduce: the messages, then zeros where FreeSurfer reads past the frames";
+    FS_1420 = "FS-1420", "FreeSurfer", true,
+        "mri_ca_register -align with -W or -write_grad and -bigventricles: the registration after the ventricles' alignment writes its log through a log file already closed and closes it again; depending on memory its lines are lost and FreeSurfer goes on, or it aborts at the registration's end ('free(): double free detected in tcache 2', status 134; no morph written) or crashes (status 139); corrected: the lines appended to <base>.log; reproduce: the lines lost, the program goes on";
+    FS_1421 = "FS-1421", "FreeSurfer", true,
+        "mri_ca_register with several inputs and an atlas with gradient inputs: the gradient of every input is filtered from the first input and written past a one-frame volume (memory corruption); corrected: each input's own gradient";
+    FS_1422 = "FS-1422", "FreeSurfer", true,
+        "mri_ca_register -W with GCAM_WRITE_SAMPLES or GCAM_WRITE_LABELS and an input whose voxels are not bytes: each node's label is written as one byte inside the row's values (the wrong voxel, part of another value) in the label samples volume; corrected: the label as the voxel's value";
+    FS_1423 = "FS-1423", "FreeSurfer", true,
+        "mri_ca_register -renorm_map, -cross-sequence-new or -align with a previous morph (-X, -L) in a file whose name is not a morph's (a warp field named .mgh: read by its contents): the morph is taken for a linear transform by its name; -renorm_map and -align crash (status 139), -cross-sequence-new stops ('GCAsourceVoxelToPrior: needs vox-to-vox transform'); corrected: the morph used as such";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

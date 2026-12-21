@@ -15,7 +15,11 @@ wrote it; the record itself waits for the heads' replays and the timings at the 
 
     python -P validation/probes/fs-careg/record.py --program <p1.json> <p4.json> \\
         --sets <set.json> ... --replay reproduce:<dir> fix:<dir> --memory <memory.log> \\
-        --speed <head>:<time.log> ... [--commit <sha>] [--measured <text>] [--out <folder>]
+        --speed <label>:<time.log> ... [--commit <sha>] [--measured <text>] [--out <folder>]
+
+Relay 78: the memory cases and FS-1419's reference of ``program.py``'s summary, the ``mlvs`` and
+``farid`` sets (``fs-farid/check.py --json``), speed labels naming the call (recon-all's, or with
+``-bigventricles`` or ``-align``).
 """
 
 from __future__ import annotations
@@ -100,7 +104,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sets", type=Path, nargs="*", default=[])
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--memory", type=Path, required=True)
-    ap.add_argument("--speed", nargs="+", required=True, help="<head>:<time log>")
+    ap.add_argument(
+        "--speed", nargs="+", required=True, help="<label>:<time log> (a label holds no colon)"
+    )
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     ap.add_argument(
         "--measured",
@@ -208,10 +214,24 @@ def main(argv: list[str] | None = None) -> int:
         "",
     ]
     for p in programs:
+        nmem = p.get("memory", 0)
+        ref = (
+            f"; FS-1419's correction against the official program on equivalent inputs: "
+            f"{p['grad_reference_identical']} of {p['grad_reference']} morphs identical"
+            if "grad_reference" in p
+            else ""
+        )
         md.append(
             f"- the port at {p['threads']} thread{'s' if p['threads'] != 1 else ''}: {p['cases']} "
-            f"cases; `reproduce` {p['reproduce_identical']} identical, {p['not_ported']} not ported; "
-            f"`fix` {p['fix_identical']} identical, {p['fix_noted']} different with a notice."
+            f"cases; `reproduce` {p['reproduce_identical']} identical"
+            + (
+                f", {nmem} where the official program reads memory past a volume (counted "
+                "apart, never compared)"
+                if nmem
+                else ""
+            )
+            + f", {p['not_ported']} not ported; `fix` {p['fix_identical']} identical, "
+            f"{p['fix_noted']} different with a notice{ref}."
         )
     if sets:
         md += [
@@ -220,7 +240,10 @@ def main(argv: list[str] | None = None) -> int:
             "",
             "`validation/probes/fs-careg/check.py`: the morph's initialisation, energies, gradient "
             "terms, step search, levels, registration and fold removal on the recorded heads' "
-            "inputs (or the small case), FreeSurfer's functions against the port's, bit for bit:",
+            "inputs (or the small case), the structures' most likely volumes of the renormalization "
+            "by alignment (`mlvs`), and `validation/probes/fs-farid/check.py`'s Farid alignment "
+            "(`farid`, generated volume pairs), FreeSurfer's functions against the port's, bit for "
+            "bit:",
             "",
         ]
         for s in sets:
@@ -247,10 +270,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_ca_register.sh`: recon-all's whole call, both programs "
-        "alternating in one memory box, the same thread count on both sides (FreeSurfer's "
-        "`OMP_NUM_THREADS`), medians in seconds, with the port's slowest run and FreeSurfer's "
-        "fastest (other agents ran beside them)" + (f"; {a.measured}" if a.measured else "") + ":",
+        "`validation/probes/fs-speed/time_ca_register.sh`: recon-all's whole call on a recorded "
+        "head (and the same call with `-bigventricles` or `-align` and a short schedule), both "
+        "programs alternating in one memory box, the same thread count on both sides "
+        "(FreeSurfer's `OMP_NUM_THREADS`), medians in seconds, with the port's slowest run and "
+        "FreeSurfer's fastest (other agents ran beside them)"
+        + (f"; {a.measured}" if a.measured else "")
+        + ":",
         "",
     ]
     for s in speeds:
@@ -260,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{v['threads']} thread{'s' if v['threads'] != 1 else ''}, "
             f"{'reproduce' if v['mode'] == 'reproduce' else 'the default (' + v['mode'] + ')'}: "
             f"FreeSurfer {v['official_median_s']} s, larmorx "
-            f"{v['port_median_s']} s ({v['runs']} runs; the port's slowest {v['port_slowest_s']} s, "
+            f"{v['port_median_s']} s ({v['runs']} run{'s' if v['runs'] != 1 else ''}; the port's slowest {v['port_slowest_s']} s, "
             f"FreeSurfer's fastest {v['official_fastest_s']} s)"
             for v in rows
         ]
@@ -269,11 +295,11 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Defects",
         "",
-        "FS-271 to FS-280, FS-1346 to FS-1349, FS-1352 to FS-1357, FS-1401 to FS-1416, FS-1481 to "
+        "FS-271 to FS-280, FS-1346 to FS-1363, FS-1401 to FS-1416, FS-1418 to FS-1421, FS-1481 to "
         "FS-1486 "
         "(`docs/findings/upstream-defects.md`; the mechanisms in "
-        "`docs/findings/freesurfer-mri-ca-register.md`), with FS-01, FS-1378, FS-1471, FS-1477 and "
-        "GLIBC-07 from the library modules.",
+        "`docs/findings/freesurfer-mri-ca-register.md`), with FS-01, FS-53, FS-555, FS-615, "
+        "FS-874, FS-1378, FS-1471, FS-1477 and GLIBC-07 from the library modules.",
         "",
     ]
     (a.out / f"{NAME}.md").write_text("\n".join(md), encoding="utf-8")

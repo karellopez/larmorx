@@ -58,6 +58,8 @@ fn print(g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write, m: Option<&M
     let mut buf = Vec::new();
     matrix_print(g, Some(&mut buf), &mut std::io::sink(), err, m, 5);
     let _ = out.write_all(&buf);
+    // MatrixPrint's fflush(stdout), after the matrix's lines (relay 78)
+    let _ = out.flush();
 }
 
 /// `vg.get_Vox2RAS()`: `MRIxfmCRS2XYZ(vg, 0)` (no shear).

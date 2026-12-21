@@ -13,6 +13,7 @@ scripts/orchestration/boxed.sh.
 """
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,8 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--pair", nargs=3, metavar=("NAME", "SOURCE", "TARGET"),
                     help="relay 77: one pair of volume files (copied) instead of the generated ones")  # fmt: skip
+    ap.add_argument("--json", type=Path,
+                    help="relay 78: a summary in fs-careg check.py's form (for its record.py)")  # fmt: skip
     a = ap.parse_args()
     ws = workspace()
     exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-farid" / "fsfarid"
@@ -73,6 +76,8 @@ def main():
            "OMP_NUM_THREADS": "1", **freesurfer_env()}  # fmt: skip
     bad = 0
     n = 0
+    same_by_mode = {"reproduce": 0, "fix": 0}
+    official_ok = 0
     pairs = cases() if a.pair is None else [(a.pair[0], Path(a.pair[1]), Path(a.pair[2]), None)]
     for name, src, tgt, dtype in pairs:
         if only and name not in only:
@@ -93,6 +98,7 @@ def main():
                                 policy=oracle_cache.Policy(threads=1, family="freesurfer"),
                                 timeout=600, runner="fs-farid-probe",
                                 inputs=[work / x for x in args])  # fmt: skip
+        official_ok += done.returncode == 0
         for mode in ("reproduce", "fix"):
             p = subprocess.run([a.port, *args, mode], cwd=work, capture_output=True, text=True,
                                timeout=600, check=False)  # fmt: skip
@@ -105,12 +111,18 @@ def main():
                         print(f"  official {x!r}\n  port     {y!r}")
                         break
             else:
+                same_by_mode[mode] += 1
                 notes = p.stderr.strip().replace("\n", " | ")[:120]
                 last = [ln for ln in done.stdout.splitlines() if not ln.startswith("m ")]
                 print(
                     f"case {name} {mode}: identical ({'; '.join(last)[:80]}){' notes ' + notes if notes else ''}"
                 )
     print(f"{n} cases, {bad} differences")
+    if a.json:
+        summary = {"set": "farid", "threads": 1, "runs": n, "official_ok": official_ok,
+                   "reproduce_identical": same_by_mode["reproduce"],
+                   "fix_identical": same_by_mode["fix"]}  # fmt: skip
+        a.json.write_text(json.dumps({"summary": summary}, indent=1) + "\n", encoding="utf-8")
     return 1 if bad else 0
 
 

@@ -10,6 +10,7 @@
 //!     careg_probe mapren <dir>     (the -renorm_map case: mapren.gca, mapren.mgh, mapren.lta)
 //!     careg_probe histolib <dir>   (a small label_scales.dat for -histo-norm)
 //!     careg_probe renorm2 <dir>    (the same with two inputs: renorm2.gca, renorm2a.mgh, renorm2b.mgh)
+//!     careg_probe gradin <dir>     (relay 78: gradf.mgh, gx.mgh, gy.mgh, gz.mgh from <dir>/renorm2a.mgh)
 
 #[path = "../tests/careg/probe.rs"]
 mod probe;
@@ -39,6 +40,10 @@ fn main() {
     }
     if args.len() == 3 && args[1] == "renorm2" {
         probe::renorm2_inputs(std::path::Path::new(&args[2]));
+        return;
+    }
+    if args.len() == 3 && args[1] == "gradin" {
+        probe::gradient_reference_inputs(std::path::Path::new(&args[2]));
         return;
     }
     if args.len() < 8 {

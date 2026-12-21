@@ -747,7 +747,7 @@ pub fn gcam_register(
     loc: &GcLocator,
     mri: &Mri,
     parms: &mut GcamParms,
-    log_fp: Option<std::fs::File>,
+    log_fp: Option<Box<dyn Write>>,
 ) -> Result<i32, Fatal> {
     let timer2 = Instant::now();
     let _ = writeln!(out, "Starting GCAMregister()");
@@ -780,7 +780,7 @@ pub fn gcam_register(
     // the caller's log (`parms->log_fp`) is used and closed at the end; without one, with
     // `DIAG_WRITE`, `<base_name>.log` is opened
     let mut log_file = if g.gdiag & DIAG_WRITE != 0 {
-        log_fp.or_else(|| open_log(dir, parms))
+        log_fp.or_else(|| open_log(dir, parms).map(|f| Box::new(f) as Box<dyn Write>))
     } else {
         None
     };
@@ -924,7 +924,7 @@ pub fn gcam_register(
                     mri,
                     &mri_smooth,
                     parms,
-                    log_file.as_mut().map(|f| f as &mut dyn Write),
+                    log_file.as_mut().map(|f| &mut **f as &mut dyn Write),
                 )?;
                 rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)?;
                 parms.end_rms = rms;

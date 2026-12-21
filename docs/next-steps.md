@@ -248,6 +248,16 @@ reset on, **one agent at a time**, to save usage:
   faces"); FS-1418; faster than FreeSurfer at 1, 4 and 8 threads (ds000005's call with -align: 191.7 / 166.1 / 169.0 s
   against 483.4 / 445.4 / 484.7 s, outputs identical). Left: gradient atlases, GCAM_WRITE_SAMPLES/LABELS, the
   DIAG_VERBOSE files, -align -W -bigventricles, the validation record re-made (relay 78).
+  Track A's relay 78 (batch 166): the validation record regenerated (135 small cases at 1 and 4 threads, the function
+  sets with mlvs and farid, the six heads' recorded step in both modes, memory with -align, speed with -bigventricles
+  and -align); the last paths: atlases with gradient inputs (FS-1419, FS-1421; the default checked against the
+  official program on the same frames given as inputs), -align -W -bigventricles (FS-1420: FreeSurfer's outcome
+  depends on memory: the lines lost, an abort, a crash or a hang), the snapshots' label samples (FS-1422), a previous
+  morph under a name whose type is not a morph's (FS-1423). FS-53 again (no row yet): on the probe's `mapren.lta`
+  case the left pallidum's structure reaches the last slice; three official runs gave its determinant as 0.921, 0.924
+  and 0.920. Every path of mri_ca_register is now ported but -align's DIAG_VERBOSE files (FreeSurfer's diagnostic
+  flags are never set on an official run here); the orchestrator's check: 150 small cases at 4 and 6 threads, every
+  difference a memory-dependent defect, memory below FreeSurfer's.
   Track C's relay 62 (batch 150), speed with the same outputs: `mri_vol2vol` on threads as FreeSurfer (the vsinus
   prior 0.85 / 0.44 / 0.40 s against 0.98 / 0.74 / 0.71 at 1 / 4 / 8 threads, `--cubic` 3.22 / 1.58 / 1.47 against
   3.27 / 1.93 / 1.67), `mri_convert --left-right-swap-label-table` 0.57 / 0.34 / 0.30 against 1.44 / 0.76 / 0.72,

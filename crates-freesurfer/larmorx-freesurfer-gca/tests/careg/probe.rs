@@ -1303,3 +1303,69 @@ pub fn renorm2_inputs(dir: &Path) {
     );
     std::fs::write(dir.join("renorm2.lta"), lta).expect("the transform");
 }
+
+/// `careg_probe gradin <dir>` (track A's relay 78): the reference inputs of FS-1419's correction.
+/// `<dir>/renorm2a.mgh` read and written as `float` (`gradf.mgh`, no scaling), and the
+/// derivatives `mri_ca_register` builds for an atlas with gradient inputs, from frame 0 of the
+/// input smoothed by `MRIgaussian1d(1, 30)` (`MRIconvolveGaussian`): `gx.mgh`, `gy.mgh` and
+/// `gz.mgh` (`MRIxSobel`, `MRIySobel`, `MRIzSobel`), each `float` with one frame. Given as
+/// inputs beside `gradf.mgh` with the atlas unflagged, the official program computes what the
+/// port's default computes for the flagged atlas.
+pub fn gradient_reference_inputs(dir: &Path) {
+    use larmorx_freesurfer_core::ret::Ret;
+    use larmorx_freesurfer_filter::conv::mri_gaussian1d;
+    use larmorx_freesurfer_filter::sobel::{mri_x_sobel, mri_y_sobel, mri_z_sobel};
+    use larmorx_freesurfer_gca::blur_ushort::blur_input;
+    use larmorx_freesurfer_io::mriio::mri_write;
+    use larmorx_freesurfer_mri::mri::MRI_FLOAT;
+    use larmorx_freesurfer_volume::resize::mri_change_type;
+    let mut g = Globals::new(UpstreamDefects::Fix);
+    let env = Environment::from_pairs(std::iter::empty::<(String, String)>());
+    let (mut out, mut err) = (std::io::sink(), std::io::stderr());
+    let src = dir.join("renorm2a.mgh");
+    let src = src.to_str().expect("a UTF-8 path");
+    let Ok(Some(input)) = mri_read(
+        &mut g, &mut out, &mut err, &env, None, src, -1, true, -1, -1,
+    ) else {
+        panic!("{src} cannot be read");
+    };
+    let kernel = mri_gaussian1d(&mut g, &mut out, &mut err, 1.0, 30).expect("the kernel");
+    let smooth = blur_input(&mut g, &mut out, &mut err, &input, &kernel, "gradin").expect("blur");
+    let gx = match mri_x_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIxSobel"),
+    };
+    let gy = match mri_y_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIySobel"),
+    };
+    let gz = match mri_z_sobel(&mut g, &mut out, &mut err, &smooth, None, 0) {
+        Ok(Ret::New(m)) => m,
+        _ => panic!("MRIzSobel"),
+    };
+    let f = mri_change_type(
+        &mut g, &mut out, &mut err, &env, &input, MRI_FLOAT, 0.0, 0.0, 1,
+    )
+    .expect("MRIchangeType")
+    .expect("a float volume");
+    for (mut m, name) in [
+        (f, "gradf.mgh"),
+        (gx, "gx.mgh"),
+        (gy, "gy.mgh"),
+        (gz, "gz.mgh"),
+    ] {
+        let p = dir.join(name);
+        let rc = mri_write(
+            &mut g,
+            &mut out,
+            &mut err,
+            &env,
+            None,
+            &mut m,
+            p.to_str().expect("a UTF-8 path"),
+            None,
+            0,
+        );
+        assert!(matches!(rc, Ok(0)), "{name} written");
+    }
+}

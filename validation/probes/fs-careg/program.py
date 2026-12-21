@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -300,6 +301,16 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     "W": (["-W", "2", "-levels", "2", "-n", "3", *R], {}),
     "W-mean": (["-W", "3", "-levels", "1", "-n", "3", *R], {"GCAM_WRITE_MEAN": "1"}),
     "W-nocomp": (["-W", "3", "-levels", "1", "-n", "3", *R], {"DONT_COMPRESS": "1"}),
+    # relay 78: the snapshots' label samples (GCAM_WRITE_SAMPLES, GCAM_WRITE_LABELS); with the image
+    # as float voxels FreeSurfer writes each label as a byte inside the rows' values (FS-1422)
+    "W-samples": (
+        ["-W", "2", "-levels", "1", "-n", "2", *R],
+        {"GCAM_WRITE_SAMPLES": "1", "GCAM_WRITE_LABELS": "1"},
+    ),
+    "W-samples-float": (
+        ["-W", "2", "-levels", "1", "-n", "2", "-T", "renorm.lta", "renormf.mgh", *R[3:]],
+        {"GCAM_WRITE_SAMPLES": "1", "GCAM_WRITE_LABELS": "1"},
+    ),
     "uncompress": (["-uncompress", "-rthresh", "0.9", "-levels", "2", "-n", "3", *R], {}),
     "uncompress-W": (
         ["-uncompress", "-W", "2", "-rthresh", "0.9", "-levels", "1", "-n", "3", *R],
@@ -342,6 +353,9 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
     ),
     "lin-W": (["-W", "3", "-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
     "lin-grad": (["-write_grad", "-align", "-no-reinit", "-levels", "1", "-n", "1", *RO], {}),
+    # relay 78: -align -W with -bigventricles: the ventricles' first registration logs into -align's
+    # log, then FreeSurfer stops on its histogram (HISTOalloc(-19999))
+    "lin-bigvent-W": (["-W", "3", "-align", "-bigventricles", "-levels", "1", "-n", "1", *RO], {}),
     # -read_lta: out_array.lta (a written array: its transforms carry no labels) and none
     "lin-read": (["-align", "-no-reinit", "-read_lta", "-levels", "1", "-n", "1", *RO], {}),
     "lin-read-none": (
@@ -370,10 +384,29 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
 
 #: relay 77: the cases whose official run reads memory past the volume (FS-53: -align's structures on
 #: the volume's faces; three official runs of renorm-lin-edge gave three determinants, 0.850, 0.849
-#: and 0.837): counted as "memory" when the port notes FS-53, never compared
-MEMORY_CASES = {"renorm-lin-edge", "renorm-lin-in"}
+#: and 0.837): counted as "memory" when the port notes the defect named, never compared; relay 78:
+#: the atlases with gradient inputs (FS-1419: FreeSurfer's registration reads past the input's
+#: frames)
+#: relay 78: the cases whose official run aborts or crashes depending on memory (FS-1420: a log
+#: written through a closed file, then closed again): counted as "memory" when the official run
+#: aborted or crashed and the port notes the defect, compared otherwise
+MEMORY_IF_CRASH = {
+    "mapren-align-bigvent-W": "FS-1420",
+    "mapren-align-bigvent-grad": "FS-1420",
+    "mapren-align-bigvent-noreinit-W": "FS-1420",
+}
+MEMORY_CASES = {
+    "renorm-lin-edge": "FS-53",
+    "renorm-lin-in": "FS-53",
+    "grad-x": "FS-1419",
+    "grad-y": "FS-1419",
+    "grad-z": "FS-1419",
+    "grad-float": "FS-1419",
+}
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
+#: relay 78: the same with mapren_mid.lta (``mapren_case``)
+MM = ["-T", "mapren_mid.lta", *M[2:]]
 #: the -renorm_map case's command lines (relay 73; ``careg_probe mapren``'s inputs: label 251 ends
 #: FreeSurfer's label loop, so its renormalization runs to the end), each with the environment it
 #: adds; ``init.m3z`` the port's GCAMinit of the case
@@ -385,11 +418,47 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
     "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    # relay 78: the previous morph as a warp field named prev.mgh (mapren_warp: read by its contents,
+    # but its name's type is REGISTER_DAT; FS-1423): FreeSurfer crashes inverting it as a linear
+    # transform (-renorm_map, -align) or refuses it at the first voxel (-cross-sequence-new)
+    "map-warp": (["-renorm_map", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
+    "crossnew-warp": (["-cross-sequence-new", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
+    "align-warp": (["-align", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
     # relay 75: -bigventricles with the inferior lateral ventricles; with a previous morph
     "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-W": (["-bigventricles", "-W", "4", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-write-grad": (["-bigventricles", "-write_grad", "-levels", "1", "-n", "1", *M], {}),
+    # relay 78: -align with -bigventricles on mapren_mid.lta (the transform grown by 1.1 about the
+    # volume's middle: the structures off the volume's faces, FS-53 never reached; on mapren.lta
+    # three official runs gave the left pallidum's determinant as 0.921, 0.924 and 0.920); with -W or
+    # -write_grad the ventricles' first registration writes into -align's log and closes it, and
+    # FreeSurfer's registration after them writes through the closed log (FS-1420: on this case its
+    # lines reach the log and it finishes, two runs of two; with 1.15 or 1.2 it aborts or crashes);
+    # -no-reinit: the log at step 0
+    # TZ=UTC (a zone file that exists): with the probe's TZ=UTC0 glibc's first local time (the
+    # array's LTA header) leaves errno at ENOENT (no file /usr/share/zoneinfo/UTC0), which the
+    # ventricles' first error message prints ("error: No such file or directory"); the port does
+    # not model glibc's zone lookup yet
+    "align-bigvent": (
+        ["-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {"TZ": "UTC"},
+    ),
+    # the probe's own TZ (the snapshots' writes leave ENOENT on both sides): the cached official
+    # run is the outcome where FreeSurfer's registration lines are lost and it finishes (status 0);
+    # with TZ=UTC the same call aborted (status 134)
+    "align-bigvent-W": (
+        ["-W", "3", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {},
+    ),
+    "align-bigvent-grad": (
+        ["-write_grad", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {"TZ": "UTC"},
+    ),
+    "align-bigvent-noreinit-W": (
+        ["-W", "3", "-align", "-no-reinit", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {"TZ": "UTC"},
+    ),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
         [
@@ -455,6 +524,20 @@ NOGCS: dict[str, list[str]] = {
     "wide": ["-gsmooth", "8", "-levels", "1", "-n", "1", "-T", "small.lta", "small.mgh", "nogcs.gca",
              "out.m3z"],
 }  # fmt: skip
+
+#: relay 78: the two-input case's atlas flagged for image gradients (the header's eighth integer, 0x3
+#: x, 0x5 y, 0x9 z, 0x7 x and y, each beside GCA_NO_MRF; ``grad_case``), given one input: FreeSurfer's
+#: copies of the gradients fail and its registration reads past the input's frames (FS-1419: counted as
+#: memory in ``reproduce``); ``float`` the input as float voxels (no type change); ``xy`` asks for
+#: three inputs (an error)
+G1 = ["-levels", "1", "-n", "1", "-T", "renorm2.lta"]
+GRAD: dict[str, list[str]] = {
+    "x": [*G1, "renorm2a.mgh", "gradx.gca", "out.m3z"],
+    "y": [*G1, "renorm2a.mgh", "grady.gca", "out.m3z"],
+    "z": [*G1, "renorm2a.mgh", "gradz.gca", "out.m3z"],
+    "float": [*G1, "gradf.mgh", "gradx.gca", "out.m3z"],
+    "xy": [*G1, "renorm2a.mgh", "gradxy.gca", "out.m3z"],
+}
 
 U16 = ["-T", "small.lta", "small16.mgh", "small.gca", "out.m3z"]
 #: the small case with its image as unsigned 16-bit voxels (relay 71, FS-1486: FreeSurfer's blur
@@ -716,6 +799,138 @@ def small_nogcs(files: dict[str, Path]) -> Path:
     return dst
 
 
+def grad_case(ws: Path) -> dict[str, Path]:
+    """The gradient atlases' inputs (relay 78): the two-input case's files copied to
+    ``oracles/inputs/fs-careg/grad/``, its atlas with the flags 0x3, 0x5, 0x9 and 0x7
+    (``gradx.gca``, ``grady.gca``, ``gradz.gca``, ``gradxy.gca``), and ``careg_probe gradin``'s
+    ``gradf.mgh`` (the first image as float voxels) and ``gx.mgh``, ``gy.mgh``, ``gz.mgh`` (the
+    port's derivatives of the smoothed image, the official program's inputs in
+    :func:`grad_reference`)."""
+    _, r2 = renorm2_case(ws)
+    case = ws / "oracles" / "inputs" / "fs-careg" / "grad"
+    case.mkdir(parents=True, exist_ok=True)
+    for k in ("renorm2a.mgh", "renorm2.lta", "renorm2.gca"):
+        shutil.copyfile(r2[k], case / k)
+    b = bytearray((case / "renorm2.gca").read_bytes())
+    assert int.from_bytes(b[40:44], "big") == 1
+    for name, flags in (("gradx", 0x3), ("grady", 0x5), ("gradz", 0x9), ("gradxy", 0x7)):
+        b[40:44] = flags.to_bytes(4, "big")
+        (case / f"{name}.gca").write_bytes(bytes(b))
+    subprocess.run([str(EXAMPLE), "gradin", str(case)], check=True)
+    names = ("renorm2a.mgh", "renorm2.lta", "renorm2.gca", "gradx.gca", "grady.gca", "gradz.gca",
+             "gradxy.gca", "gradf.mgh", "gx.mgh", "gy.mgh", "gz.mgh")  # fmt: skip
+    return {k: case / k for k in names}
+
+
+def mapren_warp(files: dict[str, Path]) -> dict[str, Path]:
+    """``prev.mgz`` and ``prev.mgh`` beside the -renorm_map case (relay 78): the case's short
+    registration (``-levels 1 -n 1``) written as a warp field by the port (its file the official
+    program's byte for byte, decompressed: checked in relay 78), and the same decompressed under the
+    name ``prev.mgh`` (``GCAMread`` reads it by its contents; ``TransformFileNameType`` gives its
+    name the type ``REGISTER_DAT``)."""
+    d = files["mapren.mgh"].parent
+    if not (d / "prev.mgz").is_file():
+        subprocess.run([str(PORT), "--n-threads", "1", "--upstream-defects", "fix", "freesurfer",
+                        "mri_ca_register", "-levels", "1", "-n", "1", "-T", "mapren.lta",
+                        "mapren.mgh", "mapren.gca", "prev.mgz"], cwd=d, check=True,
+                       capture_output=True, env={**os.environ, "FS_DISABLE_LANG": "1"})  # fmt: skip
+    (d / "prev.mgh").write_bytes(gzip.decompress((d / "prev.mgz").read_bytes()))
+    return {"prev.mgz": d / "prev.mgz", "prev.mgh": d / "prev.mgh"}
+
+
+def warp_reference(ws: Path, root: Path, mfiles: dict[str, Path], threads: int) -> dict:
+    """FS-1423's correction against the official program (relay 78): the port's default with the
+    warp named ``prev.mgh`` against the official program with the same warp named ``prev.mgz`` (a
+    morph's name), for -renorm_map, -cross-sequence-new and -align; every file written compared
+    (the warp's own copies apart)."""
+    rows = {}
+    files = {**mfiles, **mapren_warp(mfiles)}
+    for opt in ("-renorm_map", "-cross-sequence-new", "-align"):
+        tail = ["-levels", "1", "-n", "1", *M]
+        name = opt.lstrip("-")
+        d = prepare(root, f"warpref-{name}-official", files)
+        off = run_official(ws, d, [opt, "-X", "prev.mgz", *tail], files)
+        d = prepare(root, f"warpref-{name}-fix-t{threads}", files)
+        port = run_port(d, [opt, "-X", "prev.mgh", *tail], files, "fix", threads)
+        same = off["status"] == port["status"] == 0 and off["files"] == port["files"]
+        rows[opt] = (
+            "identical"
+            if same
+            else f"status {off['status']}/{port['status']}, files differ: "
+            + ", ".join(
+                sorted(
+                    k
+                    for k in set(off["files"]) | set(port["files"])
+                    if off["files"].get(k) != port["files"].get(k)
+                )
+            )
+        )
+        print(f"warp reference {opt}: {rows[opt]} (notes {','.join(port['notes'])})")
+    return rows
+
+
+def grad_reference(ws: Path, root: Path, gfiles: dict[str, Path], threads: int) -> dict:
+    """FS-1419's correction against the official program (relay 78): the port's default on an atlas
+    flagged for one gradient (x, y, z) and one input, against the official program on the unflagged
+    two-input atlas given the input as float voxels and the port's derivative as its second input
+    (each folder names its files alike: ``in.mgh``, ``grad.gca``); the morphs compared byte for
+    byte."""
+    rows = {}
+    for axis in ("x", "y", "z"):
+        args = ["-levels", "1", "-n", "1", "-T", "renorm2.lta"]
+        ofiles = {"in.mgh": gfiles["gradf.mgh"], "g.mgh": gfiles[f"g{axis}.mgh"],
+                  "grad.gca": gfiles["renorm2.gca"], "renorm2.lta": gfiles["renorm2.lta"]}  # fmt: skip
+        d = prepare(root, f"gradref-{axis}-official", ofiles)
+        off = run_official(ws, d, [*args, "in.mgh", "g.mgh", "grad.gca", "out.m3z"], ofiles)
+        pfiles = {"in.mgh": gfiles["renorm2a.mgh"], "grad.gca": gfiles[f"grad{axis}.gca"],
+                  "renorm2.lta": gfiles["renorm2.lta"]}  # fmt: skip
+        d = prepare(root, f"gradref-{axis}-fix-t{threads}", pfiles)
+        port = run_port(d, [*args, "in.mgh", "grad.gca", "out.m3z"], pfiles, "fix", threads)
+        same = (off["status"] == port["status"] == 0 and "out.m3z" in off["files"]
+                and off["files"]["out.m3z"] == port["files"].get("out.m3z"))  # fmt: skip
+        rows[axis] = (
+            "identical"
+            if same
+            else (
+                f"status {off['status']}/{port['status']}, out.m3z "
+                f"{off['files'].get('out.m3z')}/{port['files'].get('out.m3z')}"
+            )
+        )
+        print(f"grad reference {axis}: {rows[axis]} (notes {','.join(port['notes'])})")
+    return rows
+
+
+def mapren_mid(files: dict[str, Path]) -> Path:
+    """``mapren_mid.lta`` beside the -renorm_map case's transform (relay 78): its matrix replaced by
+    1.1 times the identity about the volume's middle (16, 16, 16), so -align's structures stay off
+    the volume's faces."""
+    src = files["mapren.lta"]
+    lta = src.read_text(encoding="utf-8")
+    old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n"
+    if old not in lta:
+        raise SystemExit("mapren.lta's matrix changed: mapren_mid.lta needs a new one")
+    mid = "1.1 0.0 0.0 -1.6\n0.0 1.1 0.0 -1.6\n0.0 0.0 1.1 -1.6\n"
+    dst = src.parent / "mapren_mid.lta"
+    dst.write_text(lta.replace(old, mid), encoding="utf-8")
+    return dst
+
+
+def renorm_float(files: dict[str, Path]) -> Path:
+    """``renormf.mgh`` beside the renormalization case's image: the same header with the voxel type
+    3 (float) and each byte voxel as a big-endian float (relay 78)."""
+    src = files["renorm.mgh"]
+    b = src.read_bytes()
+    head = bytearray(b[:284])
+    assert int.from_bytes(head[20:24], "big") == 0
+    n = int.from_bytes(b[4:8], "big") * int.from_bytes(b[8:12], "big")
+    n *= int.from_bytes(b[12:16], "big") * int.from_bytes(b[16:20], "big")
+    head[20:24] = (3).to_bytes(4, "big")
+    body = b"".join(struct.pack(">f", float(v)) for v in b[284 : 284 + n])
+    dst = src.parent / "renormf.mgh"
+    dst.write_bytes(bytes(head) + body + b[284 + n :])
+    return dst
+
+
 def small16(files: dict[str, Path]) -> Path:
     """``small16.mgh`` beside the small case's image: the same header with the voxel type 10
     (unsigned 16-bit) and each byte voxel as a big-endian 16-bit one (relay 71)."""
@@ -967,6 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
                 rf = rfiles
                 if "-read_lta" in args:
                     rf = {**rfiles, "out_array.lta": rfiles["renorm.mgh"].parent / "out_array.lta"}
+                if "renormf.mgh" in args:
+                    rf = {**rfiles, "renormf.mgh": renorm_float(rfiles)}
                 cases.append((f"renorm-{name}", args, rf, extra))
         u16 = {k: files[k] for k in ("small.gca", "small.lta")} | {"small16.mgh": small16(files)}
         for name, args in SMALL16.items():
@@ -990,7 +1207,17 @@ def main(argv: list[str] | None = None) -> int:
         _, mfiles = mapren_case(ws)
         for name, (args, extra) in MAPREN.items():
             if only is None or f"mapren-{name}" in only:
-                cases.append((f"mapren-{name}", args, mfiles, extra))
+                # mapren_mid.lta (relay 78) only where a case reads it: the others' keys unchanged
+                mf = mfiles
+                if "mapren_mid.lta" in args:
+                    mf = {**mfiles, "mapren_mid.lta": mapren_mid(mfiles)}
+                if "prev.mgh" in args:
+                    mf = {**mfiles, **mapren_warp(mfiles)}
+                cases.append((f"mapren-{name}", args, mf, extra))
+        gfiles = grad_case(ws)
+        for name, args in GRAD.items():
+            if only is None or f"grad-{name}" in only:
+                cases.append((f"grad-{name}", args, gfiles, {}))
     else:
         for run, files in careg_runs(ws, a.runs.split(",") if a.runs else None):
             f = {k: v for k, v in files.items() if k != "talairach.m3z"}
@@ -1015,8 +1242,14 @@ def main(argv: list[str] | None = None) -> int:
                 if mode == "reproduce":
                     counts["not_ported"] += 1
                 continue
-            if diff and name in MEMORY_CASES and "FS-53" in port["notes"]:
-                row[mode] = "memory (FS-53)"
+            crashed = off["status"] in ("CRASH 6", "CRASH 11")
+            if diff and crashed and MEMORY_IF_CRASH.get(name, "-") in port["notes"]:
+                row[mode] = f"memory ({MEMORY_IF_CRASH[name]}: FreeSurfer {off['status']})"
+                if mode == "reproduce":
+                    counts["memory"] += 1
+                continue
+            if diff and MEMORY_CASES.get(name, "-") in port["notes"]:
+                row[mode] = f"memory ({MEMORY_CASES[name]})"
                 if mode == "reproduce":
                     counts["memory"] += 1
                 continue
@@ -1035,6 +1268,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"case {name}: official {off['status']}, reproduce {row['reproduce']}, "
               f"fix {row['fix']}")  # fmt: skip
     summary = {"cases": a.cases, "threads": a.threads, **counts}
+    if a.cases == "small" and (a.only is None or "grad-reference" in a.only.split(",")):
+        # relay 78: FS-1419's correction against the official program on equivalent inputs
+        refs = grad_reference(ws, root, grad_case(ws), a.threads)
+        summary["grad_reference"] = len(refs)
+        summary["grad_reference_identical"] = sum(v == "identical" for v in refs.values())
+    if a.cases == "small" and (a.only is None or "warp-reference" in a.only.split(",")):
+        # relay 78: FS-1423's correction against the official program on the same warp
+        _, mfiles = mapren_case(ws)
+        refs = warp_reference(ws, root, mfiles, a.threads)
+        summary["warp_reference"] = len(refs)
+        summary["warp_reference_identical"] = sum(v == "identical" for v in refs.values())
     if a.json:
         a.json.write_text(json.dumps({"summary": summary, "cases": results}, indent=1) + "\n")
     print(json.dumps(summary))

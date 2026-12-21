@@ -22,19 +22,23 @@
 //! Paths not ported yet end with FreeSurfer's context and "is not ported yet" (the list in
 //! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
 //! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
-//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) is not ported yet.
+//! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) its
+//! `renorm_linear` (relay 77). Left (relay 78): `-align` with `DIAG_VERBOSE` (FreeSurfer's
+//! diagnostic flags are never set on an official run here).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-271 (an option without its values),
 //! FS-1409 (the T2 volume's message names the mask), FS-1410 (`-vf` into a file that cannot be
-//! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model).
+//! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model), FS-1419 and FS-1421
+//! (an atlas with gradient inputs), FS-1420 (`-align -W -bigventricles`: the log), FS-1423 (a
+//! previous morph whose name's type is not a morph's).
 
 use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{
     FS_271, FS_1347, FS_1348, FS_1358, FS_1359, FS_1360, FS_1361, FS_1362, FS_1409, FS_1410,
-    FS_1411, FS_1471, FS_1477, FS_1483,
+    FS_1411, FS_1419, FS_1420, FS_1421, FS_1423, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
@@ -48,6 +52,7 @@ use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, ERROR_NOMEMORY, ERROR_UNSUPPORTED, Fatal,
     NO_ERROR,
 };
+use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::system;
@@ -1183,6 +1188,158 @@ fn apply_inverse_morph(
     let mut parms = GcamParms::default();
     gcam_remove_negative_nodes(g, r.out, r.err, r.env, gcam, gca, &mri_tmp, &mut parms)?;
     Ok(())
+}
+
+/// FS-1423: a previous morph (`-X`, `-L`) read from a file whose name's type is not a morph's
+/// (`TransformFileNameType`: a warp field named `.mgh` is `REGISTER_DAT`; `GCAMread` reads it by
+/// its contents). FreeSurfer's renormalizations then take the morph for that type: `-renorm_map`
+/// and `-align` invert it as a linear transform (a crash), `-cross-sequence-new` refuses it at its
+/// first voxel. Whether `reproduce` keeps FreeSurfer's type (true: the caller reproduces its end);
+/// by default the morph is used as the morph it is.
+fn morph_named_otherwise(g: &mut Globals, xf: &str, ty: i32, what: &str) -> bool {
+    if ty == MORPH_3D_TYPE {
+        return false;
+    }
+    if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1423,
+            format!("{NAME}: {what} with the previous morph {xf}: FreeSurfer takes it for a transform of type {ty} by its name (a crash or a refusal)"),
+        );
+        true
+    } else {
+        g.notices.add(
+            &FS_1423,
+            format!("{NAME}: {what} with the previous morph {xf}: used as the morph it is (FreeSurfer takes it for a transform of type {ty} by its name: a crash or a refusal)"),
+        );
+        false
+    }
+}
+
+/// A copy of `src` with `nframes` frames (its own first, the rest 0): `MRIallocSequence` of its
+/// extent and type, `MRIcopyHeader`, `MRIcopyFrame` of each of its frames.
+fn with_frames(g: &mut Globals, r: &mut Run, src: &Mri, nframes: usize) -> Result<Mri, Fatal> {
+    let v = &src.vg;
+    let mut m = mri_alloc_sequence(
+        g,
+        r.out,
+        r.err,
+        v.width,
+        v.height,
+        v.depth,
+        src.mtype,
+        nframes as i32,
+    )?;
+    mri_copy_header(g, r.out, r.err, src, Some(&mut m))?;
+    for f in 0..src.nframes {
+        mri_copy_frame(g, r.out, r.err, Pair::Given(src, &mut m), f, f)?;
+    }
+    Ok(m)
+}
+
+/// An atlas whose inputs include image gradients (its flags `GCA_XGRAD`, `GCA_YGRAD`, `GCA_ZGRAD`;
+/// `main` 650-700, after `-novar`): the input smoothed (`MRIgaussian1d(1, 30)`,
+/// `MRIconvolveGaussian`), made `float` when it is not (`MRISeqchangeType`, no scaling), then for
+/// each flag in the order x, y, z and each input `i` the Sobel derivative of the smoothed input
+/// (`MRIxSobel(smooth, NULL, i)`, `MRIySobel`, `MRIzSobel`) copied into frame `ninputs * (1 + the
+/// flags before) + i` of the input (`MRIcopyFrame`). FS-1419: FreeSurfer's input has only its own
+/// frames, so every copy fails (`MRIcopyFrame: dst frame #<n> out of range (nframes=<n>)`) and
+/// the registration reads past the input's frames (memory contents): `reproduce` prints the
+/// messages and reads zeros there (the input given the frames after the copies); by default the
+/// input gets the frames first, as `mri_ca_train` builds them, and the gradients are stored.
+/// FS-1421: the filters read the smoothed input's first frame and write frame `i` of a one-frame
+/// result (FS-555): by default each input's own gradient (its frame alone, filtered into frame 0).
+fn gradient_inputs(
+    g: &mut Globals,
+    r: &mut Run,
+    mut mri_inputs: Mri,
+    gca: &Gca,
+    ninputs: usize,
+) -> Result<Mri, Fatal> {
+    use larmorx_freesurfer_filter::sobel::{mri_x_sobel, mri_y_sobel, mri_z_sobel};
+    let kernel = mri_gaussian1d(g, r.out, r.err, 1.0, 30)?;
+    let smooth = blur_input(
+        g,
+        r.out,
+        r.err,
+        &mri_inputs,
+        &kernel,
+        "the gradient inputs' smoothing",
+    )?;
+    if mri_inputs.mtype != MRI_FLOAT {
+        match larmorx_freesurfer_volume::resize::mri_seq_change_type(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            &mut mri_inputs,
+            MRI_FLOAT,
+            0.0,
+            0.0,
+            1,
+        )? {
+            Some(m) => mri_inputs = m,
+            None => return Err(not_ported(g, r, "an input that cannot be made float")),
+        }
+    }
+    let axes: Vec<usize> = [GCA_XGRAD, GCA_YGRAD, GCA_ZGRAD]
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| gca.flags & **f != 0)
+        .map(|(a, _)| a)
+        .collect();
+    let nframes = ninputs * (1 + axes.len());
+    let fix = !g.notices.reproduce();
+    if fix {
+        g.notices.add(
+            &FS_1419,
+            format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's input has no frames for them (the copies fail) and its registration reads past the input's frames; larmorx gives the input the frames and stores the gradients", nframes - ninputs),
+        );
+        mri_inputs = with_frames(g, r, &mri_inputs, nframes)?;
+    }
+    let mut start = ninputs;
+    for a in axes {
+        for i in 0..ninputs {
+            let own;
+            let (src, frame) = if fix && i > 0 {
+                g.notices.add(
+                    &FS_1421,
+                    format!("{NAME}: input {i}'s gradient: FreeSurfer filters the first input and writes past a one-frame result; larmorx filters input {i}"),
+                );
+                own = mri_copy_frame(g, r.out, r.err, Pair::New(&smooth), i as i32, 0)?
+                    .into_new()
+                    .expect("a new volume");
+                (&own, 0)
+            } else {
+                (&smooth, i as i32)
+            };
+            let grad = match a {
+                0 => mri_x_sobel(g, r.out, r.err, src, None, frame)?,
+                1 => mri_y_sobel(g, r.out, r.err, src, None, frame)?,
+                _ => mri_z_sobel(g, r.out, r.err, src, None, frame)?,
+            };
+            let Ret::New(grad) = grad else {
+                // FreeSurfer copies from a null volume (a crash)
+                return Err(Fatal::Exit(SEGFAULT));
+            };
+            mri_copy_frame(
+                g,
+                r.out,
+                r.err,
+                Pair::Given(&grad, &mut mri_inputs),
+                0,
+                (start + i) as i32,
+            )?;
+        }
+        start += ninputs;
+    }
+    if !fix {
+        g.notices.add(
+            &FS_1419,
+            format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's registration reads past the input's frames (memory contents); larmorx reads zeros there", nframes - ninputs),
+        );
+        mri_inputs = with_frames(g, r, &mri_inputs, nframes)?;
+    }
+    Ok(mri_inputs)
 }
 
 /// The end of a path that needs code not ported yet: the program's name, what, "is not ported
@@ -2522,11 +2679,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_unify_variance(&mut gca);
     }
     if gca.flags & GCA_GRAD != 0 {
-        return Err(not_ported(
-            g,
-            r,
-            "an atlas with gradient inputs (GCA_XGRAD, GCA_YGRAD, GCA_ZGRAD)",
-        ));
+        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs)?;
     }
     if o.remove_bright {
         remove_bright_stuff(g, r, &mut mri_inputs, &gca, &mut transform)?;
@@ -2762,12 +2915,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // read by no later step)
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-            if ty != MORPH_3D_TYPE {
-                return Err(not_ported(
-                    g,
-                    r,
-                    "-renorm_map with a previous morph whose name is not a morph's (.m3z)",
-                ));
+            if morph_named_otherwise(g, &xf, ty, "-renorm_map") {
+                // FreeSurfer inverts the morph as a linear transform (`LTAfillInverse` of the
+                // morph's memory): a crash
+                return Err(Fatal::Exit(SEGFAULT));
             }
             gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             let base_name = parms.base_name.clone();
@@ -2794,13 +2945,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // it on the input's grid, as -renorm_map's path; `reproduce` keeps FreeSurfer's run
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-            if ty != MORPH_3D_TYPE {
-                return Err(not_ported(
-                    g,
-                    r,
-                    "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
-                ));
-            }
+            // `reproduce` keeps the name's type: the first voxel's lookup refuses it
+            // (`GCAsourceVoxelToPrior: needs vox-to-vox transform`, status 252)
+            let ty = if morph_named_otherwise(g, &xf, ty, "-cross-sequence-new") {
+                ty
+            } else {
+                MORPH_3D_TYPE
+            };
             if !g.notices.reproduce() {
                 g.notices.add(
                     &FS_1358,
@@ -2809,7 +2960,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             }
             let mut trans = Transform::new(
-                MORPH_3D_TYPE,
+                ty,
                 larmorx_freesurfer_gca::transform::Xform::Morph(Box::new(gcam)),
             );
             let res = gca_map_renormalize_by_class(
@@ -2900,14 +3051,12 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let (labels, intensities) = read_renormalization(g, r, &fname)?;
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
+    // -align with -W or -write_grad and -bigventricles: the renormalization's log is written and
+    // closed by the ventricles' first registration, and FreeSurfer's registration after them
+    // writes through the closed log (FS-1420)
+    let mut log_closed = false;
     if o.handle_expanded_ventricles {
-        if align_log.is_some() {
-            return Err(not_ported(
-                g,
-                r,
-                "-align with -W or -write_grad and -bigventricles (the renormalization's log kept open through the ventricles' registration)",
-            ));
-        }
+        log_closed = align_log.is_some();
         // the morph inverted (`TransformInvert`: GCAMinit's index volumes kept when they exist),
         // the ventricles registered three times with these parameters, then the parameters back
         // (`start_t` kept) and the current positions made the original ones
@@ -2936,6 +3085,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &loc,
                 &mri_inputs,
                 &mut parms,
+                align_log.take().map(|f| Box::new(f) as Box<dyn Write>),
             )?;
         }
         let start_t = parms.start_t;
@@ -2950,6 +3100,28 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     gcam_compute_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     // -align with -W: the log its renormalization wrote, used and closed by the registration
+    let log: Option<Box<dyn Write>> = if log_closed {
+        // FreeSurfer's registration writes through the log the ventricles' registration closed (a
+        // use after free) and closes it again at its end: depending on the heap its lines are
+        // lost and the program goes on (the next registration opens the log again), or it aborts
+        // there (a double free, status 134) or crashes (139). `reproduce`: the lines lost and the
+        // program goes on; by default the lines appended to `<base>.log`
+        if g.notices.reproduce() {
+            g.notices.add(
+                &FS_1420,
+                format!("{NAME}: -align with -W or -write_grad and -bigventricles: the registration writes its log through a log file already closed: its lines are lost (FreeSurfer then goes on, aborts or crashes, depending on memory)"),
+            );
+            Some(Box::new(std::io::sink()))
+        } else {
+            g.notices.add(
+                &FS_1420,
+                format!("{NAME}: -align with -W or -write_grad and -bigventricles: the registration's log lines appended to <base>.log (FreeSurfer writes them through a log file already closed, then goes on, aborts or crashes, depending on memory)"),
+            );
+            None
+        }
+    } else {
+        align_log.take().map(|f| Box::new(f) as Box<dyn Write>)
+    };
     gcam_register(
         g,
         r.out,
@@ -2961,7 +3133,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         &loc,
         &mri_inputs,
         &mut parms,
-        align_log.take(),
+        log,
     )?;
     // -align-after with -W: the log the renormalization appends to, then the next registration's
     if o.renormalize_align_after {
@@ -3083,7 +3255,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &loc,
                 &mri_inputs,
                 &mut parms,
-                align_log.take(),
+                align_log.take().map(|f| Box::new(f) as Box<dyn Write>),
             )?;
             let _ = writeln!(
                 r.out,
@@ -3133,7 +3305,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &loc,
             &mri_inputs,
             &mut parms,
-            align_log.take(),
+            align_log.take().map(|f| Box::new(f) as Box<dyn Write>),
         )?;
     }
     // the atlas's file name kept in the morph
@@ -3236,12 +3408,9 @@ fn renormalize_by_alignment(
     if let Some(xf) = o.xform_name.clone() {
         // for longitudinal processing: the morph as the transform, inverted
         let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-        if ty != MORPH_3D_TYPE {
-            return Err(not_ported(
-                g,
-                r,
-                "-align with a previous transform whose name is not a morph's (.m3z)",
-            ));
+        if morph_named_otherwise(g, &xf, ty, "-align") {
+            // FreeSurfer inverts the morph as a linear transform: a crash
+            return Err(Fatal::Exit(SEGFAULT));
         }
         gcam_invert(g, r.out, r.err, r.env, r.dir, gcam, Some(mri_inputs))?;
         let how = Alignment::Morph(gcam);

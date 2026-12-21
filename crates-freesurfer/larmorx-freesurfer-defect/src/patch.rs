@@ -2,9 +2,9 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! The genetic search's patches (`utils/mrisurf_defect.h` 35-71: `EDGE_TABLE`, `DEFECT_PATCH`;
-//! `utils/mrisurf_defect.cpp` 146-156 `RANDOM_PATCH`, 404-421 its constants, 11718-11850:
-//! `mrisMutateDefectPatch`, `mrisCopyDefectPatch`, `defectPatchRank`; 12260-12319 the table of
-//! crossing edges).
+//! `utils/mrisurf_defect.cpp` 146-156 `RANDOM_PATCH`, 404-421 its constants, 11617-11850:
+//! `mrisCrossoverDefectPatches`, `mrisMutateDefectPatch`, `mrisCopyDefectPatch`,
+//! `defectPatchRank`; 12260-12319 the table of crossing edges).
 //!
 //! A patch is an order of the defect's candidate edges: the retessellation adds them in that order
 //! where they cross nothing added before. The defect, its edge table and its volumes, which
@@ -150,8 +150,11 @@ pub struct RandomPatch {
     pub vertex_fitness: Vec<f32>,
 }
 
+/// `NUM_TO_ADD_FROM_ONE_PARENT`.
+pub const NUM_TO_ADD_FROM_ONE_PARENT: i32 = 1;
+
 /// `(int)randomNumber(0.0, hi)`: the draw truncated toward zero.
-fn draw_index(g: &mut Globals, io: &mut Io, hi: f64) -> Result<usize, Fatal> {
+pub(crate) fn draw_index(g: &mut Globals, io: &mut Io, hi: f64) -> Result<usize, Fatal> {
     let x = random_number(g, io.env, io.out, io.err, 0.0, hi)?;
     Ok(cvtt64(x).max(0) as usize)
 }
@@ -196,6 +199,81 @@ pub fn mutate_defect_patch(
         } else {
             let j = draw_index(g, io, any)?;
             dp.ordering.swap(i, j);
+        }
+    }
+    Ok(())
+}
+
+/// `mrisCrossoverDefectPatches(dp1, dp2, dp_dst, etable)`: a draw (`randomNumber(0, 1)`) picks the
+/// first parent (below 0.5 `dp1`); then each place of the child takes the next edge not yet taken
+/// from the current parent, which changes after every `NUM_TO_ADD_FROM_ONE_PARENT` (1) further edge
+/// (to `dp2` while it has edges left after `dp1`, else to `dp1`); a parent with no edge left makes
+/// the place be filled again. An edge outside the table (none in a permutation) would become 0, and
+/// an edge never taken would go to the first empty place.
+pub fn crossover_defect_patches(
+    g: &mut Globals,
+    io: &mut Io,
+    dp1: &DefectPatch,
+    dp2: &DefectPatch,
+    dst: &mut DefectPatch,
+) -> Result<(), Fatal> {
+    let n1 = dp1.ordering.len();
+    let n2 = dp2.ordering.len();
+    let nd = dst.ordering.len();
+    let mut added = vec![0u8; n1];
+    let p = random_number(g, io.env, io.out, io.err, 0.0, 1.0)?;
+    let mut from1 = p < 0.5;
+    let (mut nadded, mut isrc, mut i1, mut i2) = (0i32, 0usize, 0usize, 0usize);
+    let mut i = 0usize;
+    while i < nd {
+        if nadded >= NUM_TO_ADD_FROM_ONE_PARENT {
+            nadded = 0;
+            if (from1 && i2 < n2) || i1 >= n1 {
+                from1 = false;
+                isrc = i2;
+            } else if i1 < n1 {
+                from1 = true;
+                isrc = i1;
+            }
+        } else {
+            nadded += 1;
+            isrc = if from1 { i1 } else { i2 };
+        }
+        let src = if from1 { dp1 } else { dp2 };
+        let ns = src.ordering.len();
+        if isrc >= ns {
+            continue;
+        }
+        while added[src.ordering[isrc] as usize] != 0 {
+            isrc += 1;
+            if isrc >= ns {
+                break;
+            }
+        }
+        if isrc >= ns {
+            continue;
+        }
+        if from1 {
+            i1 = isrc + 1;
+        } else {
+            i2 = isrc + 1;
+        }
+        dst.ordering[i] = src.ordering[isrc];
+        added[src.ordering[isrc] as usize] = 1;
+        i += 1;
+    }
+    // the edge numbers and `added` are both indexed by place here, as FreeSurfer's loop does
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..nd {
+        let o = dst.ordering[i];
+        if o >= nd as i32 || o < 0 {
+            dst.ordering[i] = 0;
+        }
+        if added[i] == 0
+            && let Some(j) = dst.ordering.iter().position(|&o| o < 0)
+        {
+            dst.ordering[j] = i as i32;
+            added[i] = 1;
         }
     }
     Ok(())

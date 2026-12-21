@@ -41,11 +41,20 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (`mrisComputeDefectMRILogUnlikelihood(_wkr)`, without the realm tree: section 5), `computeDefectTangentPlaneAtVertex`
   and `computeDefectSecondFundamentalForm` with the curvature term, the normal term, `mrisCheckDefectFaces`,
   `updateVertexStatistics`.
-- Not yet: the generations (crossover, mutation, elitism, `deleteWorstVertices`), the random and
-  greedy searches, `USE_SOME_VERTICES` (`-retessellation_mode`: `possiblyAddEdgesAndFaces`' other cases,
-  `removeVertex`, `possiblyAddNewFaces`), `-save`'s files, the end of the fixer and of `main`. A run without
-  `-diagonly` ends after the corrected surface's first form with `mris_fix_topology: the retessellation of the
-  defects is not ported yet` (status 1).
+- Relay 75 (fs.defect NEW `search`; `patch`'s crossover; `correct`'s loop and end; fs.deform NEW `ripremove.rs`):
+  the genetic search whole (`mrisComputeOptimalRetessellation_wkr` 12385-13500: both first-patch selections, the
+  generations with ranks, elitism, replacements, the selection's weights, crossovers
+  (`mrisCrossoverDefectPatches`), mutations, `deleteWorstVertices`, the patch kept with `mrisCountIntersectingFaces`,
+  every verbose message), `mrisTessellateDefect`'s dispatch (`USE_GA_TOPOLOGY_CORRECTION`,
+  `USE_RANDOM_TOPOLOGY_CORRECTION`), `MRIScorrectTopology`'s loop over the defects with its Euler lines and its end
+  (`mrisCheckSurface`, the statistics, the soap bubble, the counts' line, `MRISremoveRippedSurfaceElements`), and
+  `main`'s end (`MRISremoveIntersections`, the Euler line, the writes, `MRISmarkOrientationChanges`, the times). The
+  program runs recon-all's `-ga` call whole.
+- Not yet (each ends with `... is not ported yet`, status 1): the greedy search (the default without `-ga`:
+  `mrisRetessellateDefect`, `mrisAddAllDefectFaces`, `mrisOrientRetessellatedSurface`), the random search, `-add`'s
+  `MRISdivideLongEdges`, `-mappings` (`mrisFindOptimalDefectMapping`), `-save`/`-movie` (`savePatch`, the
+  segmentation's and the eliminated vertices' files), `FS_DEBUG_PATCH` naming another defect (`tessellatePatch`),
+  `USE_SOME_VERTICES` (`-retessellation_mode`), the `Gdiag & 0x1000000` snapshots.
 
 ## 2. The checks (relay 72)
 
@@ -145,7 +154,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - In `USE_ALL_VERTICES` mode the crossing edge a test returns is never read (only a discarded end would retry it,
   and nothing is discarded in that mode); `retessellateDefect` counts `nadded` and the longest edge for nothing.
 
-## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1563 so far)
+## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1570 so far)
 
 - FS-1523: `-sphere_smooth` with a negative count: `MRISsmoothOnSphere`'s `while (niters--)` runs about 2^32 rounds.
   Rule B: a clear error by default; `reproduce` stops with the same error (an endless loop is never run).
@@ -177,6 +186,32 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (`// ATH is this supposed to be incremented again?`): every other neighbour, divided by the final counter (the count
   rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Rule D:
   kept in both modes until the complete program can compare the full mean's surfaces with FreeSurfer's.
+- FS-1564: the selection's fill-out loop (12988-13000) draws the remaining crossover parents with
+  `exp(dp->fitness / two_sigma_sq) / fitness_norm`, where the first loop and `fitness_norm` use `exp((dp->fitness -
+  best) / two_sigma_sq)`: the fitnesses are negative log-likelihoods of tens, so the weights are near 0 (or overflow)
+  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c;
+  rule D: kept in both modes until the complete program can compare the relative weights' surfaces with FreeSurfer's.
+- FS-1565: `ranks[]` (a stack array) is read at `nselected - 1` (at least 1) and at every selected rank; with one patch
+  (`-patches 1`) `ranks[1]` was never written, and ranks collide when fitnesses are within `FLT_EPSILON` only pairwise
+  (`defectPatchRank`'s ties are not transitive), leaving earlier generations' (or the first generation's never
+  written) entries. Class a; larmorx's ranks start at 0 (the first patch) in both modes, noted when a never-written
+  rank is read.
+- FS-1566: `do p2 = selected[(int)randomNumber(0, ncrossovers - .001)]; while (p2 == p1);` loops forever when every
+  parent in the list is `p1`: with `-patches 2` (one crossover, one parent) at the first generation, or colliding
+  ranks. Class a (a hang); rule B: an error in both modes, named.
+- FS-1567: `deleteWorstVertices` discards every kept vertex with `nused == 0` (ripflag `count`), then returns 0 when
+  fewer than 10 vertices were kept: the caller's `ndeleted == 0` ends the elimination and the discarded vertices are
+  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; rule D: kept.
+- FS-1568: `deleteWorstVertices` compares `max_i` (the worst vertex's index) with the static `threshold`, not `max`
+  (its fitness), and `threshold /= 2.0f` runs for `fraction > 0.1` in `double`, which 0.1f (0.10000000149) passes:
+  both rates halve it at every call of the run, never reset across defects. Class c; rule D: kept.
+- FS-1569: `dps1`, `dps2`, `ranks`, `selected` are `MAX_PATCHES` (1,000) stack arrays: `-patches` above 1,000 writes
+  past them. Class a; larmorx's room grows in both modes, noted.
+- FS-1570: a negative `-patches` (no large-defect clamp) makes no patch; the loop then copies `dps[ranks[0]]` (never
+  written) and the patch kept takes `rp.best_ordering` (`malloc`, never written). Class a; rule B: an error in both
+  modes, named.
+- Not registered (no output reads them): `rp.best_fitness` is written, never read; `initial_mri_ll` copies `tp.mri_ll`
+  (never written: `TPinit` sets the arrays only), never read; `nfinalvertices` before the first best is 0.
 - Not registered (only reachable on paths not ported yet, P8): `intersectDefectEdges` revising a `GreatArcSet` it
   never made (`ctx->greatArcSet` NULL after an incomplete overlap list's test with `-edge_table`): a null pointer;
   the `GreatArcSet` callback reads `vt->v[entry->n]` of a vertex `removeVertex` emptied (`-retessellation_mode`).
@@ -202,5 +237,34 @@ fitness is serial, as in FreeSurfer.
 Speed so far (parts 1 to 5 on ds000005 lh: the program's head, the defects, the statistics, every defect's edge table,
 the search's setup and its 10 first patches' fitness; FreeSurfer's probe at one thread, the port alternating with
 it, 3 rounds, medians, beside the other tracks' relays): FreeSurfer 10.24 s, the port 7.06 / 6.76 / 6.59 s at
-1 / 4 / 8 threads. Testing every face instead of the realm tree costs less than FreeSurfer's tree here. The whole
-program is timed at 1, 4 and 8 threads when it is complete.
+1 / 4 / 8 threads. Testing every face instead of the realm tree costs less than FreeSurfer's tree here.
+
+The whole search (relay 75): testing every face's box at every patch (about 234,000 faces on ds000005 lh, for each of
+the search's thousands of patches) took 44 % of the port's time, and the distances 27 %: the port was slower than
+FreeSurfer (292 s against about 197 s for FreeSurfer's own search on ds000005 lh, one thread). During a defect's
+search only the defect's vertices move (a patch smooths and matches its inside vertices; the saved state puts them
+back) and only the patch's faces (numbered from the face count before the patch) come and go. So the port keeps, per
+defect (`DefectContext`), the box test of every face of no defect, border or hull vertex below that count, and their
+distances when they cannot have changed (no face below the count holds a defect vertex; no patch face touches a fixed
+face's corner, which would change its pseudo-normals or the faces across its edges; verbose below 3, so the
+pseudo-normals' messages are never due), and adds the movable and the patch's faces on top. A voxel's distance is
+the least over the faces that reach it whatever their order (a face is skipped only when it is farther; only a zero
+distance's sign could follow the order, and no output reads it), so the result is the same: the search dump of
+ds000005 lh identical before and after, in both modes, at 1 and 4 threads; 292 s -> 101 s.
+
+Speed of the whole program (`validation/probes/fs-speed/time_steps.py`, recon-all's call on ds000005 sub-01 classic
+rh, FreeSurfer's program and the port alternating, 3 rounds, medians; beside: this relay's replays (2 processes), the
+other tracks' relays, load 10 to 17; 8 threads after the replays): FreeSurfer 113.0 / 64.8 / 54.5 s, the port
+**61.8 / 55.6 / 43.7 s** at 1 / 4 / 8 threads. The replays' own times (one thread, 36 recorded steps): the port 1.7 to 2.4 times as fast
+as the recorded FreeSurfer runs. Memory (ds000005 rh): the port 429 MiB, FreeSurfer 698 MiB. At one thread, after the
+caches, the distances are 28 % of the port's time and the retessellation's crossing tests (the `GreatArcSet` and
+`edgesIntersect`) 28 %: the next speed work.
+
+The search's draws, its patches' order and every message are FreeSurfer's. The whole program on the 36 recorded steps
+(relay 75, `reproduce`, one thread, through the replay tool): **36 of 36 reproduced** (`?h.orig.premesh` and the three
+defect files; the surface's provenance aside), the messages **36 of 36** the same as recon-all.log's (as multisets of
+lines; paths, times and notices aside), 7,252 s in all against FreeSurfer's recorded 12,819 s. The default mode
+(correctly rounded `logf`, `acosf`, `tanhf`, `exp`) follows FreeSurfer's search until a fitness differs in its last
+bit, after which the search may keep another patch: the same surface as `reproduce` on 24 of 36 steps, another
+retessellation on 12 (the vertex counts differ by 5 to 209 of 76,000 to 166,000: ds000005 v8 both hemispheres,
+ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v8 lh, ds005454's six steps but v8 lh).

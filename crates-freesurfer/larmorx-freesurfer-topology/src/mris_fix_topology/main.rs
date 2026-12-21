@@ -33,10 +33,11 @@
 //! `MRIScorrectTopology` (`larmorx_freesurfer_defect::correct`). With `-diagonly` the program ends
 //! there (status 0) after the three defect files.
 //!
-//! NOT PORTED YET (relay 72 of track C brought the program to the defect files): the
-//! retessellation and what follows (`docs/freesurfer/queue.md` 3.4-19 to 3.4-24); a run without
-//! `-diagonly` ends after the defect files with `mris_fix_topology: the retessellation of the
-//! defects is not ported yet` and status 1.
+//! Then each defect retessellated by the genetic search (`-ga`; relay 75 of track C), the corrected
+//! surface finished and written ([`main`]). NOT PORTED YET (relay 75): the greedy search (the
+//! default without `-ga`), the random search, `-mappings`, `-save`/`-movie`, `-add`'s division of
+//! long edges, `FS_DEBUG_PATCH`'s single patch: each ends with `mris_fix_topology: ... is not
+//! ported yet` and status 1.
 //!
 //! FreeSurfer runs part of the retessellation's likelihood on OpenMP threads (recon-all passes
 //! `-threads 1`: the result changes with the count); `-threads` sets the run's threads here, with
@@ -50,7 +51,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527};
-use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
+use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, format_double, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_SAVE_DIAGS, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -59,22 +60,28 @@ use larmorx_freesurfer_core::random::set_random_seed;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
-use larmorx_freesurfer_core::utils::stricmp;
+use larmorx_freesurfer_core::utils::{get_vm_peak, stricmp};
 use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version_option};
-use larmorx_freesurfer_defect::correct::{Correction, correct_topology};
+use larmorx_freesurfer_defect::correct::{
+    Correction, correct_topology, finish_correction, retessellate_defects,
+};
+use larmorx_freesurfer_defect::optimal::GaStatics;
 use larmorx_freesurfer_defect::types::{
     GENETIC_SEARCH, GREEDY_SEARCH, RANDOM_SEARCH, TopologyParms,
 };
+use larmorx_freesurfer_deform::intersect::remove_intersections;
 use larmorx_freesurfer_deform::smooth_sphere::smooth_on_sphere;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::props8::mark_orientation_changes;
 use larmorx_freesurfer_surf::toprest::compute_euler_number;
-use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES};
+use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{mp, mrisurf, positions, project, readwrite, vpos};
 use larmorx_freesurfer_volume::arith::{Pair, mri_scalar_mul, mri_val_range};
+use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_fix_topology";
@@ -911,6 +918,11 @@ pub struct Prepared {
     pub mris: Mris,
     pub mri: Mri,
     pub mri_wm: Mri,
+    /// The clock started after the version lines.
+    then: Timer,
+    sname: String,
+    /// The hemisphere as `%s` prints it.
+    hemi: String,
 }
 
 impl Prepared {
@@ -930,14 +942,28 @@ impl Prepared {
     }
 }
 
-/// `mris_fix_topology`'s `main(argc, argv)` with `args` = `argv[1..]`.
+/// `mris_fix_topology`'s `main(argc, argv)` with `args` = `argv[1..]`: [`prepare`]; the correction
+/// (`MRIScorrectTopology`: [`correct_topology`] to the three defect files, `-diagonly` ending there
+/// with status 0; [`retessellate_defects`]; [`finish_correction`]); then with `noint` (the default)
+/// the intersections removed (`MRISremoveIntersections`); `after topology correction, eno=<x>
+/// (nv=<n>, nf=<n>, ne=<n>, g=<n>)` on standard error; the original positions; with `-add` the long
+/// edges divided (not ported yet); the volume geometry of `wm`; with `-wi` the temporary
+/// (inflated) positions written first; `writing corrected surface to <sdir>/<subject>/<surf
+/// dir>/<hemi>.<out name><suffix>...` (standard error) and the surface written; the orientation
+/// changes marked; on standard output `topology fixing took <m> minutes` (`%2.1f`), `FSRUNTIME@
+/// mris_fix_topology <hemi> <hours> hours <threads> threads`, `#VMPC# mris_fix_topology VmPeak
+/// <kB>`; status 0. The correction runs on the run's threads (`-threads`, else larmorx's
+/// `--n-threads`), with one answer for any count.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     let Prepared {
-        o,
+        mut o,
         mut sg,
         mut mris,
         mri,
-        mri_wm: _,
+        mri_wm,
+        then,
+        sname,
+        hemi,
     } = prepare(g, r, args)?;
     let env = r.env.clone();
     let mut io = Io {
@@ -956,24 +982,95 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         Some(shown(&o.defectbasename)),
         o.exit_after_diag,
     )?;
-    match corrected {
-        Correction::AfterDiag => Err(Fatal::Exit(0)),
-        Correction::Segmented(_) => {
-            let _ = writeln!(
-                io.err,
-                "{NAME}: the retessellation of the defects is not ported yet"
-            );
-            let _ = (
-                &o.out_name,
-                o.noint,
-                o.add,
-                o.write_inflated,
-                o.nsmooth,
-                &o.suffix,
-            );
-            Err(Fatal::Exit(1))
-        }
+    let Correction::Segmented(mut st) = corrected else {
+        return Err(Fatal::Exit(0));
+    };
+    let n_threads = g.threads.max(1);
+    let mut gst = GaStatics::default();
+    retessellate_defects(
+        g,
+        &mut sg,
+        &mut io,
+        r.dir,
+        &mut mris,
+        &mri,
+        &mut st,
+        &mut o.parms,
+        &mut gst,
+        n_threads,
+        None,
+    )?;
+    let mut mc = finish_correction(
+        g, &mut sg, &mut io, r.dir, &mris, *st, &o.parms, o.nsmooth, &gst,
+    )?;
+    drop(mris);
+    if o.noint != 0 {
+        remove_intersections(g, &mut io, &mut mc, 0)?;
     }
+    let c = compute_euler_number(&mc);
+    let _ = writeln!(
+        io.err,
+        "after topology correction, eno={} (nv={}, nf={}, ne={}, g={})",
+        c.euler,
+        c.nvertices,
+        c.nfaces,
+        c.nedges,
+        (2 - c.euler) / 2
+    );
+    positions::restore_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
+    if o.add != 0 {
+        let _ = writeln!(
+            io.err,
+            "{NAME}: the division of long edges (without -noadd or -ga) is not ported yet"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    get_vol_geom(&mri_wm.vg, &mut mc.vg);
+    let sdir = o.sdir.clone();
+    let surf_dir = shown(&o.surf_dir).to_owned();
+    if o.write_inflated != 0 {
+        positions::restore_vertex_positions(g, &mut io, &mut mc, TMP_VERTICES)?;
+        let fname = cut_name(
+            io.err,
+            format!(
+                "{sdir}/{sname}/{surf_dir}/{hemi}.{}{}",
+                shown(&o.inflated_name),
+                o.suffix
+            ),
+            "main",
+            298,
+        );
+        let _ = writeln!(io.err, "writing corrected surface to {fname}...");
+        readwrite::write(g, &mut io, r.dir, &mut mc, &fname)?;
+    }
+    positions::restore_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
+    let fname = cut_name(
+        io.err,
+        format!(
+            "{sdir}/{sname}/{surf_dir}/{hemi}.{}{}",
+            shown(&o.out_name),
+            o.suffix
+        ),
+        "main",
+        308,
+    );
+    let _ = writeln!(io.err, "writing corrected surface to {fname}...");
+    readwrite::write(g, &mut io, r.dir, &mut mc, &fname)?;
+    mark_orientation_changes(&mut mc, &mut io);
+    let msec = then.milliseconds();
+    let _ = writeln!(
+        io.out,
+        "topology fixing took {} minutes",
+        fmt_f(f64::from(msec as f32 / (60.0 * 1000.0f32)), 2, 1)
+    );
+    let _ = writeln!(
+        io.out,
+        "FSRUNTIME@ {NAME} {hemi} {} hours {} threads",
+        format_double("%7.4f", msec as f64 / (1000.0 * 60.0 * 60.0)).unwrap_or_default(),
+        g.threads
+    );
+    let _ = writeln!(io.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
+    Ok(())
 }
 
 /// `main` up to the call of `MRIScorrectTopology` (lines 90-270): the options, the inputs read
@@ -1005,7 +1102,7 @@ pub fn prepare(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<Prepared
     let _ = writeln!(r.out, "{}", get_version());
     let _ = writeln!(r.out, "  {}", get_version());
     let _ = r.out.flush();
-    let _then = Timer::new();
+    let then = Timer::new();
     let sname = rest[0].clone();
     let hemi: Option<String> = match rest.get(1) {
         Some(h) => Some(h.clone()),
@@ -1185,5 +1282,8 @@ pub fn prepare(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<Prepared
         mris,
         mri,
         mri_wm,
+        then,
+        sname,
+        hemi: hemi_s,
     })
 }

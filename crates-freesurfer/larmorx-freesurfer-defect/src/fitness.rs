@@ -51,7 +51,7 @@ use crate::unlikelihood::{DefectContext, UnlikelihoodStatics, defect_mri_log_unl
 /// `TEMPORARY_RIPPED_FACE`: a face's rip flag while its normal is computed once.
 const TEMPORARY_RIPPED_FACE: i8 = 2;
 /// `FINAL_VERTEX` (`mrisurf_defect.h`).
-const FINAL_VERTEX: i16 = 2;
+pub(crate) const FINAL_VERTEX: i16 = 2;
 /// `ILL_CONDITIONED` (`mrisurf_base.h`).
 const ILL_CONDITIONED: f32 = 500000.0;
 
@@ -999,6 +999,8 @@ pub fn defect_patch_fitness(
     )?;
     compute_displacement(mris_corrected, defect, vertex_trans);
     compute_defect_face_normals(mris_corrected, &dp.tp, None);
+    // the face count before the patch (the volume term's cache of the faces no patch moves)
+    ctx.base_faces = setup.dvs.nfaces;
     dp.fitness = defect_log_likelihood(
         g,
         sg,

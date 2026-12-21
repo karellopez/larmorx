@@ -109,7 +109,7 @@ allocation rule gives) and a context of `NULL`.
   the copy as a `long` (the same for every offset a value can have; only a caller that sets it to 4
   GiB or more by hand sees the two differ).
 
-## Defects (FS-90 to FS-98, FS-894, FS-951 to FS-953; rules A to D, `larmorx_core::defects`)
+## Defects (FS-90 to FS-98, FS-894, FS-951 to FS-953, FS-1571; rules A to D, `larmorx_core::defects`)
 
 | ID | What | Decided | larmorx |
 |---|---|---|---|
@@ -126,6 +126,7 @@ allocation rule gives) and a context of `NULL`.
 | FS-951 | a sequence's value asked for with a request that does not say SQ: CTN copies from its list of items' memory (the list's head, then the heap past it) | a (memory contents) | refused with the SQ message (rule B); `reproduce` the bytes not given (`ValueRead::unknown`), named |
 | FS-952 | a request of 4,294,967,295 bytes of pixel data left in the file: `read` refuses the count (EFAULT) and its -1, as unsigned, equals the request: `DCM_NORMAL`, nothing written into the buffer | a (memory never written) | "failed to access file" (rule B); `reproduce` CTN's success with nothing written, named |
 | FS-953 | an odd count of 16-bit pixel data in the reverse byte order: the swap runs on past the bytes two at a time until its 32-bit count wraps: a crash | a | the whole pairs swapped, the last byte kept, named |
+| FS-1571 | `COND_PushCondition` sets `buffer[256] = '\0'` and `strcpy`s it into the stack's `statusText[256]`: a message of 256 to 1,023 bytes puts its ending zero one byte past the text (into the next entry); FreeSurfer's official build checks the copy (`__strcpy_chk`, destination 256) and ends with `*** buffer overflow detected ***: terminated` (status 134). Seen from outside: a FreeSurfer program that writes a curvature file over an existing one (its type is first looked for among DICOM files: `DCM failed to open file: <path> in DCM_OpenFile`) under a path of about 215 bytes or more ends there (`mris_fix_topology` run twice in a long folder: its defect files; found 2026-12-21 timing it, gdb's backtrace through `__strcpy_chk`) | a | the first 256 bytes kept, named (both modes); the official build's end is not reproduced (D13 gap: the abort would have to reach the program through the identification) |
 
 Classes as in the register: a, a crash or memory never written (never reproduced); c, a
 deterministic error with a `reproduce` switch; f, a message.

@@ -49,7 +49,8 @@ the recorded heads' files, one thread; a source mask and ``--baryfill``, relay 6
 two classic recordings, one with intersections no smoothing removes, one thread), ``mris_euler_number``
 (``MRIS_EULER_NUMBER_CASES``, 2026-12-20: recon-all's call on two classic recordings and ``-p`` on
 one, one thread), ``mris_remesh`` (``MRIS_REMESH_CASES``, 2026-12-20: recon-all's call on two
-classic recordings, one thread).
+classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASES``, 2026-12-21:
+recon-all's call on ds000005's right hemisphere, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -5631,3 +5632,90 @@ def test_mris_remesh_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
             name="lh.orig",
         )
         assert c.same, f"mris_remesh {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mris_fix_topology`` (queue items 3.4-18 to 3.4-24, relay 75 of track C): recon-all's call (the genetic
+#: search, seed 1234) on ds000005 sub-01's right hemisphere (classic, 79 defects), one thread; the
+#: corrected surface compared with FreeSurfer's (``reproduce``).
+MRIS_FIX_TOPOLOGY_CASES = [
+    ("ds000005-rh", "ds000005-sub-01-classic", "0038-mris_fix_topology", "rh"),
+]
+
+
+@pytest.mark.parametrize(("name", "run", "step", "hemi"), MRIS_FIX_TOPOLOGY_CASES)
+def test_mris_fix_topology_replica_needs_no_more_memory_than_freesurfer(
+    tmp_path, name, run, step, hemi
+):
+    import json
+
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_fix_topology" if ws else None
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    if exe is None or not exe.is_file() or not (record / "steps" / f"{step}.json").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    before = json.loads((record / "steps" / f"{step}.json").read_text(encoding="utf-8"))["before"]
+    inputs = [
+        f"surf/{hemi}.qsphere.nofix",
+        f"surf/{hemi}.orig.nofix",
+        f"surf/{hemi}.inflated.nofix",
+        "mri/brain.mgz",
+        "mri/wm.mgz",
+    ]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in inputs:
+                dst = d / "sub" / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                sha = before[rel]
+                shutil.copyfile(record / "blobs" / sha[:2] / sha, dst)
+
+        reset()
+        return reset
+
+    words = [
+        "-threads", "1", "-mgz", "-sdir", ".", "-sphere", "qsphere.nofix", "-inflated",
+        "inflated.nofix", "-orig", "orig.nofix", "-out", "orig.premesh", "-ga", "-seed", "1234",
+        "sub", hemi,
+    ]  # fmt: skip
+    out = f"sub/surf/{hemi}.orig.premesh"
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_fix_topology", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_fix_topology"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mris_fix_topology {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_fix_topology {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            c = fsfiles.compare(
+                o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+            )
+            assert c.same, f"mris_fix_topology {name} ({mode}): {c.verdict} {c.detail}"

@@ -9,6 +9,11 @@
 //
 //   fsfixtopo state <dump> <sdir> <subject> <hemi>   (the recorded call's names: qsphere.nofix,
 //                                                     inflated.nofix, orig.nofix, brain, wm, .mgz)
+//   fsfixtopo search <dump> <sdir> <subject> <hemi>  (relay 75: the same head, then every defect
+//                                                     retessellated in turn by FreeSurfer's own
+//                                                     mrisTessellateDefect, as MRIScorrectTopology's
+//                                                     loop does (8433-8755); FIXTOPO_VERBOSE sets
+//                                                     parms.verbose)
 
 #include "mrisurf_defect.cpp"
 #include "mrisurf_project.h"
@@ -237,12 +242,108 @@ static double probe_fitness(ComputeDefectContext *computeDefectContext, MRIS *mr
   return dp->fitness;
 }
 
+// part 6 (relay 75): MRIScorrectTopology's loop over the defects (8433-8755, the genetic search's
+// path: no optimal mapping, every defect), each retessellated by FreeSurfer's own
+// mrisTessellateDefect (its head, the genetic search, the patch kept), the Euler line printed as
+// the loop prints it; after each defect a record (its fitness, intersections, vertex states, the
+// Euler numbers, the corrected surface's new faces, its defect vertices' flags and positions, the
+// run's counts of crossovers, mutations and eliminated vertices); at the end the whole corrected
+// surface. The format of fs_fixtopo_state.rs's FIXTOPO_SEARCH mode.
+static int probe_search(const char *dump, MRIS *mris, MRIS *mris_corrected, DEFECT_LIST *dl, int *vertex_trans,
+                        MRI *mri, HISTOGRAM *h_k1, HISTOGRAM *h_k2, MRI *mri_k1_k2, HISTOGRAM *h_white,
+                        HISTOGRAM *h_gray, HISTOGRAM *h_border, HISTOGRAM *h_grad, MRI *mri_gray_white,
+                        HISTOGRAM *h_dot, TOPOLOGY_PARMS *parms)
+{
+  if (getenv("FIXTOPO_VERBOSE")) parms->verbose = atoi(getenv("FIXTOPO_VERBOSE"));
+  FILE *fp = fopen(dump, "wb");
+  if (!fp) return 4;
+  fwrite("FIXTOPO7", 1, 8, fp);
+  wi(fp, dl->ndefects);
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *defect = &dl->defects[i];
+    mrisMarkAllDefects(mris, dl, 1);
+    mrisComputeGrayWhiteBorderDistributions(mris, mri, defect, h_white, h_gray, h_border, h_grad);
+    mrisMarkAllDefects(mris, dl, 0);
+    int nf0 = mris_corrected->nfaces;
+    mrisTessellateDefect(mris, mris_corrected, defect, vertex_trans, mri, h_k1, h_k2, mri_k1_k2, h_white, h_gray,
+                         h_border, h_grad, mri_gray_white, h_dot, parms);
+    int ne = 0, nv = 0, nf = mris_corrected->nfaces;
+    for (int tt = 0; tt < mris_corrected->nvertices; tt++) {
+      if (mris_corrected->vertices[tt].ripflag) continue;
+      if (mris_corrected->vertices_topology[tt].vnum == 0) continue;
+      ne += mris_corrected->vertices_topology[tt].vnum;
+      nv++;
+    }
+    ne /= 2;
+    int euler_nb = nv + nf - ne, theoric_euler = 3 + defect->defect_number - dl->ndefects;
+    fprintf(stderr,
+            "After retessellation of defect %d (v0=%d), euler #=%d (%d,%d,%d) : difference with theory (%d) = %d \n",
+            i, defect->vertices[0], euler_nb, nv, ne, nf, theoric_euler, theoric_euler - euler_nb);
+    wi(fp, 0x7A7A0000 | i);
+    wi(fp, defect->defect_number);
+    wf(fp, defect->fitness);
+    wi(fp, defect->intersect);
+    wi(fp, defect->nvertices);
+    for (int n = 0; n < defect->nvertices; n++) wi(fp, defect->status[n]);
+    wi(fp, euler_nb);
+    wi(fp, nv);
+    wi(fp, ne);
+    wi(fp, nf);
+    wi(fp, mris_corrected->nvertices);
+    wi(fp, nf0);
+    for (int f = nf0; f < nf; f++)
+      for (int k = 0; k < 3; k++) wi(fp, mris_corrected->faces[f].v[k]);
+    for (int n = 0; n < defect->nvertices; n++) {
+      int vno = vertex_trans[defect->vertices[n]];
+      wi(fp, vno);
+      if (vno < 0) continue;
+      VERTEX *v = &mris_corrected->vertices[vno];
+      wi(fp, v->ripflag);
+      wi(fp, v->marked);
+      wi(fp, mris_corrected->vertices_topology[vno].vnum);
+      wf(fp, v->origx);
+      wf(fp, v->origy);
+      wf(fp, v->origz);
+      wf(fp, v->x);
+      wf(fp, v->y);
+      wf(fp, v->z);
+    }
+    wi(fp, (int)ncross);
+    wi(fp, (int)nmut);
+    wi(fp, (int)nkilled);
+  }
+  wi(fp, 0x7B7B7B7B);
+  wi(fp, mris_corrected->nvertices);
+  wi(fp, mris_corrected->nfaces);
+  for (int vno = 0; vno < mris_corrected->nvertices; vno++) {
+    VERTEX *v = &mris_corrected->vertices[vno];
+    VERTEX_TOPOLOGY *vt = &mris_corrected->vertices_topology[vno];
+    wi(fp, v->ripflag);
+    wi(fp, v->marked);
+    wi(fp, vt->vnum);
+    for (int n = 0; n < vt->vnum; n++) wi(fp, vt->v[n]);
+    wi(fp, vt->num);
+    for (int n = 0; n < vt->num; n++) wi(fp, vt->f[n]);
+    wf(fp, v->x);
+    wf(fp, v->y);
+    wf(fp, v->z);
+    wf(fp, v->origx);
+    wf(fp, v->origy);
+    wf(fp, v->origz);
+  }
+  for (int f = 0; f < mris_corrected->nfaces; f++)
+    for (int k = 0; k < 3; k++) wi(fp, mris_corrected->faces[f].v[k]);
+  fclose(fp);
+  return 0;
+}
+
 int main(int argc, char *argv[])
 {
-  if (argc != 6 || strcmp(argv[1], "state")) {
-    fprintf(stderr, "usage: fsfixtopo state <dump> <sdir> <subject> <hemi>\n");
+  if (argc != 6 || (strcmp(argv[1], "state") && strcmp(argv[1], "search"))) {
+    fprintf(stderr, "usage: fsfixtopo state|search <dump> <sdir> <subject> <hemi>\n");
     return 2;
   }
+  const int search = !strcmp(argv[1], "search");
   const char *sdir = argv[3], *sname = argv[4], *hemi = argv[5];
   char fname[STRLEN];
   ErrorInit(NULL, NULL, NULL);
@@ -527,6 +628,8 @@ int main(int argc, char *argv[])
     MRIScomputeMetricProperties(mris);
   }
   mrisMarkAllDefects(mris, dl, 0);
+  if (search) return probe_search(argv[2], mris, mris_corrected, dl, vertex_trans, mri, h_k1, h_k2, mri_k1_k2,
+                                  h_white, h_gray, h_border, h_grad, mri_gray_white, h_dot, &parms);
   // the per-defect distributions, every defect in turn (no retessellation between them here)
   HISTOGRAM **hd = (HISTOGRAM **)calloc(4 * (dl->ndefects + 1), sizeof(HISTOGRAM *));
   struct Tab {

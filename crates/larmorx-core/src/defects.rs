@@ -3893,6 +3893,22 @@ defects! {
         "mris_fix_topology's genetic search clusters the defect's crossing edges in fixed-size lists (room for 25 more edges at a vertex than its neighbours in the corrected surface, 40 clusters around an edge) and writes past them when a vertex or an edge has more (memory the program does not own); larmorx's lists grow, in both modes, noted";
     FS_1563 = "FS-1563", "FreeSurfer", true,
         "mris_fix_topology's genetic search smooths a candidate patch (smoothing types 2 and above, -ga's type 2) from the offsets of every other neighbour of a vertex, divided by the neighbour count rounded up to even (about half the mean offset): kept (rule D: whether the full mean finds better patches is measured once the program is complete)";
+    FS_1564 = "FS-1564", "FreeSurfer", true,
+        "mris_fix_topology's genetic search draws the parents of the crossovers left after each selected patch's share from weights of the patches' fitnesses not taken relative to the best patch's (their exponentials nearly 0, or overflowing), so nearly every such draw picks the last selected patch: kept (rule D: whether weights relative to the best find better patches is measured once the program is complete)";
+    FS_1565 = "FS-1565", "FreeSurfer", true,
+        "mris_fix_topology's genetic search with 1 patch (-patches 1), or with patches whose fitnesses are equal within FLT_EPSILON only pairwise, reads a rank of the patches that was never given (memory never written); larmorx reads the first patch there, in both modes, noted";
+    FS_1566 = "FS-1566", "FreeSurfer", true,
+        "mris_fix_topology's genetic search loops forever when every parent chosen for the crossovers is the same patch (with 2 patches, -patches 2, at the first generation); larmorx ends with an error in both modes, named";
+    FS_1567 = "FS-1567", "FreeSurfer", true,
+        "mris_fix_topology's genetic search discards the defect's vertices no patch has used and then, with fewer than 10 vertices left, reports none discarded: the vertex elimination ends and they are left out of the count of eliminated vertices: kept (rule D: measured once the program is complete)";
+    FS_1568 = "FS-1568", "FreeSurfer", true,
+        "mris_fix_topology's genetic search ends a vertex elimination early by comparing the worst vertex's place in the defect, not its fitness, with a threshold that halves at every elimination of the run: kept (rule D: measured once the program is complete)";
+    FS_1569 = "FS-1569", "FreeSurfer", true,
+        "mris_fix_topology's genetic search with more than 1,000 patches (-patches) writes past its room for 1,000 (memory the program does not own); larmorx's room grows, in both modes, noted";
+    FS_1570 = "FS-1570", "FreeSurfer", true,
+        "mris_fix_topology's genetic search with a negative number of patches (-patches) makes no patch and then retessellates the defect with an order never made (memory never written); larmorx ends with an error, in both modes, named";
+    FS_1571 = "FS-1571", "CTN", true,
+        "a condition message of 256 to 1,023 bytes (a file name of about 215 bytes or more in a message, as when an existing file that is not DICOM is identified) is copied into the condition stack's 256-byte text with its ending zero one byte past it: FreeSurfer's official build ends there (*** buffer overflow detected ***, status 134); larmorx keeps the first 256 bytes, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

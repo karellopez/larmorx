@@ -411,6 +411,97 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
    increased; the marks cleared.
 9. The saved state is put back and the edges' uses reset (§4b 11).
 
+## 4d. The fixer, part 5: the genetic search and the patch kept (`-ga`)
+
+Per defect, after §4b's setup (`M` = the patch count after the large-defect limits, `U` the unchanged-generation
+limit, `T` the generation limit `-niters`, -1 by default). Fitnesses are `double`; "draw" is §4b's random number in
+`[lo, hi)` (the run's one generator, in this order); `FEQUAL(a, b)` is `|a - b| < FLT_EPSILON`; `nint(x)` adds 0.5
+(or subtracts it below 0) and truncates; `exp` is the C library's (glibc's bits for the official program).
+
+1. **First patches** (`i` = 0 .. `M`-1, two rooms of `M` patches, each order first the table's order): with
+   `initial_selection` (`-ga`) §4b's clusters are made once and patch `i` gets §4b's order `i`; without, patch 0 keeps
+   the table's order and each later one is mutated (2 below, rate 0.1). Each is scored (§4c). With `-verbose_low`
+   (and initial selection) `for the patch #<i>, we have fitness = <%f> ` on standard error. Patch 0's order and the
+   defect vertices' states are recorded as the best, the defect's initial terms are patch 0's (face, vertex,
+   curvature, quadratic curvature, volume terms), with `-verbose_low` `initial defect` (or, without initial
+   selection, `defect <n>: initial fitness = <%2.4e>, nvertices=<n>, nedges=<n>, max patches=<M>` with `n` the
+   search's count of searched defects minus 1) and the patch's statistics (6); the best fitness is patch 0's. A later
+   patch with a fitness above the best becomes the best (its order and the vertex states recorded; above the default
+   verbose mode `new optimal fitness found at <i>: <%2.4f>`; with `-verbose_low` its statistics).
+2. **Mutation** at rate `r`: for each place of the order a draw in `[0, 1)`; below `r` the edge there is swapped with
+   the edge at a place drawn as `(int)draw(0, nedges - 0.1)` (with `-edge_table`, an edge whose crossing list is
+   complete swaps with one of its crossing edges drawn as `(int)draw(0, count - 0.0001)`).
+3. **Generations** while fewer than `U` generations passed unchanged (and the generation count differs from `T`).
+   The counts: elite `max(1, nint(0.1 M))`, selected `max(2, nint(0.5 M))`, replacements `nint(0.1 M)` (at most `M`
+   minus the elite), crossovers `M - elite - replacements`.
+   - The patches are ranked: a patch's rank is the number of others with a larger fitness, a patch within
+     `FLT_EPSILON` of it counting when it comes first (with 1 patch, or ranks that collide, a rank no patch received
+     is read: FS-1565). The elite (best ranks first) are copied into the next generation (order, fitness, rank).
+   - Replacements: the best ranks' copies, mutated (rate 0.1) and scored; one above the best becomes the best (as 1;
+     above the default verbose mode `replacement <i> MUTATION: new optimal fitness found at <place>: <%2.4e>`), the
+     unchanged count is reset, and the run's mutation count grows.
+   - Selection: `w = best rank's fitness - selected-th rank's fitness` (1 when `FZERO`); the norm `N` is the sum over
+     the selected ranks of `exp((f - f_best) / w)`. Each selected rank in order adds `max(1, min(crossovers - 1,
+     nint(crossovers * exp((f - f_best) / w) / N)))` copies of itself to the parents' list while it has room; the rest
+     of the list is filled by draws `p` in `[0, 1)`, each taking the first selected rank whose cumulative `exp(f / w)
+     / N` (not relative to the best: FS-1564) exceeds `p`, else the last selected.
+   - Crossovers: for each parent `p1` of the list, a second parent drawn from the list as `(int)draw(0, crossovers -
+     0.001)` until it differs (FS-1566 when none can); the child's order: a draw below 0.5 picks `p1` to start, then
+     each place takes the next edge not yet taken from the current parent, which alternates after every further edge
+     (the second parent while it has edges left after the first, else the first); the child is scored; above the best
+     it becomes the best (`CROSSOVER (<rank 1> x <rank 2>): new optimal fitness found at <place>: <%2.4e>`; the run's
+     crossover count grows), else it is mutated (rate 0.1) and scored again, and above the best it becomes the best
+     (`CROSSOVER (<r1> x <r2>) & MUTATION: ...`; both run counts grow).
+   - The next generation becomes current; the best is its patch of largest fitness (the later one on a tie);
+     above the default verbose mode `generation <g> complete, optimal fitness = <%2.4e> (<mean %2.4e> +- <sd
+     %2.4e>)` (mean over `M` as a `float` count; the spread the square root of the variance, a negative variance
+     printing as `-nan`). An unchanged best (`FEQUAL`) counts a generation unchanged; a changed one resets the count.
+   - **Vertex elimination** (`-ga`: on). When the unchanged count reached `U`: the first time the generation is
+     noted with the best fitness; `NEXT` (5) generations later the search ends; a better best than the noted one
+     notes the generation again; the unchanged count drops by 5; then (`-verbose_low`: `Deleting worst vertices : `)
+     20 % of the defect's kept vertices are discarded (6) (`<n> vertices have been deleted`); none ends the search;
+     the run's elimination count grows. Otherwise from the 10th generation on, every third, 10 % (`Worst vertex has
+     been deleted` / `Worst <n> vertices have been deleted (corresponds to ~1%)`).
+4. **The patch kept**: the best order and vertex states are taken back (each kept vertex unripped, each discarded one
+   ripped); the patch is scored again (the defect's fitness; `Warning - incorrect dp selected!!!!(<%f> >= <%f> ) ` when
+   it differs from the best); `-verbose_low` its statistics. The defect is retessellated with it for good (§4b 9: no
+   state put back), its faces found and oriented, smoothed and matched (§4c 2-3); with `-intersect` the patch faces
+   crossing a later patch face that shares no corner (on the original positions; faces whose shortest side is below
+   `FLT_EPSILON` skipped) are counted. `-verbose_high`: `PATCH #:<%03d>:  FITNESS:   <%2.2f>`, the mutations,
+   crossovers, eliminated vertices, best patch's number and (with `-intersect`) the crossing faces. Every kept defect
+   vertex that no edge of the final tessellation reaches is discarded and ripped; marks cleared.
+5. Per defect, after its retessellation (outside the greedy search): `After retessellation of defect <i> (v0=<first
+   vertex>), euler #=<x> (<v>,<e>,<f>) : difference with theory (<t>) = <t - x> ` on standard error, counting the
+   corrected surface's faces, its vertices neither ripped nor without neighbours, half their neighbour counts as
+   edges; `t = 3 + defect number - defects`. With `-correct_defect <n>`, only defect `n`, then `TERMINATING PROGRAM
+   AFTER CORRECTED DEFECT` on standard error and status 252 (the bad-parameter error code -4).
+6. The statistics line (`-verbose_low`): `X=<inside + faces - edges> (v=<inside>,e=<edges>,f=<faces>): <n> vertices
+   were discarded` and `fll=<%2.4f> (<change>), vll=... ,cll=... ,qcll=... umll=...` (each term and its change from
+   the initial patch's, in `float`). Discarding (`p` the fraction): each kept vertex no patch used is discarded first
+   (ripped with the run's elimination count as a byte); with fewer than 10 kept vertices the step reports 0 (FS-1567);
+   else a run-long threshold (4 at the start) halves (for both fractions), and up to `max(1, (int)(p * kept))` vertices
+   of largest positive running fitness are discarded one by one, stopping early once more than half are done and the
+   worst vertex's place in the defect is below the threshold (FS-1568).
+
+## 4e. The end of the fixer and of the program (`-ga`)
+
+On standard error unless said: the face lists checked (`mrisCheckSurface: ...` for a face missing from a corner's
+list); `computing original vertex metric properties...`; the metric properties on the original positions; `storing
+new metric properties...`; `computing tessellation statistics...` and the tessellation statistics (`vertex spacing
+...`, `face area ...`); every vertex marked except the defects' vertices and borders; `performing soap bubble on
+retessellated vertices for <nsmooth> iterations...` (`-ga`: 0) and the soap bubble; the result saved as the original
+positions; the statistics again; `tessellation finished, orienting corrected surface...`; `<m> mutations (<%2.1f>%),
+<c> crossovers (<%2.1f>%), <k> vertices were eliminated` (the percentages in `float`; without any mutation or crossover
+only `<k> vertices were eliminated`; `k` the eliminated vertices of the patches kept); `building final
+representation...`, the surface rebuilt without ripped vertices and faces (`<n> vertices and <n> faces have been
+removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), `after
+topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
+`-wi` the inflated positions written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
+<sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes
+(`<%2.3f> % of the vertices (<n> vertices) exhibit an orientation change`); on standard output `topology fixing took
+<%2.1f> minutes`, `FSRUNTIME@ mris_fix_topology <hemi> <%7.4f> hours <threads> threads`, `#VMPC# mris_fix_topology
+VmPeak  <kB>`; status 0.
+
 ## 5. Failures, defects and their switches (so far)
 
 `larmorx_core::defects`: FS-1523 (`-sphere_smooth` negative: FreeSurfer smooths for about 2^32 rounds; larmorx: a
@@ -423,8 +514,14 @@ defect volume intensity below -0.5 or a mean past bin 255: FreeSurfer reads outs
 nearest bin, both modes), FS-1530 (an intensity outside 0 to 255 stored as a byte: undefined in C, the low byte;
 larmorx: clamped, `reproduce` the low byte), FS-1561 (the weights' messages print 1.000; larmorx: the value set),
 FS-1562 (more original edges at a vertex than 25 plus its neighbours, or more than 40 clusters around an edge:
-FreeSurfer writes past its lists; larmorx: the lists grow, both modes). Not ported yet (a clear `not ported yet` and
-status 1): `FREESURFER_intersectDefectEdges_stats`, `_old` with `_new`, `-retessellation_mode`. The joint
+FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 (every other neighbour in the
+smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
+larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
+FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
+FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
+an error). Not ported yet (a clear `not ported yet` and status 1): `FREESURFER_intersectDefectEdges_stats`, `_old`
+with `_new`, `-retessellation_mode`, the greedy search (without `-ga`), the random search, `-mappings`, `-save` and
+`-movie`, `-add`'s division of long edges, `FS_DEBUG_PATCH` naming another defect, the diagnostic snapshots. The joint
 histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <nint(val)>)` and status 1 when
 `nint(val2)` is negative or above 255, `val2bak` is negative (any negative value) or `nint(val2bak)` is above 255.
 
@@ -438,3 +535,12 @@ histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <n
 - §4b's state (the defect volumes, the saved vertex states, the clusters, the first orders and each first patch's
   retessellation) is checked by the replica against FreeSurfer's own functions on all 36 recorded steps; a clean room
   checks it through the program's final surfaces when the search is complete.
+- The whole program on the 36 recorded steps (recon-all's `-ga` call): `?h.orig.premesh` and the three defect files
+  equal to the recorded ones (the surface's provenance aside), the messages equal to recon-all.log's (as multisets of
+  lines, paths and times aside) **(observed: the replica 36 of 36)**. A clean room is judged on the surface against
+  FreeSurfer's own spread (the search's path changes with the last bit of a fitness).
+- Black-box golden runs: a sphere of 98 vertices with a handle (a tube of six triangles between two nearby triangles,
+  genus 1) as white (radius 9), inflated (13.5) and sphere (100) surfaces, with 32^3 brain and white-matter volumes:
+  recon-all's call with `-niters 3 -patches 4` gives one defect of 10 vertices, `After retessellation of defect 0
+  (v0=8), euler #=2 (92,270,180) : difference with theory (2) = 0`, `5 mutations (38.5%), 8 crossovers (61.5%), 0
+  vertices were eliminated`, `6 vertices and 0 faces have been removed from triangulation` **(observed)**.

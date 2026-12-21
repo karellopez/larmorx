@@ -13,6 +13,8 @@ use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::readwrite;
+use larmorx_freesurfer_topology::mris_topo_fixer::classes::{Loop, random};
+use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::FastLoop;
 use larmorx_freesurfer_topology::mris_topo_fixer::surface::{Surface, surface_from_mris};
 
 struct Fnv(u64);
@@ -34,6 +36,16 @@ impl Fnv {
 
 fn u(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
+}
+
+/// `loop_digest(l)` of the harness.
+fn loop_digest(l: &Loop) -> u64 {
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    h.i(l.npoints);
+    for k in 0..u(l.npoints) {
+        h.i(l.points[k]);
+    }
+    h.0
 }
 
 /// `digest(s, edges, curv)` of the harness.
@@ -151,4 +163,37 @@ fn main() {
         "half {:016x} euler {e3} {nv} {ne} {nf}",
         digest(&s, false, false)
     );
+    // the loop finder on a fresh surface, every face in the defect
+    let mut t = surface_from_mris(&mris);
+    let nfaces = t.nfaces;
+    let mut fl = FastLoop::new(&mut t);
+    let all: Vec<i32> = (0..nfaces).collect();
+    fl.set_defect_list(&all);
+    let mut rerr = std::io::stderr();
+    let mut rout = std::io::sink();
+    let mut rng = |n: i32| random(&mut g, &env, &mut rout, &mut rerr, n);
+    for seed in [0, nfaces / 3, nfaces / 2] {
+        let _ = out.flush();
+        let l = fl.find_loop(&mut out, &mut rng, seed).expect("find_loop");
+        let _ = out.flush();
+        match l {
+            None => println!("loop {seed} none"),
+            Some([l0, l1]) => println!(
+                "loop {seed} {} {:016x} {} {:016x}",
+                l0.npoints,
+                loop_digest(&l0),
+                l1.npoints,
+                loop_digest(&l1)
+            ),
+        }
+    }
+    drop(rng);
+    larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
+    let mut rng = |n: i32| random(&mut g, &env, &mut rout, &mut rerr, n);
+    let mut m = Loop::default();
+    let _ = out.flush();
+    fl.find_minimal_loop(&mut out, &mut rng, &mut m, -1, 3)
+        .expect("find_minimal_loop");
+    let _ = out.flush();
+    println!("minimal {} {:016x}", m.npoints, loop_digest(&m));
 }

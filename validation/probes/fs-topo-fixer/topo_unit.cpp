@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <vector>
 
+#include "fastloop.h"
+#include "loop.h"
 #include "mrisurf.h"
 #include "mris_topology.h"
 #include "surface.h"
@@ -25,6 +27,14 @@ static void fnv(const void *p, size_t n) {
 }
 static void hd(double x) { fnv(&x, 8); }
 static void hi(int x) { fnv(&x, 4); }
+
+// a loop: its count and its faces in order
+static unsigned long long loop_digest(Loop &l) {
+  h = 0xcbf29ce484222325ULL;
+  hi(l.npoints);
+  for (int k = 0; k < l.npoints; k++) hi(l.points[k]);
+  return (unsigned long long)h;
+}
 
 // the positions, marks and lists of the vertices in use; the faces' corners, neighbours,
 // centroids and marks; with `edges`, the edge states of the vertices marked 1; with `curv`, the
@@ -108,5 +118,32 @@ int main(int argc, char *argv[]) {
   s->InitSurface();
   int e3 = s->GetEuler(nv, ne, nf, -1);
   printf("half %016llx euler %d %d %d %d\n", digest(s, false, false), e3, nv, ne, nf);
+  // the loop finder on a fresh surface, every face in the defect
+  Surface *t = MRIStoSurface(mris);
+  {
+    FastLoop fl(*t);
+    std::vector<int> all(t->nfaces);
+    for (int n = 0; n < t->nfaces; n++) all[n] = n;
+    fl.SetDefectList(t->nfaces, all.data());
+    int seeds[3] = {0, t->nfaces / 3, t->nfaces / 2};
+    for (int k = 0; k < 3; k++) {
+      fflush(stdout);
+      Loop *l = fl.FindLoop(seeds[k]);
+      std::cout.flush();
+      if (!l) {
+        printf("loop %d none\n", seeds[k]);
+        continue;
+      }
+      unsigned long long d0 = loop_digest(l[0]), d1 = loop_digest(l[1]);
+      printf("loop %d %d %016llx %d %016llx\n", seeds[k], l[0].npoints, d0, l[1].npoints, d1);
+      delete[] l;
+    }
+    setRandomSeed(1234);
+    Loop m;
+    fflush(stdout);
+    fl.FindMinimalLoop(m, -1, 3);
+    std::cout.flush();
+    printf("minimal %d %016llx\n", m.npoints, loop_digest(m));
+  }
   return 0;
 }

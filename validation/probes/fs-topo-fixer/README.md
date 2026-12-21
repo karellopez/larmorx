@@ -26,8 +26,12 @@ with `topo_unit.cpp` against the unit oracle into
 (`cargo build --release -p larmorx-freesurfer-topology --example fs_topo_unit`) on each surface:
 `MRIStoSurface`, the Euler numbers (whole, by mark, by a list of faces), the marks' expansion, the
 three smoothings, centring, scaling, `Clone`, `Expand`, `PrintDefectInfo` and an open surface (half
-the faces), one digest line per step.
+the faces), one digest line per step; then on a fresh surface with every face in the defect,
+`FastLoop` (the loop finder): `FindLoop` from three seeds (both loops' faces in order) and
+`FindMinimalLoop` with three attempts after `setRandomSeed(1234)`.
 
 Relay 74: fsaverage4's lh.white and lh.sphere, fsaverage5's rh.pial, ds000005-sub-01's
-lh.orig.nofix and lh.qsphere.nofix, ds005454-sub-16's rh.orig.nofix and the self-intersecting `x`
-surface: UNIT-PASS (every line the same).
+lh.orig.nofix and lh.qsphere.nofix, ds005454-sub-16's (v8) rh.orig.nofix, the self-intersecting `x`
+surface, and the lh and rh orig.nofix of ds000228-sub-pixar008-classic, ds005454-sub-16-classic and
+ds002422-sub-02-v8 (13 surfaces, Euler numbers 2 to -100): UNIT-PASS (every line the same, the loops
+included).

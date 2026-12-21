@@ -26,6 +26,7 @@ pub mod mris_extract_main_component;
 pub mod mris_inflate;
 pub mod mris_smooth;
 pub mod mris_sphere;
+pub mod mris_topo_fixer;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -60,5 +61,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_sphere::main::NAME,
         run: mris_sphere::main::run,
+    },
+    Program {
+        name: mris_topo_fixer::main::NAME,
+        run: mris_topo_fixer::main::run,
     },
 ];

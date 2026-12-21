@@ -988,6 +988,23 @@ pub fn test_is_mris_self_intersecting(
     Ok(0)
 }
 
+/// `IsMRISselfIntersecting(mris)` (`utils/mrisurf_metricProperties.cpp` 4350-4366, relay 74 of
+/// track D for `mris_topo_fixer`): a face table of the current positions at 1 mm
+/// ([`Mht::create_face_table`]); 1 at the first face that intersects another, else 0.
+pub fn is_mris_self_intersecting(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mris: &Mris,
+) -> Result<i32, Fatal> {
+    let mht = Mht::create_face_table(g, err, mris)?;
+    for fno in 0..mris.nfaces {
+        if mht.does_face_intersect(g, err, mris, fno)? != 0 {
+            return Ok(1);
+        }
+    }
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

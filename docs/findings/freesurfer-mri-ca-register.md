@@ -1374,6 +1374,21 @@ alternating; load 19 to 70): medians FreeSurfer / the port 1 thread 1.20 / 0.62 
   labels are stored with `MRIvox`, a byte at byte `x` of row `(y, z)`: with an input whose voxels are not bytes the
   label lands inside another voxel's value. Ported (`gcam_snapshot.rs`'s `write_label_samples`): the uchar and float
   cases identical in `reproduce` (`W-samples`, `W-samples-float`); by default the label is the voxel's value.
+- **A previous morph whose name is not a morph's (FS-1423).** `GCAMread` reads a morph by its contents (`.m3z`, or a
+  warp field in an MGH or NIfTI volume), but `-renorm_map`, `-cross-sequence-new` and `-align` with `-X`/`-L` give the
+  transform the type of the file's name (`TransformFileNameType`: `.m3z`, `.m3d`, `.mgz`, `.nii`, `.nii.gz` a morph,
+  `.mgh` and any other extension `REGISTER_DAT`). A warp field named `prev.mgh` (the case's own short registration
+  written as `prev.mgz` and decompressed; the port's file is the official program's byte for byte): `-renorm_map`
+  and `-align` invert it as a linear transform (`LTAfillInverse` reading the morph's memory as an LTA) and crash
+  (status 139, two runs of two each); `-cross-sequence-new` stops at the first voxel (`GCAsourceVoxelToPrior: needs
+  vox-to-vox transform`, status 252). The port: `reproduce` the same (identical: `mapren-map-warp`,
+  `mapren-crossnew-warp`, `mapren-align-warp`); by default the morph is used as such, and the outputs are the
+  official program's with the same warp named `prev.mgz` (`program.py`'s `warp_reference`: every file written, 3 of 3
+  identical).
+- **`MatrixPrint(stdout, ...)` ends with `fflush(stdout)`.** The port's helpers that print a matrix into a buffer and
+  then onto standard output flushed before writing it: a crash after the warp reader's matrices kept 694 bytes of
+  standard output against FreeSurfer's 854. Fixed in fs.gca (the warp reader, the morph writer, the LTA and
+  autoencoder prints) and fs.io (`reorder`); `mri_coreg`'s helper (track C) has the same order.
 - **Counts (relay 78, 4 threads, the build of 6fddf2c0):** the 12 new `program.py` cases: `reproduce` identical in
   `grad-xy`, `renorm-lin-bigvent-W` (status 254, `HISTOalloc(-19999)` in the ventricles' first call, the
   same in both), `W-samples`, `W-samples-float`, `mapren-align-bigvent`; memory in `grad-x/y/z/float` (FS-1419) and the

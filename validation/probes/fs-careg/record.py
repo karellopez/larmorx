@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
     ]
     for p in programs:
-        memory = p.get("memory", 0)
+        nmem = p.get("memory", 0)
         ref = (
             f"; FS-1419's correction against the official program on equivalent inputs: "
             f"{p['grad_reference_identical']} of {p['grad_reference']} morphs identical"
@@ -225,9 +225,9 @@ def main(argv: list[str] | None = None) -> int:
             f"- the port at {p['threads']} thread{'s' if p['threads'] != 1 else ''}: {p['cases']} "
             f"cases; `reproduce` {p['reproduce_identical']} identical"
             + (
-                f", {memory} where the official program reads memory past a volume (counted "
+                f", {nmem} where the official program reads memory past a volume (counted "
                 "apart, never compared)"
-                if memory
+                if nmem
                 else ""
             )
             + f", {p['not_ported']} not ported; `fix` {p['fix_identical']} identical, "
@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{v['threads']} thread{'s' if v['threads'] != 1 else ''}, "
             f"{'reproduce' if v['mode'] == 'reproduce' else 'the default (' + v['mode'] + ')'}: "
             f"FreeSurfer {v['official_median_s']} s, larmorx "
-            f"{v['port_median_s']} s ({v['runs']} runs; the port's slowest {v['port_slowest_s']} s, "
+            f"{v['port_median_s']} s ({v['runs']} run{'s' if v['runs'] != 1 else ''}; the port's slowest {v['port_slowest_s']} s, "
             f"FreeSurfer's fastest {v['official_fastest_s']} s)"
             for v in rows
         ]

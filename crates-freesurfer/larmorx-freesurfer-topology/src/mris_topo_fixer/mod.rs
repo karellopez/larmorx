@@ -9,5 +9,10 @@
 //!   [`main::run`]. Part 1 (relay 74): the options and the checks before the defects are
 //!   identified; the identification and the correction are "not ported yet" (parts 1 to 3 of the
 //!   plan in track D's notes).
+//! - [`classes`]: `Vertex`, `Face`, `Loop`, `Segment` and `globals.cpp`'s helpers.
+//! - [`surface`]: the `Surface` class's construction, connectivity, Euler numbers, marks and
+//!   smoothing (part 1); its patches and cuts come in part 2.
 
+pub mod classes;
 pub mod main;
+pub mod surface;

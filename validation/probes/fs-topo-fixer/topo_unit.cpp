@@ -122,6 +122,10 @@ int main(int argc, char *argv[]) {
   int nv, ne, nf;
   int e0 = s->GetEuler(nv, ne, nf, -1);
   printf("init %016llx euler %d %d %d %d\n", digest(s, false, false), e0, nv, ne, nf);
+  fflush(stdout);
+  bool valid = s->IsSurfaceValid(1);
+  std::cout.flush();
+  printf("valid %d %016llx\n", (int)valid, digest(s, false, false));
   for (int n = 0; n < s->nvertices; n++) s->vertices[n].marked = (n % 7 == 0);
   s->ExpandMarks(2, 1);
   int e1 = s->GetEuler(nv, ne, nf, 1);
@@ -154,6 +158,10 @@ int main(int argc, char *argv[]) {
   s->InitSurface();
   int e3 = s->GetEuler(nv, ne, nf, -1);
   printf("half %016llx euler %d %d %d %d\n", digest(s, false, false), e3, nv, ne, nf);
+  fflush(stdout);
+  bool hvalid = s->IsSurfaceValid(1);
+  std::cout.flush();
+  printf("halfvalid %d %016llx\n", (int)hvalid, digest(s, false, false));
   // the loop finder on a fresh surface, every face in the defect
   Surface *t = MRIStoSurface(mris);
   {
@@ -171,7 +179,9 @@ int main(int argc, char *argv[]) {
         continue;
       }
       unsigned long long d0 = loop_digest(l[0]), d1 = loop_digest(l[1]);
-      printf("loop %d %d %016llx %d %016llx\n", seeds[k], l[0].npoints, d0, l[1].npoints, d1);
+      double len0 = t->GetLoopLength(l[0]);
+      int ok0 = t->LoopValid(l[0]);
+      printf("loop %d %d %016llx %d %016llx %a %d\n", seeds[k], l[0].npoints, d0, l[1].npoints, d1, len0, ok0);
       delete[] l;
     }
     setRandomSeed(1234);

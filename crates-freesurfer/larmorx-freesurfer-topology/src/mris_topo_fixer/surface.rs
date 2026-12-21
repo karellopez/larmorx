@@ -6,7 +6,7 @@
 //! and its growth, the copy, the connectivity, the faces' neighbours and centroids, the centring
 //! and scaling, the three Euler numbers, the defects' report, the marks and the three
 //! smoothings) and `mris_topology.cpp`'s `MRIStoSurface`. The patches, the loops' cuts and the
-//! knitting (lines 600-1426) are part 2.
+//! knitting (lines 600-1426) are part 2, but `LoopValid`, `_FaceDistance`, `GetLoopLength` and `IsSurfaceValid` (relay 74).
 //!
 //! Arithmetic in `double`, in the source's order (GCC 8.4.0 at `-O3` contracts nothing on
 //! x86-64: no fused multiply-add); a NaN takes SSE's rules ([`add64`], ...), which differ from
@@ -473,6 +473,118 @@ impl Surface {
     pub fn smooth(&mut self, niters: i32) {
         let tab: Vec<i32> = (0..self.nvertices).collect();
         self.smooth_list(niters, &tab);
+    }
+}
+
+impl Surface {
+    /// `LoopValid(loop)`: every face of the loop (marked 1, every other face of the capacity 0)
+    /// has exactly two neighbours in it.
+    pub fn loop_valid(&mut self, l: &super::classes::Loop) -> bool {
+        for f in &mut self.faces {
+            f.marked = 0;
+        }
+        let np = len(l.npoints);
+        for &p in &l.points[..np] {
+            self.faces[idx(p)].marked = 1;
+        }
+        for &p in &l.points[..np] {
+            let nf = self.faces[idx(p)]
+                .f
+                .iter()
+                .filter(|&&f| f != -1 && self.faces[idx(f)].marked == 1)
+                .count();
+            if nf != 2 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// `_FaceDistance(fdst, fsrc)`: the centroids' distance.
+    pub fn face_distance(&self, fdst: i32, fsrc: i32) -> f64 {
+        let (a, b) = (&self.faces[idx(fdst)], &self.faces[idx(fsrc)]);
+        norm(sub64(a.x, b.x), sub64(a.y, b.y), sub64(a.z, b.z))
+    }
+
+    /// `GetLoopLength(loop)`: the consecutive faces' distances summed, the last to the first.
+    pub fn loop_length(&self, l: &super::classes::Loop) -> f64 {
+        let n = len(l.npoints);
+        let mut length = 0.0f64;
+        for k in 0..n {
+            let f1 = if k == n - 1 {
+                l.points[0]
+            } else {
+                l.points[k + 1]
+            };
+            length = add64(length, self.face_distance(l.points[k], f1));
+        }
+        length
+    }
+
+    /// `IsSurfaceValid(verbose)`: every vertex's edge to each neighbour has a face (else the
+    /// vertex marked 2), a second face (else a border: the face marked 1, the vertex 1, and its
+    /// neighbours one more than its faces), the other vertices as many neighbours as faces, and
+    /// the border faces exactly those with a missing neighbour. With `verbose`, on `out` an empty
+    /// line, then `\n we have [<a> , <b/2> , <c> , <d> , <e> , <f> ]   \n` and `pbm` when a count
+    /// of neighbours is off. The marks of the vertices and faces are left as set.
+    pub fn is_surface_valid(&mut self, out: &mut dyn Write, verbose: bool) -> bool {
+        let (mut nbord, mut npbm, mut nfv1, mut nfv2, mut nadd, mut nmiss) = (0, 0, 0, 0, 0, 0);
+        let nv = len(self.nvertices);
+        for v in &mut self.vertices[..nv] {
+            v.marked = 0;
+        }
+        for f in &mut self.faces[..len(self.nfaces)] {
+            f.marked = 0;
+        }
+        if verbose {
+            let _ = writeln!(out);
+        }
+        for n in 0..nv {
+            for p in 0..len(self.vertices[n].vnum) {
+                let vp = self.vertices[n].v[p];
+                let fno = self.find_face(n as i32, vp, -1);
+                if fno == -1 {
+                    npbm += 1;
+                    self.vertices[n].marked = 2;
+                    break;
+                }
+                if self.find_face(n as i32, vp, fno) == -1 {
+                    self.faces[idx(fno)].marked = 1;
+                    nbord += 1;
+                    let v = &mut self.vertices[n];
+                    v.marked = 1;
+                    if v.vnum != v.fnum + 1 {
+                        nfv2 += 1;
+                    }
+                }
+            }
+        }
+        for v in &self.vertices[..nv] {
+            if v.marked == 0 && v.fnum != v.vnum {
+                nfv1 += 1;
+            }
+        }
+        for f in &self.faces[..len(self.nfaces)] {
+            let test1 = f.marked != 0;
+            let test2 = f.f.contains(&-1);
+            if test1 && !test2 {
+                nadd += 1;
+            }
+            if !test1 && test2 {
+                nmiss += 1;
+            }
+        }
+        if verbose {
+            let _ = write!(
+                out,
+                "\n we have [{npbm} , {} , {nadd} , {nmiss} , {nfv1} , {nfv2} ]   \n",
+                nbord / 2
+            );
+            if nfv2 != 0 || nfv1 != 0 {
+                let _ = write!(out, "pbm");
+            }
+        }
+        !(npbm != 0 || nmiss != 0 || nadd != 0 || nfv1 != 0 || nfv2 != 0)
     }
 }
 

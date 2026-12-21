@@ -39,6 +39,32 @@ fn u(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
 }
 
+/// C's `%a` of a double (normal, subnormal, zero; FreeSurfer's lengths are finite).
+fn hexf(x: f64) -> String {
+    if x == 0.0 {
+        return if x.is_sign_negative() {
+            "-0x0p+0".into()
+        } else {
+            "0x0p+0".into()
+        };
+    }
+    let b = x.to_bits();
+    let sign = if b >> 63 != 0 { "-" } else { "" };
+    let e = ((b >> 52) & 0x7ff) as i64;
+    let m = b & ((1u64 << 52) - 1);
+    let (lead, exp) = if e == 0 { (0, -1022) } else { (1, e - 1023) };
+    let mut hex = format!("{m:013x}");
+    while hex.ends_with('0') {
+        hex.pop();
+    }
+    let frac = if hex.is_empty() {
+        String::new()
+    } else {
+        format!(".{hex}")
+    };
+    format!("{sign}0x{lead}{frac}p{exp:+}")
+}
+
 /// `topo_digest(s)` of the harness: the connectivity alone.
 fn topo_digest(s: &Surface) -> u64 {
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
@@ -151,6 +177,14 @@ fn main() {
         "init {:016x} euler {e0} {nv} {ne} {nf}",
         digest(&s, false, false)
     );
+    let _ = out.flush();
+    let valid = s.is_surface_valid(&mut out, true);
+    let _ = out.flush();
+    println!(
+        "valid {} {:016x}",
+        i32::from(valid),
+        digest(&s, false, false)
+    );
     for n in 0..u(s.nvertices) {
         s.vertices[n].marked = i32::from(n % 7 == 0);
     }
@@ -202,6 +236,14 @@ fn main() {
         "half {:016x} euler {e3} {nv} {ne} {nf}",
         digest(&s, false, false)
     );
+    let _ = out.flush();
+    let hvalid = s.is_surface_valid(&mut out, true);
+    let _ = out.flush();
+    println!(
+        "halfvalid {} {:016x}",
+        i32::from(hvalid),
+        digest(&s, false, false)
+    );
     // the loop finder on a fresh surface, every face in the defect
     let mut t = surface_from_mris(&mris);
     let nfaces = t.nfaces;
@@ -217,13 +259,18 @@ fn main() {
         let _ = out.flush();
         match l {
             None => println!("loop {seed} none"),
-            Some([l0, l1]) => println!(
-                "loop {seed} {} {:016x} {} {:016x}",
-                l0.npoints,
-                loop_digest(&l0),
-                l1.npoints,
-                loop_digest(&l1)
-            ),
+            Some([l0, l1]) => {
+                let len0 = fl.surface.loop_length(&l0);
+                let ok0 = i32::from(fl.surface.loop_valid(&l0));
+                println!(
+                    "loop {seed} {} {:016x} {} {:016x} {} {ok0}",
+                    l0.npoints,
+                    loop_digest(&l0),
+                    l1.npoints,
+                    loop_digest(&l1),
+                    hexf(len0)
+                );
+            }
         }
     }
     drop(rng);

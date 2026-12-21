@@ -23,21 +23,22 @@
 //! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
 //! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
 //! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) its
-//! `renorm_linear` (relay 77). Left (relay 78): a previous morph (`-X`, `-L`) whose name is not a
-//! morph's with `-renorm_map`, `-cross-sequence-new` or `-align`, and `-align` with `DIAG_VERBOSE`.
+//! `renorm_linear` (relay 77). Left (relay 78): `-align` with `DIAG_VERBOSE` (FreeSurfer's
+//! diagnostic flags are never set on an official run here).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-271 (an option without its values),
 //! FS-1409 (the T2 volume's message names the mask), FS-1410 (`-vf` into a file that cannot be
 //! opened), FS-1411 (`-TR`, `-TE`, `-alpha` do not reach the FLASH model), FS-1419 and FS-1421
-//! (an atlas with gradient inputs), FS-1420 (`-align -W -bigventricles`: the log).
+//! (an atlas with gradient inputs), FS-1420 (`-align -W -bigventricles`: the log), FS-1423 (a
+//! previous morph whose name's type is not a morph's).
 
 use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{
     FS_271, FS_1347, FS_1348, FS_1358, FS_1359, FS_1360, FS_1361, FS_1362, FS_1409, FS_1410,
-    FS_1411, FS_1419, FS_1420, FS_1421, FS_1471, FS_1477, FS_1483,
+    FS_1411, FS_1419, FS_1420, FS_1421, FS_1423, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
@@ -1187,6 +1188,31 @@ fn apply_inverse_morph(
     let mut parms = GcamParms::default();
     gcam_remove_negative_nodes(g, r.out, r.err, r.env, gcam, gca, &mri_tmp, &mut parms)?;
     Ok(())
+}
+
+/// FS-1423: a previous morph (`-X`, `-L`) read from a file whose name's type is not a morph's
+/// (`TransformFileNameType`: a warp field named `.mgh` is `REGISTER_DAT`; `GCAMread` reads it by
+/// its contents). FreeSurfer's renormalizations then take the morph for that type: `-renorm_map`
+/// and `-align` invert it as a linear transform (a crash), `-cross-sequence-new` refuses it at its
+/// first voxel. Whether `reproduce` keeps FreeSurfer's type (true: the caller reproduces its end);
+/// by default the morph is used as the morph it is.
+fn morph_named_otherwise(g: &mut Globals, xf: &str, ty: i32, what: &str) -> bool {
+    if ty == MORPH_3D_TYPE {
+        return false;
+    }
+    if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1423,
+            format!("{NAME}: {what} with the previous morph {xf}: FreeSurfer takes it for a transform of type {ty} by its name (a crash or a refusal)"),
+        );
+        true
+    } else {
+        g.notices.add(
+            &FS_1423,
+            format!("{NAME}: {what} with the previous morph {xf}: used as the morph it is (FreeSurfer takes it for a transform of type {ty} by its name: a crash or a refusal)"),
+        );
+        false
+    }
 }
 
 /// A copy of `src` with `nframes` frames (its own first, the rest 0): `MRIallocSequence` of its
@@ -2889,12 +2915,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // read by no later step)
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-            if ty != MORPH_3D_TYPE {
-                return Err(not_ported(
-                    g,
-                    r,
-                    "-renorm_map with a previous morph whose name is not a morph's (.m3z)",
-                ));
+            if morph_named_otherwise(g, &xf, ty, "-renorm_map") {
+                // FreeSurfer inverts the morph as a linear transform (`LTAfillInverse` of the
+                // morph's memory): a crash
+                return Err(Fatal::Exit(SEGFAULT));
             }
             gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             let base_name = parms.base_name.clone();
@@ -2921,13 +2945,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // it on the input's grid, as -renorm_map's path; `reproduce` keeps FreeSurfer's run
             let xf = o.xform_name.clone().unwrap_or_default();
             let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-            if ty != MORPH_3D_TYPE {
-                return Err(not_ported(
-                    g,
-                    r,
-                    "-cross-sequence-new with a previous morph whose name is not a morph's (.m3z)",
-                ));
-            }
+            // `reproduce` keeps the name's type: the first voxel's lookup refuses it
+            // (`GCAsourceVoxelToPrior: needs vox-to-vox transform`, status 252)
+            let ty = if morph_named_otherwise(g, &xf, ty, "-cross-sequence-new") {
+                ty
+            } else {
+                MORPH_3D_TYPE
+            };
             if !g.notices.reproduce() {
                 g.notices.add(
                     &FS_1358,
@@ -2936,7 +2960,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 gcam_invert(g, r.out, r.err, r.env, r.dir, &mut gcam, Some(&mri_inputs))?;
             }
             let mut trans = Transform::new(
-                MORPH_3D_TYPE,
+                ty,
                 larmorx_freesurfer_gca::transform::Xform::Morph(Box::new(gcam)),
             );
             let res = gca_map_renormalize_by_class(
@@ -3384,12 +3408,9 @@ fn renormalize_by_alignment(
     if let Some(xf) = o.xform_name.clone() {
         // for longitudinal processing: the morph as the transform, inverted
         let ty = larmorx_freesurfer_volume::ltaread::transform_file_name_type(g, xf.as_bytes());
-        if ty != MORPH_3D_TYPE {
-            return Err(not_ported(
-                g,
-                r,
-                "-align with a previous transform whose name is not a morph's (.m3z)",
-            ));
+        if morph_named_otherwise(g, &xf, ty, "-align") {
+            // FreeSurfer inverts the morph as a linear transform: a crash
+            return Err(Fatal::Exit(SEGFAULT));
         }
         gcam_invert(g, r.out, r.err, r.env, r.dir, gcam, Some(mri_inputs))?;
         let how = Alignment::Morph(gcam);

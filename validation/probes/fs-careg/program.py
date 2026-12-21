@@ -418,6 +418,12 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "map-align": (["-renorm_map", "-align-after", "-levels", "1", "-n", "1", *M], {}),
     "crossnew": (["-cross-sequence-new", "-levels", "1", "-n", "1", *M], {}),
     "crossnew-prev": (["-cross-sequence-new", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
+    # relay 78: the previous morph as a warp field named prev.mgh (mapren_warp: read by its contents,
+    # but its name's type is REGISTER_DAT; FS-1423): FreeSurfer crashes inverting it as a linear
+    # transform (-renorm_map, -align) or refuses it at the first voxel (-cross-sequence-new)
+    "map-warp": (["-renorm_map", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
+    "crossnew-warp": (["-cross-sequence-new", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
+    "align-warp": (["-align", "-X", "prev.mgh", "-levels", "1", "-n", "1", *M], {}),
     # relay 75: -bigventricles with the inferior lateral ventricles; with a previous morph
     "bigvent": (["-bigventricles", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
@@ -816,6 +822,53 @@ def grad_case(ws: Path) -> dict[str, Path]:
     return {k: case / k for k in names}
 
 
+def mapren_warp(files: dict[str, Path]) -> dict[str, Path]:
+    """``prev.mgz`` and ``prev.mgh`` beside the -renorm_map case (relay 78): the case's short
+    registration (``-levels 1 -n 1``) written as a warp field by the port (its file the official
+    program's byte for byte, decompressed: checked in relay 78), and the same decompressed under the
+    name ``prev.mgh`` (``GCAMread`` reads it by its contents; ``TransformFileNameType`` gives its
+    name the type ``REGISTER_DAT``)."""
+    d = files["mapren.mgh"].parent
+    if not (d / "prev.mgz").is_file():
+        subprocess.run([str(PORT), "--n-threads", "1", "--upstream-defects", "fix", "freesurfer",
+                        "mri_ca_register", "-levels", "1", "-n", "1", "-T", "mapren.lta",
+                        "mapren.mgh", "mapren.gca", "prev.mgz"], cwd=d, check=True,
+                       capture_output=True, env={**os.environ, "FS_DISABLE_LANG": "1"})  # fmt: skip
+    (d / "prev.mgh").write_bytes(gzip.decompress((d / "prev.mgz").read_bytes()))
+    return {"prev.mgz": d / "prev.mgz", "prev.mgh": d / "prev.mgh"}
+
+
+def warp_reference(ws: Path, root: Path, mfiles: dict[str, Path], threads: int) -> dict:
+    """FS-1423's correction against the official program (relay 78): the port's default with the
+    warp named ``prev.mgh`` against the official program with the same warp named ``prev.mgz`` (a
+    morph's name), for -renorm_map, -cross-sequence-new and -align; every file written compared
+    (the warp's own copies apart)."""
+    rows = {}
+    files = {**mfiles, **mapren_warp(mfiles)}
+    for opt in ("-renorm_map", "-cross-sequence-new", "-align"):
+        tail = ["-levels", "1", "-n", "1", *M]
+        name = opt.lstrip("-")
+        d = prepare(root, f"warpref-{name}-official", files)
+        off = run_official(ws, d, [opt, "-X", "prev.mgz", *tail], files)
+        d = prepare(root, f"warpref-{name}-fix-t{threads}", files)
+        port = run_port(d, [opt, "-X", "prev.mgh", *tail], files, "fix", threads)
+        same = off["status"] == port["status"] == 0 and off["files"] == port["files"]
+        rows[opt] = (
+            "identical"
+            if same
+            else f"status {off['status']}/{port['status']}, files differ: "
+            + ", ".join(
+                sorted(
+                    k
+                    for k in set(off["files"]) | set(port["files"])
+                    if off["files"].get(k) != port["files"].get(k)
+                )
+            )
+        )
+        print(f"warp reference {opt}: {rows[opt]} (notes {','.join(port['notes'])})")
+    return rows
+
+
 def grad_reference(ws: Path, root: Path, gfiles: dict[str, Path], threads: int) -> dict:
     """FS-1419's correction against the official program (relay 78): the port's default on an atlas
     flagged for one gradient (x, y, z) and one input, against the official program on the unflagged
@@ -1158,6 +1211,8 @@ def main(argv: list[str] | None = None) -> int:
                 mf = mfiles
                 if "mapren_mid.lta" in args:
                     mf = {**mfiles, "mapren_mid.lta": mapren_mid(mfiles)}
+                if "prev.mgh" in args:
+                    mf = {**mfiles, **mapren_warp(mfiles)}
                 cases.append((f"mapren-{name}", args, mf, extra))
         gfiles = grad_case(ws)
         for name, args in GRAD.items():
@@ -1218,6 +1273,12 @@ def main(argv: list[str] | None = None) -> int:
         refs = grad_reference(ws, root, grad_case(ws), a.threads)
         summary["grad_reference"] = len(refs)
         summary["grad_reference_identical"] = sum(v == "identical" for v in refs.values())
+    if a.cases == "small" and (a.only is None or "warp-reference" in a.only.split(",")):
+        # relay 78: FS-1423's correction against the official program on the same warp
+        _, mfiles = mapren_case(ws)
+        refs = warp_reference(ws, root, mfiles, a.threads)
+        summary["warp_reference"] = len(refs)
+        summary["warp_reference_identical"] = sum(v == "identical" for v in refs.values())
     if a.json:
         a.json.write_text(json.dumps({"summary": summary, "cases": results}, indent=1) + "\n")
     print(json.dumps(summary))

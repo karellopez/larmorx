@@ -43,7 +43,10 @@ fn main() {
                 "reproduce {}",
                 common::cases_digest(d, UpstreamDefects::Reproduce, None)
             );
-            println!("fix {}", common::cases_digest(d, UpstreamDefects::Fix, None));
+            println!(
+                "fix {}",
+                common::cases_digest(d, UpstreamDefects::Fix, None)
+            );
         }
         _ => {
             eprintln!(

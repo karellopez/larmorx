@@ -189,13 +189,13 @@ fn main() {
             wi(&mut b, i32::from(v.marked));
             wi(&mut b, i32::from(t.vnum));
             let nb = t.v.as_deref().unwrap_or(&[]);
-            for n in 0..t.vnum.max(0) as usize {
-                wi(&mut b, nb[n]);
+            for &x in &nb[..t.vnum.max(0) as usize] {
+                wi(&mut b, x);
             }
             wi(&mut b, i32::from(t.num));
             let fl = t.f.as_deref().unwrap_or(&[]);
-            for n in 0..usize::from(t.num) {
-                wi(&mut b, fl[n]);
+            for &x in &fl[..usize::from(t.num)] {
+                wi(&mut b, x);
             }
             for x in [v.x, v.y, v.z, v.origx, v.origy, v.origz] {
                 wf(&mut b, x);

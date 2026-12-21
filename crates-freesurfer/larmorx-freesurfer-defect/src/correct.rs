@@ -104,8 +104,7 @@ pub fn defect_distributions(
 /// defect's index, the state, the search's run-long state and the Euler line's numbers (the
 /// surface's Euler number, its vertices, edges and faces; zeros in the greedy search, which prints
 /// none).
-pub type DefectWatch<'a> =
-    &'a mut dyn FnMut(usize, &State, &crate::optimal::GaStatics, [i32; 4]);
+pub type DefectWatch<'a> = &'a mut dyn FnMut(usize, &State, &crate::optimal::GaStatics, [i32; 4]);
 
 /// The Euler number of the corrected surface as the per-defect lines count it: the faces, the
 /// vertices neither ripped nor alone, half their neighbour counts as edges.
@@ -263,11 +262,12 @@ pub fn finish_correction(
     use larmorx_freesurfer_surf::{props, props8, soap, toprest};
     let State {
         dl,
-        corrected: Corrected {
-            mris: mut mc,
-            vertex_trans,
-            ..
-        },
+        corrected:
+            Corrected {
+                mris: mut mc,
+                vertex_trans,
+                ..
+            },
         ..
     } = st;
     if g.gdiag & DIAG_SAVE_DIAGS != 0 {
@@ -299,7 +299,10 @@ pub fn finish_correction(
     }
     props8::check_surface(&mc, io);
     if g.gdiag & DIAG_SHOW != 0 && g.gdiag & DIAG_VERBOSE != 0 {
-        let _ = writeln!(io.err, "checking corrected surface for self-intersection...");
+        let _ = writeln!(
+            io.err,
+            "checking corrected surface for self-intersection..."
+        );
         positions::save_vertex_positions(g, io, &mut mc, TMP_VERTICES)?;
         positions::restore_vertex_positions(g, io, &mut mc, ORIGINAL_VERTICES)?;
         let mht = Mht::create_face_table(g, io.err, &mc)?;

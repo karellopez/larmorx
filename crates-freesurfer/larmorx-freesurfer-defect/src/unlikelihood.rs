@@ -596,7 +596,7 @@ fn run_distances(
     n_threads: usize,
 ) {
     let col = hu * du;
-    let wu = if col > 0 { dist.len() / col } else { 0 };
+    let wu = dist.len().checked_div(col).unwrap_or(0);
     if col == 0 || wu == 0 || tasks.is_empty() {
         return;
     }

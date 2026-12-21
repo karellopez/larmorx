@@ -23,8 +23,8 @@ use larmorx_freesurfer_surf::tritri::tri_tri_intersect;
 use crate::fitness::{FINAL_VERTEX, defect_match, defect_patch_fitness, end_defect_context};
 use crate::optimal::{GaStatics, ga_head, ga_setup, patch_mode};
 use crate::patch::{
-    DefectPatch, ELITISM_PCT, MAX_PATCHES, MUTATION_PCT, MUTATION_PCT_INIT, RandomPatch,
-    REPLACEMENT_PCT, SELECTION_PCT, copy_defect_patch, crossover_defect_patches, defect_patch_rank,
+    DefectPatch, ELITISM_PCT, MAX_PATCHES, MUTATION_PCT, MUTATION_PCT_INIT, REPLACEMENT_PCT,
+    RandomPatch, SELECTION_PCT, copy_defect_patch, crossover_defect_patches, defect_patch_rank,
     draw_index, mutate_defect_patch,
 };
 use crate::retess::{
@@ -391,8 +391,7 @@ pub fn optimal_retessellation(
     } else {
         None
     };
-    for i in 0..max_patches {
-        let dp = &mut dps1[i];
+    for (i, dp) in dps1.iter_mut().enumerate() {
         if parms.initial_selection != 0 {
             generate_ordering(
                 g,

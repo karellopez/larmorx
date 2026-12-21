@@ -262,15 +262,18 @@ pub fn crossover_defect_patches(
         added[src.ordering[isrc] as usize] = 1;
         i += 1;
     }
+    // the edge numbers and `added` are both indexed by place here, as FreeSurfer's loop does
+    #[allow(clippy::needless_range_loop)]
     for i in 0..nd {
-        if dst.ordering[i] >= nd as i32 || dst.ordering[i] < 0 {
+        let o = dst.ordering[i];
+        if o >= nd as i32 || o < 0 {
             dst.ordering[i] = 0;
         }
-        if added[i] == 0 {
-            if let Some(j) = dst.ordering.iter().position(|&o| o < 0) {
-                dst.ordering[j] = i as i32;
-                added[i] = 1;
-            }
+        if added[i] == 0
+            && let Some(j) = dst.ordering.iter().position(|&o| o < 0)
+        {
+            dst.ordering[j] = i as i32;
+            added[i] = 1;
         }
     }
     Ok(())

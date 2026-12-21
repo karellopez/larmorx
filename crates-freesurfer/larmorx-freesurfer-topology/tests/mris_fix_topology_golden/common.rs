@@ -84,7 +84,10 @@ pub fn cases() -> Vec<Case> {
         v
     };
     vec![
-        c(&with(&["-niters", "3", "-patches", "4"], &["golden", "lh"]), &OUTS),
+        c(
+            &with(&["-niters", "3", "-patches", "4"], &["golden", "lh"]),
+            &OUTS,
+        ),
         c(&with(&[], &["nobody", "lh"]), &[]),
         c(&with(&[], &["golden"]), &[]),
     ]

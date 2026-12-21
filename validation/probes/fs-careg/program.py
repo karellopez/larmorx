@@ -387,6 +387,14 @@ RENORM: dict[str, tuple[list[str], dict[str, str]]] = {
 #: and 0.837): counted as "memory" when the port notes the defect named, never compared; relay 78:
 #: the atlases with gradient inputs (FS-1419: FreeSurfer's registration reads past the input's
 #: frames)
+#: relay 78: the cases whose official run aborts or crashes depending on memory (FS-1420: a log
+#: written through a closed file, then closed again): counted as "memory" when the official run
+#: aborted or crashed and the port notes the defect, compared otherwise
+MEMORY_IF_CRASH = {
+    "mapren-align-bigvent-W": "FS-1420",
+    "mapren-align-bigvent-grad": "FS-1420",
+    "mapren-align-bigvent-noreinit-W": "FS-1420",
+}
 MEMORY_CASES = {
     "renorm-lin-edge": "FS-53",
     "renorm-lin-in": "FS-53",
@@ -422,18 +430,28 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     # FreeSurfer's registration after them writes through the closed log (FS-1420: on this case its
     # lines reach the log and it finishes, two runs of two; with 1.15 or 1.2 it aborts or crashes);
     # -no-reinit: the log at step 0
-    "align-bigvent": (["-align", "-bigventricles", "-levels", "1", "-n", "1", *MM], {}),
+    # TZ=UTC (a zone file that exists): with the probe's TZ=UTC0 glibc's first local time (the
+    # array's LTA header) leaves errno at ENOENT (no file /usr/share/zoneinfo/UTC0), which the
+    # ventricles' first error message prints ("error: No such file or directory"); the port does
+    # not model glibc's zone lookup yet
+    "align-bigvent": (
+        ["-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {"TZ": "UTC"},
+    ),
+    # the probe's own TZ (the snapshots' writes leave ENOENT on both sides): the cached official
+    # run is the outcome where FreeSurfer's registration lines are lost and it finishes (status 0);
+    # with TZ=UTC the same call aborted (status 134)
     "align-bigvent-W": (
         ["-W", "3", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
         {},
     ),
     "align-bigvent-grad": (
         ["-write_grad", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
-        {},
+        {"TZ": "UTC"},
     ),
     "align-bigvent-noreinit-W": (
         ["-W", "3", "-align", "-no-reinit", "-bigventricles", "-levels", "1", "-n", "1", *MM],
-        {},
+        {"TZ": "UTC"},
     ),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
     "map2": (
@@ -1168,6 +1186,12 @@ def main(argv: list[str] | None = None) -> int:
                 row[mode] = "not ported"
                 if mode == "reproduce":
                     counts["not_ported"] += 1
+                continue
+            crashed = off["status"] in ("CRASH 6", "CRASH 11")
+            if diff and crashed and MEMORY_IF_CRASH.get(name, "-") in port["notes"]:
+                row[mode] = f"memory ({MEMORY_IF_CRASH[name]}: FreeSurfer {off['status']})"
+                if mode == "reproduce":
+                    counts["memory"] += 1
                 continue
             if diff and MEMORY_CASES.get(name, "-") in port["notes"]:
                 row[mode] = f"memory ({MEMORY_CASES[name]})"

@@ -3074,15 +3074,24 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     gcam_compute_metric_properties(g, r.out, r.err, r.env, &mut gcam)?;
     // -align with -W: the log its renormalization wrote, used and closed by the registration
     let log: Option<Box<dyn Write>> = if log_closed {
-        // FreeSurfer's registration writes through the log the ventricles' registration closed
-        // (use after free): depending on the heap its lines reach the log and the program ends
-        // normally, or it aborts at the registration's end (a double free, status 134) or crashes
-        // (139); larmorx appends the lines to `<base>.log` and goes on in both modes
-        g.notices.add(
-            &FS_1420,
-            format!("{NAME}: -align with -W or -write_grad and -bigventricles: the registration's log lines appended to <base>.log (FreeSurfer writes them through a log file already closed: depending on memory it finishes so, aborts or crashes)"),
-        );
-        None
+        // FreeSurfer's registration writes through the log the ventricles' registration closed (a
+        // use after free) and closes it again at its end: depending on the heap its lines are
+        // lost and the program goes on (the next registration opens the log again), or it aborts
+        // there (a double free, status 134) or crashes (139). `reproduce`: the lines lost and the
+        // program goes on; by default the lines appended to `<base>.log`
+        if g.notices.reproduce() {
+            g.notices.add(
+                &FS_1420,
+                format!("{NAME}: -align with -W or -write_grad and -bigventricles: the registration writes its log through a log file already closed: its lines are lost (FreeSurfer then goes on, aborts or crashes, depending on memory)"),
+            );
+            Some(Box::new(std::io::sink()))
+        } else {
+            g.notices.add(
+                &FS_1420,
+                format!("{NAME}: -align with -W or -write_grad and -bigventricles: the registration's log lines appended to <base>.log (FreeSurfer writes them through a log file already closed, then goes on, aborts or crashes, depending on memory)"),
+            );
+            None
+        }
     } else {
         align_log.take().map(|f| Box::new(f) as Box<dyn Write>)
     };

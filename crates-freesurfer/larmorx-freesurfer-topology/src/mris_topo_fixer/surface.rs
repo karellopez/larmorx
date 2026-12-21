@@ -5,7 +5,8 @@
 //! `mris_topo_fixer/surface.{h,cpp}` lines 23-115 and 188-598 (the constructors, the allocation
 //! and its growth, the copy, the connectivity, the faces' neighbours and centroids, the centring
 //! and scaling, the three Euler numbers, the defects' report, the marks and the three
-//! smoothings). The patches, the loops' cuts and the knitting (lines 600-1426) are part 2.
+//! smoothings) and `mris_topology.cpp`'s `MRIStoSurface`. The patches, the loops' cuts and the
+//! knitting (lines 600-1426) are part 2.
 //!
 //! Arithmetic in `double`, in the source's order (GCC 8.4.0 at `-O3` contracts nothing on
 //! x86-64: no fused multiply-add); a NaN takes SSE's rules ([`add64`], ...), which differ from
@@ -473,6 +474,25 @@ impl Surface {
         let tab: Vec<i32> = (0..self.nvertices).collect();
         self.smooth_list(niters, &tab);
     }
+}
+
+/// `MRIStoSurface(mris)` (`mris_topo_fixer/mris_topology.cpp` 925-951): a surface with the
+/// capacities of `mris` (`max_vertices`, `max_faces`), its vertices' current positions (in
+/// `double`) and its faces' corners, then [`Surface::init_surface`].
+pub fn surface_from_mris(mris: &larmorx_freesurfer_surf::mris::Mris) -> Surface {
+    let mut s = Surface::new(mris.max_vertices, mris.max_faces);
+    s.nvertices = mris.nvertices;
+    s.nfaces = mris.nfaces;
+    for n in 0..len(mris.nvertices) {
+        let src = mris.vertex(n);
+        let d = &mut s.vertices[n];
+        (d.x, d.y, d.z) = (f64::from(src.x), f64::from(src.y), f64::from(src.z));
+    }
+    for n in 0..len(mris.nfaces) {
+        s.faces[n].v = mris.face(n).v;
+    }
+    s.init_surface();
+    s
 }
 
 /// `__norm(x, y, z)`: `sqrt(x*x + y*y + z*z)`.

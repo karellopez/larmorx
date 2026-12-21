@@ -16,3 +16,18 @@ Run it inside a memory box (`scripts/orchestration/boxed.sh 8 ...`). The inputs 
 State (relay 74 of track D, part 1 of the port): the cases before the defects' identification are
 compared in full; `recon` (recon-all's call) up to `identify defects...` and the `lh.input` surface.
 Relay 74's result (the port at ce05787f): 14 cases, CHECK-PASS (`recon` the same up to the identification, its `lh.input` the same; FS-1541 and FS-1543 reproduced). FS-1542 (no subject or hemisphere: FreeSurfer reads the environment's first variable) has no case: the port names `(null)` by design.
+
+## The classes, unit by unit
+
+`build_unit.sh` builds FreeSurfer's own classes (the tag's `mris_topo_fixer/*.cpp` but the program)
+with `topo_unit.cpp` against the unit oracle into
+`<workspace>/oracles/freesurfer-8.2.0-probes/fs-topo-fixer/topo_unit`; `cmp_unit.sh
+<fs_topo_unit> <surface>...` runs it and the port's example `fs_topo_unit`
+(`cargo build --release -p larmorx-freesurfer-topology --example fs_topo_unit`) on each surface:
+`MRIStoSurface`, the Euler numbers (whole, by mark, by a list of faces), the marks' expansion, the
+three smoothings, centring, scaling, `Clone`, `Expand`, `PrintDefectInfo` and an open surface (half
+the faces), one digest line per step.
+
+Relay 74: fsaverage4's lh.white and lh.sphere, fsaverage5's rh.pial, ds000005-sub-01's
+lh.orig.nofix and lh.qsphere.nofix, ds005454-sub-16's rh.orig.nofix and the self-intersecting `x`
+surface: UNIT-PASS (every line the same).

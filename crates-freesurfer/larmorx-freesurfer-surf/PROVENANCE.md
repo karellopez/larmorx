@@ -200,3 +200,10 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   `mrisOrientEllipsoid` on the run's threads (FreeSurfer's two loops are OpenMP, `shown_reproducible`) with the
   corners from `src/project.rs`' position column (`MRISprojectOntoSphere`); `src/cols.rs`' `Ring` (larmorx's own: the
   1-hop lists in one array, `SurfGlobals::ring`).
+- Relay 74 of track D (speed, the surface read at 4 and 8 threads; the same bits: replays, probes, goldens):
+  `src/mp_slow.rs`' `MRIScomputeNormals` from a position column (`cols::PosRip::of_threads`, filled by parts), its
+  faces and each round's vertices stored by parts on their own threads (the border vertices marked after the faces,
+  in face order; a surface whose arrays are shorter than its counts takes the records' path, as before);
+  `src/metric.rs`' vertex distances in one pass per part (each vertex's distances computed and stored by its part's
+  thread) with their column filled by parts; `src/par.rs`' `run_all` gives job `k` to the pool's thread `k` (rayon's
+  `broadcast`, as OpenMP's static schedule; from inside the pool the jobs go to any free thread).

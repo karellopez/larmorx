@@ -195,5 +195,12 @@ candidates are sorted by face number and each still passes the exact box test of
 distance depends on the set of faces that reach it (section 3), so the port tests every face with the same exact
 test. Measured: identical to FreeSurfer with its tree on all 36 recorded steps in `reproduce`. The port's threads
 split the defect volume's columns: each thread runs every face over its own columns in face order, so each voxel sees
-FreeSurfer's one-thread order and the answer is the same for any count (the NOTES give the 4- and 8-thread checks).
-Everything else in the fitness is serial, as in FreeSurfer.
+FreeSurfer's one-thread order and the answer is the same for any count: on ds000005 lh (15 defects, 150 first
+patches) the dumps at 1, 4 and 8 threads are each SAME as FreeSurfer's (7,764,186 records). Everything else in the
+fitness is serial, as in FreeSurfer.
+
+Speed so far (parts 1 to 5 on ds000005 lh: the program's head, the defects, the statistics, every defect's edge table,
+the search's setup and its 10 first patches' fitness; FreeSurfer's probe at one thread, the port alternating with
+it, 3 rounds, medians, beside the other tracks' relays): FreeSurfer 10.24 s, the port 7.06 / 6.76 / 6.59 s at
+1 / 4 / 8 threads. Testing every face instead of the realm tree costs less than FreeSurfer's tree here. The whole
+program is timed at 1, 4 and 8 threads when it is complete.

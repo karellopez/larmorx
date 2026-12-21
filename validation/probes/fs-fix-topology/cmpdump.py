@@ -63,7 +63,7 @@ CFIELDS = [
 def parse(path):
     with open(path, "rb") as fh:
         b = fh.read()
-    assert b[:8] == b"FIXTOPO5", path
+    assert b[:8] == b"FIXTOPO6", path
     p = 8
     out = []
 
@@ -188,12 +188,29 @@ def parse(path):
             out.append((f"defect {d} segment {k}", (n, block(n))))
         for k in range(mp):
             out.append((f"defect {d} order {k}", block(nedges_of[d])))
-        # part 4: each first patch's retessellation (euler, counts, nfaces of the surface, edges,
-        # vertices with undefval, faces), then the face count after the state was put back
+        # parts 4 and 5 (relays 73, 74): each first patch's retessellation (euler, counts, nfaces
+        # of the surface, edges, vertices with undefval, faces) and its fitness (the fitness, the
+        # terms, the patch vertices' positions, normals and curvatures, the defect vertices'
+        # displacements and f positions, the use counts and vertex fitnesses); then the signed
+        # distance volume after the last patch and the face count after the state was put back
         for k in range(mp):
             n = i32()
-            out.append((f"defect {d} patch {k} counts", tuple(i32() for _ in range(7))))
-            out.append((f"defect {d} patch {k} lists", block(n - 7)))
+            start = p
+            c = tuple(i32() for _ in range(7))
+            out.append((f"defect {d} patch {k} counts", c))
+            ne, nv, nf = c[1], c[2], c[5]
+            out.append((f"defect {d} patch {k} lists", block(ne + 2 * nv + 3 * nf)))
+            out.append((f"defect {d} patch {k} fitness", block(2)))
+            out.append((f"defect {d} patch {k} terms", block(9)))
+            for v in range(nv):
+                out.append((f"defect {d} patch {k} vertex {v} (orig, n, k1, k2)", block(8)))
+            ndv = i32()
+            out.append((f"defect {d} patch {k} defect vertices (curvbak, f)", block(4 * ndv)))
+            out.append((f"defect {d} patch {k} nused", block(ndv)))
+            out.append((f"defect {d} patch {k} vertex fitness", block(ndv)))
+            assert p - start == 4 * n, (path, d, k, n, (p - start) // 4)
+        nsv = i32()
+        out.append((f"defect {d} sign volume", block(nsv)))
         out.append((f"defect {d} nfaces after", i32()))
     assert p == len(b), (path, p, len(b))
     return out

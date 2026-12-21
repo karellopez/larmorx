@@ -13,6 +13,7 @@
 pub mod correct;
 pub mod corrected;
 pub mod dvs;
+pub mod fitness;
 pub mod greatarc;
 pub mod optimal;
 pub mod patch;
@@ -22,4 +23,5 @@ pub mod segmentation;
 pub mod stats;
 pub mod tessellate;
 pub mod types;
+pub mod unlikelihood;
 pub mod volume;

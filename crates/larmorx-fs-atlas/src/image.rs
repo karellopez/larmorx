@@ -316,3 +316,47 @@ pub fn blur_in_type(data: &mut [f32], dims: [usize; 3], frames: usize, sigma: f6
         frame.copy_from_slice(&cur);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The slowest axis's convolution: each output adds its taps in order from 0.0 (relay 36; a
+    /// blocked version, eight output planes reading each input plane once, gave the same bits and
+    /// no measurable gain): odd sizes and kernels longer than the axis (clamped ends).
+    #[test]
+    fn blocked_slow_axis_same_bits() {
+        let dims = [70usize, 61, 13];
+        let n = dims[0] * dims[1] * dims[2];
+        // seeded values, plain arithmetic (a linear congruential sequence)
+        let mut s = 12345u64;
+        let data: Vec<f32> = (0..n)
+            .map(|_| {
+                s = s
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                ((s >> 40) as f32) / 16777216.0 - 0.5
+            })
+            .collect();
+        let plane = dims[0] * dims[1];
+        for klen in [1usize, 9, 31] {
+            let k: Vec<f32> = (0..klen).map(|q| 1.0 / (1.0 + q as f32 * 0.37)).collect();
+            let half = (klen / 2) as i64;
+            let mut want = vec![0.0f32; n];
+            for z in 0..dims[2] {
+                for (q, &kw) in k.iter().enumerate() {
+                    let zz = (z as i64 + q as i64 - half).clamp(0, dims[2] as i64 - 1) as usize;
+                    for i in 0..plane {
+                        want[z * plane + i] += data[zz * plane + i] * kw;
+                    }
+                }
+            }
+            let mut got = Vec::new();
+            super::convolve_axis_into(&data, dims, &k, 2, &mut got);
+            assert!(
+                got.iter()
+                    .zip(&want)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "kernel of {klen} taps"
+            );
+        }
+    }
+}

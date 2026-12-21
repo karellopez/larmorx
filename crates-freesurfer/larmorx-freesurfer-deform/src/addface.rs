@@ -61,7 +61,7 @@ pub fn add_face(
     for n in 0..3usize {
         let vno = mris.face(f).v[n] as usize;
         let vt = mris.topology_mut(vno);
-        if vt.num >= 255 {
+        if vt.num == 255 {
             continue;
         }
         let num = usize::from(vt.num);

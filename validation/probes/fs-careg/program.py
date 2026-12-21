@@ -397,6 +397,8 @@ MEMORY_CASES = {
 }
 
 M = ["-T", "mapren.lta", "mapren.mgh", "mapren.gca", "out.m3z"]
+#: relay 78: the same with mapren_mid.lta (``mapren_case``)
+MM = ["-T", "mapren_mid.lta", *M[2:]]
 #: the -renorm_map case's command lines (relay 73; ``careg_probe mapren``'s inputs: label 251 ends
 #: FreeSurfer's label loop, so its renormalization runs to the end), each with the environment it
 #: adds; ``init.m3z`` the port's GCAMinit of the case
@@ -413,17 +415,24 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     "bigvent-prev": (["-bigventricles", "-X", "init.m3z", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-W": (["-bigventricles", "-W", "4", "-levels", "1", "-n", "1", *M], {}),
     "bigvent-write-grad": (["-bigventricles", "-write_grad", "-levels", "1", "-n", "1", *M], {}),
-    # relay 78: -align with -bigventricles; with -W or -write_grad the ventricles' first registration
-    # writes into -align's log and closes it, and FreeSurfer's registration after them writes
-    # through the closed log and aborts at its end (FS-1420); -no-reinit: the log at step 0
-    "align-bigvent": (["-align", "-bigventricles", "-levels", "1", "-n", "1", *M], {}),
-    "align-bigvent-W": (["-W", "3", "-align", "-bigventricles", "-levels", "1", "-n", "1", *M], {}),
+    # relay 78: -align with -bigventricles on mapren_mid.lta (the transform grown by 1.1 about the
+    # volume's middle: the structures off the volume's faces, FS-53 never reached; on mapren.lta
+    # three official runs gave the left pallidum's determinant as 0.921, 0.924 and 0.920); with -W or
+    # -write_grad the ventricles' first registration writes into -align's log and closes it, and
+    # FreeSurfer's registration after them writes through the closed log (FS-1420: on this case its
+    # lines reach the log and it finishes, two runs of two; with 1.15 or 1.2 it aborts or crashes);
+    # -no-reinit: the log at step 0
+    "align-bigvent": (["-align", "-bigventricles", "-levels", "1", "-n", "1", *MM], {}),
+    "align-bigvent-W": (
+        ["-W", "3", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
+        {},
+    ),
     "align-bigvent-grad": (
-        ["-write_grad", "-align", "-bigventricles", "-levels", "1", "-n", "1", *M],
+        ["-write_grad", "-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
         {},
     ),
     "align-bigvent-noreinit-W": (
-        ["-W", "3", "-align", "-no-reinit", "-bigventricles", "-levels", "1", "-n", "1", *M],
+        ["-W", "3", "-align", "-no-reinit", "-bigventricles", "-levels", "1", "-n", "1", *MM],
         {},
     ),
     # mapren2.mgh: two structures' scales rejected as excessive, one spread over many levels
@@ -820,6 +829,21 @@ def grad_reference(ws: Path, root: Path, gfiles: dict[str, Path], threads: int) 
     return rows
 
 
+def mapren_mid(files: dict[str, Path]) -> Path:
+    """``mapren_mid.lta`` beside the -renorm_map case's transform (relay 78): its matrix replaced by
+    1.1 times the identity about the volume's middle (16, 16, 16), so -align's structures stay off
+    the volume's faces."""
+    src = files["mapren.lta"]
+    lta = src.read_text(encoding="utf-8")
+    old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n"
+    if old not in lta:
+        raise SystemExit("mapren.lta's matrix changed: mapren_mid.lta needs a new one")
+    mid = "1.1 0.0 0.0 -1.6\n0.0 1.1 0.0 -1.6\n0.0 0.0 1.1 -1.6\n"
+    dst = src.parent / "mapren_mid.lta"
+    dst.write_text(lta.replace(old, mid), encoding="utf-8")
+    return dst
+
+
 def renorm_float(files: dict[str, Path]) -> Path:
     """``renormf.mgh`` beside the renormalization case's image: the same header with the voxel type
     3 (float) and each byte voxel as a big-endian float (relay 78)."""
@@ -1112,7 +1136,11 @@ def main(argv: list[str] | None = None) -> int:
         _, mfiles = mapren_case(ws)
         for name, (args, extra) in MAPREN.items():
             if only is None or f"mapren-{name}" in only:
-                cases.append((f"mapren-{name}", args, mfiles, extra))
+                # mapren_mid.lta (relay 78) only where a case reads it: the others' keys unchanged
+                mf = mfiles
+                if "mapren_mid.lta" in args:
+                    mf = {**mfiles, "mapren_mid.lta": mapren_mid(mfiles)}
+                cases.append((f"mapren-{name}", args, mf, extra))
         gfiles = grad_case(ws)
         for name, args in GRAD.items():
             if only is None or f"grad-{name}" in only:

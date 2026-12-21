@@ -42,6 +42,17 @@ python -P $T trial --freesurfer          # FreeSurfer's own runs, each against i
 python -P $T first-steps [--heads <heads>] [--fs --affine-seeds 1,2] [--candidate '<command line>' --tag <tag>] [--judge]
 python -P limits_chance.py               # how often a candidate as good as FreeSurfer passes the displacement limits
 python -P battery_chance.py              # ... and every required check of the trial (no programs run)
+# the whole-trial rule (spec section 6.3 item 11, the user's decision of 2026-12-17 evening; relay 37): its pass
+# chance for a program as good as FreeSurfer (two models, and FreeSurfer's runs against themselves) and its power
+python -P trial_rule.py [--design 'Dk:2:0.9995 S:11:4'] [--shape folded] [--draws 200000] [--power-draws 40000]
+# left against right (spec section 6.3 item 11): FreeSurfer's band, its aff<k> runs, a candidate's trial file
+python -P asymmetry.py [--cand <file written by trial --json>]
+# FreeSurfer's whole runs on the recorded inputs with the affine's last digit changed (aff<seed>; relay 37)
+scripts/orchestration/boxed.sh 24 python -P $T runs --heads <six heads> --affine-seeds 1,2 --threads 4 --budget 8 \
+  --log oracles/logs/<log>
+# FreeSurfer and a candidate on the same settings, their init RMS side by side (spec section 6.3 item 9, relay 37)
+python -P $T experiment --head ds005454-sub-16 --tag atlas1 --extra '-tol 0.25 -SMOOTH 40 -levels 1 -N 1' \
+  --without=-align-after --no-label --threads 1 --candidate '<command line>' --cand-tag <tag>
 python -P $T cli [--candidate '<command line>'] [--show 4]      # 23 short command-line cases
 python -P $T forms --head ds000005-sub-01 [--variants p1,cand-1] [--against recorded]   # line forms (spec section 5)
 python -P $T steps --head ds000005-sub-01 [--log cand-1]   # steps per descent (spec section 6.7)
@@ -166,6 +177,22 @@ heads. `battery_chance.py`: a program exactly as good as FreeSurfer passes every
 (independent checks) to 0.016 (one common factor), of all six heads with 2e-13 to 2e-11, failing about 28 of the 448
 checks (the volumes about 3.2 per head, the Dice 1.4). Logs `<workspace>/oracles/logs/fs-ca-register-r36-*-2026-12-17.log`.
 The tool's Dice means no longer count the background as a structure (relay 36; each mean about 0.002 lower).
+
+Relay 37 (2026-12-20), the whole-trial rule (spec section 6.3 item 11; `trial_rule.py --draws 200000 --power-draws
+40000 --design 'Dk:2:0.9995 S:11:4'`): a program as good as FreeSurfer passes the whole trial with 0.957 (independent
+checks) and 0.951 (one common factor), 0.934 / 0.928 with the least favourable volume shape; FreeSurfer's runs against
+themselves (one left out per head, 46,656 ways) 0.587 against the models' 0.698 / 0.549 for that configuration;
+power: every difference x1.25, x1.5, x2: 0.000; the morphs alone x1.25 0.215, x1.5 0.001; one hemisphere x1.25 or
+x1.5: 0.000; one structure's volume moved by 2x its band difference on every head 0.023 (at most 0.129), by 3x 0.000.
+`trial --tag r33b` on six heads: WHOLE TRIAL PASS (no head passes every check); `trial --freesurfer`: 6 of 6 and
+PASS. FreeSurfer's twelve whole runs with the affine's last digit changed (`runs --affine-seeds 1,2`, 4 threads, log
+`<workspace>/oracles/logs/careg-affine-runs-r37.log`): `asymmetry.py --cand <r33b trial json> --morphs r33b`: each as
+a one-run candidate against the band misses 9 of 178 left and 9 of 180 right volume checks (0.051, 0.050); the clean
+room's runs 65 of 623 left (0.104), 32 of 630 right (0.051) (log
+`<workspace>/oracles/logs/fs-ca-register-r37-band-aff-2026-12-20.log`). The clean room's item 228 (`experiment ...
+--without=-align-after --no-label --candidate`, logs `fs-ca-register-r37-item228*-2026-12-20.log`): its first step
+agrees within 2.2e-5 with the original atlas, the renormalised atlas's energy at the affine placement in all six
+digits, after the first step 1.57e-4 (spec section 6.4).
 
 Relay 34 (2026-12-16), `ushort_blur.py` on ds000005-sub-01 (`-levels 1 -N 1`, 8 threads): the 16-bit input's runs
 print `MRIconvolve1d: unsupported dst pixel format 10` 12 times (three per blur, one blur per registration) and 15

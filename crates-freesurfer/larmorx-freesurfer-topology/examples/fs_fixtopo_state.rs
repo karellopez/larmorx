@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! `mris_fix_topology`'s state after its first part (relay 72 of track C), for the probe
+//! `validation/probes/fs-fix-topology/`: `fs_fixtopo_state <dump> <mris_fix_topology's
+//! arguments...>` runs the program's head and `MRIScorrectTopology` to its three defect files
+//! (written as the program writes them) and dumps the state into `<dump>` in the probe's format
+//! (`fsfixtopo.cpp`'s `dump`): every vertex's positions, values, curvature, mark and rip flag, the
+//! defects, the face lists, the three histograms and the 100 x 100 curvature image, as 32-bit
+//! little-endian words. `FIXTOPO_MODE=fix` runs larmorx's default mode (else `reproduce`).
+
+use std::io::Write;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::histo::Histogram;
+use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_defect::correct::{Correction, correct_topology, defect_distributions};
+use larmorx_freesurfer_defect::tessellate::{Inputs, tessellate_defect_head};
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
+use larmorx_freesurfer_surf::coords::Io;
+use larmorx_freesurfer_topology::mris_fix_topology::main::{Run, prepare};
+
+fn wi(b: &mut Vec<u8>, v: i32) {
+    b.extend_from_slice(&v.to_le_bytes());
+}
+
+fn wf(b: &mut Vec<u8>, v: f32) {
+    b.extend_from_slice(&v.to_bits().to_le_bytes());
+}
+
+fn histo(b: &mut Vec<u8>, h: &Histogram) {
+    wi(b, h.nbins);
+    wf(b, h.bin_size);
+    wf(b, h.min);
+    wf(b, h.max);
+    let n = h.nbins.max(0) as usize;
+    for i in 0..n {
+        wf(b, h.bins[i]);
+    }
+    for i in 0..n {
+        wf(b, h.counts[i]);
+    }
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    if a.len() < 3 {
+        eprintln!("usage: fs_fixtopo_state <dump> <mris_fix_topology's arguments...>");
+        std::process::exit(2);
+    }
+    // `FIXTOPO_MODE=fix`: larmorx's default mode (the correctly rounded `log`, `logf`); otherwise
+    // `reproduce`
+    let mode = match std::env::var("FIXTOPO_MODE").as_deref() {
+        Ok("fix") => UpstreamDefects::Fix,
+        _ => UpstreamDefects::Reproduce,
+    };
+    let mut g = Globals::new(mode);
+    let env = Environment::of_process();
+    let (mut out, mut err) = (std::io::sink(), std::io::stderr());
+    let mut r = Run {
+        out: &mut out,
+        err: &mut err,
+        env: &env,
+        dir: None,
+    };
+    let Ok(mut p) = prepare(&mut g, &mut r, &a[2..]) else {
+        eprintln!("prepare failed");
+        std::process::exit(1);
+    };
+    let parms = p.parms().clone();
+    let base = p.defectbase().to_owned();
+    let mut io = Io {
+        out: &mut out,
+        err: &mut err,
+        env: &env,
+    };
+    let Ok(Correction::Segmented(mut st)) = correct_topology(
+        &mut g,
+        &mut p.sg,
+        &mut io,
+        None,
+        &mut p.mris,
+        &p.mri,
+        &parms,
+        Some(&base),
+        false,
+    ) else {
+        eprintln!("correct_topology failed");
+        std::process::exit(1);
+    };
+    // the per-defect distributions, every defect in turn
+    let mut hd = Vec::new();
+    let mut tabs = Vec::new();
+    for i in 0..st.dl.ndefects() {
+        defect_distributions(&mut g, None, &mut p.mris, &mut st, i);
+        for h in [&st.h_white, &st.h_gray, &st.h_border, &st.h_grad] {
+            hd.push(h.clone());
+        }
+        let inp = Inputs {
+            mri: &p.mri,
+            h_k1: &st.h_k1,
+            h_k2: &st.h_k2,
+            mri_k1_k2: &st.mri_k1_k2,
+            mri_gray_white: &st.mri_gray_white,
+            h_dot: &st.h_dot,
+        };
+        let mut io = Io {
+            out: &mut out,
+            err: &mut err,
+            env: &env,
+        };
+        let t = tessellate_defect_head(
+            &mut g,
+            &mut p.sg,
+            &mut io,
+            &p.mris,
+            &st.corrected.mris,
+            &mut st.dl.defects[i],
+            &st.corrected.vertex_trans,
+            &inp,
+            &st.h_white,
+            &st.h_gray,
+            &parms,
+        )
+        .expect("the edge table");
+        tabs.push(t.unwrap_or_default());
+    }
+    let mris = &p.mris;
+    let mut b = Vec::new();
+    b.extend_from_slice(b"FIXTOPO3");
+    wi(&mut b, mris.nvertices);
+    wi(&mut b, mris.nfaces);
+    wi(&mut b, st.dl.ndefects() as i32);
+    for vno in 0..mris.nvertices as usize {
+        let v = mris.vertex(vno);
+        for f in [
+            v.x, v.y, v.z, v.origx, v.origy, v.origz, v.cx, v.cy, v.cz, v.tx, v.ty, v.tz, v.nx,
+            v.ny, v.nz, v.val, v.val2, v.val2bak, v.curv, v.area, v.origarea,
+        ] {
+            wf(&mut b, f);
+        }
+        wi(&mut b, i32::from(v.marked));
+        wi(&mut b, i32::from(v.ripflag));
+    }
+    for d in &st.dl.defects {
+        wi(&mut b, d.defect_number);
+        wi(&mut b, d.nvertices() as i32);
+        for &v in &d.vertices {
+            wi(&mut b, v);
+        }
+        for &s in &d.status {
+            wi(&mut b, i32::from(s));
+        }
+        wi(&mut b, d.nborder() as i32);
+        for &v in &d.border {
+            wi(&mut b, v);
+        }
+        wi(&mut b, d.nchull() as i32);
+        for &v in &d.chull {
+            wi(&mut b, v);
+        }
+        for f in [d.area, d.cx, d.cy, d.cz, d.nx, d.ny, d.nz] {
+            wf(&mut b, f);
+        }
+    }
+    wi(&mut b, st.ninitialfaces);
+    for fno in 0..st.ninitialfaces as usize {
+        let l = &st.fdl.faces[fno];
+        wi(&mut b, l.len() as i32);
+        for &f in l {
+            wi(&mut b, f);
+        }
+    }
+    histo(&mut b, &st.h_k1);
+    histo(&mut b, &st.h_k2);
+    histo(&mut b, &st.h_dot);
+    for y in 0..100 {
+        for x in 0..100 {
+            let v =
+                mri_get_vox_val(&mut g, &mut err, &st.mri_k1_k2, x, y, 0, 0, 0).expect("a voxel");
+            wf(&mut b, v);
+        }
+    }
+    let mc = &st.corrected.mris;
+    wi(&mut b, mc.nvertices);
+    wi(&mut b, mc.nfaces);
+    for vno in 0..mc.nvertices as usize {
+        let v = mc.vertex(vno);
+        let vt = mc.topology(vno);
+        for f in [
+            v.x, v.y, v.z, v.origx, v.origy, v.origz, v.cx, v.cy, v.cz, v.tx, v.ty, v.tz, v.nx,
+            v.ny, v.nz, v.val, v.val2, v.val2bak, v.curv, v.k1, v.k2,
+        ] {
+            wf(&mut b, f);
+        }
+        wi(&mut b, i32::from(v.ripflag));
+        wi(&mut b, i32::from(vt.num));
+        wi(&mut b, i32::from(vt.vnum));
+        wi(&mut b, i32::from(vt.vtotal));
+        wi(&mut b, i32::from(vt.nsizeMax));
+        wi(&mut b, i32::from(vt.nsizeCur));
+        let num = usize::from(vt.num);
+        for &f in &vt.f.as_deref().unwrap_or(&[])[..num] {
+            wi(&mut b, f);
+        }
+        for &n in &vt.n.as_deref().unwrap_or(&[])[..num] {
+            wi(&mut b, i32::from(n));
+        }
+        let vnum = vt.vnum.max(0) as usize;
+        for &n in &vt.v.as_deref().unwrap_or(&[])[..vnum] {
+            wi(&mut b, n);
+        }
+    }
+    for fno in 0..mc.nfaces as usize {
+        for n in 0..3 {
+            wi(&mut b, mc.face(fno).v[n]);
+        }
+    }
+    for &t in &st.corrected.vertex_trans {
+        wi(&mut b, t);
+    }
+    for &t in &st.corrected.face_trans {
+        wi(&mut b, t);
+    }
+    for y in 0..256 {
+        for x in 0..256 {
+            let v = mri_get_vox_val(&mut g, &mut err, &st.mri_gray_white, x, y, 0, 0, 0)
+                .expect("a voxel");
+            wf(&mut b, v);
+        }
+    }
+    let tp = st.tp0.as_ref().expect("the genetic search's statistics");
+    wi(&mut b, tp.nvertices);
+    wi(&mut b, tp.nfaces);
+    for f in [
+        tp.face_ll,
+        tp.vertex_ll,
+        tp.curv_ll,
+        tp.qcurv_ll,
+        tp.fll,
+        tp.vll,
+        tp.cll,
+        tp.qcll,
+    ] {
+        wf(&mut b, f);
+    }
+    for h in &hd {
+        histo(&mut b, h);
+    }
+    for (d, t) in st.dl.defects.iter().zip(&tabs) {
+        for f in [
+            d.white_mean,
+            d.gray_mean,
+            d.white_mean_ll,
+            d.gray_mean_ll,
+            d.k1_mean,
+            d.k2_mean,
+        ] {
+            wf(&mut b, f);
+        }
+        wi(&mut b, t.et.len() as i32);
+        wi(&mut b, t.npairs);
+        wi(&mut b, t.ndiscarded);
+        for e in &t.et {
+            wi(&mut b, e.vno1);
+            wi(&mut b, e.vno2);
+            wf(&mut b, e.len);
+            wi(&mut b, i32::from(e.used));
+        }
+        wi(&mut b, t.es.len() as i32);
+        for e in &t.es {
+            wi(&mut b, e.n);
+            wi(&mut b, e.vno1);
+            wi(&mut b, e.vno2);
+            wi(&mut b, e.segment);
+        }
+    }
+    for vno in 0..mris.nvertices as usize {
+        let v = mris.vertex(vno);
+        for f in [
+            v.x, v.y, v.z, v.nx, v.ny, v.nz, v.k1, v.k2, v.area, v.val, v.val2, v.val2bak,
+        ] {
+            wf(&mut b, f);
+        }
+        wi(&mut b, i32::from(v.marked));
+    }
+    let mut f = std::fs::File::create(&a[1]).expect("the dump");
+    f.write_all(&b).expect("the dump written");
+}

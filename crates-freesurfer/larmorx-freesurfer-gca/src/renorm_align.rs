@@ -54,12 +54,13 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
     Histogram, histo_add_into_second, histo_alloc, histo_clear_bins_in_place, histo_clear_in_place,
     histo_fill_holes, histo_find_highest_peak_in_region, histo_find_linear_fit,
-    histo_linear_scale_in_place, histo_make_pdf_in_place, histo_thresh_sum,
+    histo_linear_scale_in_place, histo_make_pdf_in_place, histo_plot, histo_thresh_sum,
 };
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::{nint, resolve};
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_SHORT, MRI_UCHAR, Mri, mri_alloc_sequence};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
@@ -388,26 +389,17 @@ fn structure_voxels(
         .map(|k| (k * per, ((k + 1) * per).min(depth)))
         .filter(|&(a, b)| a < b)
         .collect();
-    let parts: Vec<Option<Vec<Vec<RegionVoxel>>>> = std::thread::scope(|sc| {
-        let hs: Vec<_> = chunks
-            .iter()
-            .map(|&(z0, z1)| {
-                let mut tg = g.clone();
-                let cx = &cx;
-                sc.spawn(move || {
-                    let before = tg.notices.clone();
-                    let errno = tg.errno;
-                    let mut e = Vec::new();
-                    let mut part = vec![Vec::new(); ALIGN_LABELS.len()];
-                    region_voxels(&mut tg, &mut e, cx, z0, z1, &mut part).ok()?;
-                    (e.is_empty() && tg.notices == before && tg.errno == errno).then_some(part)
-                })
-            })
-            .collect();
-        hs.into_iter()
-            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-            .collect()
-    });
+    let jobs: Vec<_> = chunks.iter().map(|&(z0, z1)| (g.clone(), z0, z1)).collect();
+    let cx = &cx;
+    let parts: Vec<Option<Vec<Vec<RegionVoxel>>>> =
+        team::map(nt as usize, jobs, |(mut tg, z0, z1)| {
+            let before = tg.notices.clone();
+            let errno = tg.errno;
+            let mut e = Vec::new();
+            let mut part = vec![Vec::new(); ALIGN_LABELS.len()];
+            region_voxels(&mut tg, &mut e, cx, z0, z1, &mut part).ok()?;
+            (e.is_empty() && tg.notices == before && tg.errno == errno).then_some(part)
+        });
     for (&(z0, z1), part) in chunks.iter().zip(parts) {
         match part {
             Some(part) => {
@@ -416,7 +408,7 @@ fn structure_voxels(
                 }
             }
             // this part on this thread (its notices and messages in FreeSurfer's order)
-            None => region_voxels(g, err, &cx, z0, z1, &mut lists)?,
+            None => region_voxels(g, err, cx, z0, z1, &mut lists)?,
         }
     }
     Ok(lists)
@@ -474,6 +466,7 @@ fn structure_histogram(
     borders: &[bool],
     h_mri: &mut Histogram,
     fmin: f32,
+    eroded: Option<(&Environment, Option<&Path>, &str)>,
 ) -> Result<i32, Fatal> {
     let (w, h, d) = (mri.vg.width, mri.vg.height, mri.vg.depth);
     if w > 32768 || h > 32768 || d > 32768 {
@@ -481,6 +474,9 @@ fn structure_histogram(
         larmorx_freesurfer_filter::segment::mri_segment(g, out, err, mri, 1.0, 255.0)?;
     }
     if region.is_empty() {
+        if let Some((env, dir, name)) = eroded {
+            write_eroded(g, out, err, env, dir, name, mri, None, [0; 3])?;
+        }
         return Ok(0);
     }
     let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
@@ -522,6 +518,9 @@ fn structure_histogram(
     let mut aligned = mri_erode(g, out, err, Pair::New(&seg))?.unwrap_new();
     drop(seg);
     mri_binarize(g, out, err, Pair::Same(&mut aligned), 1.0, 0.0, 128.0)?;
+    if let Some((env, dir, name)) = eroded {
+        write_eroded(g, out, err, env, dir, name, mri, Some(&aligned), lo)?;
+    }
     let ra = VoxelReader::new(&aligned);
     let rm = VoxelReader::new(mri);
     let nbins = h_mri.nbins;
@@ -568,6 +567,53 @@ fn structure_histogram(
         }
     }
     Ok(num)
+}
+
+/// `DIAG_WRITE`'s `<base>_label<l>_eroded.mgz` (relay 75): FreeSurfer's eroded, thresholded
+/// structure volume, a clone of the image (its header, type and frames) zero outside the
+/// structure's box `aligned` (placed at `lo`; the box is the volume's own computation, cropped:
+/// outside it every voxel is 0 in FreeSurfer's too).
+#[allow(clippy::too_many_arguments)]
+fn write_eroded(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    name: &str,
+    mri: &Mri,
+    aligned: Option<&Mri>,
+    lo: [i32; 3],
+) -> Result<(), Fatal> {
+    let mut full = larmorx_freesurfer_volume::arith::mri_clone(g, out, err, mri, None)?
+        .into_new()
+        .expect("a clone");
+    if let Some(a) = aligned {
+        for f in 0..a.nframes {
+            for z in 0..a.vg.depth {
+                for y in 0..a.vg.height {
+                    for x in 0..a.vg.width {
+                        let v = mri_get_vox_val(g, err, a, x, y, z, f, 0)?;
+                        if v != 0.0 {
+                            mri_set_vox_val(
+                                g,
+                                err,
+                                &mut full,
+                                x + lo[0],
+                                y + lo[1],
+                                z + lo[2],
+                                f,
+                                v,
+                                0,
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    larmorx_freesurfer_io::mriio::mri_write(g, out, err, env, dir, &mut full, name, None, -1)?;
+    Ok(())
 }
 
 /// The classes' mean an input's atlas histograms are built from (FS-279): the input's own by
@@ -725,13 +771,9 @@ pub fn gca_map_renormalize_with_alignment(
     base_name: Option<&str>,
     ggca_label: i32,
 ) -> Result<i32, Fatal> {
-    if g.gdiag & DIAG_WRITE != 0 {
-        let _ = writeln!(
-            err,
-            "larmorx-freesurfer: GCAcomputeRenormalizationWithAlignment's DIAG_WRITE files are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
+    // DIAG_WRITE's files (relay 75): each structure's eroded volume and histograms, named after
+    // the base name (`(null)` without one, as glibc prints it)
+    let diag_base = (g.gdiag & DIAG_WRITE != 0).then(|| base_name.unwrap_or("(null)").to_string());
     // a morph: trust the registration more
     let peak_threshold = 0.01f32;
     let overlap_threshold = -1.0f32;
@@ -800,8 +842,22 @@ pub fn gca_map_renormalize_with_alignment(
                 h_mri.bins[i] = sse::mul((i + 1) as f32, h_mri.bin_size);
             }
             let white = l == Left_Cerebral_White_Matter || l == Right_Cerebral_White_Matter;
+            let eroded_name = diag_base
+                .as_ref()
+                .map(|b| format!("{b}_label{l}_eroded.mgz"));
             let num = structure_histogram(
-                g, out, err, gca, mri, frame, region, white, &borders, &mut h_mri, fmin,
+                g,
+                out,
+                err,
+                gca,
+                mri,
+                frame,
+                region,
+                white,
+                &borders,
+                &mut h_mri,
+                fmin,
+                eroded_name.as_deref().map(|n| (env, dir, n)),
             )?;
             let mut h_gca = hists.get(g, err, gca, l)?;
             let gca_peak = histo_find_highest_peak_in_region(&h_gca, 0, h_gca.nbins);
@@ -880,6 +936,10 @@ pub fn gca_map_renormalize_with_alignment(
                 continue;
             }
             let mp = mri_peak as usize;
+            if let Some(b) = diag_base.as_ref() {
+                histo_plot(&h_mri, dir, &format!("{b}_label{l}_mri.plt"));
+                histo_plot(&h_gca, dir, &format!("{b}_label{l}_gca.plt"));
+            }
             let overlap = histo_thresh_sum(g, &h_mri, &h_gca, 0.025);
             if is_lat_vent(l) || overlap > overlap_threshold {
                 let (_, a, b) = histo_find_linear_fit(g, &h_gca, &h_mri, 0.025, 4.0, 0.0, 0.0);
@@ -940,6 +1000,9 @@ pub fn gca_map_renormalize_with_alignment(
                 }
                 let _ = writeln!(out, "{line}");
                 histo_linear_scale_in_place(&mut h_gca, f.scales[li], f.offsets[li]);
+                if let Some(b) = diag_base.as_ref() {
+                    histo_plot(&h_gca, dir, &format!("{b}_label{l}_gca_scaled.plt"));
+                }
             } else {
                 let _ = writeln!(
                     out,

@@ -323,6 +323,13 @@ FS-1351 in both when a node that is not position-invalid is left out.
 linear variant) with `GCAcomputeMAPlabelAtLocation` (`utils/gca.cpp`) and `gcaComputeLogDensity` (12299-12306);
 called by `GCAMinit` with relabelling and by `GCAMregister`'s relabelling (`gcam_register.rs`).
 
+**`-twm` and `-cross-sequence-new` with a previous morph (track A's relay 74).** `src/gcam_label.rs`: the
+`mri_twm` path of `gcamLabelTermMainLoop` (`utils/gcamorph.cpp` 8799-8803, 8896-8900, 8966-8969, 8986-9009:
+`GCAMmorphToAtlas` and `twm.morphed.mgz`, the control points as found white matter, `GCAM_MANUAL_LABEL` on the
+label nodes, cleared as the loop reaches each node, line 8810); `src/gcam_parms.rs` `TwmVolume`
+(`GCA_MORPH_PARMS.mri_twm`). `src/map_renorm.rs`: `GCAmapRenormalizeByClass`'s two lookups per voxel
+(`GCAsourceVoxelToNode`, 1202-1210, then `getGCAP`, 488-498) when the transform is a morph (FS-1358's path).
+
 **`-renorm_map`, `-cross-sequence`, `-cross-sequence-new`, `-histo-norm` (track A's relay 73).**
 `src/map_renorm.rs`: `GCAmapRenormalize` (`utils/gca.cpp` 17323-17667; FS-1352: its label loop's
 end test, dropped by GCC 8.4 for the out-of-bounds write of its last iteration, read from the unit
@@ -335,3 +342,33 @@ transform (`GCAgetPriorToSourceVoxelMatrix`, 1215-1232). `src/histo_norm.rs`:
 kept, FS-1356), `fgetl`'s buffer sizes (`STRLEN` 1024, `include/const.h`). The test probe
 `tests/careg/probe.rs` gains `mapren_inputs` (with `renorm_like`, the renorm case's generator made
 general: its files unchanged) and `histolib_file`.
+
+Track A's relay 75 (`mri_ca_register -bigventricles`, `-W`, `-write_grad`, `-uncompress`; FreeSurfer
+8.2.0): `src/gcam_ventricles.rs` (new): `utils/gcamorph.cpp` `gcamLabelToMRI` (16630-16655),
+`grow_ventricles` (16661-16716), `GCAMcomputeVentricleExpansionGradient` (16718-16812, its
+`TIMER_INTERVAL` line from `include/timer.h` 36-37), `GCAMregisterVentricles` (16814-17279),
+`most_likely_label` (17282-17300); `utils/gca.cpp` `GCAcomputeVoxelLikelihoods` (12210-12229),
+`GCAcomputeLabelPosterior` (20488-20517), `GCAlabelProbability` (8745-8775), `getGCAPfloat` (500-510)
+and `GCAsourceFloatVoxelToPrior` (1128-1162) of a morph. `src/histoscale.rs`: `GCAlabelVar`
+(11118-11155). `src/gcam_snapshot.rs` (new): `write_snapshot` (5070-5232),
+`GCAMbuildMostLikelyVolume` (7308-7400), `GCAMregister_pctLoop_saveBefore` (698-726), the
+gradient files of `gcamComputeGradient` (5785-5865) and of the ventricles' gradient (16794-16810);
+FS-1363. `src/gcam_uncompress.rs` (new): `gcamRemoveCompressedNodes` (9502-9633).
+`src/gcam_register.rs`: the snapshots and the uncompressing at their places in `GCAMregister` and
+`GCAMregisterLevel` (4703-4707, 4831-4832, 4885-4886, 4985-4986, 1083-1084, 763-764), `min_dt` as the
+`#GCMRL#` line prints it after a switch to fixed steps (4994-4998). `src/gcam.rs`: `GCAMwriteMRI`'s
+`GCAM_MEANS` (`gcamn->gc->means[0]`) for a morph with its atlas (`gcam_write_mri_gca`, used by
+`GCAMmorphFieldFromAtlas`). `src/renorm_align.rs`: the `DIAG_WRITE` files of
+`GCAcomputeRenormalizationWithAlignment`'s morph branch (15433-15437, 15633-15638, 15735-15738).
+`src/gcam_parms.rs`: `parms.diag` (the snapshots' folder and the atlas crate's
+`MRIwriteImageViews`).
+
+Track A's relay 76 (`mri_ca_register -bigventricles`' speed; the first piece of `-align`; FreeSurfer
+8.2.0): `src/farid.rs` (new): `utils/mrimorph.cpp` `MRIfaridAlignImages` (6753-6787),
+`ComputeStepTransform` (6789-6939), `farid_align` (6941-7049); its example `examples/fs_farid_probe.rs`
+(the probe `validation/probes/fs-farid`). `src/gcam_ventricles.rs`: `grow_ventricles`' `MRImaxInNbhd`
+(`utils/mri.cpp`) read straight from the input's buffer through its index tables (speed only, the
+same bits). `src/gcam_slabs.rs`, `src/gcam.rs`, `src/gcam_energy.rs`, `src/gcam_gradient.rs`,
+`src/gcam_init.rs`, `src/morph.rs`, `src/renorm_align.rs`, `src/samples.rs`: the parallel steps on
+fs.core's `team` (larmorx's own, a kept pool of threads, as OpenMP keeps its team; no FreeSurfer code)
+and at least 8,192 nodes per thread in the node loops (speed only, the same bits).

@@ -6,7 +6,7 @@
 //!
 //! FreeSurfer runs these loops over `x` on its OpenMP threads, each node computed from the
 //! unchanged positions and written only to its own fields. Here the columns of `x` are taken in
-//! chunks of at most [`SLAB_CHUNK`]; a round of chunks (one per thread) is computed from the
+//! chunks of at most [`SLAB_CHUNK`] (of `width / threads` on narrower grids); a round of chunks (one per thread) is computed from the
 //! unchanged morph, then each chunk's result is applied in `x` order before the next round, so the
 //! memory a loop adds stays a few chunks wide, and every value is the one the serial loop gives.
 //!
@@ -16,12 +16,13 @@
 //! fixed offsets.
 
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, GcamNode};
+use larmorx_freesurfer_core::team;
 
 /// The most `x` columns one task computes before its result is applied.
 pub const SLAB_CHUNK: i32 = 16;
 
 /// Runs `work(gcam, lo, hi)` for the chunks `lo..hi` of `0..width`, `threads` chunks at a time on
-/// scoped threads, then `apply(gcam, lo, hi, result)` for each chunk of the round in `x` order.
+/// the team's threads (fs.core's `team`, kept between rounds), then `apply(gcam, lo, hi, result)` for each chunk of the round in `x` order.
 pub(crate) fn slab_rounds<C: Sync + ?Sized, R: Send>(
     threads: usize,
     width: i32,
@@ -30,27 +31,19 @@ pub(crate) fn slab_rounds<C: Sync + ?Sized, R: Send>(
     mut apply: impl FnMut(&mut C, i32, i32, R),
 ) {
     let width = width.max(0);
-    let chunks: Vec<(i32, i32)> = (0..width)
-        .step_by(SLAB_CHUNK as usize)
-        .map(|lo| (lo, (lo + SLAB_CHUNK).min(width)))
-        .collect();
     let nt = threads.clamp(1, 64);
+    // narrow grids: chunks of width / threads columns, so each thread has one (relay 76: a
+    // 16-column grid ran on one thread); the values never depend on the chunks
+    let chunk = (width.max(1) as usize)
+        .div_ceil(nt)
+        .clamp(1, SLAB_CHUNK as usize) as i32;
+    let chunks: Vec<(i32, i32)> = (0..width)
+        .step_by(chunk as usize)
+        .map(|lo| (lo, (lo + chunk).min(width)))
+        .collect();
     for round in chunks.chunks(nt) {
         let view: &C = ctx;
-        let results: Vec<R> = if round.len() == 1 {
-            vec![work(view, round[0].0, round[0].1)]
-        } else {
-            let work = &work;
-            std::thread::scope(|sc| {
-                let hs: Vec<_> = round
-                    .iter()
-                    .map(|&(lo, hi)| sc.spawn(move || work(view, lo, hi)))
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().expect("a morph thread"))
-                    .collect()
-            })
-        };
+        let results: Vec<R> = team::map(nt, round.to_vec(), |(lo, hi)| work(view, lo, hi));
         for (&(lo, hi), r) in round.iter().zip(results) {
             apply(ctx, lo, hi, r);
         }
@@ -201,8 +194,7 @@ impl<T: Copy + Default> Window<T> {
 }
 
 /// Runs `f(first, part)` on `items` cut into at most `threads` consecutive parts of whole `unit`s
-/// of items (`first`: the part's first item), the first part on the calling thread and the others
-/// on scoped threads; the results in the parts' order (relay 70: the node scans of the energies
+/// of items (`first`: the part's first item), on the team's threads (fs.core's `team`); the results in the parts' order (relay 70: the node scans of the energies
 /// and terms, speed only: each part reads and writes its own items).
 pub(crate) fn parts_mut<T: Send, R: Send>(
     threads: usize,
@@ -217,17 +209,8 @@ pub(crate) fn parts_mut<T: Send, R: Send>(
         return vec![f(0, items)];
     }
     let per = units.div_ceil(nt) * unit;
-    let f = &f;
-    std::thread::scope(|s| {
-        let mut it = items.chunks_mut(per).enumerate();
-        let (_, first) = it.next().expect("a part");
-        let hs: Vec<_> = it
-            .map(|(k, part)| s.spawn(move || f(k * per, part)))
-            .collect();
-        let mut out = vec![f(0, first)];
-        out.extend(hs.into_iter().map(|h| h.join().expect("a morph thread")));
-        out
-    })
+    let parts: Vec<(usize, &mut [T])> = items.chunks_mut(per).enumerate().collect();
+    team::map(nt, parts, |(k, part)| f(k * per, part))
 }
 
 /// [`parts_mut`] for items only read.
@@ -244,15 +227,6 @@ pub(crate) fn parts<T: Sync, R: Send>(
         return vec![f(0, items)];
     }
     let per = units.div_ceil(nt) * unit;
-    let f = &f;
-    std::thread::scope(|s| {
-        let mut it = items.chunks(per).enumerate();
-        let (_, first) = it.next().expect("a part");
-        let hs: Vec<_> = it
-            .map(|(k, part)| s.spawn(move || f(k * per, part)))
-            .collect();
-        let mut out = vec![f(0, first)];
-        out.extend(hs.into_iter().map(|h| h.join().expect("a morph thread")));
-        out
-    })
+    let parts: Vec<(usize, &[T])> = items.chunks(per).enumerate().collect();
+    team::map(nt, parts, |(k, part)| f(k * per, part))
 }

@@ -28,6 +28,7 @@ use larmorx_freesurfer_core::matrix_decomp::matrix_svd_inverse;
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, vector_dot};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_volume::cma::is_unknown;
@@ -89,15 +90,12 @@ pub(crate) fn romp_sum_try(
     } else {
         let per = ranges.len().div_ceil(nt);
         let run = &run;
-        std::thread::scope(|sc| {
-            let hs: Vec<_> = ranges
-                .chunks(per)
-                .map(|c| sc.spawn(move || c.iter().map(run).collect::<Vec<_>>()))
-                .collect();
-            hs.into_iter()
-                .flat_map(|h| h.join().expect("an energy thread"))
-                .collect()
+        team::map(nt, ranges.chunks(per).collect(), |c| {
+            c.iter().map(run).collect::<Vec<_>>()
         })
+        .into_iter()
+        .flatten()
+        .collect()
     };
     let mut sums = Vec::with_capacity(parts.len());
     for (part, &(lo, hi)) in parts.into_iter().zip(&ranges) {

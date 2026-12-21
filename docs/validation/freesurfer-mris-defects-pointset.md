@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_defects_pointset` (replica)
 
-Status `experimental`. Generated 2026-12-16 on Linux x86_64 from commit `fa79c9465b39` with `validation/probes/fs-defects-pointset/record.py` (queue item 3.4-30; the whole program).
+Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `13568c14893e` with `validation/probes/fs-defects-pointset/record.py` (queue item 3.4-30; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_defects_pointset/) on larmorx-freesurfer-surf (MRISread, MRISlabel2Mask) and larmorx-freesurfer-io (MRIread, LabelRead, the point-set writers), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_defects_pointset ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_defects_pointset) and the point sets its recon-all runs recorded (oracles/freesurfer-8.2.0/runs/, surf/?h.defects.pointset).
@@ -28,18 +28,18 @@ recon-all runs the program only inside `defect2seg --s <subject> --cortex` (`-s 
 
 `tests/parity/test_memory_peak.py::test_mris_defects_pointset_replica_needs_no_more_memory_than_freesurfer` (`defect2seg`'s two calls on ds000005 sub-01's classic files, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- lh (reproduce): 158.3 MiB, FreeSurfer 142.0 MiB.
-- lh (fix): 157.5 MiB, FreeSurfer 142.0 MiB.
-- rh (reproduce): 156.9 MiB, FreeSurfer 141.0 MiB.
-- rh (fix): 156.6 MiB, FreeSurfer 141.0 MiB.
+- lh (reproduce): 146.0 MiB, FreeSurfer 142.2 MiB.
+- lh (fix): 144.9 MiB, FreeSurfer 142.2 MiB.
+- rh (reproduce): 143.9 MiB, FreeSurfer 140.6 MiB.
+- rh (fix): 144.1 MiB, FreeSurfer 140.6 MiB.
 
 ## Speed
 
-`prog.py --time`: the recorded call on four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: track A's relay 71 (mri_ca_register's timings, at about six threads during these rounds), the spec writer's relay 35 (its probe batches) and this relay's notes; the timings from 2026-12-16 14:48:15 to 14:49:53, from the build of fa79c946. The port is slower at every count: its surface read (fs.surf's MRISread) takes 0.31 s of the call's 0.35 s at one thread, FreeSurfer's whole program 0.34 s (the example fs_defects_pointset_phases).
+`prog.py --time`: the recorded call on four runs (both hemispheres), FreeSurfer's program and the port alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, whose surface read has OpenMP loops; `--n-threads` for the port), each call's median over the rounds, summed. Beside the timings: track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; build b72da8fd (the program's code unchanged in b40459d6), 11:42-11:46.
 
-- 1 thread: 8 calls, 5 rounds; FreeSurfer 3.77 s, port **3.95 s** (each call 0.450 to 0.546 s against 0.438 to 0.534 s; the port faster in every call: no; exit statuses 0: yes).
-- 4 threads: 8 calls, 5 rounds; FreeSurfer 2.98 s, port **3.29 s** (each call 0.371 to 0.499 s against 0.340 to 0.445 s; the port faster in every call: no; exit statuses 0: yes).
-- 8 threads: 8 calls, 5 rounds; FreeSurfer 2.87 s, port **3.01 s** (each call 0.341 to 0.439 s against 0.329 to 0.392 s; the port faster in every call: no; exit statuses 0: yes).
+- 1 thread: 8 calls, 5 rounds; FreeSurfer 3.04 s, port **2.89 s** (each call 0.331 to 0.410 s against 0.345 to 0.439 s; the port faster in every call: yes; exit statuses 0: yes).
+- 4 threads: 8 calls, 5 rounds; FreeSurfer 2.69 s, port **2.52 s** (each call 0.282 to 0.366 s against 0.304 to 0.376 s; the port faster in every call: no; exit statuses 0: yes).
+- 8 threads: 8 calls, 5 rounds; FreeSurfer 2.73 s, port **2.60 s** (each call 0.296 to 0.352 s against 0.310 to 0.390 s; the port faster in every call: no; exit statuses 0: yes).
 
 ## Defects
 

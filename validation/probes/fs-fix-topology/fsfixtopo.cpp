@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: Apache-2.0
+// fs-fix-topology's probe (relay 72 of track C): FreeSurfer 8.2.0's utils/mrisurf_defect.cpp
+// compiled into the probe from the unit oracle's source tree, unchanged (build.sh: its own compile
+// command from the unit oracle's build, the same compiler, flags, definitions and prefix map), so
+// that the probe calls its file-local functions in the order mris_fix_topology's main and
+// MRIScorrectTopology call them (mris_fix_topology.cpp 90-270, mrisurf_defect.cpp 7848-8150),
+// then dumps the state at the point where the three defect files are written.
+// CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it names FreeSurfer's functions).
+//
+//   fsfixtopo state <dump> <sdir> <subject> <hemi>   (the recorded call's names: qsphere.nofix,
+//                                                     inflated.nofix, orig.nofix, brain, wm, .mgz)
+
+#include "mrisurf_defect.cpp"
+#include "mrisurf_project.h"
+
+const char *Progname = "mris_fix_topology";
+
+static void wi(FILE *fp, int v) { fwrite(&v, 4, 1, fp); }
+static void wf(FILE *fp, float v) { fwrite(&v, 4, 1, fp); }
+
+static void histo(FILE *fp, HISTOGRAM *h)
+{
+  wi(fp, h->nbins);
+  wf(fp, h->bin_size);
+  wf(fp, h->min);
+  wf(fp, h->max);
+  for (int i = 0; i < h->nbins; i++) wf(fp, h->bins[i]);
+  for (int i = 0; i < h->nbins; i++) wf(fp, h->counts[i]);
+}
+
+
+// part 3a: mrisTessellateDefect_wkr's edge table (mrisurf_defect.cpp 11218-11545, unchanged but for
+// the diagnostic branches), returned instead of searched
+static EDGE *probe_edge_table(MRIS *mris, MRIS *mris_corrected, DEFECT *defect, int *vertex_trans, MRI *mri,
+                              int *pnedges, int *pnpairs, int *pndiscarded, ES **pes, int *pnes)
+{
+  static int vlist[MAX_DEFECT_VERTICES];
+  int i, j, n, nvertices, nedges, ndiscarded, nes;
+  VERTEX *v, *v2;
+  EDGE *et;
+  double x, y, z, xv, yv, zv, val, total, dx, dy, dz, d, wval, gval, Ix, Iy, Iz;
+  float norm1[3], norm2[3], nx, ny, nz;
+  ES *es;
+  for (nes = nvertices = i = 0; i < defect->nvertices; i++)
+    if (defect->status[i] == KEEP_VERTEX) vlist[nvertices++] = defect->vertices[i];
+  for (i = 0; i < defect->nborder; i++) vlist[nvertices++] = defect->border[i];
+  *pnedges = *pnpairs = *pndiscarded = *pnes = 0;
+  *pes = NULL;
+  if (nvertices == 0) return NULL;
+  nedges = (nvertices * (nvertices - 1)) / 2;
+  et = (EDGE *)calloc(nedges, sizeof(EDGE));
+  n = 0;
+  for (i = 0; i < nvertices; i++) {
+    v = &mris->vertices[vlist[i]];
+    for (j = i + 1; j < nvertices; j++, n++) {
+      mrisComputeOrigNormal(mris, vlist[i], norm1);
+      mrisComputeOrigNormal(mris, vlist[j], norm2);
+      nx = (norm1[0] + norm2[0]) / 2;
+      ny = (norm1[1] + norm2[1]) / 2;
+      nz = (norm1[2] + norm2[2]) / 2;
+      total = sqrt(nx * nx + ny * ny + nz * nz);
+      if (FZERO(total)) total = 1;
+      nx /= total;
+      ny /= total;
+      nz /= total;
+      v2 = &mris->vertices[vlist[j]];
+      x = (v->origx + v2->origx) / 2;
+      y = (v->origy + v2->origy) / 2;
+      z = (v->origz + v2->origz) / 2;
+      mriSurfaceRASToVoxel(x, y, z, &xv, &yv, &zv);
+      MRIsampleVolumeGradient(mri, xv, yv, zv, &Ix, &Iy, &Iz);
+      et[n].vno1 = vertex_trans[vlist[i]];
+      et[n].vno2 = vertex_trans[vlist[j]];
+      wval = (v->val2 + v2->val2) / 2;
+      gval = (v->val2bak + v2->val2bak) / 2;
+      x = v->origx;
+      y = v->origy;
+      z = v->origz;
+      mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total = fabs(val - gval);
+      mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - wval);
+      x = v2->origx;
+      y = v2->origy;
+      z = v2->origz;
+      mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - gval);
+      mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+      MRIsampleVolume(mri, xv, yv, zv, &val);
+      total += fabs(val - wval);
+      dx = v2->origx - v->origx;
+      dy = v2->origy - v->origy;
+      dz = v2->origz - v->origz;
+      for (d = .1; d <= .9; d += .1) {
+        x = v->origx + d * dx;
+        y = v->origy + d * dy;
+        z = v->origz + d * dz;
+        mriSurfaceRASToVoxel(x + .5 * nx, y + .5 * ny, z + .5 * nz, &xv, &yv, &zv);
+        MRIsampleVolume(mri, xv, yv, zv, &val);
+        total += fabs(val - gval);
+        mriSurfaceRASToVoxel(x - .5 * nx, y - .5 * ny, z - .5 * nz, &xv, &yv, &zv);
+        MRIsampleVolume(mri, xv, yv, zv, &val);
+        total += fabs(val - wval);
+      }
+      et[n].len = total / (4.0 + 18.0);
+      if (edgeExists(mris_corrected, et[n].vno1, et[n].vno2)) et[n].used = USED_IN_TESSELLATION;
+      if (!edgeExists(mris, vlist[i], vlist[j]))
+        et[n].len += 100;
+      else {
+        if (et[n].used == USED_IN_TESSELLATION) continue;
+        et[n].used = USED_IN_ORIGINAL_TESSELLATION;
+        nes++;
+      }
+    }
+  }
+  for (ndiscarded = i = 0; i < nedges; i++) {
+    if (et[i].used != USED_IN_TESSELLATION) continue;
+    for (j = i + 1; j < nedges; j++) {
+      if (et[j].used == USED_IN_TESSELLATION) continue;
+      if (edgesIntersect(mris_corrected, &et[i], &et[j])) {
+        ndiscarded++;
+        if (j < nedges - 1) memmove(&et[j], &et[j + 1], (nedges - j - 1) * sizeof(EDGE));
+        nedges--;
+        j--;
+      }
+    }
+  }
+  qsort(et, nedges, sizeof(EDGE), compare_edge_length);
+  es = (ES *)malloc((nes + 1) * sizeof(ES));
+  for (nes = i = 0; i < nedges; i++)
+    if (et[i].used == USED_IN_ORIGINAL_TESSELLATION) {
+      es[nes].vno1 = et[i].vno1;
+      es[nes].vno2 = et[i].vno2;
+      es[nes].segment = -1;
+      es[nes++].n = i;
+    }
+  *pnedges = nedges;
+  *pnpairs = n;
+  *pndiscarded = ndiscarded;
+  *pes = es;
+  *pnes = nes;
+  return et;
+}
+
+int main(int argc, char *argv[])
+{
+  if (argc != 6 || strcmp(argv[1], "state")) {
+    fprintf(stderr, "usage: fsfixtopo state <dump> <sdir> <subject> <hemi>\n");
+    return 2;
+  }
+  const char *sdir = argv[3], *sname = argv[4], *hemi = argv[5];
+  char fname[STRLEN];
+  ErrorInit(NULL, NULL, NULL);
+  DiagInit(NULL, NULL, NULL);
+  // mris_fix_topology's main (lines 172-270)
+  snprintf(fname, STRLEN, "%s/%s/surf/%s.qsphere.nofix", sdir, sname, hemi);
+  MRIS *mris = MRISreadOverAlloc(fname, 1.1);
+  if (!mris) return 3;
+  strcpy(mris->subject_name, sname);
+  MRISprojectOntoSphere(mris, mris, 100.0f);
+  MRISsmoothOnSphere(mris, 5);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  snprintf(fname, STRLEN, "%s/%s/mri/brain.mgz", sdir, sname);
+  MRI *mri = MRIread(fname);
+  if (!mri) return 3;
+  {
+    float fmin, fmax;
+    MRIvalRange(mri, &fmin, &fmax);
+    if (fmax > 255) MRIscalarMul(mri, mri, 255 / fmax);
+  }
+  snprintf(fname, STRLEN, "%s/%s/mri/wm.mgz", sdir, sname);
+  MRI *mri_wm = MRIread(fname);
+  if (!mri_wm) return 3;
+  if (MRISreadOriginalProperties(mris, "orig.nofix") != NO_ERROR) return 3;
+  if (MRISreadVertexPositions(mris, "inflated.nofix") != NO_ERROR) return 3;
+  MRISsaveVertexPositions(mris, TMP_VERTICES);
+  MRISrestoreVertexPositions(mris, CANONICAL_VERTICES);
+  MRIScomputeMetricProperties(mris);
+
+  // MRIScorrectTopology (mrisurf_defect.cpp 7848-8150; the diagnostic branches left out: Gdiag 0)
+  FACE_DEFECT_LIST *fdl;
+  DEFECT_LIST *dl;
+  DEFECT *defect;
+  int i, n, vno, counter = 0, ninitialfaces;
+  MHT *mht;
+  HISTOGRAM *h_k1, *h_k2, *h_dot;
+  MRI *mri_k1_k2;
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  MRISrestoreVertexPositions(mris, TMP_VERTICES);
+  VoxelFromSRASmatrix = GetSurfaceRASToVoxelMatrix(mri);
+  MRISrestoreVertexPositions(mris, CANONICAL_VERTICES);
+  MRIScenterSphere(mris);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  fdl = MRISmarkAmbiguousVertices(mris, MARK_AMBIGUOUS);
+  ninitialfaces = mris->nfaces;
+  dl = MRISsegmentDefects(mris, MARK_AMBIGUOUS, MARK_SEGMENTED);
+  MRISsetVals(mris, 0.0f);
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    defect->defect_number = i;
+    for (n = 0; n < defect->nvertices; n++) mris->vertices[defect->vertices[n]].val = defect->area;
+  }
+  MRIScomputeMetricProperties(mris);
+  MRISclearMarks(mris);
+  MRISclearCurvature(mris);
+  dl = mrisMergeNeighboringDefects(mris, dl);
+  MRISclearMarks(mris);
+  mht = MHTcreateFaceTable(mris);
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    defect->defect_number = i;
+    mrisMarkRetainedPartOfDefect(mris, defect, fdl, AREA_THRESHOLD, MARK_RETAIN, MARK_DISCARD, mht, 0);
+    mrisFindDefectConvexHull(mris, defect);
+  }
+  for (i = 0; i < dl->ndefects; i++) {
+    int vno2, n2;
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nvertices + defect->nborder; n++) {
+      if (n < defect->nvertices) {
+        if (defect->status[n] == DISCARD_VERTEX) continue;
+        vno = defect->vertices[n];
+      } else
+        vno = defect->border[n - defect->nvertices];
+      VERTEX const *const v = &mris->vertices[vno];
+      for (n2 = n + 1; n2 < defect->nvertices + defect->nborder; n2++) {
+        if (n2 < defect->nvertices) {
+          if (defect->status[n2] == DISCARD_VERTEX) continue;
+          vno2 = defect->vertices[n2];
+        } else
+          vno2 = defect->border[n2 - defect->nvertices];
+        if (vno == vno2) continue;
+        VERTEX const *const vn = &mris->vertices[vno2];
+        if (FEQUAL(vn->x, v->x) && FEQUAL(vn->y, v->y) && FEQUAL(vn->z, v->z)) counter++;
+      }
+    }
+  }
+  fprintf(stderr, "%d vertices coincident\n", counter);
+  MHTfree(&mht);
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  mrisRipAllDefects(mris, dl, 1);
+  mrisFindGrayWhiteBorderMean(mris, mri);
+  mrisRipAllDefects(mris, dl, 0);
+  MRISsaveVertexPositions(mris, TMP_VERTICES);
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  MRISaverageVertexPositions(mris, 2);
+  MRISsaveVertexPositions(mris, ORIGINAL_VERTICES);
+  MRISrestoreVertexPositions(mris, TMP_VERTICES);
+  MRISsetNeighborhoodSizeAndDist(mris, 2);
+  h_k1 = HISTOalloc(100);
+  h_k2 = HISTOalloc(100);
+  mri_k1_k2 = MRIalloc(100, 100, 1, MRI_FLOAT);
+  h_dot = HISTOalloc(100);
+  mrisComputePrincipalCurvatureDistributions(mris, h_k1, h_k2, mri_k1_k2);
+  mrisComputeNormalDotDistribution(mris, h_dot);
+  MRISrestoreVertexPositions(mris, TMP_VERTICES);
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nvertices; n++)
+      mris->vertices[defect->vertices[n]].curv = defect->status[n] == DISCARD_VERTEX ? -1 : 1;
+  }
+  MRIScomputeMetricProperties(mris);
+  MRISclearCurvature(mris);
+  MRISclearCurvature(mris);
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nvertices; n++) mris->vertices[defect->vertices[n]].curv = i + 1;
+  }
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nborder; n++) mris->vertices[defect->border[n]].curv = i + 1;
+  }
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nchull; n++) mris->vertices[defect->chull[n]].curv = 2;
+    for (n = 0; n < defect->nborder; n++) mris->vertices[defect->border[n]].curv = -1;
+    for (n = 0; n < defect->nvertices; n++) mris->vertices[defect->vertices[n]].curv = i + 1;
+  }
+
+  // part 2 (mrisurf_defect.cpp 8155-8446, the genetic search's path; GREEDY's branches kept)
+  TOPOLOGY_PARMS parms;
+  memset(&parms, 0, sizeof(parms));
+  parms.search_mode = GENETIC_SEARCH;
+  int fno, kept_vertices, *face_trans, *vertex_trans;
+  FACE *f, *fdst;
+  MRISclearMarks(mris);
+  kept_vertices = mris->nvertices;
+  for (i = 0; i < dl->ndefects; i++) mrisMarkDefect(mris, &dl->defects[i], 1);
+  face_trans = (int *)calloc(mris->nfaces, sizeof(int));
+  vertex_trans = (int *)calloc(mris->nvertices, sizeof(int));
+  memset(vertex_trans, -1, mris->nvertices * sizeof(int));
+  memset(face_trans, -1, mris->nfaces * sizeof(int));
+  MRIS *mris_corrected = MRISoverAlloc(mris->nvertices + 10, 2 * mris->nfaces, kept_vertices, 2 * mris->nfaces);
+  mris_corrected->useRealRAS = mris->useRealRAS;
+  mris_corrected->hemisphere = mris->hemisphere;
+  mris_corrected->vg = mris->vg;
+  mris_corrected->type = MRIS_TRIANGULAR_SURFACE;
+  mris_corrected->status = mris->status;
+  mris_corrected->origxyz_status = mris->origxyz_status;
+  MRISrestoreVertexPositions(mris, TMP_VERTICES);
+  MRIScomputeMetricProperties(mris);
+  int newNVertices = 0;
+  for (vno = 0; vno < mris->nvertices; vno++) {
+    VERTEX_TOPOLOGY const *const vt = &mris->vertices_topology[vno];
+    VERTEX const *const v = &mris->vertices[vno];
+    if (v->marked) continue;
+    VERTEX_TOPOLOGY *const vdstt = &mris_corrected->vertices_topology[newNVertices];
+    VERTEX *const vdst = &mris_corrected->vertices[newNVertices];
+    vdst->x = v->x; vdst->y = v->y; vdst->z = v->z;
+    MRISsetOriginalXYZ(mris_corrected, newNVertices, v->origx, v->origy, v->origz);
+    vdst->tx = v->tx; vdst->ty = v->ty; vdst->tz = v->tz;
+    vdst->nx = v->nx; vdst->ny = v->ny; vdst->nz = v->nz;
+    vdst->cx = v->cx; vdst->cy = v->cy; vdst->cz = v->cz;
+    vdstt->num = vt->num;
+    vdst->val = v->val; vdst->val2 = v->val2; vdst->valbak = v->valbak; vdst->val2bak = v->val2bak;
+    vdst->imag_val = v->imag_val; vdst->curv = v->curv; vdst->curvbak = v->curvbak; vdst->stat = v->stat;
+    vdst->mean = v->mean; vdst->mean_imag = v->mean_imag; vdst->std_error = v->std_error;
+    vdst->H = v->H; vdst->K = v->K; vdst->k1 = v->k1; vdst->k2 = v->k2;
+    vdst->border = 0;
+    vertex_trans[vno] = newNVertices++;
+  }
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    for (n = 0; n < defect->nvertices; n++) {
+      if (parms.search_mode != GREEDY_SEARCH || defect->status[n] == KEEP_VERTEX) {
+        vno = defect->vertices[n];
+        VERTEX const *const v = &mris->vertices[vno];
+        int const vno_dst = newNVertices++;
+        MRISgrowNVertices(mris_corrected, newNVertices);
+        VERTEX_TOPOLOGY *const vdstt = &mris_corrected->vertices_topology[vno_dst];
+        VERTEX *const vdst = &mris_corrected->vertices[vno_dst];
+        vdst->x = v->x; vdst->y = v->y; vdst->z = v->z;
+        MRISsetOriginalXYZ(mris_corrected, vno_dst, v->origx, v->origy, v->origz);
+        vdst->tx = v->tx; vdst->ty = v->ty; vdst->tz = v->tz;
+        vdst->cx = v->cx; vdst->cy = v->cy; vdst->cz = v->cz;
+        vdst->nx = v->nx; vdst->ny = v->ny; vdst->nz = v->nz;
+        vdst->val = v->val; vdst->val2 = v->val2; vdst->valbak = v->valbak; vdst->val2bak = v->val2bak;
+        vdst->imag_val = v->imag_val; vdst->curv = v->curv; vdst->curvbak = v->curvbak; vdst->stat = v->stat;
+        vdst->mean = v->mean; vdst->mean_imag = v->mean_imag; vdst->std_error = v->std_error;
+        vdst->H = v->H; vdst->K = v->K; vdst->k1 = v->k1; vdst->k2 = v->k2;
+        vdstt->num = 0;
+        clearVnum(mris_corrected, vno_dst);
+        if (parms.search_mode != GREEDY_SEARCH && defect->status[n] == DISCARD_VERTEX) vdst->ripflag = 1;
+        vertex_trans[vno] = vno_dst;
+      }
+    }
+  }
+  int newNfaces;
+  for (newNfaces = fno = 0; fno < mris->nfaces; fno++) {
+    f = &mris->faces[fno];
+    if (triangleMarked(mris, fno)) continue;
+    fdst = &mris_corrected->faces[newNfaces];
+    for (n = 0; n < VERTICES_PER_FACE; n++) fdst->v[n] = vertex_trans[f->v[n]];
+    face_trans[fno] = newNfaces++;
+  }
+  MRISgrowNFaces(mris_corrected, newNfaces);
+  for (vno = 0; vno < mris->nvertices; vno++) {
+    VERTEX_TOPOLOGY const *const vt = &mris->vertices_topology[vno];
+    VERTEX const *const v = &mris->vertices[vno];
+    if (v->marked) continue;
+    if (vertex_trans[vno] < 0 || vertex_trans[vno] >= mris_corrected->nvertices) continue;
+    int const vno_dst = vertex_trans[vno];
+    VERTEX_TOPOLOGY *const vdstt = &mris_corrected->vertices_topology[vno_dst];
+    for (vdstt->num = n = 0; n < vt->num; n++)
+      if (triangleMarked(mris, vt->f[n]) == 0) vdstt->num++;
+    vdstt->f = (int *)calloc(vdstt->num, sizeof(int));
+    vdstt->n = (uchar *)calloc(vdstt->num, sizeof(uchar));
+    for (i = n = 0; n < vt->num; n++) {
+      if (triangleMarked(mris, vt->f[n])) continue;
+      vdstt->n[i] = vt->n[n];
+      vdstt->f[i] = face_trans[vt->f[n]];
+      i++;
+    }
+    clearVnum(mris_corrected, vno_dst);
+    for (n = 0; n < vt->vnum; n++)
+      if (mris->vertices[vt->v[n]].marked == 0) addVnum(mris_corrected, vno_dst, 1);
+    vdstt->v = (int *)calloc(vdstt->vnum, sizeof(int));
+    for (i = n = 0; n < vt->vnum; n++)
+      if (mris->vertices[vt->v[n]].marked == 0) vdstt->v[i++] = vertex_trans[vt->v[n]];
+    vdstt->nsizeMax = 1;
+    MRIS_setNsizeCur(mris_corrected, vno_dst, 1);
+  }
+  MRISclearMarks(mris);
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  MRIScomputeMetricProperties(mris);
+  MRISsmoothSurfaceNormals(mris, 10);
+  HISTOGRAM *h_gray = HISTOalloc(256), *h_white = HISTOalloc(256), *h_border = HISTOalloc(256),
+            *h_grad = HISTOalloc(256);
+  MRI *mri_gray_white = MRIalloc(256, 256, 1, MRI_FLOAT);
+  mrisMarkAllDefects(mris, dl, 1);
+  mrisComputeJointGrayWhiteBorderDistributions(mris, mri, mri_gray_white, mri_wm);
+  // mrisComputeSurfaceStatistics (15370-15426), its patch kept for the dump
+  TP tp;
+  TPinit(&tp);
+  {
+    int nvertices, nfaces;
+    MRISsaveVertexPositions(mris, TMP_VERTICES);
+    MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+    MRIScomputeMetricProperties(mris);
+    MRIScomputeSecondFundamentalForm(mris);
+    tp.vertices = (int *)malloc(mris->nvertices * sizeof(int));
+    for (nvertices = n = 0; n < mris->nvertices; n++) {
+      if (mris->vertices[n].marked) continue;
+      tp.vertices[nvertices++] = n;
+    }
+    tp.nvertices = nvertices;
+    tp.faces = (int *)malloc(mris->nfaces * sizeof(int));
+    for (nfaces = n = 0; n < mris->nfaces; n++) {
+      if (triangleMarked(mris, n)) continue;
+      tp.faces[nfaces++] = n;
+    }
+    tp.nfaces = nfaces;
+    mrisComputeDefectCurvatureLogLikelihood(mris, &tp, h_k1, h_k2, mri_k1_k2);
+    mrisComputeDefectNormalDotLogLikelihood(mris, &tp, h_dot);
+    mrisDefectFaceMRILogLikelihood(mris, mri, &tp, NULL, NULL, NULL, mri_gray_white);
+    mrisDefectVertexMRILogLikelihood(mris, mri, &tp, NULL, NULL, NULL, mri_gray_white);
+    MRISrestoreVertexPositions(mris, CANONICAL_VERTICES);
+    MRISrestoreVertexPositions(mris, TMP_VERTICES);
+    MRIScomputeMetricProperties(mris);
+  }
+  mrisMarkAllDefects(mris, dl, 0);
+  // the per-defect distributions, every defect in turn (no retessellation between them here)
+  HISTOGRAM **hd = (HISTOGRAM **)calloc(4 * (dl->ndefects + 1), sizeof(HISTOGRAM *));
+  struct Tab {
+    EDGE *et;
+    ES *es;
+    int nedges, npairs, ndiscarded, nes;
+  } *tabs = (struct Tab *)calloc(dl->ndefects + 1, sizeof(struct Tab));
+  for (i = 0; i < dl->ndefects; i++) {
+    mrisMarkAllDefects(mris, dl, 1);
+    mrisComputeGrayWhiteBorderDistributions(mris, mri, &dl->defects[i], h_white, h_gray, h_border, h_grad);
+    mrisMarkAllDefects(mris, dl, 0);
+    hd[4 * i] = HISTOcopy(h_white, NULL);
+    hd[4 * i + 1] = HISTOcopy(h_gray, NULL);
+    hd[4 * i + 2] = HISTOcopy(h_border, NULL);
+    hd[4 * i + 3] = HISTOcopy(h_grad, NULL);
+    // part 3a: the head of mrisTessellateDefect (its message, the statistics, the edge table)
+    defect = &dl->defects[i];
+    fprintf(stderr, "CORRECTING DEFECT %d (vertices=%d, convex hull=%d, v0=%d)\n", defect->defect_number,
+            defect->nvertices, defect->nchull, defect->vertices[0]);
+    computeDefectStatistics(mri, mris, defect, h_white, h_gray, mri_gray_white, h_k1, h_k2, mri_k1_k2, 0);
+    tabs[i].et = probe_edge_table(mris, mris_corrected, defect, vertex_trans, mri, &tabs[i].nedges,
+                                  &tabs[i].npairs, &tabs[i].ndiscarded, &tabs[i].es, &tabs[i].nes);
+  }
+
+  // the dump (the format of fs_fixtopo_state.rs)
+  FILE *fp = fopen(argv[2], "wb");
+  if (!fp) return 4;
+  fwrite("FIXTOPO3", 1, 8, fp);
+  wi(fp, mris->nvertices);
+  wi(fp, mris->nfaces);
+  wi(fp, dl->ndefects);
+  for (vno = 0; vno < mris->nvertices; vno++) {
+    VERTEX const *v = &mris->vertices[vno];
+    float f[] = {v->x, v->y, v->z, v->origx, v->origy, v->origz, v->cx, v->cy, v->cz, v->tx, v->ty,
+                 v->tz, v->nx, v->ny, v->nz, v->val, v->val2, v->val2bak, v->curv, v->area, v->origarea};
+    for (unsigned k = 0; k < sizeof(f) / sizeof(f[0]); k++) wf(fp, f[k]);
+    wi(fp, v->marked);
+    wi(fp, v->ripflag);
+  }
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    wi(fp, defect->defect_number);
+    wi(fp, defect->nvertices);
+    for (n = 0; n < defect->nvertices; n++) wi(fp, defect->vertices[n]);
+    for (n = 0; n < defect->nvertices; n++) wi(fp, defect->status[n]);
+    wi(fp, defect->nborder);
+    for (n = 0; n < defect->nborder; n++) wi(fp, defect->border[n]);
+    wi(fp, defect->nchull);
+    for (n = 0; n < defect->nchull; n++) wi(fp, defect->chull[n]);
+    float f[] = {defect->area, defect->cx, defect->cy, defect->cz, defect->nx, defect->ny, defect->nz};
+    for (unsigned k = 0; k < 7; k++) wf(fp, f[k]);
+  }
+  wi(fp, ninitialfaces);
+  for (i = 0; i < ninitialfaces; i++) {
+    wi(fp, fdl->nfaces[i]);
+    for (n = 0; n < fdl->nfaces[i]; n++) wi(fp, fdl->faces[i][n]);
+  }
+  histo(fp, h_k1);
+  histo(fp, h_k2);
+  histo(fp, h_dot);
+  for (int y = 0; y < 100; y++)
+    for (int x = 0; x < 100; x++) wf(fp, MRIgetVoxVal(mri_k1_k2, x, y, 0, 0));
+  // part 2's dump
+  wi(fp, mris_corrected->nvertices);
+  wi(fp, mris_corrected->nfaces);
+  for (vno = 0; vno < mris_corrected->nvertices; vno++) {
+    VERTEX const *v = &mris_corrected->vertices[vno];
+    VERTEX_TOPOLOGY const *vt = &mris_corrected->vertices_topology[vno];
+    float fl[] = {v->x, v->y, v->z, v->origx, v->origy, v->origz, v->cx, v->cy, v->cz, v->tx, v->ty,
+                  v->tz, v->nx, v->ny, v->nz, v->val, v->val2, v->val2bak, v->curv, v->k1, v->k2};
+    for (unsigned k = 0; k < sizeof(fl) / sizeof(fl[0]); k++) wf(fp, fl[k]);
+    wi(fp, v->ripflag);
+    wi(fp, vt->num);
+    wi(fp, vt->vnum);
+    wi(fp, vt->vtotal);
+    wi(fp, vt->nsizeMax);
+    wi(fp, vt->nsizeCur);
+    for (n = 0; n < vt->num; n++) wi(fp, vt->f[n]);
+    for (n = 0; n < vt->num; n++) wi(fp, vt->n[n]);
+    for (n = 0; n < vt->vnum; n++) wi(fp, vt->v[n]);
+  }
+  for (fno = 0; fno < mris_corrected->nfaces; fno++)
+    for (n = 0; n < 3; n++) wi(fp, mris_corrected->faces[fno].v[n]);
+  for (vno = 0; vno < mris->nvertices; vno++) wi(fp, vertex_trans[vno]);
+  for (fno = 0; fno < mris->nfaces; fno++) wi(fp, face_trans[fno]);
+  for (int y = 0; y < 256; y++)
+    for (int x = 0; x < 256; x++) wf(fp, MRIgetVoxVal(mri_gray_white, x, y, 0, 0));
+  wi(fp, tp.nvertices);
+  wi(fp, tp.nfaces);
+  {
+    float fl[] = {tp.face_ll, tp.vertex_ll, tp.curv_ll, tp.qcurv_ll, tp.fll, tp.vll, tp.cll, tp.qcll};
+    for (unsigned k = 0; k < 8; k++) wf(fp, fl[k]);
+  }
+  for (i = 0; i < 4 * dl->ndefects; i++) histo(fp, hd[i]);
+  // part 3a's dump: per defect its statistics and edge table
+  for (i = 0; i < dl->ndefects; i++) {
+    defect = &dl->defects[i];
+    float fl[] = {defect->white_mean, defect->gray_mean, defect->white_mean_ll, defect->gray_mean_ll,
+                  defect->k1_mean, defect->k2_mean};
+    for (unsigned k = 0; k < 6; k++) wf(fp, fl[k]);
+    wi(fp, tabs[i].nedges);
+    wi(fp, tabs[i].npairs);
+    wi(fp, tabs[i].ndiscarded);
+    for (n = 0; n < tabs[i].nedges; n++) {
+      wi(fp, tabs[i].et[n].vno1);
+      wi(fp, tabs[i].et[n].vno2);
+      wf(fp, tabs[i].et[n].len);
+      wi(fp, tabs[i].et[n].used);
+    }
+    wi(fp, tabs[i].nes);
+    for (n = 0; n < tabs[i].nes; n++) {
+      wi(fp, tabs[i].es[n].n);
+      wi(fp, tabs[i].es[n].vno1);
+      wi(fp, tabs[i].es[n].vno2);
+      wi(fp, tabs[i].es[n].segment);
+    }
+  }
+  for (vno = 0; vno < mris->nvertices; vno++) {
+    VERTEX const *v = &mris->vertices[vno];
+    float fl[] = {v->x, v->y, v->z, v->nx, v->ny, v->nz, v->k1, v->k2, v->area, v->val, v->val2, v->val2bak};
+    for (unsigned k = 0; k < sizeof(fl) / sizeof(fl[0]); k++) wf(fp, fl[k]);
+    wi(fp, v->marked);
+  }
+  fclose(fp);
+  (void)mri_wm;
+  return 0;
+}

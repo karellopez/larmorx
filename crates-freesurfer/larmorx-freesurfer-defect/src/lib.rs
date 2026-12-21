@@ -9,3 +9,10 @@
 //! separate process (`docs/licensing.md`). Empty until its queue items bring the code
 //! (`docs/freesurfer/queue.md`); `PROVENANCE.md` lists what each item translates.
 #![forbid(unsafe_code)]
+
+pub mod correct;
+pub mod corrected;
+pub mod segment;
+pub mod stats;
+pub mod tessellate;
+pub mod types;

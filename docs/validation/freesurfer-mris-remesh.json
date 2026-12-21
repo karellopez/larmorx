@@ -1,0 +1,338 @@
+{
+ "name": "freesurfer-mris-remesh",
+ "tool": "mris_remesh (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "ca94f0a91646",
+ "generated": "2026-12-20",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_remesh/: the program and its Remesher) on larmorx-freesurfer-surf (MRISread, MRIScomputeMetricProperties, MRISalloc, mrisAttachFaceToVertices, mrisCompleteTopology, MRIScopyMetadata, the quality statistics, MRISwrite) and larmorx-freesurfer-deform (MRISremoveIntersections), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_remesh) and its recon-all runs' recorded mris_remesh steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 1490.9,
+    "replayed": 566.7
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 1490.9,
+    "replayed": 646.4
+   }
+  }
+ },
+ "golden_sha256": {
+  "reproduce": "58a649dfaf833dd28fe68898f22299b0ec2bad0ff8481154aa3d136eeb164619",
+  "fix": "fd4fc793e2080162f928b84b99a8370f6374952558b02ae63a2829030867a812",
+  "official": "58a649dfaf833dd28fe68898f22299b0ec2bad0ff8481154aa3d136eeb164619"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 134,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 134,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "memory": [
+  {
+   "case": "mris_remesh ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 578.1,
+   "freesurfer_mib": 642.1
+  },
+  {
+   "case": "mris_remesh ds000005",
+   "mode": "fix",
+   "larmorx_mib": 579.0,
+   "freesurfer_mib": 642.1
+  },
+  {
+   "case": "mris_remesh ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 559.4,
+   "freesurfer_mib": 645.4
+  },
+  {
+   "case": "mris_remesh ds004173",
+   "mode": "fix",
+   "larmorx_mib": 559.2,
+   "freesurfer_mib": 645.4
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 6,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 216.97,
+    "port_s": 102.73,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      23.96,
+      58.87
+     ],
+     "port": [
+      8.82,
+      41.38
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 6,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 201.2,
+    "port_s": 90.93,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      23.44,
+      63.7
+     ],
+     "port": [
+      8.59,
+      38.09
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 6,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic",
+     "ds004173-sub-603309-classic",
+     "ds005454-sub-16-v8"
+    ],
+    "freesurfer_s": 175.39,
+    "port_s": 79.24,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      20.19,
+      55.5
+     ],
+     "port": [
+      6.74,
+      36.77
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "track D's relay 73 and the spec writer's relay 37 (FreeSurfer runs), the orchestrator's checks; this relay's NaN-trap tests, Windows cross-build and one profiling run in the first 10 minutes; load average 12 to 24"
+ }
+}

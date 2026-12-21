@@ -218,6 +218,7 @@ version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
  "larmorx-io",
+ "rayon",
  "sha2",
  "tempfile",
 ]
@@ -235,7 +236,13 @@ dependencies = [
 name = "larmorx-freesurfer-defect"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
+ "larmorx-freesurfer-core",
  "larmorx-freesurfer-deform",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
+ "larmorx-freesurfer-surf",
+ "larmorx-freesurfer-volume",
 ]
 
 [[package]]

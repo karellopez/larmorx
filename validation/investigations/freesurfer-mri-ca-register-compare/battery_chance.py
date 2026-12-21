@@ -5,9 +5,10 @@ The trial (the spec's §6.3, the user's decisions of 2026-12-16 and 2026-12-17) 
 the brain's mean and 95th-percentile displacement (the candidate's mean over seven runs at most FreeSurfer's
 six-run average plus 1.1210 x sd, rule B), each judged structure's Dice (the mean over seven at least the smallest
 of FreeSurfer's six), each judged structure's volume (the mean absolute difference over seven at most rule B's
-limit) and the first steps (within 1e-4 of FreeSurfer's). A program as good as FreeSurfer is one whose seven runs,
-each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do against its
-recorded run. This tool estimates the chance that such a program passes all checks of a head and of all six heads,
+limit) and the first steps (within a relative 3e-4 of FreeSurfer's). A program as good as FreeSurfer is one whose
+seven runs, each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do against
+its recorded run. This tool estimates the chance that such a program passes every check of a head and of all six
+heads (the rule "every check", which the whole-trial rule of 2026-12-20 replaced as the verdict: ``trial_rule.py``),
 three ways (no FreeSurfer program is run; it reads ``band.json``):
 
 1. **independent checks**: each check's own pass chance for normal draws (the displacements' pair drawn with their

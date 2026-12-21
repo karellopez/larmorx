@@ -242,6 +242,13 @@ SETS["register"] = ["parm", "levels", "2", "parm", "niterations", "2", "parm", "
 # One level of two steps with GCAM_CHECK in the environment (gcamCheck: the original properties
 # recomputed and the first node whose original areas are off by more than 1 % printed).
 SETS["levelcheck"] = ["parm", "niterations", "2", "smooth", "2", "level", "hash"]
+# -align's structure volumes (relay 76): GCAbuildMostLikelyVolumeForStructure for the borders the
+# linear branch gives (white matter WM_BORDER_SIZE 5, BORDER_SIZE 2, grey 0, the subcortical
+# structures 3) and the border-less calls, on labels of both sides (and a border of 1)
+SETS["mlvs"] = [x for lb in ((2, 5), (41, 5), (2, 2), (2, 0), (41, 1), (3, 0), (42, 0), (4, 2), (43, 2), (17, 3),
+                             (53, 3), (10, 2), (11, 3), (12, 3), (13, 3), (18, 3), (24, 2), (14, 2),
+                             (16, 2), (7, 2), (8, 2), (0, 2), (5, 2))
+                for x in ("mlvs", str(lb[0]), str(lb[1]))]  # fmt: skip
 # The removal of folds (GCAMremoveNegativeNodes, relay 67) after the probe's own folds: one node
 # nudged (removed in the first round), two nudged (the neighbourhood grown once), a corner node
 # folded on an exact lattice, and jitter's 16,224 folds on ds000005 (21 rounds there).

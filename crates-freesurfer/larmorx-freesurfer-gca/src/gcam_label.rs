@@ -22,8 +22,14 @@ use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
+use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
-use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_FLOAT, Mri, mri_alloc};
+use larmorx_freesurfer_core::utils::nint;
+use larmorx_freesurfer_io::mriio::mri_write;
+use larmorx_freesurfer_mri::mri::{
+    MAX_INDEX, MGZ_INTENT_UNKNOWN, MRI_FLOAT, Mri, SAMPLE_NEAREST, mri_alloc,
+};
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_volume::cma::{
     Brain_Stem, Left_Cerebral_White_Matter, Left_Hippocampus, Left_VentralDC,
     Right_Cerebral_White_Matter, Right_VentralDC, is_csf, is_hippo, is_thalamus, is_wm,
@@ -37,7 +43,9 @@ use crate::gca::{Gca, GcaNode, gca_prior_to_node};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam};
 use crate::gcam_energy::{GCAM_IGNORE_LIKELIHOOD, GCAM_LABEL_NODE, GCAM_USE_LIKELIHOOD};
 use crate::gcam_init::{gc_of, gca_find_prior_gc_ref};
+use crate::gcam_parms::TwmVolume;
 use crate::gcam_slabs::{parts, parts_mut};
+use crate::morph::gcam_morph_to_atlas;
 use crate::regional::{
     gca_build_regional_gcan, gca_compute_conditional_log_density, gca_max_likelihood_label,
 };
@@ -177,7 +185,25 @@ fn step(yk: f32) -> f32 {
     sse::add64(f64::from(yk), SAMPLE_DIST) as f32
 }
 
-/// `gcamLabelTermMainLoop(gcam, mri, mri_dist, l_label, label_dist, NULL)`: for each white matter
+/// `mri_twm && MRIgetVoxVal(mri_twm, nint(x), nint(yi), nint(z), 0) > 0` (relay 74): whether the
+/// sample at the node's column and `yi` is a `-twm` control point. The node's `x` and `z` are not
+/// checked against the volume (FreeSurfer's read; fs.mri's voxel read gives its value outside).
+fn twm_at(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    twm: Option<&TwmVolume>,
+    x: f64,
+    yi: f32,
+    z: f64,
+) -> Result<bool, Fatal> {
+    let Some(t) = twm else {
+        return Ok(false);
+    };
+    let (c, r, s) = (nint(g, x), nint(g, f64::from(yi)), nint(g, z));
+    Ok(mri_get_vox_val(g, err, &t.mri, c, r, s, 0, 0)? > 0.0)
+}
+
+/// `gcamLabelTermMainLoop(gcam, mri, mri_dist, l_label, label_dist, mri_twm)`: for each white matter
 /// node (not position-invalid, not on the grid's first or last `y` row, its position not on the
 /// image's first or last row) whose node above (`y - 1`) is hippocampus, and whose hemisphere's
 /// white matter has a class at its prior point: the atlas's classes pooled over the 3 x 3 x 3
@@ -190,7 +216,10 @@ fn step(yk: f32) -> f32 {
 /// a trusted one by the most likely within 1 of it (`GCAcomputeConditionalLogDensity` of the white
 /// matter class). The distance goes into `mri_dist` and the node's `label_dist`; limited to 1, it
 /// marks the node, the white matter node below and the hippocampus node above as label nodes
-/// (ignoring the likelihood) and adds `l_label` times it to the two neighbours' `dy`.
+/// (ignoring the likelihood) and adds `l_label` times it to the two neighbours' `dy`. With `-twm`
+/// (relay 74): a control point on the first scan ends it there (that distance, found); one in the
+/// refining scan counts as the most likely point (log density 0); a distance found at a control
+/// point is not limited to 1 and its label nodes are also marked manual (`GCAM_MANUAL_LABEL`).
 #[allow(clippy::too_many_arguments)]
 fn main_loop(
     g: &mut Globals,
@@ -203,7 +232,28 @@ fn main_loop(
     dist: &mut Mri,
     l_label: f64,
     label_dist: f64,
+    mri_twm: Option<&TwmVolume>,
 ) -> Result<(), Fatal> {
+    if let Some(t) = mri_twm {
+        // the control points' volume morphed to the atlas, written at every call (the loop below
+        // reads the volume itself, at the nodes' positions)
+        match gcam_morph_to_atlas(g, out, err, &t.env, &t.mri, gcam, None, -1, SAMPLE_NEAREST)? {
+            Ret::New(mut m) => {
+                mri_write(
+                    g,
+                    out,
+                    err,
+                    &t.env,
+                    t.dir.as_deref(),
+                    &mut m,
+                    "twm.morphed.mgz",
+                    None,
+                    MGZ_INTENT_UNKNOWN,
+                )?;
+            }
+            Ret::Given | Ret::Null => {}
+        }
+    }
     let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
     let grid = Grid {
         w: w as usize,
@@ -295,13 +345,19 @@ fn main_loop(
                 gcan.labels[k] = wm_label as u16;
             }
         }
-        let ctrl_point_found = false;
+        let mut ctrl_point_found = false;
         let mut min_dist = sse::add64(label_dist, 1.0) as f32;
         let (mut sup_ven, mut sup_wm) = (0i32, false);
         let mut yk = (-label_dist) as f32;
         while f64::from(yk) <= label_dist {
             let yi = sse::add64(ny, f64::from(yk)) as f32;
             if yi >= (mheight - 1) as f32 || yi <= 0.0 {
+                break;
+            }
+            if twm_at(g, err, mri_twm, nx, yi, nz)? {
+                // a control point of -twm: white matter found here
+                min_dist = yk;
+                ctrl_point_found = true;
                 break;
             }
             load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
@@ -364,8 +420,13 @@ fn main_loop(
                     break;
                 }
                 load_vals(g, err, mri, fx, yi, fz, &mut vals, ni);
-                let log_p =
+                let mut log_p =
                     gca_compute_conditional_log_density(g, out, err, libm, wm_gc, &vals, ni)?;
+                if twm_at(g, err, mri_twm, nx, yi, nz)? {
+                    // a manually specified temporal lobe white matter point
+                    ctrl_point_found = true;
+                    log_p = 0.0;
+                }
                 if log_p > max_log_p {
                     max_log_p = log_p;
                     min_dist = yk;
@@ -380,8 +441,13 @@ fn main_loop(
             min_dist = sse::div64(f64::from(m), f64::from(min_dist.abs())) as f32;
         }
         let dy = f64::from(min_dist);
+        let manual = if ctrl_point_found {
+            GCAM_MANUAL_LABEL
+        } else {
+            0
+        };
         if !fzero(dy) {
-            gcam.nodes[i].status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
+            gcam.nodes[i].status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE | manual;
             let ld = gcam.nodes[i].label_dist;
             for (j, yy, want_wm) in [(inf_i, y + 1, true), (sup_i, y - 1, false)] {
                 let nb = &mut gcam.nodes[j];
@@ -391,7 +457,11 @@ fn main_loop(
                     is_hippo(nb.label)
                 };
                 if kind && nb.status & GCAM_LABEL_NODE == 0 {
-                    nb.status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE;
+                    // FreeSurfer clears each node's GCAM_MANUAL_LABEL when its loop reaches it:
+                    // the node below (y + 1) is reached later, so its manual mark is gone at the
+                    // end; the node above was reached already and keeps it
+                    let m = if want_wm { 0 } else { manual };
+                    nb.status = GCAM_IGNORE_LIKELIHOOD | GCAM_LABEL_NODE | m;
                     nb.dy = sse::add64(f64::from(nb.dy), sse::mul64(l_label, dy)) as f32;
                     nb.label_dist = ld;
                     fset(dist, grid.at(x, yy, z), ld);
@@ -850,7 +920,7 @@ pub fn gcam_label_term(
     mri: &Mri,
     l_label: f64,
     label_dist: f64,
-    mri_twm: Option<&Mri>,
+    mri_twm: Option<&TwmVolume>,
 ) -> Result<(), Fatal> {
     let calls_t = std::time::Instant::now();
     if dzero(l_label) {
@@ -866,9 +936,11 @@ pub fn gcam_label_term(
 /// status reset, [`main_loop`], [`remove_label_outliers`] (block 5, threshold 3; with
 /// `DIAG_SHOW` and `DIAG_VERBOSE`, `<n> inconsistent label nodes removed...`), [`copy_deltas`],
 /// [`post_ant_consistency`], [`final_update`] (with `DIAG_SHOW` and `DIAG_VERBOSE`, `\t<n> nodes
-/// for which label term applies`). A temporal white matter volume (`-twm`) and `DIAG_WRITE`'s
-/// distance files end the program as not ported yet. One input or more (the class densities
-/// through the atlas's covariances).
+/// for which label term applies`). With a temporal white matter volume (`-twm`; relay 74) its
+/// copy morphed to the atlas (`GCAMmorphToAtlas`, nearest neighbour) is written as
+/// `twm.morphed.mgz` in the run's folder at every call, and [`main_loop`] takes its control
+/// points as white matter found. `DIAG_WRITE`'s distance files end the program as not ported yet.
+/// One input or more (the class densities through the atlas's covariances).
 #[allow(clippy::too_many_arguments)]
 fn gcam_label_term_work(
     g: &mut Globals,
@@ -879,18 +951,10 @@ fn gcam_label_term_work(
     mri: &Mri,
     l_label: f64,
     label_dist: f64,
-    mri_twm: Option<&Mri>,
+    mri_twm: Option<&TwmVolume>,
 ) -> Result<(), Fatal> {
     if dzero(l_label) {
         return Ok(());
-    }
-    if mri_twm.is_some() {
-        log::error_exit(
-            g,
-            err,
-            ERROR_BADPARM,
-            "gcamLabelTerm: a temporal white matter volume (-twm) is not ported yet (larmorx)",
-        )?;
     }
     let mut dist = mri_alloc(g, out, err, gcam.width, gcam.height, gcam.depth, MRI_FLOAT)?;
     let sp = gcam.spacing as f32;
@@ -898,7 +962,7 @@ fn gcam_label_term_work(
     reset_label_node_status_threads(gcam, g.threads);
     let libm = Libm::quiet(g.mode());
     main_loop(
-        g, out, err, &libm, gcam, gca, mri, &mut dist, l_label, label_dist,
+        g, out, err, &libm, gcam, gca, mri, &mut dist, l_label, label_dist, mri_twm,
     )?;
     let write_diag = g.gdiag & DIAG_WRITE != 0 && verbose_on(g);
     if write_diag {

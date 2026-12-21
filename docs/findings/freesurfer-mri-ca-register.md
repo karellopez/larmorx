@@ -983,6 +983,15 @@ over the nodes in z, y, x order, times `(float)(1 / wt)`).
   scale 1, offset 0; `reproduce`: 0 and 0, which gives FreeSurfer's morph on both inputs (byte for
   byte) and every line of the file but those memory lines (`program.py` compares the file without
   them: `histo_defined`).
+  *Measured (relay 74):* the memory lines differ from run to run. Three runs of the official program
+  on ds000005's recorded inputs (`-nobigventricles -histo-norm -levels 1 -n 1`, one thread, one run at
+  a time in its own folder, no oracle cache; `validation/probes/fs-careg/README.md`, "-histo-norm's
+  runs") wrote three different `talairach.label_intensities.txt` files: 106 of 5,308 lines differ
+  (labels 4406 to 5058, offsets such as `-0.0`, `99464252800106496.0`,
+  `3349933446152137443110813696000.0`), while the lines `histo_defined` keeps and the morph are
+  identical in all three. So the official run's file is never cached (`program.py`'s policy: FS-1354);
+  the oracle cache's entry of 2026-12-20 01:2x that disagreed with a fresh run (101 lines, up to
+  9.4e37) was this variation, not only the overlap of two runs in one folder.
 - **FS-1355 (c, rule C, kept, no switch):** `lhFindMostSimilarAcquisitionType` prints the first
   subject's similarity but leaves it out of its acquisition type's average (its loop starts at the
   second subject). The averages decide which subjects' fits are used; whether counting the first
@@ -1008,6 +1017,229 @@ the port, the conditional density's messages included); each label up to the lar
 mapped to a class scale or a mix; the means' order repaired by moving a swapped pair to their
 average plus and minus a quarter of their original difference. FS-1357 (a): a node label above the
 largest prior label reads a scale never written (here 1, with a notice; no recon-all atlas has
-one). With a previous morph (`-X`/`-L`) the program gives the morph as the transform: not ported yet
-(its message). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
+one). Checked: `program.py` renorm-crossnew, renorm2-crossnew (two inputs), mapren-crossnew:
 official = reproduce = fix; the pin test `histo_norm_and_class_renormalization_give_the_official_outputs`.
+
+**With a previous morph (`-X`/`-L`; relays 73 and 74).** `main` (`mri_ca_register.cpp` 1034-1048)
+wraps the morph in a `TRANSFORM` of `TransformFileNameType(xform_name)` and passes it to
+`GCAmapRenormalizeByClass` without `TransformInvert` (its `-renorm_map` branch just above,
+1013-1031, inverts it). For a voxel the function calls `GCAsourceVoxelToNode` (which calls
+`GCAsourceVoxelToPrior` and always returns `NO_ERROR`) and then `getGCAP` (`GCAsourceVoxelToPrior`
+again): two `TransformSample` calls, each of which fails with `ErrorReturn(ERROR_UNSUPPORTED,
+"TransformSample: gcam has not been inverted!")` and leaves the point at 0. `ErrorPrintf` prints
+`strerror(errno)` first while `errno` is set (`utils/log.cpp` 127-133): `errno` is ENOENT from the
+`stat` of `MRIwriteType` (`mriio.cpp` 1124) on the new `<base>.invalid.mgz` written just before, so
+FreeSurfer's standard error holds `error: No such file or directory` / `error: TransformSample: gcam
+has not been inverted! ` for every voxel twice per tissue class and frame (393,216 lines on the
+mapren case's 32^3 image, one frame). Relay 73's port did one lookup per voxel (half the lines);
+relay 74 looks up twice when the transform is a morph (a linear transform's second lookup has no
+side effect and is skipped). The port's `mri_write_type` already sets ENOENT on the new file, as
+FreeSurfer's `stat`.
+- **FS-1358 (c, rule A):** every lookup fails, so every voxel falls on the prior grid's corner, no
+  class collects a histogram and nothing is renormalized, while the option asks for it and the same
+  program's `-renorm_map` path inverts the morph. Default: the morph inverted on the input's grid
+  first (`GCAMinvert`, as that path), with a notice; `reproduce`: FreeSurfer's lines and no
+  renormalization. Checked: `program.py` mapren-crossnew-prev (official = reproduce, both standard
+  errors whole; the fix noted).
+
+## `-twm` (relay 74)
+
+`main` 546-619 ported in the program (`twm_control_points`), the label term's twm path
+(`gcamLabelTermMainLoop`'s `mri_twm`, `utils/gcamorph.cpp` 8799-8803, 8896-8900, 8966-8969) in
+fs.gca `gcam_label.rs`; the volume travels in `GcamParms::twm` (`parms.mri_twm`) with the run's
+folder for `twm.morphed.mgz`.
+
+- `MRIreadControlPoints` (a control point file or a label), each point's voxel by
+  `MRIsurfaceRASToVoxel` (tkregister RAS) or `MRIworldToVoxel` (scanner RAS) of `parms.mri_twm`
+  (a byte volume with the input's header), `nint`ed; inside the volume (`MRIindexNotInVolume == 0`
+  of integers: fully inside) the voxel counts once (`count` grows only when it was 0), is set to 1,
+  and the input's first frame there gets `gc->means[0]` of the white matter class of the point's
+  hemisphere (`GCAisLeftHemisphere`: the left and right priors of `getGCAP`'s prior summed as
+  `float`s; `GCAfindSourceGC` through `GCAsourceVoxelToNode`), 100 without a class. Both lookups
+  go through the `-T` transform **as read** (the block runs before `TransformInvert`, line 639): a
+  morph `-T` prints `TransformSample: gcam has not been inverted!` at each.
+- The label term: at every call `GCAMmorphToAtlas(mri_twm, gcam, NULL, -1, SAMPLE_NEAREST)` written
+  as `twm.morphed.mgz` (relative: the working folder). In the main loop a control point at
+  `(nint(x), nint(yi), nint(z))` of the **unmorphed** volume ends the first scan (`min_dist = yk`,
+  found), and in the refining scan makes that sample the most likely (`log_p = 0`); a distance found
+  at a control point is not limited to `MAX_MLE_DIST`; the label nodes get `GCAM_MANUAL_LABEL`.
+  FreeSurfer clears each node's manual bit when its loop reaches the node (line 8810, before the
+  skips), so the bit set on the node below (`y + 1`, reached later) is gone at the end and the one
+  on the node above stays; the port clears every node first (its candidates found on threads), so
+  it sets the bit on the node above only (found by the head probe: with the bit on both, the second
+  registration's init RMS differed in its sixth digit).
+- **FS-1359 (f):** `ErrorPrintf(ERROR_BADFILE, "!!!!! %d control points rejected for being out of
+  bounds !!!!!!\n")` passes no number: `%d` prints a register (observed `1590568592`, `-557332848`,
+  `1946527376`, `569550480` in four runs of one call: a pointer's low 32 bits, `0xA390` in its last
+  16 bits each time). larmorx prints the number rejected in both modes, with a notice; `program.py`
+  masks the number (its `TIMES`, also the cache's volatile patterns).
+- **FS-1360 (a):** without `-T`, `transform` is still NULL at line 546 (the identity is allocated at
+  634): the first point inside the volume crashes in `GCAsourceVoxelToPrior` (signal 11). Default
+  (rule A): the identity; `reproduce`: the crash (139, standard output cut).
+- **FS-1361 (a):** a point inside the volume whose prior point falls outside the prior grid:
+  `getGCAP` returns NULL and `GCAisLeftHemisphere` reads `gcap->nlabels` (signal 11; the small
+  case's corners). Default (rule A): the clamped prior point (as `GCAfindSourceGC`'s node);
+  `reproduce`: the crash.
+- **FS-1362 (a):** a file that does not read (missing, or a label that does not load): `nctrl` and
+  `useRealRAS` are never written (`MRIreadControlPoints` returns before `*count`); FreeSurfer's runs
+  print `0 temporal lobe ...` and go on. larmorx reads no point in both modes, with a notice.
+- Checked: `program.py` small cases `twm`, `twmout`, `twmreal`, `twmlabel`, `twmbad`, `twmmissing`,
+  `twmnot`, `twmcorners` (2 threads): reproduce identical in all 8 (two FreeSurfer crashes); fix
+  identical in 3, noted in 5 (FS-01's NUL bytes, FS-1360, FS-1361). ds000005's recorded inputs with
+  6,400 control points on a 4 mm grid (`-nobigventricles -levels 1 -n 1`; FreeSurfer at 1 thread,
+  the port at 4): standard output, standard error, the morph and `twm.morphed.mgz` identical in
+  both modes. The pin test `temporal_white_matter_points_give_the_official_outputs`.
+
+## `-bigventricles` (relay 75)
+
+`main` 1375-1408 ported in the program; `GCAMregisterVentricles` (`utils/gcamorph.cpp` 16814-17279)
+with `most_likely_label`, `GCAMcomputeVentricleExpansionGradient`, `grow_ventricles` and
+`gcamLabelToMRI` in fs.gca `gcam_ventricles.rs`; `GCAlabelVar` in `histoscale.rs`.
+
+- The morph is inverted once (`TransformInvert`: GCAMinit's index volumes kept, as for
+  `-align-after`, FS-1482) and the registration's parameters changed (`l_log_likelihood` 0.05, `tol`
+  0.01, no label term, `l_smoothness` 1, `ratio_thresh` 0.25, 16,384 averages, optimal steps, folds
+  removed); three calls of `GCAMregisterVentricles`, then the parameters back but `start_t`, and the
+  current positions made the original ones ("resetting metric properties"). The image voxels are
+  mapped through that one inverse during all three calls (FreeSurfer never recomputes it); the
+  atlas's prior points through the morph's current positions (`GCApriorToSourceVoxelFloat`).
+- The time step is not set back at the end of a call (`parms->dt` keeps the last step): the next
+  call's `orig_dt` is it. `navgs` is set back to its value at the loop's start.
+- `GCAlabelVar` sums, for each input `r`, the covariance entries of row `r` from the diagonal on
+  (with one input: the variance; with more, off-diagonal covariances too).
+- `GCAcomputeLabelPosterior` loads the input's values at the point and never uses them;
+  `GCAlabelProbability` passes its `float` point to `GCAsourceVoxelToNode`, which takes `int`s (C's
+  truncation). `GCAsourceVoxelToNode` always returns `NO_ERROR`, so `GCAcomputeVoxelLikelihoods`
+  computes every voxel's densities at its clamped node. Their `exp` underflows set `errno` to
+  `ERANGE` (FreeSurfer's later error messages print it: the small case's `MRIsegmentFill: invalid
+  segment #0`).
+- `grow_ventricles` writes `v.mgz` into the working folder at its end (twice per call: six times,
+  the last one stays). `GCAMcomputeVentricleExpansionGradient` prints its node loop's time on
+  standard output (`TIMER_INTERVAL_END`: `<build path>/utils/gcamorph.cpp:16792 interval took <ms>
+  msec`; `program.py` masks the number).
+- **FS-20 decides the threshold.** The ventricle and caudate histograms (`HISTOinit(h, nbins, 0,
+  nbins - 1)`: bin size 1) get each voxel by `HISTOaddSample`, which gives a sample exactly at a bin's
+  value no weight (FS-20): on an integer image (every conformed `norm.mgz`) both histograms stay
+  empty, `HISTOrobustGaussianFit` gives a mean of 0 and a deviation of 0.1, so FreeSurfer always
+  takes "caudate distribution could not be robustly estimated" and a threshold of 0.3, converted to
+  0 for `grow_ventricles`: no voxel is ever added (`MRImaxInNbhd(...) < 0`). The ventricle estimate
+  is the atlas-based one, eroded once. larmorx's default (FS-20 corrected, rule A) counts the
+  samples, fits both distributions and grows the ventricles as the code intends (the mapren case:
+  `new thresh at 46.0 (V: 18.0 +- 1.4, C: 66.0 +- 1.0)`); `reproduce` gives FreeSurfer's.
+- An atlas with no ventricle voxel found ends with `MRIhistogramLabel`'s negative bin count
+  (`HISTOalloc(-19999): could not allocate histogram`, status 254) in both modes, as FreeSurfer
+  (the small case).
+- Checked: `program.py` small cases `bigvent`, `renorm-bigvent`, `mapren-bigvent`,
+  `mapren-bigvent-prev`, `mapren-bigvent-W`, `mapren-bigvent-write-grad` (1 thread): reproduce
+  identical in all 6; fix noted (FS-20). The pin test `big_ventricles_give_the_official_outputs`
+  (`v.mgz` included).
+
+## `-W`, `-write_grad`, `GCAM_YGRAD` (relay 75)
+
+**The licence file.** `utils/chklc.cpp`'s `chklc()` prints the licence file's contents (and the
+"Trying license file" lines) only under `Gdiag_no > 0`; it never tests `Gdiag`'s flags. `-W` and
+`-write_grad` set only `Gdiag |= DIAG_WRITE` (and `parms.write_iterations`, `gcam_write_grad`);
+`Gdiag_no` comes only from `-V` and `DIAG_NO`, which the probes refuse. The official runs with
+`DIAG_WRITE` went through `program.py`'s `licence_guard` anyway (never cached; standard output,
+standard error and every written file, compressed ones decompressed, scanned for the licence file's
+lines by SHA-256 and as substrings): 25 runs, 0 matches.
+
+- `write_snapshot` (`utils/gcamorph.cpp` 5070-5232) in fs.gca `gcam_snapshot.rs`: the input morphed
+  to the atlas (`GCAMmorphToAtlas`, or with `-FROM_ATLAS` the means' field `GCAMmorphFieldFromAtlas`)
+  as `<base>_<iter %04d>.mgz` (`.mgh` with `DONT_COMPRESS`; `_intensity` with `GCAM_WRITE_MEAN`) and
+  its three TIFF views; at a level's start (`start_t` 0), every `-W` steps, after a `noneg -1`
+  registration, and in `-bigventricles`' descent. The label samples of `GCAM_WRITE_SAMPLES` and
+  `GCAM_WRITE_LABELS` are not ported yet.
+- The targets: `GCAMbuildMostLikelyVolume` (`7308-7400`) into a float volume of the atlas's extent
+  with the input's header (`<base>_target` views and `<base>_target.mgz`), after `-TL`'s registration
+  start (a clone of the input), at each relabelling level (`GCAMregister_pctLoop_saveBefore`:
+  `<base>_target<level>`), and after `-align-after`'s renormalization (`<base>_target1.mgz`).
+- `GCAMmorphFieldFromAtlas(GCAM_MEANS)` reads `gcamn->gc->means[0]`: the port's `GCAMwriteMRI` gave
+  0 for every node (it had only morphs read from files); with the atlas it now gives the class's
+  mean (`gcam_write_mri_gca`).
+- The `#GCMRL#` line (printed whenever `Gdiag` is not 0) shows `min_dt`, which the switch to fixed
+  steps sets when it was 0: the port now prints that step (it printed 0).
+- `-align-after` with `-W`: the log `<base>.log` opened for appending before the renormalization
+  (its fits' lines) and used by the next registration, which closes it; each structure's eroded
+  volume `<base>_label<l>_eroded.mgz` and its histograms `<base>_label<l>_mri.plt`, `_gca.plt`,
+  `_gca_scaled.plt`. The linear branch's `_label<l>.mgz` and `_label<l>_after.mgz` stay with
+  `-align` (not ported yet).
+- `-write_grad`: `gcamComputeGradient`'s gradients before (`<base>_d[xyz]b_<i>.mgz`) and after
+  (`<base>_d[xyz]_<i>.mgz`) the smoothing at its first ten calls, `s.mgz` (the smoothed input) at the
+  first; `GCAMcomputeVentricleExpansionGradient`'s (`d[xyz]_<i>.mgz`, no base name) at its first 19.
+  `GCAM_YGRAD` / `GCAM_YGRAD_AFTER` with `-W`: `<base>_ygrad_before_<i>.mgz` / `_after_`.
+- **FS-1363 (a):** with several inputs, main's target is a float volume of one frame and
+  `GCAMbuildMostLikelyVolume` writes each input's mean into its own frame: the second writes past the
+  volume (the official run: signal 11, before any file). Default (rule A): the first frame only,
+  with a notice; `reproduce`: the crash (139).
+- Checked: `program.py` small cases `W`, `W-from-atlas`, `write-grad`, `renorm-W`, `renorm-W-mean`,
+  `renorm-W-nocomp`, `renorm-W-ygrad`, `renorm-W-align`, `renorm-W-align-from-atlas`,
+  `renorm2-W` (FS-1363), `mapren-bigvent-W`, `mapren-bigvent-write-grad`: reproduce identical in all
+  (every written file); fix noted (FS-874 and FS-932 change the snapshots, FS-1363, FS-20). The pin
+  test `diagnostic_writes_give_the_official_files` (the 26 files of `-W 1`, one hash).
+
+## `-uncompress` (relay 75)
+
+`gcamRemoveCompressedNodes` (`utils/gcamorph.cpp` 9502-9633) in fs.gca `gcam_uncompress.rs`, at
+`GCAMregisterLevel`'s three places (the level's start, after each step, the switch back to optimal
+steps). Jacobian-only steps (every other weight 0, no averaging, `exp_k` 5) until no node is
+compressed below the ratio, the compressed count stops falling or 150 steps; the parameters set back
+at the end. Checked: `program.py` `uncompress`, `uncompress-r` (`-rthresh 0.95`),
+`renorm-uncompress`, `renorm-uncompress-W` (`-rthresh 0.9`): reproduce identical (the loop's 260 to
+1,769 step lines); fix identical but where `-W`'s snapshots carry FS-874/FS-932.
+
+Still not ported in `mri_ca_register` (each ends with "is not ported yet"): `-align` and
+`-secondpassrenorm` (the linear renormalization: each structure aligned, `<base>_array.lta`,
+`GCAseqRenormalizeWithAlignment`), an atlas with gradient inputs, the label samples of
+`GCAM_WRITE_SAMPLES`/`GCAM_WRITE_LABELS`, and the `DIAG_VERBOSE` files (`test.m3z`,
+`gcamWriteDiagnostics`, `bin_smooth.mgz`: they need the `DIAG` variable, which the licence rule keeps
+out of every official run). `l_dtrans`, `l_binary`, `l_area_smoothness`, `constrain_jacobian` and
+`GCAMregrid` have no option in `mri_ca_register`.
+
+## Speed of `-bigventricles` (relay 75, a first look)
+
+`validation/probes/fs-careg/time_bigvent.sh` (the mapren case, `-bigventricles -levels 1 -n 1`, FreeSurfer and the
+port alternating, 3 rounds each, boxed; other agents' runs on the machine, load 7 to 15): 1 thread FreeSurfer 0.87 to
+0.88 s, the port 0.73 to 0.74 s; 4 threads FreeSurfer 0.48 to 0.51 s, the port 1.13 to 1.16 s; 8 threads FreeSurfer
+0.53 to 0.54 s, the port 1.48 to 1.49 s. On this 16^3 grid the port's threads cost more than they save (each
+parallel step starts its threads; the ventricles' descent makes thousands of such steps): not yet at FreeSurfer's speed
+above one thread. ds000005's recorded inputs (`-bigventricles -levels 1 -n 1`): FreeSurfer at one thread spends about
+50 minutes per ventricle registration (three per run).
+
+## Speed of `-bigventricles` (relay 76)
+
+Where the time went (the mapren case, 32^3 voxels on a 16^3 grid, `-bigventricles -levels 1 -n 1`):
+
+- **Thread starts.** Every parallel step of the port started its own threads (`std::thread::scope`): `strace -f -c`
+  counted 25,048 thread starts in one run at 4 threads (the ventricles' descent makes about 820 time-step trials, each
+  with its metric properties, energies and gradient smoothing; the smoothing alone 9 parallel steps). FreeSurfer's
+  OpenMP keeps one team of threads. Now (fs.core `team`, larmorx-core's kept pool of each thread count): 28 thread
+  starts per run, for fs.gca's parallel steps, fs.io's NaN scan and fs.filter's Gaussian rows.
+- **Narrow grids.** The energy and term loops cut the grid's `x` columns into chunks of 16: a 16-column grid was one
+  chunk, one thread. The chunks are now `width / threads` columns wide below 16 (the values never depend on the
+  chunks: each node is computed from the unchanged morph and the results are applied in `x` order).
+- **Tiny parallel steps.** The node loops of a few operations per node (the gradient's apply and undo) and the metric
+  properties now take at least 8,192 nodes per thread: on 4,096 nodes the pool's hand-over cost more than the loop.
+- **The growth's neighbourhood maximum.** `grow_ventricles` asks `MRImaxInNbhd` (windows of 7^3 and 9^3) at every
+  border voxel of every pass; through the library's per-voxel reader it took 0.115 s of a 0.79 s run at one thread
+  (FreeSurfer's whole growth: about 14 ms per call). The port now reads the input's buffer straight, through the
+  volume's own index tables (the library call answers where the window leaves the tables or the maximum leaves
+  `int`'s range). Still slow there and left as they are (track C's fs.volume, used by many programs):
+  `MRIsubtract` (about 1 ms per 32^3 pass, 30 ns per voxel) and `VLSTcreate` (0.5 ms per pass): 0.07 s of the run.
+
+The same bits at every count: program.py's 117 small cases at 3, 4 and 8 threads, reproduce identical in all 117 (fix
+identical 67, noted 50, as before); the morphs of 1 and 4 threads identical.
+
+`time_bigvent.sh`, 5 rounds per count, both sides alternating in one boxed loop (other agents' runs on the machine,
+load 11 to 15: track C's and D's probes and the orchestrator's verification), medians: 1 thread FreeSurfer 0.911 s,
+the port 0.667 s; 4 threads 0.633 s and 0.506 s; 8 threads 0.572 s and 0.513 s. The port is now faster at every count
+(before: 0.73, 1.13 and 1.48 s).
+
+The head (`validation/probes/fs-speed/time_ca_register.sh` with `VENTRICLES=-bigventricles`: ds000005's recorded
+call, recon-all's `-nobigventricles` replaced by `-bigventricles`, with `-levels 1 -n 1` and `-align-after`, the
+port at relay 76's efc10ae1, `reproduce`; one round per count, FreeSurfer then the port, under the timing lock;
+the three ventricle registrations are most of the run, and their length does not depend on `-levels`/`-n`):
+8 threads FreeSurfer 1,813 s, the port 1,210 s; 4 threads 1,790 s and 1,141 s; 1 thread 3,544 s and 2,420 s. The
+morph and the label intensities identical at every count. Other runs on the machine meanwhile: tracks C's and D's
+probes and replays, this relay's ds000005 `mlvs` probe (one thread, during the 8-thread pair), load 5 to 25. FreeSurfer
+gains nothing from 8 threads over 4 on this call (its ventricle steps are mostly serial); neither does the port.

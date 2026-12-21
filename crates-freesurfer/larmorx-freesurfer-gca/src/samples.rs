@@ -31,6 +31,7 @@ use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, vector_dot};
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_SHORT, MRI_UCHAR, Mri, mri_alloc};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
@@ -632,33 +633,9 @@ impl LogProbability<'_> {
             }
             return Some(sums);
         }
-        let mut per: Vec<Vec<(usize, &mut [GcaSample])>> =
-            (0..threads).map(|_| Vec::new()).collect();
-        for (k, sl) in slices.into_iter().enumerate() {
-            per[k % threads].push((k, sl));
-        }
-        let results: Vec<Option<Vec<(usize, f64)>>> = std::thread::scope(|sc| {
-            let handles: Vec<_> = per
-                .into_iter()
-                .map(|work| {
-                    sc.spawn(move || {
-                        let mut r = Vec::with_capacity(work.len());
-                        for (k, sl) in work {
-                            r.push((k, run(sl)?));
-                        }
-                        Some(r)
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("a worker"))
-                .collect()
-        });
-        for r in results {
-            for (k, v) in r? {
-                sums[k] = v;
-            }
+        let results: Vec<Option<f64>> = team::map(threads, slices, run);
+        for (k, r) in results.into_iter().enumerate() {
+            sums[k] = r?;
         }
         Some(sums)
     }

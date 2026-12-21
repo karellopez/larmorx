@@ -90,7 +90,9 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (5.2 to 11.4 million records each), the port at one thread with every face tested (section 5) against FreeSurfer
   with its realm tree. Default mode: SAME on 12 of 36; the others differ through the correctly rounded `logf` (the
   defect volumes' terms, relay 73), `acosf` (the pseudo-normals) and `tanhf` (the smoothing), which move smoothed
-  vertices by an ulp or two and so the fitness (`fitdiff.py`'s measurement: the relay's NOTES).
+  vertices by an ulp or two and so the fitness. `fitdiff.py` on all 36 steps (default mode against FreeSurfer's glibc
+  maths): of 11,385 first patches (1,174 defects) 22 have another fitness (largest difference 0.186, relative
+  2.0e-3), and no defect's best first patch changes. Whether the search's choice changes is measured with part 6.
 - The probe's parameters lacked `-ga`'s `smooth` 2 and `match` 1 until relay 74 (they did not matter before).
 
 ## 3. Behaviours kept (FreeSurfer's, not defects)

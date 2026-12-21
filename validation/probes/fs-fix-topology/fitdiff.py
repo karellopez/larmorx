@@ -19,7 +19,8 @@ exec(src[: src.index("a, b = parse(")])  # noqa: S102 - the parser of cmpdump.py
 def fitnesses(path):
     out = {}
     for k, v in parse(path):  # noqa: F821 - from cmpdump.py
-        if k.endswith(" fitness") and " patch " in k:
+        w = k.split()
+        if w[-1] == "fitness" and w[-3] == "patch":
             d = int(k.split()[1])
             out.setdefault(d, []).append(struct.unpack("<d", v)[0])
     return out

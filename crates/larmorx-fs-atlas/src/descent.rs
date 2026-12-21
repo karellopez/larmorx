@@ -805,61 +805,71 @@ fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
     out
 }
 
-/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs, its normal
-/// equations solved in single precision with the closed-form 3 x 3 inverse (§4.7): the vertex
-/// `-beta / alpha` when the determinant is not 0, `alpha` is finite and `|alpha| >= 2^-23`.
+/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs in single
+/// precision (§4.7): the design matrix's rows `[t^2, 2t, 1]`, each element the double product
+/// rounded to `f32`, the values `r` rounded to `f32`; `X'X` as float sums of float products in the
+/// pairs' order, its closed-form 3 x 3 inverse, then the pseudo-inverse `inv X'` and its product
+/// with the values, each element a float sum of float products (`specs/freesurfer-maths.md` §8.1,
+/// §8.8 and §17's pseudo-inverse); the vertex `-beta / alpha` when the determinant is not 0,
+/// `alpha` is finite and `|alpha| >= 2^-23`.
+///
+/// Relay 36: the vertex is often extrapolated (the five pairs within `0.6 dt*` to `1.4 dt*`, the
+/// vertex beyond), where the normal equations are ill-conditioned in single precision and the
+/// rounding decides it: the same five pairs give vertices 2.39 to 2.77 (2.63 exactly) under
+/// plausible float formulations. This formulation follows FreeSurfer's runs (black box): on
+/// ds004173-sub-603309, `-tol 0.25 -SMOOTH 40 -A 1 -levels 2` without `-align-after`, every
+/// descent's step count as FreeSurfer's and its `init RMS` within 5e-5 (relay 35's formulation,
+/// rows from `f32` dt and `inv (X'y)`: a step count apart, 6e-4 to 8e-4). `LARMORX_CAREG_X=PARAB_R35`
+/// restores relay 35's formulation (a diagnostic).
 fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
     use larmorx_core::vnl_fixed::{det3, inverse3};
-    let mut m = [[0.0f32; 3]; 3];
-    let mut v = [0.0f32; 3];
-    // experiments (relay 36): the rows from the double products (PARAB_DROWS), the solution as
-    // the pseudo-inverse's float product with the values (PARAB_PINV)
-    let drows = experiment("PARAB_DROWS");
-    let t1 = experiment("PARAB_T1");
+    let r35 = experiment("PARAB_R35");
     let rows: Vec<[f32; 3]> = pairs
         .iter()
         .map(|&(t, _)| {
-            if t1 {
-                [(t * t) as f32, t as f32, 1.0f32]
-            } else if drows {
-                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
-            } else {
+            if r35 {
                 let t = t as f32;
                 [t * t, 2.0 * t, 1.0f32]
+            } else {
+                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
             }
         })
         .collect();
-    for (row, &(_, r)) in rows.iter().zip(pairs) {
+    let y: Vec<f32> = pairs.iter().map(|&(_, r)| r as f32).collect();
+    let mut m = [[0.0f32; 3]; 3];
+    for row in &rows {
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
             }
-            v[i] += row[i] * r as f32;
         }
     }
     if det3(&m) == 0.0 {
         return None;
     }
     let inv = inverse3(&m);
-    let sol: [f32; 3] = if experiment("PARAB_PINV") {
-        // P = inv X' (each element a float sum over the three columns), then P y
+    let sol: [f32; 3] = if r35 {
+        let mut v = [0.0f32; 3];
+        for (row, &yk) in rows.iter().zip(&y) {
+            for i in 0..3 {
+                v[i] += row[i] * yk;
+            }
+        }
+        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
+    } else {
+        // the pseudo-inverse's element (i, k) = inv[i] . X[k], then its product with y
         std::array::from_fn(|i| {
             let mut s = 0.0f32;
-            for (row, &(_, r)) in rows.iter().zip(pairs) {
+            for (row, &yk) in rows.iter().zip(&y) {
                 let pik = inv[i][0] * row[0] + inv[i][1] * row[1] + inv[i][2] * row[2];
-                s += pik * r as f32;
+                s += pik * yk;
             }
             s
         })
-    } else {
-        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
     };
     let (alpha, beta) = (sol[0], sol[1]);
     if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
         return None;
-    }
-    if t1 {
-        return Some(f64::from(-beta / (2.0 * alpha)));
     }
     Some(f64::from(-beta / alpha))
 }
@@ -1093,6 +1103,24 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
+    /// The parabola's vertex in its single-precision formulation (relay 36): five pairs of
+    /// ds004173-sub-603309's registration 4 (an extrapolated vertex), the bits pinned; relay 35's
+    /// formulation gives another vertex from the same pairs.
+    #[test]
+    fn parabola_vertex_formulation() {
+        let pairs = [
+            (1.28, 0.828147312),
+            (1.024, 0.829162851),
+            (0.768, 0.830350051),
+            (1.536, 0.827309756),
+            (1.792, 0.826649012),
+        ];
+        let t = super::parabola_minimum(&pairs).expect("a vertex");
+        assert_eq!(t.to_bits(), 0x4002_dfcf_0000_0000, "vertex {t:.9}");
+        // no fit through one point five times (determinant 0)
+        assert_eq!(super::parabola_minimum(&[(0.5, 1.0); 5]), None);
+    }
+
     /// §4.7's exact rule, items 1 and 2: a step with `c <= 0` is never improving (relay 34: an
     /// undone searched step after an undone momentum step, its `c` above the previous one's).
     #[test]

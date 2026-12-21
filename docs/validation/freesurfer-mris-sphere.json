@@ -1,0 +1,668 @@
+{
+ "tool": "mris_sphere",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.4-17 (mris_sphere: complete)",
+ "commit": "a6f540264c39",
+ "date": "2026-12-20",
+ "platform": "Linux x86_64",
+ "check_probe": {
+  "same": 76,
+  "port_only": 6,
+  "differ": 0,
+  "passed": true
+ },
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0035-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0038-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0039-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0060-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0061-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0063-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0064-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0035-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0060-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0038-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0039-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0063-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0064-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "golden": {
+  "reproduce": "b92a8610e2a1a9ae481e71eef929da7299b619a4c90b86069566da2a0d0a5d83",
+  "fix": "d062a3bf685475ab0d7d78f4c962ba15eca30e50c69f91ffae1e858e109e0c87"
+ },
+ "memory": [
+  {
+   "case": "qsphere",
+   "mode": "reproduce",
+   "larmorx_mib": 192.4,
+   "freesurfer_mib": 188.2
+  },
+  {
+   "case": "qsphere",
+   "mode": "fix",
+   "larmorx_mib": 192.2,
+   "freesurfer_mib": 188.2
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0035-mris_sphere",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 67.69,
+     "port_s": 59.89
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 44.0,
+     "port_s": 34.28
+    },
+    "8": {
+     "runs": 3,
+     "official_s": 42.6,
+     "port_s": 28.14
+    }
+   }
+  },
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0060-mris_sphere",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 429.52,
+     "port_s": 393.73
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 180.25,
+     "port_s": 160.32
+    },
+    "8": {
+     "runs": 2,
+     "official_s": 140.79,
+     "port_s": 120.05
+    }
+   }
+  }
+ ],
+ "memory_speed_measured": "the quick call's 4- and 8-thread figures at 5d4e1dad (the same code but the sphere distance's plain arithmetic, which only removes work), every other figure at 86cdb8d7 (this record's code); nothing else of track D ran beside the timings, other agents' runs may have (load 2 to 8)"
+}

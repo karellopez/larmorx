@@ -88,10 +88,19 @@ pub fn average_gradients(
         );
     }
     let n = nverts(mris);
-    // which vertices change: unripped, with an unripped neighbour (counted with repeats); their
-    // unripped neighbours in one flat list (`nb[offs[vno]..offs[vno + 1]]`, relay 69 of track D:
-    // no list allocated per vertex per call, the flags read from a column); relay 70: the flags,
-    // the gradients and each part's lists made on the run's threads, the lists joined in order
+    // relay 73 of track D (speed): FreeSurfer's own layout (its `datas`, `controls` and
+    // `neighbors`, and the order its optimisation of many passes gives them,
+    // `MRISaverageGradients_index_le`): the vertices that change (unripped, with an unripped
+    // neighbour; their unripped neighbours counted with repeats, in their lists' order) numbered
+    // first, each part's in blocks of 2^14 vertices and within a block by their count of
+    // neighbours (the inner loop's length then changes seldom), then by number; every other
+    // vertex after them, in order (a ripped vertex is in no list; an unripped one without
+    // unripped neighbours keeps its gradient and is read by its neighbours: FS-379). The
+    // gradients in that numbering (four lanes, the fourth 0: a neighbour's three components added
+    // at once, each lane the same `float` sum), the neighbours by their new numbers in one list
+    // read straight through in each pass. Every set-up loop runs on the run's threads by parts of
+    // the vertices; a vertex reads only the previous pass, so neither the order nor the thread
+    // count changes a value.
     let ps = crate::par::parts(g.threads, n);
     let (verts, tops) = if n == 0 {
         (&[][..], &[][..])
@@ -105,77 +114,40 @@ pub fn average_gradients(
         )
     };
     let mut rip = vec![false; n];
-    let mut cur: Vec<[f32; 3]> = vec![[0.0; 3]; n];
     {
-        let views: Vec<_> = crate::par::cut(&mut rip, &ps)
-            .into_iter()
-            .zip(crate::par::cut(&mut cur, &ps))
-            .collect();
-        crate::par::run_parts(&ps, views, |lo, hi, (r, c)| {
+        let views = crate::par::cut(&mut rip, &ps);
+        crate::par::run_parts(&ps, views, |lo, hi, r| {
             for (k, v) in verts[lo..hi].iter().enumerate() {
                 r[k] = v.ripflag != 0;
-                c[k] = [v.dx, v.dy, v.dz];
             }
         });
     }
     let rip = &rip;
+    // the 1-hop lists kept in one array by the caller (relay 73 of track D), when they are this
+    // surface's
+    let ring = sg.ring.as_ref().filter(|r| r.off.len() == n + 1);
     // each vertex's unripped neighbours (none for a ripped vertex), in its own order
     let nbrs_of = |vno: usize| {
-        let vt = &tops[vno];
-        let k = if rip[vno] {
-            0
+        let l: &[i32] = if rip[vno] {
+            &[]
+        } else if let Some(r) = ring {
+            r.list(vno)
         } else {
-            usize::try_from(vt.vnum).unwrap_or(0)
+            let vt = &tops[vno];
+            &vt.v.as_deref().unwrap_or(&[])[..usize::try_from(vt.vnum).unwrap_or(0)]
         };
-        vt.v.as_deref().unwrap_or(&[])[..k]
-            .iter()
-            .filter(|&&x| !rip[x as usize])
+        l.iter().filter(|&&x| !rip[x as usize])
     };
-    // the counts by part on the threads, their running sum here, then each part's lists written
-    // into its own stretch of the flat list (no part's list copied)
-    let mut offs: Vec<u32> = vec![0; n + 1];
+    let mut cnt: Vec<u32> = vec![0; n];
     {
-        let views = crate::par::cut(&mut offs[1..], &ps);
+        let views = crate::par::cut(&mut cnt, &ps);
         crate::par::run_parts(&ps, views, |lo, hi, out| {
             for vno in lo..hi {
                 out[vno - lo] = nbrs_of(vno).count() as u32;
             }
         });
     }
-    for i in 1..=n {
-        offs[i] += offs[i - 1];
-    }
-    let mut nb: Vec<u32> = vec![0; offs[n] as usize];
-    {
-        let bounds: Vec<(usize, usize)> = ps
-            .iter()
-            .map(|&(lo, hi)| (offs[lo] as usize, offs[hi] as usize))
-            .collect();
-        let views = crate::par::cut(&mut nb, &bounds);
-        crate::par::run_parts(&ps, views, |lo, hi, out| {
-            let mut k = 0;
-            for vno in lo..hi {
-                for &x in nbrs_of(vno) {
-                    out[k] = x as u32;
-                    k += 1;
-                }
-            }
-        });
-    }
-    let list = |vno: usize| &nb[offs[vno] as usize..offs[vno + 1] as usize];
-    let lonely: usize = crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
-        (lo..hi)
-            .filter(|&vno| list(vno).iter().any(|&x| list(x as usize).is_empty()))
-            .count()
-    })
-    .into_iter()
-    .sum();
-    if lonely > 0 {
-        g.notices.add(
-            &FS_379,
-            format!("MRISaverageGradients: {lonely} vertices have an unripped neighbour whose own neighbours are all ripped; averaged with it (FreeSurfer leaves it out of their lists and reads other vertices' neighbours)"),
-        );
-    }
+    let cnt = &cnt;
     if num_avgs > 150 && sg.avg_gradients_optimize.is_none() {
         let suppress = io
             .env
@@ -189,53 +161,224 @@ pub fn average_gradients(
         }
         sg.avg_gradients_optimize = Some(!suppress);
     }
-    let mut next = cur.clone();
-    // the reciprocal of each list's count with the vertex, once
-    let mut inv = vec![0.0f32; n];
+    // each part's vertices that change, in their order; the others
+    let orders: Vec<(Vec<u32>, Vec<u32>)> =
+        crate::par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
+            let (mut on, mut off) = (Vec::new(), Vec::new());
+            for (vno, &c) in cnt.iter().enumerate().take(hi).skip(lo) {
+                if c > 0 {
+                    on.push(vno as u32);
+                } else {
+                    off.push(vno as u32);
+                }
+            }
+            if num_avgs > 150 {
+                on.sort_unstable_by_key(|&v| (v >> 14, cnt[v as usize], v));
+            }
+            (on, off)
+        });
+    let active: usize = orders.iter().map(|o| o.0.len()).sum();
+    // the parts' first new numbers, for the vertices that change and for the others
+    let mut bases = Vec::with_capacity(ps.len());
+    let (mut a, mut b) = (0usize, active);
+    for o in &orders {
+        bases.push((a, b));
+        a += o.0.len();
+        b += o.1.len();
+    }
+    let mut pos_of: Vec<u32> = vec![0; n];
     {
-        let views = crate::par::cut(&mut inv, &ps);
-        crate::par::run_parts(&ps, views, |lo, hi, out| {
-            for vno in lo..hi {
-                out[vno - lo] = div(1.0, (list(vno).len() + 1) as f32);
+        let views = crate::par::cut(&mut pos_of, &ps);
+        let items: Vec<_> = views.into_iter().zip(orders.iter().zip(&bases)).collect();
+        crate::par::run_parts(&ps, items, |lo, _, (out, ((on, off), &(a, b)))| {
+            for (j, &v) in on.iter().enumerate() {
+                out[v as usize - lo] = (a + j) as u32;
+            }
+            for (j, &v) in off.iter().enumerate() {
+                out[v as usize - lo] = (b + j) as u32;
             }
         });
     }
+    let pos_of = &pos_of;
+    // each part's program: its vertices' counts, reciprocals and neighbours (new numbers), and
+    // the gradients of its vertices in their new places
+    struct Program {
+        cnt: Vec<u32>,
+        inv: Vec<f32>,
+        nbr: Vec<u32>,
+        lonely: usize,
+    }
+    let mut cur: Vec<[f32; 3]> = vec![[0.0; 3]; n];
+    let programs: Vec<Program> = {
+        // the new places of each part: its vertices that change, then its others
+        let mut cuts: Vec<(usize, usize)> = Vec::with_capacity(2 * ps.len());
+        for (o, &(a, b)) in orders.iter().zip(&bases) {
+            cuts.push((a, a + o.0.len()));
+            cuts.push((b, b + o.1.len()));
+        }
+        let mut order: Vec<usize> = (0..cuts.len()).collect();
+        order.sort_unstable_by_key(|&k| cuts[k].0);
+        let sorted: Vec<(usize, usize)> = order.iter().map(|&k| cuts[k]).collect();
+        let mut views: Vec<Option<&mut [[f32; 3]]>> = crate::par::cut(&mut cur, &sorted)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let mut mine: Vec<Option<&mut [[f32; 3]]>> = (0..cuts.len()).map(|_| None).collect();
+        for (slot, &k) in order.iter().enumerate() {
+            mine[k] = views[slot].take();
+        }
+        let mut it = mine.into_iter();
+        let items: Vec<_> = orders
+            .iter()
+            .map(|o| (o, it.next().flatten(), it.next().flatten()))
+            .collect();
+        crate::par::run_parts(&ps, items, |_, _, ((on, off), con, coff)| {
+            let mut p = Program {
+                cnt: Vec::with_capacity(on.len()),
+                inv: Vec::with_capacity(on.len()),
+                nbr: Vec::new(),
+                lonely: 0,
+            };
+            let con = con.unwrap_or_default();
+            for (j, &v) in on.iter().enumerate() {
+                let v = v as usize;
+                let c = cnt[v];
+                p.cnt.push(c);
+                p.inv.push(div(1.0, (c + 1) as f32));
+                let mut lone = false;
+                p.nbr.extend(nbrs_of(v).map(|&x| {
+                    lone |= cnt[x as usize] == 0;
+                    pos_of[x as usize]
+                }));
+                p.lonely += usize::from(lone);
+                let w = &verts[v];
+                con[j] = [w.dx, w.dy, w.dz];
+            }
+            let coff = coff.unwrap_or_default();
+            for (j, &v) in off.iter().enumerate() {
+                let w = &verts[v as usize];
+                coff[j] = [w.dx, w.dy, w.dz];
+            }
+            p
+        })
+    };
+    let lonely: usize = programs.iter().map(|p| p.lonely).sum();
+    if lonely > 0 {
+        g.notices.add(
+            &FS_379,
+            format!("MRISaverageGradients: {lonely} vertices have an unripped neighbour whose own neighbours are all ripped; averaged with it (FreeSurfer leaves it out of their lists and reads other vertices' neighbours)"),
+        );
+    }
+    let mut next = cur.clone();
+    // the parts' places in the new numbering (the vertices that change)
+    let tops_new: Vec<(usize, usize)> = orders
+        .iter()
+        .zip(&bases)
+        .map(|(o, &(a, _))| (a, a + o.0.len()))
+        .collect();
     // relay 70 of track D: each pass on the run's threads in contiguous parts of the vertices, as
     // FreeSurfer's OpenMP loop over its chunks; a vertex reads only the previous pass, so each
-    // pass is the one thread's at any count
-    for _ in 0..num_avgs {
-        let views = crate::par::cut(&mut next, &ps);
-        let cur_r = &cur;
-        crate::par::run_parts(&ps, views, |lo, hi, out| {
-            for vno in lo..hi {
-                let l = list(vno);
-                if l.is_empty() {
-                    continue;
-                }
-                // plain arithmetic first (relay 70 of track D, speed): the same operations in
-                // the same order give the same bits unless a NaN arises, and a NaN in a sum
-                // reaches its product (a sum or product with a NaN is a NaN), so only a NaN
-                // result is computed again with SSE's NaN rules
-                let mut d = cur_r[vno];
-                for &x in l {
-                    let c = cur_r[x as usize];
-                    d = [d[0] + c[0], d[1] + c[1], d[2] + c[2]];
-                }
-                let r = inv[vno];
-                let mut o = [d[0] * r, d[1] * r, d[2] * r];
-                for k in 0..3 {
-                    if o[k].is_nan() {
-                        let mut e = cur_r[vno][k];
+    // pass is the one thread's at any count. Relay 73: on several threads, each part's thread
+    // runs every pass and the parts meet after each (`par::run_parts_barrier`), the two buffers
+    // shared as atomic words (plain loads and stores: the meeting orders them)
+    if tops_new.len() > 1 && num_avgs > 1 {
+        use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+        let words = |v: &[[f32; 3]]| -> Vec<AtomicU32> {
+            v.iter()
+                .flat_map(|c| c.iter().map(|x| AtomicU32::new(x.to_bits())))
+                .collect()
+        };
+        let bufs = [words(&cur), words(&cur)];
+        let bufs = &bufs;
+        crate::par::run_parts_barrier(
+            &tops_new,
+            programs.iter().collect(),
+            |_, lo, _, p, barrier| {
+                for pass in 0..num_avgs as usize {
+                    let (src, dst) = (&bufs[pass % 2], &bufs[1 - pass % 2]);
+                    let ld = |i: usize| f32::from_bits(src[i].load(Relaxed));
+                    let mut k = 0usize;
+                    for (e, (&c, &r)) in p.cnt.iter().zip(&p.inv).enumerate() {
+                        let l = &p.nbr[k..k + c as usize];
+                        k += c as usize;
+                        let me = 3 * (lo + e);
+                        let own = [ld(me), ld(me + 1), ld(me + 2)];
+                        let (mut d0, mut d1, mut d2) = (own[0], own[1], own[2]);
                         for &x in l {
-                            e = add(e, cur_r[x as usize][k]);
+                            let j = 3 * x as usize;
+                            d0 += ld(j);
+                            d1 += ld(j + 1);
+                            d2 += ld(j + 2);
                         }
-                        o[k] = mul(e, r);
+                        let mut o = [d0 * r, d1 * r, d2 * r];
+                        if (o[0] + o[1] + o[2]).is_nan() {
+                            for k in 0..3 {
+                                if o[k].is_nan() {
+                                    let mut e = own[k];
+                                    for &x in l {
+                                        e = add(e, ld(3 * x as usize + k));
+                                    }
+                                    o[k] = mul(e, r);
+                                }
+                            }
+                        }
+                        for k in 0..3 {
+                            dst[me + k].store(o[k].to_bits(), Relaxed);
+                        }
                     }
+                    barrier.wait();
                 }
-                out[vno - lo] = o;
+            },
+        );
+        let last = &bufs[num_avgs as usize % 2];
+        for (e, c) in cur[..active].iter_mut().enumerate() {
+            for k in 0..3 {
+                c[k] = f32::from_bits(last[3 * e + k].load(Relaxed));
             }
-        });
-        std::mem::swap(&mut cur, &mut next);
+        }
+    } else {
+        for _ in 0..num_avgs {
+            let views: Vec<_> = crate::par::cut(&mut next[..active], &tops_new)
+                .into_iter()
+                .zip(programs.iter())
+                .collect();
+            let cur_r = &cur;
+            crate::par::run_parts(&tops_new, views, |lo, _, (out, p)| {
+                let mut k = 0usize;
+                for (e, (&c, &r)) in p.cnt.iter().zip(&p.inv).enumerate() {
+                    let l = &p.nbr[k..k + c as usize];
+                    k += c as usize;
+                    // plain arithmetic first (relay 70 of track D, speed): the same operations in
+                    // the same order give the same bits unless a NaN arises, and a NaN in a sum
+                    // reaches its product (a sum or product with a NaN is a NaN), so only a NaN
+                    // result is computed again with SSE's NaN rules
+                    let own = cur_r[lo + e];
+                    let (mut d0, mut d1, mut d2) = (own[0], own[1], own[2]);
+                    for &x in l {
+                        let c = &cur_r[x as usize];
+                        d0 += c[0];
+                        d1 += c[1];
+                        d2 += c[2];
+                    }
+                    let mut o = [d0 * r, d1 * r, d2 * r];
+                    // one test for the three: a NaN in any makes the sum a NaN (a sum that is a
+                    // NaN without one, of infinities, only recomputes the same values)
+                    if (o[0] + o[1] + o[2]).is_nan() {
+                        for k in 0..3 {
+                            if o[k].is_nan() {
+                                let mut e = own[k];
+                                for &x in l {
+                                    e = add(e, cur_r[x as usize][k]);
+                                }
+                                o[k] = mul(e, r);
+                            }
+                        }
+                    }
+                    out[e] = o;
+                }
+            });
+            std::mem::swap(&mut cur, &mut next);
+        }
     }
     if n > 0 {
         let cur = &cur;
@@ -243,8 +386,9 @@ pub fn average_gradients(
         let views = crate::par::cut(verts, &ps);
         crate::par::run_parts(&ps, views, |lo, _, vs| {
             for (k, v) in vs.iter_mut().enumerate() {
-                if !list(lo + k).is_empty() {
-                    [v.dx, v.dy, v.dz] = cur[lo + k];
+                if cnt[lo + k] > 0 {
+                    let c = cur[pos_of[lo + k] as usize];
+                    [v.dx, v.dy, v.dz] = [c[0], c[1], c[2]];
                 }
             }
         });

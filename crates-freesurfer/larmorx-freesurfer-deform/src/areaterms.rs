@@ -23,7 +23,7 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::delta_angle;
 use larmorx_freesurfer_surf::aaa::MrisStatus;
-use larmorx_freesurfer_surf::cols::PosRip;
+use larmorx_freesurfer_surf::cols::{PosRip, Ring};
 use larmorx_freesurfer_surf::facenorm;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_surf::mris::Mris;
@@ -428,15 +428,70 @@ pub fn convexity_term(g: &Globals, out: &mut dyn Write, mris: &mut Mris, l_conve
     }
     // the positions and rip flags as columns (speed: the same values; no step moves a vertex)
     let pr = PosRip::of(mris);
+    convexity_term_with(g, out, mris, l_convex, &pr, None)
+}
+
+/// [`convexity_term`] with the positions' and rip flags' columns of the surface as it is now
+/// (`pr`) and, when given, its 1-hop lists in one array (`ring`): the same values (relay 73 of
+/// track D: one set of columns for several terms of a step). Each vertex's term in plain
+/// arithmetic first: the same operations in the same order give the same bits unless a NaN
+/// arises, and any NaN on the way makes all three results NaN, so only then is the vertex
+/// computed again with SSE's NaN rules.
+pub fn convexity_term_with(
+    g: &Globals,
+    out: &mut dyn Write,
+    mris: &mut Mris,
+    l_convex: f64,
+    pr: &PosRip,
+    ring: Option<&Ring>,
+) -> i32 {
+    if fzero(l_convex) {
+        return NO_ERROR;
+    }
+    let ring = ring.filter(|r| r.off.len() == nverts(mris) + 1);
     let value = |mris: &Mris, vno: usize| -> Option<[f64; 3]> {
         if pr.rip[vno] != 0 {
             return None;
         }
         let v = mris.vertex(vno);
         let [x, y, z] = pr.pos[vno];
-        let vt = mris.topology(vno);
-        let vnum = usize::try_from(vt.vnum).unwrap_or(0);
-        let list = vt.v.as_deref().map_or(&[][..], |l| &l[..vnum]);
+        let list: &[i32] = match ring {
+            Some(r) => r.list(vno),
+            None => {
+                let vt = mris.topology(vno);
+                let vnum = usize::try_from(vt.vnum).unwrap_or(0);
+                vt.v.as_deref().map_or(&[][..], |l| &l[..vnum])
+            }
+        };
+        let (nx, ny, nz) = (v.nx, v.ny, v.nz);
+        {
+            let mut s = [0.0f32; 3];
+            let mut n = 0i32;
+            for &m in list {
+                let j = vno_of(m);
+                if pr.rip[j] == 0 {
+                    let p = pr.pos[j];
+                    s = [s[0] + (p[0] - x), s[1] + (p[1] - y), s[2] + (p[2] - z)];
+                    n += 1;
+                }
+            }
+            if n > 0 {
+                let c = n as f32;
+                s = [s[0] / c, s[1] / c, s[2] / c];
+            }
+            let mut nc = s[0] * nx + s[1] * ny + s[2] * nz;
+            if nc < 0.0 {
+                nc = 0.0;
+            }
+            let r = [
+                l_convex * f64::from(nc * nx),
+                l_convex * f64::from(nc * ny),
+                l_convex * f64::from(nc * nz),
+            ];
+            if !(r[0].is_nan() || r[1].is_nan() || r[2].is_nan()) {
+                return Some(r);
+            }
+        }
         let mut s = [0.0f32; 3];
         let mut n = 0i32;
         for &m in list {

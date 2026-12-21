@@ -1,9 +1,10 @@
 # `mris_sphere` (FreeSurfer 8.2.0): behaviour spec
 
-Status: in progress (queue item 3.4-17): the command line, the preparation, the inflation to a sphere, the quick
+Status: complete (queue item 3.4-17; relay 73 of track D): the command line, the preparation, the inflation to a sphere, the quick
 spherical unfolding (`-q`), the unfolding without it, the removal of negative faces by smoothing, what it prints and
-writes, every message, the exit statuses, the defects with their switches and the validation plan (§14). Not yet
-described (the replica does not have them yet): `-T` (a linear transform and a volume) and `-expand`. Written by the replica's author (track D, relay 72) as the spec writer:
+writes, every message, the exit statuses, the defects with their switches and the validation plan (§14); `-T` (a
+linear transform and a volume, §2.5a) and `-expand` (§3a) since relay 73. Written by the replica's author (track D,
+relays 72 and 73) as the spec writer:
 behaviour, maths, conventions and messages, for the clean room, which works from this file, the library modules'
 specs and black-box runs of the official program only:
 
@@ -99,6 +100,13 @@ spring, distance, parallel-area and area weights 0, nonlinear area weight 1, tol
 5. Any of the three angles not FZERO: reports `rotating...`; the surface rotated by `RADIANS(angle)` = `(2 M_PI ×
    angle) / 360` (double, given as float); written as `rot` (§82). `-talairach`: reports `talairach...`; the Talairach
    move (§126.1); written as `tal`.
+5a. `-T <transform> <volume>` (relay 73): reports `xform...` (standard output written out before it); the transform
+   read as a linear transform array (`specs/freesurfer-io.md`'s LTA read: its own messages on a failure, e.g.
+   `ltaReadFile(<name>): can't open file`), then the volume (`specs/freesurfer-io.md`'s volume read, e.g.
+   `mghRead(<full path>, -1): could not open file`). Either missing: the error `<name>: could not load (null)`
+   **(observed)**, status 255 (FS-1537: the default names the program, `mris_sphere: could not load <name>`). The
+   surface moved through the transform with the volume as both source and destination (`specs/freesurfer-io.md`
+   §162), then written as `xfm` (§82: in the current folder for that bare name).
 6. `-left-right-reverse`: prints `Left-right reversing input`; every vertex's `x` negated through the 4 × 4 float
    matrix `diag(-1, 1, 1, 1)` (the distances freed first); prints `Reversing face order`; every face's corner order
    reversed.
@@ -123,6 +131,40 @@ on another's gradient. The vertex `g` prints `v <g> convexity term: (%2.3f, %2.3
 
 Then every vertex scaled by `(float)(R / 200)` about 0 (`R` the target radius), the step count kept for the next
 integration, the neighbourhood reset to `nbrs` (§144.3).
+
+### 3a. The expansion (`-expand w`, w > 0; relay 73)
+
+Between saving the canonical positions and the second centring: the expansion by `d = (float)(R / 2)` with the
+inflation's parameters (§3), then `w` set to 0 for the unfolding's parameters (the inflation's keep it), the centring,
+the inflation to a sphere with the expansion weight, and, since the inflation's expansion weight is still above 0, a
+second inflation to a sphere with expansion weight 0 and `niterations` raised to `(int)(niterations + 0.1 ×
+inflation steps)` (double; the steps the options set, 300 with `-q`), which continues the step numbers. The expansion:
+
+1. Prints `MRISexpandSurface, use_thick 0, mri_dtrans 0`. With the show bit the parameters (`specs/mris_inflate.md`
+   §7) and the status line (§11) on standard output.
+2. The current positions kept as the original ones (`specs/freesurfer-surfio.md` §25); with the write bit, a snapshot
+   interval above 0 and step 0 the snapshot 0; the momentum cleared.
+3. `nrounds = (int)(log2(A) - log2(m + 1) + 2)` (double; `A` the inflation's averages, `-iavgs`, 0 by default; `m` the
+   least averages, 0); prints `nrounds = <n>` (`log2(0)` is minus infinity: −2147483648 on x86-64 **(observed)**).
+4. The step count `niter = nint(2 ⊗ |d| / (l_location × nrounds × 1 × dt × 0.1))`: the numerator in float, `l_location
+   ⊗ (float)nrounds ⊗ 1` in float, then times `dt` and 0.1 in double. `mris_sphere` never sets a target weight
+   (`l_location` 0): the quotient is ±infinity (or NaN for `d` 0) and `niter` is −2147483648 (FS-1536).
+5. With the diagnostic vertex `g`: prints `v <g>: moving outwards %2.2fmm` (`d`). Each unripped vertex's target: its
+   original position plus `d` times its normal (float, per axis: `orig ⊕ n ⊗ d`); the vertex `g` prints `v<g>, target
+   - %2.1f %2.1f %2.1f`.
+6. For `avgs` from `A` halving while `avgs ≥ m`: the spring weight `(float)(l × sqrtf(m / A))` (`l` the spring weight
+   at the start, `-ispring`, 0 by default; `m / A` and its root in float: `0/0` is NaN, sign bit set); prints
+   `***************** integrating with averages = <avgs>, niter = <niter>, l_spring = <%2.3f> ***********************`
+   (NaN prints `-nan` **(observed)**); `niter` steps (none of the calls `mris_sphere` can make reaches a positive
+   count); the start step advanced by `niter` (32-bit wrap-around); after the round of 0 averages the loop ends.
+7. Prints an empty line.
+
+With FreeSurfer's numbers (`reproduce`): by default (`A` 0) the spring weight is NaN; the first inflation step moves
+every vertex to NaN and the program crashes in the next metric properties (status 139; standard output not yet
+written out is lost: after `inflating...` nothing more appears **(observed)**); with `A ≥ 1` the start step wraps to
+−2147483648 and the next round runs 2^31 steps (practically endless **(observed)**: the replica stops there with an
+error). The default (FS-1536, rule A): no expansion step (`niter` 0) and the spring weight's factor 1 for `A` 0, so
+both inflations run.
 
 ## 4. The projection and the eversion
 
@@ -342,6 +384,13 @@ threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 th
   distances computed first (as `FREESURFER_fix_mrisComputeDistanceError` set would), a notice; `reproduce`: 139.
 - **FS-1535** the nonlinear distance error: FreeSurfer counts the tangential spring energy. Default: the nonlinear
   distance error (rule A); `reproduce`: the tangential spring energy.
+- **FS-1536** `-expand`: the expansion's step count and spring weight are not numbers (§3a): FreeSurfer crashes (no
+  `-iavgs`) or runs 2^31 steps (`-iavgs` of 1 or more). Default: no expansion step and the spring weight kept (rule
+  A), a notice; `reproduce`: FreeSurfer's numbers, status 139 at the inflation's first metric properties, an error
+  where the endless round would begin.
+- **FS-1537** `-T`: a transform or volume that cannot be read gives `<name>: could not load (null)` (the message's
+  second `%s` has no value). Default: `mris_sphere: could not load <name>`, a notice; `reproduce`: the observed
+  message.
 
 ## 14. Validation plan (for the clean room)
 
@@ -352,7 +401,8 @@ licence check prints the licence file from a diagnostic level of 1):
    ../surf/?h.qsphere.nofix`; `-threads 4 -seed 1234 ../surf/?h.inflated ../surf/?h.sphere`): every output the same,
    provenance aside. The replica reproduces the 24 recorded quick calls of the 12 runs in both modes.
 2. fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, every option of §1
-   and the failures (`validation/probes/fs-sphere/check.py`'s cases).
+   and the failures (`validation/probes/fs-sphere/check.py`'s cases); `-T` with fsaverage's `orig.mgz` and two
+   recorded transforms (a voxel-to-voxel one and a RAS-to-RAS one), each missing in turn; `-expand` (status 139).
 3. The golden cases (a small closed surface made with integer arithmetic, `tests/mris_sphere_golden.rs`).
 
 ## 15. The help text **(observed)**

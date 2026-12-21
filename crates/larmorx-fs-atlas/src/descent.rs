@@ -95,18 +95,19 @@ impl Reg<'_> {
         centre: f64,
         averages: i32,
         rule: i32,
-        scratch: &mut Vec<P3>,
     ) -> f64 {
+        // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
+        let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
+        let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
+        // the energy where the search starts: its smoothness sum is A itself (the same sums in
+        // the same order, relay 35)
         let e0 = {
             let pos = std::mem::take(&mut self.pos);
-            let e = self.energy(&pos, w);
+            let e = self.energy_with(&pos, w, sm(0.0));
             self.pos = pos;
             e
         };
         let mut r_best = self.rms(&e0);
-        // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
-        let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
-        let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
         let mut dt_best = 0.0f64;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
         let mut b = fac * centre / 2560.0;
@@ -117,10 +118,12 @@ impl Reg<'_> {
             round += 1;
             let mut dt = b;
             while dt <= big {
-                self.moved(g, dt, None, scratch);
-                let e = self.energy_with(scratch, w, sm(dt));
+                let e = self.energy_line(g, dt, w, sm(dt));
                 let r = self.rms(&e);
                 let neg = e.negative > 0;
+                if trace_search() {
+                    eprintln!("trace try {dt:.6e} rms {r:.9} neg {}", e.negative);
+                }
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
                 while neg && close(dt, b) {
@@ -158,9 +161,11 @@ impl Reg<'_> {
         let mut pairs = [(star, r_star); 5];
         for (j, k) in [0.8, 0.6, 1.2, 1.4].into_iter().enumerate() {
             let t = k * star;
-            self.moved(g, t, None, scratch);
-            let e = self.energy_with(scratch, w, sm(t));
+            let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
+            if trace_search() {
+                eprintln!("trace refine {t:.6e} rms {r:.9} neg {}", e.negative);
+            }
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 r_best = r;
@@ -168,9 +173,11 @@ impl Reg<'_> {
             }
         }
         if let Some(t) = parabola_minimum(&pairs) {
-            self.moved(g, t, None, scratch);
-            let e = self.energy_with(scratch, w, sm(t));
+            let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
+            if trace_search() {
+                eprintln!("trace vertex {t:.6e} rms {r:.9} neg {}", e.negative);
+            }
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 dt_best = t;
             }
@@ -345,7 +352,6 @@ impl Reg<'_> {
                 f("%2.3f", rms)
             ),
         );
-        let mut scratch: Vec<P3> = Vec::with_capacity(self.pos.len());
         let mut ones = 0;
         for round in 1..=100 {
             if neg == 0 {
@@ -364,7 +370,7 @@ impl Reg<'_> {
             } else {
                 fold_dt
             };
-            let dt = self.searched_step(&g, &wj, centre, 0, 0, &mut scratch);
+            let dt = self.searched_step(&g, &wj, centre, 0, 0);
             let gp = &g;
             self.pos
                 .par_iter_mut()
@@ -495,15 +501,18 @@ impl Reg<'_> {
         let mut searched = !fixed;
         let mut mom_dt = base;
         let mut last_searched_dt = 0.0f64;
-        let mut last: Vec<P3> = vec![[0.0; 3]; n];
+        let mut last = std::mem::take(&mut self.buf_last);
+        last.resize(n, [0.0; 3]);
+        last.par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|v| *v = [0.0; 3]);
         let mut have_last = false;
         let mut small = 0;
         let mut end_mark = 0;
         let mut good = false;
         let mut c_prev = 0.0f64;
-        let mut scratch: Vec<P3> = Vec::with_capacity(n);
-        let mut delta: Vec<P3> = Vec::with_capacity(n);
-        let mut saved: Vec<P3> = Vec::with_capacity(n);
+        let mut delta = std::mem::take(&mut self.buf_delta);
+        let mut saved = std::mem::take(&mut self.buf_saved);
         for _step in 0..s.niterations.max(0) {
             let (tol, allowance) = if both && !searched && !experiment("MOMTOL") {
                 (s.tol / 2.0, 2 * s.nsmall)
@@ -514,7 +523,7 @@ impl Reg<'_> {
             let g = self.gradient(w, averages);
             copy_par(&mut saved, &self.pos);
             let (mut dt, use_last) = if searched {
-                let dt = self.searched_step(&g, w, base, averages, s.noneg, &mut scratch);
+                let dt = self.searched_step(&g, w, base, averages, s.noneg);
                 (dt, false)
             } else if fixed {
                 (base, have_last)
@@ -705,6 +714,7 @@ impl Reg<'_> {
                     ended
                 );
             }
+            self.recycle(g);
             c_prev = c;
             rms_last = step_rms;
             if ended {
@@ -712,6 +722,9 @@ impl Reg<'_> {
             }
             line(p, "");
         }
+        self.buf_last = last;
+        self.buf_delta = delta;
+        self.buf_saved = saved;
     }
 }
 
@@ -733,16 +746,23 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
         .for_each(|(d, s)| d.copy_from_slice(s));
 }
 
+/// Whether `LARMORX_CAREG_TRACE_SEARCH` asks for a line per trial of the step search on standard
+/// error (a diagnostic outside FreeSurfer's output, relay 36).
+pub(crate) fn trace_search() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE_SEARCH").is_some_and(|v| !v.is_empty()))
+}
+
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
-fn trace() -> bool {
+pub(crate) fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
 /// FreeSurfer's behaviour).
-fn experiment(name: &str) -> bool {
+pub(crate) fn experiment(name: &str) -> bool {
     static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     X.get_or_init(|| {
         std::env::var("LARMORX_CAREG_X")
@@ -785,29 +805,68 @@ fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
     out
 }
 
-/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs, its normal
-/// equations solved in single precision with the closed-form 3 x 3 inverse (§4.7): the vertex
-/// `-beta / alpha` when the determinant is not 0, `alpha` is finite and `|alpha| >= 2^-23`.
+/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs in single
+/// precision (§4.7): the design matrix's rows `[t^2, 2t, 1]`, each element the double product
+/// rounded to `f32`, the values `r` rounded to `f32`; `X'X` as float sums of float products in the
+/// pairs' order, its closed-form 3 x 3 inverse, then the pseudo-inverse `inv X'` and its product
+/// with the values, each element a float sum of float products (`specs/freesurfer-maths.md` §8.1,
+/// §8.8 and §17's pseudo-inverse); the vertex `-beta / alpha` when the determinant is not 0,
+/// `alpha` is finite and `|alpha| >= 2^-23`.
+///
+/// Relay 36: the vertex is often extrapolated (the five pairs within `0.6 dt*` to `1.4 dt*`, the
+/// vertex beyond), where the normal equations are ill-conditioned in single precision and the
+/// rounding decides it: the same five pairs give vertices 2.39 to 2.77 (2.63 exactly) under
+/// plausible float formulations. This formulation follows FreeSurfer's runs (black box): on
+/// ds004173-sub-603309, `-tol 0.25 -SMOOTH 40 -A 1 -levels 2` without `-align-after`, every
+/// descent's step count as FreeSurfer's and its `init RMS` within 5e-5 (relay 35's formulation,
+/// rows from `f32` dt and `inv (X'y)`: a step count apart, 6e-4 to 8e-4). `LARMORX_CAREG_X=PARAB_R35`
+/// restores relay 35's formulation (a diagnostic).
 fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
     use larmorx_core::vnl_fixed::{det3, inverse3};
+    let r35 = experiment("PARAB_R35");
+    let rows: Vec<[f32; 3]> = pairs
+        .iter()
+        .map(|&(t, _)| {
+            if r35 {
+                let t = t as f32;
+                [t * t, 2.0 * t, 1.0f32]
+            } else {
+                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
+            }
+        })
+        .collect();
+    let y: Vec<f32> = pairs.iter().map(|&(_, r)| r as f32).collect();
     let mut m = [[0.0f32; 3]; 3];
-    let mut v = [0.0f32; 3];
-    for &(t, r) in pairs {
-        let t = t as f32;
-        let row = [t * t, 2.0 * t, 1.0f32];
+    for row in &rows {
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
             }
-            v[i] += row[i] * r as f32;
         }
     }
     if det3(&m) == 0.0 {
         return None;
     }
     let inv = inverse3(&m);
-    let sol: [f32; 3] =
-        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2]);
+    let sol: [f32; 3] = if r35 {
+        let mut v = [0.0f32; 3];
+        for (row, &yk) in rows.iter().zip(&y) {
+            for i in 0..3 {
+                v[i] += row[i] * yk;
+            }
+        }
+        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
+    } else {
+        // the pseudo-inverse's element (i, k) = inv[i] . X[k], then its product with y
+        std::array::from_fn(|i| {
+            let mut s = 0.0f32;
+            for (row, &yk) in rows.iter().zip(&y) {
+                let pik = inv[i][0] * row[0] + inv[i][1] * row[1] + inv[i][2] * row[2];
+                s += pik * yk;
+            }
+            s
+        })
+    };
     let (alpha, beta) = (sol[0], sol[1]);
     if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
         return None;
@@ -1019,6 +1078,14 @@ fn register_pass(
                 );
                 reg.blurred = blur_input(p, image, sigma, s.input_kind);
             }
+            if let Some(n) = std::env::var("LARMORX_CAREG_BENCH")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+            {
+                // a diagnostic outside FreeSurfer's behaviour: the parts' times, then the end
+                reg.bench(&w, a, n);
+                std::process::exit(0);
+            }
             reg.descent(p, s, &w, a);
             sigma /= 4.0;
             sub += 1;
@@ -1036,6 +1103,24 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
+    /// The parabola's vertex in its single-precision formulation (relay 36): five pairs of
+    /// ds004173-sub-603309's registration 4 (an extrapolated vertex), the bits pinned; relay 35's
+    /// formulation gives another vertex from the same pairs.
+    #[test]
+    fn parabola_vertex_formulation() {
+        let pairs = [
+            (1.28, 0.828147312),
+            (1.024, 0.829162851),
+            (0.768, 0.830350051),
+            (1.536, 0.827309756),
+            (1.792, 0.826649012),
+        ];
+        let t = super::parabola_minimum(&pairs).expect("a vertex");
+        assert_eq!(t.to_bits(), 0x4002_dfcf_0000_0000, "vertex {t:.9}");
+        // no fit through one point five times (determinant 0)
+        assert_eq!(super::parabola_minimum(&[(0.5, 1.0); 5]), None);
+    }
+
     /// §4.7's exact rule, items 1 and 2: a step with `c <= 0` is never improving (relay 34: an
     /// undone searched step after an undone momentum step, its `c` above the previous one's).
     #[test]
@@ -1079,11 +1164,7 @@ mod tests {
     /// compressed to half its size before the reset still counts against its first volumes.
     #[test]
     fn reset_keeps_original_volumes() {
-        let image = Image {
-            dims: [16, 16, 16],
-            sizes: [1.0; 3],
-            data: vec![0.0; 4096],
-        };
+        let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);
         let pos: Vec<P3> = (0..216)
             .map(|i| {
                 [
@@ -1139,11 +1220,7 @@ mod tests {
     /// lines' forms, and the SHA-256 of the positions and the lines (golden).
     #[test]
     fn unfolding_rounds() {
-        let image = Image {
-            dims: [16, 16, 16],
-            sizes: [1.0; 3],
-            data: vec![0.0; 4096],
-        };
+        let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);
         let dims = [6usize, 6, 6];
         let mut hasher = Sha256::new();
         // the folds: one node far through its neighbours inside, one next to the edge, and the
@@ -1245,11 +1322,7 @@ mod fold_tests {
     /// positions and the lines (golden).
     #[test]
     fn fold_descent_rounds() {
-        let image = Image {
-            dims: [16, 16, 16],
-            sizes: [1.0; 3],
-            data: vec![0.0; 4096],
-        };
+        let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);
         let pos: Vec<P3> = (0..216)
             .map(|i| {
                 [

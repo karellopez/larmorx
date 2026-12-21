@@ -77,8 +77,14 @@ relay 37 (batch 161; decision log) and checked by the orchestrator: at most two 
 the wide limit, at most 11 structures with a miss on a head, none on four or more heads, the first steps and each
 run's own checks (a program as good as FreeSurfer passes 0.957 / 0.951, clearly worse ones almost never); the clean
 room's runs pass it as a whole, with a left-sided excess of volume misses (10.4 % against FreeSurfer's 5.1 / 5.0 %,
-twelve extra FreeSurfer runs showing its own asymmetry is real) that its relay 35 looks into; if it lands
-inside the spread and is clearly faster:
+twelve extra FreeSurfer runs showing its own asymmetry is real) that its relay 35 looked into: relay 35 (batch 166)
+fixed a fill of its own (the left-sided excess gone; 9.6 / 13.6 / 18.0 times FreeSurfer's speed at 1 / 4 / 8 threads,
+timed under load) but missed the whole-trial rule on ds000228 by one structure (12 against 11); relay 36 (batch 166)
+found the cause in its own step search (the parabola solved in single precision in another order than FreeSurfer's,
+measured as a black box: every step count now FreeSurfer's in a deterministic experiment) and a fresh whole trial
+PASSES (structures with a miss per head 1, 3, 5, 1, 2, 0; first steps 6 of 6; each run's own checks kept). The trial
+has succeeded: it lands inside FreeSurfer's spread and is clearly faster, so the program-level clean rooms of the
+other heavy programs follow:
 `mris_sphere`, `mri_ca_label`, `mris_register`, `mris_fix_topology`, `mris_ca_label`. Porting guide, "Program-level
 clean rooms for the heavy programs".
 

@@ -328,6 +328,7 @@ impl LabelTerm {
         // step 2: the outliers, then the fill
         let trusted: Vec<bool> = marked.to_vec();
         let mut trusted = trusted;
+        let mut removed_all = 0;
         for _ in 0..100 {
             let mut sd: Vec<(f32, usize)> = Vec::new();
             for &i in &nodes {
@@ -411,55 +412,12 @@ impl LabelTerm {
                     }
                 }
             }
+            removed_all += removed;
             if removed == 0 {
                 break;
             }
         }
-        let mut filled = vec![false; dist.len()];
-        // the distances as they stand at each pass's start (only the label nodes' change)
-        let mut snapshot = vec![0.0f64; dist.len()];
-        for _ in 0..100 {
-            for &i in &nodes {
-                snapshot[i] = dist[i];
-            }
-            let mut change = 0.0f64;
-            let mut newly = Vec::new();
-            for &i in &nodes {
-                if !marked[i] || trusted[i] || filled[i] {
-                    continue;
-                }
-                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                let mut s = 0.0;
-                let mut c = 0;
-                for dx in -1i64..=1 {
-                    for dy in -1i64..=1 {
-                        for dz in -1i64..=1 {
-                            let q = idx(
-                                (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
-                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
-                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
-                            );
-                            if trusted[q] || filled[q] {
-                                s += snapshot[q];
-                                c += 1;
-                            }
-                        }
-                    }
-                }
-                if c > 0 {
-                    let v = s / c as f64;
-                    change = change.max((v - snapshot[i]).abs());
-                    dist[i] = v;
-                    newly.push(i);
-                }
-            }
-            for i in newly {
-                filled[i] = true;
-            }
-            if change < 0.05 {
-                break;
-            }
-        }
+        let (filled, fill_passes) = fill(&nodes, marked, &trusted, dist, [nx, ny, nz]);
         // step 3: the gradient
         let area_ok = |i: usize| {
             let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
@@ -505,7 +463,125 @@ impl LabelTerm {
                 energy += dist[i].abs();
             }
         }
+        if crate::descent::trace() {
+            let left = nodes
+                .iter()
+                .filter(|&&i| marked[i] && reg.label[i] == 17)
+                .count();
+            let right = nodes
+                .iter()
+                .filter(|&&i| marked[i] && reg.label[i] == 53)
+                .count();
+            eprintln!(
+                "trace labelterm searched {} nodes {} removed {removed_all} filled {} passes {fill_passes} hippo-left {left} hippo-right {right}",
+                found.len(),
+                nodes.len(),
+                filled.iter().filter(|&&v| v).count()
+            );
+        }
         let _ = NO_CLASS;
         energy
+    }
+}
+
+/// §4.8 step 2's fill (passes, at most 100): every untrusted label node with at least one
+/// trusted or already-filled node in its 3 x 3 x 3 neighbourhood (indices clamped) takes the mean
+/// of their distances as they stood at the pass's start, and counts as filled from the next pass
+/// (a filled node is filled again in every later pass, its own value counted); the passes stop when
+/// the largest change in one is below 0.05. `nodes`: the label nodes, ascending. Returns the filled
+/// nodes and the passes made.
+fn fill(
+    nodes: &[usize],
+    marked: &[bool],
+    trusted: &[bool],
+    dist: &mut [f64],
+    dims: [usize; 3],
+) -> (Vec<bool>, usize) {
+    let [nx, ny, nz] = dims;
+    let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+    let mut filled = vec![false; dist.len()];
+    let mut fill_passes = 0;
+    // the distances as they stand at each pass's start (only the label nodes' change)
+    let mut snapshot = vec![0.0f64; dist.len()];
+    for _ in 0..100 {
+        for &i in nodes {
+            snapshot[i] = dist[i];
+        }
+        let mut change = 0.0f64;
+        let mut newly = Vec::new();
+        // every untrusted label node, the filled ones again in every pass (their values
+        // relax until the largest change is below 0.05; relay 35: filling each node once moved
+        // the first step's energy by 1.6e-4 on ds005454-sub-16)
+        for &i in nodes {
+            if !marked[i] || trusted[i] {
+                continue;
+            }
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            let mut s = 0.0;
+            let mut c = 0;
+            for dx in -1i64..=1 {
+                for dy in -1i64..=1 {
+                    for dz in -1i64..=1 {
+                        let q = idx(
+                            (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
+                            (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
+                            (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
+                        );
+                        if trusted[q] || filled[q] {
+                            s += snapshot[q];
+                            c += 1;
+                        }
+                    }
+                }
+            }
+            if c > 0 {
+                let v = s / c as f64;
+                change = change.max((v - snapshot[i]).abs());
+                dist[i] = v;
+                newly.push(i);
+            }
+        }
+        fill_passes += 1;
+        for i in newly {
+            filled[i] = true;
+        }
+        if change < 0.05 {
+            break;
+        }
+    }
+    (filled, fill_passes)
+}
+
+#[cfg(test)]
+mod tests {
+    /// The fill relaxes (relay 35): on a line of seven label nodes, trusted at the ends (1 and 3),
+    /// the five between reach the spec's values after seven passes (each filled node filled again
+    /// in every pass, not once).
+    #[test]
+    fn fill_relaxes() {
+        let dims = [1usize, 1, 7];
+        let nodes: Vec<usize> = (0..7).collect();
+        let marked = vec![true; 7];
+        let mut trusted = vec![false; 7];
+        trusted[0] = true;
+        trusted[6] = true;
+        let mut dist = vec![0.0f64; 7];
+        dist[0] = 1.0;
+        dist[6] = 3.0;
+        let (filled, passes) = super::fill(&nodes, &marked, &trusted, &mut dist, dims);
+        assert_eq!(passes, 7);
+        assert_eq!(filled.iter().filter(|&&v| v).count(), 5);
+        let want = [
+            1.0,
+            1.2345679012345678,
+            1.567901234567901,
+            1.9999999999999996,
+            2.432098765432099,
+            2.765432098765432,
+            3.0,
+        ];
+        for (a, b) in dist.iter().zip(want) {
+            assert!((a - b).abs() < 1e-12, "{dist:?}");
+        }
     }
 }

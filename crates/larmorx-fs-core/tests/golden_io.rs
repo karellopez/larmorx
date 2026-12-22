@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Golden cases of fs.io's clean room, parts 1 to 3 (`specs/freesurfer-io.md` §9.5, §18.5 and
-//! §24.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
+//! Golden cases of fs.io's clean room, parts 1 to 4 (`specs/freesurfer-io.md` §9.5, §18.5,
+//! §24.5 and §33.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
 //! candidate commands) on seeded arguments, in both defect modes, one SHA-256 per group over every
 //! result line (the printed values, both streams and the notices), recorded on Linux x86-64 and
 //! checked on every platform. Part 2's groups write tags, tables and geometries and read them back
 //! from the file just written (`@o.bin`), and read streams cut at their numbers (§17.1). Part 3's
 //! groups read `.npy` files (NumPy's form, changed), use the two GIFTI helpers and write, parse and
-//! move diffusion gradients (NaN and infinite floats given as their bits).
+//! move diffusion gradients (NaN and infinite floats given as their bits). Part 4's groups name
+//! formats and volumes, identify case files made for the formats' tests (files and folders
+//! only), run the stem helpers and Bruker's check, and probe DICOM files built here.
 //! The commands read and write their files in a temporary folder of their own, which holds the
 //! file `f` and the folder `d` (no file modes, no links: those cases are the probe comparison's,
 //! on Linux); the arguments come from a seeded generator and plain arithmetic (special values
@@ -135,6 +137,30 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "dti.reproduce",
         "337b5d937e36d74ee24308f5df5d02ab26b9bd01d9bfb2752e609e384021e9bb",
+    ),
+    (
+        "fmt4.fix",
+        "8a768c826f788e23c1f3cef4fe9dd255dd14d7d517b6af62587f5fd35992fe7e",
+    ),
+    (
+        "fmt4.reproduce",
+        "8a768c826f788e23c1f3cef4fe9dd255dd14d7d517b6af62587f5fd35992fe7e",
+    ),
+    (
+        "ident4.fix",
+        "e0e0b43babb17233d77ac0c17e18f98c933a9a44af9449f65c48bc0f57bd8e93",
+    ),
+    (
+        "ident4.reproduce",
+        "70f6102e1ad07cb2e4f0f2ad5f4a935a4e4d0f0a39a0866996bd810ad587a02f",
+    ),
+    (
+        "dcm4.fix",
+        "7da2809d415edfa2154bef144498e9e6f01399cc049252b9249872557ac55f05",
+    ),
+    (
+        "dcm4.reproduce",
+        "cac5fae3158ffb8920c508fbcab54c13828bf0bc40c5f0b8840f1121f9ff6deb",
     ),
 ];
 
@@ -1258,6 +1284,291 @@ fn dti(g: &mut G) -> Vec<String> {
     v
 }
 
+/// Part 4's case entry: a file of `size` zero bytes with `bytes` at `off` (names as hex).
+fn fent(name: &str, size: usize, writes: &[(usize, Vec<u8>)]) -> String {
+    let mut s = format!("F{}:{size}", &io_cmd::hexbytes(name.as_bytes())[1..]);
+    for (off, b) in writes {
+        s.push_str(&format!("+{off}:{}", &io_cmd::hexbytes(b)[1..]));
+    }
+    s
+}
+
+fn dent(name: &str) -> String {
+    format!("D{}", &io_cmd::hexbytes(name.as_bytes())[1..])
+}
+
+const FMT_WORDS: [&str; 24] = [
+    "mgz", "MGH", "nii", "gz", "img", "hdr", "mnc", "Signa", "dicom", "ima", "bshort", "bfloat",
+    "bhdr", "nrrd", "curv", "gii", "npy", "label", "m3z", "ae", "COR", "brik", "lx", "x",
+];
+
+/// §26: the format words, numbers and volume names.
+fn fmt4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for w in FMT_WORDS {
+        v.push(format!("sty {}", io_cmd::hexbytes(w.as_bytes())));
+    }
+    for _ in 0..30 {
+        let n = g.int(0, 8) as usize;
+        let s: Vec<u8> = (0..n)
+            .map(|_| b"aimgnzx.AIMGNZ_\xe9 "[g.int(0, 15) as usize])
+            .collect();
+        v.push(format!("sty {}", io_cmd::hexbytes(&s)));
+    }
+    for t in -3..38 {
+        v.push(format!("tts {t}"));
+    }
+    for _ in 0..40 {
+        let n = g.int(0, 10) as usize;
+        let s: String = (0..n)
+            .map(|_| g.pick(&["a", ".", "@", "#", "/", "m"]))
+            .collect();
+        v.push(format!(
+            "mgvn {} {}",
+            g.int(0, 1),
+            io_cmd::hexbytes(s.as_bytes())
+        ));
+    }
+    v
+}
+
+/// A Data General float (§31) of `k * 1000` for a small integer `k`, big-endian.
+fn dg(k: i64) -> Vec<u8> {
+    if k == 0 {
+        return vec![0; 4];
+    }
+    let s = if k < 0 { 0x8000_0000u32 } else { 0 };
+    let a = k.unsigned_abs() * 1000;
+    // the exponent: the hexadecimal digits of a (a = f / 2^24 * 16^(e - 64), f in 24 bits)
+    let mut digits = 0u32;
+    while a >> (4 * digits) != 0 {
+        digits += 1;
+    }
+    let f = ((u128::from(a) << 24) >> (4 * digits)) as u32 & 0x00ff_ffff;
+    (s | ((64 + digits) << 24) | f).to_be_bytes().to_vec()
+}
+
+/// A file's content for a format kind (one byte changed now and then, or cut).
+fn content4(g: &mut G, kind: &str) -> (usize, Vec<(usize, Vec<u8>)>) {
+    let cut = g.one_in(6);
+    let (size, mut w): (usize, Vec<(usize, Vec<u8>)>) = match kind {
+        "nii" => (400, vec![(344, b"n+1\0".to_vec())]),
+        "nifti1" => (348, vec![(344, b"ni1\0".to_vec())]),
+        "analyze" => (
+            348,
+            vec![
+                (0, 348i32.to_be_bytes().to_vec()),
+                (32, 16384i32.to_be_bytes().to_vec()),
+                (38, b"r".to_vec()),
+            ],
+        ),
+        "genesis" => (64, vec![(0, b"IMGF".to_vec())]),
+        "gelx" => (3232, vec![(3228, b"IMGF".to_vec())]),
+        "minc" => (64, vec![(0, b"CDF\x01".to_vec())]),
+        "nrrd" => (64, vec![(0, b"NRRD0004".to_vec())]),
+        "curv" => (64, vec![(0, vec![0xff, 0xff, 0xff])]),
+        "siemens" => (
+            6000,
+            vec![
+                (5790, b"SL".to_vec()),
+                (5802, b"SP".to_vec()),
+                (5838, b"FoV".to_vec()),
+            ],
+        ),
+        "signa" => {
+            let mut w = vec![
+                (2 * 2697, 256i16.to_be_bytes().to_vec()),
+                (2 * 2698, (g.int(-300, 300) as i16).to_be_bytes().to_vec()),
+                (2 * 2250, vec![0u8, [0x10u8, 0x80][g.int(0, 1) as usize]]),
+            ];
+            for (wd, k) in [
+                (2642, 2000),
+                (2646, 30),
+                (2648, 900),
+                (2699, 1),
+                (2199, 240),
+                (2612, -120),
+                (2614, 95),
+                (2616, -120),
+                (2618, 95),
+                (2620, g.int(-2, 2)),
+                (2622, 95),
+            ] {
+                w.push((2 * wd, dg(k)));
+            }
+            (14336, w)
+        }
+        "text" => (g.int(0, 40) as usize, vec![(0, b"abc NRRD IMGF".to_vec())]),
+        _ => (g.int(0, 400) as usize, Vec::new()),
+    };
+    if g.one_in(5) && !w.is_empty() {
+        let i = g.int(0, w.len() as i64 - 1) as usize;
+        if let Some(b) = w[i].1.first_mut() {
+            *b ^= 0x20;
+        }
+    }
+    (if cut { size / 2 } else { size }, w)
+}
+
+const KINDS4: [&str; 12] = [
+    "nii", "nifti1", "analyze", "genesis", "gelx", "minc", "nrrd", "curv", "siemens", "signa",
+    "text", "zero",
+];
+
+/// §27 to §31: `mri_identify`, the tests, the stem helpers and Bruker's check on portable case
+/// files (files and folders only).
+fn ident4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let exts = [
+        "", ".mgz", ".nii", ".nii.gz", ".mgh.gz", ".img", ".hdr", ".mnc", ".MR", ".ima", ".signa",
+        ".bshort", ".bhdr", ".curv", ".gz", ".nrrd", ".dcm", ".IMG", ".lx", ".ge",
+    ];
+    for _ in 0..120 {
+        let stem = g.pick(&["w/a", "w/b.c", "w/s.d/a", "w/COR-1", "w/I.5"]);
+        let name = format!("{stem}{}", g.pick(&exts));
+        let mut ents = Vec::new();
+        if name.starts_with("w/s.d/") {
+            ents.push(dent("w/s.d"));
+        }
+        if g.one_in(8) {
+            ents.push(dent(&name));
+        } else if !g.one_in(8) {
+            let kind = g.pick(&KINDS4);
+            let (size, w) = content4(g, kind);
+            ents.push(fent(&name, size, &w));
+            if g.one_in(3) {
+                let base = name.rsplit_once('.').map_or(name.as_str(), |(a, _)| a);
+                let kind = g.pick(&["analyze", "nifti1"]);
+                let (size, w) = content4(g, kind);
+                ents.push(fent(&format!("{base}.hdr"), size, &w));
+            }
+        }
+        let case = if ents.is_empty() {
+            "-".to_owned()
+        } else {
+            ents.join(",")
+        };
+        let cmd = if g.one_in(2) {
+            "mid".to_owned()
+        } else {
+            format!(
+                "isx {}",
+                g.pick(&[
+                    "cor", "brik", "siemens", "genesis", "gelx", "analyze", "mnc", "mgh",
+                    "bshort", "sdt", "nifti1", "nii", "nrrd", "curv", "signa", "bruker",
+                ])
+            )
+        };
+        v.push(format!("{cmd} {} {case}", io_cmd::hexbytes(name.as_bytes())));
+    }
+    for _ in 0..60 {
+        let h = g.pick(&[
+            "stem", "ext", "name", "type", "bstem", "bfirst", "bprecs", "bprec",
+        ]);
+        let s = format!(
+            "{}{}",
+            g.pick(&["w/a", "a", "ab", "brainnii", "x.w", "w/a_000"]),
+            g.pick(&["", ".nii", ".nii.gz", ".mgz", ".bhdr", ".w", "_000.bfloat", "nii"])
+        );
+        let mut ents = Vec::new();
+        for suf in [".nii", ".mgh", "_000.bshort", "_000.bfloat", ".w"] {
+            if g.one_in(3) {
+                ents.push(fent(&format!("w/a{suf}"), 4, &[(0, b"data".to_vec())]));
+            }
+        }
+        let case = if ents.is_empty() {
+            "-".to_owned()
+        } else {
+            ents.join(",")
+        };
+        v.push(format!("idf {h} {} {case}", io_cmd::hexbytes(s.as_bytes())));
+    }
+    for _ in 0..30 {
+        let mut ents = vec![dent("w/b"), dent("w/b/pdata"), dent("w/b/pdata/1")];
+        for f in [
+            "method",
+            "acqp",
+            "pdata/1/2dseq",
+            "pdata/1/d3proc",
+            "pdata/1/reco",
+        ] {
+            if !g.one_in(4) {
+                ents.push(fent(&format!("w/b/{f}"), 2, &[]));
+            }
+        }
+        let cmd = g.pick(&["idf bruk0", "idf bruk1", "mid", "isx bruker"]);
+        v.push(format!(
+            "{cmd} {} {}",
+            io_cmd::hexbytes(b"w/b"),
+            ents.join(",")
+        ));
+    }
+    v
+}
+
+/// One explicit little-endian DICOM element.
+fn dcm_el(g0: u16, e0: u16, vr: &str, val: &[u8]) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&g0.to_le_bytes());
+    b.extend_from_slice(&e0.to_le_bytes());
+    b.extend_from_slice(vr.as_bytes());
+    if matches!(vr, "OB" | "OW" | "SQ" | "UT" | "UN") {
+        b.extend_from_slice(&[0, 0]);
+        b.extend_from_slice(&(val.len() as u32).to_le_bytes());
+    } else {
+        b.extend_from_slice(&(val.len() as u16).to_le_bytes());
+    }
+    b.extend_from_slice(val);
+    b
+}
+
+/// §32: the DICOM probe on part-10 files (or their data sets alone) with Manufacturers of
+/// several representations, cut or not, with and without debugging.
+fn dcm4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..50 {
+        let vr = g.pick(&["LO", "LO", "SH", "CS", "US", "UL", "FD", "UN", "OT"]);
+        let val: &[u8] = match g.int(0, 3) {
+            0 => b"SIEMENS ",
+            1 => b"SIEMENS\0",
+            2 => b"GE MEDICAL SYSTEMS",
+            _ => b"SIEM",
+        };
+        let mut ds = dcm_el(0x0008, 0x0016, "UI", b"1.2.840.10008.5.1.4.1.1.4\0");
+        ds.extend(dcm_el(0x0008, 0x0060, "CS", b"MR"));
+        if !g.one_in(6) {
+            ds.extend(dcm_el(0x0008, 0x0070, vr, val));
+        }
+        ds.extend(dcm_el(0x0010, 0x0010, "PN", b"A^B "));
+        let mut meta = dcm_el(0x0002, 0x0001, "OB", b"\0\x01");
+        meta.extend(dcm_el(0x0002, 0x0010, "UI", b"1.2.840.10008.1.2.1\0"));
+        let mut b = vec![0u8; 128];
+        b.extend_from_slice(b"DICM");
+        b.extend(dcm_el(
+            0x0002,
+            0x0000,
+            "UL",
+            &(meta.len() as u32).to_le_bytes(),
+        ));
+        b.extend(meta);
+        b.extend(ds.clone());
+        let mut file = if g.one_in(4) { ds } else { b };
+        if g.one_in(5) {
+            let n = g.int(1, file.len() as i64 - 1) as usize;
+            file.truncate(n);
+        }
+        let case = fent("w/i", file.len(), &[(0, file)]);
+        let q: String = (0..g.int(1, 3)).map(|_| g.pick(&["d", "s", "m"])).collect();
+        let pre = if g.one_in(3) {
+            "+env=FS_DICOM_DEBUG=1 "
+        } else {
+            ""
+        };
+        v.push(format!("{pre}dcm {q} {} {case}", io_cmd::hexbytes(b"w/i")));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -1268,7 +1579,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 14] = [
+    let groups: [(&str, Make); 17] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1283,6 +1594,9 @@ fn io_cases() {
         ("npy", npy),
         ("gii", gii),
         ("dti", dti),
+        ("fmt4", fmt4),
+        ("ident4", ident4),
+        ("dcm4", dcm4),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

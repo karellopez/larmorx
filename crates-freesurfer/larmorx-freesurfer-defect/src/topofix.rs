@@ -138,14 +138,11 @@ fn segment_connected_components(
     let mut vlist: Vec<i32> = Vec::with_capacity(nv);
     let mut next: Vec<i32> = Vec::with_capacity(nv);
     let mut from = 0usize;
-    loop {
-        // the first vertex neither forbidden nor labelled (the earlier ones all are by now)
-        let Some(vno) = (from..nv).find(|&n| {
-            let v = mris.vertex(n);
-            v.old_undefval == 0 && v.undefval == 0
-        }) else {
-            break;
-        };
+    // the first vertex neither forbidden nor labelled (the earlier ones all are by now)
+    while let Some(vno) = (from..nv).find(|&n| {
+        let v = mris.vertex(n);
+        v.old_undefval == 0 && v.undefval == 0
+    }) {
         from = vno;
         mris.vertex_mut(vno).undefval = seed;
         vlist.clear();

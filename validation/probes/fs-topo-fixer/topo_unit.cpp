@@ -3,7 +3,9 @@
 // mris_topo_fixer/*.cpp by build_unit.sh) run through a fixed sequence on a surface, one digest
 // line per step; the port's example fs_topo_unit runs the same sequence and prints the same lines.
 // Only calls of FreeSurfer's functions by name and the digests (FNV-1a of the values defined at
-// that step). With --identify, the defects' identification of the library (see identify()).
+// that step). With --identify, the defects' identification of the library (see identify()); with
+// --cut, the class's loop cuts (see cut()); with --patch, a defect's patch cut and put back (see
+// patch()).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -172,8 +174,176 @@ static int identify(const char *surf, const char *sphere) {
   return 0;
 }
 
+// topo_unit --cut <surface>: the surface as the fixer's own (MRIStoSurface) with the program's four
+// disks; after setRandomSeed(1234), CutPatch four times (seeds drawn, 10 attempts, the small disks
+// every other time) and once in the minimal-loop mode, each result with the Euler number and the
+// surface's digest; then the same on the surface's first half of faces (an open surface)
+static int cut(const char *surf) {
+  MRIS *mris = MRISread(surf);
+  if (!mris) return 1;
+  PatchDisk *disk = new PatchDisk[4];
+  for (int n = 0; n < 4; n++) disk[n].Create(n);
+  setRandomSeed(1234);
+  for (int half = 0; half < 2; half++) {
+    Surface *s = MRIStoSurface(mris);
+    if (half) {
+      s->nfaces = s->nfaces / 2;
+      s->InitSurface();
+    }
+    s->disk = disk;
+    s->GetEuler();
+    printf("%s euler %d %016llx\n", half ? "half" : "whole", s->euler, digest(s, false, false));
+    for (int k = 0; k < 5; k++) {
+      fflush(stdout);
+      int r = k < 4 ? s->CutPatch(-1, -1, 10, k % 2) : s->CutPatch(-2, s->nfaces, 3, 1);
+      std::cout.flush();
+      printf("cut %d %d euler %d %d %d %016llx\n", k, r, s->euler, s->nvertices, s->nfaces,
+             digest(s, false, false));
+    }
+    delete s;
+  }
+  return 0;
+}
+
+// a FreeSurfer surface: its counts, the vertices' positions, original positions, normals, areas,
+// marks, flags and lists, the faces' corners, areas, angles, marks and flags
+static unsigned long long mris_digest(MRIS *m) {
+  h = 0xcbf29ce484222325ULL;
+  hi(m->nvertices);
+  hi(m->nfaces);
+  hi(m->max_vertices);
+  hi(m->max_faces);
+  hi(m->type);
+  hd(m->total_area);
+  for (int n = 0; n < m->nvertices; n++) {
+    VERTEX *v = &m->vertices[n];
+    VERTEX_TOPOLOGY *t = &m->vertices_topology[n];
+    hd(v->x);
+    hd(v->y);
+    hd(v->z);
+    hd(v->origx);
+    hd(v->origy);
+    hd(v->origz);
+    hd(v->nx);
+    hd(v->ny);
+    hd(v->nz);
+    hd(v->area);
+    hd(v->infx);
+    hi(v->marked);
+    hi(v->marked2);
+    hi(v->ripflag);
+    hi(t->vnum);
+    hi(t->v2num);
+    hi(t->v3num);
+    hi(t->vtotal);
+    hi(t->num);
+    for (int k = 0; k < t->vtotal; k++) hi(t->v[k]);
+    for (int k = 0; k < t->num; k++) {
+      hi(t->f[k]);
+      hi(t->n[k]);
+    }
+  }
+  for (int n = 0; n < m->nfaces; n++) {
+    FACE *f = &m->faces[n];
+    for (int k = 0; k < 3; k++) {
+      hi(f->v[k]);
+      hd(f->angle[k]);
+    }
+    hd(f->area);
+    hi(f->marked);
+    hi(f->ripflag);
+  }
+  return (unsigned long long)h;
+}
+
+// topo_unit --patch <surface> <sphere>: the program's way to its defects (as --identify, then the
+// original positions back and saved as canonical, each defect's vertices and border marked2 with
+// its place plus 1, MRISduplicateOver, the metric properties), then for every defect in turn:
+// MRISgetEuler, MRIPextractFromMRIS, the surface's marks cleared and its triangle properties,
+// then each loop of the patch cut (CutPatch: the minimal-loop mode first, 10 attempts, the small
+// disks), SurfaceToMRIS, MRIScopyHeader, the positions saved as inflated, MRISduplicateOver(1) as
+// the patch; MRISaddMRIP; digests and Euler numbers at every step
+static int patch(const char *surf, const char *sphere) {
+  MRIS *mris = MRISreadOverAlloc(surf, 1.1);
+  if (!mris) return 1;
+  MRISsaveVertexPositions(mris, ORIGINAL_VERTICES);
+  if (MRISreadVertexPositions(mris, sphere) != NO_ERROR) return 1;
+  MRIScenterSphere(mris);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  TOPOFIX_PARMS parms;
+  memset(&parms, 0, sizeof(parms));
+  MRISidentifyDefects(mris, &parms);
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  DEFECT_LIST *dl = (DEFECT_LIST *)parms.defect_list;
+  for (int n = 0; n < mris->nvertices; n++) mris->vertices[n].marked2 = 0;
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *d = &dl->defects[i];
+    for (int n = 0; n < d->nvertices; n++) mris->vertices[d->vertices[n]].marked2 = i + 1;
+    for (int n = 0; n < d->nborder; n++) mris->vertices[d->border[n]].marked2 = i + 1;
+  }
+  MRIS *mc = MRISduplicateOver(mris);
+  mc->type = MRIS_TRIANGULAR_SURFACE;
+  MRISfree(&mris);
+  MRISsaveVertexPositions(mc, ORIGINAL_VERTICES);
+  MRIScomputeMetricProperties(mc);
+  PatchDisk *disk = new PatchDisk[4];
+  for (int n = 0; n < 4; n++) disk[n].Create(n);
+  setRandomSeed(1234);
+  printf("corrected %d %016llx\n", dl->ndefects, mris_digest(mc));
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *d = &dl->defects[i];
+    for (int n = 0; n < mc->nvertices; n++) mc->vertices[n].marked2 = 0;
+    for (int n = 0; n < d->nvertices; n++) mc->vertices[d->vertices[n]].marked2 = i + 1;
+    for (int n = 0; n < d->nborder; n++) mc->vertices[d->border[n]].marked2 = i + 1;
+    int euler = MRISgetEuler(mc, i + 1);
+    fflush(stdout);
+    MRIP *mrip = MRIPextractFromMRIS(mc, i + 1);
+    fflush(stderr);
+    if (!mrip) {
+      printf("defect %d euler %d none\n", i + 1, euler);
+      continue;
+    }
+    printf("defect %d euler %d patch %d %d %016llx\n", i + 1, euler, mrip->n_vertices, mrip->n_faces,
+           mris_digest(mrip->mris));
+    MRISclearFaceMarks(mc);
+    MRISclearMarks(mc);
+    MRIScomputeTriangleProperties(mc);
+    int nloops = (1 - MRISgetEuler(mrip->mris)) / 2;
+    for (int l = 0; l < nloops; l++) {
+      MRIS *pm = mrip->mris;
+      Surface *s = MRIStoSurface(pm);
+      s->disk = disk;
+      s->GetEuler();
+      fflush(stdout);
+      int r = s->CutPatch(l == 0 ? -2 : -1, pm->nfaces, 10, 1);
+      std::cout.flush();
+      printf("  cut %d %d euler %d\n", l, r, s->euler);
+      if (r < 0) {
+        delete s;
+        break;
+      }
+      MRIS *w = SurfaceToMRIS(s);
+      delete s;
+      MRIScopyHeader(pm, w);
+      MRISsaveVertexPositions(w, INFLATED_VERTICES);
+      printf("  work euler %d %016llx\n", MRISgetEuler(w), mris_digest(w));
+      MRIS *best = MRISduplicateOver(w, 1);
+      MRISfree(&w);
+      MRISfree(&mrip->mris);
+      mrip->mris = best;
+    }
+    MRISaddMRIP(mc, mrip);
+    printf("added %d euler %d %016llx\n", i + 1, MRISgetEuler(mc), mris_digest(mc));
+    MRIPfree(&mrip);
+  }
+  return 0;
+}
+
 int main(int argc, char *argv[]) {
   if (argc == 4 && !strcmp(argv[1], "--identify")) return identify(argv[2], argv[3]);
+  if (argc == 4 && !strcmp(argv[1], "--patch")) return patch(argv[2], argv[3]);
+  if (argc == 3 && !strcmp(argv[1], "--cut")) return cut(argv[2]);
   if (argc != 2) {
     fprintf(stderr, "usage: topo_unit <surface> | --identify <surface> <sphere>\n");
     return 1;

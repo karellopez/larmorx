@@ -187,6 +187,10 @@ BOTH14 = "FS-181,FS-441"
 #: Part 15: extender bytes the file does not have (FS-641), an ico7 pair of no frames (FS-644, a crash), and the tag
 #: readers' defects of parts 2 and 6 in FreeSurfer's NIfTI extension (§97, §98)
 BOTH15 = BOTH2 + "," + BOTH6 + ",FS-641,FS-644"
+#: Part 19: a COR header line without its number (FS-657), a short flip line (FS-658, memory contents), a bvolume's header cut
+#: (FS-662), a folder as its geometry file (FS-661, no end), a converted volume of several frames (FS-671), a Talairach transform
+#: that failed to load (FS-672); a written volume without frames (FS-441; §104, §105)
+BOTH19 = BOTH15 + ",FS-657,FS-658,FS-661,FS-662,FS-666,FS-669,FS-671,FS-672,FS-441"
 #: Part 30: MRIreadEx of a frame below -1 (FS-1489: read outside the volume, a crash; §134)
 BOTH30 = BOTH15 + ",FS-1489"
 #: Part 16: a start frame that is no number (FS-645, memory contents), the ``.mat`` reader's and the pair reader's of
@@ -7820,6 +7824,22 @@ class Gen:
             L.append(f"mrd 2 1 {nm('w/' + 'q' * (k - 2) + '.img')} -")
         for k in (980, 991, 992, 993, 996):
             L.append(f"+zpi=3 mrd 2 1 {nm('w/' + 'q' * (k - 2))} -")
+        # a series of one file whose header has several frames, of more files than its header's frames; one column
+        for ext, nf, files in (((3, 2, 1), 2, 1), ((3, 2, 1), 0, 1), ((3, 2, 1), 5, 2), ((1, 6, 1), 1, 1), ((1, 6, 1), 1, 2), ((6, 1, 1), 1, 3)):  # fmt: skip
+            hh = self.ahdr16("<", fd(ext, nf, 4))
+            fs = ",".join(f"{fe(f'w/s{i:03d}.hdr', hh)},{fe(f'w/s{i:03d}.img', v6)}" for i in range(1, files + 1))  # fmt: skip
+            L.append(f"+zpi=3 mrd 2 1 {nm('w/s')} {fs}")
+            L.append(f"+zpi=3 mrh 2 1 {nm('w/s')} {fs}")
+        # a series of pairs whose first header is a pair's by its magic and does not read (FS-651)
+        for mg in (b"ni2\0", b"ni1\0"):
+            hh = nh[:344] + mg if mg == b"ni2\0" else nh[:70] + b"\x01\0" + nh[72:]
+            fs = ",".join(f"{fe(f'w/s{i:03d}.hdr', hh)},{fe(f'w/s{i:03d}.img', v6)}" for i in (1, 2))  # fmt: skip
+            L.append(f"+zpi=3 mrd 2 1 {nm('w/s')} {fs}")
+        # the fields the reader does not look at: the dimension count, the bits of a voxel
+        for d0 in (3, 0, -1, 7, 1024):
+            add({**fd((3, 2, 1), 1, 4), "dim": [d0, 3, 2, 1, 1, 0, 0, 0]}, v6)
+        for bp in (0, 8, 32, -16):
+            add({**fd((3, 2, 1), 1, 4), "bitpix": bp}, v6)
         # -- the writers
         V = "V3/2/2/2/4/1/-/-"
         for t in (2, 16):
@@ -7953,7 +7973,9 @@ class Gen:
             if r.random() < 0.05:
                 b[r.randrange(12)] = 0x7FC00000
             t.append(be32(31) + self.mtag33(b))
-        if r.random() < 0.08:
+        if (
+            r.random() < 0.08 and not inv
+        ):  # its bytes are read as tags: a 0 among them ends the reading
             t.append(be32(r.choice([3, 7, 99])) + be64(r.choice([0, 4])) + bytes(r.choice([0, 4])))
         r.shuffle(t)
         return b"".join(t) + (be32(0) if r.random() < 0.3 else b"")
@@ -7984,7 +8006,7 @@ class Gen:
             )
             if r.random() < 0.04 and not inv:
                 d = d[: r.randrange(len(d))]
-            name = r.choice(["w/a.m3z", "w/a.m3z", "w/a.m3d", "w/a.dat"])
+            name = r.choice(["w/a.m3z"] * 13 + ["w/a.m3d"] * 6 + ["w/a.dat"])
             h = name.encode().hex()
             F = (f"G{h}:{0 if inv else r.choice([0] * 9 + [r.randint(1, 60)])}" if name == "w/a.m3z" and r.random() < 0.7 else f"F{h}") + f":{len(d)}+0:{d.hex()}"  # fmt: skip
             ask = name + fr + ("@m3z" if name.endswith("dat") else "")
@@ -8092,6 +8114,11 @@ class Gen:
         g[21] = ([0] * 6, g[21][1])
         for f in ("", "#16", "#19", "#24", "#7"):
             add(self.m3z33(ext, g, geo + lab), f)
+        # the nodes at their atlas voxels: every volume exactly 1
+        for f in ("", "#16", "#17", "#19", "#20", "#21", "#22", "#24"):
+            same = [([*g_[0][:3], *g_[0][:3]], g_[1]) for g_ in grid(ext)]
+            add(self.m3z33(ext, same), f)
+            add(self.m3z33(ext, same, aff), f)
         # each kind of tag alone and in other orders, unknown tags, FS_SKIP_TAGS, the debugging lines
         for t in (b"", be32(0) + lab, lab, geo, aff, ty(1), ty(2), geo + ty(1), ty(1) + geo, geo + ty(1) + aff, ty(7) + geo, lab + lab, geo + geo, aff + aff,
                   be32(3) + be64(4) + b"abcd" + lab, be32(99) + be64(0) + lab, be32(1) + be32(5), be32(30) + be32(3) + b"ab\0", be32(12), be32(10), be32(11), be32(31), be32(12) + bytes(10), geo[:300], aff[:900]):  # fmt: skip
@@ -8151,6 +8178,294 @@ class Gen:
         for f in ("", "#13", "#16"):
             L.append(f"{sd}mrd -1 1 {nm(f'w/a.mgh{f}@m3z')} {fe('w/a.mgh', bad)}")
         return [Batch("irules33", "irules33", alarm10(L), both=BOTH33, slot=SLOT6)]
+
+    # -- part 19 (§104 to §106): COR folders, bshort and bfloat volumes read and written
+    @staticmethod
+    def fentry(name: str, data: bytes) -> str:
+        return f"F{name.encode('latin-1').hex()}:{len(data)}+0:{data.hex()}"
+
+    #: COR-.info's lines in the writer's order: the name and an ordinary value
+    INFO19 = (
+        ("imnr0", "1"), ("imnr1", "2"), ("ptype", "2"), ("x", "3"), ("y", "2"), ("fov", "0.003"), ("thick", "0.001"), ("psiz", "0.001"), ("locatn", "0"),
+        ("strtx", "-0.0015"), ("endx", "0.0015"), ("strty", "-0.001"), ("endy", "0.001"), ("strtz", "-0.001"), ("endz", "0.001"), ("tr", "2.500000"), ("te", "0.003000"), ("ti", "0.900000"),
+        ("flip angle", "8.000000"), ("ras_good_flag", "1"), ("x_ras", "-1.000000 0.000000 0.000000"), ("y_ras", "0.000000 0.000000 -1.000000"), ("z_ras", "0.000000 1.000000 0.000000"), ("c_ras", "5.100000 -2.250000 7.000000"),
+    )  # fmt: skip
+    REQUIRED19 = frozenset(("imnr0", "imnr1", "ptype", "x", "y", "thick", "psiz", "strtx", "endx", "strty", "endy", "strtz", "endz"))  # fmt: skip
+
+    def icor(self) -> list[Batch]:
+        """§104: COR folders of 1 to 4 slices read by every form of the name, whole or as a header: headers with other
+        numbers, missing, repeated or bare lines, transforms, slices cut or missing."""
+        r = self.rng("icor")
+        L = []
+        for _ in range(360):
+            a, n = r.choice([1, 1, 1, 0, 3, -1]), r.randint(1, 4)
+            w, h = r.randint(1, 5), r.randint(1, 4)
+            val = {
+                "imnr0": str(a), "imnr1": str(a + n - 1), "x": str(w), "y": str(h),
+                "thick": r.choice(["0.001", "0.001", "0.002", "1e-3", "0.0015"]), "psiz": r.choice(["0.001", "0.001", "0.0009375"]),
+                "ptype": r.choice(["2", "2", "2", "0"]), "ras_good_flag": r.choice(["1", "1", "0"]),
+                "flip angle": r.choice(["8.000000", "0.000000", "7", "-12.5", "x", ""]),
+                "tr": r.choice(["2.5", "0", "nan", "1e40", "abc"]), "fov": r.choice(["0.003", "0.256", "1e3x"]),
+            }  # fmt: skip
+            lines = [(k, val.get(k, v)) for k, v in self.INFO19]
+            c = r.random()
+            if c < 0.12:
+                lines.pop(r.randrange(len(lines)))
+            elif c < 0.2:
+                i = r.randrange(len(lines))
+                lines.insert(r.randrange(len(lines)), (lines[i][0], r.choice(["7", "0.5", "", "zz", "-3.5e-3"])))  # fmt: skip
+            elif c < 0.25:
+                i = r.randrange(len(lines))
+                lines[i] = (lines[i][0], "")
+            elif c < 0.3:
+                lines = [(k, v) for k, v in lines if k[1:] != "_ras"]
+            elif c < 0.33:
+                lines.insert(0, ("junk line", "1 2 3"))
+            files = [self.fent("D", "w/c")]
+            if r.random() < 0.3:
+                x = r.choice(["t.xfm", "t.xfm", "none.xfm", "/no/such.xfm", "../t2.xfm"])
+                lines.append((r.choice(["xform", "transform"]), x))
+                if x == "t.xfm":
+                    files.append(self.fentry("w/c/t.xfm", self.xfm_text(r)))
+                elif x == "../t2.xfm":
+                    files.append(self.fentry("w/t2.xfm", self.xfm_text(r)))
+                elif r.random() < 0.5:
+                    files += [self.fent("D", "w/transforms"), self.fentry("w/transforms/talairach.xfm", self.xfm_text(r))]  # fmt: skip
+            text = "".join(f"{k} {v}\n" for k, v in lines)
+            if r.random() < 0.04:
+                text = text[:-1]
+            files.append(self.fentry("w/c/COR-.info", text.encode()))
+            for i in range(n):
+                v = bytes(r.randrange(256) for _ in range(w * h))
+                k = r.random()
+                if k < 0.02:
+                    continue
+                files.append(self.fentry(f"w/c/COR-{a + i:03d}", v[: r.randrange(len(v))] if k < 0.04 else v + b"zz" if k < 0.08 else v))  # fmt: skip
+            nm = r.choice(["w/c"] * 6 + ["w/c/", "w/c/", "w/c/COR-001", "w/c/COR-.info", "w/c/x", "w/none", "w/c#0", "w/c@cor"])  # fmt: skip
+            p = (
+                "+gdiag=10000040 "
+                if r.random() < 0.1
+                else "+gdiag=40 "
+                if r.random() < 0.05
+                else ""
+            )
+            x = "mrd" if r.random() < 0.75 else "mrh"
+            L.append(f"{p}{x} {r.choice([-1, 0])} 1 {xs(nm.encode())} {','.join(files)}")
+        return [Batch("icor", "icor", alarm10(L), both=BOTH19, slot=SLOT6)]
+
+    def bhdr19(self, r: random.Random, w: int, h: int, d: int, f: int) -> bytes:
+        """A ``.bhdr`` file: every line form, some lines missing, unknown, repeated or without a number."""
+        num = lambda: f"{r.choice([0, 1, -1, 5.5, -32.25, 120, 1e-3]):f}"  # noqa: E731
+        rows = [("cols", str(w)), ("rows", str(h)), ("nslices", str(d)), ("n_time_points", str(f)), ("slice_thick", r.choice(["1.000000", "3.5"]))]  # fmt: skip
+        ext = {
+            "top_left": (0.0, 0.0),
+            "top_right": (float(w), 0.0),
+            "bottom_right": (float(w), float(h)),
+        }
+        o = [r.uniform(-50, 50) for _ in range(3)]
+        for k, (a, b) in ext.items():
+            for i, c in enumerate("ras"):
+                q = o[i] + (a if i == 0 else 0.0) + (-b if i == 2 else 0.0)
+                rows.append((f"{k}_{c}", f"{q:f}" if r.random() < 0.95 else num()))
+        rows += [(f"normal_{c}", v) for c, v in zip("ras", ("0.000000", "1.000000", "0.000000"), strict=True)]  # fmt: skip
+        rows += [("image_te", "0.003"), ("image_tr", r.choice(["2.000000", "", "x"])), ("image_ti", "0.9"), ("flip_angle", "0.157")]  # fmt: skip
+        for _ in range(r.choice([0, 0, 0, 1, 2])):
+            i = r.randrange(len(rows))
+            k = r.random()
+            if k < 0.4:
+                rows.pop(i)
+            elif k < 0.6:
+                rows[i] = (rows[i][0], "")
+            elif k < 0.8:
+                rows.insert(i, ("comment", "7"))
+            else:
+                rows.append((rows[i][0], num()))
+        t = "".join(f"{k:>16s}: {v}\n" for k, v in rows)
+        return (t if r.random() < 0.95 else t[:-1]).encode()
+
+    def ibvl(self) -> list[Batch]:
+        """§105: bshort and bfloat volumes of 1 to 3 slices read by every form of the name, with and without a geometry
+        file, in both byte orders, headers and slices damaged."""
+        r = self.rng("ibvl")
+        L = []
+        for _ in range(360):
+            fl = r.random() < 0.5
+            ex = "bfloat" if fl else "bshort"
+            st = r.choice(["b", "b", "x_y", "b.c"])
+            w, h, d, f = r.randint(1, 4), r.randint(1, 3), r.randint(1, 3), r.choice([1, 1, 2, 3])
+            le = r.random() < 0.4
+            files = []
+            for i in range(d):
+                t = f"{h} {w} {f} {int(le)}\n"
+                k = r.random()
+                if k < 0.03:
+                    t = r.choice([f"{h} {w}\n", f"{h} {w} {f}\n", f"{h}  {w}\n{f}\t{int(le)}", "", f"{h} {w} {f} 7"])  # fmt: skip
+                n = w * h * f
+                o = "<" if le else ">"
+                v = b"".join(struct.pack(o + "I", self.fbit(r)) for _ in range(n)) if fl else b"".join(struct.pack(o + "h", r.randint(-32768, 32767)) for _ in range(n))  # fmt: skip
+                q = r.random()
+                if q < 0.03:
+                    v = v[: r.randrange(len(v))]
+                if q >= 0.985:
+                    continue
+                files += [self.fentry(f"w/{st}_{i:03d}.hdr", t.encode()), self.fentry(f"w/{st}_{i:03d}.{ex}", v)]  # fmt: skip
+            if r.random() < 0.5:
+                files.append(self.fentry(f"w/{st}.bhdr", self.bhdr19(r, w, h, d, f)))
+            t = 9 if fl else 8
+            nm, t = r.choice([(f"w/{st}_000.{ex}", -1), (f"w/{st}_000.{ex}", -1), (f"w/{st}.{ex}", t), (f"w/{st}_001.{ex}", -1), (f"w/{st}_.{ex}", -1), (f"w/{st}", t), (f"w/{st}.bhdr", -1), (f"w/{st}.bhdr", 23), ("w/none.bshort", -1)])  # fmt: skip
+            p = "+gdiag=10000040 " if r.random() < 0.08 else ""
+            L.append(f"{p}{'mrd' if r.random() < 0.8 else 'mrh'} {t} 1 {xs(nm.encode())} {','.join(files) or '-'}")  # fmt: skip
+        return [Batch("ibvl", "ibvl", alarm10(L), both=BOTH19, slot=SLOT6)]
+
+    def iwcb(self) -> list[Batch]:
+        """§104 and §105: volumes written as COR folders, bshort, bfloat and bhdr files (part 14's kinds of volumes)."""
+        r = self.rng("iwcb")
+        L = []
+        for _ in range(400):
+            t = r.choice([0, 0, 0, 8, 8, 9, 9, 23])
+            f = "-"
+            if t == 0:
+                nm = r.choice(["w/c", "w/c", "w/c/", "w/new/c", "w/f"])
+                f = self.fentry("w/f", b"x") if nm == "w/f" else self.fent("D", "w/c") if r.random() < 0.3 else "-"  # fmt: skip
+                v = self.nvol14(r, types=(0, 0, 0, 0, 0, 0, 0, 4, 1, 3))
+                if v[0] == "V" and r.random() < 0.8:  # as many frames as COR holds
+                    q = v.split(" ", 1)
+                    e = q[0].split("/")
+                    if e[3] != "1" and "frm:" not in v and "vox:" not in v:
+                        e[3] = "1"
+                        v = " ".join(["/".join(e), *q[1:]])
+            else:
+                ex = {8: "bshort", 9: "bfloat", 23: "bhdr"}[t]
+                nm = r.choice([f"w/o.{ex}", f"w/o_000.{ex}", "w/o", "w/o_000", f"w/no/o.{ex}", f"w/a_b.{ex}"]) if t != 23 else r.choice(["w/o.bhdr", "w/o.bhdr", "w/o_000.bhdr", "w/no/o.bhdr"])  # fmt: skip
+                v = self.nvol14(r, types=(4, 4, 3, 3, 3, 0, 1, 10))
+                q = v.split(" ", 1)
+                e = q[0].split("/")
+                own = {8: "4", 9: "3", 23: r.choice("34")}[t]
+                if e[4] != own and r.random() < 0.9 and "frm:" not in v and "vox:" not in v:
+                    e[3] = "1"  # a converted volume of several frames: FS-671
+                    v = " ".join(["/".join(e), *q[1:]])
+            p = "+env=BFILE_LITTLE_ENDIAN=1 " if t and r.random() < 0.3 else ""
+            if r.random() < 0.08:
+                p += "+gdiag=10000040 "
+            L.append(f"{p}mwx {t} -1 {xs(nm.encode())} {f} {v}")
+        return [Batch("iwcb", "iwcb", alarm10(L), both=BOTH19)]
+
+    def irules19(self) -> list[Batch]:
+        """Fixed cases of §104 and §105: each header line alone missing, bare, repeated and in another form; the flip line's
+        column; the transform's places; the folder's names; slices missing and cut; the slice numbers' forms; the
+        bvolumes' stems, orders, counts and geometry lines; the writers' names, types, orientations and slice numbers."""
+        L = []
+        nm = lambda s: xs(s.encode())  # noqa: E731
+        F = self.fentry
+        base = [f"{k} {v}\n" for k, v in self.INFO19]
+        sl = [F(f"w/c/COR-{i:03d}", bytes(range(10 * i, 10 * i + 6))) for i in (1, 2)]
+        d = self.fent("D", "w/c")
+
+        def cor(lines: list[str], how: str = "mrd 0 1", name: str = "w/c", more: list[str] | None = None, pre: str = "") -> None:  # fmt: skip
+            files = [
+                d,
+                F("w/c/COR-.info", "".join(lines).encode()),
+                *(sl if more is None else more),
+            ]
+            L.append(f"{pre}{how} {nm(name)} {','.join(files)}")
+
+        cor(base)
+        cor(base, "mrh 0 1")
+        for i, (k, v) in enumerate(self.INFO19):
+            cor(base[:i] + base[i + 1 :])
+            for q in (
+                k,
+                f"{k} ",
+                f"{k}\t{v}",
+                f" {k} {v}",
+                f"{k}  {v} trailing",
+                f"{k} zz",
+                f"{k} 1e-3",
+            ):
+                cor([*base[:i], q + "\n", *base[i + 1 :]])
+            cor([*base, f"{k} {v.split()[0]}9\n"])
+        cor([])
+        cor([x for x in base if x.split()[0] not in self.REQUIRED19])
+        cor([x for x in base if "_ras " not in x], pre="+gdiag=10000040 ")
+        cor([x for x in base if "_ras " not in x])
+        for q in ("flip angle 90", "flip angl 90", "flip       90", "flip 90", "flip 12345678901", "flip_angle 90", "flip angle", "flip"):  # fmt: skip
+            i = 18
+            cor([*base[:i], q + "\n", *base[i + 1 :]])
+            cor([*base, q + "\n"])
+        xfm = b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n 1 0 0 1.5\n 0 1 0 -2\n 0 0 1 3;\n"
+        for word in ("xform t.xfm", "transform t.xfm", "xform", "xform none.xfm", "xform t.xfm extra", "xform /no/t.xfm"):  # fmt: skip
+            for side in ([], [F("w/c/t.xfm", xfm)], [self.fent("D", "w/transforms"), F("w/transforms/talairach.xfm", xfm)], [F("w/c/t.xfm", b"nothing")]):  # fmt: skip
+                cor([*base, word + "\n"], more=[*sl, *side])
+        for n in ("w/c", "w/c/", "w/c//", "w/c/COR-001", "w/c/COR-.info", "w/c/COR-", "w/c/none", "w/none", "w/none/", "w/f", "w/f/x", "w/c/COR-001/"):  # fmt: skip
+            for t in (-1, 0):
+                cor(base, f"mrd {t} 1", n, [*sl, F("w/f", b"x")])
+        cor(base, more=[])
+        cor(base, more=sl[:1])
+        cor(base, more=[sl[0], F("w/c/COR-002", b"abc")])
+        for a, b in ((0, 1), (-1, 0), (999, 1000), (2, 1), (1, 1), (5, 3)):
+            t = [f"imnr0 {a}\n", f"imnr1 {b}\n", *base[2:]]
+            cor(t, more=[F(f"w/c/COR-{i:03d}", bytes(range(6))) for i in range(a, b + 1)])
+        # bvolumes
+        S = struct.pack
+        sv = {i: S(">6h", *range(10 * i, 10 * i + 6)) for i in range(3)}
+        fv = {i: S(">6f", *(10.5 * i + k for k in range(6))) for i in range(3)}
+        hd = b"2 3 1 0\n"
+
+        def bv(files: list[str], name: str = "w/b_000.bshort", how: str = "mrd -1 1", pre: str = "") -> None:  # fmt: skip
+            L.append(f"{pre}{how} {nm(name)} {','.join(files) or '-'}")
+
+        def slices(s: str, ex: str, ns: tuple[int, ...] = (0, 1), h: bytes = hd) -> list[str]:
+            v = sv if ex == "bshort" else fv
+            return [
+                x for i in ns for x in (F(f"w/{s}_{i:03d}.hdr", h), F(f"w/{s}_{i:03d}.{ex}", v[i]))
+            ]
+
+        geom = b"".join(b"%16s: %s\n" % (k, v) for k, v in (
+            (b"cols", b"3"), (b"rows", b"2"), (b"nslices", b"2"), (b"n_time_points", b"1"), (b"slice_thick", b"2.5"), (b"top_left_r", b"10"), (b"top_left_a", b"-20"), (b"top_left_s", b"30"),
+            (b"top_right_r", b"4"), (b"top_right_a", b"-20"), (b"top_right_s", b"30"), (b"bottom_right_r", b"4"), (b"bottom_right_a", b"-20"), (b"bottom_right_s", b"27"),
+            (b"normal_r", b"0"), (b"normal_a", b"1"), (b"normal_s", b"0"), (b"image_te", b"0.003"), (b"image_tr", b"2"), (b"image_ti", b"0.9"), (b"flip_angle", b"0.157")))  # fmt: skip
+        for ex in ("bshort", "bfloat"):
+            for h in (hd, b"2 3 1 1\n", b"2 3 1\n", b"2 3\n", b"", b"2 3 1 0", b" 2\n3\n1\n0\n", b"3 2 1 0\n", b"2 3 2 0\n", b"2 3 0 0\n", b"-1 3 1 0\n", b"2 3 1 -5\n"):  # fmt: skip
+                bv(slices("b", ex, h=h), f"w/b_000.{ex}")
+                bv([*slices("b", ex, h=h), F("w/b.bhdr", geom)], f"w/b_000.{ex}")
+            for n in (f"w/b.{ex}", f"w/b_000.{ex}", f"w/b_001.{ex}", f"w/b_.{ex}", f"w/b_0000.{ex}", f"w/b_00.{ex}", f"w/_000.{ex}", f"w/.{ex}", "w/b.bhdr", f"w/none_000.{ex}"):  # fmt: skip
+                bv(slices("b", ex), n)
+                bv([*slices("b", ex), F("w/b.bhdr", geom)], n)
+                bv([*slices("b", ex), F("w/b.bhdr", geom)], n, "mrh -1 1")
+            bv(slices("b", ex, (0, 2)), f"w/b_000.{ex}")
+            bv([F("w/b_000.hdr", hd)], f"w/b_000.{ex}")
+            bv(slices("b", ex)[1:], f"w/b_000.{ex}")
+        for i, ln in enumerate(geom.split(b"\n")[:-1]):
+            g = geom.split(b"\n")[:-1]
+            k = ln.split(b":")[0]
+            for q in (None, k + b":", k + b": zz", k.strip() + b": 1", k + b":7", k + b" : 7"):
+                t = b"\n".join(g[:i] + ([] if q is None else [q]) + g[i + 1 :]) + b"\n"
+                bv([*slices("b", "bshort"), F("w/b.bhdr", t)])
+        for t in (b"", b"\n", geom[:-1], geom.replace(b"\n", b"\r\n"), b"\0\n" + geom):
+            bv([*slices("b", "bshort"), F("w/b.bhdr", t)])
+        bv(slices("b", "bshort"), pre="+gdiag=10000040 ")
+        # the writers
+        for t, names in ((0, ("w/c", "w/c/", "w/f", "w/no/c", "ro/c")), (8, ("w/o.bshort", "w/o_000.bshort", "w/o", "w/o_000", "w/o_12.bshort", "w/_000.bshort", "w/no/o.bshort")), (9, ("w/o.bfloat", "w/o_001.bfloat", "w/o.bshort")), (23, ("w/o.bhdr", "w/o_000.bhdr", "w/o.b.bhdr"))):  # fmt: skip
+            for n in names:
+                for ty in (0, 4, 3, 1, 2, 10):
+                    if t == 0 and ty != 0 and n != "w/c":
+                        continue
+                    L.append(
+                        f"mwx {t} -1 {nm(n)} {F('w/f', b'x')} V3/2/2/{2 if ty == {8: 4, 9: 3, 23: 4}.get(t) else 1}/{ty}/1/-/-"
+                    )
+        for t, n in ((0, "w/c"), (8, "w/o.bshort"), (9, "w/o.bfloat"), (23, "w/o.bhdr")):
+            ty = {0: 0, 8: 4, 9: 3, 23: 4}[t]
+            for p in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
+                c = [0.0] * 9
+                for k in range(3):
+                    c[3 * k + p[k]] = -1.0 if k == 1 else 1.0
+                g = ",".join(f"{to_f32bits(x):08x}" for x in (1.0, 2.0, 3.0, *c, 5.0, -6.0, 7.0))
+                L.append(f"mwx {t} -1 {nm(n)} - V3/2/2/1/{ty}/1/-/- geo:{g} scn:{to_f32bits(2300.0):08x},{f64bits(0.14):016x},{to_f32bits(2.98):08x},{to_f32bits(900.0):08x},{to_f32bits(256.0):08x} ras:1")  # fmt: skip
+            L.append(f"mwx {t} -1 {nm(n)} - H3/2/2/1/{ty}/1/-/-")
+            L.append(
+                f"mwx {t} -1 {nm(n)} - V3/2/2/1/{ty}/1/-/- xfm:{xs(b'/data/t.xfm')} cmd:{xs(b'x')}"
+            )
+        return [Batch("irules19", "irules19", alarm10(L), both=BOTH19, slot=SLOT6)]
 
 
 def alarm1(lines: list[str]) -> list[str]:
@@ -8362,6 +8677,10 @@ GROUPS = [
     "iana",
     "ianw",
     "irules16",
+    "icor",
+    "ibvl",
+    "iwcb",
+    "irules19",
     "irea",
     "irnn",
     "irules30",

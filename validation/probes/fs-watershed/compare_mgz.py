@@ -13,7 +13,7 @@ def main() -> int:
     a, b = sys.argv[1], sys.argv[2]
     try:
         x, y = nb.load(a), nb.load(b)
-    except Exception as e:  # noqa: BLE001 (a missing or unreadable file is the answer)
+    except Exception as e:  # a missing or unreadable file is the answer
         print(f"cannot read: {e}")
         return 1
     xa, ya = np.asarray(x.dataobj), np.asarray(y.dataobj)

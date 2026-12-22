@@ -1381,9 +1381,10 @@ fail). "Reads n bytes" fails on a shorter file; a failed open or read sets `errn
   `MR`; or the file opens and its first 4 bytes, big-endian, are `0x494d4746` (`IMGF`).
 - `is_ge_lx`: the file opens and its 4 bytes at offset 3,228 are `IMGF`.
 - `is_analyze`: a name with an extension: 1 if the extension is `img` (case-insensitive), else 0.
-  A name without one: `<name>.hdr` opens and gives 348 bytes; its length (in bytes) equals the
-  big-endian 32-bit integer at offset 0, the big-endian integer at offset 32 is 16,384 and the byte
-  at offset 38 is `r`. (`<name>.hdr` of 1,024 bytes or more: FS-221.)
+  A name without one: `<name>.hdr` opens and gives 348 bytes; the **file's** whole length (its size
+  in bytes, not the 348 bytes read) equals the big-endian 32-bit integer at offset 0, the big-endian
+  integer at offset 32 is 16,384 and the byte at offset 38 is `r` (a `.hdr` of 400 bytes whose first
+  integer is 348 gives 0; observed). (`<name>.hdr` of 1,024 bytes or more: FS-221.)
 - `is_mnc`: extension `mnc` (case-insensitive); or extension `gz` and the name ends with `.mnc.gz`
   (case-insensitive) counted from the dot before the last one (from the name's start when there is
   none); or the file opens and its first 3 bytes are `CDF`. FS-222: a name whose only dot is its
@@ -1431,8 +1432,11 @@ fail). "Reads n bytes" fails on a shorter file; a failed open or read sets `errn
 `checkBrukerFiles(name, flag)`: 1 when `name` exists and is a folder holding `method`, `acqp`,
 `pdata/1/2dseq`, `pdata/1/d3proc` and `pdata/1/reco` (checked in that order by status queries;
 the five full names are given back, those built before a failure included); else 0 at the first
-failure (its `errno` kept). With `flag` on: `ERROR: could not stat <name>.` or `ERROR: <name> is not
-a directory.` (standard error, a newline), `INFO: directory <name> ` and then, for each file found,
+failure (its `errno` kept). With `flag` on: for the folder `ERROR: could not stat <name>.` or `ERROR:
+<name> is not a directory.`, and for the first of the five files whose status query fails `ERROR: could
+not stat <f>.` with that file's full name (`ERROR: could not stat w/s.d/b/acqp.` for a folder `w/s.d/b`
+holding `method` alone; observed) (standard error, each with a newline); `INFO: directory <name> ` once
+the folder is found, and then, for each file found,
 `INFO:    method <f>`, `INFO:      acqp <f>`, `INFO:     2dseq <f> `, `INFO:    d3proc <f> ` and,
 for the reco file, `INFO:    d3proc <f> ` again (standard output, each with a newline). A full name
 of 512 bytes or more: FS-221. `is_bruker(name)`: 0 when the status query fails (`errno` kept) or
@@ -1466,7 +1470,12 @@ pixel size and the field of view are **floats** (two words from that byte offset
 ## 32. The DICOM format probe
 
 **FreeSurfer's DICOM reader** is CTN 3.0.6's (the main package's port of it, `larmorx_io::dicom`, open to a clean room) with
-FreeSurfer's two changes: the "Data Element ... longer" message's longer text and FS-94's swap. The
+FreeSurfer's two changes: the "Data Element ... longer" message's longer text and FS-94's swap. That
+condition's text (CTN's `DCM_ELEMENTLENGTHERROR`) is, in FreeSurfer's copy, `DCM Data Element (%04x
+%04x) longer (%ld) than remaining length (%ld) of`, then **36 blanks**, then `data in stream or file in
+%s` (CTN's own text has one blank there): a cut part-10 file whose group-length element (0002,0010)
+asks for 18 bytes where 14 remain prints `DCM Data Element (0002 0010) longer (18) than remaining length
+(14) of` + 36 blanks + `data in stream or file in readFile` when the stack is dumped (observed). The
 reader keeps a process-wide condition stack; `COND_DumpConditions` prints it to standard error, bottom
 first, each entry's code as 8 hexadecimal columns (`%8x`), a space, its text's bytes as they are and
 a newline, then empties it.
@@ -1476,9 +1485,11 @@ without anything else, unless `FS_DICOM_DEBUG` is set (any value), which also pr
 order: the name is remembered (answer 0 so far); with debugging `Entering IsDICOM (<name>)`; a file
 that does not open for reading → 0 (`errno` from the open kept); a folder → 0; with debugging
 `Opening <name> as part10`; the stack is emptied; the file is opened as a part-10 file with VR
-mismatches accepted; if that fails, with debugging the condition's name (`DCM_NORMAL`,
+mismatches accepted; if that fails and debugging is on: the condition's name (`DCM_NORMAL`,
 `DCM_ILLEGALOPTION`, `DCM_OBJECTCREATEFAILED`, `DCM_FILEOPENFAILED`, `DCM_FILEACCESSERROR`,
-`DCM_ELEMENTOUTOFORDER`, or `DCMPrintCond: <code as int> unrecognized`) and the stack dumped. Then,
+`DCM_ELEMENTOUTOFORDER`, or `DCMPrintCond: <code as int> unrecognized`) and then the stack dumped
+(both with debugging only: without it nothing is printed or dumped here, and the stack is emptied at
+the end anyway; the later attempts print their failures' names, with debugging, and never dump). Then,
 while the open has failed: the object closed (an empty handle pushes CTN's "NULL object" condition),
 with debugging `Opening as littleendian` (then `bigendian`, then `format conversion`), the file
 opened as a bare data set in implicit little endian (then big endian, then with format conversion
@@ -1488,8 +1499,10 @@ All debugging lines go to standard output with a newline. (A name of 1,024 bytes
 
 **`IsSiemensDICOM(name)`**: 0 if `IsDICOM` says no. Then the object is opened again by the same
 four attempts (`IsDICOM` asked first: its kept answer, or with debugging its steps again; if it
-says no, `ERROR: <name> is not a dicom file` on standard error; the stack is not emptied between
-attempts; if no attempt succeeds the stack is dumped and the program exits with status 1; neither
+says no, `ERROR: <name> is not a dicom file` on standard error; the four attempts themselves print
+nothing, with or without debugging (no step lines, no condition names); the stack is not emptied
+between attempts, so the failed attempts' conditions stay on it (a later dump shows them); if no
+attempt succeeds the stack is dumped and the program exits with status 1; neither
 happens when `IsDICOM` has just said yes for an unchanged file). The Manufacturer element (0008,0070) is looked up in the object's top level (its
 first group 0008, its first element of that tag):
 - missing: CTN's condition "Requested element (8 70) not found in DCM_GetElementVM" is pushed, the
@@ -1622,8 +1635,11 @@ division truncating toward zero, products and sums wrapping at 32 bits.
   `rmos < 0` or `rmos >= nrmos`, else 0; returns 0. On a return of 1 nothing is written.
 - `MosSS2VolSS(cmos, rmos, ncmos, nrmos, ncvol, nrvol, nsvol, &cvol, &rvol, &svol, oob)`: the same
   two checks with the name `MosSS2Vol` in the messages; then `cvol = cmos % ncvol`, `rvol = rmos %
-  nrvol`, `svol = cmos / ncvol + (rmos / nrvol) * (ncmos / ncvol)`; `oob` 1 when `cvol` is outside
-  `0 .. ncvol - 1`, `rvol` outside `0 .. nrvol - 1` or `svol` outside `0 .. nsvol - 1`; returns 0.
+  nrvol`, `svol = cmos / ncvol + (rmos / nrvol) * (ncmos / ncvol)`; `oob` 1 when `cvol < 0`, `cvol >=
+  ncvol`, `rvol < 0`, `rvol >= nrvol`, `svol < 0` or `svol >= nsvol`, else 0; returns 0. Both
+  functions' bounds are these comparisons, with no subtraction (no `n - 1` that could wrap): a slice
+  count `nsvol` of -2147483648 puts every slice outside (`MosSS2VolSS(21, 41, 21, 42, 7, 7,
+  -2147483648)` gives `oob` 1; observed).
 - A division by zero (`ncvol` or `nrvol` 0; for `VolSS2MosSS` also `ncmos / ncvol` 0, that is `ncmos`
   0) or of -2147483648 by -1 crashes FreeSurfer (`SIGFPE`, FS-229). Both modes: the error text
   `ERROR: <function>: the image (<ncvol> x <nrvol>) cannot tile the mosaic (<ncmos> x <nrmos>)` and a

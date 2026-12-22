@@ -439,6 +439,11 @@ PYTHONPATH=validation/src scripts/orchestration/boxed.sh 8 python -P \
   --candidate <the candidate> --scratch <scratch>/io --mode reproduce   # then --mode fix
 ```
 
+**One scratch folder per run.** The probe writes its fixture and its case files into `<scratch>/work` and the loop its
+batches into `<scratch>/batch`: two loops running at once in the same scratch folder overwrite each other's files, the
+probe then answers `probe: cannot write a data file` or reads the other's file, and the oracle-output cache keeps those
+answers (relay 39 met 13 such entries for `imat4`, `imat5`, `imatz` and `irules5`, and disputed them).
+
 Since relay 25 of the spec finisher the loop starts every probe run without address-space randomization (`setarch
 -R`, util-linux's). With randomization, a few lines whose result depends on an address FreeSurfer left in memory it
 never wrote (a crash or not, an error or a table, as that memory's sign decides) came out the same in all four runs in
@@ -737,3 +742,14 @@ Part 3's groups (relay 26 of the spec finisher):
   environment-size lines (`irules2`'s FS-189, one `imat4`) and four calls that reached the alarm while the machine's load
   was 30 to 160 (nine agents at once), none of them unexplained when run again (logs
   `oracles/logs/fs-io-probe-r38-{final,oldbuild,seed13diff,rerun}-2026-12-22.log`).
+- Relay 39 (2026-12-22), the prebuilt probe from `94b2848f` (parts 1 to 12, `53fec4ce...`; one rebuild for parts 11 and
+  12): part 11's four groups (981 calls: `imwr` 400 with 0 memory or crash lines and 25 exits, `imwrw` 200 with 0,
+  `ilps` 300 with 119 crash lines, `loadfsPointSet`'s exceptions, `irules11` 81 with 28 and 2 exits) and part 12's four
+  (1,038 calls: `ilcv` 500 with 5 memory lines and 93 exits, `imwf` 200 with 0 and 78 exits, `imwfw` 150 with 0 and 50
+  exits, `irules12` 188 with 8 and 39 exits), and parts 1 to 10, in five passes at seed 7 that agree on every group;
+  seed 13 without the cache (the spec's §86.2 and §89.2). Parts 1 to 10: 48 of their 55 hashes unchanged; `iread`,
+  `irules1`, `ifst`, `irules2`, `imat4` and `irules5` changed on memory lines only, `irules9` on three memory lines and
+  FS-420's two (the structure at which the probe's address space is full); the spec's §86.1 gives their new hashes.
+  `licence_reach.py`: `mwf` joins `LICENCE_COMMANDS`, `lcv` cannot reach the check. The probe as its own candidate over
+  all twelve parts (23,664 calls): no unexplained line in either mode (logs
+  `oracles/logs/fs-io-probe-r39-{final2,seed13diff}-2026-12-22.log`).

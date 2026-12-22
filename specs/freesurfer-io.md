@@ -35,11 +35,17 @@ hashes checked on the rebuilt probe, six moved on memory lines only; §65 to §7
 against the probe's lines: the head schemas' `schema` line, the rest as written). **Part 10 (§75-82, fs.labels'
 registration files' rest, labels, control points, annotation tables, point sets) by its relay 38 (2026-12-22)**, the
 same way (§82's plan on the same probe, rebuilt with part 10's commands; §77's transform that does not read and the
-label's other fields, §79's floats stated). Each part says which of its
-functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65: none). Only the
+label's other fields, §79's floats stated). **Part 11 (§83-86, volumes written by name and by type, point-set files
+read) and part 12 (§87-89, a label's coordinates converted, one frame of a volume written) by its relay 39
+(2026-12-22)**, the same way (§86's and §89's plans on the same probe, rebuilt once with both parts' commands; parts 1
+to 10's hashes checked on it, §86.1; §84's names of several volumes and `errno`, §85's order, exceptions and `errno`,
+§87's order of the checks, exits and messages stated). **GIFTI files are not in part 11**: §83's reader and §84's GIFTI
+writer (which records the user's name and the time) belong to fs.surfio (`specs/freesurfer-surfio.md` §107 to §110) and
+are made ready there. The groups `imwrw` and `imwfw` go through part 13's writer (§90), which is not ready yet. Each part says which of its
+functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
-are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
-colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
+are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, §85 and §87,
+the text colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
 of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
@@ -3821,8 +3827,7 @@ abort ends with status 134).
 
 ## 86. Validation plan (part 11, black box)
 
-**NOT READY YET (work in progress of the spec finisher's relay 39, 2026-12-22: the reference runs and the numbers
-marked @@...@@ are missing; not for the clean room until the header lists part 11).** For §84 and §85 (§83's reader is
+Made ready for the clean room by the spec finisher's relay 39 (2026-12-22). For §84 and §85 (§83's reader is
 fs.surfio's, above). The replica's own checks (§86.6, the replica author's record) are not part of this plan.
 
 ### 86.1 The probe
@@ -3836,7 +3841,20 @@ writer's files are printed as the case folder's listing (part 10's form, with a 
 once without looking for any file (`licence_reach.py` on the rebuilt probe finds part 6's six commands, part 10's
 `rrm`, `mwr` and `mwt`, and part 12's `mwf`; the loop never gives them a diagnostic level above 0). The probe was
 rebuilt once for parts 11 and 12 (from commit 94b2848f, sha256 `53fec4ce...`; the build adds their calls); parts 1 to
-10's cases and their hashes were checked on it: @@OLDPARTS11@@
+10's cases and their hashes were checked on it: 48 of their 55 hashes are unchanged at
+seed 7 in five passes that agree on every group (through the cache with every entry re-run, twice from it, twice
+without it); the other seven changed only where the result is memory FreeSurfer never wrote or the probe's own size:
+`dump_diff.py` between their dumps from the previous build (440c8621, relay 38's, from the same path) and from this
+one finds no line that is memory in neither run for `iread`, `irules1`, `ifst`, `irules2`, `imat4` and `irules5` (49,
+6, 2, 58, 64 and 9 lines memory in both, 10, 2, 1, 2, 7 and 3 in one), and for `irules9` three lines memory in one
+run and two others, FS-420's tables of 2^20 and 2^20 + 1 places, whose message names the structure at which the
+probe's address space is full (982,407; 982,533 on the previous build: it moves with the probe's size, and both modes
+allow a candidate that notes FS-420). At seed 13 the same groups (`ifst` apart) and `imat5` and `ibkr` changed, on
+memory lines only (the same check: none memory in neither) **(observed**, 2026-12-22, logs
+`oracles/logs/fs-io-probe-r39-final2-2026-12-22.log` and `...-r39-seed13diff-...`**)**. The new reference hashes at
+seed 7: `iread` `5e816e15...`, `irules1` `06a25827...`, `ifst` `d3a854a3...`, `irules2` `84b650d8...`, `imat4`
+`e862bb56...`, `irules5` `0e58ceec...`, `irules9` `41d7b4a1...` (§9.2, §18.2, §39.2, §74.2 and §82.1 record the earlier
+builds' values).
 
 ### 86.2 The groups and their reference hashes
 
@@ -3846,7 +3864,19 @@ alarm met tiny writes). **(observed)** on the reference machine (glibc 2.35, Lin
 oracle-output cache (once with every entry re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice
 without it (2026-12-22, log `oracles/logs/fs-io-probe-r39-final2-2026-12-22.log`):
 
-@@TABLE11@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `imwr` | 84 | 400 | 0 | 25 | 0 | `c74f59b4863a1dbd82081ca208d84ec2a4e91c07fb4f711e757424a548451aee` |
+| `imwrw` | 84 (through 90) | 200 | 0 | 0 | 0 | `7125f375469e213fba4fda618ecf06ee01aa80ba03b59422a80832e4587cbeb3` |
+| `ilps` | 85 | 300 | 119 | 0 | 0 | `f4be60b25908802cc2bc7356c47743a77dda2e84641af026e10ce8e8724fcbf0` |
+| `irules11` | 84, 85 | 81 | 28 | 2 | 0 | `441ecde2b8eb96ad1f8fbab6e8f365ec7cd35260c8831786c1894391990000c3` |
+| all | | 981 | 147 | 27 | 0 | |
+
+(`irules11` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache, the same day:
+`imwr` `9fad118f...` (0 memory or crash), `imwrw` `6b831c67...` (0), `ilps` `95076496...` (115) (**(observed)**).
+
+The crash lines are `loadfsPointSet`'s exceptions (FS-433, `CRASH 6`) and FS-432's two names; no line depends on
+memory. The calls that end the program are the image files of depth 2 (exit 252).
 
 The groups: `imwr` (§84 without any writer: 400 lines, 35 % `mwr` of one volume (or a list of one) and 25 % `mwr` of
 two to four volumes to names that identify as a refused format (`.ima`, `.IMA`, `.MR`, `.otl`, `.OTL`, in a folder
@@ -3891,7 +3921,10 @@ of the calls that end the program, and every point's numbers bit for bit. FreeSu
 end by its exceptions are `CRASH 6` lines, which the loop allows whatever the candidate does: a candidate that ends
 them as FreeSurfer does under `reproduce` (the two lines, then an abort) makes them identical, and the clean room's
 own tests check the texts (§85); its tally's "FreeSurfer did not finish" for `ilps` and `irules11` under `--mode
-reproduce` then counts only the calls it ends otherwise. The probe as its own candidate: @@SELF11@@
+reproduce` then counts only the calls it ends otherwise. The probe as its own candidate: no unexplained difference
+in part 11 in either mode: its 981 lines identical in both **(observed**, 2026-12-22, log `oracles/logs/fs-io-probe-r39-final2-2026-12-22.log`**)**; the whole
+loop (parts 1 to 12, 23,664 calls) with `--mode reproduce` 23,270 identical, 2 FreeSurfer did not finish, 33 neither
+finished, 359 memory lines and none unexplained; with `--mode fix` 23,400, 0, 18, 246 and none.
 
 ### 86.4 The defects of part 11 (index)
 
@@ -4011,7 +4044,7 @@ GIFTI writer's `ERROR_BADFILE`, -5, for a missing folder), `reproduce` 0; the no
 
 ## 89. Validation plan (part 12, black box)
 
-@@READY12@@ The replica's own checks (§89.6, the replica author's record) are not part of this plan.
+Made ready for the clean room by the spec finisher's relay 39 (2026-12-22). The replica's own checks (§89.6, the replica author's record) are not part of this plan.
 
 ### 89.1 The probe
 
@@ -4029,7 +4062,20 @@ build and parts 1 to 10's hashes on it: §86.1.
 
 `compare.py refs` as §86.2, the same runs (every line with an alarm of 10 seconds):
 
-@@TABLE12@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ilcv` | 87 | 500 | 5 | 93 | 0 | `5085a0e56e5434e6d92353a5b68a4ba1a9d4a3047428ad2d4f5c97652df8a931` |
+| `imwf` | 88 | 200 | 0 | 78 | 0 | `f5b5ee576b6d203906c660f1575a48a9a9acd71a351df1ae4bdfbf44280e2717` |
+| `imwfw` | 88 (through 90) | 150 | 0 | 50 | 0 | `acb8a17af947dbe6863add68e9e4bc7cc628023ef45e02c263885926d51351d0` |
+| `irules12` | 87, 88 | 188 | 8 | 39 | 0 | `79cc8e5b7c9eb08ad39f48b50986a49fe8588b7c262f17f0f857b0916ef168dd` |
+| all | | 1,038 | 13 | 260 | 0 | |
+
+(`irules12` holds fixed cases only.) With `--seed 13`, without the cache, the same day:
+`ilcv` `eb0a7a01...` (9 memory or crash), `imwf` `fccf91f6...` (0), `imwfw` `ae75db2d...` (0) (**(observed)**).
+
+The memory lines are all FS-429's (a label given with fewer places than the points). The calls that end the program are
+`SUBJECTS_DIR` not set for a new label, matrices that cannot be inverted (exit 252), a label of coordinates 0 or 4 to
+tkregister RAS (exit 253) and a frame at or beyond the count (exit 252).
 
 The groups: `ilcv` (§87: 500 lines, each of the four conversions with labels of 0 to 6 points, 6 % of 20 to 40, up to
 three places more than the points, every kind of coordinates 0 to 4 with a space text that need not agree, coordinates
@@ -4060,7 +4106,9 @@ candidate noted a defect; in both modes on a line where it noted FS-429 (FreeSur
 Every other line is compared in both modes: the label returned (every place's floats bit for bit, its voxels, flags,
 space, coordinates, table and transforms), which label it is, `MRIwriteFrame`'s result, `errno`, `Gerror`, every
 message byte for byte (the C-style errors with their NUL byte under `reproduce`, FS-01), the case folder's listing with
-every file's bytes, and the exit status of the calls that end the program. The probe as its own candidate: @@SELF12@@
+every file's bytes, and the exit status of the calls that end the program. The probe as its own candidate: no unexplained difference in
+part 12 in either mode: its 1,038 lines identical but `irules12`'s FS-429 memory lines (2 with `--mode reproduce`, 3
+with `--mode fix`) **(observed**, 2026-12-22, the same log**)**.
 
 ### 89.4 The defects of part 12 (index)
 

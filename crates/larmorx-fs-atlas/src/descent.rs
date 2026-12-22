@@ -162,8 +162,7 @@ impl Reg<'_> {
         }
         let (star, r_star) = (dt_best, r_best);
         let mut pairs = [(star, r_star); 5];
-        for (j, k) in [0.8, 0.6, 1.2, 1.4].into_iter().enumerate() {
-            let t = k * star;
+        for (j, t) in refinement_sizes(star).into_iter().enumerate() {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
@@ -824,73 +823,75 @@ fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
     out
 }
 
-/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs in single
-/// precision (§4.7): the design matrix's rows `[t^2, 2t, 1]`, each element the double product
-/// rounded to `f32`, the values `r` rounded to `f32`; `X'X` as float sums of float products in the
-/// pairs' order, its closed-form 3 x 3 inverse, then the pseudo-inverse `inv X'` and its product
-/// with the values, each element a float sum of float products (`specs/freesurfer-maths.md` §8.1,
-/// §8.8 and §17's pseudo-inverse); the vertex `-beta / alpha` when the determinant is not 0,
-/// `alpha` is finite and `|alpha| >= 2^-23`.
+/// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
+/// double as the spec writes them: `d - 0.2 d`, `d - 0.4 d`, `d + 0.2 d`, `d + 0.4 d` (`0.8 d` and
+/// the like can differ in the last bit). `LARMORX_CAREG_X=PARAB_R36`: relay 36's `0.8 d` ... `1.4 d`.
+fn refinement_sizes(d: f64) -> [f64; 4] {
+    if experiment("PARAB_R36") {
+        return [0.8 * d, 0.6 * d, 1.2 * d, 1.4 * d];
+    }
+    [d - d * 0.2, d - d * 0.4, d + d * 0.2, d + d * 0.4]
+}
+
+/// The vertex of the least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs,
+/// in single precision in FreeSurfer's order (§4.7, "The fit's arithmetic", MUST since the spec's
+/// relay 38): the design matrix's rows `[t^2, 2t, 1]`, each element the double product rounded
+/// once to `f32`, the values rounded to `f32`; `M = X'X` and `v = X'y` as float sums of float
+/// products in the pairs' order; `M`'s closed-form 3 x 3 inverse; `(alpha, beta, _) = inv M . v`;
+/// then `-beta / alpha` in double. No fit when the determinant is 0 or an element of the inverse is
+/// not finite, no vertex unless `alpha` is finite and `|alpha| >= 2^-23`.
 ///
-/// Relay 36: the vertex is often extrapolated (the five pairs within `0.6 dt*` to `1.4 dt*`, the
-/// vertex beyond), where the normal equations are ill-conditioned in single precision and the
-/// rounding decides it: the same five pairs give vertices 2.39 to 2.77 (2.63 exactly) under
-/// plausible float formulations. This formulation follows FreeSurfer's runs (black box): on
-/// ds004173-sub-603309, `-tol 0.25 -SMOOTH 40 -A 1 -levels 2` without `-align-after`, every
-/// descent's step count as FreeSurfer's and its `init RMS` within 5e-5 (relay 35's formulation,
-/// rows from `f32` dt and `inv (X'y)`: a step count apart, 6e-4 to 8e-4). `LARMORX_CAREG_X=PARAB_R35`
-/// restores relay 35's formulation (a diagnostic).
+/// The order decides the path: the vertex is often extrapolated (the five sizes within `0.6 d` to
+/// `1.4 d`, the vertex beyond), where the normal equations are ill-conditioned in single precision.
+/// `LARMORX_CAREG_X=PARAB_R36` restores relay 36's order (a diagnostic): the pseudo-inverse
+/// `inv M X'` formed first, then its product with the values, and the vertex in single precision.
 fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
+    let r36 = experiment("PARAB_R36");
+    let (alpha, beta) = parabola_fit(pairs, r36)?;
+    if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
+        return None;
+    }
+    if r36 {
+        return Some(f64::from(-beta / alpha));
+    }
+    Some(-f64::from(beta) / f64::from(alpha))
+}
+
+/// The fit of [`parabola_minimum`]: `alpha` and `beta`, with the products in FreeSurfer's order or
+/// (`pseudo_inverse_first`) in relay 36's.
+fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32, f32)> {
     use larmorx_core::vnl_fixed::{det3, inverse3};
-    let r35 = experiment("PARAB_R35");
-    let rows: Vec<[f32; 3]> = pairs
+    let rows = pairs
         .iter()
-        .map(|&(t, _)| {
-            if r35 {
-                let t = t as f32;
-                [t * t, 2.0 * t, 1.0f32]
-            } else {
-                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
-            }
-        })
-        .collect();
-    let y: Vec<f32> = pairs.iter().map(|&(_, r)| r as f32).collect();
+        .map(|&(t, r)| ([(t * t) as f32, (2.0 * t) as f32, 1.0f32], r as f32));
     let mut m = [[0.0f32; 3]; 3];
-    for row in &rows {
+    let mut v = [0.0f32; 3];
+    for (row, y) in rows.clone() {
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
             }
+            v[i] += row[i] * y;
         }
     }
     if det3(&m) == 0.0 {
         return None;
     }
     let inv = inverse3(&m);
-    let sol: [f32; 3] = if r35 {
-        let mut v = [0.0f32; 3];
-        for (row, &yk) in rows.iter().zip(&y) {
-            for i in 0..3 {
-                v[i] += row[i] * yk;
-            }
-        }
-        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
-    } else {
-        // the pseudo-inverse's element (i, k) = inv[i] . X[k], then its product with y
-        std::array::from_fn(|i| {
-            let mut s = 0.0f32;
-            for (row, &yk) in rows.iter().zip(&y) {
-                let pik = inv[i][0] * row[0] + inv[i][1] * row[1] + inv[i][2] * row[2];
-                s += pik * yk;
-            }
-            s
-        })
-    };
-    let (alpha, beta) = (sol[0], sol[1]);
-    if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
+    if inv.iter().flatten().any(|e| !e.is_finite()) {
         return None;
     }
-    Some(f64::from(-beta / alpha))
+    // a float sum from 0 of float products
+    let dot = |a: &[f32; 3], b: &[f32; 3]| (0..3).fold(0.0f32, |s, k| s + a[k] * b[k]);
+    let p = |i: usize| {
+        if pseudo_inverse_first {
+            rows.clone()
+                .fold(0.0f32, |s, (row, y)| s + dot(&inv[i], &row) * y)
+        } else {
+            dot(&inv[i], &v)
+        }
+    };
+    Some((p(0), p(1)))
 }
 
 /// A diagnostic outside FreeSurfer's behaviour (`LARMORX_CAREG_EVAL=<morph>`, before
@@ -1124,20 +1125,151 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
-    /// The parabola's vertex in its single-precision formulation (relay 36): five pairs of
-    /// ds004173-sub-603309's registration 4 (an extrapolated vertex), the bits pinned; relay 35's
-    /// formulation gives another vertex from the same pairs.
+    /// The parabola's fit in FreeSurfer's order (§4.7, "The fit's arithmetic"): the pairs of eight
+    /// searched steps of ds004173-sub-603309 (`d` and the five RMS values, a trace's digits) and
+    /// the spec's exact parabola with its vertex at 5; `alpha`, `beta` and the vertex are what
+    /// FreeSurfer's own float matrix functions give for them (the open tool `parabola.py`), in
+    /// its order and in the pseudo-inverse's.
     #[test]
-    fn parabola_vertex_formulation() {
-        let pairs = [
-            (1.28, 0.828147312),
-            (1.024, 0.829162851),
-            (0.768, 0.830350051),
-            (1.536, 0.827309756),
-            (1.792, 0.826649012),
+    #[allow(clippy::type_complexity)]
+    fn parabola_in_freesurfers_order() {
+        let cases: [(f64, [f64; 5], (u32, u32), Option<f64>, (u32, u32)); 9] = [
+            (
+                92.48,
+                [
+                    0.826922973,
+                    0.836147489,
+                    0.846301227,
+                    0.818863721,
+                    0.811977769,
+                ],
+                (0x35db_4000, 0xb9c7_a000),
+                Some(233.085_518_814_139_1),
+                (0x35db_0e00, 0xb9c7_6a80),
+            ),
+            (
+                92.48,
+                [
+                    0.790429477,
+                    0.795320344,
+                    0.801059448,
+                    0.786499271,
+                    0.783394503,
+                ],
+                (0x35b1_4000, 0xb97a_6000),
+                Some(180.806_770_098_730_6),
+                (0x35b1_b400, 0xb97a_9c00),
+            ),
+            (
+                92.48,
+                [
+                    0.709945933,
+                    0.709994992,
+                    0.710062551,
+                    0.709917014,
+                    0.709904408,
+                ],
+                (0x3348_0000, 0xb640_0000),
+                None,
+                (0x334e_4000, 0xb645_e000),
+            ),
+            (
+                103.68,
+                [
+                    0.621120806,
+                    0.621215944,
+                    0.621340098,
+                    0.621055070,
+                    0.621015227,
+                ],
+                (0x3280_0000, 0xb680_0000),
+                None,
+                (0x328d_0000, 0xb682_6000),
+            ),
+            (
+                32.0,
+                [
+                    0.564913779,
+                    0.565054811,
+                    0.565221325,
+                    0.564798504,
+                    0.564710135,
+                ],
+                (0x3450_0000, 0xb7b0_0000),
+                Some(108.307_692_307_692_3),
+                (0x3458_c000, 0xb7ad_9000),
+            ),
+            (
+                0.32,
+                [
+                    0.529229656,
+                    0.529243083,
+                    0.529257396,
+                    0.529216707,
+                    0.529204767,
+                ],
+                (0x3a80_0000, 0x39c0_0000),
+                Some(-0.375),
+                (0x3a5a_8000, 0x39b6_8000),
+            ),
+            (
+                0.08,
+                [
+                    0.457442130,
+                    0.457472753,
+                    0.457517991,
+                    0.457425627,
+                    0.457423420,
+                ],
+                (0x3d14_0000, 0xba80_0000),
+                Some(0.027_027_027_027_027_03),
+                (0x3d1c_9000, 0xbaac_0000),
+            ),
+            (
+                1.28,
+                [
+                    0.828147312,
+                    0.829162851,
+                    0.830350051,
+                    0.827309756,
+                    0.826649012,
+                ],
+                (0x3aba_0000, 0xbb5b_0000),
+                Some(2.354_838_709_677_419_5),
+                (0x3ab9_4400, 0xbb5a_8c00),
+            ),
+            (
+                2.0,
+                [
+                    2.0,
+                    2.0 - 2.0 * 0.2,
+                    2.0 - 2.0 * 0.4,
+                    2.0 + 2.0 * 0.2,
+                    2.0 + 2.0 * 0.4,
+                ]
+                .map(|t: f64| 0.82 - 0.004 * t + 0.0004 * t * t),
+                (0x39be_0000, 0xbb05_8000),
+                Some(5.621_052_631_578_947),
+                (0x39bb_5800, 0xbb03_e000),
+            ),
         ];
-        let t = super::parabola_minimum(&pairs).expect("a vertex");
-        assert_eq!(t.to_bits(), 0x4002_dfcf_0000_0000, "vertex {t:.9}");
+        for (d, r, bits, vertex, other) in cases {
+            let t = super::refinement_sizes(d);
+            let pairs = [
+                (d, r[0]),
+                (t[0], r[1]),
+                (t[1], r[2]),
+                (t[2], r[3]),
+                (t[3], r[4]),
+            ];
+            let fit = |first| {
+                let (a, b) = super::parabola_fit(&pairs, first).expect("a fit");
+                (a.to_bits(), b.to_bits())
+            };
+            assert_eq!(fit(false), bits, "d {d}");
+            assert_eq!(fit(true), other, "d {d}, the pseudo-inverse first");
+            assert_eq!(super::parabola_minimum(&pairs), vertex, "d {d}");
+        }
         // no fit through one point five times (determinant 0)
         assert_eq!(super::parabola_minimum(&[(0.5, 1.0); 5]), None);
     }
@@ -1460,9 +1592,9 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 30, the length limit and rounds from 1): 40 negative nodes
-        // removed in one round
-        let want = "ff3d2fbbd1b45d8e6e07e786b067a5092a17645bc3f9d2678bf81241e6bced68";
+        // recorded on Linux x64 (relay 37, the parabola's fit in FreeSurfer's order): 40 negative
+        // nodes removed in one round
+        let want = "508e51213ffa1cdba5b042d0c203ff5fa797f5dd41b323388fd637e85b4e22da";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

@@ -16,6 +16,7 @@ use super::lines::Lines;
 use crate::clib::fast;
 use crate::clib::printf::sprintf_f64;
 use crate::clib::strerror;
+use crate::files::has_folder;
 use crate::io::CFile;
 use crate::io::errno::ENOMEM;
 use crate::io::xfmfile::minc_transform;
@@ -388,7 +389,7 @@ impl Process {
         name: &[u8],
     ) -> Result<Option<Label>, Stop> {
         let name = c_str(name);
-        let mut file = if let Some(subject) = subject.filter(|_| !name.contains(&b'/')) {
+        let mut file = if let Some(subject) = subject.filter(|_| !has_folder(name)) {
             let dir = self.label_subjects_dir()?;
             let stem = &name[..find(name, b".label").unwrap_or(name.len())];
             let f = [&dir[..], b"/", c_str(subject), b"/label/", stem, b".label"].concat();
@@ -491,7 +492,7 @@ impl Process {
             name
         };
         let subject = c_str(&label.subject);
-        let file = if !stem.contains(&b'/') && !subject.is_empty() {
+        let file = if !has_folder(stem) && !subject.is_empty() {
             let dir = self.label_subjects_dir()?;
             self.label_long_names(&[&dir]);
             [&dir[..], b"/", subject, b"/label/", stem, b".label"].concat()

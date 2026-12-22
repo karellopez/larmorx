@@ -231,7 +231,10 @@ pub fn analyze_cerebellum(
     v: &MriVariables,
 ) -> Result<(f32, f32), Fatal> {
     let t = prior_transform(err, parms)?;
-    let cer = parms.mri_atlas_cerebellum.as_ref().expect("the maps are made");
+    let cer = parms
+        .mri_atlas_cerebellum
+        .as_ref()
+        .expect("the maps are made");
     let src = v.src();
     let chunk = src.chunk.as_ref().expect("voxels");
     let mut mean = 0.0f32;
@@ -279,7 +282,10 @@ pub fn find_seed_prior(
     let (mean_cer, var_cer) = analyze_cerebellum(g, err, parms, v)?;
     let _ = write!(out, "\n      Looking for seedpoints ");
     let t = prior_transform(err, parms)?;
-    let cer = parms.mri_atlas_cerebellum.as_ref().expect("the maps are made");
+    let cer = parms
+        .mri_atlas_cerebellum
+        .as_ref()
+        .expect("the maps are made");
     let brain = parms.mri_atlas_brain.as_ref().expect("the maps are made");
     let src = v.src();
     let chunk = src.chunk.as_ref().expect("voxels");

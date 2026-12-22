@@ -15,9 +15,9 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
 
 use super::analyze::{analyze, char_sorting};
-use super::postanalyze::{post_analyze, save};
 use super::atlas::mri_weight_atlas;
 use super::main::{Run, copy_new, error};
+use super::postanalyze::{post_analyze, save};
 use super::presort::{allocation, analyze_t1_volume, pre_char_sorting};
 use super::types::{MriVariables, StripParms};
 
@@ -36,7 +36,10 @@ pub fn strip_skull_prelude(
     parms: &mut StripParms,
 ) -> Result<Option<Stage>, Fatal> {
     if mri_with_skull.mtype != MRI_UCHAR {
-        return Err(error(r.out, "\nThe type of the input file is not 0 : UCHAR\n"));
+        return Err(error(
+            r.out,
+            "\nThe type of the input file is not 0 : UCHAR\n",
+        ));
     }
     let mut mri_tp = copy_new(g, r, mri_with_skull)?;
     if parms.preweight != 0.0 {

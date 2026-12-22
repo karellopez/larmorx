@@ -258,11 +258,15 @@ impl MriVariables {
 
     /// The source volume (set from `MRIstripSkull` on).
     pub fn src(&self) -> &Mri {
-        self.mri_src.as_ref().expect("mri_src is set before the watershed")
+        self.mri_src
+            .as_ref()
+            .expect("mri_src is set before the watershed")
     }
 
     /// The source volume, to change.
     pub fn src_mut(&mut self) -> &mut Mri {
-        self.mri_src.as_mut().expect("mri_src is set before the watershed")
+        self.mri_src
+            .as_mut()
+            .expect("mri_src is set before the watershed")
     }
 }

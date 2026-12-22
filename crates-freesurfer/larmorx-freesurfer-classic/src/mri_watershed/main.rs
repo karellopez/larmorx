@@ -35,8 +35,8 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1654, FS_1655, FS_1659};
 use larmorx_core::cscan::sscanf_f64;
+use larmorx_core::defects::{FS_1654, FS_1655, FS_1659};
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -302,9 +302,7 @@ pub fn get_option(
                     g,
                     r.err,
                     ERROR_UNSUPPORTED,
-                    &format!(
-                        "{NAME}: too many mask volumes specified (max={MAX_MASK_VOLUMES})\n"
-                    ),
+                    &format!("{NAME}: too many mask volumes specified (max={MAX_MASK_VOLUMES})\n"),
                 )?;
             }
             need(g, r, rest, 2)?;
@@ -436,10 +434,7 @@ pub fn get_option(
             );
         }
         "man" => {
-            let _ = writeln!(
-                r.out,
-                "Mode:          Modification of the local parameters"
-            );
+            let _ = writeln!(r.out, "Mode:          Modification of the local parameters");
             parms.manual_params = 1;
             need(g, r, rest, 3)?;
             parms.manual_csf_max = int_at(2);
@@ -488,133 +483,131 @@ pub fn get_option(
             );
             nargs = 3;
         }
-        _ if option.len() == 1 => {
-            match option.as_bytes()[0].to_ascii_uppercase() {
-                b'N' => {
-                    parms.watershed_analyze = 0;
-                    let _ = writeln!(r.out, "Mode:          No watershed analyze");
-                }
-                b'S' => {
-                    if parms.nb_seed_points >= 30 {
-                        return Err(error(r.out, "\ntoo many seed points\n"));
-                    }
-                    if argc < 7 {
-                        return Err(error(
-                            r.out,
-                            "\n-s option needs 3 seed points, input, output argument\n",
-                        ));
-                    }
-                    let n = parms.nb_seed_points as usize;
-                    let (a, b, c) = (int_at(2), int_at(3), int_at(4));
-                    let s = parms.seed_mut(n);
-                    s[0] = a;
-                    s[1] = b;
-                    s[2] = c;
-                    if a < 0 {
-                        return Err(error(r.out, "\nseed value 'i' out of range 0-255 \n"));
-                    }
-                    if b < 0 {
-                        return Err(error(r.out, "\nseed value 'j' out of range 0-255 \n"));
-                    }
-                    if c < 0 {
-                        return Err(error(r.out, "\nseed value 'k' out of range 0-255 \n"));
-                    }
-                    nargs = 3;
-                    parms.nb_seed_points += 1;
-                }
-                b'C' => {
-                    let _ = writeln!(r.out, "Mode:          Brain Center manually specified");
-                    if argc < 7 {
-                        return Err(error(
-                            r.out,
-                            "\n-c option needs 3 coordinate of the brain center, input, and output argument\n",
-                        ));
-                    }
-                    parms.cx = int_at(2);
-                    parms.cy = int_at(3);
-                    parms.cz = int_at(4);
-                    nargs = 3;
-                }
-                b'B' => {
-                    if argc < 4 {
-                        return Err(error(
-                            r.out,
-                            "\n-b option needs the value of the parameter \n",
-                        ));
-                    }
-                    parms.basinprior = larmorx_freesurfer_core::cstd::atof(rest[1].as_bytes()) as f32;
-                    let _ = writeln!(
-                        r.out,
-                        "Mode:          Basin Prior  {}",
-                        cfmt::f(f64::from(parms.basinprior), 6)
-                    );
-                    nargs = 1;
-                }
-                b'W' => {
-                    if argc < 5 {
-                        return Err(error(
-                            r.out,
-                            "\n-w option needs the value of the parameter pre-weight\n",
-                        ));
-                    }
-                    if parms.preweight != 0.0 {
-                        return Err(error(r.out, "Double definition of the preweight\n"));
-                    }
-                    parms.preweight = larmorx_freesurfer_core::cstd::atof(rest[1].as_bytes()) as f32;
-                    let _ = writeln!(
-                        r.out,
-                        "Mode:          Pre-Weight {} ",
-                        cfmt::f(f64::from(parms.preweight), 6)
-                    );
-                    nargs = 1;
-                }
-                b'R' => {
-                    let _ = writeln!(r.out, "Mode:          Brain Radius manually specified");
-                    if argc < 5 {
-                        return Err(error(
-                            r.out,
-                            "\n-r needs radius, input, and output argument.\n",
-                        ));
-                    }
-                    parms.rb = int_at(2);
-                    nargs = 1;
-                }
-                b'H' => {
-                    let _ = writeln!(
-                        r.out,
-                        "Mode:          Preflooding height manually specified"
-                    );
-                    if argc < 5 {
-                        return Err(error(
-                            r.out,
-                            "\n-h needs preflooding height, input, and output argument.\n",
-                        ));
-                    }
-                    parms.hpf = int_at(2) as u8;
-                    nargs = 1;
-                }
-                b'T' => {
-                    if argc < 5 {
-                        return Err(error(
-                            r.out,
-                            "\n-t needs threshold, input, and output argument.\n",
-                        ));
-                    }
-                    parms.threshold_analyze = int_at(2);
-                    let _ = writeln!(
-                        r.out,
-                        "Mode:          Threshold changed to {}",
-                        parms.threshold_analyze
-                    );
-                    nargs = 1;
-                }
-                _ => {
-                    let _ = writeln!(r.out, "Mode:          unknown option {}", rest[0]);
-                    usage_help(g, r);
-                    return Err(Fatal::Exit(1));
-                }
+        _ if option.len() == 1 => match option.as_bytes()[0].to_ascii_uppercase() {
+            b'N' => {
+                parms.watershed_analyze = 0;
+                let _ = writeln!(r.out, "Mode:          No watershed analyze");
             }
-        }
+            b'S' => {
+                if parms.nb_seed_points >= 30 {
+                    return Err(error(r.out, "\ntoo many seed points\n"));
+                }
+                if argc < 7 {
+                    return Err(error(
+                        r.out,
+                        "\n-s option needs 3 seed points, input, output argument\n",
+                    ));
+                }
+                let n = parms.nb_seed_points as usize;
+                let (a, b, c) = (int_at(2), int_at(3), int_at(4));
+                let s = parms.seed_mut(n);
+                s[0] = a;
+                s[1] = b;
+                s[2] = c;
+                if a < 0 {
+                    return Err(error(r.out, "\nseed value 'i' out of range 0-255 \n"));
+                }
+                if b < 0 {
+                    return Err(error(r.out, "\nseed value 'j' out of range 0-255 \n"));
+                }
+                if c < 0 {
+                    return Err(error(r.out, "\nseed value 'k' out of range 0-255 \n"));
+                }
+                nargs = 3;
+                parms.nb_seed_points += 1;
+            }
+            b'C' => {
+                let _ = writeln!(r.out, "Mode:          Brain Center manually specified");
+                if argc < 7 {
+                    return Err(error(
+                        r.out,
+                        "\n-c option needs 3 coordinate of the brain center, input, and output argument\n",
+                    ));
+                }
+                parms.cx = int_at(2);
+                parms.cy = int_at(3);
+                parms.cz = int_at(4);
+                nargs = 3;
+            }
+            b'B' => {
+                if argc < 4 {
+                    return Err(error(
+                        r.out,
+                        "\n-b option needs the value of the parameter \n",
+                    ));
+                }
+                parms.basinprior = larmorx_freesurfer_core::cstd::atof(rest[1].as_bytes()) as f32;
+                let _ = writeln!(
+                    r.out,
+                    "Mode:          Basin Prior  {}",
+                    cfmt::f(f64::from(parms.basinprior), 6)
+                );
+                nargs = 1;
+            }
+            b'W' => {
+                if argc < 5 {
+                    return Err(error(
+                        r.out,
+                        "\n-w option needs the value of the parameter pre-weight\n",
+                    ));
+                }
+                if parms.preweight != 0.0 {
+                    return Err(error(r.out, "Double definition of the preweight\n"));
+                }
+                parms.preweight = larmorx_freesurfer_core::cstd::atof(rest[1].as_bytes()) as f32;
+                let _ = writeln!(
+                    r.out,
+                    "Mode:          Pre-Weight {} ",
+                    cfmt::f(f64::from(parms.preweight), 6)
+                );
+                nargs = 1;
+            }
+            b'R' => {
+                let _ = writeln!(r.out, "Mode:          Brain Radius manually specified");
+                if argc < 5 {
+                    return Err(error(
+                        r.out,
+                        "\n-r needs radius, input, and output argument.\n",
+                    ));
+                }
+                parms.rb = int_at(2);
+                nargs = 1;
+            }
+            b'H' => {
+                let _ = writeln!(
+                    r.out,
+                    "Mode:          Preflooding height manually specified"
+                );
+                if argc < 5 {
+                    return Err(error(
+                        r.out,
+                        "\n-h needs preflooding height, input, and output argument.\n",
+                    ));
+                }
+                parms.hpf = int_at(2) as u8;
+                nargs = 1;
+            }
+            b'T' => {
+                if argc < 5 {
+                    return Err(error(
+                        r.out,
+                        "\n-t needs threshold, input, and output argument.\n",
+                    ));
+                }
+                parms.threshold_analyze = int_at(2);
+                let _ = writeln!(
+                    r.out,
+                    "Mode:          Threshold changed to {}",
+                    parms.threshold_analyze
+                );
+                nargs = 1;
+            }
+            _ => {
+                let _ = writeln!(r.out, "Mode:          unknown option {}", rest[0]);
+                usage_help(g, r);
+                return Err(Fatal::Exit(1));
+            }
+        },
         _ => {
             let _ = writeln!(r.out, "Mode:          unknown option {}", rest[0]);
             usage_help(g, r);
@@ -853,8 +846,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
     } else if mri_with_skull.mtype != MRI_UCHAR {
         type_changed = true;
         let _ = writeln!(r.out, "changing type of input volume to 8 bits/voxel...");
-        let Some(mri_tmp) =
-            mri_change_type(g, r.out, r.err, r.env, &mri_with_skull, MRI_UCHAR, 0.0, 0.999, 0)?
+        let Some(mri_tmp) = mri_change_type(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            &mri_with_skull,
+            MRI_UCHAR,
+            0.0,
+            0.999,
+            0,
+        )?
         else {
             return Err(Fatal::Exit(SEGFAULT));
         };
@@ -898,7 +900,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
         for c in 0..mri_without_skull.vg.width {
             for rr in 0..mri_without_skull.vg.height {
                 for s in 0..mri_without_skull.vg.depth {
-                    let v = f64::from(mri_get_vox_val(g, r.err, &mri_without_skull, c, rr, s, 0, 0)?);
+                    let v = f64::from(mri_get_vox_val(
+                        g,
+                        r.err,
+                        &mri_without_skull,
+                        c,
+                        rr,
+                        s,
+                        0,
+                        0,
+                    )?);
                     if v < o.xthresh {
                         continue;
                     }
@@ -962,10 +973,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
             return Err(Fatal::Exit(1));
         };
         let env = r.env.clone();
-        let Some(mut stripped) =
-            mri_mask(g, r.out, r.err, &env, Pair::New(&m), &mri_without_skull, 0, 0.0)?
-                .into_new()
-        else {
+        let Some(mut stripped) = mri_mask(
+            g,
+            r.out,
+            r.err,
+            &env,
+            Pair::New(&m),
+            &mri_without_skull,
+            0,
+            0.0,
+        )?
+        .into_new() else {
             return Err(Fatal::Exit(SEGFAULT));
         };
         let _ = writeln!(r.out, "writing skull stripped volume to {fout}...");

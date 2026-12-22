@@ -70,14 +70,7 @@ fn vol_f32(m: &Mri) -> u64 {
     h.0
 }
 
-fn dump(
-    out: &mut dyn Write,
-    stage: &str,
-    ret: i32,
-    p: &StripParms,
-    v: &MriVariables,
-    orig: &Mri,
-) {
+fn dump(out: &mut dyn Write, stage: &str, ret: i32, p: &StripParms, v: &MriVariables, orig: &Mri) {
     let _ = writeln!(out, "\nUNIT {stage} ret={ret}");
     let _ = writeln!(
         out,

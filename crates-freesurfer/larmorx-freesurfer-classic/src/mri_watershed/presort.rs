@@ -21,8 +21,8 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1650, FS_1652, FS_1653};
-use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, note_glibc07};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -696,7 +696,8 @@ pub fn pre_char_sorting(
         for j in 0..r2 {
             for i in 0..r2 {
                 let mean;
-                let border = i == 0 || j == 0 || k == 0 || i == r2 - 1 || j == r2 - 1 || k == r2 - 1;
+                let border =
+                    i == 0 || j == 0 || k == 0 || i == r2 - 1 || j == r2 - 1 || k == r2 - 1;
                 if border {
                     mean = 1000.0f32;
                 } else {
@@ -704,11 +705,8 @@ pub fn pre_char_sorting(
                     for u in -1..2 {
                         for w in -1..2 {
                             for n in -1..2 {
-                                m += var_val[at(
-                                    (k + u) as usize,
-                                    (j + w) as usize,
-                                    (i + n) as usize,
-                                )];
+                                m += var_val
+                                    [at((k + u) as usize, (j + w) as usize, (i + n) as usize)];
                             }
                         }
                     }
@@ -734,14 +732,15 @@ pub fn pre_char_sorting(
             }
         }
     }
-    if wmnb != 0 {
-        wmint /= wmnb;
+    if let Some(q) = wmint.checked_div(wmnb) {
+        wmint = q;
     }
     for k in 0..256 {
         if number[k] < 100 {
             intensity_percent[k] = 0.0;
         } else {
-            intensity_percent[k] = (number[k].wrapping_mul(number[k])) as f64 / intensity_percent[k];
+            intensity_percent[k] =
+                (number[k].wrapping_mul(number[k])) as f64 / intensity_percent[k];
         }
     }
 

@@ -78,7 +78,11 @@ pub fn basin_prior(
             for i in 2..w - 2 {
                 let c = v.cell_index(i, j, k);
                 if v.basin[c].typ != 0 {
-                    let c1 = if v.basin[c].typ == 1 { type_voxel(v, c) } else { c };
+                    let c1 = if v.basin[c].typ == 1 {
+                        type_voxel(v, c)
+                    } else {
+                        c
+                    };
                     if let Some(b) = record(v, c1) {
                         v.basins[b].prior = 0.0;
                     }
@@ -91,16 +95,21 @@ pub fn basin_prior(
             for i in 2..w - 2 {
                 let c = v.cell_index(i, j, k);
                 if v.basin[c].typ != 0 {
-                    let c1 = if v.basin[c].typ == 1 { type_voxel(v, c) } else { c };
+                    let c1 = if v.basin[c].typ == 1 {
+                        type_voxel(v, c)
+                    } else {
+                        c
+                    };
                     let (xp, yp, zp) = to_prior(g, &t, i, j, k);
                     if xp > 0 && yp > 0 && zp > 0 && xp < 128 && yp < 128 && zp < 128 {
-                        let p = if xp < brain.vg.width && yp < brain.vg.height && zp < brain.vg.depth {
-                            super::atlas::get_f32(brain, idx(brain, xp, yp, zp))
-                        } else {
-                            larmorx_freesurfer_mri::voxel::mri_get_vox_val(
-                                g, err, brain, xp, yp, zp, 0, 0,
-                            )?
-                        };
+                        let p =
+                            if xp < brain.vg.width && yp < brain.vg.height && zp < brain.vg.depth {
+                                super::atlas::get_f32(brain, idx(brain, xp, yp, zp))
+                            } else {
+                                larmorx_freesurfer_mri::voxel::mri_get_vox_val(
+                                    g, err, brain, xp, yp, zp, 0, 0,
+                                )?
+                            };
                         if let Some(b) = record(v, c1) {
                             v.basins[b].prior += f64::from(p);
                         }
@@ -246,7 +255,17 @@ fn inside(g: &mut Globals, v: &MriVariables, i: u8, j: u8, k: u8) -> bool {
 
 /// `MergeRoutine(i, j, k, val, &n, MRI_var)` on a copy of the cell: a voxel in no basin whose
 /// value is within 15 % of `val` joins the new border list.
-fn merge_routine(g: &mut Globals, v: &MriVariables, i: u8, j: u8, k: u8, val: i32, n: &mut i32, bound2: &mut Vec<Bound>) {
+#[allow(clippy::too_many_arguments)]
+fn merge_routine(
+    g: &mut Globals,
+    v: &MriVariables,
+    i: u8,
+    j: u8,
+    k: u8,
+    val: i32,
+    n: &mut i32,
+    bound2: &mut Vec<Bound>,
+) {
     if !inside(g, v, i, j, k) {
         return;
     }
@@ -269,7 +288,17 @@ fn merge_routine(g: &mut Globals, v: &MriVariables, i: u8, j: u8, k: u8, val: i3
 }
 
 /// `Merge(i, j, k, val, &n, MRI_var)`: `MergeRoutine` on the 26 neighbours, in FreeSurfer's order.
-fn merge(g: &mut Globals, v: &MriVariables, i: u8, j: u8, k: u8, val: i32, n: &mut i32, b2: &mut Vec<Bound>) {
+#[allow(clippy::too_many_arguments)]
+fn merge(
+    g: &mut Globals,
+    v: &MriVariables,
+    i: u8,
+    j: u8,
+    k: u8,
+    val: i32,
+    n: &mut i32,
+    b2: &mut Vec<Bound>,
+) {
     let m = |x: u8, d: i32| (i32::from(x) + d) as u8;
     let order: [(i32, i32, i32); 26] = [
         (-1, 0, 0),
@@ -323,11 +352,7 @@ fn add_voxel(g: &mut Globals, v: &mut MriVariables, bound1: &mut Vec<Bound>) -> 
 /// The complement search of `PostAnalyze` (a main basin smaller than a fifth of the estimate):
 /// the largest auxiliary basin under twice the estimate met in a box above the centre becomes a
 /// main basin.
-fn complement(
-    g: &mut Globals,
-    out: &mut dyn Write,
-    v: &mut MriVariables,
-) -> Result<(), Fatal> {
+fn complement(g: &mut Globals, out: &mut dyn Write, v: &mut MriVariables) -> Result<(), Fatal> {
     let _ = write!(
         out,
         "\n      Main basin size probably too small...looking for complement..."
@@ -381,7 +406,11 @@ fn complement(
                     }
                     Next::Value(_) => continue,
                 };
-                let c1 = if v.basin[cell].typ == 1 { type_voxel(v, cell) } else { cell };
+                let c1 = if v.basin[cell].typ == 1 {
+                    type_voxel(v, cell)
+                } else {
+                    cell
+                };
                 if v.basin[c1].typ == 2
                     && let Some(b) = record(v, c1)
                 {
@@ -435,7 +464,11 @@ pub fn post_analyze(
             for i in 2..w - 2 {
                 let c = v.cell_index(i, j, k);
                 let pb = src_at(v, i, j, k);
-                let c1 = if v.basin[c].typ == 1 { type_voxel(v, c) } else { c };
+                let c1 = if v.basin[c].typ == 1 {
+                    type_voxel(v, c)
+                } else {
+                    c
+                };
                 match v.basin[c1].typ {
                     3 => {
                         v.basin[c].typ = 4;
@@ -472,13 +505,11 @@ pub fn post_analyze(
                         let nx = v.basin[c1].next;
                         v.basin[c] = Cell { typ: 5, next: nx };
                     }
-                    6 => {
-                        if c != c1 {
-                            v.basin[c] = Cell {
-                                typ: 5,
-                                next: Next::Cell(c1 as u32),
-                            };
-                        }
+                    6 if c != c1 => {
+                        v.basin[c] = Cell {
+                            typ: 5,
+                            next: Next::Cell(c1 as u32),
+                        };
                     }
                     _ => {}
                 }

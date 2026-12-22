@@ -176,11 +176,16 @@ pub fn test(v: &mut MriVariables, parms: &StripParms, i: i32, j: i32, k: i32) {
     let (w, h) = (v.width as usize, v.height as usize);
     let wh = w * h;
     for n in [me - wh, me + wh, me - w, me + w, me - 1, me + 1] {
-        lookat(v, parms.hpf, n, val, &mut dpt, &mut admax, &mut adtab, &mut nb);
+        lookat(
+            v, parms.hpf, n, val, &mut dpt, &mut admax, &mut adtab, &mut nb,
+        );
     }
     if dpt == -1 {
-        v.basins
-            .push(create_basin_cell(i32::from(val), 1, if tp != 0 { 1 } else { 0 }));
+        v.basins.push(create_basin_cell(
+            i32::from(val),
+            1,
+            if tp != 0 { 1 } else { 0 },
+        ));
         v.basin[me] = Cell {
             typ: 2,
             next: Next::Basin((v.basins.len() - 1) as u32),

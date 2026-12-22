@@ -56,6 +56,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_add_xform_to_header"),
     volumes("mri_info"),
     volumes("mri_make_uchar"),
+    volumes("mri_mask"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -85,6 +86,7 @@ pub const TOOLS: &[&str] = &[
     "mri_add_xform_to_header",
     "mri_info",
     "mri_make_uchar",
+    "mri_mask",
     "talairach_avi",
 ];
 

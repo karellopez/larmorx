@@ -27,6 +27,16 @@ impl<'a> Values<'a> {
     }
 
     /// How many there are.
+    /// Values of bytes that hold voxels of one of [`Values::of`]'s kinds.
+    pub fn from_bytes(kind: i32, bytes: &'a [u8]) -> Self {
+        let size = match kind {
+            types::UCHAR => 1,
+            types::SHORT | types::USHRT => 2,
+            _ => 4,
+        };
+        Self { bytes, kind, size }
+    }
+
     pub fn count(&self) -> usize {
         self.bytes.len() / self.size
     }
@@ -64,6 +74,27 @@ impl<'a> Values<'a> {
 pub fn to_byte(v: f32) -> u8 {
     // (`as` keeps a number within the byte and gives 0 for a NaN)
     (f64::from(v) + 0.5) as u8
+}
+
+/// `MRIsetVoxVal` of a finite value: the voxel's bytes, the first ones of four. None for the types
+/// [`Values::of`] does not read, and for a number that no `int` holds.
+pub fn encode(kind: i32, v: f32) -> Option<[u8; 4]> {
+    if !v.is_finite() {
+        return None;
+    }
+    // rounded half away from 0
+    let rounded = |low: f32, high: f32| {
+        let v = f64::from(v.clamp(low, high));
+        (v + 0.5f64.copysign(v)) as i32
+    };
+    Some(match kind {
+        types::UCHAR => [to_byte(v), 0, 0, 0],
+        types::SHORT => rounded(-32768.0, 32767.0).to_le_bytes(),
+        types::USHRT => rounded(0.0, 65535.0).to_le_bytes(),
+        types::INT if v.abs() < 2_147_483_648.0 => rounded(-f32::MAX, f32::MAX).to_le_bytes(),
+        types::FLOAT => v.to_le_bytes(),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

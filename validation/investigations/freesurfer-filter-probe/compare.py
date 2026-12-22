@@ -596,7 +596,8 @@ class Gen(vol.Gen23):
                 "fnm2",
                 "fnm2",
                 L,
-                both=MEM_VOLUME + ",FS-589,FS-591,FS-597,FS-598,FS-600,FS-601,FS-602,FS-603",
+                both=MEM_VOLUME
+                + ",FS-588,FS-589,FS-591,FS-595,FS-596,FS-597,FS-598,FS-600,FS-601,FS-602,FS-603",
             )
         ]
 
@@ -763,7 +764,7 @@ class Gen(vol.Gen23):
                 L.append(f"plv {A} {w} 3 4 4 4 0 0 0 8 4 1")
                 L.append(f"pmw {A} {w} 2 4 4 4 0 8 0")
                 L.append(f"paq {A} {w} 2 4 4 4 0 4 4 4 17")
-            for w in (1, 2, 3, 4, 5, 7, 15, 17):
+            for w in (1, 3, 5, 7, 15, 17):  # an even width reads memory never written (FS-1217)
                 L.append(f"pmd {A} {w} 3 0 {' '.join([f32(4.0)] * 3)} 5 {f32(4.5)} {f32(3.25)} {f32(4.0)} 21 {f32(0.0)} {f32(8.0)} {f32(8.5)}")  # fmt: skip
             for ln in (0.0, 0.25, 1.0, 3.0, 24.75, 25.0, 30.0):
                 for hi, lo in ((98.0, 79.0), (79.0, 98.0), (100.0, 100.0)):

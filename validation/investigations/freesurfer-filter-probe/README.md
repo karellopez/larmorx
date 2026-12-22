@@ -116,3 +116,12 @@ fs.volume probe, after each build): the loop refuses a level above 0 on them, as
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
+- Relay 42 (2026-12-22), the prebuilt probe from `0e6c8d87` (`7354c7ca...`): `mri_segment`'s seven groups (1,978
+  calls, 106 memory or crash lines, 2 exits), `mri_normalize`'s six (1,349 calls, 27 and 2) and `mri_fill`'s one (341
+  calls, 0) in five passes at seed 7 that agree on every group (the cache refreshed, twice from it, twice without it);
+  seed 13 without the cache (the spec's §41.2, §42.2 and §43); the probe as its own candidate: all 3,668 lines
+  identical in either mode (logs `oracles/logs/fs-filter-probe-r42-2026-12-22.log` and
+  `...-r42-frules1-2026-12-22.log`). The first five passes disagreed on `frules1`: a median over a window of even
+  width reads memory FreeSurfer never wrote (FS-1217), and four runs agreed on it by chance; the cases of even width
+  were taken out of `pmd`'s fixed ones and the group's passes made again.
+- `licence_reach.py` on this build: the list above.

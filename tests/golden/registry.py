@@ -36,6 +36,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -1035,6 +1036,7 @@ def image_outputs(
 NAMESPACES = (
     "lx.ants",
     "lx.afni",
+    "lx.freesurfer",
     "lx.fsl",
     "lx.mri",
     "lx.transforms",
@@ -10385,3 +10387,144 @@ def _(ctx: Context) -> dict[str, Any]:
         niworkflows_version="1.15.2", numpy_version="2.2.6", scipy_version="1.15.2",
         pandas_version="2.2.3",
     )  # fmt: skip
+
+
+# ------------------------------------------------------------------------------------------------
+# FreeSurfer's talairach_avi: the clean room (``crates/larmorx-fs-classic``,
+# ``specs/freesurfer-talairach.md``)
+#
+# FreeSurfer's atlas (two files of 67 MB, fetched at the first use) is never used here: a synthetic
+# one of 32³ voxels of 8 mm stands for it (``--atlas small``), with its mask, as 4dfp images whose
+# headers give their grid. The head is the atlas made larger and moved. The transform, the voxel
+# map, the LTA, the messages and the whole log (every number the six stages print) are hashed, the
+# case's directory, the dates and the machine's lines replaced.
+
+_TAL_MASK = "711-2B_as_mni_average_305_mask"
+#: The conformed axes (left, inferior, anterior), 8 mm.
+_TAL_AFFINE = np.array([[-8.0, 0, 0, 132], [0, 0, 8, -131], [0, -8, 0, 130.5], [0, 0, 0, 1]])
+
+
+def _tal_brightness(scale: float, shift: tuple[int, int, int]) -> np.ndarray:
+    """The synthetic atlas (``scale`` 1, no ``shift``), or that image made ``scale`` times larger
+    and moved by ``shift`` mm, on 32³ voxels of 8 mm of the registration's frame."""
+    i, j, k = np.indices((32, 32, 32), dtype=np.float64)
+    frame = (8.0 * (16 - i), 8.0 * (16 - j), 8.0 * (k - 15))
+    x, y, z = ((v - s) / scale for v, s in zip(frame, shift, strict=True))
+
+    def bump(cx: float, cy: float, cz: float, r: float) -> np.ndarray:
+        dx, dy, dz = x - cx, y - cy, z - cz
+        d = (dx * dx + dy * dy + dz * dz) / (r * r)
+        return np.where(d < 1, (1 - d) * (1 - d), 0.0)
+
+    v = 3000 * bump(0, 0, 0, 100) + 900 * bump(30, 20, 25, 45) + 700 * bump(-35, -20, 10, 40)
+    return v - 600 * bump(10, 5, -30, 30)
+
+
+def _tal_atlas(folder: Path) -> None:
+    """The synthetic atlas ``small`` and its mask (a ball of 75 mm) as 4dfp images."""
+    folder.mkdir(parents=True)
+    i, j, k = (8 * (v - c) for v, c in zip(np.indices((32, 32, 32)), (16, 16, 15), strict=True))
+    ball = np.where(i * i + j * j + k * k < 75 * 75, 15, 0)
+    for name, data in (("small", _tal_brightness(1.0, (0, 0, 0))), (_TAL_MASK, ball)):
+        (folder / f"{name}.4dfp.img").write_bytes(data.astype("<f4").tobytes(order="F"))
+        header = "INTERFILE\t:=\nnumber format\t:= float\nimagedata byte order\t:= littleendian\n"
+        for a in (1, 2, 3):
+            header += f"matrix size [{a}]\t:= 32\nscaling factor (mm/pixel) [{a}]\t:= 8.000000\n"
+        (folder / f"{name}.4dfp.ifh").write_bytes(header.encode())
+
+
+def _tal_head() -> np.ndarray:
+    return (_tal_brightness(1.1, (4, -6, 8)) / 20).clip(0, 255).astype(np.uint8)
+
+
+def _tal_mgh(path: Path, data: np.ndarray) -> None:
+    """``data`` (bytes) as an MGH file with :data:`_TAL_AFFINE`'s geometry (centre 4, -3, 2.5)."""
+    head = struct.pack(">7ih", 1, *data.shape, 1, 0, 0, 1)
+    head += struct.pack(">15f", 8, 8, 8, -1, 0, 0, 0, 0, -1, 0, 1, 0, 4, -3, 2.5)
+    path.write_bytes(head.ljust(284, b"\0") + data.tobytes(order="F"))
+
+
+def _tal_text(text: str, *folders: str | os.PathLike[str]) -> str:
+    """``text`` without what the run's place and time write into it: the folders as ``<dir>``
+    (with ``/`` for the separators after them), the dates, the version of a log's fifth line."""
+    for f in folders:
+        text = text.replace(os.fspath(f), "<dir>")
+    text = "\n".join(s.replace("\\", "/") if "<dir>" in s else s for s in text.split("\n"))
+    return re.sub(r"\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d .* \d{4}$", "<date>", text, flags=re.M)
+
+
+def _tal_log(text: str, *folders: str | os.PathLike[str]) -> str:
+    """A log without its first lines that name the folder, the program and the machine."""
+    lines = text.split("\n")
+    return _tal_text("\n".join([*lines[2:4], *lines[5:]]), *folders)
+
+
+@case("cli.freesurfer.talairach_avi", covers=("cli:freesurfer talairach_avi",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 --upstream-defects reproduce freesurfer talairach_avi ...`` as
+    recon-all calls it, FreeSurfer's home a folder with the synthetic atlas: FS-1736 reproduced
+    (the atlas's 8 mm voxels taken as MNI305's), every file it writes; then the version, the
+    messages of a wrong command line and of an image of zeros, and ``--implementation replica``."""
+    _tal_atlas(ctx.dir / "home" / "average")
+    _tal_mgh(ctx.dir / "head.mgh", _tal_head())
+    _tal_mgh(ctx.dir / "zeros.mgh", np.zeros((32, 32, 32), np.uint8))
+    call = ["--xfm", "transforms/t.xfm", "--atlas", "small"]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.environ["FREESURFER_HOME"] = os.fspath(ctx.dir / "home")
+    os.chdir(ctx.dir)
+    out: dict[str, Any] = {}
+    try:
+        folders = (os.getcwd(), ctx.dir)
+        for name, globals_, argv in (
+            ("run", ["--n-threads", "2", "--upstream-defects", "reproduce"], ["--i", "head.mgh", *call]),
+            ("version", [], ["--version"]),
+            ("no-xfm", [], ["--i", "head.mgh"]),
+            ("unknown", [], ["--i", "head.mgh", "--frobnicate"]),
+            ("absent", [], ["--i", "absent.mgz", *call]),
+            ("zeros", [], ["--i", "zeros.mgh", "--log", "zeros.log", *call]),
+            ("replica", ["--implementation", "replica"], ["--version"]),
+        ):  # fmt: skip
+            status = _core.cli_main(["larmorx", *globals_, "freesurfer", "talairach_avi", *argv], [], None)  # fmt: skip
+            code, *streams = status
+            texts = (_tal_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    t = ctx.dir / "transforms"
+    out["files"] = files_under(os.fspath(t))
+    out["xfm"] = File(os.fspath(t / "t.xfm"))
+    out["lta"] = _tal_text((t / "t.xfm.lta").read_text(encoding="utf-8"), *folders)
+    out["voxel_map"] = _tal_text(
+        (t / "talsrcimg_to_small_t4_vox2vox.txt").read_text(encoding="utf-8"), *folders
+    )
+    out["log"] = _tal_log((t / "talairach_avi.log").read_text(encoding="utf-8"), *folders)
+    out["zeros.log"] = _tal_log((ctx.dir / "zeros.log").read_text(encoding="utf-8"), *folders)
+    return out
+
+
+@case("py.freesurfer.talairach_avi", covers=("lx.freesurfer.talairach_avi",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.talairach_avi`` of the head in memory, stored in RAS order as 16-bit
+    integers (FS-1730 corrected: taken in the conformed order), with the atlas's own grid (FS-1736
+    corrected), on three threads: every field of the result and the warnings."""
+    _tal_atlas(ctx.dir / "atlas")
+    ras = _tal_head()[::-1, ::-1, :].transpose(0, 2, 1).astype(np.int16)
+    affine = np.array([[8.0, 0, 0, -116], [0, 8, 0, -131], [0, 0, 8, -117.5], [0, 0, 0, 1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = lx.freesurfer.talairach_avi((ras, affine), atlas="small", atlas_dir=ctx.dir / "atlas",
+                                        n_threads=3)  # fmt: skip
+    notices = [w.message for w in caught if isinstance(w.message, lx.UpstreamDefectWarning)]
+    folder = re.search(r"\S*larmorx-talairach-\w+", r.log)
+    folders = (ctx.dir / "atlas", folder.group() if folder else ctx.dir)
+    return {
+        "xfm": r.xfm,
+        "voxel_map": r.voxel_map,
+        "quality": json.dumps([r.eta, *r.curvatures, r.etiv]),
+        "log": _tal_log(r.log, *folders),
+        "implementation": f"{r.implementation.kind} {r.implementation.package}",
+        "warnings": "\n".join(f"{m.entry} {m.mode}" for m in notices),
+    }

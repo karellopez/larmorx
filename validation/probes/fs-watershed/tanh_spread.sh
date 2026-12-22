@@ -9,7 +9,9 @@
 # Two builds separate the last bit of `tanh` from the defects' corrections (findings, section 5):
 #   1. the example as it is (the correctly rounded `tanh` and `tanhf`);
 #   2. a build with `fit.rs`'s two functions `tanh` and `tanhf` answering `math::tanh_glibc(x)` and
-#      `math::tanhf_glibc(x)` in both modes: a change made for this measurement, then undone.
+#      `math::tanhf_glibc(x)` in both modes, and for `-atlas` (the template's alignment on the sphere)
+#      `mrisp.rs`'s two `libm.atan2f` as `math::atan2f_glibc`: a change made for this measurement, then
+#      undone. The open probe with that build (`compare.py --modes fix --heads`) is `record.py --cause`.
 # LARMORX_WORKSPACE names the workspace; run it in a memory box (8 GiB).
 set -eu
 [ $# -ge 2 ] || { echo "usage: tanh_spread.sh <scratch dir> <fs_watershed_unit>..." >&2; exit 2; }

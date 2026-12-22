@@ -35,6 +35,15 @@ def replays(mode: str, d: Path) -> list[dict]:
     return rows
 
 
+def brains(log: str) -> dict[str, float]:
+    """Per case of the open probe in the default mode, the least Dice of its volumes with the official
+    program's (1.0: every file the same, only messages or nothing differ)."""
+    got = {}
+    for m in re.finditer(r"^(\S+) \[fix\]: (?:SAME|FIXED|CLOSE|DIFFERS)(.*)$", log, re.M):
+        got[m[1]] = min([float(x) for x in re.findall(r"Dice ([\d.]+)", m[2])], default=1.0)
+    return got
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--log", type=Path, required=True)
@@ -42,6 +51,8 @@ def main() -> int:
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--commit", required=True)
     ap.add_argument("--load", default="")
+    ap.add_argument("--cause", type=Path, required=True,
+                    help="compare.py --modes fix --heads of a build with glibc's tanh, tanhf and atan2f")  # fmt: skip
     a = ap.parse_args()
     log = a.log.read_text(encoding="utf-8", errors="replace")
     steps = [r for w in a.replay for r in replays(w.partition(":")[0], Path(w.partition(":")[2]))]
@@ -53,6 +64,15 @@ def main() -> int:
         o = re.search(r"brainmask\.auto\.mgz: Dice ([\d.]+)", m[4])
         if m[1].startswith("head-") and m[2] == "fix":
             dices[m[1][5:]] = float(o[1]) if o else 1.0
+    default, rounded = brains(log), brains(a.cause.read_text(encoding="utf-8", errors="replace"))
+    if set(default) != set(rounded):
+        raise SystemExit(f"--cause is not the same cases: {sorted(set(default) ^ set(rounded))}")
+    causes = {
+        k: {"default": d, "with_c_library_functions": rounded[k]}
+        for k, d in sorted(default.items(), key=lambda x: x[1])
+        if d < 1.0 or rounded[k] < 1.0
+    }
+    only_tanh = [k for k, c in causes.items() if c["with_c_library_functions"] == 1.0]
     memory = [
         {"case": c, "mode": m, "larmorx_mib": float(x), "freesurfer_mib": float(y)}
         for c, m, x, y in re.findall(
@@ -82,7 +102,12 @@ def main() -> int:
         "platform": f"{platform.system()} {platform.machine()}",
         "recorded_steps": steps,
         "unit_checks": {"heads": unit, "passed": "UNIT-PASS" in log},
-        "open_probe": {"counts": counts, "passed": "COMPARE-PASS" in log, "fix_dice": dices},
+        "open_probe": {
+            "counts": counts,
+            "passed": "COMPARE-PASS" in log,
+            "fix_dice": dices,
+            "causes": causes,
+        },
         "golden": golden,
         "memory": memory,
         "speed": speed,
@@ -136,6 +161,22 @@ def main() -> int:
         f"{fix.get('SAME', 0)} the same, {fix.get('FIXED', 0)} different with a notice, "
         f"{fix.get('CLOSE', 0)} within Dice 0.99 without one, {fix.get('DIFFERS', 0)} other"
         + (" (COMPARE-PASS)." if "COMPARE-PASS" in log else "."),
+        "",
+        "The brains of the default mode that differ from FreeSurfer's, and the same with the C library's "
+        "`tanh`, `tanhf` and `atan2f` kept (a build made for this comparison: `tanh_spread.sh`'s header): where that "
+        f"gives FreeSurfer's brain (1), as in {len(only_tanh)} of the {len(causes)}, the last bit of these "
+        "functions is the only cause; elsewhere what is left is the defects' corrections. The least "
+        "Dice from the last bit alone: "
+        f"{min((causes[k]['default'] for k in only_tanh), default=1.0):.4f}.",
+        "",
+        "| case | Dice, the default | Dice, the C library's three functions kept |",
+        "|---|---|---|",
+        *[
+            f"| `{k}` | {c['default']:.4f} | "
+            + ("1" if c["with_c_library_functions"] == 1.0 else f"{c['with_c_library_functions']:.4f}")
+            + " |"
+            for k, c in causes.items()
+        ],
         "",
         "## Golden cases",
         "",

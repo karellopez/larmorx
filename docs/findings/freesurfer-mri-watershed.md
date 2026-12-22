@@ -142,8 +142,12 @@ bit of `tanh` alone:
 | ds005003-sub-RS001 | 14,675 of 2,111,985 | 0.9965 |
 
 (ds004173-sub-603309: 21,674 of 1,654,724, 0.9934, of which FS-1663's correction alone 21,243.) So
-0.996 is the numerical spread of FreeSurfer's own result, and an equivalence test of a clean room
-cannot be stricter. Against fMRIPrep's masks of the same heads
+0.996 is the numerical spread of FreeSurfer's own result on recon-all's call, and an equivalence test of a
+clean room cannot be stricter. With `-atlas` a third function counts: the template is aligned with the
+surface on the sphere through `atan2f` (`MRISPfunctionVal`, `MRISfromParameterization`), and its last bit
+alone moves the brain to Dice 0.9929 (`atlas-alone` of the open probe, ds000005, no defect corrected; with
+glibc's three functions kept the default gives FreeSurfer's bytes). The validation record gives every
+case with and without them. Against fMRIPrep's masks of the same heads
 (`validation/probes/fs-watershed/against_fmriprep.py`) FreeSurfer's and the default's have the same Dice
 to 0.001 (0.944, 0.957, 0.954, 0.936 to 0.937, 0.940); on ds005454-sub-16, where the strip fails (0.52),
 FS-1664's correction alone gives 0.514 and the default 0.492: neither is a brain.

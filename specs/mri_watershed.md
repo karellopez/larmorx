@@ -620,6 +620,7 @@ last bit of one function moves the surface: the official program's result with i
 rounded instead of the C library's differs from its own in 21 to 14,675 voxels of 1.3 to 2.1 million on
 four of the six heads (Dice 0.9963 to 1.0000; on the other two a defect's correction changes the brain
 as well). A result within Dice 0.996 of the official one is
-within the program's own numerical spread. Against fMRIPrep's brain masks of the same heads (another
+within the program's own numerical spread on recon-all's call. With `-atlas` the spread is wider: the
+last bit of the same functions and of `atan2f` moves the brain to Dice 0.993 (one head). Against fMRIPrep's brain masks of the same heads (another
 method) the official results have Dice 0.936 to 0.957; ds005454-sub-16's strip fails in FreeSurfer
 (Dice 0.52: its atlas registration is wrong there) and is no reference.

@@ -382,6 +382,12 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   ends normally but leaves a hole, Euler number 1 for 2, on each search tried (short and whole genetic, `-keep 1`,
   random), where the program without `-mappings` closes the surface. Correcting 3 would mean segmenting every defect
   differently (the enclosing loop adds vertices to it). So there is no result to correct to: larmorx's default ends with a
-  clear error before the first search, and `reproduce` gives FreeSurfer's first search and status 139 (7 cases of
-  `save_cases.py`, exit status, streams and files the same).
-- Speed: unchanged by this relay (the paths of recon-all's call are as in batch 167).
+  clear error before the first search, and `reproduce` gives FreeSurfer's first search and status 139 (five cases of
+  `save_cases.py` and two recorded steps, ds000005 classic lh and ds000228 classic rh, `greedy.py --ga --args "-mappings
+  1"`: exit status, streams and files the same).
+- **The validation record** made again for the whole program (from clean 6857267c, the program built at 05fdcf5b): the 36
+  recorded steps reproduced, messages 36 of 36, the default mode 24 of 36 the same surface; the default search on the same
+  36 steps' inputs the same in both modes; memory 429.2 / 428.5 MiB against FreeSurfer's 697.5; speed (rh, ds000005 classic,
+  alternating, 3 rounds, medians, load 20 to 27 beside the other relays): FreeSurfer 121.4 / 69.0 / 68.8 s, the port
+  68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: most of its time is the serial
+  retessellation.

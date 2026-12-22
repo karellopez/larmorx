@@ -173,6 +173,9 @@ BOTH9 = "FS-11,FS-413,FS-414,FS-416,FS-417,FS-418,FS-420"
 #: allocates a size that depends on the machine's memory (FS-426), overflows a name buffer (FS-11, FS-427,
 #: FS-430), closes a stream twice (FS-428) or removes a point outside a set (FS-431): allowed in both modes
 BOTH10 = "FS-11,FS-423,FS-424,FS-426,FS-427,FS-428,FS-429,FS-430,FS-431"
+#: part 11 (§86): FS-432, a name of 1,024 bytes or more for one of several volumes (FreeSurfer overflows its
+#: buffer): allowed in both modes
+BOTH11 = "FS-432"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -5547,6 +5550,257 @@ class Gen:
         L.append("pss sv: sc: wc: wt::x")
         return [Batch("irules10", "irules10", alarm3(L), both=BOTH10)]
 
+    # -- part 11 (§84, §85): volumes written by name and by type, point sets read
+    def vol11(self, r: random.Random, frames: int | None = None, depth: int | None = None,
+              suffix: str | None = None, bv: bool = False) -> str:  # fmt: skip
+        """A volume given (README.md, "Commands of part 11"): 1 to 4 x 1 to 3 x 1 or 2 voxels, 1 to 3
+        frames, uchar, int, float or short."""
+        w, h = r.randint(1, 4), r.randint(1, 3)
+        d = depth if depth is not None else r.choice([1, 1, 2])
+        nf = frames if frames is not None else r.choice([1, 1, 2, 3])
+        t = r.choice([0, 1, 3, 4])
+        if suffix is None:
+            suffix = "-" if r.random() < 0.6 else xs(r.choice([b"_e1", b"", b"-echo2", b"_e" + b"9" * 3]))
+        b = "-"
+        if bv:
+            b = f"{r.choice([0, 1, 2, 3])}:{r.choice([nf, nf, 1, 3])}"
+        return f"V{w}/{h}/{d}/{nf}/{t}/{r.randint(0, 255)}/{suffix}/{b}"
+
+    @staticmethod
+    def split11(name: str) -> tuple[str, str]:
+        """§84: a name of several volumes cut into its stem and extension (the last dot before the
+        first ``.gz``, which stays with the extension; no dot: the whole name and ``(null)``)."""
+        gz = name.find(".gz")
+        head = name if gz < 0 else name[:gz]
+        dot = head.rfind(".")
+        if dot < 0:
+            return name, "(null)"
+        return name[:dot], head[dot + 1 :] + ("" if gz < 0 else name[gz:])
+
+    REFUSED11 = (4, 5, 6, 10, 11, 13, 14, 15, 17, 18, 19)
+    ODD11 = (22, 25, 28, 30, 32, 33, 34, 35, 36, 37, 99, 1000, -1, -2, -5)
+    # names MRIwrite identifies (part 4) without reaching a writer of a later part: refused formats,
+    # formats MRIwriteType does not catch, the morphs (written with other than 3 frames only), image
+    # files (written with a depth of 2 only), and names of no format
+    NAMES11 = (
+        "w/a.ima", "w/a.IMA", "w/s.d/a.ima", "w/a.MR", "w/a.otl", "w/a.OTL", "w/a.label", "w/a.annot",
+        "w/a.npy", "w/a.vtk", "w/a.gca", "w/a.ae", "w/a.sae", "w/a.csae", "w/a.m3z", "w/a.m3d",
+        "w/a.tif", "w/a.jpg", "w/a.mat", "w/a.rgb", "w/a.xyz", "w/a.txt", "w/a", "w/a.", "w/a.hdr",
+        "w/a.curv", "w/a.gz", "w/a.tar.gz", "w/a.nii.GZ", "w/a.ximg", "w/a.ima#3", "w/a.xyz@mgz",
+        "w/m/a.ima", "w/a.gz.x.ima", "w/q.gz/a.ima", "w/a.b.c.label", "w/.ima", "w/a.ima.gz",
+    )  # fmt: skip
+
+    def depth11(self, name: str) -> int | None:
+        """An image name gets a depth of 2 (MRIwriteType refuses it before writing)."""
+        return 2 if name.rsplit(".", 1)[-1] in ("tif", "jpg", "mat", "rgb") else None
+
+    def frames11(self, r: random.Random, name: str) -> int | None:
+        """A morph name gets 1, 2 or 4 frames (MRIwriteType refuses them before writing)."""
+        return r.choice([1, 2, 4]) if name.endswith((".m3z", ".m3d")) else None
+
+    def imwr(self) -> list[Batch]:
+        """§84 without a writer: MRIwrite's names (identified as part 4 says), MRIwriteType's
+        refusals, the formats it does not catch, the morphs' frames, the image files' depth, the
+        names of several volumes (some of them existing folders, whose refusal prints them)."""
+        r = self.rng("imwr")
+        L = []
+        for _ in range(400):
+            k = r.random()
+            if k < 0.35:
+                nm = r.choice(self.NAMES11)
+                files = []
+                if nm.startswith("w/s.d/") or r.random() < 0.1:
+                    files.append(self.fent("D", "w/s.d"))
+                if nm.startswith("w/q.gz/"):
+                    files.append(self.fent("D", "w/q.gz"))
+                v = self.vol11(r, frames=self.frames11(r, nm), depth=self.depth11(nm))
+                L.append(f"mwr {r.choice([0, 0, 1])} -1 {xs(nm.encode())} {','.join(files) or '-'} {v}")
+            elif k < 0.6:
+                nm = r.choice(self.NAMES11)
+                n = r.randint(2, 4)
+                fr, dp = self.frames11(r, nm), self.depth11(nm)
+                vols = [self.vol11(r, frames=fr, depth=dp) for _ in range(n)]
+                stem, ext = self.split11(nm)
+                files = []
+                if nm.startswith("w/s.d/"):
+                    files.append(self.fent("D", "w/s.d"))
+                if nm.startswith("w/q.gz/"):
+                    files.append(self.fent("D", "w/q.gz"))
+                made = set()
+                for i, v in enumerate(vols):
+                    suf = v.split("/")[6]
+                    each = f"{stem}{'_' + str(i) if suf == '-' else bytes.fromhex(suf[1:]).decode()}.{ext}"
+                    if r.random() < 0.5 and each.startswith("w/") and "/m/" not in each and each not in made:
+                        made.add(each)
+                        files.append(self.fent("D", each))
+                L.append(f"mwr 1 -1 {xs(nm.encode())} {','.join(files) or '-'} {' '.join(vols)}")
+            else:
+                t = r.choice(self.REFUSED11 + self.ODD11 + (21, 21, 29, 29, 31, 31))
+                nm = r.choice(["w/a.x", "w/a", "f", "d", "w/s.d", "w/m/a", "", "nr", "w/" + "n" * 600])
+                files = self.fent("D", "w/s.d") if nm == "w/s.d" else "-"
+                fr = r.choice([1, 2, 4]) if t in (29, 31) else None
+                v = self.vol11(r, frames=fr, depth=2 if t == 21 else None)
+                L.append(f"mwt {t} {r.choice([-1, 0, 5])} {xs(nm.encode())} {files} {v}")
+        return [Batch("imwr", "imwr", alarm10(L), both=BOTH11)]
+
+    def imwrw(self) -> list[Batch]:
+        """§84 through §90's MGH writer (compared once part 13 is built): one to three volumes
+        written by name, the names of several volumes, b-values beside them, errno after a write."""
+        r = self.rng("imwrw")
+        L = []
+        names = ["w/a.mgz", "w/a.mgh", "w/a.mgh.gz", "w/a.MGZ", "w/b.c/a.mgz", "w/m/a.mgz", "w/a.mgh#2",
+                 "w/a.gz.x.mgz", "w/a.mgz.mgh", "w/q.gz/a.mgh"]  # fmt: skip
+        for _ in range(200):
+            nm = r.choice(names)
+            files = []
+            if nm.startswith("w/b.c/"):
+                files.append(self.fent("D", "w/b.c"))
+            if nm.startswith("w/q.gz/"):
+                files.append(self.fent("D", "w/q.gz"))
+            if r.random() < 0.5:
+                n = r.randint(2, 3)
+                vols = [self.vol11(r, bv=r.random() < 0.4) for _ in range(n)]
+                L.append(f"mwr 1 {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {' '.join(vols)}")
+            elif r.random() < 0.7:
+                v = self.vol11(r, bv=r.random() < 0.5)
+                L.append(f"mwr {r.choice([0, 1])} {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {v}")
+            else:
+                v = self.vol11(r, bv=r.random() < 0.5)
+                L.append(f"mwt 3 {r.choice([-1, 0, 2])} {xs(nm.encode())} {','.join(files) or '-'} {v}")
+        return [Batch("imwrw", "imwrw", alarm10(L), both=BOTH11)]
+
+    NUMS11 = ("0", "-0", "1", "-3", "2.5", "1e3", "1E-2", "-1.5e+2", "0.1", "1e-400", "2e-310",
+              "18446744073709551615", "18446744073709551616", "-9223372036854775808", "-9223372036854775809",
+              "123456789012345678901234567890", "4.9e-324", "1.7976931348623157e308", "300", "-0.0")  # fmt: skip
+    ODDV11 = ("null", "true", "false", '"1"', "[]", "{}", "[1]", '{"x":1}', '""')
+
+    def jval11(self, r: random.Random, odd: float = 0.025) -> str:
+        if r.random() < odd:
+            return r.choice(self.ODDV11)
+        if r.random() < 0.6:
+            return r.choice(self.NUMS11)
+        return repr(r.choice([r.uniform(-300, 300), float(r.randint(-300, 300)), r.randint(-5, 5) / 8]))
+
+    @staticmethod
+    def jobj11(r: random.Random, items: list[tuple[str, str]], indent: bool) -> str:
+        r.shuffle(items)
+        if indent:
+            return "{\n" + ",\n".join(f'    "{k}": {v}' for k, v in items) + "\n}"
+        return "{" + ",".join(f'"{k}":{v}' for k, v in items) + "}"
+
+    def json11(self, r: random.Random) -> bytes:
+        """A point-set file: §81's ``save`` form or a compact one with its fields reordered (about
+        half of them well formed throughout), the others with fields missing, doubled or of other
+        types, points as an object or a single value, or not JSON."""
+        ind = r.random() < 0.5
+        b = 0.0 if r.random() < 0.5 else 1.0  # 0: every value well formed
+        k = r.random()
+        if k < 0.08 * b:
+            return r.choice([b"", b" \n", b"{", b'{"vox2ras":"x",', b"nonsense", b"[1,2", b"{}x", b"\xef\xbb\xbf{}",
+                             b'{"vox2ras":"a\xff"}', b'{"vox2ras":"\\u00e9","points":[]}', b"{'a':1}",
+                             b'{"a":1,}', b"/* c */{}"])  # fmt: skip
+        if k < 0.14 * b:
+            return r.choice([b"null", b"[]", b"[{}]", b"3", b'"s"', b"true", b'{"points":[]} trailing',
+                             b'\xef\xbb\xbf{"vox2ras":"v"}'])  # fmt: skip
+        pts = []
+        for _ in range(r.choice([0, 1, 1, 2, 3, 5])):
+            if r.random() < 0.04 * b:
+                pts.append(r.choice(["null", "1", "[]", '"p"', "[1,2,3]"]))
+                continue
+            co = [(c, self.jval11(r, 0.04 * b)) for c in "xyz" if r.random() > 0.03 * b]
+            if r.random() < 0.05:
+                co.append(("x", self.jval11(r, 0)))
+            cv = r.random()
+            coord = self.jobj11(r, co, False) if cv > 0.06 * b else r.choice(["null", "[1,2,3]", "5", '"c"'])
+            it = [("labelname", '"n"'), ("index", str(r.randint(0, 9))), ("value", self.jval11(r, 0)),
+                  ("count", str(r.randint(0, 3)))] if r.random() < 0.5 else []  # fmt: skip
+            if cv > 0.03 * b:
+                it.append(("coordinates", coord))
+            if r.random() > 0.04 * b:
+                it.append(("legacy_stat", self.jval11(r, 0.04 * b)))
+            pts.append(self.jobj11(r, it, False))
+        q = r.random()
+        if q < 1 - 0.2 * b:
+            points = "[" + ",".join(pts) + "]"
+        elif q < 1 - 0.1 * b:
+            points = "{" + ",".join(f'"k{r.randint(0, 9)}":{p}' for p in pts) + "}"
+        else:
+            points = r.choice(["null", "1", '"p"', "true"])
+        items = []
+        if r.random() > 0.05 * b:
+            items.append(("points", points))
+        q = r.random()
+        if q < 1 - 0.15 * b:
+            items.append(("vox2ras", '"' + r.choice(["scanner_ras", "tkreg", "", "voxel", "a b", "\\n\\t", "\\u0041"]) + '"'))
+        elif q < 1 - 0.07 * b:
+            items.append(("vox2ras", r.choice(["null", "1", "[]", "{}", "true"])))
+        if r.random() < 0.5:
+            items.append(("data_type", '"fs_pointset"'))
+        return self.jobj11(r, items, ind).encode()
+
+    def ilps(self) -> list[Batch]:
+        """§85: point-set files read (``loadfsPointSet``); a missing name, a folder, an unreadable file."""
+        r = self.rng("ilps")
+        L = []
+        for _ in range(300):
+            q = r.random()
+            if q < 0.9:
+                data = self.json11(r)
+                if r.random() < 0.05:
+                    data = data.replace(b"\n", b"\r\n")
+                L.append(f"lps {xs(b'w/p.json')} {self.fent('F', 'w/p.json', len(data), {0: data})}")
+            else:
+                L.append(f"lps {xs(r.choice([b'w/q.json', b'w', b'nr', b'd/i', b'', b'w/p.json/x']))} -")
+        return [Batch("ilps", "ilps", alarm10(L), both=BOTH11)]
+
+    def irules11(self) -> list[Batch]:
+        """Fixed cases of §84 and §85: every refused type and every type MRIwriteType does not catch,
+        the morphs' frames, an image's depth, the names of several volumes (FS-432's of 1,024 bytes
+        and more), the point-set reader's errors."""
+        L = []
+        v = "V2/1/1/1/0/7/-/-"
+        for t in self.REFUSED11 + self.ODD11:
+            L.append(f"mwt {t} -1 {xs(b'w/a.x')} - {v}")
+        for t in (21, 29, 31):
+            L.append(f"mwt {t} -1 {xs(b'w/a.x')} - V2/1/2/2/0/7/-/-")
+        L.append(f"mwt 6 -1 {xs(b'd')} - {v}")
+        L.append(f"mwt 18 -1 {xs(b'w/s.d')} {self.fent('D', 'w/s.d')} {v}")
+        L.append(f"mwt 6 -1 {xs(b'')} - {v}")
+        L.append(f"mwt 6 -1 {xs(b'f')} - {v}")
+        for nm in (b"w/a.gz", b"w/a.nii.GZ", b"w/a", b"w/a.xyz", b"w/a.ima#3"):
+            L.append(f"mwr 0 -1 {xs(nm)} - {v}")
+        # the names of several volumes, shown by existing folders of those names
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_0.ima')},{self.fent('D', 'w/a_1.ima')} {v} {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima.gz')} {self.fent('D', 'w/a_0.ima.gz')} {v} {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/a.gz.x.ima')} {self.fent('D', 'w/a.gz.x.ima_0.(null)')} {v} {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/q.gz/a.ima')} {self.fent('D', 'w/q.gz')},{self.fent('D', 'w/q.gz/a.ima_1.(null)')} {v} {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a.ima')} V2/1/1/1/0/7/x/- V2/1/1/1/0/7/{xs(b'_e2')}/-")
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_9.ima')} {v} {v} {v} {v} {v} {v} {v} {v} {v} {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} - {v}")
+        L.append(f"mwr 1 -1 {xs(b'w/a.tif')} - V2/1/2/1/0/7/-/- V2/1/2/1/0/7/-/-")
+        L.append(f"mwr 1 -1 {xs(b'w/a.m3z')} - V2/1/1/2/0/7/-/- V2/1/1/1/0/7/-/-")
+        # FS-432: a name of 1,024 bytes or more for one of several volumes
+        long = b"w/" + b"n" * 1000
+        L.append(f"mwr 1 -1 {xs(long + b'.ima')} - {v} V2/1/1/1/0/7/{xs(b'_' + b'e' * 30)}/-")
+        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} - {v} V2/1/1/1/0/7/{xs(b'e' * 1020)}/-")
+        # §85
+        for data in (b"null", b"[]", b"3", b'"s"', b"true", b"", b"  ", b"{}", b'{"vox2ras":1}', b'{"vox2ras":null}',
+                     b'{"vox2ras":"v"}', b'{"vox2ras":"v","points":null}', b'{"vox2ras":"v","points":3}',
+                     b'{"vox2ras":"v","points":{"b":{"coordinates":{"x":1,"y":2,"z":3},"legacy_stat":4},"a":{"coordinates":{"x":5,"y":6,"z":7},"legacy_stat":8}}}',
+                     b'{"vox2ras":"v","points":[null]}', b'{"vox2ras":"v","points":[[]]}', b'{"vox2ras":"v","points":[{}]}',
+                     b'{"vox2ras":"v","points":[{"legacy_stat":1}]}', b'{"vox2ras":"v","points":[{"coordinates":[],"legacy_stat":1}]}',
+                     b'{"vox2ras":"v","points":[{"coordinates":{"x":1,"y":2},"legacy_stat":1}]}',
+                     b'{"vox2ras":"v","points":[{"coordinates":{"x":true,"y":2,"z":3},"legacy_stat":1}]}',
+                     b'{"vox2ras":"v","points":[{"coordinates":{"x":"1","y":"2","z":"3"},"legacy_stat":"4"}]}',
+                     b'{"vox2ras":"v","points":[{"coordinates":{"x":1,"y":2,"z":3},"legacy_stat":1}]}trailing',
+                     b'\xef\xbb\xbf{"vox2ras":"v","points":[]}', b'{"vox2ras":"v","vox2ras":"w","points":[]}',
+                     b'{"vox2ras":"v\xff","points":[]}', b'{"vox2ras":"v","points":[{"coordinates":{"x":1e400,"y":-0,"z":18446744073709551616},"legacy_stat":-9223372036854775809}]}',
+                     b"[" * 60 + b"]" * 60):  # fmt: skip
+            L.append(f"lps {xs(b'w/p.json')} {self.fent('F', 'w/p.json', len(data), {0: data})}")
+        for nm in (b"w/q.json", b"d", b"nr", b""):
+            L.append(f"lps {xs(nm)} -")
+        return [Batch("irules11", "irules11", alarm10(L), both=BOTH11)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -5563,6 +5817,13 @@ def alarm3(lines: list[str]) -> list[str]:
     included); the others end by a crash when the address space is full (after 0.3 to 6 seconds, as
     the reading goes) or never, and both count as no result (``Batch.timeout_unstable``)."""
     return [ln if ln.startswith("@") else "@3 " + ln for ln in lines]
+
+
+def alarm10(lines: list[str]) -> list[str]:
+    """Part 11's groups with an alarm of 10 seconds: none of their calls reads or writes for ever (each
+    finishes in milliseconds), but in relay 39's trial at a load of 90 to 145 (nine agents building)
+    five tiny writes of ``imwrw`` reached a 3-second alarm in one of the four runs, at random lines."""
+    return [ln if ln.startswith("@") else "@10 " + ln for ln in lines]
 
 
 def gz_stored(p: bytes, final: int = 1) -> bytes:
@@ -5729,6 +5990,10 @@ GROUPS = [
     "ictl",
     "iatb",
     "irules10",
+    "imwr",
+    "imwrw",
+    "ilps",
+    "irules11",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

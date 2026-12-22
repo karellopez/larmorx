@@ -3359,6 +3359,147 @@ static void p10_pss()
   }
 }
 
+// ---- part 11: volumes written by name and by type, point sets read (README.md, "Commands of part 11")
+
+// a volume given: V<w>/<h>/<d>/<frames>/<type>/<seed>/<suffix>/<b-values>: MRIallocSequence's volume
+// (4,096 voxels at most, frames included), its bytes (seed + 101 i) mod 256; its file-name suffix `-`
+// (none: the length 0) or x<hex> (the text, the length 256, as the multi-echo reader sets them); its
+// b-values `-` (none) or <space>:<n>: n b-values ((seed + i) mod 4) * 500 and n gradient rows
+// (((seed + 3 i + j) mod 9) - 4) / 8, the gradient space <space>
+static MRI *getvol11(const std::string &t)
+{
+  if (t.empty() || t[0] != 'V') bad("a volume must start with V");
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() != 8) bad("a volume has 8 fields");
+  int w = ival(p[0]), h = ival(p[1]), d = ival(p[2]), nf = ival(p[3]), type = ival(p[4]), seed = ival(p[5]);
+  if (w < 1 || h < 1 || d < 1 || nf < 1 || (long)w * h * d * nf > 4096) bad("a volume of 1 to 4096 voxels");
+  MRI *m = MRIallocSequence(w, h, d, type, nf);
+  if (!m) bad("MRIallocSequence");
+  unsigned char *bt = (unsigned char *)m->chunk;
+  for (size_t i = 0; i < m->bytes_total; i++) bt[i] = (unsigned char)((seed + 101u * i) & 0xffu);
+  memset(m->fnamePostFixes, 0, sizeof m->fnamePostFixes);
+  if (p[6] == "-")
+    m->len_fnamePostFixes = 0;
+  else {
+    std::string s = xstr(p[6]);
+    if (s.size() >= sizeof m->fnamePostFixes) bad("a suffix of at most 1,023 bytes");
+    memcpy(m->fnamePostFixes, s.data(), s.size());
+    m->len_fnamePostFixes = 256;
+  }
+  if (p[7] != "-") {
+    std::vector<std::string> b = splitc(p[7], ':');
+    if (b.size() != 2) bad("b-values: <space>:<n>");
+    int sp = ival(b[0]), n = ival(b[1]);
+    if (n < 1 || n > 64) bad("1 to 64 b-values");
+    m->bvec_space = sp;
+    m->bvals = MatrixAlloc(n, 1, MATRIX_REAL);
+    m->bvecs = MatrixAlloc(n, 3, MATRIX_REAL);
+    for (int i = 0; i < n; i++) {
+      m->bvals->rptr[i + 1][1] = (float)(((seed + i) % 4) * 500);
+      for (int j = 0; j < 3; j++) m->bvecs->rptr[i + 1][j + 1] = (float)(((seed + 3 * i + j) % 9) - 4) / 8.0f;
+    }
+  }
+  return m;
+}
+// the folder listed as part 10's putdir10, a gzip file (its first two bytes 1f 8b) as `gz` and the
+// bytes zlib's gzread gives (the compressed bytes themselves are not compared)
+static void putdir11(const std::string &dir)
+{
+  DIR *d = opendir(dir.c_str());
+  if (!d) {
+    out("nodir");
+    return;
+  }
+  std::vector<std::string> names;
+  for (struct dirent *e; (e = readdir(d));)
+    if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0) names.push_back(e->d_name);
+  closedir(d);
+  std::sort(names.begin(), names.end());
+  for (const std::string &n : names) {
+    std::string p = dir + "/" + n;
+    struct stat st;
+    if (lstat(p.c_str(), &st) != 0) continue;
+    if (S_ISLNK(st.st_mode)) {
+      char t[4096];
+      ssize_t k = readlink(p.c_str(), t, sizeof t);
+      out(hexbytes(p.data(), p.size()) + "@");
+      out(hexbytes(t, k > 0 ? (size_t)k : 0));
+    } else if (S_ISDIR(st.st_mode)) {
+      out(hexbytes(p.data(), p.size()) + "/");
+      putdir11(p);
+    } else {
+      out(hexbytes(p.data(), p.size()));
+      if (!(st.st_mode & 0400)) {
+        out("unreadable");
+        continue;
+      }
+      std::string s = slurp(p.c_str());
+      if (s.size() >= 2 && (unsigned char)s[0] == 0x1f && (unsigned char)s[1] == 0x8b) {
+        bool found;
+        s = gzslurp(p.c_str(), &found);
+        out("gz");
+      }
+      putbytes6((const unsigned char *)s.data(), s.size());
+    }
+  }
+  out(".");
+}
+// mwr k i N F V...: the case F, then MRIwrite(V1, N, k ? &<the volumes given> : NULL, i), FreeSurfer's
+// licence check passed by its own variable SURFER_SIDEDOOR (set for the call; no file is read)
+static void p11_mwr()
+{
+  int k = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  std::vector<MRI *> v;
+  while (more()) v.push_back(getvol11(tok()));
+  if (v.empty()) bad("mwr: at least one volume");
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwrite(v[0], name.c_str(), k ? &v : NULL, intent);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+// mwt t i N F V: the case F, then MRIwriteType(V, N, t, i)
+static void p11_mwt()
+{
+  int type = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  MRI *m = getvol11(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteType(m, name.c_str(), type, intent);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+// lps N F: the case F, then loadfsPointSet(N): the space text, the count, each point (part 10's
+// form), the two flags, errno
+static void p11_lps()
+{
+  std::string name = getx();
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  fsPointSet ps = loadfsPointSet(name);
+  int e = errno;
+  fflush(stdout);
+  out(hexbytes(ps.vox2ras.data(), ps.vox2ras.size()));
+  puti(ps.npoints());
+  for (int i = 0; i < ps.npoints(); i++) putpt10(ps.get(i));
+  puti(ps.IncludeZeroCount);
+  puti(ps.IncludeZeroIndex);
+  puti(e);
+}
+
 static void call(const std::string &c)
 {
   if (c == "rpr") {
@@ -3443,6 +3584,21 @@ static void call(const std::string &c)
   }
   if (c == "pss") {
     p10_pss();
+    end10();
+    return;
+  }
+  if (c == "mwr") {
+    p11_mwr();
+    end10();
+    return;
+  }
+  if (c == "mwt") {
+    p11_mwt();
+    end10();
+    return;
+  }
+  if (c == "lps") {
+    p11_lps();
     end10();
     return;
   }

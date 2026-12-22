@@ -180,8 +180,11 @@ pub fn compute_closer_label(
 
 /// The histograms: the fluid's six tables of 256 counts, then the grey matter's six, one after
 /// the other as the official build's stack holds them (`CSF_percent[6][256]`,
-/// `int_percent[6][256]`).
-struct Hists(Vec<u64>);
+/// `int_percent[6][256]`), and the entry two places before the first: the official build keeps
+/// `tab[4][9]` just before them, so its low four bytes are the last four values of the last
+/// four layers tested for white matter (`tab[3][5..9]`), its high four never written (0 here); the
+/// entry between is never written (0).
+struct Hists(Vec<u64>, u64);
 
 /// The first grey matter table in [`Hists`].
 const GM: usize = 6;
@@ -195,8 +198,8 @@ impl Hists {
         &mut self.0[256 * t..256 * (t + 1)]
     }
 
-    /// Entry `k` of table `t`; below 0 the entry before it in memory with `reproduce` (0 for
-    /// what is before the first table), else 0 (FS-1662).
+    /// Entry `k` of table `t`; below 0 the entry before it in memory with `reproduce`, else 0
+    /// (FS-1662).
     fn below(&self, g: &mut Globals, t: usize, k: i32) -> u64 {
         if (0..256).contains(&k) {
             return self.0[256 * t + k as usize];
@@ -205,10 +208,13 @@ impl Hists {
         if !g.notices.reproduce() {
             return 0;
         }
-        usize::try_from(256 * t as i64 + i64::from(k))
-            .ok()
-            .and_then(|i| self.0.get(i).copied())
-            .unwrap_or(0)
+        match 256 * t as i64 + i64::from(k) {
+            -2 => self.1,
+            i => usize::try_from(i)
+                .ok()
+                .and_then(|i| self.0.get(i).copied())
+                .unwrap_or(0),
+        }
     }
 }
 
@@ -579,7 +585,7 @@ pub fn local_params(
     direction: &[[f32; 3]; 26],
 ) -> Result<(), Fatal> {
     let regions = parms.tregion == 1;
-    let mut hists = Hists(vec![0; 256 * 12]);
+    let mut hists = Hists(vec![0; 256 * 12], 0);
     if regions {
         compute_closer_label(g, r, parms, v, map, direction)?;
     }
@@ -698,7 +704,9 @@ pub fn local_params(
         let mut layer = [[0u8; 9]; 30];
         let mut have = 0;
         let mut found = None;
+        let mut deepest = 0;
         for h in 0..DEEP {
+            deepest = h as usize;
             while have < h + 4 {
                 for a in -1i32..2 {
                     for b in -1i32..2 {
@@ -716,6 +724,8 @@ pub fn local_params(
                 break;
             }
         }
+        let last = &layer[deepest + 3];
+        hists.1 = u64::from(u32::from_le_bytes([last[5], last[6], last[7], last[8]]));
         let Some(mut h) = found else { continue };
         while h >= 0 {
             if line_at(h).is_some_and(|b| i32::from(b) < v.wm_min - v.wm_variance / 2) {

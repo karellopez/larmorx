@@ -43,7 +43,11 @@ static uint64_t vol_f32(MRI *m) {
 
 struct Row { uintptr_t base; long k, j; };
 
+// WS_QUIET set: the program's own output alone (golden.py)
+static bool quiet() { return getenv("WS_QUIET") != NULL; }
+
 static void dump(const char *stage, int ret, STRIP_PARMS *p, MRI_variables *v) {
+  if (quiet()) return;
   printf("\nUNIT %s ret=%d\n", stage, ret);
   printf("UNIT parms hpf=%d T1=%d noT1=%d seedprior=%08x preweight=%08x preweightemp=%08x basinprior=%08x "
          "Tregion=%d cx=%d cy=%d cz=%d rb=%d nseeds=%d\n",
@@ -181,6 +185,7 @@ static int ws_unit_hook(STRIP_PARMS *parms, MRI_variables *MRI_var) {
 // the template deformation's state at the stage `stage` (build_unit.sh inserts the calls)
 static void ws_unit_surf(const char *stage, STRIP_PARMS *parms, MRI_variables *v) {
   using namespace unit;
+  if (quiet()) return;
   MRIS *m = v->mris;
   printf("\nUNIT S %s nv=%d", stage, m->nvertices);
   start();

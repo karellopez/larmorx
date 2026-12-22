@@ -114,6 +114,8 @@ pub struct Run<'a, 'b> {
     /// The sphere's own marks averaged whatever the mode (FS-1664; the unit checks of what
     /// FreeSurfer never reaches).
     pub own_marks: bool,
+    /// An input that is not conformed taken as it is (the golden cases' small heads).
+    pub no_conform: bool,
 }
 
 /// A unit check's view of a stage of the template deformation.
@@ -140,6 +142,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             hook: None,
             surf_hook: None,
             own_marks: false,
+            no_conform: false,
         };
         match main(&mut g, &mut r, args) {
             Ok(code) => code,
@@ -913,7 +916,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
 
     let mut conformed = false;
     let mut type_changed = false;
-    if mri_conformed(g, &mri_with_skull.vg) == 0 {
+    if !r.no_conform && mri_conformed(g, &mri_with_skull.vg) == 0 {
         let _ = writeln!(r.out, "conforming input...");
         let Some(mri_tmp) = mri_conform(g, r.out, r.err, r.env, &mri_with_skull)? else {
             return Err(Fatal::Exit(SEGFAULT));

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # build_unit.sh [<workspace>]: FreeSurfer 8.2.0's mri_watershed (the pinned tag's
 # mri_watershed/mri_watershed.cpp, patched: its main renamed ws_orig_main and MRIstripSkull's call
-# of Watershed replaced by ws_unit_hook, declared before MRIstripSkull's prototype) with this
+# of Watershed replaced by ws_unit_hook, declared before MRIstripSkull's prototype; an input that is
+# not conformed taken as it is when WS_NOCONFORM is set) with this
 # folder's harness ws_unit.cpp, built against the unit oracle as
 # validation/probes/fs-topo-fixer/build_unit.sh builds its harness (Ubuntu's gcc-8 8.4.0, the harness
 # flags without -Werror, the official build's utils and packages, ITK 4.13.2's VNL). The help header
@@ -29,11 +30,13 @@ src=$tag/mri_watershed/mri_watershed.cpp
 grep -c '^int main(int argc, char \*argv\[\])$' "$src" | grep -qx 1
 grep -c '^  if (Watershed(parms,MRI_var)==-1)$' "$src" | grep -qx 1
 grep -c '^MRI \*MRIstripSkull(MRI \*mri_with_skull,$' "$src" | grep -qx 2
+grep -c '^  if (mriConformed(mri_with_skull) == 0)$' "$src" | grep -qx 1
 awk 'BEGIN{d=0}
   /^MRI \*MRIstripSkull\(MRI \*mri_with_skull,$/ && !d {print "static int ws_unit_hook(STRIP_PARMS *parms, MRI_variables *MRI_var);"; d=1}
   {print}' "$src" |
   sed -e 's/^int main(int argc, char \*argv\[\])$/int ws_orig_main(int argc, char *argv[])/' \
       -e 's/^  if (Watershed(parms,MRI_var)==-1)$/  if (ws_unit_hook(parms,MRI_var)==-1)/' \
+      -e 's/^  if (mriConformed(mri_with_skull) == 0)$/  if (!getenv("WS_NOCONFORM") \&\& mriConformed(mri_with_skull) == 0)/' \
       > "$out/src/mri_watershed.patched.cpp.0"
 # the template deformation's stages: a call of ws_unit_surf after each step of Template_Deformation
 # (each line unique by its text and indentation there)

@@ -8,7 +8,8 @@
 //! status and the port's stop go to standard error.
 //! `LARMORX_UPSTREAM_DEFECTS=reproduce` picks the reproduce mode; `WS_OWN_MARKS` set averages
 //! the sphere's own marks in that mode too (the harness `ws_unit_own`); `WS_THREADS` the thread
-//! count (1 without it); `WS_TIME` prints the stages' times on standard error instead.
+//! count (1 without it); `WS_NOCONFORM` takes an input
+//! that is not conformed as it is; `WS_TIME` prints the stages' times on standard error instead.
 
 use std::io::Write;
 
@@ -371,6 +372,7 @@ fn main() {
             hook: Some(if timed { time } else { dump }),
             surf_hook: Some(if timed { time_surf } else { dump_surf }),
             own_marks: std::env::var_os("WS_OWN_MARKS").is_some(),
+            no_conform: std::env::var_os("WS_NOCONFORM").is_some(),
         };
         match ws_main(&mut g, &mut r, &args) {
             Ok(code) => i32::from(code),

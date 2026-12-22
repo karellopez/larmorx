@@ -279,7 +279,8 @@ struct Tally {
 }
 
 /// `mrisComputeOptimalRetessellation_wkr(...)` (lines 12180-13500): the search's head
-/// ([`ga_head`]: with `max_patches` 0, `FS_DEBUG_PATCH`'s single patch, not ported yet) and setup
+/// ([`ga_head`]: with `max_patches` 0 (`-patches 0`, or `FS_DEBUG_PATCH` naming another
+/// defect), the single patch in the table's order, [`crate::random::tessellate_patch`]) and setup
 /// ([`ga_setup`]); the first `max_patches` patches (with `initial_selection` the clustered orders
 /// of [`generate_ordering`], else the table's order and mutated copies of it), each scored
 /// ([`defect_patch_fitness`]); then generations while the best fitness changed (`FEQUAL`) within
@@ -313,11 +314,18 @@ pub fn optimal_retessellation(
 ) -> Result<(), Fatal> {
     let nedges = et.len();
     let Some(l) = ga_head(g, io, st, parms, nedges as i32) else {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: FS_DEBUG_PATCH's single patch of another defect (tessellatePatch) is not ported yet"
+        return crate::random::tessellate_patch(
+            g,
+            sg,
+            io,
+            st,
+            parms,
+            mris_corrected,
+            inp.mri,
+            defect,
+            vertex_trans,
+            et,
         );
-        return Err(Fatal::Exit(1));
     };
     if l.max_patches < 0 {
         g.notices.add(

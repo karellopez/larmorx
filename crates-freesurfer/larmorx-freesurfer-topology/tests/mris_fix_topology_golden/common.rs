@@ -129,7 +129,8 @@ pub fn greedy_cases() -> Vec<Case> {
 /// call (the generations to the end, the vertex elimination), 3 patches, no elimination, the first
 /// patches by mutation (`-select 0`), no volume term (`-unmri 0`), another seed, 2 unchanged
 /// generations, smoothing type 1 without matching, `-diagonly`, the long edges divided after the
-/// genetic search (`-add`: the division's assertion, as in [`greedy_cases`]); the greedy search (no
+/// genetic search (`-add`: the division's assertion, as in [`greedy_cases`]), no patch (`-patches
+/// 0`: the table's order alone); the greedy search (no
 /// `-ga`, with `-noadd`) verbose, with warnings, with `-wi` and a suffix, `-correct_defect 0`,
 /// `-int` with smoothing type 1, `-verbose_low`; the random search (`-random <n>`, with `-noadd`)
 /// with 0, 3, 2 (low verbose mode) and 1 (no volume term, another seed) reorderings.
@@ -203,6 +204,7 @@ pub fn extra_cases() -> Vec<Case> {
         c(&with(&["-smooth", "1", "-match", "0"], false), &OUTS),
         c(&with(&["-diagonly"], false), &OUTS),
         c(&with(&["-add"], false), &OUTS),
+        c(&with(&["-patches", "0"], false), &OUTS),
         c(&greedy(&["-verbose"]), &OUTS),
         c(&greedy(&["-warnings"]), &OUTS),
         c(&greedy(&["-wi", "-suffix", ".g"]), &wig),

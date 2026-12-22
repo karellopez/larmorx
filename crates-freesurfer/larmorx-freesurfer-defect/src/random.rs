@@ -3,7 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! The random search (`mris_fix_topology -random <n>`, or `USE_RANDOM_TOPOLOGY_CORRECTION` in the
 //! environment): `mrisComputeRandomRetessellation` (`utils/mrisurf_defect.cpp` 13560-14013), the
-//! table's order and then `n` random reorderings of it, each scored, the best kept.
+//! table's order and then `n` random reorderings of it, each scored, the best kept; and the single
+//! patch in the table's order both searches fall back on (`tessellatePatch`, 11853-11950).
 
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
@@ -29,8 +30,7 @@ use crate::unlikelihood::DefectContext;
 
 /// `mrisComputeRandomRetessellation(...)`: at the first search the environment's weights
 /// (`FS_QCURV`, `FS_CURV`, `FS_MRI`, `FS_UNMRI`; `setting <name> = <value>` on standard output);
-/// above 200,000 edges the patch is tessellated once in the table's order (`tessellatePatch`: not
-/// ported yet). The edge table without crossing lists, the defect volumes, the corrected surface's
+/// above 200,000 edges the patch is tessellated once in the table's order ([`tessellate_patch`]). The edge table without crossing lists, the defect volumes, the corrected surface's
 /// state around the defect recorded; then for `niters` from 0 to `parms.niters`: `iteration <n>`
 /// (standard error) every 100th; after the first, the order shuffled (11 passes, each place
 /// swapped with `nint(randomNumber(0, nedges - 1))`); the patch scored; the first and every better
@@ -65,11 +65,18 @@ pub fn random_retessellation(
     st.dno += 1;
     let nedges = et.len();
     if nedges > 200_000 {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the random search's single patch of a defect of more than 200000 edges (tessellatePatch) is not ported yet"
+        return tessellate_patch(
+            g,
+            sg,
+            io,
+            st,
+            parms,
+            mris_corrected,
+            inp.mri,
+            defect,
+            vertex_trans,
+            et,
         );
-        return Err(Fatal::Exit(1));
     }
     if parms.niters < 0 {
         g.notices.add(
@@ -267,5 +274,87 @@ pub fn random_retessellation(
             .marked = 0;
     }
     end_defect_context(mris_corrected, &mut ctx);
+    Ok(())
+}
+
+/// `tessellatePatch(mri, mris, mris_corrected, defect, vertex_trans, et, nedges, NULL, NULL,
+/// parms)`: with the verbose diagnostic `tessellating patch....` (standard error); the corrected
+/// surface's state around the defect recorded (and dropped); the defect retessellated once with the
+/// edges in the table's order (no crossing lists), its faces found and oriented, smoothed and
+/// matched; vertices of no final edge discarded (a defect vertex with no place on the corrected
+/// surface skipped); marks cleared; `done` with the verbose diagnostic.
+#[allow(clippy::too_many_arguments)]
+pub fn tessellate_patch(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    st: &mut GaStatics,
+    parms: &TopologyParms,
+    mris_corrected: &mut Mris,
+    mri: &larmorx_freesurfer_mri::mri::Mri,
+    defect: &mut Defect,
+    vertex_trans: &[i32],
+    et: &[Edge],
+) -> Result<(), Fatal> {
+    let verbose = larmorx_freesurfer_core::diag::verbose_on(g);
+    if verbose {
+        let _ = writeln!(io.err, "tessellating patch....");
+    }
+    let _dvs = record_vertex_state(&mut st.clock, mris_corrected, defect, vertex_trans);
+    let mut etable = build_edge_table(io, mris_corrected, et, 0);
+    let mut dp = DefectPatch::identity(et.len(), patch_mode(parms));
+    retessellate_defect(
+        g,
+        sg,
+        io,
+        &mut st.ist,
+        mris_corrected,
+        defect,
+        vertex_trans,
+        &mut dp,
+        &mut etable,
+    )?;
+    detect_defect_faces(g, sg, io, mris_corrected, defect, &mut dp)?;
+    orient_defect_faces(mris_corrected, &dp);
+    defect_match(
+        g,
+        sg,
+        io,
+        mri,
+        mris_corrected,
+        &dp.tp,
+        defect,
+        parms.smooth,
+        parms.r#match,
+    )?;
+    dp.tp.vertices.clear();
+    dp.tp.faces.clear();
+    dp.tp.edges.clear();
+    for e in &etable.edges {
+        if e.used == USED_IN_NEW_TESSELLATION || e.used == USED_IN_BOTH_TESSELLATION {
+            mris_corrected.vertex_mut(e.vno1 as usize).marked = FINAL_VERTEX;
+            mris_corrected.vertex_mut(e.vno2 as usize).marked = FINAL_VERTEX;
+        }
+    }
+    for i in 0..defect.nvertices() {
+        let vni = vertex_trans[defect.vertices[i] as usize];
+        if vni < 0 {
+            continue;
+        }
+        let vno = vni as usize;
+        if mris_corrected.vertex(vno).marked != FINAL_VERTEX {
+            defect.status[i] = DISCARD_VERTEX;
+            mris_corrected.vertex_mut(vno).ripflag = 1;
+        }
+        mris_corrected.vertex_mut(vno).marked = 0;
+    }
+    for &b in &defect.border {
+        mris_corrected
+            .vertex_mut(vertex_trans[b as usize] as usize)
+            .marked = 0;
+    }
+    if verbose {
+        let _ = writeln!(io.err, "done");
+    }
     Ok(())
 }

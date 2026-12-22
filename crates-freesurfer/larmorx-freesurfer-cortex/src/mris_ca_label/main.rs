@@ -452,16 +452,26 @@ fn ml_annot(
     Ok(Fatal::Exit(i32::from(err != NO_ERROR)))
 }
 
-/// `if(Gdiag_no >= 0) printf("vertex %d: label %s\n", ...)`.
-fn show_vertex(g: &mut Globals, r: &mut Run, sg: &mut SurfGlobals, mris: &Mris) {
+/// `if(Gdiag_no >= 0) printf("vertex %d: label %s\n", ...)`. (A vertex the surface does not have, which only
+/// `reproduce` gets this far with: FreeSurfer reads outside the vertices, FS-1691.)
+fn show_vertex(
+    g: &mut Globals,
+    r: &mut Run,
+    sg: &mut SurfGlobals,
+    mris: &Mris,
+) -> Result<(), Fatal> {
     let Ok(vno) = usize::try_from(g.gdiag_no) else {
-        return;
+        return Ok(());
     };
+    if g.gdiag_no >= mris.nvertices {
+        return Err(r.crash());
+    }
     let a = mris.vertex(vno).annotation;
     let (name, _) = annotation_to_name(g, r.env, r.out, r.err, r.dir, &mut sg.atable, a);
     let _ = r.out.write_all(format!("vertex {vno}: label ").as_bytes());
     let _ = r.out.write_all(&name);
     let _ = r.out.write_all(b"\n");
+    Ok(())
 }
 
 /// `relabel_unknowns_with_cortex_label(gcsa, mris, cortex_label)`: every vertex outside the label gets
@@ -695,7 +705,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &nodes,
                 &mut mris,
             )?);
-            show_vertex(g, r, &mut sg, &mris);
+            show_vertex(g, r, &mut sg, &mris)?;
             if let Some(aseg) = &o.aseg {
                 gcsa::relabel_with_aseg(g, &mut sg, &mut r.io(), &gcsa, &nodes, &mut mris, aseg)?;
             }
@@ -710,7 +720,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &mut mris,
                 &o.snapshots,
             )?;
-            show_vertex(g, r, &mut sg, &mris);
+            show_vertex(g, r, &mut sg, &mris)?;
             if let Some(aseg) = &o.aseg {
                 gcsa::relabel_with_aseg(g, &mut sg, &mut r.io(), &gcsa, &nodes, &mut mris, aseg)?;
             }
@@ -743,14 +753,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     &mut mris,
                     &o.snapshots,
                 )?;
-                show_vertex(g, r, &mut sg, &mris);
+                show_vertex(g, r, &mut sg, &mris)?;
                 finish_labels(g, r, &mut sg, &gcsa, &nodes, &mut mris, &o)?;
             }
         }
     }
 
     valrest::mode_filter_annotations(g, &mut sg, &mut r.io(), dir, &mut mris, o.filter)?;
-    show_vertex(g, r, &mut sg, &mris);
+    show_vertex(g, r, &mut sg, &mris)?;
     if let Some(label) = &o.cortex_label {
         if mris.ct.is_none() {
             needs_table(g, r, atlas)?;
@@ -822,7 +832,7 @@ fn finish_labels(
 ) -> Result<(), Fatal> {
     let dir = r.dir;
     gcsa::relabel_islands(g, &mut r.io(), gcsa, nodes, mris, 5, o.min_area_pct as f32)?;
-    show_vertex(g, r, sg, mris);
+    show_vertex(g, r, sg, mris)?;
     if o.snapshots.every != 0 {
         let name = format!("{}_post.annot", o.snapshots.fname);
         gcsa::snapshot(g, sg, &mut r.io(), dir, mris, &name)?;

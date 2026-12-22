@@ -486,6 +486,10 @@ pub fn gcsa_read(
     let mut gc_nodes = Vec::with_capacity(nverts(&mris_classifiers));
     for vno in 0..nverts(&mris_classifiers) {
         let n = r.int(g);
+        if r.fp.feof() {
+            ends_early(g, io, fname, &format!("classifier node {vno}"))?;
+            return Ok(None);
+        }
         let n = count(
             g,
             io,
@@ -546,6 +550,10 @@ pub fn gcsa_read(
     cp_first.push(0);
     for vno in 0..np {
         let n = r.int(g);
+        if r.fp.feof() {
+            ends_early(g, io, fname, &format!("prior node {vno}"))?;
+            return Ok(None);
+        }
         let n = count(
             g,
             io,
@@ -567,6 +575,10 @@ pub fn gcsa_read(
                 r.int(g); // total_nbrs
                 // (a `short` in FreeSurfer)
                 let k = r.int(g) as i16;
+                if r.fp.feof() {
+                    ends_early(g, io, fname, &format!("prior node {vno}"))?;
+                    return Ok(None);
+                }
                 let k = count(
                     g,
                     io,
@@ -816,7 +828,7 @@ fn nearest(
         Some(pos) => mht.find_closest_vertex_no_xyz_at(g, err, surf, pos, p),
         None => mht.find_closest_vertex_no_xyz(g, err, surf, p),
     };
-    let nt = usize::try_from(g.threads).unwrap_or(1).max(1);
+    let nt = g.threads.max(1);
     if nt > 1 && at.len() >= par::MIN_PARALLEL {
         let known = g.notices.as_slice().len();
         let jobs = (0..nt)

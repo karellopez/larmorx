@@ -189,8 +189,8 @@ COLOURS = [(25, 5, 25), (120, 70, 50), (75, 75, 75), (200, 20, 20), (20, 200, 20
 
 
 #: Cases whose messages hold what the official program's memory held (an atlas without its colour table
-#: looked up, one cut inside it): their streams are not compared, nor their runs cached.
-MEMORY = {"big-no-table-aseg", "big-cut-table"}
+#: looked up, one cut inside it, an order that is not a number): their streams are not compared, nor their runs cached.
+MEMORY = {"big-no-table-aseg", "big-cut-table", "small-ml-annot-text"}
 
 
 def annotation(i: int) -> int:

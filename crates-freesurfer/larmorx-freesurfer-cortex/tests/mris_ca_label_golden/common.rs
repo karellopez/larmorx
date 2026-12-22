@@ -477,6 +477,11 @@ pub fn environment(dir: &Path) -> [(String, String); 2] {
 /// Runs case `k` in `dir` (which holds the inputs) with `mode`: its golden text.
 pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> String {
     let args: Vec<String> = CASES[k].iter().map(|a| (*a).to_owned()).collect();
+    run_args(dir, &args, mode, threads)
+}
+
+/// Runs the program with `args` in `dir` with `mode`: its golden text.
+pub fn run_args(dir: &Path, args: &[String], mode: UpstreamDefects, threads: usize) -> String {
     let settings = Settings {
         threads,
         mode,
@@ -484,7 +489,7 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> 
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = program::run(&args, &settings, &mut out, &mut err);
+    let status = program::run(args, &settings, &mut out, &mut err);
     text_of(
         dir,
         i32::from(status),

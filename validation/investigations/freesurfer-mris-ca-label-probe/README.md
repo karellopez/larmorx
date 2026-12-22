@@ -18,5 +18,5 @@ scripts/orchestration/boxed.sh 8 python -P \
     --candidate '<program> --n-threads 1 --upstream-defects {mode} freesurfer mris_ca_label'
 ```
 
-Two cases print what the official program's memory held (an atlas without its colour table looked up, one
-cut inside it): their messages are not compared with `reproduce`, only the status and the files.
+Three cases print what the official program's memory held (an atlas without its colour table looked up, one
+cut inside it, `-ml-annot` with an order that is not a number): their messages are not compared with `reproduce`, only the status and the files.

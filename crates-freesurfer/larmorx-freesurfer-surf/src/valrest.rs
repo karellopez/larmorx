@@ -532,7 +532,7 @@ pub fn mode_filter_annotations(
             }
             mris.vertex_mut(vno).undefval = max_annotation;
         }
-        for vno in 0..nv {
+        for (vno, own) in now.iter_mut().enumerate() {
             let v = mris.vertex_mut(vno);
             if v.ripflag != 0 {
                 continue;
@@ -541,7 +541,7 @@ pub fn mode_filter_annotations(
                 nchanged += 1;
             }
             v.annotation = v.undefval;
-            now[vno] = v.annotation;
+            *own = v.annotation;
         }
         if nchanged == 0 {
             break;

@@ -18,19 +18,19 @@ Each rule is marked:
 - **FREE**: how it is computed (the optimiser's mechanics, data layout, threads, precision beyond what the judging
   rule needs): the clean room chooses, and is judged by §6.
 
-**Status (relay 1 of the Talairach clean room, 2026-12-22).**
+**Status (relays 1 and 2 of the Talairach clean room, 2026-12-22).**
 
 | Part | State |
 |---|---|
 | §1 Where it runs | READY (**observed**: recon-all's log, `strace`) |
 | §2 The command line | READY (**observed**: the usage texts, 20 cases) |
-| §3 The files | READY (**observed**; the atlases' checksums) |
-| §4 The method | READY as observed: the chain, the frame (exact, any grid), the blur (the documented Gaussian, to 4e−5), the stages and their parameters, the `.xfm` (exact); the similarity is the cosine to within 0.0014, its exact form open (§9 item 1) |
+| §3 The files | READY (**observed**; the atlases' checksums and their download location) |
+| §4 The method | READY: the chain, the frame (exact, any grid, odd sizes included), the blur (the documented Gaussian, to 4e−5), the similarity and the intensity ratio **exactly** (the lattices of 5 and 9 mm, the cosine, the grid's rank; relay 2), the stages, their parameters and the local search as the logs show it, the `.xfm` (exact) |
 | §5 Messages and the log | READY (**observed**) |
-| §6 The judging rule | **PROPOSED** (FreeSurfer's spread measured on the six heads); the orchestrator decides it before any implementation |
+| §6 The judging rule | **DECIDED** by the orchestrator on 2026-12-22, as proposed (FreeSurfer's spread measured on the six heads; the downstream effect of a floor-sized change measured in relay 2) |
 | §7 The speed plan | READY (FreeSurfer's time measured) |
-| §8 Defects | FS-1730 to FS-1734 proposed (§8); rows for the register through the orchestrator |
-| §9 Open items | `eta`, `q` and the sampling exactly; the optimiser's schedule; the QA curvatures; the atlases' download source |
+| §8 Defects | FS-1730 to FS-1735 proposed (§8); rows for the register through the orchestrator |
+| §9 Open items | none for the behaviour; the clean room's own checks (§9) |
 
 ## 1. Where it runs
 
@@ -118,7 +118,7 @@ CET` in the recordings' `es_ES`; `Ended` followed by three blanks.) Standard err
 | 2 mm voxels (every second voxel, 128³) | 0 | as a success | 0.129 mm from the 1 mm input's |
 | cropped to 256 × 256 × 200 (the same world) | 0 | as a success | 0.353 mm from the full input's |
 | the same volume stored in RAS voxel order (`nibabel`'s closest canonical; the same world) | 0 | as a success | **a mirrored transform**: 61.2 mm from the conformed input's, its first row `-1.0999 0.0027 -0.0085 -2.1887` (§8 FS-1730) |
-| a 32³ volume of random bytes, 4 mm voxels | 0 | as a success | a meaningless transform (first row `-0.811930 0.194352 0.199995 0.013863`), no warning (§8 FS-1734) |
+| a 32³ volume of random bytes, 4 mm voxels | 0 | as a success | a meaningless transform (first row `-0.811930 0.194352 0.199995 0.013863`), no warning (§8 FS-1733) |
 
 Messages FreeSurfer prints before its usage checks come from its script; the clean room keeps the `ERROR:` lines'
 text and their exit status 1 (MUST) for the first four rows.
@@ -209,10 +209,31 @@ from 0 to 3476.84; the mask's are 0 outside and about 15.000 inside (15.000348 t
 voxels (`Reading mask: ... (2306576 pixels)`, the probe's count alike): the mask is used as "nonzero = in" (whether
 its values weight anything: §9).
 
-**Where the clean room fetches them** (the decision of 2026-11-12: fetched at first use, never shipped): FreeSurfer
-8.2.0's distribution holds them in `average/`; the source to download from, and where the copy is kept, is an open
-item for the orchestrator (§9); the clean room checks every fetched file against the SHA-256 above and refuses a
-mismatch.
+**Where the clean room fetches them** (MUST; the decisions of 2026-11-12 and of the orchestrator, 2026-12-22: fetched
+at first use from FreeSurfer's official distribution, each checked against the SHA-256 above, never shipped).
+FreeSurfer's public folder for 8.2.0, `https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/8.2.0/`, serves only
+whole packages (8.3 to 10 GB: `.deb`, `.rpm`, `.pkg`); the Ubuntu package's data is one compressed stream
+(`data.tar.zst`), so five files cannot be taken from it without downloading all of it. The same public server holds
+FreeSurfer's **content store of data files** (listed at `https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/`
+as `annex.git/`), in git-annex's documented layout: a file of `S` bytes with SHA-256 `H` and extensions `E` is the
+key `K = SHA256E-s<S>--<H><E>`, served at `<store>/annex/objects/<md5(K)[0:3]>/<md5(K)[3:6]>/<K>/<K>`. The three
+binary files are served there singly (**observed** 2026-12-22: each downloaded whole and its SHA-256 equal to the
+table's):
+
+| File | Under `https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/` |
+|---|---|
+| `711-2C_as_mni_average_305.4dfp.img` | `6f3/e34/SHA256E-s67108864--c3b831fa24ac7962f32437ce52c44eb495dd3583fafb287ea1970b3d195eed5d.4dfp.img/` + the same key |
+| `711-2B_as_mni_average_305_mask.4dfp.img` | `10c/52c/SHA256E-s67108864--07fd8fd7f95492b2aed699864b0524241ca661bbe92cb302f365a1a0700f4fe7.4dfp.img/` + the same key |
+| `mni305.cor.mgz` | `cdf/a5a/SHA256E-s3285041--5358b6adbf18d5c42b272b19bdcdda1a8f28b1d5ce4b719d539e86f35d1737e9.cor.mgz/` + the same key |
+
+The two `.ifh` headers (549 and 554 bytes of text) are not in the store (404): the clean room does not need them,
+since this section states all they say (256³ float32 little endian, 1 mm, the frame of §4.2); it reads the two
+`.img` files as raw arrays. The clean room (proposed; the orchestrator confirms the folder): downloads the three
+files at first use into larmorx's data folder (`$LARMORX_DATA`, else the platform's user cache folder, e.g.
+`~/.cache/larmorx/freesurfer-8.2.0/average/`), checks size and SHA-256 before use, refuses a mismatch with an error
+naming the file and the URL; accepts instead an existing FreeSurfer installation's `$FREESURFER_HOME/average/`
+(checked the same way). If the store ever moves, the fallback is the whole package (one download, the three files
+taken out and checked).
 
 ### 3.3 The working files
 
@@ -317,7 +338,9 @@ A = diag(−d1, −d2, d3),   b = (d1 · n1 / 2,  d2 · n2 / 2,  −d3 · (n3 / 
 ```
 
 i.e. `x1 = d1 (n1/2 − v1)`, `x2 = d2 (n2/2 − v2)`, `x3 = d3 (v3 − n3/2 + 1)`; the atlas (256³, 1 mm) gives the values
-above. (Odd dimensions not probed: §9.)
+above. For **odd** dimensions (**observed**, `imgreg.py frame`: 255³, 175 × 241 × 257 at 1 mm, 127 × 129 × 131 at 2 mm,
+exact): `x1 = d1 (⌊n1/2⌋ − v1)`, `x2 = d2 (⌊n2/2⌋ − v2)`, `x3 = d3 (v3 − ⌈n3/2⌉ + 1)`, which is the even formula
+for even sizes.
 
 The frame's origin is near the grid's centre, so the rotations and scalings the registration tries turn about the
 middle of the field of view, not about the head: the result depends a little on where the head sits in the field of
@@ -352,7 +375,7 @@ What each stage does, as the logs and files show:
 
 | Stage | Mode | Mask | Degrees of freedom | What it does (observed) |
 |---|---|---|---|---|
-| 1 | 4355 (`1103` hex) | none | 3 (translation) | a grid of 3 × 13 × 13 = 507 translations around the current one: x offsets −7.5, 0, 7.5 mm; y and z offsets −45 to 45 mm in steps of 7.5; each printed as `x y z <similarity> <ratio>` (five `%10.4f`, the absolute translation); the t4 becomes the translation with the **largest similarity** |
+| 1 | 4355 (`1103` hex) | none | 3 (translation) | a grid of 3 × 13 × 13 = 507 translations around the current one: x offsets −7.5, 0, 7.5 mm; y and z offsets −45 to 45 mm in steps of 7.5; each printed as `x y z <rank> <q>` (five `%10.4f`, the absolute translation; `<rank>` = `n · eta` on the 9 mm lattice, below); the t4 becomes the translation with the **largest rank** |
 | 2 | 4355 | yes | 3 | the same grid, centred on stage 1's translation (ds005003-sub-RS001: stage 1 picked (0, 0, 7.5), stage 2's z rows run from −37.5 to 52.5) |
 | 3 | 1283 (`503`) | yes | 6 (rigid): 3 translations (mm) and 3 rotations (degrees) | an iterated local search ("niter,ni,del,rscale" lines: del 12.0, rscale 1.2) |
 | 4 | 3335 (`D07`) | yes | 12 (affine) | the same with 12 parameters (del 5.0, rscale 1.2) |
@@ -365,25 +388,60 @@ The parameters as the log prints them (**observed**: each stage's `parameters` r
   1.3184 -0.1557`, the t4's (2,3) element 0.359516 = −sin(−21.067°));
 - affine (12): `tx ty tz`, then `100 (a11 − 1)`, `100 (a22 − 1)`, `100 (a33 − 1)`, then `100 a12`, `100 a13`,
   `100 a21`, `100 a23`, `100 a31`, `100 a32` (the t4's 3 × 3 elements as percentages; stage 4's start is stage 3's t4
-  written so: `-0.0268 -6.6865 -6.7086 / 1.0807 -2.0494 -0.2717 35.9516 2.3009 -35.9364`).
+  written so: `-0.0268 -6.6865 -6.7086 / 1.0807 -2.0494 -0.2717 35.9516 2.3009 -35.9364`);
+- the rigid t4's 3 × 3 part (**observed**, `imgreg.py`'s `other_rot`, to 1.3e−6): `Rz(rz) · Ry(−ry) · Rx(rx)`, `Ra(θ)`
+  the right-handed rotation by `θ` degrees about the frame's axis `a`.
 
-The final report of a stage (`registration optimization eta report`) prints a `parameter search radius` per
-parameter and `100000*second partial in parameter space`: one number per parameter, the curvature of the similarity
-`eta` at the stage's optimum along that parameter (in the units above), times 100,000, rounded to a whole number.
-The last stage's twelve are what recon-all's QA reads (§5.1).
+**The similarity** (MUST; **observed exactly**: `imgreg.py`'s synthetic cases and its `model` command on ds000005-sub-01,
+`results/imgreg.json`, `results/imgreg-model.json`). The sums run over a **lattice of target points**: the frame's
+points (§4.2) whose three coordinates are whole multiples of **5 mm** (the local stages 3 to 6: 18,440 points in the
+atlas's mask) or of **9 mm** (the translation grids of stages 1 and 2: 24,389 = 29³ points in the atlas's grid, 1,237
+in a 60 mm ball), kept where the point is a voxel of the target's grid and, with a mask, where the mask is nonzero.
+For a t4 `T` each kept point `x` maps to the source position `T x` (in the source's voxels by §4.2's frame), where the
+blurred source is sampled **trilinearly**; a point whose source position lies outside `[0, n − 1]` on any axis is
+**left out**. With `t` the target's value at the point (a voxel: no interpolation) and `s` the sample, over the `n`
+points kept:
 
-**The similarity** (`eta`, printed with `q` as `eta,q <eta> <q>` after every iteration; the last stage ends at
-`eta` 0.955 to 0.978 on the six heads, `q` 8.7 to 15.3; the t4 file's `scale:` line holds the final `q`):
-it behaves as the **cosine similarity** of the two images over the mask, `Σ t·s / √(Σ t² · Σ s²)`, `t` the
-atlas at a mask voxel, `s` the blurred source sampled (trilinear) at that voxel's point mapped by the t4
-(**observed**: computed on every mask voxel at each stage's final t4 it is within 0.0002 to 0.0014 of the logged
-`eta`, below it each time, and orders the stages as `eta` does: 0.9443 / 0.9751 / 0.9753 / 0.9753 against 0.9457 /
-0.9753 / 0.9757 / 0.9757; the Pearson correlation, 0.57 to 0.77, does not fit). The remaining gap and the ratio `q`
-(12.416 logged, 11.941 = `Σts / Σs²` on every mask voxel) are not reproduced yet: FreeSurfer may sample the mask on
-a coarser lattice (the `del` of 12 and 5) or weight it. **Open (relay 2, §9):** probes of `imgreg_4dfp` on designed
-synthetic images to pin `eta`, `q` and the sampling down. The translation grids rank positions by another number
-(their fourth column: 2899.49 at the start and 2936.45 at the chosen (0, −7.5, −7.5) on ds000005-sub-01, where the
-cosine is 0.9084 and 0.9193); its definition is open with `eta`'s.
+```
+eta  = Σ t s / √(Σ t² · Σ s²)          the cosine; printed "eta,q <eta> <q>" (%.5f), the stages' cost is 1 − eta
+q    = Σ t / Σ s                        the intensity ratio; the t4 file's "scale:" line
+rank = n · eta                          the translation grids' fourth column (their fifth is q)
+```
+
+The mask's values do not weight (masks of 1, of 15, of 1 and 3 give the same numbers). The evidence: eleven synthetic
+pairs (an image against itself, × 2, + 50, another smooth image, white noise, masks of other values, a sub-voxel
+translation, a rotation of 7°, a translation taking 9 % of the points out of the source, no mask): the first `eta,q`
+line equals the model to its printed digits in every case; the white-noise source singles the lattice out (the
+cosine over every mask voxel is 0.943467, the program prints 0.94329, the 5 mm lattice aligned with the frame gives
+0.943288, and `q` 1.003983 against the printed 1.00398); seven grid cases: all 507 rows' fourth column equal
+`n · eta` within 0.04 (`n` exact on every row; float32 sums) and the fifth `q` within 5e−5. On ds000005-sub-01: both
+grids' 1,014 rows (rank within 0.12 of about 10,000, `q` within 1.6e−4), each local stage's first `eta,q` at the t4
+it read and the affine stages' last `eta,q` at the t4 they wrote, to the printed digits.
+
+**The local search, as the logs show it** (FREE; **observed**). Each iteration takes, for every parameter, the cost
+`1 − eta` at seven points, the current value plus `k · r / 3` for `k = −3..3` (`r` the parameter's search radius:
+the log's 7-row tables, one column per parameter), fits a least-squares parabola to the seven values and moves **all
+parameters at once** to their parabolas' minima; a move larger than `r / 2` is cut to `r / 2` and that parameter's
+radius grows by 1.15 (the log's `parameter <i> <v> -> 0.500000 qaram <1.15^m>`). Radii: stage 3 starts at 6 (mm and
+degrees); stage 4 at 2.4 mm and 7.2 (percent); stages 5 and 6 run five iterations with the scale `rscale` 0.8, 0.7,
+0.6, 0.5, 0.4 and end at **0.8 mm and 2.4 %** (the same on all six heads). Stages 3 and 4 ran 8 and 9 iterations on
+ds000005-sub-01. The clean room may use this scheme (it lands where FreeSurfer lands: the same cost, the same
+smoothing by the profiles' width) or another optimiser that does (FREE; §6 judges the result).
+
+**The final report** (`registration optimization eta report`; MUST in form and meaning, §5.1): `parameter search
+radius` = each parameter's radius at the end; `100000*second partial in parameter space` = for each parameter the
+quadratic coefficient `c` of the least-squares parabola `a + b u + c u²` through the seven costs at `u = k · r / 3`
+(`u` in the parameter's units: mm, degrees, percent), × 100,000, printed as a whole number (`F10.0`). With the seven
+costs `C_k`: `c = Σ_k (k² − 4) C_k / (84 (r / 3)²)` (**observed**: the model's profiles at ds000005-sub-01's final t4
+give `76 73 36 6 12 9 10 11 8 8 2 4` against the logged `75 73 35 6 12 8 10 11 7 8 2 4`, the differences from the t4
+file's six decimals). The last stage's twelve are what recon-all's QA reads (§5.1).
+
+**The rigid stage hands over another transform than its optimum** (**observed**; §8 FS-1735): the t4 a rigid call
+(mode 1283) writes does not give its last `eta`: ds000005-sub-01's stage 3 ends at `eta` 0.94574 but its t4 gives
+0.94437 (stage 4's first line says 0.94437 too); the synthetic `other_rot` ends at 0.96752, its t4 gives 0.96364, read
+back by a rigid or an affine call alike (`again_1283`, `again_3335`). The affine calls are consistent (their last
+`eta` is their t4's). So FreeSurfer's stage 4 starts from a rigid transform somewhat worse than the one stage 3
+found; the affine stages then optimise all twelve parameters.
 
 **MUST**: the model (the images of §4.2 to §4.4, the similarity, the sequence translation grid → rigid → affine with
 the translation grids' extents) — a different similarity or a different start would move the optimum by more than
@@ -490,17 +548,18 @@ recon-all runs `awk -f $FREESURFER_HOME/bin/extract_talairach_avi_QA.awk <log>` 
 So the QA reads **the twelve numbers of the last `100000*second partial in parameter space` block** (the two lines
 after its last header line) and **the `eta` of the last `eta,q` line**, and `tal_QC_AZS` turns the twelve into an
 `atlas_transform_error` score of its own. **MUST**: the clean room's log carries both, computed as FreeSurfer's are
-(§4.5: the curvature of `eta` along the twelve affine parameters, in their units, × 100,000, whole numbers), so the
-QA's numbers keep their meaning; how close they must be: §6 (reported, not judged, until `eta` is pinned down). In
+(§4.5, exact: the least-squares parabola's quadratic coefficient of `1 − eta` along each of the twelve affine
+parameters over ± its final search radius, 0.8 mm and 2.4 %, × 100,000, whole numbers; and `eta` itself), so the
+QA's numbers keep their meaning; they are reported, not judged (§6.3 item 9). In
 the recordings' `es_ES` locale the same log gives `TalAviQA: 0,00000` and an empty `z-score:` (§8 FS-1734).
 
-## 6. The judging rule (**PROPOSED**; the orchestrator decides it before any implementation)
+## 6. The judging rule (**DECIDED** by the orchestrator, 2026-12-22, as proposed)
 
 The clean room is written from behaviour (§4), not from FreeSurfer's code: its transform will not equal FreeSurfer's
 bit for bit. It is judged on what the step produces, against FreeSurfer's run **on the same input**, by PLAN.md's
-rule (G4, §11.3): within FreeSurfer's own variability, with §11.3's registration row as the floor. This section
-proposes the rule before any implementation (the brief's stage 2); **the orchestrator decides it** (and brings to the
-user what the rules do not settle: §6.5).
+rule (G4, §11.3): within FreeSurfer's own variability, with §11.3's registration row as the floor. Relay 1 proposed
+the rule before any implementation (the brief's stage 2); **the orchestrator decided it on 2026-12-22 as proposed**
+(and tells the user). It never changes after a result.
 
 ### 6.1 The measures
 
@@ -553,7 +612,7 @@ So FreeSurfer's own variability is **16 to 50 times smaller** than PLAN.md's reg
 own interpolation, sampling of the mask, optimiser and stopping rules: §4.5's FREE parts) cannot be expected to land
 within 0.02 mm of FreeSurfer's optimum; the floor decides.
 
-### 6.3 The rule (**PROPOSED**)
+### 6.3 The rule (**DECIDED**, the orchestrator, 2026-12-22)
 
 1. **The runs**: on each of the six recorded heads, seven: the recorded `orig_nu.mgz` and the input band's `p1`..`p6`
    (the same files FreeSurfer's band ran on: the probe makes them from the seeds), with recon-all's arguments (§1), at
@@ -582,24 +641,30 @@ within 0.02 mm of FreeSurfer's optimum; the floor decides.
 8. **The verdict**: the trial passes when every head passes items 3 and 4 and items 5 to 7 hold. No head may fail:
    FreeSurfer's spread is so far inside the limits that the chance argument of the mri_ca_register trial (a program
    exactly as good as FreeSurfer failing a head by chance) does not arise here.
-9. **Reported, not judged** (until §9's open items pin them down): the QA numbers (§5.1) beside FreeSurfer's, the
+9. **Reported, not judged**: the QA numbers (§5.1; their definition exact since relay 2, §4.5) beside FreeSurfer's, the
    largest displacement, the `talairach_afd` `p`, and the time at 1, 4 and 8 threads beside FreeSurfer's (§7).
 
 ### 6.4 The tool
 
 `validation/investigations/freesurfer-cleanroom-talairach/probe.py` measures FreeSurfer (its README); a `candidate`
 command that runs the clean room on the same inputs and prints §6.1's measures beside the limits, with the verdict
-of §6.3, is the next relay's work once the rule is decided (FreeSurfer's runs are in the oracle-output cache).
+of §6.3, comes with the clean room (FreeSurfer's runs are in the oracle-output cache).
 
-### 6.5 What the orchestrator decides
+### 6.5 What the orchestrator decided (2026-12-22)
 
 1. The floor in place of FreeSurfer's band: PLAN.md §11.3's row says "≤ 0.2 / 0.5 mm, or within band", so the rules
-   settle it; the proposal applies it as the mri_ca_register trial did (where its band was wider, the band ruled).
-2. **The eTIV limit** (no §11.3 row): proposed 0.5 % on the seven-run mean and 1 % per run. For scale: a uniform
-   scaling that moves the brain's voxels 0.2 mm on average changes eTIV by 0.7 to 1.0 % on these heads (the brain's
-   mean distance from its centre is 58 to 83 mm in MNI305 space), so 0.5 % is the stricter of the two limits where
-   the difference is a scaling; FreeSurfer's own spread is 0.025 % at most, its v8 stream 2 to 19 % away.
-3. Whether the QA numbers (§5.1) become judged once `eta` is pinned down (relay 2), and with what limit.
+   settle it; applied as the mri_ca_register trial did (where its band was wider, the band ruled). **As proposed.**
+2. **The eTIV limit** (no §11.3 row): 0.5 % on the seven-run mean and 1 % per run. **As proposed.** For scale: a
+   uniform scaling that moves the brain's voxels 0.2 mm on average changes eTIV by 0.72 to 1.04 % on these heads, a
+   translation of 0.2 mm not at all (relay 2, `downstream.py uchar`, `results/uchar.json`); so 0.5 % is the binding
+   limit where the difference is a scaling. FreeSurfer's own spread is 0.025 % at most, its v8 stream 2 to 19 % away.
+   **recon-all's next consumer does not see a floor-sized change** (**observed**, relay 2): `mri_make_uchar` (the nu
+   step's intensity mapping from statistics near the Talairach origin) run on each head's `orig_nu.mgz` with the
+   recorded transform and with eight copies moved by the floor (0.2 mm translations along ± x, y, z; uniform scalings
+   of ± 0.2 mm mean about the brain's centre) gives the same mapping line and **byte-identical voxels** on all six
+   heads (48 runs).
+3. The QA numbers (§5.1): **reported, not judged** (item 9 of §6.3). Their definition is exact since relay 2 (§4.5),
+   so the clean room's numbers carry the same meaning as FreeSurfer's.
 
 ## 7. The speed plan
 
@@ -634,6 +699,7 @@ Decided by CLAUDE.md's rules A to D, each with a `reproduce` switch where FreeSu
 | FS-1732 | A run that fails in the registration (an all-zero input: `imgrege: no voxels in register`) leaves its 13 intermediate files (Analyze, 4dfp images, the t4) in the current folder | A | writes no intermediate file in the current folder in any case; no `reproduce` switch: FreeSurfer's leftovers are its own intermediate formats, which the clean room never makes (the failure itself, exit 1 and its message, is kept) |
 | FS-1733 | A 32³ volume of random bytes gives exit status 0 and a meaningless transform without a warning (§2.2) | C (recon-all's next step, `talairach_afd`, is the designed check of a transform: §6.1's downstream verdict) | the same: no check of its own beyond §2.2's errors |
 | FS-1734 | In a locale with a decimal comma (the recordings' `es_ES`), recon-all's QA of the log prints `TalAviQA: 0,00000` and an empty `z-score:` (`talairach_avi_QA.log`: `... 4 0,00000`), where the `C` locale gives `TalAviQA: 0.97565` and `eta = 0.97565  atlas_transform_error = 7.3699` (§5.1): the QA reads the log's numbers through the locale | A (the QA's numbers are wrong) | not this program's: recon-all's QA step (`extract_talairach_avi_QA.awk`, `tal_QC_AZS`). The clean room's log is the same in every locale (numbers always with a point). For a clean room of the QA step, when one is made: read the numbers in the `C` locale; `reproduce`: the locale's |
+| FS-1735 | The rigid stage (`imgreg_4dfp` mode 1283) writes a t4 that is not the transform its last `eta` belongs to: ds000005-sub-01's stage 3 ends at `eta` 0.94574, its t4 gives 0.94437 (stage 4 starts there); a synthetic pair ends at 0.96752, its t4 read back gives 0.96364 (§4.5). The affine stages are consistent | A (the stage's result is wrong; the next stage starts from a worse transform than the one found) | hands the rigid optimum it found, as found, to the affine stage; no `reproduce` switch: the difference is a property of FreeSurfer's optimiser's path, which the clean room does not follow (FREE, §4.5); its effect on the final transform is inside what §6 judges |
 
 Not defects (rule C, kept and documented): the result depends on where the head sits in the field of view (§6.2's
 field-of-view band: at most 0.008 mm on average; cropping the grid to 200 slices moved it 0.353 mm, §2.2), because the registration works in the voxel grid with its frame tied to the grid
@@ -641,19 +707,15 @@ field-of-view band: at most 0.008 mm on average; cropping the grid to 200 slices
 
 ## 9. Open items
 
-For the next relays (relay 2 first, before or beside the orchestrator's decision on §6):
+Relay 2 closed the behaviour's open items: `eta`, `q`, the lattices, the mask's values and the translation grids'
+rank (§4.5), the local search's scheme and the QA curvatures (§4.5, §5.1), odd grid sizes in the frame (§4.2), the
+downstream effect of a floor-sized change (§6.5), the atlases' download location (§3.2). What remains belongs to the
+clean room itself:
 
-1. **`eta` and `q` exactly** (§4.5): black-box probes of `imgreg_4dfp` on designed synthetic 4dfp images (an image
-   against itself and against a multiple of itself: `eta` 1 and `q` the factor or its inverse; an added constant:
-   cosine against correlation; a fine checkerboard: the sampling lattice behind `del`; masks of other values: whether
-   the mask weights), and the translation grids' ranking number; then §4.5's similarity written exactly.
-2. **The local optimiser's start, steps and stops** as far as the logs show them (the `parameter search radius`, the
-   `niter,ni,del,rscale` schedule), to make the clean room's optimum land close; and the twelve QA curvatures' exact
-   definition (step sizes of the finite differences), so its log's numbers keep their meaning (§5.1).
-3. The mask's values (about 15, not 1): weights or only "nonzero"; odd grid dimensions in §4.2's frame (`n/2`
-   rounded how); the faces' treatment of the blur, if §6.3 item 5's check needs it.
-4. **The downstream effect** of a floor-sized difference: `mri_make_uchar` (recon-all's nu step, §1) and the eTIV
-   with FreeSurfer's transform against one moved 0.2 mm, so §6.5 item 2 is decided with that number.
-5. **Where the atlases are fetched from** (§3.2) and where the copy lives (the orchestrator; the decision of
-   2026-11-12 says "fetched at first use").
-6. The `candidate` command of the tool (§6.4), then the crate `crates/larmorx-fs-classic` (the brief's stage 3).
+1. The orchestrator confirms the atlases' source (§3.2: the content store on FreeSurfer's public server, the whole
+   package as the fallback) and the local folder.
+2. The clean room's own checks (§6.3 items 5 to 7): its blur against `gauss_4dfp`'s (the faces: FreeSurfer pads with
+   something other than zeros within 16 voxels of the grid's faces; §4.3 leaves the faces FREE, the check excludes
+   them), its similarity against `imgreg.py model`'s numbers (the same lattice and sampling: equal to float precision),
+   its voxel map against `compute_vox2vox`'s.
+3. The `candidate` command (§6.4) and the trial of §6.3 on the six heads.

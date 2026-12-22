@@ -1,0 +1,530 @@
+{
+ "ds000005-sub-01": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.2000000000000011,
+   "etiv_change": -0.009549088420375829,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 3 110 to 3 110 : b -0.916129 m 1.00926 : thresh 0.907728 maxsat 253.569 : nzero 7048138 nsat 0",
+   "disp_mean_mm": 0.2000000000000011,
+   "etiv_change": 0.009672236262136868,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ },
+ "ds000228-sub-pixar008": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000015,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000281,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000281,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000434,
+   "etiv_change": -0.009972979026764195,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 41 132 to 3 110 : b -45.4596 m 1.17881 : thresh 38.5641 maxsat 254.885 : nzero 14775528 nsat 0",
+   "disp_mean_mm": 0.20000000000000434,
+   "etiv_change": 0.01010737969010811,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ },
+ "ds002422-sub-02": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.19999999999999726,
+   "etiv_change": -0.010273632042687164,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 7 109 to 3 110 : b -4.61333 m 1.05062 : thresh 4.39105 maxsat 247.104 : nzero 12348471 nsat 0",
+   "disp_mean_mm": 0.19999999999999726,
+   "etiv_change": 0.010416316294398875,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ },
+ "ds004173-sub-603309": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.20000000000000284,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.20000000000000284,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.2000000000000055,
+   "etiv_change": -0.00987672286495378,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 15 101 to 3 110 : b -15.7394 m 1.24358 : thresh 12.6565 maxsat 217.71 : nzero 12701986 nsat 8",
+   "disp_mean_mm": 0.19999999999999943,
+   "etiv_change": 0.010008524520993989,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ },
+ "ds005003-sub-RS001": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000287,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000287,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000007,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.20000000000000018,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.2000000000000014,
+   "etiv_change": -0.00983353734406145,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 5 80 to 3 110 : b -4.61333 m 1.4414 : thresh 3.20059 maxsat 180.112 : nzero 11322682 nsat 23930",
+   "disp_mean_mm": 0.2000000000000014,
+   "etiv_change": 0.009964181305643693,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ },
+ "ds005454-sub-16": {
+  "recorded": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.0,
+   "etiv_change": 0.0
+  },
+  "tx+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.2000000000000002,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tx-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.2000000000000002,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "ty-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.1999999999999993,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.2000000000000002,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "tz-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.2000000000000002,
+   "etiv_change": 0.0,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale+": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.20000000000000517,
+   "etiv_change": -0.00716944231812533,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  },
+  "scale-": {
+   "status": 0,
+   "mapping": "#mri_make_uchar# mapping 2 161 to 3 110 : b 1.015 m 0.6754 : thresh -1.50281 maxsat 376.051 : nzero 0 nsat 0",
+   "disp_mean_mm": 0.20000000000000517,
+   "etiv_change": 0.007238638250826712,
+   "changed": 0,
+   "changed_fraction_nonzero": 0.0,
+   "max_abs": 0,
+   "mean_abs_nonzero": 0.0
+  }
+ }
+}

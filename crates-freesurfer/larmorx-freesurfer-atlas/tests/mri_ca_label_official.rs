@@ -525,3 +525,56 @@ fn enlarged_ventricles_align_as_the_official_ones() {
         ],
     );
 }
+
+/// Volumes and values with which FreeSurfer reads memory that is not theirs: an error and its notice in
+/// both modes (FS-1429, FS-1434, FS-1803).
+#[test]
+fn sizes_and_values_freesurfer_reads_memory_for_are_errors() {
+    let calls: [(&str, &[&str]); 3] = [
+        (
+            "FS-1429",
+            &[
+                "-sa-insert-from-seg",
+                "small.mgh",
+                "2",
+                "ones.mgh",
+                "out.mgz",
+            ],
+        ),
+        (
+            "FS-1434",
+            &["-sa-insert-wm-bet-putctx", "ones.mgh", "faces", "out.mgz"],
+        ),
+        (
+            "FS-1803",
+            &[
+                "-r",
+                "ones.mgh",
+                "small.mgh",
+                "small.lta",
+                "small.gca",
+                "out.mgz",
+            ],
+        ),
+    ];
+    for (id, args) in calls {
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            let dir = tempfile::tempdir().expect("a folder");
+            probe::small_inputs(dir.path());
+            inputs::label_volumes(Some(dir.path()));
+            let mut g = Globals::new(mode);
+            let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+            let env = Environment::from_pairs(std::iter::empty::<(String, String)>());
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let d = Some(dir.path());
+            let status = run_with(&mut g, &args, &env, d, 1, &mut out, &mut err);
+            let text = String::from_utf8_lossy(&err);
+            assert_eq!(status, 252, "{id} {mode:?}: {text}");
+            assert!(
+                g.notices.as_slice().iter().any(|n| n.defect.id == id),
+                "{id} {mode:?}: {text}"
+            );
+            assert!(!dir.path().join("out.mgz").exists());
+        }
+    }
+}

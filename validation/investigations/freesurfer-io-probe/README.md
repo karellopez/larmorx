@@ -913,3 +913,10 @@ Part 3's groups (relay 26 of the spec finisher):
   the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
   own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
   `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).
+- Relay 43 (2026-12-22), the prebuilt probe from `bc15f71f` (`21ca7868...`: the calls of transforms, `GCAMread`,
+  `GCAMwrite`, `MRIreorder`, `MRIreorder4`, `LabelRemoveOverlap`; `licence_reach.py`: `trn` and `gcw` join
+  `LICENCE_COMMANDS`): parts 34, 36, 38 and 39's five groups (2,200 calls: `itrl` 400 with 25 memory or crash lines
+  and 153 exits, `itrm` 400 with 32 and 21, `itrc` 200 with 33 exits, `igcw` 400, `irules34` 800 with 35 and 50) and
+  parts 32 and 40's three (530 calls: `ireo` 240 with one memory line, `iro4` 120, `irules32` 170 with 6), five passes
+  at seed 7 that agree; seed 13 without the cache (the spec's §159.2 and §141); the probe as its own candidate: no
+  unexplained line in either mode (log `oracles/logs/fs-io-probe-r43-2026-12-22.log`).

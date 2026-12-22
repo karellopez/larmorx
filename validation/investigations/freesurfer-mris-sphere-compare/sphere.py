@@ -19,7 +19,9 @@ Variants of the inputs:
   larger or smaller 32-bit number (seed ``k``);
 - ``u<k>`` (``full`` only): one unit of noise upstream: ``brain.finalsurfs.mgz`` with a quarter of its
   voxels moved by one unit (the trial's rule, seed ``k``), and recon-all's steps from it to the
-  inflated surface run again on the recorded mesh (``UPSTREAM``).
+  inflated surface run again on the recorded mesh (``UPSTREAM``);
+- ``s<k>`` (``full`` only): the recorded files, ``-seed <k>`` in place of 1234 (other sampled distances);
+- ``t<n>``: the recorded files again.
 
 Commands: ``queue`` (the band's jobs, one command line each), ``job`` (one run and the programs after
 it), ``band`` (every run measured against the recorded one, ``band.json`` with ``--write``), ``measure``
@@ -374,7 +376,10 @@ def job(args: argparse.Namespace) -> int:
         give(head, hemi, sub, call)
         if variant.startswith("e"):
             nudge(sub / "surf" / f"{hemi}.{CALLS[call]['input']}", seed)
-        official(sub, "scripts", ["mris_sphere", *fill(CALLS[call]["args"], head, hemi, n)], n, log)
+        argv = fill(CALLS[call]["args"], head, hemi, n)
+        if variant.startswith("s"):
+            argv[argv.index("-seed") + 1] = str(seed)
+        official(sub, "scripts", ["mris_sphere", *argv], n, log)
         marks["sphere"].write_text(time.strftime("%Y-%m-%dT%H:%M:%S\n"))
     if args.after and not marks["after"].is_file():
         give(head, hemi, sub, f"after-{call}")

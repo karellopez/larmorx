@@ -58,9 +58,9 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009517646453076383,
-   "disp_p95_mm": 0.017772664136628886,
-   "etiv_rel": -3.553479583817687e-05
+   "disp_mean_mm": 0.00952095625136952,
+   "disp_p95_mm": 0.017775740035934684,
+   "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
   "expected_differences": {}
@@ -72,9 +72,9 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.0031786845277267375,
-   "disp_p95_mm": 0.005949330296767292,
-   "etiv_rel": -1.404467307219992e-05
+   "disp_mean_mm": 0.0035802876971320744,
+   "disp_p95_mm": 0.006431567143580157,
+   "etiv_rel": -1.2038587887341912e-05
   },
   "transform_same": true,
   "expected_differences": {}
@@ -86,9 +86,9 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009517646453076383,
-   "disp_p95_mm": 0.017772664136628886,
-   "etiv_rel": -3.553479583817687e-05
+   "disp_mean_mm": 0.00952095625136952,
+   "disp_p95_mm": 0.017775740035934684,
+   "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
   "expected_differences": {}
@@ -110,8 +110,8 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009522779484705837,
-   "disp_p95_mm": 0.01777746143972515,
+   "disp_mean_mm": 0.00952164951430216,
+   "disp_p95_mm": 0.01777658381813782,
    "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
@@ -124,8 +124,8 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.004659896076655202,
-   "disp_p95_mm": 0.007218376324213734,
+   "disp_mean_mm": 0.004661786345315703,
+   "disp_p95_mm": 0.007227551968692294,
    "etiv_rel": -9.073677763660193e-05
   },
   "transform_same": true,
@@ -138,8 +138,8 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009522779484705837,
-   "disp_p95_mm": 0.01777746143972515,
+   "disp_mean_mm": 0.00952164951430216,
+   "disp_p95_mm": 0.01777658381813782,
    "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
@@ -152,8 +152,8 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009522779484705837,
-   "disp_p95_mm": 0.01777746143972515,
+   "disp_mean_mm": 0.00952164951430216,
+   "disp_p95_mm": 0.01777658381813782,
    "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
@@ -168,8 +168,8 @@
    "larmorx: upstream defect FS-1730 (FreeSurfer) corrected: in.mgz: its axes are not in the conformed order [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
   ],
   "vs_freesurfer": {
-   "disp_mean_mm": 61.233771458566636,
-   "disp_p95_mm": 131.0692010237023,
+   "disp_mean_mm": 61.233771522774866,
+   "disp_p95_mm": 131.06920500776388,
    "etiv_rel": -2.008028039358164
   },
   "transform_same": false,
@@ -184,9 +184,9 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.010629590178149424,
-   "disp_p95_mm": 0.019879418490707436,
-   "etiv_rel": 8.457081601553895e-05
+   "disp_mean_mm": 0.01072269943271767,
+   "disp_p95_mm": 0.020480699626388526,
+   "etiv_rel": 8.675559206339223e-05
   },
   "transform_same": true,
   "expected_differences": {}
@@ -198,11 +198,11 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.29112257226927496,
-   "disp_p95_mm": 0.596485606246323,
-   "etiv_rel": 0.006995452129804125
+   "disp_mean_mm": 0.006875326819347666,
+   "disp_p95_mm": 0.014131722649237542,
+   "etiv_rel": -3.92011853169727e-05
   },
-  "transform_same": false,
+  "transform_same": true,
   "expected_differences": {}
  },
  "shifted_30mm": {
@@ -212,8 +212,8 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.010941333086743154,
-   "disp_p95_mm": 0.021816670219668835,
+   "disp_mean_mm": 0.010940005962678571,
+   "disp_p95_mm": 0.02181602047957398,
    "etiv_rel": -3.554484204093544e-05
   },
   "transform_same": true,
@@ -226,20 +226,30 @@
   "files_same": true,
   "stderr": [],
   "vs_freesurfer": {
-   "disp_mean_mm": 0.009542843185652227,
-   "disp_p95_mm": 0.0178524690988916,
+   "disp_mean_mm": 0.0095414857555441,
+   "disp_p95_mm": 0.01785112760540498,
    "etiv_rel": -4.291540170175967e-05
   },
   "transform_same": true,
   "expected_differences": {}
  },
  "small_32": {
-  "status": 1,
-  "status_same": false,
-  "stdout_same": false,
-  "files_same": false,
-  "stderr": [],
-  "expected_differences": {}
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [
+   "larmorx: upstream defect FS-1730 (FreeSurfer) corrected: in.mgz: its axes are not in the conformed order [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
+  ],
+  "vs_freesurfer": {
+   "disp_mean_mm": 176.73869787684194,
+   "disp_p95_mm": 250.55334977005433,
+   "etiv_rel": -3.8155460290063967
+  },
+  "transform_same": false,
+  "expected_differences": {
+   "transform": "FS-1733, FS-1730: random bytes in RAS order; every transform is meaningless"
+  }
  },
  "i_no_value": {
   "status": 1,

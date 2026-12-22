@@ -36,6 +36,20 @@ $I schedule                # the search's schedule against every log so far   ->
 $B $I frame                # compute_vox2vox with odd and even source grids  -> results/frame.json
 D="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/downstream.py"
 $B $D uchar                # mri_make_uchar after floor-sized changes        -> results/uchar.json
+E="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/borders.py"
+$B $E gauss ; $B $E lengths ; $B $E points     # beyond the image's faces      -> results/borders.json
+```
+
+The clean room judged (spec §6.3; after `heads`, `cases` and `steps`):
+
+```
+$B cargo build --release --manifest-path validation/investigations/freesurfer-cleanroom-talairach/candidate/Cargo.toml \
+   --target-dir target
+C="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/candidate.py"
+$B $C reference            # FreeSurfer's blurred image, last t4 and voxel map per head (work folder)
+$B $C trial                # §6.3 items 1 to 9, the verdict                  -> results/candidate.json
+$B $C cases                # §2.2's cases through the clean room             -> results/candidate-cases.json
+$B $C time                 # both programs in turns, medians of five         -> results/candidate-time.json
 ```
 
 ## What each shows
@@ -58,3 +72,8 @@ $B $D uchar                # mri_make_uchar after floor-sized changes        -> 
 | `imgreg.py schedule` | the schedule's rules (iterations left, `rscale`, the radii's growth, the early end) on every local stage of every log of these probes |
 | `imgreg.py frame` | the source's frame from `compute_vox2vox` with the identity t4 for odd and even grid sizes (§4.2) |
 | `downstream.py uchar` | `mri_make_uchar` on each head with the recorded transform and with eight transforms moved by the judging rule's floor: its mapping line and its output's bytes (§6.5) |
+| `borders.py gauss`, `lengths` | `gauss_4dfp` on random images of odd and even sizes at 1 to 4 mm against the filter the spec states (the ring, the third axis's fading planes, §4.3), every voxel; the padded sizes of 145 grids against the rule |
+| `borders.py points` | which lattice points `imgreg_4dfp` compares when the head's grid is smaller than the atlas's or cuts the head (§4.5): every profile printed for the 32³ random volume and the head cropped to 200 planes |
+| `candidate.py reference`, `trial` | the clean room (`candidate/`: a program around `crates/larmorx-fs-classic` with recon-all's arguments) on the six heads' seven inputs, the header band, the RAS voxel order and four thread counts, each against FreeSurfer's run on the same input: spec §6.3's items and the verdict |
+| `candidate.py cases` | every case of `probe.py cases` through the clean room: exit status, standard output, files left, transform; the differences §8 decides are named |
+| `candidate.py time` | elapsed and CPU seconds of `talairach_avi` (one thread at any setting) and of the clean room at 1, 4 and 8 threads, in turns, with the machine's load |

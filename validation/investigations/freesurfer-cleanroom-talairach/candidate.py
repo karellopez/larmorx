@@ -172,8 +172,8 @@ def item5(program: Path, head: str) -> dict:
     mine = np.fromfile(out, dtype="<f4").reshape(256, 256, 256)
     out.unlink()
     official = np.fromfile(folder / "talsrcimg_g11.4dfp.img", dtype="<f4").reshape(256, 256, 256)
-    inner = (slice(16, -16),) * 3
-    diff = float(np.abs(mine[inner] - official[inner]).max() / official.max())
+    # the rule asks for the voxels at least 16 from the faces; all of them are compared
+    diff = float(np.abs(mine - official).max() / official.max())
     t4 = probe.read_t4(folder / probe.T4)
     text = subprocess.run([str(program), "--voxel-map", str(folder / "orig_nu.mgz"),
                            *(repr(float(v)) for v in t4[:3].ravel())],
@@ -296,6 +296,8 @@ EXPECTED = {
     "atlas_missing": {"stdout": "which file is missing, before FreeSurfer's line",
                       "files": "FS-1732: no intermediate files in the current folder"},
     "ras_order": {"transform": "FS-1730: the conformed order, not a mirrored transform"},
+    "small_32": {k: "FS-1733, FS-1730: random bytes in RAS order; every transform is meaningless"
+                 for k in ("transform", "status", "stdout", "files")},
 }  # fmt: skip
 
 

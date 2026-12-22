@@ -29,7 +29,7 @@ preparation's tools), nor other agents' scratch folders. The inputs were:
 |---|---|---|
 | the first frame and geometry of an MGH or MGZ volume (`mgh.rs`; until `larmorx-fs-core`'s general reader is published) | §3.1 | 2 |
 | matrices and the registration's frame (`talairach/mat.rs`) | §4.2 | 2 |
-| the blur (`talairach/blur.rs`): three passes of a direct Gaussian kernel over the image's nonzero box | §4.3 | 2 |
+| the blur (`talairach/blur.rs`): three passes of the transfer function's direct kernel over the image's nonzero box, each axis a ring with the third's fading planes | §4.3 | 2 |
 | the atlases found, checked by SHA-256, and only their lattice points kept (`talairach/atlas.rs`) | §3.2, §4.4, §4.5 | 2 |
 | the cosine, the intensity ratio and the rank over a lattice (`talairach/similarity.rs`) | §4.5 | 2 |
 | the translation grids, the rigid and affine searches, their log lines and the final report (`talairach/search.rs`) | §4.5, §5 | 2 |

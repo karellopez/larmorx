@@ -25,12 +25,12 @@ Each rule is marked:
 | §1 Where it runs | READY (**observed**: recon-all's log, `strace`) |
 | §2 The command line | READY (**observed**: the usage texts, 20 cases) |
 | §3 The files | READY (**observed**; the atlases' checksums and their download location) |
-| §4 The method | READY: the chain, the frame (exact, any grid, odd sizes included), the blur (the documented Gaussian, to 4e−5), the similarity and the intensity ratio **exactly** (the lattices of 5, 9 and 12 mm, the cosine, the grid's rank; relay 2), the local search **exactly** (every iteration of a head's four stages within 0.02 of the printed parameters, the schedule on every one of 3,360 logged iterations; relay 2), the `.xfm` (exact) |
+| §4 The method | READY: the chain, the frame (exact, any grid, odd sizes included), the blur (the documented Gaussian and what it meets beyond the grid's faces, to single precision for any grid), the similarity and the intensity ratio **exactly** (the lattices of 5, 9 and 12 mm, the cosine, the grid's rank; relay 2), the local search **exactly** (every iteration of a head's four stages within 0.02 of the printed parameters, the schedule on every one of 3,360 logged iterations, the points each profile keeps on 324 printed profiles; relay 2), the `.xfm` (exact) |
 | §5 Messages and the log | READY (**observed**) |
 | §6 The judging rule | **DECIDED** by the orchestrator on 2026-12-22, as proposed (FreeSurfer's spread measured on the six heads; the downstream effect of a floor-sized change measured in relay 2) |
-| §7 The speed plan | READY (FreeSurfer's time measured) |
+| §7 The speed plan | READY (FreeSurfer's time measured; the clean room's §7.1) |
 | §8 Defects | FS-1730 to FS-1734 proposed (§8); rows for the register through the orchestrator |
-| §9 Open items | none for the behaviour; the clean room's own checks (§9) |
+| §9 Open items | none for the behaviour; what is left of the clean room (§9) |
 
 ## 1. Where it runs
 
@@ -351,11 +351,23 @@ view (§6.2's field-of-view band).
 half frequency `f_half` = 1.1 cycles/cm. The usage text documents it: "f_half is half frequency in 1/cm",
 "FWHM*f_half = (2ln2/pi) = 0.4412712", so the FWHM is 0.4412712 / 1.1 cm = **4.0116 mm**, i.e. the transfer function
 `H(f) = exp(-ln 2 · (f / f_half)²)` per axis (f in cycles/cm). FreeSurfer applies it in the frequency domain on a
-padded grid ("image dimensions 256 256 256 padded to 288 288 288", **observed**). **Observed** (the probe's `analyse`, ds000005-sub-01): this transfer function
-applied by FFT reproduces `gauss_4dfp`'s output to **4e−5** (float32's precision; relative 3e−7) everywhere at least
-16 voxels from the grid's faces; within those 16 voxels FreeSurfer's padding is not zeros (zero padding at either
-end leaves differences up to 5.3 there). MUST: the Gaussian; FREE: the faces' treatment, an FFT or a direct
-separable kernel. The blur keeps the image's sum within 0.08 %. The atlas is not blurred.
+padded grid ("image dimensions 256 256 256 padded to 288 288 288", **observed**). What it meets beyond the grid's faces
+(**observed**, `borders.py`: `gauss` on random images of five grids and voxel sizes, every voxel within 5e−5 of values
+up to 199; `lengths`, 145 grids without an exception):
+
+- each axis of `n` voxels of `d` mm is a **ring** of `L` voxels, `L` the smallest of `{8, 9, 10, 12} · 2^k` that is at
+  least `n + M`; the margin `M` is `2 · round(2σ / d)` voxels along the first two axes and `2 · round(4σ / d)` along
+  the third, `σ = 1.7036 mm` (at 1 mm 6 and 14: 256 becomes 288, 200 becomes 256, 32 becomes 40 or 48);
+- the `L − n` voxels added are **zeros** along the first two axes; along the **third axis** the last plane goes on,
+  fading out, and the first plane fades in before it: with `P = ⌊(L − n) / 2⌋` and `w(m) = (1 + cos(π m / P)) / 2`, the
+  plane `m` places before the first one holds `w(m)` × the first plane (`m = 1..P`), the plane `m` places after the
+  last one `w(m)` × the last plane when `L − n` is even and `w(m − 1)` × it (`m = 1..P + 1`) when it is odd;
+- the transfer function is taken at the ring's frequencies `j / (L d)` up to the highest the voxels hold: at 1 mm that
+  is the sampled Gaussian; at 4 mm `H` is still 0.4 at the highest frequency, and the filter's kernel is its rippled
+  inverse transform, going round the ring.
+
+MUST: the Gaussian and the third axis's fading planes (a head cut by the field of view at the back or front of its
+grid is blurred beside itself, not beside zeros); FREE: an FFT or a direct separable kernel. The atlas is not blurred.
 
 ### 4.4 The atlas, its mask and the intensity scale
 
@@ -399,7 +411,12 @@ the affine stages 4 to 6, whose log says `del 5.0`: 18,440 points in the atlas's
 24,389 = 29³ points in the atlas's grid, 3,192 in its mask), kept where the point is a voxel of the target's grid and, with a mask, where the mask is nonzero.
 For a t4 `T` each kept point `x` maps to the source position `T x` (in the source's voxels by §4.2's frame), where the
 blurred source is sampled **trilinearly**; a point whose source position lies outside `[0, n − 1]` on any axis is
-**left out**. With `t` the target's value at the point (a voxel: no interpolation) and `s` the sample, over the `n`
+**left out**. Two more rules matter only where the source's field of view is smaller than the atlas's or cuts the head
+(**observed**, `borders.py points`: all 324 profiles printed for a 32³ volume of 4 mm voxels and for the head cropped to
+200 planes, to the printed four decimals): along each axis the lattice goes at most `round(n_s d_s / (2 h))` steps of
+`h` from the origin (half the source's field of view), and a local search's profiles (below) keep, through a whole
+iteration, only the points that are inside the source's grid **at the iteration's start** (less those a trial takes
+outside). With `t` the target's value at the point (a voxel: no interpolation) and `s` the sample, over the `n`
 points kept:
 
 ```
@@ -423,13 +440,19 @@ against the printed 0.94574 and 13.49819), within 1e−5 (`eta`) and 5e−5 (`q`
 `results/imgreg-schedule.json`; FREE to replace, but the clean room uses it: it lands where FreeSurfer lands). Each
 iteration takes the parameters **one after the other** in their order; for parameter `i` with search radius `r_i`:
 
+0. (once per iteration) the points inside the source's grid at the current transform are found; the iteration's
+   profiles use these only, less the ones a trial takes outside; the `eta,q` line at the iteration's end is again over
+   every point inside at the new transform;
 1. the cost `C_k = 1 − eta` at seven values, the current one plus `k · r_i / 3` for `k = −3..3`, all other parameters
    at their current values (the log's 7-row table, one column per parameter: its middle row falls along the columns
    because each column starts from the previous parameters' moves);
 2. the least-squares parabola through the seven costs: with `b = Σ k C_k / 28` and `c = Σ (k² − 4) C_k / 84`, its
    vertex in units of the radius is `v = −b / (2 c) / 3`;
-3. if `|v| > 1/2`: the radius grows, `r_i ← 1.15 r_i` (kept to the stage's end), and `v` becomes `± 1/2` (the log's
-   `parameter <i> <v> -> 0.500000 qaram <1.15^m>`, `(i3, f10.6)`);
+3. if `|v| > 1/2`, or the parabola has no minimum (`c ≤ 0`): the radius grows, `r_i ← 1.15 r_i` (kept to the stage's
+   end), and `v` becomes `1/2` in the direction where the parabola falls at its middle (`−b`'s sign). The log's line is
+   `parameter <i> <−v> -> <−(± 1/2)> qaram <1.15^m>` (`(i3, f10.6)`, …): it prints the move's **negative**
+   (**observed**: `-1.253614 -> -0.500000` moved the parameter by +3.45; of 1,380 such lines the 245 whose two numbers
+   have opposite signs, some with `|v| < 1/2`, are the parabolas without a minimum);
 4. the parameter moves **at once** by `v · r_i`.
 
 The radius is `r_i = base · rscale · 1.15^m`, `m` that parameter's cuts so far in the stage, with `base` 5 mm and 5
@@ -467,7 +490,8 @@ Three matrices (**observed**: the trace's commands; the probe's `analyse` recomp
    It is written (§3.4 item 2) with its 3 × 3 part to six decimals and its translation to four.
 2. **The `.xfm`** (`avi2talxfm <invol> mni305.cor.mgz <voxel map> <outxfm>`): `X = S_t · V⁻¹ · S_i⁻¹`, with `S_i` the
    input's vox2ras (FreeSurfer's `mri_info --vox2ras`, the scanner coordinates of the voxel centres) and `S_t`
-   `mni305.cor.mgz`'s vox2ras: input scanner mm → input voxel → atlas voxel → MNI305 mm. FreeSurfer computes it from
+   `mni305.cor.mgz`'s vox2ras (256³ voxels of 1 mm, conformed, centred at the origin; the clean room holds these
+   constants, which the recorded `.lta` files show, and does not read the file): input scanner mm → input voxel → atlas voxel → MNI305 mm. FreeSurfer computes it from
    the voxel map as written (six and four decimals: about 1e−4 mm at the brain's edge), the clean room from its own `V`
    (FREE: the difference is far below §6's limits). **Observed**: FreeSurfer's `.xfm` equals `S_t · V⁻¹ · S_i⁻¹` from the written voxel map to 6.4e−6
    (its six printed decimals).
@@ -653,11 +677,29 @@ within 0.02 mm of FreeSurfer's optimum; the floor decides.
 9. **Reported, not judged**: the QA numbers (§5.1; their definition exact since relay 2, §4.5) beside FreeSurfer's, the
    largest displacement, the `talairach_afd` `p`, and the time at 1, 4 and 8 threads beside FreeSurfer's (§7).
 
-### 6.4 The tool
+### 6.4 The tool and the trial
 
-`validation/investigations/freesurfer-cleanroom-talairach/probe.py` measures FreeSurfer (its README); a `candidate`
-command that runs the clean room on the same inputs and prints §6.1's measures beside the limits, with the verdict
-of §6.3, comes with the clean room (FreeSurfer's runs are in the oracle-output cache).
+`validation/investigations/freesurfer-cleanroom-talairach/probe.py` measures FreeSurfer (its README);
+`candidate.py` runs the clean room (`crates/larmorx-fs-classic`, through the program in `candidate/`) on the same inputs
+and prints §6.1's measures, §6.3's items and the verdict (`trial`), the cases of §2.2 (`cases`) and the time (`time`);
+FreeSurfer's runs are in the oracle-output cache and its blurred images and last t4 files made once (`reference`).
+
+**The trial of relay 2 (2026-12-22): PASS on all six heads** (`results/candidate.json`; the seven runs' means):
+
+| Head | displacement, mean / 95th percentile (mm) | eTIV | largest displacement (mm) | header band, largest (mm) |
+|---|---|---|---|---|
+| ds000005-sub-01 | 0.0085 / 0.0162 | 0.0041 % | 0.0401 | 0.0002 |
+| ds000228-sub-pixar008 | 0.0068 / 0.0131 | 0.0074 % | 0.0246 | 0.0002 |
+| ds002422-sub-02 | 0.0055 / 0.0092 | 0.0045 % | 0.0151 | 0.0002 |
+| ds004173-sub-603309 | 0.0059 / 0.0107 | 0.0032 % | 0.0170 | 0.0001 |
+| ds005003-sub-RS001 | 0.0043 / 0.0081 | 0.0054 % | 0.0168 | 0.0001 |
+| ds005454-sub-16 | 0.0068 / 0.0132 | 0.0043 % | 0.0200 | 0.0002 |
+
+So the clean room differs from FreeSurfer less than FreeSurfer's own input band does (§6.2), 20 times and more inside
+the decided limits. Item 5: the blur within 1.3e−6 of the largest value, the voxel map within 5.9e−5. Item 6: the RAS
+voxel order gives the conformed input's transform within 1e−5 mm and, reproduced, FreeSurfer's mirrored one within
+0.006 mm. Item 7: the same bytes at 1, 2, 3 and 8 threads. The QA's twelve numbers are within 1 of FreeSurfer's. All 26
+cases of §2.2 behave as FreeSurfer's but for §8's corrections.
 
 ### 6.5 What the orchestrator decided (2026-12-22)
 
@@ -720,9 +762,10 @@ rank (§4.5), the local search and its schedule and the QA curvatures (§4.5, §
 downstream effect of a floor-sized change (§6.5), the atlases' download location (§3.2). What remains belongs to the
 clean room itself:
 
-1. The clean room's own checks (§6.3 items 5 to 7): its blur against `gauss_4dfp`'s (the faces: FreeSurfer pads with
-   something other than zeros within 16 voxels of the grid's faces; §4.3 leaves the faces FREE, the check excludes
-   them), its similarity against `imgreg.py model`'s numbers (the same lattice and sampling: equal to float precision), its
+1. (Done, relay 2.) The clean room's own checks (§6.3 items 5 to 7): its blur against `gauss_4dfp`'s (every voxel, the
+   faces included, within 1.3e−6 of the largest value), its similarity against `imgreg.py model`'s numbers (the same lattice and sampling: equal to float precision), its
    search against the logs' printed parameters,
    its voxel map against `compute_vox2vox`'s.
-2. The `candidate` command (§6.4) and the trial of §6.3 on the six heads.
+2. The clean room's program is a candidate run by this spec's tool; it joins larmorx's command line, Python wrapper and
+   site with the other FreeSurfer clean rooms. The atlases' download at first use (§3.2) is written then (the program
+   already looks in larmorx's data folder, checks the SHA-256 and says what to fetch and from where).

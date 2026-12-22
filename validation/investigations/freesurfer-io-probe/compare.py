@@ -6269,6 +6269,10 @@ class Gen:
                 L.append(f"{p}mgw -1 -1 {xs(b'w/full.mgh')} {full} V{v}/9/-/-")
                 L.append(f"{p}mgw -1 -1 {xs(b'w/full.mgz')} {fullz} V{v}/9/-/-")
         L.append(f"mgw -1 -1 {xs(b'w/full.mgh')} {full} V2/1/1/1/2/9/-/-")
+        # 40,000 bytes that do not compress: zlib hands its output on before the close
+        noise = xs(random.Random("irules13").randbytes(40000))
+        for p in ("", buf):
+            L.append(f"{p}mgw -1 -1 {xs(b'w/full.mgz')} {fullz} V200/100/2/1/0/9/-/- vox:0:{noise}")
         for it in (
             -1,
             0,
@@ -6553,6 +6557,12 @@ class Gen:
         ):
             for v in ("2/1/1/1/0", "60/60/1/1/0", "6000/1/1/1/0", "300/300/1/1/3"):
                 L.append(f"mwx {k} -1 {xs(nm)} L{nm.hex()}:{b'/dev/full'.hex()} V{v}/9/-/-")
+        noise = xs(random.Random("irules14").randbytes(40000))
+        L.append(
+            f"mwx 24 -1 {xs(b'w/full.nii.gz')} L{b'w/full.nii.gz'.hex()}:{b'/dev/full'.hex()} V200/100/2/1/0/9/-/- vox:0:{noise}"
+        )
+        for k, nm in both:
+            L.append(f"mwx {k} -1 {xs(nm)} - V163842/1/1/0/0/9/-/-")
         dirs = ["w/" + "/".join([c * 200 for c in "abcd"][:i]) for i in range(1, 5)]
         deep = ",".join(self.fent("D", d) for d in dirs)
         for n, ext in ((1019, ""), (1020, ""), (1021, ""), (1022, ""), (1023, ""), (1024, ""), (1019, ".img"), (1023, ".img"), (1024, ".img"), (1027, ".img"),

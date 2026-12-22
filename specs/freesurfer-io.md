@@ -4186,11 +4186,13 @@ identical, 55 counted.
 
 ## 90. MGH and MGZ written (`mghWrite(mri, name, frame, intent)`)
 
-The name: compressed (gzip) when its last extension is `mgz` in any case or it holds `mgh.gz`
-anywhere, plain when the last extension is `mgh` in any case; any other name (none, or no dot):
+The name: compressed (gzip) when its last extension (the text after its last dot) is `mgz` in any case or it holds
+`mgh.gz` anywhere (in a folder's name too), plain when the last extension is `mgh` in any case (`w/a.mgh/b` has the
+extension `mgh/b`: refused); any other name (none, or no dot):
 `mghWrite: filename '<name>' needs to have an extension of .mgh or .mgz` (`ERROR_BADPARM`, -4,
 `errno` 0, nothing written). The file is created or emptied (`mghWrite(<name>, <frame>): could not
-open file`, -4, `errno` 0, when it does not open: a missing folder, a folder of that name).
+open file`, `<frame>` the number the caller gave, -4, `errno` 0, when it does not open: a missing folder, a folder
+of that name).
 
 - **The intent:** an `intent` other than -1 becomes the volume's intent and its version
   `((intent & 0xffff) << 8) | 1`; the volume keeps both after the call (a later write sees them).
@@ -4207,15 +4209,8 @@ open file`, -4, `errno` 0, when it does not open: a missing folder, a folder of 
   (long, RGB, tensor, bitmap, double complex, unknown), as soon as there is a row to write (depth,
   height and frames all above 0): `mghWrite: unsupported type <t>` (`ERROR_UNSUPPORTED`, -3, `errno`
   0). A byte row that does not write in full (a full disk): `mghWrite: could not write <width> bytes
-  to <name>` (`ERROR_BADFILE`, -5). FS-439: after either error FreeSurfer leaves the file open: a
-  compressed file stays empty (its compressor still held the header), a plain one holds the header
-  once the program ends; `fix` closes the file (the header written, compressed or not), `reproduce`
-  leaves it as FreeSurfer does (notice either way). A volume made without voxels (a header read
-  alone): FreeSurfer crashes at the first row of a uchar volume, at the first voxel of the other
-  types it writes (FS-58: the program ends with `mghWrite(): the volume has no voxels (FreeSurfer
-  crashes here)`). FS-444: a chosen frame the volume does not have: FreeSurfer reads memory outside the
-  volume; `fix` refuses before opening the file (`mghWrite(<name>, <frame>): the volume has <n>
-  frames`, -4), `reproduce` writes zeros for it (notice).
+  to
+  <name>` (`ERROR_BADFILE`, -5, `errno` 0: no `errno` line). FS-439: after either error FreeSurfer leaves the file open: a compressed file stays empty (its compressor still held the header), a plain one holds the header once the program ends; `fix` closes the file (the header written, compressed or not), `reproduce` leaves it as FreeSurfer does (notice either way). A volume made without voxels (a header read alone): FreeSurfer crashes at the first row of a uchar volume, at the first voxel of the other types it writes (a type it does not write gives its error first; FS-58: the program ends with `mghWrite(): the volume has no voxels (FreeSurfer crashes here)`). FS-444: a chosen frame the volume does not have: FreeSurfer reads memory outside the volume; `fix` refuses before opening the file (`mghWrite(<name>, <frame>): the volume has <n> frames`, -4), `reproduce` writes zeros for it (notice).
 - **`FS_MGZIO_USEVOXELBUFWRITE` set** (a volume with voxels; FS-446: a volume made without voxels has
   this choice from memory contents in FreeSurfer, taken as "no" in both modes, noted): `INFO:
   Environment variable FS_MGZIO_USEVOXELBUFWRITE set` and `mghWrite(): output voxel bufer ...` on
@@ -4224,21 +4219,29 @@ open file`, -4, `errno` 0, when it does not open: a missing folder, a folder of 
   RGB and tensor too) with 2-byte numbers swapped in pairs and 4- and 8-byte numbers in 4-byte groups,
   from the chosen frame's start (a tensor volume: always from the voxels' start); a slice that does
   not write in full: the file closed, `mghWrite: (FS_MGZIO_USEVOXELBUFWRITE) could not write <n>
-  bytes, wrote only <m> bytes` (-5). FS-443: FreeSurfer swaps the volume's own voxels in place and
+  bytes, wrote only <m> bytes` (-5; `errno` is not cleared: its line, `No space left on device` on a full disk, comes
+  first). FS-443: FreeSurfer swaps the volume's own voxels in place and
   leaves them swapped; `fix` leaves the volume as it was, `reproduce` swaps it (notice). FS-445: a
-  volume without slices (depth or frames 0) crashes FreeSurfer; both modes write no voxels (notice).
+  volume without slices (depth or frames 0) crashes FreeSurfer; both modes write no voxels (notice). A width or height
+  of 0 crashes neither way: the header and what follows the voxels are written **(observed)**.
 - **The scan parameters:** TR, the flip angle (rounded to a float), TE, TI and the field of view
   (big-endian floats).
 - **The tags** (§91), then the file is closed. The status is 0. FS-440: FreeSurfer checks no write
   but a byte row's and ignores the close: a file that could not be written in full (a full disk)
   still gives 0; `fix` gives `mghWrite: could not write <name>` (-5) when a write or the close
-  failed, `reproduce` 0 (notice either way). (larmorx's plain files are unbuffered: a failed write
-  shows at once, where glibc's buffered stream shows it at a later flush.)
+  failed, `reproduce` 0 (notice either way). **When FreeSurfer sees the failure** (**(observed)** on `/dev/full`): a
+  plain file goes through a buffer of 4,096 bytes (the file system's block size), so nothing fails while all that was
+  written so far fits in it; the first byte row, or voxel-block slice, that takes the bytes written past 4,096 fails
+  (3,812 of its bytes went into the buffer after the 284 of the header: `wrote only 3812 bytes`), the numbers of the
+  other types never do, and a file that fits whole fails only at the close: 0, `errno` 28. A compressed file fails at
+  the first write after its compressed bytes pass zlib's own output buffer (8,192 bytes); one that fits in it gives 0,
+  `errno` 28. A port that writes through another buffer gives these answers by counting the bytes.
 - **Messages:** `FS_MGZIO_TIMING` set: `INFO: Environment variable FS_MGZIO_TIMING set` first and
-  `Total time (mghWrite) = <s>.<ns> seconds` (+ ` (USEVOXELBUF)`) after the voxels. With `Gdiag` bit
+  `Total time (mghWrite) = <s>.<ns, 9 digits> seconds` (+ ` (USEVOXELBUF)`) after the voxels. With `Gdiag` bit
   `DIAG_INFO`: `[DEBUG] mghWrite() intent (user) = <intent>, mri->intent (new) = <i>, mri->version
   (new) = <v>`, `[DEBUG] mghWrite() fpos = <position %-6lld> (after header, before 4D data)`, for a
-  float complex volume `[DEBUG] [<x> <y> <z> <frame>] real = <%f>, imag = <%f>` per voxel, `[DEBUG]
+  float complex volume not written from the voxel block `[DEBUG] [<x> <y> <z> <frame>] real = <%f>, imag = <%f>` per
+  voxel, `[DEBUG]
   mghWrite() fpos = <%-6lld> (after 4D data, before scan parameters)`, `[DEBUG] tr = <%.6f>, flip_angle
   = <%.6f>, te = <%.6f>, ti = <%.6f>, fov = <%.6f>` and `[DEBUG] mghWrite() fpos = <%-6lld> (after scan
   parameters, before TAG)`; positions are uncompressed byte counts.
@@ -4251,7 +4254,7 @@ open file`, -4, `errno` 0, when it does not open: a missing folder, a folder of 
 In this order, with §16's writers (an `.mgz` here; FreeSurfer's NIfTI extension is
 `niftiheaderext`):
 
-- A GCA morph (its warp-field format set, not -1): its image and atlas geometries shearless (tag
+- A GCA morph (its warp-field format set: any number but -1): its image and atlas geometries shearless (tag
   10), the same with their shears (tag 15), the metadata (format, spacing, the exponent; with
   `DIAG_INFO` first `[DEBUG] MRITAGwrite() TAG_GCAMORPH_META dlen = 12, warpFieldFormat = <f>,
   gcamorphSpacing = <s>, gcamorphExp_k = <%.6f>`), the affine matrix when it has one (tag 14; with
@@ -4260,16 +4263,108 @@ In this order, with §16's writers (an `.mgz` here; FreeSurfer's NIfTI extension
   the extension the end tag; nothing else.
 - Otherwise: in the extension the degrees of freedom, the scan parameters, the RAS transform and its
   extra part; the talairach transform's name with its NUL (tag 31) when it is not empty; the
-  auto-align matrix (tag 33) when there is one; in an `.mgz` the phase-encoding direction with its
+  auto-align matrix (tag 33) when there is one (§12's text or the extension's 16 floats; a matrix of fewer than four
+  rows crashes FreeSurfer, FS-181); in an `.mgz` the phase-encoding direction with its
   NUL (tag 41), or `UNKNOWN` without one (7 bytes) when there is none; the original RAS-to-voxel
   matrix (tag 44, `saving original ras2vox` on standard output first) when there is one; in an `.mgz`
   the field strength as 4 bytes in the machine's (little-endian) order (tag 43); the frames (tag 42)
   when there is more than one or the first has a label other than 0 or a threshold of at least
-  `FLT_EPSILON` in magnitude (FS-441: a volume without frames: FreeSurfer reads a first frame it does
-  not have; both modes write no frames tag, noted); the colour table (tag 2, §13) when there is one;
-  each command line with its NUL (tag 3); in the extension the end tag.
+  `FLT_EPSILON` in magnitude or that is not a number (`0x34000000` is written, `0x33ffffff` not, **(observed)**;
+  FS-441: a volume without frames: FreeSurfer reads a first frame it does not have; both modes write no frames tag,
+  noted); the colour table (tag 1, §13) when there is one; each command line with its NUL (tag 3, an empty one too);
+  in the extension the end tag.
 
-## 92. Validation plan (part 13)
+A volume's b-values and gradients make no tag (§84 writes them beside the file). With `DIAG_INFO` each tag prints §16's
+lines.
+
+## 92. Validation plan (part 13, black box)
+
+Made ready for the clean room by the spec finisher's relay 40 (2026-12-22). For §90 and §91. The replica's own checks
+(§92.6, the replica author's record) are not part of this plan.
+
+### 92.1 The probe
+
+Part 13's commands on the same prebuilt probe as parts 1 to 12 (§9.1; the probe folder's README, "Commands of part
+13", says what each takes and prints): `mgw` (`mghWrite` with a frame and an intent), `mtw` (`MRITAGwrite` alone on a
+file, in an `.mgz`'s form or in the NIfTI extension's) and `mwx` (`MRIwriteType` with a type, part 14's), each on a
+volume whose every field the line gives (extents of 0 too, with voxels or without, the geometry, the scan parameters,
+the names, matrices, frames, colour table, command lines and morph fields that make tags), and with `Gerror` printed
+last. A writer's result line holds the volume's intent, version and voxels after the call and the case folder's
+listing (part 11's form: a gzip file as the bytes it decompresses to); every open stream is flushed after the call, as
+a program's end does (FS-439's plain file then holds its header). `mgw` and `mtw` cannot reach the licence check; `mwx`
+can (it sets FreeSurfer's own `SURFER_SIDEDOOR` for its call, as `mwt`; the loop never gives it a diagnostic level above
+0). @@OLDPARTS13@@
+
+### 92.2 The groups and their reference hashes
+
+`compare.py refs` as §86.2 (every line with an alarm of 10 seconds). **(observed)** on the reference machine (glibc
+2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run, then from it twice) and twice
+without it (2026-12-22, log `oracles/logs/fs-io-probe-r40-final-2026-12-22.log`):
+
+@@TABLE13@@
+
+The crash lines are volumes without voxels (FS-58), the voxel block of a volume without slices (FS-445), frames the
+volume does not have (FS-444) and matrix tags of 3 x 3 (FS-181); the memory lines are volumes of no frames, whose first
+frame FreeSurfer reads all the same (FS-441). No call ends the program.
+
+**With part 13 built, `imwrw` (§86.2) and `imwfw` (§89.2) are compared too**: `MRIwrite`, `MRIwriteType` and
+`MRIwriteFrame` through this writer, with their hashes there.
+
+The groups: `imgw` (§90 and §91: 500 `mghWrite` calls, volumes of 1 to 6 x 1 to 3 x 1 or 2 voxels and 1 to 3 frames, one
+in 16 with an extent of 0, one in 25 without voxels; every type the allocation makes, and now and then one it does not
+(5, 8, 99, -1); voxels of any bytes or special floats; a geometry of plausible sizes, axis permutations or rotations
+(one in eight any float bits), the RAS flag 1, 0, -1 or 2; scan parameters of any bits, flip angles of any double,
+`1e-50` and `1e300` among them; degrees of freedom, field strengths, versions and intents; the tags' fields each now and
+then: the transform's name (empty, 1,023 bytes), the direction (empty, 40 bytes), up to three command lines (an empty
+one), frames with labels and with thresholds around `FLT_EPSILON`, matrices of 4 x 4 and 3 x 3, colour tables of every
+version, a morph's formats -1 to 3 and 7 with geometries, affine and labels; frames -1, -3, each and beyond the count;
+intents -1 to 5, 65,539 and -7; `Gdiag` 0, `DIAG_INFO` or `DIAG_SHOW`; `FS_MGZIO_USEVOXELBUFWRITE` one line in six;
+names `.mgz`, `.MGZ`, `.mgh`, `.MGH`, `.mgh.gz`, `.mgh.GZ`, `a.b.mgh.gz.x`, `.mgz` alone, `.mgz.mgh`, `.nii`, `.gz`,
+none, a dot in the folder's name only, a missing folder, an existing folder, the read-only folder, an existing file).
+`itgw` (§91: 300 `MRITAGwrite` calls, half in each form, on the same volumes). `irules13` (fixed: each type plain,
+compressed and from the voxel block, whole, one frame and without voxels; types only a field can give; an extent of 0
+in each place with and without the voxel block; frames -2^31, -5, -1, 0 to 3 and 100 of three; a full disk, plain and
+compressed, below and above the stream's 4,096 bytes; 16 intents; six RAS flags; flip angles at every edge; the names
+above and `w/mgh.gz.d/a.mgh`, a trailing blank, `.mgh.gzip`, 300 bytes, a non-ASCII name; each tag's field alone and all
+together, in both forms, with and without `DIAG_INFO`, and in an `.mgz`; ten thresholds; morphs with and without affine
+and labels, whose other fields are not written).
+
+### 92.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-181, FS-441, FS-444, FS-445 or FS-446. Every other
+line is compared in both modes: the result, `errno`, `Gerror`, the volume's intent and version and its voxels after the
+call (FS-443's swapped ones under `reproduce`), every message byte for byte, and every file of the case folder byte for
+byte (a compressed one decompressed). @@SELF13@@
+
+### 92.4 The defects of part 13 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte (§90) | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-58 | a volume without voxels written (§90) | the program ends with a message | the same | crash lines; allowed in both modes |
+| FS-181 | a matrix tag of fewer than four rows or columns (§12, §91) | 0 outside the matrix, noted | the same | crash lines; allowed in both modes |
+| FS-439 | the file left open after an unsupported type or a failed byte row (§90) | closed, noted | left open, noted | compared with `--mode reproduce` |
+| FS-440 | a file that could not be written in full gives 0 (§90) | an error, -5, noted | 0, noted | compared with `--mode reproduce` (`/dev/full`) |
+| FS-441 | a volume without frames: the first frame's label and threshold read (§91) | no frames tag, noted | the same | memory lines; allowed in both modes |
+| FS-442 | one frame of several written under the volume's frame count (§90) | the count 1, noted | FreeSurfer's, noted | compared with `--mode reproduce` |
+| FS-443 | the voxel block swapped in the caller's volume (§90) | left as it was | swapped, noted | compared with `--mode reproduce` |
+| FS-444 | a frame the volume does not have (§90) | refused, noted | zeros, noted | crash or memory lines; allowed in both modes |
+| FS-445 | the voxel block of a volume without slices (§90) | no voxels, noted | the same | crash lines; allowed in both modes |
+| FS-446 | the voxel block asked for a volume without voxels (§90) | not used, noted | the same | crash lines (FS-58); allowed in both modes |
+
+### 92.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: `FS_MGZIO_TIMING`'s
+times, a compressed file on a full disk past zlib's output buffer, volumes of more than 700,000 voxels, files on a
+file system whose block size is not 4,096 bytes (the buffer is its size), the files read back (part 6's reader on this
+writer's files: a round trip gives the volume's fields, but one frame of several under `reproduce` (FS-442) and a
+tensor volume written from the voxel block do not read back). Golden cases for the other platforms are the clean
+room's own (CLAUDE.md rule 10).
+
+### 92.6 What the replica measured (not part of this plan)
 
 The probe's piece 14 (`validation/probes/fs-io/`, `mgw`): `mghWrite` called directly (a chosen frame:
 -1, -3, each frame, the frame count; intents -1, 0 to 5, 65,539, -7) or through `MRIwrite` (b-values

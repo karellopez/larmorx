@@ -137,15 +137,17 @@ identical and 13 where FreeSurfer did not finish (FS-229's divisions, which cras
 complex matrices written as complex ones. One correction the first run found: `MosSS2VolSS`'s bounds are `v < 0`
 or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
 
-Part 5's readers (§37, §38), the same day, on the probe rebuilt at 11:49 (`53fec4ce...`; the columns as above):
+Part 5's readers (§37, §38), the same day, on the probe rebuilt at 11:49 (`53fec4ce...`; the columns as above). These are
+fresh runs without the oracle cache, one loop at a time, each seed in a work folder of its own: two earlier loops had
+shared one folder and stored wrong probe results (disputed in the cache, never used here).
 
 | Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
 |---|---|---|---|---|---|
-| imat4 | 500 | 397 / 31 / 0 / 62 / 10 / **0** | 113 / 31 / 0 / 68 / 288 / **0** | 403 / 35 / 0 / 56 / 6 / **0** | 105 / 35 / 0 / 61 / 299 / **0** |
-| imat5 | 500 | 307 / 2 / 0 / 136 / 55 / **0** | 59 / 2 / 0 / 178 / 261 / **0** | 318 / 8 / 0 / 100 / 74 / **0** | 53 / 8 / 0 / 128 / 311 / **0** |
+| imat4 | 500 | 396 / 31 / 0 / 62 / 11 / **0** | 113 / 31 / 0 / 67 / 289 / **0** | 403 / 35 / 0 / 58 / 4 / **0** | 105 / 35 / 0 / 61 / 299 / **0** |
+| imat5 | 500 | 307 / 2 / 0 / 136 / 55 / **0** | 59 / 2 / 0 / 178 / 261 / **0** | 319 / 7 / 0 / 100 / 74 / **0** | 53 / 7 / 0 / 129 / 311 / **0** |
 | imatz | 300 | 109 / 110 / 0 / 41 / 40 / **0** | 8 / 110 / 0 / 91 / 91 / **0** | 97 / 97 / 0 / 56 / 50 / **0** | 4 / 97 / 0 / 103 / 96 / **0** |
-| irules5 | 457 | 353 / 92 / 0 / 11 / 1 / **0** | 72 / 92 / 0 / 89 / 204 / **0** | 352 / 92 / 0 / 10 / 3 / **0** | 72 / 92 / 0 / 87 / 206 / **0** |
-| all | 1,757 | 1,166 / 235 / 0 / 250 / 106 / **0** | 252 / 235 / 0 / 426 / 844 / **0** | 1,170 / 232 / 0 / 222 / 133 / **0** | 234 / 232 / 0 / 379 / 912 / **0** |
+| irules5 | 457 | 352 / 92 / 0 / 10 / 3 / **0** | 72 / 92 / 0 / 87 / 206 / **0** | 352 / 92 / 0 / 12 / 1 / **0** | 72 / 92 / 0 / 89 / 204 / **0** |
+| all | 1,757 | 1,164 / 235 / 0 / 249 / 109 / **0** | 252 / 235 / 0 / 423 / 847 / **0** | 1,171 / 231 / 0 / 226 / 129 / **0** | 234 / 231 / 0 / 382 / 910 / **0** |
 
 None unexplained in either mode with either seed. FreeSurfer did not finish on the matrices of 2^24 rows or more its
 misreadings ask for (FS-243, `imatz` above all) and FS-229's divisions; the lines allowed in `reproduce` are refused

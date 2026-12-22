@@ -5,181 +5,181 @@
  },
  "calls": {
   "lta_convert": {
-   "load": 72.1,
+   "load": 26.9,
    "calls": {
     "--inlta identity.nofile --src rawavg.mgz --trg orig.mgz --outlta out.lta --subject bert": {
      "freesurfer": [
-      130.3,
-      108.9
+      110.6,
+      110.3
      ],
      "larmorx": [
-      4.3,
+      3.0,
       2.7
      ]
     },
     "--src orig.mgz --trg orig.mgz --inxfm transforms/talairach.xfm --outlta out.lta --subject fsaverage --ltavox2vox": {
      "freesurfer": [
-      198.8,
-      121.9
+      120.6,
+      120.3
      ],
      "larmorx": [
-      6.6,
-      2.6
+      3.1,
+      2.8
      ]
     }
    }
   },
   "mri_add_xform_to_header": {
-   "load": 71.4,
+   "load": 26.9,
    "calls": {
     "-c transforms/talairach.xfm nu.mgz out.mgz": {
      "freesurfer": [
-      1247.3,
-      1100.8
+      1113.0,
+      1107.8
      ],
      "larmorx": [
-      980.6,
-      851.0
+      154.5,
+      153.9
      ]
     },
     "-c transforms/talairach.xfm nu.mgz out.mgh": {
      "freesurfer": [
-      427.4,
-      273.9
+      352.9,
+      351.3
      ],
      "larmorx": [
-      107.8,
-      64.0
+      64.8,
+      64.3
      ]
     }
    }
   },
   "mri_make_uchar": {
-   "load": 55.8,
+   "load": 26.6,
    "calls": {
     "nu.mgz transforms/talairach.xfm out.mgz": {
      "freesurfer": [
-      5031.5,
-      4858.7
+      4575.4,
+      4574.6
      ],
      "larmorx": [
-      1022.6,
-      977.5
+      316.2,
+      304.4
      ]
     },
     "nu.mgz transforms/talairach.xfm out.mgh": {
      "freesurfer": [
-      4151.6,
-      4065.5
+      3734.6,
+      3679.8
      ],
      "larmorx": [
-      237.6,
-      209.7
+      212.6,
+      212.2
      ]
     }
    }
   },
   "mri_mask": {
-   "load": 45.5,
+   "load": 26.6,
    "calls": {
     "-T 5 brain.mgz brainmask.mgz out.mgz": {
      "freesurfer": [
-      981.9,
-      955.0
+      947.0,
+      904.5
      ],
      "larmorx": [
-      222.1,
-      220.1
+      133.1,
+      132.6
      ]
     },
     "-T 5 brain.mgz brainmask.mgz out.mgh": {
      "freesurfer": [
-      980.9,
-      954.0
+      856.5,
+      856.1
      ],
      "larmorx": [
-      176.4,
-      156.3
+      166.3,
+      166.0
      ]
     },
     "T1.mgz synthstrip.mgz out.mgz": {
      "freesurfer": [
-      898.7,
-      817.9
+      769.2,
+      767.2
      ],
      "larmorx": [
-      192.4,
-      189.5
+      122.9,
+      122.5
      ]
     },
     "T1.mgz synthstrip.mgz out.mgh": {
      "freesurfer": [
-      761.1,
-      730.8
+      747.6,
+      747.0
      ],
      "larmorx": [
       126.5,
-      125.9
+      124.5
      ]
     },
     "-bb 3 orig.mgz orig.mgz out.mgz": {
      "freesurfer": [
-      1742.4,
-      1649.6
+      1704.1,
+      1701.8
      ],
      "larmorx": [
-      844.3,
-      826.2
+      242.4,
+      236.0
      ]
     },
     "-bb 3 orig.mgz orig.mgz out.mgh": {
      "freesurfer": [
-      1157.0,
-      1115.9
+      734.7,
+      731.0
      ],
      "larmorx": [
-      142.1,
-      133.5
+      137.1,
+      136.6
      ]
     },
     "-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgz": {
      "freesurfer": [
-      2109.6,
-      2010.9
+      1648.4,
+      1642.7
      ],
      "larmorx": [
-      396.2,
-      371.1
+      293.7,
+      292.8
      ]
     },
     "-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgh": {
      "freesurfer": [
-      2057.6,
-      1944.1
+      1637.0,
+      1569.9
      ],
      "larmorx": [
-      334.0,
-      278.8
+      263.3,
+      262.9
      ]
     },
     "-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgz": {
      "freesurfer": [
-      1487.4,
-      1420.3
+      1205.7,
+      1203.9
      ],
      "larmorx": [
-      526.5,
-      500.2
+      450.6,
+      450.2
      ]
     },
     "-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgh": {
      "freesurfer": [
-      1347.7,
-      1315.4
+      1340.6,
+      1302.2
      ],
      "larmorx": [
-      476.0,
-      461.3
+      450.1,
+      449.6
      ]
     }
    }

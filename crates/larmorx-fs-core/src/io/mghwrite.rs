@@ -106,6 +106,7 @@ impl Process {
                 return Ok(self.error_return(codes::BAD_PARM, codes::BAD_PARM, &t));
             }
         };
+        self.volume_file(m, &mut fp);
         if intent != -1 {
             m.intent = intent;
             m.version = ((intent & 0xffff) << 8) | 1;

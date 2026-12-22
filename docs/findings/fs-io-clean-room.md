@@ -1,8 +1,8 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 9 and 13 to 15, with part 11's §84 and part 12's §88
-(`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9), was written from
-[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §74, §84, §88 and §90 to §99,
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 15 but §83's GIFTI reader
+(`crates/larmorx-fs-core/src/io/`, and `src/labels/` for the colour tables and labels), was written from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §82 and §84 to §99,
 the specs they cite, the C and POSIX standards, RFC 1950 to 1952, NumPy's description of the `.npy` format and NIfTI-1's header layout, and
 checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
@@ -494,3 +494,52 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   reader holds one slice beside it. `tests/golden_io.rs` grows by 6 hashes (`mgh13`, `nii14`, `nii15`), their 490 lines
   identical on the probe but 12 where FreeSurfer crashes; `tests/defects_io13.rs` and `defects_io15.rs` (16 and 16 tests).
 - **How we know:** *measured* (2026-12-22).
+
+## Part 10 (§75 to §81), §85 and §87 (labels, points, tables, point sets, registration files): the comparison
+
+- **What:** `src/labels/` (`label.rs`, `points.rs`, `annot.rs`, `pointset.rs`) and `src/io/regfile.rs` against `ireg10` (300 calls), `ilab`
+  (400), `ilabw` (300), `ictl` (300), `iatb` (300), `irules10` (55), `ilps` (300), `irules11` (81), `ilcv` (500) and `irules12`
+  (188) with seeds 7, 13, 101 and 202 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 10: what the probe showed beyond the spec's text
+
+- **What:** `MRIfillPoints` compares a voxel with the fill value itself, not with the `float` it is stored as: a fill value no `float`
+  holds (16,777,217; 2,147,483,647) is never met, so its voxels are counted again at each point that falls on them.
+- **How we know:** *measured* (24 own lines, four voxel types).
+- **What:** `LabelAlloc`'s message for places that cannot be allocated shows an empty name when no name is given.
+- **How we know:** *measured* (`ilabw` at seed 7).
+
+## Reading an ordinary file gives no notice
+
+- **What:** FreeSurfer reads the header of every compressed volume that has voxels, whatever their count of bytes (multiples of the
+  1,024 bytes it passes over at a time included): FS-76's division by 0 needs a volume without voxels. A negative count of bytes, a multiple of
+  1,024 too, is what zlib refuses, with every later read of the file.
+- **How we know:** *measured* (35 own lines: 16 x 16 x 16 and 32 x 32 bytes, floats of two frames, extents and frames of 0, an
+  unknown type's negative size).
+- **What:** a tag's number that the end of the file cuts, or that is not there, is not used: the readers say there is no tag. So no
+  correction shows, and neither FS-49 nor FS-167 is noted. The two notices had hidden, in `itags`, that `TAGread` of a negative length
+  leaves the stream's error flag set and `errno` 14: the system refuses a read of more bytes than a program can address.
+- **How we know:** *measured* (`itags`, seeds 7 and 13: 0 unexplained once both are as FreeSurfer's).
+
+## gzip files read and written several times faster
+
+- **What:** the time of an `.mgz`'s reading is its decoding (27 of 34 ms for a noisy volume of 256 cubed bytes, 101 of 152 ms for one of
+  floats), of a plain volume's the operating system's pages (67 MB in 41 ms, the speed of a bare read of the file). zlib-rs decodes these files
+  2 to 6 times faster than zlib 1.2.11, with the CRC-32 on the processor's carry-less product. A whole gzip file is decoded ahead of
+  what is asked; one that is cut, damaged or unusual is read again from its start by zlib's own rules, the same requests in the same order, so
+  every answer on it stays FreeSurfer's (60 files, whole, cut, damaged at one bit, joined, with other bytes after them, read by
+  400 requests of random sizes with seeks among them: every answer the same both ways).
+- **What:** the scan parameters and tags of an `.mgz` come after its voxels, so FreeSurfer decodes them all for a header. A deflate stream can
+  be entered at a block near its end; the 32 KiB before that block are unknown, and the end is taken only when none of its bytes comes
+  from them and the stream ends exactly at the file's trailer. Of recon-all's volumes that compress to more than a fifth of their size
+  (the others decode in a few milliseconds) 69 of 93 give their end so, from the last 64 KiB to 1.5 MiB, in 0.6 to 10 ms; all 69 the
+  right bytes. **What this gives up:** the header of a file whose voxels are damaged is read without noticing it (FreeSurfer's reader
+  then loses the parameters and tags); `reproduce` decodes everything.
+- **What:** zlib's level 6 takes 655 ms for that noisy volume and 1,745 ms for the float one. zlib-rs's level 2 finds nearly the same
+  matches: files 1.8 % larger, the same size, and 0.2 % smaller for `orig`, `brain` and the float volume, 3 to 6 times sooner. The data go
+  through it in pieces of 1 MiB, each with the 32 KiB before it as its history, on as many threads as the caller asks for; the
+  file is the same for every count. FreeSurfer reads these files (the voxels' hashes the same). By default a compressed volume of a megabyte or
+  more is written so: **its compressed bytes are not FreeSurfer's, its content is**; `reproduce` writes FreeSurfer's bytes.
+- **How we know:** *measured* (2026-12-22, one thread on both sides, beside other work: first estimates; `speed/cpu.sh`,
+  `fs-io-candidate time`).

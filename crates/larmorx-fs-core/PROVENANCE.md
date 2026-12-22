@@ -240,3 +240,20 @@ same clean-room implementer of the third chain, under the same restrictions, fro
 | [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §3 to §6 and §11, [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §39, and this crate's clean rooms of them | the volume, its header copy and voxel access, the voxel-to-RAS matrices and their checks, `mri_reshape` |
 | The NIfTI-1 format's own header layout (the public standard) | the 348 bytes' fields and places |
 | The open probe folder (its README's commands of parts 11 to 13, `compare.py`'s generators and `fs_io_probe.cpp`'s calls of parts 11 to 15) and black-box runs of the prebuilt probes `fs_io_probe` and `fs_volume_probe` | the comparisons of the spec's §86, §89, §92, §94 and §99, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 10, §75 to §81; part 11's §85; part 12's §87)
+
+`src/labels/label.rs`, `src/labels/lines.rs`, `src/labels/points.rs`, `src/labels/annot.rs`, `src/labels/pointset.rs`,
+`src/io/regfile.rs` and `src/clib/fast.rs` were written by the same clean-room implementer of the third chain, under the same
+restrictions, from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §75 to §82, §85 to §87 and §89 as of commit `1bdf1688`. Their
+inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §75 to §81, §85, §87 | tkregister's and MNI's registration files printed, written and read; labels read, written, made, enlarged, copied, their duplicates and vertices; control points and the lines between them; the annotation tables; point sets, their texts and their JSON files; a label's coordinates between tkregister RAS, scanner RAS and voxels; FS-12, FS-422 to FS-431, FS-433 and FS-437 with their corrections and `reproduce` |
+| [`specs/freesurfer-core.md`](../../specs/freesurfer-core.md) §3, §10 and §14, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §8 and §18.1, [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §9, [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §13, and this crate's clean rooms of them | the messages and endings, the lines and dates, the matrices' product and inverse, the C library's numbers, the tkregister and scanner matrices |
+| The main package's `larmorx_core::json` (nlohmann/json 3.2.0's permissive port; its public API) | the JSON values, their conversions and errors |
+| The open probe folder (its README's commands of parts 10 to 12, `compare.py`'s runner and `fs_io_probe.cpp`'s calls of those parts) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §82, §86 and §89, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+
+`src/io/inflate.rs`, `src/io/quickgz.rs` and `src/io/tailgz.rs` (gzip files read and written quickly) come from no FreeSurfer behaviour:
+they are written from RFC 1951 and RFC 1952 on the main package's zlib-rs (through `flate2`).

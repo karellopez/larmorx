@@ -49,6 +49,8 @@ pub struct IoState {
     /// A header read stops before the data: neither scan parameters nor tags
     /// ([`Process::mri_read_header_alone`](crate::Process::mri_read_header_alone)).
     pub(super) header_alone: bool,
+    /// The threads a compressed volume is written on ([`Process::set_io_threads`](crate::Process::set_io_threads)).
+    pub(super) threads: usize,
     /// `MRIIO_Strip_Pound` (§26): on at the start.
     pub(crate) strip_pound: bool,
     /// §32: the last name `IsDICOM` was asked and its answer.
@@ -61,6 +63,7 @@ impl Default for IoState {
     fn default() -> Self {
         IoState {
             header_alone: false,
+            threads: 1,
             strip_pound: true,
             dicom_kept: None,
             ctn: CondStack::new(),

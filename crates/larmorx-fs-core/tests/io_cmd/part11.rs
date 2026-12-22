@@ -15,7 +15,7 @@ use super::part6::putbytes;
 use super::{Line, bad, gzslurp, hexbytes, slurp};
 
 /// The bytes `(seed + 101 i) mod 256`.
-fn fill(m: &mut Mri, seed: i32) {
+pub(super) fn fill(m: &mut Mri, seed: i32) {
     if let Some(v) = &mut m.voxels {
         let mut b = seed as u8;
         for x in v {
@@ -150,8 +150,12 @@ fn getvol13(p: &mut Process, l: &mut Line) -> Result<Mri, Stop> {
     Ok(m)
 }
 
-/// Every entry under `dir` in name order (`putdir11`): a gzip file as `gz` and what it holds.
 fn putdir11(l: &mut Line, dir: &str) {
+    putdir(l, dir, true);
+}
+
+/// Every entry under `dir` in name order; with `gz` (part 11's form) a gzip file as `gz` and what it holds.
+pub(super) fn putdir(l: &mut Line, dir: &str, gz: bool) {
     let Ok(d) = std::fs::read_dir(dir) else {
         l.out("nodir");
         return;
@@ -173,14 +177,18 @@ fn putdir11(l: &mut Line, dir: &str) {
             l.out(&hexbytes(to.to_string_lossy().as_bytes()));
         } else if md.is_dir() {
             l.out(&format!("{}/", hexbytes(&p)));
-            putdir11(l, &String::from_utf8_lossy(&p));
+            putdir(l, &String::from_utf8_lossy(&p), gz);
         } else {
             l.out(&hexbytes(&p));
             let Some(mut b) = slurp(&p) else {
-                l.out("unreadable");
+                if gz {
+                    l.out("unreadable");
+                } else {
+                    putbytes(l, b"unreadable");
+                }
                 continue;
             };
-            if b.starts_with(&[0x1f, 0x8b]) {
+            if gz && b.starts_with(&[0x1f, 0x8b]) {
                 b = gzslurp(&p).unwrap_or_default();
                 l.out("gz");
             }

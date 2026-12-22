@@ -9,6 +9,7 @@ use larmorx_core::defects::{FS_76, FS_167, FS_253, FS_254, FS_256, FS_257, FS_14
 
 use super::errno::{EINVAL, ENOMEM};
 use super::fstags::{FsTags, NameField, STRLEN, ScanParams, StoredFrame, StoredGeom};
+use super::gz::GzFile;
 use super::slots::{Kind, Slots};
 use super::tags::tag;
 use super::xfmfile::minc_transform;
@@ -23,6 +24,8 @@ use crate::sse::{narrow, widen};
 
 /// The most command lines a volume keeps (§44).
 const MAX_CMDS: usize = 1000;
+/// The bytes before an MGH file's voxels.
+const HEADER_BYTES: u64 = 284;
 /// The most bytes of a tag held at once: a longer one is read in pieces, its first C string kept.
 const TAG_PIECE: usize = 1 << 20;
 
@@ -321,7 +324,17 @@ impl Process {
                     "the header of a compressed volume without voxels read (FreeSurfer divides by 0)",
                 );
             }
-            self.mgh_pass(&mut fp, n);
+            // by default what follows the voxels is taken from the file's compressed end when that gives it: the
+            // voxels are not decoded, nor their checksum checked
+            let end = if compressed && n > 0 && !self.mode().reproduce() {
+                GzFile::from_the_end(name, HEADER_BYTES + n as u64)
+            } else {
+                None
+            };
+            match end {
+                Some(end) => fp = ZnzFile::Compressed(end),
+                None => self.mgh_pass(&mut fp, n),
+            }
             m
         };
         self.mgh_finish(name, Some(fp), m, (flag > 0).then_some(g))

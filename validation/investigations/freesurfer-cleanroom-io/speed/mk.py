@@ -165,6 +165,37 @@ def main() -> None:
         case = ("G" if name == "b31" else "F") + file.hex() + k + "+0:" + data.hex()
         (out / f"{name}.txt").write_text(f"@120 mrd 24 1 {xs(file)} {case}\n")
 
+    # part 10: LabelRead of 150,000 points (b32), LabelWrite of 100,000 (b33), LabelRemoveDuplicates of 30,000 points
+    # with vertices (b34) and without (b35), and part 12's LabelToVoxel of 100,000 points (b36)
+    text = b"#!ascii label  , from subject  vox2ras=TkReg\n150000\n" + b"".join(
+        b"%d  %.3f  %.3f  %.3f %.10f\n"
+        % (v, *(r.uniform(-90, 90) for _ in range(3)), r.random() * 5)
+        for v in range(150_000)
+    )
+    case = f"F{b'w/a.label'.hex()}:{len(text)}+0:{text.hex()}"
+    (out / "b32.txt").write_text(f"@120 lrd null {xs(b'w/a.label')} null {case}\n")
+
+    def label(n: int, vertices: bool) -> str:
+        def bits(v: float) -> str:
+            return struct.pack(">f", v).hex()
+
+        places = (
+            f"{r.randrange(2 * n) if vertices else -1}/"
+            + "/".join(bits(r.randrange(-90, 90) / 2) for _ in range(3))
+            + f"/0/0/0/0/{bits(r.random())}"
+            for _ in range(n)
+        )
+        return f"L{n},{n},1,x,x,{xs(b'TkReg')},{'0' * 16},-," + ",".join(places)
+
+    big = label(100_000, True)
+    (out / "b33.txt").write_text(f"@120 lwr {big} {xs(b'w/o')} null -\n")
+    (out / "b34.txt").write_text(f"@120 ldu {label(30_000, True)}\n")
+    (out / "b35.txt").write_text(f"@120 ldu {label(30_000, False)}\n")
+    geometry = " ".join(
+        struct.pack(">f", v).hex() for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    )
+    (out / "b36.txt").write_text(f"@120 lcv v {big} same null 16 16 16 0 {geometry} null\n")
+
 
 def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:
     """One explicit little-endian DICOM element."""

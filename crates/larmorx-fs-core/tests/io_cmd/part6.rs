@@ -35,14 +35,14 @@ pub(super) fn maskfx(b: &[u8]) -> Vec<u8> {
     out
 }
 
-fn putname(l: &mut Line, s: Option<&[u8]>) {
+pub(super) fn putname(l: &mut Line, s: Option<&[u8]>) {
     match s {
         Some(s) => l.out(&hexbytes(&maskfx(s))),
         None => l.out("null"),
     }
 }
 
-fn putxf(l: &mut Line, t: Option<&[f64; 16]>) {
+pub(super) fn putxf(l: &mut Line, t: Option<&[f64; 16]>) {
     match t {
         None => l.out("null"),
         // in volume_io's memory order: column by column
@@ -282,5 +282,16 @@ pub(super) fn masked(c: &str) -> bool {
             | "ctd"
             | "cts"
             | "mwx"
+            | "rwr"
+            | "rrx"
+            | "rwx"
+            | "rrm"
+            | "lrd"
+            | "lwr"
+            | "lal"
+            | "lcp"
+            | "crd"
+            | "cwr"
+            | "atr"
     )
 }

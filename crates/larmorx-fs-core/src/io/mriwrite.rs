@@ -36,6 +36,21 @@ fn name_of_several(name: &[u8], suffix: Option<&[u8]>, place: usize) -> Vec<u8> 
 }
 
 impl Process {
+    /// The threads `.mgz` and `.nii.gz` volumes are compressed on (1 at the start; FreeSurfer writes them on
+    /// one). The files are the same, byte for byte, for every count.
+    pub fn set_io_threads(&mut self, threads: usize) {
+        self.io.threads = threads.max(1);
+    }
+
+    /// A volume's file just opened: by default a large compressed one is written quickly, its compressed bytes
+    /// not zlib's; with `reproduce` they are FreeSurfer's.
+    pub(super) fn volume_file(&self, m: &Mri, fp: &mut super::ZnzFile) {
+        if !self.mode().reproduce() {
+            let bytes = m.voxels.as_ref().map_or(0, |v| v.len() as u64);
+            fp.expect(bytes, self.io.threads);
+        }
+    }
+
     /// The format of a name to be written (§84), or the error's status.
     fn format_to_write(&mut self, name: &[u8]) -> Result<i32, i32> {
         let kind = self.mri_identify(name);

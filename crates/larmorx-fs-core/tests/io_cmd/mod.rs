@@ -8,6 +8,7 @@
 //! golden cases (`tests/golden_io.rs`).
 #![allow(dead_code)]
 
+mod part10;
 mod part11;
 mod part2;
 mod part3;
@@ -688,6 +689,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part7::call7(p, l, &c))
             .or_else(|| part8::call8(p, l, &c))
             .or_else(|| part9::call9(p, l, &c))
+            .or_else(|| part10::call10(p, l, &c))
             .or_else(|| part11::call11(p, l, &c))
         {
             Some(r) => r?,
@@ -753,6 +755,8 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
     let res = match r {
         Ok(()) if !l.r.is_empty() => l.result(),
         Ok(()) => "EXIT 0".to_owned(),
+        // an abort, which the candidate cannot make for one line of many
+        Err(s) if s.status() == 134 => "CRASH 6".to_owned(),
         Err(s) => format!("EXIT {}", s.status()),
     };
     let notices = p.take_notices();

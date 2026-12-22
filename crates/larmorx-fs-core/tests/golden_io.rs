@@ -243,6 +243,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "nii15.reproduce",
         "b1f50158614abde3a9ab14d1f9ab999383120cd0f68ee3e53f7fa6c3e4af0500",
     ),
+    (
+        "lab10.fix",
+        "23c1dd7c1ed333f5d1f95056aa8b93df8371803add2d19f9f4d48190cbe44937",
+    ),
+    (
+        "lab10.reproduce",
+        "856510eb489dd72ac898c908463d48e892f8ab11aaf12e1894d6dfa57073adf4",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -2852,6 +2860,269 @@ fn nii15(g: &mut G) -> Vec<String> {
     v
 }
 
+/// Labels, control points, annotation tables, point sets, registration files and a label's coordinates
+/// (parts 10 to 12).
+fn lab10(g: &mut G) -> Vec<String> {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    fn real(g: &mut G) -> f64 {
+        match g.int(0, 9) {
+            0 => 0.0,
+            1 => -0.0,
+            2 => 0.5 / 1024.0,
+            3 => 1e10,
+            _ => g.int(-4096, 4096) as f64 / 64.0,
+        }
+    }
+    let fb = |v: f64| format!("{:08x}", (v as f32).to_bits());
+    let db = |v: f64| format!("{:016x}", v.to_bits());
+    let label = |g: &mut G, max: i64, coords: i64| {
+        let n = g.int(0, max);
+        let mut t = format!(
+            "L{n},{},{coords},{},{},{},{},-",
+            g.int(0, n),
+            hex(b"w/n.label"),
+            if g.one_in(3) { "x62657274" } else { "x" },
+            hex(g.pick(&["TkReg", "", "scanner", "voxel", "a b"]).as_bytes()),
+            db(1.5)
+        );
+        for _ in 0..n {
+            let near = |g: &mut G| fb(g.int(-1, 1) as f64 + g.int(0, 3) as f64 / 16_777_216.0);
+            let (x, y, z) = if g.one_in(2) {
+                (near(g), near(g), near(g))
+            } else {
+                (fb(real(g)), fb(real(g)), fb(real(g)))
+            };
+            t += &format!(
+                ",{}/{x}/{y}/{z}/{}/0/-1/{}/{}",
+                g.int(-2, 6),
+                g.int(0, 9),
+                i64::from(g.one_in(5)),
+                fb(real(g))
+            );
+        }
+        t
+    };
+    // LIA, RAS and an oblique geometry
+    let volume = |g: &mut G| {
+        let v = [
+            [1., 1., 1., -1., 0., 0., 0., 0., -1., 0., 1., 0., 0., 0., 0.],
+            [
+                2., 0.5, 1.5, 1., 0., 0., 0., 1., 0., 0., 0., 1., 1.5, -2., 10.,
+            ],
+            [
+                1., 2., 1., 0.6, 0.8, 0., -0.8, 0.6, 0., 0., 0., 1., 3., 0., -7.,
+            ],
+        ][g.int(0, 2) as usize];
+        v.map(fb).join(" ")
+    };
+    let text = |g: &mut G| {
+        let n = g.int(0, 6);
+        let first = g.pick(&[
+            "#!ascii label  , from subject  vox2ras=TkReg",
+            "#!ascii label a , from subject b vox2ras=scanner",
+            "vox2ras=voxel",
+            "scanner",
+            "",
+        ]);
+        let mut b = format!("{first}\n{}\n", if g.one_in(4) { g.int(0, 8) } else { n });
+        for i in 0..n {
+            if g.one_in(6) {
+                b += "\n  # between\n";
+            }
+            b += &i.to_string();
+            for k in 0..4 {
+                let v = real(g);
+                b += &match g.int(0, 7) {
+                    0 => format!("\t{v:e}"),
+                    1 if k == 3 || g.one_in(9) => format!(" {v}#"),
+                    2 => " 0x1.8p1".to_owned(),
+                    _ => format!("  {v:.3}"),
+                };
+            }
+            b += g.pick(&["\n", "\n", "\r\n", " 7\n", "# after\n"]);
+        }
+        b.into_bytes()
+    };
+    let put = |name: &str, b: &[u8]| fent(name, b.len(), &[(0, b.to_vec())]);
+    let mut v = Vec::new();
+    for _ in 0..40 {
+        let t = text(g);
+        v.push(format!(
+            "lrd null {} null {}",
+            hex(b"w/a.label"),
+            put("w/a.label", &t)
+        ));
+    }
+    v.push(format!("lrd null {} null -", hex(b"w/missing")));
+    v.push("lrd x62657274 x61 null -".to_owned());
+    for _ in 0..15 {
+        let a = label(g, 12, 1);
+        let to = g.pick(&["w/o", "w/o.LABEL", "w/o.label.label", "w/m/o", "lh.x"]);
+        v.push(format!(
+            "lwr {a} {} {} -",
+            hex(to.as_bytes()),
+            ["null", "x77"][g.int(0, 1) as usize]
+        ));
+        v.push(format!("+gdiag=40 ldu {}", label(g, 20, 1)));
+        v.push(format!("lhv {} -2 0 3 9", label(g, 9, 1)));
+        let (a, b) = (label(g, 9, 2), label(g, 12, 1));
+        v.push(format!(
+            "lcp {a} {} {}",
+            if g.one_in(3) { "null" } else { &b },
+            ["null", "x77"][g.int(0, 1) as usize]
+        ));
+        v.push(format!(
+            "lre {} {}",
+            if g.one_in(4) { "null" } else { &a },
+            g.int(0, 14)
+        ));
+    }
+    v.push("lal -1 null x61 null".to_owned());
+    v.push("lal 3 x62657274 x61 x77".to_owned());
+    for _ in 0..40 {
+        let system = [0, 1, 2, 3, 3, 7][g.int(0, 5) as usize];
+        let a = label(g, 6, system);
+        let f = g.pick(&["s", "t", "v", "x"]);
+        let e = [g.int(1, 9), g.int(1, 9), g.int(1, 9)];
+        v.push(format!(
+            "lcv {f} {a} same null {} {} {} 0 {} null",
+            e[0],
+            e[1],
+            e[2],
+            volume(g)
+        ));
+    }
+    let points = |g: &mut G| {
+        let n = g.int(1, 4);
+        let one = |g: &mut G| [real(g), real(g), real(g)].map(db).join("/");
+        let all: Vec<String> = (0..n).map(|_| one(g)).collect();
+        (n, format!("p{}", all.join(";")))
+    };
+    for _ in 0..12 {
+        let (n, p) = points(g);
+        v.push(format!("cwr {p} {n} {} {} -", g.int(0, 2), hex(b"w/c.dat")));
+        let mut t = String::new();
+        for _ in 0..g.int(0, 5) {
+            t += &match g.int(0, 4) {
+                0 => "useRealRAS 1\n".to_owned(),
+                1 => "info\nnumpoints 9 # x\n".to_owned(),
+                _ => format!("{} {:.4} {:e}\n", real(g), real(g), real(g)),
+            };
+        }
+        v.push(format!(
+            "+gdiag=40 crd {} {}",
+            hex(b"w/c.dat"),
+            put("w/c.dat", t.as_bytes())
+        ));
+        let (n, p) = points(g);
+        v.push(format!(
+            "cfp 4 5 3 {} 9 {} {} {n} {} {p}",
+            [0, 1, 3, 4][g.int(0, 3) as usize],
+            volume(g),
+            [0, 7, 300, -5][g.int(0, 3) as usize],
+            g.int(0, 1)
+        ));
+    }
+    let table = b"0 Unknown 0 0 0 0\n\n4 b.c 255 0 255 0\n# no\n5 d 1 2\nx\n6 e 25 5 25 0\n";
+    for home in [
+        "null",
+        "-",
+        &format!("h{}", hex(table)),
+        &format!("c{}", hex(table)),
+    ] {
+        v.push(format!(
+            "atr {home} null ai:16711935 rd ia:5 in:6 an:1639705 an:3 pt pc sc:null rn:{}",
+            hex(b"other.txt")
+        ));
+    }
+    for _ in 0..12 {
+        let mut t = "pss".to_owned();
+        for _ in 0..g.int(1, 6) {
+            let q = [real(g), real(g), real(g), real(g)].map(db).join(":");
+            t += &match g.int(0, 3) {
+                0 => format!(" ad:{q}"),
+                1 => format!(" st:{}:{q}", g.int(-1, 3)),
+                _ => format!(
+                    " ap:{q}:{}:{}:{}",
+                    g.int(0, 12_000),
+                    g.int(0, 2),
+                    hex(g.pick(&["", "a", "a name of more than ten"]).as_bytes())
+                ),
+            };
+        }
+        t += &format!(
+            " zc:{} zi:{} np gt:0 gt:9 pr pc sv: sc: wc: wt::{}",
+            g.int(0, 1),
+            g.int(0, 1),
+            hex(b"r.lta")
+        );
+        t += &format!(" wt:{}:x rm:0 np", hex(b"w/m/o"));
+        v.push(t);
+    }
+    for t in [
+        "{\"vox2ras\": \"v\", \"points\": [{\"legacy_stat\": 1, \"coordinates\": {\"x\": 1.5, \"y\": -2, \"z\": 4.9e-324}}]} rest",
+        "{\"vox2ras\": \"v\", \"points\": {\"b\": {\"legacy_stat\": 18446744073709551616, \"coordinates\": {\"x\": 0, \"y\": 0, \"z\": 0}}}}",
+        "{\"points\": 3}",
+        "{\"vox2ras\": \"v\", \"points\": [3]}",
+        "{\"vox2ras\": \"v\", \"points\": [{}]}",
+        "[1, 2",
+        "",
+    ] {
+        v.push(format!(
+            "lps {} {}",
+            hex(b"w/p.json"),
+            put("w/p.json", t.as_bytes())
+        ));
+    }
+    v.push(format!("lps {} -", hex(b"w/missing")));
+    let matrix = |g: &mut G| {
+        let m: Vec<String> = (0..16).map(|_| fb(real(g))).collect();
+        format!("m4/4/{}", m.join("/"))
+    };
+    for k in 0..12 {
+        let m = matrix(g);
+        let three = [real(g), real(g), real(g)].map(fb).join(" ");
+        let subject = if g.one_in(4) { "null" } else { "x62657274" };
+        v.push(format!("rpr {subject} {three} {m} {}", k % 4));
+        v.push(format!(
+            "rwr {} {subject} {three} {m} {} -",
+            hex(b"w/r.dat"),
+            k % 3
+        ));
+        v.push(format!(
+            "rwx {} {m} {} -",
+            hex(b"w/r.xfm"),
+            ["null", "x6120"][k % 2]
+        ));
+        let mut t = String::new();
+        for line in ["MNI Transform File", "%made", "", "Linear_Transform ="] {
+            t += if g.one_in(9) { "  " } else { "" };
+            t += line;
+            t += "\n";
+        }
+        for _ in 0..12 {
+            t += &format!("{} ", real(g));
+            t += if g.one_in(3) { "\n" } else { "" };
+        }
+        v.push(format!(
+            "rrx {} {} {}",
+            hex(b"w/r.xfm"),
+            k % 2,
+            put("w/r.xfm", t.as_bytes())
+        ));
+        let d = format!(
+            "bert\n1\n2\n0.15\n{}tkregister\n",
+            "1 0.5 0 2\n".repeat(if k == 3 { 3 } else { 4 })
+        );
+        v.push(format!(
+            "rrm {} {}",
+            hex(b"w/r.dat"),
+            put("w/r.dat", d.as_bytes())
+        ));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2862,7 +3133,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 27] = [
+    let groups: [(&str, Make); 28] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2890,6 +3161,7 @@ fn io_cases() {
         ("mgh13", mgh13),
         ("nii14", nii14),
         ("nii15", nii15),
+        ("lab10", lab10),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

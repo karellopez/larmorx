@@ -153,7 +153,8 @@ def folder(files: dict[str, bytes] | None = None) -> Iterator[Path]:
 
 #: What larmorx says of an answer FreeSurfer takes from memory that is not the volume's.
 MEMORY = re.compile(r"FS-178 |outside the volume|FreeSurfer crashes|ends at once")
-#: The notices of a file that ends where FreeSurfer's own do: nothing changes with them.
+#: The notices of a file that ends where FreeSurfer's own do: nothing changes with them (a file cut
+#: short, whose name says so, is another matter: FS-167).
 NO_CHANGE = ("FS-76", "FS-167")
 
 
@@ -220,7 +221,9 @@ def compare(line: str, where: Path) -> tuple[str, str]:
     (code, out, err), files = theirs
     if default == ((code, out, err.replace("\0", "")), files):
         return "", "the same"
-    defects = [d for d in (n.split()[3] for n in named) if d not in NO_CHANGE]
+    defects = [n.split()[3] for n in named]
+    if "cut" not in line:
+        defects = [d for d in defects if d not in NO_CHANGE]
     return ("", defects[0]) if defects else ("default: " + first_difference(default, theirs), "")
 
 
@@ -365,7 +368,7 @@ def draw_volume(rng: np.random.Generator) -> bytes:
         centre=rng.normal(size=3) * 40, version=1 | int(rng.choice([0, 0, 0, 0, 1, 3, 5])) << 8,
         scan=None if not tags and rng.random() < 0.3 else rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags,
     )  # fmt: skip
-    return content if rng.random() < 0.95 else content[: int(rng.integers(20, len(content)))]
+    return content
 
 
 def draw_line(rng: np.random.Generator, names: list[str]) -> str:
@@ -446,6 +449,9 @@ def run_case(case: Case, checks: CheckList) -> None:
         lines = []
         for _ in range(count // 10):
             files = {f"v{k}{rng.choice(['.mgz', '.mgh'])}": draw_volume(rng) for k in range(4)}
+            if rng.random() < 0.2:
+                whole = draw_volume(rng)
+                files["cut.mgz"] = whole[: int(rng.integers(20, len(whole)))]
             with folder(files) as where:
                 for _ in range(10):
                     lines.append(draw_line(rng, list(files)))

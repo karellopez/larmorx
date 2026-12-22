@@ -75,6 +75,7 @@ PARITY_MODULES = {
     "tedana-t2smap-original": "tedana_t2smap_clean_room",
     "freesurfer-talairach": "freesurfer_talairach",
     "freesurfer-file-names": "freesurfer_file_names",
+    "freesurfer-binarize": "freesurfer_binarize",
     "freesurfer-lta-convert": "freesurfer_lta_convert",
     "freesurfer-add-xform": "freesurfer_add_xform",
     "freesurfer-ants-n4": "freesurfer_ants_n4",

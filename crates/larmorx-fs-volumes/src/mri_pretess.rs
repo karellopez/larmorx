@@ -17,7 +17,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::input::Reader;
 use crate::text::doubles;
-use crate::voxels::{Values, frame};
+use crate::voxels::{Reading, frame};
 
 const PROGRAM: &str = "mri_pretess";
 const HELP: &[u8] = include_bytes!("mri_pretess.help.txt");
@@ -193,7 +193,10 @@ fn run(
     let mut bits = Bits::of(extents(&seg), &bytes[..count.min(bytes.len())], &is_label);
 
     p.put_out(b"Ambiguous edge configurations... \n");
-    let intensities = Intensities::of(p, &norm)?;
+    let intensities = Intensities {
+        frame: Reading::of(p, &norm, 0)?,
+        size: extents(&norm),
+    };
     let mut calls = [0; 3];
     let mut total = 0;
     for _ in 0..100 {
@@ -447,35 +450,14 @@ impl Bits {
 
 /// The voxels' intensities.
 struct Intensities<'a> {
-    values: Option<Values<'a>>,
-    frame: Vec<f32>,
+    frame: Reading<'a>,
     size: [i32; 3],
 }
 
-impl<'a> Intensities<'a> {
-    fn of(p: &mut Process, m: &'a Mri) -> Result<Self, Stop> {
-        let values = Values::of(m);
-        let frame = match values {
-            Some(_) => Vec::new(),
-            None => frame(p, m, 0, 1)?,
-        };
-        Ok(Self {
-            values,
-            frame,
-            size: extents(m),
-        })
-    }
-
+impl Intensities<'_> {
     fn at(&self, [x, y, z]: [i32; 3]) -> f32 {
-        let k = (x + self.size[0] * (y + self.size[1] * z)) as usize;
-        match &self.values {
-            Some(values) => {
-                let mut v = [0.0];
-                values.read(k, &mut v);
-                v[0]
-            }
-            None => self.frame[k],
-        }
+        self.frame
+            .at((x + self.size[0] * (y + self.size[1] * z)) as usize)
     }
 }
 

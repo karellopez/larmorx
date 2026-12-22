@@ -71,21 +71,65 @@ impl<'a> Values<'a> {
     }
 }
 
+/// A volume's frame to read any part of, whatever its type.
+pub struct Reading<'a> {
+    values: Option<Values<'a>>,
+    /// The frame's first voxel, or its voxels where they are not read many at a time.
+    start: usize,
+    floats: Vec<f32>,
+}
+
+impl<'a> Reading<'a> {
+    /// (A frame the volume does not have: what the library makes of it.)
+    pub fn of(p: &mut Process, m: &'a Mri, f: i32) -> Result<Self, Stop> {
+        let values = Values::of(m).filter(|_| (0..m.nframes).contains(&f));
+        let floats = match values {
+            Some(_) => Vec::new(),
+            None => one_by_one(p, m, f)?,
+        };
+        Ok(Self {
+            values,
+            start: f.max(0) as usize * m.vox_per_vol as usize,
+            floats,
+        })
+    }
+
+    /// The values from the `k`th voxel of the frame on.
+    pub fn read(&self, k: usize, to: &mut [f32]) {
+        match &self.values {
+            Some(values) => values.read(self.start + k, to),
+            None => to.copy_from_slice(&self.floats[k..k + to.len()]),
+        }
+    }
+
+    pub fn at(&self, k: usize) -> f32 {
+        let mut v = [0.0];
+        self.read(k, &mut v);
+        v[0]
+    }
+}
+
+fn one_by_one(p: &mut Process, m: &Mri, f: i32) -> Result<Vec<f32>, Stop> {
+    let g = &m.geom;
+    let mut out = Vec::with_capacity(m.vox_per_vol as usize);
+    for z in 0..g.depth {
+        for y in 0..g.height {
+            for x in 0..g.width {
+                out.push(p.mri_get_vox_val(m, x, y, z, f, 0)?);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The voxels of one frame by `MRIgetVoxVal`, in the memory's order, read on `threads` threads.
 pub fn frame(p: &mut Process, m: &Mri, f: i32, threads: usize) -> Result<Vec<f32>, Stop> {
-    let g = &m.geom;
-    let count = m.vox_per_vol as usize;
-    let mut out = vec![0f32; count];
-    if let Some(values) = Values::of(m) {
-        let start = f as usize * count;
-        in_pieces(threads, &mut out, |k, piece| values.read(start + k, piece));
-        return Ok(out);
+    let from = Reading::of(p, m, f)?;
+    if from.values.is_none() {
+        return Ok(from.floats);
     }
-    let places = (0..g.depth)
-        .flat_map(|z| (0..g.height).flat_map(move |y| (0..g.width).map(move |x| (x, y, z))));
-    for (v, (x, y, z)) in out.iter_mut().zip(places) {
-        *v = p.mri_get_vox_val(m, x, y, z, f, 0)?;
-    }
+    let mut out = vec![0f32; m.vox_per_vol as usize];
+    in_pieces(threads, &mut out, |k, piece| from.read(k, piece));
     Ok(out)
 }
 
@@ -144,6 +188,13 @@ fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> 
         types::UCHAR if finite => {
             for (to, &v) in bytes.iter_mut().zip(values) {
                 *to = to_byte(v);
+            }
+            return Vec::new();
+        }
+        types::INT if finite && values.iter().fold(true, |all, v| all & (v.abs() < 2e9)) => {
+            for (to, &v) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+                let v = f64::from(v);
+                *to = ((v + 0.5f64.copysign(v)) as i32).to_le_bytes();
             }
             return Vec::new();
         }

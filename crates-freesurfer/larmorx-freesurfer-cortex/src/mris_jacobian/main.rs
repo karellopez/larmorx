@@ -339,7 +339,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         return Err(Fatal::Exit(1));
     }
     compute_metric_properties(g, &mut sg, &mut io, &mut mris)?;
-    drop(io);
     compute_area_ratios(g, r, &mut mris, o.noscale);
     if o.log_flag {
         log_ratios(g, r, &mut mris);

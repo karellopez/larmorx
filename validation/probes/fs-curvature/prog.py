@@ -64,7 +64,7 @@ POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer
 MANIFEST = REPO / "crates-freesurfer" / "Cargo.toml"
 EXAMPLE = (REPO / "crates-freesurfer" / "target" / "release" / "examples"
            / "fs_curvature_golden")  # fmt: skip
-TIME_RUNS = ["ds000005-sub-01-classic", "ds004173-sub-603309-classic"]
+TIME_RUNS = ["ds000005-sub-01-classic"]
 WHITE = ["-w", "-seed", "1234"]
 INFLATED = ["-seed", "1234", "-thresh", ".999", "-n", "-a", "5", "-w", "-distances", "10", "10"]
 

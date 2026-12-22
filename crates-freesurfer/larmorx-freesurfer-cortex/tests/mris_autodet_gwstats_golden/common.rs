@@ -335,7 +335,7 @@ fn t1_value(c: i32, r: i32, s: i32) -> u32 {
 fn wm_value(c: i32, r: i32, s: i32) -> u32 {
     if outside(c, r, s) != 0 {
         0
-    } else if hash(c, r, s, 4) % 29 == 0 {
+    } else if hash(c, r, s, 4).is_multiple_of(29) {
         3
     } else {
         110
@@ -525,7 +525,7 @@ pub fn write_inputs(dir: &Path) {
     w(
         "t1f.mgh",
         &mgh(3, &|c, r, s| {
-            let q = if hash(c, r, s, 5) % 3 == 0 {
+            let q = if hash(c, r, s, 5).is_multiple_of(3) {
                 0.25f32
             } else {
                 0.0
@@ -546,7 +546,7 @@ pub fn write_inputs(dir: &Path) {
     w(
         "nan.mgh",
         &mgh(3, &|c, r, s| {
-            if outside(c, r, s) == 1 && hash(c, r, s, 6) % 7 == 0 {
+            if outside(c, r, s) == 1 && hash(c, r, s, 6).is_multiple_of(7) {
                 0x7fc0_0001u32.to_be_bytes().to_vec()
             } else {
                 (t1_value(c, r, s) as f32).to_be_bytes().to_vec()

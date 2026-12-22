@@ -203,7 +203,7 @@ fn print_help(g: &mut Globals, r: &mut Run) -> Fatal {
 
 /// `argv[k]` of `get_option` (`rest[0]` is `argv[1]`): `None` for `argv[argc]` (`NULL`) and past
 /// it (FreeSurfer reads the process's environment strings there; FS-1608 notes it).
-fn arg<'s>(rest: &'s [String], k: usize) -> Option<&'s str> {
+fn arg(rest: &[String], k: usize) -> Option<&str> {
     rest.get(k - 1).map(String::as_str)
 }
 

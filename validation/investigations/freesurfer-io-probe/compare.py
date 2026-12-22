@@ -176,6 +176,8 @@ BOTH10 = "FS-11,FS-423,FS-424,FS-426,FS-427,FS-428,FS-429,FS-430,FS-431"
 #: part 11 (§86): FS-432, a name of 1,024 bytes or more for one of several volumes (FreeSurfer overflows its
 #: buffer): allowed in both modes
 BOTH11 = "FS-432"
+#: Part 12: a given label of fewer places than the points is made larger in both modes, noted (§87)
+BOTH12 = "FS-429"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -5560,7 +5562,11 @@ class Gen:
         nf = frames if frames is not None else r.choice([1, 1, 2, 3])
         t = r.choice([0, 1, 3, 4])
         if suffix is None:
-            suffix = "-" if r.random() < 0.6 else xs(r.choice([b"_e1", b"", b"-echo2", b"_e" + b"9" * 3]))
+            suffix = (
+                "-"
+                if r.random() < 0.6
+                else xs(r.choice([b"_e1", b"", b"-echo2", b"_e" + b"9" * 3]))
+            )
         b = "-"
         if bv:
             b = f"{r.choice([0, 1, 2, 3])}:{r.choice([nf, nf, 1, 3])}"
@@ -5614,7 +5620,9 @@ class Gen:
                 if nm.startswith("w/q.gz/"):
                     files.append(self.fent("D", "w/q.gz"))
                 v = self.vol11(r, frames=self.frames11(r, nm), depth=self.depth11(nm))
-                L.append(f"mwr {r.choice([0, 0, 1])} -1 {xs(nm.encode())} {','.join(files) or '-'} {v}")
+                L.append(
+                    f"mwr {r.choice([0, 0, 1])} -1 {xs(nm.encode())} {','.join(files) or '-'} {v}"
+                )
             elif k < 0.6:
                 nm = r.choice(self.NAMES11)
                 n = r.randint(2, 4)
@@ -5630,13 +5638,22 @@ class Gen:
                 for i, v in enumerate(vols):
                     suf = v.split("/")[6]
                     each = f"{stem}{'_' + str(i) if suf == '-' else bytes.fromhex(suf[1:]).decode()}.{ext}"
-                    if r.random() < 0.5 and each.startswith("w/") and "/m/" not in each and each not in made:
+                    if (
+                        r.random() < 0.5
+                        and each.startswith("w/")
+                        and "/m/" not in each
+                        and each not in made
+                        # the name given itself as a folder identifies as COR (§27), a later part's writer
+                        and each != nm
+                    ):
                         made.add(each)
                         files.append(self.fent("D", each))
                 L.append(f"mwr 1 -1 {xs(nm.encode())} {','.join(files) or '-'} {' '.join(vols)}")
             else:
                 t = r.choice(self.REFUSED11 + self.ODD11 + (21, 21, 29, 29, 31, 31))
-                nm = r.choice(["w/a.x", "w/a", "f", "d", "w/s.d", "w/m/a", "", "nr", "w/" + "n" * 600])
+                nm = r.choice(
+                    ["w/a.x", "w/a", "f", "d", "w/s.d", "w/m/a", "", "nr", "w/" + "n" * 600]
+                )
                 files = self.fent("D", "w/s.d") if nm == "w/s.d" else "-"
                 fr = r.choice([1, 2, 4]) if t in (29, 31) else None
                 v = self.vol11(r, frames=fr, depth=2 if t == 21 else None)
@@ -5660,13 +5677,19 @@ class Gen:
             if r.random() < 0.5:
                 n = r.randint(2, 3)
                 vols = [self.vol11(r, bv=r.random() < 0.4) for _ in range(n)]
-                L.append(f"mwr 1 {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {' '.join(vols)}")
+                L.append(
+                    f"mwr 1 {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {' '.join(vols)}"
+                )
             elif r.random() < 0.7:
                 v = self.vol11(r, bv=r.random() < 0.5)
-                L.append(f"mwr {r.choice([0, 1])} {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {v}")
+                L.append(
+                    f"mwr {r.choice([0, 1])} {r.choice([-1, -1, 0, 1, 2, 5])} {xs(nm.encode())} {','.join(files) or '-'} {v}"
+                )
             else:
                 v = self.vol11(r, bv=r.random() < 0.5)
-                L.append(f"mwt 3 {r.choice([-1, 0, 2])} {xs(nm.encode())} {','.join(files) or '-'} {v}")
+                L.append(
+                    f"mwt 3 {r.choice([-1, 0, 2])} {xs(nm.encode())} {','.join(files) or '-'} {v}"
+                )
         return [Batch("imwrw", "imwrw", alarm10(L), both=BOTH11)]
 
     NUMS11 = ("0", "-0", "1", "-3", "2.5", "1e3", "1E-2", "-1.5e+2", "0.1", "1e-400", "2e-310",
@@ -5679,7 +5702,9 @@ class Gen:
             return r.choice(self.ODDV11)
         if r.random() < 0.6:
             return r.choice(self.NUMS11)
-        return repr(r.choice([r.uniform(-300, 300), float(r.randint(-300, 300)), r.randint(-5, 5) / 8]))
+        return repr(
+            r.choice([r.uniform(-300, 300), float(r.randint(-300, 300)), r.randint(-5, 5) / 8])
+        )
 
     @staticmethod
     def jobj11(r: random.Random, items: list[tuple[str, str]], indent: bool) -> str:
@@ -5711,7 +5736,11 @@ class Gen:
             if r.random() < 0.05:
                 co.append(("x", self.jval11(r, 0)))
             cv = r.random()
-            coord = self.jobj11(r, co, False) if cv > 0.06 * b else r.choice(["null", "[1,2,3]", "5", '"c"'])
+            coord = (
+                self.jobj11(r, co, False)
+                if cv > 0.06 * b
+                else r.choice(["null", "[1,2,3]", "5", '"c"'])
+            )
             it = [("labelname", '"n"'), ("index", str(r.randint(0, 9))), ("value", self.jval11(r, 0)),
                   ("count", str(r.randint(0, 3)))] if r.random() < 0.5 else []  # fmt: skip
             if cv > 0.03 * b:
@@ -5731,7 +5760,14 @@ class Gen:
             items.append(("points", points))
         q = r.random()
         if q < 1 - 0.15 * b:
-            items.append(("vox2ras", '"' + r.choice(["scanner_ras", "tkreg", "", "voxel", "a b", "\\n\\t", "\\u0041"]) + '"'))
+            items.append(
+                (
+                    "vox2ras",
+                    '"'
+                    + r.choice(["scanner_ras", "tkreg", "", "voxel", "a b", "\\n\\t", "\\u0041"])
+                    + '"',
+                )
+            )
         elif q < 1 - 0.07 * b:
             items.append(("vox2ras", r.choice(["null", "1", "[]", "{}", "true"])))
         if r.random() < 0.5:
@@ -5748,9 +5784,13 @@ class Gen:
                 data = self.json11(r)
                 if r.random() < 0.05:
                     data = data.replace(b"\n", b"\r\n")
-                L.append(f"lps {xs(b'w/p.json')} {self.fent('F', 'w/p.json', len(data), {0: data})}")
+                L.append(
+                    f"lps {xs(b'w/p.json')} {self.fent('F', 'w/p.json', len(data), {0: data})}"
+                )
             else:
-                L.append(f"lps {xs(r.choice([b'w/q.json', b'w', b'nr', b'd/i', b'', b'w/p.json/x']))} -")
+                L.append(
+                    f"lps {xs(r.choice([b'w/q.json', b'w', b'nr', b'd/i', b'', b'w/p.json/x']))} -"
+                )
         return [Batch("ilps", "ilps", alarm10(L), both=BOTH11)]
 
     def irules11(self) -> list[Batch]:
@@ -5770,12 +5810,23 @@ class Gen:
         for nm in (b"w/a.gz", b"w/a.nii.GZ", b"w/a", b"w/a.xyz", b"w/a.ima#3"):
             L.append(f"mwr 0 -1 {xs(nm)} - {v}")
         # the names of several volumes, shown by existing folders of those names
-        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_0.ima')},{self.fent('D', 'w/a_1.ima')} {v} {v}")
+        L.append(
+            f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_0.ima')},{self.fent('D', 'w/a_1.ima')} {v} {v}"
+        )
         L.append(f"mwr 1 -1 {xs(b'w/a.ima.gz')} {self.fent('D', 'w/a_0.ima.gz')} {v} {v}")
-        L.append(f"mwr 1 -1 {xs(b'w/a.gz.x.ima')} {self.fent('D', 'w/a.gz.x.ima_0.(null)')} {v} {v}")
-        L.append(f"mwr 1 -1 {xs(b'w/q.gz/a.ima')} {self.fent('D', 'w/q.gz')},{self.fent('D', 'w/q.gz/a.ima_1.(null)')} {v} {v}")
-        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a.ima')} V2/1/1/1/0/7/x/- V2/1/1/1/0/7/{xs(b'_e2')}/-")
-        L.append(f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_9.ima')} {v} {v} {v} {v} {v} {v} {v} {v} {v} {v}")
+        L.append(
+            f"mwr 1 -1 {xs(b'w/a.gz.x.ima')} {self.fent('D', 'w/a.gz.x.ima_0.(null)')} {v} {v}"
+        )
+        L.append(
+            f"mwr 1 -1 {xs(b'w/q.gz/a.ima')} {self.fent('D', 'w/q.gz')},{self.fent('D', 'w/q.gz/a.ima_1.(null)')} {v} {v}"
+        )
+        # an empty suffix: the name given (the file exists, so the refusal's message has no errno line)
+        L.append(
+            f"mwr 1 -1 {xs(b'w/a.m3z')} {self.fent('F', 'w/a.m3z', 1, {0: b'x'})} V2/1/1/1/0/7/x/- V2/1/1/1/0/7/{xs(b'_e2')}/-"
+        )
+        L.append(
+            f"mwr 1 -1 {xs(b'w/a.ima')} {self.fent('D', 'w/a_9.ima')} {v} {v} {v} {v} {v} {v} {v} {v} {v} {v}"
+        )
         L.append(f"mwr 1 -1 {xs(b'w/a.ima')} - {v}")
         L.append(f"mwr 1 -1 {xs(b'w/a.tif')} - V2/1/2/1/0/7/-/- V2/1/2/1/0/7/-/-")
         L.append(f"mwr 1 -1 {xs(b'w/a.m3z')} - V2/1/1/2/0/7/-/- V2/1/1/1/0/7/-/-")
@@ -5801,6 +5852,237 @@ class Gen:
             L.append(f"lps {xs(nm)} -")
         return [Batch("irules11", "irules11", alarm10(L), both=BOTH11)]
 
+    # -- part 12 (§87, §88): a label's coordinates converted, one frame of a volume written
+    #: Direction cosines as columns x, y, z: axis permutations with signs, and rotations about an axis
+    #: by angles of rational sine and cosine (3-4-5, 5-12-13, 8-15-17), so no transcendental function
+    ROT12 = ((0.6, 0.8), (0.8, -0.6), (5 / 13, 12 / 13), (15 / 17, 8 / 17))
+
+    def dirs12(self, r: random.Random) -> list[float]:
+        k = r.random()
+        if k < 0.04:
+            return [0.0] * 9
+        p = r.choice([(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)])
+        m = [[0.0] * 3 for _ in range(3)]
+        for c in range(3):
+            m[c][p[c]] = r.choice([1.0, -1.0])
+        if k < 0.55:
+            c, s = r.choice(self.ROT12)
+            a, b = r.choice([(0, 1), (0, 2), (1, 2)])
+            m = [[(c * v[a] - s * v[b]) if j == a else (s * v[a] + c * v[b]) if j == b else v[j]
+                  for j in range(3)] for v in m]  # fmt: skip
+        return [v for col in m for v in col]
+
+    def geom12(self, r: random.Random) -> tuple[list[int], list[float]]:
+        """An extent of 1 to 12 voxels a side (one side now and then 64, 128 or 256), voxel sizes of 0.5 to
+        3 (now and then one of 0), direction cosines, a centre."""
+        ext = [r.randint(1, 12) for _ in range(3)]
+        if r.random() < 0.2:
+            ext = [r.randint(1, 4) for _ in range(3)]
+            ext[r.randrange(3)] = r.choice([64, 128, 256])
+        sz = [r.choice([1.0, 1.0, 0.5, 2.0, 0.7, 1.25, 3.0]) for _ in range(3)]
+        if r.random() < 0.05:
+            sz[r.randrange(3)] = 0.0
+        cen = [
+            r.choice([0.0, -0.0, r.randint(-480, 480) / 8, round(r.uniform(-60, 60), 3)])
+            for _ in range(3)
+        ]
+        return ext, sz + self.dirs12(r) + cen
+
+    def vol12(self, r: random.Random) -> str:
+        ext, fl = self.geom12(r)
+        return " ".join(
+            [*map(str, ext), str(r.choice([0, 3]))] + [f"{to_f32bits(v):08x}" for v in fl]
+        )
+
+    COORD12 = (float("nan"), float("inf"), float("-inf"), -0.0, 0.0, 1 + 2**-23, 0.5, -0.5, 1.5, -2.5,
+               1e9, -3e9, 3.4e38, 1e-45)  # fmt: skip
+
+    def lab12(self, r: random.Random, npts: int | None = None, maxp: int | None = None,
+              coords: int | None = None) -> str:  # fmt: skip
+        """A label given (README.md, "Commands of part 10") whose coordinates are eighths within 300
+        (now and then a NaN, an infinity, a number beyond ``int``), of every kind of coordinates 0 to 4."""
+        if npts is None:
+            npts = r.choice([0, 1, 1, 2, 3, 4, 6]) if r.random() < 0.94 else r.randint(20, 40)
+        if maxp is None:
+            maxp = npts + r.choice([0, 0, 1, 3])
+        if coords is None:
+            coords = r.choice([1, 1, 2, 2, 3, 3, 0, 4])
+        places = []
+        for _ in range(maxp):
+            xyz = [
+                r.choice(self.COORD12) if r.random() < 0.06 else r.randint(-2400, 2400) / 8
+                for _ in range(3)
+            ]
+            b = [f"{to_f32bits(v):08x}" for v in xyz]
+            places.append(f"{r.choice([-1, 0, 1, 5])}/{b[0]}/{b[1]}/{b[2]}/{r.choice([0, 3, -2])}/{r.choice([0, 1])}/"
+                          f"{r.choice([0, 7])}/{r.choice([0, 0, 0, 1])}/{self.f10(r)}")  # fmt: skip
+        vli = "-"
+        if maxp and r.random() < 0.15:
+            vli = "i" + ":".join(str(r.choice([-1, 0, 1, 5])) for _ in range(maxp))
+        nm, sj = r.choice([b"lab", b"", b"lh.cortex"]), r.choice([b"", b"", b"bert"])
+        sp = r.choice([b"TkReg", b"scanner", b"", b"voxel", b"v" * 99])
+        avg = f"{f64bits(r.choice([0.0, 1.5, -2.0])):016x}"
+        return (f"L{maxp},{npts},{coords},{xs(nm)},{xs(sj)},{xs(sp)},{avg},{vli}"
+                + "".join("," + p for p in places))  # fmt: skip
+
+    def surf12(self, r: random.Random) -> str:
+        """The label's surface: mostly none, else a surface with a volume geometry (valid or not, with shears)."""
+        if r.random() < 0.65:
+            return "null"
+        ext, fl = self.geom12(r)
+        if r.random() < 0.08:
+            ext[r.randrange(3)] = r.choice([0, -1])
+        sh = r.choice([[0.0] * 3, [0.0] * 3, [0.1, 0.0, -0.2]])
+        return gtok([r.choice([1, 1, 1, 0]), *ext], [to_f32bits(v) for v in fl + sh], b"orig.mgz")
+
+    def ilcv(self) -> list[Batch]:
+        """§87: every conversion of labels of every kind of coordinates, into a new label, the label
+        itself or a label given (now and then with fewer places than the points: FS-429)."""
+        r = self.rng("ilcv")
+        L = []
+        for _ in range(500):
+            lab = self.lab12(r)
+            k = r.random()
+            if k < 0.45:
+                d = "new"
+            elif k < 0.7:
+                d = "same"
+            else:
+                n = int(lab.split(",")[1])
+                mp = (
+                    r.choice([n, n + 1, n + 5])
+                    if r.random() < 0.9
+                    else max(0, n - r.choice([1, 2]))
+                )
+                d = self.lab12(r, npts=r.randint(0, mp), maxp=mp)
+            sd = r.choice(
+                ["fx" + b"w".hex(), "fx" + b"w".hex(), "fx" + b"w".hex(), xs(b"nodir"), "null"]
+            )
+            pre = ""
+            if r.random() < 0.05:
+                pre = f"+gdiagno={r.choice([0, 1])} +gdiag=10000040 "
+            L.append(f"{pre}lcv {r.choice('stvx')} {lab} {d} {sd} {self.vol12(r)} {self.surf12(r)}")
+        return [Batch("ilcv", "ilcv", alarm10(L), both=BOTH12)]
+
+    def mwf12(self, r: random.Random, nm: str, bv: bool = False) -> str:
+        nf = r.choice([1, 2, 3])
+        fr = r.choice([0, 0, nf - 1, nf - 1, nf, nf + r.randint(1, 9)])
+        files = []
+        for d in ("w/s.d", "w/q.gz"):
+            if nm.startswith(d + "/") or nm == d:
+                files.append(self.fent("D", d))
+        return (
+            f"mwf {fr} {xs(nm.encode())} {','.join(files) or '-'} {self.vol11(r, frames=nf, bv=bv)}"
+        )
+
+    def imwf(self) -> list[Batch]:
+        """§88 without a writer: a frame of a volume written to the names ``imwr`` uses that no writer
+        gets (a morph's, whose one frame is refused; no image file, whose depth may be 1; no existing folder,
+        which identifies as COR)."""
+        r = self.rng("imwf")
+        names = [n for n in self.NAMES11 if self.depth11(n) is None] + [
+            "f",
+            "",
+            "w/s.d/b.ima",
+            "w/s.d/b.annot",
+        ]
+        return [
+            Batch(
+                "imwf",
+                "imwf",
+                alarm10([self.mwf12(r, r.choice(names)) for _ in range(200)]),
+                both=BOTH12,
+            )
+        ]
+
+    def imwfw(self) -> list[Batch]:
+        """§88 through §90's MGH writer (compared once part 13 is built)."""
+        r = self.rng("imwfw")
+        names = [
+            "w/a.mgz",
+            "w/a.mgh",
+            "w/a.mgh.gz",
+            "w/a.MGZ",
+            "w/m/a.mgz",
+            "w/a.mgh#2",
+            "ro/a.mgz",
+        ]
+        L = []
+        for _ in range(150):
+            ln = self.mwf12(r, r.choice(names), bv=r.random() < 0.3)
+            L.append(ln)
+        return [Batch("imwfw", "imwfw", alarm10(L), both=BOTH12)]
+
+    def irules12(self) -> list[Batch]:
+        """Fixed cases of §87 and §88: each conversion from each kind of coordinates into each kind of
+        destination, with and without a surface; matrices that cannot be inverted; a label of no point;
+        ``SUBJECTS_DIR`` missing; a given label of fewer places (FS-429); ``nint``'s edges (FS-12); a
+        frame at and beyond the count, names refused."""
+        L = []
+        cor = " ".join(["8", "9", "10", "0"] + [f"{to_f32bits(v):08x}" for v in
+                       (1, 1.5, 2, -1, 0, 0, 0, 0.6, -0.8, 0, 0.8, 0.6, 4.5, -6, 7.25)])  # fmt: skip
+        flat = " ".join(["8", "9", "10", "0"] + [f"{to_f32bits(v):08x}" for v in
+                        (1, 0, 2, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)])  # fmt: skip
+        nodir = " ".join(
+            ["8", "9", "10", "0"] + [f"{to_f32bits(v):08x}" for v in (1, 1, 1, *[0] * 9, 1, 2, 3)]
+        )
+        sd = "fx" + b"w".hex()
+        g = [to_f32bits(v) for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, 2, 3, 0, 0, 0)]
+        surf, noval = gtok([1, 16, 16, 16], g, b"o"), gtok([0, 16, 16, 16], g, b"o")
+        flats = gtok([1, 16, 16, 16], [0, *g[1:]], b"o")
+
+        def lab(
+            c: int, pts: list[tuple[float, float, float]], extra: int = 0, sj: bytes = b""
+        ) -> str:
+            pl = "".join(
+                "," + f"{i}/" + "/".join(f"{to_f32bits(v):08x}" for v in p) + "/9/8/7/0/3f800000"
+                for i, p in enumerate(pts + [(0.0, 0.0, 0.0)] * extra)
+            )
+            return f"L{len(pts) + extra},{len(pts)},{c},{xs(b'n')},{xs(sj)},{xs(b'given')},{0:016x},-{pl}"
+
+        pts = [(1.0, 2.0, 3.0), (-4.5, 0.125, 7.75)]
+        for f in "stvx":
+            for c in range(5):
+                for d in ("new", "same", lab(1, [(5.0, 5.0, 5.0)], 2)):
+                    L.append(f"lcv {f} {lab(c, pts)} {d} {sd} {cor} null")
+        for f in "stvx":
+            for c in (1, 2, 3):
+                for s in (surf, noval, flats):
+                    L.append(f"lcv {f} {lab(c, pts)} new {sd} {cor} {s}")
+                L.append(f"lcv {f} {lab(c, pts)} new {sd} {flat} null")
+                L.append(f"lcv {f} {lab(c, pts)} new {sd} {nodir} null")
+                L.append(f"lcv {f} {lab(c, [])} new {sd} {flat} null")
+                L.append(f"lcv {f} {lab(c, [])} new {sd} {cor} {surf}")
+            L.append(f"lcv {f} {lab(1, pts)} new null {cor} null")
+            L.append(f"lcv {f} {lab(1, pts, 0, b'bert')} new null {cor} null")
+            L.append(f"lcv {f} {lab(1, pts)} same null {cor} null")
+            L.append(f"lcv {f} {lab(1, pts)} {lab(1, pts)} null {cor} null")
+            L.append(f"lcv {f} {lab(3, pts)} {lab(1, [])} {sd} {cor} null")
+            L.append(f"lcv {f} {lab(2, pts)} {lab(1, pts[:1])} {sd} {cor} null")
+            L.append(f"+gdiagno=1 +gdiag=10000040 lcv {f} {lab(3, pts)} new {sd} {cor} null")
+        unit = " ".join(["2", "2", "2", "0"] + [f"{to_f32bits(v):08x}" for v in
+                        (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)])  # fmt: skip
+        edge = [(0.5, -0.5, 1.5), (-1.5, 2.5, -2.5), (3e9, -3e9, float("nan")), (float("inf"), 0.49999997, -0.0),
+                (2147483500.0, -2147483648.0, 1e-45)]  # fmt: skip
+        L.append(f"lcv v {lab(1, edge)} new {sd} {unit} null")
+        L.append(f"lcv v {lab(2, edge)} same {sd} {unit} null")
+        v3 = "V2/2/1/3/3/7/-/-"
+        for fr in (0, 2, 3, 4, 1000000):
+            L.append(f"mwf {fr} {xs(b'w/a.ima')} - {v3}")
+        for nm in (
+            b"w/a.xyz",
+            b"",
+            b"w/a.gz",
+            b"w/a.label",
+            b"w/a.m3z",
+            b"w/a.ima#1",
+            b"w/m/a.ima",
+        ):
+            L.append(f"mwf 1 {xs(nm)} - {v3}")
+        L.append(f"mwf 1 {xs(b'w/a.m3z')} {self.fent('F', 'w/a.m3z', 1, {0: b'x'})} {v3}")
+        L.append(f"mwf 0 {xs(b'w/a.ima')} - V2/2/1/1/0/7/{xs(b'_e1')}/-")
+        return [Batch("irules12", "irules12", alarm10(L), both=BOTH12)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -5820,7 +6102,7 @@ def alarm3(lines: list[str]) -> list[str]:
 
 
 def alarm10(lines: list[str]) -> list[str]:
-    """Part 11's groups with an alarm of 10 seconds: none of their calls reads or writes for ever (each
+    """Parts 11 and 12's groups with an alarm of 10 seconds: none of their calls reads or writes for ever (each
     finishes in milliseconds), but in relay 39's trial at a load of 90 to 145 (nine agents building)
     five tiny writes of ``imwrw`` reached a 3-second alarm in one of the four runs, at random lines."""
     return [ln if ln.startswith("@") else "@10 " + ln for ln in lines]
@@ -5994,6 +6276,10 @@ GROUPS = [
     "imwrw",
     "ilps",
     "irules11",
+    "ilcv",
+    "imwf",
+    "imwfw",
+    "irules12",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -6007,7 +6293,7 @@ NOTICE = re.compile(rb"^upstream defect (\S+) .*$\n?", re.M)
 LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
 #: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
 #: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
-LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "mwr", "mwt", "rrm", "rrr", "xfm"})
+LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "mwf", "mwr", "mwt", "rrm", "rrr", "xfm"})
 
 
 def parse(out: bytes) -> list[bytes]:

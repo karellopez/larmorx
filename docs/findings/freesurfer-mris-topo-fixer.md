@@ -102,4 +102,4 @@ marks of `mrisRemoveOverlappingDefects` would wrap (unreachable without passing 
   same on 39 surfaces (fsaverage4 lh.white and lh.sphere, fsaverage5 rh.pial, the 36 recorded `orig.nofix`; Euler
   numbers 2 to -248); `topo_unit --patch` (the program's path to its defects, then every defect's patch extracted, each
   loop cut, back to a FreeSurfer surface, duplicated and put back, without the fitness of part 3) against
-  `fs_topo_unit --patch` on the 36 recorded surfaces: see the probe's README for the result.
+  `fs_topo_unit --patch` on the 36 recorded surfaces (every defect): every digest and Euler number the same.

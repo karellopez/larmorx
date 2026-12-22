@@ -50,3 +50,18 @@ port's example `fs_topo_unit --identify`. Relay 75: the 36 recorded `orig.nofix`
 `qsphere.nofix` (six heads, classic and v8, both hemispheres, the 1-thread runs' copies; 11 to 107
 defects, no overlap removal) and the overlap subject (FreeSurfer: `-removing defect 19 (overlapping
 defect 20)`, no defect left): IDENT-PASS.
+
+## Part 2: the loop cuts and the patches, unit by unit
+
+`topo_unit --cut <surface>` (`cmp_unit.sh --cut <fs_topo_unit> <surface>...`): the surface as the
+fixer's own with the program's four disks; after `setRandomSeed(1234)`, `CutPatch` five times (seeds
+drawn, 10 attempts, the small disks every other time, the minimal-loop mode last) on the whole surface
+and on its first half of faces; each result, Euler number and digest. `topo_unit --patch <surface>
+<sphere>` (`cmp_ident.sh --patch ...`): the program's way to its defects, then every defect's patch
+(`MRISgetEuler`, `MRIPextractFromMRIS`), each of its loops cut (`CutPatch`, the minimal-loop mode
+first), back to a FreeSurfer surface (`SurfaceToMRIS`, `MRIScopyHeader`), duplicated
+(`MRISduplicateOver`) and put back (`MRISaddMRIP`); digests of every surface and Euler numbers, both
+streams. Relay 75: `--cut` on fsaverage4 lh.white and lh.sphere, fsaverage5 rh.pial and the 36
+recorded `orig.nofix` (Euler numbers 2 to -248): UNIT-PASS; `--patch` on the 36 recorded surfaces with
+their `qsphere.nofix` (every defect, 11 to 107 a surface): IDENT-PASS. Part 3 (the fitness) is not in
+these sequences: the first cut of each loop is kept.

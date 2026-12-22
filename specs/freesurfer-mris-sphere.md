@@ -25,7 +25,7 @@ spec's roundings and orders for recon-all's calls: §4 here is enough.
 | Part | State |
 |---|---|
 | §1 Where it runs, §2 The command line, §3 The files | READY |
-| §4 The method | @@MODEL@@ |
+| §4 The method | READY: checked by a model written from this text, against FreeSurfer's energies step by step (§6.5) |
 | §5 Standard output and standard error | READY |
 | §6 The validation plan and FreeSurfer's measured spread | the tool READY; **the judging rule (§6.3) PROPOSED: the orchestrator decides it before any candidate exists** |
 | §7 The speed plan, §8 Defects, §9 Open items | READY |
@@ -317,7 +317,24 @@ FreeSurfer 8.2.0, relay 43, 2026-12-22 and 23 (`sphere.py job`, `band --write`, 
 
 ### 6.5 The check of this text
 
-@@CHECK@@
+A model of §4 written from this text alone (`validation/investigations/freesurfer-mris-sphere-spec-check/`, **closed** to the clean
+room: written by this spec's writer), in double precision, with its own random numbers, whole arrays at a time, the parabola of
+§4.5 solved in double and the last folds removed one neighbourhood at a time **(observed)**:
+
+- **Quick call**, ds005454-sub-16's right hemisphere: the inflation's last printed distance equal (126.393 mm); the first
+  energy 8131.3562 against FreeSurfer's 8131.3561; 13, 14, 14 and 15 steps in the four epochs against 13, 14, 13 and 15; the
+  sphere 0.48 mm from FreeSurfer's, where FreeSurfer itself moves by 0.29 mm when a last bit of its input changes (0.41
+  on average over the twelve surfaces); 3,186 folded faces against 3,516, Dice 0.86 (FreeSurfer against itself 0.88).
+- **Full call**, the same surface: FreeSurfer's first 29 energies (its own trace, the variable `FREESURFER_logSSE`)
+  reproduced to five or six digits, the folds' part exactly, the distances' part within 1 % (other draws); the printed
+  distance errors 22.08, 22.08 and 20.76 against 21.86, 21.86 and 20.85; 9 folded faces before the last stage against 14,
+  none after three steps against none after sixteen; the sphere @@MODELFULL@@.
+- **fsaverage4's surface** (2,562 vertices), full call: 0.6 to 0.8 mm from three of FreeSurfer's seeds, as far as they are from each
+  other (§4.3), after 489 energies against 491.
+
+Double precision, another line search and other random numbers therefore stay inside FreeSurfer's own spread; another draw
+**rule** does not (§4.3). The check also corrected the options spec: momentum steps belong to the quick call only, the
+scale is a constant of the run, three rings are kept whole, several exit statuses.
 
 ### 6.6 The candidate
 

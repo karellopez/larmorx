@@ -809,7 +809,8 @@ impl Process {
                 for x in 0..g.width {
                     let va = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
                     let vb = self.mri_get_vox_val(v.b(), x, y, z, 0, 0)?;
-                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, sse::mul32(va, vb), 0)?;
+                    // of two NaNs the second volume's (observed)
+                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, sse::mul32(vb, va), 0)?;
                 }
             }
         }

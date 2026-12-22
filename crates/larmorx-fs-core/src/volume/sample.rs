@@ -664,7 +664,7 @@ impl Process {
         hw: i32,
         pval: &mut f64,
     ) -> Result<i32, Stop> {
-        self.sinc(m, x, y, z, frame, hw, "MRIsincSampleVolume", pval)
+        self.sinc(m, x, y, z, frame, hw, "MRIsincSampleVolumeFrame", pval)
     }
 
     #[allow(clippy::too_many_arguments)]

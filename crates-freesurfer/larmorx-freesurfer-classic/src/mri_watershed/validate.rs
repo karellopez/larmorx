@@ -33,7 +33,8 @@ use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::metric::NORM_MEAN;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::mrisp::{self, Mrisp};
+use larmorx_freesurfer_surf::mrisp::{self, MrisP};
+use larmorx_freesurfer_surf::mrisp_val::function_val;
 use larmorx_freesurfer_surf::views::ORIGINAL_VERTICES;
 use larmorx_freesurfer_surf::{
     metric, mp, mp_slow, nbhd, positions, props5, props6, props8, props10, readwrite, valfilter,
@@ -244,7 +245,7 @@ fn init_surfaces(
 /// The template compared with a field: what `mrisComputeCorrelationErrorLocal` needs beside the
 /// surface.
 struct Correlation<'a> {
-    template: &'a Mrisp,
+    template: &'a MrisP,
     libm: Libm,
     use_atan2f: bool,
     threads: usize,
@@ -266,7 +267,7 @@ impl Correlation<'_> {
         note: &mut bool,
     ) -> f64 {
         let val = |p: &[f32; 3], fno: i32| {
-            mrisp::function_val(
+            function_val(
                 self.template,
                 &self.libm,
                 self.use_atan2f,
@@ -342,7 +343,7 @@ pub fn validation_surface_shape(
     v.mris = Some(mris);
 
     let fname = home_file(r, "average/rigidly_aligned_brain_template.tif")?;
-    let Some(template) = mrisp::read(g, r.out, r.err, r.env, dir, &fname)? else {
+    let Some(template) = mrisp::mrisp_read(g, io!(r), dir, &fname)? else {
         let m = format!("Could not open the file {fname}\n");
         log::error_exit(g, r.err, ERROR_NOFILE, &m)?;
         unreachable!("ErrorExit ends the program")
@@ -377,8 +378,9 @@ pub fn validation_surface_shape(
         );
     }
     // the rotated positions are read by the two passes below, then no more
-    let mut field = |g: &mut Globals, r: &mut Run, curv: &mut Mris, fno: i32| {
-        mrisp::values(g, sg, io!(r), &template, curv, fno)
+    let field = |g: &mut Globals, r: &mut Run, curv: &mut Mris, fno: i32| {
+        mrisp::from_parameterization(g, io!(r), &template, curv, fno)?;
+        Ok::<_, Fatal>(values(curv))
     };
     v.fields = Fields {
         curv: field(g, r, &mut curv, 0)?,

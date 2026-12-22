@@ -3987,6 +3987,52 @@ defects! {
         "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
+    FS_1600 = "FS-1600", "FreeSurfer", true,
+        "the class modes of mris_autodet_gwstats (the intensities 1 mm inside and outside a surface counted in histograms of the volume's range, whose minimum is at most 10000) count a sample below that range (a volume whose voxels are all above 10000: its white matter, clipped to 110, samples far below the minimum) or a NaN sample in memory outside the histograms, and the result depends on that memory; larmorx leaves the sample out, in both modes, noted";
+    FS_1601 = "FS-1601", "FreeSurfer", true,
+        "mris_autodet_gwstats in a working folder of 2,000 bytes or more prints 'cd' followed by memory contents (a few bytes unrelated to the folder) instead of the folder's name; larmorx prints the whole name by default and nothing after 'cd' in reproduce, noted";
+    FS_1602 = "FS-1602", "FreeSurfer", true,
+        "mris_autodet_gwstats --s with a subject path of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx keeps the whole path by default (reproduce: the abort)";
+    FS_1603 = "FS-1603", "FreeSurfer", true,
+        "mris_autodet_gwstats ends with status 0 and 'done' when its output file cannot be opened, having written nothing; larmorx ends with an error message and status 1 by default (reproduce: status 0)";
+    FS_1604 = "FS-1604", "FreeSurfer", true,
+        "mris_curvature -distance with a neighbourhood that reaches 5,000 vertices goes on writing neighbours past its room for 5,000 (memory the program does not own); larmorx stops the list at 5,000, in both modes, noted";
+    FS_1605 = "FS-1605", "FreeSurfer", true,
+        "mris_curvature on a surface name without a dot ends with the message 'could not scan hemisphere from' followed by memory contents instead of the name; larmorx names the input by default and leaves the name empty in reproduce, noted";
+    FS_1606 = "FS-1606", "FreeSurfer", true,
+        "mris_curvature -p with a patch name whose first dot is its first or second character takes the hemisphere from memory before the name (memory contents) to find the surface beside it; larmorx takes the part before the dot, in both modes, noted";
+    FS_1607 = "FS-1607", "FreeSurfer", true,
+        "mris_curvature ends with status 0 when an output other than the mean curvature (.K, .diff, .ratio, .contrast, .neg, .max, .min, .stretch, .param) cannot be written, after the writer's messages; larmorx ends with status 1 there by default (reproduce: goes on)";
+    FS_1608 = "FS-1608", "FreeSurfer", true,
+        "mris_curvature with an option missing a numeric value (-distances, -distance, -thresh, -nbrs, -seed, -a, -v, -nparam, -curvs and its kin) at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1609 = "FS-1609", "FreeSurfer", true,
+        "mris_curvature -curvs (and -H, -K, -k1, -k2, -k1k2) with a neighbourhood size that is not a number uses a value never set (memory contents); larmorx ends with a message and status 1 by default and uses 0 in reproduce, noted";
+    FS_1610 = "FS-1610", "FreeSurfer", true,
+        "mris_curvature -curvs (and its kin) with an output name of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx uses the whole name by default (reproduce: the abort)";
+    FS_1611 = "FS-1611", "FreeSurfer", true,
+        "mris_jacobian ends with status 0 when its output curvature cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1612 = "FS-1612", "FreeSurfer", true,
+        "mris_jacobian -v without its vertex number at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1613 = "FS-1613", "FreeSurfer", true,
+        "mris_jacobian with a mapped surface holding a coordinate that is not finite (NaN or infinity; the reader of positions does not refuse them as the surface reader does) crashes (signal 11) when it computes the surface's areas; larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1614 = "FS-1614", "FreeSurfer", true,
+        "a map on the sphere (mrisp_paint's template, mris_curvature -param's file) sampled at a frame it does not have (a number after # or -f outside it, or, with -n, the one after the last) is read outside the image's memory: values that depend on the process, or a crash for a negative or a far frame; larmorx ends with a message and status 1 by default (reproduce: zeros there, noted, and status 139 for a negative frame of a map of 128 KiB or more)";
+    FS_1615 = "FS-1615", "FreeSurfer", true,
+        "a map on the sphere (mrisp_paint, mris_curvature -param) whose image does not hold float values (an 8-bit or colour TIFF or JPEG image) is read as if it did, past its end; larmorx ends with a message and status 1 by default (reproduce: the bytes that exist, zeros past them, noted)";
+    FS_1616 = "FS-1616", "FreeSurfer", true,
+        "a surface without usable angles on the sphere (every vertex at one place, coordinates so large that their squares overflow) given to mrisp_paint or mris_curvature -param makes the sampling read far outside the map: a crash (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1617 = "FS-1617", "FreeSurfer", true,
+        "mrisp_paint with an option missing its value (-coords, -SDIR, -NFRAMES, -a, -f, -v, -variance's field number) at the end of the arguments reads a NULL argument and crashes (signal 11); -variance with fewer values takes the environment's strings for them and ends with the help; larmorx ends with a message and status 1 by default (reproduce: status 139, or the help)";
+    FS_1618 = "FS-1618", "FreeSurfer", true,
+        "mrisp_paint -variance with a field computed from the surface (0, the inflated surface's mean curvature, or 2, the smoothed white surface's) always stops with a failed assertion (signal 11); larmorx computes it on the surface's largest neighbourhood, as the program means to, by default (reproduce: the assertion)";
+    FS_1619 = "FS-1619", "FreeSurfer", true,
+        "mrisp_paint -variance with a subject's file that cannot be read crashes (signal 11) while it writes its error message, which names a value never given; larmorx writes the message with the file's name and ends with status 252 by default (reproduce: status 139)";
+    FS_1620 = "FS-1620", "FreeSurfer", true,
+        "mrisp_paint ends with status 0 when its output (the curvature file, or -coords' surface) cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1621 = "FS-1621", "FreeSurfer", true,
+        "mrisp_paint with a subjects folder of 1,024 bytes or more (-SDIR, or SUBJECTS_DIR with -variance) aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
+    FS_1622 = "FS-1622", "FreeSurfer", true,
+        "mris_curvature -param with a file that cannot be read goes on without a map after the reader's messages and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
     FS_1650 = "FS-1650", "FreeSurfer", true,
         "mri_watershed with a brain radius (estimated, or given with -r) too large for the volume's size: the white matter statistics are taken in a cube that starts outside the volume, and FreeSurfer reads outside it (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: the brain radius is too large for the volume's size (use -r), status 1), noted";
     FS_1651 = "FS-1651", "FreeSurfer", true,

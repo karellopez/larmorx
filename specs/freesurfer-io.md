@@ -35,12 +35,8 @@ hashes checked on the rebuilt probe, six moved on memory lines only; §65 to §7
 against the probe's lines: the head schemas' `schema` line, the rest as written). **Part 10 (§75-82, fs.labels'
 registration files' rest, labels, control points, annotation tables, point sets) by its relay 38 (2026-12-22)**, the
 same way (§82's plan on the same probe, rebuilt with part 10's commands; §77's transform that does not read and the
-label's other fields, §79's floats stated). **Part 11 (§84-86: volumes written by `MRIwrite` and `MRIwriteType`,
-point-set files read) by its relay 39 (2026-12-22)**, the same way (§86's plan on the same probe, rebuilt with part
-11's commands; §84 and §85 read through as a clean-room reader: the names of several volumes, each refusal's `errno`
-and status, the b-values beside a written volume, the JSON reading's order and exceptions; §83's GIFTI reader and
-§84's GIFTI writer are fs.surfio's, made ready with its GIFTI sections). Each part says which of its
-functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84: none). Only the
+label's other fields, §79's floats stated). Each part says which of its
+functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -3717,12 +3713,13 @@ output). No format (-1): `errno` set to 0, the error `unknown file type for file
   from 0) when it has none. Volumes carry a file-name suffix only when the multi-echo reader made them
   (each echo's volume gets one); a volume made otherwise has none (FreeSurfer then decides from memory it
   never wrote, FS-1487: no program writes several such volumes; LARMORX gives them none). Examples
-  (**(observed)**, part 11's probe): `w/a.ima` gives `w/a_0.ima`, `w/a_1.ima`; `w/a.ima.gz` gives
-  `w/a_0.ima.gz`; `w/a.gz.x.ima` gives `w/a.gz.x.ima_0.(null)`; `w/q.gz/a.ima` gives
-  `w/q.gz/a.ima_1.(null)` for the second volume; a volume whose suffix is empty gives `w/a.ima`. FS-432: a
-  name of 1,024 bytes or more (FreeSurfer builds it in a buffer of 1,024 bytes and writes past it: the
-  official build ends by an abort, signal 6, after that volume's write); LARMORX uses the whole name, noted,
-  in both modes.
+  (**(observed)**, part 11's probe): `w/a.ima` gives `w/a_0.ima`, `w/a_1.ima`; `w/a.mgh.gz` gives
+  `w/a_0.mgh.gz`; `w/a.gz.x.ima` gives `w/a.gz.x.ima_0.(null)`; `w/q.gz/a.ima` gives
+  `w/q.gz/a.ima_1.(null)` for the second volume; a volume whose suffix is empty gives `w/a.ima` (a `.gz`
+  name other than an MGH or NIfTI one, such as `w/a.ima.gz`, has no format: §27). FS-432: a name of 1,024
+  bytes or more (FreeSurfer builds it in a buffer of 1,024 bytes; the official build stops when it makes
+  that name, after the earlier volumes' writes: `*** buffer overflow detected ***: terminated` + newline on
+  standard error and an abort, signal 6); LARMORX uses the whole name, noted, in both modes.
 
 A name's frame list or file type (`#...`, `@...`) only changes the format found (§27 reduces the name
 first); each writer gets the name as given (for example `w/a.ima#3` is refused as Siemens; `w/a.mgh#2`
@@ -3797,7 +3794,16 @@ order (every step that changes `j` or a point changes only the copy being read):
    boolean, a string, an array or an object is `[json.exception.type_error.302] type must be number, but
    is <type>`.
 4. The point is added: `x`, `y`, `z`, the value `legacy_stat`, index and count 0, no label name.
-The point set's flags stay 1 and 1; `errno` is left as it was (**(observed)**: 0). The type names are
+The point set's flags stay 1 and 1. **`errno`** after a read that succeeds is what the C library's
+conversion of the document's **last number token** (in the text's order, the value's own; text after the
+value is never scanned) left: each number token first sets `errno` to 0; an integer token (no fraction, no
+exponent) is converted by `strtoull` (no minus sign) or `strtoll` (a minus sign); one that does not fit in
+64 bits sets `ERANGE` (34) there and is then read by `strtod` as a float; a token with a fraction or an exponent is
+converted by `strtod` alone, which sets `ERANGE` on overflow (`out_of_range.406` follows) and on underflow
+(`specs/freesurfer-maths.md` §18.1's rule, as §7 here: `4.9e-324`, `2e-310`, `1e-400` set it); `strtod` never
+clears it. A document without a number leaves `errno` as it was. (**(observed)**: 0 after `{"vox2ras":"v",
+"points":[]}`; 34 after a document whose last number is `-9223372036854775809`, read as the double -2^63.) The
+type names are
 nlohmann's: `null`, `boolean`, `number`, `string`, `array`, `object`.
 
 FS-433: every exception ends FreeSurfer: a text that is not JSON (`[json.exception.parse_error.101] parse
@@ -3814,7 +3820,8 @@ abort ends with status 134).
 
 ## 86. Validation plan (part 11, black box)
 
-Made ready for the clean room by the spec finisher's relay 39 (2026-12-22), for §84 and §85 (§83's reader is
+**NOT READY YET (work in progress of the spec finisher's relay 39, 2026-12-22: the reference runs and the numbers
+marked @@...@@ are missing; not for the clean room until the header lists part 11).** For §84 and §85 (§83's reader is
 fs.surfio's, above). The replica's own checks (§86.6, the replica author's record) are not part of this plan.
 
 ### 86.1 The probe

@@ -67,6 +67,7 @@
 #include "ctrpoints.h"
 #include "annotation.h"
 #include "pointset.h"
+#include "mrisurf.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -3500,6 +3501,76 @@ static void p11_lps()
   puti(e);
 }
 
+// ---- part 12: a label's coordinates converted, one frame of a volume written (README.md, "Commands of
+// part 12")
+
+// lcv f L D sd w h d t xs ys zs xr xa xs yr ya ys zr za zs cr ca cs S: SUBJECTS_DIR as part 10's; a volume
+// of w x h x d voxels (4,096 at most) of type t and one frame, its voxel sizes, direction cosines and
+// centre given (float bits), ras_good_flag 1, its cache made again (MRIreInitCache); the label given L,
+// whose surface is S (null: none; a geometry g...: a surface of no vertices with that volume geometry);
+// then f: s LabelToScannerRAS(L, volume, D), t LabelToSurfaceRAS, v LabelToVoxel, x
+// LabelVoxelToSurfaceRAS, D being new (none), same (L itself) or a label given
+static void p12_lcv()
+{
+  std::string f = tok();
+  LABEL *L = getlab10(tok());
+  if (!L) bad("lcv: a label");
+  int vs = VLI_N;
+  VLI_N = 0;
+  std::string dt = tok();
+  LABEL *D = dt == "new" ? NULL : dt == "same" ? L : getlab10(dt);
+  int vd = VLI_N;
+  sdenv10();
+  int w = (int)geti(), h = (int)geti(), d = (int)geti(), type = (int)geti();
+  if (w < 1 || h < 1 || d < 1 || (long)w * h * d > 4096) bad("lcv: a volume of 1 to 4096 voxels");
+  MRI *m = MRIallocSequence(w, h, d, type, 1);
+  if (!m) bad("MRIallocSequence");
+  m->xsize = fbits(tok());
+  m->ysize = fbits(tok());
+  m->zsize = fbits(tok());
+  for (float *x : {&m->x_r, &m->x_a, &m->x_s, &m->y_r, &m->y_a, &m->y_s, &m->z_r, &m->z_a, &m->z_s, &m->c_r,
+                   &m->c_a, &m->c_s})
+    *x = fbits(tok());
+  m->ras_good_flag = 1;
+  MRIreInitCache(m);
+  const std::string &st = tok();
+  if (st != "null") {
+    MRIS *s = MRISalloc(0, 0);
+    if (!s) bad("MRISalloc");
+    getvg(st, &s->vg);
+    L->mris = s;
+  }
+  // the converted label's vertex-index table is the source's (copied) when it has one, else D's
+  VLI_N = L->vertex_label_ind ? vs : vd;
+  errno = 0;
+  fflush(stdout);
+  LABEL *r = f == "s"   ? LabelToScannerRAS(L, m, D)
+             : f == "t" ? LabelToSurfaceRAS(L, m, D)
+             : f == "v" ? LabelToVoxel(L, m, D)
+             : f == "x" ? LabelVoxelToSurfaceRAS(L, m, D)
+                        : (bad("lcv: s, t, v or x"), (LABEL *)NULL);
+  fflush(stdout);
+  out(!r ? "none" : r == L ? "same" : (D && r == D) ? "given" : "other");
+  putlab10(r);
+}
+// mwf k N F V: the case F, then MRIwriteFrame(V, N, k), the licence check passed as mwr's
+static void p12_mwf()
+{
+  int fr = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  MRI *m = getvol11(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteFrame(m, name.c_str(), fr);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+
 static void call(const std::string &c)
 {
   if (c == "rpr") {
@@ -3599,6 +3670,16 @@ static void call(const std::string &c)
   }
   if (c == "lps") {
     p11_lps();
+    end10();
+    return;
+  }
+  if (c == "lcv") {
+    p12_lcv();
+    end10();
+    return;
+  }
+  if (c == "mwf") {
+    p12_mwf();
     end10();
     return;
   }

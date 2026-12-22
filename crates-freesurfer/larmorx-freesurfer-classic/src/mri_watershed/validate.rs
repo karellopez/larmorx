@@ -13,13 +13,15 @@
 //! centre (frames 3 and 4). FreeSurfer keeps each field on a copy of the surface; only the values
 //! are read, and only they are kept here ([`Fields`]).
 //!
-//! - **FS-1664** (a wrong result): `mrisLocalizeErrors` erodes and dilates the marks of the wrong
-//!   vertices by averaging over neighbours, but `SphereAverageVals` adds the neighbours' values
-//!   of the surface the sphere was read from, always 0, not the sphere's own marks. Every mark is
-//!   eroded away: no vertex is ever wrong, the shape is always accepted, and `-atlas` never
-//!   corrects one. By default the sphere's own values are averaged (as the function's name, its
-//!   two passes and the messages say); a shape with more than a fifth of wrong vertices is then
-//!   refused, which also changes the fine segmentation's force. `reproduce`: always accepted.
+//! - **FS-1664** (a wrong result, kept: rule C): `mrisLocalizeErrors` erodes and dilates the marks of the
+//!   wrong vertices by averaging over neighbours, but `SphereAverageVals` adds the neighbours'
+//!   values of the surface the sphere was read from, always 0, not the sphere's own marks. Every
+//!   mark is eroded away: no vertex is ever wrong, the shape is always accepted, and `-atlas`
+//!   never corrects one. Averaging the sphere's own values (what the function's name, its two
+//!   passes and the messages say) refuses a shape with more than a fifth of wrong vertices, which
+//!   changes the fine segmentation's force; measured, that reaches one recorded head, whose
+//!   strip fails either way, and brings its brain no nearer (findings, section 5), so both modes
+//!   keep FreeSurfer's behaviour. The unit checks still run the other one ([`Run::corrected`]).
 
 use std::io::Write;
 
@@ -528,26 +530,8 @@ fn localize_errors(
     }
     mean_sse /= n as f64;
     var_sse = var_sse / n as f64 - mean_sse * mean_sse;
-    let own = r.corrects(g, "FS-1664");
-    // FreeSurfer's marks never survive: the corrected ones that do are what it loses
-    let kept = |s: &Sphere| s.vertices.iter().filter(|v| v.val > 0.0).count();
-    let mut lost = 0;
-    if !own {
-        let mut corrected = sphere.clone();
-        erode_dilate(&mut corrected, true);
-        lost = kept(&corrected);
-    }
-    erode_dilate(sphere, own);
-    if own {
-        lost = kept(sphere);
-    }
-    if lost != 0 {
-        g.notices.add(
-            &FS_1664,
-            "mri_watershed: FreeSurfer's erosion clears every vertex whose shape differs from the \
-             template's (it averages with zeros): the shape is always accepted there",
-        );
-    }
+    // (kept as FreeSurfer has it, FS-1664: no mark survives)
+    erode_dilate(sphere, r.corrects(g, &FS_1664));
     let (mut wrong2, mut pos, mut neg) = (0i32, 0.0f32, 0.0f32);
     for (k, v) in sphere.vertices.iter_mut().enumerate() {
         if v.val > 0.0 {

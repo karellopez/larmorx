@@ -152,7 +152,7 @@ pub fn compute_closer_label(
                         let label = atlas_to_region(g, r, gca, &tal, transform, at)?;
                         if label == -1 {
                             without += 1;
-                            if r.corrects(g, "FS-1661") {
+                            if r.corrects(g, &FS_1661) {
                                 continue;
                             }
                         }
@@ -465,7 +465,7 @@ fn analyse_gm(g: &mut Globals, r: &mut Run, hists: &mut Hists, v: &mut MriVariab
         buff += hists.below(g, i, at + k) as f32;
     }
     let csf = hists.table(i).to_vec();
-    let corrected = r.corrects(g, "FS-1663");
+    let corrected = r.corrects(g, &FS_1663);
     subtract_csf(g, corrected, hists.table_mut(GM + i), &csf, at, tmp, buff);
 
     lisse(&mut v.gmnumber);

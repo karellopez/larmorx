@@ -37,7 +37,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{
-    FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
+    Defect, FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
 };
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
@@ -127,9 +127,11 @@ pub struct Run<'a, 'b> {
 }
 
 impl Run<'_, '_> {
-    /// Whether the defect `id` is corrected in this run.
-    pub fn corrects(&self, g: &Globals, id: &str) -> bool {
-        !g.notices.reproduce() || self.corrected.iter().any(|d| d == id)
+    /// Whether `defect` is corrected in this run (one kept by default, FS-1664, only when a unit check
+    /// or a measurement asks for it).
+    pub fn corrects(&self, g: &Globals, defect: &Defect) -> bool {
+        (defect.fixed_by_default && !g.notices.reproduce())
+            || self.corrected.iter().any(|d| d == defect.id)
     }
 }
 

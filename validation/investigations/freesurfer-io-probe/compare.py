@@ -6007,7 +6007,7 @@ NOTICE = re.compile(rb"^upstream defect (\S+) .*$\n?", re.M)
 LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
 #: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
 #: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
-LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "rrm", "rrr", "xfm"})
+LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "mwr", "mwt", "rrm", "rrr", "xfm"})
 
 
 def parse(out: bytes) -> list[bytes]:

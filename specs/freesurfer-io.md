@@ -6923,9 +6923,10 @@ at seed 7: `itags` `5aff9b8e...` (75 memory or crash), `ivgs` `260a409b...` (7),
 `4eb6c8d4...` (341), `imat4` `e862bb56...` (98), `irules5` `0e58ceec...` (161), `irules15` `0aa07da1...` (6). Besides
 memory lines, 30 lines moved (`dump_diff.py`: 26 of `irules2`, 2 of `itags`, 1 of `ifst`, 1 of `irules15`), each a
 number that the end of the file cuts and whose missing bytes FreeSurfer takes from what its own earlier calls left
-(§17.1: FS-49, FS-167, FS-192; the calls added to the probe moved it). At seed 13 `itags`, `ivgs`, `ifst`, `irules2`,
-`imat4`, `imat5` and `irules5` moved (`itags` `0f79ea84...`, `ivgs` `75598a73...`, `ifst` `4cd71e1c...`, `irules2`
-`4eb6c8d4...`, `imat4` `ebd5b1e0...`, `imat5` `66eea93a...`, `irules5` `0e58ceec...`), on such lines only. The probe
+(§17.1: FS-49, FS-167, FS-192; the calls added to the probe moved it). At seed 13 `itags` `0f79ea84...`, `ivgs`
+`75598a73...`, `ifst` `4cd71e1c...` and `imat4` `ebd5b1e0...` moved (the fixed groups as at seed 7), checked line by
+line against the build before run from a path of the same length: memory lines and, in `itags` and `ifst`, three cut
+numbers each; `imat5` counted one memory line more in one pass and gave its recorded hash in the next. The probe
 as its own candidate over these groups (27,499 calls): no unexplained line with `--mode fix`; three with
 `--mode reproduce` (two of `imat4`, one of `irules5`: matrix elements from memory FreeSurfer never wrote, FS-245, on
 which its four runs agree and a fifth differs): a candidate that differs from the probe on such a line alone is right

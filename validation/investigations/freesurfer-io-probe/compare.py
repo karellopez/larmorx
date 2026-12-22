@@ -178,6 +178,11 @@ BOTH10 = "FS-11,FS-423,FS-424,FS-426,FS-427,FS-428,FS-429,FS-430,FS-431"
 BOTH11 = "FS-432"
 #: Part 12: a given label of fewer places than the points is made larger in both modes, noted (§87)
 BOTH12 = "FS-429"
+#: Part 13: a volume without frames (FS-441), a chosen frame it does not have (FS-444), without slices (FS-445) or
+#: without voxels while the voxel block is asked for (FS-446): FreeSurfer's result is memory or a crash (§90, §91)
+BOTH13 = "FS-441,FS-444,FS-445,FS-446"
+#: Part 14: the same volumes through the NIfTI writers, and a pair's name of 1,024 bytes or more (FS-451; §93, §95)
+BOTH14 = "FS-441"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -6083,6 +6088,489 @@ class Gen:
         L.append(f"mwf 0 {xs(b'w/a.ima')} - V2/2/1/1/0/7/{xs(b'_e1')}/-")
         return [Batch("irules12", "irules12", alarm10(L), both=BOTH12)]
 
+    # -- part 13 (§90, §91): volumes written with every field given, the MGH writer and its tags
+    #: Types the volume's allocation makes (§90's written ones first), and types only a field can give
+    TYPES13 = (0, 0, 10, 4, 4, 1, 3, 3, 3, 7, 2, 9, 6)
+    ODDT13 = (5, 8, 99, -1)
+    #: A frame's threshold around ``FLT_EPSILON`` (§91: written from it up in magnitude)
+    EPS13 = (0x00000000, 0x80000000, 0x33FFFFFF, 0x34000000, 0xB4000000, 0xB3FFFFFF, 0x34000001, 0x3F800000,
+             0x7FC00000, 0x7F800000)  # fmt: skip
+    NAMES13 = ("w/a.mgz", "w/a.mgz", "w/a.mgz", "w/a.mgh", "w/a.mgh", "w/a.MGZ", "w/a.MGH", "w/a.mgh.gz",
+               "w/a.b.mgh.gz.x", "w/.mgz", "w/a.mgz.mgh", "w/a.nii", "w/a", "w/m/a.mgz", "w/m/a.mgh", "w/s.mgz",
+               "ro/a.mgh", "nr", "w/a.mgh.GZ", "w/a.gz", "w.mgh/a")  # fmt: skip
+
+    def vbits13(self, r: random.Random, n: int, size: int) -> bytes:
+        """The first voxels' bytes: special floats (4-byte types) or random bytes."""
+        if size == 4 and r.random() < 0.7:
+            return b"".join(self.fbit(r).to_bytes(4, "little") for _ in range(n))
+        return bytes(r.randrange(256) for _ in range(n * size))
+
+    def geo13(self, r: random.Random, plain: bool = False) -> str:
+        """The geometry field: voxel sizes, an axis permutation or rotation, a centre; at times any bits."""
+        if not plain and r.random() < 0.12:
+            fl = [self.fbit(r) for _ in range(15)]
+        else:
+            _, v = self.geom12(r)
+            if r.random() < 0.1:
+                v[3 + r.randrange(9)] += r.choice([1e-3, -0.02, 0.3])
+            fl = [to_f32bits(x) for x in v]
+        return "geo:" + ",".join(f"{x:08x}" for x in fl)
+
+    def tags13(self, r: random.Random, nf: int, morph: float = 0.12) -> list[str]:
+        """The fields that make tags (§91), each now and then."""
+        f = []
+        if r.random() < 0.35:
+            nm = r.choice(
+                [
+                    b"",
+                    b"x",
+                    b"talairach.xfm",
+                    b"/s/mri/transforms/talairach.xfm",
+                    b"t" * 1023,
+                    b"a b",
+                ]
+            )
+            f.append(f"xfm:{xs(nm)}")
+        if r.random() < 0.4:
+            f.append(f"ped:{xs(r.choice([b'', b'ROW', b'COL', b'UNKNOWN', b'p' * 40]))}")
+        for _ in range(r.choice([0, 0, 0, 1, 2, 3])):
+            f.append(f"cmd:{xs(r.choice([b'', b'mri_convert a.mgz b.mgz', b'x', b'q ' * 300]))}")
+        if r.random() < 0.3 and nf:
+            for i in sorted(r.sample(range(nf), r.randint(1, nf))):
+                v = self.frame(r)[1]
+                if r.random() < 0.6:
+                    v[19], v[23] = r.choice([0, 0, 0, 1, -1]), r.choice(self.EPS13)
+                f.append(f"frm:{i}:{ftok(v)}")
+        for k in ("aal", "orv"):
+            if r.random() < 0.15:
+                n = 3 if r.random() < 0.1 else 4
+                f.append(f"{k}:{mtok(n, n, [self.fbit(r) for _ in range(n * n)])}")
+        if r.random() < 0.15:
+            f.append(f"ctb:{self.ctab(r)[0]}")
+        if r.random() < morph:
+            fmt = r.choice([0, 1, 2, 3, 3, -1, 7])
+            k = r.choice(DBITS) if r.random() < 0.3 else f64bits(r.uniform(-9, 9))
+            f.append(f"wrp:{fmt},{r.choice([1, 2, 0, -4])},{k:016x}")
+            f.append(f"ivg:{self.geom(r)[0]}")
+            f.append(f"avg:{self.geom(r)[0]}")
+            if r.random() < 0.5:
+                f.append(f"aff:{self.mat(r, 0.0)[0]}")
+            if r.random() < 0.5:
+                f.append(f"lbl:{r.randint(0, 999)}")
+        return f
+
+    def vol13(self, r: random.Random, types: tuple[int, ...] | None = None, hdr: float = 0.04,
+              zero: float = 0.06, plain: bool = False, odd: float = 0.03) -> tuple[str, int]:  # fmt: skip
+        """A volume given with its fields (README.md, "Commands of part 13") and its frame count."""
+        e = [r.randint(1, 6), r.randint(1, 3), r.choice([1, 1, 2]), r.choice([1, 1, 1, 2, 3])]
+        if r.random() < zero:
+            e[r.randrange(4)] = 0
+        t = r.choice(types or self.TYPES13)
+        head = "H" if r.random() < hdr else "V"
+        f = []
+        if head == "V" and all(e) and r.random() < 0.5:
+            size = {0: 1, 10: 2, 4: 2, 2: 8, 7: 4, 1: 4, 3: 4, 9: 4, 6: 4}[t]
+            f.append(f"vox:0:{xs(self.vbits13(r, r.randint(1, e[0] * e[1] * e[2] * e[3]), size))}")
+        if t == 0 and r.random() < odd:
+            f.append(f"typ:{r.choice(self.ODDT13)}")
+        if r.random() < 0.7:
+            f.append(self.geo13(r, plain))
+        if r.random() < 0.3:
+            f.append(f"ras:{r.choice([1, 0, -1, 2])}")
+        if r.random() < 0.6:
+            fl = (
+                r.choice([*DBITS, f64bits(1e-50), f64bits(1e300)])
+                if r.random() < 0.4
+                else f64bits(r.uniform(0, 3))
+            )
+            b = [self.fbit(r) for _ in range(4)]
+            f.append(f"scn:{b[0]:08x},{fl:016x},{b[1]:08x},{b[2]:08x},{b[3]:08x}")
+        if r.random() < 0.4:
+            f.append(f"dof:{r.choice([1, 0, -3, 2147483647, 40])}")
+        if r.random() < 0.4:
+            f.append(f"fld:{self.fbit(r):08x}")
+        if r.random() < 0.15:
+            f.append(f"ver:{r.choice([1, 257, 0, 1025, -1])}")
+        if r.random() < 0.15:
+            f.append(f"itn:{r.choice([0, 1, 2, 4, 70000, -2])}")
+        f += self.tags13(r, e[3])
+        bv = (
+            f"{r.choice([0, 1, 2, 3])}:{r.choice([1, 2, 3])}"
+            if plain and r.random() < 0.15
+            else "-"
+        )
+        v = f"{head}{'/'.join(map(str, e))}/{t}/{r.randint(0, 255)}/-/{bv}"
+        return " ".join([v, *f]), e[3]
+
+    @staticmethod
+    def pre13(r: random.Random) -> str:
+        """The debugging bit ``DIAG_INFO`` (or ``DIAG_SHOW``), and ``FS_MGZIO_USEVOXELBUFWRITE``."""
+        k = r.random()
+        s = "+gdiag=10000 " if k < 0.22 else "+gdiag=40 " if k < 0.27 else ""
+        return s + ("+env=FS_MGZIO_USEVOXELBUFWRITE=1 " if r.random() < 0.17 else "")
+
+    def imgw(self) -> list[Batch]:
+        """§90 and §91: mghWrite of volumes of every type, extent (0 too), frame and field, with and without
+        voxels, into every kind of name."""
+        r = self.rng("imgw")
+        L = []
+        for _ in range(500):
+            v, nf = self.vol13(r)
+            fr = r.choice([-1, -1, -1, -1, -3, 0, max(nf - 1, 0), max(nf - 1, 0)])
+            if r.random() < 0.03:
+                fr = nf + r.choice([0, 1, 5])
+            nm = r.choice(self.NAMES13)
+            files = [self.fent("D", "w/s.mgz")] if nm == "w/s.mgz" else []
+            if nm == "w/a.mgh" and r.random() < 0.2:
+                files.append(self.fent("F", nm, 900))
+            it = r.choice([-1, -1, -1, -1, 0, 1, 2, 3, 4, 5, 65539, -7])
+            L.append(f"{self.pre13(r)}mgw {fr} {it} {xs(nm.encode())} {','.join(files) or '-'} {v}")
+        return [Batch("imgw", "imgw", alarm10(L), both=BOTH13)]
+
+    def itgw(self) -> list[Batch]:
+        """§91: MRITAGwrite alone, in an ``.mgz``'s form and in FreeSurfer's NIfTI extension's."""
+        r = self.rng("itgw")
+        L = []
+        for _ in range(300):
+            v, _ = self.vol13(r, types=(0, 3, 4), zero=0.03)
+            p = "+gdiag=10000 " if r.random() < 0.25 else ""
+            L.append(f"{p}mtw {r.choice([0, 0, 1])} {r.choice([0, 1])} {v}")
+        return [Batch("itgw", "itgw", alarm10(L), both=BOTH13)]
+
+    def irules13(self) -> list[Batch]:
+        """Fixed cases of §90 and §91: each type plain, compressed and from the voxel block; one frame of several;
+        frames the volume does not have; volumes without voxels and with an extent of 0; a full disk
+        (a link to ``/dev/full``) below and above a stream's 4,096 bytes; intents; the RAS flag; each tag
+        alone and all together in both forms; thresholds around ``FLT_EPSILON``; every debugging line."""
+        L = []
+        buf = "+env=FS_MGZIO_USEVOXELBUFWRITE=1 "
+        for t in (0, 1, 2, 3, 4, 6, 7, 9, 10):
+            for nm in (b"w/a.mgh", b"w/a.mgz"):
+                for p in ("", buf):
+                    L.append(f"{p}mgw -1 -1 {xs(nm)} - V3/2/2/2/{t}/9/-/-")
+            L.append(f"{buf}mgw 1 -1 {xs(b'w/a.mgh')} - V3/2/2/2/{t}/9/-/-")
+            L.append(f"mgw 1 -1 {xs(b'w/a.mgh')} - V3/2/2/2/{t}/9/-/-")
+            L.append(f"mgw -1 -1 {xs(b'w/a.mgh')} - H3/2/2/2/{t}/9/-/-")
+        for t in self.ODDT13:
+            for nm in (b"w/a.mgh", b"w/a.mgz"):
+                L.append(f"mgw -1 -1 {xs(nm)} - V3/2/2/1/0/9/-/- typ:{t}")
+        for e in ("0/2/2/1", "3/0/2/1", "3/2/0/1", "3/2/2/0"):
+            for t in (0, 3, 2):
+                for p in ("", buf):
+                    L.append(f"{p}mgw -1 -1 {xs(b'w/a.mgh')} - V{e}/{t}/9/-/-")
+        for fr in (-2147483648, -5, -1, 0, 1, 2, 3, 100):
+            L.append(f"mgw {fr} -1 {xs(b'w/a.mgh')} - V2/1/1/3/4/9/-/-")
+        full = "L" + b"w/full.mgh".hex() + ":" + b"/dev/full".hex()
+        fullz = "L" + b"w/full.mgz".hex() + ":" + b"/dev/full".hex()
+        for v in ("2/1/1/1/0", "60/60/1/1/0", "60/70/1/1/0", "4000/2/1/1/0", "6000/1/1/1/0", "60/60/1/1/3", "300/300/1/1/3",
+                  "300/300/2/1/0"):  # fmt: skip
+            for p in ("", buf):
+                L.append(f"{p}mgw -1 -1 {xs(b'w/full.mgh')} {full} V{v}/9/-/-")
+                L.append(f"{p}mgw -1 -1 {xs(b'w/full.mgz')} {fullz} V{v}/9/-/-")
+        L.append(f"mgw -1 -1 {xs(b'w/full.mgh')} {full} V2/1/1/1/2/9/-/-")
+        for it in (
+            -1,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            255,
+            65535,
+            65536,
+            65539,
+            -2,
+            -7,
+            8388607,
+            2147483647,
+            -2147483648,
+        ):
+            L.append(f"+gdiag=10000 mgw -1 {it} {xs(b'w/a.mgh')} - V1/1/1/1/0/9/-/- ver:257 itn:4")
+        for g in (0, 1, -1, 2, 256, 65536):
+            L.append(f"mgw -1 -1 {xs(b'w/a.mgh')} - V1/1/1/1/0/9/-/- ras:{g}")
+        for d in (
+            *DBITS,
+            f64bits(1e-50),
+            f64bits(1e300),
+            f64bits(-1e-46),
+            0x3810000000000000,
+            0x36A0000000000000,
+        ):
+            L.append(
+                f"+gdiag=10000 mgw -1 -1 {xs(b'w/a.mgh')} - V1/1/1/1/0/9/-/- scn:3f800000,{d:016x},7f800001,ffc00000,80000001"
+            )
+        L.append(f"+gdiag=10000 mgw -1 -1 {xs(b'w/a.mgz')} - V2/2/2/2/7/9/-/-")
+        L.append(f"+gdiag=10000 {buf}mgw 1 -1 {xs(b'w/a.mgz')} - V2/2/2/2/7/9/-/-")
+        for nm in (b"", b"mgz", b".mgh", b"w/a.mgh/b", b"w/a.mgz ", b"w/a.mgh.gzip", b"w/mgh.gz/a", b"w/mgh.gz.d/a.mgh", b"d",
+                   b"w/a.mg\xc3\xa9.MgZ", b"w/" + b"n" * 300 + b".mgh", b"ro/x.mgz", b"nr"):  # fmt: skip
+            L.append(f"mgw -1 -1 {xs(nm)} {self.fent('D', 'w/mgh.gz.d')} V2/1/1/1/0/9/-/-")
+        g = [to_f32bits(v) for v in (1, 1.5, 2, -1, 0, 0, 0, 0, -1, 0, 1, 0, 4.5, -6, 7.25)]
+        sheared, flat = [*g, to_f32bits(0.25), 0, to_f32bits(-0.125)], [*g, 0, 0, 0]
+        m = mtok(
+            4, 4, [to_f32bits(v) for v in (1, 0.5, 0, 3, 0, -1, 0, 4, 0, 0, 1, -5.25, 0, 0, 0, 1)]
+        )
+        fr = [0, *[0] * 5, 0, 0, *[0] * 11, 0, b"", 0, "null", 0, 0, *[0] * 7, *[0, 0, 0] * 4]
+        lab, thr, diff = [*fr], [*fr], [*fr]
+        lab[19], lab[20] = 3, b"label"
+        thr[23] = to_f32bits(1.5)
+        diff[0], diff[6], diff[22], diff[25:32] = (
+            1,
+            f64bits(2.5),
+            m,
+            [f64bits(k + 0.5) for k in range(7)],
+        )
+        geo = "geo:" + ",".join(f"{x:08x}" for x in g)
+        fields = [[], ["xfm:" + xs(b"t.xfm")], ["xfm:" + xs(b"")], ["aal:" + m], ["ped:" + xs(b"ROW")], ["ped:" + xs(b"")],
+                  ["orv:" + m], ["fld:" + f"{to_f32bits(3.0):08x}"], ["frm:0:" + ftok(lab)], ["frm:0:" + ftok(thr)],
+                  ["frm:0:" + ftok(diff)], ["ctb:" + ctok(2, 3, b"l.txt", [(0, b"a", 1, 2, 3, 0), (2, b"b", 4, 5, 6, 255)])],
+                  ["ctb:" + ctok(1, 1, b"", [(0, b"a", 1, 2, 3, 0)])], ["ctb:" + ctok(3, 0, b"", [])], ["cmd:" + xs(b"one"), "cmd:" + xs(b""), "cmd:" + xs(b"two")],
+                  ["aal:" + mtok(3, 3, [0x3F800000] * 9)], [geo], [geo, "dof:7", f"scn:44fa0000,{f64bits(0.5):016x},41f00000,00000000,43800000"],
+                  *[["frm:0:" + ftok([*fr[:23], e, *fr[24:]])] for e in self.EPS13],
+                  ["wrp:3,2," + f"{f64bits(0.25):016x}", "ivg:" + gtok([1, 8, 9, 10], sheared, b"src.mgz"), "avg:" + gtok([1, 11, 12, 13], flat, b"dst.mgz")],
+                  ["wrp:0,1," + f"{f64bits(0.1):016x}", "ivg:" + gtok([0, 8, 9, 10], flat, b""), "avg:" + gtok([1, 11, 12, 13], sheared, b"dst.mgz"),
+                   "aff:" + m, "lbl:7", "xfm:" + xs(b"t.xfm"), "cmd:" + xs(b"never written")],
+                  ["wrp:1,1," + f"{f64bits(0.1):016x}", "ivg:" + gtok([1, 8, 9, 10], flat, b"s"), "avg:" + gtok([1, 11, 12, 13], flat, b"d"), "lbl:0"]]  # fmt: skip
+        fields.append([geo, "xfm:" + xs(b"t.xfm"), "aal:" + m, "ped:" + xs(b"COL"), "orv:" + m, "frm:0:" + ftok(lab),
+                       "ctb:" + ctok(2, 1, b"l.txt", [(0, b"a", 1, 2, 3, 0)]), "cmd:" + xs(b"one")])  # fmt: skip
+        for f in fields:
+            for n in (0, 1):
+                for p in ("", "+gdiag=10000 "):
+                    L.append(" ".join([f"{p}mtw 0 {n} V2/2/2/1/3/9/-/-", *f]))
+            L.append(" ".join([f"mgw -1 -1 {xs(b'w/a.mgz')} - V2/2/2/1/3/9/-/-", *f]))
+        for n in (0, 1):
+            L.append(f"mtw 1 {n} V2/1/1/2/0/9/-/-")
+            L.append(f"mtw 0 {n} V2/1/1/0/0/9/-/-")
+            L.append(f"mtw 0 {n} H2/1/1/3/0/9/-/-")
+        return [Batch("irules13", "irules13", alarm10(L), both=BOTH13)]
+
+    # -- §46's .lta files (part 6's group ireglta, relay 40)
+    def vgtext13(self, r: random.Random, sane: bool) -> str:
+        """A volume geometry as an ``.lta`` holds it."""
+        ext, fl = self.geom12(r)
+        if sane:
+            fl = [v if v or i > 2 else 1.0 for i, v in enumerate(fl)]
+        q = [f"{v:.15e}" for v in fl]
+        rows = [f"valid = {1 if sane or r.random() < 0.8 else 0}  # volume info valid", "filename = " + r.choice(["o.mgz", "/a/b c.mgz", "x"]),
+                "volume = " + " ".join(map(str, ext)), "voxelsize = " + " ".join(q[0:3]), "xras   = " + " ".join(q[3:6]),
+                "yras   = " + " ".join(q[6:9]), "zras   = " + " ".join(q[9:12]), "cras   = " + " ".join(q[12:15])]  # fmt: skip
+        return "\n".join(rows) + "\n"
+
+    def lta13(self, r: random.Random, ty: int, sane: bool = True) -> bytes:
+        n = 1 if sane or r.random() < 0.8 else r.choice([0, 2])
+        s = (
+            r.choice(["", "# transform file x.lta\n# created by y\n\n"])
+            + f"type      = {ty}\nnxforms   = {n}\n"
+        )
+        k = r.random()
+        for _ in range(n):
+            s += "mean      = 0.0000 0.0000 0.0000\nsigma     = 10000.0000\n1 4 4\n"
+            if k < 0.6:
+                d = self.dirs12(r)
+                m = [
+                    [d[3 * c + i] * r.choice([1.0, 1.0, 1.02, 0.9]) for c in range(3)]
+                    + [r.randint(-160, 160) / 8]
+                    for i in range(3)
+                ]
+                m.append([0.0, 0.0, 0.0, 1.0])
+            else:
+                m = [
+                    [r.choice([0.0, 1.0, round(r.uniform(-3, 3), 4)]) for _ in range(4)]
+                    for _ in range(4)
+                ]
+                if r.random() < 0.15:
+                    m[2] = m[1][:]
+            s += "".join(" ".join(f"{v:.15e}" for v in row) + " \n" for row in m)
+        for _ in range(n):
+            if sane or r.random() < 0.9:
+                s += (
+                    "src volume info\n"
+                    + self.vgtext13(r, sane)
+                    + "dst volume info\n"
+                    + self.vgtext13(r, sane)
+                )
+        s += r.choice(["", "", "subject bert\n", "subject a b\n", "subject\n"]) + r.choice(
+            ["", "fscale 0.1500\n", "fscale 0.25\n", "fscale x\n"]
+        )
+        b = s.encode()
+        if not sane and r.random() < 0.3:
+            b = b[: r.randint(0, len(b))]
+        return b
+
+    def ireglta(self) -> list[Batch]:
+        """§46's first case: ``.lta`` files of every type (RAS-to-RAS, voxel-to-voxel, register.dat, others), geometries
+        valid or not, singular matrices, subjects and scales, several transforms or none, cut files, names in any case."""
+        r = self.rng("ireglta")
+        L = []
+        for _ in range(200):
+            sane = r.random() < 0.75
+            ty = r.choice([0, 0, 0, 1, 1, 1, 14, 14, 2, 12, -1])
+            nm = r.choice(
+                [
+                    "w/r.lta",
+                    "w/r.lta",
+                    "w/r.LTA",
+                    "w/r.dat.Lta",
+                    "w/r.lta/x.lta" if not sane else "w/r.lta",
+                ]
+            )
+            e = (
+                "-"
+                if nm == "w/r.lta/x.lta"
+                else self._sized(self.fent("F", nm, 0, {0: self.lta13(r, ty, sane)}))
+            )
+            L.append(f"rrr {xs(nm.encode())} {e}")
+        L.append(f"rrr {xs(b'w/missing.lta')} -")
+        L.append(f"rrr {xs(b'nr.lta')} -")
+        return [Batch("ireglta", "ireglta", alarm10(L), both=BOTH6)]
+
+    # -- part 14 (§93, §95): NIfTI files and pairs written
+    def nvol14(self, r: random.Random, types: tuple[int, ...] | None = None) -> str:
+        """A volume for the NIfTI writers: a warp map (the volume's intent 3) only with displacements in RAS (format 3;
+        any other format is converted first, a later part's step)."""
+        v, _ = self.vol13(r, types=types, zero=0.02, plain=True)
+        f = v.split(" ")
+        if any(x.startswith("wrp:3,") for x in f):
+            f = [x for x in f if not x.startswith("itn:")] + ([f"itn:{r.choice([3, 3, 0])}"])
+        return " ".join(f)
+
+    def inii(self) -> list[Batch]:
+        """§93: MRIwriteType as NII_FILE: every type, extent, orientation and field, the extension's tags, plain and
+        compressed names, b-values beside the volume."""
+        r = self.rng("inii")
+        L = []
+        names = (
+            "w/a.nii",
+            "w/a.nii",
+            "w/a.nii.gz",
+            "w/a.nii.gz",
+            "w/a.NII",
+            "w/a.nii.gz.nii",
+            "w/az",
+            "w/a",
+            "w/s.nii",
+            "w/m/a.nii",
+            "ro/a.nii",
+        )
+        for _ in range(400):
+            nm = r.choice(names)
+            files = self.fent("D", "w/s.nii") if nm == "w/s.nii" else "-"
+            p = "+gdiag=10000 " if r.random() < 0.2 else ""
+            it = r.choice([-1, -1, -1, 0, 1, 2, 4, 5, 65539, -7])
+            L.append(f"{p}mwx 24 {it} {xs(nm.encode())} {files} {self.nvol14(r)}")
+        return [Batch("inii", "inii", alarm10(L), both=BOTH14)]
+
+    def inif(self) -> list[Batch]:
+        """§95: MRIwriteType as NIFTI1_FILE: the pair's names, every type, extent and orientation."""
+        r = self.rng("inif")
+        L = []
+        names = (
+            "w/a.img",
+            "w/a.hdr",
+            "w/a",
+            "w/A.IMG",
+            "w/a.b.img.gz",
+            "w/.hdr",
+            "w/m/a.img",
+            "w/a.img.hdr",
+            "w/s.img",
+            "w/a.nii",
+        )
+        for _ in range(250):
+            nm = r.choice(names)
+            files = (
+                r.choice([self.fent("D", "w/s.img"), self.fent("D", "w/s.hdr"), "-"])
+                if nm == "w/s.img"
+                else "-"
+            )
+            it = r.choice([-1, -1, 0, 3, 5])
+            L.append(f"mwx 20 {it} {xs(nm.encode())} {files} {self.nvol14(r)}")
+        return [Batch("inif", "inif", alarm10(L), both=BOTH14)]
+
+    def irules14(self) -> list[Batch]:
+        """Fixed cases of §93 and §95: each type in both forms, volumes without voxels and with an extent of 0, the ico7
+        surface's shape, the limits of 32,768, the quaternion's four branches and its determinant's cases, the warp map,
+        the extension's length in each tag, a full disk, the pair's long names."""
+        L = []
+        both = ((24, b"w/a.nii"), (20, b"w/a.img"))
+        for t in (0, 1, 2, 3, 4, 6, 7, 9, 10):
+            for k, nm in both:
+                L.append(f"mwx {k} -1 {xs(nm)} - V3/2/2/2/{t}/9/-/-")
+                L.append(f"mwx {k} -1 {xs(nm)} - H3/2/2/2/{t}/9/-/-")
+            L.append(f"mwx 24 -1 {xs(b'w/a.nii.gz')} - V3/2/2/2/{t}/9/-/-")
+        for t in self.ODDT13:
+            for k, nm in both:
+                L.append(f"mwx {k} -1 {xs(nm)} - V3/2/2/1/0/9/-/- typ:{t}")
+        for e in ("0/2/2/1", "3/0/2/1", "3/2/0/1", "3/2/2/0"):
+            for k, nm in both:
+                L.append(f"mwx {k} -1 {xs(nm)} - V{e}/3/9/-/-")
+        for k, nm in both:
+            for t in (0, 3, 4, 10, 1, 2, 7):
+                L.append(f"mwx {k} 2 {xs(nm)} - V163842/1/1/1/{t}/9/-/-")
+            L.append(
+                f"mwx {k} -1 {xs(nm)} - V163842/1/1/2/0/9/-/- scn:44fa0000,{f64bits(0.5):016x},41f00000,3f800000,43800000 fld:40400000"
+            )
+            L.append(f"mwx {k} -1 {xs(nm)} - H163842/1/1/1/3/9/-/-")
+            for e in ("1/32767/1/1", "1/32768/1/1", "1/32769/1/1", "1/1/32768/1", "1/1/32769/1", "1/1/1/32767", "1/1/1/32768", "1/1/1/32769",
+                      "32767/1/1/1", "32768/1/1/1", "163841/1/1/1", "1/163842/1/1"):  # fmt: skip
+                L.append(f"mwx {k} -1 {xs(nm)} - V{e}/0/9/-/-")
+            for p in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
+                for s in range(8):
+                    m = [[0.0] * 3 for _ in range(3)]
+                    for c in range(3):
+                        m[c][p[c]] = -1.0 if s >> c & 1 else 1.0
+                    fl = [2.0, 3.0, 1.5, *m[0], *m[1], *m[2], 5.0, -6.0, 7.0]
+                    L.append(
+                        f"mwx {k} -1 {xs(nm)} - V2/3/2/1/0/9/-/- geo:"
+                        + ",".join(f"{to_f32bits(v):08x}" for v in fl)
+                    )
+            for cos in ([0.0] * 9, [1.0, 0, 0, 1.0, 0, 0, 0, 0, 1.0], [0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5], [float("nan")] * 9,
+                        [float("inf"), 0, 0, 0, 1, 0, 0, 0, 1], [1e-20, 0, 0, 0, 1e-20, 0, 0, 0, 1e-20], [-1.0, 0, 0, 0, 1, 0, 0, 0, 1]):  # fmt: skip
+                fl = [1.0, 1.0, 1.0, *cos, 0.0, 0.0, 0.0]
+                L.append(
+                    f"mwx {k} -1 {xs(nm)} - V2/3/2/1/0/9/-/- geo:"
+                    + ",".join(f"{to_f32bits(v):08x}" for v in fl)
+                )
+        ge = [to_f32bits(v) for v in (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0)]
+        w3 = f"wrp:3,2,{f64bits(0.25):016x} ivg:{gtok([1, 8, 9, 10], ge, b's.mgz')} avg:{gtok([1, 8, 9, 10], ge, b'd.mgz')}"
+        for f in ("", w3, "xfm:" + xs(b"t.xfm"), "cmd:" + xs(b"one"), "cmd:" + xs(b"12345"), "ped:" + xs(b"ROW"), "ctb:" + ctok(2, 1, b"l", [(0, b"a", 1, 2, 3, 0)]),
+                  "ctb:" + ctok(3, 0, b"", [])):  # fmt: skip
+            for it in (-1, 3, 65539):
+                L.append(
+                    f"+gdiag=10000 mwx 24 {it} {xs(b'w/a.nii')} - V2/1/2/3/3/9/-/- {f}".rstrip()
+                )
+        L.append(f"+gdiag=10000 mwx 24 -1 {xs(b'w/a.nii')} - V2/1/2/3/3/9/-/- {w3} itn:3")
+        L.append(f"mwx 20 -1 {xs(b'w/a.img')} - V2/1/2/3/3/9/-/- {w3} itn:3")
+        for nm, k in (
+            (b"w/full.nii", 24),
+            (b"w/full.nii.gz", 24),
+            (b"w/full.img", 20),
+            (b"w/full.hdr", 20),
+        ):
+            for v in ("2/1/1/1/0", "60/60/1/1/0", "6000/1/1/1/0", "300/300/1/1/3"):
+                L.append(f"mwx {k} -1 {xs(nm)} L{nm.hex()}:{b'/dev/full'.hex()} V{v}/9/-/-")
+        dirs = ["w/" + "/".join([c * 200 for c in "abcd"][:i]) for i in range(1, 5)]
+        deep = ",".join(self.fent("D", d) for d in dirs)
+        for n, ext in ((1019, ""), (1020, ""), (1021, ""), (1022, ""), (1023, ""), (1024, ""), (1019, ".img"), (1023, ".img"), (1024, ".img"), (1027, ".img"),
+                       (1024, ".hdr")):  # fmt: skip
+            nm = (dirs[3] + "/").ljust(n - len(ext), "e") + ext
+            L.append(f"mwx 20 -1 {xs(nm.encode())} {deep} V2/1/1/1/0/9/-/-")
+        for nm in (
+            b"",
+            b"z",
+            b"w/",
+            b"d",
+            b"nr",
+            b"w/a.img ",
+            b"w/a.xhdr",
+            b"img",
+            b".img",
+            b"w/x.y/a",
+        ):
+            for k in (24, 20):
+                L.append(f"mwx {k} -1 {xs(nm)} - V2/1/1/1/0/9/-/-")
+        return [Batch("irules14", "irules14", alarm10(L), both=BOTH14)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -6250,6 +6738,7 @@ GROUPS = [
     "itag6",
     "ixfm",
     "ireg",
+    "ireglta",
     "irules6",
     "ibsp",
     "ibrk",
@@ -6280,6 +6769,12 @@ GROUPS = [
     "imwf",
     "imwfw",
     "irules12",
+    "imgw",
+    "itgw",
+    "irules13",
+    "inii",
+    "inif",
+    "irules14",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -6293,7 +6788,9 @@ NOTICE = re.compile(rb"^upstream defect (\S+) .*$\n?", re.M)
 LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
 #: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
 #: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
-LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "mwf", "mwr", "mwt", "rrm", "rrr", "xfm"})
+LICENCE_COMMANDS = frozenset(
+    {"mgr", "mrd", "mrh", "mri", "mwf", "mwr", "mwt", "mwx", "rrm", "rrr", "xfm"}
+)
 
 
 def parse(out: bytes) -> list[bytes]:

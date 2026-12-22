@@ -15,7 +15,7 @@ pub const ROWS: usize = 16;
 /// but for the last two columns of frame 5, which are 0.
 pub fn value(f: usize, v: usize, u: usize) -> f32 {
     let k = (7 * u + 5 * v + 3 * u * v + 11 * f) % 41;
-    if f % 2 == 0 {
+    if f.is_multiple_of(2) {
         (k as f32 - 20.0) / 8.0
     } else if f == 5 && u + 2 >= COLS {
         0.0

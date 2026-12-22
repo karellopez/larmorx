@@ -855,16 +855,10 @@ mod tests {
                 a *= 0.75;
             }
         }
-        for a in [
-            0.0,
-            1e-7,
-            1e-4,
-            3e-3,
-            4.4e-3,
-            4.5e-3,
-            3.141_592_5,
-            3.141_592_7,
-        ] {
+        // pi as a float is just above pi, the float before it below
+        let pi = std::f32::consts::PI;
+        let below = f32::from_bits(pi.to_bits() - 1);
+        for a in [0.0, 1e-7, 1e-4, 3e-3, 4.4e-3, 4.5e-3, below, pi] {
             all.push(MinAngle::new(a));
         }
         all

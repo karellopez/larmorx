@@ -134,6 +134,49 @@ pub struct Reg<'a> {
     pub(crate) buf_last: Vec<P3>,
     pub(crate) buf_delta: Vec<P3>,
     pub(crate) buf_scratch: Vec<P3>,
+    /// Per-task buffers kept between calls: the energy's slab buffers and its line's rings of
+    /// planes, the Jacobian term's parallelepiped planes.
+    slab_pool: Pool<SlabBufs>,
+    ring_pool: Pool<[Vec<P3>; 3]>,
+    jac_pool: Pool<JacBufs>,
+}
+
+/// The x-slabs per task of the passes that keep neighbour slabs (at least four tasks per thread
+/// for the balance, 2 to 8 slabs; the results do not depend on it).
+fn slab_chunk(nx: usize) -> usize {
+    (nx / (4 * rayon::current_num_threads()).max(1)).clamp(2, 8)
+}
+
+/// Buffers kept between calls (FREE: no fresh allocation, and so no page faults or filling, per
+/// call): each task takes a set and gives it back. Every buffer is written before it is read.
+struct Pool<T>(std::sync::Mutex<Vec<T>>);
+
+impl<T> Default for Pool<T> {
+    fn default() -> Self {
+        Pool(std::sync::Mutex::new(Vec::new()))
+    }
+}
+
+impl<T> Pool<T> {
+    fn take(&self, make: impl FnOnce() -> T) -> T {
+        let kept = self.0.lock().ok().and_then(|mut v| v.pop());
+        kept.unwrap_or_else(make)
+    }
+
+    fn put(&self, t: T) {
+        if let Ok(mut v) = self.0.lock() {
+            v.push(t);
+        }
+    }
+}
+
+/// One task's planes of [`Reg::jacobian_term`].
+struct JacBufs {
+    a1_prev: Vec<Ppd>,
+    a1_cur: Vec<Ppd>,
+    a2_cur: Vec<Ppd>,
+    a2_next: Vec<Ppd>,
+    eb: Vec<f64>,
 }
 
 /// §4.4.1's negative node, from its volumes `a1`, `a2` and their originals (`NaN`: the node has
@@ -235,6 +278,9 @@ impl<'a> Reg<'a> {
             buf_last: Vec::new(),
             buf_delta: Vec::new(),
             buf_scratch: Vec::new(),
+            slab_pool: Pool::default(),
+            ring_pool: Pool::default(),
+            jac_pool: Pool::default(),
         };
         r.skip = r.zero_neighbourhoods();
         r.original_volumes();
@@ -475,17 +521,18 @@ impl<'a> Reg<'a> {
         let parts: Vec<[f64; 4]> = match src {
             Src::Pos(p) => (0..nx)
                 .into_par_iter()
-                .map_init(
-                    || SlabBufs::new(ny, nz),
-                    |b, x| {
-                        let barrier = known.is_none();
-                        this.energy_slab(x, this.planes(p, x), w, do_smooth, barrier, dsp, b)
-                    },
-                )
+                .map(|x| {
+                    let mut b = this.slab_pool.take(|| SlabBufs::new(ny, nz));
+                    let barrier = known.is_none();
+                    let r =
+                        this.energy_slab(x, this.planes(p, x), w, do_smooth, barrier, dsp, &mut b);
+                    this.slab_pool.put(b);
+                    r
+                })
                 .collect(),
             Src::Line { g, dt } => {
                 // chunks of x-slabs on threads, each with its ring of three moved planes
-                const CHUNK: usize = 8;
+                let chunk = slab_chunk(nx);
                 let pos = &this.pos;
                 let fill = |x: usize, out: &mut Vec<P3>| {
                     out.resize(plane, [0.0; 3]);
@@ -498,13 +545,13 @@ impl<'a> Reg<'a> {
                         *o = v;
                     }
                 };
-                let chunks: Vec<Vec<[f64; 4]>> = (0..nx.div_ceil(CHUNK))
+                let chunks: Vec<Vec<[f64; 4]>> = (0..nx.div_ceil(chunk))
                     .into_par_iter()
                     .map(|c| {
-                        let x0 = c * CHUNK;
-                        let x1 = (x0 + CHUNK).min(nx);
-                        let mut b = SlabBufs::new(ny, nz);
-                        let (mut prev, mut cur, mut next) = (Vec::new(), Vec::new(), Vec::new());
+                        let x0 = c * chunk;
+                        let x1 = (x0 + chunk).min(nx);
+                        let mut b = this.slab_pool.take(|| SlabBufs::new(ny, nz));
+                        let [mut prev, mut cur, mut next] = this.ring_pool.take(Default::default);
                         if x0 > 0 {
                             fill(x0 - 1, &mut prev);
                         }
@@ -531,6 +578,8 @@ impl<'a> Reg<'a> {
                                 fill(x + 2, &mut next);
                             }
                         }
+                        this.slab_pool.put(b);
+                        this.ring_pool.put([prev, cur, next]);
                         out
                     })
                     .collect();
@@ -992,17 +1041,27 @@ impl<'a> Reg<'a> {
     fn jacobian_term(&self, p: &[P3], k: f64, out: &mut [P3]) {
         let [nx, ny, nz] = self.dims;
         let plane = ny * nz;
-        const CHUNK: usize = 8;
-        out.par_chunks_mut(plane * CHUNK)
+        let chunk = slab_chunk(nx);
+        out.par_chunks_mut(plane * chunk)
             .enumerate()
             .for_each(|(c, part)| {
-                let x0 = c * CHUNK;
-                let x1 = (x0 + CHUNK).min(nx);
-                let mut a1_prev = vec![Ppd::NONE; plane];
-                let mut a1_cur = vec![Ppd::NONE; plane];
-                let mut a2_cur = vec![Ppd::NONE; plane];
-                let mut a2_next = vec![Ppd::NONE; plane];
-                let mut eb = vec![0.0f64; plane];
+                let x0 = c * chunk;
+                let x1 = (x0 + chunk).min(nx);
+                // (a1_prev is read only from x > 0 and a2_next only below nx - 1: both written
+                // first there, as every other plane)
+                let JacBufs {
+                    mut a1_prev,
+                    mut a1_cur,
+                    mut a2_cur,
+                    mut a2_next,
+                    mut eb,
+                } = self.jac_pool.take(|| JacBufs {
+                    a1_prev: vec![Ppd::NONE; plane],
+                    a1_cur: vec![Ppd::NONE; plane],
+                    a2_cur: vec![Ppd::NONE; plane],
+                    a2_next: vec![Ppd::NONE; plane],
+                    eb: vec![0.0f64; plane],
+                });
                 if x0 > 0 {
                     self.slab_first(p, k, x0 - 1, &mut a1_prev, &mut eb);
                 }
@@ -1029,6 +1088,13 @@ impl<'a> Reg<'a> {
                     std::mem::swap(&mut a1_prev, &mut a1_cur);
                     std::mem::swap(&mut a2_cur, &mut a2_next);
                 }
+                self.jac_pool.put(JacBufs {
+                    a1_prev,
+                    a1_cur,
+                    a2_cur,
+                    a2_next,
+                    eb,
+                });
             });
     }
 

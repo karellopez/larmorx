@@ -115,12 +115,92 @@ impl Image {
     #[inline]
     pub fn gradient(&self, p: [f64; 3]) -> [f64; 3] {
         match &self.bytes {
+            Some(b) => self.gradient_shared(p, |i| f64::from(b[i])),
+            None => self.gradient_shared(p, |i| f64::from(self.data[i])),
+        }
+    }
+
+    /// One axis's part of a trilinear sample at coordinate `c` (as [`Image::sample_by`] computes
+    /// it).
+    #[inline(always)]
+    fn axis(&self, a: usize, c: f64) -> Axis {
+        let r = c.round_ties_even();
+        let ext = self.dims[a];
+        let out = !(r >= 0.0 && r < ext as f64);
+        let mut c = c;
+        if c >= ext as f64 {
+            c = (ext - 1) as f64;
+        }
+        if c < 0.0 {
+            c = 0.0;
+        }
+        let m = (c.trunc() as usize).min(ext - 1);
+        Axis {
+            out,
+            m,
+            q: (m + 1).min(ext - 1),
+            f: c - m as f64,
+        }
+    }
+
+    /// The trilinear sample from its three axes' parts (outside: 0), the same sum as
+    /// [`Image::sample_by`].
+    #[inline(always)]
+    fn sample_axes(&self, [ax, ay, az]: [&Axis; 3], at: impl Fn(usize) -> f64) -> f64 {
+        if ax.out || ay.out || az.out {
+            return 0.0;
+        }
+        let (w, h) = (self.dims[0], self.dims[1]);
+        let ix = |x: usize, y: usize, z: usize| at(x + w * (y + h * z));
+        let (fx, fy, fz) = (ax.f, ay.f, az.f);
+        let (gx, gy, gz) = (1.0 - fx, 1.0 - fy, 1.0 - fz);
+        let (m, q) = ([ax.m, ay.m, az.m], [ax.q, ay.q, az.q]);
+        gx * gy * gz * ix(m[0], m[1], m[2])
+            + gx * gy * fz * ix(m[0], m[1], q[2])
+            + gx * fy * gz * ix(m[0], q[1], m[2])
+            + gx * fy * fz * ix(m[0], q[1], q[2])
+            + fx * gy * gz * ix(q[0], m[1], m[2])
+            + fx * gy * fz * ix(q[0], m[1], q[2])
+            + fx * fy * gz * ix(q[0], q[1], m[2])
+            + fx * fy * fz * ix(q[0], q[1], q[2])
+    }
+
+    /// [`Image::gradient_by`] with each axis's part computed once for the six samples (FREE: the
+    /// same numbers; relay 37).
+    #[inline(always)]
+    fn gradient_shared(&self, p: [f64; 3], at: impl Fn(usize) -> f64 + Copy) -> [f64; 3] {
+        let centre = [self.axis(0, p[0]), self.axis(1, p[1]), self.axis(2, p[2])];
+        let mut g = [0.0f64; 3];
+        for a in 0..3 {
+            let ext = (self.dims[a] - 1) as f64;
+            let side = |c: f64| {
+                if c >= 0.0 && c <= ext {
+                    self.axis(a, c)
+                } else {
+                    centre[a]
+                }
+            };
+            let (plus, minus) = (side(p[a] + 1.0), side(p[a] - 1.0));
+            let with = |s: &Axis| {
+                let mut v = [&centre[0], &centre[1], &centre[2]];
+                v[a] = s;
+                self.sample_axes(v, at)
+            };
+            g[a] = (with(&plus) - with(&minus)) / (2.0 * self.sizes[a]);
+        }
+        g
+    }
+
+    #[cfg(test)]
+    fn gradient_plain(&self, p: [f64; 3]) -> [f64; 3] {
+        match &self.bytes {
             Some(b) => self.gradient_by(p, |i| f64::from(b[i])),
             None => self.gradient_by(p, |i| f64::from(self.data[i])),
         }
     }
 
     #[inline(always)]
+    #[cfg(test)]
     fn gradient_by(&self, p: [f64; 3], at: impl Fn(usize) -> f64 + Copy) -> [f64; 3] {
         let mut g = [0.0f64; 3];
         for a in 0..3 {
@@ -142,6 +222,15 @@ impl Image {
         }
         g
     }
+}
+
+/// One axis's part of a trilinear sample: outside, the lower and upper voxels, the fraction.
+#[derive(Clone, Copy)]
+struct Axis {
+    out: bool,
+    m: usize,
+    q: usize,
+    f: f64,
 }
 
 /// The Gaussian kernel of `specs/freesurfer-filter.md` §9 for `sigma` (no length limit).
@@ -394,6 +483,44 @@ mod tests {
     /// The slowest axis's convolution: each output adds its taps in order from 0.0 (relay 36; a
     /// blocked version, eight output planes reading each input plane once, gave the same bits and
     /// no measurable gain): odd sizes and kernels longer than the axis (clamped ends).
+    #[test]
+    fn shared_gradient_same_bits() {
+        let dims = [9usize, 7, 6];
+        let n = dims[0] * dims[1] * dims[2];
+        let mut s = 4242u64;
+        let mut next = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let floats: Vec<f32> = (0..n).map(|i| (i % 13) as f32 * 0.37 - 1.0).collect();
+        let bytes: Vec<f32> = (0..n).map(|i| ((i * 7) % 256) as f32).collect();
+        for data in [floats, bytes] {
+            let img = super::Image::new(dims, [1.0, 1.5, 0.75], data);
+            let mut pts: Vec<[f64; 3]> = Vec::new();
+            for _ in 0..20000 {
+                pts.push([next() * 12.0 - 1.5, next() * 10.0 - 1.5, next() * 9.0 - 1.5]);
+            }
+            let edges = [
+                -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 8.0, 8.5,
+            ];
+            for &a in &edges {
+                for &b in &edges {
+                    for &c in &edges {
+                        pts.push([a, b, c]);
+                    }
+                }
+            }
+            pts.push([f64::NAN, 1.0, 1.0]);
+            pts.push([1.0, f64::INFINITY, 1.0]);
+            for p in pts {
+                let (x, y) = (img.gradient(p), img.gradient_plain(p));
+                assert_eq!(x.map(f64::to_bits), y.map(f64::to_bits), "{p:?}");
+            }
+        }
+    }
+
     #[test]
     fn register_blocks_same_bits() {
         // sizes below, at and past a block of lanes, kernels shorter and longer than the axes

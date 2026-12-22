@@ -18,6 +18,7 @@
 
 use larmorx_freesurfer_core::run::Program;
 
+pub mod mri_ca_label;
 pub mod mri_ca_normalize;
 pub mod mri_ca_register;
 pub mod mri_em_register;

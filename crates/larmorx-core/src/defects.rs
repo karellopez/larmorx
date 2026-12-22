@@ -3041,6 +3041,8 @@ defects! {
         "mri_ca_register -W with GCAM_WRITE_SAMPLES or GCAM_WRITE_LABELS and an input whose voxels are not bytes: each node's label is written as one byte inside the row's values (the wrong voxel, part of another value) in the label samples volume; corrected: the label as the voxel's value";
     FS_1423 = "FS-1423", "FreeSurfer", true,
         "mri_ca_register -renorm_map, -cross-sequence-new or -align with a previous morph (-X, -L) in a file whose name is not a morph's (a warp field named .mgh: read by its contents): the morph is taken for a linear transform by its name; -renorm_map and -align crash (status 139), -cross-sequence-new stops ('GCAsourceVoxelToPrior: needs vox-to-vox transform'); corrected: the morph used as such";
+    FS_1424 = "FS-1424", "FreeSurfer", true,
+        "smoothing an atlas's class means over its grid (mri_ca_label -align and -a): a class whose priors around it add up to about 0 is given the mean of another label (the last one smoothed at that place, or 0); corrected: the class keeps its own mean";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

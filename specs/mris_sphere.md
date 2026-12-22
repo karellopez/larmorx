@@ -39,7 +39,7 @@ standard error:
 | option | effect | message |
 |---|---|---|
 | `--help`, `--usage` | the help (§15) on standard output, status 1 | |
-| `--version` | the version line on standard error, status 1 | |
+| `--version` | `mris_sphere freesurfer 8.2.0` on standard output, status 0 (**observed**, corrected by the spec writer's relay 43) | |
 | `-dist w` | distance weight (`%f` scan; unchanged when none) | `l_dist = %2.3f` |
 | `-lm` | the binary line search (§5) | `integrating using binary search line minimization` |
 | `-avgs n` | `atoi`: smooth the original positions `n` times | `smoothing original positions %d times before computing metrics` |
@@ -55,7 +55,7 @@ standard error:
 | `-adaptive` | adaptive steps (§5) | `using adaptive time step integration` |
 | `-nbrs n` | neighbourhood size (`atoi`) | `using neighborhood size=%d` |
 | `-name s` | base name (FS-1533 at 1,024 bytes) | `using base name = %s` |
-| `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 1, ERROR_BADPARM's code as the core spec gives it) | `using tol = %2.2e` |
+| `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 252, **observed**) | `using tol = %2.2e` |
 | `-error_ratio x`, `-dt_inc x`, `-dt_dec x` | `atof` | `error_ratio=%2.3f`, `dt_increase=%2.3f`, `dt_decrease=%2.3f` |
 | `-NLAREA w`, `-PAREA w`, `-NLDIST w` | `atof` (as float) | `nlarea = %2.3f`, `parea = %2.3f`, `nldist = %2.3f` |
 | `-RADIUS r` | target radius `atof` | `target radius = %2.3f` |
@@ -92,7 +92,7 @@ spring, distance, parallel-area and area weights 0, nonlinear area weight 1, tol
 1. Prints `version: <version>` and `available threads: <n>` (the run's thread count). With an empty base name: the
    output's file name (after its last `/`, cut at its last `#`, then `@`), the part after its first `.` (none:
    `sphere`); a name part of 1,024 bytes or more: FS-1540; a base name so made of 1,024 bytes or more: FS-1539.
-2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 1); the command
+2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 255 when no file is there, 251 for a file that is no surface: **observed**; its reader's messages first); the command
    line added. With `-D x` (not FZERO): reports `disturbing vertex positions...`, the vertices disturbed by `x` (§45).
 3. Without `-q`: reports `reading original vertex positions...`; the original surface (`<surface's folder>/<lh|rh>.
    <name>`) read as the original positions with their properties (§124); a failure: status 1 after its messages.
@@ -348,6 +348,14 @@ count is remembered with its step; otherwise every 10th step after it `dt × 0.9
 count for the 27th time in a row (and the dilation still 0) widens likewise. The loop ends once the steps since the
 start exceed the limit. Then `%03d: %d negative triangles` when some remain; the log closed; the run's step count
 becomes the steps plus the count at the start.
+
+## 10a. The write and the end (added by the spec writer's relay 43)
+
+Unless `-L`: reports `writing spherical brain to <output>` and writes the surface (`specs/freesurfer-surfio.md` §82). Then
+reports `spherical transformation took %2.4f hours`; prints `FSRUNTIME@ mris_sphere %7.4f hours %d threads`, `#VMPC#
+mris_sphere VmPeak  %d` and `mris_sphere done`; status 0. **FS-1751**: an output that cannot be written gives its writer's
+messages (`error: No such file or directory`, `error: MRISwriteTriangularSurface(<output>): can't create file`), then the
+same end and **status 0 (observed)**. Default: the same lines, status 1 (rule A); `reproduce`: status 0.
 
 ## 11. Diagnostics
 

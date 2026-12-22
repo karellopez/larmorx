@@ -62,9 +62,13 @@ surface though fewer than a few hundred of its 160,000 to 344,000 faces are fold
   quick call), `-a n` (`using n_averages = %d`), `-seed n`, `-threads n` (`Setting OMP_NUM_THREADS=%d`): their
   messages on standard error in the arguments' order.
 
-**Exit statuses**: 0 after a sphere is written; 1 for the help, an unknown option, an input that cannot be read
-(`mris_sphere: could not read surface file <name>`) and an original surface that cannot be read; the options spec's §13
-for the crashes of FreeSurfer and what the default does instead. An output that cannot be written: @@NOWRITE@@
+**Exit statuses (observed)**: 0 after a sphere is written and for `--version` (`mris_sphere freesurfer 8.2.0`, standard
+output); 1 for the help, an unknown option and an original surface that cannot be read (`MRISreadOriginalProperties:
+could not read surface file <name>`); 255 for an input that is not there (`mris_sphere: could not read surface file <name>`),
+251 for one that is no surface; 252 for a number that cannot be read after `-tol`; 139 for a missing value, where the
+default gives a clear error and status 1 (the options spec's §13). **An output that cannot be written** (FS-1751): the
+writer's messages, then the usual last lines and status **0** in FreeSurfer; status 1 by default (rule A), 0 with
+`reproduce`.
 
 Other options than recon-all's: the options spec. A first clean room may answer an option it does not have yet with a
 clear error and status 1, listed in its record; the judged calls are recon-all's.

@@ -10518,8 +10518,8 @@ def _(ctx: Context) -> dict[str, Any]:
         r = lx.freesurfer.talairach_avi((ras, affine), atlas="small", atlas_dir=ctx.dir / "atlas",
                                         n_threads=3)  # fmt: skip
     notices = [w.message for w in caught if isinstance(w.message, lx.UpstreamDefectWarning)]
-    folder = re.search(r"\S*larmorx-talairach-\w+", r.log)
-    folders = (ctx.dir / "atlas", folder.group() if folder else ctx.dir)
+    folder = re.search(r"--i (.*)[/\\]input\.mgh --xfm", r.log)  # (the call's temporary folder)
+    folders = (ctx.dir / "atlas", folder.group(1) if folder else ctx.dir)
     return {
         "xfm": r.xfm,
         "voxel_map": r.voxel_map,

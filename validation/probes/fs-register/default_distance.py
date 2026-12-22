@@ -13,8 +13,7 @@ mode gives bit for bit, ``replay.py``):
 - ``percent-<seed>``: the same for 1 % of the vertices;
 - ``libm-<function>`` (with ``--flip-build``): FreeSurfer's result with ONE C library function correctly
   rounded. That build is a copy of the sources whose ``Libm`` (``larmorx_core::math::choice``) takes the
-  other choice for the functions named in ``LXFLIP``; it is made by hand for this measurement and not
-  kept in the repository (``README.md`` says how).
+  other choice for the functions named in ``LXFLIP`` (``libm-flip.patch``; its head says how).
 
 For each: the distance vertex by vertex (mean, 99 %, largest), and what reaches the user of
 recon-all: the official ``mris_ca_label`` run on the sphere (recon-all's own call for ``aparc``), and

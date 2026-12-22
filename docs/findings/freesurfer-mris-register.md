@@ -113,28 +113,51 @@ number is the same, bit for bit, because every value is made by the same operati
   vertices, projects every vertex as FreeSurfer does (one whose rounding moves it counts as moved) and looks again only at the faces of
   the vertices that moved. A step that would do more than compute (a face without an area, a vanishing normal) goes through the surface.
 
+Memory: the arrays would add some 40 MiB to a surface; while they hold, the copy that the surface's own computation keeps for its
+next call is dropped, the corners' room is given back before the averaging, and the threads' averaging buffers are made by the calling thread (what
+a thread allocates itself stays with the C library's pool of that thread, step after step: 20 MiB at 8 threads).
+
 `tests/compact_steps.rs` holds each of them beside the surface's own steps (the way FreeSurfer computes them, still in the code for every
 call the compact arrays do not serve).
 
 `mris_sphere`, `mris_inflate` and `mris_fix_topology` use the same integration: they get the averaging, and `mris_sphere` the removal
 too; their recorded steps are reproduced as before.
 
-## 6. Numbers (relay 78, 2026-12-22)
+## 6. Numbers (relays 78 and 79, 2026-12-22 and 23)
+
+The record: `docs/validation/freesurfer-mris-register.md`.
 
 - **Pieces** (`validation/probes/fs-register/pieces.py`, FreeSurfer's library called function by function): the map, its blurs
   (a kept weight table included), the way back, the correlation's error and gradient, the best rotation: 72 synthetic spheres
-  and four recorded hemispheres, every byte the same.
-- **recon-all's call**: the 12 recorded classic hemispheres reproduced bit for bit with the same messages (`replay.py`, one thread
-  against recordings made at four). FreeSurfer's own recordings at one and four threads are the same files on all six heads.
-- **Options**: 67 calls on a subject of 162 vertices against the official program (`prog.py --extra`): 64 the same (status, messages,
-  files); the three others are FreeSurfer's crashes with long-range distances (FS-1760).
-- **The result hangs on last bits.** With the input's coordinates each moved by one last bit, ds000228's right hemisphere ends 0.034,
-  0.11 and 0.26 mm away on average (three draws; at most 1.7 mm; `spread.py`). The port's default mode (correctly rounded `atan2f`,
-  `sin`, `cos`, `exp`; no defect is corrected on this call) lies 0.022 mm away on average on the left hemisphere (at most 0.74) and
-  0.65 mm on the right (99 % within 2.1, at most 4.2): of the same kind, but larger than the three draws there. More draws and
-  hemispheres are needed before the default can be called within the program's spread.
-- **Speed** on ds000228's left hemisphere, FreeSurfer and the port one after the other in one box (one round each, other agents'
-  work beside them, loads 46 to 75: a first estimate, not final figures): one thread 512.2 and 497.9 s (processor time 482 and
-  486 s: no faster there), 4 threads 527.5 and 470.0 s, 8 threads 503.6 and 367.7 s (processor time 1,959 and 886 s). Most of the
-  time is the gradients' averaging (31 %) and the metric properties (35 %), both the library's.
-- **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 207.8 (default mode 208.7).
+  and four recorded hemispheres, every byte the same (relay 78); 20 more spheres and the four hemispheres again after the sampler of section 5.
+- **recon-all's call**: the 24 recorded hemispheres of both streams reproduced bit for bit with the same messages (`replay.py`, one thread
+  against recordings made at four). FreeSurfer's own recordings at one and four threads hold the same surfaces on all six heads.
+- **Options**: 108 calls on a subject of 162 vertices against the official program (`prog.py --extra`): 104 the same (status, messages,
+  files); the four others are FreeSurfer's crashes (long-range distances, FS-1760, three; `-vsmooth`'s end, FS-1761, after the same
+  surface). `-w`: five calls, every file the same.
+- **Speed** on ds000228's left hemisphere, FreeSurfer and the port one after the other in one box (one round each, other work on
+  the machine, loads 30 to 41 of 32 threads: a first estimate, not final figures): one thread 455 and 102 s, 4 threads 280 and
+  47 s, 8 threads 295 and 66 s (processor time 426 and 100, 687 and 125, 1,146 and 165 s). Relay 78's port took 498, 470 and 368 s.
+- **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 247.5. The whole call on
+  ds000228: 229, 228 and 227 MiB at 1, 4 and 8 threads, the port 240, 246 and 247.
+
+## 7. How far the default lies from FreeSurfer's result
+
+No defect is corrected on recon-all's call: the default differs from `reproduce` by its functions only (correctly rounded
+`atan2f`, `sin`, `cos`, `sinf`, `cosf` and the blur's `exp`; the area error's exponential and logarithm are glibc's in both modes).
+`validation/probes/fs-register/default_distance.py` on the six classic heads, both hemispheres, against FreeSurfer's own
+result when ONE vertex of `?h.sphere`, or 1 % of them, moves by one last bit (three draws each); the table is in the record.
+
+| | Results | Mean distance, mm: median (largest) | `aparc` labels that change, %: median (largest) |
+|---|---|---|---|
+| the default | 12 | 0.202 (0.786) | 0.96 (2.18) |
+| FreeSurfer, one vertex moved by a last bit | 36 | 0.203 (1.66) | 0.98 (4.11) |
+| FreeSurfer, 1 % of the vertices moved by a last bit | 36 | 0.223 (0.929) | 0.97 (2.57) |
+
+- The default is one more draw of the same kind: in 11 of the 12 hemispheres its mean distance is below the largest of the
+  hemisphere's own six draws; above it only on ds000228's right one (0.651 against 0.518 mm), relay 78's example.
+- **One function makes the whole difference: `atan2f`** (a vertex's place on the map). With `atan2f` alone correctly rounded, the result
+  is the default's, to the same mean, on the six hemispheres measured; `sin`, `cos`, `sinf`, `cosf` and `exp` alone change no bit of it.
+- What makes it large is not the function but the program: a line minimization chooses between steps by comparing errors, and
+  the 16,384 averages spread what one vertex does over the hemisphere; one last bit in one vertex of 120,000 moves the end by as much.
+  About one vertex in a hundred then gets another `aparc` label, at the borders of the regions.

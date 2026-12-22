@@ -18,6 +18,12 @@ them.
 `prog.py --extra` ends with `COMPARE-FAIL 4`: `-vnum`, `-distances` and `-multi_scale` crash FreeSurfer on a small surface
 (FS-1760), and `-vsmooth` makes it abort at its end (FS-1761; the surface it wrote first is the port's).
 
-`default_distance.py`'s `libm-*` results need a build of its own (`--flip-build`): a copy of the sources in which each function of
+`default_distance.py`'s `libm-*` results need a build of its own (`--flip-build`), in which each function of
 `larmorx_core::math::choice`'s `Libm` takes the other choice (correctly rounded for glibc's) when its name is in the variable
-`LXFLIP` (one line in each `choose32` and `choose64` call). It is not kept in the repository.
+`LXFLIP`: `libm-flip.patch` on a copy of the sources (its head says how). The area error's exponential and logarithm are glibc's in
+both modes (`areaterms.rs`), so they are no part of the default's distance.
+
+| Other files | What |
+|---|---|
+| `record.py` | `docs/validation/freesurfer-mris-register.{json,md}` from the logs of the scripts above |
+| `libm-flip.patch` | the build above |

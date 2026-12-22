@@ -107,6 +107,8 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         };
         (status, r.lost, r.flushed)
     };
+    // a crash or an abort (`reproduce`, here or in the library) loses the unwritten output
+    let lost = lost || status == 134 || status == 139;
     let keep = if lost && g.notices.reproduce() {
         flushed + (cout.len() - flushed) / STDOUT_BUFFER * STDOUT_BUFFER
     } else {
@@ -158,8 +160,8 @@ fn print_usage(out: &mut dyn Write) {
     let _ = out.write_all(
         b"\n\
 PROGRAM: mris_autodet_gwstats\n\
-Manages the computation of the gray/white statistics used to place the \n\
-  white and pial surfaces (currently in MRIScomputeBorderValues()\n \
+Manages the computation of the gray/white statistics used to place the \n  \
+white and pial surfaces (currently in MRIScomputeBorderValues()\n \
 --o outputfile : output text file with stats\n \
 --i  T1wvolume (usually brain.finalsurfs.mgz)\n \
 --wm wmvolume  (usually wm.mgz)\n \

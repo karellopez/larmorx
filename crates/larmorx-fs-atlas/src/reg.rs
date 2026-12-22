@@ -517,15 +517,15 @@ impl<'a> Reg<'a> {
             crate::smooth::displacements(p, &self.orig, &mut disp);
         }
         let this = &*self;
-        let dsp = &disp;
+        // the displacements when this energy computes the smoothness sum
+        let dsp = do_smooth.then_some(&disp);
         let parts: Vec<[f64; 4]> = match src {
             Src::Pos(p) => (0..nx)
                 .into_par_iter()
                 .map(|x| {
                     let mut b = this.slab_pool.take(|| SlabBufs::new(ny, nz));
                     let barrier = known.is_none();
-                    let r =
-                        this.energy_slab(x, this.planes(p, x), w, do_smooth, barrier, dsp, &mut b);
+                    let r = this.energy_slab(x, this.planes(p, x), w, dsp, barrier, &mut b);
                     this.slab_pool.put(b);
                     r
                 })
@@ -563,15 +563,7 @@ impl<'a> Reg<'a> {
                         for x in x0..x1 {
                             let pv: &[P3] = if x > 0 { &prev } else { &[] };
                             let nv: &[P3] = if x + 1 < nx { &next } else { &[] };
-                            out.push(this.energy_slab(
-                                x,
-                                [pv, &cur, nv],
-                                w,
-                                do_smooth,
-                                true,
-                                dsp,
-                                &mut b,
-                            ));
+                            out.push(this.energy_slab(x, [pv, &cur, nv], w, dsp, true, &mut b));
                             std::mem::swap(&mut prev, &mut cur);
                             std::mem::swap(&mut cur, &mut next);
                             if x + 1 < x1 && x + 2 < nx {
@@ -616,19 +608,19 @@ impl<'a> Reg<'a> {
     }
 
     /// Slab `x`'s partial sums `[likelihood, barrier, smoothness, negative nodes]` (the barrier
-    /// and the negative nodes 0 without `barrier`) from the
-    /// positions of slabs `x - 1`, `x` and `x + 1` (`planes`; empty past the grid), each sum in
-    /// node order: the likelihood row by row, the two volumes of a row's nodes, the barrier's
-    /// arguments (their exponentials taken for the slab at once, the terms added in node order:
-    /// FREE, the same values in the same order as one node at a time), the smoothness row.
+    /// and the negative nodes 0 without `barrier`, the smoothness 0 without the displacements
+    /// `smooth`) from the positions of slabs `x - 1`, `x` and `x + 1` (`planes`; empty past the
+    /// grid), each sum in node order: the likelihood row by row, the two volumes of a row's nodes,
+    /// the barrier's arguments (their exponentials taken for the slab at once, the terms added in
+    /// node order: FREE, the same values in the same order as one node at a time), the
+    /// smoothness row.
     fn energy_slab(
         &self,
         x: usize,
         [prev, cur, next]: [&[P3]; 3],
         w: &Weights,
-        do_smooth: bool,
+        smooth: Option<&crate::smooth::Soa>,
         barrier: bool,
-        dsp: &crate::smooth::Soa,
         b: &mut SlabBufs,
     ) -> [f64; 4] {
         let [_, ny, nz] = self.dims;
@@ -677,7 +669,7 @@ impl<'a> Reg<'a> {
             }
             neg += nr as f64;
             // smoothness: the row's sums (FREE: crate::smooth's layout), added in node order
-            if do_smooth {
+            if let Some(dsp) = smooth {
                 crate::smooth::row::<_, 4>(
                     [x, y],
                     self.dims,

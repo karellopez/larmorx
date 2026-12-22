@@ -1251,7 +1251,7 @@ mod tests {
                     z ^= z << 13;
                     z ^= z >> 7;
                     z ^= z << 17;
-                    z % 9 == 0
+                    z.is_multiple_of(9)
                 })
                 .collect();
             let [nx, ny, nz] = dims;

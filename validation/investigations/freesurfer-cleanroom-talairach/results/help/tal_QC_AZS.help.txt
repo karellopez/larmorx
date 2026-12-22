@@ -1,0 +1,5 @@
+exit 255
+--- standard output
+logfile=--help
+tal_QC_AZS: --help not found
+--- standard error

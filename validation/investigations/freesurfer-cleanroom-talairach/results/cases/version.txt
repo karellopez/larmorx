@@ -1,0 +1,7 @@
+talairach_avi --version
+exit 0
+--- standard output
+talairach_avi 8.2.0
+mri_convert --version 
+mri_convert freesurfer 8.2.0
+--- standard error

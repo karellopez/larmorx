@@ -1,0 +1,1724 @@
+{
+ "ds000005-sub-01/recorded": {
+  "head": "ds000005-sub-01",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 1.33,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "e15ed50ed10e2d1b7057177c8594d577d4d678cbb9069ffe00ed0df5ed1acbf2",
+     "transforms/talairach.auto.xfm": "a7fa0af610e7368d1c977caadec4554df2b38a0fce00dada33f3d61fb5935750",
+     "transforms/talairach.auto.xfm.lta": "759fa4b098a8c71b70c045c44bc65c18682c074ba418753d956bd0ccd396b54d",
+     "transforms/talairach_avi.log": "e48d3fa99ea033ad22575d8dc0e6a0290e42203ca58bcabf8d162243e2f08fbc",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "a02e4909a423ca25806b22e5e064e4ac32d5bbcd44e62dbe09cf0863866a8fe7"
+    },
+    "xfm": [
+     [
+      1.094526,
+      0.006521,
+      -0.002784,
+      2.863556
+     ],
+     [
+      -0.047696,
+      1.017984,
+      0.452201,
+      14.215698
+     ],
+     [
+      0.004651,
+      -0.422104,
+      1.189865,
+      3.431778
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p1": {
+  "head": "ds000005-sub-01",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.66,
+    "cpu_seconds": 20.4,
+    "files": {
+     "orig_nu.mgz": "6a91526d2b5b1ed040d3d0bb9bb524b1370ca632470752e2686cf36319a34c74",
+     "transforms/talairach.auto.xfm": "1a374416685afed81483aff63485896d8a3a51d087d145108cf8ac4caffb9eea",
+     "transforms/talairach.auto.xfm.lta": "356d3b508d433771648bd812205ef31db56848f85696f17aedc9bc2fcb274d71",
+     "transforms/talairach_avi.log": "4caa7b09780f907f5f4af33427bc81b61811cb8d8a0174b8881f7345ac4667b8",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "d08565d1d644f0e56216290dc99d77049862448f6a78bbe013bf924b1e3e82cb"
+    },
+    "xfm": [
+     [
+      1.094473,
+      0.006502,
+      -0.002781,
+      2.863251
+     ],
+     [
+      -0.047566,
+      1.017984,
+      0.452241,
+      14.216354
+     ],
+     [
+      0.004545,
+      -0.422063,
+      1.189974,
+      3.433167
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p2": {
+  "head": "ds000005-sub-01",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 25.0,
+    "cpu_seconds": 18.24,
+    "files": {
+     "orig_nu.mgz": "e9bc9068e99b5e5069106ccd941138b4ec70a59e9909b451ca90d9e442037f1b",
+     "transforms/talairach.auto.xfm": "fdafa3fba249307cfd2d168a739a4feacdb8b4614aee8c6c222089c1d2af7025",
+     "transforms/talairach.auto.xfm.lta": "885ddc6f689e5ba4be9bd25f1e64ec0a1da953d4fcbf1d6f36a6cdf414256c6f",
+     "transforms/talairach_avi.log": "a94ccf2f5e1ed8e9c2be7cdfa751d4218550974d10a8d77cf310458f88222081",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "b9fd0fac227eb8824a11b26d5f7a7ccee29b638b1ecb1bab384136638d159956"
+    },
+    "xfm": [
+     [
+      1.094547,
+      0.006531,
+      -0.002618,
+      2.863419
+     ],
+     [
+      -0.047435,
+      1.018067,
+      0.452239,
+      14.219589
+     ],
+     [
+      0.004535,
+      -0.422097,
+      1.189872,
+      3.432144
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p3": {
+  "head": "ds000005-sub-01",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.09,
+    "cpu_seconds": 19.34,
+    "files": {
+     "orig_nu.mgz": "9cccd1c6530069eb501fea2b182279e208211e06d793409efc7e603c50a165ac",
+     "transforms/talairach.auto.xfm": "c392456993dba13ae0122b31dc51fd930ded57f67f7ad2d01763b6f2a0fcc71f",
+     "transforms/talairach.auto.xfm.lta": "20141565ddf03ebf9ac818bb673b9bf2a36054c46decf3ec2d779fa8965bfdd8",
+     "transforms/talairach_avi.log": "dae444737bbaa2f790eef2ad423bdca2c7a6f7053ad1eba8d0724120270d3417",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "33f0ac156ee296bdbeefff6258645eaa8da1831a021b2ffd11d7cd1288164f99"
+    },
+    "xfm": [
+     [
+      1.094505,
+      0.006507,
+      -0.002749,
+      2.861786
+     ],
+     [
+      -0.047355,
+      1.017963,
+      0.452159,
+      14.217575
+     ],
+     [
+      0.004463,
+      -0.422107,
+      1.18994,
+      3.431061
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p4": {
+  "head": "ds000005-sub-01",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.58,
+    "cpu_seconds": 15.29,
+    "files": {
+     "orig_nu.mgz": "3b74d28c6b5c63ed2e8669c0a02151ae6121fb7a8ec224125d79275cb805ae00",
+     "transforms/talairach.auto.xfm": "c378c83ec144d4c5b6054e768f44044e5762bcee5c0b6b1452b2bd75ba9dce9d",
+     "transforms/talairach.auto.xfm.lta": "1b15f5b2334959bf1f1cd37da2485e307f71d6311a87801aa6cf44f0aba059ba",
+     "transforms/talairach_avi.log": "b9af1625c14e9817533328b67555ad470a51ffa48d65e65697ad2b860d2b64c9",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "44fc83380eb7faa23e358be99d708de811cd6c5f95e4ef087ef8c7f9d3cc1e32"
+    },
+    "xfm": [
+     [
+      1.094424,
+      0.006486,
+      -0.002793,
+      2.864639
+     ],
+     [
+      -0.047114,
+      1.018064,
+      0.452397,
+      14.226974
+     ],
+     [
+      0.00437,
+      -0.422109,
+      1.18985,
+      3.4263
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p5": {
+  "head": "ds000005-sub-01",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.75,
+    "cpu_seconds": 13.5,
+    "files": {
+     "orig_nu.mgz": "0240bd258cce219f1c99b71298522d919c3fdd0f07b378196ea2a3ae85ccab0f",
+     "transforms/talairach.auto.xfm": "4d8332d6c0b799449fe46695eceb82c39493f8fcca4f4532d6fa2a26d34ee17b",
+     "transforms/talairach.auto.xfm.lta": "27d6d6aba82889bea13e9f2ec3f8ded5a6a8c6dbaf4a65d4ca014d6e3b1658dd",
+     "transforms/talairach_avi.log": "d6c5c25345afb92a092290390f929a37552819cb25767fa6baf715cc7677d68a",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "d44668d4809dd8ffec1f1eac69250c00bd58afde81723597def2409d6c6c2b10"
+    },
+    "xfm": [
+     [
+      1.094432,
+      0.006513,
+      -0.002682,
+      2.861908
+     ],
+     [
+      -0.047626,
+      1.017911,
+      0.452114,
+      14.209686
+     ],
+     [
+      0.004611,
+      -0.422019,
+      1.190023,
+      3.436859
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000005-sub-01/p6": {
+  "head": "ds000005-sub-01",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 64.68,
+    "cpu_seconds": 13.6,
+    "files": {
+     "orig_nu.mgz": "89335ffda223a2b76cc44df8c9f6b76cd576fa8262edd866ff20e2c9e10facbc",
+     "transforms/talairach.auto.xfm": "8479e046f6ddac9f30a946171dc8fb6733c09a1f220d18c403146e587bfb99b9",
+     "transforms/talairach.auto.xfm.lta": "e06db3b4ef73e9f7df60cad1762035eb7d91406ee493de361f16f0b41a552442",
+     "transforms/talairach_avi.log": "c669ea66c4d6a6a44c42567d1bfa64cd8f322e4f88f5c22bd1acee402c9a05e0",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "954f38a810bcc657c2182bbee711c88ddfee980675377c73ce0e801fe8433a08"
+    },
+    "xfm": [
+     [
+      1.094515,
+      0.006544,
+      -0.002738,
+      2.863327
+     ],
+     [
+      -0.047255,
+      1.017997,
+      0.452136,
+      14.216599
+     ],
+     [
+      0.004436,
+      -0.422073,
+      1.189943,
+      3.43071
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/recorded": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 0.06,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "2187d9848274d1686b3d823d0cfe4675b90777ca4abfc4c8889c9db050782cac",
+     "transforms/talairach.auto.xfm": "c2c7e27c3e1592b31e4294414d02ad0bd6c33b2f98e335fd05aeccc8a892bffa",
+     "transforms/talairach.auto.xfm.lta": "f86eac53895dba31a553de90a822eefd40a2b4b056358a9897f4c8b096a3725e",
+     "transforms/talairach_avi.log": "d19ada70e3bbc595981987a9595c035534cfd961d60e92bb606a7258b7830a11",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "d92ee0844807a6b7272b8bb5293a052f9405ba522f795844351b79410489746c"
+    },
+    "xfm": [
+     [
+      1.095197,
+      0.176918,
+      0.140001,
+      2.531235
+     ],
+     [
+      -0.21238,
+      1.04634,
+      0.46167,
+      -19.856903
+     ],
+     [
+      -0.076097,
+      -0.465495,
+      1.105325,
+      42.279976
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p1": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 33.77,
+    "cpu_seconds": 25.01,
+    "files": {
+     "orig_nu.mgz": "cad5b87ad475c28f72a118ea368c98eb54d9864d9998905b66e815f068e7e4d4",
+     "transforms/talairach.auto.xfm": "01cc5bc2ebf5ab79d86e6be1f769af39b7232b22f6ac730bae6bb251eb4454eb",
+     "transforms/talairach.auto.xfm.lta": "99b90a7c12bd069c430e7bae22df67b6376a16669f36ae3916fd7823aa67b00b",
+     "transforms/talairach_avi.log": "f18e491fff989b8b42372d7b03102f3f2f9ad34dc71053b39a1574537763dcfa",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "dde30383676f5d9580570cd7fc60d7178d8901d1095b5cd1e3931e842ecd81d5"
+    },
+    "xfm": [
+     [
+      1.095144,
+      0.176819,
+      0.139961,
+      2.531021
+     ],
+     [
+      -0.212453,
+      1.046314,
+      0.461598,
+      -19.857948
+     ],
+     [
+      -0.076097,
+      -0.465394,
+      1.105382,
+      42.279266
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p2": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 62.72,
+    "cpu_seconds": 22.2,
+    "files": {
+     "orig_nu.mgz": "07d04e8c103ac66428efd6cd207c20b2dbcbf167e7d9a6c7f9c28628d1ce276e",
+     "transforms/talairach.auto.xfm": "7f068a6eedb4f273286f2e25600ca912f12fdb2034a4dae7b89bb143f248b088",
+     "transforms/talairach.auto.xfm.lta": "3a6f97dd625520e1e7a689694ab5beb0682fdedeadd86553c50b9f6f0f5edb1d",
+     "transforms/talairach_avi.log": "32eb11f0a937a09e82444848b14c251bb86318fa19cc7ba22a075d302663bcee",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "4dc6255383e3d96c65aa11a820dfec6a62e613e6e5dfa4390d95276aaaa3577b"
+    },
+    "xfm": [
+     [
+      1.095043,
+      0.176833,
+      0.139987,
+      2.532135
+     ],
+     [
+      -0.212351,
+      1.046181,
+      0.461703,
+      -19.852242
+     ],
+     [
+      -0.076148,
+      -0.465413,
+      1.105384,
+      42.282654
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p3": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 31.5,
+    "cpu_seconds": 21.19,
+    "files": {
+     "orig_nu.mgz": "d828ff4ae5d0ecc49ea86c26ba60a4ab0e3f041099e475394058ebc9cf70e34b",
+     "transforms/talairach.auto.xfm": "bfcc3cd1eee31ba383c6d77d0188efef0b6546870be57085b1cda5449aeb24a8",
+     "transforms/talairach.auto.xfm.lta": "ba0cabc2c1aca59c931c187196c85b40b470a8f8ddf1a31e8fb924844c2a1566",
+     "transforms/talairach_avi.log": "6109dd3d86b4484b5bd83674e38c3d870f76ea805af739fc31c0a9a9dcf66c0f",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "8c7d6ff9f84f69e1e60036a8720aa356c99195b389323e64b28e9242964cc3ef"
+    },
+    "xfm": [
+     [
+      1.095139,
+      0.176981,
+      0.139822,
+      2.52504
+     ],
+     [
+      -0.212519,
+      1.046236,
+      0.461721,
+      -19.851265
+     ],
+     [
+      -0.075926,
+      -0.465349,
+      1.105368,
+      42.28125
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p4": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.47,
+    "cpu_seconds": 20.38,
+    "files": {
+     "orig_nu.mgz": "cd8126445be0678ac5c5283e0ac4c0503ca37b858a2a75e0d0496da262f26788",
+     "transforms/talairach.auto.xfm": "e5417d2ca2815406d50788f4d3f54bd2e00b546fc449afb2181bf611ea29185a",
+     "transforms/talairach.auto.xfm.lta": "f20cf0faf83e9b9247248f1cf1b75a0a6e5a2e9756ecab560df78ee543de7745",
+     "transforms/talairach_avi.log": "483093f135c5a099af6141c7a792e221b0e270783e51b12c25095d055ed762f4",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "3a8e7fb7cfe9a501daf13dad1553fe31d647ab831b84420232d950bde314fcb2"
+    },
+    "xfm": [
+     [
+      1.095167,
+      0.176907,
+      0.139964,
+      2.531555
+     ],
+     [
+      -0.212212,
+      1.046269,
+      0.461749,
+      -19.849922
+     ],
+     [
+      -0.076086,
+      -0.465387,
+      1.105446,
+      42.2808
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p5": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.78,
+    "cpu_seconds": 17.83,
+    "files": {
+     "orig_nu.mgz": "7e7fb0c995451334c055c99708534d97169b0949a0700ae332aae1722dc45031",
+     "transforms/talairach.auto.xfm": "ff37e3e3e7edf7f3c305fa0cb280c36caf18ec2af7257a760d3e05ef2817183f",
+     "transforms/talairach.auto.xfm.lta": "dc838df4b3af4164362618470326ae22c5a9fef4550ea68bf85b6fe5898ece98",
+     "transforms/talairach_avi.log": "3c183343176f2259c9108e81f6b7dc53e49fdeecdf5abaecfbb9ef5b009d5fe2",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "94e268fc1051da8d1fa91cc52cddaf3ae689a28033dfa80dc1213ed1fea1e363"
+    },
+    "xfm": [
+     [
+      1.095138,
+      0.17685,
+      0.139924,
+      2.53125
+     ],
+     [
+      -0.212353,
+      1.046342,
+      0.461581,
+      -19.86174
+     ],
+     [
+      -0.076151,
+      -0.465362,
+      1.10539,
+      42.28215
+     ]
+    ]
+   }
+  ]
+ },
+ "ds000228-sub-pixar008/p6": {
+  "head": "ds000228-sub-pixar008",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.04,
+    "cpu_seconds": 17.2,
+    "files": {
+     "orig_nu.mgz": "3770df4ebb2517064db9ce98eab8958869ce2eec9102f73418a3ebe5eed421ae",
+     "transforms/talairach.auto.xfm": "efcda5c07986853dd8f7c2762cdc2f105e40d7fa4339a60167f42beaaf2e06a0",
+     "transforms/talairach.auto.xfm.lta": "355bd069f57f4716db63a67827f4749974ca2764fdb9507b742997cef92339b1",
+     "transforms/talairach_avi.log": "10f138df87a14f1805cfa6e4596e557c0a8ff2e30b4ce9eb006d3fa8e6fe2a47",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "b2694275e7ee57e68fa93038ad5f62fead0ec61326705ce26116f30fabb9a4f0"
+    },
+    "xfm": [
+     [
+      1.095133,
+      0.176836,
+      0.140069,
+      2.53508
+     ],
+     [
+      -0.212337,
+      1.046333,
+      0.461544,
+      -19.858879
+     ],
+     [
+      -0.07619,
+      -0.465443,
+      1.105376,
+      42.280838
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/recorded": {
+  "head": "ds002422-sub-02",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 0.04,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "8885cf245dd7274d122d440b6f7141b0e975df7a31561ebfdfee36c88f1e7645",
+     "transforms/talairach.auto.xfm": "c8469dec75e25713d58e516209c61a640cd3cc2fb2e44049272ad0974ef98971",
+     "transforms/talairach.auto.xfm.lta": "704d70646a14c942851bfd439f535d37c27b3f283fd6cdae473e256b283efa28",
+     "transforms/talairach_avi.log": "80735fa05e484a69ca0ed7c4164f7311592775dffd208376a980e164b23df8d1",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "7be360b33484e51459156170c56b1241fdd15f6bfd179db03f67c7c320aae2b5"
+    },
+    "xfm": [
+     [
+      0.967427,
+      0.011939,
+      -0.052248,
+      2.522423
+     ],
+     [
+      -0.039646,
+      1.004244,
+      0.07843,
+      3.091324
+     ],
+     [
+      0.062508,
+      -0.074396,
+      1.049428,
+      -10.282379
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p1": {
+  "head": "ds002422-sub-02",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 21.53,
+    "cpu_seconds": 14.21,
+    "files": {
+     "orig_nu.mgz": "48a0b991739c94a84902d0d767fa5b73cdc9b9aaf670294b6e61d7c976d21440",
+     "transforms/talairach.auto.xfm": "4a8f149617b7428dbc803154423ec04a0f32683e131d1a1dde3b66929349fcc5",
+     "transforms/talairach.auto.xfm.lta": "fc645b9bf605954db67f1df4d8e1822afc13fd0f262d03c30d11f7cc2e876746",
+     "transforms/talairach_avi.log": "1bd5ad02cbf710cafdd65116b278314cda340885ce820274e79cf4f66b7f2a44",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "339cc0100628b191fcc7a53b002eac7c746bce64a5440e45387ccc392751099a"
+    },
+    "xfm": [
+     [
+      0.967397,
+      0.011931,
+      -0.052223,
+      2.522804
+     ],
+     [
+      -0.039545,
+      1.004226,
+      0.078411,
+      3.091324
+     ],
+     [
+      0.062571,
+      -0.074349,
+      1.04941,
+      -10.285202
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p2": {
+  "head": "ds002422-sub-02",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 22.44,
+    "cpu_seconds": 16.35,
+    "files": {
+     "orig_nu.mgz": "70e5d14c595d0f5c795eb6855ba9bcc8ae67ced1a138ae587412753df46ad577",
+     "transforms/talairach.auto.xfm": "e9a6dddb05b8baeeedcc5a36986cfee00f361c53dfcaad533e5db749e0cbc727",
+     "transforms/talairach.auto.xfm.lta": "44bb582e5bef9f093b865c5d2477d5ce9e56eeaa2d4a28f89a270b1460ca3d95",
+     "transforms/talairach_avi.log": "1304fed7234001457b9ef7a008c8c05f1919f05f6043f0bc7a59390610b17d24",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "3f3d35f7a8a2869707c2b037d646583ec663fa496372502baca544be935e3afe"
+    },
+    "xfm": [
+     [
+      0.967431,
+      0.011925,
+      -0.052222,
+      2.523567
+     ],
+     [
+      -0.039487,
+      1.004202,
+      0.078391,
+      3.090485
+     ],
+     [
+      0.062545,
+      -0.074392,
+      1.049421,
+      -10.280739
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p3": {
+  "head": "ds002422-sub-02",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.88,
+    "cpu_seconds": 16.22,
+    "files": {
+     "orig_nu.mgz": "ac658c4c95713320ac1bc95031e27c85375351d0256fd55d5d6aa49d94f7fd95",
+     "transforms/talairach.auto.xfm": "1a5ddb50c2c339e98c95f597a66298469f0cfae166433ad0cb5933aeae92e48e",
+     "transforms/talairach.auto.xfm.lta": "29f578175dd5f873ecf92e88d1213655538273f45e5a44efa8f12ccdd1ee3081",
+     "transforms/talairach_avi.log": "5f6d6d4c2c87d532ba18de4442a6806965712e3d5ae36da7e9f5bc01469d294e",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "4223eef90624839f6670e2212234813c04f0e8eb2082b5686542f152dd768632"
+    },
+    "xfm": [
+     [
+      0.96747,
+      0.01195,
+      -0.052232,
+      2.525665
+     ],
+     [
+      -0.039586,
+      1.004192,
+      0.078558,
+      3.09111
+     ],
+     [
+      0.062543,
+      -0.074373,
+      1.049315,
+      -10.288635
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p4": {
+  "head": "ds002422-sub-02",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.26,
+    "cpu_seconds": 17.2,
+    "files": {
+     "orig_nu.mgz": "6b901032ae9a413074b4b2c5cbdab9060742c2c97cc8ec309a214e5d5244c886",
+     "transforms/talairach.auto.xfm": "f702805b367912a7de524776038889dd87451fff854639c71572eea730e10f60",
+     "transforms/talairach.auto.xfm.lta": "60c7accdbe769825a3a5a50558f8884302b7bd8454cbd567535aa53c83d93921",
+     "transforms/talairach_avi.log": "b6d4671e2196b2a945c70eca8eca2243c7c4c477f57de4da2fd5467f40d24e66",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "61eccfc70571fdc650cb53ee14f69d41826470a0d28dd82606d3234bf9c0dfe7"
+    },
+    "xfm": [
+     [
+      0.967399,
+      0.011906,
+      -0.052193,
+      2.520973
+     ],
+     [
+      -0.039567,
+      1.004234,
+      0.078255,
+      3.089874
+     ],
+     [
+      0.062543,
+      -0.074326,
+      1.049276,
+      -10.283417
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p5": {
+  "head": "ds002422-sub-02",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.76,
+    "cpu_seconds": 17.65,
+    "files": {
+     "orig_nu.mgz": "500aecb7252348dca8fd115135f1408c27b70720c949a745d7243687e1087698",
+     "transforms/talairach.auto.xfm": "a42607511d37381c4255b700249cc22ca94e300f059c6b27556084ec00c1fdbd",
+     "transforms/talairach.auto.xfm.lta": "293a5a95fb40de1b8f3779597da8e62b118cdcffcadc858cc166789028fac831",
+     "transforms/talairach_avi.log": "0735dd3947e73e061889e54d55943a4fe463351274ad24d6756e3b5706c0bf23",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "3e7fc15bfc9bcd324435443c9c6d215279cbf2b71012235206cac22eaad13c61"
+    },
+    "xfm": [
+     [
+      0.967427,
+      0.01191,
+      -0.052168,
+      2.525467
+     ],
+     [
+      -0.039555,
+      1.004212,
+      0.078349,
+      3.088959
+     ],
+     [
+      0.062536,
+      -0.074361,
+      1.049349,
+      -10.285423
+     ]
+    ]
+   }
+  ]
+ },
+ "ds002422-sub-02/p6": {
+  "head": "ds002422-sub-02",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 25.24,
+    "cpu_seconds": 18.68,
+    "files": {
+     "orig_nu.mgz": "c42a47680480e4d5d6c94dd256a1ad7ba7e66503010581d758f885ac22d98e74",
+     "transforms/talairach.auto.xfm": "45ed8296a6c2dbb30ec70d6e933a146a40453c2d4d9acf8337107505a2067767",
+     "transforms/talairach.auto.xfm.lta": "d25b1ad38103cd66304897e571142bd94508d69e5d30ac14315c3a14821eec14",
+     "transforms/talairach_avi.log": "2b7eeb95df936f3b770bcae13b601ccc11be6a1ca595e4116fb0bc5e5b017ebf",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "e31e0f8555474dc67a93a669edae5ad8242a092c661181a93f395f1219f857e1"
+    },
+    "xfm": [
+     [
+      0.967425,
+      0.011925,
+      -0.052212,
+      2.522133
+     ],
+     [
+      -0.039537,
+      1.004197,
+      0.078427,
+      3.08902
+     ],
+     [
+      0.062564,
+      -0.074393,
+      1.049398,
+      -10.280113
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/recorded": {
+  "head": "ds004173-sub-603309",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 0.04,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "8ad8e2bb5cfa67de1a31f4e31aeb2b17c47ee9ba94e5ecb1e14a9fef4de54206",
+     "transforms/talairach.auto.xfm": "2accdf4557675744491317b3a3f3a349df9f241dcbae6bbdfe70685593fb7294",
+     "transforms/talairach.auto.xfm.lta": "3183c11ffb9d8a0680821433145c0c93eb39cf62b563523f217016d58875011b",
+     "transforms/talairach_avi.log": "01f404f9f7d3090ace4cdb33de44ecd3c0b5b38cb5475fd39941fede13fa39e7",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "623d50263e43f0367a817eb67d43c7563accaae7e82c5a71f91d99c8c42ce133"
+    },
+    "xfm": [
+     [
+      1.085069,
+      -0.001821,
+      -0.106683,
+      -6.333664
+     ],
+     [
+      0.015724,
+      0.975147,
+      0.141616,
+      -29.296043
+     ],
+     [
+      0.099038,
+      -0.154476,
+      1.145626,
+      33.449554
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p1": {
+  "head": "ds004173-sub-603309",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.92,
+    "cpu_seconds": 16.58,
+    "files": {
+     "orig_nu.mgz": "9be3be2167dcf333c47531c0c43a78add3fe0038615b5002a9e323104dc6e183",
+     "transforms/talairach.auto.xfm": "3426768536b07ccb43c99c5017fcd5ba85035080911e7a00185b1a247911f6fb",
+     "transforms/talairach.auto.xfm.lta": "6d50c53aa4371cb34e2994126c7067af80108eb4dae9d282a51a4085ff7e095e",
+     "transforms/talairach_avi.log": "edbd8548474893d5b53f5197c99538ef740e47d2b39924fd3b871fce5f2b774d",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "f0b50f9c8aca3fe657bc7a665d881b5b7fff39556a12d42ddec55563285d2ac2"
+    },
+    "xfm": [
+     [
+      1.085042,
+      -0.001763,
+      -0.106816,
+      -6.336395
+     ],
+     [
+      0.015673,
+      0.975083,
+      0.141746,
+      -29.29599
+     ],
+     [
+      0.099176,
+      -0.154451,
+      1.145683,
+      33.445801
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p2": {
+  "head": "ds004173-sub-603309",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.26,
+    "cpu_seconds": 16.59,
+    "files": {
+     "orig_nu.mgz": "3f1e48abe7cd1a1c79ab7d4240bdf3cd72bb2fa59bdc7a07508638382b230ee1",
+     "transforms/talairach.auto.xfm": "3736ca0994e125b2a034dafe105bc735cebc9798984526d7de5bd08c31c54603",
+     "transforms/talairach.auto.xfm.lta": "3d232b9fdafcf650c4123c850717be1f7cdae46f635363138b3e12d06b2435b1",
+     "transforms/talairach_avi.log": "c16c10286d886470b400531357ec0e3fe8808a4310770479bf72218014c7a8ad",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "74333f2d4ebdf551e8f875af10d2d1feedfa7f32fd64d462a1c906823e697288"
+    },
+    "xfm": [
+     [
+      1.085015,
+      -0.001784,
+      -0.106718,
+      -6.333572
+     ],
+     [
+      0.015748,
+      0.975066,
+      0.141663,
+      -29.295944
+     ],
+     [
+      0.099105,
+      -0.154343,
+      1.145639,
+      33.445404
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p3": {
+  "head": "ds004173-sub-603309",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.12,
+    "cpu_seconds": 16.64,
+    "files": {
+     "orig_nu.mgz": "833ec1e33813ada0a185f5ca2af992a36ded97831b9c9ecb8ac5e59cd2980c13",
+     "transforms/talairach.auto.xfm": "86364945feec6d6ac701ac40e0cb4bbd318b13333cdfd31aac2e301a08994594",
+     "transforms/talairach.auto.xfm.lta": "e1e4010911b1691776b39165c4313da03443082a7a6ebc7b82335377f58edc9d",
+     "transforms/talairach_avi.log": "7b696fe2c87a167a2798b794c4a61c019177de5fb6d6720bb4d7456b8ccc1ea7",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "5a167fdfb4bdbfeccda50c5a87442af092ada3bcafbc49a3e809adad22982382"
+    },
+    "xfm": [
+     [
+      1.085075,
+      -0.001798,
+      -0.106725,
+      -6.334457
+     ],
+     [
+      0.015894,
+      0.975092,
+      0.14153,
+      -29.304901
+     ],
+     [
+      0.099044,
+      -0.154443,
+      1.145681,
+      33.450531
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p4": {
+  "head": "ds004173-sub-603309",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 24.27,
+    "cpu_seconds": 17.68,
+    "files": {
+     "orig_nu.mgz": "2c2ecce6d7d063108951ceef0e4b233787a7ed3c75391e74d73f545c7b55acf3",
+     "transforms/talairach.auto.xfm": "93399d9f65379c7e18f8f3950e643c45910fa90ea5f9004b907933d236bd7ce8",
+     "transforms/talairach.auto.xfm.lta": "92adc0d324d6967075b0d89c783604339c04322f4c86710b977fee83a9da69a7",
+     "transforms/talairach_avi.log": "204a708800074036f39ccc228461112cd9f28f07665041ddf1e748382d43d31e",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "b45355acfd49a8fd72fc48139556b1fbd788611685e5bf961816284d1450d85b"
+    },
+    "xfm": [
+     [
+      1.085027,
+      -0.001742,
+      -0.106722,
+      -6.336456
+     ],
+     [
+      0.015709,
+      0.975141,
+      0.141459,
+      -29.303574
+     ],
+     [
+      0.099096,
+      -0.154459,
+      1.145666,
+      33.451828
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p5": {
+  "head": "ds004173-sub-603309",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 23.67,
+    "cpu_seconds": 17.54,
+    "files": {
+     "orig_nu.mgz": "485e4d43136c591487c179a32f38c18893badd93f09ea80fcfbc2a1d1b7ec1be",
+     "transforms/talairach.auto.xfm": "8d257763751bc9050b0c649ec08e7ac11c5fbdd2da4c84709cd8bf7cea6163be",
+     "transforms/talairach.auto.xfm.lta": "1fe47807fb0ef12922eca3107294fba7d2012684dddb3d430e63211a3f9ae4f4",
+     "transforms/talairach_avi.log": "3965fc639236e587574c7e5a9daf0148ef85a1f18f18e086d88f597bb26ecdfd",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "270fa82b734180bcd0bc255ec84e3f8c478516d4e149e18ca4fb37f868681a4e"
+    },
+    "xfm": [
+     [
+      1.085039,
+      -0.001849,
+      -0.106658,
+      -6.330887
+     ],
+     [
+      0.01576,
+      0.975102,
+      0.141596,
+      -29.297791
+     ],
+     [
+      0.09902,
+      -0.154465,
+      1.145642,
+      33.447998
+     ]
+    ]
+   }
+  ]
+ },
+ "ds004173-sub-603309/p6": {
+  "head": "ds004173-sub-603309",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 26.17,
+    "cpu_seconds": 19.94,
+    "files": {
+     "orig_nu.mgz": "7a536b9a35f6be88a1ed132e90a2ecadb6a599cf9800b8de7f0a817ed0173d44",
+     "transforms/talairach.auto.xfm": "f8c0b5f8d68a49c236007916d3fe7fd38bbc790f2bc93e66b85e61b4a8749566",
+     "transforms/talairach.auto.xfm.lta": "5df81df020f017b5ae300dd55ba62bcb6f91c12fa7c225ea10beecee05328db5",
+     "transforms/talairach_avi.log": "ef122990e28fb47888ec5412e504a283e27202fd65225bf7e72a688a7ed29a61",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "10cd6f529036c8b88a645b2f48c738ffbe359c0f8f4c23175980e7a261025a2a"
+    },
+    "xfm": [
+     [
+      1.085068,
+      -0.001767,
+      -0.106679,
+      -6.331772
+     ],
+     [
+      0.015895,
+      0.975126,
+      0.141596,
+      -29.302399
+     ],
+     [
+      0.09897,
+      -0.154592,
+      1.145692,
+      33.452545
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/recorded": {
+  "head": "ds005003-sub-RS001",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 0.04,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "437e57f8b14f3bd2587f06a364614e610ac99dcae2797b84cffa489b004c7694",
+     "transforms/talairach.auto.xfm": "83a3b33c77d8257b996ed9033c8fcd7f85ca9e2d2ad4006fbaf74aaefb51a36f",
+     "transforms/talairach.auto.xfm.lta": "8b3ab2fc96cb9189cd6ceba550feae786b07c741bd39e49c2b6aaf55e19e0fb8",
+     "transforms/talairach_avi.log": "1a44ae2c1af00d203a36fa65afb5153915e3204edf5a22bb578955468546e4df",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "189a62d73eb5e90eb4126b319e6916fc302c78fd3932d7dab12425aacb43bcad"
+    },
+    "xfm": [
+     [
+      1.022252,
+      -0.051065,
+      -0.096228,
+      -2.700935
+     ],
+     [
+      0.027228,
+      0.921276,
+      0.240244,
+      -36.295296
+     ],
+     [
+      0.050501,
+      -0.249499,
+      0.987,
+      -0.697159
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p1": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 26.45,
+    "cpu_seconds": 20.02,
+    "files": {
+     "orig_nu.mgz": "0225eff2d50ea341e6a223ba8cb177f5ae7982537bf157a339d492107f964dad",
+     "transforms/talairach.auto.xfm": "4e10c54c5c4c3245f9866f6e88c3aeee577d4622b32e2f8df2e4813435a70ee3",
+     "transforms/talairach.auto.xfm.lta": "f05632e50fc329a4fcdd9116b3e692965ceab68a6a9d1b642602ae604e0c75d1",
+     "transforms/talairach_avi.log": "b492894aa03206554ec1d1c7417a68ce2beedcc31de9b62474e2a02e72f1827d",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "709c7a6fc38ac4344d983c80ed984f36e9cc08487179cc3bdf6edcdda4dc5918"
+    },
+    "xfm": [
+     [
+      1.022233,
+      -0.051077,
+      -0.096159,
+      -2.70076
+     ],
+     [
+      0.027219,
+      0.921313,
+      0.240043,
+      -36.297516
+     ],
+     [
+      0.050587,
+      -0.249475,
+      0.986996,
+      -0.698929
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p2": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.47,
+    "cpu_seconds": 18.68,
+    "files": {
+     "orig_nu.mgz": "4b2f247a6a435fbd32933ce13f5e902814a152738c4457d71c5f34967a86065e",
+     "transforms/talairach.auto.xfm": "64afec03b157d516f3e20c4848174ece05c43a03dcfb5da72bcbd2022ed90d22",
+     "transforms/talairach.auto.xfm.lta": "6960accdd95065eadca8185edf18a95f4eb78f0ca287023a096e11ec8338a5ca",
+     "transforms/talairach_avi.log": "93402ac4a57d39b39eb86cc85cfdd0785af2dbcfdfc2af1551252ae50c79c15b",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "0cbd2cc5c0bb5d5136538e4cd70f54e30ac9378102518152e3d0c70dd68499b0"
+    },
+    "xfm": [
+     [
+      1.022278,
+      -0.051063,
+      -0.096234,
+      -2.70179
+     ],
+     [
+      0.027357,
+      0.921292,
+      0.24013,
+      -36.298409
+     ],
+     [
+      0.050517,
+      -0.249541,
+      0.986959,
+      -0.696213
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p3": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 39.94,
+    "cpu_seconds": 18.89,
+    "files": {
+     "orig_nu.mgz": "086b56a7fdc6c6866f72ca045092995783990540c7c1824f62ace5d130d94ab7",
+     "transforms/talairach.auto.xfm": "89d2d598ea8e26f3b287224aa58b5e15d46e9c91f86b70126ad163cf768d6979",
+     "transforms/talairach.auto.xfm.lta": "7d8f46184f7a2a7bf8142d4b5e97d975c310cdba964289c0c0a181a8511e453c",
+     "transforms/talairach_avi.log": "87e03ed26a6d1498f73e95bf31554c11de95761db22e6e083c377bb130ae6f30",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "0c93128a7cacbac1a9a47fdcbb28e8d09eea3152ba10ea39947194be87d72aa2"
+    },
+    "xfm": [
+     [
+      1.022272,
+      -0.051084,
+      -0.096182,
+      -2.702408
+     ],
+     [
+      0.027324,
+      0.921259,
+      0.240152,
+      -36.299828
+     ],
+     [
+      0.050516,
+      -0.249499,
+      0.987017,
+      -0.698532
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p4": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 32.8,
+    "cpu_seconds": 17.07,
+    "files": {
+     "orig_nu.mgz": "fd99ce3dfee9b7b2d2ac38c77edc1d7a08aef625ccdd44c7b06b8ece6cd4af30",
+     "transforms/talairach.auto.xfm": "ff2d02e56183bf8edcf5759346cb9643e34e5064b915b82853020b785caafe42",
+     "transforms/talairach.auto.xfm.lta": "44e2bc3c21071e928c66056ddfc23eda0ef65ef016eed7682a5431e4fc99190c",
+     "transforms/talairach_avi.log": "bfd952ec79b9b28be3c9e3c59abfbdca3cbfbfd91de979b317dfecabf8c23a12",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "ff58069b2481ef820319d289068b2c135811dfd01c582625ee9b4bed95634ba2"
+    },
+    "xfm": [
+     [
+      1.022285,
+      -0.051068,
+      -0.096242,
+      -2.702705
+     ],
+     [
+      0.027478,
+      0.921327,
+      0.240173,
+      -36.299942
+     ],
+     [
+      0.05048,
+      -0.249493,
+      0.987016,
+      -0.695404
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p5": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.21,
+    "cpu_seconds": 16.69,
+    "files": {
+     "orig_nu.mgz": "f106a2dbaf03dc4f3aa6eb08760910922a7055b7da3e4655f34de231b98845bf",
+     "transforms/talairach.auto.xfm": "d294225808987b7a4a127ecefb960524d7d0a514426397c04840f439c23bd5ba",
+     "transforms/talairach.auto.xfm.lta": "56207f3f39dc9e23b2cdef679e7ddc3ebcdae98bc594b40de11cd3fe2cbf385c",
+     "transforms/talairach_avi.log": "1384f007fca6dad9bd690e7e1000bd88c3cd9db38e972f660323b501119357fe",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "91ce7d1f7c035a0de402a7a2b9eff8e34c5e8b702b9d45254f492d0cd799651c"
+    },
+    "xfm": [
+     [
+      1.022275,
+      -0.051126,
+      -0.096152,
+      -2.701088
+     ],
+     [
+      0.02747,
+      0.921227,
+      0.240194,
+      -36.295219
+     ],
+     [
+      0.050465,
+      -0.249492,
+      0.986977,
+      -0.697601
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005003-sub-RS001/p6": {
+  "head": "ds005003-sub-RS001",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 29.31,
+    "cpu_seconds": 19.03,
+    "files": {
+     "orig_nu.mgz": "46bb443c5cb789b6071e8a0fd8552cf79627baf690e325794d4392132f6f50b3",
+     "transforms/talairach.auto.xfm": "8d46f8d1ed7cb02b5d45f357221bc15b99a150fad080e62a21b0b0450de00df2",
+     "transforms/talairach.auto.xfm.lta": "6b0c7471a3b0b360fb57fb4c0b20fe288d9c56251eaa177734c56d8df3f2c2b0",
+     "transforms/talairach_avi.log": "8981510d3d6f059e7be3d006e255a4c5d056bc3e2fc1ba912e2387c44854353e",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "cf18e2b7c7ce7642c2b54065ce14db296fe0ef5c7f9964cc707fd34900a8bad5"
+    },
+    "xfm": [
+     [
+      1.022243,
+      -0.051065,
+      -0.096228,
+      -2.700897
+     ],
+     [
+      0.027333,
+      0.92131,
+      0.240171,
+      -36.294563
+     ],
+     [
+      0.050573,
+      -0.249527,
+      0.987012,
+      -0.696411
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/recorded": {
+  "head": "ds005454-sub-16",
+  "variant": "recorded",
+  "recording": "classic-1thread",
+  "seed": null,
+  "runs": [
+   {
+    "status": 0,
+    "cached": true,
+    "seconds": 0.14,
+    "cpu_seconds": 0.0,
+    "files": {
+     "orig_nu.mgz": "d7456f1039758e6797ebf9d7987c42643bb8a6e6ed40b61343a9e81b8124be01",
+     "transforms/talairach.auto.xfm": "2eda4d75bebdffc90d1231bf787dd501df39db6227666642184da2e9904f1c39",
+     "transforms/talairach.auto.xfm.lta": "30f514c40087f6061601a64477aa9d1d792f6c58fc0abc2a17a1730b581aef72",
+     "transforms/talairach_avi.log": "3f44e4965358ac591a58aa8976a964f20911ee49726c0313c951600ac1c43124",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "37c208ca5403fdceb950acd67043f3cf6909e3b989edee15df92fb5ff3a3dbc0"
+    },
+    "xfm": [
+     [
+      1.159399,
+      0.011969,
+      -0.040989,
+      3.267776
+     ],
+     [
+      0.036048,
+      0.982737,
+      0.433319,
+      -11.93428
+     ],
+     [
+      0.033208,
+      -0.404632,
+      1.138699,
+      6.837433
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p1": {
+  "head": "ds005454-sub-16",
+  "variant": "p1",
+  "recording": "classic-1thread",
+  "seed": 1,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.24,
+    "cpu_seconds": 17.58,
+    "files": {
+     "orig_nu.mgz": "b225ed18618f54f13ec8d21fbfc4b0b7d1d00bd8a506f8e863c158cad3526b3d",
+     "transforms/talairach.auto.xfm": "333e1af3e7e3439246beed19218e539cbd6c45c8bd4b6b7b3b3db6f22087c5cc",
+     "transforms/talairach.auto.xfm.lta": "2a3e5e1295d774cfd252ffce8367a834ec14cd85abe6bcadb3df43fae7e6b491",
+     "transforms/talairach_avi.log": "0899bd732c51e016a61e8b350adf3f9930b27010d17e7a3fa4ecbd3d38eece90",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "fa4287733659db5cdfa6f927a3aac0306d599bc029cd91fdaec785ec44af60e3"
+    },
+    "xfm": [
+     [
+      1.15937,
+      0.01198,
+      -0.040974,
+      3.267471
+     ],
+     [
+      0.036072,
+      0.982779,
+      0.433333,
+      -11.933441
+     ],
+     [
+      0.033165,
+      -0.404573,
+      1.138657,
+      6.839935
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p2": {
+  "head": "ds005454-sub-16",
+  "variant": "p2",
+  "recording": "classic-1thread",
+  "seed": 2,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 35.73,
+    "cpu_seconds": 13.78,
+    "files": {
+     "orig_nu.mgz": "48a0cd29a3a2fe70d004052cb2d8cb2ae6f6813f8850edd52b5d8b89f5b65425",
+     "transforms/talairach.auto.xfm": "7cc349808a266a44effa303ee72240741a563b24fd4824a3386bb30229a5f958",
+     "transforms/talairach.auto.xfm.lta": "167ca292a35274a5aee2cb96bfc72ca7bd5f5a2666df6d5d5d497cf39bb7b846",
+     "transforms/talairach_avi.log": "5883abfac70de058e4a53f95f14f401cf0732b5c2849d26725c38b72a7e77f22",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "f446a79d5b53aeb7c8da7929a889cc448a13f497bf0eb2cfc7b2d92bc49ed845"
+    },
+    "xfm": [
+     [
+      1.159386,
+      0.012062,
+      -0.041042,
+      3.268021
+     ],
+     [
+      0.03604,
+      0.982725,
+      0.433437,
+      -11.93206
+     ],
+     [
+      0.033264,
+      -0.404672,
+      1.138683,
+      6.836838
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p3": {
+  "head": "ds005454-sub-16",
+  "variant": "p3",
+  "recording": "classic-1thread",
+  "seed": 3,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 40.76,
+    "cpu_seconds": 16.09,
+    "files": {
+     "orig_nu.mgz": "b1606f77ae6ec3a0979293f5c1edc6deab2e672a5989415c4600231ddf484b47",
+     "transforms/talairach.auto.xfm": "6733ac3dabc80afc1182fe76bb5c2d678c97ce4a1111f0ca719cb1d39947ec51",
+     "transforms/talairach.auto.xfm.lta": "aefcc364ab828686eb3264a492b556ef8ea42ebe59569724b19185940f8ad8ca",
+     "transforms/talairach_avi.log": "fa41c1709d369cc502bf90f817a41a2b4c56535dc5a23ed20bdf95fd5fb37d26",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "38e31031dc9ede7c2f3cfd2d669dbe1ab4e10981a64f593a2a841f35cbdabc0c"
+    },
+    "xfm": [
+     [
+      1.159401,
+      0.012052,
+      -0.041037,
+      3.267426
+     ],
+     [
+      0.035949,
+      0.982722,
+      0.43346,
+      -11.932945
+     ],
+     [
+      0.033247,
+      -0.404608,
+      1.138589,
+      6.836655
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p4": {
+  "head": "ds005454-sub-16",
+  "variant": "p4",
+  "recording": "classic-1thread",
+  "seed": 4,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 28.21,
+    "cpu_seconds": 19.11,
+    "files": {
+     "orig_nu.mgz": "3a458c25269dbae7f41879890788fceace62a927503ab93b23d90111be99e962",
+     "transforms/talairach.auto.xfm": "5b43b55f2fb8f03ce9c60b32056d81bd3a18bd0b4323cd6d77fb3692459429e0",
+     "transforms/talairach.auto.xfm.lta": "09ac9fe2ac9e07a84736738d7ae7760e6797c01e0dbc5a4e13409cd0956f2eba",
+     "transforms/talairach_avi.log": "55bccb2b2aebec3eace0d209c587285ba74b4c710032141bec0257d653bbbef7",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "15b169d214b2aa27b16b4d02913dda9bfd1255b12d7c789d8121cf4df3702190"
+    },
+    "xfm": [
+     [
+      1.15934,
+      0.011975,
+      -0.040989,
+      3.267868
+     ],
+     [
+      0.036182,
+      0.982722,
+      0.433425,
+      -11.933929
+     ],
+     [
+      0.03316,
+      -0.404617,
+      1.138639,
+      6.837814
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p5": {
+  "head": "ds005454-sub-16",
+  "variant": "p5",
+  "recording": "classic-1thread",
+  "seed": 5,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 27.63,
+    "cpu_seconds": 15.81,
+    "files": {
+     "orig_nu.mgz": "b3213f13a89f6504bc8c3f20582caa51a241d9d908aa46e985a3f970ae478fdc",
+     "transforms/talairach.auto.xfm": "8a2330de02cd9628a158f99e743d6a6b433b5fd526bfc434a7b6ddfc1765dea0",
+     "transforms/talairach.auto.xfm.lta": "74f7b7b746e384c703c94bdcc1ead732a11ef400e62e2bcc242ea971f7bacab0",
+     "transforms/talairach_avi.log": "13f1f6182170ed7665a64a297d9620b4b1892e6970ca0a5133f9e806d54298d4",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "6258ed7809829fd0044a6e4f8eba74387773175acb0627ac10f677e9176c685e"
+    },
+    "xfm": [
+     [
+      1.159314,
+      0.011999,
+      -0.041014,
+      3.268661
+     ],
+     [
+      0.036012,
+      0.982744,
+      0.433403,
+      -11.933319
+     ],
+     [
+      0.033224,
+      -0.404599,
+      1.138619,
+      6.838959
+     ]
+    ]
+   }
+  ]
+ },
+ "ds005454-sub-16/p6": {
+  "head": "ds005454-sub-16",
+  "variant": "p6",
+  "recording": "classic-1thread",
+  "seed": 6,
+  "runs": [
+   {
+    "status": 0,
+    "cached": false,
+    "seconds": 59.42,
+    "cpu_seconds": 14.39,
+    "files": {
+     "orig_nu.mgz": "4fdef865961c293b0a947ddcc82790d626f20a99470239716fa6f00384ae50b2",
+     "transforms/talairach.auto.xfm": "a6188ca4a9a8b2bc1cc300d406b2864e6f6a47692f1d6dffe766a04d7bbf5fde",
+     "transforms/talairach.auto.xfm.lta": "9ad5cca5e37b46d3b88620ed09a6dc3fcb3dd37cea2c343a28886299df09081b",
+     "transforms/talairach_avi.log": "80b238814a1b125f3f38ce56eae71a29f2fd1120e867905c4491f0b9b46c631f",
+     "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": "61f7d8c4099734863c7a6ea3b6efed517151e686409ba2438359c29388969abf"
+    },
+    "xfm": [
+     [
+      1.159407,
+      0.012011,
+      -0.04107,
+      3.269119
+     ],
+     [
+      0.036171,
+      0.982743,
+      0.433326,
+      -11.933678
+     ],
+     [
+      0.033086,
+      -0.404618,
+      1.138655,
+      6.837143
+     ]
+    ]
+   }
+  ]
+ }
+}

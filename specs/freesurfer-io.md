@@ -4797,7 +4797,15 @@ of `Gdiag_no` above 0 is not reached (§99.5).
 `compare.py refs` as §92.2, on the same build of the probe (§92.1), five passes of these groups alone (2026-12-22, log
 `oracles/logs/fs-io-probe-r40-part15-2026-12-22.log`):
 
-@@TABLE15@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `inir` | 97 | 500 | 8 | 13 | 0 | `c8f9562427c9eee5c5556b6f45df621bf09d96f2c2ec8a3a8b592c67ac85ff17` |
+| `inip` | 98 | 300 | 2 | 4 | 0 | `2b92442b69ee6bc3a45dd9211b6456a17b66aa3fccbdda5ba713131f9b7c7285` |
+| `irules15` | 97, 98 | 737 | 6 | 4 | 0 | `530e15d3e7bc0313ea6e5b5ce28b5f034650aa91416b3ce1e53ae97e2f724579` |
+| all | | 1,537 | 16 | 21 | 0 | |
+
+(`irules15` holds fixed cases only: the same hash at every seed.) The five passes agree. With `--seed 13`, without the
+cache, the same day: `inir` `6a4b358f...` (5 memory or crash), `inip` `03aa27d6...` (3) (**(observed)**).
 
 The crash lines are frame lists on the header alone of a float volume (FS-255) and an ico7 pair without frames (FS-644);
 the memory lines are volumes of a negative extent, whose allocation's end depends on the guard runs' own allocator, and
@@ -4827,7 +4835,8 @@ compressed and as a header; thirteen offsets; the pair's names and missing files
 
 `compare.py compare` as §47.3 (the volume printed in full, `errno`, every message; the numbers cut by the end of the
 file by §100's rule). A difference is allowed in both modes on a line where the candidate noted one of part 2's or part
-6's defects that §18.3 and §47.3 allow, FS-641 or FS-644. @@SELF15@@
+6's defects that §18.3 and §47.3 allow, FS-641 or FS-644. The probe as its own candidate: no unexplained difference in
+either mode, all 1,537 lines identical in both **(observed**, 2026-12-22, the same log**)**.
 
 The spec finisher read §97 and §98 as a clean-room reader and compared that reading with the probe's lines (outside the
 repository: extents, frames, type, TR, the quaternion's axes and centre, the refusals' texts, the voxels under

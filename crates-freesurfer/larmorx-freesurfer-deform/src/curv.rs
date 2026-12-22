@@ -264,6 +264,22 @@ fn fits(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Vec<Option<Fit>>, F
     serial(g, io)
 }
 
+/// Every unripped vertex's constant term `e` (`None` for a ripped vertex or a fit that failed) with
+/// the surface's tangent planes computed first, and whether nothing was printed or noted by the
+/// fits: the placement's gradient then takes the ones its error computed at the same positions
+/// (relay 79 of track D, [`crate::position`]).
+pub(crate) fn constants(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &mut Mris,
+) -> Result<Vec<Option<f32>>, Fatal> {
+    props::compute_tangent_planes(g, io, mris);
+    Ok(fits(g, io, mris)?
+        .into_iter()
+        .map(|f| f.and_then(|f| f.e))
+        .collect())
+}
+
 /// The diagnostic vertex's data file `qcurv.dat` (`fopen(.., "w")` in the current folder): one
 /// line `<nbr %d> <u %f> <v %f> <height %f>` per neighbour. FS-1309: FreeSurfer writes without
 /// checking the file was created and crashes where it was not; larmorx writes nothing then

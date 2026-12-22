@@ -565,6 +565,20 @@ fn sample_triangle(
     Ok(())
 }
 
+/// The voxels a triangle touches at the resolution `res`, as [`Mht`] lists a face there, for a
+/// caller that keeps no table (relay 79 of track D: the surface placement's step asks for them only
+/// where two triangles meet); a voxel beyond the table is given as it is.
+pub fn triangle_voxels(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    res: f32,
+    tri: [[f64; 3]; 3],
+) -> Result<Vec<[i32; 3]>, Fatal> {
+    let mut list = VoxelList::new();
+    sample_triangle(g, err, res, tri[0], tri[1], tri[2], &mut list)?;
+    Ok(list.voxels)
+}
+
 /// A vertex's coordinates `which` (`MRISvertexCoord2XYZ_float`: an unsupported `which` is its
 /// fatal error), widened.
 pub(crate) fn corner(

@@ -3833,6 +3833,14 @@ defects! {
         "a path of 2,000 bytes or more that mris_place_surface makes from --s does not fit its buffer: the official build aborts (*** buffer overflow detected ***, status 134); larmorx keeps the whole path by default, noted";
     FS_1860 = "FS-1860", "FreeSurfer", true,
         "mris_place_surface --shrink reads as many faces of a vertex as it has neighbours: at a surface's open edge a vertex has one more neighbour than faces, and FreeSurfer reads past its list (memory); larmorx takes the vertex's own faces, in both modes, noted";
+    FS_1861 = "FS-1861", "FreeSurfer", true,
+        "a surface placement's step moves the vertices part by part of the surface's bounding box, then those between the parts; when a neighbour closer than 0.01 mm turns a vertex's step so that it would leave its part, FreeSurfer moves the part's later vertices twice and none of those between the parts; larmorx moves each vertex once by default (reproduce: FreeSurfer's result on one thread), noted";
+    FS_1862 = "FS-1862", "FreeSurfer", true,
+        "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces that meet can be missed; larmorx does the same in both modes, noted where it changes a vertex's step";
+    FS_1863 = "FS-1863", "FreeSurfer", true,
+        "mris_place_surface --location-mov-len has no effect in FreeSurfer: the force towards the target locations keeps its own longest step, 0.25 mm; larmorx uses the length given by default (reproduce: 0.25), noted";
+    FS_1864 = "FS-1864", "FreeSurfer", true,
+        "a surface placement towards target locations writes past a list of 500,000 entries for a surface of more vertices (memory); larmorx keeps no such list, in both modes, noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

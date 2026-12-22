@@ -67,7 +67,7 @@ fn hemi(mris: &Mris) -> &'static str {
 
 /// The log file `<hemi>.<base_name>.out` opened when none is (`w`, or `a` when `start_t` is not
 /// 0); the name cut at 1,023 bytes with `<function>: Truncation on line <line>`.
-fn ensure_log(
+pub(crate) fn ensure_log(
     io: &mut Io,
     dir: Option<&Path>,
     mris: &Mris,
@@ -88,7 +88,7 @@ fn ensure_log(
 }
 
 /// `mrisLogIntegrationParms` into the log file (when one is open).
-fn log_parms_fp(g: &Globals, io: &mut Io, mris: &Mris, parms: &mut IntegrationParms) {
+pub(crate) fn log_parms_fp(g: &Globals, io: &mut Io, mris: &Mris, parms: &mut IntegrationParms) {
     let first = !parms.log_first_done;
     parms.log_first_done = true;
     if let Some(mut fp) = parms.fp.take() {

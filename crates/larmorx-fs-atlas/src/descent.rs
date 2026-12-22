@@ -485,7 +485,7 @@ impl Reg<'_> {
     /// One descent at a fixed blur and averages (§4.6), with relay 29's exact rule for the
     /// switches and the end (§4.7).
     pub fn descent(&mut self, p: &mut Process, s: &RegSettings, w: &Weights, averages: i32) {
-        self.label_node.iter_mut().for_each(|v| *v = false);
+        self.clear_label_nodes();
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
         let pd = crate::prof::start();
@@ -908,7 +908,7 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };
-    reg.label_node.iter_mut().for_each(|v| *v = false);
+    reg.clear_label_nodes();
     reg.label_energy = 0.0;
     let show = |reg: &mut Reg, what: &str, w: &Weights| {
         let pos = std::mem::take(&mut reg.pos);

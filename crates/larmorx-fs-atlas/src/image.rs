@@ -16,24 +16,38 @@ pub struct Image {
     pub data: Vec<f32>,
     /// The same voxels as bytes when every one is exactly a byte value (recon-all's input and
     /// its blurs, rounded to bytes after each pass): the samplers read these, a quarter of the
-    /// memory traffic for the same values (relay 35; FREE: the data layout).
+    /// memory traffic for the same values (relay 35; FREE: the data layout). Here z is the fastest
+    /// axis, as in the node grids, so that a row of nodes reads along its voxels (relay 38).
     bytes: Option<Vec<u8>>,
 }
 
-/// `data` as bytes when every value is exactly one (the same bits back as `f32`, so `-0.0`
-/// and fractions are not).
-fn pack(data: &[f32]) -> Option<Vec<u8>> {
+/// `data` (x fastest) as bytes with z fastest, when every value is exactly one (the same bits back as
+/// `f32`, so `-0.0` and fractions are not).
+fn pack(data: &[f32], [w, h, d]: [usize; 3]) -> Option<Vec<u8>> {
     let exact = |v: f32| (0.0..=255.0).contains(&v) && (v as u8 as f32).to_bits() == v.to_bits();
-    if data.par_iter().with_min_len(1 << 16).all(|&v| exact(v)) {
-        Some(
-            data.par_iter()
-                .with_min_len(1 << 16)
-                .map(|&v| v as u8)
-                .collect(),
-        )
-    } else {
-        None
+    if !data.par_iter().with_min_len(1 << 16).all(|&v| exact(v)) {
+        return None;
     }
+    let mut out = vec![0u8; data.len()];
+    if out.is_empty() {
+        return Some(out);
+    }
+    // sixteen slabs of x at a time: a cache line of `data` holds sixteen neighbours along x
+    const X: usize = 16;
+    out.par_chunks_mut(X * h * d)
+        .enumerate()
+        .for_each(|(c, out)| {
+            let mut slabs: Vec<&mut [u8]> = out.chunks_mut(h * d).collect();
+            for y in 0..h {
+                for z in 0..d {
+                    let row = c * X + w * (y + h * z);
+                    for (slab, &v) in slabs.iter_mut().zip(&data[row..]) {
+                        slab[y * d + z] = v as u8;
+                    }
+                }
+            }
+        });
+    Some(out)
 }
 
 impl Image {
@@ -42,7 +56,7 @@ impl Image {
         let bytes = if crate::descent::experiment("NOBYTES") {
             None
         } else {
-            pack(&data)
+            pack(&data, dims)
         };
         Image {
             dims,
@@ -65,18 +79,26 @@ impl Image {
         false
     }
 
+    /// The steps in memory from a voxel to the next along x, y and z: of the bytes, of the data.
+    #[inline(always)]
+    fn steps(&self) -> [[usize; 3]; 2] {
+        let [w, h, d] = self.dims;
+        [[h * d, d, 1], [1, w, w * h]]
+    }
+
     /// The trilinear sample at `p` (outside: 0).
-    #[inline]
+    #[inline(always)]
     pub fn sample(&self, p: [f64; 3]) -> f64 {
+        let [bytes, data] = self.steps();
         match &self.bytes {
-            Some(b) => self.sample_by(p, |i| f64::from(b[i])),
-            None => self.sample_by(p, |i| f64::from(self.data[i])),
+            Some(b) => self.sample_by(p, bytes, |i| f64::from(b[i])),
+            None => self.sample_by(p, data, |i| f64::from(self.data[i])),
         }
     }
 
     /// The trilinear sample at `p` with the voxel at index `i` read by `at(i)`.
     #[inline(always)]
-    fn sample_by(&self, p: [f64; 3], at: impl Fn(usize) -> f64) -> f64 {
+    fn sample_by(&self, p: [f64; 3], step: [usize; 3], at: impl Fn(usize) -> f64) -> f64 {
         if self.outside(p) {
             return 0.0;
         }
@@ -97,8 +119,7 @@ impl Image {
             q[a] = (mi + 1).min(ext - 1);
             f[a] = c - mi as f64;
         }
-        let (w, h) = (self.dims[0], self.dims[1]);
-        let ix = |x: usize, y: usize, z: usize| at(x + w * (y + h * z));
+        let ix = |x: usize, y: usize, z: usize| at(x * step[0] + y * step[1] + z * step[2]);
         let (fx, fy, fz) = (f[0], f[1], f[2]);
         let (gx, gy, gz) = (1.0 - fx, 1.0 - fy, 1.0 - fz);
         gx * gy * gz * ix(m[0], m[1], m[2])
@@ -113,12 +134,48 @@ impl Image {
 
     /// The gradient at `p`: six trilinear samples at `p +- 1` per axis (at `p` itself where the
     /// neighbour is not inside `[0, extent - 1]`), `(plus - minus) / (2 size)`.
-    #[inline]
+    ///
+    /// FREE (relay 38): away from the faces the six samples share their fractions, so each axis's
+    /// difference is one sample of the voxels' differences: eight weights once, 32 voxels read once.
+    #[inline(always)]
     pub fn gradient(&self, p: [f64; 3]) -> [f64; 3] {
+        let [bytes, data] = self.steps();
+        let inside = (0..3).all(|a| p[a] >= 1.0 && p[a] < self.dims[a] as f64 - 2.0);
         match &self.bytes {
-            Some(b) => self.gradient_shared(p, |i| f64::from(b[i])),
-            None => self.gradient_shared(p, |i| f64::from(self.data[i])),
+            Some(b) if inside => self.gradient_inside(p, bytes, |i| f64::from(b[i])),
+            Some(b) => self.gradient_shared(p, bytes, |i| f64::from(b[i])),
+            None if inside => self.gradient_inside(p, data, |i| f64::from(self.data[i])),
+            None => self.gradient_shared(p, data, |i| f64::from(self.data[i])),
         }
+    }
+
+    /// [`Image::gradient`] at `p` at least one voxel from the first voxels and two from the last.
+    #[inline(always)]
+    fn gradient_inside(
+        &self,
+        p: [f64; 3],
+        step: [usize; 3],
+        at: impl Fn(usize) -> f64,
+    ) -> [f64; 3] {
+        let m = p.map(|c| c as usize);
+        let f: [f64; 3] = std::array::from_fn(|a| p[a] - m[a] as f64);
+        let base = m[0] * step[0] + m[1] * step[1] + m[2] * step[2];
+        let mut g = [0.0f64; 3];
+        for corner in 0..8usize {
+            let (mut i, mut w) = (base, 1.0);
+            for a in 0..3 {
+                if corner >> (2 - a) & 1 == 1 {
+                    i += step[a];
+                    w *= f[a];
+                } else {
+                    w *= 1.0 - f[a];
+                }
+            }
+            for a in 0..3 {
+                g[a] += w * (at(i + step[a]) - at(i - step[a]));
+            }
+        }
+        std::array::from_fn(|a| g[a] / (2.0 * self.sizes[a]))
     }
 
     /// One axis's part of a trilinear sample at coordinate `c` (as [`Image::sample_by`] computes
@@ -147,12 +204,16 @@ impl Image {
     /// The trilinear sample from its three axes' parts (outside: 0), the same sum as
     /// [`Image::sample_by`].
     #[inline(always)]
-    fn sample_axes(&self, [ax, ay, az]: [&Axis; 3], at: impl Fn(usize) -> f64) -> f64 {
+    fn sample_axes(
+        &self,
+        [ax, ay, az]: [&Axis; 3],
+        step: [usize; 3],
+        at: impl Fn(usize) -> f64,
+    ) -> f64 {
         if ax.out || ay.out || az.out {
             return 0.0;
         }
-        let (w, h) = (self.dims[0], self.dims[1]);
-        let ix = |x: usize, y: usize, z: usize| at(x + w * (y + h * z));
+        let ix = |x: usize, y: usize, z: usize| at(x * step[0] + y * step[1] + z * step[2]);
         let (fx, fy, fz) = (ax.f, ay.f, az.f);
         let (gx, gy, gz) = (1.0 - fx, 1.0 - fy, 1.0 - fz);
         let (m, q) = ([ax.m, ay.m, az.m], [ax.q, ay.q, az.q]);
@@ -169,7 +230,12 @@ impl Image {
     /// [`Image::gradient_by`] with each axis's part computed once for the six samples (FREE: the
     /// same numbers; relay 37).
     #[inline(always)]
-    fn gradient_shared(&self, p: [f64; 3], at: impl Fn(usize) -> f64 + Copy) -> [f64; 3] {
+    fn gradient_shared(
+        &self,
+        p: [f64; 3],
+        step: [usize; 3],
+        at: impl Fn(usize) -> f64 + Copy,
+    ) -> [f64; 3] {
         let centre = [self.axis(0, p[0]), self.axis(1, p[1]), self.axis(2, p[2])];
         let mut g = [0.0f64; 3];
         for a in 0..3 {
@@ -185,7 +251,7 @@ impl Image {
             let with = |s: &Axis| {
                 let mut v = [&centre[0], &centre[1], &centre[2]];
                 v[a] = s;
-                self.sample_axes(v, at)
+                self.sample_axes(v, step, at)
             };
             g[a] = (with(&plus) - with(&minus)) / (2.0 * self.sizes[a]);
         }
@@ -194,30 +260,36 @@ impl Image {
 
     #[cfg(test)]
     fn gradient_plain(&self, p: [f64; 3]) -> [f64; 3] {
+        let [bytes, data] = self.steps();
         match &self.bytes {
-            Some(b) => self.gradient_by(p, |i| f64::from(b[i])),
-            None => self.gradient_by(p, |i| f64::from(self.data[i])),
+            Some(b) => self.gradient_by(p, bytes, |i| f64::from(b[i])),
+            None => self.gradient_by(p, data, |i| f64::from(self.data[i])),
         }
     }
 
     #[inline(always)]
     #[cfg(test)]
-    fn gradient_by(&self, p: [f64; 3], at: impl Fn(usize) -> f64 + Copy) -> [f64; 3] {
+    fn gradient_by(
+        &self,
+        p: [f64; 3],
+        step: [usize; 3],
+        at: impl Fn(usize) -> f64 + Copy,
+    ) -> [f64; 3] {
         let mut g = [0.0f64; 3];
         for a in 0..3 {
             let ext = (self.dims[a] - 1) as f64;
             let mut pp = p;
             pp[a] = p[a] + 1.0;
             let plus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample_by(pp, at)
+                self.sample_by(pp, step, at)
             } else {
-                self.sample_by(p, at)
+                self.sample_by(p, step, at)
             };
             pp[a] = p[a] - 1.0;
             let minus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample_by(pp, at)
+                self.sample_by(pp, step, at)
             } else {
-                self.sample_by(p, at)
+                self.sample_by(p, step, at)
             };
             g[a] = (plus - minus) / (2.0 * self.sizes[a]);
         }
@@ -595,11 +667,10 @@ pub fn blur_in_type(data: &mut [f32], dims: [usize; 3], frames: usize, sigma: f6
 
 #[cfg(test)]
 mod tests {
-    /// The slowest axis's convolution: each output adds its taps in order from 0.0 (relay 36; a
-    /// blocked version, eight output planes reading each input plane once, gave the same bits and
-    /// no measurable gain): odd sizes and kernels longer than the axis (clamped ends).
+    /// The gradient's two forms (away from the faces, near them) give the plain form's values (six
+    /// samples), at 20,000 points, on and beside the faces and past them.
     #[test]
-    fn shared_gradient_same_bits() {
+    fn gradient_forms_agree() {
         let dims = [9usize, 7, 6];
         let n = dims[0] * dims[1] * dims[2];
         let mut s = 4242u64;
@@ -631,7 +702,19 @@ mod tests {
             pts.push([1.0, f64::INFINITY, 1.0]);
             for p in pts {
                 let (x, y) = (img.gradient(p), img.gradient_plain(p));
-                assert_eq!(x.map(f64::to_bits), y.map(f64::to_bits), "{p:?}");
+                assert!(
+                    (0..3).all(|a| (x[a] - y[a]).abs() < 1e-11),
+                    "{p:?}: {x:?} {y:?}"
+                );
+                // the voxels in the other order, whether they are bytes or not
+                let [bytes, plain] = img.steps();
+                let q = p.map(|c| c.round_ties_even());
+                if !img.outside(p) {
+                    let i = |s: [usize; 3]| (0..3).map(|a| q[a] as usize * s[a]).sum::<usize>();
+                    if let Some(b) = &img.bytes {
+                        assert_eq!(f32::from(b[i(bytes)]), img.data[i(plain)]);
+                    }
+                }
             }
         }
     }
@@ -699,6 +782,9 @@ mod tests {
         }
     }
 
+    /// The slowest axis's convolution: each output adds its taps in order from 0.0 (relay 36; a
+    /// blocked version, eight output planes reading each input plane once, gave the same bits and
+    /// no measurable gain): odd sizes and kernels longer than the axis (clamped ends).
     #[test]
     fn blocked_slow_axis_same_bits() {
         let dims = [70usize, 61, 13];

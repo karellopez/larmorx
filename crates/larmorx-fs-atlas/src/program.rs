@@ -411,7 +411,7 @@ fn register(
                 if let Some(name) = &s.write_gca {
                     options::write_gca(p, &atlas, name, &opts.place);
                 }
-                reg.gauss = Gaussians::new(&atlas);
+                reg.set_gaussians(Gaussians::new(&atlas));
                 reg.atlas = Some(atlas.clone());
                 reg.label_term = Default::default();
             }

@@ -13,7 +13,7 @@ use rayon::prelude::*;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::lanes::{BarrierRows, DirectionBufs, Plane, Row, Slabs};
-use crate::model::NO_CLASS;
+use crate::likelihood::Nodes;
 use crate::smooth::{Around, Fields, Sums};
 
 /// A node's position.
@@ -112,8 +112,10 @@ pub struct Reg<'a> {
     pub skip: Vec<bool>,
     /// The label term's nodes (the likelihood skips them) and their distances.
     pub label_node: Vec<bool>,
+    /// The nodes with a likelihood: neither `skip` nor `label_node`.
+    likelihood: Nodes,
     pub label_energy: f64,
-    pub gauss: Gaussians,
+    gauss: Gaussians,
     pub image: &'a Image,
     pub blurred: Image,
     pub counters: Counters,
@@ -274,6 +276,7 @@ impl<'a> Reg<'a> {
             class,
             skip: vec![false; n],
             label_node: vec![false; n],
+            likelihood: Nodes::default(),
             label_energy: 0.0,
             gauss,
             image,
@@ -295,8 +298,27 @@ impl<'a> Reg<'a> {
             direction_pool: Pool::default(),
         };
         r.skip = r.zero_neighbourhoods();
+        r.list_likelihood();
         r.original_volumes();
         r
+    }
+
+    fn list_likelihood(&mut self) {
+        let plane = self.dims[1] * self.dims[2];
+        self.likelihood = Nodes::new(plane, &self.skip, &self.label, &self.class, &self.gauss);
+    }
+
+    /// Other Gaussians for the classes (the renormalised atlas's).
+    pub fn set_gaussians(&mut self, gauss: Gaussians) {
+        self.gauss = gauss;
+        self.list_likelihood();
+    }
+
+    /// No node left to the label term (§4.7: the marks begin empty at each descent).
+    pub(crate) fn clear_label_nodes(&mut self) {
+        self.label_node.fill(false);
+        self.likelihood
+            .leave_out(self.dims[1] * self.dims[2], &self.label_node);
     }
 
     #[inline]
@@ -585,30 +607,15 @@ impl<'a> Reg<'a> {
         b: &mut SlabBufs,
     ) -> [f64; 4] {
         let [_, ny, nz] = self.dims;
-        let mut ll = 0.0f64;
+        let ll = if w.l_ll != 0.0 {
+            self.likelihood.energy(x, self.image, slabs.cur)
+        } else {
+            0.0
+        };
         let mut jac = 0.0f64;
         let mut sm = 0.0f64;
         let mut neg = 0usize;
         for y in 0..ny {
-            let r = y * nz;
-            let base = x * ny * nz + r;
-            // likelihood
-            if w.l_ll != 0.0 {
-                for z in 0..nz {
-                    let i = base + z;
-                    if !self.skip[i] && !self.label_node[i] {
-                        let v = self.image.sample(slabs.cur.node(r + z));
-                        let c = self.class[i];
-                        ll += if c != NO_CLASS {
-                            let c = c as usize;
-                            let d = v - self.gauss.mean[c];
-                            d * d * self.gauss.ivar[c] + self.gauss.logdet[c]
-                        } else {
-                            v * v / 4.0
-                        };
-                    }
-                }
-            }
             if barrier {
                 let row = self.row(x, y);
                 neg += b.barrier.energy(slabs, row, w.exp_k, &mut jac);
@@ -734,6 +741,7 @@ impl<'a> Reg<'a> {
         }
         self.dist = dist;
         self.label_node = marked;
+        self.likelihood.leave_out(ny * nz, &self.label_node);
         // an experiment outside FreeSurfer's behaviour: LARMORX_CAREG_JACSCALE=<f> scales the
         // Jacobian term's direction (a sensitivity check of the folds)
         let jac_scale = crate::diag::text("LARMORX_CAREG_JACSCALE")
@@ -760,9 +768,9 @@ impl<'a> Reg<'a> {
                     let x = x0 + d;
                     // the likelihood's part (§4.7 step 2), where it has one
                     if w.l_ll != 0.0 {
-                        for (j, acc) in slab.iter_mut().enumerate() {
-                            this.likelihood_direction(x * plane + j, w.l_ll, acc);
-                        }
+                        let pos = &this.pos[x * plane..(x + 1) * plane];
+                        let images = [this.image, &this.blurred];
+                        this.likelihood.direction(x, images, pos, w.l_ll, slab);
                     }
                     if smooth {
                         fields.at(x, d == 0, nx, &fill_fields);
@@ -853,39 +861,6 @@ impl<'a> Reg<'a> {
         self.counters.gradient_calls += 1;
         self.counters.gradient_secs += t0.elapsed().as_secs_f64();
         g
-    }
-
-    /// Adds node `i`'s likelihood direction (§4.7 step 2) times `weight` to `acc`, for a node that has
-    /// one.
-    #[inline]
-    fn likelihood_direction(&self, i: usize, weight: f64, acc: &mut P3) {
-        if self.skip[i] || self.label_node[i] {
-            return;
-        }
-        let v = self.image.sample(self.pos[i]);
-        let c = self.class[i];
-        let (mu, ivar) = if c != NO_CLASS {
-            (self.gauss.mean[c as usize], self.gauss.ivar[c as usize])
-        } else {
-            (0.0, 0.25)
-        };
-        let mut e = (mu - v).clamp(-1000.0, 1000.0) * ivar;
-        if is_unknown(self.label[i]) && v == 0.0 {
-            e = e.min(0.5);
-        }
-        // the direction (relay 34): the gradient of the blurred input as §4.5 step 3 stores it
-        // (bytes for recon-all's input), divided by its length when that is at least FLT_EPSILON,
-        // else left as it is
-        let gr = self.blurred.gradient(self.pos[i]);
-        let len = dot(gr, gr).sqrt();
-        let k = if len >= f32::EPSILON as f64 {
-            e / len
-        } else {
-            e
-        };
-        for a in 0..3 {
-            acc[a] += weight * gr[a] * k;
-        }
     }
 
     /// The barrier's direction (§4.7 step 4: `-dE_J/dphi` over the up to eight parallelepipeds a node

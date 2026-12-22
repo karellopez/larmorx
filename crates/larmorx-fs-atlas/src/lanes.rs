@@ -1534,7 +1534,7 @@ mod tests {
                 }
             });
             b.rows(nz);
-            time("the barrier's exponents", &mut || {
+            time("the barrier's exponentials", &mut || {
                 for y in 0..ny {
                     std::hint::black_box(wide::run(Barrier {
                         slabs,
@@ -1543,38 +1543,6 @@ mod tests {
                         b: &mut b,
                     }));
                 }
-            });
-            let args: Vec<f64> = (0..ny)
-                .flat_map(|y| {
-                    wide::run(Barrier {
-                        slabs,
-                        row: row(y),
-                        k: Some(20.0),
-                        b: &mut b,
-                    });
-                    b.terms.clone()
-                })
-                .collect();
-            let mut e = args.clone();
-            time(
-                "exponentials (two per node; correctly rounded)",
-                &mut || {
-                    e.copy_from_slice(&args);
-                    for r in e.chunks_mut(2 * nz) {
-                        larmorx_core::math::exp_in_place(r);
-                    }
-                },
-            );
-            let exps = e.clone();
-            time("logarithms (two per node)", &mut || {
-                e.copy_from_slice(&exps);
-                for r in e.chunks_mut(2 * nz) {
-                    log1p_in_place(r);
-                }
-            });
-            time("the copy alone", &mut || {
-                e.copy_from_slice(&exps);
-                std::hint::black_box(&e);
             });
             time("the barrier whole", &mut || {
                 let mut s = 0.0;

@@ -35,6 +35,6 @@ Relay 2 of track G, 2026-12-22.
   memory never written (FS-241, FS-245) and the official program ran for nine minutes without an end;
   not compared.
 
-Checked by `validation/probes/fs-classic-small/check.py`: 71 cases on both sides (the six heads'
-transforms and logs, `avi2talxfm` on two heads byte for byte as recorded). `reproduce` the same in all but
+Checked by `validation/probes/fs-classic-small/check.py`: 83 cases on both sides (the six heads'
+transforms and logs, `avi2talxfm` on the six heads byte for byte as recorded). `reproduce` the same in all but
 two that depend on memory FreeSurfer does not own (FS-1676).

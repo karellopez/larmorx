@@ -118,7 +118,7 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("tmp-short", TMP, ["--base"]),
     ("tmp-default", TMP, []),
     *[(f"avi-{h}", AVI, [f"{h}.mgz", "@FS@/average/mni305.cor.mgz", f"{h}.v2v", "o.xfm"])
-      for h in ("ds000005-sub-01", "ds005454-sub-16")],
+      for h in HEADS],
     ("avi-again", AVI, ["ds000005-sub-01.mgz", "ds000005-sub-01.mgz", "ds000005-sub-01.v2v", "a.xfm"]),
     ("avi-noargs", AVI, []),
     ("avi-nov2v", AVI, ["ds000005-sub-01.mgz", "@FS@/average/mni305.cor.mgz", "nosuch.v2v", "o.xfm"]),
@@ -147,8 +147,7 @@ def make_inputs(ws: Path, d: Path) -> None:
         shutil.copyfile(mri / "transforms/talairach.xfm", d / f"{h}.xfm")
         shutil.copyfile(mri / "transforms/talairach_avi.log", d / f"{h}.log")
         shutil.copyfile(mri / "transforms" / V2V, d / f"{h}.v2v")
-        if h in ("ds000005-sub-01", "ds005454-sub-16"):
-            shutil.copyfile(mri / "orig_nu.mgz", d / f"{h}.mgz")
+        shutil.copyfile(mri / "orig_nu.mgz", d / f"{h}.mgz")
     one = next((runs / "ds000005-sub-01-classic/subjects").glob("sub*/mri"))
     shutil.copyfile(one / "transforms/talairach.lta", d / "one.lta")
     sub = d / "subjects/one/mri/transforms"
@@ -282,6 +281,12 @@ def main() -> int:
         for p in (root / "in").rglob("*")
         if p.is_file()
     }
+    recorded = {}
+    for h in HEADS:
+        mri = next(
+            (ws / "oracles/freesurfer-8.2.0/runs" / f"{h}-classic/subjects").glob("sub*/mri")
+        )
+        recorded[f"avi-{h}"] = (mri / "transforms/talairach.auto.xfm").read_bytes()
     only = set(filter(None, a.only.split(",")))
     bad = 0
     for name, prog, words in CASES:
@@ -328,6 +333,8 @@ def main() -> int:
             if set(f0) != set(f1):
                 diffs.append(f"files {sorted(f0)} vs {sorted(f1)}")
             diffs += [f"{k} differs" for k in sorted(set(f0) & set(f1)) if f0[k] != f1[k]]
+            if name in recorded and f1.get("o.xfm") != recorded[name]:
+                diffs.append("not recon-all's recorded talairach.auto.xfm")
             tail = f"exit {r0}, {len(f0)} files; notices {notes}"
             if not diffs:
                 print(f"{name} [{mode}]: SAME ({tail})")

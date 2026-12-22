@@ -8,8 +8,8 @@ use larmorx_fs_core::io::MatData;
 use larmorx_fs_core::maths::matrix::{MATRIX_COMPLEX, Matrix};
 use larmorx_fs_core::{Process, Stop};
 
-use super::part2::{fbits, getmat};
-use super::{Line, bad, hexbytes, spit, strtoll};
+use super::part2::{cdata, fbits, getmat};
+use super::{Line, bad, hexbytes, strtoll};
 
 /// A matrix to write: `m<rows>/<cols>/<bits>...` (real) or `c<rows>/<cols>/<re>/<im>...`.
 fn getanymat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
@@ -117,9 +117,9 @@ fn mfw(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
 }
 
 /// The probe's FNV-1a 64 (its start value).
-const FNV: u64 = 1_469_598_103_934_665_603;
+pub(super) const FNV: u64 = 1_469_598_103_934_665_603;
 
-fn fnv(b: &[u8], mut h: u64) -> u64 {
+pub(super) fn fnv(b: &[u8], mut h: u64) -> u64 {
     for x in b {
         h = (h ^ u64::from(*x)).wrapping_mul(1_099_511_628_211);
     }
@@ -160,21 +160,9 @@ pub(super) fn putanymat(l: &mut Line, m: Option<&Matrix>) {
     }
 }
 
-/// A data file: `@<fixture name>`, or `x<hex>` written to `d.bin`.
-fn datafile(p: &mut Process, l: &mut Line) -> Result<Vec<u8>, Stop> {
-    let t = l.tok(p)?;
-    if let Some(n) = t.strip_prefix('@') {
-        return Ok(n.as_bytes().to_vec());
-    }
-    l.p -= 1;
-    let data = l.getx(p)?;
-    spit(b"d.bin", &data);
-    Ok(b"d.bin".to_vec())
-}
-
 fn mlr(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     let k = l.geti(p)?;
-    let f = datafile(p, l)?;
+    let f = cdata(p, l)?;
     p.errno = 0;
     let m = if k == 1 {
         p.matlab_read(&f)?
@@ -188,7 +176,7 @@ fn mlr(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
 
 fn mfr(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     let t = l.geti(p)? as i32;
-    let f = datafile(p, l)?;
+    let f = cdata(p, l)?;
     p.errno = 0;
     match p.mat_file_read(&f, t)? {
         None => l.out("null"),
@@ -216,7 +204,7 @@ fn mfr(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
 
 fn mrc(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     let var = l.getxn(p)?;
-    let f = datafile(p, l)?;
+    let f = cdata(p, l)?;
     p.errno = 0;
     let mut all = p.read_matlab_file_contents(&f)?;
     match &all {

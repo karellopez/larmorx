@@ -108,9 +108,7 @@ fn values(kind: char, n: usize) -> Vec<f64> {
         'b' => &[1.0, -1.0, 127.0, -128.0, 0.0, 7.0],
         _ => &[1.0, 255.0, 128.0, 0.0, 200.0, 7.0],
     };
-    (0..n)
-        .map(|i| some[i % 6])
-        .collect()
+    (0..n).map(|i| some[i % 6]).collect()
 }
 
 /// A version 4 variable: `vals` column by column (twice as many when complex).

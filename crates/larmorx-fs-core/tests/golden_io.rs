@@ -1655,6 +1655,139 @@ fn mat5w(g: &mut G) -> Vec<String> {
     v
 }
 
+/// A 32-bit number in a byte order.
+fn w32(big: bool, v: i64) -> [u8; 4] {
+    let v = v as u32;
+    if big {
+        v.to_be_bytes()
+    } else {
+        v.to_le_bytes()
+    }
+}
+
+/// A `.mat` data element (small when it fits and `small` allows).
+fn mat_el(big: bool, typ: i64, data: &[u8], small: bool) -> Vec<u8> {
+    let mut b = Vec::new();
+    if small && !data.is_empty() && data.len() <= 4 {
+        b.extend(w32(big, ((data.len() as i64) << 16) | typ));
+    } else {
+        b.extend(w32(big, typ));
+        b.extend(w32(big, data.len() as i64));
+    }
+    b.extend_from_slice(data);
+    b.resize(b.len().next_multiple_of(8), 0);
+    b
+}
+
+/// §37 and §38: `.mat` files of version 4, version 5 and compressed version 5, every number type
+/// in both byte orders, real and complex, short, long and empty names, one to three variables,
+/// some cut or with a byte changed, through every reader.
+fn mat5r(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for k in 0..220 {
+        let big = g.one_in(2);
+        let cplx = g.one_in(4);
+        let (rows, cols) = (g.int(1, 4), g.int(1, 4));
+        let len = [0, 1, 1, 3, 4, 5, 8, 9][g.int(0, 7) as usize];
+        let name: Vec<u8> = (0..len).map(|_| b'a' + g.int(0, 25) as u8).collect();
+        let size_of = |typ: i64| match typ {
+            9 => 8,
+            5..=7 => 4,
+            3 | 4 => 2,
+            _ => 1,
+        };
+        let count = (rows * cols) as usize;
+        let part = |g: &mut G, typ: i64| -> Vec<u8> {
+            let mut b = Vec::new();
+            for _ in 0..count {
+                let mut one = match size_of(typ) {
+                    8 => {
+                        let f = f32::from_bits(fbit(g));
+                        // a double from a single's bits: a NaN keeps no payload here
+                        let d = if f.is_nan() { f64::NAN } else { f64::from(f) };
+                        d.to_bits().to_be_bytes().to_vec()
+                    }
+                    4 if typ == 7 => fbit(g).to_be_bytes().to_vec(),
+                    n => (0..n).map(|_| g.int(0, 255) as u8).collect(),
+                };
+                if !big {
+                    one.reverse();
+                }
+                b.extend(one);
+            }
+            b
+        };
+        let mut file = Vec::new();
+        if k % 3 == 0 {
+            for _ in 0..g.int(1, 3) {
+                let code = g.int(0, 5);
+                let typ = [9, 7, 5, 3, 4, 2][code as usize];
+                let thousands = if big { 1000 } else { 0 };
+                for w in [
+                    thousands + 10 * code,
+                    rows,
+                    cols,
+                    i64::from(cplx),
+                    i64::from(len) + 1,
+                ] {
+                    file.extend(w32(big, w));
+                }
+                file.extend_from_slice(&name);
+                file.push(0);
+                for _ in 0..if cplx { 2 } else { 1 } {
+                    file.extend(part(g, typ));
+                }
+            }
+        } else {
+            let typ = [1, 2, 3, 4, 5, 6, 7, 9][g.int(0, 7) as usize];
+            let mut flags = w32(big, 6 + if cplx { 0x800 } else { 0 }).to_vec();
+            flags.extend([0; 4]);
+            let mut dims = [w32(big, rows), w32(big, cols)].concat();
+            if g.one_in(12) {
+                dims.extend(w32(big, 1));
+            }
+            let mut e = mat_el(big, 6, &flags, false);
+            e.extend(mat_el(big, 5, &dims, false));
+            e.extend(mat_el(big, 1, &name, true));
+            for _ in 0..if cplx { 2 } else { 1 } {
+                let b = part(g, typ);
+                e.extend(mat_el(big, typ, &b, true));
+            }
+            let mut m = [w32(big, 14), w32(big, e.len() as i64)].concat();
+            m.extend(e);
+            if k % 3 == 2 {
+                let z = larmorx_core::zlib::compress_vec(&m, 6).expect("a stream");
+                m = [w32(big, 15), w32(big, z.len() as i64)].concat();
+                m.extend(z);
+            }
+            file.resize(124, b'M');
+            file.extend_from_slice(if big { b"\x01\x00MI" } else { b"\x00\x01IM" });
+            file.extend(m);
+        }
+        if g.one_in(6) {
+            let n = g.int(0, file.len() as i64 - 1) as usize;
+            file.truncate(n);
+        } else if g.one_in(8) && k % 3 != 2 {
+            // any byte but the sizes' (large matrices would take seconds in a debug build)
+            let n = g.int(0, file.len() as i64 - 1) as usize;
+            let sizes = if k % 3 == 0 { 4..12 } else { 160..168 };
+            if !sizes.contains(&n) {
+                file[n] = g.int(0, 255) as u8;
+            }
+        }
+        let pre = g.pick(&["", "", "+gdiag=10000000 ", "+gdiagno=1 "]);
+        let data = io_cmd::hexbytes(&file);
+        let which = if k % 3 == 0 { g.int(0, 4) } else { 0 };
+        v.push(match which {
+            1 => format!("{pre}mfr 4 {data}"),
+            2 => format!("{pre}mfr 0 {data}"),
+            3 | 4 => format!("{pre}mrc {} {data}", io_cmd::hexbytes(&name)),
+            _ => format!("{pre}mlr {} {data}", g.int(1, 2)),
+        });
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -1665,7 +1798,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 18] = [
+    let groups: [(&str, Make); 19] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1684,6 +1817,7 @@ fn io_cases() {
         ("ident4", ident4),
         ("dcm4", dcm4),
         ("mat5w", mat5w),
+        ("mat5r", mat5r),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

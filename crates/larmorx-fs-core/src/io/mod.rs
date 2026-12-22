@@ -33,14 +33,18 @@ pub mod gii;
 pub mod gz;
 pub mod matlab;
 pub mod matread;
+pub mod mgh;
 pub mod mosaic;
+pub mod mriread;
 pub mod names;
 pub mod npy;
 pub mod numbers;
+pub mod register;
 pub mod slots;
 pub mod swapbuf;
 pub mod tags;
 pub mod tsv;
+pub mod xfmfile;
 pub mod znz;
 
 pub use cstream::CFile;

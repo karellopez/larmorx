@@ -12,6 +12,7 @@ mod part2;
 mod part3;
 mod part4;
 mod part5;
+mod part6;
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -679,6 +680,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part3::call3(p, l, &c))
             .or_else(|| part4::call4(p, l, &c))
             .or_else(|| part5::call5(p, l, &c))
+            .or_else(|| part6::call6(p, l, &c))
         {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),
@@ -751,6 +753,10 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
         err.extend_from_slice(n.line().as_bytes());
         err.push(b'\n');
     }
-    let out = o.0.lock().expect("buffer").clone();
+    let mut out = o.0.lock().expect("buffer").clone();
+    if toks.get(first).is_some_and(|c| part6::masked(c)) {
+        out = part6::maskfx(&out);
+        err = part6::maskfx(&err);
+    }
     format!("{res} | {} {}", text(&out), text(&err))
 }

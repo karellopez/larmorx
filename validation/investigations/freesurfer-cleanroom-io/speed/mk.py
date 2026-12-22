@@ -9,7 +9,7 @@ the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels); part 3: b10 a C-
 of 64 x 64 x 64 floats read (npy2mri, its reordering included) and b11 a Fortran-order one of
 big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBVectors), b13 20,000
 gradient rows moved to the voxels' space (DTIbvecChangeSpace); part 4: b14 the DICOM probe
-(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b15
+(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b16 (MatlabRead2 of 16 MiB of doubles), b15
 MatFileWrite of a 512 x 512 float array. Seeded; written as the batch files b<i>.txt."""
 
 import random
@@ -88,13 +88,22 @@ def main() -> None:
     fl = " ".join(f"{struct.unpack('<I', struct.pack('<f', r.uniform(-1e3, 1e3)))[0]:08x}"
                   for _ in range(512 * 512))  # fmt: skip
     (out / "b15.txt").write_text(f"@120 mfw {xs(b'm')} 512 512 {fl} {xs(b'o.mat')}\n")
+    # part 5: MatlabRead2 of a version 4 file of 2,048 x 1,024 doubles (16 MiB)
+    head = struct.pack("<5i", 0, 2048, 1024, 0, 2) + b"m\0"
+    dbl = b"".join(struct.pack("<1024d", *(r.uniform(-1e3, 1e3) for _ in range(1024)))
+                   for _ in range(2048))  # fmt: skip
+    (out / "b16.txt").write_text(f"@120 mlr 2 {xs(head + dbl)}\n")
 
 
 def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:
     """One explicit little-endian DICOM element."""
     long = vr in ("OB", "OW", "SQ", "UT", "UN")
     head = struct.pack("<HH", g, e) + vr.encode()
-    return head + (b"\0\0" + struct.pack("<I", len(val)) if long else struct.pack("<H", len(val))) + val
+    return (
+        head
+        + (b"\0\0" + struct.pack("<I", len(val)) if long else struct.pack("<H", len(val)))
+        + val
+    )
 
 
 def dicom_file(n: int) -> bytes:

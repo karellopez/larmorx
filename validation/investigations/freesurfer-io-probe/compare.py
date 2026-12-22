@@ -179,10 +179,11 @@ BOTH11 = "FS-432"
 #: Part 12: a given label of fewer places than the points is made larger in both modes, noted (§87)
 BOTH12 = "FS-429"
 #: Part 13: a volume without frames (FS-441), a chosen frame it does not have (FS-444), without slices (FS-445) or
-#: without voxels while the voxel block is asked for (FS-446): FreeSurfer's result is memory or a crash (§90, §91)
-BOTH13 = "FS-441,FS-444,FS-445,FS-446"
+#: without voxels while the voxel block is asked for (FS-446), a matrix tag of fewer than four rows (FS-181):
+#: FreeSurfer's result is memory or a crash (§90, §91)
+BOTH13 = "FS-181,FS-441,FS-444,FS-445,FS-446"
 #: Part 14: the same volumes through the NIfTI writers, and a pair's name of 1,024 bytes or more (FS-451; §93, §95)
-BOTH14 = "FS-441"
+BOTH14 = "FS-181,FS-441"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -6302,7 +6303,7 @@ class Gen:
             )
         L.append(f"+gdiag=10000 mgw -1 -1 {xs(b'w/a.mgz')} - V2/2/2/2/7/9/-/-")
         L.append(f"+gdiag=10000 {buf}mgw 1 -1 {xs(b'w/a.mgz')} - V2/2/2/2/7/9/-/-")
-        for nm in (b"", b"mgz", b".mgh", b"w/a.mgh/b", b"w/a.mgz ", b"w/a.mgh.gzip", b"w/mgh.gz/a", b"w/mgh.gz.d/a.mgh", b"d",
+        for nm in (b"", b"mgz", b"w/x/.mgh", b"w/.mgh", b"w/a.mgh/b", b"w/a.mgz ", b"w/a.mgh.gzip", b"w/mgh.gz/a", b"w/mgh.gz.d/a.mgh", b"d",
                    b"w/a.mg\xc3\xa9.MgZ", b"w/" + b"n" * 300 + b".mgh", b"ro/x.mgz", b"nr"):  # fmt: skip
             L.append(f"mgw -1 -1 {xs(nm)} {self.fent('D', 'w/mgh.gz.d')} V2/1/1/1/0/9/-/-")
         g = [to_f32bits(v) for v in (1, 1.5, 2, -1, 0, 0, 0, 0, -1, 0, 1, 0, 4.5, -6, 7.25)]
@@ -6491,7 +6492,8 @@ class Gen:
         """Fixed cases of §93 and §95: each type in both forms, volumes without voxels and with an extent of 0, the ico7
         surface's shape, the limits of 32,768, the quaternion's four branches and its determinant's cases, the warp map,
         the extension's length in each tag, a full disk, the pair's long names."""
-        L = []
+        L: list[str] = []
+        many: list[str] = []
         both = ((24, b"w/a.nii"), (20, b"w/a.img"))
         for t in (0, 1, 2, 3, 4, 6, 7, 9, 10):
             for k, nm in both:
@@ -6513,7 +6515,9 @@ class Gen:
             L.append(f"mwx {k} -1 {xs(nm)} - H163842/1/1/1/3/9/-/-")
             for e in ("1/32767/1/1", "1/32768/1/1", "1/32769/1/1", "1/1/32768/1", "1/1/32769/1", "1/1/1/32767", "1/1/1/32768", "1/1/1/32769",
                       "32767/1/1/1", "32768/1/1/1", "163841/1/1/1", "1/163842/1/1"):  # fmt: skip
-                L.append(f"mwx {k} -1 {xs(nm)} - V{e}/0/9/-/-")
+                # 32,768 slices or frames are as many allocations: the guard allocator, which gives each its own
+                # pages, runs out of the probe's address space (no guard runs for these)
+                (many if e.startswith("1/1/") else L).append(f"mwx {k} -1 {xs(nm)} - V{e}/0/9/-/-")
             for p in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
                 for s in range(8):
                     m = [[0.0] * 3 for _ in range(3)]
@@ -6557,19 +6561,23 @@ class Gen:
             L.append(f"mwx 20 -1 {xs(nm.encode())} {deep} V2/1/1/1/0/9/-/-")
         for nm in (
             b"",
-            b"z",
+            b"w/z",
             b"w/",
             b"d",
             b"nr",
             b"w/a.img ",
             b"w/a.xhdr",
-            b"img",
-            b".img",
+            b"w/img",
+            b"w/.img",
             b"w/x.y/a",
         ):
-            for k in (24, 20):
+            # an empty name and nr would leave files outside w (the pair's names are made from them)
+            for k in (24, 20) if nm not in (b"", b"nr") else (24,):
                 L.append(f"mwx {k} -1 {xs(nm)} - V2/1/1/1/0/9/-/-")
-        return [Batch("irules14", "irules14", alarm10(L), both=BOTH14)]
+        return [
+            Batch("irules14", "irules14", alarm10(L), both=BOTH14),
+            Batch("irules14", "irules14m", alarm10(many), both=BOTH14, guards=False),
+        ]
 
 
 def alarm1(lines: list[str]) -> list[str]:

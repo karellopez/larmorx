@@ -149,6 +149,7 @@ pub mod props7;
 pub mod props8;
 pub mod props9;
 pub mod readwrite;
+pub mod ripmidline;
 pub mod sampdist;
 pub mod sampled;
 pub mod scanf;

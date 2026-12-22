@@ -23,6 +23,7 @@
 
 pub mod addface;
 pub mod areaterms;
+pub mod border;
 pub mod curv;
 pub mod dxyz;
 pub mod expand;

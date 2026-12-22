@@ -230,6 +230,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-defect",
+ "larmorx-freesurfer-deform",
  "larmorx-freesurfer-filter",
  "larmorx-freesurfer-gca",
  "larmorx-freesurfer-io",

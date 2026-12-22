@@ -6916,6 +6916,21 @@ into a new one), `cnf` (the three checks of one geometry) and `acl` (`MRIaddComm
 run FreeSurfer's licence check first; the probe sets FreeSurfer's own `SURFER_SIDEDOOR` for them, as for part 11's
 writers, so no file is read. FreeSurfer's one thread (`OMP_NUM_THREADS=1`: FS-841 does not show).
 
+The probe was rebuilt once for parts 16, 30, 31 and 33 (from commit 87abbbac, sha256 `9b476642...`); parts 1 to 15's
+groups were checked on it in five passes that agree on every one of them (2026-12-22, log
+`oracles/logs/fs-io-probe-r42-final-2026-12-22.log`): 66 of their 73 hashes are the ones recorded before. The new ones
+at seed 7: `itags` `5aff9b8e...` (75 memory or crash), `ivgs` `260a409b...` (7), `ifst` `b9fbdf1e...` (17), `irules2`
+`4eb6c8d4...` (341), `imat4` `e862bb56...` (98), `irules5` `0e58ceec...` (161), `irules15` `0aa07da1...` (6). Besides
+memory lines, 30 lines moved (`dump_diff.py`: 26 of `irules2`, 2 of `itags`, 1 of `ifst`, 1 of `irules15`), each a
+number that the end of the file cuts and whose missing bytes FreeSurfer takes from what its own earlier calls left
+(§17.1: FS-49, FS-167, FS-192; the calls added to the probe moved it). At seed 13 `itags`, `ivgs`, `ifst`, `irules2`,
+`imat4`, `imat5` and `irules5` moved (`itags` `0f79ea84...`, `ivgs` `75598a73...`, `ifst` `4cd71e1c...`, `irules2`
+`4eb6c8d4...`, `imat4` `ebd5b1e0...`, `imat5` `66eea93a...`, `irules5` `0e58ceec...`), on such lines only. The probe
+as its own candidate over these groups (27,499 calls): no unexplained line with `--mode fix`; three with
+`--mode reproduce` (two of `imat4`, one of `irules5`: matrix elements from memory FreeSurfer never wrote, FS-245, on
+which its four runs agree and a fifth differs): a candidate that differs from the probe on such a line alone is right
+when it notes FS-245 **(observed)**.
+
 ### 137.2 The groups and their reference hashes
 
 `compare.py refs` on the probe `9b476642...` (built from larmorx `87abbbac`), five passes of these groups alone
@@ -7266,8 +7281,8 @@ Part 6's readers (`mrd`, `mrh`, `mri`) with type 29 or -1. A warp volume (§142 
 FreeSurfer's licence check first: such a line sets FreeSurfer's own `SURFER_SIDEDOOR` (`+env=SURFER_SIDEDOOR=1`; a
 candidate has no such check). FreeSurfer runs with one thread; its threads change only the order of `SHOW_NEG`'s lines
 (FS-852). No line reads the node-coordinate frames (7, 8, 9) of a morph without its geometries: its image is then 256
-voxels a side and FreeSurfer's inverse takes minutes; those frames need fs.filter's Voronoi diagram and soap bubble
-(`specs/freesurfer-filter.md`), and are compared once these are built.
+voxels a side and FreeSurfer's inverse takes minutes. Those frames use fs.filter's Voronoi diagram and soap bubble
+(`specs/freesurfer-filter.md` §24, ready with its own groups, plan §42).
 
 ### 143.2 The groups and their reference hashes
 

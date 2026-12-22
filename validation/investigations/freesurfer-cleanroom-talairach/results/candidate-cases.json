@@ -1,0 +1,295 @@
+{
+ "missing_input": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "no_xfm": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "no_input": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "unknown_option": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "version": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "not_an_image": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": false,
+  "files_same": true,
+  "stderr": [
+   "larmorx: upstream defect FS-1731 (FreeSurfer) corrected: in.mgz: could not read the header: invalid gzip header [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
+  ],
+  "expected_differences": {
+   "stdout": "FS-1731: the reason on standard output too"
+  }
+ },
+ "log_option": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009517646453076383,
+   "disp_p95_mm": 0.017772664136628886,
+   "etiv_rel": -3.553479583817687e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "atlas_711_2B": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.0031786845277267375,
+   "disp_p95_mm": 0.005949330296767292,
+   "etiv_rel": -1.404467307219992e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "xfm_elsewhere": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009517646453076383,
+   "disp_p95_mm": 0.017772664136628886,
+   "etiv_rel": -3.553479583817687e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "zeros": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": false,
+  "stderr": [],
+  "expected_differences": {
+   "files": "FS-1732: no intermediate files in the current folder"
+  }
+ },
+ "float32": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009522779484705837,
+   "disp_p95_mm": 0.01777746143972515,
+   "etiv_rel": -3.554484204093544e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "float32_scaled": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.004659896076655202,
+   "disp_p95_mm": 0.007218376324213734,
+   "etiv_rel": -9.073677763660193e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "short": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009522779484705837,
+   "disp_p95_mm": 0.01777746143972515,
+   "etiv_rel": -3.554484204093544e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "two_frames": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009522779484705837,
+   "disp_p95_mm": 0.01777746143972515,
+   "etiv_rel": -3.554484204093544e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "ras_order": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [
+   "larmorx: upstream defect FS-1730 (FreeSurfer) corrected: in.mgz: its axes are not in the conformed order [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
+  ],
+  "vs_freesurfer": {
+   "disp_mean_mm": 61.233771458566636,
+   "disp_p95_mm": 131.0692010237023,
+   "etiv_rel": -2.008028039358164
+  },
+  "transform_same": false,
+  "expected_differences": {
+   "transform": "FS-1730: the conformed order, not a mirrored transform"
+  }
+ },
+ "voxels_2mm": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.010629590178149424,
+   "disp_p95_mm": 0.019879418490707436,
+   "etiv_rel": 8.457081601553895e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "cropped_256x256x200": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.29112257226927496,
+   "disp_p95_mm": 0.596485606246323,
+   "etiv_rel": 0.006995452129804125
+  },
+  "transform_same": false,
+  "expected_differences": {}
+ },
+ "shifted_30mm": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.010941333086743154,
+   "disp_p95_mm": 0.021816670219668835,
+   "etiv_rel": -3.554484204093544e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "rotated_15deg": {
+  "status": 0,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "vs_freesurfer": {
+   "disp_mean_mm": 0.009542843185652227,
+   "disp_p95_mm": 0.0178524690988916,
+   "etiv_rel": -4.291540170175967e-05
+  },
+  "transform_same": true,
+  "expected_differences": {}
+ },
+ "small_32": {
+  "status": 1,
+  "status_same": false,
+  "stdout_same": false,
+  "files_same": false,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "i_no_value": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "xfm_no_value": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "atlas_no_value": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "log_no_value": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "unknown_before_input": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": true,
+  "files_same": true,
+  "stderr": [],
+  "expected_differences": {}
+ },
+ "atlas_missing": {
+  "status": 1,
+  "status_same": true,
+  "stdout_same": false,
+  "files_same": false,
+  "stderr": [],
+  "expected_differences": {
+   "stdout": "which file is missing, before FreeSurfer's line",
+   "files": "FS-1732: no intermediate files in the current folder"
+  }
+ }
+}

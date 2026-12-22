@@ -102,7 +102,8 @@ fn conformed_axes(v: &Volume) -> [(usize, bool); 3] {
 /// indices to the stored ones.
 fn reorder(v: Volume, axes: [(usize, bool); 3]) -> (Vec<f32>, [usize; 3], [f64; 3], Affine) {
     let dims = axes.map(|(a, _)| v.dims[a]);
-    let mm = axes.map(|(a, _)| f64::from(v.sizes[a]));
+    // FreeSurfer's registration reads the voxel sizes from a header with six decimals
+    let mm = axes.map(|(a, _)| (f64::from(v.sizes[a]) * 1e6).round() / 1e6);
     let mut map = [[0.0; 4]; 4];
     map[3][3] = 1.0;
     let stride = [1, v.dims[0], v.dims[0] * v.dims[1]];
@@ -188,18 +189,19 @@ pub fn register(
 ) -> Result<Outcome, Vec<String>> {
     let scanner = vox2ras(&volume);
     let head = prepare(volume, mode);
-    let mut r = Registration::new(atlas, &head.image, head.mm);
+    let r = Registration::new(atlas, &head.image, head.mm);
     let mut stages = Vec::with_capacity(6);
     let mut t = mat::IDENTITY;
     for stage in 1..=6 {
+        let mut log = String::with_capacity(1 << 15);
         let found: Result<Affine, NotInRegister> = match stage {
-            1 => Ok(r.translations(&t, false)),
-            2 => Ok(r.translations(&t, true)),
-            3 => r.rigid_stage(&t),
-            4 => r.affine_stage(&t, false),
-            _ => r.affine_stage(&t, true),
+            1 => Ok(r.translations(&mut log, &t, false)),
+            2 => Ok(r.translations(&mut log, &t, true)),
+            3 => r.rigid_stage(&mut log, &t),
+            4 => r.affine_stage(&mut log, &t, false),
+            _ => r.affine_stage(&mut log, &t, true),
         };
-        stages.push(std::mem::take(&mut r.log));
+        stages.push(log);
         match found {
             Ok(m) => t = m,
             Err(NotInRegister) => return Err(stages),

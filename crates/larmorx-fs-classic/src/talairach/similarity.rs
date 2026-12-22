@@ -57,6 +57,43 @@ impl Lattice {
         }
     }
 
+    /// The points for which `keep` holds of their voxel indices.
+    fn kept(&self, keep: impl Fn([f64; 3]) -> bool) -> Lattice {
+        let mut l = self.clone();
+        l.count = 0;
+        for g in 0..l.values.len() {
+            for i in 0..LANES {
+                // (a point that is nowhere, NaN, stays nowhere)
+                if keep([0, 1, 2].map(|a| f64::from(l.points[a][g][i]))) {
+                    l.count += 1;
+                } else {
+                    l.points[0][g][i] = f32::NAN;
+                }
+            }
+        }
+        l
+    }
+
+    /// The points at most `reach` (mm) from the origin of the frame `frame` along every axis.
+    pub fn within(&self, frame: &Affine, reach: [f64; 3]) -> Lattice {
+        self.kept(|p| {
+            (0..3).all(|a| {
+                let f = &frame[a];
+                (f[0] * p[0] + f[1] * p[1] + f[2] * p[2] + f[3]).abs() <= reach[a]
+            })
+        })
+    }
+
+    /// The points that the map `v` takes into a grid of `dims` voxels.
+    pub fn inside(&self, v: &Affine, dims: [usize; 3]) -> Lattice {
+        self.kept(|p| {
+            (0..3).all(|a| {
+                let q = v[a][0] * p[0] + v[a][1] * p[1] + v[a][2] * p[2] + v[a][3];
+                q >= 0.0 && q <= (dims[a] - 1) as f64
+            })
+        })
+    }
+
     /// The number of points.
     pub fn len(&self) -> usize {
         self.count
@@ -329,6 +366,17 @@ mod tests {
             })
             .unwrap();
         }
+    }
+
+    #[test]
+    fn points_out_of_reach_are_left_out() {
+        let im = image();
+        let l = Lattice::new(&[(0..6).collect(), vec![2], vec![1]], &[1.0; 6], None);
+        let mut frame = IDENTITY;
+        frame[0][3] = -3.0;
+        let near = l.within(&frame, [2.0, 9.0, 9.0]);
+        assert_eq!(near.len(), 5);
+        assert_eq!(compare(&near, &im, &IDENTITY).n, 5);
     }
 
     #[test]

@@ -9,6 +9,7 @@ result is compared with FreeSurfer's run on the same input.
 
     python -P candidate.py reference   # FreeSurfer's blurred images, last t4 and voxel maps (item 5)
     python -P candidate.py trial       # items 1 to 9 -> results/candidate.json, the verdict
+    python -P candidate.py cases       # the command-line and synthetic cases -> candidate-cases.json
     python -P candidate.py time        # both programs in turns -> results/candidate-time.json
 
 ``--program`` names the built program (default: this checkout's ``target/release``).
@@ -286,6 +287,79 @@ def cmd_trial(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+# ---------------------------------------------------------------- the cases
+
+#: Where the clean room differs from FreeSurfer on purpose (§8, §3.3): what differs.
+EXPECTED = {
+    "not_an_image": {"stdout": "FS-1731: the reason on standard output too"},
+    "zeros": {"files": "FS-1732: no intermediate files in the current folder"},
+    "atlas_missing": {"stdout": "which file is missing, before FreeSurfer's line",
+                      "files": "FS-1732: no intermediate files in the current folder"},
+    "ras_order": {"transform": "FS-1730: the conformed order, not a mirrored transform"},
+}  # fmt: skip
+
+
+def cmd_cases(args: argparse.Namespace) -> int:
+    """Every case of ``probe.py cases`` through the clean room: exit status, standard output (the
+    dates and folders masked), the files left, the transform against FreeSurfer's of the case."""
+    recorded = json.loads((probe.RESULTS / "cases.json").read_text())
+    pts = probe.brain_points("ds000005-sub-01")
+    root = probe.work() / "candidate" / "cases"
+    out, bad = {}, 0
+    for name in args.names or probe.CASES:
+        theirs, folder = probe.work() / "cases" / name, root / name
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        for f in ("in.mgz", "absent.mgz"):
+            if (theirs / f).exists():
+                os.symlink(theirs / f, folder / f)
+        argv = recorded[name]["argv"]
+        env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": str(folder)}
+        done = subprocess.run([str(args.program), "--n-threads", "1", "--atlases",
+                               str(probe.fs_home() / "average"), *argv],
+                              cwd=folder, env=env, capture_output=True, text=True, timeout=600)  # fmt: skip
+        text = (probe.RESULTS / "cases" / f"{name}.txt").read_text()
+        official = text.split("--- standard output\n")[1].split("--- standard error")[0]
+        left = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+        want_left = [f for f in recorded[name]["files"]]
+        rec = {"status": done.returncode, "status_same": done.returncode == recorded[name]["status"],
+               "stdout_same": masked(done.stdout) == masked(official),
+               "files_same": left == want_left, "stderr": done.stderr.splitlines()[:2]}  # fmt: skip
+        mine = next((folder / f for f in left if f.endswith(".xfm")), None)
+        official_xfm = next((theirs / f for f in want_left if f.endswith(".xfm")), None)
+        if mine and official_xfm:
+            m = probe.measures(probe.read_xfm(official_xfm), probe.read_xfm(mine), pts)
+            rec["vs_freesurfer"] = {k: m[k] for k in ("disp_mean_mm", "disp_p95_mm", "etiv_rel")}
+            rec["transform_same"] = m["disp_mean_mm"] <= MEAN_MM and m["disp_p95_mm"] <= P95_MM
+        why = EXPECTED.get(name, {})
+        differs = [
+            k for k in ("status", "stdout", "files", "transform") if not rec.get(f"{k}_same", True)
+        ]
+        unexpected = [k for k in differs if k not in why]
+        rec["expected_differences"] = {k: why[k] for k in differs if k in why}
+        bad += bool(unexpected)
+        out[name] = rec
+        shown = rec.get("vs_freesurfer", {}).get("disp_mean_mm")
+        print(f"{name:22s} exit {done.returncode}  "
+              f"{'' if shown is None else f'{shown:.4f} mm  '}"
+              f"{'as FreeSurfer' if not differs else ('expected: ' if not unexpected else 'NOT: ') + ', '.join(differs)}")  # fmt: skip
+        if unexpected:
+            print(
+                "   mine:",
+                done.stdout[:300].strip(),
+                left,
+                "\n   official:",
+                official[:300].strip(),
+                want_left,
+            )
+    if not args.names:
+        path = probe.RESULTS / "candidate-cases.json"
+        path.write_text(probe.scrub(json.dumps(out, indent=1)) + "\n")
+    print(f"{len(out)} cases, {bad} with an unexpected difference")
+    return bad
+
+
 # ---------------------------------------------------------------- the time
 
 
@@ -330,6 +404,9 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument("heads", nargs="*")
         p.set_defaults(fn=fn)
+    p = sub.add_parser("cases")
+    p.add_argument("names", nargs="*")
+    p.set_defaults(fn=cmd_cases)
     p = sub.add_parser("time")
     p.add_argument("--head", default="ds000005-sub-01")
     p.add_argument("--rounds", type=int, default=5)

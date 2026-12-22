@@ -14,6 +14,10 @@ use super::atlas::{Atlas, atlas_frame};
 use super::mat::{self, Affine, IDENTITY};
 use super::similarity::{Image, Lattice, Match, compare, compare_all};
 
+/// The lattices' spacings: the translation grids', the rigid search's, the affine searches'.
+const GRID_SPACING_MM: f64 = 9.0;
+const RIGID_SPACING_MM: f64 = 12.0;
+const LOCAL_SPACING_MM: f64 = 5.0;
 /// The translation grids' step and their steps to each side per axis: 3 x 13 x 13 positions.
 const GRID_STEP_MM: f64 = 7.5;
 const GRID_SIDES: [i32; 3] = [1, 6, 6];
@@ -43,13 +47,13 @@ pub struct NotInRegister;
 
 /// The registration of one head.
 pub struct Registration<'a> {
-    pub atlas: &'a Atlas,
-    pub image: &'a Image,
+    /// The atlas's lattices, their points at most `round(half the head's field of view / h)`
+    /// steps of the lattice's spacing `h` from the frame's origin along each axis (spec §4.5).
+    atlas: Atlas,
+    image: &'a Image,
     /// The head's frame, inverted: frame mm to voxel indices.
     to_voxel: Affine,
     atlas_frame: Affine,
-    /// The log's lines.
-    pub log: String,
 }
 
 /// A stage of the local search.
@@ -123,15 +127,55 @@ fn parabola(cost: &[f64; 7]) -> (f64, f64) {
     (b / 28.0, c / 84.0)
 }
 
+/// The log's line naming a stage's mode.
+fn mode_line(log: &mut String, mode: u32) {
+    let _ = writeln!(log, "image alignment mode{mode:>7} decimal{mode:>9X} hex");
+}
+
+fn parameter_rows(log: &mut String, p: &[f64]) {
+    for row in p.chunks(6) {
+        for v in row {
+            let _ = write!(log, "{v:10.4}");
+        }
+        log.push('\n');
+    }
+}
+
+fn eta_line(log: &mut String, m: &Match) {
+    let _ = writeln!(log, "eta,q{:8.5}{:9.5}", m.eta, m.q);
+}
+
+/// The seven costs of every parameter, a column each.
+fn profile_rows(log: &mut String, table: &[[f64; 7]]) {
+    for k in 0..7 {
+        for column in table {
+            let _ = write!(log, "{:8.4}", column[k]);
+        }
+        log.push('\n');
+    }
+}
+
 impl<'a> Registration<'a> {
     /// The registration of `image`, whose voxels are of `mm` mm.
     pub fn new(atlas: &'a Atlas, image: &'a Image, mm: [f64; 3]) -> Registration<'a> {
+        let to_voxel = mat::inverse(&mat::frame(image.dims, mm)).unwrap_or(IDENTITY);
+        let within = |l: &Lattice, h: f64| {
+            let reach = [0, 1, 2].map(|a| {
+                let half = image.dims[a] as f64 * mm[a] / 2.0;
+                h * (half / h).round() + 0.5
+            });
+            l.within(&atlas_frame(), reach)
+        };
         Registration {
-            atlas,
+            atlas: Atlas {
+                grid: within(&atlas.grid, GRID_SPACING_MM),
+                grid_masked: within(&atlas.grid_masked, GRID_SPACING_MM),
+                rigid: within(&atlas.rigid, RIGID_SPACING_MM),
+                local: within(&atlas.local, LOCAL_SPACING_MM),
+            },
             image,
-            to_voxel: mat::inverse(&mat::frame(image.dims, mm)).unwrap_or(IDENTITY),
+            to_voxel,
             atlas_frame: atlas_frame(),
-            log: String::with_capacity(1 << 17),
         }
     }
 
@@ -144,43 +188,15 @@ impl<'a> Registration<'a> {
         compare(l, self.image, &self.voxel_map(t))
     }
 
-    fn mode_line(&mut self, mode: u32) {
-        let _ = writeln!(
-            self.log,
-            "image alignment mode{mode:>7} decimal{mode:>9X} hex"
-        );
-    }
-
-    fn parameter_rows(&mut self, p: &[f64]) {
-        for row in p.chunks(6) {
-            for v in row {
-                let _ = write!(self.log, "{v:10.4}");
-            }
-            self.log.push('\n');
-        }
-    }
-
-    fn eta_line(&mut self, m: &Match) {
-        let _ = writeln!(self.log, "eta,q{:8.5}{:9.5}", m.eta, m.q);
-    }
-
-    fn profile_rows(&mut self, table: &[[f64; 7]]) {
-        for k in 0..7 {
-            for column in table {
-                let _ = write!(self.log, "{:8.4}", column[k]);
-            }
-            self.log.push('\n');
-        }
-    }
-
     /// A grid of translations around `t` (stages 1 and 2): the one of the largest rank (`t` when
     /// none has one: an image of zeros, which the next stage refuses).
-    pub fn translations(&mut self, t: &Affine, masked: bool) -> Affine {
-        self.mode_line(4355);
+    pub fn translations(&self, log: &mut String, t: &Affine, masked: bool) -> Affine {
+        mode_line(log, 4355);
+        let atlas = &self.atlas;
         let lattice = if masked {
-            &self.atlas.grid_masked
+            &atlas.grid_masked
         } else {
-            &self.atlas.grid
+            &atlas.grid
         };
         let mut moves = Vec::new();
         for z in -GRID_SIDES[2]..=GRID_SIDES[2] {
@@ -202,7 +218,7 @@ impl<'a> Registration<'a> {
                 best = Some((r, i));
             }
             let _ = writeln!(
-                self.log,
+                log,
                 "{:10.4}{:10.4}{:10.4}{:10.4}{:10.4}",
                 moves[i][0][3], moves[i][1][3], moves[i][2][3], r, m.q
             );
@@ -211,44 +227,55 @@ impl<'a> Registration<'a> {
     }
 
     /// The rigid stage (3), from a translation.
-    pub fn rigid_stage(&mut self, t: &Affine) -> Result<Affine, NotInRegister> {
+    pub fn rigid_stage(&self, log: &mut String, t: &Affine) -> Result<Affine, NotInRegister> {
         let p = vec![t[0][3], t[1][3], t[2][3], 0.0, 0.0, 0.0];
         let stage = Stage {
             lattice: &self.atlas.rigid,
-            spacing: 12.0,
+            spacing: RIGID_SPACING_MM,
             radii: &RIGID_RADII,
             make: rigid,
             shrinking: false,
         };
-        self.local_search(1283, stage, p)
+        self.local_search(log, 1283, stage, p)
     }
 
     /// An affine stage: the first (4), or the finer ones (5 and 6).
-    pub fn affine_stage(&mut self, t: &Affine, finer: bool) -> Result<Affine, NotInRegister> {
+    pub fn affine_stage(
+        &self,
+        log: &mut String,
+        t: &Affine,
+        finer: bool,
+    ) -> Result<Affine, NotInRegister> {
         let stage = Stage {
             lattice: &self.atlas.local,
-            spacing: 5.0,
+            spacing: LOCAL_SPACING_MM,
             radii: &AFFINE_RADII,
             make: affine,
             shrinking: finer,
         };
-        self.local_search(if finer { 2311 } else { 3335 }, stage, affine_parameters(t))
+        self.local_search(
+            log,
+            if finer { 2311 } else { 3335 },
+            stage,
+            affine_parameters(t),
+        )
     }
 
     /// The local search from the parameters `p` (spec §4.5, "The local search").
     fn local_search(
-        &mut self,
+        &self,
+        log: &mut String,
         mode: u32,
         stage: Stage,
         mut p: Vec<f64>,
     ) -> Result<Affine, NotInRegister> {
-        self.log.push_str("fimgreg.f\n");
-        self.mode_line(mode);
-        self.log.push_str("parameters\n");
-        self.parameter_rows(&p);
+        log.push_str("fimgreg.f\n");
+        mode_line(log, mode);
+        log.push_str("parameters\n");
+        parameter_rows(log, &p);
         // every stage's first line is on the 5 mm lattice
         let first = self.compare(&self.atlas.local, &(stage.make)(&p));
-        self.eta_line(&first);
+        eta_line(log, &first);
         let n = p.len();
         let mut grown = vec![1.0f64; n];
         let mut radius = vec![0.0f64; n];
@@ -263,35 +290,43 @@ impl<'a> Registration<'a> {
                 1.2
             };
             let _ = writeln!(
-                self.log,
+                log,
                 "niter,ni,del,rscale{left:>6}{:>5}{:10.4}{scale:10.4}",
                 3, stage.spacing
             );
             if !here.eta.is_finite() {
-                self.log.push_str("imgrege: no voxels in register\n");
+                log.push_str("imgrege: no voxels in register\n");
                 return Err(NotInRegister);
             }
             let (mut cuts, mut largest) = (0, 0.0f64);
+            // the points inside the head's grid at the iteration's start: its profiles keep these
+            // only (and leave out those a trial takes outside)
+            let points = stage
+                .lattice
+                .inside(&self.voxel_map(&(stage.make)(&p)), self.image.dims);
             for i in 0..n {
                 let mut r = stage.radii[i] * scale * grown[i];
-                table[i] = self.profile(&stage, &p, i, r);
+                table[i] = self.profile(&points, stage.make, &p, i, r);
                 let (slope, bend) = parabola(&table[i]);
                 curvature[i] = bend / ((r / 3.0) * (r / 3.0));
                 let mut step = -slope / (2.0 * bend) / 3.0;
-                if step.is_nan() || step.abs() > 0.5 {
-                    // beyond half the radius (or a flat profile): half of a grown radius
-                    let cut = if step.is_nan() {
+                if bend.is_nan() || bend <= 0.0 || step.abs() > 0.5 {
+                    // beyond half the radius, or no minimum: half of a grown radius downhill
+                    let cut = if slope.is_nan() || slope == 0.0 {
                         0.0
                     } else {
-                        0.5f64.copysign(step)
+                        0.5f64.copysign(-slope)
                     };
                     grown[i] *= 1.15;
                     r *= 1.15;
                     cuts += 1;
                     let _ = writeln!(
-                        self.log,
-                        "parameter{:>3}{step:10.6} ->{cut:10.6} qaram{:10.4}",
+                        log,
+                        "parameter{:>3}{:10.6} ->{:10.6} qaram{:10.4}",
                         i + 1,
+                        // (the log gives the moves' negatives)
+                        -step,
+                        -cut,
                         grown[i]
                     );
                     step = cut;
@@ -301,30 +336,28 @@ impl<'a> Registration<'a> {
                 largest = largest.max(step.abs());
             }
             here = self.compare(stage.lattice, &(stage.make)(&p));
-            self.log.push_str("parameters\n");
-            self.parameter_rows(&p);
-            self.eta_line(&here);
-            self.profile_rows(&table);
+            log.push_str("parameters\n");
+            parameter_rows(log, &p);
+            eta_line(log, &here);
+            profile_rows(log, &table);
             if largest < 0.01 {
                 break;
             }
             left = (left + cuts).min(8) - 1;
         }
         // the final report, which recon-all's quality check reads (spec §5.1)
-        self.log
-            .push_str("registration optimization eta report\nparameter search radius\n");
-        self.parameter_rows(&radius);
-        self.log
-            .push_str("100000*second partial in parameter space\n");
+        log.push_str("registration optimization eta report\nparameter search radius\n");
+        parameter_rows(log, &radius);
+        log.push_str("100000*second partial in parameter space\n");
         for row in curvature.chunks(6) {
             for c in row {
-                let _ = write!(self.log, "{:9.0}.", 1e5 * c);
+                let _ = write!(log, "{:9.0}.", 1e5 * c);
             }
-            self.log.push('\n');
+            log.push('\n');
         }
-        self.profile_rows(&table);
-        self.parameter_rows(&p);
-        self.eta_line(&here);
+        profile_rows(log, &table);
+        parameter_rows(log, &p);
+        eta_line(log, &here);
         if here.eta.is_finite() {
             Ok((stage.make)(&p))
         } else {
@@ -333,13 +366,20 @@ impl<'a> Registration<'a> {
     }
 
     /// The costs along parameter `i` at `k r / 3` for `k = -3..3`.
-    fn profile(&self, stage: &Stage, p: &[f64], i: usize, r: f64) -> [f64; 7] {
+    fn profile(
+        &self,
+        points: &Lattice,
+        make: fn(&[f64]) -> Affine,
+        p: &[f64],
+        i: usize,
+        r: f64,
+    ) -> [f64; 7] {
         let maps = [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0].map(|k| {
             let mut trial = p.to_vec();
             trial[i] += k * r / 3.0;
-            self.voxel_map(&(stage.make)(&trial))
+            self.voxel_map(&make(&trial))
         });
-        compare_all(stage.lattice, self.image, &maps).map(|m| m.cost())
+        compare_all(points, self.image, &maps).map(|m| m.cost())
     }
 }
 

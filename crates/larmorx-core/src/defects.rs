@@ -4049,6 +4049,30 @@ defects! {
         "mrisp_paint with a subjects folder of 1,024 bytes or more (-SDIR, or SUBJECTS_DIR with -variance) aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
     FS_1622 = "FS-1622", "FreeSurfer", true,
         "mris_curvature -param with a file that cannot be read goes on without a map after the reader's messages and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1623 = "FS-1623", "FreeSurfer", true,
+        "mris_curvature_stats with an option missing its value at the end of the arguments reads a NULL argument and crashes (signal 11; -h prints the help instead); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1624 = "FS-1624", "FreeSurfer", true,
+        "mris_curvature_stats -b (the size of a histogram's bins) has no effect: the size is always the range over the number of bins; larmorx uses the size given by default, and refuses one that is not above 0 or whose bins pass the range's end, as the help says (reproduce: the range over the number)";
+    FS_1625 = "FS-1625", "FreeSurfer", true,
+        "mris_curvature_stats' filters (--lowPassFilter and its kin) are not applied to the map at hand, as the help says: with -G alone they test curvatures that are all 0, after curvature files they keep the vertices those files left (each file adding to the last one's), and the Gaussian filters test values not yet computed; the filtered count and area reported also hold the vertices just left out. larmorx filters each map by its own values and by the Gaussian curvature by default (reproduce: FreeSurfer's order and counts)";
+    FS_1626 = "FS-1626", "FreeSurfer", true,
+        "mris_curvature_stats -z (a vertex's curvatures set to 0) is lost with -G, which computes the Gaussian and mean curvatures after it, and never used without a curvature file; larmorx sets the vertex's curvature, Gaussian and mean curvature to 0 after they are computed too by default (reproduce: only the curvature files')";
+    FS_1627 = "FS-1627", "FreeSurfer", true,
+        "mris_curvature_stats -z with the number of vertices or a negative number writes outside the surface's memory; larmorx ends with FreeSurfer's message for a vertex out of range and its status 250 by default (reproduce: status 139 for a negative number; nothing set for the number of vertices, noted)";
+    FS_1628 = "FS-1628", "FreeSurfer", true,
+        "mris_curvature_stats with a label or a filter starts the extremes from the surface's first vertex even when it is left out, and counts the vertices left out in the histograms; larmorx takes only the region's vertices by default (reproduce: FreeSurfer's)";
+    FS_1629 = "FS-1629", "FreeSurfer", true,
+        "mris_curvature_stats reports the mean and the area-normalized integral over exactly one vertex as 0; larmorx reports them by default (reproduce: 0)";
+    FS_1630 = "FS-1630", "FreeSurfer", true,
+        "mris_curvature_stats -o with -h or -p does not write a curvature file's histogram: <stem>.<hemi>.<surface>.raw.hist is never created, and the norm.hist and scaled.hist of -n, -c, -d and -e stay empty; larmorx writes it to the file of the last step asked for by default (reproduce: FreeSurfer's)";
+    FS_1631 = "FS-1631", "FreeSurfer", true,
+        "mris_curvature_stats ends with status 0 when a curvature or label file cannot be written, after the writer's messages; larmorx finishes the report and ends with status 1 by default (reproduce: status 0)";
+    FS_1632 = "FS-1632", "FreeSurfer", true,
+        "mris_curvature_stats with a surface or label file name of 65,536 bytes or more aborts (a checked buffer), and with more than 1,000 maps writes past an array; larmorx keeps the names whole and needs no such array by default (reproduce: the abort; the maps past 1,000 as the others, noted)";
+    FS_1633 = "FS-1633", "FreeSurfer", true,
+        "mris_curvature_stats -p with a number of bins below 1 reports a histogram without bins (-h refuses it); larmorx ends with -h's message and status 252 by default (reproduce: no bins)";
+    FS_1634 = "FS-1634", "FreeSurfer", true,
+        "mris_curvature_stats -h and -p refuse a histogram whose last bin ends a rounding error above the largest value (Invalid <binSize> and <bins> combination, status 250): values above about 1e5, as the folding index of a real surface has, meet it by chance; larmorx checks only a size given by -b, with room for the rounding, by default (reproduce: the refusal)";
 }
 
 /// The register entry with ID `id`.

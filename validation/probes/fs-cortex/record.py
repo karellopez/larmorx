@@ -61,6 +61,25 @@ ABOUT = {
         "hemispheres",
         "threads": "whose surface read has OpenMP loops",
     },
+    "mris_curvature_stats": {
+        "item": "3.5-18",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_curvature_stats/: the "
+        "program) on larmorx-freesurfer-surf (MRISread, the metric properties, the principal "
+        "curvatures, the curvature files) and larmorx-freesurfer-io's labels, the "
+        "larmorx-freesurfer program",
+        "call": "`mris_curvature_stats -m --writeCurvatureFiles -G -o ../stats/<hemi>.curv.stats -F "
+        "smoothwm <subject> <hemi> curv sulc`",
+        "forms": "the second fundamental form with histograms, the cortex's label with its shares and "
+        "two filters on every third",
+        "cases": "a subject's folder with surfaces made with exact arithmetic (the boundary of a ball "
+        "of unit voxels, a rounder copy), curvature files (eighths, one with a NaN, one with an "
+        "infinity, one too short) and labels (a part, one vertex, none, a point without a vertex): "
+        "every option, the histograms, the filters, the files written, the failures",
+        "default": "",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic left "
+        "hemispheres",
+        "threads": "whose surface read and metric properties have OpenMP loops",
+    },
 }
 
 
@@ -133,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         "calls": len(rows),
         "same": sum(r[2] == "SAME" for r in rows),
         "default_same": sum(r[4] == "the same" for r in rows),
+        "default_same_files": sum(r[4] == "the same files, other messages" for r in rows),
         "default_largest_difference": largest[1] if largest else "",
         "forms": dict(Counter(r[1].split()[-1] for r in rows)),
         "recorded_same_as_run": sum(r[5] == "True" for r in rows),
@@ -211,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(f"{v} {k}" for k, v in sorted(real["forms"].items()))
         + f"): **{real['same']} of {real['calls']} the same** in the official program and "
         f"`reproduce`; the default the same in {real['default_same']}"
+        + (f", the same files with other messages in {real['default_same_files']}"
+           if real["default_same_files"] else "")
         + (f", its largest difference {real['default_largest_difference']}" if largest else "")
         + ";",
         f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "

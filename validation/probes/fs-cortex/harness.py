@@ -267,6 +267,8 @@ class Harness:
                 bad += not ok
                 fix_same += fix
                 how = "the same" if fix else "differs"
+                if not fix and all(got["official"][k] == got["fix"][k] for k in (0, 1, 3)):
+                    how = "the same files, other messages"
                 if not fix and self.spec.values and got["official"][:3] == got["fix"][:3]:
                     diff, scale = 0.0, 0.0
                     for o in call.outputs:

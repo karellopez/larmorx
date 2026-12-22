@@ -5989,6 +5989,8 @@ def test_mris_jacobian_replica_needs_no_more_memory_than_freesurfer(tmp_path, na
 CORTEX_CASES = [
     ("mrisp_paint", "ds000005", "ds000005-sub-01-classic"),
     ("mrisp_paint", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_curvature_stats", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_curvature_stats", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 

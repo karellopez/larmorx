@@ -456,6 +456,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_autodet_gwstats",
     "mris_calc",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_extract_main_component",

@@ -17,7 +17,7 @@
 //! intersections removed, the surface written.
 //!
 //! Not ported yet (relay 79 of track D): the positioning itself (`MRISpositionSurface`), which ends
-//! the program with a message; the multimodal targets, `--cover-seg`, `--shrink`, `--tps`, `--fit`.
+//! the program with a message; the multimodal targets (`--mmvol`, `--mm-refine`), `--tps`, `--fit`.
 //!
 //! FreeSurfer's threads (`--threads`, `OMP_NUM_THREADS`) run the target intensities' and the metric
 //! properties' loops; the port's run on the same count, one answer for any.
@@ -42,6 +42,7 @@ use larmorx_freesurfer_deform::border::{
     BorderArgs, compute_border_values, find_expansion_regions,
 };
 use larmorx_freesurfer_deform::intersect::remove_intersections;
+use larmorx_freesurfer_deform::shrink::shrink_faces;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_io::label::label_read;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
@@ -69,6 +70,7 @@ use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 use super::options::{Options, check_options, not_ported, parse_commandline, white_border_low};
 use super::preproc::{Volumes, preprocess};
 use super::stats;
+use super::targets::{cbv_zero, cover_seg};
 use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -271,9 +273,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty(),
             "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)",
         ),
-        (o.mri_cover_seg.is_some(), "--cover-seg"),
-        (o.shrink_thresh >= 0.0, "--shrink"),
-        (o.cbv_zero, "--cbv-zero"),
     ] {
         if on {
             return Err(not_ported(r, what));
@@ -620,6 +619,8 @@ fn place(
     }
 
     let _ = writeln!(r.out, "n_averages {}", o.n_averages);
+    // `involCBV` once `--cover-seg` has replaced it
+    let mut cover = None;
     let mut i = 0;
     while o.n_averages >= n_min {
         let _ = writeln!(
@@ -629,40 +630,53 @@ fn place(
             g6(sigma)
         );
         let _ = r.out.flush();
+        if o.shrink_thresh >= 0.0 && i == 1 {
+            let _ = writeln!(r.out, "Shrinking big triangles {}", g6(o.shrink_thresh));
+            shrink_faces(g, sg, &mut io!(r, &env), surf, o.shrink_thresh, 0)?;
+        }
         if again {
             let _ = r.out.write_all(b"Freezing midline and others\n");
             let _ = r.out.flush();
             rip_all(g, sg, r, surf)?;
         }
+        if i == 0
+            && let Some(cs) = o.mri_cover_seg.as_ref()
+        {
+            cover = cover_seg(g, &mut io!(r, &env), surf, vols.cbv(), cs, surftype)?;
+        }
         o.parms.p.sigma = sigma as f32;
         o.parms.p.n_averages = o.n_averages;
         b.sigma = sigma;
         let mut io = io!(r, &env);
-        let _ = io.out.write_all(b"Computing target border values \n");
-        compute_border_values(
-            g,
-            &mut io,
-            surf,
-            &mut o.cbvo,
-            vols.cbv(),
-            &b,
-            None,
-            o.stopmask.as_ref(),
-            seg,
-            cma_label_to_name,
-        )?;
-        if seg.is_some() && surftype == GRAY_WHITE {
-            let _ = io.out.write_all(b"Finding expansion regions\n");
-            let _ = io.out.flush();
-            find_expansion_regions(g, &mut io, surf);
-        }
-        if o.vavgs > 0 {
-            let _ = writeln!(
-                io.out,
-                "Averaging target values for {} iterations...",
-                o.vavgs
-            );
-            average_marked_vals(surf, o.vavgs);
+        if o.cbv_zero {
+            cbv_zero(g, &mut io, surf, cover.as_ref().unwrap_or(vols.cbv()))?;
+        } else {
+            let _ = io.out.write_all(b"Computing target border values \n");
+            compute_border_values(
+                g,
+                &mut io,
+                surf,
+                &mut o.cbvo,
+                cover.as_ref().unwrap_or(vols.cbv()),
+                &b,
+                None,
+                o.stopmask.as_ref(),
+                seg,
+                cma_label_to_name,
+            )?;
+            if seg.is_some() && surftype == GRAY_WHITE {
+                let _ = io.out.write_all(b"Finding expansion regions\n");
+                let _ = io.out.flush();
+                find_expansion_regions(g, &mut io, surf);
+            }
+            if o.vavgs > 0 {
+                let _ = writeln!(
+                    io.out,
+                    "Averaging target values for {} iterations...",
+                    o.vavgs
+                );
+                average_marked_vals(surf, o.vavgs);
+            }
         }
         let p = &mut o.parms.p;
         if surftype == GRAY_CSF {

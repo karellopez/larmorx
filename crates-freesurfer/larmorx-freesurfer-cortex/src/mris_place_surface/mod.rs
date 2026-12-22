@@ -15,7 +15,8 @@
 //!   voxels masked, `--restore-255`, `--fill-lat-vents`);
 //! - [`rip`]: `RIP_MNGR`, the vertices that must not move, and the medial wall pinned to the white
 //!   surface;
-//! - [`stats`]: `AutoDetGWStats`' reader and its detection from a subject.
+//! - [`stats`]: `AutoDetGWStats`' reader and its detection from a subject;
+//! - [`targets`]: the targets on a distance map (`--cover-seg`, `--cbv-zero`).
 //!
 //! The target intensities are fs.deform's (`larmorx_freesurfer_deform::border`), the midline's
 //! freeze fs.surf's (`larmorx_freesurfer_surf::ripmidline`).
@@ -26,3 +27,4 @@ pub mod options;
 pub mod preproc;
 pub mod rip;
 pub mod stats;
+pub mod targets;

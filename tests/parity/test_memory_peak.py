@@ -5655,6 +5655,87 @@ def test_mris_remesh_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
         assert c.same, f"mris_remesh {name} ({mode}): {c.verdict} {c.detail}"
 
 
+#: ``mris_topo_fixer`` (queue items 3.4-26 to 3.4-28, relay 76 of track D): recon-all's call on ds000005
+#: sub-01's left hemisphere (classic, the recorded ``lh.orig.nofix`` with its ``lh.qsphere.nofix`` as
+#: ``lh.qsphere``, ``brain.mgz``, ``wm.mgz``; 19 defects), one thread, ``SUBJECTS_DIR`` the run's folder;
+#: the corrected surface compared with FreeSurfer's (``reproduce``).
+MRIS_TOPO_FIXER_CASES = [("ds000005-lh", "ds000005-sub-01-classic", "sub-01", "lh")]
+
+
+@pytest.mark.parametrize(("name", "run", "sub", "hemi"), MRIS_TOPO_FIXER_CASES)
+def test_mris_topo_fixer_replica_needs_no_more_memory_than_freesurfer(
+    tmp_path, name, run, sub, hemi
+):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_topo_fixer" if ws else None
+    subj = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / sub if ws else None
+    if exe is None or not exe.is_file() or not (subj / "surf" / f"{hemi}.orig.nofix").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} run was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    copies = {
+        f"surf/{hemi}.orig.nofix": f"surf/{hemi}.orig.nofix",
+        f"surf/{hemi}.qsphere.nofix": f"surf/{hemi}.qsphere",
+        "mri/brain.mgz": "mri/brain.mgz",
+        "mri/wm.mgz": "mri/wm.mgz",
+    }
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "SUBJECTS_DIR": ".",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for src, rel in copies.items():
+                dst = d / "sub" / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(subj / src, dst)
+
+        reset()
+        return reset
+
+    words = [
+        "-orig_name", "orig.nofix", "-out_name", "orig.premesh", "-mgz", "-warnings", "-seed",
+        "1234", "sub", hemi,
+    ]  # fmt: skip
+    out = f"sub/surf/{hemi}.orig.premesh"
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_topo_fixer", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_topo_fixer"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mris_topo_fixer {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_topo_fixer {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            c = fsfiles.compare(
+                o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+            )
+            assert c.same, f"mris_topo_fixer {name} ({mode}): {c.verdict} {c.detail}"
+
+
 #: ``mris_fix_topology`` (queue items 3.4-18 to 3.4-24, relay 75 of track C): recon-all's call (the genetic
 #: search, seed 1234) on ds000005 sub-01's right hemisphere (classic, 79 defects), one thread; the
 #: corrected surface compared with FreeSurfer's (``reproduce``).

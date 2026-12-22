@@ -5,8 +5,8 @@
 //! `initTopoFixerParameters`): the entry point [`run`] (registered as `mris_topo_fixer` in the
 //! crate's `PROGRAMS`) and [`main`].
 //!
-//! `mris_topo_fixer [options] <subject> <hemi> [<defect>]`, with `SUBJECTS_DIR` (relays 74 and 75
-//! of track D, part 1 of 3): the options (every one of `get_option`, its messages; `--help`, `-?` and `-U...`
+//! `mris_topo_fixer [options] <subject> <hemi> [<defect>]`, with `SUBJECTS_DIR` (relays 74 to 76
+//! of track D): the options (every one of `get_option`, its messages; `--help`, `-?` and `-U...`
 //! end with status 1 and nothing printed; an unknown option is skipped), the version options, then
 //! `<SUBJECTS_DIR>/<subject>/surf/<hemi>.<orig_name>` read with 10 % room for more vertices and
 //! faces (`MRISreadOverAlloc(fname, 1.1)`), its Euler number (2: nothing to do, status 0), its
@@ -15,13 +15,17 @@
 //! `-int`: an intersecting surface ends with status 255), the positions averaged twice (undone
 //! when that makes the surface intersect itself), `<hemi>.input` written, the `qsphere` positions
 //! read and centred, the defects identified (fs.defect's `topofix`), the brain and wm volumes read,
-//! `<hemi>.defects` written (each defect's vertices and border its place plus 1). The defects'
-//! correction comes in parts 2 and 3 and ends here with `... is not ported yet (larmorx)`.
+//! `<hemi>.defects` written (each defect's vertices and border its place plus 1); then (relay 76)
+//! the corrected surface and its statistics (fs.defect's `topofit`), each defect corrected
+//! ([`super::correct`]; only `<defect>` when given) with the validity checked after it, the final
+//! surface's intersections (removed unless `-int`), its Euler number and orientation changes, the
+//! output `<hemi>.<out_name>` (`.asc` with `-asc`) and the time.
 //!
 //! Defects: FS-1541 (an option's value missing), FS-1542 (no subject or hemisphere), FS-1543
-//! (`SUBJECTS_DIR` of 1,024 bytes or more), FS-1544 and FS-1545 (the identification's). FreeSurfer runs none of this part on threads; the
-//! surface library's own loops (the read's) run on the settings' threads with one answer for any
-//! count.
+//! (`SUBJECTS_DIR` of 1,024 bytes or more), FS-1544 and FS-1545 (the identification's), FS-1546
+//! (the fitness's face across an edge). FreeSurfer runs none of the program's own steps on threads;
+//! the surface library's loops (normals, metric and triangle properties, ...) run on the settings'
+//! threads with one answer for any count.
 
 use std::io::Write;
 

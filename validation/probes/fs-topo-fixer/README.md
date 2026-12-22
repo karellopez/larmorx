@@ -65,3 +65,19 @@ streams. Relay 75: `--cut` on fsaverage4 lh.white and lh.sphere, fsaverage5 rh.p
 recorded `orig.nofix` (Euler numbers 2 to -248): UNIT-PASS; `--patch` on the 36 recorded surfaces with
 their `qsphere.nofix` (every defect, 11 to 107 a surface): IDENT-PASS. Part 3 (the fitness) is not in
 these sequences: the first cut of each loop is kept.
+
+## Part 3: the fitness and the whole program (relay 76)
+
+- `topo_unit --fit <surface> <sphere> <brain> <wm>` / `fs_topo_unit --fit ...` (`cmp_ident.sh --fit <fs_topo_unit>
+  <surface> <sphere> ...`, the volumes taken from the subject's `mri/` beside its `surf/`): the program's parameters,
+  `MRISinitTopoFixParameters`, then every defect's statistics, histograms and volumes, the initial fitness, one cut per
+  loop with its fitness, the matching and the fitness again, `MRISprintInfo`, the patch put back. The 36 recorded
+  `orig.nofix` surfaces: every line and both streams the same (relay76/fit-all.log of track D).
+- `check.py <larmorx-freesurfer>`: every case now runs to the end (the `recon` case: recon-all's call on
+  ds000005-sub-01 lh, 2.8 minutes for the official program at one thread).
+- `check.py <larmorx-freesurfer> --heads [--jobs N]`: recon-all's call on the six heads' classic `orig.nofix`, both
+  hemispheres (12 runs).
+- `check.py <larmorx-freesurfer> --golden <inputs>`: the golden cases of
+  `crates-freesurfer/larmorx-freesurfer-topology/tests/mris_topo_fixer_golden.rs` (inputs written by its
+  `print_digests` test with `LARMORX_TOPO_FIXER_GOLDEN_DIR=<inputs>`) and a third (`-minimal -asc -int -errors`,
+  defect 1) against the official program.

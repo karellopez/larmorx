@@ -15,13 +15,11 @@ freesurfer mris_topo_fixer``) in another; compared: the exit status, both stream
 aside (``larmorx_validation.freesurfer.files.same_result``). A case never gives the official program
 a diagnostic setting (``-V``, ``-verbose``, or ``DIAG`` in the environment).
 
-The port ends after the defects' identification and ``<hemi>.defects`` (relay 75 of track D): the
-cases marked ``partial`` compare the port's standard error and output up to its ``... is not ported
-yet (larmorx)`` stop with the beginning of the official program's, and the files the port wrote
-(``lh.input``, ``lh.defects``); the official program goes on. The subject ``ov``
-(``make_overlap.py``: ``s``'s surface and sphere renumbered, the sphere folded so that a defect lies
-inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545); its case runs
-the port also without ``reproduce`` and checks that the other defects are kept there.
+The subject ``ov`` (``make_overlap.py``: ``s``'s surface and sphere renumbered, the sphere folded so
+that a defect lies inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545);
+its case runs the port also without ``reproduce`` and checks that the other defects are kept there.
+Every case runs to its end (relay 76: the whole program); a case marked ``partial`` (none now) would
+compare the port's streams up to a ``... is not ported yet (larmorx)`` stop.
 
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> [--only <case,...>]
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --heads [--jobs N]

@@ -8,7 +8,7 @@
 //! worker (998-1023, 1100-1115) and `MRISaddMRIP` (1117-1173). `MRIStoSurface` is
 //! [`super::surface::surface_from_mris`]; the old `SurfaceToMRIS` worker (not selected) and
 //! `MRIPclone` (no caller) are not translated. `MRIScorrectDefect`, `MRIScorrectPatchTopology` and
-//! `MRISincreaseEuler` need the library's fitness (part 3).
+//! `MRISincreaseEuler` are [`super::correct`] (part 3).
 
 use std::io::Write;
 

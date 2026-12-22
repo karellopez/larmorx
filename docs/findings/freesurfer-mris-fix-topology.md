@@ -389,5 +389,5 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   recorded steps reproduced, messages 36 of 36, the default mode 24 of 36 the same surface; the default search on the same
   36 steps' inputs the same in both modes; memory 429.2 / 428.5 MiB against FreeSurfer's 697.5; speed (rh, ds000005 classic,
   alternating, 3 rounds, medians, load 20 to 27 beside the other relays): FreeSurfer 121.4 / 69.0 / 68.8 s, the port
-  68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: most of its time is the serial
-  retessellation.
+  68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: only the volume term's
+  distances run on threads (section 5), the crossing tests of the retessellation do not.

@@ -3987,6 +3987,14 @@ defects! {
         "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
+    FS_1600 = "FS-1600", "FreeSurfer", true,
+        "the class modes of mris_autodet_gwstats (the intensities 1 mm inside and outside a surface counted in histograms of the volume's range) count a sample outside that range (a NaN sample, or a volume whose voxels are all above 10000 or all below -10000) in memory outside the histograms; larmorx leaves the sample out, in both modes, noted";
+    FS_1601 = "FS-1601", "FreeSurfer", true,
+        "mris_autodet_gwstats in a working folder of 2,000 bytes or more prints 'cd' followed by memory contents (its buffer for the folder's name is too short and never set); larmorx prints the whole name by default and nothing after 'cd' in reproduce, noted";
+    FS_1602 = "FS-1602", "FreeSurfer", true,
+        "mris_autodet_gwstats --s with a subject path of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx keeps the whole path by default (reproduce: the abort)";
+    FS_1603 = "FS-1603", "FreeSurfer", true,
+        "mris_autodet_gwstats ends with status 0 and 'done' when its output file cannot be opened, having written nothing; larmorx ends with an error message and status 1 by default (reproduce: status 0)";
 }
 
 /// The register entry with ID `id`.

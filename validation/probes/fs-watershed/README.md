@@ -13,10 +13,15 @@ the replica).
   seeds, the transform, the atlas maps, the volumes, the variables, the tables and the basin table,
   as FNV-1a 64 digests of the bits) at `start`, `t1`, `alloc`, `presort`, `analyze` and `post`,
   then returns to `MRIstripSkull`: the official program runs on to its end.
+  In `Template_Deformation` nine more stages (`UNIT S <stage>`: the surface's positions and normals, its
+  regions, the source volume, the tissues' values by region, the sphere's marks and values, the
+  template's fields). `WS_NOCONFORM=1` takes an input that is not conformed as it is, `WS_QUIET=1`
+  prints no stage (`golden.py`). A second harness `ws_unit_own` averages the sphere's own marks
+  (FS-1664 corrected): what the official program never reaches.
 - The port's side: the example `fs_watershed_unit`
   (`cargo build --release -p larmorx-freesurfer-classic --example fs_watershed_unit`) runs the
-  port's `main` with the same hook (`Run::hook`); `LARMORX_UPSTREAM_DEFECTS=reproduce` for the
-  reproduce mode.
+  port's `main` with the same hooks; `LARMORX_UPSTREAM_DEFECTS=reproduce` for the reproduce mode,
+  `WS_OWN_MARKS=1` against `ws_unit_own`, `WS_THREADS`, `WS_TIME=1` (the stages' times instead).
 - `cmp_unit.sh <fs_watershed_unit> <run>... [-- <extra options>]`: both on recon-all's call (or
   `WS_ARGS`' call) in copies of the recorded runs' `T1.mgz` (`nu.mgz`, `orig.mgz`, a dimmed
   `dim.mgz` with `WS_ARGS`); standard output compared (a prefix where the port stops at a step not
@@ -32,13 +37,19 @@ Every run in a memory box, one thread each; never a diagnostic setting on the of
     WS_ARGS="-wat nu.mgz o.mgz" scripts/orchestration/boxed.sh 10 \
       validation/probes/fs-watershed/cmp_unit.sh <fs_watershed_unit> ds000005-sub-01-classic
 
-## Results (relay 1 of track G, 2026-12-22, the port at its relay-1 commits)
+- `golden.py <fs_watershed_golden>`: the golden cases' value from FreeSurfer's code (`ws_unit`), the port's
+  text beside it, one and four threads.
+- `against_fmriprep.py <fs_watershed_unit>`: what the corrections do to the brain, against fMRIPrep's
+  masks of the same heads.
+- `compare_mgz.py`, `compare_surf.py`: two volumes, two surfaces.
+- `record.py`: the validation record from one run's log.
+- The whole program against the official one: the open probe
+  `validation/investigations/freesurfer-mri-watershed-probe/`.
 
-- recon-all's call on ds000005-sub-01, ds000228-sub-pixar008, ds002422-sub-02,
-  ds004173-sub-603309, ds005003-sub-RS001, ds005454-sub-16 (classic): SAME through `PostAnalyze`
-  (the port stops at the template deformation; 103 to 118 UNIT lines each). UNIT-PASS.
-- `-wat` end to end, `o.mgz` identical: `T1.mgz`, `nu.mgz`, `orig.mgz`, `dim.mgz` (rescaled by
-  `Decision`), the atlas with `-T1`, `-n`, `-t 50 -h 30`, `-xthresh 100`; the atlas with
-  `-no_seedpt` in `reproduce` (FS-1659 differs in `fix` by design).
-- Up to the port's stop: `T1.mgz` (the main 110 component), `-noT1`, `nu.mgz` with `-c` and `-r`,
-  `-s` seeds with `-h`, the atlas with `-s` and `-no_seedpt`, the atlas on `nu.mgz` and `dim.mgz`.
+## Results
+
+Relay 1 (2026-12-22): recon-all's call on the six heads the same through the watershed; `-wat` end to end on
+eight cases. Relay 2 (the same day): recon-all's call the same end to end on the six heads (194 to 209
+UNIT lines each), twenty option calls on ds005454-sub-16 (the atlas or not, `-less`, `-more`, `-wat+temp`,
+`-first_temp`, `-surf`, `-LABEL`, `-useSRAS`, `-brainsurf`, `-shk_br_surf`, `-surf_debug`, `-man`, `-dark`, `-c`, `-r`,
+`-atlas`, nu and a dimmed volume), four against `ws_unit_own` (the refused shape's correction included).

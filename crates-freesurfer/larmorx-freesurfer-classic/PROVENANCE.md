@@ -13,7 +13,9 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 Each item that brings code adds its files and functions here, with the third-party code it found
 in them (CLAUDE.md rule 3: each ported file is audited for third-party code first:
-`mri_watershed/mri_watershed.cpp` holds none; `include/affine.hpp` is FreeSurfer's own, Richard
+`mri_watershed/mri_watershed.cpp`, `talairach_afd.cpp`, `mri_matrix_multiply.cpp`, `fs_temp_dir.cpp` and
+the two scripts hold none (FreeSurfer's own notices; `avi2talxfm` calls Washington University's
+`talairach_avi`'s output, not its code); `include/affine.hpp` is FreeSurfer's own, Richard
 Edgar's, under FreeSurfer's notice).
 
 | FreeSurfer 8.2.0 file and lines (queue item, relay) | What | Where |
@@ -34,6 +36,12 @@ Edgar's, under FreeSurfer's notice).
 | `mri_watershed/mri_watershed.cpp` 8889-9675, 9679-10538 (3.6-06, relay 2) | `MRISComputeLocalValues`, `estimateNRG`, `computeGradient`, `computeCOG`, `generateFinalMRI`, `MRISFineSegmentation` (without its gradient branch, which never runs), `MRISgoToClosestDarkestPoint` | `src/mri_watershed/fine.rs` |
 | `mri_watershed/mri_watershed.cpp` 7336-7415 (3.6-06, relay 2) | `label_voxels` (FS-1665); the surfaces' names (FS-1666) | `src/mri_watershed/strip.rs` |
 | `include/mri.h` `MRIvox` | the byte of frame 0 at a voxel | `src/mri_watershed/vox.rs` |
+| `talairach_afd/talairach_afd.cpp` 46-677, `talairach_afd.help.xml` (3.6-11, relay 2) | the whole program (FS-1672, FS-1673, FS-1674, FS-1680) | `src/talairach_afd/` |
+| `mri_matrix_multiply/mri_matrix_multiply.cpp` (3.6-12, relay 2) | the whole program (FS-1675 to FS-1678) | `src/mri_matrix_multiply.rs` |
+| `io/fs_temp_dir.cpp`, `fs_temp_dir.help.xml` (3.6-13, relay 2) | the whole program | `src/fs_temp_dir/` |
+| `scripts/avi2talxfm` (3.6-20, relay 2) | the script, its programs run in the process | `src/avi2talxfm.rs` |
+| `scripts/extract_talairach_avi_QA.awk` (3.6-21, relay 2) | the script (FS-1679) | `src/extract_talairach_avi_qa.rs` |
+| none: larmorx's own code | the small programs' streams (standard output kept as the C library's buffer) | `src/small.rs` |
 | `mri_watershed/mri_watershed.help.xml` (3.6-02) | the help text `usageHelp` renders (FreeSurfer's file, copied unchanged) | `src/mri_watershed/mri_watershed.help.xml` |
 
 Taken early in other crates for this program: `utils/mrisp.cpp`'s reading and sampling of spherical
@@ -54,7 +62,7 @@ lines of the moves (`MRISsetXYZ`).
   vector, unused.
 - `CharSorting`'s square tables per value are one array of coordinates grouped by value in scan
   order: `Analyze` tests the same voxels in the same order.
-- The defects' switches (`larmorx_core::defects` FS-1650, FS-1652 to FS-1658), the mechanisms in
+- The defects' switches (`larmorx_core::defects` FS-1650 to FS-1680), the mechanisms in
   `docs/findings/freesurfer-mri-watershed.md`.
 - `MRISpeelBrain`'s filling (whole-volume sweeps until nothing changes) is a fill by rows from the
   same voxel: the set of voxels joined to it is the same.

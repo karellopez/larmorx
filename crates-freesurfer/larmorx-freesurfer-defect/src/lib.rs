@@ -23,6 +23,7 @@ pub mod segment;
 pub mod segmentation;
 pub mod stats;
 pub mod tessellate;
+pub mod topofit;
 pub mod topofix;
 pub mod types;
 pub mod unlikelihood;

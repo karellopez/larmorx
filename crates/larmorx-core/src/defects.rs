@@ -3789,6 +3789,8 @@ defects! {
         "mris_topo_fixer writes a defect found after its first 25,000 past the end of its defect list (memory it does not own); larmorx keeps every defect, in both modes, noted";
     FS_1545 = "FS-1545", "FreeSurfer", true,
         "mris_topo_fixer, when a defect lies inside a later one (the later defect's region, made simply connected, holds the earlier defect's vertices), prints -removing defect <j> (overlapping defect <i>) and should drop only defect j; unless j is the first defect, it drops every defect, so no defect is corrected and the surface keeps its topology (an empty <hemi>.defects); larmorx keeps the other defects by default (rule A), noted; reproduce: every defect dropped";
+    FS_1546 = "FS-1546", "FreeSurfer", true,
+        "mris_topo_fixer, when it finds no face across an edge of the corrected patch where it expects one (fn1=-1 in defect- should not happen, or ... in source-), takes the normal of the other surface's face that has the same number as the face itself (an unrelated face, or one past that surface's faces); larmorx takes the face's own normal by default (rule A), noted; reproduce: the other surface's face when it has one";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

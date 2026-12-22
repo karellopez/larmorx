@@ -5779,3 +5779,31 @@ def test_mris_fix_topology_replica_needs_no_more_memory_than_freesurfer(
                 o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
             )
             assert c.same, f"mris_fix_topology {name} ({mode}): {c.verdict} {c.detail}"
+
+
+@pytest.mark.parametrize(
+    "call", [["getfullpath", "x.mgz"], ["fs_temp_file", "--base", "."]], ids=lambda c: c[0]
+)
+def test_file_name_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's ``getfullpath`` (a tcsh script) and ``fs_temp_file`` against their clean rooms
+    through the Python entry point (2026-12-22)."""
+    names = pytest.importorskip("larmorx_validation.parity.freesurfer_file_names")
+    if why := names.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    home = names.freesurfer_env()
+    bin_dir = f"{home['FREESURFER_HOME']}/bin"
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home}
+    # (never stored: a temporary file's name changes at every run)
+    policy = oracle_cache.Policy(threads=1, family="freesurfer", never="its output's name varies")
+    done = oracle_cache.run(
+        [f"{bin_dir}/{call[0]}", *call[1:]], env=env, cwd=tmp_path, policy=policy,
+        runner="memory-peak", peak=True,
+    )  # fmt: skip
+    assert done.returncode == 0
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, done.peak_mib, lambda: None)
+    assert code == 0
+    print(f"{call[0]}: larmorx {mib:.1f} MiB, FreeSurfer {done.peak_mib:.1f}")
+    assert mib <= allowance(done.peak_mib, entry), f"{mib:.1f} MiB, FreeSurfer {done.peak_mib:.1f}"

@@ -738,6 +738,21 @@ result within §6's rule. Where FreeSurfer spends its time and what the clean ro
 Timings follow the porting guide: FreeSurfer and the clean room in turns on the same head, at 1, 4 and 8 threads
 (FreeSurfer's at any count is its 1-thread time), medians of five, naming what else ran.
 
+### 7.1 The clean room's time (relay 2, 2026-12-22)
+
+ds000005-sub-01, both programs in turns, medians of five (`candidate.py time`, `results/candidate-time.json`; eight
+other agents' jobs on the machine, load 25 to 30 of 32 threads):
+
+| Program | Elapsed | CPU |
+|---|---|---|
+| FreeSurfer (`talairach_avi`; one thread at any setting, six seconds of it asleep) | 17.76 s | 11.70 s |
+| the clean room, 1 thread | 1.07 s | 1.04 s |
+| the clean room, 4 threads | 0.51 s | 1.10 s |
+| the clean room, 8 threads | 0.29 s | 1.13 s |
+
+At one thread the clean room is 17 times faster by the clock and 11 times by the processor's time; its peak memory is
+135 MB (FreeSurfer 249 MiB). A quiet machine's figures: when the speed comparison is made for the site.
+
 ## 8. Defects of the original (rules A to D; IDs FS-1730 to FS-1749)
 
 Decided by CLAUDE.md's rules A to D, each with a `reproduce` switch where FreeSurfer's behaviour is deterministic

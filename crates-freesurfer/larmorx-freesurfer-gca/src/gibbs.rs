@@ -151,16 +151,65 @@ pub fn voxel_permutation(
     p.clear();
     p.extend(0..n as u32);
     let hi = n as i32 as f64 - 0.0001;
-    for i in 0..n {
-        let r = random_number(io.g, env, io.out, io.err, 0.0, hi)?;
-        let k = r as i32;
-        if let Ok(k) = usize::try_from(k)
-            && k < n
-        {
-            p.swap(k, i);
+    // the partners of a run of voxels drawn first, then their entries read (so that the memory's
+    // answers overlap), then the swaps, one after the other
+    const RUN: usize = 512;
+    let mut ks = [0u32; RUN];
+    for i0 in (0..n).step_by(RUN) {
+        let m = RUN.min(n - i0);
+        for k in ks[..m].iter_mut() {
+            let r = random_number(io.g, env, io.out, io.err, 0.0, hi)?;
+            *k = usize::try_from(r as i32)
+                .ok()
+                .filter(|&k| k < n)
+                .map_or(u32::MAX, |k| k as u32);
+        }
+        let seen = ks[..m]
+            .iter()
+            .fold(0u32, |s, &k| s ^ p.get(k as usize).copied().unwrap_or(0));
+        std::hint::black_box(seen);
+        for (j, &k) in ks[..m].iter().enumerate() {
+            if k != u32::MAX {
+                p.swap(k as usize, i0 + j);
+            }
         }
     }
     Ok(())
+}
+
+/// A set of voxels, one bit each.
+pub struct Marks(Vec<u64>);
+
+impl Marks {
+    pub fn new(n: usize) -> Marks {
+        Marks(vec![0; n.div_ceil(64)])
+    }
+
+    /// The voxels `f` takes, looked at on `threads` threads.
+    pub fn of(threads: usize, n: usize, f: impl Fn(usize) -> bool + Sync) -> Marks {
+        let mut m = Marks::new(n);
+        let per = m.0.len().div_ceil(threads.max(1) * 4).max(1);
+        let parts: Vec<(usize, &mut [u64])> = m.0.chunks_mut(per).enumerate().collect();
+        team::run(threads, parts, |(k, part)| {
+            for (j, w) in part.iter_mut().enumerate() {
+                let o = (k * per + j) * 64;
+                for b in 0..64.min(n - o) {
+                    *w |= u64::from(f(o + b)) << b;
+                }
+            }
+        });
+        m
+    }
+
+    #[inline(always)]
+    pub fn has(&self, v: usize) -> bool {
+        self.0[v / 64] >> (v % 64) & 1 != 0
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, v: usize) {
+        self.0[v / 64] |= 1 << (v % 64);
+    }
 }
 
 /// `MRIorderIndices(mri, ..)` of the byte volume `v` as linear indices: the voxels (x outermost,
@@ -448,10 +497,10 @@ impl<'a> Labeler<'a> {
     }
 
     /// [`Self::pass`] on [`Self::quick_posterior`]. A voxel at a face is its own neighbour there
-    /// (FreeSurfer's index tables): those take [`Self::face_label`]. On several threads the voxels
-    /// are looked at a block ahead, all with the labels at the block's start, then taken in order: a
-    /// voxel with a neighbour that changed since the block's start is looked at again, so each
-    /// decision reads the labels FreeSurfer's reads.
+    /// (FreeSurfer's index tables): those take [`Self::face_label`]. Every voxel to visit is first
+    /// looked at with the labels at the pass's start, in memory order, on the run's threads; then
+    /// they are taken in FreeSurfer's order: a voxel with a neighbour that changed before its turn is
+    /// looked at again, so each decision reads the labels FreeSurfer's reads.
     #[allow(clippy::too_many_arguments)]
     fn quick_pass(
         &self,
@@ -464,13 +513,7 @@ impl<'a> Labeler<'a> {
         fixed: Option<&[bool]>,
         prior_factor: f64,
     ) -> i32 {
-        const BLOCK: usize = 1 << 16;
         let e = labs.ext;
-        let visited = |v: usize, changed: &[u8]| {
-            changed[v] != 0
-                && !fixed.is_some_and(|f| f[v])
-                && self.map.gcap(self.gca, v).is_some_and(|p| p.nlabels != 1)
-        };
         let decide = |near: &mut NearestIndex, labs: &Labels, v: usize| {
             if e.at_face(v) {
                 self.face_label(flat, near, labs, v, prior_factor)
@@ -478,64 +521,73 @@ impl<'a> Labeler<'a> {
                 self.best_label(flat, near, labs, v, prior_factor)
             }
         };
-        let mut nchanged = 0i32;
-        if threads <= 1 {
-            for &v in order {
-                let v = v as usize;
-                if !visited(v, changed) {
-                    continue;
-                }
-                let label = decide(&mut nears[0], labs, v);
-                let new = label != labs.v[v];
-                nchanged += i32::from(new);
-                changed[v] = u8::from(new);
-                labs.v[v] = label;
+        // the voxels to visit, what each would become (its own label where it would keep it)
+        let mut ahead = vec![0i32; e.n()];
+        let visit = {
+            let changed = &*changed;
+            Marks::of(threads, e.n(), |v| {
+                changed[v] != 0
+                    && !fixed.is_some_and(|f| f[v])
+                    && self.map.gcap(self.gca, v).is_some_and(|p| p.nlabels != 1)
+            })
+        };
+        {
+            let (labs, visit) = (&*labs, &visit);
+            let per = e.n().div_ceil(threads * 8).max(1);
+            let nt = nears.len().max(1);
+            // the parts dealt out in turn: the head is not spread evenly over the volume
+            let mut hands: Vec<Vec<(usize, &mut [i32])>> = (0..nt).map(|_| Vec::new()).collect();
+            for (k, part) in ahead.chunks_mut(per).enumerate() {
+                hands[k % nt].push((k * per, part));
             }
-            return nchanged;
-        }
-        // the block a voxel last changed in
-        let mut stamp = vec![0u32; e.n()];
-        let mut block: Vec<(u32, i32)> = Vec::with_capacity(BLOCK);
-        let mut at = 0;
-        let mut round = 0u32;
-        while at < order.len() {
-            block.clear();
-            while at < order.len() && block.len() < BLOCK {
-                let v = order[at];
-                at += 1;
-                if visited(v as usize, changed) {
-                    block.push((v, 0));
-                }
-            }
-            round += 1;
-            let per = block.len().div_ceil(threads).max(1);
-            let jobs: Vec<_> = block.chunks_mut(per).zip(nears.iter_mut()).collect();
-            {
-                let labs = &*labs;
-                team::run(threads, jobs, |(part, near)| {
-                    for b in part {
-                        b.1 = decide(near, labs, b.0 as usize);
+            let jobs: Vec<_> = hands.into_iter().zip(nears.iter_mut()).collect();
+            team::run(threads, jobs, |(parts, near)| {
+                for (o, part) in parts {
+                    for (j, a) in part.iter_mut().enumerate() {
+                        let v = o + j;
+                        *a = if visit.has(v) {
+                            decide(near, labs, v)
+                        } else {
+                            labs.v[v]
+                        };
                     }
-                });
-            }
-            for &(v, ahead) in &block {
-                let v = v as usize;
-                let [x, y, z] = e.xyz(v);
-                let moved = NBR_OFFSETS
-                    .iter()
-                    .any(|&(dx, dy, dz)| stamp[e.clamped(x + dx, y + dy, z + dz)] == round);
-                let label = if moved {
-                    decide(&mut nears[0], labs, v)
-                } else {
-                    ahead
-                };
-                let new = label != labs.v[v];
-                if new {
-                    nchanged += 1;
-                    stamp[v] = round;
-                    labs.v[v] = label;
                 }
-                changed[v] = u8::from(new);
+            });
+        }
+        // the voxels whose turn needs a look: those that would change, and (added as labels change)
+        // the neighbours of a changed one
+        let mut look = {
+            let (labs, ahead) = (&*labs, &ahead);
+            Marks::of(threads, e.n(), |v| ahead[v] != labs.v[v])
+        };
+        let mut again = Marks::new(e.n());
+        for (v, c) in changed.iter_mut().enumerate() {
+            if visit.has(v) {
+                *c = 0;
+            }
+        }
+        let mut nchanged = 0i32;
+        for &v in order {
+            let v = v as usize;
+            if !look.has(v) || !visit.has(v) {
+                continue;
+            }
+            let label = if again.has(v) {
+                decide(&mut nears[0], labs, v)
+            } else {
+                ahead[v]
+            };
+            if label == labs.v[v] {
+                continue;
+            }
+            nchanged += 1;
+            changed[v] = 1;
+            labs.v[v] = label;
+            let [x, y, z] = e.xyz(v);
+            for (dx, dy, dz) in NBR_OFFSETS {
+                let u = e.clamped(x + dx, y + dy, z + dz);
+                look.set(u);
+                again.set(u);
             }
         }
         nchanged

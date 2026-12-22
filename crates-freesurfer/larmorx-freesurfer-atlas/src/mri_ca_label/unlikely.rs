@@ -28,7 +28,7 @@ use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_gca::gcalabel::{
     Extent, Ggca, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
 };
-use larmorx_freesurfer_gca::gibbs::{Place, dilate_marks, erode_marks, voxel_permutation};
+use larmorx_freesurfer_gca::gibbs::{Marks, Place, dilate_marks, erode_marks, voxel_permutation};
 use larmorx_freesurfer_volume::cma::is_wmsa;
 
 /// Each voxel's `GCAvoxelGibbsLogPosterior(.., 1)` at the labels as they are (a NaN: not taken yet).
@@ -158,16 +158,22 @@ pub fn gca_relabel_unlikely<'a>(
     for i in 0..5 {
         let mut nchanged = 0i32;
         voxel_permutation(io, place.env, e, &mut order)?;
+        let look = {
+            let (unchanged, near_flag) = (&unchanged, &near_flag);
+            Marks::of(io.g.threads, e.n(), |v| {
+                unchanged[v] == 0 && near_flag[v] != 0
+            })
+        };
+        // every voxel is visited, or was left as unchanged
+        unchanged.fill(1);
         for &v in &order {
             let v = v as usize;
-            if unchanged[v] == 1 {
+            if !look.has(v) {
                 continue;
             }
-            unchanged[v] = 1;
             let label = labs.v[v];
             if is_wmsa(label)
                 || (label == prior_label[v] && independent.is_some_and(|p| p.v[v] == label))
-                || near_flag[v] == 0
             {
                 continue;
             }

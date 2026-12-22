@@ -65,6 +65,10 @@ nb.save(nb.MGHImage(a, i.affine, i.header), sys.argv[2])' "$d/nu.mgz" "$d/dim.mg
     fi
   elif cmp -s "$d/fs.m" "$d/port.m"; then
     out=${args[-1]}
+    # the surfaces the options wrote: the bytes after the creation line (compare_surf.py)
+    for f in $(cd "$d" && ls fs port 2>/dev/null | grep '_surface$' | sort -u); do
+      "$py" -I "$here/compare_surf.py" "$d/fs/$f" "$d/port/$f" || { bad=$((bad + 1)); echo "$run: $f DIFFERS"; }
+    done
     if [ -f "$d/fs/$out" ] || [ -f "$d/port/$out" ]; then
       if "$py" -I "$here/compare_mgz.py" "$d/fs/$out" "$d/port/$out"; then
         echo "$run: SAME, $out the same ($lines UNIT lines; $(tail -1 "$d/fs.err"); $(tail -1 "$d/port.err"))"

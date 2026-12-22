@@ -16,10 +16,6 @@
 //! strip (`MRIstripSkull`); the input masked by the result when it was weighted, conformed or
 //! retyped; `-xthresh`, `-xmask`; the output written; `-keep`'s edits; `-mask`'s volumes.
 //!
-//! State of the port (track G, relay 1): every option and the program's paths before the skull
-//! strip, and the strip up to its global minimum and seeds (`strip.rs`); what follows ends with
-//! "is not ported yet". A transform that is not voxel to voxel (`GCAreinit`) ends the same way.
-//!
 //! The defects (`larmorx_core::defects`; `docs/findings/freesurfer-mri-watershed.md`):
 //! - **FS-1654** (crash): an option given last (or before too few arguments) whose number or file
 //!   FreeSurfer reads past the arguments (`atoi`, `sscanf`, `strcpy` or `MRIread` of a missing
@@ -31,29 +27,35 @@
 //! - **FS-1655** (crash): a 51st `-mask`: FreeSurfer's message reads a number as its text and
 //!   crashes (status 139). By default the message `too many mask volumes specified (max=50)`,
 //!   status 1 (`ERROR_UNSUPPORTED`).
+//! - **FS-1667** (`-keep` on volumes that are not cubes: the slices counted by the height),
+//!   **FS-1668** and **FS-1669** (`transform_to_voxels`), **FS-1670** (`-dark` with a negative
+//!   number: passes that never end in practice; an error in both modes).
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
-use larmorx_core::defects::{FS_1654, FS_1655, FS_1659};
+use larmorx_core::defects::{FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670};
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal};
-use larmorx_freesurfer_core::matrix::{matrix_copy, matrix_multiply};
+use larmorx_freesurfer_core::matrix::{Matrix, matrix_copy, matrix_multiply};
+use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::utils::write_rusage;
 use larmorx_freesurfer_core::version::{get_all_info, handle_version_option};
 use larmorx_freesurfer_gca::read::gca_read;
+use larmorx_freesurfer_gca::reinit::gca_reinit;
 use larmorx_freesurfer_gca::transform::{Transform, Xform, transform_read};
 use larmorx_freesurfer_io::fio::fio_file_exists_readable;
 use larmorx_freesurfer_io::mriio::{mri_add_command_line, mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_copy_vol_geom_from_mri};
+use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::combine::mri_dim_mismatch;
@@ -412,6 +414,17 @@ pub fn get_option(
                 "Mode:          moving to closest darkest points during {} iterations",
                 parms.dark_iter
             );
+            if parms.dark_iter < 0 {
+                g.notices.add(
+                    &FS_1670,
+                    "mri_watershed -dark with a negative number: FreeSurfer's passes go on for \
+                     hours (they count down from it)",
+                );
+                return Err(error(
+                    r.out,
+                    "\n-dark needs a number of iterations of 0 or more.\n",
+                ));
+            }
             nargs = 1;
         }
         "wat" => {
@@ -705,6 +718,80 @@ fn lta_of(t: &mut Option<Transform>) -> Option<&mut larmorx_freesurfer_mri::lta:
     }
 }
 
+/// `main`'s conversion of an atlas transform that is not voxel to voxel: the matrix from the
+/// input's voxels through its scanner coordinates and the atlas's (`m_L`) to the voxels of a
+/// volume with the input's geometry, both printed; the atlas is given that geometry
+/// (`GCAreinit`), the transform marked voxel to voxel.
+///
+/// FS-1668: that volume is meant to be centred where the transform's target says (`dst`'s
+/// centre; without a valid one, `average_305`'s with `USE_AVERAGE305` set), but FreeSurfer copies
+/// the input's header over it afterwards: the atlas is taken as centred on the input's centre.
+/// The target's centre is kept by default. FS-1669: a morph (`.m3z`) is read as a linear
+/// transform.
+fn transform_to_voxels(
+    g: &mut Globals,
+    r: &mut Run,
+    parms: &mut StripParms,
+    input: &Mri,
+) -> Result<(), Fatal> {
+    let Some(lta) = lta_of(&mut parms.transform) else {
+        g.notices.add(
+            &FS_1669,
+            "mri_watershed: a morph given as the atlas's transform: FreeSurfer reads it as a \
+             linear transform and crashes",
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        log::error_exit(
+            g,
+            r.err,
+            log::ERROR_BADPARM,
+            &format!("{NAME}: the atlas's transform must be linear, not a morph\n"),
+        )?;
+        return Err(Fatal::Exit(1));
+    };
+    let x = &mut lta.xforms[0];
+    let mut vg = input.vg.clone();
+    let center = if x.dst.valid != 0 {
+        Some((x.dst.c_r, x.dst.c_a, x.dst.c_s))
+    } else if r.env.get("USE_AVERAGE305").is_some() {
+        Some((-0.095f32, -16.51f32, 9.75f32))
+    } else {
+        None
+    };
+    if let Some(c) = center
+        && c != (vg.c_r, vg.c_a, vg.c_s)
+    {
+        g.notices.add(
+            &FS_1668,
+            "mri_watershed: the atlas's transform goes to coordinates whose centre is not the \
+             input's: FreeSurfer sets the atlas's centre, then copies the input's over it",
+        );
+        if !g.notices.reproduce() {
+            (vg.c_r, vg.c_a, vg.c_s) = c;
+            (vg.i_to_r, vg.r_to_i) = (None, None);
+        }
+    }
+    let print = |g: &mut Globals, r: &mut Run, m: Option<&Matrix>| {
+        let mut buf = Vec::new();
+        matrix_print(g, Some(&mut buf), r.out, r.err, m, 5);
+        let _ = r.out.write_all(&buf);
+    };
+    let _ = writeln!(r.out, "INFO: original RAS-to-RAS transform");
+    print(g, r, x.m_l.as_ref());
+    let i_to_r = extract_i_to_r(g, r.out, r.err, &input.vg)?;
+    let tmp = matrix_multiply(g, r.out, r.err, x.m_l.as_ref(), Some(&i_to_r), None)?.into_new();
+    let r_to_i = extract_r_to_i(g, r.out, r.err, &vg)?;
+    let vox2vox = matrix_multiply(g, r.out, r.err, r_to_i.as_ref(), tmp.as_ref(), None)?.into_new();
+    let _ = writeln!(r.out, "INFO: modified VOX-to-VOX transform");
+    print(g, r, vox2vox.as_ref());
+    matrix_copy(g, r.out, r.err, vox2vox.as_ref(), x.m_l.as_mut())?;
+    parms.transform.as_mut().expect("just read").ttype = LINEAR_VOX_TO_VOX;
+    let gca = parms.gca.as_mut().expect("read with the transform");
+    gca_reinit(g, r.out, r.err, &vg, gca)
+}
+
 /// `main(argc, argv)`: the exit status.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> {
     let argv: Vec<String> = std::iter::once(NAME.to_owned())
@@ -814,15 +901,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
                 }
             }
         }
-        let ttype = parms.transform.as_ref().map(|t| t.ttype).unwrap_or(0);
-        if ttype != LINEAR_VOX_TO_VOX {
-            log::error_exit(
-                g,
-                r.err,
-                larmorx_freesurfer_core::log::ERROR_BADPARM,
-                "mri_watershed: an atlas transform that is not voxel to voxel (its conversion and \
-                 GCAreinit) is not ported yet (larmorx)",
-            )?;
+        if parms.transform.as_ref().map_or(0, |t| t.ttype) != LINEAR_VOX_TO_VOX {
+            transform_to_voxels(g, r, &mut parms, &mri_with_skull)?;
         }
         let gca = parms.gca.as_ref().expect("read with the transform");
         let [brain, cer, cergw] = make_atlas_maps(g, r.out, r.err, gca)?;
@@ -948,10 +1028,21 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
     if let (Some(pre), Some(post)) = (pre_edit.as_ref(), post_edit.as_ref()) {
         let _ = writeln!(r.out, "Keeping edits ...");
         let mut mritmp = copy_new(g, r, &mri_without_skull)?;
+        // FS-1667: FreeSurfer bounds the slices by the height
+        let mut slices = pre.vg.depth;
+        if pre.vg.height != pre.vg.depth {
+            g.notices.add(
+                &FS_1667,
+                "mri_watershed -keep: the edited volumes' slices are counted by their height in \
+                 FreeSurfer: edits past it are lost, or slices past the last one read",
+            );
+            if g.notices.reproduce() {
+                slices = pre.vg.height;
+            }
+        }
         for c in 0..pre.vg.width {
             for rr in 0..pre.vg.height {
-                // FreeSurfer bounds the slices by the height
-                for s in 0..pre.vg.height {
+                for s in 0..slices {
                     let preval = mri_get_vox_val(g, r.err, pre, c, rr, s, 0, 0)?;
                     let postval = mri_get_vox_val(g, r.err, post, c, rr, s, 0, 0)?;
                     if preval == postval {

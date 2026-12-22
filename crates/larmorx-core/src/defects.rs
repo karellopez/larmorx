@@ -4019,6 +4019,14 @@ defects! {
         "mri_watershed -LABEL without -useSRAS on a volume whose centre is not at the scanner's origin: the surfaces are written in scanner coordinates, read back in tkregister coordinates and used as if they were still in scanner coordinates: every label is shifted by the volume's centre; larmorx uses the read coordinates as what they are by default (rule A), noted; reproduce: FreeSurfer's shifted labels";
     FS_1666 = "FS-1666", "FreeSurfer", true,
         "mri_watershed -brainsurf, -surf, -shk_br_surf or -LABEL with a surface name that reaches 512 bytes with its ending: FreeSurfer writes it into 512 bytes and is stopped (buffer overflow detected, status 134) after the skull strip, without an output; larmorx writes the surfaces by default, noted; reproduce: the stop";
+    FS_1667 = "FS-1667", "FreeSurfer", true,
+        "mri_watershed -keep with edited volumes that are not as deep as they are high: the slices are counted by the height, so edits in later slices are lost, or slices past the last are read; larmorx uses the depth by default (rule A), noted; reproduce: the height";
+    FS_1668 = "FS-1668", "FreeSurfer", true,
+        "mri_watershed -brain_atlas with a transform between scanner coordinates (not voxel to voxel): FreeSurfer sets the centre of the atlas's space from the transform's target, then copies the input's header over it, so the atlas lies off by the difference of the two centres; larmorx keeps the target's centre by default (rule A), noted; reproduce: the input's centre";
+    FS_1669 = "FS-1669", "FreeSurfer", true,
+        "mri_watershed -brain_atlas with a nonlinear morph (.m3z) as the transform: FreeSurfer reads it as a linear transform and crashes; larmorx ends with an error by default, noted; reproduce: the crash's status, 139";
+    FS_1670 = "FS-1670", "FreeSurfer", true,
+        "mri_watershed -dark with a negative number: the last iterations count down from it and go on for hours; larmorx ends with an error in both modes (rule B), noted";
 }
 
 /// The register entry with ID `id`.

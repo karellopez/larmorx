@@ -58,6 +58,7 @@ pub mod p2s;
 pub mod read;
 pub mod regdat;
 pub mod regional;
+pub mod reinit;
 pub mod renorm_align;
 pub mod renorm_linear;
 pub mod samples;

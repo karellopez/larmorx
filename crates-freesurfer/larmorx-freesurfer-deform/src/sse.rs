@@ -11,7 +11,9 @@
 //!
 //! A term whose weight is 0 is 0 (FreeSurfer computes only the weighted ones). The terms no ported
 //! caller can weigh (the repulsion, thickness, intensity, curvature, sphere and volume terms) are
-//! refused with an error naming them; the correlation terms are [`crate::corr`]'s (relay 78 of track C).
+//! refused with an error naming them; the correlation terms are [`crate::corr`]'s (relay 78 of
+//! track C), the Laplacian's [`crate::lap`]'s, the distances weighed by a smoothness that varies
+//! [`crate::vsmooth`]'s and the caller's own error [`crate::external`]'s (relay 79).
 
 use std::io::Write;
 
@@ -144,9 +146,8 @@ pub fn distance_error(
     g: &mut Globals,
     io: &mut Io,
     mris: &mut Mris,
-    parms: &IntegrationParms,
+    parms: &mut IntegrationParms,
 ) -> Result<f64, Fatal> {
-    let _ = parms;
     if mris.dist_alloced_flags & 1 == 0
         && fix_missing(
             g,
@@ -195,7 +196,7 @@ pub fn distance_error(
     // each summed from 0 on the run's threads, the ranges' sums added in order to 0; each range
     // also says whether it met an original distance of 0
     let ranges = romp_partials(0, mris.nvertices);
-    let parts = par::map_ranges(g.threads.max(1), &ranges, &*mris, |m, lo, hi| {
+    let plain = |m: &Mris, lo: usize, hi: usize| {
         let mut sum = 0.0f64;
         let mut zero = false;
         for vno in lo..hi {
@@ -243,7 +244,22 @@ pub fn distance_error(
             sum = add64(sum, v_sse);
         }
         (sum, zero)
-    });
+    };
+    let threads = g.threads.max(1);
+    // (relay 79 of track C: with a smoothness that varies each vertex's distances are weighed)
+    let parts = if parms.vsmoothness.is_some() {
+        crate::vsmooth::weighted_distances(
+            mris,
+            parms,
+            &rip,
+            dist_scale,
+            UNFOUND_DIST,
+            &ranges,
+            threads,
+        )
+    } else {
+        par::map_ranges(threads, &ranges, &*mris, plain)
+    };
     if parts.iter().any(|p| p.1) {
         // the zero distances' messages, in vertex order (FreeSurfer's one-thread order; its
         // threads share the count and print in any order)
@@ -467,7 +483,6 @@ pub fn compute_sse(
         ("l_thick_parallel", parms.l_thick_parallel),
         ("l_thick_normal", parms.l_thick_normal),
         ("l_thick_spring", parms.l_thick_spring),
-        ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
         ("l_intensity", parms.l_intensity),
         ("l_location", parms.l_location),
@@ -530,6 +545,11 @@ pub fn compute_sse(
     } else {
         spring_energy(mris)
     };
+    let sse_lap = if dzero(f64::from(parms.l_lap)) {
+        0.0
+    } else {
+        crate::lap::laplacian_energy(mris, energy_area_scale(mris), g.threads)
+    };
     let sse_tspring = if dzero(f64::from(parms.l_tspring)) {
         0.0
     } else {
@@ -554,13 +574,16 @@ pub fn compute_sse(
     let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
     let [sse_corr, sse_fields] = crate::corr::weighted_errors(g, io, mris, parms)?;
-    let terms: [(&str, f64); 11] = [
+    let sse_init = crate::external::external_sse(g, io, mris, parms)?;
+    let terms: [(&str, f64); 13] = [
+        ("sse_init", sse_init),
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
         ("sse_nl_area", mul64(f64::from(parms.l_nlarea), sse_nl_area)),
         ("sse_nl_dist", mul64(f64::from(parms.l_nldist), sse_nl_dist)),
         ("sse_dist", mul64(f64::from(parms.l_dist), sse_dist)),
         ("sse_spring", mul64(f64::from(parms.l_spring), sse_spring)),
+        ("sse_lap", mul64(f64::from(parms.l_lap), sse_lap)),
         (
             "sse_tspring",
             mul64(f64::from(parms.l_tspring), sse_tspring),

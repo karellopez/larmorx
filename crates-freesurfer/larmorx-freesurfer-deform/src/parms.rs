@@ -168,6 +168,9 @@ pub struct IntegrationParms {
     pub nonmax: i32,
     pub trinarize_thresh: f32,
     pub overlay_dir: Option<Vec<u8>>,
+    /// `gMRISexternalSSE`: an error of the caller's own, the first of `MRIScomputeSSE`'s terms
+    /// (relay 79 of track C).
+    pub external_sse: Option<crate::external::ExternalSse>,
 }
 
 /// `mrisLogIntegrationParms(fp, mris, parms)` into `fp`: `tol=<%2.1e>, sigma=<%2.1f>,

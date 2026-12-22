@@ -100,7 +100,7 @@ fn frame_range(ip: &Image, fno: i32) -> Option<std::ops::Range<usize>> {
 
 /// Frame `fno` of `mrisp` for `what`: FS-1614's error when the map does not have it (FreeSurfer
 /// reads or writes outside the image's memory), in both modes.
-fn need_frame(
+pub(crate) fn need_frame(
     g: &mut Globals,
     io: &mut Io,
     what: &str,
@@ -145,7 +145,7 @@ pub fn no_angle(g: &mut Globals, io: &mut Io, what: &str, vno: usize) -> Fatal {
 }
 
 #[inline(always)]
-fn px(frame: &[u8], o: usize) -> f32 {
+pub(crate) fn px(frame: &[u8], o: usize) -> f32 {
     let b = &frame[4 * o..4 * o + 4];
     f32::from_le_bytes([b[0], b[1], b[2], b[3]])
 }
@@ -171,15 +171,19 @@ struct Moved {
     dims: [f32; 9],
 }
 
-/// `makeCenteredSphere` (lines 61-73), as [`crate::mrisp`] does it for the way back: a surface
-/// whose bounding box's centre lies more than 0.1 from the origin is moved there, with a warning.
-fn centre(io: &mut Io, mris: &mut Mris) -> Option<Moved> {
+/// The distance of the bounding box's centre from the origin when it is more than 0.1 (the
+/// bounding box computed).
+pub(crate) fn off_centre(mris: &mut Mris) -> Option<f32> {
     compute_surface_dimensions(mris);
     let (x, y, z) = (mris.xctr, mris.yctr, mris.zctr);
     let distance = (z * z + (x * x + y * y)).sqrt();
-    if f64::from(distance) <= 0.1 || distance.is_nan() {
-        return None;
-    }
+    (f64::from(distance) > 0.1).then_some(distance)
+}
+
+/// `makeCenteredSphere` (lines 61-73), as [`crate::mrisp`] does it for the way back: a surface
+/// whose bounding box's centre lies more than 0.1 from the origin is moved there, with a warning.
+fn centre(io: &mut Io, mris: &mut Mris) -> Option<Moved> {
+    let distance = off_centre(mris)?;
     let _ = io.out.flush();
     log::warning(
         io.err,
@@ -513,7 +517,8 @@ impl BlurTables {
 ///
 /// FS-1582: FreeSurfer keeps the weights until the map's size or the kernel's length changes, not
 /// the width, so a width whose length is the one before blurs with the other's weights; the
-/// default makes the weights anew, `reproduce` keeps them.
+/// default makes the weights anew, `reproduce` keeps them. `FREESUREFER_MRISPblur_old` (so
+/// spelled) in the environment asks for FreeSurfer's earlier blur, which makes them every time.
 pub fn blur(
     g: &mut Globals,
     io: &mut Io,
@@ -547,6 +552,10 @@ pub fn blur(
     };
     let (ud, vd) = dims(&src.ip);
     let (key, width) = ((ud, ud, klen), (inv, no_sphere));
+    if io.env.get("FREESUREFER_MRISPblur_old").is_some() {
+        // FreeSurfer's earlier blur (`MRISPblur_old`): the same sums, the weights never kept
+        tables.key = None;
+    }
     let mut make = tables.key != Some(key);
     if !make && tables.width != width {
         g.notices.add(
@@ -808,27 +817,12 @@ impl<'a> Sampler<'a> {
         Ok(())
     }
 
-    /// `MRISPfunctionValTraceable`'s projection onto the sphere of radius `desired` (through
-    /// `double`), when the position's distance (`float`) differs from it by `FLT_EPSILON` or more;
-    /// with the radius used.
+    /// `MRISPfunctionValTraceable`'s projection onto the sphere of radius `desired`
+    /// ([`onto_sphere`]), with the radius used.
     #[inline]
-    fn projected(desired: f32, [mut x, mut y, mut z]: [f32; 3]) -> (f32, [f32; 3]) {
-        let mut r = f64::from((x * x + y * y + z * z).sqrt());
-        if (r - f64::from(desired)).abs() >= f64::from(f32::EPSILON) {
-            r = f64::from(desired);
-            let r2 = r * r;
-            let r4 = r2 * r2;
-            let r6 = r2 * r4;
-            let (x2, y2, z2) = (f64::from(x * x), f64::from(y * y), f64::from(z * z));
-            let f = x2 / r6 + y2 / r6 + z2 / r6;
-            let g = 2.0 * (x2 / r4 + y2 / r4 + z2 / r4);
-            let h = x2 / r2 + y2 / r2 + z2 / r2 - 1.0;
-            let d = (-g + f64::from((g * g - 4.0 * f * h).sqrt() as f32)) / (2.0 * f);
-            x = (f64::from(x) + d * f64::from(x) / r2) as f32;
-            y = (f64::from(y) + d * f64::from(y) / r2) as f32;
-            z = (f64::from(z) + d * f64::from(z) / r2) as f32;
-        }
-        (r as f32, [x, y, z])
+    fn projected(desired: f32, p: [f32; 3]) -> (f32, [f32; 3]) {
+        let (r, p) = onto_sphere(f64::from(desired), p);
+        (r as f32, p)
     }
 
     /// `MRISPfunctionVal(mrisp, desired_radius, x, y, z, fno)`: the frame's value in the
@@ -848,6 +842,29 @@ impl<'a> Sampler<'a> {
         self.radius_r(r, p, &[0.0], &mut out)?;
         Ok(out[0])
     }
+}
+
+/// The projection of a sampled position onto the sphere of radius `desired` (through `double`),
+/// when its distance from the origin (`float`) differs from it by `FLT_EPSILON` or more; with the
+/// radius used.
+#[inline]
+pub(crate) fn onto_sphere(desired: f64, [mut x, mut y, mut z]: [f32; 3]) -> (f64, [f32; 3]) {
+    let mut r = f64::from((x * x + y * y + z * z).sqrt());
+    if (r - desired).abs() >= f64::from(f32::EPSILON) {
+        r = desired;
+        let r2 = r * r;
+        let r4 = r2 * r2;
+        let r6 = r2 * r4;
+        let (x2, y2, z2) = (f64::from(x * x), f64::from(y * y), f64::from(z * z));
+        let f = x2 / r6 + y2 / r6 + z2 / r6;
+        let g = 2.0 * (x2 / r4 + y2 / r4 + z2 / r4);
+        let h = x2 / r2 + y2 / r2 + z2 / r2 - 1.0;
+        let d = (-g + f64::from((g * g - 4.0 * f * h).sqrt() as f32)) / (2.0 * f);
+        x = (f64::from(x) + d * f64::from(x) / r2) as f32;
+        y = (f64::from(y) + d * f64::from(y) / r2) as f32;
+        z = (f64::from(z) + d * f64::from(z) / r2) as f32;
+    }
+    (r, [x, y, z])
 }
 
 /// `MRISnonmaxSuppress(mris)` (`utils/mrisurf_metricProperties.cpp` lines 2612-2710): meant to

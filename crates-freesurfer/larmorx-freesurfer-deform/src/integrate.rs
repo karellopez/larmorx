@@ -187,7 +187,8 @@ pub fn compute_error(
 /// spring weight set: `<t %3.3d>: dt: <%2.4f>, sse: <%2.1f>  neg: <n> (%<%2.3f>:%<%2.2f>), avgs:
 /// <n>, <%2.2f>%` (the SSE only when both distances are allocated, else 0; the change from
 /// `old_sse` in percent when it is positive). Otherwise (a spherical patch prints nothing):
-/// (with a correlation weight [`crate::corr::status_line`]'s line)
+/// (with a correlation weight or several fields [`crate::corr::status_line`]'s line, then the
+/// fields' own on standard output: [`crate::fields::status_fields`])
 /// `<t %3.3d>: dt: <%2.2f>, sse: <%2.1f> (<area rms %2.3f>, <angle rms degrees %2.1f>, <dist rms
 /// %2.3f>), neg: <n> (%<%2.3f>:%<%2.2f>), avgs: <n>` ([`compute_error`], only when both distances
 /// are allocated); `neg` the negative faces, the percentages the negative area's share of the
@@ -216,6 +217,7 @@ pub fn log_status(
         mul64(100.0, f64::from(mris.neg_orig_area)),
         f64::from(mris.orig_area),
     );
+    let borrowed = crate::fields::borrow_curvature_field(parms);
     let line = if parms.l_thick_min != 0.0
         || parms.l_thick_parallel != 0.0
         || parms.l_thick_normal != 0.0
@@ -250,6 +252,9 @@ pub fn log_status(
         } else {
             (0.0, [0.0; 5])
         };
+        if borrowed {
+            parms.l_corr = 0.0;
+        }
         if mris.status == MrisStatus::SPHERICAL_PATCH {
             return Ok(());
         }
@@ -287,6 +292,7 @@ pub fn log_status(
     } else {
         let _ = io.err.write_all(line.as_bytes());
     }
+    crate::fields::status_fields(io.out, mris, parms);
     Ok(())
 }
 
@@ -300,7 +306,6 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
             "the repulsive ratio term",
             !fzero(f64::from(parms.l_repulse_ratio)),
         ),
-        ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
         (
             "the nonlinear spring term",
             !fzero(f64::from(parms.l_nlspring)),

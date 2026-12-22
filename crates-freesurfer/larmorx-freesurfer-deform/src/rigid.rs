@@ -6,7 +6,8 @@
 //! `MRISrigidBodyAlignGlobal_findMinSSE` (lines 34-540, [`find_min_sse`]) with the two one-axis
 //! rotations of `utils/vertexRotator.cpp` it uses (lines 33-60, 113-125), and
 //! `utils/mrisurf_deform.cpp`'s `MRISrigidBodyAlignGlobal` (lines 4835-5078,
-//! [`rigid_body_align_global`]).
+//! [`rigid_body_align_global`]); relay 79: its older search and `MRISrigidBodyAlignVectorGlobal`
+//! (lines 5080-5185, [`rigid_body_align_vector_global`]), for several fields.
 //!
 //! Threads: FreeSurfer sums the errors of 16 fixed parts of the vertices on its OpenMP threads and
 //! adds the parts in order; here the same 16 parts run on the run's threads, so the result is
@@ -16,7 +17,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_1583;
+use larmorx_core::defects::{FS_1583, FS_1761, FS_1769};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
@@ -32,6 +33,9 @@ use larmorx_freesurfer_surf::mrisp_make::{NoAngle, Sampler, no_angle};
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
 use larmorx_freesurfer_surf::{mp_slow, par, positions};
 
+use crate::corr::correlation_error;
+use crate::external::external_sse;
+use crate::fields::vector_correlation_error;
 use crate::inflate::write_snapshot;
 use crate::integrate::log_status;
 use crate::parms::IntegrationParms;
@@ -81,6 +85,10 @@ fn turn((x, y): (f32, f32), (sa, ca): (f32, f32)) -> (f32, f32) {
 /// away only when it is lower than it (an error not known counts as -1). When a round changes
 /// nothing the stride is halved, and at 1 the search ends.
 ///
+/// With an error of the caller's own (`external_sse`) each point adds it, taken of the whole
+/// surface turned so. FS-1761: with `-vsmooth`'s lists FreeSurfer writes past the end of one
+/// (memory); nothing is written here, in both modes, noted.
+///
 /// FS-1583: with `max` at most `nangles` times `min` the stride starts at 0 and FreeSurfer's
 /// search never ends; here it is 1, in both modes, with a notice. Angles or counts a grid cannot
 /// be made from (`min` not above 0, `nangles` below 1) end with an error (FreeSurfer: a division
@@ -90,7 +98,7 @@ pub fn find_min_sse(
     g: &mut Globals,
     io: &mut Io,
     mris: &mut Mris,
-    parms: &IntegrationParms,
+    parms: &mut IntegrationParms,
     min_radians: f32,
     max_radians: f32,
     nangles: i32,
@@ -105,11 +113,19 @@ pub fn find_min_sse(
         log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
     }
     let atan2f = fast_approx_atan2f_choice(g, io.env, io.out);
-    let Some(map) = &parms.mrisp_template else {
+    // (taken out while the caller's own error, which has all of `parms`, is evaluated)
+    let Some(map) = parms.mrisp_template.take() else {
         log::error_exit(g, io.err, ERROR_BADPARM, &format!("{what}: no template"))?;
         return Err(Fatal::Exit(1));
     };
     let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
+    if parms.geometry_error.is_some() {
+        g.notices.add(
+            &FS_1761,
+            format!("{what}: FreeSurfer writes each vertex's error into one place past the end of its list (-vsmooth)"),
+        );
+    }
+    let external = parms.external_sse.is_some();
     // the unripped vertices, on the sphere, with their curvatures
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
     let mut xyz: Vec<[f32; 4]> = Vec::with_capacity(n);
@@ -218,6 +234,15 @@ pub fn find_min_sse(
                         Err(i) => return Err(no_angle(g, io, what, names[i])),
                     }
                 }
+                if external {
+                    // the caller's own error of the whole surface so turned
+                    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+                    for (&alpha, sum) in alphas.iter().zip(sums.iter_mut()) {
+                        coords::rotate(g, mris, alpha, angle(bi), angle(gi));
+                        *sum += external_sse(g, io, mris, parms)?;
+                        positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+                    }
+                }
                 for (&ai, &sse) in ais.iter().zip(&sums) {
                     let at = [ai, bi, gi];
                     let is_near = best
@@ -242,6 +267,8 @@ pub fn find_min_sse(
             }
         }
     }
+    drop(s);
+    parms.mrisp_template = Some(map);
     positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
     Ok(BestRotation {
         alpha: angle(best.0[0]),
@@ -249,6 +276,19 @@ pub fn find_min_sse(
         gamma: angle(best.0[2]),
         sse: best.1 + 0.0,
     })
+}
+
+/// Two streams written into one text, in the order they are written.
+struct Both<'a>(&'a std::cell::RefCell<Vec<u8>>);
+
+impl Write for Both<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// `mrisLogStatus` on standard output.
@@ -259,13 +299,13 @@ fn log_status_out(
     mris: &mut Mris,
     parms: &mut IntegrationParms,
 ) -> Result<(), Fatal> {
-    let mut line: Vec<u8> = Vec::new();
+    let text = std::cell::RefCell::new(Vec::new());
     let r = log_status(
         g,
         sg,
         &mut Io {
-            out: &mut *io.out,
-            err: &mut line,
+            out: &mut Both(&text),
+            err: &mut Both(&text),
             env: io.env,
         },
         mris,
@@ -274,8 +314,161 @@ fn log_status_out(
         0.0,
         -1.0,
     );
-    let _ = io.out.write_all(&line);
+    let _ = io.out.write_all(&text.into_inner());
     r
+}
+
+/// The status after a level of a search: a snapshot and the log with `DIAG_WRITE`, then on
+/// standard output with `DIAG_SHOW`.
+fn level_status(
+    g: &mut Globals,
+    sg: &SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<(), Fatal> {
+    if g.gdiag & DIAG_WRITE != 0 {
+        if parms.write_iterations > 0 {
+            write_snapshot(g, io, dir, mris, parms, parms.start_t)?;
+        }
+        log_status(g, sg, io, mris, parms, true, 0.0, -1.0)?;
+    }
+    if g.gdiag & DIAG_SHOW != 0 {
+        log_status_out(g, sg, io, mris, parms)?;
+    }
+    Ok(())
+}
+
+/// `MRISrigidBodyAlignGlobal`'s earlier search (`utils/mrisurf_deform.cpp` lines 4912-5031;
+/// `FREESURFER_MRISrigidBodyAlignGlobal_useOld` in the environment): from `max_radians` down by
+/// halves to `min_radians`, `nangles + 1` angles a side around the best so far (all `double`; x's
+/// outside, then y's, then z's), the surface turned by each and put back, its correlation error
+/// (and the caller's own) the lower the better, the first of equals kept. On standard output each
+/// level's settings, its first turn's trace (`<file>:4962 rotated ...`, `<file>:4974 sse:<e>`), its
+/// best with the minutes, then the status; `start_t` and `t` one on a level.
+///
+/// FS-1769: the centre is added twice (the angles already run around it), so from the second
+/// level on the grid lies around twice the centre; kept in both modes (FreeSurfer's own variable
+/// for looking for errors), noted.
+#[allow(clippy::too_many_arguments)]
+fn find_min_sse_old(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    (min_radians, max_radians): (f32, f32),
+    nangles: i32,
+) -> Result<([f64; 3], f64), Fatal> {
+    let what = "MRISrigidBodyAlignGlobal";
+    let file = format!(
+        "{}/utils/mrisurf_deform.cpp",
+        larmorx_freesurfer_core::diag::BUILD_ROOT
+    );
+    let show = g.gdiag & DIAG_SHOW != 0;
+    let _ = writeln!(io.out, "Starting old MRISrigidBodyAlignGlobal_findMinSSE()");
+    let timer = Timer::new();
+    g.notices.add(
+        &FS_1769,
+        format!("{what}: the old search adds the centre of its grid twice"),
+    );
+    // (FreeSurfer's loops never end, or never begin, on steps that are not above 0)
+    if nangles < 1 || min_radians.is_nan() || max_radians.is_nan() || min_radians <= 0.0 {
+        let msg = format!("{what}: no angles to search ({nangles} a level)");
+        log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+    }
+    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    let f2 = |x: f64| fmt_f(degrees(x), 2, 2);
+    let gf = |x: f64| format_double("%g", x).unwrap_or_default();
+    let mut centre = [0.0f64; 3];
+    let mut best: Option<f64> = None;
+    let mut radians = f64::from(max_radians);
+    while radians >= f64::from(min_radians) {
+        let mut trace = show;
+        if show {
+            let _ = writeln!(
+                io.out,
+                "scanning {} degree nbhd of ({}, {}, {}), min sse = {}",
+                f2(radians),
+                f2(centre[0]),
+                f2(centre[1]),
+                f2(centre[2]),
+                fmt_f(best.map_or(-666.0, |s| f64::from(s as f32)), 2, 2)
+            );
+        }
+        let delta = 2.0 * radians / f64::from(nangles as f32);
+        let mut min = (centre, best);
+        let mut gamma = centre[2] - radians;
+        while gamma <= centre[2] + radians {
+            let mut beta = centre[1] - radians;
+            while beta <= centre[1] + radians {
+                let mut alpha = centre[0] - radians;
+                while alpha <= centre[0] + radians {
+                    let turn = [centre[0] + alpha, centre[1] + beta, centre[2] + gamma];
+                    let place = |m: &Mris| {
+                        let v = m.vertex(0);
+                        [v.x, v.y, v.z].map(|c| gf(f64::from(c))).join(",")
+                    };
+                    let before = if trace { place(mris) } else { String::new() };
+                    coords::rotate(g, mris, turn[0] as f32, turn[1] as f32, turn[2] as f32);
+                    if trace {
+                        let _ = writeln!(
+                            io.out,
+                            "{file}:4962 rotated ({before}) by (a:{}, b:{}, g:{}) to ({})",
+                            gf(turn[0]),
+                            gf(turn[1]),
+                            gf(turn[2]),
+                            place(mris)
+                        );
+                    }
+                    let mut sse = correlation_error(g, io, mris, parms)?;
+                    if parms.external_sse.is_some() {
+                        sse += external_sse(g, io, mris, parms)?;
+                    }
+                    if trace {
+                        let _ = writeln!(io.out, "{file}:4974 sse:{}", gf(sse));
+                    }
+                    positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+                    if min.1.is_none_or(|m| sse < m) {
+                        min = (turn, Some(sse));
+                    }
+                    trace = false;
+                    alpha += delta;
+                }
+                beta += delta;
+            }
+            gamma += delta;
+        }
+        let _ = writeln!(
+            io.out,
+            "  d={} min @ ({}, {}, {}) sse = {}, elapsed since starting={} min",
+            fmt_f(degrees(radians), 4, 2),
+            f2(min.0[0]),
+            f2(min.0[1]),
+            f2(min.0[2]),
+            fmt_f(f64::from(min.1.unwrap_or(-1.0) as f32), 2, 1),
+            fmt_f(timer.milliseconds() as f64 / (1000.0 * 60.0), 6, 4)
+        );
+        let _ = io.out.flush();
+        (centre, best) = min;
+        parms.start_t += 1;
+        parms.t += 1;
+        level_status(g, sg, io, dir, mris, parms)?;
+        radians /= 2.0;
+    }
+    let sse = best.unwrap_or(-1.0);
+    let _ = writeln!(
+        io.out,
+        "  old MRISrigidBodyAlignGlobal_findMinSSE min @ ({}, {}, {}) sse = {}, elapsed since starting={} min",
+        f2(centre[0]),
+        f2(centre[1]),
+        f2(centre[2]),
+        fmt_f(sse, 2, 1),
+        fmt_f(timer.milliseconds() as f64 / (1000.0 * 60.0), 6, 4)
+    );
+    Ok((centre, sse))
 }
 
 /// `MRISrigidBodyAlignGlobal(mris, parms, min_degrees, max_degrees, nangles)`: the surface
@@ -286,8 +479,9 @@ fn log_status_out(
 /// taken, and `MRISrigidBodyAlignGlobal() done <minutes> min`; with `DIAG_SHOW` the status first
 /// (at `start_t` 0) and `rotating brain by (...)`, also in the log with `DIAG_WRITE`.
 ///
-/// `FREESURFER_MRISrigidBodyAlignGlobal_useOld` in the environment (FreeSurfer's earlier search)
-/// is not ported yet: an error says so.
+/// With `FREESURFER_MRISrigidBodyAlignGlobal_useOld` in the environment FreeSurfer's earlier
+/// search instead ([`find_min_sse_old`]), after the new one when
+/// `FREESURFER_MRISrigidBodyAlignGlobal_useNew` is there too.
 #[allow(clippy::too_many_arguments)]
 pub fn rigid_body_align_global(
     g: &mut Globals,
@@ -320,52 +514,47 @@ pub fn rigid_body_align_global(
             }
         }
     }
-    if io
-        .env
-        .get("FREESURFER_MRISrigidBodyAlignGlobal_useOld")
-        .is_some()
-    {
-        let msg = "MRISrigidBodyAlignGlobal: the old search (FREESURFER_MRISrigidBodyAlignGlobal_useOld) is not ported yet (larmorx)";
-        log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
-    }
-    let _ = writeln!(io.out, "Starting new MRISrigidBodyAlignGlobal_findMinSSE()");
-    let timer = Timer::new();
-    let best = find_min_sse(
-        g,
-        io,
-        mris,
-        parms,
-        radians(min_degrees),
-        radians(max_degrees),
-        nangles,
-    )?;
-    parms.start_t += 1;
-    parms.t += 1;
+    let asked = |name: &str| io.env.get(name).is_some();
+    let old = asked("FREESURFER_MRISrigidBodyAlignGlobal_useOld");
+    let new = asked("FREESURFER_MRISrigidBodyAlignGlobal_useNew") || !old;
+    let (min, max) = (radians(min_degrees), radians(max_degrees));
     let minutes = |t: &Timer| t.milliseconds() as f64 / (1000.0 * 60.0);
-    let f2 = |x: f32| fmt_f(degrees(f64::from(x)), 2, 2);
-    let angles = format!(
-        "({}, {}, {})",
-        f2(best.alpha),
-        f2(best.beta),
-        f2(best.gamma)
-    );
-    let _ = writeln!(
-        io.out,
-        "  new MRISrigidBodyAlignGlobal_findMinSSE min @ {angles} sse = {}, elapsed since starting={} min",
-        fmt_f(best.sse, 2, 1),
-        fmt_f(minutes(&timer), 6, 4)
-    );
+    let named = |a: [f64; 3]| {
+        let f2 = |x: f64| fmt_f(degrees(x), 2, 2);
+        format!("({}, {}, {})", f2(a[0]), f2(a[1]), f2(a[2]))
+    };
+    let mut best = ([666.0f64; 3], 666.0f64);
+    if new {
+        let _ = writeln!(io.out, "Starting new MRISrigidBodyAlignGlobal_findMinSSE()");
+        let timer = Timer::new();
+        let b = find_min_sse(g, io, mris, parms, min, max, nangles)?;
+        best = ([b.alpha, b.beta, b.gamma].map(f64::from), b.sse);
+        parms.start_t += 1;
+        parms.t += 1;
+        let _ = writeln!(
+            io.out,
+            "  new MRISrigidBodyAlignGlobal_findMinSSE min @ {} sse = {}, elapsed since starting={} min",
+            named(best.0),
+            fmt_f(best.1, 2, 1),
+            fmt_f(minutes(&timer), 6, 4)
+        );
+    }
+    if old {
+        best = find_min_sse_old(g, sg, io, dir, mris, parms, (min, max), nangles)?;
+    }
+    let angles = named(best.0);
     if show {
         let line = format!(
             "rotating brain by {angles}, final sse: {}\n",
-            fmt_f(f64::from(best.sse as f32), 2, 2)
+            fmt_f(f64::from(best.1 as f32), 2, 2)
         );
         let _ = io.out.write_all(line.as_bytes());
         if snapshots && let Some(fp) = parms.fp.as_mut() {
             let _ = fp.write_all(line.as_bytes());
         }
     }
-    coords::rotate(g, mris, best.alpha, best.beta, best.gamma);
+    let [alpha, beta, gamma] = best.0.map(|a| a as f32);
+    coords::rotate(g, mris, alpha, beta, gamma);
     mris.status = old_status;
     parms.abs_norm = old_norm;
     let _ = writeln!(
@@ -373,5 +562,118 @@ pub fn rigid_body_align_global(
         "MRISrigidBodyAlignGlobal() done {} min",
         fmt_f(minutes(&whole), 6, 2)
     );
+    Ok(())
+}
+
+/// `MRISrigidBodyAlignVectorGlobal(mris, parms, min_degrees, max_degrees, nangles)`
+/// (`utils/mrisurf_deform.cpp` lines 5080-5185): the surface oriented, then from `max_degrees` down
+/// by halves to `min_degrees` (`double` radians) turned by each of `nangles + 1` angles a side
+/// (z's outside, then y's, then x's) and put back; the turn whose several fields' error
+/// ([`vector_correlation_error`]) is the lowest, when below the surface's own, taken before the
+/// next level (`start_t` and `t` one on). With `DIAG_SHOW` on standard output the status at the
+/// start, each level's `scanning <d> degree nbhd, min sse = <e>`, a line begun anew (`\r`) for each
+/// of z's and y's angles, the best turn and the status; with `DIAG_WRITE` the log and snapshots.
+#[allow(clippy::too_many_arguments)]
+pub fn rigid_body_align_vector_global(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    min_degrees: f32,
+    max_degrees: f32,
+    nangles: i32,
+) -> Result<(), Fatal> {
+    let show = g.gdiag & DIAG_SHOW != 0;
+    let dwrite = g.gdiag & DIAG_WRITE != 0;
+    let (min, max) = (radians(min_degrees), radians(max_degrees));
+    // (FreeSurfer's loops never end, or never begin, on steps that are not above 0)
+    if nangles < 1 || min.is_nan() || max.is_nan() || min <= 0.0 {
+        let msg =
+            format!("MRISrigidBodyAlignVectorGlobal: no angles to search ({nangles} a level)");
+        log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+    }
+    mp_slow::orient_surface(sg, mris);
+    let old_status = mris.status;
+    mris.status = MrisStatus::RIGID_BODY;
+    if parms.start_t == 0 {
+        log_status_out(g, sg, io, mris, parms)?;
+        if dwrite {
+            log_status(g, sg, io, mris, parms, true, 0.0, -1.0)?;
+            if parms.write_iterations > 0 {
+                write_snapshot(g, io, dir, mris, parms, 0)?;
+            }
+        }
+    }
+    let f2 = |x: f64| fmt_f(degrees(x), 2, 2);
+    let plus2 = |x: f64| format_double("%+2.2f", degrees(x)).unwrap_or_default();
+    let mut d = f64::from(max);
+    while d >= f64::from(min) {
+        let mut best = [0.0f64; 3];
+        let mut min_sse = vector_correlation_error(g, io, mris, parms)?;
+        let delta = 2.0 * d / f64::from(nangles as f32);
+        if show {
+            let _ = writeln!(
+                io.out,
+                "scanning {} degree nbhd, min sse = {}",
+                f2(d),
+                fmt_f(f64::from(min_sse as f32), 2, 2)
+            );
+        }
+        let mut alpha = -d;
+        while alpha <= d {
+            let mut beta = -d;
+            while beta <= d {
+                if show {
+                    let _ = write!(
+                        io.out,
+                        "\r({}, {}, {}), min @ ({}, {}, {}) = {}   ",
+                        plus2(alpha),
+                        plus2(beta),
+                        plus2(-d),
+                        f2(best[0]),
+                        f2(best[1]),
+                        f2(best[2]),
+                        fmt_f(f64::from(min_sse as f32), 2, 1)
+                    );
+                }
+                let mut gamma = -d;
+                while gamma <= d {
+                    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+                    coords::rotate(g, mris, alpha as f32, beta as f32, gamma as f32);
+                    let sse = vector_correlation_error(g, io, mris, parms)?;
+                    positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+                    if sse < min_sse {
+                        best = [alpha, beta, gamma];
+                        min_sse = sse;
+                    }
+                    gamma += delta;
+                }
+                beta += delta;
+            }
+            alpha += delta;
+        }
+        if show {
+            let _ = writeln!(io.out);
+        }
+        if best.iter().any(|&a| !fzero(a)) {
+            coords::rotate(g, mris, best[0] as f32, best[1] as f32, best[2] as f32);
+            let sse = vector_correlation_error(g, io, mris, parms)?;
+            let at = format!("({}, {}, {})", f2(best[0]), f2(best[1]), f2(best[2]));
+            if show {
+                let _ = writeln!(io.out, "min sse = {} at {at}", fmt_f(sse, 2, 2));
+            }
+            if dwrite && let Some(fp) = parms.fp.as_mut() {
+                let sse = fmt_f(f64::from(sse as f32), 2, 2);
+                let _ = writeln!(fp, "rotating brain by {at}, sse: {sse}");
+            }
+            parms.start_t += 1;
+            parms.t += 1;
+            level_status(g, sg, io, dir, mris, parms)?;
+        }
+        d /= 2.0;
+    }
+    mris.status = old_status;
     Ok(())
 }

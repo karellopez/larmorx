@@ -219,6 +219,30 @@ const GOLDEN: &[(&str, &str)] = &[
         "ctab9.reproduce",
         "71a9f71d401c851917000fdaa247c14ac530c3f10bca8b4e266e5b2815f57bf8",
     ),
+    (
+        "mgh13.fix",
+        "3a9433ec8e37658306b842981350de49c3bb8b403cefae1d2777803d09262059",
+    ),
+    (
+        "mgh13.reproduce",
+        "af65d6f69ba57c4ba04e0854c8d6a437d5487432f9c61b463212224c0da9043d",
+    ),
+    (
+        "nii14.fix",
+        "31bc6059f8e290e50a16f9fafc8a2cf4d437f0143b6ea5f2d7b26f063ac53243",
+    ),
+    (
+        "nii14.reproduce",
+        "415bf63cf36fbe45e516acc511ddf77d422391f1dcad9389dbeb1645c8ada938",
+    ),
+    (
+        "nii15.fix",
+        "56d2f61b2ea3e53cfc398cdb52c2f44a1d8be9a1d7c4cc862a0028712b4dbf41",
+    ),
+    (
+        "nii15.reproduce",
+        "b1f50158614abde3a9ab14d1f9ab999383120cd0f68ee3e53f7fa6c3e4af0500",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -2450,6 +2474,384 @@ fn ctab9(g: &mut G) -> Vec<String> {
     v
 }
 
+/// A frame of 44 fields with a label and a threshold's bits, the others 0.
+fn frame13(label: i64, thresh: u32) -> String {
+    let mut f = vec!["0".to_owned(); 44];
+    f[19] = label.to_string();
+    f[20] = "x6c".to_owned();
+    f[22] = "null".to_owned();
+    f[23] = format!("{thresh:08x}");
+    format!("f{}", f.join(","))
+}
+
+/// A volume given with its fields: `types` its voxel types, `warp` whether a morph's fields may
+/// come (as displacements in RAS only for the NIfTI writers).
+fn vol13(g: &mut G, types: &[i64], warp: &[i64]) -> String {
+    let e = [g.int(1, 5), g.int(1, 3), g.int(1, 2), g.int(1, 3)];
+    let t = types[g.int(0, types.len() as i64 - 1) as usize];
+    let mut v = format!(
+        "V{}/{}/{}/{}/{t}/{}/-/{}",
+        e[0],
+        e[1],
+        e[2],
+        e[3],
+        g.int(0, 255),
+        g.pick(&["-", "-", "1:2", "2:1", "0:3"])
+    );
+    if !g.one_in(4) {
+        // an axis permutation with signs, at times any bits
+        let bits = |x: f32| format!("{:08x}", x.to_bits());
+        let mut f: Vec<String> = (0..3).map(|_| bits(g.int(1, 12) as f32 / 4.0)).collect();
+        let first = g.int(0, 2) as usize;
+        let turn = if g.one_in(2) { 1 } else { 2 };
+        for k in 0..3 {
+            for i in 0..3 {
+                let one = if g.one_in(2) { 1.0 } else { -1.0 };
+                f.push(bits(if (first + turn * k) % 3 == i {
+                    one
+                } else {
+                    0.0
+                }));
+            }
+        }
+        for _ in 0..3 {
+            f.push(bits(g.int(-300, 300) as f32 / 8.0));
+        }
+        if g.one_in(6) {
+            f[g.int(3, 14) as usize] = format!("{:08x}", fbit(g));
+        }
+        v.push_str(&format!(" geo:{}", f.join(",")));
+    }
+    if g.one_in(3) {
+        v.push_str(&format!(" ras:{}", g.int(-1, 2)));
+    }
+    if !g.one_in(3) {
+        let d = f64::from(f32::from_bits(fbit(g) & 0x3fff_ffff));
+        v.push_str(&format!(
+            " scn:{:08x},{:016x},{:08x},{:08x},{:08x}",
+            fbit(g),
+            d.to_bits(),
+            fbit(g),
+            fbit(g),
+            fbit(g)
+        ));
+    }
+    if g.one_in(2) {
+        v.push_str(&format!(" dof:{} fld:{:08x}", g.int(-2, 40), fbit(g)));
+    }
+    if g.one_in(4) {
+        v.push_str(&format!(" ver:{}", [1, 257, 513, -1][g.int(0, 3) as usize]));
+    }
+    if g.one_in(3) {
+        v.push_str(g.pick(&[" xfm:x742e78666d", " xfm:x"]));
+    }
+    if g.one_in(3) {
+        v.push_str(g.pick(&[" ped:x524f57", " ped:x"]));
+    }
+    for _ in 0..g.int(0, 2) {
+        v.push_str(g.pick(&[" cmd:x6d72695f782061", " cmd:x"]));
+    }
+    if g.one_in(3) {
+        let thresh = [0, 0x3400_0000, 0x33ff_ffff, 0x7fc0_0000][g.int(0, 3) as usize];
+        v.push_str(&format!(" frm:0:{}", frame13(g.int(0, 2), thresh)));
+    }
+    if g.one_in(5) {
+        v.push_str(&format!(" aal:{}", mtok3(g, 4, 4)));
+    }
+    if g.one_in(6) {
+        v.push_str(&format!(" orv:{}", mtok3(g, 4, 4)));
+    }
+    if g.one_in(4) {
+        let version = [1, 2][g.int(0, 1) as usize];
+        v.push_str(&format!(" ctb:{}", ctok(g, version, 3)));
+    }
+    if g.one_in(5) {
+        let f = warp[g.int(0, warp.len() as i64 - 1) as usize];
+        v.push_str(&format!(
+            " wrp:{f},{},{:016x} ivg:{} avg:{}",
+            g.int(1, 3),
+            (g.int(-9, 9) as f64 / 8.0).to_bits(),
+            gtok(g),
+            gtok(g)
+        ));
+        if g.one_in(2) {
+            v.push_str(&format!(" aff:{} lbl:{}", mtok3(g, 4, 4), g.int(0, 99)));
+        }
+    }
+    v
+}
+
+/// §84, §88, §90 and §91: MGH and MGZ volumes of every type and field written whole, by frames and
+/// from the voxel block, their tags alone, by name (one volume or several) and by type, b-values
+/// beside them, refused names and formats.
+fn mgh13(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let types = [0, 0, 1, 3, 3, 4, 10, 7, 2, 9, 6];
+    for _ in 0..90 {
+        let vol = vol13(g, &types, &[-1, 0, 1, 3]);
+        let pre = g.pick(&[
+            "",
+            "",
+            "",
+            "+gdiag=10000 ",
+            "+env=FS_MGZIO_USEVOXELBUFWRITE=1 ",
+        ]);
+        let name = io_cmd::hexbytes(
+            g.pick(&["w/a.mgz", "w/a.mgh", "w/a.mgh.gz", "w/a.b", "w/m/a.mgz"])
+                .as_bytes(),
+        );
+        let frame = [-1, -1, -1, 0, 1, 7][g.int(0, 5) as usize];
+        v.push(format!("{pre}mgw {frame} {} {name} - {vol}", g.int(-1, 3)));
+    }
+    for _ in 0..40 {
+        let vol = vol13(g, &[0, 3], &[-1, 0, 3]);
+        let pre = g.pick(&["", "", "+gdiag=10000 "]);
+        v.push(format!("{pre}mtw {} {} {vol}", g.int(0, 1), g.int(0, 1)));
+    }
+    let vol11 = |g: &mut G| {
+        format!(
+            "V{}/{}/{}/{}/{}/{}/{}/{}",
+            g.int(1, 4),
+            g.int(1, 3),
+            g.int(1, 2),
+            g.int(1, 3),
+            [0, 1, 3, 4][g.int(0, 3) as usize],
+            g.int(0, 255),
+            g.pick(&["-", "-", "x5f6531", "x"]),
+            g.pick(&["-", "1:2", "2:1", "3:2"])
+        )
+    };
+    for _ in 0..50 {
+        let name = g.pick(&[
+            "w/a.mgz",
+            "w/a.mgh",
+            "w/a.gz.x.mgz",
+            "w/a.nii",
+            "w/a.nii.gz",
+            "w/a.ima",
+            "w/a.xyz",
+            "w/a.m3z",
+            "w/m/a.mgh",
+        ]);
+        let name = io_cmd::hexbytes(name.as_bytes());
+        let one = vol11(g);
+        v.push(match g.int(0, 3) {
+            0 => format!("mwr 0 {} {name} - {one}", g.int(-1, 2)),
+            1 => format!("mwr 1 -1 {name} - {one} {}", vol11(g)),
+            2 => format!("mwf {} {name} - {one}", g.int(0, 2)),
+            _ => {
+                let t = [3, 24, 20, 6, 11, 25, 99, 29, 31, 21][g.int(0, 9) as usize];
+                let one = if t == 21 { "V1/1/2/1/0/1/-/-" } else { &one };
+                format!("mwt {t} {} {name} - {one}", g.int(-1, 5))
+            }
+        });
+    }
+    v
+}
+
+/// §93 and §95: NIfTI files and pairs written: every type, orientation, tag of the extension and
+/// name.
+fn nii14(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let types = [0, 1, 2, 3, 3, 4, 7, 10, 9];
+    for _ in 0..110 {
+        let mut vol = vol13(g, &types, &[3]);
+        if vol.contains(" wrp:3") && g.one_in(2) {
+            vol.push_str(" itn:3");
+        }
+        let pair = g.one_in(3);
+        let name = if pair {
+            g.pick(&["w/a.img", "w/a.hdr", "w/a", "w/a.img.gz", "w/m/a.img"])
+        } else {
+            g.pick(&["w/a.nii", "w/a.nii.gz", "w/az", "w/m/a.nii"])
+        };
+        let pre = if pair {
+            ""
+        } else {
+            g.pick(&["", "", "+gdiag=10000 "])
+        };
+        v.push(format!(
+            "{pre}mwx {} {} {} - {vol}",
+            if pair { 20 } else { 24 },
+            [-1, -1, 0, 2, 5, 65539][g.int(0, 5) as usize],
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    v
+}
+
+/// §97 and §98: NIfTI files and pairs read: every data type in both byte orders, scaled and not,
+/// the forms, the units, the extension, odd headers and cut files.
+fn nii15(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..200 {
+        let big = g.one_in(5);
+        let pair = g.one_in(3);
+        let d0 = [3, 3, 4, 4, 5, 2, 7, 0][g.int(0, 7) as usize];
+        let d0 = if pair && d0 == 5 { 4 } else { d0 };
+        let e = [g.int(1, 4), g.int(1, 3), g.int(1, 3)];
+        let nf = if d0 >= 4 { g.int(1, 3) } else { 1 };
+        let (dt, size) = [
+            (2, 1),
+            (4, 2),
+            (8, 4),
+            (16, 4),
+            (16, 4),
+            (64, 8),
+            (512, 2),
+            (768, 4),
+            (256, 1),
+            (32, 8),
+            (128, 3),
+            (0, 0),
+        ][g.int(0, 11) as usize];
+        let mut h = [0u8; 348];
+        // `n` bytes of a number in the file's order
+        let mut put = |at: usize, x: u64, n: usize| {
+            let b = x.to_le_bytes();
+            for k in 0..n {
+                h[at + k] = if big { b[n - 1 - k] } else { b[k] };
+            }
+        };
+        let f = |x: f32| u64::from(x.to_bits());
+        put(0, 348, 4);
+        for (k, d) in [d0, e[0], e[1], e[2], nf, 1, 1, 1].iter().enumerate() {
+            put(40 + 2 * k, *d as u64, 2);
+        }
+        if g.one_in(12) {
+            put(68, 1006, 2);
+        }
+        put(70, dt, 2);
+        put(72, 8 * size as u64, 2);
+        put(76, f([1.0, -1.0][g.int(0, 1) as usize]), 4);
+        for k in 1..4 {
+            put(76 + 4 * k, f(g.int(1, 12) as f32 / 4.0), 4);
+        }
+        put(92, f(g.int(0, 8) as f32 / 4.0), 4);
+        let (slope, inter) =
+            [(0.0, 0.0), (0.0, 5.0), (1.0, 0.0), (0.5, -10.0), (1.0, 3.0)][g.int(0, 4) as usize];
+        put(112, f(slope), 4);
+        put(116, f(inter), 4);
+        put(252, g.int(0, 1) as u64, 2);
+        put(254, g.int(0, 1) as u64, 2);
+        let q = [
+            [0.0, 0.0, 0.0],
+            [0.6, 0.0, 0.0],
+            [0.5, 0.5, 0.5],
+            [0.0, 0.0, 1.0],
+        ][g.int(0, 3) as usize];
+        for (k, x) in q.iter().enumerate() {
+            put(256 + 4 * k, f(*x), 4);
+            put(268 + 4 * k, f(g.int(-300, 300) as f32 / 8.0), 4);
+        }
+        for k in 0..12 {
+            let x = if k % 5 == 0 || k % 4 == 3 {
+                g.int(1, 80) as f32 / 8.0
+            } else {
+                0.0
+            };
+            put(280 + 4 * k, f(x), 4);
+        }
+        h[123] = [10, 10, 10, 0, 1, 3, 27, 4][g.int(0, 7) as usize];
+        h[344..348].copy_from_slice(if pair { b"ni1\0" } else { b"n+1\0" });
+        // the extension: none, FreeSurfer's with some tags, another program's
+        let mut ext = Vec::new();
+        if !pair {
+            ext.extend_from_slice(&[u8::from(!g.one_in(3)), 0, 0, 0]);
+            if ext[0] == 1 {
+                let int = |x: i32| {
+                    if big {
+                        x.to_be_bytes()
+                    } else {
+                        x.to_le_bytes()
+                    }
+                };
+                if g.one_in(4) {
+                    ext.extend(int(24));
+                    ext.extend(int(6));
+                    ext.extend([b'c'; 16]);
+                }
+                let mut t = vec![b'>', 0, g.int(0, 3) as u8, 1];
+                let tag = |t: &mut Vec<u8>, n: i32, b: &[u8]| {
+                    t.extend(n.to_be_bytes());
+                    t.extend((b.len() as i64).to_be_bytes());
+                    t.extend_from_slice(b);
+                };
+                if g.one_in(2) {
+                    tag(&mut t, 7, &(g.int(0, 9) as i32).to_be_bytes());
+                }
+                if g.one_in(2) {
+                    let b: Vec<u8> = (0..12).flat_map(|k| (k as f32).to_be_bytes()).collect();
+                    tag(&mut t, 8, &b);
+                }
+                if g.one_in(2) {
+                    tag(&mut t, 3, b"cmd x\0");
+                }
+                tag(&mut t, -1, b"*");
+                while (t.len() + 8) % 16 != 0 {
+                    t.push(0);
+                }
+                ext.extend(int(t.len() as i32 + 8));
+                ext.extend(int(14));
+                ext.extend(t);
+            }
+        }
+        let mut put = |at: usize, x: u64, n: usize| {
+            let b = x.to_le_bytes();
+            for k in 0..n {
+                h[at + k] = if big { b[n - 1 - k] } else { b[k] };
+            }
+        };
+        put(108, f((348 + ext.len()) as f32), 4);
+        let n = (e[0] * e[1] * e[2] * nf) as usize;
+        let mut data = Vec::new();
+        for _ in 0..n {
+            let b: Vec<u8> = match dt {
+                16 => (g.int(-300, 300) as f32 / 8.0).to_le_bytes().to_vec(),
+                32 => [fbit(g), fbit(g)]
+                    .iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect(),
+                64 => (g.int(-900, 900) as f64 / 7.0).to_le_bytes().to_vec(),
+                _ => (0..size).map(|_| g.int(0, 255) as u8).collect(),
+            };
+            if big && dt == 32 {
+                data.extend(b[..4].iter().rev().chain(b[4..].iter().rev()));
+            } else if big {
+                data.extend(b.iter().rev());
+            } else {
+                data.extend(b);
+            }
+        }
+        let cut = g.one_in(12) && !data.is_empty();
+        if cut {
+            data.truncate(data.len() / 2);
+        }
+        let pre = g.pick(&["", "", "", "+gdiag=10000 ", "+env=FS_SKIP_TAGS=1 "]);
+        let read = if g.one_in(5) { "mrh" } else { "mrd" };
+        if pair {
+            let files = format!(
+                "{},{}",
+                case_file("w/a.hdr", &h, false, 0),
+                case_file("w/a.img", &data, false, 0)
+            );
+            let name = io_cmd::hexbytes(g.pick(&["w/a.img", "w/a.hdr", "w/a"]).as_bytes());
+            v.push(format!("{pre}{read} 20 1 {name} {files}"));
+            continue;
+        }
+        let gz = g.one_in(2);
+        let file = if gz { "w/a.nii.gz" } else { "w/a.nii" };
+        let whole = [&h[..], &ext, &data].concat();
+        let name = format!("{file}{}", g.pick(&["", "", "", "#0", "@nii"]));
+        v.push(format!(
+            "{pre}{read} -1 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            case_file(file, &whole, gz, 0)
+        ));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2460,7 +2862,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 24] = [
+    let groups: [(&str, Make); 27] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2485,6 +2887,9 @@ fn io_cases() {
         ("bruk7", bruk7),
         ("img8", img8),
         ("ctab9", ctab9),
+        ("mgh13", mgh13),
+        ("nii14", nii14),
+        ("nii15", nii15),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

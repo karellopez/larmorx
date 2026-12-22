@@ -129,7 +129,7 @@ is left, and the machine was busier in the later rows' runs): the counts are com
 recon-all's `mri_ca_label` step replayed on the six heads (`larmorx_validation freesurfer-replay`, 78849db8, 4 threads):
 REPRODUCED in both modes (12 runs): `aseg.auto_noCCseg.mgz` and `aseg.auto_noCCseg.label_intensities.txt`.
 
-Every option is ported (relay 80): `program.py` 188 command lines, `reproduce` 188 identical to the official program at 4 threads.
+Every option is ported (relay 80): `program.py` 188 command lines, `reproduce` 188 identical to the official program at 1 thread (it succeeds in 126, ends with an error in 34 and crashes in 28; there what it wrote before its end is compared).
 
 ## The options one at a time on recorded heads
 

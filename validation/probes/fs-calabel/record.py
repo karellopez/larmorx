@@ -42,6 +42,20 @@ def commit() -> str:
     return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
 
 
+def program(p: Path) -> dict:
+    """The summary, with how the official program ended counted from the cases themselves."""
+    d = json.loads(p.read_text(encoding="utf-8"))
+    ends = [c["status"] for c in d["cases"]]
+    ok = sum(e == 0 for e in ends)
+    crashed = sum(str(e).startswith("CRASH") for e in ends)
+    return {
+        **d["summary"],
+        "official_ok": ok,
+        "official_crash": crashed,
+        "official_error": len(ends) - ok - crashed,
+    }
+
+
 def replays(mode: str, d: Path) -> list[dict]:
     rows = []
     for f in sorted(d.glob(f"cal-*-{mode}.json")):
@@ -104,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--measured", default="", help="what ran beside the timings, and their build")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    programs = [json.loads(p.read_text(encoding="utf-8"))["summary"] for p in a.program]
+    programs = [program(p) for p in a.program]
     sets = [json.loads(p.read_text(encoding="utf-8")) for p in a.sets]
     steps = []
     for r in a.replay:
@@ -193,7 +207,10 @@ def main(argv: list[str] | None = None) -> int:
     ]
     for p in programs:
         md.append(
-            f"- the port at {threads(p['threads'])}: {p['cases']} cases; `reproduce` "
+            f"- the port at {threads(p['threads'])}: {p['cases']} cases (the official program "
+            f"succeeds in {p['official_ok']}, ends with an error in {p['official_error']} and "
+            f"crashes in {p['official_crash']}: there the files and messages before its end are "
+            f"compared); `reproduce` "
             f"{p.get('reproduce_identical', 0)} identical, {p.get('reproduce_different', 0)} "
             f"different, {p.get('reproduce_not_ported', 0)} not ported; `fix` "
             f"{p.get('fix_identical', 0)} identical, {p.get('fix_noted', 0)} different with a "

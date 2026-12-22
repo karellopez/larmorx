@@ -570,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
         do = prepare(root, f"{name}/official", sets[which], sub)
         off = run_official(ws, do, args, extra)
         row = {"case": name, "status": off["status"]}
+        counts["official_ok"] += off["status"] == 0
         for mode in a.modes.split(","):
             dp = prepare(root, f"{name}/{mode}", sets[which], sub)
             r = run_port(a.port, dp, args, extra, mode, a.threads)

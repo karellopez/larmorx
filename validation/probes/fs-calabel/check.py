@@ -155,6 +155,20 @@ def first_line_difference(a: str, b: str) -> str | None:
     return f"lines {len(la)} != {len(lb)}" if len(la) != len(lb) else None
 
 
+def every_difference(a: str, b: str) -> str:
+    """How many lines differ, and which steps' (each line's first word)."""
+    la, lb = a.splitlines(), b.splitlines()
+    pairs = [(x, y) for x, y in zip(la, lb, strict=False) if x != y]
+    words: dict[str, int] = {}
+    for x, _ in pairs:
+        w = (x.split() or ["(empty)"])[0]
+        words[w] = words.get(w, 0) + 1
+    listed = ", ".join(f"{w} {n}" for w, n in words.items())
+    return f"{len(pairs)} of {len(la)} lines differ, by first word: {listed or 'none'}" + (
+        f"; {len(la)} lines against {len(lb)}" if len(la) != len(lb) else ""
+    )
+
+
 def times(text: str) -> str:
     return " ".join(f"{m.split()[1]}={m.split()[2]}" for m in TIME_LINE.findall(text))
 
@@ -190,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
             if rc != prc:
                 diff = f"status {rc} != {prc}: {pse[-400:]!r}"
             diff = diff or first_line_difference(so, pso)
+            if diff and rc == prc:
+                diff += f"; standard output: {every_difference(so, pso)}"
             notes = [x for x in pse.splitlines() if x.startswith("larmorx")]
             own = "".join(
                 x + "\n" for x in TIME_LINE.sub("", pse).splitlines() if not x.startswith("larmorx")

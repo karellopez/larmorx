@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness import Call, Spec, main, steps
+from harness import Call, Spec, main, steps, values
 
 PROGRAM = "mris_curvature_stats"
 
@@ -78,6 +78,7 @@ SPEC = Spec(
         ("vertex-before-the-first", ["-z", "-1", "subj", "lh", "curv"]),
         ("vertex-after-the-last", ["-z", "482", "subj", "lh", "curv"]),
     ],
+    values=values,
 )  # fmt: skip
 
 if __name__ == "__main__":

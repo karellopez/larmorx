@@ -39,6 +39,11 @@ pub struct Golden {
     pub run: Entry,
     /// The environment of every run (the probe gives the official program the same values).
     pub env: &'static [(&'static str, &'static str)],
+    /// The environment only the port's runs in the test get (the official program has its own).
+    pub port_env: &'static [(&'static str, &'static str)],
+    /// The beginnings of the lines that differ in every run (a time, the machine): only the
+    /// beginning is hashed, in the streams and in the outputs.
+    pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
     /// The cases whose `reproduce` run must equal the official program's.
@@ -51,12 +56,16 @@ fn hex(h: Sha256) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A file's digest: its bytes with the volatile parts left out (a triangle file's `created by
-/// <user> on <date>` line; from the command-line tag on, everything but its `ProgramArguments`),
-/// as SHA-256 hex; `absent` for a file the run did not write.
-pub fn digest(path: &Path) -> String {
+/// A file's digest: its bytes with the volatile parts left out (the lines of `volatile`; a triangle
+/// file's `created by <user> on <date>` line; from the command-line tag on, everything but its
+/// `ProgramArguments`), as SHA-256 hex; `absent` for a file the run did not write.
+fn digest(path: &Path, volatile: &[&str]) -> String {
     let Ok(b) = std::fs::read(path) else {
         return "absent".to_owned();
+    };
+    let b = match String::from_utf8(b) {
+        Ok(text) => steady(&text, volatile).into_bytes(),
+        Err(e) => e.into_bytes(),
     };
     let mut h = Sha256::new();
     let mut rest: &[u8] = &b;
@@ -83,11 +92,25 @@ pub fn digest(path: &Path) -> String {
     hex(h)
 }
 
+/// `text` with each line that starts as one of `volatile` cut to that beginning.
+fn steady(text: &str, volatile: &[&str]) -> String {
+    let mut t = String::with_capacity(text.len());
+    for l in text.split_inclusive('\n') {
+        match volatile.iter().find(|v| l.starts_with(**v)) {
+            Some(v) => {
+                t.push_str(v);
+                t.push('\n');
+            }
+            None => t.push_str(l),
+        }
+    }
+    t
+}
+
 /// The two streams as the golden hash takes them: standard output, then standard error without
-/// larmorx's notices.
-pub fn mask(out: &str, err: &str) -> String {
-    let mut t = String::new();
-    t.push_str(out);
+/// larmorx's notices, the volatile lines cut.
+fn mask(out: &str, err: &str, volatile: &[&str]) -> String {
+    let mut t = steady(out, volatile);
     t.push_str("--\n");
     for l in err.split_inclusive('\n') {
         if !l.starts_with("larmorx: ") {
@@ -108,7 +131,7 @@ impl Golden {
         let settings = Settings {
             threads: 1,
             mode,
-            env: Environment::from_pairs(self.env.iter().copied()),
+            env: Environment::from_pairs(self.env.iter().chain(self.port_env).copied()),
             dir: Some(dir.to_path_buf()),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -116,6 +139,7 @@ impl Golden {
         let text = mask(
             &String::from_utf8_lossy(&out),
             &String::from_utf8_lossy(&err),
+            self.volatile,
         );
         (status, text)
     }
@@ -131,7 +155,10 @@ impl Golden {
                 text.trim_end_matches('\n')
             ));
             for name in &case.outputs {
-                h.update(format!("{name} {}\n", digest(&dir.join(name))));
+                h.update(format!(
+                    "{name} {}\n",
+                    digest(&dir.join(name), self.volatile)
+                ));
             }
         }
         hex(h)
@@ -160,11 +187,11 @@ impl Golden {
         let a: Vec<String> = std::env::args().collect();
         match (a.get(1).map(String::as_str), a.len()) {
             (Some("inputs"), 3) => (self.inputs)(Path::new(&a[2])),
-            (Some("digest"), 3) => println!("{}", digest(Path::new(&a[2]))),
+            (Some("digest"), 3) => println!("{}", digest(Path::new(&a[2]), self.volatile)),
             (Some("mask"), 4) => {
                 let o = std::fs::read_to_string(&a[2]).expect("a text");
                 let e = std::fs::read_to_string(&a[3]).expect("a text");
-                print!("{}", mask(&o, &e));
+                print!("{}", mask(&o, &e, self.volatile));
             }
             (Some("env"), 2) => {
                 for (k, v) in self.env {
@@ -191,7 +218,10 @@ impl Golden {
                 let (status, text) = self.run_case(Path::new(&a[2]), &c, mode);
                 println!("case {k} {status}\n{text}");
                 for name in &c.outputs {
-                    println!("{name} {}", digest(&Path::new(&a[2]).join(name)));
+                    println!(
+                        "{name} {}",
+                        digest(&Path::new(&a[2]).join(name), self.volatile)
+                    );
                 }
             }
             _ => {

@@ -27,6 +27,8 @@ pub const GOLDEN: Golden = Golden {
         ("USER", "golden"),
         ("SUBJECTS_DIR", "."),
     ],
+    port_env: &[],
+    volatile: &[],
     inputs: write_inputs,
     cases,
     fix_cases,

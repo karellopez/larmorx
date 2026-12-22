@@ -453,6 +453,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_segstats",
     "mri_tessellate",
     "mri_vol2vol",
+    "mris_anatomical_stats",
     "mris_autodet_gwstats",
     "mris_calc",
     "mris_curvature",

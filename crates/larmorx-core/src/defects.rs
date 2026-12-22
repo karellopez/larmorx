@@ -4078,11 +4078,11 @@ defects! {
     FS_1636 = "FS-1636", "FreeSurfer", true,
         "mris_anatomical_stats goes on when the thickness file cannot be read, after the reader's message, and reports every thickness and volume as 0 with status 0; larmorx ends with a message and status 255 by default (reproduce: the zeros)";
     FS_1637 = "FS-1637", "FreeSurfer", true,
-        "mris_anatomical_stats -log with more than one structure (-a) closes the log after the first structure and goes on writing to it: a crash or an abort after the first structure; larmorx writes a line for each structure by default (reproduce: the end FreeSurfer has)";
+        "mris_anatomical_stats -log with more than one structure (-a) closes the log after the first structure and goes on writing to it: a crash or an abort at the second structure; larmorx writes a line for each structure by default (reproduce: the abort, status 134)";
     FS_1638 = "FS-1638", "FreeSurfer", true,
         "mris_anatomical_stats -i <low> <high> (only thicknesses in that range) has no effect; larmorx takes the mean thickness and its deviation from the vertices whose thickness lies in the range by default (reproduce: from all)";
     FS_1639 = "FS-1639", "FreeSurfer", true,
-        "a subject whose white and pial surfaces have different numbers of vertices (mris_anatomical_stats' vertex volumes), or whose segmentation, ribbon and brain mask have different sizes (the brain volume statistics), is read outside its memory; larmorx refuses the surfaces and takes the voxels outside a volume as 0, noted (reproduce: the same)";
+        "a subject whose white and pial surfaces have different numbers of vertices (mris_anatomical_stats' vertex volumes), or whose segmentation, ribbon and brain mask have different sizes (the brain volume statistics), is read outside its memory; larmorx refuses the surfaces with a message and status 1 by default (reproduce: the origin for the vertices that do not exist, noted) and takes the voxels outside a volume as 0 in both modes, noted";
     FS_1640 = "FS-1640", "FreeSurfer", true,
         "mris_anatomical_stats with a subjects folder of 1,024 bytes or more (SUBJECTS_DIR or -sdir) aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
     FS_1641 = "FS-1641", "FreeSurfer", true,

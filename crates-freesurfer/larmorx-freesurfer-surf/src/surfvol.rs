@@ -87,7 +87,8 @@ pub fn volume_in_surf(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<f64, 
 /// Bw)|` from the pial corner `Ap`, in `float`; their `double` sum over 6, kept as `float`), a third
 /// of each face to each of its vertices (in `double`, kept as `float`). A vertex ripped or where
 /// `mask` is below 0.5 stays 0. Prints the two totals. FS-1639: a pial surface with fewer
-/// vertices, which FreeSurfer reads past its end: `Ok(None)` after a message.
+/// vertices, which FreeSurfer reads past its end: `Ok(None)` after a message by default;
+/// `reproduce` takes the origin for them, noted.
 pub fn volume_th3(
     g: &mut Globals,
     io: &mut Io,
@@ -103,13 +104,22 @@ pub fn volume_th3(
                 p.nvertices, w.nvertices
             ),
         );
-        let _ = writeln!(
-            io.err,
-            "MRISvolumeTH3: the white and pial surfaces have {} and {} vertices",
-            w.nvertices, p.nvertices
-        );
-        return Ok(None);
+        if !g.notices.reproduce() {
+            let _ = writeln!(
+                io.err,
+                "MRISvolumeTH3: the white and pial surfaces have {} and {} vertices",
+                w.nvertices, p.nvertices
+            );
+            return Ok(None);
+        }
     }
+    let pial_at = |v: i32| {
+        if v < p.nvertices {
+            position(p, v)
+        } else {
+            [0.0; 3]
+        }
+    };
     let mut vol = mri_alloc(g, io.out, io.err, w.nvertices, 1, 1, MRI_FLOAT)?;
     let nfaces = usize::try_from(w.nfaces).unwrap_or(0);
     let mut face_volume = vec![0.0f32; nfaces];
@@ -119,7 +129,7 @@ pub fn volume_th3(
         if f.ripflag != 0 {
             continue;
         }
-        let [ap, bp, cp] = f.v.map(|v| position(p, v));
+        let [ap, bp, cp] = f.v.map(pial_at);
         let [aw, bw, cw] = f.v.map(|v| minus(position(w, v), ap));
         let (bp, cp) = (minus(bp, ap), minus(cp, ap));
         let part = |a: [f32; 3], b: [f32; 3], c: [f32; 3]| f64::from(dot(a, cross(b, c)).abs());

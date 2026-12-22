@@ -45,8 +45,6 @@ use larmorx_freesurfer_core::cstd::{atoi, fmt_f};
 use larmorx_freesurfer_core::diag::{self, DIAG_HEARTBEAT, DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_OUT_OF_BOUNDS, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc};
-use larmorx_freesurfer_core::matrix_ops::vector3_angle;
 use larmorx_freesurfer_core::random::random_number;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::nint;
@@ -101,20 +99,95 @@ fn nb(mris: &Mris, vno: usize, n: usize) -> usize {
         .expect("VERTEX_TOPOLOGY::v is NULL")[n] as usize
 }
 
-fn vec3(g: &mut Globals, io: &mut Io) -> Result<Matrix, Fatal> {
-    Ok(matrix_alloc(g, io.out, io.err, 3, 1, MATRIX_REAL)?.expect("a vector"))
-}
-
-/// `VECTOR_LOAD(v, x, y, z)`.
-fn load(v: &mut Matrix, x: f32, y: f32, z: f32) {
-    v.set_relt(1, 1, x);
-    v.set_relt(2, 1, y);
-    v.set_relt(3, 1, z);
-}
-
 /// `FZERO(f)` of a `float`.
 fn fzero(f: f32) -> bool {
     f.abs() < f32::EPSILON
+}
+
+/// A vector from the vertex being sampled (`VECTOR_LOAD`'s three floats) with its length in
+/// `double`, as `Vector3Angle` takes it.
+#[derive(Clone, Copy)]
+struct Ray {
+    v: [f32; 3],
+    len: f64,
+}
+
+impl Ray {
+    fn new(v: [f32; 3]) -> Self {
+        let [x, y, z] = v.map(f64::from);
+        let len = sse::sqrt64(sse::add64(
+            sse::add64(sse::mul64(x, x), sse::mul64(y, y)),
+            sse::mul64(z, z),
+        ));
+        Self { v, len }
+    }
+
+    /// From vertex `a` to vertex `b`.
+    fn between(mris: &Mris, a: usize, b: usize) -> Self {
+        let (p, q) = (mris.vertex(b), mris.vertex(a));
+        Self::new([sse::sub(p.x, q.x), sse::sub(p.y, q.y), sse::sub(p.z, q.z)])
+    }
+}
+
+/// How far from `cos(min_angle)` a cosine must lie to decide [`MinAngle::closer`] without its
+/// arccosine: far more than half a unit in the last place of the angle as a `float` (1.2e-7).
+const COS_MARGIN: f64 = 1e-5;
+
+/// The smallest angle allowed between two samples of a ring (`min_angle`), with the cosines that
+/// decide the test without an arccosine: the arccosine falls at least as fast as its argument
+/// rises, so a cosine above `cos(angle) + 1e-5` is an angle more than 1e-5 below `angle`, one
+/// below `cos(angle) - 1e-5` more than 1e-5 above it, and the rounding of the angle to `float`
+/// changes neither answer. In between, and for an angle outside `[0, pi)`, the arccosine decides.
+#[derive(Clone, Copy)]
+struct MinAngle {
+    angle: f32,
+    /// A cosine above it: closer.
+    closer: f64,
+    /// A cosine below it: not closer.
+    apart: f64,
+}
+
+impl MinAngle {
+    fn new(angle: f32) -> Self {
+        let a = f64::from(angle);
+        let (closer, apart) = if (0.0..std::f64::consts::PI).contains(&a) {
+            let c = larmorx_core::math::cos(a);
+            (c + COS_MARGIN, c - COS_MARGIN)
+        } else {
+            (f64::INFINITY, f64::NEG_INFINITY)
+        };
+        Self {
+            angle,
+            closer,
+            apart,
+        }
+    }
+
+    /// `(float)Vector3Angle(a, b) < min_angle`, with the same steps on the same values
+    /// (`larmorx_freesurfer_core::matrix_ops::vector3_angle`): 0 for a product of the lengths
+    /// below `FLT_EPSILON`; else the arccosine of the `float` dot product over the larger of that
+    /// product and the dot product's size. A NaN is not below.
+    fn closer(&self, a: &Ray, b: &Ray) -> bool {
+        let mut norm = sse::mul64(a.len, b.len);
+        if norm.abs() < f64::from(f32::EPSILON) {
+            return 0.0 < self.angle;
+        }
+        let dot = f64::from(sse::add(
+            sse::add(sse::mul(a.v[0], b.v[0]), sse::mul(a.v[1], b.v[1])),
+            sse::mul(a.v[2], b.v[2]),
+        ));
+        if dot.abs() > norm.abs() {
+            norm = dot.abs();
+        }
+        let c = sse::div64(dot, norm);
+        if c > self.closer {
+            true
+        } else if c < self.apart {
+            false
+        } else {
+            (larmorx_core::math::acos(c) as f32) < self.angle
+        }
+    }
 }
 
 /// `MRISsampleAtEachDistance(mris, nbhd_size, nbrs_per_distance)`: nothing for a size of 0;
@@ -191,8 +264,8 @@ pub fn sample_distances(
             "MRISsampleDistances: temporaries are too small",
         )?;
     }
-    let mut v1 = vec3(g, io)?;
-    let mut v2 = vec3(g, io)?;
+    // the rays to the samples taken from the current ring
+    let mut taken: Vec<Ray> = Vec::new();
     let mut vnbrs = vec![0i32; MAX_NBHD_VERTICES];
     let mut vall = vec![0usize; MAX_NBHD_VERTICES];
     let mut vnb = vec![0usize; MAX_NBHD_VERTICES];
@@ -447,8 +520,9 @@ pub fn sample_distances(
             if asked <= 0 {
                 continue;
             }
-            let mut min_angle =
-                ((0.9f64 * 2.0) * std::f64::consts::PI / f64::from(asked as f32)) as f32;
+            let mut min_angle = MinAngle::new(
+                ((0.9f64 * 2.0) * std::f64::consts::PI / f64::from(asked as f32)) as f32,
+            );
             if found <= asked as usize {
                 for n in 0..found {
                     let vt = mris.topology(vno).vtotal;
@@ -469,10 +543,10 @@ pub fn sample_distances(
                     mris.topology_mut(vno).vtotal = vt + 1;
                 }
             } else {
-                let vstart = mris.topology(vno).vtotal;
+                taken.clear();
                 for _ in 0..asked {
                     let mut niter = 0usize;
-                    let mut i;
+                    let (mut i, mut ray);
                     loop {
                         loop {
                             let r =
@@ -482,41 +556,18 @@ pub fn sample_distances(
                                 break;
                             }
                         }
-                        let w = vnbrs[i] as usize;
-                        let (p, q) = (mris.vertex(w), mris.vertex(vno));
-                        load(
-                            &mut v1,
-                            sse::sub(p.x, q.x),
-                            sse::sub(p.y, q.y),
-                            sse::sub(p.z, q.z),
-                        );
-                        let mut done = true;
-                        let vtotal = mris.topology(vno).vtotal;
-                        let mut j = vstart;
-                        while done && j < vtotal {
-                            let w2 = nb(mris, vno, j as usize);
-                            let (p, q) = (mris.vertex(w2), mris.vertex(vno));
-                            load(
-                                &mut v2,
-                                sse::sub(p.x, q.x),
-                                sse::sub(p.y, q.y),
-                                sse::sub(p.z, q.z),
-                            );
-                            let angle = vector3_angle(g, io.err, &v1, &v2) as f32;
-                            if angle < min_angle {
-                                done = false;
-                            }
-                            j += 1;
-                        }
+                        ray = Ray::between(mris, vno, vnbrs[i] as usize);
+                        let done = !taken.iter().any(|t| min_angle.closer(&ray, t));
                         niter += 1;
                         if niter > found {
-                            min_angle = sse::mul(min_angle, 0.75);
+                            min_angle = MinAngle::new(sse::mul(min_angle.angle, 0.75));
                             niter = 0;
                         }
-                        if done || fzero(min_angle) {
+                        if done || fzero(min_angle.angle) {
                             break;
                         }
                     }
+                    taken.push(ray);
                     let vt = mris.topology(vno).vtotal;
                     if i64::from(vt) >= cap {
                         return Err(diag::assert_failed(
@@ -727,4 +778,171 @@ fn refuse(g: &mut Globals, io: &mut Io, what: &str) -> Result<i32, Fatal> {
         &format!("MRISsampleDistances: cannot sample {what}"),
     )?;
     Ok(ERROR_BADPARM)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc};
+    use larmorx_freesurfer_core::matrix_ops::vector3_angle;
+
+    /// The two answers to one test: FreeSurfer's own (`(float)Vector3Angle(v1, v2) <
+    /// min_angle`, the arccosine every time) and [`MinAngle::closer`]'s, which must agree; the
+    /// cosine's side of the band counted.
+    struct Check {
+        g: Globals,
+        v1: Matrix,
+        v2: Matrix,
+        /// Tests decided by the cosine as closer, as not closer, and by the arccosine.
+        decided: [usize; 3],
+        closer: usize,
+    }
+
+    impl Check {
+        fn new() -> Self {
+            let mut g = Globals::new(UpstreamDefects::Fix);
+            let mut vec3 = || {
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                matrix_alloc(&mut g, &mut out, &mut err, 3, 1, MATRIX_REAL)
+                    .expect("no exit")
+                    .expect("a vector")
+            };
+            let (v1, v2) = (vec3(), vec3());
+            Self {
+                g,
+                v1,
+                v2,
+                decided: [0; 3],
+                closer: 0,
+            }
+        }
+
+        fn pair(&mut self, m: &MinAngle, a: [f32; 3], b: [f32; 3]) {
+            for i in 0..3 {
+                self.v1.set_relt(i as i32 + 1, 1, a[i]);
+                self.v2.set_relt(i as i32 + 1, 1, b[i]);
+            }
+            let mut err = Vec::new();
+            let angle = vector3_angle(&mut self.g, &mut err, &self.v1, &self.v2);
+            let expected = (angle as f32) < m.angle;
+            let got = m.closer(&Ray::new(a), &Ray::new(b));
+            assert_eq!(
+                got, expected,
+                "{a:?} {b:?} ({angle:e}) at {:e} rad",
+                m.angle
+            );
+            self.closer += usize::from(got);
+            let c = larmorx_core::math::cos(angle);
+            let side = if c > m.closer {
+                0
+            } else if c < m.apart {
+                1
+            } else {
+                2
+            };
+            self.decided[side] += 1;
+        }
+    }
+
+    /// Every smallest angle the sampling uses: `0.9 * 2 pi / count` and its quarters taken off.
+    fn angles() -> Vec<MinAngle> {
+        let mut all = Vec::new();
+        for asked in 1..=24 {
+            let mut a = ((0.9f64 * 2.0) * std::f64::consts::PI / f64::from(asked as f32)) as f32;
+            for _ in 0..6 {
+                all.push(MinAngle::new(a));
+                a *= 0.75;
+            }
+        }
+        for a in [0.0, 1e-7, 1e-4, 3e-3, 4.4e-3, 4.5e-3, 3.141_592_5, 3.141_592_7] {
+            all.push(MinAngle::new(a));
+        }
+        all
+    }
+
+    /// Around each smallest angle (from the angle itself to 2e-5 away, through the band where the
+    /// arccosine decides, and well beyond), the shortcut answers as the arccosine does.
+    #[test]
+    fn min_angle_band_matches_the_arccosine() {
+        let mut k = Check::new();
+        let steps = [
+            0.0, 1e-9, 3e-8, 6e-8, 1.2e-7, 2.4e-7, 1e-6, 5e-6, 9e-6, 9.9e-6, 1e-5, 1.01e-5, 1.1e-5,
+            1.5e-5, 2e-5, 1e-4, 1e-3, 1e-2,
+        ];
+        for m in &angles() {
+            let a = f64::from(m.angle);
+            for step in steps {
+                for t in [a - step, a + step] {
+                    // two rays of different lengths `t` apart, in a plane that is no axis's
+                    let (s, c) = (t.sin(), t.cos());
+                    let u = [0.6, 0.0, 0.8];
+                    let w = [-0.48, 0.8, 0.36];
+                    for (la, lb) in [(1.0, 1.0), (0.37, 41.3), (5e-3, 9e-3)] {
+                        let p = [0, 1, 2].map(|i| (la * u[i]) as f32);
+                        let q = [0, 1, 2].map(|i| (lb * (c * u[i] + s * w[i])) as f32);
+                        k.pair(m, p, q);
+                        k.pair(m, q, p);
+                    }
+                }
+            }
+        }
+        // all three ways of deciding were taken, and both answers given
+        assert!(k.decided.iter().all(|&n| n > 1000), "{:?}", k.decided);
+        let all: usize = k.decided.iter().sum();
+        assert!(k.closer > 1000 && all - k.closer > 1000, "{}", k.closer);
+    }
+
+    /// Parallel and opposite rays (cosines clamped at 1 and -1: the `float` dot product can pass
+    /// the product of the lengths), lengths of 0 and below `FLT_EPSILON`, dot products beyond a
+    /// `float`, infinities and NaNs (from their bits), and pairs of a fixed pseudo-random stream.
+    #[test]
+    fn min_angle_clamp_and_specials_match_the_arccosine() {
+        let mut k = Check::new();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut unit = || {
+            // xorshift64: a coordinate in [-1, 1)
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 40) as f32 / (1u32 << 23) as f32 - 1.0
+        };
+        let mut rays: Vec<[f32; 3]> = (0..40).map(|_| [unit(), unit(), unit()]).collect();
+        let nan = f32::from_bits(0x7fc0_0000);
+        let snan = f32::from_bits(0xff80_0001);
+        let inf = f32::INFINITY;
+        rays.extend([
+            [0.0, 0.0, 0.0],
+            [-0.0, 0.0, -0.0],
+            [1e-4, 0.0, 0.0],
+            [1e-30, 1e-30, 0.0],
+            [1e25, 2e25, -1e25],
+            [-3e30, 1e30, 1e30],
+            [f32::MAX, f32::MAX, f32::MAX],
+            [nan, 1.0, 0.0],
+            [0.5, snan, 0.5],
+            [inf, 1.0, 1.0],
+            [-inf, 0.0, 1.0],
+            [inf, -inf, 0.0],
+        ]);
+        let mut clamped = [0usize; 2];
+        for m in &angles() {
+            for &a in &rays {
+                for &b in &rays {
+                    k.pair(m, a, b);
+                }
+                for s in [1.0f32, 0.3, 7.7, -1.0, -0.3, -7.7] {
+                    let b = a.map(|x| x * s);
+                    k.pair(m, a, b);
+                    let (p, q) = (Ray::new(a), Ray::new(b));
+                    let dot = f64::from(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+                    if dot.abs() > p.len * q.len {
+                        clamped[usize::from(dot < 0.0)] += 1;
+                    }
+                }
+            }
+        }
+        assert!(clamped.iter().all(|&n| n > 100), "{clamped:?}");
+        assert!(k.decided.iter().all(|&n| n > 100), "{:?}", k.decided);
+    }
 }

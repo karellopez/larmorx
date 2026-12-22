@@ -596,7 +596,8 @@ calculation ")`.
 
 ## 8. The defects (`larmorx_core::defects`)
 
-FS-1650 (the white matter cube outside the volume), FS-1652 (a seed beyond the volume), FS-1653
+FS-1650 (the white matter cube outside the volume), FS-1651 (11 seeds or more with the atlas's: every
+seed is kept), FS-1652 (a seed beyond the volume), FS-1653
 (the white matter fit below the histogram), FS-1654 (an option's values past the arguments),
 FS-1655 (a 51st `-mask`), FS-1659 (`-no_ta`, `-no_seedpt`, `-no_wta` without effect), FS-1656 (the main basin size's heap addresses: printed numbers that
 change from run to run), FS-1657 (the complement search's reading and crash), FS-1658 (searches
@@ -604,7 +605,8 @@ outside the volume). The template deformation's: FS-1660 (the printed counts), F
 without a region), FS-1662 (values before the histograms), FS-1663 (a division of 0 by 0), FS-1664
 (the marks' erosion), FS-1665 (the labels' coordinates), FS-1666 (long surface names); the
 program's: FS-1667 (`-keep`'s slices), FS-1668 and FS-1669 (the atlas's transform), FS-1670 (`-dark`
-below 0). Each with its `reproduce` switch as `defects.rs` says.
+below 0), FS-1671 (more than 20 exclusion masks: a crash, status 139; every mask applied by default).
+Each with its `reproduce` switch as `defects.rs` says.
 
 ## 9. Validation plan (for the clean room)
 
@@ -616,7 +618,8 @@ FS-1656's sizes masked), the masks' overlap and the volumes and surfaces written
 What to expect (observed, 2026-12-22): the fits compare bytes with thresholds at every pass, so the
 last bit of one function moves the surface: the official program's result with its `tanh` correctly
 rounded instead of the C library's differs from its own in 21 to 14,675 voxels of 1.3 to 2.1 million on
-five of the six heads (Dice 0.9963 to 1.0000). A result within Dice 0.996 of the official one is
+four of the six heads (Dice 0.9963 to 1.0000; on the other two a defect's correction changes the brain
+as well). A result within Dice 0.996 of the official one is
 within the program's own numerical spread. Against fMRIPrep's brain masks of the same heads (another
 method) the official results have Dice 0.936 to 0.957; ds005454-sub-16's strip fails in FreeSurfer
 (Dice 0.52: its atlas registration is wrong there) and is no reference.

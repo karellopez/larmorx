@@ -2,7 +2,7 @@
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer's source:
 `mri_watershed/mri_watershed.cpp`). The behaviour is in `specs/mri_watershed.md`; the defects'
-texts in `larmorx_core::defects` (FS-1650, FS-1652 to FS-1659); the unit checks in
+texts in `larmorx_core::defects` (FS-1650 to FS-1671); the unit checks in
 `validation/probes/fs-watershed/`.
 
 ## 1. The port's state (relays 1 and 2, 2026-12-22)
@@ -106,8 +106,12 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
   `shrinkstep`'s bounds start from the volume's dimensions and 0; `MRISscaleFields`' variance sum starts
   from the last variance (`field=var==0;`): one part in 10,242; `MRISFineSegmentation` asks for its last
   ten passes towards the image's gradient in the pass that ends it (`graditer = 1`): never run.
-- Same answers, not defects: a `-s` seed in the two-voxel border (counted, never sorted: the
-  official program's output is the port's), a 21st `-xmask`, a `-mask` name of 1,100 bytes: see §5.
+- **FS-1671.** The exclusion masks' table holds 20 (`xmasks[20]`) and neither `-xmask` nor `-sa-xmask`
+  checks its count: the official program ends with status 139 when it applies a 21st.
+- Same answer, not a defect: a `-s` seed in the two-voxel border (counted, never sorted: the official
+  program's output is the port's).
+- Not `mri_watershed`'s own: a `-mask` name of 1,100 bytes ends in the library's name handling (FS-249,
+  `buffer overflow detected`, status 134, undefined before it); the open probe has no such case.
 
 ## 4. Other facts
 
@@ -125,7 +129,10 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
 `FitShape`'s and `MRISFineSegmentation`'s forces compare bytes with thresholds at every pass, so a
 change in one function's last bit grows. FreeSurfer calls glibc's `tanh` (a `double`, `calcForce2`) and
 `tanhf` (`MRISFineSegmentation`); the port's default takes the correctly rounded ones (the user's
-decision of 2026-10-09), `reproduce` glibc's. That alone, no defect corrected (`which.sh`'s runs):
+decision of 2026-10-09), `reproduce` glibc's. Measured with
+`validation/probes/fs-watershed/tanh_spread.sh`: the default mode built with glibc's two functions kept
+gives FreeSurfer's recorded brain on these four heads exactly (0 voxels), so what follows is the last
+bit of `tanh` alone:
 
 | head (classic) | voxels that differ | Dice |
 |---|---|---|

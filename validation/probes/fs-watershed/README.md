@@ -41,6 +41,7 @@ Every run in a memory box, one thread each; never a diagnostic setting on the of
   text beside it, one and four threads.
 - `against_fmriprep.py <fs_watershed_unit>`: what the corrections do to the brain, against fMRIPrep's
   masks of the same heads.
+- `tanh_spread.sh <scratch> <build>...`: how far the last bit of `tanh` alone moves the brain (findings §5).
 - `compare_mgz.py`, `compare_surf.py`: two volumes, two surfaces.
 - `record.py`: the validation record from one run's log.
 - The whole program against the official one: the open probe

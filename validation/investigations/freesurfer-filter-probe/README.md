@@ -128,4 +128,7 @@ fs.volume probe, after each build): the loop refuses a level above 0 on them, as
   `...-r42-frules1-2026-12-22.log`). The first five passes disagreed on `frules1`: a median over a window of even
   width reads memory FreeSurfer never wrote (FS-1217), and four runs agreed on it by chance; the cases of even width
   were taken out of `pmd`'s fixed ones and the group's passes made again.
+- Relay 43 (2026-12-23), the prebuilt probe from `203d43ef` (`0ad48760...`: the volume clusters, islands, holes): four new groups (769 calls, no
+  memory line, no exit: the spec's §44) in five passes at seed 7 that agree; seed 13 without the cache; the probe as its own candidate: every
+  line identical in either mode (log `oracles/logs/fs-filter-probe-r43-2026-12-23.log`).
 - `licence_reach.py` on this build: the list above.

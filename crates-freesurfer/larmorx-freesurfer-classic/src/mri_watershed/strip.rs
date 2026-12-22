@@ -62,6 +62,7 @@ pub fn watershed_prelude(
     v: &mut MriVariables,
     mri_orig: &Mri,
 ) -> Result<i32, Fatal> {
+    hook(r, "start", 0, parms, v, mri_orig);
     let _ = r.out.flush();
     let _ = write!(
         r.out,
@@ -71,8 +72,12 @@ pub fn watershed_prelude(
     if parms.no_t1_analysis == 0 && parms.preweight == 0.0 {
         analyze_t1_volume(g, r.out, r.err, parms, v, mri_orig)?;
     }
+    hook(r, "t1", 0, parms, v, mri_orig);
     allocation(v);
-    if pre_char_sorting(g, r.out, r.err, parms, v)? == -1 {
+    hook(r, "alloc", 0, parms, v, mri_orig);
+    let ret = pre_char_sorting(g, r.out, r.err, parms, v)?;
+    hook(r, "presort", ret, parms, v, mri_orig);
+    if ret == -1 {
         return Ok(-1);
     }
     let _ = write!(
@@ -80,7 +85,15 @@ pub fn watershed_prelude(
         "\n      preflooding height equal to {} percent",
         parms.hpf
     );
+    hook(r, "end", 0, parms, v, mri_orig);
     Ok(0)
+}
+
+/// The unit checks' hook at point `stage`, when one is set.
+fn hook(r: &mut Run, stage: &str, ret: i32, parms: &StripParms, v: &MriVariables, orig: &Mri) {
+    if let Some(h) = r.hook {
+        h(r.out, stage, ret, parms, v, orig);
+    }
 }
 
 /// `MRIstripSkull(mri_with_skull, NULL, parms)`: the skull-stripped volume, or `None` where

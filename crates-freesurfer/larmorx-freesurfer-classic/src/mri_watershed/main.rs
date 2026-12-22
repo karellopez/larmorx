@@ -62,7 +62,7 @@ use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 use super::atlas::make_atlas_maps;
 use super::strip::mri_strip_skull;
-use super::types::{MAX_MASK_VOLUMES, StripParms};
+use super::types::{MAX_MASK_VOLUMES, MriVariables, StripParms};
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_watershed";
@@ -97,7 +97,13 @@ pub struct Run<'a, 'b> {
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
+    /// The unit checks' view of the skull strip's state at fixed points (`None` in the program).
+    pub hook: Option<UnitHook>,
 }
+
+/// A unit check's view of the state (`examples/fs_watershed_unit.rs`): the stream, the point's
+/// name, the step's result, the parameters, the variables and the input volume.
+pub type UnitHook = fn(&mut dyn Write, &str, i32, &StripParms, &MriVariables, &Mri);
 
 /// `mri_watershed`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
@@ -113,6 +119,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             err: &mut terr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
+            hook: None,
         };
         match main(&mut g, &mut r, args) {
             Ok(code) => code,

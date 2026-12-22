@@ -25,6 +25,7 @@ pub mod help;
 pub mod image;
 pub mod invert;
 pub mod label;
+mod lanes;
 pub mod mgh;
 pub mod model;
 pub mod morph;

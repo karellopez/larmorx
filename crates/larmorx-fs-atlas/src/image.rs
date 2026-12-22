@@ -4,6 +4,7 @@
 //! `specs/freesurfer-volume.md` §28's six-sample gradient) and the Gaussian blur
 //! (`specs/freesurfer-filter.md` §9's kernel), all on `f32` voxels.
 
+use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 /// One frame of a volume (x fastest, then y, then z).
@@ -286,10 +287,12 @@ pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> 
 
 /// [`convolve_axis`] into `out` (resized; its memory kept between calls).
 ///
-/// Each output keeps its own sum over the taps in order (from 0.0), as one at a time; FREE (relay
-/// 37): along x and y, blocks of [`LANES`] neighbouring outputs carry their sums in registers over
-/// all the taps (no store and reload of the partial sums per tap; about twice as fast along x),
-/// so the same additions in the same order give the same bits.
+/// Each output keeps its own sum over the taps in order (from 0.0), as one at a time, so the bits
+/// are those of the plain form ([`convolve_axis_rows`], in the tests). FREE (relays 37 and 38): a block
+/// of neighbouring outputs carries its sums in registers over all the taps, in the copy compiled for
+/// the processor's vectors, and along the two slower axes a block's inputs are first copied side by
+/// side (the lines of a column of voxels are a power of two apart in memory and would push each other
+/// out of the caches).
 pub fn convolve_axis_into(
     data: &[f32],
     dims: [usize; 3],
@@ -298,7 +301,6 @@ pub fn convolve_axis_into(
     out: &mut Vec<f32>,
 ) {
     let [w, h, d] = dims;
-    let half = (k.len() / 2) as i64;
     let plane = w * h;
     out.resize(data.len(), 0.0);
     if data.is_empty() {
@@ -309,66 +311,179 @@ pub fn convolve_axis_into(
             .par_chunks_mut(w)
             .enumerate()
             .with_min_len(32)
-            .for_each_init(Vec::new, |buf: &mut Vec<f32>, (line, o)| {
-                let src = &data[line * w..(line + 1) * w];
-                buf.clear();
-                buf.extend(
-                    (0..w + 2 * half as usize)
-                        .map(|j| src[(j as i64 - half).clamp(0, w as i64 - 1) as usize]),
-                );
-                row_blocks(o, k, |x, q| &buf[x + q..]);
+            .for_each_init(Vec::new, |buf, (line, out)| {
+                let row = &data[line * w..(line + 1) * w];
+                wide::run(RowTaps { row, k, out, buf });
             }),
-        1 => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
-            let ip = &data[z * plane..(z + 1) * plane];
-            for (y, orow) in op.chunks_mut(w).enumerate() {
-                row_blocks(orow, k, |x, q| {
-                    let yy = (y as i64 + q as i64 - half).clamp(0, h as i64 - 1) as usize;
-                    &ip[yy * w + x..]
+        1 => out
+            .par_chunks_mut(plane)
+            .enumerate()
+            .for_each_init(Vec::new, |buf, (z, out)| {
+                wide::run(ColumnTaps {
+                    src: &data[z * plane..(z + 1) * plane],
+                    stride: w,
+                    lines: h,
+                    w,
+                    k,
+                    out,
+                    buf,
                 });
-            }
-        }),
-        // the slowest axis: whole planes of outputs advanced one tap at a time (the input
-        // planes stream past the output plane; register blocks measured slower here)
-        _ => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
-            op.fill(0.0);
-            for (q, &kw) in k.iter().enumerate() {
-                let zz = (z as i64 + q as i64 - half).clamp(0, d as i64 - 1) as usize;
-                for (oi, &vi) in op.iter_mut().zip(&data[zz * plane..(zz + 1) * plane]) {
-                    *oi += vi * kw;
+            }),
+        _ => {
+            let mut swapped = Vec::new();
+            convolve_slowest_swapped(data, dims, k, &mut swapped);
+            out.par_chunks_mut(plane).enumerate().for_each(|(z, out)| {
+                for (y, row) in out.chunks_mut(w).enumerate() {
+                    let at = (y * d + z) * w;
+                    row.copy_from_slice(&swapped[at..at + w]);
                 }
-            }
-        }),
+            });
+        }
     }
 }
 
-/// Outputs per block of [`convolve_axis_into`].
-const LANES: usize = 32;
-
-/// `o[x] = sum_q src(x, q)[0] k[q]` for every `x` of the row (taps in order, from 0.0): blocks of
-/// [`LANES`] outputs, then the rest one at a time. `src(x, q)` starts at tap `q`'s input of
-/// output `x`; the following outputs' inputs follow it.
-#[inline(always)]
-fn row_blocks<'s>(o: &mut [f32], k: &[f32], src: impl Fn(usize, usize) -> &'s [f32]) {
-    let n = o.len();
-    let mut x = 0;
-    while x + LANES <= n {
-        let mut acc = [0.0f32; LANES];
-        for (q, &kw) in k.iter().enumerate() {
-            let s: &[f32; LANES] = src(x, q)[..LANES].try_into().expect("lanes");
-            for v in 0..LANES {
-                acc[v] += s[v] * kw;
-            }
-        }
-        o[x..x + LANES].copy_from_slice(&acc);
-        x += LANES;
+/// The convolution along the slowest axis of `data` (extents `[w, h, d]`) into `out` with the two
+/// slower axes exchanged (extents `[w, d, h]`): twice in a row, it convolves along the slowest axis,
+/// then along the middle one, and gives the values back in their order.
+pub fn convolve_slowest_swapped(
+    data: &[f32],
+    [w, h, d]: [usize; 3],
+    k: &[f32],
+    out: &mut Vec<f32>,
+) {
+    out.resize(data.len(), 0.0);
+    if data.is_empty() {
+        return;
     }
-    while x < n {
-        let mut acc = 0.0f32;
-        for (q, &kw) in k.iter().enumerate() {
-            acc += src(x, q)[0] * kw;
+    out.par_chunks_mut(w * d)
+        .enumerate()
+        .for_each_init(Vec::new, |buf, (y, out)| {
+            wide::run(ColumnTaps {
+                src: &data[y * w..],
+                stride: w * h,
+                lines: d,
+                w,
+                k,
+                out,
+                buf,
+            });
+        });
+}
+
+/// `N` neighbouring outputs' sums over the taps `k`, in order from 0.0: tap `q`'s inputs start at
+/// `src[q * step]`.
+#[inline(always)]
+fn taps<const N: usize>(src: &[f32], step: usize, k: &[f32]) -> [f32; N] {
+    let mut acc = [0.0f32; N];
+    for (q, &kw) in k.iter().enumerate() {
+        let s: &[f32; N] = src[q * step..q * step + N].try_into().expect("N lanes");
+        for v in 0..N {
+            acc[v] += s[v] * kw;
         }
-        o[x] = acc;
-        x += 1;
+    }
+    acc
+}
+
+/// A row's convolution along itself, its ends repeated.
+struct RowTaps<'a> {
+    row: &'a [f32],
+    k: &'a [f32],
+    out: &'a mut [f32],
+    buf: &'a mut Vec<f32>,
+}
+
+impl Kernel for RowTaps<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        // four vectors of sums at a time
+        match BYTES {
+            64 => self.blocks::<64>(),
+            32 => self.blocks::<32>(),
+            _ => self.blocks::<16>(),
+        }
+    }
+}
+
+impl RowTaps<'_> {
+    #[inline(always)]
+    fn blocks<const N: usize>(self) {
+        let RowTaps { row, k, out, buf } = self;
+        let n = row.len();
+        let half = k.len() / 2;
+        buf.clear();
+        buf.resize(half, row[0]);
+        buf.extend_from_slice(row);
+        buf.resize(n + k.len(), row[n - 1]);
+        let mut x = 0;
+        while x + N <= n {
+            out[x..x + N].copy_from_slice(&taps::<N>(&buf[x..], 1, k));
+            x += N;
+        }
+        while x < n {
+            [out[x]] = taps::<1>(&buf[x..], 1, k);
+            x += 1;
+        }
+    }
+}
+
+/// The convolution of `w` columns of `lines` voxels, their ends repeated: voxel `j` of column `x`
+/// is `src[j * stride + x]`, its output `out[j * w + x]`.
+struct ColumnTaps<'a> {
+    src: &'a [f32],
+    stride: usize,
+    lines: usize,
+    w: usize,
+    k: &'a [f32],
+    out: &'a mut [f32],
+    buf: &'a mut Vec<f32>,
+}
+
+impl Kernel for ColumnTaps<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(mut self) {
+        // two vectors of columns, two outputs of each at a time
+        let done = match BYTES {
+            64 => self.blocks::<32, 64>(0),
+            32 => self.blocks::<16, 32>(0),
+            _ => self.blocks::<8, 16>(0),
+        };
+        self.blocks::<1, 2>(done);
+    }
+}
+
+impl ColumnTaps<'_> {
+    /// Blocks of `N` columns from column `x` while they fit (`M` is `2 N`): the first column left.
+    #[inline(always)]
+    fn blocks<const N: usize, const M: usize>(&mut self, mut x: usize) -> usize {
+        let (n, k) = (self.lines, self.k);
+        let half = k.len() / 2;
+        self.buf.resize((n + k.len()) * N, 0.0);
+        while x + N <= self.w {
+            // the block's lines side by side, the first and last ones repeated
+            for (j, line) in self.buf.chunks_exact_mut(N).enumerate() {
+                let at = j.saturating_sub(half).min(n - 1) * self.stride + x;
+                line.copy_from_slice(&self.src[at..at + N]);
+            }
+            let mut put = |j: usize, v: &[f32]| {
+                self.out[j * self.w + x..j * self.w + x + N].copy_from_slice(v);
+            };
+            let mut j = 0;
+            while j + 2 <= n {
+                let two = taps::<M>(&self.buf[j * N..], N, k);
+                put(j, &two[..N]);
+                put(j + 1, &two[N..]);
+                j += 2;
+            }
+            if j < n {
+                put(j, &taps::<N>(&self.buf[j * N..], N, k));
+            }
+            x += N;
+        }
+        x
     }
 }
 

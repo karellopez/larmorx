@@ -9,6 +9,7 @@
 //! side by side, so that their chains of additions overlap and the lanes vectorise. So the sums are
 //! the same bits as before.
 
+use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use crate::reg::P3;
@@ -47,6 +48,93 @@ pub fn clamped(x: usize, y: usize, z: usize, [nx, ny, nz]: [usize; 3]) -> [usize
         }
     }
     out
+}
+
+/// `sum_q |d_q - d_i|^2` over the 26 neighbours of every node `i` of row `(x, y)` into `out`, in
+/// the copy compiled for the processor's vectors.
+pub fn squares_row(d: &Soa, at: [usize; 2], dims: [usize; 3], out: &mut [f64]) {
+    wide::run(Squares { d, at, dims, out });
+}
+
+struct Squares<'a> {
+    d: &'a Soa,
+    at: [usize; 2],
+    dims: [usize; 3],
+    out: &'a mut [f64],
+}
+
+impl Kernel for Squares<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        if BYTES == 64 {
+            self.lanes::<8>();
+        } else {
+            self.lanes::<4>();
+        }
+    }
+}
+
+impl Squares<'_> {
+    #[inline(always)]
+    fn lanes<const N: usize>(self) {
+        let (d, offs) = (
+            self.d,
+            crate::reg::neighbour_offsets(self.dims[1], self.dims[2]),
+        );
+        row::<_, N>(
+            self.at,
+            self.dims,
+            &offs,
+            |i| squares_block(d, i, &offs),
+            |i, nb| squares_one(d, i, nb),
+            self.out,
+        );
+    }
+}
+
+/// `sum_q (d_q - d_i)` by component, as [`squares_row`].
+pub fn differences_row(d: &Soa, at: [usize; 2], dims: [usize; 3], out: &mut [P3]) {
+    wide::run(Differences { d, at, dims, out });
+}
+
+struct Differences<'a> {
+    d: &'a Soa,
+    at: [usize; 2],
+    dims: [usize; 3],
+    out: &'a mut [P3],
+}
+
+impl Kernel for Differences<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        if BYTES == 64 {
+            self.lanes::<8>();
+        } else {
+            self.lanes::<4>();
+        }
+    }
+}
+
+impl Differences<'_> {
+    #[inline(always)]
+    fn lanes<const N: usize>(self) {
+        let (d, offs) = (
+            self.d,
+            crate::reg::neighbour_offsets(self.dims[1], self.dims[2]),
+        );
+        row::<_, N>(
+            self.at,
+            self.dims,
+            &offs,
+            |i| differences_block(d, i, &offs),
+            |i, nb| differences_one(d, i, nb),
+            self.out,
+        );
+    }
 }
 
 /// Every node's sums of row `(x, y)` into `out[z]`: `block(i)` for the `N` inner nodes from `i`

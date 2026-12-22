@@ -13,7 +13,8 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 The crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`); each item that brings code adds its
 files and functions here, with the third-party code it found in them (CLAUDE.md rule 3: each ported file is audited
-for third-party code first; none found so far: the files below are MGH's own).
+for third-party code first; none found so far: the files below are MGH's own; Geometric Tools' distance, which
+`mris_volmask` includes, is in larmorx-freesurfer-surf).
 
 | larmorx | FreeSurfer 8.2.0 | Notes |
 |---|---|---|
@@ -30,6 +31,8 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs share around their `main` |
 | `src/mris_ca_label/main.rs` | `mris_ca_label/mris_ca_label.cpp` 1-615 (`main`, `get_option`, `usage_exit`, `print_help`, `print_version`, `relabel_unknowns_with_cortex_label`) (queue item 3.5-17, relay 3 of track G) | the options, the run and the cortex label's correction, on fs.surf's `gcsa` |
 | `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
+| `src/mris_volmask/main.rs`, `signed.rs`, `options.rs` | `mris_volmask/mris_volmask.cpp` 1-1017 (`main`, `IoParams`, `LoadInputFiles`, `InitVolmask`, `ComputeSurfaceDistanceFunction`, `CreateHemiMask`, `CombineMasks`, `FilterLabel`, the savers), `mris_volmask/cmd_line_interface.cpp` 108-278 and `.h` (`CCmdLineInterface::Parse`, `PrintHelp`) (queue item 3.5-19, relay 4 of track G) | the options, the inputs, the masks; the signs from the rows' runs instead of a queue of allocated points (`signed.rs`; FreeSurfer's loop kept as `plain`), on fs.surf's `distfield`, `obbtree` and `ribbonseg`; `CCmdLineInterface::print` is never called |
+| `src/mris_volmask/mris_volmask.help.xml` | `mris_volmask/mris_volmask.help.xml` | copied as it is (the help's text) |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
@@ -39,6 +42,8 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
+- `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
+  surfaces' order.
 - `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and
   unknown options here too.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

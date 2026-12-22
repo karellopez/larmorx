@@ -54,6 +54,14 @@ class Case:
     prepare: Callable[[Path], None] | None = None
 
 
+def _unmasked(text: str) -> str:
+    return text
+
+
+def _nothing(name: str, a: Path, b: Path) -> str | None:
+    return None
+
+
 @dataclasses.dataclass(frozen=True)
 class Probe:
     """A program's black-box comparison."""
@@ -62,9 +70,9 @@ class Probe:
     cases: Callable[[int, int], list[Case]]
     inputs: dict[str, Callable[[Path, Path], None]]
     volatile: tuple[str, ...] = ()
-    mask: Callable[[str], str] = staticmethod(lambda text: text)
+    mask: Callable[[str], str] = _unmasked
     refused: tuple[str, ...] = ()
-    what_differs: Callable[[str, Path, Path], str | None] = staticmethod(lambda name, a, b: None)
+    what_differs: Callable[[str, Path, Path], str | None] = _nothing
 
 
 def status(code: int) -> int:
@@ -147,9 +155,10 @@ def main(probe: Probe, doc: str) -> int:
         shutil.rmtree(root)
     root.mkdir(parents=True)
     only, modes = list(filter(None, a.only.split(","))), a.modes.split(",")
-    wanted = lambda n: (  # noqa: E731
-        not only or any(n == o or (o.endswith("*") and n.startswith(o[:-1])) for o in only)
-    )
+
+    def wanted(n: str) -> bool:
+        return not only or any(n == o or (o.endswith("*") and n.startswith(o[:-1])) for o in only)
+
     cases = [c for c in probe.cases(a.random, a.seed) if wanted(c.name)]
     if a.no_big:
         cases = [c for c in cases if c.inputs != "big"]

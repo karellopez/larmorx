@@ -421,7 +421,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
 #: ``talairach_afd``, ``mri_matrix_multiply``, ``fs_temp_dir``, ``avi2talxfm`` and
 #: ``extract_talairach_avi_QA.awk`` from relay 2 of track G and ``mris_ca_label`` from its relay 3 (from their
-#: probes' first runs).
+#: probes' first runs), ``mris_volmask`` and ``mri_surf2surf`` from relay 4 of track G (``mris_volmask``'s probe's
+#: first runs, keyed without it, run again under the new keys).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -459,6 +460,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_robust_template",
     "mri_segment",
     "mri_segstats",
+    "mri_surf2surf",
     "mri_tessellate",
     "mri_vol2vol",
     "mri_watershed",
@@ -477,6 +479,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_smooth",
     "mris_sphere",
     "mris_topo_fixer",
+    "mris_volmask",
     "mrisp_paint",
     "seg2cc",
     "talairach_afd",

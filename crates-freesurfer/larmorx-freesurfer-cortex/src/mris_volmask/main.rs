@@ -361,7 +361,7 @@ fn load_inputs(
     };
     let _ = writeln!(r.out, "loading input data...");
     let mut surfaces: [Option<Surface>; 4] = Default::default();
-    for pair in which.chunks_exact(2) {
+    for pair in which.as_chunks::<2>().0 {
         let mut read: Vec<Mris> = Vec::new();
         for &k in pair {
             let (hemi, kind) = SURFACES[k];

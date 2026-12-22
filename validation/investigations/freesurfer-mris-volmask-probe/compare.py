@@ -145,7 +145,9 @@ def geometry(affine: np.ndarray, dims: tuple[int, ...], valid: bool = True) -> d
             "yras": axes[:, 1], "zras": axes[:, 2], "cras": centre[:3]}  # fmt: skip
 
 
-def save_surface(path: Path, voxels: np.ndarray, faces: np.ndarray, info: dict | None = None) -> None:
+def save_surface(
+    path: Path, voxels: np.ndarray, faces: np.ndarray, info: dict | None = None
+) -> None:
     """A surface given by its vertices in the made volume's voxels, in tkregister RAS."""
     centre = AFFINE[:3, :3] @ (np.array(DIMS) / 2)
     xyz = voxels @ AFFINE[:3, :3].T - centre
@@ -154,7 +156,9 @@ def save_surface(path: Path, voxels: np.ndarray, faces: np.ndarray, info: dict |
     )
 
 
-def bumpy(unit: np.ndarray, centre, radius: float, bump: float, rng: np.random.Generator) -> np.ndarray:
+def bumpy(
+    unit: np.ndarray, centre, radius: float, bump: float, rng: np.random.Generator
+) -> np.ndarray:
     k = rng.normal(size=(3, 3)) * 2.0
     r = radius + bump * np.sin(unit @ k.T + rng.random(3) * 6).sum(axis=1) / 3
     return np.asarray(centre) + unit * r[:, None]
@@ -231,7 +235,9 @@ def make_small(ws: Path, d: Path) -> None:
     rng = np.random.default_rng(1)
     seg = made_aseg(rng)
     nb.save(nb.MGHImage(seg, AFFINE), mri / "aseg.mgz")
-    nb.save(nb.MGHImage(np.where(seg == 77, 4, seg).astype(np.int32), AFFINE), mri / "aseg.presurf.mgz")
+    nb.save(
+        nb.MGHImage(np.where(seg == 77, 4, seg).astype(np.int32), AFFINE), mri / "aseg.presurf.mgz"
+    )
     two = np.stack([seg, seg[::-1]], axis=3).astype(np.float32) + 0.25
     nb.save(nb.MGHImage(two, AFFINE), mri / "float2.mgz")
     shifted = AFFINE.copy()

@@ -85,7 +85,7 @@ fn find_runs(dist: &[f32], [w, h, d]: [usize; 3], threads: usize) -> Runs {
                 let x0 = x + n;
                 let x1 = row[x0..]
                     .iter()
-                    .position(|&v| !(v > 1.0))
+                    .position(|&v| v <= 1.0)
                     .map_or(w, |n| x0 + n);
                 runs.push(Run {
                     x0: x0 as u32,
@@ -139,6 +139,11 @@ fn slabs(d: usize, threads: usize) -> Vec<(usize, usize)> {
     (0..t).map(|k| (k * d / t, (k + 1) * d / t)).collect()
 }
 
+/// The voxels of a part that are within 1, and their signs.
+type Near = Vec<(usize, i32)>;
+/// A part's number, its voxels and its [`Near`].
+type Share<'a> = (usize, &'a mut [f32], Near);
+
 /// The signs put on `dist` (x fastest), `inside(x, y, z)` being the test of a voxel; how many were
 /// tested.
 pub fn apply_signs<F>(dist: &mut [f32], dims: [usize; 3], threads: usize, inside: F) -> Tested
@@ -176,7 +181,7 @@ where
     let nparts = if threads > 1 { d } else { 1 };
     let parts = slabs(d, nparts);
     let near = |z0: usize, z1: usize| {
-        let mut out: Vec<(usize, i32)> = Vec::new();
+        let mut out: Near = Vec::new();
         let mut tested = Tested::default();
         for z in z0..z1 {
             for y in 0..h {
@@ -219,7 +224,7 @@ where
         }
         (out, tested)
     };
-    let mut shares: Vec<(Vec<(usize, i32)>, Tested)> = Vec::new();
+    let mut shares: Vec<(Near, Tested)> = Vec::new();
     par::map_blocks_ordered(
         threads,
         parts.len(),
@@ -239,8 +244,7 @@ where
     let views = par::cut(dist, &cuts);
     let items: Vec<_> = views.into_iter().zip(shares).collect();
     let each = slabs(d, threads);
-    let mut grouped: Vec<Vec<(usize, &mut [f32], Vec<(usize, i32)>)>> =
-        each.iter().map(|_| Vec::new()).collect();
+    let mut grouped: Vec<Vec<Share>> = each.iter().map(|_| Vec::new()).collect();
     for (k, (view, (list, _))) in items.into_iter().enumerate() {
         let t = each.iter().position(|&(_, b)| parts[k].0 < b).unwrap_or(0);
         grouped[t].push((k, view, list));

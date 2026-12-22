@@ -945,6 +945,31 @@ impl PairSampler {
         Ok(self.grid.cell(&c, 0.0))
     }
 
+    /// [`Sampler::radius_r`].
+    #[inline]
+    pub fn radius_r(
+        &self,
+        r: f32,
+        p: [f32; 3],
+        alphas: &[f32],
+        out: &mut [(f64, f64)],
+    ) -> Result<(), NoAngle> {
+        let c = self.grid.column(r, p)?;
+        for (o, &alpha) in out.iter_mut().zip(alphas) {
+            *o = self.both(&self.grid.cell(&c, alpha));
+        }
+        Ok(())
+    }
+
+    /// The two frames' values in a cell.
+    #[inline]
+    fn both(&self, (o, w): &([usize; 4], [f32; 4])) -> (f64, f64) {
+        let v = o.map(|o| self.pairs[o]);
+        let at =
+            |k: usize| f64::from(w[0] * v[0][k] + w[1] * v[1][k] + w[2] * v[2][k] + w[3] * v[3][k]);
+        (at(0), at(1))
+    }
+
     /// [`Sampler::function_val`].
     #[inline]
     pub fn function_val(&self, p: [f32; 3]) -> Result<f64, NoAngle> {
@@ -958,11 +983,7 @@ impl PairSampler {
     /// [`Sampler::function_vals`].
     #[inline]
     pub fn function_vals(&self, p: [f32; 3]) -> Result<(f64, f64), NoAngle> {
-        let (o, w) = self.cell(p)?;
-        let v = o.map(|o| self.pairs[o]);
-        let at =
-            |k: usize| f64::from(w[0] * v[0][k] + w[1] * v[1][k] + w[2] * v[2][k] + w[3] * v[3][k]);
-        Ok((at(0), at(1)))
+        Ok(self.both(&self.cell(p)?))
     }
 }
 

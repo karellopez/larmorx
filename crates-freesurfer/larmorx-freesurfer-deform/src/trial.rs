@@ -45,7 +45,7 @@ use crate::corr::{D_DIST, DEFAULT_STD};
 use crate::parms::{INTEGRATE_LINE_MINIMIZE, IntegrationParms};
 
 /// An area (square millimetres) below which a face's corners are looked at one by one.
-const SMALL_AREA: f32 = 1e-6;
+pub(crate) const SMALL_AREA: f32 = 1e-6;
 
 /// Three values (x, y, z) at each corner of a face.
 type Corners = [[f32; 3]; 3];
@@ -339,12 +339,9 @@ impl Mesh {
                     if rip[j] {
                         continue;
                     }
-                    let o = match orig {
-                        Some(o) => *o.get(k)?,
-                        None => return None,
-                    };
+                    let o = *orig?.get(k)?;
                     // (a distance never found is left out, one of 0 tells of itself)
-                    if !(o < 1_000_000.0) || dzero(f64::from(o)) {
+                    if o.is_nan() || o >= 1_000_000.0 || dzero(f64::from(o)) {
                         return None;
                     }
                     nbr.push((j as u32, o));
@@ -571,19 +568,7 @@ impl Mesh {
             let mut ok = true;
             let mut look: Vec<u32> = Vec::new();
             for (o, f) in out.iter_mut().zip(&faces[lo..hi]) {
-                let [p0, p1, p2] = f.map(|v| pos[v as usize]);
-                let a = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-                let b = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-                let n = [
-                    b[2] * a[1] - a[2] * b[1],
-                    a[2] * b[0] - a[0] * b[2],
-                    a[0] * b[1] - a[1] * b[0],
-                ];
-                let len = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt();
-                let s = if len < f32::EPSILON { 1.0 } else { 1.0 / len };
-                let c = |k: usize| (p0[k] + p1[k]) + p2[k];
-                let dot = c(0) * (n[0] * s) + c(1) * (n[1] * s) + c(2) * (n[2] * s);
-                let area = len * 0.5;
+                let (area, dot) = face_area(f.map(|v| pos[v as usize]));
                 *o = if dot < 0.0 { -area } else { area };
                 // (false for a NaN too)
                 ok &= area > 0.0;
@@ -593,17 +578,51 @@ impl Mesh {
             }
             (ok, look)
         });
-        let mut look: Vec<u32> = Vec::new();
-        for (ok, l) in found {
-            if !ok {
+        if found.iter().any(|f| !f.0) {
+            return false;
+        }
+        let mut marked = vec![false; self.pos.len()];
+        for v in found.iter().flat_map(|f| &f.1) {
+            marked[*v as usize] = true;
+        }
+        // (a long step turns many triangles over: a quick look settles nearly every vertex)
+        let steps = self.steps.as_ref().filter(|_| sg.unitize_normal_face != 0);
+        let ps = par::parts(threads, marked.len());
+        let (marked, mesh) = (&marked, &*self);
+        par::run_parts(&ps, vec![(); ps.len()], |lo, hi, ()| {
+            (lo..hi).all(|v| {
+                !marked[v]
+                    || mesh.rip[v]
+                    || steps.is_some_and(|st| mesh.surely_has_normal(st, v))
+                    || has_normal(sg, mris, v, &mesh.pos)
+            })
+        })
+        .into_iter()
+        .all(|ok| ok)
+    }
+
+    /// Whether the sum of the unit normals of a vertex's triangles is so far from 0 that no
+    /// rounding could make it vanish: each normal from the edges' plain product, its error (some
+    /// 1e-7 over the sine of the triangle's smallest angle) below 1e-3 for a triangle that is no
+    /// sliver, and the sum's length above 0.1. `false` when that does not settle it.
+    fn surely_has_normal(&self, st: &Steps, vno: usize) -> bool {
+        let list = &st.face[st.off[vno] as usize..st.off[vno + 1] as usize];
+        let mut sum = [0.0f32; 3];
+        for &e in list {
+            let [p0, p1, p2] = self.faces[(e / 4) as usize].map(|v| self.pos[v as usize]);
+            let (a, b, c) = (minus(p1, p0), minus(p2, p0), minus(p2, p1));
+            let sq = |v: [f32; 3]| v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+            let n = cross(a, b);
+            let (len, longest) = (sq(n), sq(a).max(sq(b)).max(sq(c)));
+            if len.is_nan() || longest.is_nan() || len <= 1e-6 * longest * longest {
                 return false;
             }
-            look.extend(l);
+            let k = 1.0 / len.sqrt();
+            for (s, n) in sum.iter_mut().zip(n) {
+                *s += n * k;
+            }
         }
-        look.sort_unstable();
-        look.dedup();
-        look.iter()
-            .all(|&v| self.rip[v as usize] || has_normal(sg, mris, v as usize, &self.pos))
+        list.len() < 64 && sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2] > 0.01
     }
 
     /// `mrisComputeNonlinearAreaSSE` ([`crate::areaterms::nonlinear_area_sse`]) of the areas.
@@ -763,7 +782,7 @@ fn sphere_area(radius: f64) -> f32 {
 /// Whether a vertex's normal (`MRIScomputeNormals`: the sum over its unripped faces of the cross
 /// products of the two edges at it, each made unit length, the product too with
 /// `UnitizeNormalFace`) has a length; `false` for a NaN too.
-fn has_normal(sg: &SurfGlobals, mris: &Mris, vno: usize, pos: &[[f32; 4]]) -> bool {
+pub(crate) fn has_normal(sg: &SurfGlobals, mris: &Mris, vno: usize, pos: &[[f32; 4]]) -> bool {
     let unit = |v: [f32; 3]| {
         let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         if d > 0.0 { v.map(|c| c / d) } else { v }
@@ -1349,9 +1368,21 @@ impl Mesh {
     }
 }
 
+/// A face's area (`MRIScomputeTriangleProperties`) and the number whose sign says whether it points
+/// outwards (`mrisOrientEllipsoid`: below 0 it does not).
+#[inline(always)]
+pub(crate) fn face_area([p0, p1, p2]: [[f32; 4]; 3]) -> (f32, f32) {
+    let n = cross(minus(p1, p0), minus(p2, p0));
+    let len = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt();
+    let s = if len < f32::EPSILON { 1.0 } else { 1.0 / len };
+    let c = |k: usize| (p0[k] + p1[k]) + p2[k];
+    let dot = c(0) * (n[0] * s) + c(1) * (n[1] * s) + c(2) * (n[2] * s);
+    (len * 0.5, dot)
+}
+
 /// A position with its length (`XYZ_NORMALIZED_LOAD`: in `double`, stored as `float`).
 #[inline(always)]
-fn with_length([x, y, z]: [f32; 3]) -> [f32; 4] {
+pub(crate) fn with_length([x, y, z]: [f32; 3]) -> [f32; 4] {
     let p = [x, y, z].map(f64::from);
     [
         x,
@@ -1364,7 +1395,7 @@ fn with_length([x, y, z]: [f32; 3]) -> [f32; 4] {
 /// A position projected onto the sphere of radius `r` about the origin
 /// (`MRISprojectOntoSphere`, in `double`).
 #[inline(always)]
-fn onto(p: [f64; 3], r: f64) -> [f32; 3] {
+pub(crate) fn onto(p: [f64; 3], r: f64) -> [f32; 3] {
     let dist = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
     let d = if dist.abs() < f64::from(f32::EPSILON) {
         0.0

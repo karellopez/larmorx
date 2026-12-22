@@ -48,7 +48,7 @@ pub fn lta_multiply(
                 let val = f64::from(m.relt(r, c));
                 let off = if r == c { val - 1.0 } else { val };
                 // (a NaN counts as the identity, as in FreeSurfer's comparisons)
-                !(off.abs() > THRESHOLD)
+                off.is_nan() || off.abs() <= THRESHOLD
             })
         });
         if !identity {

@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's `mris_register`: findings (track C, relay 78)
+# FreeSurfer 8.2.0's `mris_register`: findings (track C, relays 78 and 79)
 
 **Closed to FreeSurfer clean-room implementers** (it names FreeSurfer's functions and code). The behaviour is in
 `specs/mris_register.md`; this file holds the mechanisms behind it and the port's decisions.
@@ -65,11 +65,50 @@ a point more than a third of the side away cannot replace it, a nearer one can.
 | FS-1590 | `mrisIntegrationEpoch` ends its rounds at exactly `min_averages`; the inflated surface's is 256, which `-a 512` never meets (128, 32, 8, 2, 0, 0, ...) | the last round is the last with at least 256; both modes |
 | FS-1760 | `MRISsampleDistances` leaves `vtotal` beyond the neighbourhood's own count; once a move has freed the current distances (`MRISrotate`, every gradient step), `MRISmakeDist` makes the list again with `mrisVertexVSize` places (the neighbourhood's), and `mrisComputeVertexDistances` writes `vtotal` values into it: over the next vertices' lists and the heap's own fields. On 642 vertices `malloc(): smallbin double linked list corrupted` (134) or a segmentation fault (139); on ds000228's left hemisphere (`-a 16 -n 1`) `-vnum 5 6` and `-vnum 7 8` end with status 0, and the surface lies up to 1.4 mm from the port's (every vertex; the curvatures differ from the first round on). `mris_sphere`'s default 7 rings do not meet it: its recorded calls are reproduced | the computation with whole lists, both modes, noted (`reproduce` cannot give a result that depends on the heap) |
 
+| FS-1761 | `MRISrigidBodyAlignGlobal_findMinSSE` writes `parms->geometry_error[vno]` with `vno` left at `nvertices` by an earlier loop (and from every thread): one `float` past the `calloc`. On 162 vertices it lands on the next block's size: `munmap_chunk(): invalid pointer`, 134, at the final frees, the surface already written; on others it falls into the block's own slack | nothing written, both modes, noted |
+| FS-1762 | `mrisComputeDistanceTerm` sets `vsmooth = 1 - vsmoothness[vno]` and never uses it | rule C: kept (the error minimized is the weighted one), noted |
+| FS-1763 | `MRISvectorRegister` begins with `MRISsaveVertexPositions(mris, ORIGINAL_VERTICES)`: the sphere becomes the original surface and `dist_orig` is gone (`!v->dist_orig ? 0`): `mrisComputeDistanceError`'s `Too many errors!` (249) with any `l_dist`; its sibling `MRISregister` says in a comment that the original vertices must be the surface to be preserved | rule A: the originals kept, their distances computed as in `MRISregister`; `reproduce`: FreeSurfer's |
+| FS-1764 | `makeCenteredSphere` samples a `MRISclone`, whose vertices have no `vp`: `((VALS_VP *)v->vp)->vals` through `NULL` | rule A: the surface moved and put back; `reproduce`: the warning, 139 |
+| FS-1765 | `MRISaverageCurvatures(mris, parms->fields[n].navgs)` after the fields' loop: `n` is `nfields`, whose `navgs` is 0, and the fields' values were already copied | rule A: each field averaged before its normalization; `reproduce`: none |
+| FS-1766 | `MRISsetNeighborhoodSizeAndDist(mris, -1)` ("back to max") asserts `1 <= nsize` (the same call as FS-1618) | rule A: the neighbourhood of 3; `reproduce`: 139 |
+| FS-1767 | `mrisComputePolarVectorCorrelationTerm` assigns `v->dx = r alpha`, `v->dy = r beta`, `v->dz = r gamma` (read as rotations only by `MRISapplyGradient` of a `MRIS_RIGID_BODY`), over the distance, area and correlation gradients | rule C: kept, noted |
+| FS-1768 | `parms.fields[MNOFIV]`, 50 entries, `nfields++` unchecked | an error, both modes |
+| FS-1769 | `MRISrigidBodyAlignGlobal`'s old search rotates by `center_a + alpha` with `alpha` already running around `center_a` | rule C: kept (an environment variable for comparing the two searches), noted |
+
 FS-120 (the faces' angles that the metric properties leave as they were; kept until its effect here was known): no effect.
 `mris_register` gives the angles no weight; only the angle error in the status lines of `-w` shows them.
 
 Not a defect, but worth knowing: `max_passes` (`-p`) is printed and never used; `-ocorr` prints `dt_decrease`;
-`-noinflated` prints that the inflated surface is used; `-overlay-dir`, `-e` and `-init` do nothing on this path.
+`-noinflated` prints that the inflated surface is used; `-e` does nothing without `-L`, `-overlay-dir` and `-init` nothing
+without several fields.
+
+`-topology`'s step (`mrisApplyGradientPositiveAreaPreserving`) carries FreeSurfer's own comment "this constraint is too strong -
+useless!"; the option's flag reaches `mrisLineMinimize` only, so with `-search`, `-adaptive` or `-m` it does nothing.
+
+## 5. The integration in compact arrays (relay 79)
+
+recon-all's call spends its time in `MRISintegrate`: a gradient averaged up to 16,384 times, then about eight errors along it, for
+each of which FreeSurfer moves the surface, projects it and computes every metric property (normals, areas, angles, distances) before
+it sums. The port did the same (relay 78: as slow as FreeSurfer on one thread). Two new files of fs.deform now carry the steps; every
+number is the same, bit for bit, because every value is made by the same operations in the same order:
+
+- **`trial.rs`**: the faces, the neighbours with their original distances and the curvatures in arrays of their own, kept for
+  an epoch. Along the line only what the error reads is computed (areas, distances, samples); after the step also the normals; the
+  surface's own properties once, when the epoch ends. What FreeSurfer's full computation would *do* beside computing (a vertex
+  whose normal vanishes is moved at random: `MRIScomputeNormals`) is looked for, and such a step goes through the surface: a
+  triangle that points outwards adds a vector with a positive part along the vertex's own direction (its plane's distance from
+  the origin, the same at its three corners), so only vertices with a turned or tiny triangle can lose their normal, and theirs are
+  computed.
+- **`averages.rs`**: the vertices numbered by their distance in edges from one of them: a pass over one level needs the pass before
+  on the next level only, so one sweep carries 16 passes behind each other through the nearest memory; with threads each has its run
+  of levels and eight of its neighbours' on both sides, and runs eight passes before the threads meet.
+- **`mrisp_make.rs`' `PairSampler`**: the template's mean and variance side by side; the projection of a sampled point
+  onto the sphere with one division for thirteen. FreeSurfer solves a quadratic whose discriminant is exactly `4 s / R^6` (`s` the squared
+  length), so its root is `2 sqrt(s) / R^3`; the only roundings that show are two to `float`, and where the short way's error (some
+  1e-15) could touch one of them the long way is taken (the module's test compares two million points).
+
+`mris_sphere`, `mris_inflate` and `mris_fix_topology` use the same integration: they get the averaging, and `mris_sphere`'s recorded
+step is reproduced as before.
 
 ## 5. Numbers (relay 78, 2026-12-22)
 

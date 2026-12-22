@@ -42,6 +42,7 @@ pub mod intersect;
 pub mod keeparea;
 pub mod lap;
 pub mod linemin;
+pub mod overlap;
 pub mod parms;
 pub mod project;
 pub mod register;

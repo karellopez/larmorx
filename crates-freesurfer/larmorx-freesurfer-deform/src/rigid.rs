@@ -29,7 +29,7 @@ use larmorx_freesurfer_core::utils::fast_approx_atan2f_choice;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::mrisp_make::{NoAngle, Sampler, no_angle};
+use larmorx_freesurfer_surf::mrisp_make::{NoAngle, PairSampler, Sampler, no_angle};
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
 use larmorx_freesurfer_surf::{mp_slow, par, positions};
 
@@ -118,7 +118,9 @@ pub fn find_min_sse(
         log::error_exit(g, io.err, ERROR_BADPARM, &format!("{what}: no template"))?;
         return Err(Fatal::Exit(1));
     };
+    let radius = mris.radius as f32;
     let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
+    let s = PairSampler::of(s, radius).expect("two frames");
     if parms.geometry_error.is_some() {
         g.notices.add(
             &FS_1761,
@@ -140,7 +142,6 @@ pub fn find_min_sse(
         xyz.push([v.x * inv, v.y * inv, v.z * inv, v.curv]);
         names.push(vno);
     }
-    let radius = mris.radius as f32;
     let mut size = 1i32;
     while max_radians / size as f32 > min_radians {
         size = size.checked_mul(2).filter(|&s| s < 1 << 24).unwrap_or(0);
@@ -267,7 +268,6 @@ pub fn find_min_sse(
             }
         }
     }
-    drop(s);
     parms.mrisp_template = Some(map);
     positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
     Ok(BestRotation {

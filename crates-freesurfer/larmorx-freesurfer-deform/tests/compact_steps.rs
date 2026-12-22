@@ -16,7 +16,8 @@ use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_deform::averages::{Averager, Lane};
 use larmorx_freesurfer_deform::integrate::integration_epoch;
 use larmorx_freesurfer_deform::parms::IntegrationParms;
-use larmorx_freesurfer_deform::trial;
+use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
+use larmorx_freesurfer_deform::{overlap, trial};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
@@ -88,14 +89,16 @@ fn write_surface(path: &Path, p: &[[f32; 3]], f: &[[i32; 3]]) {
     std::fs::write(path, b).expect("a surface");
 }
 
-/// A sphere (its vertices moved by up to `noise` edges: some triangles turned over) and the
-/// surface its distances and areas are measured on, in `dir`.
-fn write_subject(dir: &Path, times: usize, noise: f64) {
+/// A sphere (its vertices moved by up to `noise` edges: some triangles turned over; with `cap` the
+/// part above that height mirrored, all its triangles turned over) and the surface its distances
+/// and areas are measured on, in `dir`.
+fn write_subject(dir: &Path, times: usize, noise: f64, cap: f64) {
     let (v, f) = icosahedron(times);
     let mut rng = Lcg(99);
     let edge = 1.2 / f64::from(1 << times);
     let sphere: Vec<[f32; 3]> = v
         .iter()
+        .map(|&[x, y, z]| if z > cap { [y, x, z] } else { [x, y, z] })
         .map(|p| p.map(|c| (100.0 * (c + noise * edge * rng.next())) as f32))
         .collect();
     let white: Vec<[f32; 3]> = v
@@ -137,7 +140,7 @@ fn curvature(k: usize) -> f32 {
 #[test]
 fn averages_give_the_library_s_bits() {
     let dir = tempfile::tempdir().expect("a folder");
-    write_subject(dir.path(), 5, 0.1);
+    write_subject(dir.path(), 5, 0.1, 2.0);
     for (threads, ripped) in [(1usize, false), (3, false), (4, true), (1, true)] {
         let mut g = Globals::new(UpstreamDefects::Reproduce);
         g.threads = threads;
@@ -248,11 +251,8 @@ fn integrated(dir: &Path, threads: usize, log: bool, noise_step: usize) -> (Vec<
 fn integrations_give_the_surface_s_bits() {
     for (k, noise) in [0.05, 0.6].into_iter().enumerate() {
         let dir = tempfile::tempdir().expect("a folder");
-        write_subject(
-            dir.path(),
-            if cfg!(debug_assertions) { 3 } else { 5 },
-            noise,
-        );
+        let times = if cfg!(debug_assertions) { 3 } else { 5 };
+        write_subject(dir.path(), times, noise, 2.0);
         let slow = integrated(dir.path(), 1, true, k);
         assert!(
             integrated(dir.path(), 1, false, k) == slow,
@@ -265,4 +265,58 @@ fn integrations_give_the_surface_s_bits() {
             );
         }
     }
+}
+
+/// The negative faces smoothed away on the few vertices that move and on the whole surface (with
+/// a diagnostic vertex every step goes through it): the messages but the vertex's own, the
+/// positions, the normals and the gradients.
+#[test]
+fn overlap_removal_gives_the_surface_s_bits() {
+    let dir = tempfile::tempdir().expect("a folder");
+    write_subject(dir.path(), 4, 0.5, 0.5);
+    let run = |diag: bool| {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        g.threads = 1;
+        let env = Environment::default();
+        let (mut out, mut err) = (Vec::new(), std::io::sink());
+        let mut io = Io {
+            out: &mut out,
+            err: &mut err,
+            env: &env,
+        };
+        let mut sg = SurfGlobals::default();
+        let mut mris = load(&mut g, &mut sg, &mut io, dir.path());
+        assert!(overlap::Patch::of(&g, &sg, &io, &mris).is_some_and(|p| p.count() > 20));
+        if diag {
+            g.gdiag_no = 5;
+        }
+        let mut p = IntegrationParms {
+            niterations: 200,
+            projection: 3,
+            ..IntegrationParms::default()
+        };
+        let r = remove_overlap_with_smoothing(
+            &mut g,
+            &mut sg,
+            &mut io,
+            Some(dir.path()),
+            &mut mris,
+            &mut p,
+        );
+        assert!(r.is_ok(), "the removal");
+        let v: Vec<[u32; 9]> = (0..mris.nvertices as usize)
+            .map(|v| mris.vertex(v))
+            .map(|v| [v.x, v.y, v.z, v.nx, v.ny, v.nz, v.dx, v.dy, v.dz].map(f32::to_bits))
+            .collect();
+        let text: Vec<String> = String::from_utf8_lossy(&out)
+            .lines()
+            .filter(|l| l.contains("negative triangles") || l.contains("nbhd"))
+            .map(|l| l.split("VmPeak").next().unwrap_or("").to_owned())
+            .collect();
+        (v, text, p.t)
+    };
+    let (quick, slow) = (run(false), run(true));
+    assert!(slow.2 > 40, "{} steps", slow.2);
+    assert_eq!(quick.1, slow.1);
+    assert!(quick == slow);
 }

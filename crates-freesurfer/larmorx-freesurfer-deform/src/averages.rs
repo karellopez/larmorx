@@ -11,7 +11,7 @@
 //! level needs the pass before on the next level only, so one sweep over the levels can carry
 //! many passes behind each other, each a level behind the one before: what a level needs is then
 //! still in the nearest memory. On several threads each has its run of levels and a few of its
-//! neighbours' on both sides, runs four passes alone (the borrowed levels fewer by one each pass)
+//! neighbours' on both sides, runs eight passes alone (the borrowed levels fewer by one each pass)
 //! and then takes its neighbours' levels anew.
 //!
 //! A vertex's sum is made in its own list's order in every pass, so neither the numbering nor the
@@ -29,8 +29,9 @@ use larmorx_freesurfer_surf::{par, props7};
 
 /// The passes one sweep carries on one thread.
 const SWEEP: usize = 16;
-/// The passes a thread runs before it takes its neighbours' levels again.
-const ALONE: usize = 4;
+/// The passes a thread runs before it takes its neighbours' levels again (more work on the
+/// levels it borrows, against fewer meetings of the threads, which cost most on a busy machine).
+const ALONE: usize = 8;
 
 /// A vector per vertex (the fourth lane 0), aligned so that the processor adds it straight from
 /// memory.

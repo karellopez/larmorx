@@ -134,17 +134,24 @@ def main() -> int:
     runs = [r for r in sorted((ws / "oracles/freesurfer-8.2.0/runs").iterdir())
             if re.search(r"-(classic|v8)$", r.name) and a.only in r.name]  # fmt: skip
     calls = [(r, h) for r in runs for h in ("lh", "rh")]
-    # the recordings made at one thread: the same inputs and the same results, so a call reproduced
-    # is theirs too
+    # the recordings made at one thread: the same inputs and results (the files differ in the names
+    # of folders they hold), so a call reproduced is theirs too
     for r in runs:
         other = r.with_name(r.name + "-1thread")
         if not other.is_dir():
             continue
-        a_, b_ = (next(s for s in x.glob("subjects/*/surf") if "fsaverage" not in str(s)) for x in (r, other))  # fmt: skip
-        names = [f"{h}.{n}" for h in ("lh", "rh") for n in ("sphere", "smoothwm", "sphere.reg")]
-        same = [body(a_ / n) == body(b_ / n) for n in names]
-        same += [(a_ / f"{h}.sulc").read_bytes() == (b_ / f"{h}.sulc").read_bytes() for h in ("lh", "rh")]  # fmt: skip
-        print(f"{other.name}: inputs and results {'the SAME as' if all(same) else 'OTHER than'} the four-thread recording's", flush=True)  # fmt: skip
+        pair = [
+            next(s for s in x.glob("subjects/*/surf") if "fsaverage" not in str(s))
+            for x in (r, other)
+        ]
+        same = True
+        for h in ("lh", "rh"):
+            for n in ("sphere", "smoothwm", "sphere.reg"):
+                p, q = (nfs.read_geometry(str(d / f"{h}.{n}")) for d in pair)
+                same &= np.array_equal(p[0], q[0]) and np.array_equal(p[1], q[1])
+            same &= (pair[0] / f"{h}.sulc").read_bytes() == (pair[1] / f"{h}.sulc").read_bytes()
+        text = "the SAME as" if same else "OTHER than"
+        print(f"{other.name}: inputs and results {text} the four-thread recording's", flush=True)
     good = 0
     with ThreadPoolExecutor(a.jobs) as pool:
         futures = [

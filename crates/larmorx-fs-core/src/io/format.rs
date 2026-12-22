@@ -764,7 +764,7 @@ impl Process {
     }
 
     /// Whether `name` opens for reading (`errno` set by a failure, kept on success).
-    fn opens(&mut self, name: &[u8]) -> bool {
+    pub(super) fn opens(&mut self, name: &[u8]) -> bool {
         match CFile::open(name, b"r") {
             Ok(_) => true,
             Err(e) => {

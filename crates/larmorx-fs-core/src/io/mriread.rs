@@ -170,6 +170,7 @@ impl Process {
             ftype::BRUKER => self.bruker_read(&a.file, volume),
             ftype::NII => self.nii_read(&a.file, volume),
             ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
+            ftype::ANALYZE | ftype::ANALYZE4D => self.analyze_read(&a.file, volume),
             ftype::COR if self.no_cor_info(&a.file) => Ok(None),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();

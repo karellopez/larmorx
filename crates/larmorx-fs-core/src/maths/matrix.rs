@@ -608,7 +608,8 @@ fn complex_element(
                     sse::widen(bi),
                 );
                 let (t_re, t_im) = if !a.is_complex() {
-                    (sse::mul64(x, u), sse::mul64(x, v))
+                    // of two NaNs the complex number's in the real part, the real one's in the other (measured)
+                    (sse::mul64(u, x), sse::mul64(x, v))
                 } else if !b.is_complex() {
                     (sse::mul64(x, u), sse::mul64(y, u))
                 } else {
@@ -623,7 +624,7 @@ fn complex_element(
             }
             Accumulate::Float => {
                 let (t_re, t_im) = if !a.is_complex() {
-                    (sse::mul32(ar, br), sse::mul32(ar, bi))
+                    (sse::mul32(br, ar), sse::mul32(ar, bi))
                 } else if !b.is_complex() {
                     (sse::mul32(ar, br), sse::mul32(ai, br))
                 } else {

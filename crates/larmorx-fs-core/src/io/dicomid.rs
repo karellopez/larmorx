@@ -53,6 +53,9 @@ pub struct IoState {
     pub(super) threads: usize,
     /// §134: a voxel that is not finite was named, once in the process.
     pub(super) nan_said: bool,
+    /// `N_Zero_Pad_Input` and `N_Zero_Pad_Output` (§101, §102): -1 at the start.
+    pub(super) zero_pad_input: i32,
+    pub(super) zero_pad_output: i32,
     /// `MRIIO_Strip_Pound` (§26): on at the start.
     pub(crate) strip_pound: bool,
     /// §32: the last name `IsDICOM` was asked and its answer.
@@ -67,6 +70,8 @@ impl Default for IoState {
             header_alone: false,
             threads: 1,
             nan_said: false,
+            zero_pad_input: -1,
+            zero_pad_output: -1,
             strip_pound: true,
             dicom_kept: None,
             ctn: CondStack::new(),

@@ -376,9 +376,20 @@ subject folder holding a recorded head's `lh.orig.nofix`, its `lh.qsphere.nofix`
 2.8 minutes at one thread on ds000005-sub-01, 19 defects **(observed)**); a surface of Euler number 2 (fsaverage4's
 `lh.white` as `lh.orig`); every option with its message; the three exits of status 1; missing values; an unknown
 input; one argument; a self-intersecting surface (one vertex moved to the centroid); no `SUBJECTS_DIR` and a long
-one. Every stream, status and file compared (`<hemi>.input`, `<hemi>.defects`, later the output). The overlap case:
+one. Every stream, status and file compared (`<hemi>.input`, `<hemi>.defects`, `<hemi>.<out_name>`; the
+`topology fixing took` line masked). The overlap case:
 the same subject with its surface and sphere renumbered alike (the vertices beyond 18 degrees from a sphere vertex 67
 degrees from every defect first, in their order, then the rest by increasing angle) and the sphere folded there (each
 vertex turned towards or away from that centre, its distance to the sphere's mean point kept: polar angles 10 to 16
 degrees mapped 10 -> 14 -> 12 -> 16 piecewise linearly, and 0 to 4 degrees mapped 0 -> 8/3 -> 4/3 -> 4): a small
 defect inside a ring-shaped later one.
+
+The whole correction (§5, §6), black-box: recon-all's call on the six heads' recorded `orig.nofix` of both
+hemispheres (with `qsphere.nofix` as `qsphere`, `brain.mgz`, `wm.mgz`; 11 to 107 defects each, 3 to 8 minutes for the
+official program at one thread under load **(observed)**): every stream, the status and the three files identical.
+A small synthetic subject (a sphere of 98 vertices with a handle, its sphere, a 32^3 brain and wm volume: the
+`mris_fix_topology` spec's golden subject): recon-all's call (the surface intersects itself: `The original surface
+self-intersects!!!`, status 255), the same with `-int -pct 0` (one defect, one attempt, matched), and `-minimal -asc
+-int -errors -seed 7 golden lh 1` (the progress lines with `\r`, the defect volume's size line, the ASCII output).
+Speed and memory are compared at the same thread count (the official program's library loops follow
+`OMP_NUM_THREADS`).

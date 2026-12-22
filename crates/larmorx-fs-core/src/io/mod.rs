@@ -19,9 +19,13 @@
 //! by its name ([`mriread`]), FreeSurfer's `.xfm` reader ([`xfmfile`]) and registration files
 //! ([`register`]), with the defects §47.4 indexes; and part 7 (§48 to §55): Bruker ParaVision studies
 //! ([`bruker`]), with the defects §55.4 indexes; and part 8 (§56 to §64): FreeSurfer's 2-D images
-//! ([`image`]), with the defects §64.4 indexes. (Part 9, the text colour tables, is
-//! [`crate::labels`].) FreeSurfer runs none of parts 1 to 8 on threads (§1, §10, §19, §25, §34, §40,
-//! §48, §56).
+//! ([`image`]), with the defects §64.4 indexes; and volumes written: by their names, by type and by
+//! frame ([`mriwrite`], §84 and §88), as MGH and MGZ with their tags ([`mghwrite`], part 13, §90 to
+//! §92); and NIfTI files and pairs written ([`niiwrite`], part 14, §93 to §96) and read
+//! ([`niiread`], part 15, §97 to §99; the header's fields in [`niiheader`]), with the defects §86.4,
+//! §89.4, §92.4, §94.4 and §99.4 index. (Part 9, the text colour tables, is [`crate::labels`].)
+//! FreeSurfer runs none of these parts on threads (§1, §10, §19, §25, §34, §40, §48, §56, §84, §88,
+//! §90).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
@@ -42,9 +46,14 @@ pub mod image;
 pub mod matlab;
 pub mod matread;
 pub mod mgh;
+pub mod mghwrite;
 pub mod mosaic;
 pub mod mriread;
+pub mod mriwrite;
 pub mod names;
+pub mod niiheader;
+pub mod niiread;
+pub mod niiwrite;
 pub mod npy;
 pub mod numbers;
 pub mod register;

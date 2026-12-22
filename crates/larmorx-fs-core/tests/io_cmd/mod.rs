@@ -8,6 +8,7 @@
 //! golden cases (`tests/golden_io.rs`).
 #![allow(dead_code)]
 
+mod part11;
 mod part2;
 mod part3;
 mod part4;
@@ -687,6 +688,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part7::call7(p, l, &c))
             .or_else(|| part8::call8(p, l, &c))
             .or_else(|| part9::call9(p, l, &c))
+            .or_else(|| part11::call11(p, l, &c))
         {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),

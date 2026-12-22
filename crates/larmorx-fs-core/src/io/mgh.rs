@@ -8,14 +8,14 @@
 use larmorx_core::defects::{FS_76, FS_167, FS_253, FS_254, FS_256, FS_257, FS_1485};
 
 use super::errno::{EINVAL, ENOMEM};
-use super::fstags::{FsTags, NameField, STRLEN, StoredFrame, StoredGeom};
+use super::fstags::{FsTags, NameField, STRLEN, ScanParams, StoredFrame, StoredGeom};
 use super::slots::{Kind, Slots};
 use super::tags::tag;
 use super::xfmfile::minc_transform;
 use super::znz::ZnzFile;
 use crate::files::path_of;
 use crate::maths::matrix::Matrix;
-use crate::mri::geom::{DIAG_INFO, DIAG_SHOW};
+use crate::mri::geom::{DIAG_INFO, DIAG_SHOW, VolGeom};
 use crate::mri::volume::Frame;
 use crate::mri::{Mri, sizeof, types};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
@@ -37,8 +37,30 @@ pub struct MorphParts {
     pub labels: Option<Vec<i32>>,
 }
 
+/// The tags of FreeSurfer's NIfTI extension as they are read (§97).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtensionTags {
+    /// The bytes of the extension left for tags.
+    pub left: i64,
+    /// The volume's geometry, the RAS transform's tags read over it.
+    pub geom: StoredGeom,
+    /// Whether the RAS transform was among the tags.
+    pub has_transform: bool,
+}
+
+impl ExtensionTags {
+    /// The tags to read in `left` bytes for a volume of geometry `g`.
+    pub fn new(g: &VolGeom, left: i64) -> ExtensionTags {
+        ExtensionTags {
+            left,
+            geom: StoredGeom::from_vol_geom(g),
+            has_transform: false,
+        }
+    }
+}
+
 /// A name's last extension (after its last `.`; none: empty).
-fn extension(name: &[u8]) -> &[u8] {
+pub(super) fn extension(name: &[u8]) -> &[u8] {
     name.iter()
         .rposition(|&b| b == b'.')
         .map_or(&[], |i| &name[i + 1..])
@@ -51,7 +73,8 @@ fn field_bytes(f: &NameField) -> Vec<u8> {
     f.0[..n].to_vec()
 }
 
-fn frame_from(s: StoredFrame) -> Frame {
+/// The tags' form of a frame's parameters as the volume holds them.
+pub fn frame_from(s: StoredFrame) -> Frame {
     let mut d = [0.0; 8];
     d[..7].copy_from_slice(&s.d);
     d[7] = s.tm;
@@ -120,7 +143,7 @@ pub fn stored_frame(f: &Frame) -> StoredFrame {
 }
 
 /// The bytes of each `size`-byte number of `b` reversed in place.
-fn reverse(b: &mut [u8], size: usize) {
+pub(super) fn reverse(b: &mut [u8], size: usize) {
     match size {
         2 => {
             for w in b.as_chunks_mut::<2>().0 {
@@ -130,6 +153,11 @@ fn reverse(b: &mut [u8], size: usize) {
         4 => {
             for w in b.as_chunks_mut::<4>().0 {
                 *w = u32::from_be_bytes(*w).to_le_bytes();
+            }
+        }
+        8 => {
+            for w in b.as_chunks_mut::<8>().0 {
+                *w = u64::from_be_bytes(*w).to_le_bytes();
             }
         }
         _ => {}
@@ -574,8 +602,9 @@ impl Process {
         b
     }
 
-    /// `MRITAGread(mri, fp, name, niftiheaderext, ...)` (§44) on an `.mgz` or `.mgh`: the tags to
-    /// the end of the file.
+    /// `MRITAGread(mri, fp, name, niftiheaderext, ...)` (§44): the tags to the end of the file,
+    /// in an `.mgz`'s form or in FreeSurfer's NIfTI extension's (of any length:
+    /// [`Process::mri_tag_read_extension`] keeps to the extension's).
     pub fn mri_tag_read(
         &mut self,
         m: &mut Mri,
@@ -583,32 +612,97 @@ impl Process {
         fp: &mut ZnzFile,
         nifti: bool,
     ) -> Result<(), Stop> {
+        let mut e = nifti.then(|| ExtensionTags::new(&m.geom, i64::MAX));
+        self.tags_read(m, fname, fp, e.as_mut())
+    }
+
+    /// `MRITAGread` in FreeSurfer's NIfTI extension (§44, §97): the tags within its bytes, the RAS
+    /// transform's into `e`'s geometry.
+    pub fn mri_tag_read_extension(
+        &mut self,
+        m: &mut Mri,
+        fname: &[u8],
+        fp: &mut ZnzFile,
+        e: &mut ExtensionTags,
+    ) -> Result<(), Stop> {
+        self.tags_read(m, fname, fp, Some(e))
+    }
+
+    fn tags_read(
+        &mut self,
+        m: &mut Mri,
+        fname: &[u8],
+        fp: &mut ZnzFile,
+        mut ext: Option<&mut ExtensionTags>,
+    ) -> Result<(), Stop> {
         if self.env.is_set("FS_SKIP_TAGS") {
             return Ok(());
         }
+        let nifti = ext.is_some();
         let info = self.gdiag & DIAG_INFO != 0;
         let mut io = FsTags { fp, nifti };
         let mut name = NameField::of(&m.transform_fname);
         let mut long_name: Option<Vec<u8>> = None;
         let mut len = 0i64;
+        let mut first = true;
         loop {
+            let left = ext.as_ref().map_or(-1, |e| e.left);
+            // the length left counts from the second tag on (observed)
+            if nifti && left < 12 && !first {
+                if info {
+                    self.put_out(
+                        format!("[DEBUG] MRITAGread(): remaining taglen = {left}\n").as_bytes(),
+                    );
+                }
+                break;
+            }
+            first = false;
             let t = self.fst_read_tagid_len(&mut io, &mut len, 0);
             if t == 0 {
                 if info {
-                    self.put_out(b"[DEBUG] MRITAGread(): remaining taglen = -1 (tag = 0)\n");
+                    self.put_out(
+                        format!("[DEBUG] MRITAGread(): remaining taglen = {left} (tag = 0)\n")
+                            .as_bytes(),
+                    );
                 }
                 break;
             }
             if info {
                 self.put_out(
                     format!(
-                        "[DEBUG] MRITAGread(): remaining taglen = -1 (tag = {t}, len = {len})\n"
+                        "[DEBUG] MRITAGread(): remaining taglen = {left} (tag = {t}, len = {len})\n"
                     )
                     .as_bytes(),
                 );
             }
+            if let Some(e) = &mut ext {
+                e.left = left.wrapping_sub(len.wrapping_add(12));
+            }
             match t {
-                tag::DOF | tag::SCAN_PARAMETERS | tag::RAS_XFORM if !nifti => {
+                tag::DOF if nifti => m.dof = self.fst_read_dof(&mut io).1,
+                tag::SCAN_PARAMETERS if nifti => {
+                    let mut p = ScanParams {
+                        pedir: m.pedir.take(),
+                        ..ScanParams::default()
+                    };
+                    self.fst_read_scan_parameters(&mut io, &mut p, len);
+                    m.te = p.te;
+                    m.ti = p.ti;
+                    m.flip_angle = p.flip_angle;
+                    m.field_strength = p.field_strength;
+                    m.pedir = p.pedir;
+                }
+                tag::RAS_XFORM | tag::RAS_XFORM_EXTRA if nifti => {
+                    if let Some(e) = &mut ext {
+                        if t == tag::RAS_XFORM {
+                            self.fst_read_ras_xform(&mut io, &mut e.geom);
+                            e.has_transform = true;
+                        } else {
+                            self.fst_read_ras_xform_extra(&mut io, &mut e.geom);
+                        }
+                    }
+                }
+                tag::DOF | tag::SCAN_PARAMETERS | tag::RAS_XFORM => {
                     let word = match t {
                         tag::DOF => "TAG_DOF",
                         tag::SCAN_PARAMETERS => "TAG_SCAN_PARAMETERS",
@@ -620,7 +714,7 @@ impl Process {
                     );
                     self.fst_skip_tag(&mut io, t, len)?;
                 }
-                tag::RAS_XFORM_EXTRA if !nifti => {
+                tag::RAS_XFORM_EXTRA => {
                     self.note(
                         &FS_253,
                         "the NIfTI header extension's RAS-transform tag in an MGH file skipped",

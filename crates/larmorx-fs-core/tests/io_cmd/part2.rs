@@ -13,7 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::{Line, bad, gzslurp, hexbytes, slurp, spit, strtoll, strtoull, unhex, znz_data};
 
-fn splitc(s: &str, c: char) -> Vec<&str> {
+pub(super) fn splitc(s: &str, c: char) -> Vec<&str> {
     s.split(c).collect()
 }
 
@@ -21,15 +21,15 @@ pub(super) fn fbits(t: &str) -> f32 {
     f32::from_bits(strtoull(t, 16) as u32)
 }
 
-fn dbits(t: &str) -> f64 {
+pub(super) fn dbits(t: &str) -> f64 {
     f64::from_bits(strtoull(t, 16))
 }
 
-fn ival(t: &str) -> i32 {
+pub(super) fn ival(t: &str) -> i32 {
     strtoll(t) as i32
 }
 
-fn xstr(p: &mut Process, t: &str) -> Result<Vec<u8>, Stop> {
+pub(super) fn xstr(p: &mut Process, t: &str) -> Result<Vec<u8>, Stop> {
     match t.strip_prefix('x') {
         Some(h) => Ok(unhex(h)),
         None => Err(bad(p, "a string must start with x")),
@@ -92,7 +92,7 @@ pub(super) fn putmat(l: &mut Line, m: Option<&Matrix>) {
 }
 
 /// A geometry: `g<valid>,<width>,<height>,<depth>,<18 float bits>,<name field>`.
-fn getvg(p: &mut Process, t: &str) -> Result<StoredGeom, Stop> {
+pub(super) fn getvg(p: &mut Process, t: &str) -> Result<StoredGeom, Stop> {
     let Some(body) = t.strip_prefix('g') else {
         return Err(bad(p, "a geometry must start with g"));
     };
@@ -140,7 +140,7 @@ fn putvg(l: &mut Line, g: &StoredGeom) {
 }
 
 /// A colour table: `null`, or `c<version>,<nentries>,<file name>[,<i>/<name>/<ri>/<gi>/<bi>/<ai>]`.
-fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
+pub(super) fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
     if t == "null" {
         return Ok(None);
     }
@@ -224,7 +224,7 @@ fn cstr(b: &[u8]) -> &[u8] {
 }
 
 /// A frame: `f` and 44 fields.
-fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
+pub(super) fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
     let Some(body) = t.strip_prefix('f') else {
         return Err(bad(p, "a frame must start with f"));
     };

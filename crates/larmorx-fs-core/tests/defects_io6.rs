@@ -270,14 +270,14 @@ fn frames_after_the_name_are_taken_from_the_volume() {
     let (m, _, e) = ask(Fix, "b.mgh#0", true);
     assert!(m.is_none());
     assert!(
-        e.contains("nan_inf_check(): NaN at voxel 0, 0, 0, 1"),
+        e.ends_with("nan_inf_check(): NaN at voxel 0, 0, 0, 1\n"),
         "{e}"
     );
     // a format whose reader is not built yet
-    d.put("c.nii", &[0; 400]);
-    let (m, _, e) = ask(Fix, "c.nii@nii", true);
+    d.put("c.mnc", &[0; 400]);
+    let (m, _, e) = ask(Fix, "c.mnc@mnc", true);
     assert!(
-        m.is_none() && e.contains("larmorx does not read nii files yet"),
+        m.is_none() && e.contains("larmorx does not read MINC files yet"),
         "{e}"
     );
 }

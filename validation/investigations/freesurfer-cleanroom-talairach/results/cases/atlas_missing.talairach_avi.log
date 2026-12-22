@@ -1,0 +1,26 @@
+<work>/cases/atlas_missing
+$FREESURFER_HOME/bin/talairach_avi
+--i in.mgz --xfm transforms/talairach.auto.xfm --atlas nosuch
+talairach_avi 8.2.0
+Linux <host> 6.8.0-138-generic #138~22.04.1-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug  7 13:43:15 UTC  x86_64 x86_64 x86_64 GNU/Linux
+Tue Dec 22 11:54:42 CET 2026
+mri_convert in.mgz talsrcimg.img 
+reading from in.mgz...
+TR=2300.00, TE=0.00, TI=0.00, flip angle=0.00
+i_ras = (-1, 0, 0)
+j_ras = (0, 0, -1)
+k_ras = (0, 1, 0)
+writing to talsrcimg.img...
+Analyze Output Matrix
+-1.00000   0.00000   0.00000   128.00000;
+ 0.00000   0.00000   1.00000  -134.00000;
+ 0.00000  -1.00000   0.00000   127.99995;
+ 0.00000   0.00000   0.00000   1.00000;
+--------------------
+INFO: set hdr.hist.orient to -1
+mpr2mni305 talsrcimg
+Tue Dec 22 11:54:42 CET 2026
+$FREESURFER_HOME/bin/mpr2mni305 talsrcimg
+mpr2mni305 8.2.0
+target=nosuch
+ERROR: $FREESURFER_HOME/average/nosuch.4dfp.img does not exist!

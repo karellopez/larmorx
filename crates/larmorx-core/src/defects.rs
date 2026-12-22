@@ -4031,6 +4031,12 @@ defects! {
         "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
+    FS_1730 = "FS-1730", "FreeSurfer", true,
+        "talairach_avi registers the voxel array as if its axes were the conformed ones (left, inferior, anterior) whatever the header says: the same head stored in another voxel order (RAS, for one) gives a mirrored or turned, wrong transform with exit status 0; corrected: the volume is taken in the conformed order its header gives (recon-all always passes a conformed volume)";
+    FS_1731 = "FS-1731", "FreeSurfer", true,
+        "talairach_avi given an input it cannot read ends with exit status 1 and nothing on standard output, the reason only in its log; corrected: the reason on standard output too";
+    FS_1736 = "FS-1736", "FreeSurfer", true,
+        "talairach_avi --atlas given an atlas on another grid than MNI305's 256 x 256 x 256 voxels of 1 mm (with a mask on the same grid) takes the atlas's voxels as MNI305's: the transform is scaled and shifted by the grids' ratio (a grid of 8 mm: one eighth of the head's size) with exit status 0; corrected: the atlas's own grid, centred as MNI305's (the default atlas is on MNI305's grid)";
     FS_1600 = "FS-1600", "FreeSurfer", true,
         "the class modes of mris_autodet_gwstats (the intensities 1 mm inside and outside a surface counted in histograms of the volume's range, whose minimum is at most 10000) count a sample below that range (a volume whose voxels are all above 10000: its white matter, clipped to 110, samples far below the minimum) or a NaN sample in memory outside the histograms, and the result depends on that memory; larmorx leaves the sample out, in both modes, noted";
     FS_1601 = "FS-1601", "FreeSurfer", true,

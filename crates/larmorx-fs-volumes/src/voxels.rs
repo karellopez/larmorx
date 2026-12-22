@@ -3,6 +3,8 @@
 //! and take them (`specs/freesurfer-mri.md` §5), many at a time.
 
 use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::{Process, Stop};
+use rayon::prelude::*;
 
 /// The voxels whose values `MRIgetVoxVal` gives without a message, in the memory's order.
 pub struct Values<'a> {
@@ -26,7 +28,6 @@ impl<'a> Values<'a> {
         .then_some(Values { bytes, kind, size })
     }
 
-    /// How many there are.
     /// Values of bytes that hold voxels of one of [`Values::of`]'s kinds.
     pub fn from_bytes(kind: i32, bytes: &'a [u8]) -> Self {
         let size = match kind {
@@ -37,6 +38,7 @@ impl<'a> Values<'a> {
         Self { bytes, kind, size }
     }
 
+    /// How many there are.
     pub fn count(&self) -> usize {
         self.bytes.len() / self.size
     }
@@ -69,11 +71,131 @@ impl<'a> Values<'a> {
     }
 }
 
+/// The voxels of one frame by `MRIgetVoxVal`, in the memory's order, read on `threads` threads.
+pub fn frame(p: &mut Process, m: &Mri, f: i32, threads: usize) -> Result<Vec<f32>, Stop> {
+    let g = &m.geom;
+    let count = m.vox_per_vol as usize;
+    let mut out = vec![0f32; count];
+    if let Some(values) = Values::of(m) {
+        let start = f as usize * count;
+        in_pieces(threads, &mut out, |k, piece| values.read(start + k, piece));
+        return Ok(out);
+    }
+    let places = (0..g.depth)
+        .flat_map(|z| (0..g.height).flat_map(move |y| (0..g.width).map(move |x| (x, y, z))));
+    for (v, (x, y, z)) in out.iter_mut().zip(places) {
+        *v = p.mri_get_vox_val(m, x, y, z, f, 0)?;
+    }
+    Ok(out)
+}
+
+/// Stores a frame's values by `MRIsetVoxVal`, a piece of `piece` voxels at a time on `threads`
+/// threads: `value` gives the values from a place in the memory's order on, with what `work` makes
+/// for each thread.
+pub fn store<S>(
+    p: &mut Process,
+    m: &mut Mri,
+    f: i32,
+    (threads, piece): (usize, usize),
+    work: impl Fn() -> S + Sync,
+    value: impl Fn(&mut S, usize, &mut [f32]) + Sync,
+) -> Result<(), Stop> {
+    let (w, h) = (m.geom.width as usize, m.geom.height as usize);
+    let (count, size, kind) = (m.vox_per_vol as usize, m.bytes_per_vox as usize, m.kind);
+    let start = f as usize * count * size;
+    // the places whose values the library stores: those that are not finite, or too large
+    let left = std::sync::Mutex::new(Vec::new());
+    if let Some(bytes) = m.voxels.as_deref_mut() {
+        let one = |(values, work): &mut (Vec<f32>, S), k: usize, bytes: &mut [u8]| {
+            values.resize(bytes.len() / size, 0.0);
+            value(work, k * piece, values);
+            let mut odd = encode_all(kind, values, bytes);
+            if let (false, Ok(mut left)) = (odd.is_empty(), left.lock()) {
+                left.extend(odd.drain(..).map(|(i, v)| (k * piece + i, v)));
+            }
+        };
+        let bytes = &mut bytes[start..start + count * size];
+        let new = || (Vec::new(), work());
+        let done = threads > 1
+            && larmorx_core::parallel::with_threads(threads, || {
+                let pieces = bytes.par_chunks_mut(piece * size).enumerate();
+                pieces.for_each_init(new, |work, (k, bytes)| one(work, k, bytes));
+            })
+            .is_ok();
+        if !done {
+            let mut work = new();
+            let pieces = bytes.chunks_mut(piece * size).enumerate();
+            pieces.for_each(|(k, bytes)| one(&mut work, k, bytes));
+        }
+    }
+    let mut left = left.into_inner().unwrap_or_default();
+    left.sort_unstable_by_key(|&(k, _)| k);
+    for (k, v) in left {
+        let [x, y, z] = [k % w, k / w % h, k / w / h].map(|n| n as i32);
+        p.mri_set_vox_val(m, x, y, z, f, v, 0)?;
+    }
+    Ok(())
+}
+
+/// [`encode`] of many values: those it leaves, with their places.
+fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> {
+    let finite = values.iter().fold(true, |all, v| all & v.is_finite());
+    match kind {
+        types::UCHAR if finite => {
+            for (to, &v) in bytes.iter_mut().zip(values) {
+                *to = to_byte(v);
+            }
+            return Vec::new();
+        }
+        types::FLOAT if finite => {
+            for (to, v) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+                *to = v.to_le_bytes();
+            }
+            return Vec::new();
+        }
+        _ => {}
+    }
+    let size = bytes.len() / values.len().max(1);
+    let mut left = Vec::new();
+    for (i, (&v, to)) in values.iter().zip(bytes.chunks_exact_mut(size)).enumerate() {
+        match encode(kind, v) {
+            Some(b) => to.copy_from_slice(&b[..size]),
+            None => left.push((i, v)),
+        }
+    }
+    left
+}
+
+/// `each` on every piece of [`PIECE`] items, with the place of its first, on `threads` threads.
+fn in_pieces<T: Send>(threads: usize, items: &mut [T], each: impl Fn(usize, &mut [T]) + Sync) {
+    let serial = |items: &mut [T]| {
+        let pieces = items.chunks_mut(PIECE).enumerate();
+        pieces.for_each(|(k, piece)| each(k * PIECE, piece));
+    };
+    if threads <= 1 {
+        return serial(items);
+    }
+    let done = larmorx_core::parallel::with_threads(threads, || {
+        let pieces = items.par_chunks_mut(PIECE).enumerate();
+        pieces.for_each(|(k, piece)| each(k * PIECE, piece));
+    });
+    if done.is_err() {
+        // (no threads to be had: the same on this one)
+        serial(items);
+    }
+}
+
+/// The voxels of one piece of a volume's work.
+pub const PIECE: usize = 4096;
+
 /// `MRIsetVoxVal` of a value into a byte: kept within 0 and 255, rounded half up (0 for a NaN).
 #[inline]
 pub fn to_byte(v: f32) -> u8 {
-    // (`as` keeps a number within the byte and gives 0 for a NaN)
-    (f64::from(v) + 0.5) as u8
+    // (these comparisons, unlike a cast to a byte, take many values at a time)
+    let v = f64::from(v) + 0.5;
+    let v = if v > 0.0 { v } else { 0.0 };
+    let v = if v < 255.0 { v } else { 255.0 };
+    v as i32 as u8
 }
 
 /// `MRIsetVoxVal` of a finite value: the voxel's bytes, the first ones of four. None for the types

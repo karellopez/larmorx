@@ -50,6 +50,8 @@ const fn volumes(tool: &'static str) -> CleanRoom {
 }
 
 const CLEAN_ROOMS: &[CleanRoom] = &[
+    volumes("AntsDenoiseImageFs"),
+    volumes("AntsN4BiasFieldCorrectionFs"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
     volumes("lta_convert"),
@@ -80,6 +82,8 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
 
 /// The family's tools.
 pub const TOOLS: &[&str] = &[
+    "AntsDenoiseImageFs",
+    "AntsN4BiasFieldCorrectionFs",
     "fs_temp_file",
     "getfullpath",
     "lta_convert",

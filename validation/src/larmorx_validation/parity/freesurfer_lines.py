@@ -25,9 +25,13 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import numpy as np
 
 from larmorx_validation import address_space
 from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
+from larmorx_validation.parity.harness import Case, CheckList, in_tier
 
 #: Notices that change only the byte 0 of an error line.
 NO_CHANGE = ("FS-01",)
@@ -189,15 +193,19 @@ def first_difference(mine: tuple[Answer, Files], theirs: tuple[Answer, Files]) -
 
 def compare(
     program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
-    memory: tuple[str, ...] = (),
+    memory: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
+    near: Callable[[Files, Files], str] | None = None,
 ) -> tuple[str, str]:  # fmt: skip
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
-    ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's."""
+    ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's,
+    ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
+    aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
+    defect named (the words for it, or an empty text when they differ by more)."""
     r = run(program, line, at, mask)
     if (m := PENDING.search(r.reproduce[0][2])) and PENDING.search(r.default[0][2]):
         return "", m.group()
     code = r.theirs[0][0]
-    reproduced, corrected = ids(r.said), [d for d in ids(r.named) if d not in NO_CHANGE]
+    reproduced, corrected = ids(r.said), [d for d in ids(r.named) if d not in (*NO_CHANGE, *kept)]
     if code is not None and code < 0 and -code not in CRASHES:
         return f"FreeSurfer was stopped by signal {-code}: no answer to compare", ""
     if code is None or code < 0:
@@ -208,6 +216,8 @@ def compare(
             if met := [d for d in reproduced if d in memory]:
                 return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
+        if aborts and code == -6 and r.reproduce[0][2] != r.theirs[0][2]:
+            return f"at the abort: {r.reproduce[0][2]!r} / {r.theirs[0][2]!r}", ""
         if not corrected:
             return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""
         return "", f"FreeSurfer crashes ({corrected[0]})"
@@ -219,25 +229,68 @@ def compare(
     err = err.replace("\0", "")
     if r.default == ((code, out, err), files):
         return "", "the same"
-    return (
-        ("", corrected[0])
-        if corrected
-        else ("default: " + first_difference(r.default, r.theirs), "")
-    )
+    if corrected:
+        return "", corrected[0]
+    if near and r.default[0] == (code, out, err) and (how := near(r.default[1], files)):
+        return "", how
+    return "default: " + first_difference(r.default, r.theirs), ""
 
 
 def compare_lines(
-    program: str, lines: Iterable[str], at: Folder, how: Counter[str], *,
-    mask: Callable[[str], str] = str, memory: tuple[str, ...] = (),
-) -> list[str]:  # fmt: skip
-    """:func:`compare` of several lines: what is wrong, and the count of each way in ``how``."""
+    program: str, lines: Iterable[str], at: Folder, how: Counter[str], **more: Any
+) -> list[str]:
+    """:func:`compare` of several lines (``more``: its options): what is wrong, and the count of each
+    way in ``how``."""
     wrong = []
     for line in lines:
-        problem, answer = compare(program, line, at, mask=mask, memory=memory)
+        problem, answer = compare(program, line, at, **more)
         how[answer] += 1
         if problem:
             wrong.append(f"{line!r}: {problem}".replace(str(at.where), "<DIR>"))
     return wrong
+
+
+@dataclass(frozen=True)
+class Lines:
+    """The cases of a program that runs of lines in a folder make: chosen lines by group and seeded
+    ones, each with volumes drawn for it. ``more``: the options of :func:`compare`."""
+
+    program: str
+    fill: Callable[[Path], None]
+    groups: dict[str, tuple[str, list[str]]]
+    #: Each tier's count of seeded lines, and their seed.
+    seeded: dict[str, tuple[int, int]]
+    draw: Callable[[np.random.Generator, Path], str]
+    more: dict[str, Any]
+
+    def cases(self, tier: str) -> list[Case]:
+        out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in self.groups.items()]
+        for t, (count, seed) in self.seeded.items():
+            if in_tier(t, tier):
+                what = f"{count} lines drawn with volumes made for them"
+                out.append(Case(f"random-{t}", "random", what, ("random", (count, seed))))
+        return out
+
+    def run(self, case: Case, checks: CheckList) -> None:
+        kind, what = case.payload
+        how: Counter[str] = Counter()
+        wrong: list[str] = []
+        with folder(self.fill) as at:
+            if kind == "lines":
+                n = len(self.groups[what][1])
+                wrong = compare_lines(self.program, self.groups[what][1], at, how, **self.more)
+            else:
+                n, seed = what
+                rng = np.random.default_rng(seed)
+                for _ in range(n):
+                    line = self.draw(rng, at.where)
+                    at.freeze()
+                    wrong += compare_lines(self.program, [line], at, how, **self.more)
+        checks(f"{n} lines", not wrong, metric="count", value=len(wrong), threshold=0,
+               detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+        counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+        checks("how they compare", True, metric="lines", value=how["the same"],
+               threshold="reported", detail=counts)  # fmt: skip
 
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:

@@ -8,6 +8,8 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `AntsDenoiseImageFs` | `specs/AntsDenoiseImageFs.md` | [`ants_denoise`] |
+//! | `AntsN4BiasFieldCorrectionFs` | `specs/AntsN4BiasFieldCorrectionFs.md` | [`ants_n4`] |
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
 //! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
@@ -17,11 +19,14 @@
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
 #![forbid(unsafe_code)]
 
+pub mod ants_denoise;
+pub mod ants_n4;
 pub mod argparse;
 pub mod cxx;
 pub mod fs_temp_file;
 pub mod getfullpath;
 pub mod input;
+pub mod itk_image;
 pub mod labels;
 pub mod lta_convert;
 pub mod mri_add_xform_to_header;
@@ -43,6 +48,8 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("AntsDenoiseImageFs", ants_denoise::program),
+    ("AntsN4BiasFieldCorrectionFs", ants_n4::program),
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
     ("lta_convert", lta_convert::program),

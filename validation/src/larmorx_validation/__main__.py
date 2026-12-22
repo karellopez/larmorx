@@ -77,6 +77,8 @@ PARITY_MODULES = {
     "freesurfer-file-names": "freesurfer_file_names",
     "freesurfer-lta-convert": "freesurfer_lta_convert",
     "freesurfer-add-xform": "freesurfer_add_xform",
+    "freesurfer-ants-n4": "freesurfer_ants_n4",
+    "freesurfer-ants-denoise": "freesurfer_ants_denoise",
     "freesurfer-make-uchar": "freesurfer_make_uchar",
     "freesurfer-mask": "freesurfer_mask",
     "freesurfer-mri-info": "freesurfer_mri_info",

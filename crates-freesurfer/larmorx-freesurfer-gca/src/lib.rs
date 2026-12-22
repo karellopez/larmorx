@@ -27,6 +27,7 @@ pub mod edit;
 pub mod exvivo;
 pub mod farid;
 pub mod flash;
+pub mod flat;
 pub mod gca;
 pub mod gca_smooth;
 pub mod gca_write;

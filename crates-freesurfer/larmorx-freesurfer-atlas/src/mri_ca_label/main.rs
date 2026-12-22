@@ -475,10 +475,7 @@ pub fn get_option(
     if ieq(g, "PRIOR") {
         need!(N);
         o.prior_factor = f(1);
-        say!(
-            "using Gibbs prior factor = {}",
-            cf("%2.3f", o.prior_factor)
-        );
+        say!("using Gibbs prior factor = {}", cf("%2.3f", o.prior_factor));
         return Ok(1);
     }
     if ieq(g, "NOCEREBELLUM") {
@@ -625,12 +622,7 @@ pub fn get_option(
     if ieq(g, "DEBUG_VOXEL") {
         need!(N, N, N);
         (o.ggca.x, o.ggca.y, o.ggca.z) = (i(1), i(2), i(3));
-        say!(
-            "debugging voxel ({}, {}, {})",
-            o.ggca.x,
-            o.ggca.y,
-            o.ggca.z
-        );
+        say!("debugging voxel ({}, {}, {})", o.ggca.x, o.ggca.y, o.ggca.z);
         o.waiting.push("-debug_voxel");
         return Ok(3);
     }
@@ -732,7 +724,10 @@ pub fn get_option(
                 g,
                 r,
                 ERROR_BADPARM,
-                &format!("{NAME}: -lscale: label {l} is outside 0 to {} (FreeSurfer writes outside its table)", n - 1),
+                &format!(
+                    "{NAME}: -lscale: label {l} is outside 0 to {} (FreeSurfer writes outside its table)",
+                    n - 1
+                ),
             ));
         };
         let t = o.label_scales.get_or_insert_with(|| vec![0.0; n]);
@@ -1133,16 +1128,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(scales) = &o.label_scales {
         let offsets = vec![0f32; scales.len()];
-        gca_apply_renormalization(
-            g,
-            r.out,
-            r.err,
-            &mut gca,
-            scales,
-            &offsets,
-            0,
-            o.ggca.label,
-        );
+        gca_apply_renormalization(g, r.out, r.err, &mut gca, scales, &offsets, 0, o.ggca.label);
     }
     let _ = r.out.flush();
     map_to_inputs(
@@ -1204,15 +1190,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(fname) = &o.heq_fname {
         let eq = read(g, r, "histogram equalization volume", fname)?;
-        mri_histo_equalize(
-            g,
-            r.out,
-            r.err,
-            Pair::Same(&mut mri_inputs),
-            &eq,
-            30,
-            170,
-        )?;
+        mri_histo_equalize(g, r.out, r.err, Pair::Same(&mut mri_inputs), &eq, 30, 170)?;
     }
     let _ = r.out.flush();
     gca_fix_singular_covariance_matrices(g, r.out, r.err, &mut gca)?;
@@ -1228,15 +1206,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             Some("ca_label"),
         )?;
     }
-    let mut labeled = label_volume(
-        g,
-        r,
-        &o,
-        &mut gca,
-        &mri_inputs,
-        &mut transform,
-        &out_fname,
-    )?;
+    let mut labeled = label_volume(g, r, &o, &mut gca, &mri_inputs, &mut transform, &out_fname)?;
     // the colour table of the atlas, else the default one
     labeled.ct = match gca.ct.clone() {
         Some(ct) => Some(ct),
@@ -1338,8 +1308,7 @@ fn read_inputs(
         if input == 0 {
             let v = &tmp.vg;
             let (w, h, d) = (v.width, v.height, v.depth);
-            let mut m =
-                mri_alloc_sequence(g, r.out, r.err, w, h, d, tmp.mtype, nframes as i32)?;
+            let mut m = mri_alloc_sequence(g, r.out, r.err, w, h, d, tmp.mtype, nframes as i32)?;
             mri_copy_header(g, r.out, r.err, &tmp, Some(&mut m))?;
             inputs = Some(m);
         }
@@ -1364,9 +1333,8 @@ fn map_to_inputs(
     if gca.gtype == GCA_FLASH {
         let nf = mri_inputs.nframes.max(0) as usize;
         let other = |a: &[f64], b: &[f64]| {
-            (0..nf).any(|n| {
-                !fz(a.get(n).copied().unwrap_or(0.0) - b.get(n).copied().unwrap_or(0.0))
-            })
+            (0..nf)
+                .any(|n| !fz(a.get(n).copied().unwrap_or(0.0) - b.get(n).copied().unwrap_or(0.0)))
         };
         if gca.ninputs != mri_inputs.nframes
             || other(&gca.trs, trs)
@@ -1553,14 +1521,8 @@ fn label_volume(
                     g, r.out, r.err, r.env, r.dir, gca, mri_inputs, transform,
                 )?;
             } else {
-                let rows = prior_to_source_rows(
-                    g,
-                    r.out,
-                    r.err,
-                    gca,
-                    transform,
-                    "GCAmapRenormalize",
-                )?;
+                let rows =
+                    prior_to_source_rows(g, r.out, r.err, gca, transform, "GCAmapRenormalize")?;
                 gca_map_renormalize(g, r.out, r.err, r.dir, gca, mri_inputs, &rows)?;
             }
             save_gca(g, r, o, gca);
@@ -1729,15 +1691,7 @@ fn renormalize_align(
     save_gca(g, r, o, gca);
     if let Some(fname) = &o.renormalization_fname {
         let (labels, intensities) = read_renormalization(g, r, fname, "")?;
-        gca_renormalize_intensities(
-            g,
-            r.out,
-            r.err,
-            gca,
-            &labels,
-            &intensities,
-            o.ggca.label,
-        )?;
+        gca_renormalize_intensities(g, r.out, r.err, gca, &labels, &intensities, o.ggca.label)?;
     }
     let _ = r.out.flush();
     Ok(())

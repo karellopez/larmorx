@@ -48,7 +48,11 @@ impl<'a> Labeler<'a> {
         thresh1: f64,
         thresh2: f64,
     ) -> Result<(), Fatal> {
-        let (xs, ys, zs) = (mri_inputs.vg.xsize, mri_inputs.vg.ysize, mri_inputs.vg.zsize);
+        let (xs, ys, zs) = (
+            mri_inputs.vg.xsize,
+            mri_inputs.vg.ysize,
+            mri_inputs.vg.zsize,
+        );
         let voxel_volume = f64::from(sse::mul(sse::mul(xs, ys), zs));
         let size = sse::div(sse::add(sse::add(xs, ys), zs), 3.0);
         let ndilate = nint(io.g, sse::div64(vent_topo_dist, f64::from(size)));
@@ -95,9 +99,9 @@ impl<'a> Labeler<'a> {
                 if vent {
                     let touches = || {
                         s.voxels.first().is_some_and(|v| {
-                            main_segment.as_ref().is_some_and(|m| {
-                                m[labs.ext.at(v.x.into(), v.y.into(), v.z.into())]
-                            })
+                            main_segment
+                                .as_ref()
+                                .is_some_and(|m| m[labs.ext.at(v.x.into(), v.y.into(), v.z.into())])
                         })
                     };
                     if volume > thresh2 || (volume > thresh1 && touches()) {

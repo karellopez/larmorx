@@ -40,6 +40,7 @@ use larmorx_freesurfer_volume::cma::{
 use larmorx_freesurfer_volume::sample::sample_volume_frame;
 
 use crate::covar::covariance_determinant;
+use crate::flat::Flat;
 use crate::gca::{
     GIBBS_NEIGHBORS, Gc1d, Gca, GcaNode, GcaPrior, gca_prior_to_node, gca_source_voxel_to_prior,
     gca_template_point_to_prior, get_prior,
@@ -146,6 +147,13 @@ impl Extent {
         [(v % w) as i32, (v / w % h) as i32, (v / (w * h)) as i32]
     }
 
+    /// Whether the voxel lies at a face of the volume.
+    #[inline(always)]
+    pub fn at_face(&self, v: usize) -> bool {
+        let [x, y, z] = self.xyz(v);
+        x == 0 || y == 0 || z == 0 || x + 1 == self.w || y + 1 == self.h || z + 1 == self.d
+    }
+
     /// `mri->xi[x]`, `yi[y]`, `zi[z]`: the voxel clamped into the volume.
     #[inline(always)]
     pub fn clamped(&self, x: i32, y: i32, z: i32) -> usize {
@@ -165,6 +173,8 @@ pub struct VoxelMap {
     prior: Vec<i32>,
     /// `GCApriorToNode` of every prior point (the index in `gca.nodes`).
     node: Vec<u32>,
+    /// The atlas laid out for the posteriors' lookups (one input).
+    pub(crate) flat: Option<Flat>,
 }
 
 impl VoxelMap {
@@ -191,10 +201,16 @@ impl VoxelMap {
                 }
             }
         }
+        let flat = Flat::new(gca, &Libm::quiet(io.g.mode()));
         let plane = ext.w as usize * ext.h as usize;
         let mut prior = vec![0i32; ext.n()];
         if plane == 0 {
-            return Ok(VoxelMap { ext, prior, node });
+            return Ok(VoxelMap {
+                ext,
+                prior,
+                node,
+                flat,
+            });
         }
         if !transform.is_morph() {
             for (z, part) in prior.chunks_mut(plane).enumerate() {
@@ -211,7 +227,12 @@ impl VoxelMap {
                     }
                 }
             }
-            return Ok(VoxelMap { ext, prior, node });
+            return Ok(VoxelMap {
+                ext,
+                prior,
+                node,
+                flat,
+            });
         }
         let gcam = transform.gcam();
         let fill = |g: &mut Globals, err: &mut dyn Write, z0: usize, part: &mut [i32]| {
@@ -234,7 +255,12 @@ impl VoxelMap {
         let per = (ext.d as usize).div_ceil(nt * 4).max(1);
         if nt <= 1 {
             fill(io.g, io.err, 0, &mut prior)?;
-            return Ok(VoxelMap { ext, prior, node });
+            return Ok(VoxelMap {
+                ext,
+                prior,
+                node,
+                flat,
+            });
         }
         let jobs: Vec<(usize, Globals, &mut [i32])> = prior
             .chunks_mut(per * plane)
@@ -252,7 +278,17 @@ impl VoxelMap {
             let end = prior.len().min((z0 + per) * plane);
             fill(io.g, io.err, z0, &mut prior[z0 * plane..end])?;
         }
-        Ok(VoxelMap { ext, prior, node })
+        Ok(VoxelMap {
+            ext,
+            prior,
+            node,
+            flat,
+        })
+    }
+
+    /// [`Flat`]'s layout of the atlas, for [`Labeler::quick_posterior`].
+    pub fn flat(&self) -> Option<&Flat> {
+        self.flat.as_ref()
     }
 
     /// `getGCAP(gca, mri, transform, x, y, z)`: the voxel's prior; `None` outside the grid.
@@ -283,7 +319,7 @@ impl VoxelMap {
 /// coordinates, narrowed to `float`): `ninputs` values a voxel.
 pub struct Values {
     ninputs: usize,
-    v: Vec<f32>,
+    pub(crate) v: Vec<f32>,
 }
 
 impl Values {
@@ -331,10 +367,7 @@ impl Values {
 
     /// The largest magnitude.
     pub fn largest(&self) -> f64 {
-        self.v
-            .iter()
-            .fold(0.0f32, |m, x| m.max(x.abs()))
-            .into()
+        self.v.iter().fold(0.0f32, |m, x| m.max(x.abs())).into()
     }
 
     #[inline(always)]
@@ -440,6 +473,18 @@ struct Class<'a> {
 #[derive(Default)]
 pub struct Nearest<'a>(HashMap<u64, Option<Class<'a>>>);
 
+/// [`Nearest`] for [`Labeler::quick_posterior`]: the class's index, node after node.
+#[derive(Clone, Default)]
+pub struct NearestIndex(HashMap<u64, Option<u32>>);
+
+/// What a one-input class's log density needs.
+#[derive(Clone, Copy)]
+struct Gauss {
+    mean: f32,
+    var: f32,
+    neg_log_sqrt_det: f64,
+}
+
 /// The atlas, the voxels' map and the inputs' values, for the steps that label.
 pub struct Labeler<'a> {
     pub gca: &'a Gca,
@@ -450,6 +495,8 @@ pub struct Labeler<'a> {
     first: Vec<u32>,
     /// `-log(sqrt(det))` of every node's classes.
     pub(crate) neg_log_sqrt_det: Vec<f64>,
+    /// The classes of a one-input atlas, node after node (empty for another).
+    gauss: Vec<Gauss>,
 }
 
 impl<'a> Labeler<'a> {
@@ -469,6 +516,20 @@ impl<'a> Labeler<'a> {
                 nl.push(-libm.log(sse::sqrt64(det)));
             }
         }
+        let gauss = if map.flat.is_some() {
+            gca.nodes
+                .iter()
+                .flat_map(|n| n.gcs.iter())
+                .zip(&nl)
+                .map(|(gc, &l)| Gauss {
+                    mean: gc.means[0],
+                    var: gc.covars[0],
+                    neg_log_sqrt_det: l,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(Labeler {
             gca,
             map,
@@ -476,7 +537,144 @@ impl<'a> Labeler<'a> {
             libm,
             first,
             neg_log_sqrt_det: nl,
+            gauss,
         })
+    }
+
+    /// The labels of the six neighbours of voxel `v` (clamped at the faces), in FreeSurfer's order.
+    #[inline(always)]
+    pub fn neighbours(&self, labs: &[i32], v: usize) -> [i32; GIBBS_NEIGHBORS] {
+        let e = self.map.ext;
+        let (w, h, d) = (e.w as usize, e.h as usize, e.d as usize);
+        let (r, x) = (v / w, v % w);
+        let (z, y) = (r / h, r % h);
+        let p = w * h;
+        [
+            labs[if x + 1 < w { v + 1 } else { v }],
+            labs[if x > 0 { v - 1 } else { v }],
+            labs[if y + 1 < h { v + w } else { v }],
+            labs[if y > 0 { v - w } else { v }],
+            labs[if z + 1 < d { v + p } else { v }],
+            labs[if z > 0 { v - p } else { v }],
+        ]
+    }
+
+    /// [`Self::voxel_log_posterior`] of voxel `v` as `label` among neighbours of labels `nbrs`,
+    /// for an atlas and inputs that cannot print ([`Labeler::quiet`]): the same operations, on
+    /// [`Flat`]'s tables.
+    #[inline(always)]
+    pub fn quick_posterior(
+        &self,
+        flat: &Flat,
+        near: &mut NearestIndex,
+        v: usize,
+        label: i32,
+        nbrs: &[i32; GIBBS_NEIGHBORS],
+        gibbs_coef: f64,
+    ) -> f64 {
+        let p = self.map.prior[v];
+        if p < 0 || flat.labels_at(p as usize).is_empty() {
+            return if label == Unknown {
+                0.0
+            } else {
+                10.0 * BIG_AND_NEGATIVE
+            };
+        }
+        let p = p as usize;
+        let node = self.map.node[p] as usize;
+        let c = match flat.class(node, label) {
+            Some(c) => c,
+            None => match self.closest_index(flat, near, node, label) {
+                Some(c) => c as usize,
+                None => return 10.0 * BIG_AND_NEGATIVE,
+            },
+        };
+        let g = &self.gauss[c];
+        let x = self.vals.v[v] - g.mean;
+        let lp = g.neg_log_sqrt_det - 0.5 * f64::from(x * x / g.var);
+        lp + (gibbs_coef * flat.neighbours_log(c, node, nbrs) + f64::from(flat.prior_log(p, label)))
+    }
+
+    /// `GCAfindClosestValidGC(gca, xn, yn, zn, label, 0)` of a one-input atlas
+    /// ([`gca_find_closest_valid_gc`]'s search: nothing of it prints then), as the class's index.
+    fn closest_index(
+        &self,
+        flat: &Flat,
+        near: &mut NearestIndex,
+        node: usize,
+        label: i32,
+    ) -> Option<u32> {
+        let key = ((node as u64) << 32) | u64::from(label as u32);
+        if let Some(c) = near.0.get(&key) {
+            return *c;
+        }
+        let gca = self.gca;
+        let dims = [gca.node_width, gca.node_height, gca.node_depth];
+        let (nh, nd) = (dims[1].max(1) as usize, dims[2].max(1) as usize);
+        let at = [
+            (node / (nh * nd)) as i32,
+            (node / nd % nh) as i32,
+            (node % nd) as i32,
+        ];
+        let sq = |a: i32, b: i32| (a - b) * (a - b);
+        let dist_of =
+            |x: i32, y: i32, z: i32| f64::from(sq(x, at[0]) + sq(y, at[1]) + sq(z, at[2])).sqrt();
+        let mut min_dist = f64::from(dims[0] + dims[1] + dims[2]);
+        let mut best: Option<u32> = None;
+        let mut wsize = 1;
+        // a class of the label at each node visited, trained
+        let class = |x: i32, y: i32, z: i32| -> Option<usize> {
+            let n = (x as usize * nh + y as usize) * nd + z as usize;
+            let (a, nl) = (flat.first(n), gca.nodes[n].labels.len());
+            (0..nl).find_map(|k| {
+                (i32::from(gca.nodes[n].labels[k]) == label && gca.nodes[n].gcs[k].ntraining != 0)
+                    .then_some(a + k)
+            })
+        };
+        'rings: loop {
+            for x in (at[0] - wsize).max(0)..=(at[0] + wsize).min(dims[0] - 1) {
+                for y in (at[1] - wsize).max(0)..=(at[1] + wsize).min(dims[1] - 1) {
+                    for z in (at[2] - wsize).max(0)..=(at[2] + wsize).min(dims[2] - 1) {
+                        let dist = dist_of(x, y, z);
+                        if dist < f64::from(wsize - 2) || dist >= min_dist {
+                            continue;
+                        }
+                        if let Some(c) = class(x, y, z) {
+                            best = Some(c as u32);
+                            min_dist = dist;
+                            if fzero(dist - 1.0) {
+                                break 'rings;
+                            }
+                        }
+                    }
+                }
+            }
+            wsize += 2;
+            if wsize > dims[0].max(dims[1]).max(dims[2]) || best.is_some() {
+                break;
+            }
+        }
+        if best.is_none() {
+            // the whole grid, until a class within 1
+            'grid: for x in 0..dims[0] {
+                for y in 0..dims[1] {
+                    for z in 0..dims[2] {
+                        if min_dist <= 1.0 {
+                            break 'grid;
+                        }
+                        let dist = dist_of(x, y, z);
+                        if dist < min_dist
+                            && let Some(c) = class(x, y, z)
+                        {
+                            best = Some(c as u32);
+                            min_dist = dist;
+                        }
+                    }
+                }
+            }
+        }
+        near.0.insert(key, best);
+        best
     }
 
     #[inline(always)]
@@ -636,11 +834,10 @@ impl<'a> Labeler<'a> {
         let [x, y, z] = e.xyz(v);
         for (i, (dx, dy, dz)) in NBR_OFFSETS.into_iter().enumerate() {
             let nbr = labs.v[e.clamped(x + dx, y + dy, z + dz)];
-            let found = c
-                .gc
-                .nbrs
-                .as_ref()
-                .is_some_and(|b| b.of(i).0.iter().any(|&l| i32::from(l) == nbr));
+            let found =
+                c.gc.nbrs
+                    .as_ref()
+                    .is_some_and(|b| b.of(i).0.iter().any(|&l| i32::from(l) == nbr));
             if !found {
                 return false;
             }
@@ -866,26 +1063,27 @@ impl<'a> Labeler<'a> {
             .enumerate()
             .map(|(k, p)| (k * per, io.g.clone(), p))
             .collect();
-        let done: Vec<(bool, Option<(usize, Vec<T>)>)> = team::map(nt, jobs, |(z0, mut tg, part)| {
-            let before = tg.notices.clone();
-            let errno = tg.errno;
-            let old = part.to_vec();
-            let (mut o, mut e) = (Vec::new(), Vec::new());
-            let r = {
-                let mut tio = Io {
-                    g: &mut tg,
-                    out: &mut o,
-                    err: &mut e,
+        let done: Vec<(bool, Option<(usize, Vec<T>)>)> =
+            team::map(nt, jobs, |(z0, mut tg, part)| {
+                let before = tg.notices.clone();
+                let errno = tg.errno;
+                let old = part.to_vec();
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let r = {
+                    let mut tio = Io {
+                        g: &mut tg,
+                        out: &mut o,
+                        err: &mut e,
+                    };
+                    f(self, &mut tio, z0, part)
                 };
-                f(self, &mut tio, z0, part)
-            };
-            let quiet = r.is_ok()
-                && o.is_empty()
-                && e.is_empty()
-                && tg.notices == before
-                && (tg.errno == errno || tg.errno == ERANGE);
-            (tg.errno == ERANGE, (!quiet).then_some((z0, old)))
-        });
+                let quiet = r.is_ok()
+                    && o.is_empty()
+                    && e.is_empty()
+                    && tg.notices == before
+                    && (tg.errno == errno || tg.errno == ERANGE);
+                (tg.errno == ERANGE, (!quiet).then_some((z0, old)))
+            });
         for (erange, redo) in done {
             if erange {
                 io.g.errno = ERANGE;

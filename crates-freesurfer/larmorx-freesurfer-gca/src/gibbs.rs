@@ -22,14 +22,20 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::random::random_number;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_io::mriio::mri_write;
-use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_copy_header};
+use larmorx_freesurfer_mri::mri::{
+    MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc, mri_copy_header,
+};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_volume::cma::MAX_CMA_LABEL;
 use larmorx_freesurfer_volume::order::mri_order_indices;
 
+use crate::flat::Flat;
 use crate::gca::{GIBBS_NEIGHBORS, get_prior};
-use crate::gcalabel::{BIG_AND_NEGATIVE, Extent, Io, Labeler, Labels, Nearest};
+use crate::gcalabel::{
+    BIG_AND_NEGATIVE, Extent, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
+};
 
 /// `MIN_CHANGED`: a pass that changes this many voxels or fewer ends the passes.
 const MIN_CHANGED: i32 = 5000;
@@ -159,12 +165,7 @@ pub fn voxel_permutation(
 
 /// `MRIorderIndices(mri, ..)` of the byte volume `v` as linear indices: the voxels (x outermost,
 /// then y, then z) by value, equal ones in that order.
-pub fn order_by_value(
-    io: &mut Io,
-    v: &[u8],
-    ext: Extent,
-    p: &mut Vec<u32>,
-) -> Result<(), Fatal> {
+pub fn order_by_value(io: &mut Io, v: &[u8], ext: Extent, p: &mut Vec<u32>) -> Result<(), Fatal> {
     let n = ext.n();
     p.clear();
     p.resize(n, 0);
@@ -337,10 +338,7 @@ impl<'a> Labeler<'a> {
                     .min(node.gcs.len());
                 for n in 0..nl {
                     let d = s.class_density(io, ni, n, vals)?;
-                    let p = sse::mul64(
-                        d,
-                        f64::from(get_prior(gcap, i32::from(node.labels[n]))),
-                    );
+                    let p = sse::mul64(d, f64::from(get_prior(gcap, i32::from(node.labels[n]))));
                     if p > max_p {
                         max_p = p;
                     }
@@ -360,6 +358,219 @@ impl<'a> Labeler<'a> {
             Ok(())
         })?;
         Ok(dst)
+    }
+
+    /// One pass of [`Self::reclassify_using_gibbs_priors`] with FreeSurfer's own steps; the voxels
+    /// changed. `probs`: the volume `-write_probs` keeps each visited voxel's posterior in.
+    #[allow(clippy::too_many_arguments)]
+    fn pass(
+        &self,
+        io: &mut Io,
+        near: &mut Nearest<'a>,
+        labs: &mut Labels,
+        order: &[u32],
+        changed: &mut [u8],
+        fixed: Option<&[bool]>,
+        prior_factor: f64,
+        mut probs: Option<&mut Mri>,
+    ) -> Result<i32, Fatal> {
+        let mut nchanged = 0i32;
+        for &v in order {
+            let v = v as usize;
+            if fixed.is_some_and(|f| f[v]) || changed[v] == 0 {
+                continue;
+            }
+            let Some(gcap) = self.map.gcap(self.gca, v) else {
+                continue;
+            };
+            if gcap.nlabels == 1 {
+                continue;
+            }
+            let old_label = labs.v[v];
+            let mut label = old_label;
+            let mut max_posterior = self.voxel_log_posterior(io, near, labs, v, prior_factor)?;
+            let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
+            for &l in &gcap.labels[..nl] {
+                let l = i32::from(l);
+                if l == old_label {
+                    continue;
+                }
+                labs.set(v, l);
+                let p = self.voxel_log_posterior(io, near, labs, v, prior_factor)?;
+                if p > max_posterior {
+                    max_posterior = p;
+                    label = l;
+                }
+            }
+            if label != old_label {
+                nchanged += 1;
+                changed[v] = 1;
+            } else {
+                changed[v] = 0;
+            }
+            labs.set(v, label);
+            if let Some(m) = probs.as_deref_mut() {
+                let [x, y, z] = labs.ext.xyz(v);
+                let p = -max_posterior as f32;
+                mri_set_vox_val(io.g, io.err, m, x, y, z, 0, p, 0)?;
+            }
+        }
+        Ok(nchanged)
+    }
+
+    /// The label of voxel `v` with the largest posterior of its prior's (its own first, then a
+    /// larger one), as [`Self::pass`] finds it.
+    #[inline(always)]
+    fn best_label(
+        &self,
+        flat: &Flat,
+        near: &mut NearestIndex,
+        labs: &Labels,
+        v: usize,
+        prior_factor: f64,
+    ) -> i32 {
+        let nbrs = self.neighbours(&labs.v, v);
+        let own = labs.v[v];
+        let mut label = own;
+        let mut max_p = self.quick_posterior(flat, near, v, own, &nbrs, prior_factor);
+        for &l in flat.labels_at(self.map.prior_index(v)) {
+            let l = i32::from(l);
+            if l == own {
+                continue;
+            }
+            let p = self.quick_posterior(flat, near, v, labs.kept(l), &nbrs, prior_factor);
+            if p > max_p {
+                max_p = p;
+                label = l;
+            }
+        }
+        labs.kept(label)
+    }
+
+    /// [`Self::pass`] on [`Self::quick_posterior`]. A voxel at a face is its own neighbour there
+    /// (FreeSurfer's index tables): those take [`Self::face_label`]. On several threads the voxels
+    /// are looked at a block ahead, all with the labels at the block's start, then taken in order: a
+    /// voxel with a neighbour that changed since the block's start is looked at again, so each
+    /// decision reads the labels FreeSurfer's reads.
+    #[allow(clippy::too_many_arguments)]
+    fn quick_pass(
+        &self,
+        threads: usize,
+        flat: &Flat,
+        nears: &mut [NearestIndex],
+        labs: &mut Labels,
+        order: &[u32],
+        changed: &mut [u8],
+        fixed: Option<&[bool]>,
+        prior_factor: f64,
+    ) -> i32 {
+        const BLOCK: usize = 1 << 16;
+        let e = labs.ext;
+        let visited = |v: usize, changed: &[u8]| {
+            changed[v] != 0
+                && !fixed.is_some_and(|f| f[v])
+                && self.map.gcap(self.gca, v).is_some_and(|p| p.nlabels != 1)
+        };
+        let decide = |near: &mut NearestIndex, labs: &Labels, v: usize| {
+            if e.at_face(v) {
+                self.face_label(flat, near, labs, v, prior_factor)
+            } else {
+                self.best_label(flat, near, labs, v, prior_factor)
+            }
+        };
+        let mut nchanged = 0i32;
+        if threads <= 1 {
+            for &v in order {
+                let v = v as usize;
+                if !visited(v, changed) {
+                    continue;
+                }
+                let label = decide(&mut nears[0], labs, v);
+                let new = label != labs.v[v];
+                nchanged += i32::from(new);
+                changed[v] = u8::from(new);
+                labs.v[v] = label;
+            }
+            return nchanged;
+        }
+        // the block a voxel last changed in
+        let mut stamp = vec![0u32; e.n()];
+        let mut block: Vec<(u32, i32)> = Vec::with_capacity(BLOCK);
+        let mut at = 0;
+        let mut round = 0u32;
+        while at < order.len() {
+            block.clear();
+            while at < order.len() && block.len() < BLOCK {
+                let v = order[at];
+                at += 1;
+                if visited(v as usize, changed) {
+                    block.push((v, 0));
+                }
+            }
+            round += 1;
+            let per = block.len().div_ceil(threads).max(1);
+            let jobs: Vec<_> = block.chunks_mut(per).zip(nears.iter_mut()).collect();
+            {
+                let labs = &*labs;
+                team::run(threads, jobs, |(part, near)| {
+                    for b in part {
+                        b.1 = decide(near, labs, b.0 as usize);
+                    }
+                });
+            }
+            for &(v, ahead) in &block {
+                let v = v as usize;
+                let [x, y, z] = e.xyz(v);
+                let moved = NBR_OFFSETS
+                    .iter()
+                    .any(|&(dx, dy, dz)| stamp[e.clamped(x + dx, y + dy, z + dz)] == round);
+                let label = if moved {
+                    decide(&mut nears[0], labs, v)
+                } else {
+                    ahead
+                };
+                let new = label != labs.v[v];
+                if new {
+                    nchanged += 1;
+                    stamp[v] = round;
+                    labs.v[v] = label;
+                }
+                changed[v] = u8::from(new);
+            }
+        }
+        nchanged
+    }
+
+    /// [`Self::best_label`] of a voxel at a face of the volume: its clamped neighbours are the
+    /// voxel itself, whose label is the one tried.
+    fn face_label(
+        &self,
+        flat: &Flat,
+        near: &mut NearestIndex,
+        labs: &Labels,
+        v: usize,
+        prior_factor: f64,
+    ) -> i32 {
+        let e = labs.ext;
+        let [x, y, z] = e.xyz(v);
+        let own = labs.v[v];
+        let at = NBR_OFFSETS.map(|(dx, dy, dz)| e.clamped(x + dx, y + dy, z + dz));
+        let with = |l: i32| at.map(|u| if u == v { l } else { labs.v[u] });
+        let mut label = own;
+        let mut max_p = self.quick_posterior(flat, near, v, own, &with(own), prior_factor);
+        for &l in flat.labels_at(self.map.prior_index(v)) {
+            let l = i32::from(l);
+            if l == own {
+                continue;
+            }
+            let k = labs.kept(l);
+            let p = self.quick_posterior(flat, near, v, k, &with(k), prior_factor);
+            if p > max_p {
+                max_p = p;
+                label = l;
+            }
+        }
+        labs.kept(label)
     }
 
     /// `GCAreclassifyUsingGibbsPriors(mri_inputs, gca, mri_dst, transform, max_iter, mri_fixed, 0,
@@ -391,9 +602,13 @@ impl<'a> Labeler<'a> {
         let mut fixed_flag = fixed.is_some();
         let mut changed = vec![1u8; e.n()];
         // the posterior at the start is used by nothing; its messages are kept
-        if !self.quiet(labs) {
+        let quick = if self.quiet(labs) {
+            self.map.flat()
+        } else {
             self.image_log_posterior(io, labs, prior_factor)?;
-        }
+            None
+        };
+        let mut nears = vec![NearestIndex::default(); io.g.threads.max(1)];
         let mut order: Vec<u32> = Vec::new();
         let mut near = Nearest::default();
         let mut iter = 0i32;
@@ -416,48 +631,28 @@ impl<'a> Labeler<'a> {
                 }
                 None => None,
             };
-            let mut nchanged = 0i32;
-            for &v in &order {
-                let v = v as usize;
-                if fixed.as_ref().is_some_and(|f| f[v]) || changed[v] == 0 {
-                    continue;
-                }
-                let Some(gcap) = self.map.gcap(self.gca, v) else {
-                    continue;
-                };
-                if gcap.nlabels == 1 {
-                    continue;
-                }
-                let old_label = labs.v[v];
-                let mut label = old_label;
-                let mut max_posterior =
-                    self.voxel_log_posterior(io, &mut near, labs, v, prior_factor)?;
-                let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
-                for &l in &gcap.labels[..nl] {
-                    let l = i32::from(l);
-                    if l == old_label {
-                        continue;
-                    }
-                    labs.set(v, l);
-                    let p = self.voxel_log_posterior(io, &mut near, labs, v, prior_factor)?;
-                    if p > max_posterior {
-                        max_posterior = p;
-                        label = l;
-                    }
-                }
-                if label != old_label {
-                    nchanged += 1;
-                    changed[v] = 1;
-                } else {
-                    changed[v] = 0;
-                }
-                labs.set(v, label);
-                if let Some(m) = mri_probs.as_mut() {
-                    let [x, y, z] = e.xyz(v);
-                    let p = -max_posterior as f32;
-                    mri_set_vox_val(io.g, io.err, m, x, y, z, 0, p, 0)?;
-                }
-            }
+            let nchanged = match quick {
+                Some(flat) if mri_probs.is_none() => self.quick_pass(
+                    io.g.threads.max(1),
+                    flat,
+                    &mut nears,
+                    labs,
+                    &order,
+                    &mut changed,
+                    fixed.as_deref().map(|f| f.as_slice()),
+                    prior_factor,
+                ),
+                _ => self.pass(
+                    io,
+                    &mut near,
+                    labs,
+                    &order,
+                    &mut changed,
+                    fixed.as_deref().map(|f| f.as_slice()),
+                    prior_factor,
+                    mri_probs.as_mut(),
+                )?,
+            };
             if let (Some(mut m), Some(name)) = (mri_probs, &snap.write_probs) {
                 let fname = format!("{name}{iter:03}.mgz");
                 let _ = writeln!(io.out, "writing probabilities to {fname}");

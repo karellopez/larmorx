@@ -25,7 +25,9 @@
 
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse;
-use larmorx_freesurfer_gca::gcalabel::{Extent, Ggca, Io, Labeler, Labels, NBR_OFFSETS, Nearest};
+use larmorx_freesurfer_gca::gcalabel::{
+    Extent, Ggca, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
+};
 use larmorx_freesurfer_gca::gibbs::{Place, dilate_marks, erode_marks, voxel_permutation};
 use larmorx_freesurfer_volume::cma::is_wmsa;
 
@@ -33,6 +35,9 @@ use larmorx_freesurfer_volume::cma::is_wmsa;
 pub struct Posteriors<'a> {
     p: Vec<f64>,
     near: Nearest<'a>,
+    index: NearestIndex,
+    /// Whether no posterior can print (`Labeler::quiet`).
+    quiet: bool,
 }
 
 /// The largest difference the roundings can make between two sums of `n` posteriors of at most
@@ -49,6 +54,8 @@ impl<'a> Posteriors<'a> {
         Posteriors {
             p: vec![f64::NAN; ext.n()],
             near: Nearest::default(),
+            index: NearestIndex::default(),
+            quiet: false,
         }
     }
 
@@ -64,7 +71,13 @@ impl<'a> Posteriors<'a> {
         if !p.is_nan() {
             return Ok(p);
         }
-        let p = lab.voxel_log_posterior(io, &mut self.near, labs, v, 1.0)?;
+        let p = match lab.map.flat() {
+            Some(flat) if self.quiet => {
+                let nbrs = lab.neighbours(&labs.v, v);
+                lab.quick_posterior(flat, &mut self.index, v, labs.v[v], &nbrs, 1.0)
+            }
+            _ => lab.voxel_log_posterior(io, &mut self.near, labs, v, 1.0)?,
+        };
         self.p[v] = p;
         Ok(p)
     }
@@ -135,6 +148,7 @@ pub fn gca_relabel_unlikely<'a>(
         dilate_marks(&mut near_flag, e);
     }
     let bound = lab.largest_posterior(labs);
+    post.quiet = bound.is_some();
     let limit = bound.map(|b| margin(((2 * whalf.max(0) + 1) as usize).pow(3), b));
     let mut unchanged = vec![0u8; e.n()];
     let mut order = Vec::new();

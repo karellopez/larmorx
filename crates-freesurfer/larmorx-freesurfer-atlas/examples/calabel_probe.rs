@@ -261,11 +261,7 @@ fn probe(
                 let lb = labeler!();
                 if mrf != 0 {
                     let m = lb.mark_impossible(l);
-                    let _ = writeln!(
-                        out,
-                        "impossible {mrf} {}",
-                        m.iter().filter(|&&b| b).count()
-                    );
+                    let _ = writeln!(out, "impossible {mrf} {}", m.iter().filter(|&&b| b).count());
                     let mut h = Fnv::new();
                     m.iter().for_each(|&b| h.f(f32::from(u8::from(b))));
                     let _ = writeln!(out, "mark {:016x}", h.0);

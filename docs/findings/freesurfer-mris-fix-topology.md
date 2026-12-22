@@ -50,11 +50,19 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   (`mrisCheckSurface`, the statistics, the soap bubble, the counts' line, `MRISremoveRippedSurfaceElements`), and
   `main`'s end (`MRISremoveIntersections`, the Euler line, the writes, `MRISmarkOrientationChanges`, the times). The
   program runs recon-all's `-ga` call whole.
-- Not yet (each ends with `... is not ported yet`, status 1): the greedy search (the default without `-ga`:
-  `mrisRetessellateDefect`, `mrisAddAllDefectFaces`, `mrisOrientRetessellatedSurface`), the random search, `-add`'s
-  `MRISdivideLongEdges`, `-mappings` (`mrisFindOptimalDefectMapping`), `-save`/`-movie` (`savePatch`, the
-  segmentation's and the eliminated vertices' files), `FS_DEBUG_PATCH` naming another defect (`tessellatePatch`),
-  `USE_SOME_VERTICES` (`-retessellation_mode`), the `Gdiag & 0x1000000` snapshots.
+- Relay 76 (fs.defect NEW `greedy`, `divide`, `random`, `somevertices`): the greedy search (the default without
+  `-ga`: `mrisRetessellateDefect` with the identity order and no edge table, `intersectDefectEdges` without a context
+  (always one edge after another), `mrisAddAllDefectFaces`, `mrisOrientRetessellatedSurface`), `-add`'s
+  `MRISdivideLongEdges` (`mrisDivideEdge`, and `mrisDivideEdgeTopologically`, `mrisDivideFace`,
+  `mrisInitializeNeighborhood` of `mrisurf_topology.cpp`, which fs.surf leaves to fs.defect; the distance is `float`:
+  `sqrtss` then `cvtss2sd` in the unit oracle's `mrisurf_defect.cpp.o`), the random search
+  (`mrisComputeRandomRetessellation`), `tessellatePatch` (`-patches 0`, `FS_DEBUG_PATCH` naming another defect, the
+  random search above 200,000 edges), `USE_SOME_VERTICES` (`-variable 1`: `possiblyAddEdgesAndFaces`,
+  `isVertexInsideFace`, `isDiscarded`, `removeVertex`, `updateVertexTriangle`, `possiblyAddNewFaces`, the faces taken
+  back by `mrisRestoreFaceVertexState`).
+- Not yet (each ends with `... is not ported yet`, status 1): `-mappings` (`mrisFindOptimalDefectMapping`),
+  `-save`/`-movie` (`savePatch`, the segmentation's, the eliminated vertices', the defect volumes' and the orientation
+  files), `FREESURFER_intersectDefectEdges_stats` and `_old` with `_new`, the `Gdiag & 0x1000000` snapshots.
 
 ## 2. The checks (relay 72)
 
@@ -154,7 +162,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - In `USE_ALL_VERTICES` mode the crossing edge a test returns is never read (only a discarded end would retry it,
   and nothing is discarded in that mode); `retessellateDefect` counts `nadded` and the longest edge for nothing.
 
-## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1570 so far)
+## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1576 so far)
 
 - FS-1523: `-sphere_smooth` with a negative count: `MRISsmoothOnSphere`'s `while (niters--)` runs about 2^32 rounds.
   Rule B: a clear error by default; `reproduce` stops with the same error (an endless loop is never run).
@@ -212,9 +220,32 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   modes, named.
 - Not registered (no output reads them): `rp.best_fitness` is written, never read; `initial_mri_ll` copies `tp.mri_ll`
   (never written: `TPinit` sets the arrays only), never read; `nfinalvertices` before the first best is 0.
-- Not registered (only reachable on paths not ported yet, P8): `intersectDefectEdges` revising a `GreatArcSet` it
-  never made (`ctx->greatArcSet` NULL after an incomplete overlap list's test with `-edge_table`): a null pointer;
-  the `GreatArcSet` callback reads `vt->v[entry->n]` of a vertex `removeVertex` emptied (`-retessellation_mode`).
+- FS-1571 (relay 75, larmorx-io's CTN conditions): see `ctn-dicom.md`.
+- FS-1572 (relay 76): `USE_RANDOM_TOPOLOGY_CORRECTION` alone makes every search the random one, but only `-random <n>`
+  sets `parms->niters` (-1 by default): `while (niters <= parms->niters)` never runs, `rp.best_ordering` (`malloc`) is
+  never written and becomes the patch's order. Measured (`validation/probes/fs-fix-topology/env_cases.py`, the golden
+  sphere): the official build prints `0 (out of 10) vertices were eliminated from retessellated patch` and `best patch
+  # is 0 - total number of generated patches -1` and ends with a segmentation fault (status 139), 3 of 3 runs. Class a
+  (memory never written); rule B: an error in both modes, named (as FS-1570).
+- FS-1573 (relay 76): `possiblyAddNewFaces` subtracts from its walk's place `n` the neighbours of `vno1` that
+  `updateVertexTriangle` removed, wherever they were in the list: `n` can fall below -1 and `v->v[n]` reads before the
+  list. Class a; larmorx skips those places in both modes, noted (not met on the cases run).
+- FS-1574 (relay 76): `possiblyIntersectingGreatArcs_callback` reads `vertices_topology[entry->vno].v[entry->n]` (for the
+  `old_firstHit` comparison, which needs both ways) after every `isHit`, unconditionally; `removeVertex` (`-variable 1`)
+  leaves a removed vertex with `v` NULL, and its arcs stay in the set until the context is revised. Found with gdb on
+  the official binary (ds000228 classic rh, `-ga -variable 1`: SIGSEGV at the callback's `mov (%rdx,%r9,1),%edx` after
+  `mov 0x18(%rsi,%rdx,1),%rdx`, the `v` pointer). Class a (a null pointer); larmorx goes on by default (the value read
+  decides nothing), `reproduce` status 139: the four `-ga -variable 1` cases (ds000005 and ds000228 classic, both
+  hemispheres) then give the official build's exit status and both streams.
+- FS-1575 (relay 76): `possiblyAddNewFaces` (`-variable 1`) calls `mrisAddFace` without `mrisCanAttachFaceToVertices`,
+  whose `cheapAssert` (mrisurf_deform.cpp:5455) then ends the program on real surfaces (ds000005 classic, both
+  hemispheres, defect 0). Class a; kept (FS-03's statuses), rule D: no correction measured (no pipeline uses
+  `-variable`).
+- FS-1576 (relay 76): with `-edge_table 1` the edges of complete overlap lists are tested by
+  `intersectDefectConvexHullEdges` (no context), but an added edge still marks the pass's context obsolete; the first
+  edge of an incomplete list (more than `MAX_EDGES` crossings) after that finds `greatArcSet` NULL and `obsoleted`
+  set, so it revises a set never made (`insertGreatArc(NULL, ...)`). Class a (a null pointer); larmorx makes the set
+  by default, `reproduce` status 139. Not met on the cases run (no defect with an incomplete list).
 
 ## 5. Threads
 
@@ -268,3 +299,23 @@ lines; paths, times and notices aside), 7,252 s in all against FreeSurfer's reco
 bit, after which the search may keep another patch: the same surface as `reproduce` on 24 of 36 steps, another
 retessellation on 12 (the vertex counts differ by 5 to 209 of 76,000 to 166,000: ds000005 v8 both hemispheres,
 ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v8 lh, ds005454's six steps but v8 lh).
+
+## 6. The other searches and the division (relay 76)
+
+- The program's default (the greedy search, then `-add`'s division of long edges at 12, 6, 3 and 1.5 mm) on the 36
+  recorded steps' inputs (`validation/probes/fs-fix-topology/greedy.py`: each step's subject rebuilt, its five inputs
+  copied, the recorded command without `-ga` run by the official program through the oracle-output cache and by the
+  port): see the counts below; ds000005 classic lh: official 20.1 s, the port 15.9 s (one thread).
+- Golden (`tests/mris_fix_topology_greedy_golden.rs`): the greedy search with `-noadd` gives the official program's
+  outputs on the sphere with a handle; the default's division needs more vertices than the corrected surface has room
+  for (half as many again as it keeps: `MRISremoveRippedSurfaceElements`' `MRISoverAlloc(1.5 n)`) and ends with
+  `mrisDivideEdgeTopologically`'s `cheapAssert` (line 2277), as FreeSurfer's (status 139; larmorx's default 1, FS-03).
+  FreeSurfer's `assertFailed` flushes standard output (diag.cpp 86); the port's did not, so a crash lost the assertion's
+  lines: fixed in fs.core (`diag::assert_failed`).
+- The extra cases (`prog.py --extra --compare`): 34, all the same as the official program (the 18 of relay 75; `-ga
+  -add`; `-patches 0`; the greedy search with `-noadd` verbose, low verbose, with warnings, `-wi -suffix .g`,
+  `-correct_defect 0`, `-int -smooth 1`; the random search with 0, 3, 2 (low verbose) and 1 (no volume term, seed 7)
+  reorderings; `-variable 1` short, with `-patches 0`, recon-all's whole search low verbose, and the random search).
+  The environment's cases (`env_cases.py`): `FS_DEBUG_PATCH=1` and `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2` the same.
+- `-ga -variable 1` on four recorded steps (`greedy.py --ga --args "-variable 1"`): the official build crashes on all
+  four (FS-1574, FS-1575); the port's `reproduce` gives the same statuses and streams.

@@ -234,7 +234,7 @@ original surface; smoothed in step 8), temporary, current.
    weights for the rest of the run; each prints `setting <qcurv|curv|mri|unmri> = <value %2.3f>` on standard error
    (§5: FS-1561, the value printed).
 2. **Debugging switches**: with `FS_DEBUG_PATCH` (`atoi`) other than the number of defects searched before this one,
-   this defect gets no patches (tessellated once in the table's order: not ported yet); when equal,
+   this defect gets no patches (tessellated once in the table's order: §4f.4); when equal,
    `FS_DEBUG_PATCH_N` (`atoi`) is printed as `terminating after <n>th best tessellation` (standard error).
 3. **Limits**: 10 patches and 10 unchanged generations (`-niters`/`-max_patches`/`-max_unchanged` change them), 1000
    edges. Above 200,000 table edges `An extra large defect has been detected...` then three lines of advice on
@@ -502,6 +502,76 @@ topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the whi
 <%2.1f> minutes`, `FSRUNTIME@ mris_fix_topology <hemi> <%7.4f> hours <threads> threads`, `#VMPC# mris_fix_topology
 VmPeak  <kB>`; status 0.
 
+## 4f. The other searches and the division of long edges (relay 76)
+
+1. **The greedy search** (the default; `-ga`, `-optimize`, `-genetic` and `-random` choose another): per defect, after
+   `CORRECTING DEFECT ...` (no defect statistics), the table's edges in its order (by length, §3) each considered once:
+   an edge already in the corrected surface (other than one of the original tessellation) is skipped; otherwise it is
+   added (a new edge of the two vertices) unless it crosses an edge of the corrected surface that starts at a kept
+   defect vertex or a convex-hull vertex (those vertices in the defect's order, then the hull's; at each, its
+   neighbours in order; edges sharing a vertex with it skipped; the crossing test of §4b, on the canonical
+   positions). No `After retessellation of defect` line. With `FREESURFER_intersectDefectEdges_stats` in the
+   environment: not ported yet (a clear message, status 1).
+2. **Its faces**, once after every defect is done (before the face lists' check of §4e): for each defect, its kept
+   vertices then its border vertices (on the corrected surface; one with no place there skipped); at each such vertex
+   `a`, for each neighbour `b` in order and each other neighbour `c` in order: a face `(a, b, c)` is added when `b`
+   and `c` are neighbours, the three are not yet a face, and no other vertex lies inside their triangle on the sphere
+   (the test of §4b's faces). A face is appended to the face list and to each corner's faces (§4b's face addition, which
+   also turns it to point away from the canonical centroid).
+3. **Its orientation**, after `tessellation finished, orienting corrected surface...`: on the canonical (spherical)
+   positions with their metric properties, each face in turn whose normal (`float`: the cross product of (corner 2 -
+   corner 1) and (corner 3 - corner 1), each component `a[1] b[2] - b[1] a[2]` style) has a negative dot product with
+   the sum of its three corners (`float`, summed in order) gets its second and third corners swapped (each corner's place
+   in its face list updated). Metric properties again; then on standard output `vertex <vno> seems to have inverted
+   normal!` for each vertex whose normal points against its position, and for each of its faces `face <fno> seems to
+   have negative area!` (a negative area) and, for each corner, `face <fno> seems to have inverted normal!` when the
+   face's normal at that corner (§4b's corner normal) points against the vertex. Marks cleared; the current positions
+   back; metric properties.
+4. **The table's order alone** (`-patches 0`; `FS_DEBUG_PATCH` naming another defect; the random search with more than
+   200,000 edges): with the verbose diagnostic `tessellating patch....` (standard error); the patch made once with the
+   table's edges in order (§4b's retessellation, no crossing lists), its faces found and oriented, smoothed and
+   matched (§4c); vertices of no final edge discarded (ripped), marks cleared; `done` with the verbose diagnostic.
+5. **The random search** (`-random <n>`; or `USE_RANDOM_TOPOLOGY_CORRECTION` in the environment, which leaves the
+   count at -1: §5 FS-1572): at the first defect the weights of §4b.1 from the environment, printed on standard
+   output; the table without crossing lists; the defect volumes (§4b); then for `i` from 0 to `n`: `iteration <i>` on
+   standard error every 100th; from the second on the order shuffled: 11 passes, each place `j` in turn swapped with
+   place `nint(randomNumber(0, nedges - 1))` (the run's generator, §4b); the patch scored (§4c); the first and every
+   strictly better one kept (`new optimal fitness found at <i>: <fitness %2.4f>` on standard output; with
+   `-verbose_low` its statistics). Then `0 (out of <n>) vertices were eliminated from retessellated patch` and `best
+   patch # is <i> - total number of generated patches <n>` (standard error), the kept order and vertex states taken
+   back, scored again (`Warning - incorrect dp selected!!!!(<f> >= <f> ) ` when different), the patch made for good,
+   faces found and oriented, smoothed and matched; vertices of no final edge discarded, marks cleared. `-save` with
+   it: not ported yet.
+6. **Some of the defect's vertices** (`-variable 1` after any `-ga`, which resets it): a patch's edges are added by the
+   kinds of their ends (inside, edge, triangle; a border vertex counts as a triangle vertex): inside with triangle: the
+   inside vertex is discarded when it lies inside one of the other's faces on the sphere (the face's three edges each
+   seen through the plane of the origin and its midpoint: the vertex on the same side as the opposite corner for all
+   three; any corner outside the defect: not inside), else the edge is added and it becomes an edge vertex; inside with
+   inside or edge: added, both edge vertices; edge with edge, or triangle with triangle: added, then every triangle it
+   closes with a common neighbour not outside the defect and not yet a face is added (its corners become triangle
+   vertices, and each non-triangle neighbour of its three corners that lies inside it is removed: its edges taken from
+   its neighbours, which become inside vertices when left with none; it becomes discarded); edge with triangle: the edge
+   vertex removed when inside one of the other's faces, else added with its triangles. The faces made this way are
+   taken back at the end of the patch (the edges stay). FreeSurfer's official build crashes in this mode on real
+   surfaces (§5: FS-1574, FS-1575).
+7. **The division of long edges** (`-add`, the default without `-ga`, which sets `-noadd`), after `after topology
+   correction, eno=...` on the original positions: for the lengths 12, 6, 3 and 1.5 mm in turn, passes until one adds
+   nothing; a pass visits every vertex not ripped in order, the ones it adds included, and at each its neighbours in
+   order: a neighbour farther than the length (the distance in `float`: the squared differences summed in x, y, z order
+   and the square root rounded to `float`) gets the edge divided. Dividing `a`-`b`: a new vertex (the next number); with
+   `DIAG_SHOW` and verbose `dividing edge <a> --> <b>`; each face of `a` that holds `b`, in `a`'s face order, split in
+   two: the face keeps `a` with the new vertex in `b`'s place, and a new face (appended, in that order) holds `b` with
+   the new vertex in `a`'s place; `b`'s face list names the new face instead; the third corner gets the new vertex
+   appended to its neighbours (its longer rings dropped) and the new face to its faces. In `a`'s neighbours `b` becomes
+   the new vertex, and in `b`'s `a`. The new vertex's faces: the old faces then the new ones; its neighbours: for each
+   of its faces in that order, the corner before it and the corner after it, each once; each new or changed
+   neighbourhood back to size 1 (marks of the vertex and its ring cleared). The new vertex is the midpoint (`float`,
+   `(p + q) / 2`) in every position set (current, temporary, inflated, pial, canonical, `od`, original) and in `val`.
+   The corrected surface has room for half as many vertices and faces again as it kept: past it the program ends with
+   `ASSERTION FAILED: <build>/utils/mrisurf_topology.cpp:2277 !(v1->ripflag || v2->ripflag || mris->nvertices >=
+   mris->max_vertices || mris->nfaces >= (mris->max_faces - 1))` on both streams and ` break <build>/utils/diag.cpp:85`
+   on standard output (FreeSurfer: status 139; larmorx: 1, `reproduce` 139).
+
 ## 5. Failures, defects and their switches (so far)
 
 `larmorx_core::defects`: FS-1523 (`-sphere_smooth` negative: FreeSurfer smooths for about 2^32 rounds; larmorx: a
@@ -519,9 +589,14 @@ smoothing: kept), FS-1564 (the remaining parents' weights not relative to the be
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
 FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
-an error). Not ported yet (a clear `not ported yet` and status 1): `FREESURFER_intersectDefectEdges_stats`, `_old`
-with `_new`, `-retessellation_mode`, the greedy search (without `-ga`), the random search, `-mappings`, `-save` and
-`-movie`, `-add`'s division of long edges, `FS_DEBUG_PATCH` naming another defect, the diagnostic snapshots. The joint
+an error), FS-1571 (a condition message of 256 to 1,023 bytes, as when a long folder's existing file is identified:
+FreeSurfer aborts; larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
+an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; larmorx skips those places), FS-1574
+(`-variable 1`: the crossing test reads a removed vertex's missing neighbour list: FreeSurfer crashes; larmorx goes on,
+`reproduce` status 139), FS-1575 (`-variable 1`: a face added that its vertices cannot take: the assertion, kept),
+FS-1576 (`-edge_table 1`: the crossing test's arc set revised before it was made: FreeSurfer crashes; larmorx makes it,
+`reproduce` status 139). Not ported yet (a clear `not ported yet` and status 1): `FREESURFER_intersectDefectEdges_stats`
+and `_old` with `_new`, `-mappings`, `-save` and `-movie`, the diagnostic snapshots. The joint
 histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <nint(val)>)` and status 1 when
 `nint(val2)` is negative or above 255, `val2bak` is negative (any negative value) or `nint(val2bak)` is above 255.
 
@@ -539,6 +614,13 @@ histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <n
   equal to the recorded ones (the surface's provenance aside), the messages equal to recon-all.log's (as multisets of
   lines, paths and times aside) **(observed: the replica 36 of 36)**. A clean room is judged on the surface against
   FreeSurfer's own spread (the search's path changes with the last bit of a fitness).
+- The program's default (the greedy search and the division) on the 36 recorded steps' inputs (the recorded command
+  without `-ga`): the four outputs and both streams equal to the official program's **(observed: the replica 36 of
+  36, see the findings)**; `-ga -variable 1` on four of them: the official build crashes on each (two assertions, two
+  segmentation faults).
+- Black-box runs with the environment (`FS_DEBUG_PATCH=1`, `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2`) on the golden inputs:
+  equal to the official program **(observed)**; `USE_RANDOM_TOPOLOGY_CORRECTION` alone: the official build crashes
+  (status 139) after `best patch # is 0 - total number of generated patches -1` **(observed, 3 of 3)**.
 - Black-box golden runs: a sphere of 98 vertices with a handle (a tube of six triangles between two nearby triangles,
   genus 1) as white (radius 9), inflated (13.5) and sphere (100) surfaces, with 32^3 brain and white-matter volumes:
   recon-all's call with `-niters 3 -patches 4` gives one defect of 10 vertices, `After retessellation of defect 0

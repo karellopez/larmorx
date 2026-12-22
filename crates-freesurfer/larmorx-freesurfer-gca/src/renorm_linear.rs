@@ -483,7 +483,7 @@ pub(crate) fn linear_structure(
             if !is_gm(l) {
                 if st.expanded_ventricles && is_lat_ventricle(l) {
                     crate::renorm_ventricles::initialize_ventricle_alignment(
-                        g, out, err, env, dir, &seg, mri, &mut m_l, border, l,
+                        g, out, err, env, dir, &seg, mri, &mut m_l, border, l, diag_base,
                     )?;
                 }
                 m_l = mri_farid_align_images(g, out, err, &seg, mri, Some(m_l))?;

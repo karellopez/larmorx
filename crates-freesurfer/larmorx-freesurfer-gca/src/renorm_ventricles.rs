@@ -38,6 +38,7 @@ use larmorx_freesurfer_volume::labels::{mri_count_nonzero_in_nbhd, mri_count_thr
 use larmorx_freesurfer_volume::mriset::mri_erode;
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume};
 use larmorx_freesurfer_volume::voxlist::vlst_create;
+use larmorx_freesurfer_volume::xform::mri_linear_transform;
 
 /// `WSIZE`: the window of [`expand_ventricle`].
 const WSIZE: i32 = 7;
@@ -407,10 +408,40 @@ fn rotation(g: &mut Globals, angle: f64, which: i32) -> Result<Matrix, Fatal> {
     crash(matrix_alloc_rotation(g, &mut o, &mut e, 4, angle as f32, which)?.into_new())
 }
 
+/// `DIAG_WRITE`'s volumes of a search: the source moved by the transform so far.
+struct Snapshot<'a> {
+    env: &'a Environment,
+    dir: Option<&'a Path>,
+    base: String,
+}
+
+impl Snapshot<'_> {
+    fn write(
+        &self,
+        g: &mut Globals,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        source: &Mri,
+        m: &Matrix,
+        what: &str,
+    ) -> Result<(), Fatal> {
+        let mut moved =
+            crash(mri_linear_transform(g, out, err, source, None, Some(m))?.into_new())?;
+        let name = format!("{}_{what}.mgz", self.base);
+        let _ = writeln!(out, "writing snapshot to {name}");
+        let intent = MGZ_INTENT_UNKNOWN;
+        mri_write(
+            g, out, err, self.env, self.dir, &mut moved, &name, None, intent,
+        )?;
+        Ok(())
+    }
+}
+
 /// `MRIcomputeOptimalLinearXform(mri_source, mri_target, m_L, <the spans>, nreductions, base, 0)`:
 /// every combination of the spans' scales, rotations and translations before `m`, the best one
 /// (the first with the largest [`likelihood`] so far) multiplied into `m`; again until no better one is
-/// found, then in halved spans, `nreductions` times.
+/// found, then in halved spans, `nreductions` times. `diag`: the volumes `DIAG_WRITE` leaves.
+#[allow(clippy::too_many_arguments)]
 fn compute_optimal_linear_xform(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -419,6 +450,7 @@ fn compute_optimal_linear_xform(
     m: &mut Matrix,
     [mut angle, mut scale, mut trans]: [Span; 3],
     nreductions: i32,
+    diag: Option<&Snapshot>,
 ) -> Result<(), Fatal> {
     let (_, centre) = center_of_mass(g, err, mri_source, 0)?;
     let mut c = Centred {
@@ -452,7 +484,10 @@ fn compute_optimal_linear_xform(
         mri_target,
     )?;
     let mut best = likelihood(g, err, &source, &target, m, false, 1.0)?;
-    let mut nreduced = 0;
+    if let Some(s) = diag {
+        s.write(g, out, err, mri_source, m, "init")?;
+    }
+    let (mut nreduced, mut round) = (0, 0);
     let nt = g.threads.max(1);
     while nreduced <= nreductions {
         let mut d = scale.delta();
@@ -547,6 +582,10 @@ fn compute_optimal_linear_xform(
             mt.set_relt(i as i32 + 1, 4, x as f32);
         }
         *m = times(g, &mt, &srl)?;
+        if let Some(s) = diag {
+            s.write(g, out, err, mri_source, m, &format!("iter{round}"))?;
+        }
+        round += 1;
         if better {
             continue;
         }
@@ -592,6 +631,7 @@ pub(crate) fn initialize_ventricle_alignment(
     m: &mut Matrix,
     border: i32,
     label: i32,
+    diag_base: Option<&str>,
 ) -> Result<(), Fatal> {
     let _ = writeln!(
         out,
@@ -632,6 +672,11 @@ pub(crate) fn initialize_ventricle_alignment(
         let pi2 = sse::mul64(2.0, std::f64::consts::PI);
         sse::div64(sse::mul64(pi2, d), 360.0) as f32
     };
+    let diag = diag_base.map(|b| Snapshot {
+        env,
+        dir,
+        base: format!("{b}_label{label}"),
+    });
     let span = |min: f32, max: f32, steps: f32| Span { min, max, steps };
     for (a, scale, t) in [(20.0, [0.75, 1.5], 10.0), (5.0, [0.8, 1.2], 5.0)] {
         let (n, k) = if a > 10.0 { (4.0, 4) } else { (3.0, 3) };
@@ -647,6 +692,7 @@ pub(crate) fn initialize_ventricle_alignment(
                 span(-t, t, 3.0),
             ],
             k,
+            diag.as_ref(),
         )?;
     }
     Ok(())

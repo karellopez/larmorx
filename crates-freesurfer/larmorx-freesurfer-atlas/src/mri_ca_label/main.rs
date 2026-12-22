@@ -1960,7 +1960,7 @@ fn label_volume(
                 )?;
             }
             // GCAmarkImpossible and fix_putamen (its threshold is below 0: it returns at once)
-            // change nothing; the marks are written with DIAG_WRITE only (-debug)
+            // change nothing; the marks are written with DIAG_WRITE only (-debug), below
             if lab.marks_read_no_statistics(&labs) {
                 g.notices.add(
                     &FS_1425,
@@ -1969,6 +1969,15 @@ fn label_volume(
                 if g.notices.reproduce() {
                     return Err(Fatal::Exit(SEGFAULT));
                 }
+            }
+            if g.gdiag & DIAG_WRITE != 0 {
+                let marks = lab.mark_impossible(&labs);
+                let mut m = mri_clone(g, r.out, r.err, &mri, None)?.unwrap_new();
+                for v in (0..marks.len()).filter(|&v| marks[v]) {
+                    let [x, y, z] = e.xyz(v);
+                    mri_set_vox_val(g, r.err, &mut m, x, y, z, 0, 1.0, 0)?;
+                }
+                write(g, r, &mut m, "gca_imp.mgz")?;
             }
         } else if o.renormalize_iter > 0 {
             if o.renormalize_new {

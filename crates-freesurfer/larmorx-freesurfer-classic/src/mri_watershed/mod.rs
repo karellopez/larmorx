@@ -6,6 +6,7 @@
 //! functions ([`atlas`]), the watershed's first steps ([`presort`]) and the strip's driver
 //! ([`strip`]).
 
+pub mod analyze;
 pub mod atlas;
 pub mod main;
 pub mod presort;

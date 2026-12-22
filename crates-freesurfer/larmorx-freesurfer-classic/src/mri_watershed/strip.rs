@@ -4,9 +4,8 @@
 //! The skull strip's driver (`mri_watershed/mri_watershed.cpp`): `MRIstripSkull` (1681-1928)
 //! and `Watershed` (1942-1975).
 //!
-//! State of the port (track G, relay 1): the steps up to `Pre_CharSorting` (the global minimum
-//! and the seeds); the watershed's sorting (`CharSorting`), its analysis (`Analyze`,
-//! `PostAnalyze`), the template deformation and the surfaces end with FreeSurfer's context and
+//! State of the port (track G, relay 1): the steps up to `Analyze` (the global minimum, the
+//! seeds, the sorting and the basins); `PostAnalyze`, the template deformation and the surfaces end with FreeSurfer's context and
 //! "is not ported yet" (`docs/freesurfer/queue.md` 3.6-03 to 3.6-06).
 
 use std::io::Write;
@@ -15,6 +14,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
 
+use super::analyze::{analyze, char_sorting};
 use super::atlas::mri_weight_atlas;
 use super::main::{Run, copy_new, error};
 use super::presort::{allocation, analyze_t1_volume, pre_char_sorting};
@@ -85,6 +85,14 @@ pub fn watershed_prelude(
         "\n      preflooding height equal to {} percent",
         parms.hpf
     );
+    let sorted = char_sorting(v);
+    let _ = write!(r.out, "\ndone.");
+    let _ = write!(r.out, "\nAnalyze...\n");
+    analyze(g, r.out, parms, v, &sorted);
+    drop(sorted);
+    let _ = write!(r.out, "\ndone.");
+    hook(r, "analyze", 0, parms, v, mri_orig);
+    let _ = write!(r.out, "\nPostAnalyze...");
     hook(r, "end", 0, parms, v, mri_orig);
     Ok(0)
 }
@@ -112,8 +120,8 @@ pub fn mri_strip_skull(
         g,
         r.err,
         ERROR_BADPARM,
-        "mri_watershed: the watershed's sorting (CharSorting) and the steps after it are not \
-         ported yet (larmorx)",
+        "mri_watershed: the watershed's post-analysis (PostAnalyze) and the steps after it are \
+         not ported yet (larmorx)",
     )?;
     Ok(None)
 }

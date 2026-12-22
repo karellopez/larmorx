@@ -153,6 +153,13 @@ static int ws_unit_hook(STRIP_PARMS *parms, MRI_variables *MRI_var) {
   unit::dump("presort", ret, parms, MRI_var);
   if (ret == -1) return -1;
   fprintf(stdout, "\n      preflooding height equal to %d percent", parms->hpf);
+  CharSorting(MRI_var);
+  fprintf(stdout, "\ndone.");
+  fprintf(stdout, "\nAnalyze...\n");
+  Analyze(parms, MRI_var);
+  fprintf(stdout, "\ndone.");
+  unit::dump("analyze", 0, parms, MRI_var);
+  fprintf(stdout, "\nPostAnalyze...");
   unit::dump("end", 0, parms, MRI_var);
   exit(0);
 }

@@ -7,7 +7,7 @@
 # copy of each recorded run's T1.mgz and talairach_with_skull.lta (<run>: a folder of
 # <workspace>/oracles/freesurfer-8.2.0/runs/); standard output compared: SAME or the differing lines.
 # The heap usage line of the largest-component search (the process's own data size: FreeSurfer's
-# and the port's differ by design) is masked. With WS_ARGS set, its words are the whole call instead (nu.mgz and orig.mgz are copied too).
+# and the port's differ by design) and the main basin's printed size (FS-1656) are masked. With WS_ARGS set, its words are the whole call instead (nu.mgz and orig.mgz are copied too).
 # Run it boxed; one thread each.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -39,7 +39,10 @@ nb.save(nb.MGHImage(a, i.affine, i.header), sys.argv[2])' "$d/nu.mgz" "$d/dim.mg
   (cd "$d" && env FS_DISABLE_LANG=1 OMP_NUM_THREADS=1 FREESURFER_HOME="$fsh" \
     FS_LICENSE="${FS_LICENSE:-/usr/local/freesurfer/license.txt}" "$unit" "${args[@]}" > fs.txt 2> fs.err; echo "fs status $?" >> fs.err)
   (cd "$d" && env FS_DISABLE_LANG=1 OMP_NUM_THREADS=1 FREESURFER_HOME="$fsh" "$port" "${args[@]}" > port.txt 2> port.err)
-  for f in fs port; do sed -i -E 's/heap usage = [0-9]+ Kbytes/heap usage = N Kbytes/' "$d/$f.txt"; done
+  # the main basin's printed size holds a heap address per seed in FreeSurfer (FS-1656): masked
+  for f in fs port; do sed -i -E -e 's/heap usage = [0-9]+ Kbytes/heap usage = N Kbytes/' \
+    -e 's/main basin size= *[0-9]+ voxels/main basin size=N voxels/' \
+    -e 's/^( +)= [0-9]+ mmm3 = [0-9.]+ cm3/\1= N mmm3 = N cm3/' "$d/$f.txt"; done
   if cmp -s "$d/fs.txt" "$d/port.txt" && grep -q '^UNIT end' "$d/fs.txt"; then
     echo "$run: SAME ($(grep -c '^UNIT ' "$d/fs.txt") UNIT lines; $(grep '^UNIT var' "$d/fs.txt" | tail -1 | cut -c10-))"
   elif cmp -s "$d/fs.txt" "$d/port.txt"; then

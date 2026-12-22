@@ -7,7 +7,8 @@
 //! fs.gca's small case (`tests/careg/probe.rs`, `small_inputs`) as it is and with neighbour
 //! statistics and noise (`tests/calabel/inputs.rs`), and for the case with structures to align
 //! (`mapren_inputs`, its transform 1.1 about the middle) with recon-all's options and a snapshot
-//! after every step; recorded by `validation/probes/fs-calabel/program.py --pins` on Linux x64 from
+//! after every step, without the renormalization (`-read_renorm`) and, ignored by default for its
+//! time, with it; recorded by `validation/probes/fs-calabel/program.py --pins` on Linux x64 from
 //! the official program at one thread (2026-12-22), against the port's `reproduce` at 1 thread and
 //! its default at 3 (one answer for any count).
 
@@ -143,22 +144,70 @@ fn neighbour_statistics_give_the_official_labels() {
     );
 }
 
+/// The case with structures to align (`mapren_inputs`) with neighbour statistics and noise, and its
+/// transform 1.1 about the volume's middle (`mapren_mid.lta`, fs-careg's `program.py`).
+fn aligned_inputs(d: &Path) {
+    probe::mapren_inputs(d);
+    inputs::add_statistics(Some(d), "mapren.gca", "mapren_s.gca");
+    inputs::add_noise(Some(d), "mapren.mgh", "mapren_s.mgh");
+    let lta = std::fs::read_to_string(d.join("mapren.lta")).expect("the transform");
+    let old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n";
+    assert!(lta.contains(old));
+    let mid = "1.1 0.0 0.0 -1.6\n0.0 1.1 0.0 -1.6\n0.0 0.0 1.1 -1.6\n";
+    std::fs::write(d.join("mapren_mid.lta"), lta.replace(old, mid)).expect("written");
+}
+
 #[test]
+fn recon_all_options_without_the_renormalization_give_the_official_labels_at_every_step() {
+    const FIRST: &str = "e7a999d5886d18998ae73c2f81c6c67b10545f4b6e06e0facb4cd661c362e10c";
+    const AFTER: &str = "dc64495c66cd2335e6999f669afe84a90c0e2aa33b793bcfced8c00acdc91a73";
+    check(
+        aligned_inputs,
+        &[
+            "-w",
+            "2",
+            "snap",
+            "-read_renorm",
+            "mapren_s.gca",
+            "-relabel_unlikely",
+            "5",
+            ".3",
+            "-prior",
+            "0.5",
+            "-align",
+            "mapren_s.mgh",
+            "mapren_mid.lta",
+            "mapren_s.gca",
+            "out.mgz",
+        ],
+        "0d3f8b08f335e685bf89b2afb3a891f1baacdda7194f0b24d8a8ed6694dc1674",
+        &[
+            (
+                "out.mgz",
+                "51c0b3be910a9940b0dad990540ed56105e37e6e91162bdaada9bbb07c193ed6",
+            ),
+            (
+                "snap_pre.mgz",
+                "a51f982edca4c97c214aa18e0e98099737e9687de264c24c2e87cf0bccb8571e",
+            ),
+            ("snap_cortex.mgz", FIRST),
+            ("snap000.mgz", FIRST),
+            ("snap001.mgz", AFTER),
+            ("snap_iter1.mgz", AFTER),
+            ("snap_un.w2.mgz", AFTER),
+            ("snap_un.w1.mgz", AFTER),
+            ("snap_post.mgz", AFTER),
+        ],
+    );
+}
+
+#[test]
+#[ignore = "half a minute a run in a debug build (the structures' alignment, which mri_ca_register's tests cover)"]
 fn recon_all_options_give_the_official_labels_at_every_step() {
     const FIRST: &str = "a51f982edca4c97c214aa18e0e98099737e9687de264c24c2e87cf0bccb8571e";
     const AFTER: &str = "cd8ce1169a2bfd525f5aa0cb25148a44b122f04f3cb230d90d5f3f7c9351101e";
     check(
-        |d| {
-            probe::mapren_inputs(d);
-            inputs::add_statistics(Some(d), "mapren.gca", "mapren_s.gca");
-            inputs::add_noise(Some(d), "mapren.mgh", "mapren_s.mgh");
-            // mapren_mid.lta: the matrix 1.1 about the volume's middle (fs-careg's program.py)
-            let lta = std::fs::read_to_string(d.join("mapren.lta")).expect("the transform");
-            let old = "1.0 0.01 0.0 0.4\n-0.01 1.0 0.02 -0.3\n0.0 -0.02 1.0 0.2\n";
-            assert!(lta.contains(old));
-            let mid = "1.1 0.0 0.0 -1.6\n0.0 1.1 0.0 -1.6\n0.0 0.0 1.1 -1.6\n";
-            std::fs::write(d.join("mapren_mid.lta"), lta.replace(old, mid)).expect("written");
-        },
+        aligned_inputs,
         &[
             "-w",
             "2",

@@ -112,6 +112,20 @@ fn window(e: Extent, [x, y, z]: [i32; 3], w: i32, out: &mut Vec<u32>) {
     }
 }
 
+/// How often the window of half width `w` around `c` holds coordinate `u` of an axis of `n` voxels:
+/// once, but at the faces, where the coordinates past them are clamped to.
+fn times(c: i32, w: i32, n: i32, u: i32) -> i32 {
+    if n == 1 {
+        2 * w + 1
+    } else if u == 0 {
+        (w - c).max(0) + 1
+    } else if u == n - 1 {
+        (c + w - u).max(0) + 1
+    } else {
+        1
+    }
+}
+
 /// `GCArelabelUnlikely(gca, mri_inputs, transform, mri, mri, mri_independent_posterior,
 /// prior_thresh, whalf)` on `labs`; `independent`: the first labelling; `post`: the posteriors kept
 /// (still right after a call before it when no label changed in between). Prints `<n> voxels
@@ -178,12 +192,13 @@ pub fn gca_relabel_unlikely<'a>(
                 continue;
             }
             let c = e.xyz(v);
-            let inside = c[0] >= whalf
-                && c[1] >= whalf
-                && c[2] >= whalf
-                && c[0] + whalf < e.w
-                && c[1] + whalf < e.h
-                && c[2] + whalf < e.d;
+            // how often the window holds a voxel (more than once only at the volume's faces)
+            let held = |u: u32| {
+                let p = e.xyz(u as usize);
+                times(c[0], whalf, e.w, p[0])
+                    * times(c[1], whalf, e.h, p[1])
+                    * times(c[2], whalf, e.d, p[2])
+            };
             // the voxels to change (each once: a window at a face holds some of them more often)
             change.clear();
             let (lo, hi) = (c.map(|a| (a - whalf).max(0)), c.map(|a| a + whalf));
@@ -236,13 +251,14 @@ pub fn gca_relabel_unlikely<'a>(
                 for m in &moved {
                     post.p[m.0 as usize] = f64::NAN;
                     if in_window(m.0) {
-                        gain += post.at(io, lab, labs, m.0 as usize)? - m.1;
+                        let after = post.at(io, lab, labs, m.0 as usize)?;
+                        gain += f64::from(held(m.0)) * (after - m.1);
                     }
                 }
-                if inside && gain.abs() > limit {
+                if gain.abs() > limit {
                     gain > 0.0
                 } else {
-                    // the two sums as FreeSurfer adds them (a window at a face holds voxels twice)
+                    // the two sums as FreeSurfer adds them
                     window(e, c, whalf, &mut win);
                     let after = post.mean(io, lab, labs, &win)?;
                     let swap = |post: &mut Posteriors, moved: &mut [(u32, f64)]| {
@@ -274,15 +290,8 @@ pub fn gca_relabel_unlikely<'a>(
                     flag[u as usize] = u8::from(unlikely(labs, u as usize));
                 }
                 unchanged[v] = 0;
-                nchanged += if inside {
-                    change.len() as i32
-                } else {
-                    // FreeSurfer counts a voxel as often as the window holds it
-                    window(e, c, whalf, &mut win);
-                    win.iter()
-                        .filter(|&u| change.binary_search(u).is_ok())
-                        .count() as i32
-                };
+                // FreeSurfer counts a voxel as often as the window holds it
+                nchanged += change.iter().map(|&u| held(u)).sum::<i32>();
             } else {
                 for &u in &change {
                     labs.v[u as usize] = label;

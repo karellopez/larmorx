@@ -112,6 +112,10 @@ CASES: dict[str, tuple[str, list[str], dict[str, str]]] = {
     "average-renorm": ("renorm", ["-A", "1", *R], {}),
     "write": ("renorm", ["-w", "1", "snap", *R], {}),
     "write-recon": ("mapren", ["-w", "2", "snap", *RECON, *MM], {}),
+    # recon-all's options without the renormalization (its atlas read instead) and with a smaller
+    # window, every snapshot
+    "write-read": ("mapren", ["-w", "2", "snap", "-read_renorm", "mapren.gca", "-relabel_unlikely", "5",
+                              *RECON[2:], *MM], {}),
     "write-negative": ("small", ["-w", "-1", "snap", *S], {}),
     "mask": ("small", ["-m", "small.mgh", *S], {}),
     "mask-missing": ("small", ["-m", "no.mgz", *S], {}),
@@ -299,7 +303,7 @@ def difference(a: dict, b: dict, da: Path, db: Path) -> str | None:
 
 
 #: The cases ``tests/mri_ca_label_official.rs`` (the atlas crate's) pins.
-PINNED = ("default", "s-default", "s-write-recon")
+PINNED = ("default", "s-default", "s-write-recon", "s-write-read")
 
 
 def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:

@@ -186,8 +186,8 @@ pre-weight is set (§3.0).
    from `max(2, x - r - 1)` (then pulled back so that it ends by W-2), rows from
    `max(2, y - 2r - 1)` (shifted up, away from the neck), slices like columns (FS-1650 when it
    starts outside). For each voxel of the cube, the mean of the 3 x 3 x 3 block starting at it
-   (offsets 0 to 2, summed in `float` in the order slice offset, row offset... as row u, slice v,
-   column n), divided by 27; where the mean is above 2c and below `Imax - 1`, the variance of the
+   (offsets 0 to 2; the 27 values summed in `float`, the row offset outermost, then the slice
+   offset, then the column), divided by 27; where the mean is above 2c and below `Imax - 1`, the variance of the
    block about it (in `float`, /27), else 1000. Then for each cube voxel not on the cube's faces,
    the mean (in `float`) of the 27 variances around it; the smallest such mean so far (a tie
    included) with a mean of 0 adds the voxel's rounded mean to a white matter sum; the counts and

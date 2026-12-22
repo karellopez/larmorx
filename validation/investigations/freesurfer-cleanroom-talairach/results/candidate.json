@@ -1,0 +1,3007 @@
+{
+ "heads": {
+  "ds000005-sub-01": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.009517646453076383,
+     "disp_p95_mm": 0.017772664136628886,
+     "disp_max_mm": 0.023373729922561797,
+     "etiv_rel": -3.553479583817687e-05,
+     "shift_mm": 0.0010713421488952712,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6248,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       75.0,
+       73.0,
+       35.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 7.3699
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.004893595103013838,
+     "disp_p95_mm": 0.009529964306806228,
+     "disp_max_mm": 0.012408704471200693,
+     "etiv_rel": 9.3008410206874e-06,
+     "shift_mm": 0.0015002136514519523,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6248,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       75.0,
+       73.0,
+       35.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 7.3699
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.0076321213376458535,
+     "disp_p95_mm": 0.013896392724564,
+     "disp_max_mm": 0.018319142867729118,
+     "etiv_rel": 7.680852522384818e-05,
+     "shift_mm": 0.004914404338267722,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6248,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       76.0,
+       74.0,
+       35.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 7.196
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.006260319603198421,
+     "disp_p95_mm": 0.010496925837952626,
+     "disp_max_mm": 0.012842937094090743,
+     "etiv_rel": -1.6743128262608487e-05,
+     "shift_mm": 0.003203545847962695,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6249,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       75.0,
+       73.0,
+       35.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 6.6123
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.015012423295402227,
+     "disp_p95_mm": 0.0313045251396391,
+     "disp_max_mm": 0.040130010061510825,
+     "etiv_rel": 1.8055903425739928e-06,
+     "shift_mm": 0.012394366018478297,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6249,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6248,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       76.0,
+       72.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 7.508
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.008976100840295419,
+     "disp_p95_mm": 0.016902048751884075,
+     "disp_max_mm": 0.021558757381857856,
+     "etiv_rel": -0.00012506943725842934,
+     "shift_mm": 0.007125740172080942,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6249,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       75.0,
+       72.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97565,
+      "atlas_transform_error": 7.5763
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.007313855947672452,
+     "disp_p95_mm": 0.013794607799380177,
+     "disp_max_mm": 0.017907261318534776,
+     "etiv_rel": -2.0111147558288245e-05,
+     "shift_mm": 0.0024092513359967372,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.625,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       75.0,
+       73.0,
+       34.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       8.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 6.7131
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       75.0,
+       73.0,
+       35.0,
+       6.0,
+       12.0,
+       8.0,
+       10.0,
+       11.0,
+       7.0,
+       8.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97564,
+      "atlas_transform_error": 7.3699
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.008515151797186371,
+    "disp_p95_mm": 0.016242446956693583,
+    "etiv_rel": 4.076763792923036e-05
+   },
+   "header_band_max_mm": {
+    "m1": 0.00013225671281331394,
+    "m2": 0.00011358470320661857,
+    "m3": 0.00010273178437042903,
+    "m4": 0.00011743965699866642,
+    "m5": 8.408400130049848e-05,
+    "m6": 8.62934723099049e-05
+   },
+   "first_steps": {
+    "blur_max_rel": 4.693427513302595e-07,
+    "voxel_map_max_abs": 4.700000000212867e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  },
+  "ds000228-sub-pixar008": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.005593156200214619,
+     "disp_p95_mm": 0.011160985839806141,
+     "disp_max_mm": 0.014281307503967427,
+     "etiv_rel": 0.00011893202617496712,
+     "shift_mm": 0.003289591160006857,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4022,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       50.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97443,
+      "atlas_transform_error": 15.6466
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.004435019381665857,
+     "disp_p95_mm": 0.006875772687055028,
+     "disp_max_mm": 0.008504156350671985,
+     "etiv_rel": 3.873486746996946e-05,
+     "shift_mm": 0.0035366505340500226,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       51.0,
+       49.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.6839
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.00674293915684134,
+     "disp_p95_mm": 0.01242628413840098,
+     "disp_max_mm": 0.015550442262526063,
+     "etiv_rel": -0.00012802756342844557,
+     "shift_mm": 0.006027391890364705,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4022,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       49.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       9.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97443,
+      "atlas_transform_error": 15.5443
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.010324638268736707,
+     "disp_p95_mm": 0.018961946763495573,
+     "disp_max_mm": 0.025117091316101094,
+     "etiv_rel": 1.544176840684308e-05,
+     "shift_mm": 0.010807447524737364,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4022,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       9.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.6451
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.008304028683809018,
+     "disp_p95_mm": 0.013377472563045103,
+     "disp_max_mm": 0.017051401419604203,
+     "etiv_rel": 6.816215592353458e-05,
+     "shift_mm": 0.006663924519378884,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4022,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       50.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.6466
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.006801034479198981,
+     "disp_p95_mm": 0.011658578435182629,
+     "disp_max_mm": 0.014045929019248681,
+     "etiv_rel": 3.965548025752774e-05,
+     "shift_mm": 0.007344860379888038,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4022,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4024,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       49.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       9.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.5443
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.005215953094554135,
+     "disp_p95_mm": 0.00867223157296713,
+     "disp_max_mm": 0.011628019520624673,
+     "etiv_rel": 3.362614592661295e-05,
+     "shift_mm": 0.0028433504884214983,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.4023,
+      "pval": 0.0643
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       50.0,
+       49.0,
+       31.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.853
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       50.0,
+       50.0,
+       32.0,
+       7.0,
+       10.0,
+       9.0,
+       5.0,
+       8.0,
+       5.0,
+       9.0,
+       3.0,
+       5.0
+      ],
+      "eta": 0.97444,
+      "atlas_transform_error": 15.6466
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.0067738241807172375,
+    "disp_p95_mm": 0.011876181714278941,
+    "etiv_rel": 6.322571536970007e-05
+   },
+   "header_band_max_mm": {
+    "m1": 7.644076585299445e-05,
+    "m2": 0.00011029240994150183,
+    "m3": 9.151658207843373e-05,
+    "m4": 9.341791924315661e-05,
+    "m5": 0.00011165517668965565,
+    "m6": 0.00010193556024887686
+   },
+   "first_steps": {
+    "blur_max_rel": 4.957308874509181e-07,
+    "voxel_map_max_abs": 1.9000000001767603e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  },
+  "ds002422-sub-02": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.005457535777976977,
+     "disp_p95_mm": 0.008930900053365588,
+     "disp_max_mm": 0.010396529731218981,
+     "etiv_rel": 8.517618521186598e-05,
+     "shift_mm": 0.003812923419110736,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6641,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       31.0,
+       35.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95488,
+      "atlas_transform_error": 19.9229
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.0030774165336053426,
+     "disp_p95_mm": 0.005369490654745261,
+     "disp_max_mm": 0.006581279375747067,
+     "etiv_rel": 1.3822622239034743e-05,
+     "shift_mm": 0.00270909468273097,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.007587965682731403,
+     "disp_p95_mm": 0.011530420339175252,
+     "disp_max_mm": 0.01358807958123635,
+     "etiv_rel": 4.163914993293716e-05,
+     "shift_mm": 0.004355303548548305,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6641,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       30.0,
+       35.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.0285
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.006219354273427432,
+     "disp_p95_mm": 0.01052228823893589,
+     "disp_max_mm": 0.012765743815884285,
+     "etiv_rel": -6.469017759913598e-06,
+     "shift_mm": 0.00420475005202454,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6641,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.005259261648505278,
+     "disp_p95_mm": 0.01095372531602903,
+     "disp_max_mm": 0.015100333666416688,
+     "etiv_rel": -0.00012457875331117751,
+     "shift_mm": 0.0023543755010615327,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6639,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95488,
+      "atlas_transform_error": 20.1293
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.004185652339982787,
+     "disp_p95_mm": 0.0070530866687281224,
+     "disp_max_mm": 0.008528819681146483,
+     "etiv_rel": -3.0748835372795824e-05,
+     "shift_mm": 0.0024434864435880933,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       52.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1976
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.007002610574940873,
+     "disp_p95_mm": 0.010259071593687885,
+     "disp_max_mm": 0.012098095648031526,
+     "etiv_rel": 1.3833531116835829e-05,
+     "shift_mm": 0.004968230872252097,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.664,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6641,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95489,
+      "atlas_transform_error": 20.1293
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       53.0,
+       30.0,
+       34.0,
+       11.0,
+       5.0,
+       13.0,
+       5.0,
+       12.0,
+       4.0,
+       6.0,
+       4.0,
+       3.0
+      ],
+      "eta": 0.95488,
+      "atlas_transform_error": 20.1293
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.005541399547310013,
+    "disp_p95_mm": 0.009231283266381004,
+    "etiv_rel": 4.5181156420651524e-05
+   },
+   "header_band_max_mm": {
+    "m1": 9.274711456128843e-05,
+    "m2": 0.00014280354025591444,
+    "m3": 8.865802946124204e-05,
+    "m4": 9.389790049074333e-05,
+    "m5": 6.779915998610107e-05,
+    "m6": 0.00011596561620167446
+   },
+   "first_steps": {
+    "blur_max_rel": 4.417923946675728e-07,
+    "voxel_map_max_abs": 2.19999999995224e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  },
+  "ds004173-sub-603309": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.004680068836470232,
+     "disp_p95_mm": 0.009099742830405301,
+     "disp_max_mm": 0.011228909630460943,
+     "etiv_rel": 6.156537927903827e-06,
+     "shift_mm": 0.003828500750946512,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.007455171048208863,
+     "disp_p95_mm": 0.012261225210852877,
+     "disp_max_mm": 0.01568858803285077,
+     "etiv_rel": -7.530141480138752e-06,
+     "shift_mm": 0.0054254851395977854,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7665,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.0065707390491533445,
+     "disp_p95_mm": 0.013044845859762224,
+     "disp_max_mm": 0.016975260311925356,
+     "etiv_rel": -8.448973194707943e-05,
+     "shift_mm": 0.00631117168202289,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7665,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       7.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 16.1206
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.0049309472321728415,
+     "disp_p95_mm": 0.009562119979227582,
+     "disp_max_mm": 0.01178989921124044,
+     "etiv_rel": -1.4346109374341331e-05,
+     "shift_mm": 0.00493166351244781,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       7.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 16.1206
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.006536781226112857,
+     "disp_p95_mm": 0.01186383034901527,
+     "disp_max_mm": 0.015571892970079207,
+     "etiv_rel": -2.0559160405886345e-05,
+     "shift_mm": 0.004860941781179758,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7665,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       77.0,
+       51.0,
+       30.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 16.0409
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.004746292591390066,
+     "disp_p95_mm": 0.007821044803921538,
+     "disp_max_mm": 0.009220950271227784,
+     "etiv_rel": -5.223823525579707e-05,
+     "shift_mm": 0.004993714248933694,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       76.0,
+       51.0,
+       32.0,
+       14.0,
+       6.0,
+       7.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 16.0882
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.006344714793371689,
+     "disp_p95_mm": 0.0109267425756158,
+     "disp_max_mm": 0.014073264103713574,
+     "etiv_rel": 3.7981468500314364e-05,
+     "shift_mm": 0.004495899020220335,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7666,
+      "pval": 0.6675
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.7667,
+      "pval": 0.6675
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       77.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       8.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 15.9401
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       76.0,
+       51.0,
+       31.0,
+       14.0,
+       6.0,
+       7.0,
+       7.0,
+       11.0,
+       5.0,
+       6.0,
+       2.0,
+       3.0
+      ],
+      "eta": 0.97659,
+      "atlas_transform_error": 16.189
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.005894959253839985,
+    "disp_p95_mm": 0.010654221658400085,
+    "etiv_rel": 3.19001978416373e-05
+   },
+   "header_band_max_mm": {
+    "m1": 8.187638421950669e-05,
+    "m2": 0.00014126176503688798,
+    "m3": 7.170345490997213e-05,
+    "m4": 0.00011000023960117293,
+    "m5": 4.717051727321826e-05,
+    "m6": 0.00010348444303881101
+   },
+   "first_steps": {
+    "blur_max_rel": 4.0765237940831867e-07,
+    "voxel_map_max_abs": 3.0999999999892225e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  },
+  "ds005003-sub-RS001": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.004799293410736705,
+     "disp_p95_mm": 0.010127208633027882,
+     "disp_max_mm": 0.013283728870849576,
+     "etiv_rel": -4.940949762000102e-05,
+     "shift_mm": 0.0022822272016605784,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.006007607637396536,
+     "disp_p95_mm": 0.010728914744992468,
+     "disp_max_mm": 0.013453121298997294,
+     "etiv_rel": -8.044891907244e-05,
+     "shift_mm": 0.0021397995233194684,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.0016576859035151846,
+     "disp_p95_mm": 0.0031423947164730443,
+     "disp_max_mm": 0.004013092312125547,
+     "etiv_rel": -5.010833045715479e-05,
+     "shift_mm": 0.0003085530748504996,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       67.0,
+       50.0,
+       27.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.7205
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.003783284781782281,
+     "disp_p95_mm": 0.0067553094268894805,
+     "disp_max_mm": 0.008598515680262896,
+     "etiv_rel": -3.713607374955519e-05,
+     "shift_mm": 0.002622621207872675,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       66.0,
+       51.0,
+       27.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": 13.6833
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.004944720794915642,
+     "disp_p95_mm": 0.008897505315319338,
+     "disp_max_mm": 0.01145234789286208,
+     "etiv_rel": 5.144007405344375e-05,
+     "shift_mm": 0.002207959012303524,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.006522110156645253,
+     "disp_p95_mm": 0.012595300303446544,
+     "disp_max_mm": 0.016841341249363144,
+     "etiv_rel": -0.00010020619221995375,
+     "shift_mm": 0.001773303414533262,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.621,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       67.0,
+       51.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": 13.5141
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.0025691604492345424,
+     "disp_p95_mm": 0.004288388874148966,
+     "disp_max_mm": 0.005595689660269151,
+     "etiv_rel": 7.227086394445692e-06,
+     "shift_mm": 0.0018300822385924147,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6211,
+      "pval": 0.2817
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       66.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6881
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       67.0,
+       50.0,
+       28.0,
+       11.0,
+       10.0,
+       8.0,
+       8.0,
+       9.0,
+       5.0,
+       9.0,
+       2.0,
+       4.0
+      ],
+      "eta": 0.97786,
+      "atlas_transform_error": 13.6197
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.0043262661620323065,
+    "disp_p95_mm": 0.008076431716328245,
+    "etiv_rel": 5.371088193814203e-05
+   },
+   "header_band_max_mm": {
+    "m1": 7.997947877487581e-05,
+    "m2": 6.801033033113871e-05,
+    "m3": 5.9624737483471315e-05,
+    "m4": 8.216000421104652e-05,
+    "m5": 8.103597306918066e-05,
+    "m6": 9.183985977502537e-05
+   },
+   "first_steps": {
+    "blur_max_rel": 4.67030702111515e-07,
+    "voxel_map_max_abs": 5.100000000002325e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  },
+  "ds005454-sub-16": {
+   "runs": {
+    "recorded": {
+     "disp_mean_mm": 0.007057832907417988,
+     "disp_p95_mm": 0.015766460551876495,
+     "disp_max_mm": 0.018491831269946524,
+     "etiv_rel": 6.785945526921466e-05,
+     "shift_mm": 0.0010613599766331825,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6399,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       106.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.9623
+     }
+    },
+    "p1": {
+     "disp_mean_mm": 0.007831509648659545,
+     "disp_p95_mm": 0.015057769563882457,
+     "disp_max_mm": 0.01747362469483395,
+     "etiv_rel": 3.934640890967955e-05,
+     "shift_mm": 0.0022772909344213567,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.64,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     }
+    },
+    "p2": {
+     "disp_mean_mm": 0.00867793629829077,
+     "disp_p95_mm": 0.01744502180264953,
+     "disp_max_mm": 0.02015192004244106,
+     "etiv_rel": 9.217354185953042e-05,
+     "shift_mm": 0.0013227218150465491,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     }
+    },
+    "p3": {
+     "disp_mean_mm": 0.005714297770265168,
+     "disp_p95_mm": 0.00968650640361897,
+     "disp_max_mm": 0.013107198725618477,
+     "etiv_rel": 7.810373872096932e-06,
+     "shift_mm": 0.0007187419564759912,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       105.0,
+       82.0,
+       59.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.9948
+     }
+    },
+    "p4": {
+     "disp_mean_mm": 0.006504448177570047,
+     "disp_p95_mm": 0.01393495395547123,
+     "disp_max_mm": 0.01816756290450233,
+     "etiv_rel": -1.3300999572862793e-05,
+     "shift_mm": 0.0008508266568448435,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       106.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97784,
+      "atlas_transform_error": -6.9623
+     }
+    },
+    "p5": {
+     "disp_mean_mm": 0.004700235897335527,
+     "disp_p95_mm": 0.008759568618971435,
+     "disp_max_mm": 0.010753642266991058,
+     "etiv_rel": -3.882462557458499e-05,
+     "shift_mm": 0.0021367884780667742,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6399,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       106.0,
+       83.0,
+       59.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -7.1688
+     }
+    },
+    "p6": {
+     "disp_mean_mm": 0.006836665229001336,
+     "disp_p95_mm": 0.011725532275324413,
+     "disp_max_mm": 0.016116716824309284,
+     "etiv_rel": 4.320483620157134e-05,
+     "shift_mm": 0.0014536430098205254,
+     "forms": {
+      "talairach.auto.xfm": true,
+      "talairach.auto.xfm.lta": true,
+      "talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt": true,
+      "columns": true,
+      "stdout": true,
+      "log_first_lines": true,
+      "log_last_lines": true,
+      "log_report": true,
+      "log_eta_lines": true
+     },
+     "afd": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6398,
+      "pval": 0.3663
+     },
+     "afd_freesurfer": {
+      "status": 0,
+      "ok": true,
+      "p": 0.6399,
+      "pval": 0.3663
+     },
+     "ok": true,
+     "quality": {
+      "curvatures": [
+       105.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97785,
+      "atlas_transform_error": -6.894
+     },
+     "quality_freesurfer": {
+      "curvatures": [
+       106.0,
+       82.0,
+       58.0,
+       13.0,
+       11.0,
+       16.0,
+       10.0,
+       17.0,
+       8.0,
+       12.0,
+       5.0,
+       5.0
+      ],
+      "eta": 0.97784,
+      "atlas_transform_error": -6.9623
+     }
+    }
+   },
+   "mean": {
+    "disp_mean_mm": 0.0067604179897914835,
+    "disp_p95_mm": 0.013196544738827792,
+    "etiv_rel": 4.3217177322791524e-05
+   },
+   "header_band_max_mm": {
+    "m1": 0.0001454427586264277,
+    "m2": 0.0001426456044104073,
+    "m3": 0.00017076164113644272,
+    "m4": 0.00013647410789545508,
+    "m5": 0.00010825072770494931,
+    "m6": 0.00011802539675318481
+   },
+   "first_steps": {
+    "blur_max_rel": 4.618173363724054e-07,
+    "voxel_map_max_abs": 5.899999999670058e-05,
+    "ok": true
+   },
+   "verdict": {
+    "item3": true,
+    "item4": true,
+    "item5": true,
+    "item6_header": true
+   }
+  }
+ },
+ "limits": {
+  "mean_mm": 0.2,
+  "p95_mm": 0.5,
+  "etiv": 0.005,
+  "run_p95_mm": 1.0,
+  "run_etiv": 0.01
+ },
+ "ras_order": {
+  "corrected_vs_conformed_max_mm": 8.702876357792818e-05,
+  "reproduced_vs_freesurfer": {
+   "disp_mean_mm": 0.005647170742678453,
+   "disp_p95_mm": 0.009594282249935854,
+   "etiv_rel": -5.072949482942679e-05
+  },
+  "notice": [
+   "larmorx: upstream defect FS-1730 (FreeSurfer) corrected: in.mgz: its axes are not in the conformed order [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
+  ],
+  "ok": true
+ },
+ "threads_identical": true,
+ "verdict": "PASS"
+}

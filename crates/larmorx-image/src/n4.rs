@@ -553,7 +553,10 @@ pub fn n4_lattice(
     p: &N4Parameters,
     n_threads: usize,
 ) -> Result<N4Result, FilterError> {
-    run(input, grid, mask, confidence, p, n_threads, None)
+    // (in the pool from the start to the end: its threads are not woken for each step)
+    larmorx_core::parallel::with_threads(n_threads, || {
+        run(input, grid, mask, confidence, p, n_threads, None)
+    })?
 }
 
 /// Runs N4 on `input` (grid `grid`: the fit's points are the voxels' physical points with an

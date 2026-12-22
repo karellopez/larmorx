@@ -24,6 +24,10 @@
 //! - **FS-1654** (crash): an option given last (or before too few arguments) whose number or file
 //!   FreeSurfer reads past the arguments (`atoi`, `sscanf`, `strcpy` or `MRIread` of a missing
 //!   argument: status 139). By default `<option> needs <n> value(s)` and the help, status 1.
+//! - **FS-1659** (an option without effect): `-no_ta`, `-no_seedpt` and `-no_wta` set their
+//!   feature off, but the atlas turns each on whatever it was (each becomes 1 when it was 0), and
+//!   without the atlas they are off anyway: the options never change anything. By default they
+//!   turn their feature off with the atlas (rule A); `reproduce`: no effect.
 //! - **FS-1655** (crash): a 51st `-mask`: FreeSurfer's message reads a number as its text and
 //!   crashes (status 139). By default the message `too many mask volumes specified (max=50)`,
 //!   status 1 (`ERROR_UNSUPPORTED`).
@@ -31,7 +35,7 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1654, FS_1655};
+use larmorx_core::defects::{FS_1654, FS_1655, FS_1659};
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
@@ -88,6 +92,10 @@ pub struct Options {
     /// `mask_in_fnames`, `mask_out_fnames`.
     pub mask_in: Vec<String>,
     pub mask_out: Vec<String>,
+    /// `-no_ta`, `-no_seedpt`, `-no_wta` given (FS-1659).
+    pub no_ta: bool,
+    pub no_seedpt: bool,
+    pub no_wta: bool,
 }
 
 /// The program's streams, environment and working directory. Standard output is kept until the
@@ -404,6 +412,7 @@ pub fn get_option(
         }
         "no_ta" => {
             parms.tregion = 0;
+            o.no_ta = true;
             let _ = writeln!(
                 r.out,
                 "Mode:          no (Template deformation region params)"
@@ -411,6 +420,7 @@ pub fn get_option(
         }
         "no_wta" => {
             parms.preweightemp = 0.0;
+            o.no_wta = true;
             let _ = writeln!(r.out, "Mode:          preweight in template deformation");
         }
         "atlas" => {
@@ -419,6 +429,7 @@ pub fn get_option(
         }
         "no_seedpt" => {
             parms.seedprior = 0.0;
+            o.no_seedpt = true;
             let _ = writeln!(
                 r.out,
                 "Mode:          no (Seed points with atlas (2 in cbm))"
@@ -781,6 +792,24 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
         }
         if parms.hpf == 25 {
             parms.hpf = 10;
+        }
+        if o.no_ta || o.no_seedpt || o.no_wta {
+            g.notices.add(
+                &FS_1659,
+                "mri_watershed: -no_ta, -no_seedpt and -no_wta have no effect in FreeSurfer (the \
+                 atlas turns their features on whatever they say)",
+            );
+            if !g.notices.reproduce() {
+                if o.no_ta {
+                    parms.tregion = 0;
+                }
+                if o.no_seedpt {
+                    parms.seedprior = 0.0;
+                }
+                if o.no_wta {
+                    parms.preweightemp = 0.0;
+                }
+            }
         }
         let ttype = parms.transform.as_ref().map(|t| t.ttype).unwrap_or(0);
         if ttype != LINEAR_VOX_TO_VOX {

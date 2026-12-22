@@ -5716,7 +5716,13 @@ def test_mris_topo_fixer_replica_needs_no_more_memory_than_freesurfer(
     out = f"sub/surf/{hemi}.orig.premesh"
     o_dir = tmp_path / "freesurfer"
     code, fs_mib = _original_peak(
-        ["mris_topo_fixer", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+        ["mris_topo_fixer", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (r"topology fixing took [0-9.]+ minutes",),
+        "freesurfer",
     )
     assert code == 0
     for mode in ("reproduce", "fix"):

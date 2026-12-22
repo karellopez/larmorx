@@ -351,7 +351,7 @@ def test_git_exclusion_pathspecs_are_not_accesses():
     assert shown == ["crates"]
 
 
-def test_merge_edits_lists_only_merges_with_an_edit_of_their_own(tmp_path):
+def test_a_merge_counts_only_with_an_edit_of_its_own(tmp_path):
     def git(*args, ok=True):
         who = ["-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false"]
         p = subprocess.run(["git", *who, *args], cwd=tmp_path, capture_output=True, text=True)
@@ -382,6 +382,9 @@ def test_merge_edits_lists_only_merges_with_an_edit_of_their_own(tmp_path):
     commit("main")
     git("merge", "-q", "--no-edit", "side")
     assert vd.merge_edits(tmp_path) == []
+    joined = git("rev-parse", "HEAD")
+    subjects = {c["subject"] for c in vd.git_commits(tmp_path).values()}
+    assert subjects == {"base", "side", "main"}
     # A conflict solved with a line of the merger's own is listed, with that line counted.
     git("checkout", "-q", "-b", "other")
     write(atlas, "one\nthree\n")
@@ -407,3 +410,6 @@ def test_merge_edits_lists_only_merges_with_an_edit_of_their_own(tmp_path):
     commit("merge with an extra line")
     subjects = [m["subject"] for m in vd.merge_edits(tmp_path)]
     assert subjects == ["merge with an extra line", "merge by hand"]
+    commits = vd.git_commits(tmp_path)
+    assert joined not in commits
+    assert {"merge with an extra line", "merge by hand"} <= {c["subject"] for c in commits.values()}

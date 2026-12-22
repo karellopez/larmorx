@@ -12,14 +12,15 @@
   through the oracle-output cache, the port's through the atlas crate's example `calabel_probe`; every printed line
   compared (the labels', atlas's and probabilities' FNV-1a 64 hashes after every step, the posterior's bits, the
   messages). FreeSurfer's side takes 35 to 60 minutes a head.
-- `program.py [--only ...] [--threads N] [--json out]`: the official program against the port's, 107 command lines on
+- `program.py [--only ...] [--threads N] [--json out]`: the official program against the port's, 109 command lines on
   small synthetic inputs (fs-careg's cases, and the same with neighbour statistics in the atlas and noise in the image:
   `calabel_probe statistics | noise`), in both modes: status, both streams, every file. `--pins` prints the official
   SHA-256 values that `tests/mri_ca_label_official.rs` pins. No case sets a diagnostic level or flag.
 
 ## Results
 
-- 2026-12-22 (relay 79): `check.py`'s set `aseg` on ds000005 up to the likelihood image: 312 of 312 lines identical
-  (`reproduce`, 4 threads). `program.py` at 2 threads: `reproduce` 106 of 107 identical, 1 not ported (`-debug_voxel`);
-  `fix` 74 identical, 32 different with a notice, 1 not ported. The recorded step through the replay tool: see
-  `docs/findings/freesurfer-mri-ca-label.md` and the relay's notes.
+- 2026-12-22 (relay 79): `check.py`'s set `aseg` up to the topology rule (the likelihood and the ordered probabilities
+  are not ported yet) on ds000005 (312 lines), ds000228 (316) and ds005003 (320): every line identical in `reproduce`; by
+  default all but the summed posterior's last bits (correctly rounded logarithms), every label the same. `program.py`
+  at 2 threads: `reproduce` 108 of 109 identical, 1 not ported (`-debug_voxel`); `fix` 75 identical, 33 different with a
+  notice, 1 not ported. The recorded step through the replay tool: `docs/findings/freesurfer-mri-ca-label.md`.

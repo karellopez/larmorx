@@ -19,6 +19,7 @@ pub mod greatarc;
 pub mod greedy;
 pub mod optimal;
 pub mod patch;
+pub mod random;
 pub mod retess;
 pub mod search;
 pub mod segment;

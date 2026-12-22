@@ -131,7 +131,8 @@ pub fn greedy_cases() -> Vec<Case> {
 /// generations, smoothing type 1 without matching, `-diagonly`, the long edges divided after the
 /// genetic search (`-add`: the division's assertion, as in [`greedy_cases`]); the greedy search (no
 /// `-ga`, with `-noadd`) verbose, with warnings, with `-wi` and a suffix, `-correct_defect 0`,
-/// `-int` with smoothing type 1, `-verbose_low`.
+/// `-int` with smoothing type 1, `-verbose_low`; the random search (`-random <n>`, with `-noadd`)
+/// with 0, 3, 2 (low verbose mode) and 1 (no volume term, another seed) reorderings.
 pub fn extra_cases() -> Vec<Case> {
     let base: Vec<&'static str> = vec![
         "-threads",
@@ -208,6 +209,10 @@ pub fn extra_cases() -> Vec<Case> {
         c(&greedy(&["-correct_defect", "0"]), &OUTS),
         c(&greedy(&["-int", "-smooth", "1"]), &OUTS),
         c(&greedy(&["-verbose_low"]), &OUTS),
+        c(&greedy(&["-random", "0"]), &OUTS),
+        c(&greedy(&["-random", "3"]), &OUTS),
+        c(&greedy(&["-random", "2", "-verbose_low"]), &OUTS),
+        c(&greedy(&["-random", "1", "-unmri", "0", "-seed", "7"]), &OUTS),
     ]
 }
 

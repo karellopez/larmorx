@@ -67,7 +67,7 @@ fn e4(x: f64) -> String {
 
 /// `printDefectStatistics(dp)` (lines 6743-6765): the patch's Euler number and counts, then its
 /// terms and their change from the first patch's (`%2.4f`), on standard error.
-fn print_defect_statistics(io: &mut Io, dp: &DefectPatch, defect: &Defect) {
+pub(crate) fn print_defect_statistics(io: &mut Io, dp: &DefectPatch, defect: &Defect) {
     let tp = &dp.tp;
     let _ = writeln!(
         io.err,
@@ -232,7 +232,7 @@ fn record_best(rp: &mut RandomPatch, fitness: f64, dp: &DefectPatch, defect: &De
 
 /// One patch's fitness in the search ([`defect_patch_fitness`] without a watch).
 #[allow(clippy::too_many_arguments)]
-fn fitness_of(
+pub(crate) fn fitness_of(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
@@ -1050,8 +1050,8 @@ fn mean_sigma(dps: &[DefectPatch], max_patches: usize, clamp: bool) -> (f64, f64
 /// `mrisTessellateDefect(...)`'s search (lines 11543-11612), after its head
 /// ([`tessellate_defect_head`]): `USE_GA_TOPOLOGY_CORRECTION` (then
 /// `USE_RANDOM_TOPOLOGY_CORRECTION`) in the environment sets the search mode for good; the genetic
-/// search ([`optimal_retessellation`]), the greedy one ([`crate::greedy::retessellate_defect`]);
-/// the random search is not ported yet.
+/// search ([`optimal_retessellation`]), the random one ([`crate::random::random_retessellation`]),
+/// the greedy one ([`crate::greedy::retessellate_defect`]).
 #[allow(clippy::too_many_arguments)]
 pub fn tessellate_defect(
     g: &mut Globals,
@@ -1107,13 +1107,21 @@ pub fn tessellate_defect(
             h_gray,
             n_threads,
         ),
-        RANDOM_SEARCH => {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the random search (USE_RANDOM_TOPOLOGY_CORRECTION) is not ported yet"
-            );
-            Err(Fatal::Exit(1))
-        }
+        RANDOM_SEARCH => crate::random::random_retessellation(
+            g,
+            sg,
+            io,
+            st,
+            parms,
+            mris_corrected,
+            inp,
+            defect,
+            vertex_trans,
+            &t.et,
+            h_white,
+            h_gray,
+            n_threads,
+        ),
         _ => {
             parms.search_mode = GREEDY_SEARCH;
             crate::greedy::retessellate_defect(

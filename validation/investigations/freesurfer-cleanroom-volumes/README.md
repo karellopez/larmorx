@@ -7,6 +7,8 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
 | Script | What it shows | How to run it |
 |---|---|---|
 | `names.py` | what FreeSurfer's `getfullpath` answers to any name, in a folder whose files have blanks, patterns and backslashes in their names, and larmorx's two answers beside it; `random` compares seeded names made of such pieces | `scripts/orchestration/boxed.sh 2 python -P validation/investigations/freesurfer-cleanroom-volumes/names.py show 'a b' '~/x'` |
+| `labels.py` | the names of FreeSurfer's structure labels, as the official `mri_info` prints them for volumes whose frames hold every label from -200 to 20,000: 328 names, `crates/larmorx-fs-volumes/src/label_names.txt` | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/labels.py` |
+| `info_time.py` | the time of `mri_info` beside FreeSurfer's (`results/info-time.json`) | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/info_time.py <head>/mri target/release/larmorx` |
 
 **What `names.py` added to `specs/getfullpath.md`** (observed 2026-12-22, about 15,000 names; the suite holds one
 name of each rule):

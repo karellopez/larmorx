@@ -138,7 +138,8 @@ pub(super) fn volume(
     }
     let mut text = Vec::new();
     for (i, f) in m.frames.iter().flatten().enumerate() {
-        let thresholded = f.thresh.abs() >= f32::EPSILON;
+        // (one that is not a number counts)
+        let thresholded = f.thresh.is_nan() || f.thresh.abs() >= f32::EPSILON;
         if f.label == 0 && !thresholded {
             continue;
         }

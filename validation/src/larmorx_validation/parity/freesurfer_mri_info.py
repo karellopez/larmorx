@@ -208,10 +208,10 @@ def first_difference(mine, theirs) -> str:
 def compare(line: str, where: Path) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
     theirs, same, default, said, named = runs(line, where)
-    if theirs[0][0] < 0 or any(MEMORY.search(n) for n in said):
-        if theirs[0][0] < 0:
-            return "", "FreeSurfer crashes"
-        return "", "memory contents: " + next(n.split()[3] for n in said if MEMORY.search(n))
+    if theirs[0][0] < 0:
+        return "", "FreeSurfer crashes"
+    if same != theirs and (memory := [n.split()[3] for n in said if MEMORY.search(n)]):
+        return "", f"memory contents ({memory[0]})"
     if same != theirs:
         return "reproduce: " + first_difference(same, theirs), ""
     (code, out, err), files = theirs
@@ -353,14 +353,14 @@ def draw_volume(rng: np.random.Generator) -> bytes:
     if any(t[:4] == struct.pack(">i", 42) for t in tags):
         tags = [t for t in tags if t[:4] != struct.pack(">i", 42)]
         tags.append(mgh.frames_tag([(int(rng.choice([0, 0, 17, 53, 1005, 123456])), "f" * int(rng.integers(5)),
-                                     float(rng.choice([0, 1e-9, -3.14159, 0.05]))) for _ in range(shape[3])]))  # fmt: skip
+                                     float(rng.choice([0, 1e-9, -3.14159, 0.05, np.nan]))) for _ in range(shape[3])]))  # fmt: skip
     if rng.random() < 0.1:
         tags = morph_tags(int(rng.integers(-1, 6)), extra=False)
     content = mgh.mgh(
         data, kind=kind, axes=draw_axes(rng), good=int(rng.random() < 0.85), dof=int(rng.integers(3)),
         voxel=rng.choice([1, 1, 1, 0.8, 1.0004, 2.5, 0.3333, 0], 3, p=[0.2, 0.2, 0.2, 0.1, 0.1, 0.1, 0.09, 0.01]),
         centre=rng.normal(size=3) * 40, version=1 | int(rng.choice([0, 0, 0, 0, 1, 3, 5])) << 8,
-        scan=None if rng.random() < 0.2 else rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags,
+        scan=None if not tags and rng.random() < 0.3 else rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags,
     )  # fmt: skip
     return content if rng.random() < 0.95 else content[: int(rng.integers(20, len(content)))]
 

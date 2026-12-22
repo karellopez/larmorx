@@ -70,3 +70,21 @@ FS-120 (the faces' angles that the metric properties leave as they were; kept un
 
 Not a defect, but worth knowing: `max_passes` (`-p`) is printed and never used; `-ocorr` prints `dt_decrease`;
 `-noinflated` prints that the inflated surface is used; `-overlay-dir`, `-e` and `-init` do nothing on this path.
+
+## 5. Numbers (relay 78, 2026-12-22)
+
+- **Pieces** (`validation/probes/fs-register/pieces.py`, FreeSurfer's library called function by function): the map, its blurs
+  (a kept weight table included), the way back, the correlation's error and gradient, the best rotation: 72 synthetic spheres
+  and four recorded hemispheres, every byte the same.
+- **recon-all's call**: the 12 recorded classic hemispheres reproduced bit for bit with the same messages (`replay.py`, one thread
+  against recordings made at four). FreeSurfer's own recordings at one and four threads are the same files on all six heads.
+- **Options**: 67 calls on a subject of 162 vertices against the official program (`prog.py --extra`): 64 the same (status, messages,
+  files); the three others are FreeSurfer's crashes with long-range distances (FS-1760).
+- **The result hangs on last bits.** With the input's coordinates each moved by one last bit, ds000228's right hemisphere ends 0.034,
+  0.11 and 0.26 mm away on average (three draws; at most 1.7 mm; `spread.py`). The port's default mode (correctly rounded `atan2f`,
+  `sin`, `cos`, `exp`; no defect is corrected on this call) lies 0.022 mm away on average on the left hemisphere (at most 0.74) and
+  0.65 mm on the right (99 % within 2.1, at most 4.2): of the same kind, but larger than the three draws there. More draws and
+  hemispheres are needed before the default can be called within the program's spread.
+- **Speed** at 4 threads on ds000228's left hemisphere, both sides alternating under a load of 47: FreeSurfer 527.5 s, the port 470.0 s
+  (processor time 1,017 and 764 s); peak memory 233 and 219 MB. Most of the time is the gradients' averaging (31 %) and the metric
+  properties (35 %), both the library's.

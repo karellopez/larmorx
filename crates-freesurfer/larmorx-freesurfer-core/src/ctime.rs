@@ -14,6 +14,8 @@
 
 use std::path::PathBuf;
 
+use crate::globals::Globals;
+use crate::log::errno_of;
 use crate::run::Environment;
 
 /// `struct tm`'s fields that FreeSurfer prints.
@@ -439,31 +441,91 @@ enum Zone {
     Posix(PosixTz),
 }
 
+/// The program's `TZ` after one leading `:` (`None`: unset).
+fn zone_spec(env: &Environment) -> Option<String> {
+    let tz = env.get("TZ")?.to_string_lossy().into_owned();
+    Some(tz.strip_prefix(':').unwrap_or(&tz).to_owned())
+}
+
+/// The file the zone is read from: `/etc/localtime` when `TZ` is unset, none when it is empty
+/// (or only `:`: UTC), else an absolute path or a name under `TZDIR` (else
+/// `/usr/share/zoneinfo`).
+fn zone_file(env: &Environment) -> Option<PathBuf> {
+    match zone_spec(env).as_deref() {
+        None => Some(PathBuf::from("/etc/localtime")),
+        Some("") => None,
+        Some(s) if s.starts_with('/') => Some(PathBuf::from(s)),
+        Some(s) => {
+            let dir = env
+                .get("TZDIR")
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("/usr/share/zoneinfo"));
+            Some(dir.join(s))
+        }
+    }
+}
+
+/// A zone file's bytes, at most 1 MiB (a TZif file of the time-zone database holds a few KiB; a
+/// name such as `/dev/zero` must not read forever).
+fn read_zone_bytes(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut b = Vec::new();
+    std::fs::File::open(path)?
+        .take(1 << 20)
+        .read_to_end(&mut b)?;
+    Ok(b)
+}
+
+/// The C library's first read of the process's time zone, which `localtime`, `localtime_r`,
+/// `gmtime`, `gmtime_r`, `ctime`, `mktime`, `strftime` with `%Z` and `tzset` make (`asctime`,
+/// `time` and `strftime` without `%Z` do not): when the zone's file ([`zone_file`]) cannot be
+/// read, `errno` becomes the reason (ENOENT for `TZ=UTC0`, which names no file before it is
+/// taken as a POSIX `TZ` string; EISDIR for a folder; EACCES; ENAMETOOLONG); a file that can be
+/// read leaves `errno` alone, whether it holds a zone or not; later calls in the process leave it
+/// alone (glibc 2.35, observed: `validation/investigations/glibc-zone-errno/`).
+pub fn read_zone(g: &mut Globals, env: &Environment) {
+    if std::mem::replace(&mut g.zone_read, true) {
+        return;
+    }
+    // Windows has no `/etc/localtime`: its system zone is always there, as that file is on Linux
+    if cfg!(windows) && zone_spec(env).is_none() {
+        return;
+    }
+    let Some(path) = zone_file(env) else {
+        return;
+    };
+    // Linux's answer to a name it refuses by its length, on every platform (Windows answers a
+    // part longer than 255 bytes as a name that cannot exist)
+    if linux_name_too_long(&path) {
+        g.errno = 36;
+        return;
+    }
+    if let Err(e) = read_zone_bytes(&path)
+        && let Some(errno) = errno_of(&e)
+    {
+        g.errno = errno;
+    }
+}
+
+/// Whether Linux refuses `path` by its length (ENAMETOOLONG): 4,096 bytes or more (`PATH_MAX` with
+/// its terminating zero), or a part longer than 255 bytes (`NAME_MAX`).
+fn linux_name_too_long(path: &std::path::Path) -> bool {
+    path.to_string_lossy().len() >= 4096
+        || path
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy().len() > 255)
+}
+
 impl Zone {
     fn of(env: &Environment) -> Zone {
-        let tz = env.get("TZ").map(|v| v.to_string_lossy().into_owned());
-        let spec = match tz.as_deref() {
-            None => None,
-            Some("") => return Zone::Utc,
-            Some(s) => Some(s.strip_prefix(':').unwrap_or(s).to_owned()),
+        let Some(path) = zone_file(env) else {
+            return Zone::Utc;
         };
-        let path = match spec.as_deref() {
-            None => PathBuf::from("/etc/localtime"),
-            Some("") => return Zone::Utc,
-            Some(s) if s.starts_with('/') => PathBuf::from(s),
-            Some(s) => {
-                let dir = env
-                    .get("TZDIR")
-                    .filter(|d| !d.is_empty())
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| PathBuf::from("/usr/share/zoneinfo"));
-                dir.join(s)
-            }
-        };
-        if let Some(f) = std::fs::read(&path).ok().and_then(|b| TzFile::parse(&b)) {
+        if let Some(f) = read_zone_bytes(&path).ok().and_then(|b| TzFile::parse(&b)) {
             return Zone::File(f);
         }
-        match spec.as_deref().and_then(PosixTz::parse) {
+        match zone_spec(env).as_deref().and_then(PosixTz::parse) {
             Some(p) => Zone::Posix(p),
             None => Zone::Utc,
         }
@@ -562,6 +624,49 @@ mod tests {
         assert_eq!(localtime_zone(&env, 1_782_907_200).1, "CEST");
         assert_eq!(localtime_zone(&env, -10).1, "CET");
         assert_eq!(date_c(&env, 1_768_478_400), "Thu Jan 15 13:00:00 CET 2026");
+    }
+
+    #[test]
+    fn the_first_look_at_the_zone_sets_errno_when_its_file_cannot_be_read() {
+        let d = tempfile::tempdir().unwrap();
+        let zdir = d.path().to_string_lossy().into_owned();
+        std::fs::write(d.path().join("Mine"), b"not a zone").unwrap();
+        let first = |tz: Option<&str>, before: i32| {
+            let mut pairs = vec![("TZDIR", zdir.clone())];
+            if let Some(tz) = tz {
+                pairs.push(("TZ", tz.to_owned()));
+            }
+            let env = Environment::from_pairs(pairs);
+            let mut g = Globals::new(larmorx_core::defects::UpstreamDefects::Fix);
+            g.errno = before;
+            read_zone(&mut g, &env);
+            let once = g.errno;
+            g.errno = 7;
+            read_zone(&mut g, &env);
+            assert_eq!(g.errno, 7, "only the first look sets errno");
+            once
+        };
+        // no file of that name: ENOENT, then the POSIX string
+        assert_eq!(first(Some("UTC0"), 0), 2);
+        assert_eq!(first(Some(":UTC0"), 5), 2);
+        assert_eq!(first(Some("::Mine"), 0), 2);
+        // a file that can be read, a zone or not: errno kept
+        assert_eq!(first(Some("Mine"), 5), 5);
+        assert_eq!(first(Some(":Mine"), 0), 0);
+        // UTC without a file
+        assert_eq!(first(Some(""), 5), 5);
+        assert_eq!(first(Some(":"), 5), 5);
+        // a name that is too long: ENAMETOOLONG (on Windows too, which answers it otherwise)
+        assert_eq!(first(Some(&"a".repeat(300)), 0), 36);
+        assert_eq!(first(Some(&format!("/{}", "b/".repeat(2100))), 0), 36);
+        assert_eq!(first(Some(&"c".repeat(255)), 5), 2);
+        // a folder: EISDIR (Linux's read of a folder)
+        #[cfg(target_os = "linux")]
+        assert_eq!(first(Some(&zdir), 0), 21);
+        // TZ unset: /etc/localtime, where the system's zone is (Windows: none, nothing set)
+        if cfg!(windows) || std::path::Path::new("/etc/localtime").is_file() {
+            assert_eq!(first(None, 5), 5);
+        }
     }
 
     #[test]

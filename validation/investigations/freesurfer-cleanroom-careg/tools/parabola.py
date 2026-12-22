@@ -9,6 +9,8 @@ trace, `LARMORX_CAREG_TRACE_SEARCH=1`, nine printed digits); give others as `dt:
 
 The closed-form 3 x 3 inverse here is the adjugate over the determinant in single precision (VNL's order of
 operations is the crate's, `larmorx_core::vnl_fixed`): the values show the spread of the vertex, not the crate's bits.
+FreeSurfer's formulation (the spec's §4.7 since its relay 38) is the one with the rows from the double products and
+`inv (X'y)`; the open tool `freesurfer-mri-ca-register-compare/parabola.py` gives its exact bits.
 """
 
 import argparse

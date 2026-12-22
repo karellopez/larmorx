@@ -23,6 +23,7 @@ use larmorx_core::defects::FS_07;
 
 use crate::ctime;
 use crate::globals::Globals;
+use crate::log::errno_of;
 use crate::run::Environment;
 use crate::system;
 use crate::utils::resolve;
@@ -61,8 +62,10 @@ pub fn ver_user(g: &mut Globals, env: &Environment) -> String {
 }
 
 /// `VERfileTimeStamp(fname)`: the file's modification time, local, `YYYY/MM/DD hh:mm:ss`; `None`
-/// after `ERROR: stating file <fname>` on standard output when it cannot be read.
+/// after `ERROR: stating file <fname>` on standard output when it cannot be read (`errno` then
+/// `stat`'s); the local time may be the process's first look at its zone ([`ctime::read_zone`]).
 pub fn ver_file_time_stamp(
+    g: &mut Globals,
     env: &Environment,
     dir: Option<&Path>,
     out: &mut dyn Write,
@@ -70,15 +73,21 @@ pub fn ver_file_time_stamp(
 ) -> Option<String> {
     let mtime = std::fs::metadata(resolve(dir, fname))
         .and_then(|m| m.modified())
-        .ok()
         .map(|t| match t.duration_since(std::time::UNIX_EPOCH) {
             Ok(d) => d.as_secs() as i64,
             Err(e) => -(e.duration().as_secs_f64().ceil() as i64),
         });
-    let Some(t) = mtime else {
-        let _ = writeln!(out, "ERROR: stating file {fname}");
-        return None;
+    let t = match mtime {
+        Ok(t) => t,
+        Err(e) => {
+            if let Some(errno) = errno_of(&e) {
+                g.errno = errno;
+            }
+            let _ = writeln!(out, "ERROR: stating file {fname}");
+            return None;
+        }
     };
+    ctime::read_zone(g, env);
     let tm = ctime::localtime(env, t);
     Some(format!(
         "{:04}/{:02}/{:02} {:02}:{:02}:{:02}",
@@ -106,8 +115,10 @@ pub fn ver_cur_time_stamp_at(t: i64) -> String {
     )
 }
 
-/// `VERcurTimeStamp()` now.
-pub fn ver_cur_time_stamp() -> String {
+/// `VERcurTimeStamp()` now: its `gmtime_r` may be the process's first look at its zone
+/// ([`ctime::read_zone`]).
+pub fn ver_cur_time_stamp(g: &mut Globals, env: &Environment) -> String {
+    ctime::read_zone(g, env);
     ver_cur_time_stamp_at(ctime::now())
 }
 
@@ -132,8 +143,10 @@ pub fn get_all_info_at(env: &Environment, argv: &[String], progname: &str, t: i6
 }
 
 /// `getAllInfo` now; `errno` 0 after it (glibc 2.35's `getpwuid`, whether it finds the user or
-/// not; `uname` and the clock leave it alone).
+/// not; `uname` and the clock leave it alone); its `gmtime_r`, before them, may be the process's
+/// first look at its zone ([`ctime::read_zone`]: later local times then leave `errno` alone).
 pub fn get_all_info(g: &mut Globals, env: &Environment, argv: &[String], progname: &str) -> String {
+    ctime::read_zone(g, env);
     g.errno = 0;
     get_all_info_at(env, argv, progname, ctime::now())
 }
@@ -305,10 +318,13 @@ mod tests {
         assert!(line.contains("  Platform: Linux  PlatformVersion: "));
         assert!(line.ends_with("  CompilerName: GCC  CompilerVersion: 8.4.0"));
         let mut out = Vec::new();
+        let mut g = Globals::new(larmorx_core::defects::UpstreamDefects::Fix);
         assert_eq!(
-            ver_file_time_stamp(&env, None, &mut out, "/nonexistent-x"),
+            ver_file_time_stamp(&mut g, &env, None, &mut out, "/nonexistent-x"),
             None
         );
+        // stat's errno, and no look at the zone
+        assert_eq!((g.errno, g.zone_read), (2, false));
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "ERROR: stating file /nonexistent-x\n"

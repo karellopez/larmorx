@@ -1,0 +1,410 @@
+{
+ "tool": "mri_watershed",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.6-02 to 3.6-06 (mri_watershed, the whole program)",
+ "commit": "f9c0b314bf6a",
+ "date": "2026-12-22",
+ "platform": "Linux x86_64",
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0012-mri_watershed",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0012-mri_watershed",
+   "mode": "fix",
+   "verdict": "differs",
+   "exit": 0
+  }
+ ],
+ "unit_checks": {
+  "heads": 6,
+  "passed": true
+ },
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 85
+   },
+   "fix": {
+    "FIXED": 51,
+    "SAME": 33,
+    "CLOSE": 1
+   }
+  },
+  "passed": true,
+  "fix_dice": {
+   "ds000005-sub-01": 0.9963,
+   "ds000228-sub-pixar008": 1.0,
+   "ds002422-sub-02": 0.997,
+   "ds004173-sub-603309": 0.9934,
+   "ds005003-sub-RS001": 0.9965,
+   "ds005454-sub-16": 0.9283
+  },
+  "causes": {
+   "head-ds005454-sub-16": {
+    "default": 0.9283,
+    "with_c_library_functions": 0.9265
+   },
+   "label": {
+    "default": 0.9502,
+    "with_c_library_functions": 0.9503
+   },
+   "ras": {
+    "default": 0.9873,
+    "with_c_library_functions": 0.9872
+   },
+   "native-atlas": {
+    "default": 0.9876,
+    "with_c_library_functions": 0.9876
+   },
+   "float": {
+    "default": 0.9902,
+    "with_c_library_functions": 1.0
+   },
+   "no-wta": {
+    "default": 0.9909,
+    "with_c_library_functions": 0.9906
+   },
+   "atlas-alone": {
+    "default": 0.9929,
+    "with_c_library_functions": 1.0
+   },
+   "no-ta": {
+    "default": 0.9931,
+    "with_c_library_functions": 0.9934
+   },
+   "atlas": {
+    "default": 0.9933,
+    "with_c_library_functions": 1.0
+   },
+   "head-ds004173-sub-603309": {
+    "default": 0.9934,
+    "with_c_library_functions": 0.9936
+   },
+   "more": {
+    "default": 0.9948,
+    "with_c_library_functions": 1.0
+   },
+   "noT1": {
+    "default": 0.9956,
+    "with_c_library_functions": 1.0
+   },
+   "h-t": {
+    "default": 0.9956,
+    "with_c_library_functions": 1.0
+   },
+   "less": {
+    "default": 0.9957,
+    "with_c_library_functions": 1.0
+   },
+   "plain": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "n": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "seeds": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "center": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "debug-voxel": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "brainsurf": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "shk": {
+    "default": 0.9958,
+    "with_c_library_functions": 1.0
+   },
+   "native": {
+    "default": 0.9959,
+    "with_c_library_functions": 1.0
+   },
+   "seed-edge": {
+    "default": 0.9961,
+    "with_c_library_functions": 1.0
+   },
+   "recon": {
+    "default": 0.9963,
+    "with_c_library_functions": 1.0
+   },
+   "seeds12": {
+    "default": 0.9963,
+    "with_c_library_functions": 1.0
+   },
+   "no-seedpt": {
+    "default": 0.9963,
+    "with_c_library_functions": 1.0
+   },
+   "surf": {
+    "default": 0.9963,
+    "with_c_library_functions": 1.0
+   },
+   "head-ds000005-sub-01": {
+    "default": 0.9963,
+    "with_c_library_functions": 1.0
+   },
+   "head-ds005003-sub-RS001": {
+    "default": 0.9965,
+    "with_c_library_functions": 1.0
+   },
+   "dark": {
+    "default": 0.997,
+    "with_c_library_functions": 1.0
+   },
+   "dark0": {
+    "default": 0.997,
+    "with_c_library_functions": 1.0
+   },
+   "head-ds002422-sub-02": {
+    "default": 0.997,
+    "with_c_library_functions": 1.0
+   },
+   "surf-sras": {
+    "default": 0.9981,
+    "with_c_library_functions": 1.0
+   },
+   "nu": {
+    "default": 0.9989,
+    "with_c_library_functions": 1.0
+   },
+   "nu-atlas": {
+    "default": 0.9991,
+    "with_c_library_functions": 1.0
+   },
+   "priors": {
+    "default": 0.9993,
+    "with_c_library_functions": 1.0
+   },
+   "first-temp": {
+    "default": 0.9994,
+    "with_c_library_functions": 1.0
+   },
+   "man": {
+    "default": 0.9998,
+    "with_c_library_functions": 1.0
+   }
+  }
+ },
+ "golden": {
+  "reproduce": "f37f6ff7dc7697f4e602acac1a20a3e99bdab8f362107380385a564f72c9f121",
+  "fix": "b91583a707a05d06e87e7835e698ced8b02f706967a436e1860b6b74e0e500ce",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "recon-all",
+   "mode": "reproduce",
+   "larmorx_mib": 630.7,
+   "freesurfer_mib": 806.5
+  },
+  {
+   "case": "recon-all",
+   "mode": "fix",
+   "larmorx_mib": 630.5,
+   "freesurfer_mib": 806.5
+  },
+  {
+   "case": "wat",
+   "mode": "reproduce",
+   "larmorx_mib": 294.1,
+   "freesurfer_mib": 355.0
+  },
+  {
+   "case": "wat",
+   "mode": "fix",
+   "larmorx_mib": 293.9,
+   "freesurfer_mib": 355.0
+  }
+ ],
+ "speed": {
+  "ds000005-sub-01-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 13.91,
+    "port_s": 7.53
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 13.79,
+    "port_s": 6.2
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 13.55,
+    "port_s": 7.18
+   }
+  },
+  "ds000228-sub-pixar008-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 10.9,
+    "port_s": 5.55
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 15.92,
+    "port_s": 6.18
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 12.66,
+    "port_s": 6.03
+   }
+  },
+  "ds002422-sub-02-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 13.86,
+    "port_s": 6.39
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 16.32,
+    "port_s": 6.84
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 12.8,
+    "port_s": 5.7
+   }
+  },
+  "ds004173-sub-603309-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 12.45,
+    "port_s": 6.45
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 16.08,
+    "port_s": 5.52
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 11.04,
+    "port_s": 4.56
+   }
+  },
+  "ds005003-sub-RS001-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 12.1,
+    "port_s": 5.95
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 14.26,
+    "port_s": 6.3
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 16.92,
+    "port_s": 12.7
+   }
+  },
+  "ds005454-sub-16-classic": {
+   "1": {
+    "runs": 3,
+    "official_s": 21.22,
+    "port_s": 9.37
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 19.37,
+    "port_s": 7.11
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 15.57,
+    "port_s": 6.58
+   }
+  }
+ },
+ "speed_load": " (measured with the build of commit 0116b1e93b8a, load average 28 to 43 from other work on the machine; the exchange of the shared sphere map's code since then did not slow it: 12.2 s against 13.7 s, alternating)"
+}

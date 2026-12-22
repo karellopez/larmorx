@@ -15,7 +15,7 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse::{add64, div64, mul64};
 
 use super::classes::{Loop, check};
-use super::fastloop::FastLoop;
+use super::fastloop::{FastLoop, LoopNotes};
 use super::patchdisk::PatchDisk;
 use super::surface::Surface;
 
@@ -387,6 +387,7 @@ impl Surface {
         mut nattempts: i32,
         very_small_patch: i32,
         disks: &mut [PatchDisk],
+        notes: &mut LoopNotes,
     ) -> Result<i32, Fatal> {
         let mut mode = 0;
         if seed < 0 {
@@ -405,32 +406,31 @@ impl Surface {
         if seed < 0 || seed >= maxinitface {
             seed = -1;
         }
-        // `seed_face = seed`: always drawn again before it is read
-        let mut seed_face;
         if nattempts < 1 {
             nattempts = 1;
         }
-        let loops = {
+        let (loops, seed_face) = {
             let defect_faces: Vec<i32> = (0..self.nfaces).collect();
             let mut fl = FastLoop::new(self);
+            fl.notes = *notes;
             fl.set_defect_list(&defect_faces);
             let mut ntries = 0;
-            loop {
+            let found = loop {
                 ntries += 1;
                 if ntries > nattempts {
-                    return Ok(-1);
+                    break None;
                 }
                 // FreeSurfer draws again until the face is below `maxinitface`: with no face (0)
                 // it never ends; the program's patches always have faces
                 if maxinitface <= 0 {
-                    return Ok(-1);
+                    break None;
                 }
-                loop {
-                    seed_face = random(maxinitface)?;
-                    if (0..maxinitface).contains(&seed_face) {
-                        break;
+                let mut seed_face = loop {
+                    let f = random(maxinitface)?;
+                    if (0..maxinitface).contains(&f) {
+                        break f;
                     }
-                }
+                };
                 if seed >= 0 && seed < maxinitface {
                     seed_face = seed;
                     seed = -2;
@@ -439,12 +439,17 @@ impl Surface {
                     let mut l = Loop::default();
                     fl.find_minimal_loop(out, random, &mut l, maxinitface, nattempts)?;
                     if l.npoints != 0 {
-                        break [l, Loop::default()];
+                        break Some(([l, Loop::default()], seed_face));
                     }
                 } else if let Some(ls) = fl.find_loop(out, random, seed_face)? {
-                    break ls;
+                    break Some((ls, seed_face));
                 }
-            }
+            };
+            *notes = fl.notes;
+            let Some(found) = found else {
+                return Ok(-1);
+            };
+            found
         };
         let which = if loops[1].npoints != 0 && random(2)? == 1 {
             1

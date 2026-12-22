@@ -9,6 +9,7 @@ use larmorx_core::cscan::strtol10;
 use larmorx_core::defects::{FS_249, FS_255};
 
 use super::format::{cstr, ftype, type_to_string};
+use crate::files::has_folder;
 use crate::maths::Returned;
 use crate::mri::{Mri, sizeof, types};
 use crate::process::{Process, Stop, codes};
@@ -31,7 +32,7 @@ impl Process {
 
     /// A name with the working directory and `/` before it when it holds no `/` (§41).
     fn with_folder(&mut self, name: &[u8]) -> Vec<u8> {
-        if name.contains(&b'/') {
+        if has_folder(name) {
             return name.to_vec();
         }
         let mut full = std::env::current_dir()

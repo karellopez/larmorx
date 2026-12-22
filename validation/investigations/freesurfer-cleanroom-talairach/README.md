@@ -53,6 +53,7 @@ $B $C reference            # FreeSurfer's blurred image, last t4 and voxel map p
 $B $C trial                # §6.3 items 1 to 9, the verdict                  -> results/candidate.json
 $B $C cases                # §2.2's cases through the clean room             -> results/candidate-cases.json
 $B $C time                 # both programs in turns, medians of five         -> results/candidate-time.json
+                           # (results/command-time.json: --program target/release/larmorx, the command, relay 4)
 ```
 
 ## What each shows

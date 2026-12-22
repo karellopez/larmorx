@@ -706,7 +706,7 @@ pub fn write_triangular_surface(
             "[INFO]: NO TRIANGULARSURFACE EXTRA - created by line & cmds"
         );
     }
-    let cdt = current_date_time(io.env, true);
+    let cdt = current_date_time(g, io.env, true);
     if verbose_show(g) {
         let mut m = format!("writing surface file {fname}, created by ").into_bytes();
         m.extend_from_slice(&user);

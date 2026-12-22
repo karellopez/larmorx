@@ -65,3 +65,30 @@ streams. Relay 75: `--cut` on fsaverage4 lh.white and lh.sphere, fsaverage5 rh.p
 recorded `orig.nofix` (Euler numbers 2 to -248): UNIT-PASS; `--patch` on the 36 recorded surfaces with
 their `qsphere.nofix` (every defect, 11 to 107 a surface): IDENT-PASS. Part 3 (the fitness) is not in
 these sequences: the first cut of each loop is kept.
+
+## Part 3: the fitness and the whole program (relay 76)
+
+- `topo_unit --fit <surface> <sphere> <brain> <wm>` / `fs_topo_unit --fit ...` (`cmp_ident.sh --fit <fs_topo_unit>
+  <surface> <sphere> ...`, the volumes taken from the subject's `mri/` beside its `surf/`): the program's parameters,
+  `MRISinitTopoFixParameters`, then every defect's statistics, histograms and volumes, the initial fitness, one cut per
+  loop with its fitness, the matching and the fitness again, `MRISprintInfo`, the patch put back. The 36 recorded
+  `orig.nofix` surfaces: every line and both streams the same (relay76/fit-all.log of track D).
+- `check.py <larmorx-freesurfer>`: every case now runs to the end (the `recon` case: recon-all's call on
+  ds000005-sub-01 lh, 2.8 minutes for the official program at one thread).
+- `check.py <larmorx-freesurfer> --heads [--jobs N]`: recon-all's call on the six heads' classic `orig.nofix`, both
+  hemispheres (12 runs).
+- `check.py <larmorx-freesurfer> --golden <inputs>`: the golden cases of
+  `crates-freesurfer/larmorx-freesurfer-topology/tests/mris_topo_fixer_golden.rs` (inputs written by its
+  `print_digests` test with `LARMORX_TOPO_FIXER_GOLDEN_DIR=<inputs>`) and a third (`-minimal -asc -int -errors`,
+  defect 1) against the official program.
+
+## The loop finder's odd shapes, and speed (relay 77)
+
+- `make_handles.py <folder> [--count N] [--seed S] [--divide D]`: small closed surfaces of high genus (an icosahedron
+  divided 0 to 3 times, up to 60 handles), then `cmp_unit.sh --cut <fs_topo_unit> <folder>/lh.*`. Relay 77: 400 of 400
+  (`--seed 77`) and 2,399 of 2,400 (`--seed 78`) the same; `lh.handles0279` of seed 78 is FS-1547 (FreeSurfer follows a
+  number never set). With `LARMORX_TOPO_UNIT_NOTES=1` the port's example counts, on standard error, the loops that met
+  what FreeSurfer leaves undefined.
+- `time_heads.py`: recon-all's call timed at equal thread counts, both programs alternating, the outputs compared.
+- `check.py --heads` runs the port with `reproduce` and by default (`(fix)`).
+- `record.py`: the validation record from the logs.

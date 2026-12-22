@@ -9,10 +9,10 @@ use larmorx_core::defects::{FS_657, FS_658, FS_659, FS_660, FS_672};
 
 use super::cstream::CFile;
 use super::format::cstr;
-use super::xfmfile::minc_transform;
 use super::pargz::on_threads;
+use super::xfmfile::minc_transform;
 use crate::clib::{printf::sprintf_f64, strerror};
-use crate::files::path_of;
+use crate::files::{has_folder, is_separator, last_separator, path_of};
 use crate::mri::geom::DIAG_SHOW;
 use crate::mri::{Mri, types};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
@@ -99,11 +99,11 @@ impl Process {
                 return None;
             }
             let end = name.len().saturating_sub(1);
-            let slash = name[..end].iter().rposition(|&b| b == b'/');
+            let slash = last_separator(&name[..end]);
             folder = &name[..slash.unwrap_or(0)];
         }
         let mut folder = folder.to_vec();
-        if !folder.ends_with(b"/") {
+        if !folder.last().is_some_and(|&b| is_separator(b)) {
             folder.push(b'/');
         }
         Some(folder)
@@ -216,7 +216,8 @@ impl Process {
             buffer[..line.len()].copy_from_slice(&line);
             buffer[line.len()] = 0;
             let line = cstr(&line);
-            let starts = |w: &str| line.starts_with(w.as_bytes()) && line.get(w.len()) == Some(&b' ');
+            let starts =
+                |w: &str| line.starts_with(w.as_bytes()) && line.get(w.len()) == Some(&b' ');
             // the required fields' places: five integers, two lengths, six ends
             let mut place = None;
             for (k, w) in REQUIRED[..5].iter().enumerate() {
@@ -324,7 +325,7 @@ impl Process {
 
     /// The transform a header names (FS-672).
     fn cor_transform(&mut self, m: &mut Mri, name: &[u8], word: &[u8]) {
-        let mut file = if word.starts_with(b"/") {
+        let mut file = if word.starts_with(b"/") || (cfg!(windows) && has_folder(word)) {
             word.to_vec()
         } else {
             let mut f = [name, b"/", word].concat();
@@ -445,8 +446,10 @@ impl Process {
         ] {
             if odd {
                 self.put_out(
-                    format!("non-standard value for {what} ({n}, usually {usual}) in volume structure\n")
-                        .as_bytes(),
+                    format!(
+                        "non-standard value for {what} ({n}, usually {usual}) in volume structure\n"
+                    )
+                    .as_bytes(),
                 );
             }
         }
@@ -486,7 +489,7 @@ impl Process {
                 "more COR slices asked for than the volume has: the next frames' slices, as in FreeSurfer",
             );
         }
-        let folder = if name.ends_with(b"/") {
+        let folder = if name.last().is_some_and(|&b| is_separator(b)) {
             name.to_vec()
         } else {
             [name, b"/"].concat()
@@ -518,7 +521,7 @@ impl Process {
         let step = if m.kind == types::TENSOR {
             0
         } else {
-            w * crate::mri::sizeof(m.kind) as usize
+            w * m.bytes_per_vox as usize
         };
         let mut bytes = vec![0u8; if step == w { 0 } else { w * h }];
         for k in 0..count.max(0) {
@@ -591,7 +594,12 @@ impl Process {
         let degrees = (360.0 * m.flip_angle) / (2.0 * std::f64::consts::PI);
         line("flip angle", b"%f", &[degrees]);
         line("ras_good_flag", b"%.0f", &[f64::from(g.ras_good_flag)]);
-        for (n, v) in [("x_ras", g.x), ("y_ras", g.y), ("z_ras", g.z), ("c_ras", g.c)] {
+        for (n, v) in [
+            ("x_ras", g.x),
+            ("y_ras", g.y),
+            ("z_ras", g.z),
+            ("c_ras", g.c),
+        ] {
             line(n, b"%f", &v.map(widen));
         }
         if !cstr(&m.transform_fname).is_empty() {

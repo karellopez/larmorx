@@ -13,7 +13,7 @@ use super::format::cstr;
 use super::mgh::reverse;
 use crate::clib::is_c_space;
 use crate::clib::printf::sprintf_f64;
-use crate::files::path_of;
+use crate::files::{last_separator, path_of};
 use crate::maths::Returned;
 use crate::maths::matrix::{MATRIX_REAL, Matrix};
 use crate::mri::geom::DIAG_SHOW;
@@ -70,15 +70,22 @@ fn without_ending(name: &[u8]) -> &[u8] {
     &name[..dot.unwrap_or(name.len())]
 }
 
-fn exists(name: &[u8]) -> bool {
-    std::fs::metadata(path_of(name)).is_ok()
-}
-
 fn general(v: f32) -> String {
     String::from_utf8_lossy(&sprintf_f64(b"%g", widen(v))).into_owned()
 }
 
 impl Process {
+    /// Whether a name exists (`stat`; its failure's `errno`).
+    fn bvolume_exists(&mut self, name: &[u8]) -> bool {
+        match std::fs::metadata(path_of(name)) {
+            Ok(_) => true,
+            Err(e) => {
+                self.errno = super::errno_of(&e);
+                false
+            }
+        }
+    }
+
     fn bvolume_fail(&mut self, before: &str, name: &[u8], after: &str) -> i32 {
         self.errno = 0;
         let b = [before.as_bytes(), name, after.as_bytes()].concat();
@@ -87,14 +94,12 @@ impl Process {
 
     /// A type the bvolume functions do not know.
     fn bvolume_type(&mut self, who: &str, kind: i32) {
-        self.put_err(
-            format!("ERROR: {who}: type ({kind}) is not short or float\n").as_bytes(),
-        );
+        self.put_err(format!("ERROR: {who}: type ({kind}) is not short or float\n").as_bytes());
     }
 
     /// The files of a name, or none after the error (FS-670).
     fn bvolume_files(&mut self, name: &[u8], kind: i32) -> Option<Files> {
-        let slash = name.iter().rposition(|&b| b == b'/');
+        let slash = last_separator(name);
         let (folder, last) = match slash {
             Some(i) => (&name[..i], &name[i + 1..]),
             None => (&b"."[..], name),
@@ -150,7 +155,7 @@ impl Process {
         let stem = without_ending(name);
         for (ext, kind) in [("bfloat", types::FLOAT), ("bshort", types::SHORT)] {
             let first = [stem, b"_000.", ext.as_bytes()].concat();
-            if CFile::open(&first, b"r").is_ok() {
+            if self.opens(&first) {
                 let m = self.bvolume_read(&first, volume, kind)?;
                 return Ok(m.map(|mut m| {
                     m.geom.fname = name.to_vec();
@@ -180,7 +185,10 @@ impl Process {
         let bhdr = [&files.stem[..], b".bhdr"].concat();
         let m = match CFile::open(&bhdr, b"r") {
             Ok(fp) => self.bvolume_with_geometry(fp, &files, volume, kind)?,
-            Err(_) => self.bvolume_without_geometry(&bhdr, &files, volume, kind)?,
+            Err(e) => {
+                self.errno = e;
+                self.bvolume_without_geometry(&bhdr, &files, volume, kind)?
+            }
         };
         let Some(mut m) = m else {
             return Ok(None);
@@ -200,6 +208,8 @@ impl Process {
         m.fov = if across > down { across } else { down };
         m.geom.fname = name.to_vec();
         if !volume {
+            // a header read alone has no frame records (observed)
+            m.frames = None;
             return Ok(Some(m));
         }
         if !self.bvolume_voxels(&mut m, &files) {
@@ -208,8 +218,12 @@ impl Process {
         let (mut lo, mut hi) = (0.0, 0.0);
         self.mri_limits(&m, &mut lo, &mut hi)?;
         self.put_out(
-            format!("INFO: bvolumeRead: min = {}, max = {}\n", general(lo), general(hi))
-                .as_bytes(),
+            format!(
+                "INFO: bvolumeRead: min = {}, max = {}\n",
+                general(lo),
+                general(hi)
+            )
+            .as_bytes(),
         );
         m.imnr1 = m.geom.depth;
         m.thick = m.geom.zsize;
@@ -436,12 +450,12 @@ impl Process {
         let n = |k: usize| numbers.get(k).copied().unwrap_or(1);
         let (h, w, nframes) = (n(0), n(1), n(2));
         let first = files.slice(0, files.ext);
-        if !exists(&first) {
+        if !self.bvolume_exists(&first) {
             self.bvolume_fail("can't find file ", &first, "; bailing out on read");
             return Ok(None);
         }
         let mut d = 1;
-        while exists(&files.slice(d, files.ext)) {
+        while self.bvolume_exists(&files.slice(d, files.ext)) {
             d += 1;
         }
         let d = d as i32;
@@ -539,22 +553,26 @@ impl Process {
     /// `bvolumeWrite(mri, name, type)` (§105): the status.
     pub fn bvolume_write(&mut self, m: &mut Mri, name: &[u8], kind: i32) -> Result<i32, Stop> {
         let name = cstr(name);
-        if !m.has_voxels() {
-            self.no_voxels("bvolumeWrite")?;
-        }
         if kind != types::SHORT && kind != types::FLOAT {
             self.bvolume_type("bvolumeWrite", kind);
             return Ok(1);
         }
         let mut converted = None;
         if m.kind != kind {
+            if !m.has_voxels() {
+                self.no_voxels("bvolumeWrite")?;
+            }
             if self.gdiag & DIAG_VERBOSE != 0 {
                 self.put_out(b"INFO: bvolumeWrite: changing type\n");
                 let (mut lo, mut hi) = (0.0, 0.0);
                 self.mri_limits(m, &mut lo, &mut hi)?;
                 self.put_out(
-                    format!("INFO: bvolumeWrite: range {} {}\n", general(lo), general(hi))
-                        .as_bytes(),
+                    format!(
+                        "INFO: bvolumeWrite: range {} {}\n",
+                        general(lo),
+                        general(hi)
+                    )
+                    .as_bytes(),
                 );
             }
             converted = self.mri_seq_change_type(m, kind, 0.0, 0.0, 1)?;
@@ -593,7 +611,7 @@ impl Process {
                 "bfloat"
             },
         };
-        let status = self.bvolume_slices(v, &files, little);
+        let status = self.bvolume_slices(v, &files, little)?;
         if status != 0 {
             return Ok(status);
         }
@@ -605,7 +623,7 @@ impl Process {
         self.bvolume_geometry(v, stem)
     }
 
-    fn bvolume_slices(&mut self, m: &Mri, files: &Files, little: bool) -> i32 {
+    fn bvolume_slices(&mut self, m: &Mri, files: &Files, little: bool) -> Result<i32, Stop> {
         let g = &m.geom;
         let size = sizeof(m.kind) as usize;
         let slice = g.width.max(0) as usize * g.height.max(0) as usize * size;
@@ -615,7 +633,7 @@ impl Process {
         for s in 0..d {
             let hdr = files.slice(s, "hdr");
             let Ok(mut fp) = CFile::open(&hdr, b"w") else {
-                return self.bvolume_fail("bvolumeWrite(): can't open file ", &hdr, "");
+                return Ok(self.bvolume_fail("bvolumeWrite(): can't open file ", &hdr, ""));
             };
             let text = format!(
                 "{} {} {} {}\n",
@@ -628,8 +646,11 @@ impl Process {
             let _ = fp.close();
             let file = files.slice(s, files.ext);
             let Ok(mut fp) = CFile::open(&file, b"wb") else {
-                return self.bvolume_fail("bvolumeWrite(): can't open file ", &file, "");
+                return Ok(self.bvolume_fail("bvolumeWrite(): can't open file ", &file, ""));
             };
+            if !m.has_voxels() && slice > 0 && m.nframes > 0 {
+                self.no_voxels("bvolumeWrite")?;
+            }
             for f in 0..m.nframes.max(0) as usize {
                 let at = (f * d + s) * slice;
                 let from = &voxels[at..at + slice];
@@ -644,7 +665,7 @@ impl Process {
             }
             let _ = fp.close();
         }
-        0
+        Ok(0)
     }
 
     /// The geometry file (FS-664).
@@ -847,9 +868,8 @@ impl Process {
             for m in set {
                 if self.matrix_determinant(m) == 0.0 {
                     bad = true;
-                    let t = format!(
-                        "bvolumeWrite(): bad determinant in matrix (check {what} volume)"
-                    );
+                    let t =
+                        format!("bvolumeWrite(): bad determinant in matrix (check {what} volume)");
                     self.error_printf(codes::BAD_PARM, t.as_bytes());
                 }
             }
@@ -870,10 +890,7 @@ impl Process {
             match self.matrix_inverse(Some(m), None)? {
                 Returned::New(i) => inverses.push(i),
                 _ => {
-                    self.error_printf(
-                        codes::BAD_PARM,
-                        b"bvolumeWrite(): error inverting matrix",
-                    );
+                    self.error_printf(codes::BAD_PARM, b"bvolumeWrite(): error inverting matrix");
                     give_up(self);
                     return Ok(None);
                 }
@@ -885,7 +902,7 @@ impl Process {
                 r = p;
             }
         }
-        let slash = stem.iter().rposition(|&b| b == b'/');
+        let slash = last_separator(stem);
         let (folder, base) = match slash {
             Some(i) => (&stem[..i], &stem[i + 1..]),
             None => (&b"."[..], stem),
@@ -913,18 +930,14 @@ impl Process {
             let _ = fp.close();
             0
         };
-        let there = exists(&analyse);
+        let there = self.bvolume_exists(&analyse);
         let status = file(self, &analyse, &text, there);
         if status != 0 {
             return Ok(Some(status));
         }
         let register = [folder, b"/register.dat"].concat();
-        let there = exists(&register);
-        let warn = if self.mode().reproduce() {
-            true
-        } else {
-            there
-        };
+        let there = self.bvolume_exists(&register);
+        let warn = if self.mode().reproduce() { true } else { there };
         if !there {
             self.note(
                 &FS_663,

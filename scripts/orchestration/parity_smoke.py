@@ -12,9 +12,10 @@ Three parts, one after the other:
    (default 16; ``--dist load``: each test goes to the next free worker);
 2. the memory peaks (``MEMORY``) on ``M`` workers (default 4): each test measures the peak of the
    processes it starts (``/usr/bin/time -v``, one process's own resident memory), which other
-   tests beside it do not change (batch 168, 2026-12-22: the same figures one after the other and
-   on four workers, ``validation/investigations/parallel-memory-tests/``; serially they had grown
-   to 1 h 42 min);
+   tests beside it change by no more than its own spread from run to run, but for one threaded
+   program's 1.2 MiB more (batch 168, 2026-12-22: 47 cases one after the other and on four
+   workers, ``validation/investigations/parallel-memory-tests/``; serially the tests had grown to
+   1 h 42 min);
 3. the other files of ``conftest.SERIAL`` (the thread pools) alone, serially, so that nothing else
    of the tier runs while they measure.
 

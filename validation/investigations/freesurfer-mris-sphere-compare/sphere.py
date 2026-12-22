@@ -182,6 +182,14 @@ def fill(args: list[str], head: str, hemi: str, threads: int) -> list[str]:
     return out
 
 
+def call_args(call: str, variant: str, head: str, hemi: str, threads: int) -> list[str]:
+    """The call's arguments, with the variant's seed."""
+    argv = fill(CALLS[call]["args"], head, hemi, threads)
+    if re.fullmatch(r"s\d+", variant):
+        argv[argv.index("-seed") + 1] = variant[1:]
+    return argv
+
+
 # ---------------------------------------------------------------- surfaces
 
 
@@ -395,9 +403,7 @@ def job(args: argparse.Namespace) -> int:
         give(head, hemi, sub, call)
         if variant.startswith("e"):
             nudge(sub / "surf" / f"{hemi}.{CALLS[call]['input']}", seed)
-        argv = fill(CALLS[call]["args"], head, hemi, n)
-        if variant.startswith("s"):
-            argv[argv.index("-seed") + 1] = str(seed)
+        argv = call_args(call, variant, head, hemi, n)
         official(sub, "scripts", ["mris_sphere", *argv], n, log)
         marks["sphere"].write_text(time.strftime("%Y-%m-%dT%H:%M:%S\n"))
     if args.after and not marks["after"].is_file():
@@ -565,10 +571,12 @@ def leaf(r: dict, name: str) -> float | None:
 
 #: What the tables show and the rule pools, per call.
 SHOWN = {
-    "full": ("displacement.mean", "displacement.p95", "sphere.folded", "sphere.distance_error", "sphere.area_error",
+    "full": ("displacement.turned_mean", "displacement.turned_p95",
+        "displacement.mean", "sphere.folded", "sphere.distance_error", "sphere.area_error",
              "registered.mean", "registered.p95", "labels.aparc.agree", "labels.aparc.dice",
              "labels.aparc.a2009s.agree", "atlas.sulc_r", "atlas.curv_r"),
-    "quick": ("displacement.mean", "displacement.p95", "folded_dice", "defect_dice", "corrected.mean", "corrected.far"),
+    "quick": ("displacement.turned_mean", "displacement.turned_p95",
+        "displacement.mean", "folded_dice", "defect_dice", "corrected.mean", "corrected.far"),
 }  # fmt: skip
 
 
@@ -649,7 +657,7 @@ def run_candidate(head: str, hemi: str, call: str, given: str, tag: str, command
         src = subject(head, given, call, hemi)
         for name in CALLS[call]["files"]:
             shutil.copyfile(src / "surf" / f"{hemi}.{name}", sub / "surf" / f"{hemi}.{name}")
-        argv = [*shlex.split(command), *fill(CALLS[call]["args"], head, hemi, threads)]
+        argv = [*shlex.split(command), *call_args(call, given, head, hemi, threads)]
         t0 = time.monotonic()
         done = subprocess.run(argv, cwd=sub / "scripts", capture_output=True, text=True, errors="replace",
                               env={**os.environ, "SUBJECTS_DIR": str(home)})  # fmt: skip
@@ -702,11 +710,15 @@ def candidate(args: argparse.Namespace) -> int:
 
 #: Per call: the measure, whether less or more is better, the smallest margin that counts as a difference.
 POOLED = {
-    "full": (("displacement.mean", "less"), ("displacement.p95", "less"), ("registered.mean", "less"),
+    "full": (("displacement.turned_mean", "less"), ("displacement.turned_p95", "less"), ("registered.mean", "less"),
              ("registered.p95", "less"), ("labels.aparc.agree", "more"), ("labels.aparc.dice", "more"),
              ("labels.aparc.a2009s.agree", "more")),
-    "quick": (("displacement.mean", "less"), ("folded_dice", "more"), ("defect_dice", "more"), ("corrected.mean", "less")),
+    "quick": (("displacement.turned_mean", "less"), ("folded_dice", "more"), ("defect_dice", "more"), ("corrected.mean", "less")),
 }  # fmt: skip
+#: FreeSurfer's runs that a candidate's stand beside: with other random numbers (full), with a last bit
+#: changed (quick, which draws none); and the inputs of a trial: each beside FreeSurfer's own run on it.
+SPREAD = {"full": "s", "quick": "e"}
+TRIAL = {"full": ("recorded", "s1", "s2"), "quick": ("recorded", "e1", "e2")}
 #: Measures of a sphere by itself: the candidate's less FreeSurfer's on the same input.
 OWN = {"full": (("sphere.distance_error", "less"), ("sphere.area_error", "less"), ("atlas.sulc_r", "more"),
                 ("atlas.curv_r", "more"))}  # fmt: skip
@@ -720,7 +732,7 @@ def difference(r: dict, name: str) -> float | None:
 
 
 def spread(call: str, name: str, own: bool, runs: int) -> dict | None:
-    """FreeSurfer's own values of a measure over its last-bit runs (``e<k>``), per surface, and the
+    """FreeSurfer's own values of a measure over its runs of the kind ``SPREAD``, per surface, and the
     limit for a candidate's ``runs`` runs a surface: the pooled average and a one-sided 95 % margin."""
     data = json.loads(BAND_FILE.read_text())[call]
     values = []
@@ -728,7 +740,7 @@ def spread(call: str, name: str, own: bool, runs: int) -> dict | None:
         v = [
             difference(r, name) if own else leaf_of(r, name)
             for k, r in by_variant.items()
-            if k.startswith("e")
+            if k.startswith(SPREAD[call])
         ]
         v = [x for x in v if x is not None]
         if v:
@@ -771,12 +783,11 @@ def limits(args: argparse.Namespace) -> int:
 
 def trial(args: argparse.Namespace) -> int:
     """A candidate on every head, hemisphere and call, one run per input, and the rule item by item."""
-    given = args.inputs.split(",")
     ok, rows = True, {"full": [], "quick": []}
     for call in args.calls.split(","):
         for head in args.heads.split(","):
             for hemi in HEMIS:
-                for g in given:
+                for g in TRIAL[call]:
                     if args.candidate:
                         ok &= run_candidate(
                             head, hemi, call, g, args.tag, args.candidate, args.threads, args.after
@@ -788,7 +799,7 @@ def trial(args: argparse.Namespace) -> int:
         if not rs:
             continue
         surfaces = sorted({s for s, _, _ in rs})
-        whole = len(surfaces) == 12 and len(rs) == 12 * len(given)
+        whole = len(surfaces) == 12 and len(rs) == 12 * len(TRIAL[call])
         print(
             f"\n{call}: {len(rs)} runs on {len(surfaces)} surfaces"
             + ("" if whole else " (not the whole trial: no verdict)")
@@ -809,7 +820,7 @@ def trial(args: argparse.Namespace) -> int:
         for name, better, own in [(*x, False) for x in POOLED[call]] + [
             (*x, True) for x in OWN.get(call, ())
         ]:
-            q = spread(call, name, own, len(given))
+            q = spread(call, name, own, len(TRIAL[call]))
             per = {}
             for surface, _, r in rs:
                 v = difference(r, name) if own else leaf_of(r, name)
@@ -1010,7 +1021,6 @@ def main() -> int:
     t = s.add_parser("trial")
     t.add_argument("--heads", default=",".join(HEADS))
     t.add_argument("--calls", default="full,quick")
-    t.add_argument("--inputs", default="recorded,e1,e2")
     for x, needed in ((c, True), (t, False)):
         x.add_argument("--tag", required=True)
         x.add_argument("--candidate", required=needed)

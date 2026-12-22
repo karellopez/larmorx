@@ -3,7 +3,7 @@
 time, written from the spec's text (README.md: closed to the clean room). Not a candidate and not fast: it shows
 whether the text is enough, and what the free choices move.
 
-    python -P model.py --head <head> --hemi lh|rh [--draws sector|random] [--seed 1] --out <file.npy>
+    python -P model.py --head <head> --hemi lh|rh [--draws apart|sector|random] [--seed 1] --out <file.npy>
 """
 
 from __future__ import annotations
@@ -89,9 +89,14 @@ def long_range(mesh: Mesh, y: np.ndarray, normal: np.ndarray, draws: str, seed: 
             d = np.minimum(d, same.min(1))
             dist[row, at] = d
             seen.append((row, at))
-            if ring <= 2:
-                keep = np.ones(len(at), dtype=bool)
-                d = np.sqrt(((y[at] - y[src[row]]) ** 2).sum(1))
+            if ring <= 3:  # the three first rings whole, with their straight distances
+                out_i.append(src[row])
+                out_j.append(at)
+                out_d.append(np.sqrt(((y[at] - y[src[row]]) ** 2).sum(1)))
+            if ring < 3:
+                continue
+            if draws == "apart":
+                keep = apart(row, y[at] - y[src[row]], len(src), rng)
             elif draws == "sector":
                 o = y[at] - y[src[row]]
                 ang = np.arctan2((o * e2[src[row]]).sum(1), (o * e1[src[row]]).sum(1)) / (2 * np.pi)
@@ -118,20 +123,55 @@ def long_range(mesh: Mesh, y: np.ndarray, normal: np.ndarray, draws: str, seed: 
             mark[r, v] = 0
     i, j, d = np.concatenate(out_i), np.concatenate(out_j), np.concatenate(out_d)
     key, back = i * n + j, j * n + i
-    order = np.argsort(key)
+    order = np.argsort(key, kind="stable")
     key, back, i, j, d = key[order], back[order], i[order], j[order], d[order]
-    p = np.searchsorted(key, back)
+    p = np.searchsorted(key, back)  # the first place of the pair in the other vertex's list
     p[p == len(key)] = 0
     both = key[p] == back
     d = np.where(both, (d + d[p]) / 2, d)
     return i, j, d
 
 
+def apart(row: np.ndarray, offset: np.ndarray, groups: int, rng: np.random.Generator) -> np.ndarray:
+    """Eight of each source's vertices drawn at random, each at least 40.5 degrees from those already
+    drawn as seen from the source; the angle a quarter smaller after more refusals than the ring has vertices."""
+    count = np.bincount(row, minlength=groups)
+    first = np.r_[0, np.cumsum(count)][:-1]
+    keep = count[row] <= 8
+    unit = offset / np.maximum(np.sqrt((offset**2).sum(1)), 1e-30)[:, None]
+    todo = np.nonzero(count > 8)[0]
+    have = np.zeros(groups, dtype=np.int64)
+    refused = np.zeros(groups, dtype=np.int64)
+    angle = np.full(groups, 0.9 * 2 * np.pi / 8)
+    taken = np.zeros((groups, 8, 3))
+    while len(todo):
+        i = first[todo] + np.floor(rng.random(len(todo)) * count[todo]).astype(np.int64)
+        fresh = ~keep[i]
+        g, i = todo[fresh], i[fresh]
+        cosine = np.einsum("gkq,gq->gk", taken[g], unit[i])
+        cosine[np.arange(8)[None] >= have[g][:, None]] = -1.0
+        near = np.arccos(np.clip(cosine, -1, 1)).min(1)
+        near[have[g] == 0] = np.inf
+        good = near >= angle[g]
+        h, k = g[good], i[good]
+        keep[k] = True
+        taken[h, have[h]] = unit[k]
+        have[h] += 1
+        refused[h] = 0
+        bad = g[~good]
+        refused[bad] += 1
+        tired = bad[refused[bad] > count[bad]]
+        angle[tired] *= 0.75
+        refused[tired] = 0
+        todo = todo[have[todo] < 8]
+    return keep
+
+
 class Problem:
     """The energy, its gradient and the descent of the spec's section 4."""
 
-    def __init__(self, mesh: Mesh, area0: np.ndarray, pairs: tuple, say=print) -> None:
-        self.m, self.a0, self.total0 = mesh, area0, float(area0.sum())
+    def __init__(self, mesh: Mesh, area0: np.ndarray, total0: float, pairs: tuple, say=print) -> None:
+        self.m, self.a0, self.total0 = mesh, area0, total0
         self.i, self.j, self.d0 = pairs
         self.nbrs = len(self.i) / mesh.n
         self.k = 10.0
@@ -149,7 +189,7 @@ class Problem:
         side = np.where((x * (a + b + c)).sum(1) < 0, -1.0, 1.0)
         self.area = length / 2 * side
         self.fn = x / np.where(length == 0, 1, length)[:, None] * side[:, None]
-        self.pos = float(self.area[self.area >= 0].sum())
+        self.pos = 4 * np.pi * R * R  # the sphere's own area, whatever the faces' sum
         self.neg = -float(self.area[self.area < 0].sum())
 
     def distances(self, p: np.ndarray) -> np.ndarray:
@@ -264,13 +304,15 @@ class Problem:
         self.t += done
         return p, s
 
-    def epoch(self, p: np.ndarray, averages: int, steps: int, tol: float) -> np.ndarray:
+    def epoch(self, p: np.ndarray, averages: int, steps: int, tol: float, momentum: bool) -> np.ndarray:  # fmt: skip
         a = averages
         while True:
             p, s = self.integrate(p, a, steps, tol, True)
             if a == 0:
                 break
-            p, s = self.integrate(p, a, 10, tol, False)
+            if momentum:
+                p, s = self.integrate(p, a, 10, tol, False)
+                p, s = self.integrate(p, a, steps, tol, True)
             a //= 4
         self.say(f"  epoch: {self.t} steps, {self.evals} energies, sse {s:.6g}, folded {(self.area < 0).sum()}")
         return p
@@ -335,6 +377,59 @@ def smooth_folds(m: Mesh, p: np.ndarray, say, limit: int = 1000) -> np.ndarray:
     return p
 
 
+def inflate(m: Mesh, x: np.ndarray, area0: float, steps: int = 300) -> np.ndarray:
+    """The quick call's inflation (the spec's 4.7)."""
+    f, mean = m.f, sparse.diags(1.0 / m.count) @ m.near
+    before = np.zeros_like(x)
+    for _ in range(steps):
+        a, b, c = (x[f[:, q]] for q in range(3))
+        cross = np.cross(b - a, c - a)
+        length = np.sqrt((cross**2).sum(1))
+        unit = cross / np.where(length == 0, 1, length)[:, None]
+        normal = np.stack([np.bincount(f.ravel(), np.repeat(unit[:, q], 3), minlength=m.n) for q in range(3)], 1)
+        normal /= np.maximum(np.sqrt((normal**2).sum(1)), 1e-30)[:, None]
+        centre = (x.max(0) + x.min(0)) / 2
+        o = x - centre
+        r = np.sqrt((o**2).sum(1))
+        g = 0.025 * ((200 - r) / 200 / r)[:, None] * o
+        mu = mean @ x - x
+        sigma = np.sqrt(area0 / (length.sum() / 2)) * mu
+        g += sigma
+        g -= (sigma * normal).sum(1).mean() * normal
+        g += np.maximum((mu * normal).sum(1), 0)[:, None] * normal
+        before = 0.9 * g + 0.9 * before
+        size = np.sqrt((before**2).sum(1))
+        before *= np.where(size > 1, 1 / np.maximum(size, 1e-30), 1.0)[:, None]
+        x = x + before
+    centre = (x.max(0) + x.min(0)) / 2
+    r = np.sqrt(((x - centre) ** 2).sum(1))
+    inflate.radial = float(np.sqrt(((200 - r) ** 2).mean()))
+    return x
+
+
+def run_quick(x: np.ndarray, faces: np.ndarray, say=print) -> np.ndarray:
+    """Recon-all's quick call (the spec's 4.7 and 4.8)."""
+    m = Mesh(faces, len(x))
+    far = max(x.max(0) - x.min(0))
+    x = x * (75 / far) if far > 75 else x
+    x = x - (x.max(0) + x.min(0)) / 2
+    area0, _ = tool.face_areas(x, faces)
+    x = inflate(m, x, float(area0.sum()))
+    say(f"  inflated: radial error {inflate.radial:.3f}")
+    x = x / 2
+    p = Problem.project(x - (x.max(0) + x.min(0)) / 2)
+    q = Problem(m, area0, float(area0.sum()), (np.zeros(0, int), np.zeros(0, int), np.zeros(0)), say)
+    q.nbrs, q.wn = 1.0, 1.0
+    tol = 0.1 * 1024 / np.sqrt(129)
+    for k in (10.0, 40.0, 160.0, 640.0):
+        q.k = k
+        say(f"  K {k:g}: sse {q.sse(p):.2f}")
+        t = q.t
+        p = q.epoch(p, 128, 25, tol, True)
+        say(f"  {q.t - t} steps, sse {q.sse(p):.2f}, folded {(q.area < 0).sum()}")
+    return p
+
+
 def full(head: str, hemi: str, draws: str, seed: int, say=print) -> np.ndarray:
     surf = tool.recorded(head) / "surf"
     x, faces = tool.read_surface(surf / f"{hemi}.inflated")
@@ -345,6 +440,7 @@ def full(head: str, hemi: str, draws: str, seed: int, say=print) -> np.ndarray:
 def run(x: np.ndarray, y: np.ndarray, faces: np.ndarray, draws: str, seed: int, say=print) -> np.ndarray:
     t0 = time.time()
     m = Mesh(faces, len(x))
+    total0 = float(tool.face_areas(x, faces)[0].sum())
     area0, cross = tool.face_areas(y, faces)
     normal = np.zeros_like(y)
     for q in range(3):
@@ -355,14 +451,14 @@ def run(x: np.ndarray, y: np.ndarray, faces: np.ndarray, draws: str, seed: int, 
     far = max(x.max(0) - x.min(0))
     x = x * (75 / far) if far > 75 else x
     p = Problem.project(x - (x.max(0) + x.min(0)) / 2)
-    q = Problem(m, area0, pairs, say)
+    q = Problem(m, area0, total0, pairs, say)
     q.wa = 1.0
     p = q.unfold_negative(p, 1024, 30, 0.5, "area")
     q.wa, q.wn = 1.0, 0.0
     for wd in (0.1, 1.0):
         q.wd, q.wa = wd, 1.0
         say(f"  distance error {q.error(p):.2f}")
-        p = q.epoch(p, 1024, 25, 0.5)
+        p = q.epoch(p, 1024, 25, 0.5, False)
     say(f"  distance error {q.error(p):.2f}, {time.time() - t0:.0f} s")
     # the small folds: immediate neighbours only, the count per vertex kept
     near = np.sqrt(((y[m.i] - y[m.j]) ** 2).sum(1))
@@ -379,13 +475,21 @@ def main() -> int:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--head", required=True)
     a.add_argument("--hemi", required=True)
-    a.add_argument("--draws", choices=("sector", "random"), default="sector")
+    a.add_argument("--call", choices=("full", "quick"), default="full")
+    a.add_argument("--draws", choices=("apart", "sector", "random"), default="apart")
     a.add_argument("--seed", type=int, default=1)
     a.add_argument("--out", required=True)
     o = a.parse_args()
-    p = full(o.head, o.hemi, o.draws, o.seed)
+    if o.call == "quick":
+        x, faces = tool.read_surface(tool.recorded(o.head) / "surf" / f"{o.hemi}.inflated.nofix")
+        p = run_quick(x, faces)
+    else:
+        p = full(o.head, o.hemi, o.draws, o.seed)
     np.save(o.out, p)
-    ref, faces = tool.read_surface(tool.recorded(o.head) / "surf" / f"{o.hemi}.sphere")
+    out = tool.CALLS[o.call]["out"]
+    ref, faces = tool.read_surface(tool.recorded(o.head) / "surf" / f"{o.hemi}.{out}")
+    fa, fb = tool.folded(ref, faces), tool.folded(p, faces)
+    print(f"folded: FreeSurfer {fa.sum()}, the model {fb.sum()}, in both {(fa & fb).sum()}")
     print("against FreeSurfer's:", {k: round(v, 3) for k, v in tool.displacement(ref, p).items()})
     return 0
 

@@ -166,6 +166,8 @@ impl Process {
     fn read_format(&mut self, a: &Asked, volume: bool) -> Result<Option<Mri>, Stop> {
         match a.kind {
             ftype::MGH => self.mgh_read(&a.file, volume, -1),
+            ftype::BRUKER => self.bruker_read(&a.file, volume),
+            ftype::COR if self.no_cor_info(&a.file) => Ok(None),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
                 m.extend_from_slice(type_to_string(k));
@@ -176,6 +178,27 @@ impl Process {
                 Ok(None)
             }
         }
+    }
+
+    /// A folder taken for a COR volume whose `COR-.info` does not open: the reader's error (§42),
+    /// `errno` 0 (observed). The rest of the COR reader is not built yet.
+    fn no_cor_info(&mut self, folder: &[u8]) -> bool {
+        if !std::fs::metadata(crate::files::path_of(folder)).is_ok_and(|m| m.is_dir()) {
+            return false;
+        }
+        let mut info = folder.to_vec();
+        if !info.ends_with(b"/") {
+            info.push(b'/');
+        }
+        info.extend_from_slice(b"COR-.info");
+        if super::CFile::open(&info, b"r").is_ok() {
+            return false;
+        }
+        self.errno = 0;
+        let mut m = b"corRead(): can't open file ".to_vec();
+        m.extend_from_slice(&info);
+        self.error_printf(codes::BAD_FILE, &m);
+        true
     }
 
     /// `nan_inf_check(mri)` (§42): whether a float volume holds no infinite and no NaN voxel (the
@@ -296,9 +319,9 @@ impl Process {
     pub fn mri_read_header(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
         let name = cstr(name);
         let mut kind = kind;
+        let full = self.with_folder(name);
+        self.note_long(&full);
         if kind == ftype::UNKNOWN {
-            let full = self.with_folder(name);
-            self.note_long(&full);
             kind = self.mri_identify(&full);
             if kind == ftype::UNKNOWN {
                 let mut b = b"ERROR: could not ".to_vec();
@@ -315,7 +338,7 @@ impl Process {
                 return Ok(None);
             }
         }
-        self.mri_read(name, kind, false)
+        self.mri_read(&full, kind, false)
     }
 
     /// Whether a name exists (`stat`; `errno` set when it does not).

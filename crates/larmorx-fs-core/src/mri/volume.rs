@@ -245,15 +245,17 @@ impl Mri {
     }
 }
 
-/// Whether a voxel buffer of `bytes` could be made (beyond the limit, or not in memory: no).
+/// A voxel buffer of `bytes` zeros (`None` beyond the limit or when the memory cannot be had). As
+/// FreeSurfer's, its pages take memory only once they are used: a damaged header that asks for a
+/// huge volume costs none.
 fn make_buffer(bytes: u64) -> Option<Vec<u8>> {
     if bytes > MAX_BUFFER {
         return None;
     }
-    let mut v = Vec::new();
-    v.try_reserve_exact(usize::try_from(bytes).ok()?).ok()?;
-    v.resize(bytes as usize, 0);
-    Some(v)
+    let n = usize::try_from(bytes).ok()?;
+    // the zeroed allocation below ends the program where it fails: tried first
+    Vec::<u8>::new().try_reserve_exact(n).ok()?;
+    Some(vec![0; n])
 }
 
 impl Process {

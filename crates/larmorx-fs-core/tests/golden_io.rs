@@ -195,6 +195,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "reg6.reproduce",
         "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
     ),
+    (
+        "bruk7.fix",
+        "d0c209542686530966a89eb2cbd380916ff779fc2b6d80fd58f889af02338d01",
+    ),
+    (
+        "bruk7.reproduce",
+        "929ed508ebf15a19ea1125e80277679dfd9d64ea9bf2f6318836970f045c5a1f",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -1999,6 +2007,150 @@ fn reg6(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §49 to §54: parameter lines, the three parameter files (whole, with odd numbers, values missing,
+/// cut), the geometry of records with NaNs and infinities, studies of both word types in both byte
+/// orders with `2dseq` files of several lengths, and the voxels' reader on every type.
+fn bruk7(g: &mut G) -> Vec<String> {
+    const NUM: [&str; 12] = [
+        "1", "2.5", "-30", "0.125", "", "abc", "nan", "-inf", "1e400", "0x1p3", " 7", "1e",
+    ];
+    let hex = |s: &str| io_cmd::hexbytes(s.as_bytes());
+    let mut v = Vec::new();
+    for _ in 0..40 {
+        let line = [
+            g.pick(&["", "$$ ", "ab", "#"]),
+            g.pick(&["##", "##", "#", "###"]),
+            g.pick(&["$IM_SIX", "END", "", "a b"]),
+            g.pick(&["=", "=", "==", ""]),
+            g.pick(&["( 3 )", "ip_short", " a ( b ) c ", "x=y"]),
+            g.pick(&["\n", "\r\n", "", "\nmore\n"]),
+        ]
+        .concat();
+        v.push(format!("bsp {}", hex(&line)));
+    }
+    let texts = |g: &mut G, dims: [i64; 3], word: &str, big: bool, whole: bool| {
+        let num = |g: &mut G, good: &str| {
+            if whole || !g.one_in(5) {
+                good.to_owned()
+            } else {
+                g.pick(&NUM).to_owned()
+            }
+        };
+        let mut d3 = String::from("##TITLE=x\n");
+        for (k, name) in ["$IM_SIX", "$IM_SIY", "$IM_SIZ"].iter().enumerate() {
+            d3 += &format!("##{name}={}\n", num(g, &dims[k].to_string()));
+        }
+        d3 += &format!(
+            "##$DATTYPE={}\n##END=\n",
+            if whole {
+                "ip_short"
+            } else {
+                g.pick(&["ip_short", "ip_int", "ip_byte"])
+            }
+        );
+        let dim = if whole { 3 } else { g.int(1, 3) };
+        let mut rc = format!("##$RECO_transposition=( 1 )\n{}\n", num(g, g_pick(dims[0])));
+        for name in ["$RECO_fov", "$RECO_size", "$RECO_ft_size"] {
+            let n: Vec<String> = dims.iter().map(|d| num(g, &d.to_string())).collect();
+            rc += &format!("##{name}=( {dim} )\n{}\n", n.join(" "));
+        }
+        let order = if big { "bigEndian" } else { "littleEndian" };
+        rc += &format!(
+            "##$RECO_wordtype={word}\n##$RECO_mode=FT_MODE\n##ORIGIN=Bruker\n##$RECO_byte_order={order}\n##END=\n"
+        );
+        let mut aq = format!(
+            "##OWNER=nmrsu\n$$ one\n$$ two\n##$ACQ_dim={}\n##$ACQ_flip_angle={}\n",
+            num(g, "3"),
+            num(g, "30")
+        );
+        for (name, good) in [
+            ("repetition_time", "2000"),
+            ("echo_time", "7.5"),
+            ("inversion_time", "900"),
+            ("read_offset", "1.5"),
+            ("phase1_offset", "-0.5"),
+            ("slice_offset", "3"),
+        ] {
+            aq += &format!("##$ACQ_{name}=( 1 )\n{}\n", num(g, good));
+        }
+        aq += "##$ACQ_grad_matrix=( 1, 3, 3 )\n0.866 0.5 0 -0.5 0.866 0 0 0 1\n";
+        (d3, rc, aq)
+    };
+    fn g_pick(k: i64) -> &'static str {
+        ["0", "1", "2", "-1"][(k % 4) as usize]
+    }
+    let cut_text = |g: &mut G, s: String| {
+        if g.one_in(5) {
+            let n = g.int(0, s.len() as i64) as usize;
+            s[..n].to_owned()
+        } else {
+            s
+        }
+    };
+    for k in 0..60 {
+        let dims = [g.int(1, 4), g.int(1, 4), g.int(1, 3)];
+        let word = g.pick(&["_16BIT_SGN_INT", "_32BIT_SGN_INT", "_8BIT_UNSGN_INT"]);
+        let (d3, rc, aq) = texts(g, dims, word, false, false);
+        let (c, text) = [("bd3", d3), ("brc", rc), ("bacq", aq)][k % 3].clone();
+        let text = cut_text(g, text);
+        v.push(format!(
+            "{c} {} {}",
+            hex("w/f"),
+            case_file("w/f", text.as_bytes(), false, 0)
+        ));
+    }
+    for _ in 0..40 {
+        let mut f = vec![
+            g.int(0, 2).to_string(),
+            if g.one_in(3) { "2" } else { "3" }.to_owned(),
+        ];
+        for _ in 0..18 {
+            let x = if g.one_in(8) {
+                DBITS[g.int(0, 7) as usize]
+            } else {
+                (g.int(-16, 16) as f64 / 8.0).to_bits()
+            };
+            f.push(format!("{x:016x}"));
+        }
+        let e = [g.int(0, 6), g.int(0, 6), g.int(0, 6)];
+        v.push(format!("bvx {} {} {} {}", e[0], e[1], e[2], f.join(",")));
+    }
+    for k in 0..40 {
+        let dims = [g.int(1, 4), g.int(1, 3), g.int(1, 3)];
+        let n = (dims[0] * dims[1] * dims[2]) as usize;
+        let (word, size) = [("_16BIT_SGN_INT", 2), ("_32BIT_SGN_INT", 4)][k % 2];
+        let whole = !g.one_in(4);
+        let (d3, rc, aq) = texts(g, dims, word, k % 5 == 0, whole);
+        let len = [n * size, n * size, n * size + 3, n * 2, n * 2 - 1][g.int(0, 4) as usize];
+        let voxels: Vec<u8> = (0..len).map(|_| g.next() as u8).collect();
+        let mut f = vec![dent("w/s"), dent("w/s/pdata"), dent("w/s/pdata/1")];
+        for (name, b) in [
+            ("w/s/method", &b"x"[..]),
+            ("w/s/acqp", aq.as_bytes()),
+            ("w/s/pdata/1/2dseq", &voxels),
+            ("w/s/pdata/1/d3proc", d3.as_bytes()),
+            ("w/s/pdata/1/reco", rc.as_bytes()),
+        ] {
+            if !g.one_in(40) {
+                f.push(case_file(name, b, false, 0));
+            }
+        }
+        let c = g.pick(&["bkr 1", "bkr 1", "bkr 0", "mrd 18 0", "mrd -1 0"]);
+        v.push(format!("{c} {} {}", hex("w/s"), f.join(",")));
+    }
+    for t in [0, 1, 2, 3, 4, 10] {
+        for n in [16, 8, 64] {
+            let b: Vec<u8> = (1..=n).collect();
+            v.push(format!(
+                "brv {t} 2 2 1 {} {}",
+                hex("w/v"),
+                case_file("w/v", &b, false, 0)
+            ));
+        }
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2009,7 +2161,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 21] = [
+    let groups: [(&str, Make); 22] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2031,6 +2183,7 @@ fn io_cases() {
         ("mat5r", mat5r),
         ("mgh6", mgh6),
         ("reg6", reg6),
+        ("bruk7", bruk7),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

@@ -26,6 +26,7 @@
 //! `larmorx_core::zlib`, zlib's own compressor and decompressor), [`ZnzFile`] the two behind
 //! FreeSurfer's znz interface. `errno` values are Linux's on every platform ([`errno_of`]).
 
+pub mod bruker;
 pub mod cstream;
 pub mod ctabbin;
 pub mod dicomid;
@@ -50,6 +51,7 @@ pub mod tsv;
 pub mod xfmfile;
 pub mod znz;
 
+pub use bruker::{AcqpTimes, BrukerTransform, D3proc};
 pub use cstream::CFile;
 pub use dicomid::{FreeSurferCtn, IoState};
 pub use format::ftype;

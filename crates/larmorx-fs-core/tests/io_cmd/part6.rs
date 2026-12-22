@@ -266,5 +266,20 @@ pub(super) fn call6(p: &mut Process, l: &mut Line, c: &str) -> Option<Result<(),
 
 /// Whether a command's streams print the fixture's folder as `<fx>`.
 pub(super) fn masked(c: &str) -> bool {
-    matches!(c, "mrh" | "mri" | "mrd" | "mgr" | "xfm" | "rrr")
+    matches!(
+        c,
+        "mrh"
+            | "mri"
+            | "mrd"
+            | "mgr"
+            | "xfm"
+            | "rrr"
+            | "bd3"
+            | "brc"
+            | "bacq"
+            | "bkr"
+            | "brv"
+            | "ctd"
+            | "cts"
+    )
 }

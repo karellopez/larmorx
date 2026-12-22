@@ -183,10 +183,22 @@ correcting them has not been measured yet. The specification lists them
 
 ## Speed and memory
 
-@SPEED@
+recon-all's call on one head (ds000005), FreeSurfer's program and the clean room in turns with the same
+number of threads, on a machine that other jobs were using (2026-12-22):
+
+| Threads | FreeSurfer 8.2.0 | larmorx |
+|---|---|---|
+| 1 | 158 min | 22.5 min |
+| 4 | 64 min | 5.3 min |
+| 8 | 54 min | 3.4 min |
+
+These times are of the build before the loops were rewritten for the processor's wide vectors. The
+present one, run beside it at the same time on four threads, needs half as long. Its own times against
+FreeSurfer's will be measured on a machine doing nothing else.
 
 The processor's widest vectors are used where they help (AVX2 on Intel and AMD processors since 2013 to
 2017, AVX-512 on many newer ones). The program asks the processor once and takes the copy of its
 loops compiled for it; the result is the same bytes on all of them, and there is nothing to set.
 
-The clean room's peak memory is @MEMORY@.
+The clean room's peak memory is 876 MiB through the Python command, FreeSurfer's 1,277 MiB (recon-all's
+call at eight threads).

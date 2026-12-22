@@ -1,0 +1,25 @@
+{
+ "head": "ds000005-sub-01",
+ "load": "2026-12-22, FreeSurfer's program and the clean room in turns with the same number of threads, medians of three runs, one run at one thread, on a machine that other jobs were using; the clean room's build is that of 63c05b39, before the loops were rewritten for wide vectors: at the merge of this record it needs about half as long, beside that build on four threads",
+ "build": "63c05b39",
+ "log": "oracles/logs/fs-cleanroom-2-r37-speed.log",
+ "threads": {
+  "1": {
+   "freesurfer": 9464.6,
+   "larmorx": 1350.6
+  },
+  "4": {
+   "freesurfer": 3839.6,
+   "larmorx": 320.1
+  },
+  "8": {
+   "freesurfer": 3236.7,
+   "larmorx": 206.9
+  }
+ },
+ "side_by_side_4_threads": {
+  "load": "69 to 88",
+  "relay_37_build_24b713d5": 888.8,
+  "relay_38_same_bits": 456.6
+ }
+}

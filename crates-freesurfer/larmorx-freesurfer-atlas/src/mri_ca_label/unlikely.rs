@@ -184,25 +184,19 @@ pub fn gca_relabel_unlikely<'a>(
                 && c[0] + whalf < e.w
                 && c[1] + whalf < e.h
                 && c[2] + whalf < e.d;
+            // the voxels to change (each once: a window at a face holds some of them more often)
             change.clear();
-            if inside {
-                let nx = 2 * whalf as usize + 1;
-                for z in c[2] - whalf..=c[2] + whalf {
-                    for y in c[1] - whalf..=c[1] + whalf {
-                        let o = e.at(c[0] - whalf, y, z);
-                        for (k, &f) in flag[o..o + nx].iter().enumerate() {
-                            if f != 0 && labs.v[o + k] == label {
-                                change.push((o + k) as u32);
-                            }
+            let (lo, hi) = (c.map(|a| (a - whalf).max(0)), c.map(|a| a + whalf));
+            for z in lo[2]..=hi[2].min(e.d - 1) {
+                for y in lo[1]..=hi[1].min(e.h - 1) {
+                    let row = e.at(lo[0], y, z)..e.at(hi[0].min(e.w - 1), y, z) + 1;
+                    let o = row.start;
+                    for (k, &f) in flag[row].iter().enumerate() {
+                        if f != 0 && labs.v[o + k] == label {
+                            change.push((o + k) as u32);
                         }
                     }
                 }
-            } else {
-                window(e, c, whalf, &mut win);
-                change.extend(
-                    win.iter()
-                        .filter(|&&u| flag[u as usize] != 0 && labs.v[u as usize] == label),
-                );
             }
             if change.is_empty() && limit.is_some() {
                 continue;
@@ -280,7 +274,15 @@ pub fn gca_relabel_unlikely<'a>(
                     flag[u as usize] = u8::from(unlikely(labs, u as usize));
                 }
                 unchanged[v] = 0;
-                nchanged += change.len() as i32;
+                nchanged += if inside {
+                    change.len() as i32
+                } else {
+                    // FreeSurfer counts a voxel as often as the window holds it
+                    window(e, c, whalf, &mut win);
+                    win.iter()
+                        .filter(|&u| change.binary_search(u).is_ok())
+                        .count() as i32
+                };
             } else {
                 for &u in &change {
                     labs.v[u as usize] = label;

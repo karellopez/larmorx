@@ -82,6 +82,11 @@ fn main() {
         inputs::add_statistics(None, &args[2], &args[3]);
         return;
     }
+    if args.len() == 4 && args[1] == "noise" {
+        larmorx_freesurfer_gca::register_io();
+        inputs::add_noise(None, &args[2], &args[3]);
+        return;
+    }
     if args.len() < 7 {
         eprintln!(
             "usage: calabel_probe <fix|reproduce> <threads> <input> <gca> <transform|none> <op> ..."

@@ -22,10 +22,13 @@ the licence file. Run it inside ``scripts/orchestration/boxed.sh`` (6 GiB).
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -50,21 +53,24 @@ TIMES = (
 S = ["small.mgh", "small.lta", "small.gca", "out.mgz"]
 R = ["renorm.mgh", "renorm.lta", "renorm.gca", "out.mgz"]
 M = ["mapren.mgh", "prev.mgz", "mapren.gca", "out.mgz"]
+# -align with a linear transform aligns each structure to the image: on renorm.lta FreeSurfer reads
+# past the volume there (FS-53: another result at every run), on this one it does not
+MM = ["mapren.mgh", "mapren_mid.lta", "mapren.gca", "out.mgz"]
 RECON = ["-relabel_unlikely", "9", ".3", "-prior", "0.5", "-align"]
 #: Each case: the inputs' set, the arguments, the environment beside the harness's.
 CASES: dict[str, tuple[str, list[str], dict[str, str]]] = {
     "default": ("small", S, {}),
     "none": ("small", ["small.mgh", "none", *S[2:]], {}),
     "recon-small": ("small", [*RECON, *S], {}),
-    "recon": ("renorm", [*RECON, *R], {}),
+    "recon": ("mapren", [*RECON, *MM], {}),
     "recon-morph": ("mapren", [*RECON, *M], {}),
     "morph": ("mapren", M, {}),
     "renorm-default": ("renorm", R, {}),
-    "align": ("renorm", ["-align", *R], {}),
-    "align-after": ("renorm", ["-ALIGN-after", *R], {}),
-    "align-subfolder": ("renorm", ["-align-cross-sequence", *R[:3], "sub/out.x.mgz"], {}),
+    "align": ("mapren", ["-align", *MM], {}),
+    "align-after": ("mapren", ["-ALIGN-after", *MM], {}),
+    "align-subfolder": ("mapren", ["-align-cross-sequence", *MM[:3], "sub/out.x.mgz"], {}),
     "relabel-alone": ("renorm", ["-relabel_unlikely", "5", "0.4", *R], {}),
-    "relabel-even": ("renorm", ["-relabel_unlikely", "4", ".6", "-align", *R], {}),
+    "relabel-even": ("mapren", ["-relabel_unlikely", "4", ".6", "-align", *MM], {}),
     "prior": ("small", ["-prior", "2.25", *S], {}),
     "nogibbs": ("small", ["-nogibbs", *S], {}),
     "pregibbs": ("small", ["-pregibbs", "pre.mgz", *S], {}),
@@ -78,10 +84,10 @@ CASES: dict[str, tuple[str, list[str], dict[str, str]]] = {
     "sd": ("small", ["-sd", "/tmp/subjects", *S], {}),
     "subjects-dir": ("small", S, {"SUBJECTS_DIR": "/some/where"}),
     "rusage": ("small", ["-rusage", "usage.txt", *S], {}),
-    "save-gca": ("renorm", ["-save_gca", "saved.gca", "-align", *R], {}),
-    "write-renorm": ("renorm", ["-write_renorm", "w.gca", "-align", *R], {}),
-    "read-renorm": ("renorm", ["-read_renorm", "renorm.gca", "-align", *R], {}),
-    "read-renorm-missing": ("renorm", ["-read_renorm", "no.gca", "-align", *R], {}),
+    "save-gca": ("mapren", ["-save_gca", "saved.gca", "-align", *MM], {}),
+    "write-renorm": ("mapren", ["-write_renorm", "w.gca", "-align", *MM], {}),
+    "read-renorm": ("mapren", ["-read_renorm", "mapren.gca", "-align", *MM], {}),
+    "read-renorm-missing": ("mapren", ["-read_renorm", "no.gca", "-align", *MM], {}),
     "tr-te-alpha": ("small", ["-tr", "20", "-te", "3.5", "-alpha", "30", *S], {}),
     "example": ("renorm", ["-example", "renorm.mgh", "seg.mgz", *R], {}),
     "novar": ("small", ["-novar", *S], {}),
@@ -98,14 +104,14 @@ CASES: dict[str, tuple[str, list[str], dict[str, str]]] = {
     "heq": ("renorm", ["-heq", "renorm.mgh", *R], {}),
     "heq-missing": ("small", ["-heq", "no.mgh", *S], {}),
     "renorm-file": ("small", ["-RENORM", "labels.txt", *S], {}),
-    "renorm-file-align": ("renorm", ["-renormalize", "labels.txt", "-align", *R], {}),
+    "renorm-file-align": ("mapren", ["-renormalize", "labels.txt", "-align", *MM], {}),
     "renorm-missing": ("small", ["-renormalize", "no.txt", *S], {}),
     "ri": ("small", ["-ri", "ri1.txt", "-read_intensities", "ri2.txt", *S], {}),
     "ri-missing": ("small", ["-ri", "no.txt", *S], {}),
     "average": ("small", ["-a", "3", *S], {}),
     "average-renorm": ("renorm", ["-A", "1", *R], {}),
     "write": ("renorm", ["-w", "1", "snap", *R], {}),
-    "write-recon": ("renorm", ["-w", "2", "snap", *RECON, *R], {}),
+    "write-recon": ("mapren", ["-w", "2", "snap", *RECON, *MM], {}),
     "write-negative": ("small", ["-w", "-1", "snap", *S], {}),
     "mask": ("small", ["-m", "small.mgh", *S], {}),
     "mask-missing": ("small", ["-m", "no.mgz", *S], {}),
@@ -138,13 +144,13 @@ CASES: dict[str, tuple[str, list[str], dict[str, str]]] = {
 for _n, (_w, _a, _e) in list(CASES.items()):
     if any("align" in x.lower() for x in _a) or _n in (
         "default", "renorm-default", "morph", "nogibbs", "prior", "write", "previous", "nowmsa",
-        "iterations", "lh", "rh", "vent", "nohippo", "regularize-mean", "mask", "average-renorm",
+        "iterations", "cross-sequence", "lh", "rh", "vent", "nohippo", "regularize-mean", "mask", "average-renorm",
     ):  # fmt: skip
-        CASES[f"s-{_n}"] = (_w, [x.replace(".gca", "_s.gca") if x in (S[2], R[2], M[2]) else x
+        CASES[f"s-{_n}"] = (_w, [x.replace(".", "_s.") if x in (S[0], S[2], R[0], R[2], M[0], M[2]) else x
                                  for x in _a], _e)  # fmt: skip
 CASES["s-debug-voxel"] = (
     "renorm",
-    ["-debug_voxel", "9", "12", "14", R[0], R[1], "renorm_s.gca", R[3]],
+    ["-debug_voxel", "9", "12", "14", "renorm_s.mgh", R[1], "renorm_s.gca", R[3]],
     {},
 )
 #: Cases whose folder holds more than the set's files (made by :func:`inputs`).
@@ -161,9 +167,13 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
             for k in ("small.mgh", "small.gca", "small.lta", "labels.txt", "ri1.txt", "ri2.txt")
         },
         "renorm": {k: root / "renorm" / k for k in ("renorm.mgh", "renorm.gca", "renorm.lta")},
-        "mapren": {k: root / "mapren" / k for k in ("mapren.mgh", "mapren.gca", "prev.mgz")},
+        "mapren": {
+            k: root / "mapren" / k
+            for k in ("mapren.mgh", "mapren.gca", "mapren_mid.lta", "prev.mgz")
+        },
     }
-    sets["renorm"]["labels.txt"] = root / "small" / "labels.txt"
+    for which in ("renorm", "mapren"):
+        sets[which]["labels.txt"] = root / "small" / "labels.txt"
     for s in sets.values():
         for p in s.values():
             if not p.is_file():
@@ -171,11 +181,12 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
     own = ws / "oracles" / "inputs" / "fs-calabel-program"
     own.mkdir(parents=True, exist_ok=True)
     for which in sets:
-        name = f"{which}_s.gca"
-        if not (own / name).is_file():
-            subprocess.run([str(EXAMPLE), "statistics", str(sets[which][f"{which}.gca"]),
-                            str(own / name)], check=True)  # fmt: skip
-        sets[which][name] = own / name
+        for op, ext in (("statistics", "gca"), ("noise", "mgh")):
+            name = f"{which}_s.{ext}"
+            if not (own / name).is_file():
+                src = str(sets[which][f"{which}.{ext}"])
+                subprocess.run([str(EXAMPLE), op, src, str(own / name)], check=True)
+            sets[which][name] = own / name
     seg = own / "seg.mgz"
     if not seg.is_file():
         import nibabel as nib
@@ -287,6 +298,37 @@ def difference(a: dict, b: dict, da: Path, db: Path) -> str | None:
     return None
 
 
+#: The cases ``tests/mri_ca_label_official.rs`` (the atlas crate's) pins.
+PINNED = ("default", "s-default", "s-write-recon")
+
+
+def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
+    """The official SHA-256 values of :data:`PINNED`: standard output from the line after the command
+    line on, up to the resources used (the folder, the machine and the times before and after);
+    standard error; each volume written (decompressed: the header's first 284 bytes and the voxels)
+    and each other file."""
+    root = ws / "oracles" / "inputs" / "fs-calabel-program" / "pins"
+    for name in PINNED:
+        which, args, extra = CASES[name]
+        d = prepare(root, name, sets[which])
+        r = run_official(ws, d, args, extra)
+        text = r["stdout"]
+        text = text[text.index("== Number of threads") : text.index("mri_ca_label utimesec")]
+        print(name, r["status"])
+        print("  stdout", hashlib.sha256(text.encode()).hexdigest())
+        print("  stderr", hashlib.sha256(r["stderr"].encode()).hexdigest())
+        for p in sorted(d.rglob("*")):
+            if p.is_dir() or p.name in sets[which]:
+                continue
+            b = p.read_bytes()
+            if p.suffix == ".mgz":
+                b = gzip.decompress(b)
+                w, h, dd, nf, ty = struct.unpack(">5i", b[4:24])
+                b = b[: 284 + w * h * dd * nf * {0: 1, 1: 4, 3: 4, 4: 2}[ty]]
+            print(f"  {p.relative_to(d)}", hashlib.sha256(b).hexdigest())
+        shutil.rmtree(d)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--only")
@@ -294,10 +336,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modes", default="reproduce,fix")
     ap.add_argument("--port", type=Path, default=PORT)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--pins", action="store_true", help="print the official values the test pins")
     a = ap.parse_args(argv)
     ws = workspace()
     root = ws / "oracles" / "inputs" / "fs-calabel-program"
     sets = inputs(ws, a.port)
+    if a.pins:
+        pins(ws, sets)
+        return 0
     only = a.only.split(",") if a.only else None
     counts = {"cases": 0, "official_ok": 0}
     out = []

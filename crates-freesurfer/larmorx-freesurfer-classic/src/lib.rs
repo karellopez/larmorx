@@ -35,19 +35,19 @@ pub const PROGRAMS: &[Program] = &[
         run: talairach_afd::main::run,
     },
     Program {
-        name: mri_matrix_multiply::main::NAME,
-        run: mri_matrix_multiply::main::run,
+        name: mri_matrix_multiply::NAME,
+        run: mri_matrix_multiply::run,
     },
     Program {
-        name: fs_temp_dir::main::NAME,
-        run: fs_temp_dir::main::run,
+        name: fs_temp_dir::NAME,
+        run: fs_temp_dir::run,
     },
     Program {
-        name: avi2talxfm::main::NAME,
-        run: avi2talxfm::main::run,
+        name: avi2talxfm::NAME,
+        run: avi2talxfm::run,
     },
     Program {
-        name: extract_talairach_avi_qa::main::NAME,
-        run: extract_talairach_avi_qa::main::run,
+        name: extract_talairach_avi_qa::NAME,
+        run: extract_talairach_avi_qa::run,
     },
 ];

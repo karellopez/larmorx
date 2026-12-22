@@ -142,30 +142,31 @@ def talairach_avi(
     if log is not None and xfm is None:
         raise ValueError("log names a file beside xfm's: give xfm too")
     with tempfile.TemporaryDirectory(prefix="larmorx-talairach-") as tmp:
-        cwd = tmp if xfm is None else os.getcwd()
-        out = "talairach.xfm" if xfm is None else os.fspath(xfm)
+        # (never in the run's own folder, where FreeSurfer deletes the voxel map: FS-1738)
+        out = "out/talairach.xfm" if xfm is None else os.path.abspath(os.fspath(xfm))
         args = ["--i", _run.volume(image, tmp), "--xfm", out]
         if atlas != _ATLAS:
             args += ["--atlas", atlas]
         if log is not None:
-            args += ["--log", os.fspath(log)]
+            args += ["--log", os.path.abspath(os.fspath(log))]
         _run.run(
             "talairach_avi",
             args,
-            cwd=cwd,
-            n_threads=n,
             upstream_defects=upstream_defects,
+            cwd=tmp,
+            n_threads=n,
             atlas_dir=None if atlas_dir is None else os.path.abspath(os.fspath(atlas_dir)),
             download=download,
         )
-        folder = os.path.dirname(os.path.join(cwd, out))
+        out = os.path.join(tmp, out)
+        folder = os.path.dirname(out)
         files = {
-            "xfm": os.path.join(cwd, out),
-            "lta": os.path.join(cwd, out + ".lta"),
+            "xfm": out,
+            "lta": out + ".lta",
             "voxel_map": os.path.join(folder, f"talsrcimg_to_{atlas}_t4_vox2vox.txt"),
             "log": os.path.join(folder, "talairach_avi.log")
             if log is None
-            else os.path.join(cwd, os.fspath(log)),
+            else os.path.abspath(os.fspath(log)),
         }
         text = {}
         for what, path in files.items():

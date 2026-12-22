@@ -1,12 +1,12 @@
 # Parity: FreeSurfer talairach_avi: the clean room
 
-**All cases agree.** 40 cases on the `standard` tier: 25 pass, 10 rejected by both, 5 expected divergences, 0 failures.
+**All cases agree.** 43 cases on the `standard` tier: 25 pass, 10 rejected by both, 8 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer talairach_avi (the clean room, crates/larmorx-fs-classic)
 - **Reference:** FreeSurfer 8.2.0's talairach_avi, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-talairach --tier standard`
-- **Original programs:** 219 runs: 205 from the oracle cache, 14 run (2 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 224 runs: 205 from the oracle cache, 19 run (7 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **The transform against FreeSurfer's on the same input**, the means over each head's seven runs (limits 0.2 mm, 0.5 mm and 0.5 %; FreeSurfer's own change when the input's voxels move by one unit: 0.007 to 0.012 mm on average):
 
@@ -37,6 +37,7 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | command | 26 | 12 | 9 | 5 | 0 |
+| difftest | 3 | 0 | 0 | 3 | 0 |
 | grid | 7 | 6 | 1 | 0 | 0 |
 | head | 6 | 6 | 0 | 0 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
@@ -50,6 +51,9 @@
 | `ras_order` | FS-1730: the conformed order, not a mirrored transform |
 | `small_32` | FS-1733, FS-1730: random bytes in RAS order; every transform is meaningless |
 | `atlas_missing` | which file is missing, before FreeSurfer's line; FS-1732: no intermediate files in the current folder |
+| `difftest/fs1737-int32` | FS-1737 corrected; FS-1732: no intermediate files in the current folder |
+| `difftest/fs1738-current-folder` | FS-1738 corrected |
+| `difftest/fs1739-blank` | FS-1739 corrected |
 
 ## Rejected by both
 
@@ -70,7 +74,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (d0404733b106) |
+| larmorx | 0.1.0rc1 (acec702f888b) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -126,3 +130,6 @@ The limits were decided before the clean room was written (`specs/freesurfer-tal
 | `atlas-32-8mm` | pass | 8/8 | an atlas of 32³ voxels of 8 mm, its mask alike |
 | `atlas-32-8mm-standard-mask` | both-error | 4/4 | the same atlas, the standard mask |
 | `threads` | pass | 5/5 | 1, 2, 3 and 8 threads |
+| `difftest/fs1737-int32` | expected-divergence | 12/12 | a volume of 32-bit integers (FS-1737) |
+| `difftest/fs1738-current-folder` | expected-divergence | 13/13 | the transform in the current folder (FS-1738) |
+| `difftest/fs1739-blank` | expected-divergence | 12/12 | a blank in the transform's folder (FS-1739) |

@@ -42,6 +42,7 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
             "crates/larmorx-fs-classic/src/talairach/search.rs",
             ("FreeSurfer", "fs-talairach"),
         ),
+        ("crates/larmorx-fs-volumes/src/lib.rs", ("FreeSurfer", "fs-volumes")),
         ("crates-gpl/larmorx-gpl-tedana/src/decay.rs", None),
         ("crates/larmorx-core/src/math/sincos_glibc_tables.rs", ("GNU", "sincos_glibc")),
         ("crates/larmorx-core/src/math/sincosf_glibc.rs", None),  # Arm's MIT code, a replica

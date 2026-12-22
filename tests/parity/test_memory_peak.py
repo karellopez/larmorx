@@ -6340,3 +6340,61 @@ def test_mris_register_replica_needs_no_more_memory_than_freesurfer(tmp_path):
     )
     c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
     assert c.same, f"mris_register: {c.verdict} {c.detail}"
+
+
+def _original_peak_of(call: list[str], where: Path) -> tuple[int, float, str]:
+    """A FreeSurfer program run in a folder: its exit status, peak memory (MiB) and output. Never
+    stored: the cache's key does not hold the folder's files."""
+    from larmorx_validation.freesurfer_unit import freesurfer_env
+
+    home = freesurfer_env()
+    folder = f"{home['FREESURFER_HOME']}/bin"
+    env = {"PATH": f"{folder}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home}
+    policy = oracle_cache.Policy(
+        threads=1, family="freesurfer", never="its folder is not in the key"
+    )
+    done = oracle_cache.run(
+        [f"{folder}/{call[0]}", *call[1:]], env=env, cwd=where, policy=policy, runner="memory-peak",
+        peak=True,
+    )  # fmt: skip
+    return done.returncode, done.peak_mib, done.stdout
+
+
+@pytest.mark.parametrize(
+    "call", [["getfullpath", "x.mgz"], ["fs_temp_file", "--base", "."]], ids=lambda c: c[0]
+)
+def test_file_name_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's ``getfullpath`` (a tcsh script) and ``fs_temp_file`` against their clean rooms
+    through the Python entry point (2026-12-22)."""
+    names = pytest.importorskip("larmorx_validation.parity.freesurfer_file_names")
+    if why := names.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == 0
+    print(f"{call[0]}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("options", [[], ["--stats"]], ids=["header", "voxels"])
+def test_mri_info_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, options):
+    """FreeSurfer's ``mri_info`` against its clean room through the Python entry point, on a volume
+    of 256³ bytes: the header alone, and the whole volume (2026-12-22)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_info")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    data = np.random.default_rng(1).integers(0, 200, (256, 256, 256), dtype=np.uint8)
+    suite.mgh.write(tmp_path / "v.mgz", suite.mgh.mgh(data, kind=suite.mgh.UCHAR))
+    call = ["mri_info", "v.mgz", *options]
+    code, theirs, out = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0 and "frame" in out
+    print(f"mri_info {options}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"

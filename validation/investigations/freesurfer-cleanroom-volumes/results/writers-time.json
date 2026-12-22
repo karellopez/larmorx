@@ -5,26 +5,26 @@
  },
  "calls": {
   "lta_convert": {
-   "load": 26.9,
+   "load": 26.7,
    "calls": {
     "--inlta identity.nofile --src rawavg.mgz --trg orig.mgz --outlta out.lta --subject bert": {
      "freesurfer": [
-      110.6,
-      110.3
+      105.8,
+      105.5
      ],
      "larmorx": [
-      3.0,
-      2.7
+      25.0,
+      24.7
      ]
     },
     "--src orig.mgz --trg orig.mgz --inxfm transforms/talairach.xfm --outlta out.lta --subject fsaverage --ltavox2vox": {
      "freesurfer": [
-      120.6,
-      120.3
+      102.2,
+      101.9
      ],
      "larmorx": [
-      3.1,
-      2.8
+      35.4,
+      35.1
      ]
     }
    }

@@ -4183,6 +4183,34 @@ defects! {
         "mris_volmask: whether the diagnostic output of --verbose is printed when the option is not given depends on what FreeSurfer's memory held; larmorx prints none in both modes";
     FS_1910 = "FS-1910", "FreeSurfer", true,
         "mris_volmask: the message about faces without area names one of the face's vertices twice; larmorx names the three by default, noted; reproduce: FreeSurfer's message";
+    FS_1911 = "FS-1911", "FreeSurfer", true,
+        "mri_surf2surf --reg with an LTA that cannot be read: FreeSurfer stops reading its options there and goes on without the registration; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's way on";
+    FS_1912 = "FS-1912", "FreeSurfer", true,
+        "mri_surf2surf --sval with a volume that cannot be read: FreeSurfer crashes before its own message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139";
+    FS_1913 = "FS-1913", "FreeSurfer", true,
+        "mri_surf2surf --srchemi without --trghemi: FreeSurfer crashes; larmorx says that the target's hemisphere is missing by default, noted; reproduce: the crash's status, 139";
+    FS_1914 = "FS-1914", "FreeSurfer", true,
+        "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
+    FS_1915 = "FS-1915", "FreeSurfer", true,
+        "mri_surf2surf --proj-surf without the output's name: FreeSurfer crashes when it writes the surface; larmorx says that the option needs 4 arguments by default, noted; reproduce: the crash's status, 139";
+    FS_1916 = "FS-1916", "FreeSurfer", true,
+        "mri_surf2surf with a source .w file that cannot be read: FreeSurfer goes on with zeros; larmorx ends with an error by default (rule B), noted; reproduce: the zeros";
+    FS_1917 = "FS-1917", "FreeSurfer", true,
+        "mri_surf2surf: an output (a .w or curvature file, a surface, an annotation, a patch, the RMS) that cannot be written: FreeSurfer ends with status 0, or crashes (the RMS); larmorx ends with an error by default, noted; reproduce: FreeSurfer's status";
+    FS_1918 = "FS-1918", "FreeSurfer", true,
+        "mri_surf2surf with the source subject ico and no order given: without a values file FreeSurfer crashes, and with an empty or cut .w file it reads outside its table; larmorx ends with an error by default, noted; reproduce: the crash's status for the first, an error for the second";
+    FS_1919 = "FS-1919", "FreeSurfer", true,
+        "mri_surf2surf --rms-mask with a mask without vertices: FreeSurfer writes a value that is not a number; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's value";
+    FS_1920 = "FS-1920", "FreeSurfer", true,
+        "mri_surf2surf with a label that names vertices the surface does not have, or --frame with a frame the values do not have: FreeSurfer says so and goes on without the mask, or writes other values; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's result";
+    FS_1921 = "FS-1921", "FreeSurfer", true,
+        "mri_surf2surf --prune with smoothing of the output on another surface: FreeSurfer prunes the output's mask with the source's values (another surface's vertices), or does not smooth when the counts differ; larmorx takes the output's values by default (rule A), noted; reproduce: FreeSurfer's result";
+    FS_1922 = "FS-1922", "FreeSurfer", true,
+        "mri_surf2surf --prune_thr: FreeSurfer prints the threshold and prunes the values of 0 only; larmorx uses it by default (rule A), noted; reproduce: the values of 0";
+    FS_1923 = "FS-1923", "FreeSurfer", true,
+        "mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values";
+    FS_1924 = "FS-1924", "FreeSurfer", true,
+        "mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages";
 }
 
 /// The register entry with ID `id`.

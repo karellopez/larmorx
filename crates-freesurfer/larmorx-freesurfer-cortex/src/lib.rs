@@ -10,7 +10,7 @@
 //! larmorx (Apache-2.0) never links this crate: it runs the `larmorx-freesurfer` program as a
 //! separate process (`docs/licensing.md`). Its programs so far: `mris_autodet_gwstats` (queue item
 //! 3.5-06), `mris_curvature` (3.5-12), `mris_jacobian` (3.5-15), `mrisp_paint` (3.5-16),
-//! `mris_ca_label` (3.5-17), `mris_volmask` (3.5-19);
+//! `mris_ca_label` (3.5-17), `mris_volmask` (3.5-19), `mri_surf2surf` (3.5-23);
 //! `PROVENANCE.md` lists what each item translates (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
@@ -19,6 +19,7 @@
 use larmorx_freesurfer_core::run::Program;
 
 pub mod autodet;
+pub mod mri_surf2surf;
 pub mod mris_autodet_gwstats;
 pub mod mris_ca_label;
 pub mod mris_curvature;
@@ -53,5 +54,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_volmask::main::NAME,
         run: mris_volmask::main::run,
+    },
+    Program {
+        name: mri_surf2surf::main::NAME,
+        run: mri_surf2surf::main::run,
     },
 ];

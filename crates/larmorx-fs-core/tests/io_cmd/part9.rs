@@ -24,6 +24,11 @@ fn text(t: &str) -> Vec<u8> {
 
 fn table(p: &mut Process, l: &mut Line) -> Result<Option<ColorTable>, Stop> {
     let t = l.tok(p)?;
+    table_of(p, &t)
+}
+
+/// A table given (part 9's form).
+pub(super) fn table_of(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
     if t == "null" {
         return Ok(None);
     }

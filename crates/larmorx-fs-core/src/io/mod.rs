@@ -57,6 +57,7 @@ pub mod niiread;
 pub mod niiwrite;
 pub mod npy;
 pub mod numbers;
+pub mod regfile;
 pub mod register;
 pub mod slots;
 pub mod swapbuf;

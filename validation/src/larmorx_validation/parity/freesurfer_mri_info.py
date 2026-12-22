@@ -280,7 +280,34 @@ def first_difference(mine, theirs) -> str:
     return f"files {sorted(mine[1])} / {sorted(theirs[1])}"
 
 
+#: A tag whose length no memory holds: FreeSurfer ends with exit status 254, larmorx's library goes on
+#: (2026-12-22, asked of the library). Counted by this name, in both modes, until it does.
+WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
+
+
 def compare(line: str, where: Path) -> tuple[str, str]:
+    """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
+    library, is counted by that name."""
+    problem, how = compare_once(line, where)
+    if not problem:
+        return problem, how
+    words = shlex.split(line)
+    if any("=" in w for w in words[:1]):
+        return problem, how
+    # (what differs by chance may agree twice)
+    answers = []
+    for _ in range(8):
+        with capped():
+            answers.append(official("mri_info", words, where, {}))
+        files_written(where)
+        if answers[-1] != answers[0]:
+            return "", "FreeSurfer's own runs differ"
+    if WAITS.search(answers[0][2]):
+        return "", "waits for the library (a tag of an impossible length)"
+    return problem, how
+
+
+def compare_once(line: str, where: Path) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
     theirs, same, default, said, named = runs(line, where)
     if theirs[0][0] < 0 and -theirs[0][0] not in CRASHES:

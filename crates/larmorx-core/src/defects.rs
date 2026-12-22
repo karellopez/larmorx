@@ -3941,6 +3941,12 @@ defects! {
         "mris_fix_topology -mappings with a genetic or random search: after the first search of the first defect FreeSurfer always ends with a segmentation fault (status 139), and with that fault removed its mappings leave a hole in the surface; larmorx ends with a clear error before that search, reproduce: FreeSurfer's messages up to there and status 139, noted";
     FS_1580 = "FS-1580", "FreeSurfer", true,
         "mris_fix_topology -ga with the diagnostic bit 0x1000000 writes a snapshot of each defect's first patch and then leaves some of the original edges marked as in use, so the next patch does without them: asking for a diagnostic file can change the corrected surface; larmorx puts the edges back by default (reproduce: FreeSurfer's), noted";
+    FS_1581 = "FS-1581", "FreeSurfer", true,
+        "mris_register -sigma: the widths given on the command line are used for the first blur only; after the first epoch FreeSurfer puts its own list back (4, 2, 1 and 0.5), so every other width given is ignored; larmorx uses the widths given throughout by default (reproduce: FreeSurfer's list after the first epoch), noted";
+    FS_1582 = "FS-1582", "FreeSurfer", true,
+        "a blur of a map on the sphere (mris_register) keeps its weights while the map's size and the kernel's length stay the same, whatever the width: a width whose kernel has the length of the one before (such as 2 and 2.05) is blurred with the other width's weights; larmorx makes the weights for each width by default (reproduce: the weights kept), noted";
+    FS_1583 = "FS-1583", "FreeSurfer", true,
+        "mris_register's rigid search never ends when the largest angle is at most as many times the smallest as the number of angles (such as -min_degrees 8 with -max_degrees 64 and 8 angles): its step across the grid is 0; larmorx takes a step of 1 there, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

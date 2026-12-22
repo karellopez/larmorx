@@ -129,6 +129,7 @@ pub mod mriflood;
 pub mod mris;
 pub mod mris_mp;
 pub mod mrisp;
+pub mod mrisp_make;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;

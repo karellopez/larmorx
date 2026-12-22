@@ -1059,7 +1059,7 @@ def cmd_analyse(args: argparse.Namespace) -> int:
     for name, m in tests.items():
         write_t4(probe_dir / f"{name}_t4", m, 1.0)
         done = run(["compute_vox2vox", "talsrcimg", f"{name}_t4", target], probe_dir,
-                   "fs-talairach-cleanroom-vox2vox", inputs=[])  # fmt: skip
+                   "fs-talairach-cleanroom-vox2vox", inputs=[probe_dir / "talsrcimg.4dfp.ifh", Path(target + ".4dfp.ifh")])  # fmt: skip
         got = read_vox2vox(probe_dir / f"{name}_t4_vox2vox.txt")
         want = vox2vox_from_t4(np.array([[float(f"{x:.6f}") for x in row] for row in m]))
         probes[name] = {"status": done.returncode, "max_abs_vs_model": float(np.abs(got - want).max()),
@@ -1083,7 +1083,7 @@ def cmd_analyse(args: argparse.Namespace) -> int:
         (sub / "talsrcimg.4dfp.ifh").write_text(text)
         shutil.copyfile(probe_dir / "identity_t4", sub / "identity_t4")
         done = run(["compute_vox2vox", "talsrcimg", "identity_t4", target], sub,
-                   "fs-talairach-cleanroom-vox2vox", inputs=[])  # fmt: skip
+                   "fs-talairach-cleanroom-vox2vox", inputs=[sub / "talsrcimg.4dfp.ifh", Path(target + ".4dfp.ifh")])  # fmt: skip
         if done.returncode != 0:
             probes[name] = {"status": done.returncode}
             continue

@@ -25,11 +25,12 @@ Each rule is marked:
 | §1 Where it runs | READY (**observed**: recon-all's log, `strace`) |
 | §2 The command line | READY (**observed**: the usage texts, 20 cases) |
 | §3 The files | READY (**observed**; the atlases' checksums) |
-| §4 The method | READY as observed: the chain, the frames, the blur (checked against the documented filter), the stages and their cost (§4.5: what the logs and the files show; the optimiser is FREE) |
+| §4 The method | READY as observed: the chain, the frame (exact, any grid), the blur (the documented Gaussian, to 4e−5), the stages and their parameters, the `.xfm` (exact); the similarity is the cosine to within 0.0014, its exact form open (§9 item 1) |
 | §5 Messages and the log | READY (**observed**) |
 | §6 The judging rule | **PROPOSED** (FreeSurfer's spread measured on the six heads); the orchestrator decides it before any implementation |
 | §7 The speed plan | READY (FreeSurfer's time measured) |
-| §8 Defects | candidates FS-1730.. (§8) |
+| §8 Defects | FS-1730 to FS-1734 proposed (§8); rows for the register through the orchestrator |
+| §9 Open items | `eta`, `q` and the sampling exactly; the optimiser's schedule; the QA curvatures; the atlases' download source |
 
 ## 1. Where it runs
 
@@ -105,7 +106,7 @@ CET` in the recordings' `es_ES`; `Ended` followed by three blanks.) Standard err
 | `--xfm ...` (no `--i`) | 1 | `ERROR: must specify an input volume` | none |
 | `... --frobnicate` | 1 | `ERROR: flag --frobnicate not recognized` | none new |
 | `--help`, `-h`, no argument | 1 | the help text (§2.3) | none |
-| `--version` | 0 | `talairach_avi 8.2.0`, `mri_convert --version `, `mri_convert freesurfer 8.2.0` (three lines; the clean room prints its own version line, §8 FS-1733) | none |
+| `--version` | 0 | `talairach_avi 8.2.0`, `mri_convert --version `, `mri_convert freesurfer 8.2.0` (three lines, `mri_convert --version ` with its trailing blank; the clean room prints the same three) | none |
 | input not an image (a text file named `.mgz`) | 1 | nothing; the log ends `error: Cannot allocate memory`, `error: MRIalloc: could not allocate 174155621 frame`, ` `, `ERROR: converting to Analyze` (§8 FS-1731) | the log |
 | all-zero input | 1 | `ERROR: mpr2mni305 failed, see transforms/talairach_avi.log` (the log: stage 3's `eta,q     NaN Infinity`, `imgrege: no voxels in register`, `ERROR: 'imgreg_4dfp ...' failed`-style lines, `ERROR: mpr2mni305 execution aborted`) | the log and **every intermediate file** in the current folder (§8 FS-1732) |
 | `--log my.log` | 0 | as a success | `my.log` (relative to the current folder) instead of `<folder>/talairach_avi.log` |
@@ -202,7 +203,16 @@ Read by a run (**observed**, `strace`, the probe's `results/trace.txt`), all in 
 `scaling factor (mm/pixel) [1..3] := 1.000000`, `mmppix := 1.000000 -1.000000 -1.000000`,
 `center := 128.0000 -129.0000 -129.0000`. The image's voxels are stored with the first index fastest.
 
-TBD-ATLAS
+The atlas's voxel array is in `mni305.cor.mgz`'s voxel order (**observed**: their correlation is 0.838 as stored,
+0.774 and 0.626 with the second or third axis reversed; §4.6 identifies the grids index for index). Its values run
+from 0 to 3476.84; the mask's are 0 outside and about 15.000 inside (15.000348 to 15.008...), **2,306,576** nonzero
+voxels (`Reading mask: ... (2306576 pixels)`, the probe's count alike): the mask is used as "nonzero = in" (whether
+its values weight anything: §9).
+
+**Where the clean room fetches them** (the decision of 2026-11-12: fetched at first use, never shipped): FreeSurfer
+8.2.0's distribution holds them in `average/`; the source to download from, and where the copy is kept, is an open
+item for the orchestrator (§9); the clean room checks every fetched file against the SHA-256 above and refuses a
+mismatch.
 
 ### 3.3 The working files
 
@@ -230,7 +240,7 @@ Beside `<outxfm>` (**observed** on every run):
    ```
 
    (ds000005-sub-01.) Three rows of four numbers, each `%f` (six decimals), one blank between numbers, the last row
-   ending in `;`; `Linear_Transform = ` with a trailing blank; a final newline. TBD-XFMFORMAT
+   ending in `;`; `Linear_Transform = ` with a trailing blank; a final newline. The numbers are the matrix of §4.6 printed with C's `%f` (no `-0.000000` met in 79 files).
 
 2. **`<folder>/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt`**, the voxel map (target voxel to source voxel,
    §4.6):
@@ -297,9 +307,17 @@ x = A v + b,   A = diag(−1, −1, 1),   b = (128, 128, −127) mm      (256³ 
 ```
 
 and the t4 `T` maps atlas points to source points: `x_source = T x_atlas` (**observed**: `compute_vox2vox` on the
-recorded t4 and on synthetic t4 files, TBD-V2VPROBE; the fit of the recorded voxel maps). For a grid of other
-dimensions or voxel sizes (§2.2's 2 mm and cropped cases) the frame follows the 4dfp header's `mmppix` and `center`;
-TBD-FRAME-OTHER.
+recorded t4, within its file's four decimals (4.7e−5), and on synthetic t4 files: a translation, rotations of 0.3 rad
+about two axes and a scaling, each within 5.2e−5 of `F⁻¹ T F`). For a grid of `n1 × n2 × n3`
+voxels of `d1 × d2 × d3` mm (**observed**: `compute_vox2vox` with source headers of 128³ at 2 mm, 256 × 256 × 200 at
+1 mm and 176 × 240 × 256 at 1.2 mm and the identity t4):
+
+```
+A = diag(−d1, −d2, d3),   b = (d1 · n1 / 2,  d2 · n2 / 2,  −d3 · (n3 / 2 − 1))
+```
+
+i.e. `x1 = d1 (n1/2 − v1)`, `x2 = d2 (n2/2 − v2)`, `x3 = d3 (v3 − n3/2 + 1)`; the atlas (256³, 1 mm) gives the values
+above. (Odd dimensions not probed: §9.)
 
 The frame's origin is near the grid's centre, so the rotations and scalings the registration tries turn about the
 middle of the field of view, not about the head: the result depends a little on where the head sits in the field of
@@ -311,11 +329,19 @@ view (§6.2's field-of-view band).
 half frequency `f_half` = 1.1 cycles/cm. The usage text documents it: "f_half is half frequency in 1/cm",
 "FWHM*f_half = (2ln2/pi) = 0.4412712", so the FWHM is 0.4412712 / 1.1 cm = **4.0116 mm**, i.e. the transfer function
 `H(f) = exp(-ln 2 · (f / f_half)²)` per axis (f in cycles/cm). FreeSurfer applies it in the frequency domain on a
-padded grid ("image dimensions 256 256 256 padded to 288 288 288", **observed**). TBD-GAUSS. The atlas is not blurred.
+padded grid ("image dimensions 256 256 256 padded to 288 288 288", **observed**). **Observed** (the probe's `analyse`, ds000005-sub-01): this transfer function
+applied by FFT reproduces `gauss_4dfp`'s output to **4e−5** (float32's precision; relative 3e−7) everywhere at least
+16 voxels from the grid's faces; within those 16 voxels FreeSurfer's padding is not zeros (zero padding at either
+end leaves differences up to 5.3 there). MUST: the Gaussian; FREE: the faces' treatment, an FFT or a direct
+separable kernel. The blur keeps the image's sum within 0.08 %. The atlas is not blurred.
 
 ### 4.4 The atlas, its mask and the intensity scale
 
-TBD-ATLASMASK
+The atlas image (§3.2) is the target as stored: not blurred, not rescaled. Stage 1 uses no mask; stages 2 to 6
+use the mask (nonzero voxels). The intensity scale between the two images is free: every stage estimates a ratio
+`q` (§4.5) and the result hardly changes when the source is rescaled (**observed**: the input × 10 + 0.5 in float32
+moves the transform by 0.009 mm, the offset included; 8-bit, 16-bit and float32 copies of the same values give
+byte-identical transforms).
 
 ### 4.5 The registration stages (MUST: the model; FREE: the optimiser)
 
@@ -348,7 +374,16 @@ The last stage's twelve are what recon-all's QA reads (§5.1).
 
 **The similarity** (`eta`, printed with `q` as `eta,q <eta> <q>` after every iteration; the last stage ends at
 `eta` 0.955 to 0.978 on the six heads, `q` 8.7 to 15.3; the t4 file's `scale:` line holds the final `q`):
-TBD-ETA
+it behaves as the **cosine similarity** of the two images over the mask, `Σ t·s / √(Σ t² · Σ s²)`, `t` the
+atlas at a mask voxel, `s` the blurred source sampled (trilinear) at that voxel's point mapped by the t4
+(**observed**: computed on every mask voxel at each stage's final t4 it is within 0.0002 to 0.0014 of the logged
+`eta`, below it each time, and orders the stages as `eta` does: 0.9443 / 0.9751 / 0.9753 / 0.9753 against 0.9457 /
+0.9753 / 0.9757 / 0.9757; the Pearson correlation, 0.57 to 0.77, does not fit). The remaining gap and the ratio `q`
+(12.416 logged, 11.941 = `Σts / Σs²` on every mask voxel) are not reproduced yet: FreeSurfer may sample the mask on
+a coarser lattice (the `del` of 12 and 5) or weight it. **Open (relay 2, §9):** probes of `imgreg_4dfp` on designed
+synthetic images to pin `eta`, `q` and the sampling down. The translation grids rank positions by another number
+(their fourth column: 2899.49 at the start and 2936.45 at the chosen (0, −7.5, −7.5) on ds000005-sub-01, where the
+cosine is 0.9084 and 0.9193); its definition is open with `eta`'s.
 
 **MUST**: the model (the images of §4.2 to §4.4, the similarity, the sequence translation grid → rigid → affine with
 the translation grids' extents) — a different similarity or a different start would move the optimum by more than
@@ -367,7 +402,8 @@ Three matrices (**observed**: the trace's commands; the probe's `analyse` recomp
    input's vox2ras (FreeSurfer's `mri_info --vox2ras`, the scanner coordinates of the voxel centres) and `S_t`
    `mni305.cor.mgz`'s vox2ras: input scanner mm → input voxel → atlas voxel → MNI305 mm. FreeSurfer computes it from
    the voxel map as written (six and four decimals: about 1e−4 mm at the brain's edge), the clean room from its own `V`
-   (FREE: the difference is far below §6's limits). TBD-XFMCHECK
+   (FREE: the difference is far below §6's limits). **Observed**: FreeSurfer's `.xfm` equals `S_t · V⁻¹ · S_i⁻¹` from the written voxel map to 6.4e−6
+   (its six printed decimals).
 3. **The `.lta`** (§3.4 item 3): the same transform in FreeSurfer's LTA form.
 
 So the atlas's voxel grid **is** `mni305.cor.mgz`'s (index for index): MNI305 coordinates of an atlas voxel `u` are
@@ -438,11 +474,132 @@ recorded heads (**observed**), created empty first (`touch`), then:
 
 ### 5.1 What recon-all's QA reads from the log (**observed**, the probe's `qa`)
 
-TBD-QA
+recon-all runs `awk -f $FREESURFER_HOME/bin/extract_talairach_avi_QA.awk <log>` (its output is
+`talairach_avi_QA.log`) and `tal_QC_AZS <log>`; both were run on ds000005-sub-01's log and on cut-down copies, in the
+`C` locale:
+
+| Log given | the awk prints | `tal_QC_AZS` prints |
+|---|---|---|
+| the whole log | `75   73   35    6   12    8   10   11    7    8    2    4   0.97565`, `TalAviQA:    0.97565` | `logfile=talairach_avi.log`, `eta = 0.97565  atlas_transform_error = 7.3699` |
+| the last report block only | the same twelve numbers, `0.00000` | `eta = 0.00000  atlas_transform_error = 7.3699` |
+| the first (stage 3's) block only | its six numbers and six zeros, `0.00000` | `atlas_transform_error = 30.6579` |
+| both blocks | the last block's numbers | `atlas_transform_error = 7.3699` |
+| the last block's numbers doubled | the doubled numbers | `atlas_transform_error = -38.6051` |
+| an empty log | twelve zeros, `0.00000` | `atlas_transform_error = 53.3449` |
+
+So the QA reads **the twelve numbers of the last `100000*second partial in parameter space` block** (the two lines
+after its last header line) and **the `eta` of the last `eta,q` line**, and `tal_QC_AZS` turns the twelve into an
+`atlas_transform_error` score of its own. **MUST**: the clean room's log carries both, computed as FreeSurfer's are
+(§4.5: the curvature of `eta` along the twelve affine parameters, in their units, × 100,000, whole numbers), so the
+QA's numbers keep their meaning; how close they must be: §6 (reported, not judged, until `eta` is pinned down). In
+the recordings' `es_ES` locale the same log gives `TalAviQA: 0,00000` and an empty `z-score:` (§8 FS-1734).
 
 ## 6. The judging rule (**PROPOSED**; the orchestrator decides it before any implementation)
 
-TBD-RULE
+The clean room is written from behaviour (§4), not from FreeSurfer's code: its transform will not equal FreeSurfer's
+bit for bit. It is judged on what the step produces, against FreeSurfer's run **on the same input**, by PLAN.md's
+rule (G4, §11.3): within FreeSurfer's own variability, with §11.3's registration row as the floor. This section
+proposes the rule before any implementation (the brief's stage 2); **the orchestrator decides it** (and brings to the
+user what the rules do not settle: §6.5).
+
+### 6.1 The measures
+
+For a transform `C` (the candidate's `.xfm`) against FreeSurfer's `F` on the same input, both from the head's scanner
+mm to MNI305 mm (the probe's `measures`):
+
+- **displacement in the brain**: `|C p − F p|` in MNI305 mm for `p` every nonzero voxel of the head's recorded
+  `brainmask.mgz` (1.28 to 2.41 million voxels; their scanner coordinates, moved alike when the input was moved): the
+  **mean**, the **95th percentile** and the largest;
+- **eTIV**: `|det L_F / det L_C − 1|` (recon-all's eTIV is `1948106 / det L`, §1): the relative change of the
+  head's estimated intracranial volume;
+- **recon-all's failure check**: `talairach_afd -T 0.005 -xfm <C>`: its verdict (OK or not) and its `p`;
+- **the forms**: §3.4's files (their text forms), §2.2's messages and exit statuses, §5's log (its MUST lines);
+- **the QA numbers** (§5.1): the twelve curvatures and `eta` the clean room's log gives, and `tal_QC_AZS`'s
+  `atlas_transform_error` from them, beside FreeSurfer's.
+
+### 6.2 FreeSurfer's spread, measured (**observed**, the probe's `heads` and `spread`, 2026-12-22)
+
+FreeSurfer is deterministic (§4.7): its variability is measured on realisations of the input that should not change
+the result, each run against its run on the head's recorded input (six realisations per band per head, 108 runs):
+
+- **input band** (`p1`..`p6`, seeds 1 to 6): every nonzero voxel of `orig_nu.mgz` moved by +1 or −1 with probability
+  1/8 each (the mri_ca_register trial's design);
+- **header band** (`m1`..`m6`): the header moved by a rigid motion (rotations up to ±3° about each axis, ±3 mm),
+  voxels unchanged: the transform should follow the head exactly;
+- **field-of-view band** (`s1`..`s6`): the voxels shifted by −8 to 8 whole voxels per axis inside the same grid
+  (zero filled; the header compensating, so the head stays in the same place): the same head seen through a shifted
+  field of view.
+
+Per head, the band's average over its six runs (mean / 95th percentile, mm), its largest single displacement and its
+largest eTIV change:
+
+| Head | input | header | field of view | largest displacement, any band | largest eTIV change | v8 vs classic (another method) |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.0122 / 0.0240 | 0.0012 / 0.0016 | 0.0072 / 0.0121 | 0.0565 | 0.0144 % | 4.54 / 7.41 mm, eTIV +19.2 % |
+| ds000228-sub-pixar008 | 0.0079 / 0.0133 | 0.0012 / 0.0015 | 0.0078 / 0.0134 | 0.0254 | 0.0248 % | 2.20 / 3.24, +3.5 % |
+| ds002422-sub-02 | 0.0075 / 0.0137 | 0.0010 / 0.0014 | 0.0060 / 0.0097 | 0.0239 | 0.0203 % | 3.16 / 5.39, −5.0 % |
+| ds004173-sub-603309 | 0.0075 / 0.0133 | 0.0012 / 0.0015 | 0.0064 / 0.0112 | 0.0248 | 0.0121 % | 2.18 / 3.85, +6.9 % |
+| ds005003-sub-RS001 | 0.0072 / 0.0145 | 0.0011 / 0.0014 | 0.0070 / 0.0140 | 0.0273 | 0.0098 % | 2.28 / 3.83, +2.1 % |
+| ds005454-sub-16 | 0.0102 / 0.0209 | 0.0015 / 0.0021 | 0.0055 / 0.0119 | 0.0318 | 0.0112 % | 3.34 / 6.04, +6.8 % |
+
+The mri_ca_register trial's rule B on these bands (average + `t(0.95, 5) × √(1/6 + 1/7) × sd` = average + 1.1210 ×
+sd) gives at most **0.0178 mm** (mean) and **0.0369 mm** (95th percentile), ds000005-sub-01's input band. Every one of
+the 114 transforms (the bands and the recorded runs) passes `talairach_afd` (`p` 0.36 to 0.79; the v8 stream's
+transforms too, 0.42 to 0.75). The input's grid itself matters more (§2.2): 2 mm voxels move the transform 0.129 mm,
+a crop to 200 slices 0.353 mm, the RAS voxel order mirrors it (§8 FS-1730).
+
+So FreeSurfer's own variability is **16 to 50 times smaller** than PLAN.md's registration row (0.2 / 0.5 mm) and
+**200 to 400 times smaller** than the difference between FreeSurfer's two streams. A program written from behaviour (its
+own interpolation, sampling of the mask, optimiser and stopping rules: §4.5's FREE parts) cannot be expected to land
+within 0.02 mm of FreeSurfer's optimum; the floor decides.
+
+### 6.3 The rule (**PROPOSED**)
+
+1. **The runs**: on each of the six recorded heads, seven: the recorded `orig_nu.mgz` and the input band's `p1`..`p6`
+   (the same files FreeSurfer's band ran on: the probe makes them from the seeds), with recon-all's arguments (§1), at
+   one thread. Each run is compared with **FreeSurfer's run on the same input** (§6.2's band runs; FreeSurfer is
+   deterministic, so no other reference is needed). Seven runs as the mri_ca_register trial has, so a verdict does
+   not rest on one optimum.
+2. **The statistic**: per head, the mean over the seven runs of the mean displacement in the brain, of the 95th
+   percentile displacement and of the eTIV change.
+3. **The limits** (per head): displacement **0.2 mm** (mean) and **0.5 mm** (95th percentile): PLAN.md §11.3's
+   registration row, which is wider than FreeSurfer's band (§6.2's rule B, at most 0.018 / 0.037 mm) on every head;
+   eTIV **0.5 %** (§6.5 item 2: no row of §11.3 covers it).
+4. **Every run on its own**: the 95th-percentile displacement at most **1.0 mm** and the eTIV change at most **1 %**
+   (twice the limits: one run may land at another optimum, but not far); a positive determinant (never a mirror);
+   `talairach_afd`'s verdict the same as FreeSurfer's (OK on all 42 inputs); the outputs' forms (§3.4) exact; the
+   log's MUST lines present (§5).
+5. **The first steps** (they catch a wrong model early, as the mri_ca_register trial's first-steps check does): the
+   clean room's blurred image (§4.3) against `gauss_4dfp`'s on each head's recorded input, at least 16 voxels from the
+   grid's faces: largest difference at most 1e−4 of the image's largest value; its voxel map from FreeSurfer's final
+   t4 (§4.6) against `compute_vox2vox`'s: within 1e−4; its frame (§4.2) for the grids of §2.2 and the probe's
+   `analyse` exactly.
+6. **The header and the voxel order**: on each head the six header-band inputs (`m1`..`m6`) give the recorded
+   input's transform moved alike (displacement at most 0.01 mm: §4.6's MUST); the same input in RAS voxel order
+   gives the conformed input's transform within 0.01 mm (§8 FS-1730's correction) and, with `reproduce`, FreeSurfer's
+   mirrored one within the limits of item 3.
+7. **Threads** (rule 5): byte-identical outputs at 1, 2, 3 and 8 threads on one head.
+8. **The verdict**: the trial passes when every head passes items 3 and 4 and items 5 to 7 hold. No head may fail:
+   FreeSurfer's spread is so far inside the limits that the chance argument of the mri_ca_register trial (a program
+   exactly as good as FreeSurfer failing a head by chance) does not arise here.
+9. **Reported, not judged** (until §9's open items pin them down): the QA numbers (§5.1) beside FreeSurfer's, the
+   largest displacement, the `talairach_afd` `p`, and the time at 1, 4 and 8 threads beside FreeSurfer's (§7).
+
+### 6.4 The tool
+
+`validation/investigations/freesurfer-cleanroom-talairach/probe.py` measures FreeSurfer (its README); a `candidate`
+command that runs the clean room on the same inputs and prints §6.1's measures beside the limits, with the verdict
+of §6.3, is the next relay's work once the rule is decided (FreeSurfer's runs are in the oracle-output cache).
+
+### 6.5 What the orchestrator decides
+
+1. The floor in place of FreeSurfer's band: PLAN.md §11.3's row says "≤ 0.2 / 0.5 mm, or within band", so the rules
+   settle it; the proposal applies it as the mri_ca_register trial did (where its band was wider, the band ruled).
+2. **The eTIV limit** (no §11.3 row): proposed 0.5 % on the seven-run mean and 1 % per run. For scale: a uniform
+   scaling that moves the brain's voxels 0.2 mm on average changes eTIV by 0.7 to 1.0 % on these heads (the brain's
+   mean distance from its centre is 58 to 83 mm in MNI305 space), so 0.5 % is the stricter of the two limits where
+   the difference is a scaling; FreeSurfer's own spread is 0.025 % at most, its v8 stream 2 to 19 % away.
+3. Whether the QA numbers (§5.1) become judged once `eta` is pinned down (relay 2), and with what limit.
 
 ## 7. The speed plan
 
@@ -472,16 +629,31 @@ Decided by CLAUDE.md's rules A to D, each with a `reproduce` switch where FreeSu
 
 | ID | Behaviour (**observed**) | Rule | The clean room |
 |---|---|---|---|
-| FS-1730 | An input stored in another voxel order than FreeSurfer's conformed one (the same head in the same place, e.g. RAS order) gives a **mirrored, wrong** transform with exit status 0 and no warning (§2.2: 61.2 mm from the conformed input's; first row `-1.0999 0.0027 -0.0085 -2.1887`): the registration takes the voxel array as if its axes were the conformed ones (§4.2) and only the final `.xfm` uses the header. recon-all always passes a conformed volume, so its runs are not affected. | A (the input makes sense, the result is wrong) | registers the volume in the conformed axis order (the header's directions decide which array axis is which, a permutation and flips of the voxels, no resampling), so the transform follows the head whatever the storage order; `reproduce`: the array as stored |
+| FS-1730 | An input stored in another voxel order than FreeSurfer's conformed one (the same head in the same place, e.g. RAS order) gives a **mirrored, wrong** transform with exit status 0 and no warning (§2.2: 61.2 mm from the conformed input's; first row `-1.0999 0.0027 -0.0085 -2.1887`): the registration takes the voxel array as if its axes were the conformed ones (§4.2) and only the final `.xfm` uses the header. recon-all always passes a conformed volume, so its runs are not affected. | A (the input makes sense, the result is wrong) | registers the volume in the conformed axis order: the header's directions decide which array axis is which (the nearest signed permutation, as FreeSurfer's conforming picks the closest orientation; a permutation and flips of the voxels, no resampling; an oblique header's remainder stays in `S_i`, §4.6), so the transform follows the head whatever the storage order; `reproduce`: the array as stored |
 | FS-1731 | An unreadable input (a text file named `.mgz`) ends with exit status 1 and **nothing on standard output**; the reason is only in the log (`error: Cannot allocate memory`, `ERROR: converting to Analyze`) | A | prints `ERROR: converting to Analyze` with the reader's message on standard output too, exit 1; `reproduce`: the log only |
 | FS-1732 | A run that fails in the registration (an all-zero input: `imgrege: no voxels in register`) leaves its 13 intermediate files (Analyze, 4dfp images, the t4) in the current folder | A | writes no intermediate file in the current folder in any case; no `reproduce` switch: FreeSurfer's leftovers are its own intermediate formats, which the clean room never makes (the failure itself, exit 1 and its message, is kept) |
 | FS-1733 | A 32³ volume of random bytes gives exit status 0 and a meaningless transform without a warning (§2.2) | C (recon-all's next step, `talairach_afd`, is the designed check of a transform: §6.1's downstream verdict) | the same: no check of its own beyond §2.2's errors |
-| FS-1734 | In a locale with a decimal comma (the recordings' `es_ES`), recon-all's QA of the log prints `TalAviQA: 0,00000` and an empty `z-score:` (`talairach_avi_QA.log`: `... 4 0,00000`); TBD-QA-DEFECT | TBD | TBD |
+| FS-1734 | In a locale with a decimal comma (the recordings' `es_ES`), recon-all's QA of the log prints `TalAviQA: 0,00000` and an empty `z-score:` (`talairach_avi_QA.log`: `... 4 0,00000`), where the `C` locale gives `TalAviQA: 0.97565` and `eta = 0.97565  atlas_transform_error = 7.3699` (§5.1): the QA reads the log's numbers through the locale | A (the QA's numbers are wrong) | not this program's: recon-all's QA step (`extract_talairach_avi_QA.awk`, `tal_QC_AZS`). The clean room's log is the same in every locale (numbers always with a point). For a clean room of the QA step, when one is made: read the numbers in the `C` locale; `reproduce`: the locale's |
 
 Not defects (rule C, kept and documented): the result depends on where the head sits in the field of view (§6.2's
-field-of-view band, up to TBD mm), because the registration works in the voxel grid with its frame tied to the grid
+field-of-view band: at most 0.008 mm on average; cropping the grid to 200 slices moved it 0.353 mm, §2.2), because the registration works in the voxel grid with its frame tied to the grid
 (§4.2); the six one-second sleeps (§4.7: no result depends on them; the clean room does not sleep).
 
 ## 9. Open items
 
-TBD-OPEN
+For the next relays (relay 2 first, before or beside the orchestrator's decision on §6):
+
+1. **`eta` and `q` exactly** (§4.5): black-box probes of `imgreg_4dfp` on designed synthetic 4dfp images (an image
+   against itself and against a multiple of itself: `eta` 1 and `q` the factor or its inverse; an added constant:
+   cosine against correlation; a fine checkerboard: the sampling lattice behind `del`; masks of other values: whether
+   the mask weights), and the translation grids' ranking number; then §4.5's similarity written exactly.
+2. **The local optimiser's start, steps and stops** as far as the logs show them (the `parameter search radius`, the
+   `niter,ni,del,rscale` schedule), to make the clean room's optimum land close; and the twelve QA curvatures' exact
+   definition (step sizes of the finite differences), so its log's numbers keep their meaning (§5.1).
+3. The mask's values (about 15, not 1): weights or only "nonzero"; odd grid dimensions in §4.2's frame (`n/2`
+   rounded how); the faces' treatment of the blur, if §6.3 item 5's check needs it.
+4. **The downstream effect** of a floor-sized difference: `mri_make_uchar` (recon-all's nu step, §1) and the eTIV
+   with FreeSurfer's transform against one moved 0.2 mm, so §6.5 item 2 is decided with that number.
+5. **Where the atlases are fetched from** (§3.2) and where the copy lives (the orchestrator; the decision of
+   2026-11-12 says "fetched at first use").
+6. The `candidate` command of the tool (§6.4), then the crate `crates/larmorx-fs-classic` (the brief's stage 3).

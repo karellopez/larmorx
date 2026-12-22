@@ -23,7 +23,8 @@ use crate::patch::{DefectPatch, RandomPatch, build_edge_table};
 use crate::retess::{
     USED_IN_BOTH_TESSELLATION, detect_defect_faces, orient_defect_faces, retessellate_defect,
 };
-use crate::search::{VERBOSE_MODE_LOW, fitness_of, print_defect_statistics};
+use crate::save::{Saver, save_defect_volumes, save_eliminated, saving};
+use crate::search::{VERBOSE_MODE_LOW, fitness_of, print_defect_statistics, save_as};
 use crate::tessellate::{Inputs, USED_IN_NEW_TESSELLATION};
 use crate::types::{DISCARD_VERTEX, Defect, Edge, TopologyParms};
 use crate::unlikelihood::DefectContext;
@@ -41,13 +42,14 @@ use crate::unlikelihood::DefectContext;
 /// when the fitness differs), and the defect retessellated with it for good: faces found and
 /// oriented, smoothed and matched; vertices of no final edge discarded; marks cleared. With a
 /// negative `niters` no order is ever kept and FreeSurfer goes on with memory it never wrote
-/// (FS-1572: a clear error). `-save`'s files are not ported yet.
+/// (FS-1572: a clear error). `-save`'s files are [`crate::save`]'s.
 #[allow(clippy::too_many_arguments)]
 pub fn random_retessellation(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
     st: &mut GaStatics,
+    sv: &mut Saver,
     parms: &mut TopologyParms,
     mris_corrected: &mut Mris,
     inp: &Inputs,
@@ -106,13 +108,10 @@ pub fn random_retessellation(
         h_white,
         h_gray,
     )?;
-    if parms.save_fname.is_some() {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the random search's -save files are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
+    save_defect_volumes(g, io, sv.dir, vols.as_ref(), defect, parms)?;
+    let save = saving(parms, defect);
+    let dno = defect.defect_number;
+    let mut nbests = 0i32;
     let dvs = record_vertex_state(&mut st.clock, mris_corrected, defect, vertex_trans);
     let nv = defect.nvertices();
     let mut setup = Setup {
@@ -178,8 +177,44 @@ pub fn random_retessellation(
             if low {
                 print_defect_statistics(io, &dp, defect);
             }
+            if save {
+                // `ngenerations` stays 0 in the random search
+                for rest in [
+                    format!("rh.defect_{dno}_best_0_{niters}"),
+                    format!("rh.defect_{dno}_best_{nbests}"),
+                ] {
+                    save_as(
+                        g,
+                        sg,
+                        io,
+                        st,
+                        sv,
+                        mris_corrected,
+                        inp,
+                        defect,
+                        vertex_trans,
+                        &mut dp,
+                        &mut setup,
+                        parms,
+                        &rest,
+                    )?;
+                }
+                nbests += 1;
+            }
         }
         niters += 1;
+    }
+    if save {
+        save_eliminated(
+            g,
+            io,
+            sv,
+            mris_corrected,
+            defect,
+            vertex_trans,
+            &setup.rp,
+            parms,
+        )?;
     }
     let _ = writeln!(
         io.err,

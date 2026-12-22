@@ -22,7 +22,7 @@ has ITK 4.13.2 inside and larmorx's filter follows ITK 5.4.5: on everything comp
 By default the logarithm and the exponential are correctly rounded instead of the C library's, which changes a voxel of a
 head here and there by 1 of 255; and the defects below are corrected.
 
-**Speed.** recon-all's call on a head takes some 60 times less of the processor's time than FreeSurfer's, on one thread;
+**Speed.** recon-all's call on a head takes some 40 times less of the processor's time than FreeSurfer's, on one thread;
 [the record](../validation/freesurfer-ants-n4.md) has the figures. **Formats.** `.mgz`, `.mgh` and NIfTI files.
 
 ## Python

@@ -172,6 +172,12 @@ impl CFile {
         self.eof
     }
 
+    /// A read the system refused: the error flag set, the end not met.
+    pub(super) fn refuse(&mut self) {
+        self.error = true;
+        self.eof = false;
+    }
+
     /// `ferror`.
     pub fn ferror(&self) -> bool {
         self.error

@@ -158,7 +158,17 @@ fn a_header_s_data_of_whole_pieces_is_passed_over() {
     let (mut p, _, _) = proc(Fix);
     let m = read(&mut p, &f, false, -1).expect("a volume");
     assert_eq!(m.tr, 2000.0);
-    assert!(noted(&p, "FS-76"));
+    // FreeSurfer reads it too: the last piece is the whole 1,024 bytes
+    assert!(p.notices().as_slice().is_empty());
+    // a volume without voxels is where FreeSurfer divides by 0
+    let f = d.put("b.mgz", &mgh([0, 4, 4, 1], 0, &[], &[]));
+    for mode in [Fix, Reproduce] {
+        let (mut p, _, _) = proc(mode);
+        let m = read(&mut p, &f, false, -1).expect("a volume");
+        assert_eq!(m.tr, 2000.0);
+        assert!(noted(&p, "FS-76"));
+        assert!(read(&mut p, &f, true, -1).is_some());
+    }
 }
 
 #[test]

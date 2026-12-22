@@ -185,16 +185,11 @@ impl Process {
                 }
             }
             ZnzFile::Compressed(g) => {
-                if n < 0 && n % 1024 != 0 {
-                    // the last piece's negative length: zlib refuses it and every later read
+                if n < 0 {
+                    // the last piece's negative length: zlib refuses it and every later read (a
+                    // multiple of 1,024 too: observed)
                     g.refuse();
                     return;
-                }
-                if n % 1024 == 0 {
-                    self.note(
-                        &FS_76,
-                        "a compressed volume's data passed over with no last piece (FreeSurfer divides by 0)",
-                    );
                 }
                 self.skip_bytes(super::tags::Src::Znz(fp), n.max(0) as u64);
             }
@@ -316,10 +311,20 @@ impl Process {
         } else {
             let mut m = self.mri_alloc_header(width, height, depth, kind, nframes)?;
             self.mgh_identity(&mut m, version, dof);
-            self.mgh_pass(&mut fp, i64::from(nframes).wrapping_mul(frame_bytes));
+            if self.io.header_alone {
+                return self.mgh_finish(name, None, m, (flag > 0).then_some(g));
+            }
+            let n = i64::from(nframes).wrapping_mul(frame_bytes);
+            if n == 0 && compressed {
+                self.note(
+                    &FS_76,
+                    "the header of a compressed volume without voxels read (FreeSurfer divides by 0)",
+                );
+            }
+            self.mgh_pass(&mut fp, n);
             m
         };
-        self.mgh_finish(name, fp, m, (flag > 0).then_some(g))
+        self.mgh_finish(name, Some(fp), m, (flag > 0).then_some(g))
     }
 
     /// The version, the intent and the degrees of freedom of a volume just made.
@@ -475,12 +480,34 @@ impl Process {
         Ok(true)
     }
 
-    /// The rest of `mghRead` once the data are passed: the geometry, the scan parameters, the
-    /// tags, the axes' ends, the field of view and the name.
+    /// The scan parameters and the tags after the data.
+    fn mgh_parameters(&mut self, m: &mut Mri, name: &[u8], fp: &mut ZnzFile) -> Result<(), Stop> {
+        // each scan parameter only after the one before it was read whole
+        let (mut flip, mut flip_read) = (0f32, false);
+        'params: {
+            if self.znzread_float_ex(&mut m.tr, fp) != 1
+                || self.znzread_float_ex(&mut flip, fp) != 1
+            {
+                break 'params;
+            }
+            flip_read = true;
+            for p in [&mut m.te, &mut m.ti, &mut m.fov] {
+                if self.znzread_float_ex(p, fp) != 1 {
+                    break 'params;
+                }
+            }
+        }
+        // a flip angle cut short is not taken (FreeSurfer reads it aside)
+        m.flip_angle = if flip_read { widen(flip) } else { 0.0 };
+        self.mri_tag_read(m, name, fp, false)
+    }
+
+    /// The rest of `mghRead` once the data are passed: the geometry, the scan parameters and the
+    /// tags (without `fp`: not read), the axes' ends, the field of view and the name.
     fn mgh_finish(
         &mut self,
         name: &[u8],
-        mut fp: ZnzFile,
+        fp: Option<ZnzFile>,
         mut m: Mri,
         g: Option<[f32; 15]>,
     ) -> Result<Option<Mri>, Stop> {
@@ -514,24 +541,9 @@ impl Process {
                 }
             }
         }
-        // each scan parameter only after the one before it was read whole
-        let (mut flip, mut flip_read) = (0f32, false);
-        'params: {
-            if self.znzread_float_ex(&mut m.tr, &mut fp) != 1
-                || self.znzread_float_ex(&mut flip, &mut fp) != 1
-            {
-                break 'params;
-            }
-            flip_read = true;
-            for p in [&mut m.te, &mut m.ti, &mut m.fov] {
-                if self.znzread_float_ex(p, &mut fp) != 1 {
-                    break 'params;
-                }
-            }
+        if let Some(mut fp) = fp {
+            self.mgh_parameters(&mut m, name, &mut fp)?;
         }
-        // a flip angle cut short is not taken (FreeSurfer reads it aside)
-        m.flip_angle = if flip_read { widen(flip) } else { 0.0 };
-        self.mri_tag_read(&mut m, name, &mut fp, false)?;
         // the axes' ends: half the extent (whole) times the size
         let half = |n: i32, size: f32| narrow(f64::from(n) / 2.0 * widen(size));
         let g = &m.geom;

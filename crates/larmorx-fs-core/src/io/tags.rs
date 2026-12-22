@@ -54,6 +54,9 @@ pub const MATRIX_TAG_BYTES: usize = 1600;
 
 /// The size of the pieces a skip reads (it never holds the whole length: FS-178).
 const PIECE: usize = 1 << 20;
+/// The bytes a program can address on Linux x86-64, and the `errno` of a read into more.
+const ADDRESS_SPACE: u64 = 1 << 47;
+const EFAULT: i32 = 14;
 
 /// What a skip reads from.
 pub(crate) enum Src<'a> {
@@ -69,10 +72,9 @@ impl Process {
     /// when the tag number's read sets the end-of-file flag.
     pub fn tag_read_start(&mut self, fp: &mut CFile, len: &mut i64) -> i32 {
         let mut s = Slots::new();
-        let t = self.fread_int_in(fp, &mut s, &FS_49);
-        if fp.feof() {
+        let Some(t) = self.tag_number(fp, &mut s) else {
             return 0;
-        }
+        };
         match t {
             tag::OLD_MGH_XFORM => {
                 *len = i64::from(self.fread_int_in(fp, &mut s, &FS_49)) - 1;
@@ -110,10 +112,9 @@ impl Process {
         if fp.eof() {
             return 0;
         }
-        let t = self.znzread_int_in(fp, s, &FS_167);
-        if fp.eof() {
+        let Some(t) = self.znz_tag_number(fp, s) else {
             return 0;
-        }
+        };
         if all_long {
             // the extension's tags all have their length: `tagwithzerolen` changes nothing
             *len = self.znzread_long_in(fp, s, &FS_167);
@@ -141,7 +142,10 @@ impl Process {
     /// The bytes a skip reads, in pieces (never the whole length at once): the count as C's `int`
     /// (-1 for a compressed file's error) and whether the file held fewer than `len` bytes.
     pub(crate) fn skip_bytes(&mut self, src: Src<'_>, len: u64) -> (i32, bool) {
-        let mut piece = vec![0u8; (len as usize).clamp(1, PIECE)];
+        let mut piece = match &src {
+            Src::Znz(ZnzFile::Compressed(_)) => Vec::new(),
+            _ => vec![0u8; (len as usize).clamp(1, PIECE)],
+        };
         let mut total: u64 = 0;
         let mut rest = len;
         let mut src = src;
@@ -156,7 +160,13 @@ impl Process {
                     got as i64
                 }
                 Src::Znz(z) => {
-                    let (n, e) = z.read(&mut piece[..want], 1, want);
+                    let (n, e) = match z {
+                        ZnzFile::Compressed(g) => {
+                            let n = g.pass(want);
+                            (n, g.take_errno())
+                        }
+                        z => z.read(&mut piece[..want], 1, want),
+                    };
                     if let Some(e) = e {
                         self.errno = e;
                     }
@@ -245,8 +255,21 @@ impl Process {
             self.errno = e;
             return 0;
         }
-        if got == first && want > first as u64 {
-            self.skip_bytes(Src::C(fp), want - first as u64);
+        let mut cut = got < first;
+        if !cut && want > first as u64 {
+            cut = self.skip_bytes(Src::C(fp), want - first as u64).1;
+        }
+        if want >= ADDRESS_SPACE {
+            // the system refuses a read past the address space (observed: the error flag and EFAULT)
+            fp.refuse();
+            self.errno = EFAULT;
+        } else if cut {
+            self.note(
+                &FS_178,
+                format!(
+                    "TAGread: the file held fewer than the {len} bytes of a tag: those it held (FreeSurfer's read of a length beyond its memory fails)"
+                ),
+            );
         }
         0
     }

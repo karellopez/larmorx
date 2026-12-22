@@ -12,6 +12,10 @@
 //! its `deflate`); the gzip header and trailer (RFC 1952) are read and checked here as zlib's
 //! decoder checks them: the method 8, no reserved flag, the optional fields, the header's CRC
 //! when it has one, the CRC-32 and the length of the data.
+//!
+//! A whole gzip file never gets there: [`super::inflate`] decodes it ahead of the reads, and only when
+//! it meets something odd are the reads made so far made again by the rules above, the odd one after
+//! them.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -24,6 +28,7 @@ use larmorx_core::zlib::{
 
 use super::errno::{EINVAL, EISDIR};
 use super::errno_of;
+use super::inflate::{Fast, Status};
 use crate::files::path_of;
 
 /// zlib's `GZBUFSIZE`: the input buffer (the output buffer is twice it).
@@ -325,9 +330,93 @@ struct Reader {
     member: Member,
     /// The `errno` of the last failed system read.
     errno: Option<i32>,
+    /// Nothing was read yet (from a regular file: [`Fast`] may decode it).
+    fresh: bool,
+    fast: Option<Box<Fast>>,
+    /// The lengths asked of `fast` so far, each with how many times in a row.
+    asked: Vec<(usize, u64)>,
 }
 
+/// The most bytes asked of the fast decoder at a time.
+const FAST_PIECE: usize = 64 * 1024;
+/// How far past a read's bytes the file must be sound for zlib to give them: its output buffer.
+const AHEAD: usize = (WANT << 1) + 1;
+
 impl Reader {
+    /// Where a read's bytes go: `to`, or nowhere (`len` of them passed over).
+    fn read_or_pass(
+        &mut self,
+        mut to: Option<&mut [u8]>,
+        len: usize,
+        copied: &mut usize,
+    ) -> Result<usize, ()> {
+        if self.fresh {
+            self.fresh = false;
+            if let Src::File(f) = &self.src
+                && f.metadata().is_ok_and(|m| m.is_file())
+            {
+                self.fast = Some(Box::new(Fast::new()));
+            }
+        }
+        if let Some(n) = self.fast_read(to.as_deref_mut(), len) {
+            *copied = n;
+            return Ok(n);
+        }
+        match to {
+            Some(to) => self.read(to, copied),
+            None => {
+                let mut b = vec![0u8; len];
+                self.read(&mut b, copied)
+            }
+        }
+    }
+
+    /// A read from the fast decoder; `None` without one, or where the file is odd (the reads before this
+    /// one then made again by zlib's rules).
+    fn fast_read(&mut self, mut to: Option<&mut [u8]>, len: usize) -> Option<usize> {
+        let (fast, src) = (self.fast.as_mut()?, &mut self.src);
+        let mut read = |b: &mut [u8]| src.read(b).ok();
+        let mut got = 0;
+        while got < len {
+            let piece = (len - got).min(FAST_PIECE);
+            let status = fast.fill(piece + AHEAD, &mut read);
+            if status == Status::Odd {
+                self.fast = None;
+                self.read_again();
+                return None;
+            }
+            let ready = fast.ready();
+            let n = piece.min(ready.len());
+            if let Some(to) = to.as_deref_mut() {
+                to[got..got + n].copy_from_slice(&ready[..n]);
+            }
+            fast.take(n);
+            got += n;
+            if n < piece {
+                self.past = true;
+                break;
+            }
+        }
+        match self.asked.last_mut() {
+            Some((l, times)) if *l == len => *times += 1,
+            _ => self.asked.push((len, 1)),
+        }
+        Some(got)
+    }
+
+    /// The file from its start, the reads made so far made again.
+    fn read_again(&mut self) {
+        let asked = std::mem::take(&mut self.asked);
+        self.rewind();
+        self.fresh = false;
+        let mut b = vec![0u8; asked.iter().map(|a| a.0).max().unwrap_or(0)];
+        for (len, times) in asked {
+            for _ in 0..times {
+                let _ = self.read(&mut b[..len], &mut 0);
+            }
+        }
+    }
+
     /// `gzrewind`: the file from its start again, no error kept; `false` when it cannot seek.
     fn rewind(&mut self) -> bool {
         let Src::File(f) = &mut self.src else {
@@ -341,6 +430,8 @@ impl Reader {
         (self.gzip_seen, self.eof, self.past) = (false, false, false);
         self.err = Err::Ok;
         self.member.reset();
+        (self.fresh, self.fast) = (true, None);
+        self.asked.clear();
         true
     }
 
@@ -678,6 +769,9 @@ impl GzFile {
                     err: Err::Ok,
                     member: Member::new(),
                     errno: None,
+                    fresh: true,
+                    fast: None,
+                    asked: Vec::new(),
                 })),
                 pos: 0,
             });
@@ -724,21 +818,31 @@ impl GzFile {
 
     /// [`GzFile::gzread`], with the count of bytes it copied into `buf` (before an error too).
     pub fn gzread_copied(&mut self, buf: &mut [u8]) -> (i32, usize) {
+        let len = buf.len();
+        self.read_bytes(Some(buf), len)
+    }
+
+    /// `gzread` of `len` bytes that nobody needs: what it returns.
+    pub(crate) fn pass(&mut self, len: usize) -> i32 {
+        self.read_bytes(None, len).0
+    }
+
+    fn read_bytes(&mut self, buf: Option<&mut [u8]>, len: usize) -> (i32, usize) {
         let Inner::Read(r) = &mut self.inner else {
             return (-1, 0);
         };
         if r.err.serious() {
             return (-1, 0);
         }
-        if buf.len() > i32::MAX as usize {
+        if len > i32::MAX as usize {
             r.err = Err::Stream;
             return (-1, 0);
         }
-        if buf.is_empty() {
+        if len == 0 {
             return (0, 0);
         }
         let mut copied = 0;
-        let res = r.read(buf, &mut copied);
+        let res = r.read_or_pass(buf, len, &mut copied);
         self.pos += copied as u64;
         match res {
             Ok(n) if n == 0 && r.err.serious() => (-1, copied),
@@ -799,11 +903,10 @@ impl GzFile {
             }
         }
         let mut left = ahead as u64;
-        let mut piece = vec![0u8; (WANT << 1).min(left as usize)];
         while left > 0 {
-            let n = left.min(piece.len() as u64) as usize;
+            let n = left.min((WANT << 1) as u64) as usize;
             let mut copied = 0;
-            let _ = r.read(&mut piece[..n], &mut copied);
+            let _ = r.read_or_pass(None, n, &mut copied);
             left -= copied as u64;
             if copied < n {
                 break;
@@ -851,5 +954,115 @@ impl GzFile {
                 w.file.flush().map_err(|e| errno_of(&e))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Draw(u64);
+
+    impl Draw {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 20) as usize % n
+        }
+    }
+
+    /// A read's answer and the bytes it copied, then `gzeof`, the error flag and `gztell`.
+    type Step = (i32, usize, bool, bool, i64);
+
+    /// The reads' answers and bytes, one after the other, with the file's state after each.
+    fn trace(name: &[u8], slow: bool, seed: u64) -> (Vec<Step>, Vec<u8>) {
+        let mut r = Draw(seed);
+        let mut g = GzFile::open(name, b"rb").expect("the file");
+        if slow && let Inner::Read(r) = &mut g.inner {
+            r.fresh = false;
+        }
+        let (mut steps, mut all) = (Vec::new(), Vec::new());
+        for k in 0..400 {
+            let len = match r.below(6) {
+                0 => 1 + r.below(8),
+                1 | 2 => 4,
+                3 => 1 + r.below(3_000),
+                4 => 1 + r.below(40_000),
+                _ => 16_383 + r.below(120_000),
+            };
+            if k % 97 == 96 {
+                let to = r.below(400_000) as i64;
+                let ok = g.seek_to(to);
+                steps.push((i32::from(ok), 0, g.gzeof(), g.failed(), g.gztell()));
+                if slow && let Inner::Read(r) = &mut g.inner {
+                    r.fresh = false;
+                }
+                continue;
+            }
+            let mut b = vec![0x55; len];
+            let (n, copied) = g.gzread_copied(&mut b);
+            steps.push((n, copied, g.gzeof(), g.failed(), g.gztell()));
+            all.extend_from_slice(&b[..copied]);
+            // only what follows the first failure or end is left out
+            if k > 250 && (n <= 0) {
+                break;
+            }
+        }
+        (steps, all)
+    }
+
+    #[test]
+    fn whole_and_odd_files_read_as_zlib_reads_them() {
+        let dir = std::env::temp_dir().join(format!("larmorx-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join("a.gz");
+        let name = path.to_string_lossy().into_owned().into_bytes();
+        let mut r = Draw(0x1234_5678_9abc_def1);
+        let data: Vec<u8> = (0..700_000)
+            .map(|i| match (i / 5_000) % 3 {
+                0 => 0,
+                1 => r.below(12) as u8,
+                _ => r.below(256) as u8,
+            })
+            .collect();
+        let mut g = GzFile::open(&name, b"wb").expect("the file");
+        assert_eq!(g.gzwrite(&data), data.len() as i32);
+        g.close().expect("closed");
+        let whole = std::fs::read(&path).expect("the file");
+        for case in 0..60u64 {
+            let mut b = whole.clone();
+            match case % 10 {
+                0 => {}
+                1 => b.truncate(b.len() - 1 - r.below(40)),
+                2 => b.truncate(20 + r.below(whole.len() - 20)),
+                3 => {
+                    let at = 12 + r.below(whole.len() - 12);
+                    b[at] ^= 1 << r.below(8);
+                }
+                4 => b.extend_from_slice(b"what follows"),
+                5 => b.extend_from_slice(&whole),
+                6 => {
+                    // a name and a comment in the header, a member after it that is damaged
+                    b[3] = 0x18;
+                    b.splice(10..10, *b"a name\0a comment\0");
+                    b.extend_from_slice(&whole[..200 + r.below(9_000)]);
+                }
+                7 => {
+                    let at = b.len() - 1 - r.below(8);
+                    b[at] ^= 0x40;
+                }
+                8 => b[r.below(10)] ^= 0x11,
+                _ => b.push(0x1f),
+            }
+            std::fs::write(&path, &b).expect("the file");
+            let (fast, slow) = (
+                trace(&name, false, case * 77 + 5),
+                trace(&name, true, case * 77 + 5),
+            );
+            assert_eq!(fast.0, slow.0, "case {case}");
+            assert!(fast.1 == slow.1, "case {case}: the bytes");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

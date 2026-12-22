@@ -123,6 +123,86 @@ pub fn greedy_cases() -> Vec<Case> {
     vec![c(&call(&["-noadd"]), &OUTS), c(&call(&[]), &OUTS)]
 }
 
+/// `-save`'s files of the genetic search's save case (in `golden/surf`; the official run's list).
+const SAVE_GA: &str = "gray_0.mgh rh.annotation0.annot rh.defect_0_best_0 rh.defect_0_best_0s \
+     rh.defect_0_best_0sm rh.defect_0_best_0sm_c rh.defect_0_best_1 rh.defect_0_best_1_1c0_1 \
+     rh.defect_0_best_1_1c0_1s rh.defect_0_best_1_1c0_1sm rh.defect_0_best_1_1c0_1sm_c \
+     rh.defect_0_best_1s rh.defect_0_best_1sm rh.defect_0_best_1sm_c rh.defect_0_generation_0 \
+     rh.defect_0_generation_0s rh.defect_0_generation_0sm rh.defect_0_generation_0sm_c \
+     rh.defect_0_generation_1 rh.defect_0_generation_1s rh.defect_0_generation_1sm \
+     rh.defect_0_generation_1sm_c rh.defect_0_generation_2 rh.defect_0_generation_2s \
+     rh.defect_0_generation_2sm rh.defect_0_generation_2sm_c rh.defect_0_movie_1 \
+     rh.defect_0_movie_1s rh.defect_0_movie_1sm rh.defect_0_movie_1sm_c rh.defect_0_movie_2 \
+     rh.defect_0_movie_2s rh.defect_0_movie_2sm rh.defect_0_movie_2sm_c rh.defect_0_movie_3 \
+     rh.defect_0_movie_3s rh.defect_0_movie_3sm rh.defect_0_movie_3sm_c rh.defect_0_movie_4 \
+     rh.defect_0_movie_4s rh.defect_0_movie_4sm rh.defect_0_movie_4sm_c rh.defect_0_movie_5 \
+     rh.defect_0_movie_5s rh.defect_0_movie_5sm rh.defect_0_movie_5sm_c rh.defect_0_select0 \
+     rh.defect_0_select0s rh.defect_0_select0sm rh.defect_0_select0sm_c rh.defect_0_select1 \
+     rh.defect_0_select1s rh.defect_0_select1sm rh.defect_0_select1sm_c rh.defect_0_select2 \
+     rh.defect_0_select2s rh.defect_0_select2sm rh.defect_0_select2sm_c rh.defect_0_select3 \
+     rh.defect_0_select3s rh.defect_0_select3sm rh.defect_0_select3sm_c rh.defect_0_surf_0_0 \
+     rh.defect_0_surf_0_0s rh.defect_0_surf_0_0sm rh.defect_0_surf_0_0sm_c \
+     rh.defect_0_surf_0_1 rh.defect_0_surf_0_1s rh.defect_0_surf_0_1sm \
+     rh.defect_0_surf_0_1sm_c rh.eliminated_0 rh.rp_fitness_0 white_0.mgh";
+
+/// `-save`'s files of the random search's save case.
+const SAVE_RANDOM: &str = "gray_0.mgh rh.defect_0_best_0 rh.defect_0_best_0_0 rh.defect_0_best_0_0s \
+     rh.defect_0_best_0_0sm rh.defect_0_best_0s rh.defect_0_best_0sm rh.eliminated_0 \
+     rh.rp_fitness_0 white_0.mgh";
+
+/// The cases of `-save <folder> <defect>` and `-movie` (`tests/mris_fix_topology_save_golden.rs`):
+/// recon-all's call with 4 patches for 3 generations, every defect's files saved in the
+/// subject's `surf` folder with the movie frames and `-smooth 3`'s curvature files (77 files: the
+/// patches' three surfaces at each selection, best patch, generation, crossover and frame, the edge
+/// clusters' annotation, the white and gray volumes, the eliminated vertices and fitnesses); the
+/// same into a folder that does not exist (every write fails with its message; the program goes
+/// on); the random search (`-noadd -random 3`) saving its best patches.
+pub fn save_cases() -> Vec<Case> {
+    let call = |extra: &[&'static str]| -> Vec<&'static str> {
+        let mut v = vec![
+            "-threads",
+            "1",
+            "-mgz",
+            "-sdir",
+            ".",
+            "-sphere",
+            "qsphere.nofix",
+            "-inflated",
+            "inflated.nofix",
+            "-orig",
+            "orig.nofix",
+            "-out",
+            "orig.premesh",
+            "-seed",
+            "1234",
+        ];
+        v.extend_from_slice(extra);
+        v.extend_from_slice(&["golden", "lh"]);
+        v
+    };
+    let with_files = |files: &str| -> Vec<String> {
+        let mut v: Vec<String> = OUTS.iter().map(|w| (*w).to_owned()).collect();
+        v.extend(files.split_whitespace().map(|f| format!("golden/surf/{f}")));
+        v
+    };
+    let short = ["-ga", "-niters", "3", "-patches", "4"];
+    let mut ga: Vec<&'static str> = short.to_vec();
+    ga.extend_from_slice(&["-save", "golden/surf", "-1", "-movie", "-smooth", "3"]);
+    let mut nosuch: Vec<&'static str> = short.to_vec();
+    nosuch.extend_from_slice(&["-save", "nosuch", "-1"]);
+    let mut cases = vec![
+        c(&call(&ga), &[]),
+        c(&call(&nosuch), &OUTS),
+        c(
+            &call(&["-noadd", "-random", "3", "-save", "golden/surf", "-1"]),
+            &[],
+        ),
+    ];
+    cases[0].outputs = with_files(SAVE_GA);
+    cases[2].outputs = with_files(SAVE_RANDOM);
+    cases
+}
+
 /// Further cases `prog.py --extra` compares with the official program (not in the golden digest:
 /// each runs a whole search): the verbose modes (`-verbose`, `-verbose_low`, `-warnings`,
 /// `-errors`), `-intersect 1`, `-correct_defect 0`, `-wi` with a suffix, `-int`, recon-all's whole

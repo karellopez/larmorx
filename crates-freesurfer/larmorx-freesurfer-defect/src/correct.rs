@@ -184,12 +184,13 @@ pub fn retessellate_defects(
                 mri_gray_white,
                 h_dot,
             };
+            let mut sv = crate::save::Saver { dir, mris };
             crate::search::tessellate_defect(
                 g,
                 sg,
                 io,
                 gst,
-                mris,
+                &mut sv,
                 &mut corrected.mris,
                 &mut dl.defects[i],
                 &corrected.vertex_trans,
@@ -247,14 +248,15 @@ pub fn retessellate_defects(
 /// hemisphere and name. The greedy search adds its faces ([`crate::greedy::add_all_defect_faces`])
 /// before the face lists' check and orients them
 /// ([`crate::greedy::orient_retessellated_surface`]) after `tessellation finished, ...`;
-/// `-save`'s files are not ported yet.
+/// With `-save` the end's orientation files ([`crate::save::save_orientation`]) after the greedy
+/// search's orientation.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_correction(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
     dir: Option<&Path>,
-    mris: &Mris,
+    mris: &mut Mris,
     st: State,
     parms: &TopologyParms,
     nsmooth: i32,
@@ -346,12 +348,7 @@ pub fn finish_correction(
         crate::greedy::orient_retessellated_surface(g, sg, io, &mut mc)?;
     }
     if parms.save_fname.is_some() {
-        // the genetic search refuses `-save` before; the other searches reach the files here
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: -save's orientation files (orientation_changes, new_sphere, borders) are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
+        crate::save::save_orientation(g, io, dir, mris, &mut mc, &dl, &vertex_trans, parms)?;
     }
     let (nmut, ncross, nkilled) = (gst.nmut, gst.ncross, gst.nkilled);
     if nmut + ncross > 0 {

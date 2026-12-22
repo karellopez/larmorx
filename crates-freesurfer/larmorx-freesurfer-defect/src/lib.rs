@@ -21,6 +21,7 @@ pub mod optimal;
 pub mod patch;
 pub mod random;
 pub mod retess;
+pub mod save;
 pub mod search;
 pub mod segment;
 pub mod segmentation;

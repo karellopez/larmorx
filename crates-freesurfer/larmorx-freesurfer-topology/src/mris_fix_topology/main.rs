@@ -1003,7 +1003,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         None,
     )?;
     let mut mc = finish_correction(
-        g, &mut sg, &mut io, r.dir, &mris, *st, &o.parms, o.nsmooth, &gst,
+        g, &mut sg, &mut io, r.dir, &mut mris, *st, &o.parms, o.nsmooth, &gst,
     )?;
     drop(mris);
     if o.noint != 0 {

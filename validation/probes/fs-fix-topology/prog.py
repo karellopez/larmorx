@@ -13,7 +13,8 @@ case sets a diagnostic level (no ``-V``, ``-diag``, ``DIAG`` or ``DIAG_NO``): th
 any.
 
 ``--greedy``: the greedy search's golden cases (``tests/mris_fix_topology_greedy_golden.rs``), as
-``--golden``'s.
+``--golden``'s. ``--save``: the ``-save``/``-movie`` golden cases
+(``tests/mris_fix_topology_save_golden.rs``).
 ``--extra`` (with ``--compare``): the example's further cases (verbose modes, options, recon-all's
 whole call), compared the same way (their value is not recorded).
 
@@ -174,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--compare", type=Path, help="the port's larmorx-freesurfer, case by case")
     ap.add_argument("--extra", action="store_true", help="the extra cases (with --compare)")
     ap.add_argument("--greedy", action="store_true", help="the greedy search's golden cases")
+    ap.add_argument("--save", action="store_true", help="the -save/-movie golden cases")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
@@ -188,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
         genv[k] = v
     if not (a.golden or a.compare):
         raise SystemExit("use --golden or --compare <larmorx-freesurfer>")
-    which = "extra-cases" if a.extra else "greedy-cases" if a.greedy else "cases"
+    which = ("extra-cases" if a.extra else "greedy-cases" if a.greedy
+             else "save-cases" if a.save else "cases")  # fmt: skip
     return golden(ws, genv, a.compare.resolve() if a.compare else None, which)
 
 

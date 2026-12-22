@@ -24,7 +24,7 @@ from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Files, Lines, content, ids, times_on_threads
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, recorded
-from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
+from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-ants-n4"
 PROGRAM = "AntsN4BiasFieldCorrectionFs"
@@ -263,6 +263,26 @@ def run_head(head: Path, checks: CheckList) -> None:
                    detail=f"{int((apart > 0).sum())} of {apart.size} voxels differ, mean {apart.mean():.2g}")  # fmt: skip
 
 
+def heads_table(results: list[CaseResult]) -> list[str]:
+    """How far the default is from FreeSurfer on each head, beside how far FreeSurfer is from itself."""
+    rows = []
+    for r in results:
+        found = {c.name.split(" against")[0]: c for c in r.checks if "largest difference" in c.name}
+        if len(found) != 3:
+            continue
+        cells = [r.case.id.removeprefix("head-").removesuffix("-classic")]
+        for name in ("uchar: the default", "float: the default", "float: FreeSurfer's own program on 4 threads"):  # fmt: skip
+            count, rest = found[name].detail.split(" of ", 1)
+            cells.append(f"{int(count):,}; {found[name].value:g}; {rest.split('mean ')[1]}")
+        rows.append("| " + " | ".join(cells) + " |")
+    if not rows:
+        return []
+    return ["", "**On the heads**, `reproduce` gives every byte of FreeSurfer's one-thread output, with bytes and with floats, on one and on four threads. "
+            "The default, whose logarithms and exponentials are correctly rounded, is nearer to it than FreeSurfer's own program is on four threads "
+            "(of 16,777,216 voxels: how many differ; the largest difference; the mean one):", "",
+            "| Head | larmorx's default, bytes | larmorx's default, floats | FreeSurfer on 4 threads, floats |", "|---|---|---|---|", *rows]  # fmt: skip
+
+
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {**MORE, "memory": MEMORY})
 
 
@@ -308,6 +328,7 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume and mask, and the failures), seeded volumes with seeded options, "
             "and recon-all's call on the six recorded heads, with bytes and with floats: exit status, both streams and every file written.",
+            *heads_table(results),
             *times_on_threads(PROGRAM),
         ],
     )

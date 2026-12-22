@@ -37,7 +37,6 @@ from scipy import ndimage
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import imgreg  # noqa: E402
 import probe  # noqa: E402
 
 RESULT = probe.RESULTS / "atlas-grid.json"
@@ -84,18 +83,19 @@ def places(n: int, mm: float) -> np.ndarray:
 
 
 def write(folder: Path, name: str, arr: np.ndarray, mm: float) -> list[Path]:
-    """A 4dfp image and its header, on ``arr``'s grid with voxels of ``mm``."""
-    text = imgreg.ifh_text(name)
+    """A 4dfp image and its header (the lines ``gauss_4dfp`` writes), on ``arr``'s grid with voxels
+    of ``mm``."""
     n = arr.shape[0]
-    for d in (1, 2, 3):
-        text = re.sub(rf"(matrix size \[{d}\]\s*:=\s*)\d+", rf"\g<1>{n}", text)
-        text = re.sub(rf"(scaling factor \(mm/pixel\) \[{d}\]\s*:=\s*)[0-9.]+", rf"\g<1>{mm:.6f}", text)  # fmt: skip
-    keep = [line for line in text.splitlines() if not re.match(r"\s*(mmppix|center)", line)]
     near, far = centre(n, mm)
-    keep += [f"mmppix\t:= {mm:10.6f}{-mm:10.6f}{-mm:10.6f}",
+    lines = ["INTERFILE\t:=", "version of keys\t:= 3.3", "number format\t\t:= float",
+             f"name of data file\t:= {name}.4dfp.img", "number of bytes per pixel\t:= 4",
+             "imagedata byte order\t:= littleendian", "orientation\t\t:= 2",
+             "number of dimensions\t:= 4", *(f"matrix size [{d}]\t:= {n}" for d in (1, 2, 3)),
+             "matrix size [4]\t:= 1", *(f"scaling factor (mm/pixel) [{d}]\t:= {mm:.6f}" for d in (1, 2, 3)),
+             f"mmppix\t:= {mm:10.6f}{-mm:10.6f}{-mm:10.6f}",
              f"center\t:= {near:10.4f}{-far:10.4f}{-far:10.4f}"]  # fmt: skip
     ifh, img = folder / f"{name}.4dfp.ifh", folder / f"{name}.4dfp.img"
-    ifh.write_text("\n".join(keep) + "\n")
+    ifh.write_text("\n".join(lines) + "\n")
     arr.astype("<f4").transpose(2, 1, 0).tofile(img)
     return [img, ifh]
 
@@ -247,21 +247,43 @@ def linked_home(home: Path, small_mask: bool) -> list[Path]:
     return files
 
 
-def cmd_run(args: argparse.Namespace) -> int:
-    top = probe.work() / "atlas-grid" / "run"
-    shutil.rmtree(top, ignore_errors=True)
+def write_head(path: Path) -> None:
+    """The small atlas seen through :data:`TRUE`, as a volume of 32^3 voxels of 8 mm."""
     back = np.linalg.inv(TRUE)
     seen = np.einsum("ij,jxyz->ixyz", back[:3, :3], places(32, 8.0)) + back[:3, 3][:, None, None, None]  # fmt: skip
     voxels = np.clip(np.rint(brightness(seen) / 10), 0, 255).astype(np.uint8)
     header = struct.pack(">7ih15f", 1, 32, 32, 32, 1, 0, 0, 1, 8, 8, 8, -1, 0, 0, 0, 0, -1, 0, 1, 0, 4, -3, 2.5)  # fmt: skip
-    raw = header.ljust(284, b"\0") + voxels.transpose(2, 1, 0).tobytes()
+    probe.write_mgz(path, header.ljust(284, b"\0") + voxels.transpose(2, 1, 0).tobytes())
+
+
+def distances(freesurfer: Path, folder: Path) -> dict:
+    """The clean room's two transforms (``<folder>/<mode>/t.xfm``) against FreeSurfer's: reproduced
+    against it as it is, corrected against it with the atlas's own grid in place of MNI305's; over
+    points within 70 mm of the origin (reproduced: an eighth of that, where FreeSurfer's puts it)."""
+    out = {}
+    mni305 = np.array([[-1, 0, 0, 128], [0, 0, 1, -128], [0, -1, 0, 128], [0, 0, 0, 1.0]])
+    for mode, side, centre in (("reproduce", 8.0, (112, -112, 112)), ("fix", 70.0, (0, 0, 0))):
+        want = probe.read_xfm(freesurfer)
+        if mode == "fix":
+            want = mni305 @ np.diag([8.0, 8.0, 8.0, 1.0]) @ np.linalg.inv(mni305) @ want
+        there = np.random.default_rng(1).uniform(-side, side, (3, 5000)) + np.array(centre)[:, None]
+        points = np.linalg.inv(want) @ np.vstack([there, np.ones(5000)])
+        got = probe.read_xfm(folder / mode / "t.xfm")
+        d = np.linalg.norm(((got - want) @ points)[:3], axis=0)
+        out[mode] = {"mean": float(d.mean()), "max": float(d.max())}
+    return out
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    top = probe.work() / "atlas-grid" / "run"
+    shutil.rmtree(top, ignore_errors=True)
     call = ["--i", "in.mgz", "--xfm", "out/t.xfm", "--atlas", "small"]
     out: dict = {}
     for name, small in (("standard_mask", False), ("small_mask", True)):
-        home, folder = top / name / "home", top / name / "official"
+        home, folder = top / name / "home", top / name / "run"
         files = linked_home(home, small)
         folder.mkdir()
-        probe.write_mgz(folder / "in.mgz", raw)
+        write_head(folder / "in.mgz")
         done = probe.run(["talairach_avi", *call], folder, "fs-talairach-cleanroom-atlasgrid",
                          inputs=[*probe.atlas_inputs(), *files, folder / "in.mgz"],
                          env_extra={"FREESURFER_HOME": str(home), "FREESURFER": str(home)},
@@ -272,51 +294,42 @@ def cmd_run(args: argparse.Namespace) -> int:
         if done.returncode == 0:
             rec["xfm"] = probe.read_xfm(folder / "out" / "t.xfm")[:3].tolist()
         for mode in ("reproduce", "fix") if args.program else ():
-            mine = top / name / mode
-            mine.mkdir()
-            shutil.copy(folder / "in.mgz", mine)
-            env = {"PATH": "/usr/bin:/bin", "HOME": str(mine), "LC_ALL": "C"}
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), "LC_ALL": "C"}
             r = subprocess.run([str(args.program.resolve()), "--upstream-defects", mode, "--atlases",
-                                str(home / "average"), *call], cwd=mine, env=env, capture_output=True,
-                               text=True, timeout=300)  # fmt: skip
-            got: dict = {"exit": r.returncode, "stdout_first": r.stdout.splitlines()[0],
+                                str(home / "average"), *call[:3], f"{mode}/t.xfm", *call[4:]],
+                               cwd=folder, env=env, capture_output=True, text=True, timeout=300)  # fmt: skip
+            rec[mode] = {"exit": r.returncode, "stdout_first": r.stdout.splitlines()[0],
                          "notice": "FS-1736" in r.stderr}  # fmt: skip
-            if r.returncode == 0:
-                m = probe.read_xfm(mine / "out" / "t.xfm")
-                official = np.vstack([np.array(rec["xfm"]), [0, 0, 0, 1]])
-                if mode == "fix":
-                    # FreeSurfer's transform with the atlas's own grid in place of MNI305's
-                    wrong = np.array([[-1, 0, 0, 128], [0, 0, 1, -128], [0, -1, 0, 128], [0, 0, 0, 1.0]])  # fmt: skip
-                    right = wrong @ np.diag([8.0, 8.0, 8.0, 1.0])
-                    official = right @ np.linalg.inv(wrong) @ official
-                # (points within 70 mm of the origin: reproduced, an eighth of that)
-                side, centre = (70.0, np.zeros(3)) if mode == "fix" else (8.0, np.array([112.0, -112.0, 112.0]))  # fmt: skip
-                there = np.random.default_rng(1).uniform(-side, side, (3, 5000)) + centre[:, None]
-                pts = np.linalg.inv(official) @ np.vstack([there, np.ones(5000)])
-                d = np.linalg.norm(((m - official) @ pts)[:3], axis=0)
-                got["displacement_mm"] = {"mean": float(d.mean()), "max": float(d.max())}
-            rec[mode] = got
+        if args.program and done.returncode == 0:
+            for mode, d in distances(folder / "out" / "t.xfm", folder).items():
+                rec[mode]["displacement_mm"] = d
         out[name] = rec
         print(name, json.dumps(rec, indent=1))
     store("run", out)
     return 0
 
 
-def cmd_odd(args: argparse.Namespace) -> int:
-    data, m, raw = probe.read_mgz(probe.subject_mri(args.head) / "orig_nu.mgz")
-    pts, out = probe.brain_points(args.head), {}
+def write_crop(path: Path, head: str, high: tuple[int, int, int]) -> str:
+    """A head's recorded ``orig_nu.mgz`` cropped to the voxels from (4, 6, 2) to ``high``, each at
+    its scanner place; the sizes."""
+    data, m, raw = probe.read_mgz(probe.subject_mri(head) / "orig_nu.mgz")
     low = np.array([4, 6, 2])
+    d = data[tuple(slice(a, b) for a, b in zip(low, high, strict=True))]
+    n = np.array(d.shape)
+    header = bytearray(raw[:284])
+    header[4:16] = struct.pack(">3i", *map(int, n))
+    header[78:90] = struct.pack(">3f", *(m @ np.append(low + n / 2, 1))[:3])
+    probe.write_mgz(path, bytes(header) + d.transpose(2, 1, 0).astype(np.uint8).tobytes())
+    return "x".join(map(str, n))
+
+
+def cmd_odd(args: argparse.Namespace) -> int:
+    pts, out = probe.brain_points(args.head), {}
     for high in ((252, 254, 250), (251, 254, 250), (252, 253, 250), (252, 254, 249), (251, 253, 249)):  # fmt: skip
-        d = data[tuple(slice(a, b) for a, b in zip(low, high, strict=True))]
-        n = np.array(d.shape)
-        header = bytearray(raw[:284])
-        header[4:16] = struct.pack(">3i", *map(int, n))
-        header[78:90] = struct.pack(">3f", *(m @ np.append(low + n / 2, 1))[:3])
-        name = "x".join(map(str, n))
-        folder = probe.work() / "atlas-grid" / "odd" / args.head / name
+        folder = probe.work() / "atlas-grid" / "odd" / args.head / "x".join(map(str, high))
         shutil.rmtree(folder, ignore_errors=True)
         (folder / "mine").mkdir(parents=True)
-        probe.write_mgz(folder / "in.mgz", bytes(header) + d.transpose(2, 1, 0).astype(np.uint8).tobytes())  # fmt: skip
+        name = write_crop(folder / "in.mgz", args.head, high)
         os.symlink(folder / "in.mgz", folder / "mine" / "in.mgz")
         call = ["--i", "in.mgz", "--xfm", "out/t.xfm"]
         done = probe.run(["talairach_avi", *call], folder, "fs-talairach-cleanroom-odd",

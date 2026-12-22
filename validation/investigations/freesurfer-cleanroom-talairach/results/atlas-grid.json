@@ -74,18 +74,18 @@
    "mismatch_line": true,
    "reproduce": {
     "exit": 1,
-    "stdout_first": "ERROR: mpr2mni305 failed, see out/talairach_avi.log",
+    "stdout_first": "ERROR: mpr2mni305 failed, see reproduce/talairach_avi.log",
     "notice": false
    },
    "fix": {
     "exit": 1,
-    "stdout_first": "ERROR: mpr2mni305 failed, see out/talairach_avi.log",
+    "stdout_first": "ERROR: mpr2mni305 failed, see fix/talairach_avi.log",
     "notice": false
    }
   },
   "small_mask": {
    "exit": 0,
-   "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/official/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/official/out/talsrcimg_to_small_t4_vox2vox.txt",
+   "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/run/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/run/out/talsrcimg_to_small_t4_vox2vox.txt",
    "mismatch_line": false,
    "xfm": [
     [
@@ -109,7 +109,7 @@
    ],
    "reproduce": {
     "exit": 0,
-    "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/reproduce/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/reproduce/out/talsrcimg_to_small_t4_vox2vox.txt",
+    "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/run/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/run/reproduce/talsrcimg_to_small_t4_vox2vox.txt",
     "notice": true,
     "displacement_mm": {
      "mean": 0.007155450433939721,
@@ -118,7 +118,7 @@
    },
    "fix": {
     "exit": 0,
-    "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/fix/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/fix/out/talsrcimg_to_small_t4_vox2vox.txt",
+    "stdout_first": "mv -f <work>/atlas-grid/run/small_mask/run/talsrcimg_to_small_t4_vox2vox.txt <work>/atlas-grid/run/small_mask/run/fix/talsrcimg_to_small_t4_vox2vox.txt",
     "notice": true,
     "displacement_mm": {
      "mean": 0.062299747500522404,

@@ -23,11 +23,19 @@ $B $P heads --repeat 2 --tag determinism       # the six heads, two runs each ->
 $B $P heads --seeds 1 2 3 4 5 6 --tag band     # the six perturbed inputs per head -> results/heads-band.json
 $B $P heads --moves 1 2 3 4 5 6 --tag pose     # the header moved (rigid)      -> results/heads-pose.json
 $B $P heads --shifts 1 2 3 4 5 6 --tag fov     # the field of view shifted     -> results/heads-fov.json
-$B $P spread               # FreeSurfer's own spread and the PROPOSED limits  -> results/spread.json
+$B $P spread               # FreeSurfer's own spread and the limits           -> results/spread.json
 $B $P steps --head ds000005-sub-01             # the chain program by program  -> results/steps/
 $B $P cases                # failures and synthetic inputs                    -> results/cases/, cases.json
 $B $P analyse              # the steps' files read as data (formats, maths)   -> results/analyse.json
 $B $P qa                   # recon-all's QA of the log, on cut-down logs     -> results/qa.json
+I="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/imgreg.py"
+$B $I cases                # imgreg_4dfp on 20 synthetic pairs               -> results/imgreg.json
+$B $I model                # the similarity against every number printed (after cases and steps) -> imgreg-model.json
+$B $I search               # the local search against a head's printed iterations -> results/imgreg-search.json
+$I schedule                # the search's schedule against every log so far   -> results/imgreg-schedule.json
+$B $I frame                # compute_vox2vox with odd and even source grids  -> results/frame.json
+D="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/downstream.py"
+$B $D uchar                # mri_make_uchar after floor-sized changes        -> results/uchar.json
 ```
 
 ## What each shows
@@ -40,7 +48,13 @@ $B $P qa                   # recon-all's QA of the log, on cut-down logs     -> 
 | `heads` | `talairach_avi` as recon-all calls it on each head's `orig_nu.mgz` (copied from the classic 1-thread recording) and on six copies with every nonzero voxel moved by ±1 with probability 1/8 each (seeds 1..6, the mri_ca_register trial's design); `--repeat 2`: a second run in the same folder, never cached, its files' SHA-256 against the first (determinism); elapsed and CPU seconds |
 | `heads --moves`, `--shifts` | the header moved by a seeded rigid motion (±3°, ±3 mm; the voxels unchanged: the transform should follow exactly), and the voxels shifted by −8..8 whole voxels inside the grid with the header compensating (the same head in the same place, another field of view) |
 | `qa` | `extract_talairach_avi_QA.awk` and `tal_QC_AZS` (recon-all's QA, run as black boxes) on a run's log and on cut-down copies: which lines they read |
-| `spread` | each band's runs (input, header, field of view) against the run on the recorded input, and `talairach_afd` on every transform: displacement of the brain's voxels (recorded `brainmask.mgz`) in MNI305 mm (mean, 95th percentile, largest), the eTIV's relative change (eTIV = 1948106 / det, observed), the PROPOSED limits |
+| `spread` | each band's runs (input, header, field of view) against the run on the recorded input, and `talairach_afd` on every transform: displacement of the brain's voxels (recorded `brainmask.mgz`) in MNI305 mm (mean, 95th percentile, largest), the eTIV's relative change (eTIV = 1948106 / det, observed), the limits (spec §6, decided 2026-12-22) |
 | `steps` | the chain run program by program, every intermediate file kept (`snap/<n>-<label>/` in the work folder), the final transform against `talairach_avi`'s |
 | `cases` | missing, unreadable and unknown arguments, `--log`, `--atlas`, an output in a new folder, zeros, float and short voxels, two frames, another voxel order, 2 mm voxels, a cropped volume, a head moved or rotated in the scanner's space, a 32³ random volume |
 | `analyse` | the intermediate files read as data: the Analyze and 4dfp headers and voxel orders, the blur against a Gaussian of the documented half frequency, the t4 file after each registration call, how `compute_vox2vox`'s matrix and the `.xfm` follow from the t4 and the images' geometries |
+| `imgreg.py cases` | `imgreg_4dfp` (run, never opened) on designed 256³ pairs: an image against itself, scaled, offset, another image, white noise, masks of other values, a shift, a rotation, a large translation, no mask; the translation grid on seven pairs; the first and last `eta,q`, the grid rows and the t4 written |
+| `imgreg.py model` | those numbers, and a head's step-by-step run, against the similarity the spec states (§4.5): the cosine over the frame's lattice points of 5, 9 or 12 mm, trilinear samples, points outside the source left out; the final report's curvatures |
+| `imgreg.py search` | the local search the spec states (§4.5), run here from each stage's own t4 file, against every iteration's printed parameters, cuts and count, and the t4 written |
+| `imgreg.py schedule` | the schedule's rules (iterations left, `rscale`, the radii's growth, the early end) on every local stage of every log of these probes |
+| `imgreg.py frame` | the source's frame from `compute_vox2vox` with the identity t4 for odd and even grid sizes (§4.2) |
+| `downstream.py uchar` | `mri_make_uchar` on each head with the recorded transform and with eight transforms moved by the judging rule's floor: its mapping line and its output's bytes (§6.5) |

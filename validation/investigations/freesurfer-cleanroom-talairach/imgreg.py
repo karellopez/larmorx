@@ -11,6 +11,10 @@ definitions (which voxels are summed, how the source is sampled, which normalisa
 that reproduces the program's numbers is the behaviour the spec states.
 
     python -P imgreg.py cases [names...]   # the cases below -> results/imgreg.json
+    python -P imgreg.py model              # the similarity against every number printed
+    python -P imgreg.py search             # the local search against every parameters block printed
+    python -P imgreg.py schedule           # the search's schedule against every log
+    python -P imgreg.py frame              # the frame for odd and even source grids
 
 Every run goes through the oracle-output cache (``probe.run``; never cached: the program rewrites
 its t4 file in place).
@@ -195,7 +199,13 @@ def cmd_cases(args: argparse.Namespace) -> int:
         "noise_mask15": (base, 15.0 * mask1, noise, ident, 1283),
         "noise_maskhalf": (base, half, noise, ident, 1283),
         "other_shift": (base, mask1, other, t4_translation((0.3, -0.7, 0.45)), 1283),
-        "other_rot": (base, mask1, other, t4_rotation_x(7.0) @ t4_translation((1.3, 2.2, -0.6)), 1283),
+        "other_rot": (
+            base,
+            mask1,
+            other,
+            t4_rotation_x(7.0) @ t4_translation((1.3, 2.2, -0.6)),
+            1283,
+        ),
         "other_out": (base, mask1, other, t4_translation((90.0, 0.0, 0.0)), 1283),
         "nomask_other": (base, None, other, ident, 1283),
         # mode 4355: the translation grid (its fourth and fifth columns)
@@ -239,7 +249,9 @@ def cmd_frame(args: argparse.Namespace) -> int:
     """``compute_vox2vox`` with source headers of odd and even sizes and the identity t4: the
     source's frame ``x = A_s v + b_s`` from ``V = F_s^-1 F_t`` (``F_t`` the atlas's, section 4.2)."""
     target = str(probe.fs_home() / "average" / "711-2C_as_mni_average_305")
-    template = (probe.work() / "steps" / "ds000005-sub-01" / "recorded" / "talsrcimg.4dfp.ifh").read_text()
+    template = (
+        probe.work() / "steps" / "ds000005-sub-01" / "recorded" / "talsrcimg.4dfp.ifh"
+    ).read_text()
     out = {}
     for dims, mm in FRAME_GRIDS:
         name = "x".join(map(str, dims)) + f"_{mm:g}mm"
@@ -250,7 +262,9 @@ def cmd_frame(args: argparse.Namespace) -> int:
         text = template
         for d, n in enumerate(dims, 1):
             text = re.sub(rf"(matrix size \[{d}\]\s*:=\s*)\d+", rf"\g<1>{n}", text)
-            text = re.sub(rf"(scaling factor \(mm/pixel\) \[{d}\]\s*:=\s*)[0-9.]+", rf"\g<1>{mm:.6f}", text)
+            text = re.sub(
+                rf"(scaling factor \(mm/pixel\) \[{d}\]\s*:=\s*)[0-9.]+", rf"\g<1>{mm:.6f}", text
+            )
         (folder / "talsrcimg.4dfp.ifh").write_text(text)
         probe.write_t4(folder / "identity_t4", np.eye(4), 1.0)
         done = probe.run(["compute_vox2vox", "talsrcimg", "identity_t4", target], folder,
@@ -278,10 +292,13 @@ def cmd_frame(args: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- the model, checked
 
-#: The lattices observed (section 4.5): the local stages' sums run over the frame's points at
-#: multiples of 5 mm, the translation grid's over multiples of 9 mm.
+#: The lattices observed (section 4.5): every local stage's first ``eta,q`` and the affine stages'
+#: search run over the frame's points at multiples of 5 mm, the rigid stage's search (its log says
+#: ``del 12.0``) over multiples of 12 mm, the translation grid's over multiples of 9 mm.
 LATTICE_LOCAL_MM = 5.0
+LATTICE_RIGID_MM = 12.0
 LATTICE_GRID_MM = 9.0
+RIGID_MODE = 1283
 
 
 class Model:
@@ -309,7 +326,11 @@ class Model:
         ins = np.all((p >= 0) & (p <= N - 1), axis=0)
         s = sample(self.source, p[:, ins])
         t = self.t[ins]
-        return int(ins.sum()), float((t * s).sum() / np.sqrt((t * t).sum() * (s * s).sum())), float(t.sum() / s.sum())
+        return (
+            int(ins.sum()),
+            float((t * s).sum() / np.sqrt((t * t).sum() * (s * s).sum())),
+            float(t.sum() / s.sum()),
+        )
 
 
 AFFINE_ELEMENTS = ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1))
@@ -343,7 +364,9 @@ def read_4dfp_case(folder: Path, name: str) -> np.ndarray | None:
     return np.fromfile(img, dtype="<f4").reshape(N, N, N).transpose(2, 1, 0)
 
 
-GRID_ROW = r"^\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*$"
+GRID_ROW = (
+    r"^\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*(-?\d+\.\d{4})\s*$"
+)
 
 
 def cmd_model(args: argparse.Namespace) -> int:
@@ -369,14 +392,23 @@ def cmd_model(args: argparse.Namespace) -> int:
                 n, eta, q = model(m)
                 e4.append(abs(row[3] - n * eta))
                 e5.append(abs(row[4] - q))
-            res["synthetic"][name] = {"rows": len(e4), "rank_max_abs": max(e4), "q_max_abs": max(e5)}
+            res["synthetic"][name] = {
+                "rows": len(e4),
+                "rank_max_abs": max(e4),
+                "q_max_abs": max(e5),
+            }
         else:
             model = Model(tgt, msk, src, LATTICE_LOCAL_MM)
             n, eta, q = model(start)
             out = {"n": n, "eta0": rec.get("eta0"), "model_eta": round(eta, 6), "q0": rec.get("q0"),
                    "model_q": round(q, 6)}  # fmt: skip
             back = np.array(rec["t4_out"])
-            out["eta_last"], out["model_eta_at_written_t4"] = rec.get("eta_last"), round(model(back)[1], 6)
+            if rec["mode"] == RIGID_MODE:
+                model = Model(tgt, msk, src, LATTICE_RIGID_MM)
+            out["eta_last"], out["model_eta_at_written_t4"] = (
+                rec.get("eta_last"),
+                round(model(back)[1], 6),
+            )
             res["synthetic"][name] = out
         print(name, res["synthetic"][name])
     # a head's step-by-step run
@@ -390,7 +422,10 @@ def cmd_model(args: argparse.Namespace) -> int:
     logs = folder / "logs"
     for label, use_mask in (("06-reg1_4355_nomask", None), ("07-reg2_4355", mask)):
         model = Model(atlas, use_mask, blurred, LATTICE_GRID_MM)
-        rows = [[float(x) for x in r] for r in re.findall(GRID_ROW, (logs / f"{label}.txt").read_text(), re.M)]
+        rows = [
+            [float(x) for x in r]
+            for r in re.findall(GRID_ROW, (logs / f"{label}.txt").read_text(), re.M)
+        ]
         e4, e5 = [], []
         for row in rows:
             m = np.eye(4)
@@ -402,6 +437,7 @@ def cmd_model(args: argparse.Namespace) -> int:
                               "rank_max_rel": max(a / r[3] for a, r in zip(e4, rows, strict=True))}  # fmt: skip
         print(label, res["head"][label])
     model = Model(atlas, mask, blurred, LATTICE_LOCAL_MM)
+    rigid = Model(atlas, mask, blurred, LATTICE_RIGID_MM)
     t4 = f"{probe.T4}"
     pairs = (("08-reg3_1283", "07-reg2_4355"), ("09-reg4_3335", "08-reg3_1283"),
              ("10-reg5_2311", "09-reg4_3335"), ("11-reg6_2311", "10-reg5_2311"))  # fmt: skip
@@ -409,7 +445,7 @@ def cmd_model(args: argparse.Namespace) -> int:
         t_in, t_out = probe.read_t4(snap / before / t4), probe.read_t4(snap / label / t4)
         eq = re.findall(r"eta,q\s+(\S+)\s+(\S+)", (logs / f"{label}.txt").read_text())
         n0, eta0, q0 = model(t_in)
-        _n1, eta1, q1 = model(t_out)
+        _n1, eta1, q1 = (rigid if label.endswith(str(RIGID_MODE)) else model)(t_out)
         res["head"][label] = {"n": n0, "first_logged": [float(x) for x in eq[0]],
                               "first_model": [round(eta0, 6), round(q0, 6)],
                               "last_logged": [float(x) for x in eq[-1]],
@@ -428,6 +464,172 @@ def cmd_model(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- the local search
+
+
+def rotation(axis: int, deg: float) -> np.ndarray:
+    c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
+    i, j = ((1, 2), (2, 0), (0, 1))[axis]
+    m = np.eye(3)
+    m[i, i] = m[j, j] = c
+    m[i, j], m[j, i] = -s, s
+    return m
+
+
+def rigid_t4(p: np.ndarray) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, :3] = rotation(2, p[5]) @ rotation(1, -p[4]) @ rotation(0, p[3])
+    m[:3, 3] = p[:3]
+    return m
+
+
+def affine_t4(p: np.ndarray) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, 3] = p[:3]
+    for k, (i, j) in enumerate(AFFINE_ELEMENTS):
+        m[i, j] += p[3 + k] / 100.0
+    return m
+
+
+def affine_parameters(t4: np.ndarray) -> np.ndarray:
+    return np.array([*t4[:3, 3], *(100.0 * (t4[i, j] - (i == j)) for i, j in AFFINE_ELEMENTS)])
+
+
+#: The local stages (section 4.5): the t4 before, the lattice, the radii before ``rscale``.
+STAGES = {
+    "08-reg3_1283": ("07-reg2_4355", LATTICE_RIGID_MM, [5.0] * 6),
+    "09-reg4_3335": ("08-reg3_1283", LATTICE_LOCAL_MM, [2.0] * 3 + [6.0] * 9),
+    "10-reg5_2311": ("09-reg4_3335", LATTICE_LOCAL_MM, [2.0] * 3 + [6.0] * 9),
+    "11-reg6_2311": ("10-reg5_2311", LATTICE_LOCAL_MM, [2.0] * 3 + [6.0] * 9),
+}
+
+
+def search(model: Model, make, p: np.ndarray, radii: list[float], shrinking: bool) -> list[tuple]:
+    """The local search as section 4.5 states it: one parameter after the other, each moved at once
+    to the minimum of the least-squares parabola through seven costs, a move beyond half the radius
+    cut to half of the radius grown by 1.15, the iterations counted down from 5 (a cut adds one, to
+    at most 7 left) and ended early when no parameter moved by 1 % of its radius."""
+    grown, left, out = np.ones(len(p)), 5, []
+    k = np.arange(-3, 4)
+    while left > 0:
+        rscale = 0.3 + 0.1 * left if shrinking else 1.2
+        cuts, largest, p = 0, 0.0, p.copy()
+        for i in range(len(p)):
+            r = radii[i] * rscale * grown[i]
+            cost = []
+            for step in k * r / 3.0:
+                trial = p.copy()
+                trial[i] += step
+                cost.append(1.0 - model(make(trial))[1])
+            cost = np.array(cost)
+            move = -((k * cost).sum() / 28.0) / (2.0 * ((k * k - 4) * cost).sum() / 84.0) / 3.0
+            if abs(move) > 0.5:
+                grown[i] *= 1.15
+                r *= 1.15
+                move, cuts = np.copysign(0.5, move), cuts + 1
+            p[i] += move * r
+            largest = max(largest, abs(move))
+        out.append((left, round(rscale, 4), cuts, p, 1.0 - model(make(p))[1], largest))
+        if largest < 0.01:
+            break
+        left = min(left + cuts, 8) - 1
+    return out
+
+
+def printed_search(text: str) -> tuple[list[list[float]], list[tuple]]:
+    """A local stage's log: the ``parameters`` blocks (the start, then each iteration's) and, per
+    iteration, ``niter``, ``rscale``, the parameters cut (number, growth) and ``eta``."""
+    text = text.split("registration optimization eta report")[0]
+    blocks = re.split(r"niter,ni,del,rscale", text)
+
+    def parameters(part: str) -> list[float]:
+        tail = part.split("parameters\n", 1)[1].split("eta,q", 1)[0]
+        return [float(x) for x in re.findall(r"-?\d+\.\d{4}", tail)]
+
+    rows, its = [parameters(blocks[0])], []
+    for part in blocks[1:]:
+        head = part.split()[:4]
+        cuts = [(int(m[1]), float(m[2]))
+                for m in re.finditer(r"parameter(...).{10} -> .{9} qaram\s+([\d.]+)", part)]  # fmt: skip
+        rows.append(parameters(part))
+        its.append(
+            (int(head[0]), float(head[3]), cuts, float(part.split("eta,q", 1)[1].split()[0]))
+        )
+    return rows, its
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """The local search above, started from each stage's own t4 file, against every ``parameters``
+    block the stage printed (one head's step-by-step run)."""
+    folder = probe.work() / "steps" / args.head / "recorded"
+    avg = probe.fs_home() / "average"
+    atlas = probe.read_4dfp(avg / "711-2C_as_mni_average_305")
+    mask = probe.read_4dfp(avg / "711-2B_as_mni_average_305_mask")
+    blurred = probe.read_4dfp(folder / "talsrcimg_g11")
+    res = {}
+    for label, (before, lattice, radii) in STAGES.items():
+        rows, its = printed_search((folder / "logs" / f"{label}.txt").read_text())
+        start = probe.read_t4(folder / "snap" / before / probe.T4)
+        rigid = label.endswith(str(RIGID_MODE))
+        p0 = np.array([*start[:3, 3], 0.0, 0.0, 0.0]) if rigid else affine_parameters(start)
+        make = rigid_t4 if rigid else affine_t4
+        got = search(Model(atlas, mask, blurred, lattice), make, p0, radii, label.endswith("2311"))
+        same = [(g[0], g[1], g[2]) for g in got] == [(i[0], i[1], len(i[2])) for i in its]
+        diffs = [
+            float(np.abs(g[3] - np.array(r)).max()) for g, r in zip(got, rows[1:], strict=False)
+        ]
+        out = probe.read_t4(folder / "snap" / label / probe.T4)
+        res[label] = {"iterations": len(its), "same_schedule_and_cuts": same,
+                      "parameters_max_abs_per_iteration": [round(d, 4) for d in diffs],
+                      "t4_max_abs": float(np.abs(make(got[-1][3]) - out)[:3].max())}  # fmt: skip
+        print(label, res[label])
+    path = probe.RESULTS / "imgreg-search.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    old[args.head] = res
+    path.write_text(json.dumps(old, indent=1) + "\n")
+    return 0
+
+
+def cmd_schedule(args: argparse.Namespace) -> int:
+    """The schedule's rules (how many iterations are left, ``rscale``, the growth, the early end)
+    against every local stage of every ``talairach_avi`` log this folder's probes made."""
+    res = {"logs": 0, "stages": 0, "iterations": 0, "left_rule_fails": 0, "rscale_rule_fails": 0,
+           "growth_rule_fails": 0, "early_end_fails": 0, "largest_move_of_an_early_end": 0.0,
+           "smallest_largest_move_going_on": 1.0}  # fmt: skip
+    for log in sorted(probe.work().glob("**/talairach_avi.log")):
+        res["logs"] += 1
+        for part in log.read_text(errors="replace").split("image alignment mode")[1:]:
+            mode = int(part.split()[0])
+            if mode == 4355 or "no voxels in register" in part:
+                continue
+            radii = [5.0] * 6 if mode == RIGID_MODE else [2.0] * 3 + [6.0] * 9
+            rows, its = printed_search(part)
+            res["stages"] += 1
+            grown, left = [1.0] * len(radii), 5
+            for k, (niter, rscale, cuts, _eta) in enumerate(its):
+                res["iterations"] += 1
+                res["left_rule_fails"] += niter != left
+                rule = 0.3 + 0.1 * niter if mode == 2311 else 1.2
+                res["rscale_rule_fails"] += abs(rscale - rule) > 1e-3
+                for i, growth in cuts:
+                    grown[i - 1] *= 1.15
+                    res["growth_rule_fails"] += abs(grown[i - 1] - growth) > 1e-4 * growth
+                largest = max(abs(a - b) / (r * rscale * g)
+                              for a, b, r, g in zip(rows[k + 1], rows[k], radii, grown, strict=True))  # fmt: skip
+                left = min(niter + len(cuts), 8) - 1
+                if k < len(its) - 1:
+                    res["early_end_fails"] += largest < 0.01
+                    key = "smallest_largest_move_going_on"
+                    res[key] = min(res[key], largest)
+                elif left > 0:
+                    res["early_end_fails"] += largest >= 0.01
+                    key = "largest_move_of_an_early_end"
+                    res[key] = max(res[key], largest)
+    print(res)
+    (probe.RESULTS / "imgreg-schedule.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -440,6 +642,11 @@ def main() -> int:
     p.set_defaults(fn=cmd_model)
     p = sub.add_parser("frame")
     p.set_defaults(fn=cmd_frame)
+    p = sub.add_parser("search")
+    p.add_argument("--head", default="ds000005-sub-01")
+    p.set_defaults(fn=cmd_search)
+    p = sub.add_parser("schedule")
+    p.set_defaults(fn=cmd_schedule)
     args = ap.parse_args()
     return args.fn(args)
 

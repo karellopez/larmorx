@@ -1,0 +1,59 @@
+{
+ "ds000005-sub-01": {
+  "08-reg3_1283": {
+   "iterations": 8,
+   "same_schedule_and_cuts": true,
+   "parameters_max_abs_per_iteration": [
+    0.0004,
+    0.0003,
+    0.0002,
+    0.0002,
+    0.0006,
+    0.0002,
+    0.0003,
+    0.0002
+   ],
+   "t4_max_abs": 0.00017338712078540652
+  },
+  "09-reg4_3335": {
+   "iterations": 9,
+   "same_schedule_and_cuts": true,
+   "parameters_max_abs_per_iteration": [
+    0.0066,
+    0.0042,
+    0.0084,
+    0.0043,
+    0.0026,
+    0.0026,
+    0.0036,
+    0.0047,
+    0.0047
+   ],
+   "t4_max_abs": 0.001252047826109326
+  },
+  "10-reg5_2311": {
+   "iterations": 5,
+   "same_schedule_and_cuts": true,
+   "parameters_max_abs_per_iteration": [
+    0.0096,
+    0.0139,
+    0.0117,
+    0.0177,
+    0.0218
+   ],
+   "t4_max_abs": 0.0007771111182748314
+  },
+  "11-reg6_2311": {
+   "iterations": 5,
+   "same_schedule_and_cuts": true,
+   "parameters_max_abs_per_iteration": [
+    0.0037,
+    0.0198,
+    0.0167,
+    0.0049,
+    0.0225
+   ],
+   "t4_max_abs": 0.0005388744316583427
+  }
+ }
+}

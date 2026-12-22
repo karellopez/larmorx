@@ -845,6 +845,22 @@ impl<'a> Labeler<'a> {
         true
     }
 
+    /// Whether `GCAisPossible(.., 1)` of some voxel's label reads the neighbour statistics of a class
+    /// that has none (FS-1425: a null pointer).
+    pub fn marks_read_no_statistics(&self, labs: &Labels) -> bool {
+        self.gca
+            .nodes
+            .iter()
+            .any(|n| n.gcs.iter().any(|gc| gc.nbrs.is_none()))
+            && (0..labs.v.len()).any(|v| {
+                let l = labs.v[v];
+                self.label_exists(v, l)
+                    && self
+                        .find_class(self.map.node_index(v), l)
+                        .is_some_and(|c| c.gc.nbrs.is_none())
+            })
+    }
+
     /// `GCAmarkImpossible(gca, mri_labeled, NULL, transform)`: which voxels' labels
     /// [`Self::is_possible_mrf`] refuses.
     pub fn mark_impossible(&self, labs: &Labels) -> Vec<bool> {

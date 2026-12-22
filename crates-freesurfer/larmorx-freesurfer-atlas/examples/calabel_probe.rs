@@ -6,6 +6,9 @@
 //!
 //!     calabel_probe <fix|reproduce> <threads> <input> <gca> <transform|none> <op> ...
 
+#[path = "../tests/calabel/inputs.rs"]
+mod inputs;
+
 use std::io::Write;
 use std::time::Instant;
 
@@ -75,6 +78,10 @@ fn fnv_gca(gca: &Gca) -> u64 {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 4 && args[1] == "statistics" {
+        inputs::add_statistics(None, &args[2], &args[3]);
+        return;
+    }
     if args.len() < 7 {
         eprintln!(
             "usage: calabel_probe <fix|reproduce> <threads> <input> <gca> <transform|none> <op> ..."

@@ -25,11 +25,14 @@
 //! `-write_probs`, `-write_likelihood`, `-normpd`, `-f`, the insertion and stand-alone options,
 //! `-vent-fix`), the reports of `-debug_voxel` outside the hippocampus and amygdala, an atlas with
 //! gradient inputs, `BUILD_GCA_HISTO`, `USE_PARTIAL_VOLUME_STUFF`.
+//!
+//! Defects (`larmorx_core::defects`): FS-271 (an option without its values), FS-1424 (the smoothed
+//! means), FS-1425 (`-align` with an atlas without neighbour statistics).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_271;
+use larmorx_core::defects::{FS_271, FS_1425};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
@@ -71,10 +74,12 @@ use larmorx_freesurfer_gca::map_renorm::{
 };
 use larmorx_freesurfer_gca::mean_filter::gca_mean_filter_conditional_densities;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
+use larmorx_freesurfer_gca::p2s::PriorToSource;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::{
     Alignment, gca_compute_renormalization_with_alignment, gca_seq_renormalize_with_alignment,
 };
+use larmorx_freesurfer_gca::samples::prior_to_template_matrix;
 use larmorx_freesurfer_gca::transform::{
     Transform, transform_alloc, transform_invert, transform_read,
 };
@@ -1515,15 +1520,39 @@ fn label_volume(
             }
             // GCAmarkImpossible and fix_putamen (its threshold is below 0: it returns at once)
             // change nothing; the marks are written with DIAG_WRITE only (-debug)
+            if lab.marks_read_no_statistics(&labs) {
+                g.notices.add(
+                    &FS_1425,
+                    format!("{NAME}: -align with an atlas without neighbour statistics: FreeSurfer reads them through a null pointer in a step whose result nothing uses"),
+                );
+                if g.notices.reproduce() {
+                    return Err(Fatal::Exit(SEGFAULT));
+                }
+            }
         } else if o.renormalize_iter > 0 {
             if o.renormalize_new {
                 gca_map_renormalize_by_class(
                     g, r.out, r.err, r.env, r.dir, gca, mri_inputs, transform,
                 )?;
             } else {
-                let rows =
-                    prior_to_source_rows(g, r.out, r.err, gca, transform, "GCAmapRenormalize")?;
-                gca_map_renormalize(g, r.out, r.err, r.dir, gca, mri_inputs, &rows)?;
+                let p2t;
+                let pts = if transform.is_morph() {
+                    p2t = prior_to_template_matrix(g, r.out, r.err, gca)?;
+                    PriorToSource::Morph {
+                        gcam: transform.gcam(),
+                        p2t: &p2t,
+                    }
+                } else {
+                    PriorToSource::Rows(prior_to_source_rows(
+                        g,
+                        r.out,
+                        r.err,
+                        gca,
+                        transform,
+                        "GCAmapRenormalize",
+                    )?)
+                };
+                gca_map_renormalize(g, r.out, r.err, r.dir, gca, mri_inputs, &pts)?;
             }
             save_gca(g, r, o, gca);
             let _ = writeln!(r.out, "relabeling volume...");

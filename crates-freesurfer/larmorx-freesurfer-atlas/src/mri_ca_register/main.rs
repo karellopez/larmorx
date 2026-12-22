@@ -109,6 +109,7 @@ use larmorx_freesurfer_gca::map_renorm::{
 };
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
+use larmorx_freesurfer_gca::p2s::PriorToSource;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::{
     Alignment, Renormalization, gca_compute_renormalization_with_alignment,
@@ -2909,7 +2910,15 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // -renorm_map / -cross-sequence: GCAmapRenormalize (relay 73; FS-1352, FS-1353)
             let rows =
                 prior_to_source_rows(g, r.out, r.err, &gca, &transform, "GCAmapRenormalize")?;
-            gca_map_renormalize(g, r.out, r.err, r.dir, &mut gca, &mri_inputs, &rows)?;
+            gca_map_renormalize(
+                g,
+                r.out,
+                r.err,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &PriorToSource::Rows(rows),
+            )?;
         } else {
             // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name),
             // inverted on the input's grid, then the structures' alignment renormalization

@@ -1,14 +1,16 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 4)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 6)
 
 larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §24 alone: C streams and znz files, the readers
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §47 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
 `FStagsIO` (part 2); NumPy `.npy` files read as volumes, two GIFTI helpers, the b-value and gradient files,
 pulse-sequence names and gradient spaces (part 3); the volume format probe: the formats' numbers and words,
 `mri_identify` and its format tests, the stem helpers, Bruker's study folders, GE Signa's header test and the
-DICOM format probe on the main package's CTN port (part 4)) compared with the prebuilt probe of the open folder
+DICOM format probe on the main package's CTN port (part 4); mosaics and MATLAB's `.mat` files, written and read
+(part 5); MGH and MGZ volumes with the tags after their data, volumes read by their names, FreeSurfer's `.xfm` reader
+and registration files (part 6)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -16,6 +18,7 @@ compiles it, with the fs.maths probe's guard allocator). The probe is only run, 
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
 | `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine) |
+| `matlab_files.py` | part 5's readers on `.mat` files SciPy's writer makes (run, not read: an independent source of files), compared with what was written |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
 ## Running it
@@ -128,14 +131,58 @@ own (FS-96). Three corrections the first run found (none in the spec's text): Br
 for every file whose status query fails, ANALYZE's header whose file length must equal its first integer, and
 FreeSurfer's longer text of CTN's "Data Element ... longer" condition (36 blanks after `of`).
 
-Part 5, its first two sections (§35's mosaics and §36's writers; the readers of §37 and §38 are the next relay's),
-the same day: `imos` (503 calls) and `imatw` (300), seeds 7 and 13, both modes: **none unexplained**. `imos`: 490
+Part 5, its first two sections (§35's mosaics and §36's writers), the same day: `imos` (503 calls) and `imatw` (300), seeds 7 and 13, both modes: **none unexplained**. `imos`: 490
 identical and 13 where FreeSurfer did not finish (FS-229's divisions, which crash it) in all four runs; `imatw`:
 `reproduce` 300 identical with either seed, `fix` 245 (seed 7) and 246 (seed 13) identical, the others FS-247's
 complex matrices written as complex ones. One correction the first run found: `MosSS2VolSS`'s bounds are `v < 0`
 or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
 
+Part 5's readers (§37, §38), the same day, on the probe rebuilt at 11:49 (`53fec4ce...`; the columns as above):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| imat4 | 500 | 397 / 31 / 0 / 62 / 10 / **0** | 113 / 31 / 0 / 68 / 288 / **0** | 403 / 35 / 0 / 56 / 6 / **0** | 105 / 35 / 0 / 61 / 299 / **0** |
+| imat5 | 500 | 307 / 2 / 0 / 136 / 55 / **0** | 59 / 2 / 0 / 178 / 261 / **0** | 318 / 8 / 0 / 100 / 74 / **0** | 53 / 8 / 0 / 128 / 311 / **0** |
+| imatz | 300 | 109 / 110 / 0 / 41 / 40 / **0** | 8 / 110 / 0 / 91 / 91 / **0** | 97 / 97 / 0 / 56 / 50 / **0** | 4 / 97 / 0 / 103 / 96 / **0** |
+| irules5 | 457 | 353 / 92 / 0 / 11 / 1 / **0** | 72 / 92 / 0 / 89 / 204 / **0** | 352 / 92 / 0 / 10 / 3 / **0** | 72 / 92 / 0 / 87 / 206 / **0** |
+| all | 1,757 | 1,166 / 235 / 0 / 250 / 106 / **0** | 252 / 235 / 0 / 426 / 844 / **0** | 1,170 / 232 / 0 / 222 / 133 / **0** | 234 / 232 / 0 / 379 / 912 / **0** |
+
+None unexplained in either mode with either seed. FreeSurfer did not finish on the matrices of 2^24 rows or more its
+misreadings ask for (FS-243, `imatz` above all) and FS-229's divisions; the lines allowed in `reproduce` are refused
+sizes and names (FS-13, FS-243), more than 1,000 variables (FS-248) and memory contents (FS-245: version 5 headers cut
+by the file's end, imaginary parts of other types than double, every compressed variable, whose byte order FreeSurfer
+takes from memory). `matlab_files.py` reads SciPy's `.mat` files with the candidate (versions 4, 5 and compressed 5,
+eight number types, real and complex, by default): 1,200 of 1,200 read as written.
+
+Part 6 (§41 to §46), the same day and probe:
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| imgh | 500 | 455 / 20 / 0 / 7 / 18 / **0** | 239 / 20 / 0 / 56 / 185 / **0** | 440 / 26 / 0 / 7 / 27 / **0** | 253 / 26 / 0 / 55 / 166 / **0** |
+| itag6 | 400 | 343 / 4 / 0 / 9 / 44 / **0** | 261 / 4 / 0 / 10 / 125 / **0** | 360 / 4 / 0 / 4 / 32 / **0** | 263 / 4 / 0 / 4 / 129 / **0** |
+| ixfm | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ireg | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| irules6 | 194 | 188 / 2 / 0 / 0 / 4 / **0** | 90 / 2 / 0 / 6 / 96 / **0** | 188 / 2 / 0 / 0 / 4 / **0** | 90 / 2 / 0 / 6 / 96 / **0** |
+| all | 1,694 | 1,586 / 26 / 0 / 16 / 66 / **0** | 1,190 / 26 / 0 / 72 / 406 / **0** | 1,588 / 32 / 0 / 11 / 63 / **0** | 1,206 / 32 / 0 / 65 / 391 / **0** |
+
+None unexplained in either mode with either seed. FreeSurfer did not finish on volumes with an extent of 0 (a division
+by 0) and on FS-255's headers read with a frame list; the lines allowed in `reproduce` are numbers cut by the file's
+end that FreeSurfer completes from memory contents (FS-167) and the defects corrected in both modes (FS-76, FS-178,
+FS-254, FS-256, FS-257). `.lta` registration files, which no group reaches (§47.5): 40 random arrays of types 0 and
+1 and 10 fixed ones through the probe's `rrr`, the matrices the same bit for bit.
+
 ## Golden cases, defect tests, speed
+
+- Part 5's readers and part 6 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mat5r`: 220
+  version 4, 5 and compressed `.mat` files through every reader; `mgh6`: 160 MGH and MGZ volumes of every type with
+  frames, scan parameters and tags, whole, by frame and by header; `reg6`: 120 `.xfm` and `register.dat` files);
+  `cargo test -p larmorx-fs-core --test defects_io5r --test defects_io6` (9 and 9 tests: FS-230 to FS-251 and FS-76,
+  FS-167, FS-249, FS-253 to FS-258, FS-1485 in both modes, columns longer than a block, 3,000 files read in one
+  program, names past FreeSurfer's buffers, `FS_MGZIO_TIMING`). CPU seconds at one thread on both sides (`cpu.sh`,
+  the best of five, the batch's hexadecimal bytes parsed on both sides): b16 `MatlabRead2` of 2,048 x 1,024 doubles
+  0.24 s against FreeSurfer's 0.58 s; b17 `mghRead` of a compressed 256 x 256 x 256 volume of bytes 0.85 s against
+  1.27 s (the case's own compression included on both sides); b18 of a plain 160 x 160 x 160 volume of floats 0.26 s
+  against 0.68 s.
 
 - Part 5's first two sections (relay 1 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`mat5w`:
   the mosaic conversions with whole and odd tilings and FS-229's sizes, `CheckMosaic`, `Matlab_Install_printf`, the

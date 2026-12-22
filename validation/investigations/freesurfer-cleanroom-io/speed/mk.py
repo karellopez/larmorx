@@ -9,8 +9,9 @@ the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels); part 3: b10 a C-
 of 64 x 64 x 64 floats read (npy2mri, its reordering included) and b11 a Fortran-order one of
 big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBVectors), b13 20,000
 gradient rows moved to the voxels' space (DTIbvecChangeSpace); part 4: b14 the DICOM probe
-(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b16 (MatlabRead2 of 16 MiB of doubles), b15
-MatFileWrite of a 512 x 512 float array. Seeded; written as the batch files b<i>.txt."""
+(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b15
+MatFileWrite of a 512 x 512 float array, b16 MatlabRead2 of 16 MiB of doubles; part 6: b17 mghRead
+of a compressed volume of 256 x 256 x 256 bytes and b18 of a plain one of 160 x 160 x 160 floats. Seeded; written as the batch files b<i>.txt."""
 
 import random
 import struct
@@ -93,6 +94,19 @@ def main() -> None:
     dbl = b"".join(struct.pack("<1024d", *(r.uniform(-1e3, 1e3) for _ in range(1024)))
                    for _ in range(2048))  # fmt: skip
     (out / "b16.txt").write_text(f"@120 mlr 2 {xs(head + dbl)}\n")
+    # part 6: mghRead of a 256 x 256 x 256 volume of bytes, compressed (b17), and of a plain
+    # 160 x 160 x 160 one of floats (b18)
+    quiet = bytes((b * b) >> 10 for b in range(256))
+    for name, n, kind, voxels in (
+        ("b17", 256, 0, r.randbytes(256**3).translate(quiet)),
+        ("b18", 160, 3, r.randbytes(4 * 160**3)),
+    ):
+        vol = struct.pack(">7ih", 1, n, n, n, 1, kind, 0, 1)
+        vol += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+        vol = vol.ljust(284, b"\0") + voxels + struct.pack(">5f", 2000, 0.1, 3, 900, 256)
+        file, k = (b"w/a.mgz", f":0:{len(vol)}") if name == "b17" else (b"w/a.mgh", f":{len(vol)}")
+        case = ("G" if name == "b17" else "F") + file.hex() + k + "+0:" + vol.hex()
+        (out / f"{name}.txt").write_text(f"@120 mgr 1 -1 {xs(file)} {case}\n")
 
 
 def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:

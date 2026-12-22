@@ -289,8 +289,7 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   spec's §34 to §36, against §39.2's `imos` (503 calls) and `imatw` (300) with seeds 7 and 13 in both modes: **none
   unexplained**. `imos`: 490 identical and 13 where FreeSurfer did not finish (FS-229's divisions by 0 and of
   -2147483648 by -1) in all four runs; `imatw`: `reproduce` 300 identical with either seed; `fix` 245 and 246
-  identical, the others FS-247's complex matrices written as complex ones. The readers (§37, §38: `imat4`, `imat5`,
-  `imatz`, `irules5`) are not built yet.
+  identical, the others FS-247's complex matrices written as complex ones.
 - **How we know:** *validated* (2026-12-22, relay 1 of the third FreeSurfer clean-room chain).
 
 ## Part 5: what the probe showed beyond the spec's text
@@ -307,4 +306,64 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   (the best of five at one thread each, `speed/cpu.sh`, b15; the files identical); the mosaics are a few integer
   operations. `tests/golden_io.rs` grows by 2 hashes (`mat5w`); `tests/defects_io5.rs` (5 tests: FS-229 and FS-247
   in both modes, the mosaics' messages and bounds, `CheckMosaic`'s lines, the writer's layout and failures).
+- **How we know:** *measured* (2026-12-22).
+
+## Part 5's readers (§37, §38): the comparison
+
+- **What:** `src/io/matread.rs` (`MatlabRead`, `MatlabRead2`, `MatFileRead`, `ReadMatlabFileContents`,
+  `ReadMatlabFileVariable`, `MLFCprint`, `MLFCfree`), written from the spec's §37 and §38, against `imat4` (500 calls),
+  `imat5` (500), `imatz` (300) and `irules5` (457) with seeds 7 and 13 in both modes: **none unexplained**
+  (`validation/investigations/freesurfer-cleanroom-io/README.md` has the counts). By default the reader takes every
+  file SciPy's writer made as written (1,200 of 1,200: versions 4, 5 and compressed 5, eight number types).
+- **How we know:** *validated* (2026-12-22, relay 1 of the third FreeSurfer clean-room chain).
+
+## Part 5's readers: what the probe showed beyond the spec's text
+
+- **What:** (1) `MatlabRead2` ends every failed header with a second error, `MatlabRead: readHeader returned NULL` and a
+  new line (after `errno`'s line when it is set). (2) Version 4's element is the type's tens digit alone, its sign kept
+  (type 1 is read as doubles; the message for a type of -16776206 names `-10`). (3) A version 5 short name takes 4
+  bytes whatever its length: with a length of 13 FreeSurfer goes back. (4) A single of the other order, converted to
+  an integer and swapped, is rounded to a single again before `MAT_BYTE` takes its low byte. (5) A compressed variable:
+  the name's short form is always taken; the type and the name's tag are swapped whenever the type's four bytes are
+  not 0, whatever the file's order; the rows and the complex flag (the name's tag word) are never swapped; the name's
+  length is the low 16 bits of the tag swapped so (`abc` then prints whole in a little-endian file, `a` in a
+  big-endian one).
+- **How we know:** *validated* (the groups above; each rule fits every line whose result does not depend on memory).
+
+## Part 6 (§41 to §46): the comparison
+
+- **What:** `src/io/mgh.rs` (`mghRead`, `MRITAGread`), `src/io/mriread.rs` (`mri_read`, `MRIreadHeader`,
+  `MRIreadInfo`, `nan_inf_check`), `src/io/xfmfile.rs` (FreeSurfer's `.xfm` reader as a dialect of the main package's
+  `larmorx_io::xfm`) and `src/io/register.rs` (`regio_read_register`), written from the spec's §40 to §46, against
+  `imgh` (500 calls), `itag6` (400), `ixfm` (300), `ireg` (300) and `irules6` (194) with seeds 7 and 13 in both modes:
+  **none unexplained**.
+- **How we know:** *validated* (2026-12-22, relay 1 of the third FreeSurfer clean-room chain).
+
+## Part 6: what the probe showed beyond the spec's text
+
+- **What:** names: a `#` with nothing after it reads frame 0 alone (`w/a.mgh#` of 3 frames gives 1); `imnr0` of a volume
+  of some frames is the count of the frames taken. `mghRead`: a file that does not open gives its error without
+  `errno`'s line and leaves `errno` 0; with `DIAG_SHOW` and `DIAG_VERBOSE` and a frame below 0, `read <n> frames` on
+  standard error; with `DIAG_INFO`, `[DEBUG] mghRead() mri->intent = <i>, mri->version = <v>` once the volume is
+  made; the first number the file cuts after the version is memory contents, not the version's bytes; a flip angle cut
+  short is not taken; the field of view is `a > b ? a : b` twice (a NaN on the right wins); a type of no known size in
+  a compressed file: the skip's negative last piece makes every later read fail; the cached voxel-to-RAS matrix is
+  still the allocation's (`mri_read` computes it again). `FS_MGZIO_TIMING`: `Total time (mghRead) = <s>.<9 digits>
+  seconds`. The tags: a talairach name's file (or the folder's own) that does not exist leaves `errno` as it was; one
+  that does not read leaves the ownership flag 1; the `[DEBUG]` lines of each tag. The `.xfm` inverse's pivot search
+  starts from the first row's entry (a NaN there stays the pivot). `regio_read_register`: the method words in any
+  case, -1 for an unknown one; an `.lta`'s matrix is `(T_src inv(V)) inv(T_dst)` with `V` the array's voxel-to-voxel
+  matrix (of a RAS-to-RAS one `(inv(S_dst) M) S_src`), and a type other than 0, 1 and 14 prints `ERROR:
+  TransformLTA2RegDat(): type = <t>, must be 1 or 0 or 14` and gives none.
+- **How we know:** *validated* (the groups above; the `.lta` rule on 50 files of our own through the probe's `rrr`, bit for
+  bit, where five other orders of the products matched none of the 20 RAS-to-RAS arrays).
+
+## Parts 5 and 6: speed and tests
+
+- **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five,
+  `speed/cpu.sh`, the batches' hexadecimal bytes parsed on both sides): `MatlabRead2` of 2,048 x 1,024 doubles 0.24
+  against 0.58; `mghRead` of a compressed 256 x 256 x 256 volume of bytes 0.85 against 1.27 (its making included on both
+  sides) and of a plain 160 x 160 x 160 volume of floats 0.26 against 0.68. The voxels are read into the volume's own
+  buffer and swapped there: no second copy. `tests/golden_io.rs` grows by 6 hashes (`mat5r`, `mgh6`, `reg6`);
+  `tests/defects_io5r.rs` and `tests/defects_io6.rs` (9 tests each).
 - **How we know:** *measured* (2026-12-22).

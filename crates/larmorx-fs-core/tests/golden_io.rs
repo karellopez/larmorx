@@ -203,6 +203,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "bruk7.reproduce",
         "929ed508ebf15a19ea1125e80277679dfd9d64ea9bf2f6318836970f045c5a1f",
     ),
+    (
+        "img8.fix",
+        "43080313b66c076b1e049c2cf6b21490833b2233dc964e3105269f693cd0d0fb",
+    ),
+    (
+        "img8.reproduce",
+        "9895b7848f7e093334a1e4db364de366c0f78e967cdf73c976bcd495441e5d86",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -2151,6 +2159,158 @@ fn bruk7(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §57 to §63: images of every format made, freed, copied, cleared, sized, their frames copied,
+/// scaled both ways, reduced and convolved; buffers short or long and extents in use one off now and
+/// then, scales of every kind.
+fn img8(g: &mut G) -> Vec<String> {
+    const KINDS: [i64; 8] = [0, 3, 2, 3, 0, 6, 35, 1];
+    let size = |k: i64| match k {
+        0 => 1,
+        1 => 2,
+        6 => 8,
+        35 => 3,
+        _ => 4,
+    };
+    let token = |g: &mut G, kinds: usize, rows: i64, cols: i64| {
+        let k = KINDS[g.int(0, kinds as i64 - 1) as usize];
+        let frames = g.int(1, 3);
+        let n = (rows * cols * size(k) * frames) as usize;
+        let short = if g.one_in(20) { n / 2 + 1 } else { 0 };
+        let mut b = Vec::with_capacity(n);
+        while b.len() < n {
+            if k == 3 {
+                let v = if g.one_in(8) {
+                    FBITS[g.int(0, 7) as usize]
+                } else {
+                    (g.int(-4000, 40_000) as f32 / 64.0).to_bits()
+                };
+                b.extend(v.to_le_bytes());
+            } else {
+                b.push(g.next() as u8);
+            }
+        }
+        let used = if g.one_in(8) {
+            (rows + g.int(-1, 1), cols + g.int(-1, 1))
+        } else {
+            (-7, -7)
+        };
+        format!(
+            "{rows},{cols},{k},{frames},{short},{},{},3f800000,40200000,{}",
+            used.0,
+            used.1,
+            io_cmd::hexbytes(&b[..if short == 0 { n } else { short.min(n) }])
+        )
+    };
+    let scale = |g: &mut G| {
+        let v = [
+            0.5f32,
+            0.25,
+            0.75,
+            1.0,
+            1.5,
+            2.0,
+            3.0,
+            0.3,
+            -1.0,
+            0.0,
+            1e30,
+            f32::NAN,
+            f32::INFINITY,
+        ][g.int(0, 12) as usize];
+        format!("{:08x}", v.to_bits())
+    };
+    let mut v = Vec::new();
+    for k in 0..240 {
+        let before = if g.one_in(5) { -4 } else { 0 };
+        let (r, c) = (g.int(1, 6), g.int(1, 6));
+        let c0 = [
+            "ial", "ifr", "icp", "ica", "ick", "iss", "icf", "irs", "isd", "isu", "ird", "ic1",
+            "ir1",
+        ][k % 13];
+        let rest = match c0 {
+            "ial" => format!(
+                "{} {} {} {} {}",
+                g.int(-2, 4),
+                g.int(0, 4),
+                [0, 1, 2, 3, 6, 35, 36, 50, 4, 99][g.int(0, 9) as usize],
+                g.int(0, 3),
+                if g.one_in(4) { g.int(1, 400) } else { 0 }
+            ),
+            "ifr" => token(g, 8, r, c),
+            "icp" => {
+                let a = token(g, 4, r, c);
+                let (r, c) = (g.int(1, 6), g.int(1, 6));
+                let b = if g.one_in(3) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, r, c)
+                };
+                format!("{a} {b}")
+            }
+            "ica" => format!(
+                "{} {} {} {} {} {:08x} {}",
+                token(g, 2, r, c),
+                g.int(-1, 3),
+                g.int(-1, 3),
+                g.int(-1, 7),
+                g.int(-1, 7),
+                [300.5f32, -1.5, -200.0, 7.0, f32::NAN, 3e9][g.int(0, 5) as usize].to_bits(),
+                g.int(-1, 3)
+            ),
+            "ick" => format!(
+                "{} {} {} {} {}",
+                token(g, 2, r, c),
+                token(g, 2, c, r),
+                g.int(0, 8),
+                g.int(0, 8),
+                g.int(0, 3)
+            ),
+            "iss" => format!("{} {} {}", token(g, 2, r, c), g.int(-1, 8), g.int(-1, 8)),
+            "icf" => format!(
+                "{} {} {} {} {}",
+                token(g, 7, r, c),
+                token(g, 7, r, c),
+                g.int(0, 2),
+                g.int(0, 2),
+                g.int(0, 2)
+            ),
+            "irs" => {
+                let a = token(g, 2, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 2, 9, 9)
+                };
+                format!("{a} {b} {}", scale(g))
+            }
+            "isd" | "isu" => format!("{} {} {}", token(g, 6, r, c), token(g, 6, 9, 9), scale(g)),
+            "ird" => {
+                let a = token(g, 4, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, 3, 3)
+                };
+                format!("{a} {b}")
+            }
+            _ => {
+                let taps: Vec<String> = (0..g.int(1, 5))
+                    .map(|_| format!("{:08x}", (g.int(-64, 64) as f32 / 64.0).to_bits()))
+                    .collect();
+                format!(
+                    "{} {} {} {}",
+                    token(g, 2, r, c),
+                    token(g, 2, r, c),
+                    g.int(0, 1),
+                    taps.join(",")
+                )
+            }
+        };
+        v.push(format!("{c0} {before} {rest}"));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2161,7 +2321,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 22] = [
+    let groups: [(&str, Make); 23] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2184,6 +2344,7 @@ fn io_cases() {
         ("mgh6", mgh6),
         ("reg6", reg6),
         ("bruk7", bruk7),
+        ("img8", img8),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

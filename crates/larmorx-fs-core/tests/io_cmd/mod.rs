@@ -14,6 +14,7 @@ mod part4;
 mod part5;
 mod part6;
 mod part7;
+mod part8;
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -683,6 +684,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part5::call5(p, l, &c))
             .or_else(|| part6::call6(p, l, &c))
             .or_else(|| part7::call7(p, l, &c))
+            .or_else(|| part8::call8(p, l, &c))
         {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),

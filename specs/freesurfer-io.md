@@ -46,17 +46,18 @@ part 15 (§97 to §99) since its relay 40 (2026-12-22)**, the same way (§92's, 
 probe for parts 13 and 14, part 15 on part 6's commands; parts 1 to 12's hashes checked on the rebuilt probe; §90 to §98
 read through): MGH and MGZ files written, NIfTI files and pairs written, NIfTI files and pairs read. Part 11's group
 `imwrw` and part 12's `imwfw` go through part 13's writer (§90) and are compared once it is built. **Part 30 (§134,
-§135), part 31 (§136, §137), part 16 (§101 to §103, ANALYZE) and part 33 (§142, §143, GCA morphs read as volumes)
-since its relay 42 (2026-12-22)**, the same way (§137's plan for parts 30 and 31, §103's and §143's, on a probe
-rebuilt once for parts 16, 30, 31 and 33; §134's patterns, frames below -1, complex voxels and new volume, §136's
-comparisons and rounding, §101's series of one file, §102's name of code 0, §142's negative nodes, statuses and
-thresholds stated; §142's frames 7 to 9 wait for fs.filter's part 5). Each part says which of its functions FreeSurfer
-runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88, §90: none but the removal of non-finite
-voxels, §134). Only the parts so marked are ready: the others are the replica author's text and still name the
-replica's closed probes; they are not for the clean room until a relay of the spec finisher marks them here.
-fs.labels' sections (§65-82, §85 and §87, the text colour tables, the registration files' rest, labels, control
-points, annotation tables, point sets) belong to a module of their own and its clean room. What black-box runs
-confirmed is marked **(observed)**.
+§135), part 31 (§136, §137), part 16 (§101 to §103, ANALYZE), part 33 (§142, §143, GCA morphs read as volumes) and
+part 19 (§104 to §106, COR folders, bshort and bfloat volumes) since its relay 42 (2026-12-22)**, the same way (§137's
+plan for parts 30 and 31, §103's, §106's and §143's, on a probe rebuilt once for parts 16, 30, 31 and 33, part 19 on
+part 6's and 13's commands; §134's patterns, frames below -1, complex voxels and new volume, §136's comparisons and
+rounding, §101's series of one file, §102's name of code 0, §142's negative nodes, statuses and thresholds, §104's
+folder of a name and §105's stems and defaults stated; §142's frames 7 to 9 are computed by
+`specs/freesurfer-filter.md` §24, ready since the same relay). Each part says which of its functions FreeSurfer runs
+on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88, §90: none but the removal of non-finite voxels,
+§134). Only the parts so marked are ready: the others are the replica author's text and still name the replica's
+closed probes; they are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections
+(§65-82, §85 and §87, the text colour tables, the registration files' rest, labels, control points, annotation tables,
+point sets) belong to a module of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
 the installed package's scripts, Python and libraries), the replica crates (`crates-freesurfer/`, among them
@@ -5580,7 +5581,96 @@ refuses it: `MRIwriteType(): <name> is not a .bhdr name`, `ERROR_BADPARM`):
   `float`). FS-664: FreeSurfer writes it to `<stem>.hdr`, which no reader reads (a written volume read
   back has the coronal default); `fix` writes `<stem>.bhdr` (noted). Status 0.
 
-## 106. Validation plan (part 19)
+## 106. Validation plan (part 19, black box: COR, bshort and bfloat volumes)
+
+Made ready for the clean room by the spec finisher's relay 42 (2026-12-22). For §104 and §105. The replica's own checks
+(§106.6, the replica author's record) are not part of this plan.
+
+### 106.1 The probe
+
+Part 6's readers (`mrd`, `mrh`, their volume with the header's lengths and times) and part 13's writer (`mwx`), with
+the types 0 (COR), 8 (bshort), 9 (bfloat), 23 (bhdr) and -1 (by the name); no new command. The switch
+`BFILE_LITTLE_ENDIAN` is the line's `+env=`, the framed messages about the direction cosines `+gdiag=10000040`.
+
+### 106.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `9b476642...` (built from larmorx `87abbbac`), five passes of these groups alone
+(2026-12-22, log `oracles/logs/fs-io-probe-r42-part19-2026-12-22.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `icor` | 104 | 360 | 6 | 3 | 0 | `4488471496008178fca64fdd442336d0083f0443e79423b0724e34584cae65c7` |
+| `ibvl` | 105 | 360 | 2 | 0 | 0 | `ce65a3639cb2a935c90a7624785b3f0cabcc8983e754052eea0230c5b556f994` |
+| `iwcb` | 104, 105 | 400 | 67 | 0 | 0 | `954235aa6048ad7a1c3facefc65eb366b2761b34ca58d5d87d8f7f19d8083fcf` |
+| `irules19` | 104, 105 | 661 | 49 | 4 | 0 | `a861f25b4abfee0d34bb5b4d903f2d1076e21b52e3eeaf2a55ad5ed8e1100a26` |
+| all | | 1,781 | 124 | 7 | 0 | |
+
+(`irules19` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: `icor`
+`7a79af14...` (8); `ibvl` `d4134216...` (6); `iwcb` `e3c57373...` (57) (**(observed)**).
+
+The memory lines are header fields without a number (FS-657), short flip lines (FS-658), slice headers without their
+four numbers (FS-662) and transforms that failed to load (FS-672); the memory and crash lines of the writers are
+converted volumes of several frames (FS-671), volumes without voxels (FS-58) and without frames (FS-441). The calls
+that end the program are extents of 0 or below (status 1) and FS-672's volumes when they are freed.
+
+The groups: `icor` (360: folders of 1 to 4 slices of 1 to 5 by 1 to 4 voxels, first slice 1, 0, 3 or -1; headers in
+the writer's order with other values, one in three with a line missing, repeated, bare or unknown, or without direction
+cosines; a transform in three of ten, beside the slices, in `../transforms`, absolute, missing or damaged; slices
+missing, short or long; nine forms of the name; type 0 or -1; `mrd` 75 %, `mrh` 25 %). `ibvl` (360: stems `b`, `x_y`,
+`b.c`, shorts and floats of any bits, 1 to 3 slices of 1 to 4 by 1 to 3 voxels, 1 to 3 frames, both byte orders, slice
+headers damaged at times, a `.bhdr` beside one in two with lines missing, bare, unknown or repeated; nine forms of the
+name). `iwcb` (400: §94's kinds of volumes written as COR, bshort, bfloat and bhdr into fifteen kinds of names, with
+and without `BFILE_LITTLE_ENDIAN`). `irules19` (fixed: each of the 24 header lines missing, bare, repeated and in six
+other forms; eight flip lines; six transform lines with four sets of files; twelve names with both types; slices
+missing or short; first and last slice numbers of 0, -1, 999, past each other; twelve slice headers with and without a
+`.bhdr`; ten names of each kind; slices with a gap; each of the 21 `.bhdr` lines missing and in five other forms, the
+file empty, without its last newline, with CR LF, after a NUL line; the writers' names and types, six orientations,
+volumes without voxels, with a transform's name).
+
+### 106.3 The comparison
+
+`compare.py compare` as §99.3. A difference is allowed in both modes on a line where the candidate noted FS-657,
+FS-658, FS-661, FS-662, FS-666, FS-669, FS-671, FS-672 or FS-441, or one of the defects that §99.3 allows. The probe as
+its own candidate: no unexplained difference in either mode, 1,779 lines identical, 2 where FreeSurfer did not finish
+in one of its four runs (FS-671) (**(observed)**, the same log).
+
+The spec finisher read §104 and §105 as a clean-room reader and compared that reading with the probe's lines, under
+`reproduce` (a model outside the repository): 983 reading lines (extents, type, slice numbers, voxel sizes, cosines,
+centre, RAS flag, starts and ends, times, flip angle, every voxel, both streams) and 216 writing lines (the names of the
+files, both headers, every byte of the slices, standard output): none different. The transforms' lines were read one by
+one (the three places, the messages), their matrices are part 6's reader's.
+
+### 106.4 The defects of part 19 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-58 | a volume without voxels written as a bvolume (§105) | the error, the end | the same | crash lines |
+| FS-657 | a COR header field without its number (§104) | 0, noted | the same (memory contents) | memory lines; allowed in both modes |
+| FS-658 | a flip line shorter than its column (§104) | no number, noted | an earlier line's bytes, or memory contents | allowed in both modes |
+| FS-659 | a volume that is not 8-bit written as COR (§104) | refused, noted | the first bytes of each row | compared with `--mode reproduce` |
+| FS-660 | more slice numbers than slices (§104) | refused, noted | the next frames' slices | not reached (§106.5) |
+| FS-661 | a geometry file that opens but does not read (§105) | one message, read as empty, noted | the same (FreeSurfer never ends) | not in the groups |
+| FS-662 | a slice header without its numbers (§105) | 1 frame, big-endian, noted | the same (memory contents) | memory lines; allowed in both modes |
+| FS-663 | the warning about `register.dat` (§105) | only when it exists | always | not reached (§106.5) |
+| FS-664 | the geometry written to `<stem>.hdr` (§105) | `<stem>.bhdr`, noted | `<stem>.hdr` | compared with `--mode reproduce` |
+| FS-665 | a subject without `SUBJECTS_DIR` (§105) | the error | the program ends, status 139 | not reached (§106.5) |
+| FS-666 | a bhdr name without `.bhdr` (§105) | refused, noted | the stem `(null)` | not in the groups |
+| FS-667 | the subject's direction matrices (§105) | kept | the same | not reached (§106.5) |
+| FS-668 | a geometry file's last line without a newline (§105) | read, noted | ignored | compared with `--mode reproduce` |
+| FS-669 | a geometry line that starts with a NUL byte (§105) | ignored, noted | the same | allowed in both modes |
+| FS-670 | a bvolume in the root folder (§105) | read from `/` | the working folder | not reached |
+| FS-671 | a converted bvolume of several frames (§105) | written, noted | the same (a crash after the files) | memory and crash lines; allowed in both modes |
+| FS-672 | a transform that failed to load (§104) | none, noted | the same (memory contents) | memory and exit lines; allowed in both modes |
+
+### 106.5 Beyond the probe
+
+For the clean room's own tests against this part's text: a volume whose slice numbers are not its depth's (FS-660) or
+that names a subject (`register.dat`, `analyse.dat`, FS-663, FS-665, FS-667: no probe line can set these fields), a
+folder named `<stem>.bhdr` (FS-661: FreeSurfer never ends), a bhdr name without its ending (FS-666), names in the root
+folder (FS-670), golden cases for the other platforms (CLAUDE.md rule 10).
+
+### 106.6 What the replica measured (not part of this plan)
 
 Piece 17's commands in the closed probe `validation/probes/fs-io/`: `vrd` (`mri_read` with voxels) and
 `vrh` (`MRIreadHeader`) with piece 6's `Gdiag` (0, `DIAG_INFO`, `DIAG_SHOW`, both with `DIAG_VERBOSE`)

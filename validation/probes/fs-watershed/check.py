@@ -198,7 +198,7 @@ def make_inputs(ws: Path, d: Path) -> None:
         [[float(v) for v in ln.split()] for ln in text.split("1 4 4\n")[1].splitlines()[:4]]
     )
     geo = []
-    for part in text.split("volume info")[1:]:
+    for part in re.split(r"^(?:src|dst) volume info$", text, flags=re.M)[1:]:
         f = {
             k.strip(): v.split()
             for k, v in (ln.split("=") for ln in part.splitlines() if "=" in ln)

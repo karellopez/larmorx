@@ -8,7 +8,7 @@
 //! status and the port's stop go to standard error.
 //! `LARMORX_UPSTREAM_DEFECTS=reproduce` picks the reproduce mode; `WS_OWN_MARKS` set averages
 //! the sphere's own marks in that mode too (the harness `ws_unit_own`); `WS_THREADS` the thread
-//! count (1 without it).
+//! count (1 without it); `WS_TIME` prints the stages' times on standard error instead.
 
 use std::io::Write;
 
@@ -328,6 +328,21 @@ fn dump_surf(out: &mut dyn Write, stage: &str, _p: &StripParms, v: &MriVariables
     let _ = out.flush();
 }
 
+/// The seconds since the first call, on standard error (`WS_TIME`: the stages' times, no dumps).
+fn tick(stage: &str) {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let t = START.get_or_init(std::time::Instant::now).elapsed();
+    eprintln!("TIME {:7.3} {stage}", t.as_secs_f64());
+}
+
+fn time(_: &mut dyn Write, stage: &str, _: i32, _: &StripParms, _: &MriVariables, _: &Mri) {
+    tick(stage);
+}
+
+fn time_surf(_: &mut dyn Write, stage: &str, _: &StripParms, _: &MriVariables) {
+    tick(stage);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = match std::env::var("LARMORX_UPSTREAM_DEFECTS").as_deref() {
@@ -342,6 +357,10 @@ fn main() {
     let mut cout = Cout::new(&g);
     let env = Environment::of_process();
     let mut err = std::io::stderr();
+    let timed = std::env::var_os("WS_TIME").is_some();
+    if timed {
+        tick("begin");
+    }
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut err);
         let mut r = Run {
@@ -349,8 +368,8 @@ fn main() {
             err: &mut terr,
             env: &env,
             dir: None,
-            hook: Some(dump),
-            surf_hook: Some(dump_surf),
+            hook: Some(if timed { time } else { dump }),
+            surf_hook: Some(if timed { time_surf } else { dump_surf }),
             own_marks: std::env::var_os("WS_OWN_MARKS").is_some(),
         };
         match ws_main(&mut g, &mut r, &args) {
@@ -358,6 +377,9 @@ fn main() {
             Err(f) => f.code(),
         }
     };
+    if timed {
+        tick("end");
+    }
     let mut so = std::io::stdout();
     let _ = so.write_all(&cout.buf);
     let _ = so.flush();

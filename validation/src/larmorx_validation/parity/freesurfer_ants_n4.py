@@ -22,7 +22,7 @@ from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
-from larmorx_validation.parity.freesurfer_lines import Files, Lines, content, ids, times
+from larmorx_validation.parity.freesurfer_lines import Files, Lines, content, ids, times_on_threads
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
@@ -308,7 +308,7 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume and mask, and the failures), seeded volumes with seeded options, "
             "and recon-all's call on the six recorded heads, with bytes and with floats: exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_on_threads(PROGRAM),
         ],
     )
 

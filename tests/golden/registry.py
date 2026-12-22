@@ -10763,6 +10763,9 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
                 content = path.read_bytes()
                 if content[:2] == b"\x1f\x8b":
                     content = gzip.decompress(content)
+                # a command line kept in a volume's tags names the user, the machine and the time
+                line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+                content = re.sub(line, b"<command line>", content, flags=re.DOTALL)
                 out[f"{k}:{path.name}"] = np.frombuffer(masked(content), np.uint8)
                 path.unlink()
     return out
@@ -10911,3 +10914,26 @@ def _(ctx: Context) -> dict[str, Any]:
     file = lx.freesurfer.ants_denoise_image_fs(ctx.dir / "float.mgh")
     memory = lx.freesurfer.ants_denoise_image_fs((grid, affine), rician=True, n_threads=2)
     return {"file": file.data, "memory": memory.data, "affine": memory.affine}
+
+
+@case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the
+    test edge, a label out of range (FS-1282), an output that cannot be written (FS-1285), messages."""
+    return _fs_lines(ctx, "mri_pretess", [
+        "seg.mgh wm float.mgh out.mgh", "seg.mgh 24 float.mgh out.mgh", "-nocorners seg.mgh wm float.mgh out.mgh", "-test mask.mgz wm float.mgh out.mgh", "mask.mgz 1 float.mgh out.mgh",
+        "", "-foo", "-debug_voxel 1", "seg.mgh 300 float.mgh out.mgh", "!seg.mgh 300 float.mgh out.mgh", "seg.mgh wm other.mgh out.mgh", "mask.mgz 9 float.mgh no/out.mgh", "-keep mask.mgz 9 float.mgh none.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_pretess", covers=("lx.freesurfer.mri_pretess",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_pretess`` of files and of images in memory, a row of more than 64 voxels."""
+    _fs_inputs(ctx.dir)
+    rng = np.random.default_rng(5)
+    affine = np.array([[-1.0, 0, 0, 9], [0, 0, 1, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    seg = (rng.integers(0, 5, (31, 30, 29)) < 2).astype(np.uint8) * 110
+    norm = rng.integers(0, 200, seg.shape).astype(np.float32)
+    files = lx.freesurfer.mri_pretess(ctx.dir / "seg.mgh", "wm", ctx.dir / "float.mgh")
+    memory = lx.freesurfer.mri_pretess((seg, affine), 110, (norm, affine), corners=False)
+    return {"files": files.data, "memory": memory.data, "affine": memory.affine}

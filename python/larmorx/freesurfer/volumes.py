@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FreeSurfer's programs that change a volume: ``mri_mask``, ``mri_make_uchar`` and
+"""FreeSurfer's programs that change a volume: ``mri_mask``, ``mri_make_uchar``, ``mri_pretess`` and
 ``mri_add_xform_to_header`` (FreeSurfer 8.2.0).
 
-Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_mask.md``,
-``specs/mri_make_uchar.md`` and ``specs/mri_add_xform_to_header.md``); ``implementation="replica"``
+Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, each written from ``specs/<program>.md``); ``implementation="replica"``
 raises ``NotImplementedError`` until the package of FreeSurfer's replicas is released.
 """
 
@@ -21,7 +20,7 @@ from larmorx._replica import ImplementationName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
-__all__ = ["mri_add_xform_to_header", "mri_make_uchar", "mri_mask"]
+__all__ = ["mri_add_xform_to_header", "mri_make_uchar", "mri_mask", "mri_pretess"]
 
 
 def _result(output: str | os.PathLike[str] | None, folder: str) -> str:
@@ -206,6 +205,58 @@ def mri_make_uchar(
         out = _result(output, folder)
         words = [*options, source, os.path.abspath(os.fspath(talairach)), out]
         _run.run("mri_make_uchar", words, upstream_defects=upstream_defects)
+        return _run.read_volume(out)
+
+
+def mri_pretess(
+    segmentation: Any,
+    label: str | int,
+    intensities: Any,
+    output: str | os.PathLike[str] | None = None,
+    *,
+    corners: bool = True,
+    keep_edits: bool = False,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Image:
+    """FreeSurfer's ``mri_pretess``: a segmentation whose voxels of one label are joined by faces, as a
+    surface around them needs. Where two of them touch at an edge or a corner only, the brighter
+    voxels between them join the label.
+
+    Parameters
+    ----------
+    segmentation
+        A volume of bytes (any other becomes one): a file (``.mgz``, ``.mgh`` and NIfTI are read as
+        they are) or an image in memory.
+    label
+        ``"wm"``: white matter, every voxel of 5 or more, and the voxels added are 215; a number from
+        0 to 255: the voxels of that value.
+    intensities
+        A volume on the same grid that says which voxels are brighter (``norm.mgz``).
+    output
+        The file to write; the format its name gives.
+    corners
+        False: leave the voxels that touch at a corner (``-nocorners``).
+    keep_edits
+        The voxels of 255 and of 1 of the file ``output``, as it is before it is written, are kept:
+        the edits of a person (``-keep``).
+
+    Returns
+    -------
+    Image
+        The segmentation. Failures raise :class:`RuntimeError` with FreeSurfer's message.
+    """
+    _defects.check(upstream_defects)
+    _run.check_implementation("mri_pretess", implementation)
+    if keep_edits and output is None:
+        raise ValueError("keep_edits keeps those of the file output: name it")
+    options = [*([] if corners else ["-nocorners"]), *(["-keep"] if keep_edits else [])]
+    with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
+        seg = _run.volume(segmentation, folder, nifti=True, name="seg.mgh", frames=True)
+        norm = _run.volume(intensities, folder, nifti=True, name="norm.mgh")
+        out = _result(output, folder)
+        words = [*options, seg, str(label), norm, out]
+        _run.run("mri_pretess", words, upstream_defects=upstream_defects)
         return _run.read_volume(out)
 
 

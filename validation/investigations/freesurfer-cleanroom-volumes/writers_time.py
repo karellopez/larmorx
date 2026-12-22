@@ -11,6 +11,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import resource
 import statistics
 import subprocess
@@ -34,6 +35,10 @@ CALLS = {
     ],
     "mri_add_xform_to_header": ["-c {mri}/transforms/talairach.xfm {mri}/nu.mgz {o}.{x}"],
     "mri_make_uchar": ["{tmp}/nu.mgz {mri}/transforms/talairach.xfm {o}.{x}"],
+    "mri_pretess": [
+        "{mri}/wm.asegedit.mgz wm {mri}/norm.mgz {o}.{x}",
+        "{mri}/filled.mgz 255 {mri}/norm.mgz {o}.{x}",
+    ],
     "mri_mask": [
         "-T 5 {mri}/brain.mgz {mri}/brainmask.mgz {o}.{x}",
         "{mri}/T1.mgz {mri}/synthstrip.mgz {o}.{x}",
@@ -79,7 +84,11 @@ def main() -> int:
                         ):
                             words = call.format(mri=mri, tmp=tmp, o=tmp / who, x=x).split()
                             times[who].append(one([*first, *words], env))
-                    written = [content(p.read_bytes()) for p in sorted(tmp.glob("[fl][ra]*.*"))]
+                    # (the time in a command line kept in the output apart)
+                    written = [
+                        re.sub(rb"TimeStamp: \S+", b"", content(p.read_bytes()))
+                        for p in sorted(tmp.glob("[fl][ra]*.*"))
+                    ]
                     assert len(written) == 2 and written[0] == written[1], call
                     for p in tmp.glob("[fl][ra]*.*"):
                         p.unlink()

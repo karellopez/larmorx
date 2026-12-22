@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -363,4 +363,55 @@ fn a_volume_denoised() {
     assert_eq!(run("-i @a.mgh -o @no/o.mgh", Reproduce).0, 0);
     assert_eq!(run("-i @none.mgh -o @o.mgh", Fix).0, 1);
     assert_eq!(run("-i @none.mgh -o @o.mgh", Reproduce).0, 139);
+}
+
+#[test]
+fn a_label_joined_by_faces() {
+    let f = Folder::new();
+    // two voxels that touch at an edge, two at a corner, two empty ones at a corner in a block;
+    // the last pair in columns 63 and 64
+    let on = [
+        [2, 2, 2],
+        [3, 3, 2],
+        [8, 2, 2],
+        [9, 3, 3],
+        [63, 2, 5],
+        [64, 3, 5],
+    ];
+    let sizes = [70, 8, 9];
+    let is_on = |v: &[usize; 3]| on.contains(v);
+    f.volume("wm.mgh", sizes, |v| if is_on(&v) { 110 } else { 0 });
+    f.volume("norm.mgh", sizes, |[x, y, z]| (10 * y + z + x % 7) as u8);
+    let (status, out, err) = f.run("mri_pretess", "@wm.mgh wm @norm.mgh @o.mgh", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.ends_with("mri_pretess done\n\n"), "{out}");
+    let v = f.voxels("o.mgh", 70 * 8 * 9);
+    let at = |[x, y, z]: [usize; 3]| v[x + 70 * (y + 8 * z)];
+    // the brighter of the two voxels between, 215; the voxels that were there as they were
+    assert!(on.iter().all(|&p| at(p) == 110));
+    assert_eq!([at([2, 3, 2]), at([3, 2, 2])], [215, 0]);
+    assert_eq!([at([63, 3, 5]), at([64, 2, 5])], [215, 0]);
+    // the corner: the brightest way, two voxels
+    assert_eq!([at([8, 3, 2]), at([8, 3, 3])], [215, 215]);
+    assert!(
+        err.contains("Total Number of Modified Voxels = 4 (out of 10: 40.000000)\n"),
+        "{err}"
+    );
+    // the corner left alone, and a label
+    let (_, _, err) = f.run(
+        "mri_pretess",
+        "-nocorners @wm.mgh 110 @norm.mgh @o.mgh",
+        Fix,
+    );
+    assert!(err.contains("Voxels = 2 (out of 8: "), "{err}");
+    // an output that cannot be written (FS-1285), a label that no byte is (FS-1282)
+    let line = "@wm.mgh wm @norm.mgh @no/o.mgh";
+    assert_eq!(f.run("mri_pretess", line, Fix).0, 1);
+    assert_eq!(f.run("mri_pretess", line, Reproduce).0, 0);
+    assert_eq!(
+        f.run("mri_pretess", "@wm.mgh 256 @norm.mgh @o.mgh", Fix).0,
+        1
+    );
+    let (status, _, err) = f.run("mri_pretess", "@wm.mgh 256 @norm.mgh @o.mgh", Reproduce);
+    assert!(status == 0 && err.contains("(out of 0: -nan)"), "{err}");
 }

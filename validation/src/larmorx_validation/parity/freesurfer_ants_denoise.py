@@ -24,7 +24,7 @@ from larmorx_validation.parity.freesurfer_ants_n4 import (
     random_volume,
 )
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
-from larmorx_validation.parity.freesurfer_lines import Lines, content, times
+from larmorx_validation.parity.freesurfer_lines import Lines, content, times_on_threads
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-ants-denoise"
@@ -141,6 +141,6 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume and the failures), seeded volumes, and recon-all's call on the six recorded heads: "
             "exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_on_threads(PROGRAM),
         ],
     )

@@ -17,6 +17,7 @@
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
+//! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 #![forbid(unsafe_code)]
 
 pub mod ants_denoise;
@@ -33,6 +34,7 @@ pub mod mri_add_xform_to_header;
 pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
+pub mod mri_pretess;
 pub mod text;
 pub mod transform;
 pub mod voxels;
@@ -57,6 +59,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_info", mri_info::program),
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),
+    ("mri_pretess", mri_pretess::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this

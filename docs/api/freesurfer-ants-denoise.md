@@ -12,7 +12,7 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/AntsDenoiseImageFs.md`](../../specs/AntsDenoiseImageFs.md) and runs of FreeSurfer's program only
 ([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)), around larmorx's own filter, the one of
-[`lx.ants.denoise_image`](ants-denoise-image.md) (a port of the ITK module's, Apache-2.0). `implementation="auto"` (the
+[`lx.ants.denoise_image`](ants-denoise.md) (a port of the ITK module's, Apache-2.0). `implementation="auto"` (the
 default) and `"clean-room"` run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not
 released yet: until then `"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
 
@@ -56,5 +56,5 @@ out = lx.freesurfer.ants_denoise_image_fs("mri/brain.mgz", "antsdn.brain.mgz", n
 - **FS-1334**: an output that cannot be written: exit status 0. The writer's exit status.
 - **FS-1330**: a voxel size of 0 ends it with an abort. ITK's message as an error, exit status 1.
 - **ANTS-43**, **ANTS-14**: with `--rician`, the correction at a high signal-to-noise ratio, and with voxels of micrometres
-  the smoothing of the noise, overflow in ITK ([ants-denoise-image.md](ants-denoise-image.md)). Computed without the
+  the smoothing of the noise, overflow in ITK ([ants-denoise.md](ants-denoise.md)). Computed without the
   overflow.

@@ -75,6 +75,8 @@ class Folder:
                 continue
             # (the date in a transform file's second line hidden)
             b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(p.read_bytes()))
+            # (and that of a command line in a volume's tags)
+            b = re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
             out[str(p.relative_to(self.where))] = b
             p.unlink()
         for p in self.kept:
@@ -329,4 +331,22 @@ def times(program: str) -> list[str]:
         out.append(
             f"| `{call}` | {t['freesurfer'][0]:.0f} | {t['larmorx'][0]:.0f} | {ratio:.1f} times less |"
         )
+    return out
+
+
+def times_on_threads(program: str) -> list[str]:
+    """The lines of a record on the time of one of the two ANTs programs (``ants_time.py``)."""
+    path = TIMES.with_name("ants-time.json")
+    if not path.exists():
+        return []
+    row = json.loads(path.read_text(encoding="utf-8"))["calls"].get(program)
+    if row is None:
+        return []
+    out = ["", f"**Time** of recon-all's call on a recorded head (`{row['call']}`, 256³ voxels), in seconds, the program's start, reading and "
+           f"writing included (the machine's load was {row['load']:.0f}: a first estimate unless it is near 0):", "",
+           "| Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |", "|---|---|---|---|---|"]  # fmt: skip
+    for threads, t in row["threads"].items():
+        a, b = t.get("freesurfer"), t["larmorx"]
+        cells = [f"{v / 1000:.1f}" if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
+        out.append(f"| {threads} | " + " | ".join(cells) + " |")
     return out

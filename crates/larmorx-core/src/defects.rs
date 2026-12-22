@@ -3045,6 +3045,36 @@ defects! {
         "smoothing an atlas's class means over its grid (mri_ca_label -align and -a): a class whose priors around it add up to about 0 is given the mean of another label (the last one smoothed at that place, or 0); corrected: the class keeps its own mean";
     FS_1425 = "FS-1425", "FreeSurfer", true,
         "mri_ca_label -align with an atlas that has no neighbour statistics (built without them): the program crashes after the second labelling (status 139), although nothing of the step it crashes in is used; corrected: the labelling goes on, as it does without -align";
+    FS_1426 = "FS-1426", "FreeSurfer", true,
+        "inserting a white matter segmentation (mri_ca_label -wm and -fwm) reads the segmentation, and marks its fixed voxels, as bytes whatever the volume's type: a segmentation that is not a byte volume (integers, floats) is taken from other places";
+    FS_1427 = "FS-1427", "FreeSurfer", true,
+        "checking for focal cortical dysplasias (mri_ca_label -fcd) gives every white matter hypointensity the label of the left side's non-white-matter hypointensities, the right side's and those of no side too";
+    FS_1428 = "FS-1428", "FreeSurfer", true,
+        "checking for focal cortical dysplasias (mri_ca_label -fcd) compares a white matter voxel with the left cortex's class twice, in place of its own side's cortex and white matter: where the atlas has that class nothing is ever found";
+    FS_1429 = "FS-1429", "FreeSurfer", true,
+        "inserting labels from a segmentation smaller than the labelled volume (mri_ca_label -insert-from-seg, -cblum-from-seg) reads outside it";
+    FS_1430 = "FS-1430", "FreeSurfer", true,
+        "writing the ordered label probabilities (mri_ca_label -write_probs) with an atlas without neighbour statistics crashes after the labels are written; corrected: each neighbour counts as never seen";
+    FS_1431 = "FS-1431", "FreeSurfer", true,
+        "expanding the cortex (mri_ca_label -e): while a voxel's neighbours are looked at its own label is replaced by a neighbour's, and the voxel is then compared with that label's class in place of its own";
+    FS_1432 = "FS-1432", "FreeSurfer", true,
+        "expanding the cortex (mri_ca_label -e): an unknown voxel without cortex or white matter around it counts as the left side's, so left labels appear away from any tissue, right ones never; corrected: such a voxel is left as it is";
+    FS_1433 = "FS-1433", "FreeSurfer", true,
+        "giving an atlas the means of another (mri_ca_label -tl after a renormalization) goes to the grid's width along all three axes: parts of a grid that is not a cube are missed or read outside it";
+    FS_1434 = "FS-1434", "FreeSurfer", true,
+        "mri_ca_label -sa-insert-wm-bet-putctx with a neighbourhood that is not a number uses one that is never set (memory contents)";
+    FS_1435 = "FS-1435", "FreeSurfer", true,
+        "finding white matter hypointensities (mri_ca_label -wmsa): the white matter's likelihood and distance use the caudate's covariance in place of the white matter's own";
+    FS_1436 = "FS-1436", "FreeSurfer", true,
+        "finding white matter hypointensities (mri_ca_label -wmsa): a voxel outside the atlas surrounded by white matter crashes the program; corrected: it keeps its label";
+    FS_1437 = "FS-1437", "FreeSurfer", true,
+        "putting white matter between the putamen and the cortex (mri_ca_label -insert-wm-bet-putctx and -sa-insert-wm-bet-putctx) loses the labels' colour table";
+    FS_1438 = "FS-1438", "FreeSurfer", true,
+        "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels without a third or a fourth ventricle crashes; corrected: the aqueduct is not continued to the third ventricle";
+    FS_1439 = "FS-1439", "FreeSurfer", true,
+        "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels with a colour table of fewer than 541 entries writes the aqueduct's entry outside the table; corrected: the table is made longer";
+    FS_1440 = "FS-1440", "FreeSurfer", true,
+        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a voxel the temporal lobe's atlas does not cover, or one of its labels without a class, crashes the program; corrected: the voxel keeps its label, the label counts as unlikely";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -3939,6 +3969,14 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1800 = "FS-1800", "FreeSurfer", true,
+        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a sheet of white matter that reaches a face of the volume is continued outside it, in other memory";
+    FS_1801 = "FS-1801", "FreeSurfer", true,
+        "mri_ca_label -debug_voxel with an atlas without neighbour statistics crashes at the voxel's report; corrected: the report leaves them out";
+    FS_1802 = "FS-1802", "FreeSurfer", true,
+        "mri_ca_label with USE_PARTIAL_VOLUME_STUFF set: a pair of labels of which the atlas has only one there counts as nearly certain, wins over every other and crashes the program; corrected: such a pair is left out";
+    FS_1803 = "FS-1803", "FreeSurfer", true,
+        "mri_ca_label -r with a segmentation of another size than the input reads and writes outside its memory; an error in both modes";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

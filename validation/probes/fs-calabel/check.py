@@ -46,12 +46,24 @@ WINDOWS = [x for w in (4, 3, 2, 1) for x in ("relabel", "0.3", str(w), "hash")]
 # recon-all's call up to preprocess(), step by step (-relabel_unlikely 9 .3 -prior 0.5 -align)
 START = ["mean", "2", "gcahash", "regcov", "0.5", "gcahash", "fixsing", "gcahash",
          "label", "hash", "renorm", "aseg", "gcahash", "regmean", "0.5", "gcahash", "label", "hash"]  # fmt: skip
+SEG = ["loadseg", "aseg.auto_noCCseg.mgz", "int", "hash"]
 SETS: dict[str, list[str]] = {
     "aseg": [*START, "relabel", "0.3", "4", "hash", "mark", "1", "cortex", "hash", "hippo", "hash",
              "amyg", "hash", "prior", "0.5", "post", "probs", "gibbs", "200", "hash", *WINDOWS,
              "topo", "3", "50", "100", "hash", "lik", "topn", "3", "hash"],
     # the first steps only (about two minutes on FreeSurfer's side)
     "start": START,
+    # what the options add, each on the recorded labels with the atlas as read (the head's own norm.mgz and
+    # labels stand in for a segmentation to insert and a white matter one)
+    "options": ["regcov", "0.5", "fixsing", *SEG, "wmsaprob", "lik", "topn", "3", "hash", "fcd", "hash",
+                *SEG, "putctx", "1", "hash", "putctx", "3", "hash",
+                *SEG, "insert", "norm.mgz", "24", "7,8,46,47", "hash",
+                *SEG, "wmseg", "aseg.auto_noCCseg.mgz", "1", "hash", "wmseg", "norm.mgz", "0", "hash",
+                *SEG, "expandinto", "13", "hash", "expandinto", "52", "hash",
+                *SEG, "expandvent", "4", "hash", "expandvent", "43", "hash",
+                *SEG, "expandcortex", "hash"],
+    "options2": ["regcov", "0.5", "fixsing", *SEG, "bigvent", "hash", *SEG, "ventfix", "-1", "7000", "1", "hash",
+                 *SEG, "ventfix", "3", "100", "3", "hash", *SEG, "wmsa", "hash"],
 }  # fmt: skip
 TIME_LINE = re.compile(r"^t \S+ [0-9.]+\n", re.M)
 
@@ -109,13 +121,15 @@ def head_args(ws: Path) -> list[str]:
 
 def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
                  tag: str) -> tuple[int, str, str]:  # fmt: skip
-    work = work_folder(ws, name, f"official-{tag}", files)
+    # the process number: two runs of this script never share a folder
+    work = work_folder(ws, name, f"official-{tag}-{os.getpid()}", files)
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "FS_DISABLE_LANG": "1",
            "OMP_NUM_THREADS": "1", **freesurfer_env()}  # fmt: skip
     done = oracle_cache.run([str(exe), *head_args(ws), *ops], env=env, cwd=work, outputs=[],
                             policy=oracle_cache.Policy(threads=1, family="freesurfer"),
                             timeout=14400, runner="fs-calabel-probe",
                             inputs=[work / k for k in files])  # fmt: skip
+    shutil.rmtree(work)
     return done.returncode, done.stdout, done.stderr
 
 

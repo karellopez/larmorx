@@ -8,7 +8,12 @@
 //! [`unlikely`] and [`edit`] hold the program's own steps; the labelling, its Markov field and the
 //! topology rule are fs.gca's (`larmorx_freesurfer_gca::gcalabel`, `gibbs`, `label_topology`).
 
+pub mod aqueduct;
+pub mod bigvent;
 pub mod edit;
+pub mod insert;
 pub mod main;
+pub mod temporal;
 pub mod unlikely;
+pub mod ventfix;
 pub mod wmsa;

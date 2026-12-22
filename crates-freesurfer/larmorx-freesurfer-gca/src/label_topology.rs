@@ -20,6 +20,7 @@ use larmorx_freesurfer_volume::cma::{
 use larmorx_freesurfer_volume::mriset::mri_dilate_label;
 
 use crate::gcalabel::{BIG_AND_NEGATIVE, Io, Labeler, Labels, Nearest};
+use crate::gcam::cma_label_to_name;
 
 /// `MIN_SEG_PCT`: a segment holding less than this share of its label's voxels is given away.
 const MIN_SEG_PCT: f64 = 0.15;
@@ -165,6 +166,26 @@ impl<'a> Labeler<'a> {
         for &l in &nbrs {
             labs.set(v, l);
             let p = self.voxel_log_posterior(io, near, labs, v, PRIOR_FACTOR)?;
+            if self.debug_voxel() == Some(v) {
+                // how many of the 27 voxels have it (the voxel itself as it was)
+                labs.set(v, was);
+                let n = labs.count_nbhd(x, y, z, l);
+                let _ = write!(
+                    io.out,
+                    "gcaReclassifyVoxel: nbr_labels[{l}] = {n}\ngcaReclassifyVoxel:({x}, {y}, {z}): Label = {} ({l}), VoxelGibbsLogPosterior = {}, max_p = {}\n",
+                    cma_label_to_name(l),
+                    fmt_f(p, 2, 0),
+                    fmt_f(max_p, 2, 0)
+                );
+                if p >= max_p {
+                    let _ = writeln!(
+                        io.out,
+                        "   replacing max_p with this p and label from {}({old_label}) to {}({l})",
+                        cma_label_to_name(old_label),
+                        cma_label_to_name(l)
+                    );
+                }
+            }
             if p >= max_p {
                 max_p = p;
                 new_label = l;

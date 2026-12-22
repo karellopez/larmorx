@@ -70,8 +70,8 @@ STOP = "is not ported yet (larmorx)"
 
 # (name, arguments, partial[, extra environment]); "<unset>" removes a variable
 CASES = [
-    ("recon", [*RECON, "s", "lh"], True),
-    ("overlap", [*RECON, "ov", "lh"], True),
+    ("recon", [*RECON, "s", "lh"], False),
+    ("overlap", [*RECON, "ov", "lh"], False),
     ("euler2", ["-orig_name", "orig", "e2", "lh"], False),
     ("opts", [*OPTS, "e2", "lh"], False),
     ("help", ["--help", "e2", "lh"], False),
@@ -186,7 +186,7 @@ def overlap_fixed(port: str, root: Path, env: dict[str, str], args: list[str]) -
     )  # fmt: skip
     c = nfs.read_morph_data(str(d / "ov" / "surf" / "lh.defects"))
     n = len(np.unique(c[c != 0]))
-    ok = "FS-1545" in p.stderr and n > 1 and STOP in p.stderr
+    ok = "FS-1545" in p.stderr and n > 1 and p.returncode == 0
     print(f"overlap (fix): {'CHECK' if ok else 'WRONG'}: {n} defects kept, FS-1545 noted: "
           f"{'FS-1545' in p.stderr}")  # fmt: skip
     return 0 if ok else 1

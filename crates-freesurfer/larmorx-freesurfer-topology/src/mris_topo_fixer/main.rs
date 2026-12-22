@@ -29,24 +29,31 @@ use larmorx_core::defects::{FS_1541, FS_1542, FS_1543};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, ERROR_UNSUPPORTED, Fatal};
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_core::random::set_random_seed;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::stricmp;
 use larmorx_freesurfer_core::version::{get_all_info, handle_version_option};
+use larmorx_freesurfer_defect::topofit::{self, FitnessStatics};
 use larmorx_freesurfer_defect::topofix;
 use larmorx_freesurfer_defect::types::DefectList;
 use larmorx_freesurfer_deform::extract::{Extracted, extract_main_component};
+use larmorx_freesurfer_deform::intersect;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
+use larmorx_freesurfer_surf::formats::MRIS_TRIANGULAR_SURFACE;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
 use larmorx_freesurfer_surf::{
-    alloc, curvfile, metric, mht, mrisurf, positions, readwrite, toprest, vpos,
+    alloc, curvfile, metric, mht, mp, mrisurf, positions, props8, readwrite, toprest, vpos,
 };
+
+use super::correct::{self, Fixer, TopoParms};
+use super::patchdisk::PatchDisk;
+use super::topology as mt;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_topo_fixer";
@@ -397,7 +404,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if nargs != 0 && argv.len() == 1 {
         return Err(Fatal::Exit(0));
     }
-    let _then = Timer::new();
+    let then = Timer::new();
     g.progname = NAME.to_owned();
     diag_init(g, r.env, r.out);
     let mut o = Options::default();
@@ -579,7 +586,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     positions::save_vertex_positions(g, &mut io, &mut mris, CANONICAL_VERTICES)?;
     let fname = cut(io.err, format!("{sdir}/{sname}/mri/brain.mgz"), 339);
     let _ = writeln!(io.out, "reading brain volume from brain...");
-    let Some(_mri) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
+    let Some(mri) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
         log::error_exit(
             g,
             io.err,
@@ -590,7 +597,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     };
     let fname = cut(io.err, format!("{sdir}/{sname}/mri/wm.mgz"), 354);
     let _ = writeln!(io.out, "reading wm segmentation from wm...");
-    let Some(_mri_wm) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
+    let Some(mri_wm) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
         log::error_exit(
             g,
             io.err,
@@ -603,15 +610,130 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let fname = surf_name(io.err, "defects", 381);
     // FreeSurfer does not look at the writer's answer
     let _ = curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)?;
-    log::error_exit(
+
+    let mut mc = mt::duplicate_over(g, &mut sg, &mut io, &mris)?;
+    mc.r#type = MRIS_TRIANGULAR_SURFACE;
+    alloc::free(g, io.err, &mut Some(mris));
+    positions::save_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
+    mp::compute_metric_properties(g, &mut sg, &mut io, &mut mc)?;
+    let mut parms = TopoParms {
+        verbose: o.verbose,
+        smooth: o.smooth,
+        match_: o.match_,
+        no_self_intersections: o.no_self_intersections,
+        write: o.write,
+        nattempts_percent: o.nattempts_percent,
+        minimal_mode: o.minimal_mode,
+        nminattempts: o.nminattempts,
+        minimal_loop_percent: o.minimal_loop_percent,
+        l_curv: o.l_curv,
+        l_unmri: o.l_unmri,
+        volume_resolution: o.volume_resolution,
+        contrast: o.contrast,
+        ..TopoParms::default()
+    };
+    let stats = topofit::init_topo_fix_parameters(
         g,
-        io.err,
-        ERROR_UNSUPPORTED,
-        &format!(
-            "{NAME}: the defects' correction (MRISduplicateOver and on) is not ported yet (larmorx)"
-        ),
+        &mut sg,
+        &mut io,
+        r.dir,
+        &mut mc,
+        &dl,
+        &mri,
+        &mut parms.contrast,
     )?;
-    unreachable!("ErrorExit ends the program")
+    // `if (argc > 3) def = atoi(argv[3])`: the third word after the options
+    let def = argv.get(at + 2).map_or(-1, |a| atoi(a.as_bytes()));
+    let mut fx = Fixer {
+        mri: &mri,
+        mri_wm: &mri_wm,
+        dl: &dl,
+        stats,
+        statics: FitnessStatics::default(),
+        disks: (0..4).map(PatchDisk::new).collect(),
+        s_nbr: 0,
+        dir: r.dir,
+        env: &env,
+    };
+    for (i, defect) in dl.defects.iter().enumerate() {
+        let num = (i + 1) as i32;
+        if def > 0 && def != num {
+            continue;
+        }
+        for n in 0..usize::try_from(mc.nvertices).unwrap_or(0) {
+            mc.vertex_mut(n).marked2 = 0;
+        }
+        for &vno in defect.vertices.iter().chain(&defect.border) {
+            // `int` into the vertex's `short`
+            mc.vertex_mut(vno as usize).marked2 = num as i16;
+        }
+        parms.defect_number = num;
+        correct::correct_defect(g, &mut sg, &mut io, &mut fx, &mut mc, num, &mut parms)?;
+        let _ = writeln!(
+            io.err,
+            "AFTER CORRECTION, EULER IS {} ",
+            mt::get_euler(&mut mc, -1)
+        );
+        let medium = parms.verbose >= VERBOSE_MODE_MEDIUM;
+        let is_valid = toprest::is_surface_valid(g, &mut io, &mut mc, 0, i32::from(medium))?;
+        if is_valid == 0 {
+            if !medium {
+                toprest::is_surface_valid(g, &mut io, &mut mc, 0, 1)?;
+            }
+            // FreeSurfer's `\\n`: a backslash and an n, no new line
+            let _ = write!(
+                io.err,
+                "The original surface is not a valid tessellated manifold anymore!!!\\n"
+            );
+            let _ = write!(io.err, "\nAbort !!!\n");
+            alloc::free(g, io.err, &mut Some(mc));
+            log::error_exit(
+                g,
+                io.err,
+                ERROR_BADPARM,
+                &format!("Defect #{def}: The topology correction generated an invalid surface\n"),
+            )?;
+            unreachable!("ErrorExit ends the program");
+        }
+    }
+    drop(fx);
+    if parms.no_self_intersections != 0 {
+        if mht::is_mris_self_intersecting(g, io.err, &mc)? != 0 {
+            let _ = write!(io.err, "\nThe final surface self-intersects !\n");
+            if o.noint {
+                intersect::remove_intersections(g, &mut io, &mut mc, 0)?;
+            }
+        } else {
+            let _ = write!(io.err, "\nThe final surface does not self-intersect !\n");
+        }
+    }
+    let e = toprest::compute_euler_number(&mc);
+    let _ = writeln!(
+        io.err,
+        "after topology correction, eno={} (nv={}, nf={}, ne={}, g={})",
+        e.euler,
+        e.nvertices,
+        e.nfaces,
+        e.nedges,
+        (2 - e.euler) / 2
+    );
+    props8::mark_orientation_changes(&mut mc, &mut io);
+    let out_name = o.out_name.clone().unwrap_or_else(|| "(null)".to_owned());
+    let fname = if o.asc {
+        surf_name(io.err, &format!("{out_name}.asc"), 464)
+    } else {
+        surf_name(io.err, &out_name, 470)
+    };
+    // FreeSurfer does not look at the writer's answer
+    let _ = readwrite::write(g, &mut io, r.dir, &mut mc, &fname)?;
+    let _ = write!(io.err, "\n\n");
+    let msec = then.milliseconds() as i32;
+    let _ = writeln!(
+        io.err,
+        "topology fixing took {} minutes",
+        fmt_f(f64::from(msec as f32 / (60.0f32 * 1000.0f32)), 2, 1)
+    );
+    Ok(())
 }
 
 /// Every vertex's `curv` and `marked2` 0, then each defect's vertices and border (list index `i`)

@@ -31,20 +31,23 @@ fn environment(pairs: &[(String, String)]) -> larmorx_fs_core::Environment {
 
 /// Runs the clean room of FreeSurfer's `tool` with FreeSurfer's arguments in this process, without
 /// the GIL: `(exit code, standard output, standard error)`. `env` stands for the process
-/// environment (never read or changed); relative names start in `cwd`. `KeyError` for another tool.
+/// environment (never read or changed); relative names start in `cwd`;
+/// `atlas_dir` is the folder of the tool's atlases. `KeyError` for another tool.
 #[pyfunction]
-#[pyo3(signature = (tool, args, env, cwd = None))]
+#[pyo3(signature = (tool, args, env, cwd = None, atlas_dir = None))]
 fn freesurfer_run(
     py: Python<'_>,
     tool: &str,
     args: Vec<String>,
     env: Vec<(String, String)>,
     cwd: Option<PathBuf>,
+    atlas_dir: Option<PathBuf>,
 ) -> PyResult<(u8, String, String)> {
     let run = Run {
         args: &args,
         env: environment(&env),
         dir: cwd,
+        atlases: atlas_dir,
     };
     let (code, out, err) = py.detach(|| {
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -62,17 +65,19 @@ fn freesurfer_run(
 /// The data that the same run needs and does not find: `(what, folder, [(name, url, bytes,
 /// sha256), ...])`, or `None`.
 #[pyfunction]
-#[pyo3(signature = (tool, args, env, cwd = None))]
+#[pyo3(signature = (tool, args, env, cwd = None, atlas_dir = None))]
 fn freesurfer_data(
     tool: &str,
     args: Vec<String>,
     env: Vec<(String, String)>,
     cwd: Option<PathBuf>,
+    atlas_dir: Option<PathBuf>,
 ) -> Option<Needed> {
     let run = Run {
         args: &args,
         env: environment(&env),
         dir: cwd,
+        atlases: atlas_dir,
     };
     freesurfer::data(tool, &run).map(needed)
 }

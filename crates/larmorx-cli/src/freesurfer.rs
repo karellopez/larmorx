@@ -21,6 +21,8 @@ pub struct Run<'a> {
     pub args: &'a [String],
     pub env: Environment,
     pub dir: Option<PathBuf>,
+    /// The folder of the tool's atlases instead of the places it looks in.
+    pub atlases: Option<PathBuf>,
 }
 
 /// A program's two output streams.
@@ -44,6 +46,9 @@ const CLEAN_ROOMS: &[CleanRoom] = &[CleanRoom {
     ),
     run: talairach_avi,
     data: |r| {
+        if r.atlases.is_some() {
+            return None;
+        }
         let (folder, files) = talairach::to_fetch(&bytes(r.args), &r.env, r.dir.as_deref())?;
         Some(Data {
             what: "FreeSurfer's Talairach atlas",
@@ -120,8 +125,14 @@ pub fn run_given(
     err: &mut dyn Write,
 ) -> Option<u8> {
     let env = environment(given);
-    let dir = None;
-    run(tool, &Run { args, env, dir }, out, err)
+    let (dir, atlases) = (None, None);
+    let r = Run {
+        args,
+        env,
+        dir,
+        atlases,
+    };
+    run(tool, &r, out, err)
 }
 
 /// The process's environment with larmorx's own options in place of the variables they replace.
@@ -142,7 +153,7 @@ fn talairach_avi(run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let options = talairach::RunOptions {
         mode,
         threads: None,
-        atlases: None,
+        atlases: run.atlases.clone(),
         dir: run.dir.clone(),
     };
     talairach::run(&argv, run.env.clone(), &options, out, err)
@@ -184,6 +195,7 @@ mod tests {
             args: &args,
             env: Environment::from_pairs(env.iter().copied()),
             dir: None,
+            atlases: None,
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run("talairach_avi", &r, &mut out, &mut err).unwrap();
@@ -222,6 +234,7 @@ mod tests {
                 args: &args,
                 env: Environment::from_pairs([("LARMORX_DATA_DIR", cache.as_str())]),
                 dir: Some(dir.path().to_path_buf()),
+                atlases: None,
             };
             data("talairach_avi", &r)
         };

@@ -156,6 +156,7 @@ pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
         args: &rest[k + 2..],
         env: freesurfer::environment(&globals.overrides()),
         dir: None,
+        atlases: None,
     };
     freesurfer::data(tool, &run)
 }

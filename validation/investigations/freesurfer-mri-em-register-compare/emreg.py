@@ -561,13 +561,16 @@ def candidate_row(
     r["fields"] = lta_rest(ref) == lta_rest(mine)
     same, text = compare_forms(log, (d.parent / f"{call}.log").read_text(errors="replace"))
     r["forms"], r["forms_text"] = same, text
+    r["fixed"], r["fixed_text"] = fixed_lines(
+        log, (d.parent / f"{call}.log").read_text(errors="replace")
+    )
     return r
 
 
 def show_row(name: str, r: dict) -> str:
     return (f"  {name:9s} mean {r['mean']:.4f} p95 {r['p95']:.4f} max {r['max']:.4f} mm; criterion "
             f"{r['criterion']:.4f} (FreeSurfer's {r['criterion_fs']:.4f}, {r['criterion'] - r['criterion_fs']:+.4f}); "
-            f"fields {'same' if r['fields'] else 'DIFFERENT'}; forms {r['forms_text']}")  # fmt: skip
+            f"fields {'same' if r['fields'] else 'DIFFERENT'}; forms {r['forms_text']}; numbers {r['fixed_text']}")  # fmt: skip
 
 
 def candidate(args: argparse.Namespace) -> int:
@@ -701,12 +704,37 @@ def compare_forms(ref: str, other: str, show: int = 0) -> tuple[bool, str]:
     return not ops, text
 
 
+#: The lines whose numbers do not depend on the search (the spec's §6.3 item 1): equal as printed.
+FIXED_LINES = re.compile(
+    r"^(average std|\d+ singular and|bounding|total sample mean|spacing=|resetting|input volume #|using real data"
+    r"|skull bounding box|using \(|mean wm in atlas|before smoothing|robust fit|distribution too broad"
+    r"|after smoothing|scaling channel)"
+)
+
+
+def fixed_lines(ref: str, other: str) -> tuple[bool, str]:
+    """§6.3 item 1's numbers: the lines above as printed, and the starting criterion within 0.001."""
+    a, b = ([s.rstrip() for s in t.splitlines() if FIXED_LINES.match(s)] for t in (ref, other))
+    start = [re.search(r"^initial log_p = (\S+)", t, re.M) for t in (ref, other)]
+    near = all(start) and abs(float(start[0][1]) - float(start[1][1])) < 0.0015
+    off = [x for x in a if x not in b] + [x for x in b if x not in a]
+    ok = a == b and near
+    return (
+        ok,
+        "same"
+        if ok
+        else f"DIFFERENT ({len(off)} lines, start {'near' if near else 'off'}): {off[:2]}",
+    )
+
+
 def forms(args: argparse.Namespace) -> int:
     for call in args.calls.split(","):
         ref = recorded_log(args.head, call)
         for v in args.variants.split(","):
             log = (work(args.head, v, call).parent / f"{call}.log").read_text(errors="replace")
-            print(f"{args.head} {call} {v}: {compare_forms(ref, log, args.show)[1]}")
+            print(
+                f"{args.head} {call} {v}: {compare_forms(ref, log, args.show)[1]}; numbers {fixed_lines(ref, log)[1]}"
+            )
     return 0
 
 

@@ -16,3 +16,10 @@ scripts/orchestration/boxed.sh 5 python -P $D/check.py --calls skull,brain [--he
 ```
 
 Run it in a memory box, with `OPENBLAS_NUM_THREADS=1`; a search takes one to two minutes on one thread.
+
+Result (2026-12-22, the reference machine; logs `<workspace>/oracles/logs/fs-em-register-spec-check-*-2026-12-22.log`): the samples'
+counts and means as printed on every call; the criterion after each round of the translation search on the twelve recorded calls: 96
+values with six decimals, 86 equal, ten off by one unit of the last; the search's matrix within 0.00006 of the printed one on the
+twelve recorded inputs and on ten of the twelve `p2` ones, 0.03 and 0.06 mm away (mean in the brain) on the other two (the `p2` logs end with `CHECK FAILED`:
+the check asked for equal matrices then; it now allows 0.1 mm). Other seeds: 1.3 to 8.9 mm away. The last alignment (§4.7) is not modelled. Not a
+candidate: it exists to check the text and to score transforms.

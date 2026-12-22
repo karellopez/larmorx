@@ -733,8 +733,9 @@ displacement is 1.25 times FreeSurfer's passes with 0.57, 1.5 times with 0.07, t
 constant 0.5 mm never passes (item 3's steady pair).
 
 **What a clean room should expect.** One that follows FreeSurfer's candidates (§4.6) lands on FreeSurfer's own
-transform: §6.5's model, in other arithmetic, did so on all twelve recorded inputs before the last alignment. Its
-averages in item 2 should then be well under 0.3 mm, and an average near the limit means the paths differ. A search
+transform: §6.5's model, in `double`, did so before the last alignment on all twelve recorded inputs and on ten of the
+twelve `p2` ones; on the other two it ended 0.03 and 0.06 mm away. Its averages in item 2 should then be well under
+0.3 mm, and an average near the limit means the paths differ. A search
 that finds **better** maxima elsewhere fails item 2 by design: by the project's rule for improvements (D11) it is an
 option the user asks for, not the default, until its gain is shown on the programs that follow.
 
@@ -804,7 +805,8 @@ spec's writer), gives on the recorded calls **(observed)**:
 - the criterion after each of the eight rounds of the translation search on the twelve calls: 96 printed values with
   six decimals, 86 equal, ten different by one unit of the last;
 - the search's result on the twelve calls: every entry of the printed matrix (five decimals) within 0.00006 of the
-  model's;
+  model's; on FreeSurfer's twelve `p2` runs (§6.4) ten the same way, two (ds000228-sub-pixar008's skull call,
+  ds004173-sub-603309's brain call) at a neighbouring candidate, 0.06 and 0.03 mm away on average in the brain;
 - over all samples, the criterion of the final transform as the log prints it (4.144 for ds000005-sub-01's skull
   call).
 

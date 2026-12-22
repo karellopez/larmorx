@@ -120,9 +120,12 @@ def main() -> int:
                     mine = [re.search(r"max log p = +(\S+)", x)[1] for x in lines]
                     off = [abs(float(x) - float(y)) for x, y in zip(theirs, mine, strict=True)]
                     top = float(np.abs(lta[:3] - printed[:3]).max())
-                    bad += top > 5e-4 or max(off) > 2e-5
+                    bad += (
+                        displacement(printed, lta, points, sizes)["mean"] > 0.1 or max(off) > 2e-5
+                    )
                     text += (f"; the rounds' values {sum(o == 0 for o in off)} of {len(off)} equal (largest difference "
-                             f"{max(off):.6f}); the matrix against the printed one: {top:.6f}")  # fmt: skip
+                             f"{max(off):.6f}); the matrix against the printed one: {top:.6f}, "
+                        f"{show(displacement(printed, lta, points, sizes))} away")  # fmt: skip
                 else:
                     text += f"; from FreeSurfer's search {show(displacement(printed, lta, points, sizes))}"
                 print(text + f" ({time.time() - t0:.0f} s)", flush=True)

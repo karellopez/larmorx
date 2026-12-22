@@ -4,7 +4,7 @@
 //! `mris_fix_topology -mappings` (`utils/mrisurf_defect.cpp`): the defect's vertices judged again on
 //! the sphere (`defectIdentifyDefectiveVertices` 7707-7806) and the reachable part of
 //! `MRIScorrectTopology`'s optimal-mapping branch (8453-8536, then `mrisFindOptimalDefectMapping`
-//! up to its first vertex, 10808-10985).
+//! up to its first vertex, 10804-10977).
 //!
 //! FS-1579: FreeSurfer 8.2.0 never gets past that vertex. It writes the neighbours' distances into
 //! lists its temporary surface does not have (a null pointer), on every defect. What follows in the

@@ -168,7 +168,8 @@ def main() -> None:
     # part 10: LabelRead of 150,000 points (b32), LabelWrite of 100,000 (b33), LabelRemoveDuplicates of 30,000 points
     # with vertices (b34) and without (b35), and part 12's LabelToVoxel of 100,000 points (b36)
     text = b"#!ascii label  , from subject  vox2ras=TkReg\n150000\n" + b"".join(
-        b"%d  %.3f  %.3f  %.3f %.10f\n" % (v, *(r.uniform(-90, 90) for _ in range(3)), r.random() * 5)
+        b"%d  %.3f  %.3f  %.3f %.10f\n"
+        % (v, *(r.uniform(-90, 90) for _ in range(3)), r.random() * 5)
         for v in range(150_000)
     )
     case = f"F{b'w/a.label'.hex()}:{len(text)}+0:{text.hex()}"

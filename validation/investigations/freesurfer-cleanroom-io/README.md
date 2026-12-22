@@ -344,6 +344,8 @@ had hidden: `itags` compares it.
   (the call alone 12 ms), b33 100,000 points written 0.06 against 0.20, b34 and b35 the duplicates of 30,000 points with and
   without vertices 0.02 against 0.28 and 0.48 (one pass over the points where FreeSurfer compares every pair), b36 100,000 points
   converted to voxels 0.09 against 0.13.
+  The earlier batches of compressed files again, by default, each case's own compression included on both sides: b17 1.03 against
+  1.49, b26 0.51 against 1.30, b28 0.49 against 1.22, b31 1.38 against 1.75.
 - **Reading and writing volumes** (relay 4; first estimates beside other work, a load of 35 on 32 threads; milliseconds at one
   thread on both sides; the files are recon-all's own, 256 cubed):
 

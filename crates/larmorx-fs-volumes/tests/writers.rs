@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-pretess`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -414,4 +414,65 @@ fn a_label_joined_by_faces() {
     );
     let (status, _, err) = f.run("mri_pretess", "@wm.mgh 256 @norm.mgh @o.mgh", Reproduce);
     assert!(status == 0 && err.contains("(out of 0: -nan)"), "{err}");
+}
+
+#[test]
+fn a_mask_of_a_range_or_of_labels() {
+    let f = Folder::new();
+    // labels 0 to 4 by columns; an island and a block with a hole
+    f.volume("seg.mgh", [5, 4, 3], |[x, ..]| x as u8);
+    f.volume("ones.mgh", [5, 4, 3], |_| 1);
+    f.volume("block.mgh", [9, 7, 7], |[x, y, z]| {
+        let inside = (1..6).contains(&x) && (1..6).contains(&y) && (1..6).contains(&z);
+        u8::from((inside && [x, y, z] != [3, 3, 3]) || [x, y, z] == [8, 0, 0]) * 9
+    });
+    let run = |line: &str, mode| {
+        let line = format!("--noverbose --o @o.mgh --uchar {line}");
+        f.run("mri_binarize", &line, mode)
+    };
+    let row = |line: &str| {
+        let (status, out, err) = run(&format!("--i @seg.mgh {line}"), Fix);
+        assert_eq!(status, 0, "{out}{err}");
+        f.voxels("o.mgh", 5)
+    };
+    assert_eq!(row("--min 1 --max 3"), [0, 1, 1, 1, 0]);
+    assert_eq!(row("--match 4 0 --binval 7 --binvalnot 2"), [7, 2, 2, 2, 7]);
+    assert_eq!(row("--max 1 --merge @ones.mgh --binval 5"), [5, 5, 1, 1, 1]);
+    assert_eq!(row("--rmin 1"), [0, 0, 1, 1, 1]);
+    assert_eq!(row("--replaceonly 1 2 --replaceonly 2 3"), [0, 3, 3, 3, 4]);
+    assert_eq!(row("--replaceonly-nn 1 3"), [0, 0, 2, 3, 4]);
+    assert_eq!(row("--min 0 --bincol"), [0, 1, 2, 3, 4]);
+    // the largest island with its hole filled
+    let line = "--i @block.mgh --min 1 --remove-islands --fill-holes";
+    assert_eq!(run(line, Fix).0, 0);
+    let v = f.voxels("o.mgh", 9 * 7 * 7);
+    assert_eq!(v.iter().map(|&v| usize::from(v)).sum::<usize>(), 125);
+    assert_eq!([v[8], v[3 + 9 * (3 + 7 * 3)]], [0, 1]);
+    // the box of the voxels, one short on each axis in FreeSurfer (FS-269)
+    let size = |mode| {
+        let (_, out, err) = run("--i @block.mgh --min 1 --bb 0 --remove-islands", mode);
+        assert!(err.contains("FS-269"), "{err}");
+        out.lines().nth(1).unwrap().to_owned()
+    };
+    assert_eq!(size(Fix), "1 0 0  8 6 6");
+    assert_eq!(size(Reproduce), "1 0 0  7 5 5");
+    // a value of 0 to keep islands of (FS-1025), and what is wrong with a line
+    assert_eq!(
+        run("--i @block.mgh --match 9 --remove-islands --binval 0", Fix).0,
+        1
+    );
+    assert_eq!(
+        run(
+            "--i @block.mgh --match 9 --remove-islands --binval 0",
+            Reproduce
+        )
+        .0,
+        139
+    );
+    let (status, out, _) = run("--i @seg.mgh --min 1 --match 2", Fix);
+    assert_eq!(
+        (status, out.as_str()),
+        (1, "ERROR: cannot specify threshold and match values\n")
+    );
+    assert_eq!(run("--i @seg.mgh --min", Fix).0, 255);
 }

@@ -35,6 +35,10 @@ CALLS = {
     ],
     "mri_add_xform_to_header": ["-c {mri}/transforms/talairach.xfm {mri}/nu.mgz {o}.{x}"],
     "mri_make_uchar": ["{tmp}/nu.mgz {mri}/transforms/talairach.xfm {o}.{x}"],
+    "mri_binarize": [
+        "--i {mri}/orig.mgz --min -1 --o {o}.{x}",
+        "--i {mri}/aseg.mgz --match 3 42 --inv --o {o}.{x}",
+    ],
     "mri_pretess": [
         "{mri}/wm.asegedit.mgz wm {mri}/norm.mgz {o}.{x}",
         "{mri}/filled.mgz 255 {mri}/norm.mgz {o}.{x}",

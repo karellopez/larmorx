@@ -10937,3 +10937,29 @@ def _(ctx: Context) -> dict[str, Any]:
     files = lx.freesurfer.mri_pretess(ctx.dir / "seg.mgh", "wm", ctx.dir / "float.mgh")
     memory = lx.freesurfer.mri_pretess((seg, affine), 110, (norm, affine), corners=False)
     return {"files": files.data, "memory": memory.data, "affine": memory.affine}
+
+
+@case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_binarize`` (``--noverbose``: the report names the machine): ranges,
+    labels, a mask and a merge, the changes of a mask, a crop in both modes (FS-269), islands and
+    holes, replacements, the options that are programs of their own, messages."""
+    io, seg = "--noverbose --i float.mgh --o out.mgh", "--noverbose --i seg.mgh --o out.mgh"
+    return _fs_lines(ctx, "mri_binarize", [
+        f"{io} --min 20 --max 90", f"{io} --rmax 1.1 --rmin 0.3 --mask mask.mgz --merge seg.mgh", "--noverbose --i frames.mgz --o out.mgz --max 9 --uchar --zero-edges", f"{io} --pct 12.5 --abs --dilate 1 --erode-edge 1 --bincol",
+        f"{seg} --match 2 41 --count out.txt", f"{seg} --gm", f"{seg} --scm-lh --binval 3", "--noverbose --i mask.mgz --o out.mgh --min 1 --bb 0", "!--noverbose --i mask.mgz --o out.mgh --min 1 --bb 0", f"{seg} --replaceonly 2 3 --replaceonly 3 9",
+        f"{seg} --replaceonly-nn 2 3", "--noverbose --i frames.mgz --o out.mgh --frame-sum --min 30 --neg", "--ohe seg.mgh out.mgh 2 41", "--crop-around-ras out.mgh seg.mgh nolta 1 0 0 5 4 3",
+        "", "--foo", "-min 3", f"{seg} --min 1 --match 2", "--i seg.mgh", f"{seg} --match 2 --remove-islands --binval 0",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_binarize", covers=("lx.freesurfer.mri_binarize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_binarize`` of files and of an image in memory."""
+    _fs_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    labels = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", structures="wm", mask=ctx.dir / "mask.mgz", uint8=True)  # fmt: skip
+    moved = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", replace={2: 3, 3: 41})
+    memory = lx.freesurfer.mri_binarize((grid, affine), minimum=40, erode=1, erode_neighbours="face", bounding_box=1, n_threads=2)  # fmt: skip
+    return {"labels": labels.data, "moved": moved.data, "memory": memory.data, "affine": memory.affine}  # fmt: skip

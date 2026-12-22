@@ -43,6 +43,8 @@ folders. The inputs were:
 | `AntsN4BiasFieldCorrectionFs` (`ants_n4.rs`; its help as the program prints it) | `specs/AntsN4BiasFieldCorrectionFs.md` | 7 |
 | `AntsDenoiseImageFs` (`ants_denoise.rs`; its help) | `specs/AntsDenoiseImageFs.md` | 7 |
 | `mri_pretess` (`mri_pretess.rs`; its help) | `specs/mri_pretess.md` | 7 |
+| `mri_binarize` (`mri_binarize/`; its usage and help), but `--surf`, `--fix-vol-topo` and `--dilate-vertex` | `specs/mri_binarize.md` | 7 |
+| the islands and holes of a volume (`clusters.rs`) | `specs/freesurfer-filter.md` §19 | 7 |
 | a volume's frame as an ITK image, ITK's exceptions (`itk_image.rs`) | `specs/AntsN4BiasFieldCorrectionFs.md` §4, §6 | 7 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 

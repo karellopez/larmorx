@@ -8,6 +8,7 @@
 - :func:`mri_info`: a volume's header as FreeSurfer reads it.
 - :func:`mri_mask`, :func:`mri_make_uchar`, :func:`mri_add_xform_to_header`: a volume masked or
   cropped, as bytes with white matter near 110, with a transform's name in its header.
+- :func:`mri_binarize`: a volume as a mask, by a range of intensities or by labels.
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
 - :func:`ants_n4_bias_field_correction_fs`, :func:`ants_denoise_image_fs`: a volume without its slow
   variation of intensity (N4), and denoised.
@@ -21,6 +22,7 @@ later. ``talairach_avi`` has a clean room only.
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
+from larmorx.freesurfer.masks import mri_binarize
 from larmorx.freesurfer.talairach import TalairachResult, talairach_avi
 from larmorx.freesurfer.transforms import LinearTransform, lta_convert
 from larmorx.freesurfer.volumes import (
@@ -40,6 +42,7 @@ __all__ = [
     "getfullpath",
     "lta_convert",
     "mri_add_xform_to_header",
+    "mri_binarize",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",

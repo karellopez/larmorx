@@ -176,3 +176,15 @@ inputs:
 | larmorx's own code: `larmorx_io::gifti` (the main package's GIFTI port: `Gifti`, `GiftiImage`, `DataArray`, `add_empty_darray`), `larmorx_core::cscan` (`sscanf_f64`, `sscanf_i32`), `larmorx_core::defects` | the GIFTI structures the two helpers work on, the pulse-sequence name's numbers, the defect register's entries |
 | The open probe folder (its README's part-3 commands, `compare.py`, `fs_io_probe.cpp`'s calls and print forms; not `build.sh` or `gifti_statics.cpp`) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §24 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 
+## Clean-room implementation from specs/freesurfer-io.md (part 4)
+
+`src/io/format.rs` and `dicomid.rs` (FreeSurfer 8.2.0's volume format probe, part 4 of queue items C3.1-25 onwards)
+were written by a clean-room implementer of the third FreeSurfer clean-room chain, under the same restrictions,
+from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §25 to §33 as of commit `b1899a86` (2026-12-20; part 9
+marked ready, part 4 ready since the spec finisher's relay 30), its parts beyond 4 not yet built from. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §25 to §33 | `string_to_type`, `type_to_string`, `MRIgetVolumeName`, `mri_identify`, the format tests, `IDstemFromName`, `IDextensionFromName`, `IDtypeFromStem`, `IDnameFromStem`, the `.bhdr` helpers, `checkBrukerFiles`, `is_bruker`, `is_signa` (its integers and Data General floats), `IsDICOM` with its kept answer and debugging lines, `IsSiemensDICOM`, the condition stack's dump; the defects FS-221 to FS-228 with their corrections and `reproduce` |
+| larmorx's own code: `larmorx_io::dicom` (the main package's port of CTN 3.0.6: `open_file_named`, `close_object`, `get_element`, `get_element_value`, `CondStack`, its `Dialect`), `larmorx_core::defects` | the DICOM reader the probe opens files with (FreeSurfer's two changes as a dialect of it), the defect register's entries |
+| The open probe folder (its README's part-4 commands and case files, `compare.py`'s part-4 generators and loop, `fs_io_probe.cpp`'s part-4 calls) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §33 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`: Bruker's message for each file, ANALYZE's file length, FreeSurfer's longer CTN text) |

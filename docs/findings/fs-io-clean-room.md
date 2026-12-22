@@ -224,3 +224,59 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   clean room's own ends of FreeSurfer's crashes, FS-206's and FS-207's values where FreeSurfer's are memory
   contents, a signalling NaN float widened as x86-64 does).
 - **How we know:** *measured* (2026-12-09, relay 26).
+
+## Part 4: the comparison (§33)
+
+- **What:** the clean room of part 4 (`src/io/format.rs`: the formats' numbers and words, the volume name,
+  `mri_identify`, the format tests, the stem helpers, Bruker's study folders, GE Signa's header test;
+  `src/io/dicomid.rs`: the DICOM format probe on the main package's CTN port `larmorx_io::dicom` with FreeSurfer's
+  two changes), written from the spec's §25 to §32, against §33.2's 5 groups (2,676 calls: `ifmt` 443, `iident`
+  1,372, `isig` 260, `idcm` 420, `irules4` 181) with seeds 7 and 13, on the probe as rebuilt with part 9's commands
+  (the batch given relatively), in both modes: **none unexplained** in either mode with either seed. `reproduce`,
+  seed 7: 2,669 identical and 7 where FreeSurfer did not finish (six names of 1,024 bytes and more past its
+  buffers, FS-221, and one Manufacturer of a representation it does not handle, FS-228); `fix`: 2,617 identical and
+  52 corrected by a noted defect (FS-223's MGH test, FS-225's Signa integers, FS-226's extensions without a dot,
+  CTN's FS-96). Seed 13: 2,670 / 6 and 2,611 / 59 corrected. Parts 1 to 3's 18 groups on the same probe: none
+  unexplained in either mode with either seed.
+- **How we know:** *validated* (2026-12-22, relay 1 of the third FreeSurfer clean-room chain).
+
+## Part 4: what the probe showed beyond the spec's text
+
+- **What:**
+  - `checkBrukerFiles` with its messages prints `ERROR: could not stat <full name>.` (standard error, a new line)
+    for the first of the study's five files whose status query fails, not only for the folder itself (`iident`,
+    seed 7: `idf bruk1 w/s.d/b` with `method` alone gives `ERROR: could not stat w/s.d/b/acqp.`).
+  - `is_analyze` of a name without an extension compares the header file's **length** with the big-endian
+    integer at its offset 0: a `.hdr` of 352 or 400 bytes whose first integer is 348 is no ANALYZE header (§28
+    reads "its length (in bytes) equals the big-endian 32-bit integer at offset 0"; the clean room first took
+    "gives 348 bytes" as the length; `iident`, seed 7, `mid w/a` with a `w/a.hdr` of 400 bytes: -1).
+  - FreeSurfer's longer text of CTN's "Data Element ... longer" condition (§32 names it without its text):
+    `DCM Data Element (%04x %04x) longer (%ld) than remaining length (%ld) of` followed by 36 blanks and `data in
+    stream or file in %s` (`idcm`, seed 7, a cut part-10 file read with `FS_DICOM_DEBUG`, whose stack is dumped
+    after the part-10 open fails). The clean room's dialect of the port gives that text.
+  - With `FS_DICOM_DEBUG` the stack is dumped after a failed part-10 open (with the condition's name), and the
+    names of the later failures are printed without a dump; `IsSiemensDICOM`'s second opening prints none of
+    `IsDICOM`'s steps and leaves its failed attempts' conditions on the stack (dumped by the probe at the end).
+- **How we know:** *validated* (the groups above).
+
+## Part 4: speed
+
+- **What:** FreeSurfer runs none of part 4 on threads; its functions are short tests of names and a few bytes. The
+  one long path is the DICOM probe, which reads the whole file each time it opens it (three times for `IsDICOM`,
+  `IsSiemensDICOM` and `mri_identify` in a row, as FreeSurfer does). A part-10 file of 30,000 elements, the probe
+  and the candidate at one thread each in the same memory box, the best of three runs (whole calls, the case file's
+  making included; the result lines identical): 0.20 to 0.27 s against FreeSurfer's 0.21 to 0.22 s in three
+  passes, one reading alone 0.081 s against 0.089 s: the same within the noise of a machine loaded with 34
+  runnable threads on 32. The reading is the main package's port of CTN (`larmorx_io::dicom`), shared with
+  larmorx's DICOM readers; the clean room's own code adds nothing measurable.
+- **How we know:** *measured* (2026-12-22, `validation/investigations/freesurfer-cleanroom-io/speed/`, b14).
+
+## Part 4: golden cases and the clean room's own tests
+
+- **What:** `tests/golden_io.rs` grows by 6 SHA-256 over 3 groups (`fmt4`, `ident4`, `dcm4`; files and folders
+  only, no modes or links); parts 1 to 3's 28 hashes unchanged. `tests/defects_io4.rs` (11 tests): §33.4's defects in
+  both modes and §33.5's cases (FS-221's whole names in `string_to_type`, `mri_identify`, `IDnameFromStem` and
+  Bruker's full names; FS-224's 3,000 short Signa files in one process, each closed; a case folder whose own name
+  holds a dot; the DICOM probe's kept answer and its debugging lines; FS-227's numeric Manufacturer read as text,
+  FS-228's 0, the UN message).
+- **How we know:** *measured* (2026-12-22, relay 1 of the third chain).

@@ -1,4 +1,4 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 3)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 4)
 
 larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §24 alone: C streams and znz files, the readers
@@ -6,7 +6,9 @@ and writers of one number, the file names and tests, the tab-separated tables, t
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
 `FStagsIO` (part 2); NumPy `.npy` files read as volumes, two GIFTI helpers, the b-value and gradient files,
-pulse-sequence names and gradient spaces (part 3)) compared with the prebuilt probe of the open folder
+pulse-sequence names and gradient spaces (part 3); the volume format probe: the formats' numbers and words,
+`mri_identify` and its format tests, the stem helpers, Bruker's study folders, GE Signa's header test and the
+DICOM format probe on the main package's CTN port (part 4)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -103,7 +105,44 @@ defects corrected in both modes (§24.3). Two facts the runs found beyond the sp
 order; FS-220's writes past the matrix read back by later rows) are in the findings:
 [`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
 
+## Results (2026-12-22, relay 1 of the third FreeSurfer clean-room chain: parts 1 to 3 on today's probe, and part 4's groups of the spec's §33.2, seeds 7 and 13)
+
+The probe as the spec finisher rebuilt it with part 9's commands (`b1899a86`). Parts 1 to 3's 18 groups (7,963 calls)
+with this relay's `compare.py`: **none unexplained** in either mode with either seed (identical: seed 7 `reproduce`
+6,511, `fix` 4,859; seed 13 6,525 and 4,800; the rest FreeSurfer's unfinished calls, memory lines and defects
+corrected, as before). Part 4 (`compare.py` per group: identical, FreeSurfer did not finish, neither finished,
+memory, defect corrected, unexplained):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ifmt | 443 | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** |
+| iident | 1,372 | 1,370 / 2 / 0 / 0 / 0 / **0** | 1,362 / 2 / 0 / 0 / 8 / **0** | 1,370 / 2 / 0 / 0 / 0 / **0** | 1,360 / 2 / 0 / 0 / 10 / **0** |
+| isig | 260 | 260 / 0 / 0 / 0 / 0 / **0** | 220 / 0 / 0 / 0 / 40 / **0** | 260 / 0 / 0 / 0 / 0 / **0** | 214 / 0 / 0 / 0 / 46 / **0** |
+| idcm | 420 | 419 / 1 / 0 / 0 / 0 / **0** | 418 / 1 / 0 / 0 / 1 / **0** | 420 / 0 / 0 / 0 / 0 / **0** | 420 / 0 / 0 / 0 / 0 / **0** |
+| irules4 | 181 | 179 / 2 / 0 / 0 / 0 / **0** | 176 / 2 / 0 / 0 / 3 / **0** | 179 / 2 / 0 / 0 / 0 / **0** | 176 / 2 / 0 / 0 / 3 / **0** |
+| all | 2,676 | 2,669 / 7 / 0 / 0 / 0 / **0** | 2,617 / 7 / 0 / 0 / 52 / **0** | 2,670 / 6 / 0 / 0 / 0 / **0** | 2,611 / 6 / 0 / 0 / 59 / **0** |
+
+The 7 (6) calls FreeSurfer did not finish are FS-221's names past its buffers and FS-228's crash; in `fix` the
+corrected lines are FS-223's MGH test, FS-225's Signa integers, FS-226's extensions without a dot and one of CTN's
+own (FS-96). Three corrections the first run found (none in the spec's text): Bruker's `ERROR: could not stat <name>.`
+for every file whose status query fails, ANALYZE's header whose file length must equal its first integer, and
+FreeSurfer's longer text of CTN's "Data Element ... longer" condition (36 blanks after `of`).
+
 ## Golden cases, defect tests, speed
+
+- Part 4 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`fmt4`: the format words,
+  numbers and volume names; `ident4`: `mri_identify`, the format tests, the stem helpers and Bruker's check on case
+  files made for each format, right, changed or cut, and folders; `dcm4`: the DICOM probe on part-10 files and bare
+  data sets with Manufacturers of several representations, cut or not, with and without `FS_DICOM_DEBUG`); parts 1
+  to 3's 28 hashes unchanged. `cargo test -p larmorx-fs-core --test defects_io4`: §33.4's defects in both modes and
+  §33.5's cases (11 tests: names past every buffer, 3,000 short Signa files in one process, a case folder whose name
+  holds a dot, the DICOM probe's kept answer and debugging lines, FS-227's and FS-228's Manufacturers). `speed/`'s
+  batch b14 at one thread on both sides (FreeSurfer runs none of part 4 on threads): the DICOM probe (`IsDICOM`,
+  `IsSiemensDICOM`, `mri_identify`) of a part-10 file of 30,000 elements 0.20 to 0.27 s against FreeSurfer's 0.21 to
+  0.22 s in three passes on a loaded machine (load 34 on 32 threads): the same within the noise, the time being CTN's
+  three readings of the file (the main package's port, `larmorx_io::dicom`); one reading alone 0.081 s against
+  0.089 s.
+
 
 - Part 3 (relay 26): `golden_io` grows by 6 SHA-256 over 3 groups (`npy`: NumPy's files of 0 to 5 dimensions,
   every type string read and others, both orders, other versions and alignments, keys missing, swapped or

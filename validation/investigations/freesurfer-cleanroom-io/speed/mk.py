@@ -8,8 +8,9 @@ entries read on a C stream and b6 on a compressed file (CTABreadFromBinary), b7 
 the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels); part 3: b10 a C-order `.npy` array
 of 64 x 64 x 64 floats read (npy2mri, its reordering included) and b11 a Fortran-order one of
 big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBVectors), b13 20,000
-gradient rows moved to the voxels' space (DTIbvecChangeSpace). Seeded; written as the batch files
-b<i>.txt."""
+gradient rows moved to the voxels' space (DTIbvecChangeSpace); part 4: b14 the DICOM probe
+(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements. Seeded; written as
+the batch files b<i>.txt."""
 
 import random
 import struct
@@ -78,6 +79,28 @@ def main() -> None:
         for v in (0.375, -1.25, 2, 0.5, 0.125, -0.75, 1, 1, -1.5)
     )
     (out / "b13.txt").write_text(f"@120 bcs 1 2 {cos} {m}\n")
+    # part 4: the DICOM probe (IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000
+    # elements, which CTN reads whole at each open
+    dcm = dicom_file(30_000)
+    case = "F" + b"w/i".hex() + f":{len(dcm)}+0:" + dcm.hex()
+    (out / "b14.txt").write_text(f"@120 dcm dsm {xs(b'w/i')} {case}\n")
+
+
+def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:
+    """One explicit little-endian DICOM element."""
+    long = vr in ("OB", "OW", "SQ", "UT", "UN")
+    head = struct.pack("<HH", g, e) + vr.encode()
+    return head + (b"\0\0" + struct.pack("<I", len(val)) if long else struct.pack("<H", len(val))) + val
+
+
+def dicom_file(n: int) -> bytes:
+    """A part-10 DICOM file (explicit little endian) whose Manufacturer is SIEMENS, with n private
+    elements of 4 bytes in group 0x0019."""
+    ds = dcm_el(8, 0x16, "UI", b"1.2.840.10008.5.1.4.1.1.4\0") + dcm_el(8, 0x60, "CS", b"MR")
+    ds += dcm_el(8, 0x70, "LO", b"SIEMENS ") + dcm_el(0x10, 0x10, "PN", b"A^B ")
+    ds += b"".join(dcm_el(0x19, 0x1000 + k, "LO", b"%04d" % (k % 10000)) for k in range(n))
+    meta = dcm_el(2, 1, "OB", b"\0\1") + dcm_el(2, 0x10, "UI", b"1.2.840.10008.1.2.1\0")
+    return bytes(128) + b"DICM" + dcm_el(2, 0, "UL", struct.pack("<I", len(meta))) + meta + ds
 
 
 def npy_file(descr: str, fortran: str, data: bytes) -> bytes:

@@ -34,10 +34,10 @@ use larmorx_freesurfer_mri::voxel::{FrameReader, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::read_annotation;
 use larmorx_freesurfer_surf::labelsurf::label_mark2;
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mht::Mht;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nearest::VertexGrid;
-use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::views::CURRENT_VERTICES;
 
 use super::options::{Options, Side, check, fail, help, parse};
@@ -268,7 +268,7 @@ fn load_side(
     let mut sg = SurfGlobals::default();
     let mut read = |g: &mut Globals, r: &mut Run, name: &str| -> Result<Mris, Fatal> {
         let _ = writeln!(r.out, "Loading {name}");
-        readwrite::read(g, &mut sg, &mut r.io(), dir, name, true)?.ok_or(Fatal::Exit(1))
+        read_to_look(g, &mut sg, &mut r.io(), dir, name)?.ok_or(Fatal::Exit(1))
     };
     let white = read(g, r, &side.white)?;
     let pial = read(g, r, &side.pial)?;

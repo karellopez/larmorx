@@ -39,8 +39,8 @@ use larmorx_freesurfer_mri::mri::{MRI_INT, mri_alloc};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::write_annotation;
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::readwrite;
 
 use super::options::{Options, check, fail, fits, parse, usage_exit};
 use crate::cmdline::{command_line, dump_run};
@@ -113,8 +113,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &mut Options, cmdline: &str) -> Result
     let name = fits(g, r, format!("{base}/surf/{hemi}.{}", o.surf_name))?;
     let _ = writeln!(r.out, "Loading {name}");
     let mut sg = SurfGlobals::default();
-    let mut mris =
-        readwrite::read(g, &mut sg, &mut r.io(), dir, &name, true)?.ok_or(Fatal::Exit(1))?;
+    let mut mris = read_to_look(g, &mut sg, &mut r.io(), dir, &name)?.ok_or(Fatal::Exit(1))?;
     let mut table = AnnotationTables::default();
     set_atable_from_ctable(g, r.out, r.err, &mut table, Some(&ctab));
     let unknown = index_to_annotation(g, r.env, r.out, r.err, dir, &mut table, 0);

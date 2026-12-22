@@ -119,6 +119,7 @@ pub mod gifti_write;
 pub mod ico;
 pub mod labelmap;
 pub mod labelsurf;
+pub mod look;
 pub mod lta;
 pub mod metric;
 pub mod mht;

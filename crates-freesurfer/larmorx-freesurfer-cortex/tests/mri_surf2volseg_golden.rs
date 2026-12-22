@@ -12,9 +12,9 @@ mod common;
 use common::GOLDEN;
 
 /// Recorded by `mri_surf2volseg.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "dbf43ead18a336a3e425722f68dbc261c090944130d26da048272d98499dde35";
+const OFFICIAL_SHA256: &str = "699f394326cc1e1c434159b2b4a68f16652c15e4f95af6568f5dd29dad77553e";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "341473981796ed9eb5ae9df402ad12000af3df75d5f681d866016acc2651c162";
+const FIX_SHA256: &str = "ca7c7048a90756f3eac86a6891ea565f9a53c2c92dc4f40c9ccafce0fdfbe65f";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

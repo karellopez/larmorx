@@ -12,9 +12,9 @@ mod common;
 use common::GOLDEN;
 
 /// Recorded by `mri_cor2label.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "dbf43ead18a336a3e425722f68dbc261c090944130d26da048272d98499dde35";
+const OFFICIAL_SHA256: &str = "fd2daa2ee900a9032039fc0a729f66eec60f5243ce01592c5cd1260d151c9fb6";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "341473981796ed9eb5ae9df402ad12000af3df75d5f681d866016acc2651c162";
+const FIX_SHA256: &str = "6213bbd60d0ad3ea817dd2c97c5f1f212a5886650f249b13c29eebd65123d0f5";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

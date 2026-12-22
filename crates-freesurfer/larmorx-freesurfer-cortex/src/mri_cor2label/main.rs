@@ -39,6 +39,7 @@ use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::labelsurf::{
     label_dilate, label_erode, label_remove_holes_and_islands_surf,
 };
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::views::CURRENT_VERTICES;
@@ -145,8 +146,14 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
     if o.do_surf {
         let _ = writeln!(r.out, "Loading surf {path}");
         let mut sg = SurfGlobals::default();
-        let s =
-            readwrite::read(g, &mut sg, &mut r.io(), dir, &path, true)?.ok_or(Fatal::Exit(1))?;
+        // (the label shaped on the surface needs its areas and distances)
+        let shaped = o.clean || o.dilate != 0 || o.erode != 0 || o.ring > 0;
+        let s = if shaped {
+            readwrite::read(g, &mut sg, &mut r.io(), dir, &path, true)?
+        } else {
+            read_to_look(g, &mut sg, &mut r.io(), dir, &path)?
+        }
+        .ok_or(Fatal::Exit(1))?;
         if nv != s.nvertices {
             return Err(fail(
                 r,

@@ -33,6 +33,13 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mris_anatomical_stats/mris_anatomical_stats.help.xml` | `mris_anatomical_stats/mris_anatomical_stats.help.xml` | copied as it is (the help's text) |
 | `src/mri_brainvol_stats/main.rs` | `mri_brainvol_stats/mri_brainvol_stats.cpp` 1-47 (queue item 3.5-03, relay 2 of track F) | the program; the statistics are fs.surf's `brainvol` |
 | `src/mri_relabel_hypointensities/main.rs` | `mri_relabel_hypointensities/mri_relabel_hypointensities.cpp` 1-293 (queue item 3.5-01, relay 2 of track F) | the whole program, its closest-vertex searches on the run's threads; FS-1643 to FS-1647 |
+| `src/mris_label2annot/main.rs` | `mris_label2annot/mris_label2annot.cpp` 208-287 (`main`), 654-704 (`dump_options`, `dilate_label_into_unknown`), 773-981 (`label2annotationV2`) (queue item 3.5-21, relay 3 of track F) | the program; the report made from the labels' vertices instead of a volume of one row a label; FS-1648, FS-1940, FS-1944, FS-1945 |
+| `src/mris_label2annot/options.rs`, `usage.txt`, `help.txt` | the same 291-651 | the command line, the labels found through the table; FS-1649, FS-1940 to FS-1943, FS-1946 |
+| `src/mri_surf2volseg/main.rs` | `mri_aparc2aseg/mri_surf2volseg.cpp` 104-168 (`main`), 451-484 (`RelabelSegVol`), 890-1029 (`Free`, `LoadData`) (queue item 3.5-02, relay 3 of track F) | the program; slices labelled on the run's threads; FS-1947 to FS-1950 |
+| `src/mri_surf2volseg/options.rs`, `mri_surf2volseg.help.xml` | the same 176-447; `mri_aparc2aseg/mri_surf2volseg.help.xml` as it is | the command line, its checks, the help |
+| `src/mri_surf2volseg/relabel.rs` | the same 486-888 (`RelabelSegVox`, `RelabelSegVoxWithRibbon`, `RelabelSegVoxWithSurf`, `GetClosestVertexNo`, `GetNearestVertexWithAnnot`, `CRS2SurfRAS`) | a voxel's label, the closest vertices through fs.surf's `nearest`; FS-1951 to FS-1954 |
+| `src/mri_cor2label/main.rs`, `options.rs`, `usage.txt`, `help.txt` | `mri_cor2label/mri_cor2label.cpp` 1-673 (queue item 3.5-05, relay 3 of track F) | the whole program; FS-1955 to FS-1961 |
+| `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
 | `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
@@ -46,4 +53,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
 - `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
 - `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.
+- `mris_label2annot`: FS-1648, FS-1649 and FS-1940 to FS-1946 follow D13 (`label2annotation`, which nothing calls, left out).
+- `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
+- `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

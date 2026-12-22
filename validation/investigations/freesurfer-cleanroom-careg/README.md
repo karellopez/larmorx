@@ -57,6 +57,13 @@ trial energies; the step's move, unfolding and energy; the descents, the registr
 37's stop at the first rise), and a speed check in the crate's tests (`cargo test --release -p larmorx-fs-atlas --
 --ignored --nocapture convolution_speed`: the convolution's register blocks against the row form in turns).
 
+Relay 38: every `LARMORX_CAREG_*` variable is read only in builds with the crate's feature `diagnostics`, which this
+candidate has and larmorx itself does not. `tools/trial_chain.sh` makes a trial (the 42 registrations and labellings,
+then `compare.py trial`): it runs at most the given number of runs at once, keeps what is complete, and stops with a
+`CHAINSTOP` line when a labelling is killed by the memory box or fails (trial r38 first lost 21 of its 42 labellings
+that way without a word). Two speed checks in the crate's tests: `lanes_speed` (the barrier's parts, nanoseconds per
+node in each vector width) beside `convolution_speed`.
+
 Relay 36 added `LARMORX_CAREG_TRACE_SEARCH=1` (every trial of the step search, its `dt`, RMS and negative nodes, on
 standard error), `LARMORX_CAREG_RENORM_MORPH=<morph file>` (§4.9's renormalisation through that morph's inverse, as
 `-L` would map it; with `EXIT_AFTER_INT` and `-N 0` a quick look at the structures a final morph gives) with

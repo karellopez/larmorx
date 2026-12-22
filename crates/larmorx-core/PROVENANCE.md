@@ -983,3 +983,18 @@ element (a surface's per-vertex neighbour, face and distance lists: FreeSurfer's
 records at the C structures' sizes with it). One of the crate's audited `unsafe` modules (CLAUDE.md rule 5):
 the invariant is written on the type and at each block; its unit tests cover the empty list, growing and
 shrinking to and from zero, failures, clones, two alignments and sharing between threads.
+
+## A loop run in the processor's widest vectors (`src/wide.rs`; 2026-12-22)
+
+**Not ported:** written for LARMORX (Apache-2.0). `wide::run` runs a piece of work (a `Kernel`) in one of three
+copies the compiler makes of it: the ordinary one, one for AVX2 with FMA, one for AVX-512 (F, VL, DQ and BW), chosen
+by what the processor reports. The copies give the same bits, because Rust neither fuses nor reorders floating-point
+operations; the tests run every copy the machine has on seeded values with zeros of both signs, infinities, NaN and
+subnormals, at every length around the vectors' sizes. One of the crate's audited `unsafe` modules (CLAUDE.md rule 5;
+the user, 2026-12-22): its two `unsafe` calls are of functions compiled with processor features, each made only at a
+width found on the processor just before.
+
+`math::exp_in_place` runs through it since then (CORE-MATH's fast path eight values at a time with AVX-512, four as
+before otherwise), and `math::log1p_in_place` is new: CORE-MATH's fast path of `log1p` for values below 2^-12 in
+magnitude, four or eight at a time, `log1p` itself for the rest. Both have the scalar functions' bits for every value
+(`in_place_copies_are_the_scalar_functions`; the exponential's 2^32 random values again, 2026-12-22).

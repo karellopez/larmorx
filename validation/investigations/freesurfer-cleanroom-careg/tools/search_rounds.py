@@ -2,6 +2,8 @@
 """The step search's rounds (spec §4.7) from the candidate's trace (relay 37): per searched step, the rounds'
 candidates, how many come after their round's best, and how many a round would save if it stopped at its K-th
 consecutive rise of the RMS (each candidate above the one before it), with the rounds whose best that would change.
+The trace prints nine digits: a rise in the last bits, where the RMS is flat, does not show there, so the rounds with
+two neighbouring candidates equal in those digits before the round's best are counted apart (the stop may act there).
 The trace is the candidate's standard error with `LARMORX_CAREG_TRACE=1 LARMORX_CAREG_TRACE_SEARCH=1` (a line per
 trial, `trace try <dt> rms <r> neg <n>`, and a line per step, `trace step <k> kind <s|m> ...`). The fold descent's
 searches inside a step count as further rounds of that step.
@@ -29,6 +31,7 @@ def main(path: str) -> None:
     tries_total = refine_total = after_best = rounds_total = 0
     saved = {1: 0, 2: 0}
     changed = {1: 0, 2: 0}
+    flat = 0
     for c in searched:
         tries = [t for t in c if t[0] == "try"]
         tries_total += len(tries)
@@ -42,7 +45,9 @@ def main(path: str) -> None:
         rounds_total += len(rounds)
         for r in rounds:
             rms = [t[2] for t in r]
-            after_best += len(r) - 1 - rms.index(min(rms))
+            best = rms.index(min(rms))
+            after_best += len(r) - 1 - best
+            flat += any(rms[j] == rms[j - 1] for j in range(1, best + 1))
             for k in (1, 2):
                 rises, stop = 0, len(r)
                 for j in range(1, len(r)):
@@ -65,6 +70,9 @@ def main(path: str) -> None:
             f"stopping at {k} rise(s): {saved[k]} candidates saved ({share:.1f} % of the rounds'), "
             f"rounds whose best would change {changed[k]}"
         )
+    print(
+        f"rounds flat in the trace's nine digits before their best (a last-bit rise may stop them): {flat}"
+    )
 
 
 if __name__ == "__main__":

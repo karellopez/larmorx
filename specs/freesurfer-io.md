@@ -1679,9 +1679,10 @@ column.
 **Version 4.** A variable is a header of five `long32` (type, rows, columns, imaginary flag, name
 length), the name (the length counts its zero byte), then the numbers column by column, the real
 part then (when the flag is not 0) the imaginary part. The type's digits: thousands = byte order
-(0 little-endian, 1 big-endian), tens = element (0 double, 1 single, 2 32-bit signed, 3 16-bit
-signed, 4 16-bit unsigned, 5 8-bit unsigned). **Version 5.** A 128-byte header (byte 126 `I` for a
-little-endian writer, `M` for a big-endian one), then data elements: a tag of two 32-bit numbers
+(0 little-endian, 1 big-endian), tens = element (the readers take the tens digit alone, as C divides, its sign
+kept: 1 and 100 are doubles; 999's element is 90 and -16776206's -10, the numbers a message names) (0 double, 1
+single, 2 32-bit signed, 3 16-bit signed, 4 16-bit unsigned, 5 8-bit unsigned). **Version 5.** A 128-byte header (byte
+126 `I` for a little-endian writer, `M` for a big-endian one), then data elements: a tag of two 32-bit numbers
 (type, bytes) and the data padded to 8 bytes, or a small element (4 bytes or fewer: one 32-bit
 word, type in its low 16 bits and bytes in its high 16 bits, then the data in the next 4 bytes).
 A matrix element (type 14) holds the array flags (an element of two 32-bit words: class in bits
@@ -1696,7 +1697,9 @@ Diagnostics with `Gdiag` holding `DIAG_SHOW` and `DIAG_VERBOSE`: `MatlabRead: op
 reading header\n`, `MatlabRead: allocating real matrix (r=<rows>,c=<cols>)\n`, `MatlabRead: done real
 mtx alloc\n`, `MatlabRead: done\n` at those steps (standard output). The version: the first four
 bytes, read as signed characters; one of them -1 (the end of the file, or a byte 0xff: FS-251) gives
-the error `matfile: could not detect the version of the Matfile\n`; one of them 0: version 4, else 5.
+the error `matfile: could not detect the version of the Matfile\n`; one of them 0: version 4, else 5. A header that
+cannot be read, in either version (the version not detected included), gives its own error below, then the diagnostic
+line `MatlabRead: reading header`, then a second error `MatlabRead: readHeader returned NULL\n`, and `NULL`.
 
 - Version 4: the header's 20 bytes (`matfile: only read <n> bytes of header\n` when fewer, `NULL`);
   with `DIAG_VERBOSE`: `type = <type>\n`; the byte order is taken as the other one when the type is
@@ -1716,12 +1719,13 @@ the error `matfile: could not detect the version of the Matfile\n`; one of them 
   bit FreeSurfer never sees (it takes 0x10 of the word's high byte: FS-236); rows and columns at
   160 and 164; the name at 168: the small form when the word's bytes 2 and 3 (in file order for a
   little-endian file; bytes 0 and 1 for the other order) are not both 0, its length then the low 16
-  bits of that word (the element type, 1: a name of one character, FS-239), followed by 4 - length
-  bytes; the normal form's length at 172, the name, then `8 - length % 8` bytes skipped (8 for a
-  multiple of 8: FS-238); the numbers' type, then 4 bytes skipped and the numbers. A small numbers
-  element is taken as a type of `bytes << 16 | type` (FS-237: unsupported). A third dimension is
-  taken as the name's tag (FS-246). Where the file ends before a field, FreeSurfer uses memory never
-  written (FS-241); an error reading gives `matfile: encountered error while reading Matfile\n`.
+  bits of that word (the element type, 1: a name of one character, FS-239), then the position moves by 4 - length
+  bytes from where the name's reading ended (backwards for a length above 4, as a damaged tag gives: with the
+  name whole in the file, the numbers' tag is 4 bytes after the name's start whatever the length); the normal form's
+  length at 172, the name, then `8 - length % 8` bytes skipped (8 for a multiple of 8: FS-238); the numbers' type,
+  then 4 bytes skipped and the numbers. A small numbers element is taken as a type of `bytes << 16 | type` (FS-237:
+  unsupported). A third dimension is taken as the name's tag (FS-246). Where the file ends before a field, FreeSurfer
+  uses memory never written (FS-241); an error reading gives `matfile: encountered error while reading Matfile\n`.
   With `DIAG_VERBOSE`: `MATFILE5: <rows> x <cols>, imag <flag>, name '<name>'\n` (the name as FreeSurfer
   read it: one character for the small form; the normal form's printed past its end where its
   allocation has no zero after it, FS-239).
@@ -1740,7 +1744,15 @@ the error `matfile: could not detect the version of the Matfile\n`; one of them 
   type and rows from `b[48..56]`. The byte order of each later step is the version 5 rule only when
   that "version" is 5, else the version 4 rule on the type, which FreeSurfer has not read yet when
   the small form is checked (memory never written). The line `MATFILE5: <rows> x <cols>, type
-  <type>, imagf <flag>, name '<name>'\n` is printed as an error (code `DIAG_VERBOSE`) every time. The
+  <type>, imagf <flag>, name '<name>'\n` is printed as an error (code `DIAG_VERBOSE`) every time. **What this
+  comes to** for a name tag of type 1 (every file MATLAB writes; **(observed)** on every line of `imatz` and
+  `irules5` whose stream decodes whole): the second form is always taken (the tag's type is not 0); the columns are in
+  the file's order; the rows (`b[52..56]`) and the complex flag (`b[40..44]`, the name's tag word) are taken as this
+  machine reads them, whatever the file's order; the type's bytes are reversed exactly when they are not all 0,
+  whatever the file's order (but when the four bytes from `b[44]`, read by this machine, are 5, a name of five
+  characters in a little-endian file: then by the file's order); the name's tag is reversed too, before its low 16
+  bits are taken as the length, unless the memory never written is 0 (a line where that changes the answer is a
+  memory line), and the name shown is the bytes from `b[44]` to the first NUL within that length. The
   numbers: element `(row, col)` at `56 + (col * rows + row) * size` (size 8 for 32-bit integers,
   which it reads as 8 bytes), the imaginary part (doubles only; other types 1.0, byte-swapped for
   every other element when the order is the other) after `rows * cols * 8` more; bytes past the
@@ -1753,7 +1765,8 @@ the error `matfile: could not detect the version of the Matfile\n`; one of them 
 FreeSurfer reads doubles (8), singles (4), 32-bit integers as 8 bytes (FS-232), 16-bit integers by
 a read whose count is compared with 1, so each fails (FS-231), and bytes, all as signed numbers
 (FS-233); the other byte order swaps doubles, 16-bit numbers and 32-bit integers (the low 32 bits
-of the 8 read), and singles through a conversion to a 32-bit integer (FS-234). An unsupported type:
+of the 8 read), and singles through a conversion to a 32-bit integer whose bytes are reversed and whose value is
+stored in a single again, rounded (FS-234: -1241513985 becomes -1241513984). An unsupported type:
 the error `unsupported matlab format <type> (unknown)\n` and no numbers (version 5's type 0 is read
 as bytes after the message). A number the file does not hold: the error `matfile: could not read
 val[<row>, <col>] from .mat file\n` (` - imag` before the new line for the imaginary part) and the
@@ -1981,8 +1994,9 @@ when it is set); FreeSurfer writes a NUL byte and a newline after the text of th
   `<a>:` alone: `bad frame specification ('<a>:')`; an empty `<a>` is 0); each kept in an `int`
   (its low 32 bits); a negative one: `mri_read(): frame (<n>) is less than zero`; `<a>` above `<b>`:
   `mri_read(): the start frame (<a>) is greater than the end frame (<b>)` (each with a newline). **(observed)**:
-  `#:1` reads frames 0 and 1; `#4294967297` frame 1; `#1:x` `bad end frame ('x')`; a `#` with nothing after it reads
-  every frame; `@mgh#1` names the format and the frame, `#1@mgh` likewise; `@` alone `unknown type ''`.
+  `#:1` reads frames 0 and 1; `#4294967297` frame 1; `#1:x` `bad end frame ('x')`; a `#` with nothing after it is
+  frame 0 alone (an empty `<a>`); `@mgh#1` names the format and the frame, `#1@mgh` likewise; `@` alone
+  `unknown type ''`.
 
 ## 42. Reading a volume (`mri_read`)
 
@@ -1998,7 +2012,7 @@ frames the volume is returned. With frames:
   copy of the header (`specs/freesurfer-mri.md` §13's copy of a volume without voxels) with the frame count
   `b - a + 1`;
 - the voxels, all frames listed: the check, then the volume; some frames: a new volume of those
-  frames (the header copied, `imnr0` the frame count), the frames' voxels copied for the types
+  frames (the header copied, `imnr0` the count of the frames taken), the frames' voxels copied for the types
   uchar, short, unsigned short, int, long and float (other types' voxels stay 0), then the check
   of the whole first volume.
 
@@ -2021,17 +2035,19 @@ takes for a COR folder (`corRead(): can't open file <directory>/COR-.info`, §10
 The file: `.mgz` and `.mgh.gz` are gzip-compressed (the name's last extension `mgz` in any case,
 or `mgh.gz` anywhere in it), `.mgh` plain; any other name: `mghRead(<name>, <frame>): could not
 open file.` + newline + `Filename extension must be .mgh, .mgh.gz or .mgz` (with `errno`'s text
-first when it is set); a file that does not open: `mghRead(<name>, <frame>): could not open file`.
+first when it is set); a file that does not open: `mghRead(<name>, <frame>): could not open file`, `errno` set to 0
+before it (so no `errno` line, and 0 after it).
 All numbers are big-endian. The header: the version (`mghRead(<name>, <frame>): read error` when
 its four bytes are not all there), width, height, depth, frames, type and degrees of freedom
 (`int`s), the RAS flag (`short`), and when the flag is above 0 fifteen floats (the voxel sizes x, y,
 z; the x, y and z direction cosines; the centre); 254 bytes after the flag in all (194 after the
 floats). A tensor volume (type 6) has 9 frames whatever the header says. The intent is
-`(version >> 8) & 0xffff`. A file that ends before the type's last byte (inside the 20 bytes of
-sizes and type after the version): by default the same `mghRead(<name>, <frame>): read error`, no
-volume, with FS-167's notice (rule B: a 13-byte text named `.mgz` would otherwise give sizes from its
-bytes and fill index tables of gigabytes); with `reproduce` reading goes on, the cut numbers as the
-cut-number rule below says (memory contents, or the earlier number's bytes). A file cut after the
+`(version >> 8) & 0xffff`; with `DIAG_INFO`, `[DEBUG] mghRead() mri->intent = <intent>, mri->version = <version>` on
+standard output right after the volume's allocation (the header alone or with voxels). A file that ends before the
+type's last byte (inside the 20 bytes of sizes and type after the version): by default the same
+`mghRead(<name>, <frame>): read error`, no volume, with FS-167's notice (rule B: a 13-byte text named `.mgz` would
+otherwise give sizes from its bytes and fill index tables of gigabytes); with `reproduce` reading goes on, the cut
+numbers as the cut-number rule below says (memory contents, or the earlier number's bytes). A file cut after the
 type is read as before in both modes.
 
 - **The header alone:** a volume without voxels (`specs/freesurfer-mri.md` §4's header allocation; its messages
@@ -2040,13 +2056,16 @@ type is read as before in both modes.
   a last piece in a compressed file (FS-76: a last piece of 0 bytes, a volume without voxels,
   divides by zero in FreeSurfer: no read, noted), passed over in a plain one (a negative count that
   would go before the file's start fails: `errno` EINVAL, 22, and reading goes on where it was; the
-  same for the data before a chosen frame).
+  same for the data before a chosen frame). A negative count in a compressed file: the pieces of 1,024 bytes are none
+  and the last piece's length is negative, which zlib refuses; every later read of the file then fails (no scan
+  parameters, no tags).
 - **The voxels:** frame 0 or more reads that frame alone (the data before it passed over), below
-  -1 the first `-frame` frames, -1 all. The frames after those read are **not** passed over: FreeSurfer reads the
-  scan parameters and the tags (below) from their bytes (FS-1485: by default they are passed over first, so the scan
-  parameters and tags are the file's own; `reproduce` reads them from the frames' bytes; **(observed)**: a tensor
-  volume's frame 0 read alone then takes a tag length from the voxels and ends the program at its allocation, status
-  254). The volume is allocated before the type is looked at (`specs/freesurfer-mri.md` §4): a type of no known
+  -1 the first `-frame` frames, -1 all (for these two, with `DIAG_SHOW` and `DIAG_VERBOSE`, `read <n> frames` on
+  standard error before the volume is allocated). The frames after those read are **not** passed over: FreeSurfer
+  reads the scan parameters and the tags (below) from their bytes (FS-1485: by default they are passed over first, so
+  the scan parameters and tags are the file's own; `reproduce` reads them from the frames' bytes; **(observed)**: a
+  tensor volume's frame 0 read alone then takes a tag length from the voxels and ends the program at its allocation,
+  status 254). The volume is allocated before the type is looked at (`specs/freesurfer-mri.md` §4): a type of no known
   size (bitmap 5, double complex 8, a number outside §26's list such as 99) is refused there (FS-55: by default the
   error `unsupported MRI data type: <type>`, status 1; FreeSurfer, and `reproduce`, end with `could not allocate
   memory for slice 1 out of 1`, status 1, **(observed)**); a type the allocation takes but this reader does not
@@ -2062,19 +2081,23 @@ type is read as before in both modes.
   variable FS_MGZIO_USEVOXELBUFREAD set` and `mghRead(): read voxel buffer ...`, then the frames
   read slice after slice into the block from the start frame's place, 2-byte numbers swapped in
   pairs, 4- and 8-byte numbers in 4-byte groups (`mghRead (FS_MGZIO_USEVOXELBUFREAD): could not
-  read <n> bytes per slice, read only <m> bytes`); FS-256: one frame after the first goes into the
+  read <n> bytes per slice, read only <m> bytes` + newline, an error; the two lines before it on standard output);
+  FS-256: one frame after the first goes into the
   volume's only frame (FreeSurfer writes past it). `FS_MGZIO_TIMING` set: `INFO: Environment
-  variable FS_MGZIO_TIMING set` and `Total time (mghRead) = <s>.<ns> seconds` (+ ` (USEVOXELBUF)`).
+  variable FS_MGZIO_TIMING set` and `Total time (mghRead) = <s>.<ns, 9 digits> seconds` (+ ` (USEVOXELBUF)`), on
+  standard output, before and after the voxels are read (not for the header alone).
 - **The geometry:** with the RAS flag the fifteen floats (pixel size and slice thickness the x and
   z sizes, the RAS flag of the volume 1); without it the coronal orientation (x = (-1, 0, 0),
   y = (0, 0, -1), z = (0, 1, 0), centre 0; with `DIAG_SHOW` and `DIAG_VERBOSE` a framed message on
   standard error naming the file).
 - **The scan parameters:** TR, the flip angle (a float, kept as a double), TE, TI and the field of
   view, each read only after the one before it was read whole (a number cut short keeps its bytes
-  over the earlier value, reversed).
+  over the earlier value, reversed; a flip angle cut short is not taken: it stays 0). The first of the header's
+  numbers that the end cuts after the version is memory contents, never the version's bytes.
 - **The tags** (§44), then: the start and end of each axis `-n / 2 x size` and `n / 2 x size` (in
-  double, stored as float), the field of view the largest span (float), the volume's name the
-  file's.
+  double, stored as float), the field of view the largest span (float: `m = X > Y ? X : Y`, then `m > Z ? m : Z`, so a
+  NaN on the right wins), the volume's name the file's. The cached voxel-to-RAS matrix `mghRead` itself returns is the
+  allocation's; `mri_read` computes it again (§42).
 
 ## 44. The tags after an MGH volume's data (`MRITAGread`)
 
@@ -2091,12 +2114,14 @@ and `... (tag = 0)` at the end. By tag:
 - frames (42): §18's frame reader (`couldn't read frame structure from file` when it fails);
 - the old colour table (1): §19's binary colour table becomes the volume's;
 - the talairach transform (30 and 31): the tag's bytes over the volume's 1,024-byte transform name
-  (bytes past the tag's are what an earlier name left; FS-254: a tag of more than 1,024 bytes, or a
+  (bytes past the tag's are what an earlier name left; with `DIAG_INFO`, `[DEBUG] MRITAGread() TAG_MGH_XFORM = <name>
+  (<length>)` with the name as the tag gives it; FS-254: a tag of more than 1,024 bytes, or a
   folder name of 975 bytes or more, both modes use the whole name, noted); `<the file's folder>/
   transforms/talairach.xfm` replaces the name when that file exists; when the named file exists it
   is read as an `.xfm` (§45): the volume's transform and its linear part and inverse, `INFO: loaded
   talairach xform : <name>` on standard error with `DIAG_VERBOSE`; one that does not read: `error
-  loading transform from <name>` (an error, `errno` cleared first), no transform, the name emptied;
+  loading transform from <name>` (an error, `errno` cleared first), no transform (its ownership flag 1 as after a read),
+  the name emptied; when the named file does not exist, nothing more, and `errno` is as it was before the two looks;
 - command lines (3): the tag's bytes up to their first NUL (FS-257: a length below 0 or above
   2^31 - 1, both modes keep the bytes the file has, noted); more than 1,000:
   `MRITAGread(<name>): too many commands (<n>) in file` and the program ends (`ERROR_NOMEMORY`);
@@ -2105,9 +2130,13 @@ and `... (tag = 0)` at the end. By tag:
 - phase-encoding direction (41): the tag's bytes up to their first NUL (FS-257 as above);
 - field strength (43): four bytes in the machine's (little-endian) order over the earlier value,
   whatever the tag's length (a length other than 4 leaves the rest to be read as tags);
-- the morph's metadata (13): two `int`s and a float (`[DEBUG]` lines with `DIAG_INFO`); geometries
+- the morph's metadata (13): two `int`s and a float (with `DIAG_INFO`, `[DEBUG] MRITAGread() TAG_GCAMORPH_META`, then
+  `[DEBUG] MRITAGread() warpFieldFormat = <a>, gcamorphSpacing = <b>, gcamorphExp_k = <c as %.6f>`); geometries
   (10: shearless, no length; 15: with shears): §17's geometry reader into the morph's source and
-  target geometries; labels (12, no length): the volume's extent of `int`s, x slowest;
+  target geometries (with `DIAG_INFO`, `[DEBUG] MRITAGread() TAG_GCAMORPH_GEOM` or `... TAG_GCAMORPH_GEOM_PLUSSHEAR`,
+  then the source's and the target's geometry, `specs/freesurfer-mri.md` §11's `vgprint(nocheck)`); labels (12, no
+  length): the volume's extent of `int`s, x slowest (with `DIAG_INFO`, `[DEBUG] read TAG_GCAMORPH_LABELS` before they
+  are read);
 - any other tag: skipped (§17's skip, FS-177 and FS-178).
 
 In FreeSurfer's NIfTI extension (part of NIfTI's reader, later) the tag lengths are 64-bit and the
@@ -2120,10 +2149,11 @@ MINC 1.5.1's reader (the main package's `larmorx_io::xfm`), as FreeSurfer's copy
 that does not convert: `<token> is not a valid double` first; a keyword that does not match:
 `Expected "<keyword> =" got str:<token>` (`(null)` at the end of the file); a NUL byte ends a token;
 `~user` is `.`; the inverse of the 4 x 4 matrix by Gaussian elimination with scaled partial
-pivoting: each row scaled by `1 / max |a_ij|` (a row of zeros: `Some row is all zeros`), for the
+pivoting: each row scaled by `1 / max |a_ij|` (a largest of 0: `Some row is all zeros`), for the
 first three columns the remaining row whose scaled entry is largest in magnitude (the first on
-ties; none above 0: `Some col is all zeros`) chosen as the pivot and eliminated from the later rows
-(the multiplier `a_ki x (1 / a_ii)`, applied to the matrix's later columns and all of the
+ties; a largest of 0: `Some col is all zeros`; both searches start from the first candidate and take a later one only
+when it is above the largest so far, so a NaN first stays and one later is passed over) chosen as the pivot and
+eliminated from the later rows (the multiplier `a_ki x (1 / a_ii)`, applied to the matrix's later columns and all of the
 inverse's), a last pivot of 0: `last col all zeros`; then back substitution from the last row (each
 later row's multiple subtracted, then multiplied by `1 / a_ii`); x86-64's double arithmetic and
 NaNs. A failure prints `invert_4x4_matrix failed, <reason>` on standard output and the transform
@@ -2147,16 +2177,23 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
   lta` (standard output), the linear transform array read (`specs/freesurfer-volume.md` §21's reader: 1 when it
   does not read), its subject (`subject-unknown` when empty), its intensity scale, the first transform's
   source voxel sizes (x in-plane, z between planes; FS-258: an array without transforms, both
-  modes 0, noted), round as the method, and the array's tkregister matrix; 0.
+  modes 0, noted), round as the method, and the array's tkregister matrix; 0. That matrix, from the first
+  transform's matrix `M` and its source and destination geometries: for type 14, `M` itself; for types 0 (voxel to
+  voxel) and 1 (RAS to RAS), `(T_src x inv(V)) x inv(T_dst)`, with `V` `M` for type 0 and `(inv(S_dst) x M) x S_src` for
+  type 1, `S` a geometry's scanner and `T` its tkregister voxel-to-RAS matrix (`specs/freesurfer-volume.md` §4's
+  `vg_i_to_r` and `TkrVox2RASfromVolGeom`), the inverses and products `specs/freesurfer-maths.md`'s (each result in
+  single precision, multiplied in this order); another type:
+  `ERROR: TransformLTA2RegDat(): type = <t>, must be 1 or 0 or 14` (standard output), no matrix, and still 0. The
+  group `ireglta` (§47.2) reaches it.
 - Otherwise the file (`regio_read_register(): <errno's text>` and `Could not open <name>` on standard
   error, 1): the subject (`%s`), the in-plane and between-plane resolutions and the intensity
   (`%f` each), sixteen `%f` row by row into a new 4 x 4 matrix (C's `fscanf`, as `larmorx_core::cscan` scans; each failure:
   `regio_read_register(): <errno's text>` and `Error reading subject from <name>`, `... inplaneres
   ...`, `... betplaneres ...`, `... intensity ...`, `Error reading R[<r>][<c>] from <name>`, 1; the
   values read before it kept), then a word: none, tkregister's method (2); `round` or `rint` 0,
-  `floor` 1, a word starting with `tkreg` 2 (any case); another: `ERROR: regio_read_register():
-  float2int method <w> from file <name>, match not found` (standard output), 1. FS-258: a word of
-  1,000 bytes or more is kept whole (FreeSurfer writes past its buffer), noted. Returns 0.
+  `floor` 1, a word starting with `tkreg` 2 (all in any case); another (the method then -1):
+  `ERROR: regio_read_register(): float2int method <w> from file <name>, match not found` (standard output), 1. FS-258:
+  a word of 1,000 bytes or more is kept whole (FreeSurfer writes past its buffer), noted. Returns 0.
 - `errno`: glibc's `perror` leaves it as it was once standard error has been written to (an
   unoriented standard error open for writing only gets EINVAL from glibc's internal `fdopen`; a port follows
   the first case, and the open probe makes standard error byte-oriented before each call, §47).

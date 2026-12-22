@@ -63,6 +63,7 @@ pub mod register;
 pub mod slots;
 pub mod swapbuf;
 pub mod tags;
+mod tailgz;
 pub mod tsv;
 pub mod xfmfile;
 pub mod znz;

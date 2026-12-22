@@ -68,6 +68,8 @@ enum Src {
     File(File),
     /// A folder opened for reading: its reads fail with `EISDIR`.
     Dir,
+    /// Bytes already read, and the place in them.
+    Memory(Vec<u8>, usize),
 }
 
 impl Src {
@@ -81,6 +83,12 @@ impl Src {
                 }
             },
             Src::Dir => Err(EISDIR),
+            Src::Memory(b, at) => {
+                let n = buf.len().min(b.len() - *at);
+                buf[..n].copy_from_slice(&b[*at..*at + n]);
+                *at += n;
+                Ok(n)
+            }
         }
     }
 }
@@ -344,6 +352,29 @@ const FAST_PIECE: usize = 64 * 1024;
 const AHEAD: usize = (WANT << 1) + 1;
 
 impl Reader {
+    fn new(src: Src) -> Reader {
+        Reader {
+            src,
+            size: 0,
+            inbuf: Vec::new(),
+            next_in: 0,
+            avail_in: 0,
+            out: Vec::new(),
+            x_next: 0,
+            x_have: 0,
+            how: How::Look,
+            gzip_seen: false,
+            eof: false,
+            past: false,
+            err: Err::Ok,
+            member: Member::new(),
+            errno: None,
+            fresh: true,
+            fast: None,
+            asked: Vec::new(),
+        }
+    }
+
     /// Where a read's bytes go: `to`, or nowhere (`len` of them passed over).
     fn read_or_pass(
         &mut self,
@@ -759,6 +790,20 @@ fn level_strategy(mode: &[u8]) -> (i32, i32) {
 }
 
 impl GzFile {
+    /// The file `name` read from the place `from` of its data on, when its compressed end alone gives what
+    /// follows that place ([`super::tailgz`]); the reads are those of the whole file from there.
+    pub(crate) fn from_the_end(name: &[u8], from: u64) -> Option<GzFile> {
+        let mut file = File::open(path_of(name)).ok()?;
+        let end = super::tailgz::tail(&mut file, from)?;
+        let mut r = Reader::new(Src::Memory(end, 0));
+        (r.fresh, r.gzip_seen, r.how) = (false, true, How::Copy);
+        (r.size, r.out) = (WANT, vec![0; WANT << 1]);
+        Some(GzFile {
+            inner: Inner::Read(Box::new(r)),
+            pos: from,
+        })
+    }
+
     /// `gzopen(name, mode)`: `r` reads (a folder too), `w` creates or truncates; the failure's
     /// `errno`.
     pub fn open(name: &[u8], mode: &[u8]) -> Result<GzFile, i32> {
@@ -779,26 +824,7 @@ impl GzFile {
                 }
             };
             return Ok(GzFile {
-                inner: Inner::Read(Box::new(Reader {
-                    src,
-                    size: 0,
-                    inbuf: Vec::new(),
-                    next_in: 0,
-                    avail_in: 0,
-                    out: Vec::new(),
-                    x_next: 0,
-                    x_have: 0,
-                    how: How::Look,
-                    gzip_seen: false,
-                    eof: false,
-                    past: false,
-                    err: Err::Ok,
-                    member: Member::new(),
-                    errno: None,
-                    fresh: true,
-                    fast: None,
-                    asked: Vec::new(),
-                })),
+                inner: Inner::Read(Box::new(Reader::new(src))),
                 pos: 0,
             });
         }

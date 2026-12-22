@@ -77,14 +77,15 @@ fn average_305(name: &[u8]) -> VolGeom {
 
 /// One value a `scanf` call converted.
 #[derive(Clone, Debug, PartialEq)]
-enum Got {
+pub(crate) enum Got {
     D(i32),
     F(f32),
+    L(f64),
     S(Vec<u8>),
 }
 
 /// One `scanf` call (§21, `specs/freesurfer-maths.md` §18.1) of a format of white space,
-/// ordinary characters and the conversions `%d`, `%f`, `%s` (`%*s` read and dropped): the values
+/// ordinary characters and the conversions `%d`, `%f`, `%lf`, `%s` (`%*s` read and dropped): the values
 /// converted, in order, up to the first failure. White space just before a conversion is the
 /// conversion's own skip.
 fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
@@ -111,6 +112,10 @@ fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
             let got = match fmt.get(j) {
                 Some(b'd') => call.d(p, s).map(Got::D),
                 Some(b'f') => call.f(p, s).map(Got::F),
+                Some(b'l') => {
+                    j += 1;
+                    call.lf(p, s).map(Got::L)
+                }
                 _ => call.s(p, s, None).map(Got::S),
             };
             let Some(got) = got else { break };
@@ -129,7 +134,7 @@ fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
 }
 
 /// `sscanf(line, fmt, ...)`.
-fn sscanf(p: &mut Process, line: &[u8], fmt: &[u8]) -> Vec<Got> {
+pub(crate) fn sscanf(p: &mut Process, line: &[u8], fmt: &[u8]) -> Vec<Got> {
     let mut s = CStream::new(line.to_vec());
     scanf(p, &mut s, fmt)
 }

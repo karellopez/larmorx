@@ -171,7 +171,10 @@ impl Process {
             ftype::NII => self.nii_read(&a.file, volume),
             ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
             ftype::ANALYZE | ftype::ANALYZE4D => self.analyze_read(&a.file, volume),
-            ftype::COR if self.no_cor_info(&a.file) => Ok(None),
+            ftype::COR => self.cor_read(&a.file, volume),
+            ftype::BSHORT => self.bvolume_read(&a.file, volume, types::SHORT),
+            ftype::BFLOAT => self.bvolume_read(&a.file, volume, types::FLOAT),
+            ftype::BHDR => self.bhdr_read(&a.file, volume),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
                 m.extend_from_slice(type_to_string(k));
@@ -182,27 +185,6 @@ impl Process {
                 Ok(None)
             }
         }
-    }
-
-    /// A folder taken for a COR volume whose `COR-.info` does not open: the reader's error (§42),
-    /// `errno` 0 (observed). The rest of the COR reader is not built yet.
-    fn no_cor_info(&mut self, folder: &[u8]) -> bool {
-        if !std::fs::metadata(crate::files::path_of(folder)).is_ok_and(|m| m.is_dir()) {
-            return false;
-        }
-        let mut info = folder.to_vec();
-        if !info.ends_with(b"/") {
-            info.push(b'/');
-        }
-        info.extend_from_slice(b"COR-.info");
-        if super::CFile::open(&info, b"r").is_ok() {
-            return false;
-        }
-        self.errno = 0;
-        let mut m = b"corRead(): can't open file ".to_vec();
-        m.extend_from_slice(&info);
-        self.error_printf(codes::BAD_FILE, &m);
-        true
     }
 
     /// `nan_inf_check(mri)` (§42): whether a float volume holds no infinite and no NaN voxel (the

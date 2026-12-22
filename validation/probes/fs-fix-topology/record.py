@@ -236,6 +236,13 @@ def main(argv: list[str] | None = None) -> int:
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    sec = default["seconds"]
+    timed = (
+        f"; the port {sec['port']:.1f} s against FreeSurfer's {sec['official']:.1f} s on the "
+        f"{sec['steps']} steps whose official run was not served by the oracle-output cache"
+        if sec["steps"]
+        else " (the official runs served by the oracle-output cache: not timed)"
+    )
     lines = [
         "# Validation: FreeSurfer's `mris_fix_topology` (replica)",
         "",
@@ -277,10 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         "the official program against the port, one thread): "
         f"**{default['reproduce_same']} of {default['steps']}** the same with `reproduce` (exit "
         "status, messages and the four outputs), the outputs the same in the default mode too on "
-        f"{default['fix_outputs_same']}; the port "
-        f"{default['seconds']['port']:.1f} s against FreeSurfer's "
-        f"{default['seconds']['official']:.1f} s on the {default['seconds']['steps']} steps whose "
-        "official run is timed (one after the other, other work beside).",
+        f"{default['fix_outputs_same']}{timed}.",
         "",
         "## Golden cases",
         "",

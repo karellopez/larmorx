@@ -118,7 +118,8 @@ The file opened (not opened: `readNIFTYREG Error opening <name>` on standard err
 folder opens and reads as empty). The matrix starts as the identity. While the file's end has not
 been met: 3D, four numbers into the row (a row at a time, rows 1 to 4, then stop); 2D, three numbers
 into columns 1, 2 and 4 of the row (rows 1 and 2, then stop). The numbers are read as C++ reads a
-`float` (§7). The array's matrix is the inverse of that matrix (a matrix that cannot be inverted:
+`float` (§7), each into the variable of its place in the row: a number that is not read keeps what that place held in
+the row before (FS-1163). The array's matrix is the inverse of that matrix (a matrix that cannot be inverted:
 FS-1164). Then both headers (`ERROR readNIFTYREG: ...`) and both geometries. The array: `sigma` 1,
 its centre 0.
 
@@ -129,7 +130,10 @@ status 1). When neither volume has more than one voxel along every axis, the pla
 are one voxel wide, else y when both are one high, else z when both are one deep, else `ERROR
 readITK: 2D images but plane does not agree. <target>` on standard error, status 1. The file opened
 (`ERROR readITK:  opening <name>`, two blanks). Then, while the end of the file has not been met:
-lines starting with `#` are skipped whole; a word is read:
+lines starting with `#` are skipped whole, at the start of the file and after another such line only (after a section
+the new line that ends its last number is still to be read, so a comment there is read as a word: `ERROR readITK: #
+unknown!`, status 1, in both modes: the only comment ITK writes there is `#Transform 1` before a second transform, which
+this reader could not combine with the first; a comment that is the file's last line: FS-1161); a word is read:
 - `Transform:` and the next word, printed `Transform: <word>`; `AffineTransform_double_2_2` makes
   the transform 2D; any word but that, `AffineTransform_double_3_3` and
   `MatrixOffsetTransformBase_double_3_3` prints `ERROR readITK: Transform type unknown!`, status 1;
@@ -139,7 +143,9 @@ lines starting with `#` are skipped whole; a word is read:
   row's first two columns, negated; its translation `(-t1, -t2, t3)` (LPS to RAS). 2D: six numbers:
   two rows of two into the plane's rows and columns (the plane's first axis after the flat one;
   rows and columns `1+o1`, `2+o1+o2`, with `o1` 1 for a flat x, `o2` 1 for a flat y), then the
-  translation, negated, into column 4 of those rows.
+  translation, negated, into column 4 of those rows. Before any `Parameters:` the matrix used is the identity while `R`
+  and `t` are all zeros (a file whose only section is `FixedParameters: 1 2 3` gives the identity with the translation
+  `(-1, -2, 3)`).
 - `FixedParameters:`. 3D: three numbers, the centre `f`; then `t_i = t_i + f_i - sum_j R_ij f_j`
   in `float` (each operation rounded, in that order: `t_i + f_i`, then each product subtracted for
   `j` = 1, 2, 3), and the translation column `(-t1, -t2, t3)`. 2D: two numbers; either not 0:
@@ -153,16 +159,17 @@ FS-1162, FS-1163.
 
 Both headers first (`ERROR readVOX: ...`), both geometries, then the file opened (`readVOX error
 opening <name>` on standard error, status 1): four rows of four numbers into a matrix of zeros
-(rows 1 to 4, stopping at the end of the file). With `V` the source's voxel-to-RAS matrix (its
-geometry's, `freesurfer-mri.md`), the array's matrix is the inverse of `V (M V^-1)`, the products
-`MatrixMultiplyD`'s (in `double`), the inverse written into the array's matrix (FS-1164).
+(rows 1 to 4, stopping at the end of the file; a number that is not read as in §2.4). With `V` the source's
+voxel-to-RAS matrix (its geometry's, `freesurfer-mri.md`), the array's matrix is the inverse of `V (M V^-1)`, the
+products `MatrixMultiplyD`'s (in `double`), the inverse written into the array's matrix (FS-1164).
 
 ## 3. The geometry options
 
 In this order: the source conformed (`--srcconform*`), then up- or downsampled (`--srcupsample`
 before `--srcdownsample`: only the first given of the two kinds applies), then the target's.
 
-- **Conformed** (`conformGeom`): none of `-min`, a size other than 0, `-dc`: `ERROR: conformGeom():
+- **Conformed** (`conformGeom`; the size starts at 1 mm, so `--srcconform` alone and `--srcconform-dc` alone conform to
+  1 mm): none of `-min`, a size other than 0 (`--srcconform-size 0` makes it 0), `-dc`: `ERROR: conformGeom():
   all conform options are False` and nothing changed. With `-min` the size and width are
   `MRIfindMinSize`'s, else the width is `MRIfindRightSize`'s for the size (§49). The geometry gets
   the width along every axis and the size as every voxel size. Without `-dc` the direction cosines
@@ -242,9 +249,10 @@ A number read from the NiftyReg, ITK and voxel-space files is C++'s `float` extr
 locale: white space skipped (the end of the file there: the stream's end and failure, the variable
 unchanged); an optional sign; digits with at most one `.`; an exponent (`e` or `E`, after at least
 one digit, an optional sign, digits); that text converted whole, correctly rounded (`1e`, `.`, `-`
-fail: the variable becomes 0); beyond `float`'s range: `FLT_MAX` with its sign, a failure. After a
-failure every later read takes nothing. A word is read up to white space. The numbers written are
-`%.<p>g` of the `float` widened to `double`.
+fail: the variable becomes 0); beyond `float`'s range: `FLT_MAX` with its sign, a failure. A number beyond the range
+or lost below it (0 or subnormal) leaves `errno` at 34 (`ERANGE`), the read of a folder at 21 (`EISDIR`): the next
+error message shows them. After a failure every later read takes nothing. A word is read up to white space. The
+numbers written are `%.<p>g` of the `float` widened to `double`.
 
 ## 8. The defects (`larmorx_core::defects`)
 
@@ -254,9 +262,9 @@ failure every later read takes nothing. A word is read up to white space. The nu
 | FS-1160 | `--srcconform-size` and `--trgconform-size` do not step over their value: the reading stops at it (FS-1170's rule) and the options after it are ignored | the value stepped over | FreeSurfer's |
 | FS-1161 | the ITK reader takes the end of a file after white space as a repeat of the last word read (the line's numbers then all fail, keeping their values): a last `FixedParameters:` applies the centre again, a last `Parameters:` writes its last three numbers into every row, a last `Transform:` prints `Transform: Transform:` and ends as unknown, a last comment ends as unknown | the reading ends there (a file with no section keeps FreeSurfer's) | the repeat |
 | FS-1162 | the ITK reader given a number that is not one before the end: it repeats the line for ever | `ERROR readITK: cannot read <name>: a number of <section> is not a number (...)` on standard error, status 1 | the same |
-| FS-1163 | the NiftyReg, ITK and voxel-space readers given fewer numbers than they need or text that is not a number: a number not read keeps the value read before it; one before any number is memory contents | `ERROR <reader>: cannot read <name>: a number is missing or is not a number`, status 1 | the values kept; memory contents as 0 |
+| FS-1163 | the NiftyReg, ITK and voxel-space readers given fewer numbers than they need or text that is not a number: a number not read keeps the value read before it at its own place (a row's first, second, third or fourth number, a variable each; the ITK reader's are three for the whole file); one before any number is memory contents | `ERROR <reader>: cannot read <name>: a number is missing or is not a number`, status 1 | the values kept; memory contents as 0 |
 | FS-1164 | a matrix that cannot be inverted (the three readers, `--invert`, the three writers): FreeSurfer goes on without it: `MatrixPrint: mat = NULL!` and a crash where it is written (the output file created empty), `lta_convert successful.` when nothing is written; `--invox`: the inverse's leftovers, silently | `ERROR <step>: the matrix cannot be inverted`, status 1 | FreeSurfer's way, 139 where it crashes |
-| FS-1165 | `--infsl` and `--inreg` of a file that does not read, an `.lta` without a transform: a crash after both headers | `ERROR <reader>: cannot read <name>`, status 1 | 139 |
+| FS-1165 | `--infsl` and `--inreg` of a file that does not read: a crash after both headers. An `.lta` of 0 transforms: the first transform is memory contents: a crash, or `MatrixPrint: mat = NULL!` and FS-1164's way (status 0 when nothing is written) | `ERROR <reader>: cannot read <name>`, status 1 | 139; an `.lta` of 0 transforms as one without a matrix, noted (memory contents: counted, not compared) |
 | FS-1166 | a downsampling factor of 0 (a division by 0, 136), factors below 1 or making a size pass 2^31 (sizes of 0 or below), a downsampling factor that does not divide (its ERROR, the geometry unchanged, status 0) | `ERROR: lta_convert: the <up/down>sample factor must be at least 1 ...` on standard error, or the ERROR line then status 1 | FreeSurfer's |
 | FS-1167 | `-dc` on an orientation without an axis of each kind (`???` for a geometry whose RAS is not valid, or two axes with one main direction): reads past its arrays | `ERROR: lta_convert: the geometry's orientation <ostr> does not give each axis its own main direction ...` on standard error, status 1 | the missing elements read as 0 |
 | FS-1168 | a subject of 1,024 bytes or more is copied past the array's room (memory corruption; a few thousand bytes crash) | the whole subject | the same |

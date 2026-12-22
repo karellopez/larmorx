@@ -576,8 +576,9 @@ written as a tag with a length (**(observed)**: 0, 5).
   length's low 32 bits as an unsigned number (-1 shows 4294967295, 2^32 + 5 shows 5); by default the length itself,
   `reproduce` the low bits. FS-178: FreeSurfer needs memory for the whole length before reading, so a length beyond
   the machine's memory ends it even when the file holds a few bytes. Both modes read what the file holds without
-  holding the whole length (a note where the length was larger than what the file held): only a negative length ends
-  the program in either mode.
+  holding the whole length (a note where the length was larger than what the file held). A negative length ends the
+  program in either mode; with `reproduce` so does one of 2^47 bytes and more, which no machine grants (relay 42: the
+  same status 254 and message with 4 and 64 GiB **(observed)**, by the clean room, on `mri_info` of a damaged volume).
 - **`TAGread(fp, buf, len)`**: `len` bytes into the caller's buffer (a negative length, as C's
   unsigned size, or one of 2^47 bytes and more, leaves the stream's error flag set and `errno` 14, `EFAULT`: the system refuses the read,
   and only the bytes the stream's own buffer held reach the caller; a length between the file's rest and 2^47 gives what
@@ -2215,9 +2216,11 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
   `floor` 1, a word starting with `tkreg` 2 (all in any case); another (the method then -1):
   `ERROR: regio_read_register(): float2int method <w> from file <name>, match not found` (standard output), 1. FS-258:
   a word of 1,000 bytes or more is kept whole (FreeSurfer writes past its buffer), noted. Returns 0.
-- `errno`: glibc's `perror` leaves it as it was once standard error has been written to (an
-  unoriented standard error open for writing only gets EINVAL from glibc's internal `fdopen`; a port follows
-  the first case, and the open probe makes standard error byte-oriented before each call, §47).
+- `errno`: glibc's `perror` leaves it as it was once standard error has been written to. When nothing has been written
+  on standard error yet and it is open for writing only (a pipe, `2> file`), `perror` leaves 22 (`EINVAL`), which the
+  next error message shows (`lta_convert --inreg missing.dat`: `error: Invalid argument` first **(observed)**, by the
+  clean room). The library's functions follow the first case (the open probe makes standard error byte-oriented before
+  each call, §47); a program follows the second when `perror`'s line is its first on standard error.
 
 ## 47. Validation plan (part 6, black box)
 
@@ -5374,10 +5377,11 @@ component starts with `COR-`.
 
 **Reading** (`mri_read(name, 0 or -1, ...)`; `MRIreadHeader` without voxels):
 
-- The folder: the name itself when it is a folder; else the name up to its last `/` (the name's final
-  character not looked at; no `/`: the empty name). `stat` failing: `corRead(): can't stat <name>`;
-  not a folder: `corRead(): <name> isn't a directory` (both `ERROR_BADFILE`, `errno` 0, no volume). A
-  `/` is added when the folder's name does not end with one. `COR-.info` that does not open:
+- The folder: the name must exist (`stat` failing: `corRead(): can't stat <name>`). It is the folder when it is one;
+  else the name up to its last `/` (the name's final character not looked at; no `/`: the empty name) is, checked
+  again: the same message with that name, or `corRead(): <that name> isn't a directory` (all `ERROR_BADFILE`, `errno`
+  0, no volume). So `<folder>/COR-001` reads the folder only when that slice exists. A `/` is added when the folder's
+  name does not end with one. `COR-.info` that does not open:
   `corRead(): can't open file <folder>/COR-.info`.
 - The header, line by line (lines of up to 1,023 bytes; a longer line is read as several): a line is
   taken by its first characters, in this order: `imnr0 `, `imnr1 `, `ptype `, `x `, `y ` (integers),
@@ -5414,7 +5418,8 @@ component starts with `COR-`.
   the floats times 1,000 in `float`; the file name the name given; TR, TE, TI, flip angle, cosines,
   centre, `ras_good_flag` as read.
 - **The transform** (a non-empty `xform`/`transform` word): its name is the word when it starts with
-  `/`, else `<name>/<word>` (cut to 1,023 bytes after `corRead: Truncation on line 1699` on standard
+  `/`, else `<name>/<word>` with the name as the caller gave it, not the folder (a name `<folder>/COR-001` therefore
+  finds no transform beside the slices), (cut to 1,023 bytes after `corRead: Truncation on line 1699` on standard
   error); that file not existing: `<name>/../transforms/talairach.xfm`, and when that does not exist
   either `can't find talairach file '<that>'` on standard output (the transform name stays the first
   one). An existing file is read with MINC's `.xfm` reader (§ on `input_transform_file`): the
@@ -5464,9 +5469,10 @@ type by the extension `bshort`, `bfloat` (exactly, after the last `.`) or `bhdr`
 **The stem** (reading): the name after its last `/` (the folder before it; no `/`: `.`; a name in the
 root folder, `/<stem>...`: FreeSurfer reads it from the working folder, FS-670; `fix` reads it from
 `/`), its extension removed when it is exactly `.bshort` or `.bfloat`, then cut at its last `_` when
-that `_` is its last character or the fourth from its end (`<stem>_000`, `<stem>_`). An empty stem:
-`decompose_b_fname(): bad bshort/bfloat file specifier "<name>"` (`ERROR_BADPARM`), no volume. The
-bhdr type reads `<stem>_000.bfloat` when it exists and is readable, else `<stem>_000.bshort` (`<stem>`
+that `_` is its last character or the fourth from its end (`<stem>_000`, `<stem>_`). Nothing after the last `/`:
+`decompose_b_fname(): bad bshort/bfloat file specifier "<name>"` (`ERROR_BADPARM`), no volume; a stem that is empty
+only after the removals (`<folder>/.bshort`, `<folder>/_000.bshort`) is used: the files are `<folder>/_000.hdr`, ....
+The bhdr type reads `<stem>_000.bfloat` when it exists and is readable, else `<stem>_000.bshort` (`<stem>`
 the name without its last `.` part), as float or short; neither: `ERROR: bvolumeRead: type (-1) is not
 short or float` on standard error (another type the same message with it), no volume.
 
@@ -5479,7 +5485,8 @@ short or float` on standard error (another type the same message with it), no vo
   `image_ti: `, `flip_angle` (the ten characters alone decide; a double), `top_left_r: ` ...
   `top_left_s: `, `top_right_r: ` ... , `bottom_right_r: ` ... , `normal_r: `, `normal_a: `, `normal_s: `
   (floats; the normal is the slice axis); each `sscanf("%*s <conversion>")`; others ignored). Unset
-  extents are 1 (and the frames 1), the corners 0. FS-668: a last line without a newline is ignored by
+  extents are 1 (and the frames 1), the corners 0, the slice size 1, the slice axis (0, 1, 0) component by component,
+  TE, TI and the flip angle 0. FS-668: a last line without a newline is ignored by
   FreeSurfer (`fix` reads it, noted). FS-669: a line that starts with a NUL byte is ignored (FreeSurfer
   reads, and may change, the byte before its line buffer). FS-661: a geometry file that opens but cannot
   be read (a folder) makes FreeSurfer print `read_bhdr(): could not read file` for ever; larmorx prints
@@ -5532,7 +5539,10 @@ refuses it: `MRIwriteType(): <name> is not a .bhdr name`, `ERROR_BADPARM`):
   frame table of one frame and is freed at the end as if it had one for each: memory contents, the
   program may crash after the files are written (larmorx: noted).
 - The stem: the name without `_<nnn>.bshort` or `_<nnn>.bfloat` (the `_` eleven characters from the
-  end, the name longer than eleven), and without a final `_<nnn>` (the `_` four from the end).
+  end, the name longer than eleven), or without a final `_<nnn>` (the `_` four from the end of the name given, the name
+  longer than four). One removal only, and no other ending is removed: `w/o.bshort` gives the stem `w/o.bshort` and
+  the files `w/o.bshort_000.hdr`, `w/o.bshort_000.bshort`; `w/o_000.bhdr` (written as `w/o_000_000.<ext>`) the stem
+  `w/o_000`.
   `INFO: bvolumeWrite: stem = <stem>` on standard output. `BFILE_LITTLE_ENDIAN` set: `INFO:
   BFILE_LITTLE_ENDIAN is set, so writing as little endian` and `swap = 0, order=1234, le=1234 be=4321,
   endian=1`, and the files little-endian; otherwise big-endian.

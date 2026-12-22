@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         "`fs_curvature_golden`: a ball of unit voxels' boundary, a rounder copy in quarter steps, "
         "a patch of it): recon-all's two calls, every output kind, the averaging and "
         "normalizations, `-mgz`, the thresholds, `-nbrs`, `-vnum`, `-distance`, `-p`, the "
-        "`-curvs` family, `-nparam`, the help, the version options, the errors and the missing "
+        "`-curvs` family, `-nparam`, `-param` on small maps, the help, the version options, the errors and the missing "
         "values (FS-1608); on every platform: "
         f"`reproduce` `{a.golden}`; the official program's value on the same inputs (`prog.py "
         f"--golden`, one thread): `{official}` "

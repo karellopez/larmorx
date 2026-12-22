@@ -4,23 +4,23 @@
   "rounds": 3,
   "medians": {
    "freesurfer": {
-    "ds000005-sub-01-classic lh white": 9.528130870079622,
-    "ds000005-sub-01-classic lh inflated": 38.067553435917944,
-    "ds000005-sub-01-classic rh white": 3.370262905023992,
-    "ds000005-sub-01-classic rh inflated": 41.62440691306256
+    "ds000005-sub-01-classic lh white": 2.038240425987169,
+    "ds000005-sub-01-classic lh inflated": 49.7103508298751,
+    "ds000005-sub-01-classic rh white": 1.855705196969211,
+    "ds000005-sub-01-classic rh inflated": 50.92822026787326
    },
    "port": {
-    "ds000005-sub-01-classic lh white": 12.305262156995013,
-    "ds000005-sub-01-classic lh inflated": 48.97271493403241,
-    "ds000005-sub-01-classic rh white": 2.489635969977826,
-    "ds000005-sub-01-classic rh inflated": 51.737550240941346
+    "ds000005-sub-01-classic lh white": 1.5383528620004654,
+    "ds000005-sub-01-classic lh inflated": 41.03472794499248,
+    "ds000005-sub-01-classic rh white": 1.693955915980041,
+    "ds000005-sub-01-classic rh inflated": 37.72444458003156
    }
   },
   "total": {
-   "freesurfer": 92.59035412408412,
-   "port": 115.5051633019466
+   "freesurfer": 104.53251672070473,
+   "port": 81.99148130300455
   },
-  "port_faster_every_call": false,
+  "port_faster_every_call": true,
   "exits_ok": true
  },
  "4": {
@@ -28,23 +28,23 @@
   "rounds": 3,
   "medians": {
    "freesurfer": {
-    "ds000005-sub-01-classic lh white": 2.3678055619820952,
-    "ds000005-sub-01-classic lh inflated": 37.75483729317784,
-    "ds000005-sub-01-classic rh white": 2.5626522779930383,
-    "ds000005-sub-01-classic rh inflated": 34.987373834941536
+    "ds000005-sub-01-classic lh white": 1.8884045470040292,
+    "ds000005-sub-01-classic lh inflated": 40.15422862698324,
+    "ds000005-sub-01-classic rh white": 1.7798582720570266,
+    "ds000005-sub-01-classic rh inflated": 39.562858707038686
    },
    "port": {
-    "ds000005-sub-01-classic lh white": 2.2813450049143285,
-    "ds000005-sub-01-classic lh inflated": 42.155141555005684,
-    "ds000005-sub-01-classic rh white": 1.8378403449896723,
-    "ds000005-sub-01-classic rh inflated": 48.84182670107111
+    "ds000005-sub-01-classic lh white": 1.6115366211161017,
+    "ds000005-sub-01-classic lh inflated": 33.160981653956696,
+    "ds000005-sub-01-classic rh white": 1.502732465043664,
+    "ds000005-sub-01-classic rh inflated": 33.14885807898827
    }
   },
   "total": {
-   "freesurfer": 77.67266896809451,
-   "port": 95.1161536059808
+   "freesurfer": 83.38535015308298,
+   "port": 69.42410881910473
   },
-  "port_faster_every_call": false,
+  "port_faster_every_call": true,
   "exits_ok": true
  },
  "8": {
@@ -52,23 +52,23 @@
   "rounds": 3,
   "medians": {
    "freesurfer": {
-    "ds000005-sub-01-classic lh white": 3.511489205993712,
-    "ds000005-sub-01-classic lh inflated": 36.480157892918214,
-    "ds000005-sub-01-classic rh white": 4.97162355016917,
-    "ds000005-sub-01-classic rh inflated": 36.301427262835205
+    "ds000005-sub-01-classic lh white": 1.7177709329407662,
+    "ds000005-sub-01-classic lh inflated": 37.813720918027684,
+    "ds000005-sub-01-classic rh white": 1.496836671140045,
+    "ds000005-sub-01-classic rh inflated": 34.74014762090519
    },
    "port": {
-    "ds000005-sub-01-classic lh white": 2.5091864930000156,
-    "ds000005-sub-01-classic lh inflated": 49.32205099798739,
-    "ds000005-sub-01-classic rh white": 2.996662326157093,
-    "ds000005-sub-01-classic rh inflated": 53.470871824072674
+    "ds000005-sub-01-classic lh white": 1.3035129681229591,
+    "ds000005-sub-01-classic lh inflated": 29.113577445037663,
+    "ds000005-sub-01-classic rh white": 1.215476323850453,
+    "ds000005-sub-01-classic rh inflated": 29.03633013810031
    }
   },
   "total": {
-   "freesurfer": 81.2646979119163,
-   "port": 108.29877164121717
+   "freesurfer": 75.76847614301369,
+   "port": 60.668896875111386
   },
-  "port_faster_every_call": false,
+  "port_faster_every_call": true,
   "exits_ok": true
  }
 }

@@ -1,0 +1,9 @@
+mar 22 dic 2026 12:41:01 CET
+load before: 26.19 32.98 43.91 87/1950 349141
+binary: bin-mrisp
+TOTAL t1: 8 calls; FreeSurfer 6.99 s, port 6.69 s; every call faster False; exits ok True
+TOTAL t4: 8 calls; FreeSurfer 5.95 s, port 5.70 s; every call faster False; exits ok True
+TOTAL t8: 8 calls; FreeSurfer 5.74 s, port 5.54 s; every call faster False; exits ok True
+EXIT 0
+mar 22 dic 2026 12:44:05 CET
+load after: 25.12 30.09 40.90 22/1881 542193

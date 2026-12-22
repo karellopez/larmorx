@@ -20,6 +20,8 @@ diagnostic vertex, which FreeSurfer's licence check takes as a diagnostic level:
 - `prog.py --time <larmorx-freesurfer> [--rounds N] --json <out>`: recon-all's two calls on the runs timed (both
   hemispheres), FreeSurfer's program (run directly, uncached) and the port alternating in each round at 1, 4 and 8
   threads, each call's median, summed.
+- `sampling.py`: the sampled distances (`-distances`, `mris_sphere`'s and `mris_register`'s too) on many random small surfaces,
+  the surface library's functions of the official build against the port's (`SAMPLING-PASS`).
 - `record.py`: the validation record `docs/validation/freesurfer-mris-curvature.{json,md}` from those outputs, the
   replays' summary lines and the memory test's printed lines; run it from a clean commit.
 - `crates-freesurfer/larmorx-freesurfer-cortex/examples/fs_curvature_stages.rs`: the port's stage times on recon-all's

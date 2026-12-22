@@ -1,0 +1,5 @@
+talairach_avi --i in.mgz --log
+exit 1
+--- standard output
+ERROR: flag --log requires one argument
+--- standard error

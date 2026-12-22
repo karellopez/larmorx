@@ -14,7 +14,8 @@ standalone program.
 Python programs are run here, after Rust has read the options: ``larmorx sdcflows sdcflows ...``
 is sdcflows' BIDS app (:func:`larmorx.sdcflows.run_app`) and ``larmorx nipype run ...`` nipype's
 interface runner (:func:`larmorx.nipype.run`), with the options in their environment; the
-standalone binary lists them and says they need this package.
+standalone binary lists them and says they need this package. Data that a command needs and that
+larmorx downloads (FreeSurfer's atlases) are fetched here too, before it runs.
 """
 
 import sys
@@ -54,8 +55,25 @@ def run(argv: Sequence[str], *, implementation: str | None = None) -> int:
     if program is not None:
         family, tool, args, environment = program
         return _python_program(family, tool, args, implementation, environment, _program_name(argv))
+    needed = _core.cli_data_needed(argv)
+    if needed is not None:
+        _fetch_data(*needed)
     code, _, _ = _core.cli_main(argv, _search_dirs(), implementation, stream=True)
     return code
+
+
+def _fetch_data(what: str, folder: str, files: list[tuple[str, str, int, str]]) -> None:
+    """Fetches the data a command needs before it runs (FreeSurfer's atlases, at their first use),
+    saying so on standard error. When that fails the command runs all the same: it says which
+    files are missing and ends as it does without them."""
+    from larmorx import _fetch
+
+    try:
+        _fetch.fetch(
+            what, folder, files, say=lambda line: print(f"larmorx: {line}", file=sys.stderr)
+        )
+    except _fetch.FetchError as e:
+        print(f"larmorx: {str(e).splitlines()[0]}", file=sys.stderr)
 
 
 def _program_name(argv: Sequence[str]) -> str:

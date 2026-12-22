@@ -142,7 +142,9 @@ def commands(repo: Path) -> list[tuple[str, str]]:
         if "::" in ref:
             crate = ref.split("::")[0].replace("_", "-")
             src = repo / "crates" / crate / "src"
-            files = [src / "cli/mod.rs", src / "cli.rs"]
+            # (a family of several crates has its list in a module of larmorx-cli: freesurfer)
+            own = repo / "crates/larmorx-cli/src" / f"{ref.split('::')[0]}.rs"
+            files = [src / "cli/mod.rs", src / "cli.rs", own]
             tools = None
             for f in files:
                 if f.is_file():

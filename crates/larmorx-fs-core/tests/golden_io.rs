@@ -171,6 +171,30 @@ const GOLDEN: &[(&str, &str)] = &[
         "mat5w.reproduce",
         "927fac89339eb29a2c36cfd90be44b17c93e43cc2f8cf7792129ef26c038c9c6",
     ),
+    (
+        "mat5r.fix",
+        "6be32742a674357e8453d3278c7ed30778af1b7aef6a8de94e7e50778595dd1a",
+    ),
+    (
+        "mat5r.reproduce",
+        "f271b59987dcd4ffa127edf0c5374f68e195642be9d1038531e35c60f1ea771b",
+    ),
+    (
+        "mgh6.fix",
+        "7ae36ab7dd5bc4ae270ffa3f5ac02e096a30190bcdc10897162376fdd04bcf2e",
+    ),
+    (
+        "mgh6.reproduce",
+        "8c6820853f355bd105376dbaccd8e96536a187df60fd28d8e12bbe80c88f025a",
+    ),
+    (
+        "reg6.fix",
+        "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
+    ),
+    (
+        "reg6.reproduce",
+        "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -1788,6 +1812,193 @@ fn mat5r(g: &mut G) -> Vec<String> {
     v
 }
 
+/// A case file's entry: `F`, or `G` (compressed) with its last `cut` bytes removed.
+fn case_file(name: &str, b: &[u8], gz: bool, cut: i64) -> String {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b)[1..].to_owned();
+    if gz {
+        format!("G{}:{cut}:{}+0:{}", hex(name.as_bytes()), b.len(), hex(b))
+    } else {
+        format!("F{}:{}+0:{}", hex(name.as_bytes()), b.len(), hex(b))
+    }
+}
+
+/// §43 and §44: MGH and MGZ volumes of every type, with and without the RAS flag, 1 to 3 frames,
+/// scan parameters and tags of most kinds, some cut; read whole, by frames, by their header, with
+/// frames and formats after the name.
+fn mgh6(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..160 {
+        let e = [g.int(1, 3), g.int(1, 3), g.int(1, 3), g.int(1, 3)];
+        let kind = [0, 1, 3, 3, 4, 6, 7, 10, 2, 9][g.int(0, 9) as usize];
+        let version = [1, 257, 513][g.int(0, 2) as usize];
+        let flag = g.int(-1, 2);
+        let mut b: Vec<u8> = [version, e[0], e[1], e[2], e[3], kind, g.int(0, 9)]
+            .iter()
+            .flat_map(|x| (*x as i32).to_be_bytes())
+            .collect();
+        b.extend((flag as i16).to_be_bytes());
+        if flag > 0 {
+            for _ in 0..15 {
+                b.extend(fbit(g).to_be_bytes());
+            }
+        }
+        b.resize(284, 0);
+        let bpv = match kind {
+            0 => 1,
+            4 | 10 => 2,
+            2 | 7 => 8,
+            _ => 4,
+        };
+        let frames = if kind == 6 { 9 } else { e[3] };
+        let words = e[0] * e[1] * e[2] * frames * bpv;
+        if kind == 3 && !g.one_in(4) {
+            for _ in 0..words / 4 {
+                b.extend((g.int(-300, 300) as f32).to_be_bytes());
+            }
+        } else {
+            b.extend((0..words).map(|_| g.int(0, 255) as u8));
+        }
+        for _ in 0..5 {
+            b.extend(fbit(g).to_be_bytes());
+        }
+        let text = |g: &mut G, b: &mut Vec<u8>, t: i32| {
+            let n = g.int(1, 12);
+            b.extend(t.to_be_bytes());
+            b.extend((n + 1).to_be_bytes());
+            b.extend((0..n).map(|_| b'a' + g.int(0, 25) as u8));
+            b.push(0);
+        };
+        for _ in 0..g.int(0, 4) {
+            match g.int(0, 6) {
+                0 => text(g, &mut b, 3),
+                1 => text(g, &mut b, 41),
+                2 => {
+                    b.extend(43i32.to_be_bytes());
+                    b.extend(4i64.to_be_bytes());
+                    b.extend(fbit(g).to_le_bytes());
+                }
+                3 => {
+                    let t = [33i32, 44, 14][g.int(0, 2) as usize];
+                    b.extend(t.to_be_bytes());
+                    b.extend(1600i64.to_be_bytes());
+                    let m: Vec<String> = (0..16).map(|_| g.int(-9, 9).to_string()).collect();
+                    let mut m = format!("Matrix {}", m.join(" ")).into_bytes();
+                    m.resize(1600, 0);
+                    b.extend(m);
+                }
+                4 => {
+                    b.extend(13i32.to_be_bytes());
+                    b.extend(12i64.to_be_bytes());
+                    b.extend((g.int(0, 3) as i32).to_be_bytes());
+                    b.extend((g.int(1, 5) as i32).to_be_bytes());
+                    b.extend(fbit(g).to_be_bytes());
+                }
+                5 => {
+                    // tag 31: the case's transform, or a missing file
+                    let name = g.pick(&["w/t.xfm", "w/no.xfm"]);
+                    b.extend(31i32.to_be_bytes());
+                    b.extend((name.len() as i64 + 1).to_be_bytes());
+                    b.extend_from_slice(name.as_bytes());
+                    b.push(0);
+                }
+                _ => {
+                    b.extend(12i32.to_be_bytes());
+                    for _ in 0..e[0] * e[1] * e[2] {
+                        b.extend((g.int(-5, 5) as i32).to_be_bytes());
+                    }
+                }
+            }
+        }
+        if g.one_in(8) {
+            b.truncate(g.int(24, b.len() as i64 - 1) as usize);
+        }
+        let gz = g.one_in(2);
+        let file = if gz { "w/a.mgz" } else { "w/a.mgh" };
+        let cut = if gz && g.one_in(8) { g.int(1, 12) } else { 0 };
+        let case = format!(
+            "{},{}",
+            case_file(file, &b, gz, cut),
+            case_file("w/t.xfm", xfm_text(g, false).as_bytes(), false, 0)
+        );
+        let pre = g.pick(&["", "", "+gdiag=10000 ", "+env=FS_MGZIO_USEVOXELBUFREAD=1 "]);
+        let after = g.pick(&["", "", "#0", "#1", "#0:1", "@mgh"]);
+        let name = io_cmd::hexbytes(format!("{file}{after}").as_bytes());
+        let plain = io_cmd::hexbytes(file.as_bytes());
+        v.push(match g.int(0, 4) {
+            0 => format!("{pre}mgr 1 {} {plain} {case}", g.int(-2, 1)),
+            1 => format!("{pre}mgr 0 -1 {plain} {case}"),
+            2 => format!("{pre}mrh -1 1 {name} {case}"),
+            _ => format!("{pre}mrd -1 1 {name} {case}"),
+        });
+    }
+    v
+}
+
+/// An `.xfm` text of one or two linear transforms; `odd`: at times cut or damaged.
+fn xfm_text(g: &mut G, odd: bool) -> String {
+    let mut s = "MNI Transform File\n% made by a test\n\n".to_owned();
+    for _ in 0..g.int(1, 2) {
+        s.push_str("Transform_Type = Linear;\n");
+        if g.one_in(4) {
+            s.push_str("Invert_Flag = True;\n");
+        }
+        s.push_str("Linear_Transform =");
+        for _ in 0..3 {
+            s.push('\n');
+            for _ in 0..4 {
+                s.push_str(&format!(" {}.{}", g.int(-9, 9), g.int(0, 999)));
+            }
+        }
+        s.push_str(";\n");
+    }
+    if odd {
+        if g.one_in(4) {
+            s.truncate(g.int(0, s.len() as i64 - 1) as usize);
+        } else if g.one_in(4) {
+            s = s.replacen("Linear;", g.pick(&["Bogus;", "Grid_Transform;", ";"]), 1);
+        } else if g.one_in(4) {
+            s = s.replacen(" 1", g.pick(&[" 1x", " nan", " inf", " 0x1p3"]), 2);
+        }
+    }
+    s
+}
+
+/// §45 and §46: `.xfm` files (whole, damaged, cut, missing) and `register.dat` files of every
+/// method word, some cut.
+fn reg6(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for k in 0..120 {
+        if k % 2 == 0 {
+            let name = g.pick(&["w/t.xfm", "w/t"]);
+            let text = xfm_text(g, true);
+            let asked = if g.one_in(8) { "w/no.xfm" } else { name };
+            v.push(format!(
+                "xfm {} {}",
+                io_cmd::hexbytes(asked.as_bytes()),
+                case_file(name, text.as_bytes(), false, 0)
+            ));
+        } else {
+            let mut s = format!("{}\n", g.pick(&["bert", "fsaverage", "s"]));
+            for i in 0..19 {
+                let x = g.int(-99, 99);
+                let end = if i < 3 || i % 4 == 2 { "\n" } else { " " };
+                s.push_str(&format!("{x}.{}{end}", g.int(0, 999)));
+            }
+            let words = ["", "round", "tkregister", "FLOOR", "rint", "other", "tkreg"];
+            s.push_str(g.pick(&words));
+            if g.one_in(4) {
+                s.truncate(g.int(0, s.len() as i64 - 1) as usize);
+            }
+            v.push(format!(
+                "rrr {} {}",
+                io_cmd::hexbytes(b"w/r.dat"),
+                case_file("w/r.dat", s.as_bytes(), false, 0)
+            ));
+        }
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -1798,7 +2009,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 19] = [
+    let groups: [(&str, Make); 21] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1818,6 +2029,8 @@ fn io_cases() {
         ("dcm4", dcm4),
         ("mat5w", mat5w),
         ("mat5r", mat5r),
+        ("mgh6", mgh6),
+        ("reg6", reg6),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

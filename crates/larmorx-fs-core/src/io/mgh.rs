@@ -338,9 +338,19 @@ impl Process {
         let mut one = vec![0u8; if tensor { slice } else { 0 }];
         let row = (w.max(0) as usize) * size;
         let slices = i64::from(m.nframes.max(0)) * i64::from(d.max(0));
+        let timing = self
+            .env
+            .is_set("FS_MGZIO_TIMING")
+            .then(std::time::Instant::now);
+        if timing.is_some() {
+            self.put_out(b"INFO: Environment variable FS_MGZIO_TIMING set\n");
+        }
         if self.env.is_set("FS_MGZIO_USEVOXELBUFREAD") {
             let ok = self.mgh_buffer(fp, &mut buffer, slice, slices, sizeof(kind), first, d)?;
             m.voxels = Some(buffer);
+            if ok {
+                self.mgh_time(timing, " (USEVOXELBUF)");
+            }
             return Ok(ok);
         }
         for k in 0..slices {
@@ -378,7 +388,23 @@ impl Process {
             }
         }
         m.voxels = Some(buffer);
+        self.mgh_time(timing, "");
         Ok(true)
+    }
+
+    /// `FS_MGZIO_TIMING`'s last line.
+    fn mgh_time(&mut self, start: Option<std::time::Instant>, how: &str) {
+        if let Some(t) = start {
+            let t = t.elapsed();
+            self.put_out(
+                format!(
+                    "Total time (mghRead) = {}.{:09} seconds{how}\n",
+                    t.as_secs(),
+                    t.subsec_nanos()
+                )
+                .as_bytes(),
+            );
+        }
     }
 
     /// `FS_MGZIO_USEVOXELBUFREAD`'s reading (§43): the frames slice after slice into the block
@@ -412,7 +438,7 @@ impl Process {
             if got != slice {
                 self.error_printf(
                     codes::BAD_FILE,
-                    format!("mghRead (FS_MGZIO_USEVOXELBUFREAD): could not read {slice} bytes per slice, read only {got} bytes").as_bytes(),
+                    format!("mghRead (FS_MGZIO_USEVOXELBUFREAD): could not read {slice} bytes per slice, read only {got} bytes\n").as_bytes(),
                 );
                 return Ok(false);
             }

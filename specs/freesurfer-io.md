@@ -573,7 +573,9 @@ written as a tag with a length (**(observed)**: 0, 5).
   holding the whole length (a note where the length was larger than what the file held): only a negative length ends
   the program in either mode.
 - **`TAGread(fp, buf, len)`**: `len` bytes into the caller's buffer (a negative length, as C's
-  unsigned size, reads to the end of the file); a caller's buffer smaller than `len` is its own
+  unsigned size, or one of 2^47 bytes and more, leaves the stream's error flag set and `errno` 14, `EFAULT`: the system refuses the read,
+  and only the bytes the stream's own buffer held reach the caller; a length between the file's rest and 2^47 gives what
+  the file holds, or less where the caller's memory ends: a clean room gives what the file holds, noted FS-178; item 357); a caller's buffer smaller than `len` is its own
   concern (the bytes beyond it are read and dropped here). Returns 0.
 - **`TAGwriteStart(fp, tag, &here, len)`**, **`znzTAGwriteStart`**: writes the tag number, sets
   `here` to the position after it (`ftell`; a compressed file's uncompressed position), writes the
@@ -797,7 +799,8 @@ starts with the tag number and, where the tag has one (§14), the data length it
 A reader of this part that meets the end of the file inside a number (fewer bytes than the number has, possibly none)
 completes it in FreeSurfer from the memory its earlier numbers left. By default the missing bytes are 0 and the
 defect is noted (FS-49 for §2's `freadInt` on a C stream, FS-167 for the other readers; FS-192 for the colour
-tables' end, §13). With `reproduce`, the missing bytes are FreeSurfer's where the rules below give them (the
+tables' end, §13). **A tag's own number** that the end of the file cuts, or that is not there at all (every ordinary file ends so), is
+never used: the readers return 0, and nothing is noted (item 358). With `reproduce`, the missing bytes are FreeSurfer's where the rules below give them (the
 defect's notice then ends its text, before larmorx's bracketed hint, with the words `as in FreeSurfer`), 0 elsewhere
 (memory contents, noted as such and without those words; once one number of a run of the program took memory
 contents, the defect's notice says memory contents). The rules
@@ -1992,7 +1995,8 @@ when it is set); FreeSurfer writes a NUL byte and a newline after the text of th
   it) lists frames.
 - A format named after `@` is one of `string_to_type`'s (§25); another: `mri_read(): unknown type
   '<text>'` + newline. Without `@`, an unknown type is found by the format probe (§26); none:
-  `mri_read(): couldn't determine type of file <name>` (the name with the directory, no newline).
+  `mri_read(): couldn't determine type of file <name>` (the name with the directory, no newline; `errno` is set to 0 first, so no
+  line of `errno` comes before it, item 348).
 - Frames: `<a>:<b>` or `<a>` (C's `strtol` of each piece, base 10; the pieces must be whole
   numbers: `mri_read(): bad start frame ('<a>')`, `bad end frame ('<b>')`, `bad frame ('<a>')`;
   `<a>:` alone: `bad frame specification ('<a>:')`; an empty `<a>` is 0); each kept in an `int`
@@ -2020,7 +2024,7 @@ frames the volume is returned. With frames:
   uchar, short, unsigned short, int, long and float (other types' voxels stay 0), then the check
   of the whole first volume.
 
-The check (`nan_inf_check`): a float volume with an infinite or NaN voxel (the first found with x
+The check (`nan_inf_check`; its message has no newline of its own, item 348): a float volume with an infinite or NaN voxel (the first found with x
 the outermost loop, then y, z, and the frame innermost) gives `nan_inf_check(): Inf at voxel
 <x>, <y>, <z>, <f>` or `NaN at voxel ...` (an error) and no volume.
 
@@ -2034,7 +2038,8 @@ takes for a COR folder (`corRead(): can't open file <directory>/COR-.info`, §10
 `MRIreadHeader` of a float volume with a frame list (`name#0:2`) crashes FreeSurfer (FS-255). The volume's name is the one
 `mri_read` was given: **with** the working directory in front when the name holds no `/` (for a given type too), where `MRIreadInfo` and
 `mri_read` keep the name as given; and a folder taken for COR without its `COR-.info` leaves `errno` 0 and one `/` before `COR-.info` in the message
-(**(observed)** by the clean room, relay 41, item 336; no group reaches a name without `/`).
+(**(observed)** by the clean room, relay 41, item 336; no group reaches a name without `/`). The numbers "item <n>" in this file are the
+library clean room's questions, answered here from its black-box runs and the source.
 `MRIreadInfo(name)`: `mri_read` without voxels; `MRIreadType(name, type)`: with them.
 
 ## 43. MGH and MGZ (`mghRead`)
@@ -2060,8 +2065,9 @@ type is read as before in both modes.
 - **The header alone:** a volume without voxels (`specs/freesurfer-mri.md` §4's header allocation; its messages
   for extents that are not above 0), then the data skipped: `frames x width x height x depth x bytes per
   voxel` bytes (64-bit arithmetic; an unknown type's size is -1), read in pieces of 1,024 bytes and
-  a last piece in a compressed file (FS-76: a last piece of 0 bytes, a volume without voxels,
-  divides by zero in FreeSurfer: no read, noted), passed over in a plain one (a negative count that
+  a last piece in a compressed file (FS-76: only a volume without voxels, 0 bytes in all, divides by zero in
+  FreeSurfer: no read, noted; a count that is a multiple of 1,024, as recon-all's 256³ bytes, is read as any other and is
+  **no** case of it, item 356), passed over in a plain one (a negative count that
   would go before the file's start fails: `errno` EINVAL, 22, and reading goes on where it was; the
   same for the data before a chosen frame). A negative count in a compressed file: the pieces of 1,024 bytes are none
   and the last piece's length is negative, which zlib refuses; every later read of the file then fails (no scan
@@ -2319,7 +2325,7 @@ count of 3, a table in the candidate's run and `Duplicate structure 3` in the re
 | FS-01 | a NUL byte and a newline after the text of an error (§40) | no NUL byte | FreeSurfer's | compared in `reproduce`; `fix` with a notice |
 | FS-49, FS-167 | numbers cut by the end of the file (§17.1; an MGH header cut in its sizes and type, §43) | the header: `mghRead(<name>, <frame>): read error`, no volume (rule B); other numbers §17.1's rule | reading goes on, the cut numbers as §17.1 says | slot lines: compared in `reproduce` where noted `as in FreeSurfer`, else allowed |
 | FS-55 | a volume of a type of no known size (bitmap, double complex, unknown numbers) allocated (§43) | `unsupported MRI data type: <type>`, status 1 | FreeSurfer's `could not allocate memory for slice 1 out of 1`, status 1 | compared in `reproduce`; `fix` with a notice |
-| FS-76 | a compressed skip whose last piece is 0 bytes divides by zero (§43) | no read | the same | allowed in both modes |
+| FS-76 | a compressed skip of 0 bytes (a volume without voxels) divides by zero (§43) | no read | the same | allowed in both modes |
 | FS-177 | a tag skip's message shows the length's low 32 bits (§11) | the length | FreeSurfer's | as FS-01 |
 | FS-178 | a tag length FreeSurfer allocates first and cannot (§11, §17, §44) | the skip's message and status 254, or the bytes the file has | the same | allowed in both modes |
 | FS-249 | a name of 1,024 bytes or more once the working directory is put before it (§41) | used whole | the same | allowed in both modes (no case builds one from the folder, §47.5) |
@@ -3411,7 +3417,7 @@ first read fails, no label, silently. Otherwise `LabelReadFrom`'s label, its nam
   space `TkReg`, tkregister coordinates, no transforms. With a subject, `SUBJECTS_DIR` must be set
   (its value is not used) and the subject is copied, the label's name left empty; without one, the
   name (cut at 1,023 bytes). Places that cannot be allocated (a negative `n`; FS-426): `<Progname>:
-  LabelAlloc(<name>) could not allocate 0-sized vector`, exit `ERROR_NOMEMORY`.
+  LabelAlloc(<name>) could not allocate 0-sized vector`, exit `ERROR_NOMEMORY` (`<name>` empty when none is given, item 360).
 - `LabelRealloc(label, n)`: no label: `LabelAlloc(n)` without names. `n` not above `max_points`:
   the label unchanged. Else `n` places, the new ones zeroed (vertex 0); places that cannot be
   allocated leave the label unchanged.
@@ -3460,7 +3466,8 @@ A control point is three `double`s.
   in that order), stored in a `float` 4 x 1 vector with 1, multiplied by the inverse (`float`
   matrix product), each of its first three values rounded by `nint` (round half away from zero;
   FS-12 beyond `int`); a voxel outside the volume is skipped; a voxel whose frame-0 value equals the
-  fill value is skipped; else it is set to the fill value (clipped and rounded to the volume's type)
+  fill value (both as `double`s: a fill value the volume's type cannot hold, 16,777,217 in a `float` volume, is never met and its voxels
+  count again at each point, item 359) is skipped; else it is set to the fill value (clipped and rounded to the volume's type)
   and counted. `nhits = <count>`. 0. A vox2ras that cannot be inverted ends the program in the
   product (`MatrixMultiply`'s message for a missing matrix).
 
@@ -4277,7 +4284,8 @@ of that name).
   float complex volume not written from the voxel block `[DEBUG] [<x> <y> <z> <frame>] real = <%f>, imag = <%f>` per
   voxel, `[DEBUG]
   mghWrite() fpos = <%-6lld> (after 4D data, before scan parameters)`, `[DEBUG] tr = <%.6f>, flip_angle
-  = <%.6f>, te = <%.6f>, ti = <%.6f>, fov = <%.6f>` and `[DEBUG] mghWrite() fpos = <%-6lld> (after scan
+  = <%.6f>, te = <%.6f>, ti = <%.6f>, fov = <%.6f>` (the flip angle is the volume's `double` as it is, not the `float` the
+  file takes: item 342) and `[DEBUG] mghWrite() fpos = <%-6lld> (after scan
   parameters, before TAG)`; positions are uncompressed byte counts.
 - The compressed stream: zlib's gzip file at its default level. The bytes a decompressor gets are
   the contract; the compressed bytes themselves may differ between deflate implementations (larmorx's
@@ -4476,11 +4484,13 @@ The file is compressed (gzip) when the name's last character is `z` (an empty na
   description `FreeSurfer Mar 14 2026` (the official build's date), the rest 0. A warp map (the
   volume's intent 3): `intent_code` 1006 (displacement vectors), `dim[0]` 5, `dim[4]` 1, `dim[5]` the
   frames, `[INFO] niiWrite(): MGZ_INTENT_WARPMAP => NIFTI_INTENT_DISPVECT, intent_code = 1006,
-  dimensions = {<dim[0]>, ..., <dim[7]>}`; a warp-field format other than 3 (RAS displacements) is
+  dimensions = {<dim[0]>, ..., <dim[7]>}` (before the orientation's `WARNING: bad orientation matrix ...`, item
+  344); a warp-field format other than 3 (RAS displacements) is
   converted first (`[INFO] niiWrite(): convert displacement from <f> to 3`): the conversion of warp fields is a later
   part's (fs.deform's); until it is built, a clean room refuses such a volume with a clear message of its own (FREE
   wording) and -1, and no group reaches it.
-- **The quaternion** (`qform_code` 1), from the direction cosines `R` (columns x, y, z), in `float`
+- **The quaternion** (`qform_code` 1; the official build adds two of the pairs below in the other order, `R21 + R12` and `R32 +
+  R23`, `R13 + R31` as written: it shows only when both are NaNs, the first one's payload is kept, item 343), from the direction cosines `R` (columns x, y, z), in `float`
   arithmetic with the constants and square roots in `double`: `det(R)` (as `R11 (R22 R33 - R32 R23) -
   R12 (R21 R33 - R31 R23) + R13 (R21 R32 - R31 R22)`, each product and difference rounded to float in
   that order); 0: `WARNING: bad orientation matrix (determinant = 0) in nifti1 file ...` and ` ...
@@ -4749,12 +4759,14 @@ name's last character is `z`, plain otherwise (a `.nii.Z` file is read as it is)
   size and code are read right after these 8 bytes (the extension's data are not skipped); `fix` skips
   `size - 8` bytes and ends when no 8 bytes are left before the voxel offset or the size is below 8.
   Code 14 (FreeSurfer's): the RAS flag 1 (`[DEBUG] ... processing NIFTI_ECODE_FREESURFER ...`); 4
-  bytes: an endian mark, the intent (16 bits, big-endian), the MGH version; the volume's intent and its
+  bytes: an endian mark, the intent (16 bits, big-endian, **unsigned**: `ff ff` is 65,535, item 346), the MGH version; the volume's intent and its
   version `(intent << 8) | version` (with `DIAG_INFO`: `[DEBUG] __readFSniiextensionHeader(): <four
   bytes %02x>`, `... intent swapped byte order (<b1> <b2>) => (<b2> <b1>)`, `... intent = <i>, mgh version
   = <v>, mri->version = <n>`, `[DEBUG] __niiReadHeaderextension(): version = <n>, intent = <i>
   (<name>)`); then §16's tags in the extension's form with `size - 12` bytes of tags, the RAS transform
-  tag read into a copy of the geometry found so far; the end.
+  tag read into a copy of the geometry found so far; the end. The first tag is read whatever `size - 12` gives; from the second on the
+  tags stop when fewer than 12 bytes are left, and with the line `[DEBUG] MRITAGread(): remaining taglen = <n>`
+  (no tag) the lines end (item 346).
 - **The RAS transform's check:** when the tags held one and the volume is not the ico7 surface: the
   threshold `vg_isEqual_Threshold` (FLT_EPSILON unless a program sets it) or `atof(VOL_GEOM_THRESH)`
   when that variable is set; `debug` is `DIAG_INFO` or `TAG_RAS_XFORM_DEBUG` being set. With `debug`:
@@ -4769,7 +4781,8 @@ name's last character is `z`, plain otherwise (a `.nii.Z` file is read as it is)
   niiRead(<name>): ignore TAG_RAS_XFORM in FS header extension, use Nifti sform/qform`. No difference
   (always for the ico7 surface): (`[INFO] niiRead(): update vol geom with TAG_RAS_XFORM in FS header
   extension` with `debug`) the volume takes the transform's axes, centre and shears.
-- **No extension** and `intent_code` 1006: the intent 3 (a warp map), the warp-field format 3 (RAS
+- **No extension** (the first extender byte is not 1; an extension that is not valid, or another program's only, leaves the intent
+  and the version as they are, item 346) and `intent_code` 1006: the intent 3 (a warp map), the warp-field format 3 (RAS
   displacements), the version `(3 << 8) | 1`, and `[INFO] niiRead(): (no header extension)
   NIFTI_INTENT_DISPVECT => MGZ_INTENT_WARPMAP, mri->version = 769, mri->intent = 3 (WARP)`.
 - **The units applied** (float): voxel sizes and `c_r`, `c_a` times the space factor, `c_s` the factor
@@ -4785,11 +4798,13 @@ name's last character is `z`, plain otherwise (a `.nii.Z` file is read as it is)
   `descrip        <s> `, `aux_file       <s> `, `qform_code     <d> `, `sform_code     <d> ` (each line
   ending as written; `%c` the raw byte, a NUL included; `%f` C's six decimals; `<s>` the bytes from the
   field to the next NUL, running on into later fields; FS-642 past the header's end: memory, both
-  modes stop at the end, noted).
+  modes stop at the end, noted: a header that reached this point holds the magic, whose last byte is a NUL near the header's
+  end, so a file cannot show it, item 349).
 - **The voxels** (with `read_volume`; without, the volume as it stands): with `DIAG_INFO` `[DEBUG]
   niiRead(): hdr.vox_offset = <(long)vox_offset>`; the file goes to `(long)vox_offset` (truncated; a NaN
   or a value outside the 64-bit range gives the lowest 64-bit number) from its start (`niiRead(): error
-  finding voxel data in <name>`, *errno 0*, when that fails: a negative offset in a plain file); with
+  finding voxel data in <name>`, *errno 0*, when that fails: a negative offset in a plain file; in a compressed one a NaN does
+  not fail: the place lies far past the end and the first row reads 0 voxels, item 346); with
   `DIAG_INFO` `[DEBUG] niiRead(): zeek to image data, after znzseek(<o>), file position = <p>`. Rows of
   `width` voxels, frame by frame, slice by slice, row by row. Unscaled: each row read whole (else
   `ERROR: Read <n>, expected <width>` on standard output and `niiRead(): error reading from <name>`,
@@ -4813,7 +4828,7 @@ the names are built in 1,024-byte buffers: a name of 1,024 bytes or more with it
 1,023 bytes with `nifti1Read: Truncation on line 7704` (the header's name) and `nifti1Read:
 Truncation on line 7708` (the image's) on standard error; `fix` uses the whole names (noted). As §97
 with these differences: the plain C stream (no compression, no `Gdiag_no` lines, no `[DEBUG]` lines
-of its own); every message names `<stem>.hdr` (`nifti1Read(): ...`) until the voxels, then `<stem>.img`;
+of its own, but the sform's: `[DEBUG] niftiSformToMri() sform:` and the matrix with `DIAG_INFO`, item 347); every message names `<stem>.hdr` (`nifti1Read(): ...`) until the voxels, then `<stem>.img`;
 the magic `ni1\0`; `dim[0]` 2, 3 or 4 (`nifti1Read(): <dim0> dimensions in <hdr>; unsupported`); no
 change of a `dim[4]` of 0 (0 frames: FreeSurfer's empty volume, §93's shape message); an unknown time
 unit with `dim[4] > 1` is an error (`nifti1Read(): unknown time units <t> in <hdr>`, `ERROR_BADFILE`);
@@ -4885,7 +4900,12 @@ compressed and as a header; thirteen offsets; the pair's names and missing files
 
 `compare.py compare` as §47.3 (the volume printed in full, `errno`, every message; the numbers cut by the end of the
 file by §100's rule). A difference is allowed in both modes on a line where the candidate noted one of part 2's or part
-6's defects that §18.3 and §47.3 allow, FS-641 or FS-644. The probe as its own candidate: no unexplained difference in
+6's defects that §18.3 and §47.3 allow, FS-641 or FS-644, and with `--mode reproduce` too on a line where it noted FS-643 and
+FreeSurfer ended by its memory (the unswapped `glmin` asks for 16,777,216 columns and more: the probe's 1 GiB of address space
+ends the allocation, status 254 or 1, where a candidate with more memory goes on; one line of `inip` at seed 13, one of
+`inir` at seed 202, none at seed 7; the clean room's item 350). Three lines of `irules15` read ANALYZE files (`w/a.img`,
+`w/a.IMG`, no type given): two of them can be equal only once §101 is built (item 351). An error of §97 and §98 without a code in
+the text has `ERROR_BADFILE` (-5; the probe does not print it). The probe as its own candidate: no unexplained difference in
 either mode, all 1,537 lines identical in both **(observed**, 2026-12-22, the same log**)**.
 
 The spec finisher read §97 and §98 as a clean-room reader and compared that reading with the probe's lines (outside the
@@ -6599,7 +6619,8 @@ compressed data, the crash past 109 inputs and the defaults: the fs.gca unit tes
 frame.
 
 1. **The name.** A name holding a `*` is replaced by the first path the C library's `glob` finds for it (sorted in
-   byte order; no match, or a name without `*`: the name as given). A name, or a match, of 1,024 bytes or more: FS-249
+   byte order; no match, or a name without `*`: the name as given). A name that matches leaves `errno` 0 (item 3's warning
+   after it has no line of `errno`: observed by the volume programs' clean room, relay 41). A name, or a match, of 1,024 bytes or more: FS-249
    (used whole here).
 2. **The reading.** `mri_read` of the name with the type found from it (§6's identification, the `@type` and
    `#frames` suffixes as there), the voxels read. `MRIread` asks for no frame range: the volume is returned as read,

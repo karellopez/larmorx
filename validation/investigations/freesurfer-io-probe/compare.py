@@ -7682,6 +7682,12 @@ def main() -> int:
                 t["defect corrected"] += 1
                 noted.update(ids)
                 continue
+            # §99.3: a big-endian header's unswapped ``glmin`` asks for more memory than the probe's address
+            # space gives (its result an EXIT); a candidate with more memory goes on
+            if "FS-643" in ids and phead == b"EXIT" and b.group in ("inir", "inip"):
+                t["defect corrected"] += 1
+                noted.update(ids)
+                continue
             # §17.1: a number cut by the end of the file, filled with 0 for memory contents (any
             # notice without "as in FreeSurfer") may differ in both modes
             slot = b.slot.split(",") if b.slot else []

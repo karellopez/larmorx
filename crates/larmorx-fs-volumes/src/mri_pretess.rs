@@ -421,9 +421,9 @@ impl Bits {
                     let at: [[usize; 2]; 2] = std::array::from_fn(|k| {
                         std::array::from_fn(|j| self.row_at(y + rows[0][j], z + rows[1][k]))
                     });
-                    for k in 0..self.row {
+                    for (k, &column) in columns.iter().enumerate() {
                         // the voxels of this word not yet passed
-                        let mut left = columns[k];
+                        let mut left = column;
                         while left != 0 {
                             let read = |[dx, dy, dz]: Step| {
                                 let row = at[usize::from(dz != 0)][usize::from(dy != 0)];

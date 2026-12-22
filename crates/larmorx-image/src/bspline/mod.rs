@@ -228,9 +228,10 @@ impl<'a> Reconstruction<'a> {
         let lattice = &self.lattice.size;
         let mut coords = vec![0usize; d];
         let mut rest = p;
-        for a in (if d >= 3 { 2 } else { 1 })..d {
-            coords[a] = rest % self.size[a];
-            rest /= self.size[a];
+        let above = if d >= 3 { 2 } else { 1 };
+        for (at, n) in coords.iter_mut().zip(&self.size).skip(above) {
+            *at = rest % n;
+            rest /= n;
         }
         // one after the other: the collapsed lattice, what it is made from, a row of it
         let part: usize = lattice[..d.saturating_sub(1).max(1)].iter().product();

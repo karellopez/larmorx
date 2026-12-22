@@ -28,10 +28,7 @@ fn clusters(
         }
         k
     }
-    for k in 0..on.len() {
-        if !on[k] {
-            continue;
-        }
+    for (k, _) in on.iter().enumerate().filter(|(_, on)| **on) {
         let mut mine = k as u32;
         root[k] = mine;
         for (inside, step) in [(k % w > 0, 1), (k / w % h > 0, w), (k / w / h > 0, w * h)] {
@@ -46,10 +43,7 @@ fn clusters(
     // each cluster's count, largest magnitude and first voxel in FreeSurfer's order
     let mut found: Vec<(usize, f32, usize)> = Vec::new();
     let mut number = vec![NONE; on.len()];
-    for k in 0..on.len() {
-        if !on[k] {
-            continue;
-        }
+    for (k, _) in on.iter().enumerate().filter(|(_, on)| **on) {
         let r = top(&mut root, k as u32) as usize;
         if number[r] == NONE {
             number[r] = found.len() as u32;
@@ -69,12 +63,8 @@ fn clusters(
     for (k, &c) in order.iter().enumerate() {
         place[c as usize] = k as u32 + 1;
     }
-    for k in 0..on.len() {
-        if on[k] {
-            let r = root[k];
-            let r = top(&mut root, r);
-            root[k] = r;
-        }
+    for (k, _) in on.iter().enumerate().filter(|(_, on)| **on) {
+        root[k] = top(&mut root, k as u32);
     }
     let named = root.iter().map(|&r| {
         if r == NONE {

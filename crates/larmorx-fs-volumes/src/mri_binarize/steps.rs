@@ -18,6 +18,12 @@ pub struct Volumes<'a> {
     pub merge: Option<&'a Mri>,
 }
 
+/// Whether `v` is not below `least`: a NaN is not, either way.
+#[inline]
+fn not_below(v: f64, least: f64) -> bool {
+    (v >= least) | v.is_nan() | least.is_nan()
+}
+
 /// The test of a value: a list of whole numbers, or a range.
 enum Test {
     /// The small ones as a table, the others as a set.
@@ -45,11 +51,10 @@ impl Test {
     /// Which of a row's values pass.
     fn row(&self, values: &[f32], on: &mut [bool]) {
         match self {
-            // (a NaN is neither below the least nor above the most)
             Test::Range(min, max) => {
                 for (on, &v) in on.iter_mut().zip(values) {
                     let v = f64::from(v);
-                    *on = !(v < *min) & !(v > *max);
+                    *on = not_below(v, *min) & not_below(*max, v);
                 }
             }
             Test::Labels(table, others) => {
@@ -119,7 +124,7 @@ pub fn binarize(
             if let Some(mask) = &mask {
                 mask.read(at, row);
                 for (on, &m) in on.iter_mut().zip(&*row) {
-                    *on &= !(f64::from(m) < o.mask_threshold);
+                    *on &= not_below(f64::from(m), o.mask_threshold);
                 }
             }
             if o.zero_edges {

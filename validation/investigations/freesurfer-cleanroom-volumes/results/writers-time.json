@@ -183,6 +183,96 @@
      ]
     }
    }
+  },
+  "mri_pretess": {
+   "load": 59.8,
+   "calls": {
+    "wm.asegedit.mgz wm norm.mgz out.mgz": {
+     "freesurfer": [
+      2741.6,
+      2623.1
+     ],
+     "larmorx": [
+      202.6,
+      176.1
+     ]
+    },
+    "wm.asegedit.mgz wm norm.mgz out.mgh": {
+     "freesurfer": [
+      3154.5,
+      2739.5
+     ],
+     "larmorx": [
+      216.6,
+      191.5
+     ]
+    },
+    "filled.mgz 255 norm.mgz out.mgz": {
+     "freesurfer": [
+      2116.2,
+      1749.4
+     ],
+     "larmorx": [
+      166.5,
+      144.0
+     ]
+    },
+    "filled.mgz 255 norm.mgz out.mgh": {
+     "freesurfer": [
+      1860.6,
+      1700.5
+     ],
+     "larmorx": [
+      187.2,
+      152.2
+     ]
+    }
+   }
+  },
+  "mri_binarize": {
+   "load": 57.8,
+   "calls": {
+    "--i orig.mgz --min -1 --o out.mgz": {
+     "freesurfer": [
+      2135.7,
+      1660.6
+     ],
+     "larmorx": [
+      226.3,
+      197.1
+     ]
+    },
+    "--i orig.mgz --min -1 --o out.mgh": {
+     "freesurfer": [
+      1631.9,
+      1459.3
+     ],
+     "larmorx": [
+      294.9,
+      230.7
+     ]
+    },
+    "--i aseg.mgz --match 3 42 --inv --o out.mgz": {
+     "freesurfer": [
+      2834.3,
+      2299.8
+     ],
+     "larmorx": [
+      345.5,
+      248.8
+     ]
+    },
+    "--i aseg.mgz --match 3 42 --inv --o out.mgh": {
+     "freesurfer": [
+      2471.8,
+      1995.8
+     ],
+     "larmorx": [
+      368.3,
+      306.3
+     ]
+    }
+   }
   }
  }
 }

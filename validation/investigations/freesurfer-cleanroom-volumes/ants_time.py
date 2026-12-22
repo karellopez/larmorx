@@ -17,6 +17,8 @@ from pathlib import Path
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity.freesurfer_lines import content
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from writers_time import one
 
 ROUNDS = 3

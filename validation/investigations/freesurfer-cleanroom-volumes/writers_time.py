@@ -88,9 +88,10 @@ def main() -> int:
                         ):
                             words = call.format(mri=mri, tmp=tmp, o=tmp / who, x=x).split()
                             times[who].append(one([*first, *words], env))
-                    # (the time in a command line kept in the output apart)
+                    # (a command line kept in the output, which names it, apart)
+                    line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
                     written = [
-                        re.sub(rb"TimeStamp: \S+", b"", content(p.read_bytes()))
+                        re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL)
                         for p in sorted(tmp.glob("[fl][ra]*.*"))
                     ]
                     assert len(written) == 2 and written[0] == written[1], call

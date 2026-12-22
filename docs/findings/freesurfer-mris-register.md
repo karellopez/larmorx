@@ -63,7 +63,10 @@ a point more than a third of the side away cannot replace it, a nearer one can.
 | FS-1588 | `MRISripMedialWall` without a colour table compares with `int`s never set | an error, both modes |
 | FS-1589 | `-keep-label` with a vertex outside the surface: `MRISlabel2Mask` returns `NULL`, then `MRIgetVoxVal(NULL)` | its message and status 1; `reproduce`: 139 |
 | FS-1590 | `mrisIntegrationEpoch` ends its rounds at exactly `min_averages`; the inflated surface's is 256, which `-a 512` never meets (128, 32, 8, 2, 0, 0, ...) | the last round is the last with at least 256; both modes |
-| FS-1760 | after `MRISsampleDistances` in `MRISregister` something writes past an allocation: `malloc(): smallbin double linked list corrupted` (134) or a segmentation fault (139) on the 642-vertex subject, in the first epoch's allocations; a recorded head's `-vnum 5 6` ends with status 0. The write itself is not found yet | the computation, both modes, noted |
+| FS-1760 | `MRISsampleDistances` leaves `vtotal` beyond the neighbourhood's own count; once a move has freed the current distances (`MRISrotate`, every gradient step), `MRISmakeDist` makes the list again with `mrisVertexVSize` places (the neighbourhood's), and `mrisComputeVertexDistances` writes `vtotal` values into it: over the next vertices' lists and the heap's own fields. On 642 vertices `malloc(): smallbin double linked list corrupted` (134) or a segmentation fault (139); on ds000228's left hemisphere (`-a 16 -n 1`) `-vnum 5 6` and `-vnum 7 8` end with status 0, and the surface lies up to 1.4 mm from the port's (every vertex; the curvatures differ from the first round on). `mris_sphere`'s default 7 rings do not meet it: its recorded calls are reproduced | the computation with whole lists, both modes, noted (`reproduce` cannot give a result that depends on the heap) |
+
+FS-120 (the faces' angles that the metric properties leave as they were; kept until its effect here was known): no effect.
+`mris_register` gives the angles no weight; only the angle error in the status lines of `-w` shows them.
 
 Not a defect, but worth knowing: `max_passes` (`-p`) is printed and never used; `-ocorr` prints `dt_decrease`;
 `-noinflated` prints that the inflated surface is used; `-overlay-dir`, `-e` and `-init` do nothing on this path.

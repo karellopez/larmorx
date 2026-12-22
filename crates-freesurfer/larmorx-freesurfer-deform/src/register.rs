@@ -203,7 +203,10 @@ fn epoch(
         );
     }
     parms.min_averages = last;
+    // (speed: the metric properties' copy kept from step to step, as `mris_sphere`'s unfolding does)
+    sg.mp_retain();
     let r = integration_epoch(g, sg, io, dir, mris, parms, base);
+    sg.mp_release();
     parms.min_averages = min;
     r.map(|_| ())
 }
@@ -215,7 +218,8 @@ const MAX_NBHD_SIZE: usize = 200;
 /// output, `max_nbrs` neighbours of each ring from the one after the neighbourhood's to
 /// `nbhd_size` sampled on the original surface (`MRISsampleDistances`), the surface put back.
 /// FS-1587: from 200 rings FreeSurfer writes past its list of rings (memory it does not own); an
-/// error names it, in both modes. FS-1760: FreeSurfer's own run then corrupts its memory; noted.
+/// error names it, in both modes. FS-1760: FreeSurfer then
+/// writes the current distances past their lists, over other vertices'; noted.
 fn long_range_distances(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -227,7 +231,7 @@ fn long_range_distances(
     let _ = writeln!(io.out, "sampling long-range distances");
     g.notices.add(
         &FS_1760,
-        "MRISregister: long-range distances: FreeSurfer writes outside its memory (it crashes on small surfaces)",
+        "MRISregister: long-range distances: FreeSurfer writes them over other vertices' (it crashes on small surfaces, and its result depends on its memory on others)",
     );
     let mut nbrs = vec![0i32; MAX_NBHD_SIZE];
     for i in i32::from(mris.nsize) + 1..=parms.nbhd_size {

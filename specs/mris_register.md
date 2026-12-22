@@ -229,8 +229,9 @@ files)**.
   then crashes (139). Default: status 1.
 - FS-1590: `-inflated` with averages other than 256 × 4^k: FreeSurfer's rounds never end. Here the last round is the last with at least 256
   averages (or the first), both modes.
-- FS-1760: with long-range distances (`-vnum`, `-multi_scale`) FreeSurfer writes outside its memory: on small surfaces it crashes (134 or
-  139, not the same each time). Here the computation goes on, both modes, noted.
+- FS-1760: with long-range distances (`-vnum`, `-multi_scale`) FreeSurfer writes the current distances over other vertices': on small
+  surfaces it crashes (134 or 139), on a whole hemisphere it ends with a result that depends on its memory **(observed: up to 1.4 mm
+  from the defined one)**. Here every neighbour's distance has its place, both modes, noted.
 
 ## 9. Validation plan (for the clean room)
 

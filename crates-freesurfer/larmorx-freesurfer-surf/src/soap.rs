@@ -97,7 +97,13 @@ fn report_diag(g: &mut Globals, io: &mut Io, mris: &Mris, who: &str) {
 /// position when marked (`iter <i>: moving v <n> from (<new>) --> (<old>)` on standard output for
 /// `Gdiag_no` first, the new position printed before the old one), and a mark of 3 becomes 2.
 fn move_marked(io: &mut Io, g: &Globals, mris: &mut Mris, i: i32) {
-    for vno in 0..nverts(mris) {
+    let all: Vec<usize> = (0..nverts(mris)).collect();
+    move_marked_of(io, g, mris, i, &all);
+}
+
+/// [`move_marked`] of the vertices `vnos` (in increasing order; the others are fixed or ripped).
+fn move_marked_of(io: &mut Io, g: &Globals, mris: &mut Mris, i: i32, vnos: &[usize]) {
+    for &vno in vnos {
         let v = mris.vertex(vno);
         if v.ripflag != 0 || v.marked == 1 {
             continue;
@@ -139,18 +145,25 @@ pub fn soap_bubble_vertex_positions(
     navgs: i32,
 ) -> i32 {
     copy_marked_to_marked3(mris);
+    // the vertices that move: no pass gives a mark of 1 (relay 78: FreeSurfer goes through every
+    // vertex at every pass)
+    let free: Vec<usize> = (0..nverts(mris))
+        .filter(|&vno| {
+            let v = mris.vertex(vno);
+            v.ripflag == 0 && v.marked != 1
+        })
+        .collect();
     for i in 0..navgs.max(0) {
         report_diag(g, io, mris, "MRISsoapBubbleVertexPositions");
         let mut nmarked = 0;
-        for vno in 0..nverts(mris) {
+        for &vno in &free {
             let v = mris.vertex(vno);
-            if v.ripflag != 0 || v.marked == 1 {
-                continue;
-            }
             let (mut x, mut y, mut z) = (v.x, v.y, v.z);
             let mut num = 1f32;
-            for vn in ring(mris, vno) {
-                let w = mris.vertex(vn);
+            let vt = mris.topology(vno);
+            let nb = vt.v.as_deref().unwrap_or(&[]);
+            for &vn in &nb[..usize::try_from(vt.vnum).unwrap_or(0).min(nb.len())] {
+                let w = mris.vertex(vn as usize);
                 if w.ripflag != 0 {
                     continue;
                 }
@@ -168,7 +181,7 @@ pub fn soap_bubble_vertex_positions(
             }
             v.marked = 3;
         }
-        move_marked(io, g, mris, i);
+        move_marked_of(io, g, mris, i, &free);
         if nmarked != 0 && verbose_show(g) {
             let _ = writeln!(io.out, "{i}: {nmarked} vertices marked");
         }

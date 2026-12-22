@@ -723,8 +723,14 @@ on the same input**. The trial is judged once, as a whole; every figure is shown
 5. **Downstream, pooled over the six heads, seven runs each**: the skull call's brain mask against the one
    FreeSurfer's transform for the same input gives: average Dice at least **0.988** and average volume difference at
    most **16.0 cm³**; the brain call's normalised volume: average absolute difference at most **0.65** units.
-   (FreeSurfer's 0.991, 9.4 and 0.54 with the margin of 2.) And on two heads the labels of the whole chain within a
-   limit set from §6.4's four chains before any candidate exists.
+   (FreeSurfer's 0.991, 9.4 and 0.54 with item 2's margin.) **And the labels**, on ds000005-sub-01 and
+   ds005003-sub-RS001, one run each (the recorded input): the candidate's brain-call transform taken through
+   FreeSurfer's `mri_ca_normalize`, `mri_ca_register` and `mri_ca_label` (`emreg.py labels`), against the recorded
+   labels: the average over the two heads of the mean Dice (the structures of 100 voxels or more) and of the share of
+   voxels that agree, each at least its limit. **The form is set, the numbers are not yet** (`emreg.py labels-limit`
+   prints them once §6.4's four chains have ended; the orchestrator confirms them before a candidate exists):
+   FreeSurfer's average over them less `2.3534 x sd x sqrt(1/4 + 1/2)` (item 2's margin, with Student's t for four
+   values, one-sided 95 %).
 
 **A duty to report, not a part of the verdict**: when item 2's average mean displacement is above **0.67 mm** (half of
 FreeSurfer's own), the report says where the candidate's path parts from FreeSurfer's.
@@ -888,10 +894,10 @@ follows |
 
 The others of the options spec (its §8) belong to options recon-all does not use: their texts are in the register.
 
-## 9. Open items (after relay 41)
+## 9. Open items (after relay 42)
 
-- The labels after FreeSurfer's four changed transforms (§6.4) are still running; their figures and item 5's limit for
-  the labels come with the spec writer's next relay, before any candidate.
+- The labels after FreeSurfer's four changed transforms (§6.4) are still running; their figures and item 5's two label
+  limits come with the spec writer's next relay (`emreg.py labels-limit`), before any candidate.
 - A better search as an option (D11): FreeSurfer's path misses higher maxima (§6.4: ds004173-sub-603309's skull call
   by 0.04 to 0.08, 8 mm away). A clean room can afford several starts; whether the brain masks and labels gain is not
   measured.

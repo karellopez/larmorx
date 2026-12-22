@@ -495,6 +495,12 @@ commit = "d1a8ecb55"
 what = "9 lines in the clean-room 3dTshift command line, after reading the GPL replica's command line: a constant naming the implementation ('implementation: original (larmorx X, Apache-2.0), clean-room 3dTshift') and one log call"
 judgement = "plumbing in larmorx's own words, nothing AFNI-derived; the only edit of clean-room code by an agent that had read a replica; the rule that such an agent never edits a clean-room crate was written later (2026-10-20)"
 
+[[edit]]
+agent = "orchestrator"
+commit = "b30db775f"
+what = "not the orchestrator's: the library clean room's own implementer (relay 6, a8f037bd0d7f29445) joined its fix for Windows and macOS with its running work, in its own branch, and solved a two-line conflict in its own file (io/mriread.rs); the audit's table of commits names it as the maker, while the list of merges with lines of their own puts every one under the orchestrator"
+judgement = "a clean-room implementer's edit of its own crate; the orchestrator did not touch the file (judged from the commit, the audit's table and both transcripts, batch 169's fix, 2026-12-23)"
+
 # ------------------------------------------------- the verdicts, per clean-room original
 
 [verdict]

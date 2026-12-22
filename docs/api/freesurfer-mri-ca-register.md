@@ -151,13 +151,15 @@ them.
 
 ### Examples of `mri_ca_register`
 
-```bash
-# recon-all's call
-larmorx --n-threads 8 freesurfer mri_ca_register -nobigventricles -T transforms/talairach.lta \
-    -align-after -mask brainmask.mgz norm.mgz $FREESURFER_HOME/average/RB_all_2020-01-02.gca \
-    transforms/talairach.m3z
+recon-all's call, from the subject's `mri` folder:
 
-# a morph's inverse
+```bash
+larmorx --n-threads 8 freesurfer mri_ca_register -nobigventricles -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz $FREESURFER_HOME/average/RB_all_2020-01-02.gca transforms/talairach.m3z
+```
+
+A morph's inverse:
+
+```bash
 larmorx freesurfer mri_ca_register -invert-and-save transforms/talairach.m3z inverse.m3z
 ```
 

@@ -58,7 +58,7 @@ fn putf(l: &mut Line, v: f32) {
     l.putbits(&v.to_bits().to_le_bytes());
 }
 
-fn putbytes(l: &mut Line, b: &[u8]) {
+pub(super) fn putbytes(l: &mut Line, b: &[u8]) {
     if b.len() > 65536 {
         l.out(&format!("fnv{:016x}", fnv(b, FNV)));
     } else {
@@ -281,5 +281,6 @@ pub(super) fn masked(c: &str) -> bool {
             | "brv"
             | "ctd"
             | "cts"
+            | "mwx"
     )
 }

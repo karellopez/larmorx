@@ -38,7 +38,7 @@ pub struct MorphParts {
 }
 
 /// A name's last extension (after its last `.`; none: empty).
-fn extension(name: &[u8]) -> &[u8] {
+pub(super) fn extension(name: &[u8]) -> &[u8] {
     name.iter()
         .rposition(|&b| b == b'.')
         .map_or(&[], |i| &name[i + 1..])
@@ -51,7 +51,8 @@ fn field_bytes(f: &NameField) -> Vec<u8> {
     f.0[..n].to_vec()
 }
 
-fn frame_from(s: StoredFrame) -> Frame {
+/// The tags' form of a frame's parameters as the volume holds them.
+pub fn frame_from(s: StoredFrame) -> Frame {
     let mut d = [0.0; 8];
     d[..7].copy_from_slice(&s.d);
     d[7] = s.tm;
@@ -120,7 +121,7 @@ pub fn stored_frame(f: &Frame) -> StoredFrame {
 }
 
 /// The bytes of each `size`-byte number of `b` reversed in place.
-fn reverse(b: &mut [u8], size: usize) {
+pub(super) fn reverse(b: &mut [u8], size: usize) {
     match size {
         2 => {
             for w in b.as_chunks_mut::<2>().0 {

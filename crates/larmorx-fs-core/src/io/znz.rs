@@ -97,6 +97,14 @@ impl ZnzFile {
         }
     }
 
+    /// Whether a read or a write of the file failed.
+    pub fn failed(&self) -> bool {
+        match self {
+            ZnzFile::Plain(f) => f.ferror(),
+            ZnzFile::Compressed(g) => g.failed(),
+        }
+    }
+
     /// `znzclose`: the failure's `errno`.
     pub fn close(self) -> Result<(), i32> {
         match self {

@@ -515,12 +515,16 @@ struct Writer {
     deflate: Option<Deflate>,
     /// The bytes given and not yet compressed (zlib's input buffer).
     pending: Vec<u8>,
+    /// The compressed bytes made and not yet written (zlib's output buffer).
+    out: Vec<u8>,
+    made: usize,
     err: Err,
     errno: Option<i32>,
 }
 
 impl Writer {
-    /// `gz_comp`: compresses `input` with `flush`, writing what it makes.
+    /// `gz_comp`: compresses `input` with `flush`; what it makes goes to the file each time the
+    /// output buffer is full, and at the stream's end.
     fn comp(&mut self, input: &[u8], flush: i32) -> Result<(), ()> {
         if self.deflate.is_none() {
             match Deflate::init2(
@@ -536,30 +540,57 @@ impl Writer {
                     return Err(());
                 }
             }
+            self.out = vec![0; WANT];
         }
         let d = self.deflate.as_mut().expect("made above");
-        let mut out = vec![0u8; WANT];
-        let mut ip = 0;
+        let (mut ip, mut ret) = (0, Z_OK);
         loop {
-            let (r, used, made) = d.deflate(&input[ip..], &mut out, flush);
-            ip += used;
-            if made > 0
-                && let Err(e) = self.file.write_all(&out[..made])
+            if self.made == WANT
+                || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END))
             {
-                self.errno = Some(errno_of(&e));
-                self.err = Err::Errno;
-                return Err(());
+                if let Err(e) = self.file.write_all(&self.out[..self.made]) {
+                    self.errno = Some(errno_of(&e));
+                    self.err = Err::Errno;
+                    return Err(());
+                }
+                self.made = 0;
             }
-            if r == Z_STREAM_END || (made < out.len() && ip == input.len() && flush != Z_FINISH) {
-                break;
-            }
-            if r != Z_OK && r != Z_BUF_ERROR {
+            let (r, used, made) = d.deflate(&input[ip..], &mut self.out[self.made..], flush);
+            ip += used;
+            self.made += made;
+            ret = r;
+            if r != Z_OK && r != Z_BUF_ERROR && r != Z_STREAM_END {
                 self.err = Err::Stream;
                 return Err(());
+            }
+            if made == 0 {
+                break;
             }
         }
         if flush == Z_FINISH {
             d.reset();
+        }
+        Ok(())
+    }
+
+    /// `gz_write`: a small write kept in the input buffer (compressed when it is full and more
+    /// bytes come), a large one compressed from the caller's memory.
+    fn write(&mut self, buf: &[u8]) -> Result<(), ()> {
+        if buf.len() >= WANT {
+            if !self.pending.is_empty() {
+                let input = std::mem::take(&mut self.pending);
+                self.comp(&input, Z_NO_FLUSH)?;
+            }
+            return self.comp(buf, Z_NO_FLUSH);
+        }
+        let n = buf.len().min(WANT - self.pending.len());
+        self.pending.extend_from_slice(&buf[..n]);
+        if n < buf.len() {
+            let mut input = std::mem::take(&mut self.pending);
+            self.comp(&input, Z_NO_FLUSH)?;
+            input.clear();
+            input.extend_from_slice(&buf[n..]);
+            self.pending = input;
         }
         Ok(())
     }
@@ -654,6 +685,8 @@ impl GzFile {
                 strategy,
                 deflate: None,
                 pending: Vec::new(),
+                out: Vec::new(),
+                made: 0,
                 err: Err::Ok,
                 errno: None,
             })),
@@ -723,15 +756,19 @@ impl GzFile {
             w.err = Err::Stream;
             return 0;
         }
-        w.pending.extend_from_slice(buf);
         self.pos += buf.len() as u64;
-        if w.pending.len() >= WANT {
-            let input = std::mem::take(&mut w.pending);
-            if w.comp(&input, Z_NO_FLUSH).is_err() {
-                return 0;
-            }
+        match w.write(buf) {
+            Ok(()) => buf.len() as i32,
+            Err(()) => 0,
         }
-        buf.len() as i32
+    }
+
+    /// Whether a read or a write failed.
+    pub fn failed(&self) -> bool {
+        match &self.inner {
+            Inner::Read(r) => r.err.serious(),
+            Inner::Write(w) => w.err.serious(),
+        }
     }
 
     /// `gzeof`: a read asked for bytes past the end of the file.

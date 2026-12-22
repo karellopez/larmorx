@@ -177,6 +177,9 @@ pub struct Mri {
     pub subject_name: Vec<u8>,
     pub path_to_t1: Vec<u8>,
     pub fname_format: Vec<u8>,
+    /// The file-name suffix a multi-echo reader gives each echo's volume (`MRIwrite` of several
+    /// volumes uses it); none for every other volume.
+    pub fname_suffix: Option<Vec<u8>>,
     pub gdf_image_stem: Vec<u8>,
     pub transform_fname: Vec<u8>,
     pub auto_align: Option<Matrix>,
@@ -429,6 +432,7 @@ impl Process {
             subject_name: Vec::new(),
             path_to_t1: Vec::new(),
             fname_format: Vec::new(),
+            fname_suffix: None,
             gdf_image_stem: Vec::new(),
             transform_fname: Vec::new(),
             auto_align: None,

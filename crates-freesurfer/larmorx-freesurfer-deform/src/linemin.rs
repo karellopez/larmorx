@@ -34,9 +34,10 @@ const PROJECT_SPHERE: i32 = 3;
 const MAX_MM: f32 = 122.0 / 10.0;
 const MAX_PLANE_MM: f32 = 100.0 * 10.0;
 const MIN_MM: f64 = 0.001;
-/// The integration flags whose gradient steps are not ported.
+/// The integration flags of other gradient steps: the first's is not ported, the other two's is
+/// [`crate::keeparea`]'s (relay 79 of track C).
 const IPFLAG_PRESERVE_TOPOLOGY_CONVEXHULL: i32 = 0x1000;
-const IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA: i32 = 0x2000;
+pub const IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA: i32 = 0x2000;
 const IPFLAG_MAXIMIZE_SPHERICAL_POSITIVE_AREA: i32 = 0x4000;
 
 /// `%2.3f`, `%2.1f`, `%2.2f`.
@@ -108,10 +109,11 @@ pub fn sse_as_though_gradient_applied(
 /// With `DIAG_WRITE` and verbose diagnostics an empty file `<base name's file name><t+1 %04d>.dat`
 /// and the SSE along 100 steps up to `max_dt` in `nn<...>.dat` (`<dt %f>  <sse %f>  <predicted
 /// %f>`); with `DIAG_SHOW` and verbose diagnostics the search's lines on standard output. The
-/// gradient steps that preserve a spherical patch's topology or the positive areas
-/// (`IPFLAG_PRESERVE_TOPOLOGY_CONVEXHULL`, `IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA`,
-/// `IPFLAG_MAXIMIZE_SPHERICAL_POSITIVE_AREA`) are not ported: such a flag ends with an error naming
-/// it.
+/// gradient is applied so that no triangle turns over
+/// ([`crate::keeparea::apply_gradient_preserving_areas`]) with
+/// `IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA` or `IPFLAG_MAXIMIZE_SPHERICAL_POSITIVE_AREA`; the
+/// step that preserves a spherical patch's topology (`IPFLAG_PRESERVE_TOPOLOGY_CONVEXHULL`) is
+/// not ported: it ends with an error naming it.
 pub fn line_minimize(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -120,13 +122,11 @@ pub fn line_minimize(
     mris: &mut Mris,
     parms: &mut IntegrationParms,
 ) -> Result<f64, Fatal> {
-    let unported = (mris.status == MrisStatus::SPHERICAL_PATCH
-        && parms.flags & IPFLAG_PRESERVE_TOPOLOGY_CONVEXHULL != 0)
-        || parms.flags
-            & (IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA | IPFLAG_MAXIMIZE_SPHERICAL_POSITIVE_AREA)
-            != 0;
-    if unported {
-        let msg = "mrisLineMinimize: a topology- or area-preserving gradient step is not ported yet (larmorx)";
+    if mris.status == MrisStatus::SPHERICAL_PATCH
+        && parms.flags & IPFLAG_PRESERVE_TOPOLOGY_CONVEXHULL != 0
+    {
+        let msg =
+            "mrisLineMinimize: a topology-preserving gradient step is not ported yet (larmorx)";
         log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
     }
     let dwrite_verbose = g.gdiag & DIAG_WRITE != 0 && diag::verbose_on(g);
@@ -288,7 +288,14 @@ pub fn line_minimize(
     if mris.status == MrisStatus::PLANE {
         remove_translation(mris);
     }
-    apply_gradient(g, io, mris, dt_in[min_i])?;
+    if parms.flags
+        & (IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA | IPFLAG_MAXIMIZE_SPHERICAL_POSITIVE_AREA)
+        != 0
+    {
+        crate::keeparea::apply_gradient_preserving_areas(g, io, mris, dt_in[min_i])?;
+    } else {
+        apply_gradient(g, io, mris, dt_in[min_i])?;
+    }
     Ok(dt_in[min_i])
 }
 

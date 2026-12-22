@@ -18,23 +18,34 @@
 //! [`hinges`] (`MRISremoveHighAngleHinges`), for `mris_remove_intersection -remove-hah`; relay 72 of track D
 //! [`areaterms`] (the area, nonlinear area and convexity terms) and [`integrate`]
 //! (`MRISintegrate`, `mrisIntegrationEpoch`, `MRISquickSphere`), for `mris_sphere`; relay 73 of track
-//! D [`expand`] (`MRISexpandSurface`, `mris_sphere -expand`'s path).
+//! D [`expand`] (`MRISexpandSurface`, `mris_sphere -expand`'s path); relay 78 of track C [`corr`]
+//! (the correlation with a template on the sphere), [`rigid`] (the best rotation onto it) and
+//! [`register`] (`MRISregister`), for `mris_register`; relay 79 of track C [`fields`] (the
+//! correlation of several fields), [`lap`], [`vsmooth`], [`keeparea`] and [`external`], for its
+//! other options.
 #![forbid(unsafe_code)]
 
 pub mod addface;
 pub mod areaterms;
 pub mod border;
+pub mod corr;
 pub mod curv;
 pub mod dxyz;
 pub mod expand;
+pub mod external;
 pub mod extract;
+pub mod fields;
 pub mod hinges;
 pub mod inflate;
 pub mod integrate;
 pub mod intersect;
+pub mod keeparea;
+pub mod lap;
 pub mod linemin;
 pub mod parms;
 pub mod project;
+pub mod register;
+pub mod rigid;
 pub mod ripremove;
 pub mod shrink;
 pub mod smooth_sphere;
@@ -42,3 +53,4 @@ pub mod sse;
 pub mod terms;
 pub mod tess;
 pub mod timestep;
+pub mod vsmooth;

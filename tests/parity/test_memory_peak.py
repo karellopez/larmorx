@@ -5995,6 +5995,8 @@ CORTEX_CASES = [
     ("mris_anatomical_stats", "ds004173", "ds004173-sub-603309-classic"),
     ("mri_brainvol_stats", "ds000005", "ds000005-sub-01-classic"),
     ("mri_brainvol_stats", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_relabel_hypointensities", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_relabel_hypointensities", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 

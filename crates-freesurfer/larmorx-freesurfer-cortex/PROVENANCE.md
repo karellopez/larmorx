@@ -32,6 +32,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mris_anatomical_stats/{main,options,table}.rs` | `mris_anatomical_stats/mris_anatomical_stats.cpp` 1-1742 (`main`, `get_option`, `print_usage`, `print_help`, `print_version`, `MRIScomputeAbsoluteCurvatureMarked`, `MRIScomputeCurvatureIndicesMarked`; the functions nothing calls left out) (queue item 3.5-20, relay 2 of track F) | the whole program, its structures' sums in one pass; FS-1635 to FS-1642 |
 | `src/mris_anatomical_stats/mris_anatomical_stats.help.xml` | `mris_anatomical_stats/mris_anatomical_stats.help.xml` | copied as it is (the help's text) |
 | `src/mri_brainvol_stats/main.rs` | `mri_brainvol_stats/mri_brainvol_stats.cpp` 1-47 (queue item 3.5-03, relay 2 of track F) | the program; the statistics are fs.surf's `brainvol` |
+| `src/mri_relabel_hypointensities/main.rs` | `mri_relabel_hypointensities/mri_relabel_hypointensities.cpp` 1-293 (queue item 3.5-01, relay 2 of track F) | the whole program, its closest-vertex searches on the run's threads; FS-1643 to FS-1647 |
 | `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
@@ -44,4 +45,5 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
 - `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
 - `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
+- `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

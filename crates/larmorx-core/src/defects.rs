@@ -4090,7 +4090,7 @@ defects! {
     FS_1642 = "FS-1642", "FreeSurfer", true,
         "mris_anatomical_stats ends with status 0 when -c's colour table cannot be written; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
     FS_1643 = "FS-1643", "FreeSurfer", true,
-        "mri_relabel_hypointensities without its output argument relabels the segmentation and then crashes (signal 11) or writes it nowhere; larmorx ends with the usage and status 1 by default (reproduce: FreeSurfer's run and end)";
+        "mri_relabel_hypointensities without its output argument relabels the segmentation and then crashes (signal 11); larmorx ends with the usage and status 1 by default (reproduce: FreeSurfer's run, status 139)";
     FS_1644 = "FS-1644", "FreeSurfer", true,
         "mri_relabel_hypointensities ends with status 0 when its output cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
     FS_1645 = "FS-1645", "FreeSurfer", true,

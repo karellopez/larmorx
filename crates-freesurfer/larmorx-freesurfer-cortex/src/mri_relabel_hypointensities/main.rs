@@ -149,7 +149,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         g.notices.add(
             &FS_1643,
             format!(
-                "{NAME}: no output: FreeSurfer relabels the segmentation and writes it nowhere"
+                "{NAME}: no output: FreeSurfer relabels the segmentation and crashes (status 139)"
             ),
         );
         if !g.notices.reproduce() {
@@ -198,7 +198,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     neighbouring_gray(g, r, &mut aseg)?;
     let Some(output) = output else {
         // (`MRIwrite(mri, NULL)`)
-        return nowhere(g, r);
+        return Err(r.crash());
     };
     let written = mri_write(g, r.out, r.err, r.env, dir, &mut aseg, output, None, 0)?;
     if written != NO_ERROR {
@@ -211,11 +211,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         }
     }
     Ok(())
-}
-
-/// What `MRIwrite` does with a `NULL` name: a crash.
-fn nowhere(_g: &mut Globals, r: &mut Run) -> Result<(), Fatal> {
-    Err(r.crash())
 }
 
 /// Where a cortex voxel lies.

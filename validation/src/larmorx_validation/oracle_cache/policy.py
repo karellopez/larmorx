@@ -450,6 +450,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_pretess",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_relabel_hypointensities",
     "mri_segment",
     "mri_segstats",
     "mri_tessellate",

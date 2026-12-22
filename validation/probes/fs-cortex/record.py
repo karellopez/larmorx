@@ -113,6 +113,19 @@ ABOUT = {
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
         "threads": "whose counting, surface read and metric properties have OpenMP loops",
     },
+    "mri_relabel_hypointensities": {
+        "item": "3.5-01",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_relabel_hypointensities/: "
+        "the program) on larmorx-freesurfer-surf (MRISread, the vertices' hash table) and "
+        "larmorx-freesurfer-volume, the larmorx-freesurfer program",
+        "call": "`mri_relabel_hypointensities aseg.presurf.mgz ../surf aseg.presurf.hypos.mgz`",
+        "forms": "the right hemisphere alone on every third",
+        "cases": "a segmentation of 28 by 26 by 24 voxels of 2 mm and spheres of 5 to 25 mm made with "
+        "exact arithmetic: the call, the hemispheres, the usage, the failures",
+        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647)",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read and metric properties have OpenMP loops (the relabelling none)",
+    },
 }
 
 

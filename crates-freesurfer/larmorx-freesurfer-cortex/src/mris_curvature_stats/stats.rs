@@ -125,6 +125,14 @@ pub fn prepare(g: &mut Globals, mris: &mut Mris, o: &Options, kind: MapKind) {
     }
 }
 
+/// A range with `c` in it (a NaN changes nothing).
+fn grown((low, high): (f32, f32), c: f32) -> (f32, f32) {
+    (
+        if c < low { c } else { low },
+        if c > high { c } else { high },
+    )
+}
+
 /// `MRISvertexAreaPostProcess`: each unripped curvature divided or multiplied by the vertex's area,
 /// or by that area's part of the surface's (in this order when several are asked for); the
 /// curvatures' range, which FreeSurfer starts from the first vertex's value before (FS-1628).
@@ -154,9 +162,8 @@ fn area_post_process(g: &mut Globals, mris: &mut Mris, o: &Options) {
             v.curv = sse::mul(v.curv, sse::div(v.area, total));
         }
         let c = v.curv;
-        let grow = |r: (f32, f32)| (if c < r.0 { c } else { r.0 }, if c > r.1 { c } else { r.1 });
-        original = grow(original);
-        own = Some(own.map_or((c, c), grow));
+        original = grown(original, c);
+        own = Some(grown(own.unwrap_or((c, c)), c));
     }
     let own = own.unwrap_or(original);
     (mris.min_curv, mris.max_curv) = if g.notices.reproduce() { original } else { own };
@@ -435,6 +442,7 @@ fn percent(v: f32) -> String {
 /// `MRIS_surfaceIntegrals_report`: the four integrals and the report's lines; `-G`'s indices kept
 /// from the Gaussian curvature's and the folding index's integrals. With a filter the surface's
 /// metric properties are computed again first.
+#[allow(clippy::too_many_arguments)]
 fn integrals_report(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -636,7 +644,7 @@ pub fn analyze(
 
 /// `(long)x` as x86-64's `cvttsd2si` gives it.
 fn to_long(x: f64) -> i64 {
-    if x >= -9_223_372_036_854_775_808.0 && x < 9_223_372_036_854_775_808.0 {
+    if (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
         x as i64
     } else {
         i64::MIN

@@ -419,9 +419,9 @@ pub fn compute_brain_volume_stats2(
         })
     };
     let known: Vec<bool> = table.entries.iter().map(Option::is_some).collect();
-    let n: [u64; 11] = tally(g, &aseg, [&aseg, &brainmask], |at, [id, mask]| {
+    let n: [u64; 10] = tally(g, &aseg, [&aseg, &brainmask], |at, [id, mask]| {
         let id = id as i32;
-        let mut flags = [false; 11];
+        let mut flags = [false; 10];
         flags[0] = mask > 0.0;
         let named = usize::try_from(id).ok().and_then(|k| known.get(k).copied());
         let Some(named) = named else {
@@ -444,7 +444,6 @@ pub fn compute_brain_volume_stats2(
         flags[7] = id == 41 || id == 79 || (id == 77 && !left);
         flags[8] = is_cerebellar_cortex(v);
         flags[9] = is_cerebellum(v);
-        flags[10] = false;
         flags
     });
     let [
@@ -458,7 +457,6 @@ pub fn compute_brain_volume_stats2(
         rh_wm,
         cerebellum_gm,
         cerebellum,
-        _,
     ] = n.map(|n| mul64(n as f64, voxel));
     let lh_gm = sub64(lh_pial, lh_white);
     let rh_gm = sub64(rh_pial, rh_white);

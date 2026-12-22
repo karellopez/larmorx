@@ -118,7 +118,7 @@ impl Process {
         };
         let mut b = Vec::new();
         for p in points {
-            for (v, end) in p.iter().zip([b' ', b' ', b'\n']) {
+            for (v, end) in p.iter().zip(*b"  \n") {
                 b.extend_from_slice(&sprintf_f64(b"%f", *v));
                 b.push(end);
             }
@@ -182,6 +182,8 @@ impl Process {
             self.put_out(&b);
         }
         self.put_out(format!("fillvaluse {fill}\n").as_bytes());
+        // the voxel is compared with the fill value itself: one that no `float` holds is never met, so its
+        // voxels count again at every point (observed)
         let value = fill as f32;
         let mut hits = 0;
         for (i, a) in points.iter().enumerate() {
@@ -208,7 +210,7 @@ impl Process {
                         Some(x) => x,
                         None => self.mri_get_vox_val(m, v[0], v[1], v[2], 0, 0)?,
                     };
-                    if now == value {
+                    if sse::widen(now) == f64::from(fill) {
                         continue;
                     }
                     self.mri_set_vox_val(m, v[0], v[1], v[2], 0, value, 0)?;

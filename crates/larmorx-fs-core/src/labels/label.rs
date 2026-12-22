@@ -9,8 +9,6 @@
 //! copy, everything else through the C library's conversions), duplicates are found by vertex and by place in
 //! one pass over the points, and a conversion's matrices are made once.
 
-use std::collections::HashMap;
-
 use larmorx_core::cscan::is_c_space;
 use larmorx_core::defects::{FS_423, FS_424, FS_425, FS_426, FS_427, FS_428, FS_429, FS_437};
 
@@ -858,31 +856,122 @@ fn put_point(line: &mut Vec<u8>, p: &LabelPoint) {
     line.push(b'\n');
 }
 
+/// A set of vertex numbers (0 or more): a bit for each up to a bound, the others in a tree.
+struct Vertices {
+    bits: Vec<u64>,
+    others: std::collections::BTreeSet<i32>,
+}
+
+impl Vertices {
+    fn new(points: &[LabelPoint]) -> Vertices {
+        // the bits take less memory than the points
+        let most = points.iter().map(|p| p.vno).max().unwrap_or(-1).max(-1);
+        let bound = ((i64::from(most) + 1) as usize).min(points.len() * 64 + 4096);
+        Vertices {
+            bits: vec![0; bound.div_ceil(64)],
+            others: Default::default(),
+        }
+    }
+
+    fn holds(&self, v: i32) -> bool {
+        match self.bits.get(v as usize / 64) {
+            Some(b) => b >> (v % 64) & 1 == 1,
+            None => self.others.contains(&v),
+        }
+    }
+
+    fn add(&mut self, v: i32) {
+        match self.bits.get_mut(v as usize / 64) {
+            Some(b) => *b |= 1 << (v % 64),
+            None => {
+                self.others.insert(v);
+            }
+        }
+    }
+}
+
+/// Points without a vertex by their cell: each cell's chain of points in a table of heads.
+struct Cells {
+    heads: Vec<u32>,
+    next: Vec<u32>,
+    cell: Vec<[i64; 3]>,
+    point: Vec<u32>,
+}
+
+impl Cells {
+    fn new(points: &[LabelPoint]) -> Cells {
+        let n = points.iter().filter(|p| p.vno < 0).count();
+        Cells {
+            heads: vec![
+                u32::MAX;
+                if n == 0 {
+                    0
+                } else {
+                    (2 * n).next_power_of_two()
+                }
+            ],
+            next: Vec::new(),
+            cell: Vec::new(),
+            point: Vec::new(),
+        }
+    }
+
+    fn head(&self, c: &[i64; 3]) -> usize {
+        let mut h = 0u64;
+        for v in c {
+            h = (h.rotate_left(23) ^ *v as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+        (h >> 32) as usize & (self.heads.len() - 1)
+    }
+
+    fn add(&mut self, c: [i64; 3], point: u32) {
+        let h = self.head(&c);
+        self.next.push(self.heads[h]);
+        self.heads[h] = self.cell.len() as u32;
+        self.cell.push(c);
+        self.point.push(point);
+    }
+
+    /// The points of a cell.
+    fn of<'a>(&'a self, c: &'a [i64; 3]) -> impl Iterator<Item = usize> + 'a {
+        let mut at = self.heads[self.head(c)];
+        std::iter::from_fn(move || {
+            while at != u32::MAX {
+                let i = at as usize;
+                at = self.next[i];
+                if self.cell[i] == *c {
+                    return Some(self.point[i] as usize);
+                }
+            }
+            None
+        })
+    }
+}
+
 /// §78's marks: for each point not deleted, in order, every later point of the same vertex (both 0 or
 /// more), or (both below 0) of a place within `FLT_EPSILON`; how many marks were made.
 fn mark_duplicates(points: &mut [LabelPoint]) -> usize {
     let mut marks = 0;
-    // whether a point of this vertex not deleted was met before
-    let mut met: HashMap<i32, ()> = HashMap::new();
-    // the points without a vertex by their cell (a NaN or an infinity equals nothing)
-    let mut cells: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+    // the vertices, and the places without one, of the points not deleted when their turn came
+    let mut met = Vertices::new(points);
+    let mut cells = Cells::new(points);
     let place = |p: &LabelPoint| [p.x, p.y, p.z];
     for i in 0..points.len() {
         let p = points[i];
         if p.vno >= 0 {
-            if met.contains_key(&p.vno) {
+            if met.holds(p.vno) {
                 points[i].deleted = 1;
                 marks += 1;
             } else if p.deleted == 0 {
-                met.insert(p.vno, ());
+                met.add(p.vno);
             }
             continue;
         }
+        // a NaN or an infinity is near nothing
         let at = place(&p);
         if !at.iter().all(|v| v.is_finite()) {
             continue;
         }
-        // the points before it that were not deleted when their turn came mark it, each once
         let at64 = at.map(f64::from);
         let eps = f64::from(f32::EPSILON) * 2.0;
         let lo = at64.map(|v| cell(v - eps));
@@ -891,8 +980,8 @@ fn mark_duplicates(points: &mut [LabelPoint]) -> usize {
         for x in lo[0]..=hi[0] {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
-                    for &j in cells.get(&[x, y, z]).map_or(&[][..], |v| v) {
-                        let q = place(&points[j as usize]);
+                    for j in cells.of(&[x, y, z]) {
+                        let q = place(&points[j]);
                         hits += usize::from((0..3).all(|k| near(q[k], at[k])));
                     }
                 }
@@ -902,7 +991,7 @@ fn mark_duplicates(points: &mut [LabelPoint]) -> usize {
         if hits > 0 {
             points[i].deleted = 1;
         } else if p.deleted == 0 {
-            cells.entry(at64.map(cell)).or_default().push(i as u32);
+            cells.add(at64.map(cell), i as u32);
         }
     }
     marks

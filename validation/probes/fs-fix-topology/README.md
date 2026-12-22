@@ -90,3 +90,14 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   records; `--extra --compare <larmorx-freesurfer>` compares 18 further cases (the verbose modes and options) with the
   official program. `record.py` writes `docs/validation/freesurfer-mris-fix-topology.{json,md}` from the replays,
   the golden logs, the memory test's lines and `validation/probes/fs-speed/time_steps.py`'s timings.
+- The other searches (relay 76): `prog.py --greedy --golden` (the greedy search's golden cases), `prog.py --extra` (34
+  cases), `greedy.py` (the program's default on the recorded steps' inputs, or with `--ga --args "..."` other options on
+  them), `env_cases.py` (the switches read from the environment).
+- The saved files, the mappings and the snapshot (relay 77): `save_cases.py --port <larmorx-freesurfer>` runs 27 cases of
+  `-save`, `-movie` and `-mappings` with the official program and the port and compares every file either side writes
+  (four on inputs with one face turned inside out, for the end's orientation files); `prog.py --save --golden` gives the
+  value `tests/mris_fix_topology_save_golden.rs` records. `build_mappings.sh` builds
+  `mris_fix_topology_mappings`, the official source with `-mappings`' first two mistakes corrected (FS-1579): it shows
+  what the option would do without its segmentation fault (a hole in the surface; the findings' section 7). The
+  diagnostic snapshot (bit 0x1000000) has no official run: an official program never runs with a diagnostic bit (its licence
+  check would print the licence file). `record.py` also takes these probes' logs since relay 77.

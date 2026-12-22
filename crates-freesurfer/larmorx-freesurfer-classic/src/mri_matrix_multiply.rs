@@ -228,7 +228,10 @@ pub mod main {
                 }
                 sc.finish(&mut g.errno);
             }
-            let ok = (1..=4).fold(true, |ok, i| row(g, &mut fp, m, i, false) && ok);
+            let mut ok = true;
+            for i in 1..=4 {
+                ok &= row(g, &mut fp, m, i, false);
+            }
             let _ = fp.close();
             reg.read = true;
             return Ok(whole(g, r, name, ok));
@@ -250,7 +253,10 @@ pub mod main {
                     }
                 }
             }
-            let ok = (1..=3).fold(true, |ok, i| row(g, &mut fp, m, i, i == 3) && ok);
+            let mut ok = true;
+            for i in 1..=3 {
+                ok &= row(g, &mut fp, m, i, i == 3);
+            }
             let _ = fp.close();
             if whole(g, r, name, ok).is_none() {
                 return Ok(None);
@@ -275,7 +281,10 @@ pub mod main {
             if o.verbose {
                 let _ = writeln!(r.out, "reading matrix from fsl file {name}");
             }
-            let ok = (1..=4).fold(true, |ok, i| row(g, &mut fp, m, i, i == 3) && ok);
+            let mut ok = true;
+            for i in 1..=4 {
+                ok &= row(g, &mut fp, m, i, i == 3);
+            }
             let _ = fp.close();
             return Ok(whole(g, r, name, ok));
         } else {

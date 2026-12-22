@@ -1,0 +1,23 @@
+USAGE: {progname} 
+
+   --s subject : FreeSurfer subject 
+   --h hemi : hemisphere (lh or rh)
+   --ctab ctabfile : colortable (like FreeSurferColorLUT.txt)
+   --offset IndexOffset : add to label number to get CTAB index
+   --l label1 <--l label 2 ...> : label file(s)
+   --a annotname : output annotation file (hemi.annotname.annot)
+   --annot-path annotpath : full name/path of annotation file
+   --ldir labeldir : when not using --l
+   --ldir-default : use subject/labels as labeldir
+   --no-unknown : do not map unhit labels to index 0
+   --thresh thresh : threshold label by stats field
+   --maxstatwinner : keep label with highest 'stat' value
+   --surf surfname : default is orig
+   --sd SUBJECTS_DIR
+
+   --debug     turn on debugging
+   --noverbose turn off overlap and stat override messages
+   --checkopts don't run anything, just check options and exit
+   --help      print out information on how to use this program
+   --version   print out version and exit
+

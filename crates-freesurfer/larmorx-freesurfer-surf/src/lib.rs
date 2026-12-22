@@ -133,6 +133,7 @@ pub mod mrisp;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
+pub mod nearest;
 pub mod overlap;
 pub mod par;
 pub mod patchread;

@@ -4111,6 +4111,40 @@ defects! {
         "mri_relabel_hypointensities with a surface's name of 1,024 bytes or more aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
     FS_1647 = "FS-1647", "FreeSurfer", true,
         "mri_relabel_hypointensities means to make a hypointensity of a cortex voxel deep inside the white surface, without a vertex near it, and never does (its distance, negative inside, is asked to be above 1); larmorx does by default when the voxel is more than 1 mm inside (reproduce: left as cortex)";
+    FS_1648 = "FS-1648", "FreeSurfer", true,
+        "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
+    FS_1649 = "FS-1649", "FreeSurfer", true,
+        "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
+    FS_1940 = "FS-1940", "FreeSurfer", true,
+        "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
+    FS_1941 = "FS-1941", "FreeSurfer", true,
+        "mris_label2annot without --l, when every entry of the colour table has its label file (the first, unknown, too), crashes (signal 11): its table of the labels has no place for the last; larmorx makes room by default (reproduce: status 139)";
+    FS_1942 = "FS-1942", "FreeSurfer", true,
+        "mris_label2annot --dilate-into-unknown without its value, or with a name the colour table does not hold, goes on and dilates nothing (after 1,001 passes for the unknown name), status 0; larmorx ends with a message and status 255 or 1 by default (reproduce: FreeSurfer's run)";
+    FS_1943 = "FS-1943", "FreeSurfer", true,
+        "mris_label2annot --offset, whose number is used by nothing, turns the threshold of the labels' values on at 0: vertices of negative values lose their label, and --do-unknown-stat's step is skipped; larmorx leaves the threshold as --thresh sets it by default (reproduce: turned on)";
+    FS_1944 = "FS-1944", "FreeSurfer", true,
+        "mris_label2annot --dilate-into-unknown dilates nothing when the colour table's entry 0 (unknown) has a colour, as every parcellation table of FreeSurfer has, because it looks for vertices without any annotation; larmorx dilates into the vertices of that entry too by default (reproduce: nothing)";
+    FS_1945 = "FS-1945", "FreeSurfer", true,
+        "mris_label2annot ends with status 0 when its annotation, its count of labels (--nhits) or its colour table (--prn-ctab) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
+    FS_1946 = "FS-1946", "FreeSurfer", true,
+        "mris_label2annot without --l writes a colour table with random entries, named cluster<n> and of colours drawn from the clock, for the entries of the table without a label file: another annotation file in every run; larmorx writes the table of the labels alone by default (reproduce: the random entries, fixed by FREESURFER_SEED as in FreeSurfer)";
+    FS_1947 = "FS-1947", "FreeSurfer", true,
+        "mri_surf2volseg without --src crashes (signal 11) when its input segmentation cannot be read, after the reader's message; larmorx ends with status 1 by default (reproduce: status 139)";
+    FS_1948 = "FS-1948", "FreeSurfer", true,
+        "mri_surf2volseg ends with status 0 when its output cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1949 = "FS-1949", "FreeSurfer", true,
+        "mri_surf2volseg with a ribbon or a --src volume smaller than the segmentation, or a white and a pial surface of different numbers of vertices, reads and writes outside its memory; larmorx refuses them with a message and status 1 by default (reproduce: what lies outside taken as 0 or left out)";
+    FS_1950 = "FS-1950", "FreeSurfer", true,
+        "mri_surf2volseg always prints 0 as its number of relabelled voxels (nrelabeled); larmorx prints the voxels whose label changed by default (reproduce: 0)";
+    FS_1951 = "FS-1951", "FreeSurfer", true,
+        "mri_surf2volseg --lh or --rh with --label-cortex or --label-wm makes the other hemisphere's cortex unknown (0) and its white matter unlabelled (5001, 5002); larmorx leaves the hemisphere not asked for as it is by default (reproduce: made unknown)";
+    FS_1952 = "FS-1952", "FreeSurfer", true,
+        "mri_surf2volseg's test of the side of the surface a voxel lies on divides by a length written wrongly (sqrt(dx^2 + dy^2 dz^2)): the side is right but for a voxel with the same x as its closest vertex and the same y or z, taken as on the right side always; larmorx uses the length by default (reproduce: as FreeSurfer)";
+    FS_1953 = "FS-1953", "FreeSurfer", true,
+        "mri_surf2volseg --label-wm followed by --no-hypo-as-wm makes the white matter hypointensities unknown (0) instead of leaving them; larmorx leaves them by default (reproduce: made unknown)";
+    FS_1954 = "FS-1954", "FreeSurfer", true,
+        "mri_surf2volseg --debug prints memory contents as the new angle of a voxel of the right hemisphere when no vertex has it on its right side, and as the hemisphere, surface and distance of a voxel that needs no search; larmorx prints nan and the last search's values (0 at first)";
 }
 
 /// The register entry with ID `id`.

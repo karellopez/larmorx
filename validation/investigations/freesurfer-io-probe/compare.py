@@ -7820,6 +7820,22 @@ class Gen:
             L.append(f"mrd 2 1 {nm('w/' + 'q' * (k - 2) + '.img')} -")
         for k in (980, 991, 992, 993, 996):
             L.append(f"+zpi=3 mrd 2 1 {nm('w/' + 'q' * (k - 2))} -")
+        # a series of one file whose header has several frames, of more files than its header's frames; one column
+        for ext, nf, files in (((3, 2, 1), 2, 1), ((3, 2, 1), 0, 1), ((3, 2, 1), 5, 2), ((1, 6, 1), 1, 1), ((1, 6, 1), 1, 2), ((6, 1, 1), 1, 3)):  # fmt: skip
+            hh = self.ahdr16("<", fd(ext, nf, 4))
+            fs = ",".join(f"{fe(f'w/s{i:03d}.hdr', hh)},{fe(f'w/s{i:03d}.img', v6)}" for i in range(1, files + 1))  # fmt: skip
+            L.append(f"+zpi=3 mrd 2 1 {nm('w/s')} {fs}")
+            L.append(f"+zpi=3 mrh 2 1 {nm('w/s')} {fs}")
+        # a series of pairs whose first header is a pair's by its magic and does not read (FS-651)
+        for mg in (b"ni2\0", b"ni1\0"):
+            hh = nh[:344] + mg if mg == b"ni2\0" else nh[:70] + b"\x01\0" + nh[72:]
+            fs = ",".join(f"{fe(f'w/s{i:03d}.hdr', hh)},{fe(f'w/s{i:03d}.img', v6)}" for i in (1, 2))  # fmt: skip
+            L.append(f"+zpi=3 mrd 2 1 {nm('w/s')} {fs}")
+        # the fields the reader does not look at: the dimension count, the bits of a voxel
+        for d0 in (3, 0, -1, 7, 1024):
+            add({**fd((3, 2, 1), 1, 4), "dim": [d0, 3, 2, 1, 1, 0, 0, 0]}, v6)
+        for bp in (0, 8, 32, -16):
+            add({**fd((3, 2, 1), 1, 4), "bitpix": bp}, v6)
         # -- the writers
         V = "V3/2/2/2/4/1/-/-"
         for t in (2, 16):
@@ -7953,7 +7969,9 @@ class Gen:
             if r.random() < 0.05:
                 b[r.randrange(12)] = 0x7FC00000
             t.append(be32(31) + self.mtag33(b))
-        if r.random() < 0.08:
+        if (
+            r.random() < 0.08 and not inv
+        ):  # its bytes are read as tags: a 0 among them ends the reading
             t.append(be32(r.choice([3, 7, 99])) + be64(r.choice([0, 4])) + bytes(r.choice([0, 4])))
         r.shuffle(t)
         return b"".join(t) + (be32(0) if r.random() < 0.3 else b"")
@@ -7984,7 +8002,7 @@ class Gen:
             )
             if r.random() < 0.04 and not inv:
                 d = d[: r.randrange(len(d))]
-            name = r.choice(["w/a.m3z", "w/a.m3z", "w/a.m3d", "w/a.dat"])
+            name = r.choice(["w/a.m3z"] * 13 + ["w/a.m3d"] * 6 + ["w/a.dat"])
             h = name.encode().hex()
             F = (f"G{h}:{0 if inv else r.choice([0] * 9 + [r.randint(1, 60)])}" if name == "w/a.m3z" and r.random() < 0.7 else f"F{h}") + f":{len(d)}+0:{d.hex()}"  # fmt: skip
             ask = name + fr + ("@m3z" if name.endswith("dat") else "")
@@ -8092,6 +8110,11 @@ class Gen:
         g[21] = ([0] * 6, g[21][1])
         for f in ("", "#16", "#19", "#24", "#7"):
             add(self.m3z33(ext, g, geo + lab), f)
+        # the nodes at their atlas voxels: every volume exactly 1
+        for f in ("", "#16", "#17", "#19", "#20", "#21", "#22", "#24"):
+            same = [([*g_[0][:3], *g_[0][:3]], g_[1]) for g_ in grid(ext)]
+            add(self.m3z33(ext, same), f)
+            add(self.m3z33(ext, same, aff), f)
         # each kind of tag alone and in other orders, unknown tags, FS_SKIP_TAGS, the debugging lines
         for t in (b"", be32(0) + lab, lab, geo, aff, ty(1), ty(2), geo + ty(1), ty(1) + geo, geo + ty(1) + aff, ty(7) + geo, lab + lab, geo + geo, aff + aff,
                   be32(3) + be64(4) + b"abcd" + lab, be32(99) + be64(0) + lab, be32(1) + be32(5), be32(30) + be32(3) + b"ab\0", be32(12), be32(10), be32(11), be32(31), be32(12) + bytes(10), geo[:300], aff[:900]):  # fmt: skip

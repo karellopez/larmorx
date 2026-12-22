@@ -832,3 +832,9 @@ Part 3's groups (relay 26 of the spec finisher):
   two (625 calls: `icnf` 500, `irules31` 125 with one memory line) and the labels' names (`icma`, 20 calls), in five
   passes at seed 7 that agree; seed 13 without the cache (the spec's §137.2); the probe as its own candidate: every
   line identical in either mode (log `oracles/logs/fs-io-probe-r42-small-2026-12-22.log`).
+  Part 16's three groups (1,627 calls: `iana` 600 with 83 memory or crash lines and 16 exits, `ianw` 400 with 21,
+  `irules16` 627 with 80 and 15) the same way (the spec's §103.2; log
+  `oracles/logs/fs-io-probe-r42-part16-2026-12-22.log`).
+  Part 33's three groups (1,083 calls: `im3z` 400 with 5 memory lines and 12 exits, `iwrp` 200 with 5 and 7,
+  `irules33` 483 with 14 and 25) the same way (the spec's §143.2; log
+  `oracles/logs/fs-io-probe-r42-part33-2026-12-22.log`).

@@ -46,14 +46,17 @@ part 15 (§97 to §99) since its relay 40 (2026-12-22)**, the same way (§92's, 
 probe for parts 13 and 14, part 15 on part 6's commands; parts 1 to 12's hashes checked on the rebuilt probe; §90 to §98
 read through): MGH and MGZ files written, NIfTI files and pairs written, NIfTI files and pairs read. Part 11's group
 `imwrw` and part 12's `imwfw` go through part 13's writer (§90) and are compared once it is built. **Part 30 (§134,
-§135) and part 31 (§136, §137) since its relay 42 (2026-12-22)**, the same way (§137's plan for both, on a probe
-rebuilt once for parts 16, 30, 31 and 33; §134's patterns, frames below -1 and new volume, §136's comparisons and
-rounding stated). Each part says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48,
-§56, §65, §84, §87, §88, §90: none but the removal of non-finite voxels, §134). Only the parts so marked are ready:
-the others are the replica author's text and still name the replica's closed probes; they are not for the clean room
-until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, §85 and §87, the text colour tables,
-the registration files' rest, labels, control points, annotation tables, point sets) belong to a module of their own
-and its clean room. What black-box runs confirmed is marked **(observed)**.
+§135), part 31 (§136, §137), part 16 (§101 to §103, ANALYZE) and part 33 (§142, §143, GCA morphs read as volumes)
+since its relay 42 (2026-12-22)**, the same way (§137's plan for parts 30 and 31, §103's and §143's, on a probe
+rebuilt once for parts 16, 30, 31 and 33; §134's patterns, frames below -1, complex voxels and new volume, §136's
+comparisons and rounding, §101's series of one file, §102's name of code 0, §142's negative nodes, statuses and
+thresholds stated; §142's frames 7 to 9 wait for fs.filter's part 5). Each part says which of its functions FreeSurfer
+runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88, §90: none but the removal of non-finite
+voxels, §134). Only the parts so marked are ready: the others are the replica author's text and still name the
+replica's closed probes; they are not for the clean room until a relay of the spec finisher marks them here.
+fs.labels' sections (§65-82, §85 and §87, the text colour tables, the registration files' rest, labels, control
+points, annotation tables, point sets) belong to a module of their own and its clean room. What black-box runs
+confirmed is marked **(observed)**.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
 the installed package's scripts, Python and libraries), the replica crates (`crates-freesurfer/`, among them
@@ -5064,8 +5067,9 @@ environment variable `SPM_START_FRAME`.
   itself: with `N_Zero_Pad_Input` below 0 one pair `<stem>.img`; otherwise a series: the start frame
   is asked, then `<stem><n>.img` for `n` = start, start + 1, ... (`n` printed as C's `%0<pad>d`: a
   negative number `-01` for a padding of 3) counted while each opens for reading (a folder opens);
-  the count is the number of frames. A single pair counts 1 when `<stem>.img` opens for reading, else
-  0. No file: `ERROR: analyzeRead(): cannot find any files for <name>` on standard output and no
+  the count is the number of frames (the last failed opening leaves `errno`, 2 for a missing file, which a
+  whole reading keeps to its end and its errors print). A single pair counts 1 when `<stem>.img` opens for reading,
+  else 0. No file: `ERROR: analyzeRead(): cannot find any files for <name>` on standard output and no
   volume. FreeSurfer builds these names in 1,000-byte buffers (FS-646: a stem of 996 bytes or more,
   or a series' format `<stem>%0<pad>d.img` or frame name of 1,000 bytes or more, ends the program in
   the C library's overflow check: `*** buffer overflow detected ***: terminated` on standard error,
@@ -5078,8 +5082,8 @@ environment variable `SPM_START_FRAME`.
   -1); its first 348 bytes (inflated for a `.gz` name; fewer: -1): the magic at 344 `n`, `i` or `+`, a
   digit 1 to 9, NUL gives 1 for `+` (a single-file NIfTI-1) and 2 for `i` (a NIfTI-1 pair); otherwise 0
   when `sizeof_hdr` is 348 in either byte order, else -1. Each failed open sets `errno`. With any
-  `Gdiag` bit set, `nifticode = <n>` on standard output. A single pair whose code is 2 is read by
-  `nifti1Read` of `<stem>.hdr` (§98) and nothing else happens here.
+  `Gdiag` bit set, `nifticode = <n>` on standard output. When one file was counted (a single pair, or a series of
+  one frame) and the code is 2, the header's file is read by `nifti1Read` (§98) and nothing else happens here.
 - **Reading the header:** `<stem>.hdr` opened for reading (`ERROR: ReadAnalyzeHeader(): cannot open
   <name>` on standard output and no volume when it does not; `errno` from the failure); 348 bytes read
   (fewer: the error `ReadAnalyzeHeader(): could not read file`, `ERROR_BADFILE`, with `errno`'s text
@@ -5105,22 +5109,26 @@ environment variable `SPM_START_FRAME`.
   <s>` (five blanks), `  datatype      <d>`, `  bitpix        <d>`, `  glmax         <g>` and `  glmin
   <g>` (the ints as floats, `%g`), `  orient        <d>`. A text runs from its field up to the first
   NUL byte, into the fields after it (always within the header).
-- **The extents:** columns `dim[1]`, rows `dim[2]`, slices `dim[3]`; frames: a single pair `dim[4]` (0
-  counts as 1), a series the number of files. A volume of one column or one row whose voxel file's
-  length (`lstat`: a link's own length) is not `columns x rows x slices x frames x bytes` (that product
-  in 32-bit arithmetic, wrapping) takes `length / bytes` (truncated to 32 bits) as its rows (one
-  column) or columns (one row), with `INFO: <img> really has <n> rows/cols` on standard output. The
-  volume is allocated with or without voxels (fs.mri's allocation and its messages). Voxel sizes
+- **The extents:** columns `dim[1]`, rows `dim[2]`, slices `dim[3]`; frames: `dim[4]` (0 counts as 1) when one
+  file was counted, in a series too (whose second frame's file is then missing: `ERROR: analyzeRead(): could not
+  open <img>` below), otherwise the number of files, whatever `dim[4]` says. A volume of one column or one row whose
+  voxel file's (a series' start frame's, compared with all the frames' bytes: a series of two frames or more thus
+  always takes its first file's own count) length (`lstat`: a link's own length) is not
+  `columns x rows x slices x frames x bytes` (that product in 32-bit arithmetic, wrapping) takes `length / bytes`
+  (truncated to 32 bits) as its rows (one column) or columns (one row), with `INFO: <img> really has <n> rows/cols` on
+  standard output. The volume is allocated with or without voxels (fs.mri's allocation and its messages). Voxel sizes
   `|pixdim[1]|`, `|pixdim[2]|`, `|pixdim[3]|` (the sign bit cleared: a NaN keeps its payload, quiet or
   signalling); TR `1000 x pixdim[4]` in `float`.
 - **The voxel-to-RAS matrix** (`T`, 4 x 4, `float`), unless the code is 2 (a series of NIfTI-1 pairs):
-  1. a `.mat` file that opens: read by MATLAB's reader (§ on `MatlabRead`; with `Gdiag_no` above 0 its
-     `Using MatlabRead2()` line). Refused: `WARNING: analyzeRead(): matfile <mat> exists but could not
-     read ... ` and `  may not be matlab4 mat file ... proceeding without it.` on standard output,
-     and step 2. Read: `T` is that matrix times FreeSurfer's 1-based-to-0-based shift (the identity
-     with `1` in the fourth column's first three rows: §on `MtxCRS1toCRS0`), and the RAS flag is 1.
-     FS-650: a matrix that is not 4 columns wide (MatrixMultiply's own message first) or has fewer
-     than 3 rows crashes FreeSurfer; `fix` gives the error `analyzeRead(): <mat> holds a <r> x <c>
+  1. a `.mat` file that opens (a folder opens): read by MATLAB's reader (§37's `MatlabRead`, its messages; with
+     `Gdiag_no` above 0 its `Using MatlabRead2()` line). Refused:
+     `WARNING: analyzeRead(): matfile <mat> exists but could not read ... ` and
+     `  may not be matlab4 mat file ... proceeding without it.` on standard output, and step 2. Read: `T` is that
+     matrix (in `float`) times FreeSurfer's 1-based-to-0-based shift (the identity with `1` in the fourth column's
+     first three rows: `MtxCRS1toCRS0`, `specs/freesurfer-mri.md` §9), the float product `MatrixMultiply`
+     (`specs/freesurfer-maths.md` §8.1, its NaN operands §16: every element the sum of its four products from 0, so a
+     -0 becomes 0), and the RAS flag is 1. FS-650: a matrix that is not 4 columns wide (MatrixMultiply's own message
+     first) or has fewer than 3 rows crashes FreeSurfer; `fix` gives the error `analyzeRead(): <mat> holds a <r> x <c>
      matrix, not a voxel-to-RAS matrix (4 columns, at least 3 rows)` (`ERROR_BADFILE`, `errno` 0) and
      no volume; `reproduce` ends the program with status 139. Rows past the third are not used.
   2. no `.mat` (or one refused): the orientation code `orient` (Mayo's): with `xs`, `ys`, `zs` the voxel
@@ -5146,11 +5154,11 @@ environment variable `SPM_START_FRAME`.
      treats it as -1 (the WARNING lines with the code's value; RAS flag 0), `reproduce` ends the
      program with status 139 (noted).
   3. a series of NIfTI-1 pairs: the start frame's image name read with `MRIreadHeader` as a NIfTI-1
-     pair (§98, its messages), `T` its voxel-to-scanner matrix with base 0 (§ on `MRIxfmCRS2XYZ`);
+     pair (§98, its messages), `T` its voxel-to-scanner matrix with base 0 (`specs/freesurfer-mri.md` §3);
      FS-651: when that read fails FreeSurfer crashes; `fix` gives no volume, `reproduce` status 139.
   The direction cosines: `x_r = T11 / xs`, `x_a = T21 / xs`, `x_s = T31 / xs`, `y_* = T*2 / ys`, `z_* =
   T*3 / zs` (`float` divisions; of two NaNs the numerator's); the centre `T x (W/2, H/2, D/2, 1)`
-  (fs.core's MatrixMultiply, the half-extents stored as `float`): `c_r`, `c_a`, `c_s` its first three
+  (`MatrixMultiply` again, the half-extents stored as `float`): `c_r`, `c_a`, `c_s` its first three
   rows. Without `read_volume` the volume ends here.
 - **The voxels:** a row buffer of `columns x 8` bytes (a negative product: `ERROR: analyzeRead():
   malloc failure` on standard output and no volume). A single pair: `<img>` opened for reading
@@ -5163,7 +5171,7 @@ environment variable `SPM_START_FRAME`.
   standard output `ERROR: premature end of file` (when at the end of the file), `ERROR: <strerror of
   errno> (<errno>)` (`errno` as it then is: `Success (0)`, a previous failure's, or the read's own),
   then `errno` 0, `frame = <f>, slice = <s>, k=<k>, row = <r>` (`k = s + slices x f`), `nread = <n>,
-  nexpected = <columns>`, then `MRIdump` of the volume (its header lines, §on fs.mri's `MRIdump`; its
+  nexpected = <columns>`, then `MRIdump` of the volume (its header lines, `specs/freesurfer-volume.md` §16; its
   name empty), and the error `analyzeRead2(): error reading from file <img>` followed by an empty line
   (`ERROR_BADFILE`) and no volume. A swapped header reverses each voxel's bytes (2, 4 or 8). Doubles
   become floats (`cvtsd2ss`: round to nearest; a NaN keeps its sign and its payload's top bits,
@@ -5173,11 +5181,12 @@ environment variable `SPM_START_FRAME`.
 - **The scale factor:** `  analyzeRead() roi_scale <roi_scale as %13.9f>` on standard output; with
   `FS_ANALYZE_NO_RESCALE` set, `FS_ANALYZE_NO_RESCALE set, so not rescaling`. When `|roi_scale - 1| >
   FLT_EPSILON` and `|roi_scale| > FLT_EPSILON` (in `float`; a NaN never) and the variable is not set:
-  an integer volume becomes float first (`  analyzeRead() changing type to float`: a new float volume
-  with the header copied, each value converted, the frames' records new and empty), then `
+  an integer volume becomes float first (`  analyzeRead() changing type to float`: `MRISeqchangeType`,
+  `specs/freesurfer-volume.md` §25: a new float volume with the header copied, each value converted, the frames'
+  records new and empty), then `
   analyzeRead() scaling by <%13.9f>` and each voxel becomes `(float)((double)v x (double)roi_scale)`.
-- **`Gdiag_no` above 0:** `INFO: analyzeRead(): min = <g>, max = <g>` (fs.mri's `MRIlimits`: the
-  smallest and largest voxel by C's comparisons from voxel (0, 0, 0) of frame 0).
+- **`Gdiag_no` above 0:** `INFO: analyzeRead(): min = <g>, max = <g>` (`MRIlimits`, `specs/freesurfer-volume.md`
+  §25: the smallest and largest voxel by C's comparisons from voxel (0, 0, 0) of frame 0).
 
 ## 102. ANALYZE written (`analyzeWrite`, `analyzeWriteFrame`, `analyzeWriteSeries`, `analyzeWrite4D`; `MRIwriteType`'s ANALYZE 2 and ANALYZE 4D 16)
 
@@ -5202,18 +5211,19 @@ written). As ANALYZE 4D (16, also what `MRIwrite` gives a new `.img` name): ever
 - **The header** (348 bytes, zeros but): `sizeof_hdr` 348, `vox_offset` 0, `datatype`, `bitpix` 8 x
   bytes, `vox_units` `mm`, `dim[0]` 4, `dim[1..3]` the extents (as shorts), `dim[4]` 1 (one frame) or
   the frames (4D), `pixdim[1..3]` the voxel sizes, `pixdim[4]` TR / 1000 (`float`), `glmin` and
-  `glmax` the volume's smallest and largest voxel (`MRIlimits`) as `(int)` (FS-656: outside the int
+  `glmax` the volume's smallest and largest voxel (`MRIlimits`, all frames) as `(int)` (FS-656: outside the int
   range or NaN FreeSurfer gets the lowest int; `fix` clamps, NaN 0; noted). FS-58: a volume made
   without voxels: FreeSurfer's limits are memory contents and it crashes at the first row; larmorx ends
   with FS-58's error at that point, after the `.mat` and `.hdr` files (limits 0).
-- **The matrix:** `T` the 1-based voxel-to-scanner matrix (§ on `MRIxfmCRS2XYZ`, base 1, no shear);
-  its determinant 0: `WARNING: cannot determine volume orientation, assuming identity. It's ok if
-  the output is a surface.` on standard output and `T` the identity with each positive voxel size on
-  its diagonal. Printed (one frame: only for frame 0; 4D: always) as `Analyze Output Matrix`, fs.core's
-  `MatrixPrint` of `T`, `--------------------`. 4D: `INFO: set hdr.hist.orient to -1` now. `T`
-  written to `<stem>.mat` by MATLAB's writer (§ on `MatlabWrite`, the variable `M`; its error is the
-  status). The origin: `T`'s inverse (fs.core's `MatrixInverse`; none: the identity), its fourth
-  column's first three entries each rounded (`rintf`: to nearest, ties to even, values of 2^23 or more
+- **The matrix:** `T` the 1-based voxel-to-scanner matrix (`specs/freesurfer-mri.md` §3, base 1, no shear);
+  its determinant (`MatrixDeterminant`, `specs/freesurfer-maths.md` §8.8) 0:
+  `WARNING: cannot determine volume orientation, assuming identity. It's ok if the output is a surface.` on standard
+  output and `T` the identity with each positive voxel size on its diagonal. Printed (one frame: only for frame 0; 4D:
+  always) as `Analyze Output Matrix`, `MatrixPrint` of `T` (`specs/freesurfer-maths.md` §8.6), `--------------------`.
+  4D: `INFO: set hdr.hist.orient to -1` now. `T` written to `<stem>.mat` by MATLAB's writer (§36's `MatlabWrite`, the
+  variable `M`; its error is the status, -1 without a message for a file that cannot be made: nothing else is
+  written). The origin: `T`'s inverse (`MatrixInverse`, `specs/freesurfer-maths.md` §8.8; none: the identity), its
+  fourth column's first three entries each rounded (`rintf`: to nearest, ties to even, values of 2^23 or more
   as they are) and converted to 32 bits (`cvttss2si`), their low 16 bits stored as shorts in
   `originator` (FS-656: outside the short range FreeSurfer keeps the low 16 bits, a NaN or a value
   beyond the int range gives 0; `fix` clamps to the short range, NaN 0; noted).
@@ -5227,7 +5237,8 @@ written). As ANALYZE 4D (16, also what `MRIwrite` gives a new `.img` name): ever
   cosines (each test after the one before, a later one winning). The cosines on standard error:
   `Direction cosines for <name> are:` (the volume's own name) and `  x_r = <%8.4f>, y_r = <%8.4f>,
   z_r = <%8.4f>, c_r = <%10.4f>` with `a` and `s` likewise. Then `INFO: set hdr.hist.orient to
-  '<name>'` (§101's names) on standard output. 4D: the code is always -1.
+  '<name>'` on standard output, with §101's names, but code 0's here is `transverse
+  unflipped` alone. 4D: the code is always -1.
 - **The files:** `<stem>.hdr` (the name with `.img` replaced) opened for writing (`<writer>(): error
   opening file <hdr> for writing`, `ERROR_BADFILE`, `errno` 0), the header written (`<writer>(): error
   writing to file <hdr>`), closed; with `Gdiag_no` above 0 §101's header dump on standard output; the
@@ -5239,7 +5250,95 @@ written). As ANALYZE 4D (16, also what `MRIwrite` gives a new `.img` name): ever
   each value as a 32-bit int (C's conversion; noted). FS-655: neither close is checked; `fix` gives
   `<writer>(): error writing to file <name>` (`ERROR_BADFILE`) when one fails.
 
-## 103. Validation plan (part 16)
+## 103. Validation plan (part 16, black box: ANALYZE)
+
+Made ready for the clean room by the spec finisher's relay 42 (2026-12-22). For §101 and §102. The replica's own checks
+(§103.6, the replica author's record) are not part of this plan.
+
+### 103.1 The probe
+
+Part 6's readers (`mrd`, `mrh`) and part 13's and part 11's writers (`mwx`, `mwr`), with types 2 (ANALYZE), 16
+(ANALYZE 4D) and -1 (an `.img` name), and two prefixes: `+zpi=<n>` sets `N_Zero_Pad_Input`, `+zpo=<n>` sets
+`N_Zero_Pad_Output`, whose value after the call ends the line. No line has a diagnostic level above 0 (§103.5).
+
+### 103.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `9b476642...` (built from larmorx `87abbbac`), five passes of these groups alone
+(2026-12-22, log `oracles/logs/fs-io-probe-r42-part16-2026-12-22.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `iana` | 101 | 600 | 83 | 16 | 0 | `19be7a36cbcc38930315f983b0df42550ab57c863e7715101e455cc53443bf8f` |
+| `ianw` | 102 | 400 | 21 | 0 | 0 | `b91f2196204bb4829a657a90d706ec94ea7b0642c86b1fec7d20a6e8991f971c` |
+| `irules16` | 101, 102 | 627 | 80 | 15 | 0 | `28b67e852a957aab8c459bc5032dd32256a8dd68c57ee79cc3c8f372b5a20c01` |
+| all | | 1,627 | 184 | 31 | 0 | |
+
+(`irules16` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: `iana`
+`74436e37...` (91); `ianw` `080e03bf...` (16) (**(observed)**).
+
+The memory and crash lines are orientation codes outside -1 to 5 (FS-648), `.mat` matrices that are not 4 columns wide
+or have fewer than 3 rows (FS-650), `.mat` files cut or empty (part 5's defects), a start frame that is no number
+(FS-645), names past FreeSurfer's buffers (FS-646) and volumes without voxels or frames written (FS-58, FS-441). The
+calls that end the program are negative extents and extents above 32,768 (status 1) and negative frame counts (254).
+
+The groups: `iana` (600: headers built field by field in both byte orders, one in four big-endian: extents 1 to 4, now
+and then 0 or -1, 1 to 3 frames, 0 and -1 at times; the seven data types and refused ones; voxel sizes and TR of
+either sign and of any bits; codes -1 to 5 and others; scale factors 0, 1, others and at the edges of the rule; voxel
+offsets right, past the data, fractional, negative, huge, NaN; voxels of any bytes or special numbers, cut or longer;
+a `.mat` beside three in eight; three in four a single pair by the image's name, the stem or another ending, with a
+frame list or a type at times; the rest SPM series with paddings 0 to 4 and start frames 0 to 2; `ATROPHY_SIMULATOR`,
+`FS_ANALYZE_NO_RESCALE`, `SPM_START_FRAME`; `Gdiag` 0, `DIAG_INFO`, `DIAG_SHOW`; `mrd` 80 %, `mrh` 20 %). `ianw` (400:
+§94's kinds of volumes written as ANALYZE or ANALYZE 4D into ten kinds of names, `N_Zero_Pad_Output` unset or -1 to 4,
+b-values beside the volume at times: §84). `irules16` (fixed: each data type in both byte orders with three scale
+factors; the scale factor's edges; refused types; one column or one row beside a file of another length; each
+orientation code, whole and as a header; each voxel size and TR of seven special values; nine shapes of `.mat`,
+damaged ones, a folder; seventeen voxel offsets; frame counts and extents of 0 and below; headers cut at eleven
+lengths, with eight magics, with six values of `sizeof_hdr`; fourteen names with three types; missing, unreadable and
+folder files; SPM series with four paddings and three start frames, ten values of `SPM_START_FRAME`, gaps, short
+files, NIfTI-1 pairs (one whose header does not read), a series of one file with several frames, of one column; the
+dimension count and the voxel's bits that the reader does not look at; the lengths of names around FreeSurfer's
+buffers; the writers' names, types, extents around 32,768, value ranges, longs, the 48 orientations of whole axes and
+others, origins, seven paddings, a full disk, `MRIwrite`'s own choice).
+
+### 103.3 The comparison
+
+`compare.py compare` as §99.3. A difference is allowed in both modes on a line where the candidate noted FS-645, or
+one of the defects that §39.3, §47.3, §92.3 and §99.3 allow for the `.mat` reader, the volumes and the pairs. The
+probe as its own candidate: no unexplained difference in either mode (1,620 lines identical, 7 where neither finished:
+crashes) (**(observed)**, the same log).
+
+The spec finisher read §101 and §102 as a clean-room reader and compared that reading with the probe's lines, under
+`reproduce` (a model outside the repository): 583 reading lines (extents, type, voxel sizes, cosines, centre, RAS
+flag, TR, every voxel, both streams) and 453 writing lines (the status, both streams, the padding, every byte of the
+header, `.mat` and voxel files; the origin's three numbers equal but on ties at a half, which the inverse's last bits
+decide): none different.
+
+### 103.4 The defects of part 16 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-58 | a volume without voxels written (§102) | FS-58's error after the `.mat` and `.hdr` files | the same | crash lines |
+| FS-457 | unsigned 32-bit data as signed (§101) | kept, noted | the same | compared |
+| FS-645 | a start frame that is no number (§101) | 1, noted | the same | memory lines; allowed in both modes |
+| FS-646 | names past FreeSurfer's buffers (§101, §102) | used whole, noted | the program ends, status 134 | crash lines |
+| FS-647 | the refused type printed after its memory is released (§101) | the type's number, noted | the same | compared |
+| FS-648 | an orientation code outside -1 to 5 (§101) | as -1, with its number | the program ends, status 139 | memory and crash lines |
+| FS-649 | several frames of doubles (§101) | each frame in its place, noted | the last in the first, the rest 0 | compared with `--mode reproduce` |
+| FS-650 | a `.mat` matrix of another shape (§101) | the error, no volume | the program ends, status 139 | crash lines |
+| FS-651 | a series of pairs whose first header does not read (§101) | no volume | the program ends, status 139 | crash lines |
+| FS-652 | a swapped header's `extents` and `dim[5]` to `dim[7]` (§101) | swapped whole | FreeSurfer's | not reached (§103.5) |
+| FS-653 | an extent of exactly 32,768 (§102) | refused, noted | written as -32,768 | compared with `--mode reproduce` |
+| FS-654 | longs written (§102) | each value as 32 bits, noted | the first half of each row's bytes | compared with `--mode reproduce` |
+| FS-655 | a close that fails (§102) | the error | not checked | compared with `--mode reproduce` (a full disk) |
+| FS-656 | numbers beyond `int` or `short` (§101, §102) | clamped, NaN 0, noted | FreeSurfer's | compared with `--mode reproduce` |
+
+### 103.5 Beyond the probe
+
+For the clean room's own tests against this part's text: the lines of `Gdiag_no` above 0 (the header dump with FS-652,
+the range line), names of 1,000 bytes or more by default, golden cases for the other platforms (CLAUDE.md rule 10).
+
+### 103.6 What the replica measured (not part of this plan)
 
 Piece 16's commands in the closed probe `validation/probes/fs-io/`: `ard` (`mri_read` with voxels) and
 `arh` (`MRIreadHeader`) after `Gdiag_no` (-1 or 1), `N_Zero_Pad_Input` (-1, 0 to 4) and
@@ -6944,21 +7043,24 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
 
 1. **Finding the file.** A name `fopen` cannot open for reading: `ERROR: cannot find or read <name>` (standard
    output; a folder can be opened). Then the name's format by `mri_identify` (§27): type 29 reads the morph file
-   (2); MGH or NIfTI reads a warp volume (3), its spacing 0 taken as 1; any other gives nothing. Nothing:
-   `MRIread(<name>): could not read .m3z` (an error, `ERROR_BADPARM`, after the `errno` text when `errno` is set);
-   no volume.
+   (2); MGH or NIfTI reads a warp volume (3), its spacing 0 taken as 1 after it is read (3's own lines print the 0); any
+   other gives nothing (the name's own suffix `@m3z` is not part of the name here: a file `a.dat` read as `a.dat@m3z`
+   has no format of its own and gives nothing). Nothing: `MRIread(<name>): could not read .m3z` + `\n` (an error,
+   `ERROR_BADPARM`, after the `errno` text when `errno` is set); no volume. The header read alone without a
+   type (`MRIreadHeader`, §42) finds the type by the format probe, which does not know the `@` suffixes: `a.dat@m3z`
+   is then `ERROR: could not find volume a.dat@m3z.  Does it exist?`.
 2. **The morph file** (big-endian; a name holding `.m3z` anywhere is read through zlib, which reads plain data as it
    is). A name that cannot be opened: `GCAMread(<name>): could not open file`. The version (`float`): anything but
-   1.0 (NaN included) gives `GCAMread(<name>): invalid version # <v>` (`%2.3f`; `ERROR_BADFILE`) and nothing; a
+   1.0 (NaN included) gives `GCAMread(<name>): invalid version # <v>` + `\n` (`%2.3f`; `ERROR_BADFILE`) and nothing; a
    folder's read fails (`freadFloat: fread failed` after `Is a directory`) and its version is memory contents
    (FS-167; 0 here). Then three `int`s, the grid's width, height and depth; the nodes are allocated (4); an `int`
    spacing and a `float` `exp_k`. Per node, x outermost, then y, then z: `origx`, `origy`, `origz`, `x`, `y`, `z`
    (`float`s, kept as `double`s), `xn`, `yn`, `zn` (`int`s). A node whose six positions are all within `FLT_EPSILON`
-   of 0 is position-invalid; else a node on the grid's border (x 0 or width - 1, and so on) is area-invalid; else
-   valid. Every float read that fails prints `freadFloat: fread failed` (an error, `ERROR_BADFILE`), the end of the
-   file included; a number the file cuts is memory contents (FS-167). `det` is 1, both geometries not valid.
-   Then, unless `FS_SKIP_TAGS` is set, tags until a tag 0 or the end of the file, each an `int` (§11's reader with
-   `TAG_MGH_XFORM` taken without a length):
+   of 0 (their absolute values less than 2^-23, here and below; exactly 2^-23 is not) is position-invalid; else a node
+   on the grid's border (x 0 or width - 1, and so on) is area-invalid; else valid. Every float read that fails prints
+   `freadFloat: fread failed` (an error, `ERROR_BADFILE`), the end of the file included; a number the file cuts is
+   memory contents (FS-167). `det` is 1, both geometries not valid. Then, unless `FS_SKIP_TAGS` is set, tags until a
+   tag 0 or the end of the file, each an `int` (§11's reader with `TAG_MGH_XFORM` taken without a length):
    - 12, the labels: an `int` per node (x outermost); status *labeled* (1); with `Gdiag & DIAG_SHOW` and
      `DIAG_VERBOSE`: `reading labels out of gcam file...` (standard output) first;
    - 10, the geometries: the image's, then the atlas's, each §15's block without shears (`valid`, width, height,
@@ -6995,8 +7097,10 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
    `origx = x`, `x = x`, ...; everything else 0) as it is made. A negative size ends the program (status 254 after
    `Cannot allocate memory`, `ERROR_NOMEMORY`): `GCAMalloc: could not allocate nodes` (width), `GCAMalloc: could not
    allocate 0th **` (height, width positive), `GCAMalloc: could not allocate 0,0th *` (depth, width and height
-   positive); a size of 0 makes no node. FS-851: sizes past the machine's memory. The two geometries start as
-   `initVolGeom`'s (256 x 256 x 256 of 1 mm, coronal, centre 0, not valid, name `unknown`).
+   positive); a size of 0 makes no node (the volume of item 9 then has that size: fs.mri's allocation, its messages
+   and its ends, status 1 for a size below 0 or for no column or row; **(observed)**). FS-851: sizes past the
+   machine's memory. The two geometries start as `initVolGeom`'s (256 x 256 x 256 of 1 mm, coronal, centre 0, not
+   valid, name `unknown`).
 5. **After the reading.** When `det` is above 0, every node's three original areas become `spacing³ / det` (the cube
    in 32-bit `int`: FS-853; the quotient in `double`, stored as `float`) and `setting orig areas to linear transform
    determinant scaled <a>` (`%2.2f`; standard output). Then the *original properties* (6), the *metric properties*
@@ -7017,10 +7121,11 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
    not position-invalid: `vi` this node minus the one before it in x, `vj`, `vk` the ones before it in y and z minus
    this node, `area2` the same triple product; 0 at the near border. Each one computed is added to the area (the sum
    in `double`, stored as `float`); the area is then their mean (`area / count` in `float`); with neither, the node
-   becomes area-invalid with area 0. A valid node with a parallelepiped of volume 0 or less and a positive original
-   area is negative: with `SHOW_NEG` set, `node (<x>, <y>, <z>), label <name> (<label>) - NEGATIVE!` (standard
-   output) for every such node at every computation (FS-852), `<name>` the label's name in FreeSurfer's CMA list
-   (`Unknown`, `Left_Cerebral_White_Matter`, ...; empty for a label it does not list).
+   becomes area-invalid with area 0. A valid node with a parallelepiped of volume 0 or less among those just computed
+   (the 0 of a border is not computed) and a positive original area (the node's one original area, not those of its two
+   parallelepipeds) is negative: with `SHOW_NEG` set, `node (<x>, <y>, <z>), label <name> (<label>) - NEGATIVE!`
+   (standard output) for every such node at every computation (FS-852), `<name>` the label's name in FreeSurfer's CMA
+   list (`specs/freesurfer-volume.md` §23; empty for a label it does not list).
 8. **A RAS morph** (type 1) is taken to voxels: through the image geometry's voxel-to-RAS matrix (`float`: the
    direction cosines times the voxel sizes, the translation `centre - M (width / 2, height / 2, depth / 2)`), each
    node's current and original positions as `float`s times it (a `float` product, accumulated in `float`), stored
@@ -7029,31 +7134,15 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
 9. **The volume.** Without a frame: three `float` frames over the morph's grid (its width, height, depth), the
    atlas geometry's direction cosines and centre, voxel sizes the atlas's times the spacing (`float`), each voxel the
    node's displacement `x - origx`, `y - origy`, `z - origz` (`double`, stored as `float`). With a frame `f` (printed
-   first: `reading 'frame' # <f> from gcam (see gcamorph.h for definitions)`): the field `f` over the same grid, one
-   `float` frame: 0, 1, 2 the gradient (0 after reading); 3 the label; 4, 5, 6 the original position; 13, 14, 15 the
-   current position; 10 the means (0: no node read has a class); 16 the Jacobian `area / orig_area` (`float`; 1 where
-   the original area is within `FLT_EPSILON` of 0); 22 its logarithm (`logf`, a single-precision function;
-   -100 below 0); 17 the area; 18 the original area; 19 negative: 1 when the node is not position-invalid and either
-   original area is positive while its area is 0 or less, else 0; 20 the smaller of `area1` and `area2` (`a < b ? a
-   : b`) for a valid node, else 0; 21 that smaller area `d` for a valid node: 0 above 1, `-log10f(d)` in (0, 1],
-   `log10f(|d|)` otherwise (the single-precision `log10f`; NaN quiet), else 0; 23 the status; 24 the validity.
-   FreeSurfer's `logf` and `log10f` are glibc 2.35's (not correctly rounded: `log10f` is 1 ulp off on about 30
-   million positive floats, `specs/glibc-dbl.md`'s family); larmorx's default is the correctly rounded functions,
-   glibc's with `reproduce` (GLIBC-07 noted where the two give another value for the volume).
-   11, 12 and anything past 24 end the program at the first node: `GCAMwriteMRI(<f>): unknown which parameter`
-   (`ERROR_BADPARM`, status 252). 7, 8, 9 (the node coordinates `xn`, `yn`, `zn`) go through the morph's inverse onto
-   a `float` volume of the image geometry (its sizes and voxel sizes): every node that is not position-invalid
-   (z outermost, then y, then x) adds its own x, y and z (and 1 to a count) trilinearly around its current position
-   clamped into the image (below 0 to 0, past the last to the last; the eight weights from `d = position - (float)
-   corner` and `1 - d` in `double`, `((wx wy) wz) value` added to each `float` voxel in `double`, the corners in the
-   order (lower x, lower y, lower z), (lower, lower, upper), (lower, upper, lower), ...); each voxel with a count is
-   divided by it (`float`) and is a control point unless its count is below 0.1; then each index volume is filled
-   from its control points (the Voronoi diagram, then 50 passes of the soap bubble with a minimum change of 1: the
-   same functions `mri_normalize` uses, `specs/freesurfer-filter.md`), and each voxel of the result takes the field's
-   value at the node `nint` of its three indices (nothing where they fall outside the grid). With `Gdiag &
-   DIAG_SHOW` and `DIAG_VERBOSE`: `performing soap bubble of x indices...` (and y, z) and those functions' own lines.
-   With `DIAG_WRITE` too: the index volumes written into the working folder (`xi.mgz`, `c.mgz`, `xis.mgz`, `yi.mgz`,
-   `zi.mgz`; the Voronoi diagram's `ctrl.mgh`).
+   after the reading's own lines: `reading 'frame' # <f> from gcam (see gcamorph.h for definitions)`): the field `f`
+   over the same grid, one `float` frame: 0, 1, 2 the gradient (0 after reading); 3 the label; 4, 5, 6 the original
+   position; 13, 14, 15 the current position; 10 the means (0: no node read has a class); 16 the Jacobian
+   `area / orig_area` (`float`; 1 where the original area is within `FLT_EPSILON` of 0); 22 its logarithm (`logf`, a
+   single-precision function; -100 below 0); 17 the area; 18 the original area; 19 negative: 1 when the node is not
+   position-invalid and, for one of its two parallelepipeds, that one's original area is positive while its own area
+   (`area1` or `area2`, a border's 0 included) is 0 or less, else 0; 20 the smaller of `area1` and `area2` (`a < b ? a
+   :
+   b`) for a valid node, else 0; 21 that smaller area `d` for a valid node: 0 above 1, `-log10f(d)` in (0, 1] (so -0 at exactly 1), `log10f(|d|)` otherwise (the single-precision `log10f`; NaN quiet), else 0; 23 the node's own status, 0 after reading (the *labeled* of the labels' tag is the morph's, not the nodes': **(observed)**); 24 the validity (0, 1, 2). FreeSurfer's `logf` and `log10f` are glibc 2.35's (not correctly rounded: `log10f` is 1 ulp off on about 30 million positive floats, `specs/glibc-dbl.md`'s family); larmorx's default is the correctly rounded functions, glibc's with `reproduce` (GLIBC-07 noted where the two give another value for the volume). 11, 12 and anything past 24 end the program at the first node: `GCAMwriteMRI(<f>): unknown which parameter` (`ERROR_BADPARM`, status 252). 7, 8, 9 (the node coordinates `xn`, `yn`, `zn`) go through the morph's inverse onto a `float` volume of the image geometry (its sizes and voxel sizes): every node that is not position-invalid (z outermost, then y, then x) adds its own x, y and z (and 1 to a count) trilinearly around its current position clamped into the image (below 0 to 0, past the last to the last; the eight weights from `d = position - (float) corner` and `1 - d` in `double`, `((wx wy) wz) value` added to each `float` voxel in `double`, the corners in the order (lower x, lower y, lower z), (lower, lower, upper), (lower, upper, lower), ...); each voxel with a count is divided by it (`float`) and is a control point unless its count is below 0.1; then each index volume is filled from its control points (the Voronoi diagram, then 50 passes of the soap bubble with a minimum change of 1: the same functions `mri_normalize` uses, `specs/freesurfer-filter.md`), and each voxel of the result takes the field's value at the node `nint` of its three indices (nothing where they fall outside the grid). With `Gdiag & DIAG_SHOW` and `DIAG_VERBOSE`: `performing soap bubble of x indices...` (and y, z) and those functions' own lines. With `DIAG_WRITE` too: the index volumes written into the working folder (`xi.mgz`, `c.mgz`, `xis.mgz`, `yi.mgz`, `zi.mgz`; the Voronoi diagram's `ctrl.mgh`).
 
 **larmorx by default**: a grid whose nodes would take more than 16 GiB refused before any node is made, with
 FreeSurfer's message at the allocation a machine of that memory refuses (rule B, FS-851, both modes); compressed
@@ -7066,7 +7155,89 @@ with a size of 0 or less end the program (`GCAMmorphFieldFromAtlas: the image (<
 none); the frames 11, 12 and past 24 ending the program; `SHOW_NEG` printing every negative node at every
 computation.
 
-## 143. Validation plan (part 33)
+## 143. Validation plan (part 33, black box: GCA morphs read as volumes)
+
+Made ready for the clean room by the spec finisher's relay 42 (2026-12-22). For §142. The replica's own checks
+(§143.6, the replica author's record) are not part of this plan.
+
+### 143.1 The probe
+
+Part 6's readers (`mrd`, `mrh`, `mri`) with type 29 or -1. A warp volume (§142 item 3) is read by `MRIread`, which runs
+FreeSurfer's licence check first: such a line sets FreeSurfer's own `SURFER_SIDEDOOR` (`+env=SURFER_SIDEDOOR=1`; a
+candidate has no such check). FreeSurfer runs with one thread; its threads change only the order of `SHOW_NEG`'s lines
+(FS-852). No line reads the node-coordinate frames (7, 8, 9) of a morph without its geometries: its image is then 256
+voxels a side and FreeSurfer's inverse takes minutes; those frames need fs.filter's Voronoi diagram and soap bubble
+(`specs/freesurfer-filter.md`), and are compared once these are built.
+
+### 143.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `9b476642...` (built from larmorx `87abbbac`), five passes of these groups alone
+(2026-12-22, log `oracles/logs/fs-io-probe-r42-part33-2026-12-22.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `im3z` | 142 | 400 | 5 | 12 | 0 | `b8cfd89243b8dca145e9e892902c26b52038019cb9243481f2441a9e61fa7175` |
+| `iwrp` | 142 | 200 | 5 | 7 | 0 | `eca8c500a28e45413bd79306f7ff0ed7e27ab8624453801c14a3ca886dac61d9` |
+| `irules33` | 142 | 483 | 14 | 25 | 0 | `f915dba34beeafc97db1ca0b2a5216ec83fb2c48d9289c4cff2118d8b0e1bf1b` |
+| all | | 1,083 | 24 | 44 | 0 | |
+
+(`irules33` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: `im3z`
+`5e102414...` (2); `iwrp` `944d2ea0...` (1) (**(observed)**).
+
+The memory lines are warp volumes without their geometries (FS-855). The calls that end the program are the frames 11,
+12 and past 24 (status 252), negative sizes and sizes taken from memory past the end of a cut file (254) and volumes
+with a size of 0 or less (1).
+
+The groups: `im3z` (400: morph files of 1 to 6 nodes a side, now and then 0 or -1, spacings 1 to 3, 0 and -2, nodes
+moved by 0 to 3 voxels, one grid in seven mirrored so that its volumes turn negative, some nodes at 0, nearly 0 or of
+any bits; the tags in any order: labels, the geometries, the type (voxels, RAS, others), the affine (singular,
+mirrored, with a NaN at times), unknown ones; a tag 0 or the file's end; `.m3z` compressed or not, `.m3d`, `.dat` with
+`@m3z`; no frame, each frame, 11, 12, 25; cut or damaged files; `FS_SKIP_TAGS`, `SHOW_NEG`, `DIAG_SHOW` with and
+without `DIAG_VERBOSE`; `mrd` 88 %, `mrh` 12 %). `iwrp` (200: MGH warp volumes of 1 to 5 voxels a side, formats 0 to 3
+and others, spacings 1 to 3, 0 and -3, with and without the geometries, the affine and the labels, now and then of
+another version). `irules33` (fixed: every frame from -2 to 26 of one morph with every tag; one node folded over, at
+0, at a border or not finite, eight frames each; the nodes at their atlas voxels, every volume 1; each tag alone,
+twice, in other orders, cut, unknown ones; the switches; nine spacings with and without an affine; four affines
+without a positive determinant or with a small one; versions by single bits; sixteen grids, sizes of 0 and below in
+each place; the node-coordinate frames on four image sizes; files cut at each part, compressed and plain; names,
+formats, a folder, an unreadable file; warp volumes of each format with and without each tag, of other versions,
+shapes and with non-finite voxels).
+
+### 143.3 The comparison
+
+`compare.py compare` as §99.3. The path in the line `...gcamorph.cpp:3513 width:<w> too small for parallelism` is the
+official build's: take it from the probe's own output. A difference is allowed in both modes on a line where the
+candidate noted FS-851, FS-854 or FS-855, or one of the defects that §47.3 and §99.3 allow for the MGH reader and its
+tags; and by §17.1's rule where it noted FS-167 (a number the file cuts, 0 in a clean room). The probe as its own
+candidate: no unexplained difference in either mode, all 1,083 lines identical (**(observed)**, the same log).
+
+The spec finisher read §142 as a clean-room reader and compared that reading with the probe's lines, under `reproduce`
+(a model outside the repository: the reading, the areas, the original properties, the RAS form, the warp formats,
+every frame but 7, 8 and 9; the grid, voxel sizes, cosines, centre, every voxel and both streams): 675 lines equal,
+none different; 22 more equal but for last bits that the model took from other libraries (the geometry's inverse, the
+affine's determinant, `log10f`).
+
+### 143.4 The defects of part 33 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-167 | a number the file cuts (§142) | the missing bytes 0, noted | the same (memory contents) | §17.1's rule |
+| FS-851 | a grid no memory holds (§142) | refused before any node, noted | the same | not reached |
+| FS-852 | `SHOW_NEG`'s lines in the threads' order (§142) | in the order x, y, z | the same | one thread: compared |
+| FS-853 | the spacing's cube in 32 bits (§142) | exact, noted | wraps | compared with `--mode reproduce` |
+| FS-854 | compressed data damaged after the nodes (§142) | refused, noted | the tags end there | not reached |
+| FS-855 | a warp volume without its geometries (§142) | sizes 0, noted | the same | memory lines; allowed in both modes |
+| GLIBC-07 | `log10f`'s last bit, frame 21 (§142) | correctly rounded, noted where it differs | glibc's | compared with `--mode reproduce` |
+
+### 143.5 Beyond the probe
+
+For the clean room's own tests against this part's text: several threads (the same volume), FS-851 and FS-854, a morph
+of a real head: the recorded heads' `mri/transforms/talairach.m3z` (128 nodes a side, spacing 2), read as data by the
+official `mri_convert` or `mri_info` (black box) and by the clean room, in time and peak memory too (FreeSurfer holds
+264 bytes a node: a clean room needs far less).
+
+### 143.6 What the replica measured (not part of this plan)
 
 Piece 31 of the fs.io probe: `m3d` and `m3h` (`mri_read` of type -1 or 29, and `MRIreadHeader`) of morph files
 built in the format above: versions 1.0, 2.0, 0.999, NaN; grids of 1 to 5 nodes a side, 0, negative sizes in each

@@ -168,7 +168,7 @@ def compare(
             return ("" if named else f"default: {r.default[0]}"), "FreeSurfer never ends"
         if r.reproduce[0][0] != 128 - code:
             if met := [d for d in reproduced if d in memory]:
-                return "", f"FreeSurfer crashes ({met[0]}, an error in both modes)"
+                return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
         if not corrected:
             return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""

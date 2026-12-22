@@ -76,6 +76,7 @@ PARITY_MODULES = {
     "freesurfer-talairach": "freesurfer_talairach",
     "freesurfer-file-names": "freesurfer_file_names",
     "freesurfer-lta-convert": "freesurfer_lta_convert",
+    "freesurfer-add-xform": "freesurfer_add_xform",
     "freesurfer-mri-info": "freesurfer_mri_info",
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",

@@ -11,6 +11,7 @@
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
 //! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
+//! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 #![forbid(unsafe_code)]
 
@@ -21,6 +22,7 @@ pub mod getfullpath;
 pub mod input;
 pub mod labels;
 pub mod lta_convert;
+pub mod mri_add_xform_to_header;
 pub mod mri_info;
 pub mod text;
 pub mod transform;
@@ -39,6 +41,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
     ("lta_convert", lta_convert::program),
+    ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_info", mri_info::program),
 ];
 

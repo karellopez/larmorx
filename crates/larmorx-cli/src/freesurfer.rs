@@ -53,6 +53,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("fs_temp_file"),
     volumes("getfullpath"),
     volumes("lta_convert"),
+    volumes("mri_add_xform_to_header"),
     volumes("mri_info"),
     CleanRoom {
         tool: "talairach_avi",
@@ -80,6 +81,7 @@ pub const TOOLS: &[&str] = &[
     "fs_temp_file",
     "getfullpath",
     "lta_convert",
+    "mri_add_xform_to_header",
     "mri_info",
     "talairach_avi",
 ];

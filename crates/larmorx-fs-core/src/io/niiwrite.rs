@@ -500,8 +500,8 @@ impl Process {
         let v = self.vox2ras_scanner(g, 0, false)?;
         h.set_short(at::QFORM_CODE, 1);
         h.set_short(at::SFORM_CODE, 1);
-        for r in 0..3 {
-            h.set_float(at::QUATERN_B + 4 * r, q[r]);
+        for (r, &q) in q.iter().enumerate() {
+            h.set_float(at::QUATERN_B + 4 * r, q);
             h.set_float(at::QOFFSET_X + 4 * r, v.at(r as i32 + 1, 4));
             for c in 0..4 {
                 let to = at::SROW_X + 16 * r + 4 * c;

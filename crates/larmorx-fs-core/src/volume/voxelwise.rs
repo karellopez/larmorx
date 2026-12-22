@@ -216,7 +216,10 @@ impl Process {
                     let (from, to) = (w.max(1) as usize, nc.max(1) as usize);
                     for k in 0..n {
                         let (i, o) = (at(k, from), at(k, to));
-                        b[o..o + 4].copy_from_slice(&a[i..i + 4]);
+                        // (a volume given its frame just above has no voxels to copy)
+                        if let (Some(v), Some(to)) = (a.get(i..i + 4), b.get_mut(o..o + 4)) {
+                            to.copy_from_slice(v);
+                        }
                     }
                 } else {
                     let k = (m.bytes_per_vox as usize * n).min(a.len()).min(b.len());

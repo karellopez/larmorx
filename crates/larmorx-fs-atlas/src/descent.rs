@@ -107,9 +107,14 @@ impl Reg<'_> {
         let mut big = fac * centre * 25600.0;
         let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
         let mut round = 0;
+        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it
+        // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
+        // candidate up to `B` as before)
+        let stop_at_rise = !experiment("FULLSEARCH");
         loop {
             round += 1;
             let mut dt = b;
+            let mut r_prev = f64::INFINITY;
             while dt <= big {
                 let e = self.energy_line(g, dt, w, sm(dt));
                 let r = self.rms(&e);
@@ -132,6 +137,10 @@ impl Reg<'_> {
                 if close(dt_best, big) {
                     big *= 10.0;
                 }
+                if stop_at_rise && r > r_prev {
+                    break;
+                }
+                r_prev = r;
                 dt *= 4.0;
             }
             if round >= 11 {

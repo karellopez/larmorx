@@ -9,6 +9,7 @@ the key does not hold the folder's files, and a run takes some 15 ms.
 
 from __future__ import annotations
 
+import itertools
 import shlex
 from collections import Counter
 from pathlib import Path
@@ -47,7 +48,9 @@ _C, _S = np.cos(np.pi / 6), np.sin(np.pi / 6)
 OBLIQUE = ((_C, _S, 0), (-_S, _C, 0), (0, 0, 1))
 _D = np.sqrt(0.5)
 DIAGONAL = ((_D, _D, 0), (_D, -_D, 0), (0, 0, -1))
-TURN = np.array([[0.98, 0.17, -0.1, 4.5], [-0.18, 0.97, 0.12, -7.25], [0.11, -0.1, 0.99, 12], [0, 0, 0, 1]])
+TURN = np.array(
+    [[0.98, 0.17, -0.1, 4.5], [-0.18, 0.97, 0.12, -7.25], [0.11, -0.1, 0.99, 12], [0, 0, 0, 1]]
+)
 
 
 def volumes(rng: np.random.Generator) -> dict[str, bytes]:
@@ -80,7 +83,10 @@ def lta(m: np.ndarray, kind: int, *, valid: tuple[int, int] = (1, 1), count: int
         return text + "cras   = {:.9f} {:.9f} {:.9f}\n".format(*centre)
 
     head = f"type      = {kind} # some type\nnxforms   = {count}\n"
-    body = "".join(f"mean      = 1.0000 2.5000 {k}\nsigma     = 12.0000\n1 4 4\n{rows(m, '%.15e')}" for k in range(count))
+    body = "".join(
+        f"mean      = 1.0000 2.5000 {k}\nsigma     = 12.0000\n1 4 4\n{rows(m, '%.15e')}"
+        for k in range(count)
+    )
     sides = side("src", valid[0], (5, 6, 7), (1, 1.25, 1.5), AXIAL, (1, 2, 3))
     sides += side("dst", valid[1], (8, 8, 9), (1, 1, 1), mgh.CORONAL, (-1, 0, 4))
     return head + body + sides * count + "subject bert\nfscale 0.250000\n"
@@ -166,7 +172,10 @@ def geometry_lines() -> list[str]:
                     f"{base} --{side}conform-dc --{side}conform-size 0.8", f"{base} --{side}conform-min --{side}upsample 2",
                     f"{base} --{side}upsample 2 --{side}downsample 2", f"{base} --{side}downsample 2 --{side}upsample 3",
                     f"{base} --{side}upsample 0 --{side}downsample 2", f"{base} --{side}upsample 600000000"]  # fmt: skip
-        out += [f"{base} --srcconform-dc --trgconform-dc --invert", f"{base} --srcupsample 2 --trgdownsample 2"]
+        out += [
+            f"{base} --srcconform-dc --trgconform-dc --invert",
+            f"{base} --srcupsample 2 --trgdownsample 2",
+        ]
     return out
 
 
@@ -254,16 +263,34 @@ def draw(rng: np.random.Generator) -> str:
     vols = ["ax", "cor", "ob", "diag", "fine", "big", "noras", "flatx", "flatz", "zero"]
     for side in ("src", "trg"):
         if rng.random() < 0.93:
-            words.append([f"--{side}", f"{rng.choice(vols, p=[0.2, 0.2, 0.2, 0.1, 0.1, 0.08, 0.05, 0.03, 0.03, 0.01])}.mgz"])
+            words.append(
+                [
+                    f"--{side}",
+                    f"{rng.choice(vols, p=[0.2, 0.2, 0.2, 0.1, 0.1, 0.08, 0.05, 0.03, 0.03, 0.01])}.mgz",
+                ]
+            )
         if rng.random() < 0.3:
             words.append(f"--{side}{rng.choice(GEOMETRY)}".split())
-    for flag, p in (("--invert", 0.3), ("--sqrt", 0.1), ("--ltavox2vox", 0.2), ("--ltatkreg", 0.15)):
+    for flag, p in (
+        ("--invert", 0.3),
+        ("--sqrt", 0.1),
+        ("--ltavox2vox", 0.2),
+        ("--ltatkreg", 0.15),
+    ):
         if rng.random() < p:
             words.append([flag])
     if rng.random() < 0.2:
         words.append(["--subject", str(rng.choice(["bert", "a b", "x"]))])
     for o in rng.choice(OUTPUTS, rng.integers(1, 4), replace=False):
-        words.append([str(o), f"o-{str(o)[5:]}" + str(rng.choice(["", ".lta", ".xfm", ".dat", ".txt"], p=[0.6, 0.1, 0.1, 0.1, 0.1]))])
+        words.append(
+            [
+                str(o),
+                f"o-{str(o)[5:]}"
+                + str(
+                    rng.choice(["", ".lta", ".xfm", ".dat", ".txt"], p=[0.6, 0.1, 0.1, 0.1, 0.1])
+                ),
+            ]
+        )
     order = rng.permutation(len(words))
     words = [list(words[k]) for k in order]
     for w in words:
@@ -281,7 +308,11 @@ def fmriprep_calls(head: Path) -> list[str]:
     """fMRIPrep's calls on a head's files, every other output, and the ITK and FSL files back."""
     mri = head / "mri"
     raw, orig = mri / "rawavg.mgz", mri / "orig.mgz"
-    own = next(p for p in (mri / "rawavg2orig.lta", mri / "transforms" / "talairach.xfm.lta") if p.is_file())
+    own = next(
+        p
+        for p in (mri / "rawavg2orig.lta", mri / "transforms" / "talairach.xfm.lta")
+        if p.is_file()
+    )
     vols = f"--src {raw} --trg {orig}"
     lines = [f"--inlta {own} --outfsl a.mat", f"--inlta identity.nofile {vols} --outlta b.lta", f"--inlta {own} --outlta c.lta", f"--inlta {own} --outreg d.dat",
              f"--inlta {own} --outitk e.txt --outvox f.txt --outmni g.xfm --outniftyreg h.txt", f"--inxfm {mri}/transforms/talairach.xfm {vols} --outitk e.txt --outfsl a.mat",
@@ -295,19 +326,32 @@ def run_recorded(head: Path, checks: CheckList) -> None:
         n = 0
         for words in calls:
             # each file named at its place in the recording, the outputs in the case's folder
-            if not all(Path(w).is_file() for o, w in zip(words, words[1:], strict=False) if o in ("--src", "--trg")):
+            if not all(
+                Path(w).is_file() for o, w in itertools.pairwise(words) if o in ("--src", "--trg")
+            ):
                 continue
-            words = [f"out-{Path(w).name}" if o.startswith("--out") else w for o, w in zip(["", *words], words, strict=False)]
-            given = [w for o, w in zip(words, words[1:], strict=False) if o in ("--inlta", "--inxfm")]
+            words = [
+                f"out-{Path(w).name}" if o.startswith("--out") else w
+                for o, w in zip(["", *words], words, strict=False)
+            ]
+            given = [w for o, w in itertools.pairwise(words) if o in ("--inlta", "--inxfm")]
             if not all(Path(g).is_file() or g == "identity.nofile" for g in given):
                 continue
             line = shlex.join(words)
             problem, how = compare(PROGRAM, line, at)
             n += 1
-            checks(f"recon-all's call {n}", not problem and how == "the same", detail=f"{line}: {problem or how}"[:900])
+            checks(
+                f"recon-all's call {n}",
+                not problem and how == "the same",
+                detail=f"{line}: {problem or how}"[:900],
+            )
         for line in fmriprep_calls(head):
             problem, how = compare(PROGRAM, line, at)
-            checks(line.split("--")[-1], not problem and how == "the same", detail=f"{line}: {problem or how}"[:900])
+            checks(
+                line.split("--")[-1],
+                not problem and how == "the same",
+                detail=f"{line}: {problem or how}"[:900],
+            )
 
 
 # ---------------------------------------------------------------- the suite
@@ -329,9 +373,23 @@ def run_case(case: Case, checks: CheckList) -> None:
     how: Counter[str] = Counter()
     with folder(fill) as at:
         wrong = compare_lines(PROGRAM, lines, at, how, memory=MEMORY)
-    checks(f"{len(lines)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])
+    checks(
+        f"{len(lines)} lines",
+        not wrong,
+        metric="count",
+        value=len(wrong),
+        threshold=0,
+        detail="; ".join(wrong[:5])[:2000],
+    )
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
-    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)
+    checks(
+        "how they compare",
+        True,
+        metric="lines",
+        value=how["the same"],
+        threshold="reported",
+        detail=counts,
+    )
 
 
 def cases(tier: str) -> list[Case]:
@@ -340,20 +398,31 @@ def cases(tier: str) -> list[Case]:
     out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in LINES.items()]
     for t, (count, seed) in RANDOM.items():
         if in_tier(t, tier):
-            out.append(Case(f"random-{t}", "random", f"{count} seeded lines", ("random", (count, seed))))
+            out.append(
+                Case(f"random-{t}", "random", f"{count} seeded lines", ("random", (count, seed)))
+            )
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "classic" in str(h) and "1thread" not in str(h)][:3]
     for head in heads:
-        out.append(Case(f"calls-{head.parent.parent.name}", "recorded", "recon-all's and fMRIPrep's calls on a recorded head", ("recorded", str(head))))
+        out.append(
+            Case(
+                f"calls-{head.parent.parent.name}",
+                "recorded",
+                "recon-all's and fMRIPrep's calls on a recorded head",
+                ("recorded", str(head)),
+            )
+        )
     return out
 
 
 def highlights(results: list[CaseResult]) -> list[str]:
     del results
     lines = sum(len(v) for _, v in LINES.values())
-    return [f"**Compared:** {lines} chosen lines (every option, format, message and failure), seeded lines, and recon-all's and "
-            "fMRIPrep's own calls on the recorded heads: exit status, both streams and every file written."]
+    return [
+        f"**Compared:** {lines} chosen lines (every option, format, message and failure), seeded lines, and recon-all's and "
+        "fMRIPrep's own calls on the recorded heads: exit status, both streams and every file written."
+    ]
 
 
 def suite() -> Suite:
@@ -363,8 +432,14 @@ def suite() -> Suite:
         tool="larmorx freesurfer lta_convert (the clean room, crates/larmorx-fs-volumes)",
         reference="FreeSurfer 8.2.0's lta_convert, run beside larmorx in a folder made for the case",
         thresholds=[
-            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
         ],
         cases=cases,
         run_case=run_case,

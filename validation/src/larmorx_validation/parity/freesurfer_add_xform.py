@@ -73,7 +73,13 @@ def fill(where: Path) -> None:
         return mgh.tag(31, name.encode() + b"\0")
 
     axial = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-    v = small(voxel=(1, 1.5, 2), axes=axial, centre=(3, -4, 5.5), scan=(2300, 0.5, 2.9, 900, 256), tags=[named("good.xfm")])
+    v = small(
+        voxel=(1, 1.5, 2),
+        axes=axial,
+        centre=(3, -4, 5.5),
+        scan=(2300, 0.5, 2.9, 900, 256),
+        tags=[named("good.xfm")],
+    )
     holes = (rng.normal(size=(3, 4, 5, 2)) * 10).astype(np.float32)
     holes[1, 2, 3, 0] = np.nan
     files = {
@@ -125,7 +131,9 @@ def draw_volume(rng: np.random.Generator) -> bytes:
     data = rng.normal(size=(*rng.integers(1, 6, 3), rng.integers(1, 4))) * 90
     tags = [t for t in header_tags() if rng.random() < 0.3 and t[:4] != struct.pack(">i", 42)]
     if rng.random() < 0.5:
-        tags.insert(0, mgh.tag(31, str(rng.choice([*transforms(), "missing.xfm"])).encode() + b"\0"))
+        tags.insert(
+            0, mgh.tag(31, str(rng.choice([*transforms(), "missing.xfm"])).encode() + b"\0")
+        )
     return mgh.mgh(abs(data) % 250 if kind == mgh.UCHAR else data, kind=kind, axes=draw_axes(rng), good=int(rng.random() < 0.85), dof=int(rng.integers(3)),
                    voxel=rng.choice([1, 0.8, 2.5, 0.3333], 3), centre=rng.normal(size=3) * 40, scan=rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags)  # fmt: skip
 
@@ -165,7 +173,11 @@ def run_recorded(head: Path, checks: CheckList) -> None:
 
             code = larmorx(PROGRAM, line.split(), at.where, {}, "fix")[0][0]
             mine = at.written().get(name, b"")
-            checks(f"{name}: the recording's file", code == 0 and mine == whole, detail=f"{len(mine)} / {len(whole)}")
+            checks(
+                f"{name}: the recording's file",
+                code == 0 and mine == whole,
+                detail=f"{len(mine)} / {len(whole)}",
+            )
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -186,11 +198,27 @@ def run_case(case: Case, checks: CheckList) -> None:
         rng = np.random.default_rng(seed)
         for _ in range(count // 20):
             with folder(fill_random(rng)) as at:
-                wrong += compare_lines(PROGRAM, [draw(rng) for _ in range(20)], at, how, memory=MEMORY)
+                wrong += compare_lines(
+                    PROGRAM, [draw(rng) for _ in range(20)], at, how, memory=MEMORY
+                )
             n += 20
-    checks(f"{n} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])
+    checks(
+        f"{n} lines",
+        not wrong,
+        metric="count",
+        value=len(wrong),
+        threshold=0,
+        detail="; ".join(wrong[:5])[:2000],
+    )
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
-    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)
+    checks(
+        "how they compare",
+        True,
+        metric="lines",
+        value=how["the same"],
+        threshold="reported",
+        detail=counts,
+    )
 
 
 def cases(tier: str) -> list[Case]:
@@ -199,20 +227,36 @@ def cases(tier: str) -> list[Case]:
     out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in LINES.items()]
     for t, (count, seed) in RANDOM.items():
         if in_tier(t, tier):
-            out.append(Case(f"random-{t}", "random", f"{count} seeded lines on seeded volumes", ("random", (count, seed))))
+            out.append(
+                Case(
+                    f"random-{t}",
+                    "random",
+                    f"{count} seeded lines on seeded volumes",
+                    ("random", (count, seed)),
+                )
+            )
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "classic" in str(h) and "1thread" not in str(h)][:3]
     for head in heads:
-        out.append(Case(f"calls-{head.parent.parent.name}", "recorded", "recon-all's two calls on a recorded head", ("recorded", str(head))))
+        out.append(
+            Case(
+                f"calls-{head.parent.parent.name}",
+                "recorded",
+                "recon-all's two calls on a recorded head",
+                ("recorded", str(head)),
+            )
+        )
     return out
 
 
 def highlights(results: list[CaseResult]) -> list[str]:
     del results
     lines = sum(len(v) for _, v in LINES.values())
-    return [f"**Compared:** {lines} chosen lines (every option, kind of input, transform and output, and the failures), seeded lines on seeded "
-            "volumes, and recon-all's two calls on the recorded heads: exit status, both streams and every file written."]
+    return [
+        f"**Compared:** {lines} chosen lines (every option, kind of input, transform and output, and the failures), seeded lines on seeded "
+        "volumes, and recon-all's two calls on the recorded heads: exit status, both streams and every file written."
+    ]
 
 
 def suite() -> Suite:
@@ -222,8 +266,14 @@ def suite() -> Suite:
         tool="larmorx freesurfer mri_add_xform_to_header (the clean room, crates/larmorx-fs-volumes)",
         reference="FreeSurfer 8.2.0's mri_add_xform_to_header, run beside larmorx in a folder made for the case",
         thresholds=[
-            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
         ],
         cases=cases,
         run_case=run_case,

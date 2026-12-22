@@ -6,6 +6,9 @@
 - :func:`getfullpath`, :func:`fs_temp_file`: the two small programs FreeSurfer's scripts call for
   file names: a file's full name, a new temporary file.
 - :func:`mri_info`: a volume's header as FreeSurfer reads it.
+- :func:`mri_mask`, :func:`mri_make_uchar`, :func:`mri_add_xform_to_header`: a volume masked or
+  cropped, as bytes with white matter near 110, with a transform's name in its header.
+- :func:`lta_convert`: a linear transform from one program's file to another's.
 
 FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written from its spec in
 ``specs/``, ``docs/licensing.md``); their replicas get their own package, ``larmorx-freesurfer``,
@@ -15,12 +18,19 @@ later. ``talairach_avi`` has a clean room only.
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.talairach import TalairachResult, talairach_avi
+from larmorx.freesurfer.transforms import LinearTransform, lta_convert
+from larmorx.freesurfer.volumes import mri_add_xform_to_header, mri_make_uchar, mri_mask
 
 __all__ = [
+    "LinearTransform",
     "MriInfo",
     "TalairachResult",
     "fs_temp_file",
     "getfullpath",
+    "lta_convert",
+    "mri_add_xform_to_header",
     "mri_info",
+    "mri_make_uchar",
+    "mri_mask",
     "talairach_avi",
 ]

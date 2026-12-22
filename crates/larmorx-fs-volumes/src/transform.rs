@@ -7,7 +7,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::io::{errno_of, ftype};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Lta, VolGeom};
@@ -54,7 +54,7 @@ impl TransformInputs for Files {
 
     fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
         if let Err(e) = std::fs::metadata(larmorx_fs_core::files::path_of(name)) {
-            return Err(e.raw_os_error().unwrap_or(2));
+            return Err(errno_of(&e));
         }
         // (a header that ends the program gives none here)
         let header = p.mri_read_header(name, ftype::UNKNOWN).unwrap_or(None);
@@ -76,7 +76,7 @@ pub fn read_file(name: &[u8]) -> Result<Vec<u8>, i32> {
     if path.is_dir() {
         return Ok(Vec::new());
     }
-    std::fs::read(path).map_err(|e| e.raw_os_error().unwrap_or(2))
+    std::fs::read(path).map_err(|e| errno_of(&e))
 }
 
 /// [`read_file`] of a file read at once: reading a folder sets `errno`.

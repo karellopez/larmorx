@@ -36,10 +36,11 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import struct
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Any
@@ -10703,3 +10704,159 @@ def _(ctx: Context) -> dict[str, Any]:
             }
             out[f"{name}.text"] = json.dumps(texts, sort_keys=True)
     return out
+
+
+# ---------------------------------------------------------------- FreeSurfer's programs that write
+# (the clean rooms of ``crates/larmorx-fs-volumes``; ``specs/lta_convert.md``, ``mri_mask.md``, ...)
+
+_FS_XFM = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n0.875 0.125 -0.0625 4.5\n-0.125 0.9375 0.25 -7.25\n0.0625 -0.25 1.125 3;\n"  # fmt: skip
+
+
+def _fs_inputs(folder: Path) -> None:
+    """Two volumes, a mask, a segmentation, and the same transform as four programs write it."""
+    rng = np.random.default_rng(34)
+    shape = (14, 12, 10)
+    far = sum((np.arange(n).reshape(-1, *[1] * (2 - k)) - n // 2) ** 2 for k, n in enumerate(shape))
+    noise = rng.integers(-8, 9, shape)
+    _fs_volume(folder / "float.mgh", (160 - 2 * far + noise).astype(np.float32) * 0.75, 3)
+    frames = np.stack([noise * 100, far * 7], axis=-1).astype(np.int16)
+    _fs_volume(folder / "frames.mgz", frames, 4)
+    _fs_volume(folder / "mask.mgz", np.where(far < 18, far % 5, 0).astype(np.uint8), 0)
+    labels = rng.choice([0, 2, 3, 7, 24, 41, 42, 46, 258], shape).astype(np.int32)
+    _fs_volume(folder / "seg.mgh", labels, 1)
+    _fs_volume(folder / "other.mgh", (far[:9, :11, :8] < 20).astype(np.uint8), 0)
+    rows = _FS_XFM.split("=\n")[1].rstrip(";\n")
+    (folder / "t.xfm").write_text(_FS_XFM)
+    (folder / "t.mat").write_text(f"{rows}\n0 0 0 1\n")
+    itk = "Parameters: 1 0.125 0 0 1 0.25 0 0 1 4 5 6\nFixedParameters: 1 2 3\n"
+    (folder / "t.txt").write_text(f"#Insight Transform File V1.0\n#Transform 0\n{itk}")
+
+
+def _fs_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
+    """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
+    :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
+    reproduced."""
+    out: dict[str, Any] = {}
+    # the files name the volumes by the folder's whole name, as the system writes it
+    here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
+
+    def masked(b: bytes) -> bytes:
+        for name in sorted(here, key=len, reverse=True):
+            b = b.replace(name.encode() + os.sep.encode(), b"<dir>/").replace(
+                name.encode(), b"<dir>"
+            )
+        return b
+
+    with _fs_files(ctx):
+        _fs_inputs(ctx.dir)
+        (ctx.dir / "cor").mkdir()
+        os.environ["FSLOUTPUTTYPE"] = "NIFTI_GZ"
+        for k, line in enumerate(lines):
+            globals_ = ["--upstream-defects", "reproduce"] if line.startswith("!") else []
+            words = shlex.split(line.lstrip("!"))
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", tool, *words], [], None)  # fmt: skip
+            streams = [
+                re.sub(r"took .* seconds", "took", masked(s.encode()).decode()) for s in streams
+            ]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted([*ctx.dir.glob("out*"), *ctx.dir.glob("cor/*")]):
+                content = path.read_bytes()
+                if content[:2] == b"\x1f\x8b":
+                    content = gzip.decompress(content)
+                out[f"{k}:{path.name}"] = np.frombuffer(masked(content), np.uint8)
+                path.unlink()
+    return out
+
+
+@case("cli.freesurfer.lta_convert", covers=("cli:freesurfer lta_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer lta_convert``: every input and output format, the grids, the inverse,
+    messages, ITK's text at its end in both modes (FS-1161)."""
+    ends = "--src float.mgh --trg other.mgh"
+    every = "--outlta out.lta --outfsl out.mat --outmni out.xfm --outreg out.dat --outniftyreg out.nr --outitk out.txt --outvox out.vox"  # fmt: skip
+    return _fs_lines(ctx, "lta_convert", [
+        f"--inxfm t.xfm {ends} {every}", f"--infsl t.mat {ends} {every} --subject bert", f"--initk t.txt {ends} --outlta out.lta", f"!--initk t.txt {ends} --outlta out.lta",
+        f"--inniftyreg t.mat {ends} --outlta out.lta --ltavox2vox", f"--invox t.mat {ends} --outlta out.lta --ltatkreg", f"--inlta t.xfm {ends} --invert --outitk out.txt --sqrt",
+        f"--inlta identity.nofile {ends} --srcconform-dc --trgconform-min --outlta out.lta", f"--regheader {ends} --srcupsample 2 --trgdownsample 1 --outlta out.lta --trgconform-size 0.5",
+        "", "--help", "--foo", "--inlta none.lta", "--inlta", f"--inlta t.xfm {ends} --srcdownsample 3",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.lta_convert", covers=("lx.freesurfer.lta_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.lta_convert`` of a file and of a matrix, between images in memory."""
+    _fs_inputs(ctx.dir)
+    affine = np.array([[-1.5, 0, 0, 9], [0, 0, 1.25, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    ends = {"src": (np.zeros((5, 6, 7), np.uint8), affine), "trg": (np.zeros((8, 8, 9), np.uint8), np.diag([1.0, 2, 1, 1]))}  # fmt: skip
+    files = {"itk": ctx.dir / "o.txt", "vox": ctx.dir / "o.vox"}
+    read = lx.freesurfer.lta_convert(ctx.dir / "t.xfm", files, kind="mni", **ends)
+    turned = lx.freesurfer.lta_convert(read.matrix, invert=True, **ends)
+    texts = {name: path.read_text() for name, path in read.outputs.items()}
+    return {"matrix": read.matrix, "inverse": turned.matrix, **texts}
+
+
+@case("cli.freesurfer.mri_add_xform_to_header", covers=("cli:freesurfer mri_add_xform_to_header",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_add_xform_to_header``: the transform read and only named, a file, a
+    folder's ``COR-.info`` in both modes (FS-1157, FS-1158), messages."""
+    return _fs_lines(ctx, "mri_add_xform_to_header", [
+        "t.xfm float.mgh out.mgh", "-c later.xfm frames.mgz out.mgz", "-v -c later.xfm float.mgh cor", "!-c later.xfm float.mgh cor", "t.xfm float.mgh out.nii",
+        "t.mat float.mgh out.mgh", "", "-x", "t.xfm", "t.xfm none.mgz", "t.xfm t.xfm", "t.xfm float.mgh no/out.mgz",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_add_xform_to_header", covers=("lx.freesurfer.mri_add_xform_to_header",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_add_xform_to_header`` in place."""
+    _fs_inputs(ctx.dir)
+    name = ctx.dir / "float.mgh"
+    lx.freesurfer.mri_add_xform_to_header("later.xfm", name, name_only=True)
+    return {"file": np.frombuffer(name.read_bytes(), np.uint8)}
+
+
+@case("cli.freesurfer.mri_make_uchar", covers=("cli:freesurfer mri_make_uchar",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_make_uchar``: floats and frames of integers, the ball, the
+    histogram, a flat volume in both modes (FS-1131), messages."""
+    return _fs_lines(ctx, "mri_make_uchar", [
+        "-r 20 -h out.hist -v out.ball.mgh float.mgh t.xfm out.mgh", "-r 22.5 -f 0.05 -w 0.8 frames.mgz t.xfm out.mgz", "-r 0 float.mgh t.xfm out.mgh", "!-r 0 float.mgh t.xfm out.mgh",
+        "", "-u", "-x", "float.mgh t.xfm", "none.mgh t.xfm out.mgh", "float.mgh none.xfm out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_make_uchar", covers=("lx.freesurfer.mri_make_uchar",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_make_uchar`` of a file and of an image in memory."""
+    _fs_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.int16).reshape(8, 9, 10)
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 2, -8], [0, -2, 0, 7], [0, 0, 0, 1]])
+    xfm = ctx.dir / "t.xfm"
+    file = lx.freesurfer.mri_make_uchar(ctx.dir / "float.mgh", xfm, radius=20)
+    memory = lx.freesurfer.mri_make_uchar((grid, affine), xfm, radius=8, wm_percentile=0.7)
+    return {"file": file.data, "memory": memory.data, "affine": memory.affine}
+
+
+@case("cli.freesurfer.mri_mask", covers=("cli:freesurfer mri_mask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_mask``: the thresholds, the inverse, the hemispheres, the crops
+    (FS-269), dilation and erosion, a mask of another grid and one moved by a transform, the
+    values, the noise, messages."""
+    f, g = "float.mgh mask.mgz out.mgh", "frames.mgz mask.mgz out.mgz"
+    ends = "-lta_src other.mgh -lta_dst float.mgh"
+    return _fs_lines(ctx, "mri_mask", [
+        f, g, f"-T 1.5 -oval -2.5 {f}", f"-invert {g}", f"-transfer 2 {f}", f"-keep_mask_deletion_edits {g}", f"-bgnoise 5 1 {f}", f"-dilate 1 -erode 2 {f}",
+        *(f"{b} {f}" for b in ("-BB 0", "-BB 2", "-BBM 1 0 2", "-BBMM 0 1 2 1 0 3", "-BBEQ 1", "-T 0.5 -crop-to-fov 5 4 3", "-crop-to-fov-mm 6 6 6")), "-lh float.mgh seg.mgh out.mgh",
+        "-rh -no_cerebellum float.mgh seg.mgh out.mgh", "-samseg frames.mgz seg.mgh out.mgh", "float.mgh other.mgh out.mgh", "-no-allow-diff-geom float.mgh other.mgh out.mgh",
+        f"-xform t.xfm {ends} float.mgh other.mgh out.mgh", "-xform t.xfm float.mgh other.mgh out.mgh", "", "--help", "-foo", "-dilate", "!-dilate", "float.mgh none.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_mask", covers=("lx.freesurfer.mri_mask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_mask`` of files and of images in memory."""
+    _fs_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10)
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    files = lx.freesurfer.mri_mask(ctx.dir / "frames.mgz", ctx.dir / "mask.mgz", threshold=1.5)
+    box = lx.freesurfer.mri_mask((grid, affine), (grid % 7 == 0, affine), value=-1, bounding_box=(1, 0, 1), dilate=1)  # fmt: skip
+    return {"files": files.data, "box": box.data, "affine": box.affine}

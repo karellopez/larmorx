@@ -31,7 +31,9 @@ from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, off
 NO_CHANGE = ("FS-01",)
 #: What FreeSurfer says of a transform that a volume's tags name and that cannot be read. By default
 #: larmorx does not read the tags where a program uses the volume's geometry only.
-UNSAID = re.compile(r"input_transform[^\n]*\n(error: [^\n]*\n)*error: error loading transform from [^\n]*\n")
+UNSAID = re.compile(
+    r"input_transform[^\n]*\n(error: [^\n]*\n)*error: error loading transform from [^\n]*\n"
+)
 #: The library's words for a format whose reader or writer it does not have yet.
 PENDING = re.compile(r"larmorx does not (?:read|write) .* yet")
 Files = dict[str, bytes]
@@ -187,7 +189,11 @@ def compare(
         return "", "the same"
     if r.default == ((code, out, UNSAID.sub("", err)), files):
         return "", "the same but for a message on the volume's own transform"
-    return ("", corrected[0]) if corrected else ("default: " + first_difference(r.default, r.theirs), "")
+    return (
+        ("", corrected[0])
+        if corrected
+        else ("default: " + first_difference(r.default, r.theirs), "")
+    )
 
 
 def compare_lines(
@@ -208,7 +214,9 @@ def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
     files of the head's ``mri`` folder by their whole names."""
     log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
-    calls = re.findall(rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE)
+    calls = re.findall(
+        rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
+    )
     out = []
     for call in calls:
         words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in call.split()]

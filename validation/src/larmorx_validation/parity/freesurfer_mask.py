@@ -55,7 +55,9 @@ def lta(kind: int, matrices, ends, count: int | None = None) -> str:
         for name, g in zip(("src", "dst"), pair, strict=True):
             shape, voxel, axes, centre = g or ((1, 1, 1), (1, 1, 1), mgh.CORONAL, (0, 0, 0))
             text += f"{name} volume info\nvalid = {int(g is not None)}\nfilename = {name}.mgz\nvolume = {shape[0]} {shape[1]} {shape[2]}\n"
-            text += "voxelsize = {} {} {}\n".format(*voxel) + "".join(f"{a}ras   = {v[0]} {v[1]} {v[2]}\n" for a, v in zip("xyz", axes, strict=True))
+            text += "voxelsize = {} {} {}\n".format(*voxel) + "".join(
+                f"{a}ras   = {v[0]} {v[1]} {v[2]}\n" for a, v in zip("xyz", axes, strict=True)
+            )
             text += "cras   = {} {} {}\n".format(*centre)
     return text
 
@@ -63,7 +65,9 @@ def lta(kind: int, matrices, ends, count: int | None = None) -> str:
 #: The input volume's geometry, and another mask's.
 HERE = (SHAPE, (1, 1.5, 2), mgh.CORONAL, (3, -4, 5.5))
 THERE = ((8, 9, 10), (1.25, 1, 1.5), AXIAL, (1, -2, 6))
-TURN = np.array([[0.99, 0.1, -0.05, 1.5], [-0.1, 0.98, 0.12, -1.25], [0.06, -0.11, 0.99, 0.5], [0, 0, 0, 1]])
+TURN = np.array(
+    [[0.99, 0.1, -0.05, 1.5], [-0.1, 0.98, 0.12, -1.25], [0.06, -0.11, 0.99, 0.5], [0, 0, 0, 1]]
+)
 VOXELS = np.array([[1, 0.1, 0, 0.4], [0, 0.9, 0.1, 0.2], [0.05, 0, 0.8, 0.3], [0, 0, 0, 1]])
 
 
@@ -74,7 +78,11 @@ def transforms() -> dict[str, str]:
     # (these two have an inverse in single precision, but not once they are between other voxels)
     nearly = np.array([[-7, 1, -4, -6], [4, -4, 1, -2], [-3, -3, -2.99999969, 1], [0, 0, 0, 1]])
     nearly_ras = np.array([[-1, 3, 2, -1], [9, 8, -3, 3], [8, 11, -0.999999681, 2], [0, 0, 0, 1]])
-    xfm = "MNI Transform File\n%s\n\nTransform_Type = Linear;\nLinear_Transform =\n" + "\n".join(" ".join(f"{v:.6f}" for v in r) for r in TURN[:3]) + ";\n"
+    xfm = (
+        "MNI Transform File\n%s\n\nTransform_Type = Linear;\nLinear_Transform =\n"
+        + "\n".join(" ".join(f"{v:.6f}" for v in r) for r in TURN[:3])
+        + ";\n"
+    )
     return {
         "ras.lta": lta(1, [TURN], [(THERE, HERE)]), "vox.lta": lta(0, [VOXELS], [(THERE, HERE)]), "back.lta": lta(1, [TURN], [(HERE, THERE)]), "backvox.lta": lta(0, [VOXELS], [(HERE, THERE)]),
         "same.lta": lta(1, [TURN], [(HERE, HERE)]), "unit.lta": lta(1, [unit], [(HERE, HERE)]), "nosrc.lta": lta(1, [TURN], [(None, HERE)]), "nodst.lta": lta(1, [TURN], [(THERE, None)]),
@@ -99,12 +107,16 @@ def fill(where: Path) -> None:
     v = rng.normal(size=SHAPE) * 60 + 80
     grid = np.stack(np.meshgrid(*[np.arange(n) for n in SHAPE], indexing="ij"))
     inside = ((grid - np.array([4, 4, 3])[:, None, None, None]) ** 2).sum(0) < 8
-    seg = rng.choice([0, 2, 3, 4, 7, 8, 10, 24, 41, 42, 46, 47, 49, 63, 77, 130, 165, 257, 258], SHAPE)
+    seg = rng.choice(
+        [0, 2, 3, 4, 7, 8, 10, 24, 41, 42, 46, 47, 49, 63, 77, 130, 165, 257, 258], SHAPE
+    )
     holes = np.where(inside, 1.0, 0.0)
     holes[4, 4, 4], holes[0, 0, 0], holes[1, 1, 1], holes[2, 2, 2] = np.nan, np.inf, -3e9, -0.4
     nans = v.copy()
     nans[1, 2, 3] = np.nan
-    far = ((np.stack(np.meshgrid(*[np.arange(n) for n in THERE[0]], indexing="ij")) - 4) ** 2).sum(0) < 9
+    far = ((np.stack(np.meshgrid(*[np.arange(n) for n in THERE[0]], indexing="ij")) - 4) ** 2).sum(
+        0
+    ) < 9
     corner = np.zeros(SHAPE)
     corner[7:, 6:, 5:] = 1
     plane = np.zeros(SHAPE)
@@ -123,14 +135,62 @@ def fill(where: Path) -> None:
         mgh.write(where / name, b)
 
 
-VOLUMES = ["bytes", "float", "short", "ushort", "int", "bigint", "frames", "table", "nans", "long", "norot"]
-MASKS = ["m", "mval", "mneg", "mfrac", "mframes", "holes", "seg", "segf", "zeros", "ones", "corner", "plane", "small", "edits", "far", "farf", "shift", "size", "norot", "long"]
+VOLUMES = [
+    "bytes",
+    "float",
+    "short",
+    "ushort",
+    "int",
+    "bigint",
+    "frames",
+    "table",
+    "nans",
+    "long",
+    "norot",
+]
+MASKS = [
+    "m",
+    "mval",
+    "mneg",
+    "mfrac",
+    "mframes",
+    "holes",
+    "seg",
+    "segf",
+    "zeros",
+    "ones",
+    "corner",
+    "plane",
+    "small",
+    "edits",
+    "far",
+    "farf",
+    "shift",
+    "size",
+    "norot",
+    "long",
+]
 GIVEN_LAST = ["-dilate", "-erode", "-T", "-threshold", "-crop-to-fov", "-crop-to-fov-mm", "-BB", "-crop", "-boundingbox", "-crop-crs", "-BBM", "-boundingboxm", "-BBMM", "-boundingboxmm", "-BBEQ", "-transfer",
               "-oval", "-lta_src", "-src", "-lta_dst", "-dst", "-DEBUG_VOXEL", "-bgnoise", "-xform"]  # fmt: skip
 BOXES = ["-BB 0", "-BB 1", "-BB 2", "-BB 30", "-BB -1", "-BB -9", "-crop 3", "-boundingbox 1", "-crop-crs 1 0 2", "-BBM 0 1 2", "-boundingboxm -1 2 0", "-BBMM 1 2 0 1 3 0", "-BBMM 0 1 1 0 0 0", "-boundingboxmm 2 -2 0 3 1 1",
          "-BBEQ 0", "-BBEQ 1", "-BBEQ 2", "-BBEQ -1", "-BBEQ 20", "-crop-to-fov 4 4 4", "-crop-to-fov 5 3 2", "-crop-to-fov 90 90 90", "-crop-to-fov 0 1 1", "-crop-to-fov -2 3 3", "-crop-to-fov-mm 5 6 7", "-crop-to-fov-mm 3 3 100",
          "-BB 1 -BBEQ 0", "-BBEQ 2 -BB 0", "-BBMM 3 1 0 2 1 1 -BBEQ 1", "-BB 0 -crop-to-fov 3 3 3", "-crop-to-fov 3 3 3 -T 0.5", "-T 0.5 -crop-to-fov-mm 4 4 4", "-invert -BB 0"]  # fmt: skip
-AFTER = ["", "-T 0.5", "-threshold 0", "-invert", "-samseg", "-lh", "-rh", "-BB 1", "-BBEQ 0", "-crop-to-fov 3 3 3", "-dilate 1", "-erode 2", "-erode 1 -transfer 3", "-dilate 1 -erode 1"]
+AFTER = [
+    "",
+    "-T 0.5",
+    "-threshold 0",
+    "-invert",
+    "-samseg",
+    "-lh",
+    "-rh",
+    "-BB 1",
+    "-BBEQ 0",
+    "-crop-to-fov 3 3 3",
+    "-dilate 1",
+    "-erode 2",
+    "-erode 1 -transfer 3",
+    "-dilate 1 -erode 1",
+]
 
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: versions, the help, unknown options, the count of arguments", [
@@ -178,9 +238,15 @@ def draw(rng: np.random.Generator) -> str:
         if rng.random() < p:
             words.append(str(rng.choice(options)).format(rng.normal() * 3))
     order = rng.permutation(len(words))
-    mask = str(rng.choice(["far", "farf"])) if any("xform" in w for w in words) and rng.random() < 0.8 else str(rng.choice(MASKS))
+    mask = (
+        str(rng.choice(["far", "farf"]))
+        if any("xform" in w for w in words) and rng.random() < 0.8
+        else str(rng.choice(MASKS))
+    )
     out = rng.choice(["out.mgz", "out.mgh", "out.nii", "out.nii.gz"], p=[0.7, 0.1, 0.1, 0.1])
-    return " ".join([*(words[k] for k in order), f"{rng.choice(VOLUMES)}.mgz", f"{mask}.mgz", str(out)])
+    return " ".join(
+        [*(words[k] for k in order), f"{rng.choice(VOLUMES)}.mgz", f"{mask}.mgz", str(out)]
+    )
 
 
 # ---------------------------------------------------------------- recon-all's calls
@@ -192,7 +258,9 @@ def recorded_calls(head: Path) -> list[tuple[str, dict[str, Path]]]:
     for words in logged_calls(head, PROGRAM):
         *options, source, mask, target = words
         files = {Path(f).name: Path(f) for f in (source, mask)}
-        out.append((" ".join([*options, Path(source).name, Path(mask).name, Path(target).name]), files))
+        out.append(
+            (" ".join([*options, Path(source).name, Path(mask).name, Path(target).name]), files)
+        )
     return out
 
 
@@ -227,7 +295,11 @@ def run_recorded(head: Path, checks: CheckList) -> None:
             official(PROGRAM, ["-T", "5", "brain.mgz", "brainmask.mgz", "o.mgz"], at.where, {})
             theirs = content(final.read_bytes())
             mine = at.written()["o.mgz"]
-            checks("the recording's brain.finalsurfs.mgz is this call's", mine[284 : 284 + 256**3] == theirs[284 : 284 + 256**3], detail="voxels")
+            checks(
+                "the recording's brain.finalsurfs.mgz is this call's",
+                mine[284 : 284 + 256**3] == theirs[284 : 284 + 256**3],
+                detail="voxels",
+            )
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -246,9 +318,23 @@ def run_case(case: Case, checks: CheckList) -> None:
     how: Counter[str] = Counter()
     with folder(fill) as at:
         wrong = compare_lines(PROGRAM, lines, at, how, memory=MEMORY)
-    checks(f"{len(lines)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])
+    checks(
+        f"{len(lines)} lines",
+        not wrong,
+        metric="count",
+        value=len(wrong),
+        threshold=0,
+        detail="; ".join(wrong[:5])[:2000],
+    )
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
-    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)
+    checks(
+        "how they compare",
+        True,
+        metric="lines",
+        value=how["the same"],
+        threshold="reported",
+        detail=counts,
+    )
 
 
 def cases(tier: str) -> list[Case]:
@@ -257,20 +343,31 @@ def cases(tier: str) -> list[Case]:
     out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in LINES.items()]
     for t, (count, seed) in RANDOM.items():
         if in_tier(t, tier):
-            out.append(Case(f"random-{t}", "random", f"{count} seeded lines", ("random", (count, seed))))
+            out.append(
+                Case(f"random-{t}", "random", f"{count} seeded lines", ("random", (count, seed)))
+            )
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "1thread" not in str(h)][1:4]
     for head in heads:
-        out.append(Case(f"calls-{head.parent.parent.name}", "recorded", "recon-all's calls on a recorded head", ("recorded", str(head))))
+        out.append(
+            Case(
+                f"calls-{head.parent.parent.name}",
+                "recorded",
+                "recon-all's calls on a recorded head",
+                ("recorded", str(head)),
+            )
+        )
     return out
 
 
 def highlights(results: list[CaseResult]) -> list[str]:
     del results
     lines = sum(len(v) for _, v in LINES.values())
-    return [f"**Compared:** {lines} chosen lines (every option, kind of volume, mask and transform, and the failures), seeded lines, and "
-            "recon-all's calls on the recorded heads: exit status, both streams and every file written."]
+    return [
+        f"**Compared:** {lines} chosen lines (every option, kind of volume, mask and transform, and the failures), seeded lines, and "
+        "recon-all's calls on the recorded heads: exit status, both streams and every file written."
+    ]
 
 
 def suite() -> Suite:
@@ -280,8 +377,14 @@ def suite() -> Suite:
         tool="larmorx freesurfer mri_mask (the clean room, crates/larmorx-fs-volumes)",
         reference="FreeSurfer 8.2.0's mri_mask, run beside larmorx in a folder made for the case",
         thresholds=[
-            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
         ],
         cases=cases,
         run_case=run_case,

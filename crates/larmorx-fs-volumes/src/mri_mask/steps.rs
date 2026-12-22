@@ -5,7 +5,7 @@
 use larmorx_core::defects::FS_17;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::volume::Region;
-use larmorx_fs_core::sse::{add32, mul64, narrow, sub64};
+use larmorx_fs_core::sse::{add32, mul32, mul64, narrow, sub64};
 use larmorx_fs_core::{Process, Stop};
 
 use super::{box_is_short, found};
@@ -201,10 +201,8 @@ pub(super) fn cut(p: &mut Process, m: &mut Mri, r: &Region) -> Result<Option<Mri
             && sizes[k] > 0
             && i64::from(first[k]) + i64::from(sizes[k]) <= i64::from(extent[k])
     });
-    // (the start and the end of a volume of other voxel sizes: FS-295, the library's)
-    let whole = |s: f32| s == s.trunc() && s.abs() < 1e6;
     let voxel = [m.geom.xsize, m.geom.ysize, m.geom.zsize];
-    if !inside || !voxel.into_iter().all(whole) || Values::of(m).is_none() {
+    if !inside || !voxel.into_iter().all(|s| s.abs() < 1e6) || Values::of(m).is_none() {
         return Ok(None);
     }
     let mut d = p.mri_alloc_sequence(r.dx, r.dy, r.dz, m.kind, m.nframes)?;
@@ -217,7 +215,14 @@ pub(super) fn cut(p: &mut Process, m: &mut Mri, r: &Region) -> Result<Option<Mri
         (&mut d.zstart, &mut d.zend),
     ];
     for (k, (start, end)) in ends.into_iter().enumerate() {
-        let length = |n: i32| n.wrapping_mul(voxel[k] as i32) as f32;
+        // (FreeSurfer cuts the voxel's size to an integer, FS-295; no file this program writes
+        // holds these two)
+        let size = if p.mode().fix() {
+            voxel[k]
+        } else {
+            voxel[k].trunc()
+        };
+        let length = |n: i32| mul32(n as f32, size);
         *start = add32(*start, length(first[k]));
         *end = add32(*start, length(sizes[k]));
     }

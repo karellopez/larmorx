@@ -178,6 +178,8 @@ impl Asked {
             Ask::Fa,
             Ask::Fad,
             Ask::Pedir,
+            // (its line ends with TR)
+            Ask::Sizes,
             Ask::AutoAlign,
             Ask::OrigRasToVox,
             Ask::ColourTable,

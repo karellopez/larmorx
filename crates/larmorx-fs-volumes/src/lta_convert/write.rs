@@ -5,6 +5,7 @@ use std::io::Write;
 
 use larmorx_core::defects::FS_1169;
 use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::lta_type;
@@ -106,7 +107,7 @@ fn create(p: &mut Process, name: &[u8]) -> Option<std::fs::File> {
     match std::fs::File::create(path_of(name)) {
         Ok(f) => Some(f),
         Err(e) => {
-            p.errno = e.raw_os_error().unwrap_or(5);
+            p.errno = errno_of(&e);
             None
         }
     }

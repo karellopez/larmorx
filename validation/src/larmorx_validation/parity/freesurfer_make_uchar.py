@@ -21,7 +21,6 @@ from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import (
     compare,
     compare_lines,
-    content,
     folder,
 )
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, recorded
@@ -58,13 +57,17 @@ def lta(kind: int, matrices, means, sigmas) -> str:
     text = f"type      = {kind}\nnxforms   = {len(matrices)}\n"
     for m, c, s in zip(matrices, means, sigmas, strict=True):
         rows = "\n".join(" ".join(f"{v:.9g}" for v in r) for r in m)
-        text += f"mean      = {c[0]:.4f} {c[1]:.4f} {c[2]:.4f}\nsigma     = {s:.4f}\n1 4 4\n{rows}\n"
+        text += (
+            f"mean      = {c[0]:.4f} {c[1]:.4f} {c[2]:.4f}\nsigma     = {s:.4f}\n1 4 4\n{rows}\n"
+        )
     side = "volume info\nvalid = 1\nfilename = x.mgz\nvolume = 8 8 8\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
     return text + ("src " + side + "dst " + side) * len(matrices)
 
 
 def transforms() -> dict[str, str]:
-    turn = np.array([[1.1, 0.05, -0.02, 2], [-0.04, 1.02, 0.1, -3], [0.03, -0.08, 1.15, 1.5], [0, 0, 0, 1]])
+    turn = np.array(
+        [[1.1, 0.05, -0.02, 2], [-0.04, 1.02, 0.1, -3], [0.03, -0.08, 1.15, 1.5], [0, 0, 0, 1]]
+    )
     other = turn * 0.9 + np.eye(4) * 0.1
     return {
         "id.xfm": xfm("1 0 0 0\n0 1 0 0\n0 0 1 0"), "tal.xfm": xfm("1.1 0.05 -0.02 2\n-0.04 1.02 0.1 -3\n0.03 -0.08 1.15 1.5"), "far.xfm": xfm("1 0 0 500\n0 1 0 0\n0 0 1 0"),
@@ -111,7 +114,28 @@ def fill(where: Path) -> None:
         mgh.write(where / name, b)
 
 
-VOLUMES = ["float", "bytes", "short", "int", "ushort", "holes", "frames", "axial", "sag", "norot", "flat", "zeros", "neg", "small", "one", "tiny", "huge", "obl", "zerosize", "tags"]
+VOLUMES = [
+    "float",
+    "bytes",
+    "short",
+    "int",
+    "ushort",
+    "holes",
+    "frames",
+    "axial",
+    "sag",
+    "norot",
+    "flat",
+    "zeros",
+    "neg",
+    "small",
+    "one",
+    "tiny",
+    "huge",
+    "obl",
+    "zerosize",
+    "tags",
+]
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: versions, the usage, unknown options, options without a value", [
         "", "float.mgz", "--version", "--version --version", "--version float.mgz", "-u", "-?", "-U", "--help", "-", "-x", "--foo", "-1", "-n", "-n -N", "-f", "-w", "-r", "-h", "-v", "-F", "-W", "-R",
@@ -145,10 +169,25 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     voxel, centre = rng.uniform(3, 14, 3), rng.normal(size=3) * 15
     mgh.write(where / "r.mgz", mgh.mgh(data, kind=kind, axes=axes, voxel=voxel, centre=centre))
     m = np.eye(3) * rng.uniform(0.8, 1.3, 3) + rng.normal(size=(3, 3)) * 0.1
-    rows = "\n".join(" ".join(f"{v:.8f}" for v in (*r, t)) for r, t in zip(m, rng.normal(size=3) * 12, strict=True))
+    rows = "\n".join(
+        " ".join(f"{v:.8f}" for v in (*r, t))
+        for r, t in zip(m, rng.normal(size=3) * 12, strict=True)
+    )
     (where / "r.xfm").write_text(xfm(rows))
-    options = [f"-r {rng.uniform(5, 90):.2f}", f"-f {rng.uniform(0, 0.3):.3f}", f"-w {rng.uniform(0.5, 1):.3f}", "-h h.txt", "-v v.mgz"]
-    return " ".join([*(str(o) for o in rng.choice(options, rng.integers(0, 4), replace=False)), "r.mgz r.xfm", str(rng.choice(["out.mgz", "r.mgz", "out.nii"]))])
+    options = [
+        f"-r {rng.uniform(5, 90):.2f}",
+        f"-f {rng.uniform(0, 0.3):.3f}",
+        f"-w {rng.uniform(0.5, 1):.3f}",
+        "-h h.txt",
+        "-v v.mgz",
+    ]
+    return " ".join(
+        [
+            *(str(o) for o in rng.choice(options, rng.integers(0, 4), replace=False)),
+            "r.mgz r.xfm",
+            str(rng.choice(["out.mgz", "r.mgz", "out.nii"])),
+        ]
+    )
 
 
 def run_recorded(head: Path, checks: CheckList) -> None:
@@ -164,7 +203,9 @@ def run_recorded(head: Path, checks: CheckList) -> None:
     def files(where: Path) -> None:
         whole = gzip.decompress((mri / "orig.mgz").read_bytes())
         n = 256**3
-        data = (np.frombuffer(whole, np.uint8, n, 284).astype(np.float32) * np.float32(ratio)).astype(">f4")
+        data = (
+            np.frombuffer(whole, np.uint8, n, 284).astype(np.float32) * np.float32(ratio)
+        ).astype(">f4")
         head = whole[:20] + struct.pack(">i", 3) + whole[24:284]
         (where / "nu.mgh").write_bytes(head + data.tobytes() + whole[284 + n :])
         for name in ("orig.mgz", "T1.mgz"):
@@ -172,9 +213,17 @@ def run_recorded(head: Path, checks: CheckList) -> None:
 
     xfm_ = mri / "transforms" / "talairach.xfm"
     with folder(files) as at:
-        for line in (f"nu.mgh {xfm_} nu.mgh", f"orig.mgz {xfm_} out.mgz", f"-h h.txt -v v.mgz -r 60 T1.mgz {xfm_} out.mgz"):
+        for line in (
+            f"nu.mgh {xfm_} nu.mgh",
+            f"orig.mgz {xfm_} out.mgz",
+            f"-h h.txt -v v.mgz -r 60 T1.mgz {xfm_} out.mgz",
+        ):
             problem, how = compare(PROGRAM, line, at, mask=mask, memory=MEMORY)
-            checks(line.replace(str(xfm_), "<xfm>"), not problem and how == "the same", detail=f"{problem or how}"[:900])
+            checks(
+                line.replace(str(xfm_), "<xfm>"),
+                not problem and how == "the same",
+                detail=f"{problem or how}"[:900],
+            )
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -197,9 +246,23 @@ def run_case(case: Case, checks: CheckList) -> None:
                 line = draw(rng, at.where)
                 at.freeze()
                 wrong += compare_lines(PROGRAM, [line], at, how, mask=mask, memory=MEMORY)
-    checks(f"{n} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])
+    checks(
+        f"{n} lines",
+        not wrong,
+        metric="count",
+        value=len(wrong),
+        threshold=0,
+        detail="; ".join(wrong[:5])[:2000],
+    )
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
-    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)
+    checks(
+        "how they compare",
+        True,
+        metric="lines",
+        value=how["the same"],
+        threshold="reported",
+        detail=counts,
+    )
 
 
 def cases(tier: str) -> list[Case]:
@@ -208,20 +271,36 @@ def cases(tier: str) -> list[Case]:
     out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in LINES.items()]
     for t, (count, seed) in RANDOM.items():
         if in_tier(t, tier):
-            out.append(Case(f"random-{t}", "random", f"{count} seeded volumes, transforms and options", ("random", (count, seed))))
+            out.append(
+                Case(
+                    f"random-{t}",
+                    "random",
+                    f"{count} seeded volumes, transforms and options",
+                    ("random", (count, seed)),
+                )
+            )
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "classic" in str(h) and "1thread" not in str(h)][:3]
     for head in heads:
-        out.append(Case(f"calls-{head.parent.parent.name}", "recorded", "mri_nu_correct.mni's call on a recorded head", ("recorded", str(head))))
+        out.append(
+            Case(
+                f"calls-{head.parent.parent.name}",
+                "recorded",
+                "mri_nu_correct.mni's call on a recorded head",
+                ("recorded", str(head)),
+            )
+        )
     return out
 
 
 def highlights(results: list[CaseResult]) -> list[str]:
     del results
     lines = sum(len(v) for _, v in LINES.values())
-    return [f"**Compared:** {lines} chosen lines (every option, kind of volume and transform, and the failures), seeded volumes with seeded "
-            "transforms and options, and `mri_nu_correct.mni`'s call on the recorded heads: exit status, both streams and every file written."]
+    return [
+        f"**Compared:** {lines} chosen lines (every option, kind of volume and transform, and the failures), seeded volumes with seeded "
+        "transforms and options, and `mri_nu_correct.mni`'s call on the recorded heads: exit status, both streams and every file written."
+    ]
 
 
 def suite() -> Suite:
@@ -231,8 +310,14 @@ def suite() -> Suite:
         tool="larmorx freesurfer mri_make_uchar (the clean room, crates/larmorx-fs-volumes)",
         reference="FreeSurfer 8.2.0's mri_make_uchar, run beside larmorx in a folder made for the case",
         thresholds=[
-            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
         ],
         cases=cases,
         run_case=run_case,

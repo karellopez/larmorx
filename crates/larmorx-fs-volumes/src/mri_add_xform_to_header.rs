@@ -4,6 +4,7 @@
 
 use larmorx_core::defects::{FS_1154, FS_1155, FS_1156, FS_1157, FS_1158};
 use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::io::xfmfile::minc_transform;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -130,7 +131,7 @@ fn read(p: &mut Process, input: &[u8]) -> Result<Mri, Stop> {
     let read = if path.is_dir() {
         p.mri_read_info(input)?
     } else if let Err(e) = std::fs::File::open(&path) {
-        p.errno = e.raw_os_error().unwrap_or(2);
+        p.errno = errno_of(&e);
         None
     } else {
         let dot = input.iter().rposition(|&c| c == b'.');

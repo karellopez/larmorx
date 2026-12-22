@@ -230,11 +230,7 @@ mod tests {
 
     fn exact(v: &[f32]) -> Option<F80> {
         let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-        exact_sum(&Values {
-            bytes: &bytes,
-            kind: types::FLOAT,
-            size: 4,
-        })
+        exact_sum(&Values::from_bytes(types::FLOAT, &bytes))
     }
 
     fn in_turn(v: &[f32]) -> F80 {

@@ -405,10 +405,17 @@ def not_reproduced(where: Path) -> list[str]:
     (where / "bad.xfm").write_text("no transform\n")
     named_bad = mgh.mgh(np.zeros((3, 4, 5)), kind=mgh.UCHAR, tags=[mgh.tag(31, b"bad.xfm\0")])
     mgh.write(where / "named.mgz", named_bad)
-    for line, quiet in (("named.mgz --dim", True), ("named.mgz --dim --tr", False), ("named.mgz", False)):
+    for line, quiet in (
+        ("named.mgz --dim", True),
+        ("named.mgz --dim --tr", False),
+        ("named.mgz", False),
+    ):
         theirs, mine, default, _, _ = runs(line, where)
         err = "" if quiet else theirs[0][2].replace("\0", "")
-        check(mine == theirs and "bad.xfm" in theirs[0][2], f"{line}: {first_difference(mine, theirs)}")
+        check(
+            mine == theirs and "bad.xfm" in theirs[0][2],
+            f"{line}: {first_difference(mine, theirs)}",
+        )
         check(default == ((*theirs[0][:2], err), theirs[1]), f"{line}: {default} / {theirs}")
     many = " ".join(["bare.mgh"] * 101)
     _, mine, default, said, _ = runs(f"{many} --dim", where)

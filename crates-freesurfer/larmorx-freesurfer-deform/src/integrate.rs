@@ -26,8 +26,7 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{
-    facenorm, metric, mp, nbhd, positions, props, props6, props7, sampdist, topology, toprest,
-    valmarks,
+    facenorm, metric, mp, nbhd, positions, props, props6, sampdist, topology, toprest, valmarks,
 };
 
 use crate::inflate::{bounded, open_log, write_snapshot};
@@ -156,11 +155,16 @@ pub fn compute_error(
             )?;
         }
     }
-    let sse_corr = crate::corr::correlation_error(g, io, mris, parms)?;
-    let sse_dist = if f64::from(parms.l_dist).abs() < 1e-15 {
-        0.0
-    } else {
-        distance_error(g, io, mris, parms)?
+    // (relay 79 of track C: the two sums known since the surface moved, when they are)
+    let known = parms.mesh.as_ref().and_then(|m| m.known);
+    let sse_corr = match known {
+        Some(k) => k.corr,
+        None => crate::corr::correlation_error(g, io, mris, parms)?,
+    };
+    let sse_dist = match known {
+        Some(k) => k.dist,
+        None if f64::from(parms.l_dist).abs() < 1e-15 => 0.0,
+        None => distance_error(g, io, mris, parms)?,
     };
     let sse_curv = curv::quadratic_curvature_sse(g, io, mris, f64::from(parms.l_curv))?;
     let mut total_neighbors = 0i32;
@@ -395,7 +399,13 @@ pub fn integrate(
     mp::compute_metric_properties(g, sg, io, mris)?;
     // relay 73 of track D (speed): the 1-hop lists in one array for the averaging while the
     // steps change none (released before each return)
-    sg.ring_retain(mris);
+    // relay 79 of track C (speed): the averaging in an order of its own, else over those lists;
+    // the errors from a compact copy where it serves
+    parms.averager = crate::averages::Averager::of(mris).map(Box::new);
+    if parms.averager.is_none() {
+        sg.ring_retain(mris);
+    }
+    parms.mesh = crate::trial::Mesh::of(g, io, mris, parms).map(Box::new);
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -436,7 +446,8 @@ pub fn integrate(
         let k = sg.neg_area_k;
         areaterms::angle_area_terms(g, io.out, mris, parms, k);
         crate::corr::gradient_terms(g, io, mris, parms)?;
-        props7::average_gradients(g, sg, io, mris, n_averages);
+        let averager = parms.averager.as_deref();
+        crate::averages::average_gradients(g, sg, io, mris, averager, n_averages);
         dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
         dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
         curv::quadratic_curvature_term(g, io, dir, mris, f64::from(parms.l_curv))?;
@@ -455,6 +466,7 @@ pub fn integrate(
             INTEGRATE_LM_SEARCH => linemin::line_minimize_search(g, sg, io, dir, mris, parms)?,
             _ => linemin::line_minimize(g, sg, io, dir, mris, parms)?,
         };
+        crate::trial::forget(parms);
         project_surface(g, sg, io, mris)?;
         mp::compute_metric_properties(g, sg, io, mris)?;
         if g.gdiag_no >= 0 && diag::verbose_on(g) && g.gdiag_no < mris.nvertices {
@@ -527,6 +539,7 @@ pub fn integrate(
     let _ = delta_t;
     sg.ring_release();
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
+    (parms.mesh, parms.averager) = (None, None);
     Ok(parms.t - parms.start_t)
 }
 

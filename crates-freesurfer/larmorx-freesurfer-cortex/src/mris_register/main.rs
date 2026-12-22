@@ -34,7 +34,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1584, FS_1585, FS_1589};
+use larmorx_core::defects::{FS_1584, FS_1585, FS_1589, FS_1768};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, double_to_int_x86, fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
@@ -51,34 +51,45 @@ use larmorx_freesurfer_core::utils::{file_name_only, file_name_path, get_vm_peak
 use larmorx_freesurfer_core::version::{
     argv2cmdline, get_all_info, get_version, handle_version_option,
 };
+use larmorx_freesurfer_deform::corr::{FieldLabel, IP_USE_MULTIFRAMES};
 use larmorx_freesurfer_deform::integrate::IPFLAG_NOSCALE_TOL;
+use larmorx_freesurfer_deform::linemin::IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA;
 use larmorx_freesurfer_deform::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LINE_MINIMIZE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM,
     IP_NO_RIGID_ALIGN, IP_NO_SULC, IP_USE_CURVATURE, IntegrationParms,
 };
-use larmorx_freesurfer_deform::register::{Angles, IP_USE_INFLATED, register, rip_medial_wall};
+use larmorx_freesurfer_deform::register::{
+    Angles, FirstPass, IP_USE_INFLATED, register, rip_medial_wall, vector_register,
+};
 use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
+use larmorx_freesurfer_gca::transform::GcaLtaIo;
 use larmorx_freesurfer_io::label::label_read;
+use larmorx_freesurfer_mri::lta::REGISTER_DAT;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::basemisc::{
     print_curvature_names, set_curvature_name, set_registration_sigmas,
 };
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::field_code::{is_distance_field, return_field_name};
+use larmorx_freesurfer_surf::ltamul::lta_multiply;
 use larmorx_freesurfer_surf::metric::{NORM_MEAN, NORM_MEDIAN, NORM_NONE};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::mrisp::{MrisP, mrisp_read};
 use larmorx_freesurfer_surf::mrisp_make::{
     BlurTables, mrisp_alloc, nonmax_suppress, set_frame_val, to_parameterization,
 };
+use larmorx_freesurfer_surf::props::NORM_MAX;
 use larmorx_freesurfer_surf::surfbase::{
     set_inflated_file_name, set_original_file_name, set_sulc_file_name,
 };
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES, TMP2_VERTICES};
 use larmorx_freesurfer_surf::{
     annot, curvfile, metric, mp, mrisurf, nbhd, positions, project, props, props5, props6, props10,
-    readwrite, toprest, vpos,
+    readwrite, toprest, valcopy, valfile, vpos,
 };
+use larmorx_freesurfer_volume::ltaops::lta_change_type;
+use larmorx_freesurfer_volume::ltawrite::lta_read;
+use larmorx_freesurfer_volume::rotmat::lta_mat2rot_mat;
 
 use crate::stdout::Stdout;
 
@@ -104,6 +115,11 @@ const PROJECT_SPHERE: i32 = 3;
 const REVERSE_X: i32 = 0;
 /// `NUMBER_OF_VECTORIAL_FIELDS`.
 const VECTORIAL_FIELDS: i32 = 14;
+/// `MNOFIV`: the fields of a registration at most.
+const MAX_FIELDS: usize = 50;
+/// `OVERLAY_FRAME`, `DISTANCE_TRANSFORM_FRAME`: the fields of `-overlay` and `-distance`.
+const OVERLAY_FRAME: i32 = 14;
+const DISTANCE_TRANSFORM_FRAME: i32 = 15;
 
 /// The settings the options give (the file-scope variables of `mris_register.cpp`, `parms` among
 /// them).
@@ -139,6 +155,14 @@ pub struct Options {
     pub l_ocorr: f64,
     pub use_defaults: bool,
     pub remove_negative: i32,
+    /// `regfile`: the transform whose rotation turns the surface first.
+    pub regfile: Option<String>,
+    /// `multiframes`: the registration by several fields (`parms.fields`); `atlas_size`: the
+    /// next overlay's place in the atlas; `overlays`: their names; `use_initial_registration`.
+    pub multiframes: bool,
+    pub atlas_size: i32,
+    pub overlays: Vec<String>,
+    pub use_initial_registration: bool,
     /// The first option given that is not ported yet, as an error names it.
     pub unported: Option<String>,
 }
@@ -202,6 +226,11 @@ impl Default for Options {
             l_ocorr: 1.0,
             use_defaults: true,
             remove_negative: 1,
+            regfile: None,
+            multiframes: false,
+            atlas_size: 3,
+            overlays: Vec::new(),
+            use_initial_registration: false,
             unported: None,
         }
     }
@@ -408,8 +437,9 @@ pub fn get_option(
         return Ok(0);
     }
     if is(g, "vsmooth") {
+        o.parms.var_smoothness = 1;
         print!("using space/time varying smoothness weighting");
-        unported!(0);
+        return Ok(0);
     }
     if is(g, "sigma") {
         if o.sigmas.len() >= MAX_SIGMAS {
@@ -457,16 +487,47 @@ pub fn get_option(
         return Ok(1);
     }
     if is(g, "init") {
-        // (read by the several fields' registration only)
+        o.use_initial_registration = true;
         say!("use initial registration");
         return Ok(0);
     }
     if is(g, "addframe") {
-        unported!(4);
+        several_fields(o);
+        let which_field = atoi(val(g, r, 1)?.as_bytes());
+        let where_in_atlas = atoi(val(g, r, 2)?.as_bytes());
+        let l_corr = number!(3) as f32;
+        let l_pcorr = number!(4) as f32;
+        let mut io = Io {
+            out: &mut *r.out,
+            err: &mut *r.err,
+            env: r.env,
+        };
+        let name = return_field_name(&mut io, which_field)?;
+        say!(
+            "adding field {which_field} ({}) with location {where_in_atlas} in the atlas",
+            name.unwrap_or("(null)")
+        );
+        if o.parms.fields.iter().any(|f| f.field == which_field) {
+            say!("ERROR: field already exists");
+            return Err(Fatal::Exit(1));
+        }
+        let norm = o.which_norm;
+        add_field(
+            g,
+            r,
+            o,
+            (which_field, where_in_atlas),
+            (l_corr, l_pcorr),
+            0,
+            norm,
+            None,
+        )?;
+        return Ok(4);
     }
     if is(g, "topology") {
+        o.parms.flags |= IPFLAG_PRESERVE_SPHERICAL_POSITIVE_AREA;
         say!("preserving the topology of positive area triangles");
-        unported!(0);
+        return Ok(0);
     }
     if is(g, "rotate") {
         o.dalpha = number!(1) as f32;
@@ -481,7 +542,8 @@ pub fn get_option(
         return Ok(3);
     }
     if is(g, "reg") {
-        unported!(1);
+        o.regfile = rest.get(1).cloned();
+        return Ok(1);
     }
     if is(g, "reverse") {
         o.reverse_flag = true;
@@ -711,8 +773,36 @@ pub fn get_option(
         // `rusage_file = argv[2]` (never read: the program writes no resource usage)
         return Ok(1);
     }
-    if is(g, "overlay") || is(g, "distance") {
-        unported!(2);
+    let distance = is(g, "distance");
+    if distance || is(g, "overlay") {
+        if o.overlays.is_empty() {
+            o.atlas_size = 0;
+        }
+        several_fields(o);
+        // (FreeSurfer prints the name before it needs it, and reads the averages first)
+        let averages = val(g, r, 2)?;
+        let name = val(g, r, 1)?;
+        let navgs = double_to_int_x86(atof(averages.as_bytes()));
+        o.overlays.push(name.clone());
+        print!("reading overlay from {name} and smoothing it {navgs} times");
+        let (field, norm) = if distance {
+            (DISTANCE_TRANSFORM_FRAME, NORM_MAX)
+        } else {
+            (OVERLAY_FRAME, o.which_norm)
+        };
+        let (place, weight) = (o.atlas_size, o.l_ocorr as f32);
+        add_field(
+            g,
+            r,
+            o,
+            (field, place),
+            (weight, 0.0),
+            navgs,
+            norm,
+            Some(name),
+        )?;
+        o.atlas_size += 1;
+        return Ok(2);
     }
     if is(g, "canon") {
         let v = rest.get(1).cloned();
@@ -816,6 +906,60 @@ pub fn get_option(
     }
 }
 
+/// `initParms()` at the first of several fields: the fields' flag, no field yet.
+fn several_fields(o: &mut Options) {
+    if !o.multiframes {
+        o.parms.flags |= IP_USE_MULTIFRAMES;
+        o.parms.nfields = 0;
+        o.parms.fields.clear();
+        o.multiframes = true;
+    }
+}
+
+/// `SetFieldLabel(&parms.fields[parms.nfields++], ...)` (and `SetFieldName`): a field with its
+/// place in the atlas, its weights (0 for one below), its averages and its normalization.
+/// FS-1768: past 50 fields an error, in both modes.
+#[allow(clippy::too_many_arguments)]
+fn add_field(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &mut Options,
+    (field, frame): (i32, i32),
+    (l_corr, l_pcorr): (f32, f32),
+    navgs: i32,
+    which_norm: i32,
+    name: Option<String>,
+) -> Result<(), Fatal> {
+    if o.parms.fields.len() >= MAX_FIELDS {
+        g.notices.add(
+            &FS_1768,
+            format!("{NAME}: more than {MAX_FIELDS} fields: FreeSurfer writes past its table"),
+        );
+        let m = format!("{NAME}: too many fields ({MAX_FIELDS} at most)");
+        log::error_exit(g, r.err, ERROR_NOMEMORY, &m)?;
+    }
+    let mut io = Io {
+        out: &mut *r.out,
+        err: &mut *r.err,
+        env: r.env,
+    };
+    let distance = is_distance_field(&mut io, field)?;
+    let above = |x: f32| if 0.0 > f64::from(x) { 0.0 } else { x };
+    o.parms.fields.push(FieldLabel {
+        field,
+        frame,
+        r#type: i32::from(distance),
+        l_corr: above(l_corr),
+        l_pcorr: above(l_pcorr),
+        sse: 0.0,
+        navgs,
+        which_norm,
+        name: name.map(String::into_bytes),
+    });
+    o.parms.nfields = o.parms.fields.len() as i32;
+    Ok(())
+}
+
 /// `compute_area_ratios(mris)`: each unripped vertex's curvature its area over its original one
 /// scaled by the surfaces' total areas.
 fn compute_area_ratios(mris: &mut Mris) {
@@ -884,7 +1028,9 @@ fn keep_label(
 /// as `<folder>/<hemi>.<curvature name>`, or the mean curvature of the surface `<hemi>.<surface
 /// name>` on a neighbourhood of 3 where there is no curvature name) make a map of nine frames: the
 /// normalized curvature, a variance of 1, 0 for each. With `-nonmax` the surface to be registered
-/// goes through [`nonmax_suppress`] each time (FreeSurfer's `mris`, not its template).
+/// goes through [`nonmax_suppress`] each time (FreeSurfer's `mris`, not its template). With overlays
+/// (`-overlay`, `-distance`) their files (`<folder>/../label/<hemi>.<name>`) make the map instead,
+/// three frames each.
 #[allow(clippy::too_many_arguments)]
 fn single_template(
     g: &mut Globals,
@@ -915,6 +1061,24 @@ fn single_template(
     positions::save_vertex_positions(g, io, t, CANONICAL_VERTICES)?;
     mp::compute_metric_properties(g, sg, io, t)?;
     metric::store_metric_properties(t);
+    if !o.overlays.is_empty() {
+        let mut map = mrisp_alloc(g, io, o.scale, 3 * o.overlays.len() as i32)?;
+        for (sno, name) in o.overlays.iter().enumerate() {
+            let fname = format!("{surf_dir}/../label/{hemi}.{name}");
+            if valfile::read_values(g, sg, io, dir, t, &fname)? != 0 {
+                let m = format!("{NAME}: could not read overlay from {fname}");
+                log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+            }
+            valcopy::copy_values_to_curvature(t);
+            props10::mris_average_curvatures(t, 0);
+            metric::normalize_curvature(io, t, o.which_norm);
+            let _ = writeln!(io.err, "computing parameterization for overlay {fname}...");
+            let frame = 3 * sno as i32;
+            to_parameterization(g, io, t, &mut map, frame)?;
+            set_frame_val(g, io, &mut map, frame + 1, 1.0)?;
+        }
+        return Ok(map);
+    }
     let mut map = mrisp_alloc(g, io, o.scale, 9)?;
     for sno in 0..3usize {
         let fname;
@@ -949,6 +1113,34 @@ fn single_template(
         set_frame_val(g, io, &mut map, frame + 1, 1.0)?;
     }
     Ok(map)
+}
+
+/// `-reg <file>`: the surface turned by the rotation alone of a transform (`LTAread`,
+/// `LTAchangeType`, `LTAmat2RotMat`, `MRISltaMultiply`), its volume geometry the transform's other
+/// side's; status 1 when the file cannot be read or neither of its geometries is the surface's.
+fn turn_by_registration(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&std::path::Path>,
+    mris: &mut Mris,
+    name: &str,
+) -> Result<(), Fatal> {
+    let _ = writeln!(io.out, "Reading in reg file {name}");
+    let mut files = GcaLtaIo { env: io.env };
+    let Some(mut lta) = lta_read(g, io.out, io.err, dir, name, &mut files)? else {
+        return Err(Fatal::Exit(1));
+    };
+    if lta.ltype != REGISTER_DAT {
+        let _ = writeln!(io.out, "Changing LTA to TKR");
+        lta_change_type(g, io.out, io.err, io.env, &mut lta, REGISTER_DAT)?;
+    }
+    let _ = writeln!(io.out, "Extracting rotational components");
+    lta_mat2rot_mat(g, io.out, io.err, &mut lta)?;
+    let _ = writeln!(io.out, "Applying rotation matrix to surface");
+    if lta_multiply(g, io, mris, &lta)? != 0 {
+        return Err(Fatal::Exit(1));
+    }
+    Ok(())
 }
 
 /// `mris_register`'s `main`.
@@ -1011,6 +1203,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         unreachable!("ErrorExit ends the program")
     };
     let mris = &mut mris;
+    if let Some(name) = &o.regfile {
+        turn_by_registration(g, io, r.dir, mris, name)?;
+    }
+    if o.parms.var_smoothness != 0 {
+        let zeros = || Some(vec![0.0f32; usize::try_from(mris.nvertices).unwrap_or(0)]);
+        o.parms.vsmoothness = zeros();
+        o.parms.dist_error = zeros();
+        o.parms.area_error = zeros();
+        o.parms.geometry_error = zeros();
+    }
     nbhd::reset_neighborhood_size(g, io, mris, 1)?;
     if let Some(name) = &o.annot_name {
         if annot::read_annotation(g, sg, io, r.dir, mris, name, -1, None)? != 0 {
@@ -1055,6 +1257,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
             unreachable!("ErrorExit ends the program")
         };
+        let (frames, n) = (template.ip.num_frame, o.overlays.len() as i32);
+        if n > 0 && frames != 3 * n {
+            let m = format!(
+                "template frames ({frames}) doesn't match input (3 x {n}) = {}\n",
+                3 * n
+            );
+            log::error_exit(g, io.err, ERROR_BADPARM, &m)?;
+        }
         template
     };
     if o.use_defaults {
@@ -1114,6 +1324,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         nangles: o.nangles,
     };
     let p = &mut o.parms;
+    if o.multiframes {
+        let mut first = FirstPass(true);
+        if o.use_initial_registration {
+            vector_register(g, sg, io, r.dir, mris, &template, p, angles, &mut first)?;
+        }
+        (p.l_corr, p.l_pcorr) = (0.0, 0.0);
+        vector_register(g, sg, io, r.dir, mris, &template, p, angles, &mut first)?;
+    }
     let mut once = |g: &mut Globals,
                     sg: &mut SurfGlobals,
                     io: &mut Io,
@@ -1121,7 +1339,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     p: &mut IntegrationParms| {
         register(g, sg, io, r.dir, &mut tables, mris, &template, p, angles)
     };
-    if o.multi_scale > 0 {
+    if o.multi_scale > 0 && !o.multiframes {
         let l_dist = f64::from(p.l_dist);
         let pow5 = |e: f64| larmorx_core::math::pow_glibc(5.0, e);
         let say = |io: &mut Io, stars: [&str; 2], i: i32, p: &IntegrationParms| {
@@ -1166,7 +1384,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         p.l_dist *= 5.0;
         p.flags |= IP_USE_CURVATURE | IP_NO_SULC;
     }
-    once(g, sg, io, mris, p)?;
+    if !o.multiframes {
+        once(g, sg, io, mris, p)?;
+    }
     if o.remove_negative != 0 {
         p.niterations = 1000;
         remove_overlap_with_smoothing(g, sg, io, r.dir, mris, p)?;

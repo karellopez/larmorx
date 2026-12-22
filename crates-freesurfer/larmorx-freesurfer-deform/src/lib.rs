@@ -27,6 +27,7 @@
 
 pub mod addface;
 pub mod areaterms;
+pub mod averages;
 pub mod corr;
 pub mod curv;
 pub mod dxyz;
@@ -51,4 +52,5 @@ pub mod sse;
 pub mod terms;
 pub mod tess;
 pub mod timestep;
+pub mod trial;
 pub mod vsmooth;

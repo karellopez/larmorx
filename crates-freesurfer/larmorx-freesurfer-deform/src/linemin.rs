@@ -70,7 +70,8 @@ pub fn apply_gradient(g: &mut Globals, io: &mut Io, mris: &mut Mris, dt: f64) ->
 /// it (its other form is switched off in the source): the gradient applied ([`apply_gradient`]),
 /// the surface projected onto its kind ([`project_surface`]), its metric properties computed, the
 /// SSE ([`compute_sse`]), then the positions restored (`MRISrestoreOldPositions`). The metric
-/// properties stay those of the moved surface.
+/// properties stay those of the moved surface (or, where [`crate::trial::Mesh`] gives the error,
+/// what they were: every caller computes them anew before it reads them).
 pub fn sse_as_though_gradient_applied(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -79,11 +80,24 @@ pub fn sse_as_though_gradient_applied(
     delta_t: f64,
     parms: &mut IntegrationParms,
 ) -> Result<f64, Fatal> {
+    // relay 79 of track C (speed): the same error without moving the surface, where the
+    // integration's compact copy can give it
+    if let Some(mut mesh) = parms.mesh.take() {
+        let sse = mesh.sse_at(g, sg, io, mris, parms, delta_t)?;
+        parms.mesh = Some(mesh);
+        if let Some(sse) = sse {
+            sg.mp_calls = sg.mp_calls.wrapping_add(1);
+            parms.log_sse_count += 1;
+            return Ok(sse);
+        }
+    }
+    crate::trial::forget(parms);
     apply_gradient(g, io, mris, delta_t)?;
     project_surface(g, sg, io, mris)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
     let sse = compute_sse(g, sg, io, mris, parms)?;
     metric::restore_old_positions(g, io, mris)?;
+    crate::trial::forget(parms);
     Ok(sse)
 }
 

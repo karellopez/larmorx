@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import json
 import os
 import re
 import shlex
@@ -222,4 +223,28 @@ def logged_calls(head: Path, program: str) -> list[list[str]]:
         words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in call.split()]
         if words not in out:
             out.append(words)
+    return out
+
+
+#: The times that ``writers_time.py`` measured.
+TIMES = (Path(__file__).resolve().parents[3]
+         / "investigations" / "freesurfer-cleanroom-volumes" / "results" / "writers-time.json")  # fmt: skip
+
+
+def times(program: str) -> list[str]:
+    """The lines of a record on the program's time."""
+    if not TIMES.exists():
+        return []
+    found = json.loads(TIMES.read_text(encoding="utf-8"))
+    row = found["calls"].get(program)
+    if row is None:
+        return []
+    out = ["", f"**Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and "
+           f"writing included (medians of {found['about']['rounds']} calls in turns; a first estimate: the machine's load was "
+           f"{row['load']:.0f}):", "", "| Call | FreeSurfer, ms | larmorx, ms | processor's time |", "|---|---|---|---|"]  # fmt: skip
+    for call, t in row["calls"].items():
+        ratio = t["freesurfer"][1] / t["larmorx"][1]
+        out.append(
+            f"| `{call}` | {t['freesurfer'][0]:.0f} | {t['larmorx'][0]:.0f} | {ratio:.1f} times less |"
+        )
     return out

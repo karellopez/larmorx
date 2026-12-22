@@ -24,6 +24,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     content,
     folder,
     logged_calls,
+    times,
 )
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, header_tags, recorded
 from larmorx_validation.parity.harness import (
@@ -255,7 +256,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     lines = sum(len(v) for _, v in LINES.values())
     return [
         f"**Compared:** {lines} chosen lines (every option, kind of input, transform and output, and the failures), seeded lines on seeded "
-        "volumes, and recon-all's two calls on the recorded heads: exit status, both streams and every file written."
+        "volumes, and recon-all's two calls on the recorded heads: exit status, both streams and every file written.",
+        *times(PROGRAM),
     ]
 
 

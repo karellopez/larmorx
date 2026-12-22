@@ -323,6 +323,7 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
             p.mkdir(parents=True)
             assert len(str(p)) == size, len(str(p))
             return p
+
         return prep
 
     for size in (1999, 2000):
@@ -338,8 +339,9 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
         if len(sd) + len(tail) < size:
             sd = sd + "/"
         assert len(sd + tail) == size, len(sd + tail)
-        compare(f"s-path-{size}", ["--sd", sd, "--s", "subj", "--o", "o.dat"], lambda d: d,
-                ["o.dat"])
+        compare(
+            f"s-path-{size}", ["--sd", sd, "--s", "subj", "--o", "o.dat"], lambda d: d, ["o.dat"]
+        )
     # FS-1600 on the official program alone: what it does with samples outside its histograms
     for name, vol in (("high", "high.mgh"), ("nan", "nan.mgh")):
         d = root / f"fs1600-{name}"
@@ -383,8 +385,14 @@ def timing(ws: Path, env: dict[str, str], port: Path, counts: list[int], rounds:
         e["OMP_NUM_THREADS"] = str(n)
         sides = {
             "freesurfer": lambda args: [str(exe), *args],
-            "port": lambda args, n=n: [str(port), "--n-threads", str(n), "freesurfer", PROGRAM,
-                                       *args],  # fmt: skip
+            "port": lambda args, n=n: [
+                str(port),
+                "--n-threads",
+                str(n),
+                "freesurfer",
+                PROGRAM,
+                *args,
+            ],
         }
         times = {side: {name: [] for name, _, _ in calls} for side in sides}
         exits_ok = True

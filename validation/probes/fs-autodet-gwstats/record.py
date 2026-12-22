@@ -31,7 +31,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 NAME = "freesurfer-mris-autodet-gwstats"
 PROGRAM = "mris_autodet_gwstats"
-REAL = re.compile(r"^(\S+) ([\w-]+): (SAME|DIFF) \(exit (\d+)\)(?:; == the run's file (\w+))?$", re.M)
+REAL = re.compile(
+    r"^(\S+) ([\w-]+): (SAME|DIFF) \(exit (\d+)\)(?:; == the run's file (\w+))?$", re.M
+)
 CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)", re.M)
 EXTRA = re.compile(r"^([\w-]+): (SAME|DIFF[^;\n]*)(?:; the default (differs|is the same))?$", re.M)
 REPLAY = re.compile(r"^\S+ (\w+) t(\d+) \(\w+\):\s+(\d+) \): REPRODUCED;\s+skipped: (\d+)", re.M)

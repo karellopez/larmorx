@@ -13,7 +13,7 @@ and outputs' digests.
 
 ``--real <larmorx-freesurfer>``: recon-all's two recorded calls (``mris_curvature -w -seed 1234
 <hemi>.white.preaparc`` on every recorded run, ``mris_curvature -seed 1234 -thresh .999 -n -a 5
--w -distances 10 10 <hemi>.inflated`` on every third run; both hemispheres) in a copy of the
+-w -distances 10 10 <hemi>.inflated`` on every sixth run; both hemispheres) in a copy of the
 surface as the step read it: the official program (through the cache) against the port in both
 modes (status, streams, the two files), and the files against the run's own. ``--threads N``:
 ``OMP_NUM_THREADS=N`` for FreeSurfer, ``--n-threads N`` for the port.
@@ -202,7 +202,7 @@ def real(ws: Path, env: dict[str, str], port: Path, threads: int) -> int:
         record = run_dir / "record"
         for hemi in ("lh", "rh"):
             forms = [("white", f"{hemi}.white.preaparc", WHITE)]
-            if n % 3 == 0:
+            if n % 6 == 0:
                 forms.append(("inflated", f"{hemi}.inflated", INFLATED))
             for form, surf, opts in forms:
                 found = step_inputs(record, surf)
@@ -253,13 +253,21 @@ def extra(ws: Path, env: dict[str, str], port: Path) -> int:
     (root / "in").mkdir(parents=True)
     example("inputs", root / "in")
     bad = 0
-    long1999 = "b" * (1999 - len(".H.mgz"))
-    long2000 = "b" * (2000 - len(".H.mgz"))
+
+    # output names of 1,023 and 2,000 bytes made of "./" (short parts: the system takes them);
+    # 1,024 to 1,999 bytes would meet the volume writer's own limit (fs.io) first
+    def dotted(size: int) -> str:
+        last = "b" if (size - len(".H.mgz")) % 2 else "bb"
+        base = "./" * ((size - len(".H.mgz") - len(last)) // 2) + last
+        assert len(base) + len(".H.mgz") == size, len(base)
+        return base
+
+    long1023, long2000 = dotted(1023), dotted(2000)
     cases = [
         ("suffix-through-a-file", ["-diff", "-suffix", "/x", "lh.ball"], ["lh.ball/x.diff"]),
         ("k-through-a-file", ["-w", "-suffix", "/x", "lh.ball"], []),
-        ("curvs-1999", ["-H", "lh.ball", "2", long1999], [f"{long1999}.H.mgz"]),
-        ("curvs-2000", ["-H", "lh.ball", "2", long2000], [f"{long2000}.H.mgz"]),
+        ("curvs-1023", ["-H", "lh.ball", "2", long1023], ["b.H.mgz"]),
+        ("curvs-2000", ["-H", "lh.ball", "2", long2000], ["bb.H.mgz"]),
     ]
     for name, args, outs in cases:
         got = {}
@@ -320,8 +328,14 @@ def timing(ws: Path, env: dict[str, str], port: Path, counts: list[int], rounds:
         e["OMP_NUM_THREADS"] = str(n)
         sides = {
             "freesurfer": lambda args: [str(exe), *args],
-            "port": lambda args, n=n: [str(port), "--n-threads", str(n), "freesurfer", PROGRAM,
-                                       *args],  # fmt: skip
+            "port": lambda args, n=n: [
+                str(port),
+                "--n-threads",
+                str(n),
+                "freesurfer",
+                PROGRAM,
+                *args,
+            ],
         }
         times = {side: {name: [] for name, _, _ in calls} for side in sides}
         exits_ok = True

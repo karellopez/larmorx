@@ -162,6 +162,7 @@ pub mod surfbase;
 pub mod surfmri;
 pub mod surfread;
 pub mod surfvals;
+pub mod thickness;
 pub mod topology;
 pub mod toprest;
 pub mod trifile;

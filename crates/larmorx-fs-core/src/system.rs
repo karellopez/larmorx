@@ -7,8 +7,24 @@
 
 /// The account name of the process's effective user (`getpwuid(geteuid())`), `None` when it
 /// cannot be had. Linux: the effective user id from `/proc/self/status`, its name from
-/// `/etc/passwd` (accounts known only to other name services are not found).
+/// `/etc/passwd`. Elsewhere, and for an account only another name service knows: the name the
+/// system gives its programs in their environment (`USERNAME` on Windows, `USER` or `LOGNAME`).
 pub fn effective_user() -> Option<Vec<u8>> {
+    let given: &[&str] = if cfg!(windows) {
+        &["USERNAME", "USER"]
+    } else {
+        &["USER", "LOGNAME"]
+    };
+    account().or_else(|| {
+        given.iter().find_map(|n| {
+            let name = std::env::var_os(n)?.to_string_lossy().into_owned();
+            (!name.is_empty()).then(|| name.into_bytes())
+        })
+    })
+}
+
+/// The effective user's name in `/etc/passwd`.
+fn account() -> Option<Vec<u8>> {
     let status = std::fs::read("/proc/self/status").ok()?;
     let line = status
         .split(|&c| c == b'\n')

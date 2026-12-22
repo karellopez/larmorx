@@ -208,7 +208,7 @@ pub fn mri_write_control_points(
     // when it gives no name
     g.errno = 0;
     let user = system::passwd_name(env).unwrap_or_else(|| "unknown user".to_owned());
-    let date = timer::current_date_time(env, true);
+    let date = timer::current_date_time(g, env, true);
     let tail = format!(
         "info\nnumpoints {count}\nuseRealRAS {use_real_ras}\nwritten by {user} on {date}\n"
     );

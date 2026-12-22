@@ -6,7 +6,7 @@
 use larmorx_core::defects::{FS_168, FS_169};
 
 use super::cstream::CFile;
-use crate::files::path_of;
+use crate::files::{is_separator, last_separator, path_of};
 use crate::process::Process;
 
 /// The name `fio_DirIsWritable` makes and removes.
@@ -18,7 +18,7 @@ const NAME_BUFFER: usize = 2000;
 /// The name without its trailing slashes.
 fn trimmed(name: &[u8]) -> &[u8] {
     let mut n = name.len();
-    while n > 0 && name[n - 1] == b'/' {
+    while n > 0 && is_separator(name[n - 1]) {
         n -= 1;
     }
     &name[..n]
@@ -40,7 +40,7 @@ impl Process {
             );
             return Some(b".".to_vec());
         }
-        match t.iter().rposition(|&b| b == b'/') {
+        match last_separator(t) {
             None => Some(b".".to_vec()),
             Some(0) => Some(b"/".to_vec()),
             Some(i) => Some(t[..i].to_vec()),
@@ -65,7 +65,7 @@ impl Process {
         if t.len() == 1 {
             return Some(t.to_vec());
         }
-        match t.iter().rposition(|&b| b == b'/') {
+        match last_separator(t) {
             None => Some(t.to_vec()),
             Some(i) => Some(t[i + 1..].to_vec()),
         }

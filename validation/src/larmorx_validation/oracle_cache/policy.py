@@ -417,11 +417,18 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: run again under the new keys), ``mris_fix_topology`` from relay 72 of track C (no cached run yet:
 #: its probe runs FreeSurfer's functions directly), ``mris_topo_fixer`` from relay 74 of track D (its
 #: probe's first runs, keyed without it, run again under the new keys), ``mris_autodet_gwstats``,
-#: ``mris_curvature``, ``mris_jacobian`` and ``mrisp_paint`` from relay 1 of track F (likewise).
+#: ``mris_curvature``, ``mris_jacobian`` and ``mrisp_paint`` from relay 1 of track F (likewise),
+#: ``mri_watershed`` from relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
+#: ``talairach_afd``, ``mri_matrix_multiply``, ``fs_temp_dir``, ``avi2talxfm`` and
+#: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
+#: ``mris_register`` from relay 78 of track C (as track F's).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
+    "avi2talxfm",
     "defect2seg",
+    "extract_talairach_avi_QA.awk",
+    "fs_temp_dir",
     "fs_temp_file",
     "fscalc",
     "fsunit",
@@ -430,7 +437,9 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mergeseg",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_brainvol_stats",
     "mri_ca_normalize",
+    "mri_ca_label",
     "mri_ca_register",
     "mri_cc",
     "mri_concat",
@@ -444,24 +453,30 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_label2vol",
     "mri_make_uchar",
     "mri_mask",
+    "mri_matrix_multiply",
     "mri_normalize",
     "mri_nu_correct.mni",
     "mri_pretess",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_relabel_hypointensities",
     "mri_segment",
     "mri_segstats",
     "mri_tessellate",
     "mri_vol2vol",
+    "mris_anatomical_stats",
     "mris_autodet_gwstats",
+    "mri_watershed",
     "mris_calc",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
     "mris_jacobian",
+    "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",
@@ -469,6 +484,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_topo_fixer",
     "mrisp_paint",
     "seg2cc",
+    "talairach_afd",
 )
 
 

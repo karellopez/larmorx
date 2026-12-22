@@ -1,4 +1,9 @@
-# `mri_em_register` (FreeSurfer 8.2.0): behaviour spec
+# `mri_em_register` (FreeSurfer 8.2.0): behaviour spec, every option in full
+
+**The clean room starts from `specs/freesurfer-mri-em-register.md`**, the program-level spec (what must hold, what is
+free, how a candidate is judged); this file is its reference for the options recon-all does not use. Where the two
+differ, that file is right (relay 41 of the spec writer corrected here what its check showed: the random numbers, the
+labels' shares, the variances' repair, the fit's check, the values kept unread).
 
 Status: queue items 3.3-11 to 3.3-13 (track C relays 57 to 59): the whole program, every option (relay 59 added
 `-exvivo`, `-w`, `-flash`, `-flash_parms`, FLASH and parameter atlases, several inputs, and the full rules of §4a). Written by the replica's author as the spec writer:
@@ -7,8 +12,8 @@ behaviour, conventions and messages, for the clean room, which works from this f
 `freesurfer-maths.md`: the matrices, `OpenDFPMin`'s L-BFGS; `freesurfer-mri.md` and `freesurfer-volume.md`: the
 volumes, the linear transform arrays and their files, the voxel/RAS conversions, translation and rotation of a
 volume, the masks; `freesurfer-filter.md`: the Gaussian kernel and convolution, the T2 mask, the control points,
-the Voronoi fill; `freesurfer-io.md`: the volume files and the atlas file), the C library's `rand` (`specs/
-glibc-random.md`) and black-box runs of the official program only. The atlas's own computations are stated here as
+the Voronoi fill; `freesurfer-io.md`: the volume files and the atlas file), the library's random stream
+(`freesurfer-core.md` §9) and black-box runs of the official program only. The atlas's own computations are stated here as
 behaviour (there is no separate atlas spec yet).
 
 Conventions: as `specs/mri_coreg.md` (C's `printf` conversions; "prints" is standard output; `double` unless named
@@ -103,8 +108,9 @@ The options (values parsed by `atof`/`atoi`; `<v>` printed with the conversion s
 | `-m v` | momentum: `momentum = %2.2f` |
 | other | `unknown option <the upper-cased option>`, status 1 |
 
-An option without its values: FreeSurfer reads past its arguments and crashes (FS-1375: `reproduce` status 139); by
-default `mri_em_register: option <opt> needs <n> value(s)`, status 1. The files of `-t`, `-l` are read when the
+An option without its values: FreeSurfer reads past its arguments (FS-1375): a value read at once is a crash
+(`reproduce` status 139), a name that is only kept is printed as `(null)` and the program goes on (`-mask` alone,
+**observed**); by default `mri_em_register: option <opt> needs <n> value(s)`, status 1. The files of `-t`, `-l` are read when the
 option is met (`could not read xform from %s`, `could not read transform from %s`, `could not read registration from
 %s`: `ERROR_NOFILE`).
 
@@ -125,8 +131,9 @@ In order:
 3. `-nocerebellum`: labels 16, 8, 7, 46, 47 removed (each: its node classes unknown with zero means, its prior
    labels unknown).
 4. `-novar`: every class's covariance regularized with weight 1 (`freesurfer-mri.md`'s atlas covariance rules).
-5. The singular covariances repaired (every class whose determinant is below the average variance's product over 10
-   per input gets the average variance added to its diagonal), then the label scales and offsets applied.
+5. The singular covariances repaired (`specs/freesurfer-mri-em-register.md` §4.2 item 3: every class whose determinant is
+   0 or below, or below 0.1 with little training, or below the average variances' product over 10 per input, gets the
+   average variances added to its diagonal), then the label scales and offsets applied.
 6. `-renorm f`: the file's lines (comments after `#` and blank lines dropped, lines read in pieces of 198 bytes) are
    counted (`reading <n> labels from <f>...`), then each read as two numbers (`%e  %e`: a label, its integer part, and
    an intensity; FS-1384, FS-1386 for lines without two numbers); a file that cannot be opened: `could not read <f>`
@@ -265,8 +272,8 @@ labels and the new one, each with prior `float(1 / count)`; `inserting label %s 
 ## 4. The scales, the searches and the EM
 
 For each scale (`-scales`, spacing from `-spacing`, halved after each): the stable samples (a grid of stride
-`spacing / prior_spacing` over the prior grid, each point's region statistics, the most likely label's best class, the
-C library's `rand` thinning labels already sampled often; §4a), their
+`spacing / prior_spacing` over the prior grid, each point's region statistics, the most likely label's best class, a
+random number thinning labels already sampled often; §4a), their
 tissue classes, `************************************************`,
 `spacing=%d, using %d sample points, tol=%2.2e...`, the stars again; with `-samples` the samples written (§5); the
 criterion before (§ below), `register_mri: find_optimal_transform`, the search, the EM alignment of the search's
@@ -310,14 +317,16 @@ stride, 2 stride, ... (`float` steps, truncated) below the prior grid's extent, 
 innermost): the region statistics over the prior points within the half-window (inside the grid): for each label
 found with a class at the point's node, its weight `prior * total_training` (`float`) summed (`priors[l]`), its means
 weighted, its covariance's determinant weighted (`double` product added to a `float` sum), then means and variances
-divided by the weight. The label chosen: unknown (0) when at least one prior point within `unknown_nbr_spacing` has
+divided by the weight, and the weight itself divided by the training counts of every point of the window (all of them,
+with the label or without; the "weight" below is this share). The label chosen: unknown (0) when at least one prior point within `unknown_nbr_spacing` has
 another most likely label, unknown is not excluded, its weight is at least `min_prior` and at least half its largest
 prior anywhere; then each label from 1 up whose weight is not (below `min_prior` and below `factor x` its largest
 prior), not below `min_prior / 2`, not excluded, and (for white matter, thalamus and caudate labels with
 `-vent_spacing`) at least that distance from the atlas's lateral ventricles (a signed distance transform of its most
 likely labels), replaces the choice when the choice is unknown, or its weight is larger, or equal within
-`FLT_EPSILON` with fewer samples of it so far. From the second sample on, a draw of `randomNumber(0, 1)` (the C
-library's `rand`, seeded as `freesurfer-core.md` says) below `count[label] / nfound` skips the point (no label: skipped).
+`FLT_EPSILON` with fewer samples of it so far. From the second sample on, a draw of `randomNumber(0, 1)`
+(`freesurfer-core.md` §9's stream, seeded with -1 when the program starts; one draw at every grid point, with a label or
+without) below `count[label] / nfound` skips the point (no label: skipped).
 A sample of unknown: the best prior point of unknown within the half-window (largest prior with a class at its node;
 none: `could not find GC1D for label 0 at (x,y,z)`, `ERROR_BADPARM`, nothing) whose image voxel (the point's position
 plus half the prior spacing, floored) has not been taken by another unknown sample (a 5-voxel cube is then marked),
@@ -342,7 +351,8 @@ peak, `using real data threshold=%2.1f`), the skull's bounding box (`skull bound
 or right hemisphere's white matter centroid in the atlas (`finding center of left hemi white matter`, `using (%d, %d,
 %d) as brain centroid of <label>...`), a box around it in each input (masked, `MRImask(): AllowDiffGeom = 1`; `mean wm in
 atlas = %d, using box (...) --> (...) to find MRI wm`), the histogram's last peak (`before smoothing, mri peak at
-%d`), the robust Gaussian fit (`robust fit to distribution - %2.0f +- %2.1f`), after smoothing (`after smoothing, mri
+%d`), the robust Gaussian fit (`robust fit to distribution - %2.0f +- %2.1f`; too wide a fit disables the scaling:
+`specs/freesurfer-mri-em-register.md` §4.3 item 5), after smoothing (`after smoothing, mri
 peak at %d, scaling input intensities by %2.3f`), then each input frame scaled (`scaling channel %d by %g`; the
 values' type kept, `freesurfer-volume.md`'s scalar multiply). A peak of 0: `GCAhistoScaleImageIntensities: could not
 find wm peak` (`ERROR_BADPARM`).
@@ -479,8 +489,8 @@ GLIBC-07 from the library modules. Each defect's `reproduce` and default as the 
 
 ## 9. Validation plan (for the clean room)
 
-- The replica's probe `validation/probes/fs-emreg/` is closed (it runs the replica); the clean room checks against the
-  official program as a black box with the same kinds of cases: a small atlas written in the atlas file format (16^3
+- recon-all's two calls, the short command lines and the judging: `specs/freesurfer-mri-em-register.md` §6, with its open tool.
+- The options here, against the official program as a black box: a small atlas written in the atlas file format (16^3
   priors of 2 mm and 8^3 nodes of 4 mm over a 32^3 head of 1 mm: white matter, cortex, ventricles, CSF, cerebellum and
   brain stem in both hemispheres), head volumes of the same pattern moved by a few voxels, with bright vessel voxels
   in the white matter (without them the histogram fit reads past its histogram: FS-22), the same atlas with neighbour

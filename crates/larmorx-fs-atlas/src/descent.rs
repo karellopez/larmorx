@@ -71,19 +71,6 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
 }
 
 impl Reg<'_> {
-    /// How many nodes are negative at positions `p` (§4.4.1).
-    pub fn negative_count(&self, p: &[P3]) -> usize {
-        let [_, ny, nz] = self.dims;
-        (0..p.len())
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&i| {
-                let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
-                crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
-            })
-            .count()
-    }
-
     /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
     /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
     /// hundredth while the best is a round's first candidate, then the refinement and the
@@ -95,18 +82,24 @@ impl Reg<'_> {
         centre: f64,
         averages: i32,
         rule: i32,
+        known: Option<(f64, usize)>,
     ) -> f64 {
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
+        let pt = crate::prof::start();
         let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
+        crate::prof::add(4, pt);
+        let pt = crate::prof::start();
         let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
         // the energy where the search starts: its smoothness sum is A itself (the same sums in
         // the same order, relay 35)
         let e0 = {
             let pos = std::mem::take(&mut self.pos);
-            let e = self.energy_with(&pos, w, sm(0.0));
+            let e = self.energy_known(&pos, w, sm(0.0), known);
             self.pos = pos;
             e
         };
+        crate::prof::add(5, pt);
+        let pt = crate::prof::start();
         let mut r_best = self.rms(&e0);
         let mut dt_best = 0.0f64;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
@@ -114,9 +107,14 @@ impl Reg<'_> {
         let mut big = fac * centre * 25600.0;
         let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
         let mut round = 0;
+        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it
+        // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
+        // candidate up to `B` as before)
+        let stop_at_rise = !experiment("FULLSEARCH");
         loop {
             round += 1;
             let mut dt = b;
+            let mut r_prev = f64::INFINITY;
             while dt <= big {
                 let e = self.energy_line(g, dt, w, sm(dt));
                 let r = self.rms(&e);
@@ -139,6 +137,10 @@ impl Reg<'_> {
                 if close(dt_best, big) {
                     big *= 10.0;
                 }
+                if stop_at_rise && r > r_prev {
+                    break;
+                }
+                r_prev = r;
                 dt *= 4.0;
             }
             if round >= 11 {
@@ -155,12 +157,12 @@ impl Reg<'_> {
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
+            crate::prof::add(6, pt);
             return 0.0;
         }
         let (star, r_star) = (dt_best, r_best);
         let mut pairs = [(star, r_star); 5];
-        for (j, k) in [0.8, 0.6, 1.2, 1.4].into_iter().enumerate() {
-            let t = k * star;
+        for (j, t) in refinement_sizes(star).into_iter().enumerate() {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
@@ -182,6 +184,7 @@ impl Reg<'_> {
                 dt_best = t;
             }
         }
+        crate::prof::add(6, pt);
         dt_best
     }
 
@@ -370,7 +373,7 @@ impl Reg<'_> {
             } else {
                 fold_dt
             };
-            let dt = self.searched_step(&g, &wj, centre, 0, 0);
+            let dt = self.searched_step(&g, &wj, centre, 0, 0, None);
             let gp = &g;
             self.pos
                 .par_iter_mut()
@@ -485,10 +488,16 @@ impl Reg<'_> {
         self.label_node.iter_mut().for_each(|v| *v = false);
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
+        let pd = crate::prof::start();
+        let pt = crate::prof::start();
         let pos = std::mem::take(&mut self.pos);
         let e = self.energy(&pos, w);
         self.pos = pos;
+        crate::prof::add(10, pt);
         let mut rms_last = self.rms(&e);
+        // the barrier's sum and the negative nodes of the energy at the current positions (with
+        // these weights): the search's starting energy takes them (FREE: the same values)
+        let mut known = Some((e.jacobian, e.negative));
         line(
             p,
             format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
@@ -521,15 +530,19 @@ impl Reg<'_> {
             };
             let was_searched = searched;
             let g = self.gradient(w, averages);
-            copy_par(&mut saved, &self.pos);
             let (mut dt, use_last) = if searched {
-                let dt = self.searched_step(&g, w, base, averages, s.noneg);
+                let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
                 (dt, false)
             } else if fixed {
                 (base, have_last)
             } else {
                 (mom_dt, have_last)
             };
+            let pt = crate::prof::start();
+            // the positions before the step become the saved ones (FREE: their buffers swapped
+            // rather than copied; the step writes every position)
+            std::mem::swap(&mut saved, &mut self.pos);
+            self.pos.resize(n, [0.0; 3]);
             self.take_step(
                 &saved,
                 &g,
@@ -565,6 +578,7 @@ impl Reg<'_> {
                     mom_dt = dt;
                 }
             }
+            crate::prof::add(7, pt);
             if searched {
                 last_searched_dt = dt;
             }
@@ -608,6 +622,7 @@ impl Reg<'_> {
                 // an experiment: a step that folds leaves no momentum to the next one
                 have_last = false;
             }
+            let pt = crate::prof::start();
             if s.noneg >= 0
                 && !self.unfold(p, s.spacing)
                 && !self.fold_descent(p, w, s.fold_dt, &mut last)
@@ -618,9 +633,12 @@ impl Reg<'_> {
                 );
                 copy_par(&mut self.pos, &saved);
             }
+            crate::prof::add(8, pt);
+            let pt = crate::prof::start();
             let pos = std::mem::take(&mut self.pos);
             let e = self.energy(&pos, w);
             self.pos = pos;
+            known = Some((e.jacobian, e.negative));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
                 0.0
@@ -650,8 +668,10 @@ impl Reg<'_> {
                 let pos = std::mem::take(&mut self.pos);
                 let e = self.energy(&pos, w);
                 self.pos = pos;
+                known = Some((e.jacobian, e.negative));
                 step_rms = self.rms(&e);
             }
+            crate::prof::add(9, pt);
             let mut ended = false;
             if c < tol && !improving {
                 small += 1;
@@ -725,6 +745,7 @@ impl Reg<'_> {
         self.buf_last = last;
         self.buf_delta = delta;
         self.buf_saved = saved;
+        crate::prof::add(11, pd);
     }
 }
 
@@ -775,103 +796,102 @@ pub(crate) fn experiment(name: &str) -> bool {
 
 /// The node set grown by one node in every direction (26 neighbours).
 fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
+    // each node gathers its 3 x 3 x 3 neighbourhood inside the grid (the same set as the nodes
+    // scattering to theirs; FREE: slab by slab on threads)
     let [nx, ny, nz] = dims;
-    let mut out = set.to_vec();
-    for x in 0..nx {
-        for y in 0..ny {
-            for z in 0..nz {
-                if !set[(x * ny + y) * nz + z] {
-                    continue;
-                }
-                for dx in -1i64..=1 {
-                    for dy in -1i64..=1 {
-                        for dz in -1i64..=1 {
-                            let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
-                            if a >= 0
-                                && b >= 0
-                                && c >= 0
-                                && a < nx as i64
-                                && b < ny as i64
-                                && c < nz as i64
-                            {
-                                out[(a as usize * ny + b as usize) * nz + c as usize] = true;
+    let mut out = vec![false; set.len()];
+    out.par_chunks_mut((ny * nz).max(1))
+        .enumerate()
+        .for_each(|(x, slab)| {
+            for y in 0..ny {
+                for z in 0..nz {
+                    let mut hit = false;
+                    'n: for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                        for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
+                            for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
+                                if set[(a * ny + b) * nz + c] {
+                                    hit = true;
+                                    break 'n;
+                                }
                             }
                         }
                     }
+                    slab[y * nz + z] = hit;
                 }
             }
-        }
-    }
+        });
     out
 }
 
-/// The least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs in single
-/// precision (§4.7): the design matrix's rows `[t^2, 2t, 1]`, each element the double product
-/// rounded to `f32`, the values `r` rounded to `f32`; `X'X` as float sums of float products in the
-/// pairs' order, its closed-form 3 x 3 inverse, then the pseudo-inverse `inv X'` and its product
-/// with the values, each element a float sum of float products (`specs/freesurfer-maths.md` §8.1,
-/// §8.8 and §17's pseudo-inverse); the vertex `-beta / alpha` when the determinant is not 0,
-/// `alpha` is finite and `|alpha| >= 2^-23`.
+/// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
+/// double as the spec writes them: `d - 0.2 d`, `d - 0.4 d`, `d + 0.2 d`, `d + 0.4 d` (`0.8 d` and
+/// the like can differ in the last bit). `LARMORX_CAREG_X=PARAB_R36`: relay 36's `0.8 d` ... `1.4 d`.
+fn refinement_sizes(d: f64) -> [f64; 4] {
+    if experiment("PARAB_R36") {
+        return [0.8 * d, 0.6 * d, 1.2 * d, 1.4 * d];
+    }
+    [d - d * 0.2, d - d * 0.4, d + d * 0.2, d + d * 0.4]
+}
+
+/// The vertex of the least-squares parabola `r = alpha t^2 + 2 beta t + gamma` through the pairs,
+/// in single precision in FreeSurfer's order (§4.7, "The fit's arithmetic", MUST since the spec's
+/// relay 38): the design matrix's rows `[t^2, 2t, 1]`, each element the double product rounded
+/// once to `f32`, the values rounded to `f32`; `M = X'X` and `v = X'y` as float sums of float
+/// products in the pairs' order; `M`'s closed-form 3 x 3 inverse; `(alpha, beta, _) = inv M . v`;
+/// then `-beta / alpha` in double. No fit when the determinant is 0 or an element of the inverse is
+/// not finite, no vertex unless `alpha` is finite and `|alpha| >= 2^-23`.
 ///
-/// Relay 36: the vertex is often extrapolated (the five pairs within `0.6 dt*` to `1.4 dt*`, the
-/// vertex beyond), where the normal equations are ill-conditioned in single precision and the
-/// rounding decides it: the same five pairs give vertices 2.39 to 2.77 (2.63 exactly) under
-/// plausible float formulations. This formulation follows FreeSurfer's runs (black box): on
-/// ds004173-sub-603309, `-tol 0.25 -SMOOTH 40 -A 1 -levels 2` without `-align-after`, every
-/// descent's step count as FreeSurfer's and its `init RMS` within 5e-5 (relay 35's formulation,
-/// rows from `f32` dt and `inv (X'y)`: a step count apart, 6e-4 to 8e-4). `LARMORX_CAREG_X=PARAB_R35`
-/// restores relay 35's formulation (a diagnostic).
+/// The order decides the path: the vertex is often extrapolated (the five sizes within `0.6 d` to
+/// `1.4 d`, the vertex beyond), where the normal equations are ill-conditioned in single precision.
+/// `LARMORX_CAREG_X=PARAB_R36` restores relay 36's order (a diagnostic): the pseudo-inverse
+/// `inv M X'` formed first, then its product with the values, and the vertex in single precision.
 fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
+    let r36 = experiment("PARAB_R36");
+    let (alpha, beta) = parabola_fit(pairs, r36)?;
+    if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
+        return None;
+    }
+    if r36 {
+        return Some(f64::from(-beta / alpha));
+    }
+    Some(-f64::from(beta) / f64::from(alpha))
+}
+
+/// The fit of [`parabola_minimum`]: `alpha` and `beta`, with the products in FreeSurfer's order or
+/// (`pseudo_inverse_first`) in relay 36's.
+fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32, f32)> {
     use larmorx_core::vnl_fixed::{det3, inverse3};
-    let r35 = experiment("PARAB_R35");
-    let rows: Vec<[f32; 3]> = pairs
+    let rows = pairs
         .iter()
-        .map(|&(t, _)| {
-            if r35 {
-                let t = t as f32;
-                [t * t, 2.0 * t, 1.0f32]
-            } else {
-                [(t * t) as f32, (2.0 * t) as f32, 1.0f32]
-            }
-        })
-        .collect();
-    let y: Vec<f32> = pairs.iter().map(|&(_, r)| r as f32).collect();
+        .map(|&(t, r)| ([(t * t) as f32, (2.0 * t) as f32, 1.0f32], r as f32));
     let mut m = [[0.0f32; 3]; 3];
-    for row in &rows {
+    let mut v = [0.0f32; 3];
+    for (row, y) in rows.clone() {
         for i in 0..3 {
             for j in 0..3 {
                 m[i][j] += row[i] * row[j];
             }
+            v[i] += row[i] * y;
         }
     }
     if det3(&m) == 0.0 {
         return None;
     }
     let inv = inverse3(&m);
-    let sol: [f32; 3] = if r35 {
-        let mut v = [0.0f32; 3];
-        for (row, &yk) in rows.iter().zip(&y) {
-            for i in 0..3 {
-                v[i] += row[i] * yk;
-            }
-        }
-        std::array::from_fn(|i| inv[i][0] * v[0] + inv[i][1] * v[1] + inv[i][2] * v[2])
-    } else {
-        // the pseudo-inverse's element (i, k) = inv[i] . X[k], then its product with y
-        std::array::from_fn(|i| {
-            let mut s = 0.0f32;
-            for (row, &yk) in rows.iter().zip(&y) {
-                let pik = inv[i][0] * row[0] + inv[i][1] * row[1] + inv[i][2] * row[2];
-                s += pik * yk;
-            }
-            s
-        })
-    };
-    let (alpha, beta) = (sol[0], sol[1]);
-    if !alpha.is_finite() || alpha.abs() < f32::EPSILON {
+    if inv.iter().flatten().any(|e| !e.is_finite()) {
         return None;
     }
-    Some(f64::from(-beta / alpha))
+    // a float sum from 0 of float products
+    let dot = |a: &[f32; 3], b: &[f32; 3]| (0..3).fold(0.0f32, |s, k| s + a[k] * b[k]);
+    let p = |i: usize| {
+        if pseudo_inverse_first {
+            rows.clone()
+                .fold(0.0f32, |s, (row, y)| s + dot(&inv[i], &row) * y)
+        } else {
+            dot(&inv[i], &v)
+        }
+    };
+    Some((p(0), p(1)))
 }
 
 /// A diagnostic outside FreeSurfer's behaviour (`LARMORX_CAREG_EVAL=<morph>`, before
@@ -954,6 +974,7 @@ pub fn unsupported_ushort(p: &mut Process) {
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
 pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
     let t0 = Instant::now();
+    let pr = crate::prof::start();
     line(p, "Starting GCAMregister()");
     p.flush();
     p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
@@ -984,6 +1005,7 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             f("%g", t0.elapsed().as_secs_f64() / 60.0)
         ),
     );
+    crate::prof::add(12, pr);
 }
 
 /// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents.
@@ -1103,20 +1125,151 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
-    /// The parabola's vertex in its single-precision formulation (relay 36): five pairs of
-    /// ds004173-sub-603309's registration 4 (an extrapolated vertex), the bits pinned; relay 35's
-    /// formulation gives another vertex from the same pairs.
+    /// The parabola's fit in FreeSurfer's order (§4.7, "The fit's arithmetic"): the pairs of eight
+    /// searched steps of ds004173-sub-603309 (`d` and the five RMS values, a trace's digits) and
+    /// the spec's exact parabola with its vertex at 5; `alpha`, `beta` and the vertex are what
+    /// FreeSurfer's own float matrix functions give for them (the open tool `parabola.py`), in
+    /// its order and in the pseudo-inverse's.
     #[test]
-    fn parabola_vertex_formulation() {
-        let pairs = [
-            (1.28, 0.828147312),
-            (1.024, 0.829162851),
-            (0.768, 0.830350051),
-            (1.536, 0.827309756),
-            (1.792, 0.826649012),
+    #[allow(clippy::type_complexity)]
+    fn parabola_in_freesurfers_order() {
+        let cases: [(f64, [f64; 5], (u32, u32), Option<f64>, (u32, u32)); 9] = [
+            (
+                92.48,
+                [
+                    0.826922973,
+                    0.836147489,
+                    0.846301227,
+                    0.818863721,
+                    0.811977769,
+                ],
+                (0x35db_4000, 0xb9c7_a000),
+                Some(233.085_518_814_139_1),
+                (0x35db_0e00, 0xb9c7_6a80),
+            ),
+            (
+                92.48,
+                [
+                    0.790429477,
+                    0.795320344,
+                    0.801059448,
+                    0.786499271,
+                    0.783394503,
+                ],
+                (0x35b1_4000, 0xb97a_6000),
+                Some(180.806_770_098_730_6),
+                (0x35b1_b400, 0xb97a_9c00),
+            ),
+            (
+                92.48,
+                [
+                    0.709945933,
+                    0.709994992,
+                    0.710062551,
+                    0.709917014,
+                    0.709904408,
+                ],
+                (0x3348_0000, 0xb640_0000),
+                None,
+                (0x334e_4000, 0xb645_e000),
+            ),
+            (
+                103.68,
+                [
+                    0.621120806,
+                    0.621215944,
+                    0.621340098,
+                    0.621055070,
+                    0.621015227,
+                ],
+                (0x3280_0000, 0xb680_0000),
+                None,
+                (0x328d_0000, 0xb682_6000),
+            ),
+            (
+                32.0,
+                [
+                    0.564913779,
+                    0.565054811,
+                    0.565221325,
+                    0.564798504,
+                    0.564710135,
+                ],
+                (0x3450_0000, 0xb7b0_0000),
+                Some(108.307_692_307_692_3),
+                (0x3458_c000, 0xb7ad_9000),
+            ),
+            (
+                0.32,
+                [
+                    0.529229656,
+                    0.529243083,
+                    0.529257396,
+                    0.529216707,
+                    0.529204767,
+                ],
+                (0x3a80_0000, 0x39c0_0000),
+                Some(-0.375),
+                (0x3a5a_8000, 0x39b6_8000),
+            ),
+            (
+                0.08,
+                [
+                    0.457442130,
+                    0.457472753,
+                    0.457517991,
+                    0.457425627,
+                    0.457423420,
+                ],
+                (0x3d14_0000, 0xba80_0000),
+                Some(0.027_027_027_027_027_03),
+                (0x3d1c_9000, 0xbaac_0000),
+            ),
+            (
+                1.28,
+                [
+                    0.828147312,
+                    0.829162851,
+                    0.830350051,
+                    0.827309756,
+                    0.826649012,
+                ],
+                (0x3aba_0000, 0xbb5b_0000),
+                Some(2.354_838_709_677_419_5),
+                (0x3ab9_4400, 0xbb5a_8c00),
+            ),
+            (
+                2.0,
+                [
+                    2.0,
+                    2.0 - 2.0 * 0.2,
+                    2.0 - 2.0 * 0.4,
+                    2.0 + 2.0 * 0.2,
+                    2.0 + 2.0 * 0.4,
+                ]
+                .map(|t: f64| 0.82 - 0.004 * t + 0.0004 * t * t),
+                (0x39be_0000, 0xbb05_8000),
+                Some(5.621_052_631_578_947),
+                (0x39bb_5800, 0xbb03_e000),
+            ),
         ];
-        let t = super::parabola_minimum(&pairs).expect("a vertex");
-        assert_eq!(t.to_bits(), 0x4002_dfcf_0000_0000, "vertex {t:.9}");
+        for (d, r, bits, vertex, other) in cases {
+            let t = super::refinement_sizes(d);
+            let pairs = [
+                (d, r[0]),
+                (t[0], r[1]),
+                (t[1], r[2]),
+                (t[2], r[3]),
+                (t[3], r[4]),
+            ];
+            let fit = |first| {
+                let (a, b) = super::parabola_fit(&pairs, first).expect("a fit");
+                (a.to_bits(), b.to_bits())
+            };
+            assert_eq!(fit(false), bits, "d {d}");
+            assert_eq!(fit(true), other, "d {d}, the pseudo-inverse first");
+            assert_eq!(super::parabola_minimum(&pairs), vertex, "d {d}");
+        }
         // no fit through one point five times (determinant 0)
         assert_eq!(super::parabola_minimum(&[(0.5, 1.0); 5]), None);
     }
@@ -1218,6 +1371,43 @@ mod tests {
     /// pushed through its neighbours: inside the grid, and next to its edge (where the mask
     /// dilated once more reaches nodes without parallelepipeds); no negative node is left, the
     /// lines' forms, and the SHA-256 of the positions and the lines (golden).
+    /// The gathering dilation gives the scattering one's set (relay 37).
+    #[test]
+    fn dilate_same_set() {
+        let dims = [7usize, 5, 6];
+        let n = dims[0] * dims[1] * dims[2];
+        let mut z = 99u64;
+        for _ in 0..50 {
+            let set: Vec<bool> = (0..n)
+                .map(|_| {
+                    z ^= z << 13;
+                    z ^= z >> 7;
+                    z ^= z << 17;
+                    z.is_multiple_of(9)
+                })
+                .collect();
+            let [nx, ny, nz] = dims;
+            let mut want = set.clone();
+            for x in 0..nx {
+                for y in 0..ny {
+                    for zz in 0..nz {
+                        if !set[(x * ny + y) * nz + zz] {
+                            continue;
+                        }
+                        for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                            for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
+                                for c in zz.saturating_sub(1)..=(zz + 1).min(nz - 1) {
+                                    want[(a * ny + b) * nz + c] = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert_eq!(super::dilate(&set, dims), want);
+        }
+    }
+
     #[test]
     fn unfolding_rounds() {
         let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);
@@ -1402,9 +1592,9 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 30, the length limit and rounds from 1): 40 negative nodes
-        // removed in one round
-        let want = "ff3d2fbbd1b45d8e6e07e786b067a5092a17645bc3f9d2678bf81241e6bced68";
+        // recorded on Linux x64 (relay 37, the parabola's fit in FreeSurfer's order): 40 negative
+        // nodes removed in one round
+        let want = "508e51213ffa1cdba5b042d0c203ff5fa797f5dd41b323388fd637e85b4e22da";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

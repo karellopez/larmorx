@@ -15,15 +15,25 @@ freesurfer mris_topo_fixer``) in another; compared: the exit status, both stream
 aside (``larmorx_validation.freesurfer.files.same_result``). A case never gives the official program
 a diagnostic setting (``-V``, ``-verbose``, or ``DIAG`` in the environment).
 
-The port ends after the defects' identification and ``<hemi>.defects`` (relay 75 of track D): the
-cases marked ``partial`` compare the port's standard error and output up to its ``... is not ported
-yet (larmorx)`` stop with the beginning of the official program's, and the files the port wrote
-(``lh.input``, ``lh.defects``); the official program goes on. The subject ``ov``
-(``make_overlap.py``: ``s``'s surface and sphere renumbered, the sphere folded so that a defect lies
-inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545); its case runs
-the port also without ``reproduce`` and checks that the other defects are kept there.
+The subject ``ov`` (``make_overlap.py``: ``s``'s surface and sphere renumbered, the sphere folded so
+that a defect lies inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545);
+its case runs the port also without ``reproduce`` and checks that the other defects are kept there.
+Every case runs to its end (relay 76: the whole program); a case marked ``partial`` (none now) would
+compare the port's streams up to a ``... is not ported yet (larmorx)`` stop.
 
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> [--only <case,...>]
+    python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --heads [--jobs N]
+
+    python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --golden <inputs>
+
+``--golden`` (relay 76): the golden cases of ``tests/mris_topo_fixer_golden.rs`` (``GOLDEN``'s first two;
+the third, ``-minimal -asc -int -errors`` for defect 1, only here) on their
+inputs (written by that test's ``print_digests`` with ``LARMORX_TOPO_FIXER_GOLDEN_DIR=<inputs>``):
+the official program against the port with ``reproduce``, compared as the cases are.
+``--heads`` (relay 76): recon-all's call (``RECON``) on the six heads' recorded ``orig.nofix`` of both
+hemispheres (the classic stream's, with its ``qsphere.nofix``, ``brain.mgz`` and ``wm.mgz``), one subject
+folder per head and hemisphere, ``N`` cases at once (default 3), the port with ``reproduce`` and as it
+is by default (``(fix)``: the same files are expected, as no head reaches a corrected defect).
 
 Prints one line per case (``SAME`` or what differs, the port's notices) and ``CHECK-PASS`` or
 ``CHECK-FAIL <n>``.
@@ -47,7 +57,12 @@ from larmorx_validation.freesurfer.files import same_result  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
-POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+POLICY = oracle_cache.Policy(
+    threads=1,
+    family="freesurfer",
+    formats="freesurfer",
+    volatile=(r"topology fixing took [0-9.]+ minutes",),
+)
 RECON = [
     "-orig_name",
     "orig.nofix",
@@ -70,8 +85,8 @@ STOP = "is not ported yet (larmorx)"
 
 # (name, arguments, partial[, extra environment]); "<unset>" removes a variable
 CASES = [
-    ("recon", [*RECON, "s", "lh"], True),
-    ("overlap", [*RECON, "ov", "lh"], True),
+    ("recon", [*RECON, "s", "lh"], False),
+    ("overlap", [*RECON, "ov", "lh"], False),
     ("euler2", ["-orig_name", "orig", "e2", "lh"], False),
     ("opts", [*OPTS, "e2", "lh"], False),
     ("help", ["--help", "e2", "lh"], False),
@@ -97,6 +112,8 @@ VOLATILE = [
     (re.compile(r"^topology fixing took [0-9.]+ minutes$", re.M), "topology fixing took X minutes"),
     # the case's own folder in a full path: <name>-fs or <name>-port
     (re.compile(r"/cases/([^/\s]+)-(?:fs|port)/"), r"/cases/\1-X/"),
+    (re.compile(r"/golden/(case\d+)-(?:fs|port)/"), r"/golden/\1-X/"),
+    (re.compile(r"/heads/([^/\s]+)/(?:fs|port|fix)/"), r"/heads/\1/X/"),
 ]  # fmt: skip
 
 
@@ -186,16 +203,149 @@ def overlap_fixed(port: str, root: Path, env: dict[str, str], args: list[str]) -
     )  # fmt: skip
     c = nfs.read_morph_data(str(d / "ov" / "surf" / "lh.defects"))
     n = len(np.unique(c[c != 0]))
-    ok = "FS-1545" in p.stderr and n > 1 and STOP in p.stderr
+    ok = "FS-1545" in p.stderr and n > 1 and p.returncode == 0
     print(f"overlap (fix): {'CHECK' if ok else 'WRONG'}: {n} defects kept, FS-1545 noted: "
           f"{'FS-1545' in p.stderr}")  # fmt: skip
     return 0 if ok else 1
+
+
+HEADS = ["ds000005-sub-01", "ds000228-sub-pixar008", "ds002422-sub-02", "ds004173-sub-603309",
+         "ds005003-sub-RS001", "ds005454-sub-16"]  # fmt: skip
+
+
+def compare(name: str, got: dict) -> int:
+    """One case's two sides compared: prints the line, returns 1 when they differ."""
+    (rc0, o0, e0, _, f0), (rc1, o1, e1, n1, f1) = got["fs"], got["port"]
+    diffs = []
+    if rc0 != rc1:
+        diffs.append(f"exit {rc0} vs {rc1}")
+    if o0 != o1:
+        diffs.append("stdout differs")
+    if e0 != e1:
+        diffs.append("stderr differs")
+    if set(f0) != set(f1):
+        diffs.append(f"files {sorted(f0)} vs {sorted(f1)}")
+    for k in sorted(set(f0) & set(f1)):
+        same, why = same_result(f0[k], f1[k])
+        if not same:
+            diffs.append(f"{k}: {why}")
+    if diffs:
+        print(f"{name}: DIFFERS: {'; '.join(diffs)}")
+        for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
+            if x != y:
+                xl, yl = x.splitlines(), y.splitlines()
+                k = next(
+                    (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),
+                    min(len(xl), len(yl)),
+                )
+                print(f"  {tag} first difference at line {k}: {xl[k : k + 1]} vs {yl[k : k + 1]}")
+    else:
+        ids = sorted({w for n in n1 for w in re.findall(r"\bFS-\d+\b", n)})
+        print(f"{name}: SAME (exit {rc0}/{rc1}, {len(f1)} files); notices {ids}")
+    sys.stdout.flush()
+    return 1 if diffs else 0
+
+
+def run_side(side: str, port: str, d: Path, args: list[str], env: dict[str, str], runner: str):
+    """One side of a case in its folder (``fs``, ``port`` with ``reproduce``, ``fix`` the port as it
+    is by default): (status, stdout, stderr)."""
+    e = {**env, "SUBJECTS_DIR": str(d)}
+    if side == "fs":
+        inputs = sorted(p for p in d.rglob("*") if p.is_file())
+        done = oracle_cache.run(["mris_topo_fixer", *args], env=e, cwd=d, outputs=[d],
+                                policy=POLICY, timeout=7200, runner=runner, inputs=inputs)  # fmt: skip
+        return status(done.returncode), done.stdout, done.stderr
+    mode = "fix" if side == "fix" else "reproduce"
+    p = subprocess.run(
+        [port, "--n-threads", "1", "--upstream-defects", mode, "freesurfer",
+         "mris_topo_fixer", *args],
+        env=e, cwd=d, capture_output=True, text=True, errors="replace", timeout=7200,
+    )  # fmt: skip
+    return status(p.returncode), p.stdout, p.stderr
+
+
+RECON_G = [*RECON[:-2], "-seed", "1234"]
+GOLDEN = [
+    [*RECON_G, "golden", "lh"],
+    [*RECON_G, "-int", "-pct", "0", "golden", "lh"],
+    ["-orig_name", "orig.nofix", "-out_name", "orig.premesh", "-minimal", "-asc", "-int", "-errors",
+     "-seed", "7", "golden", "lh", "1"],
+]  # fmt: skip
+
+
+def golden(port: str, ws: Path, env: dict[str, str], inputs: Path) -> int:
+    """The golden cases on their inputs (``--golden``)."""
+    root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "golden"
+    if root.exists():
+        shutil.rmtree(root)
+    given = {str(p.relative_to(inputs)) for p in inputs.rglob("*") if p.is_file()}
+    bad = 0
+    for k, args in enumerate(GOLDEN):
+        got = {}
+        for side in ("fs", "port"):
+            d = root / f"case{k}-{side}"
+            shutil.copytree(inputs, d)
+            rc, out, err = run_side(side, port, d, args, env, "fs-topo-fixer-golden")
+            err, notes = split_notices(err)
+            got[side] = (rc, mask(out), err, notes, files_of(d, given))
+        bad += compare(f"golden case {k}", got)
+    print("GOLDEN-PASS" if bad == 0 else f"GOLDEN-FAIL {bad}")
+    return 0 if bad == 0 else 1
+
+
+def heads(port: str, ws: Path, env: dict[str, str], jobs: int) -> int:
+    """recon-all's call on the six heads, both hemispheres (``--heads``)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "heads"
+    if root.exists():
+        shutil.rmtree(root)
+    cases = []
+    for head in HEADS:
+        sub = head.split("-", 1)[1]
+        run = ws / "oracles" / "freesurfer-8.2.0" / "runs" / f"{head}-classic" / "subjects" / sub
+        for hemi in ("lh", "rh"):
+            src = root / f"{head}-{hemi}" / "in"
+            (src / "s" / "surf").mkdir(parents=True)
+            (src / "s" / "mri").mkdir(parents=True)
+            shutil.copyfile(
+                run / "surf" / f"{hemi}.orig.nofix", src / "s" / "surf" / f"{hemi}.orig.nofix"
+            )
+            shutil.copyfile(
+                run / "surf" / f"{hemi}.qsphere.nofix", src / "s" / "surf" / f"{hemi}.qsphere"
+            )
+            for v in ("brain.mgz", "wm.mgz"):
+                shutil.copyfile(run / "mri" / v, src / "s" / "mri" / v)
+            given = {str(p.relative_to(src)) for p in src.rglob("*") if p.is_file()}
+            cases.append((f"{head}-{hemi}", src, given, [*RECON, "s", hemi]))
+
+    def one(case) -> tuple[str, dict]:
+        name, src, given, args = case
+        got = {}
+        for side in ("fs", "port", "fix"):
+            d = src.parent / side
+            shutil.copytree(src, d)
+            rc, out, err = run_side(side, port, d, args, env, "fs-topo-fixer-heads")
+            err, notes = split_notices(err)
+            got[side] = (rc, mask(out), err, notes, files_of(d, given))
+        return name, got
+
+    bad = 0
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        for name, got in ex.map(one, cases):
+            bad += compare(name, got)
+            bad += compare(f"{name} (fix)", {"fs": got["fs"], "port": got["fix"]})
+    print("HEADS-PASS" if bad == 0 else f"HEADS-FAIL {bad}")
+    return 0 if bad == 0 else 1
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("port")
     ap.add_argument("--only", default="")
+    ap.add_argument("--heads", action="store_true")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--golden", type=Path)
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -206,6 +356,10 @@ def main() -> int:
     env.update(freesurfer_env())
     if any(k.startswith("DIAG") for k in env):
         raise SystemExit("a diagnostic setting in the environment")
+    if a.heads:
+        return heads(a.port, ws, env, a.jobs)
+    if a.golden:
+        return golden(a.port, ws, env, a.golden)
     root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "cases"
     if root.exists():
         shutil.rmtree(root)

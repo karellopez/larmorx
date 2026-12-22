@@ -1,0 +1,226 @@
+{
+ "tool": "mris_topo_fixer",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.4-26 to 3.4-28 (mris_topo_fixer: complete)",
+ "commit": "a156e6ac0c32",
+ "date": "2026-12-22",
+ "platform": "Linux x86_64",
+ "check_probe": {
+  "same": 15,
+  "differ": [],
+  "passed": true,
+  "cases": [
+   "recon",
+   "overlap",
+   "euler2",
+   "opts",
+   "help",
+   "qmark",
+   "uletter",
+   "seedlast",
+   "mrilast",
+   "matchlast",
+   "nosuch",
+   "onearg",
+   "selfint",
+   "nosdir",
+   "longsdir"
+  ]
+ },
+ "heads": {
+  "same": 24,
+  "differ": [],
+  "passed": true,
+  "cases": [
+   "ds000005-sub-01-lh",
+   "ds000005-sub-01-lh (fix)",
+   "ds000005-sub-01-rh",
+   "ds000005-sub-01-rh (fix)",
+   "ds000228-sub-pixar008-lh",
+   "ds000228-sub-pixar008-lh (fix)",
+   "ds000228-sub-pixar008-rh",
+   "ds000228-sub-pixar008-rh (fix)",
+   "ds002422-sub-02-lh",
+   "ds002422-sub-02-lh (fix)",
+   "ds002422-sub-02-rh",
+   "ds002422-sub-02-rh (fix)",
+   "ds004173-sub-603309-lh",
+   "ds004173-sub-603309-lh (fix)",
+   "ds004173-sub-603309-rh",
+   "ds004173-sub-603309-rh (fix)",
+   "ds005003-sub-RS001-lh",
+   "ds005003-sub-RS001-lh (fix)",
+   "ds005003-sub-RS001-rh",
+   "ds005003-sub-RS001-rh (fix)",
+   "ds005454-sub-16-lh",
+   "ds005454-sub-16-lh (fix)",
+   "ds005454-sub-16-rh",
+   "ds005454-sub-16-rh (fix)"
+  ]
+ },
+ "golden_probe": {
+  "same": 3,
+  "differ": [],
+  "passed": true,
+  "cases": [
+   "golden case 0",
+   "golden case 1",
+   "golden case 2"
+  ]
+ },
+ "golden": {
+  "reproduce": "c6daa0c853f1d132ea9bdf1a3e1d505e5e7308dc299d191c4ac62edf5e1713b2",
+  "fix": "c6daa0c853f1d132ea9bdf1a3e1d505e5e7308dc299d191c4ac62edf5e1713b2"
+ },
+ "fitness_probe": {
+  "same": 36,
+  "differ": [],
+  "passed": true,
+  "cases": [
+   "ds000005-sub-01-classic-1thread/lh.orig.nofix",
+   "ds000005-sub-01-classic-1thread/rh.orig.nofix",
+   "ds000005-sub-01-classic/lh.orig.nofix",
+   "ds000005-sub-01-classic/rh.orig.nofix",
+   "ds000005-sub-01-v8/lh.orig.nofix",
+   "ds000005-sub-01-v8/rh.orig.nofix",
+   "ds000228-sub-pixar008-classic-1thread/lh.orig.nofix",
+   "ds000228-sub-pixar008-classic-1thread/rh.orig.nofix",
+   "ds000228-sub-pixar008-classic/lh.orig.nofix",
+   "ds000228-sub-pixar008-classic/rh.orig.nofix",
+   "ds000228-sub-pixar008-v8/lh.orig.nofix",
+   "ds000228-sub-pixar008-v8/rh.orig.nofix",
+   "ds002422-sub-02-classic-1thread/lh.orig.nofix",
+   "ds002422-sub-02-classic-1thread/rh.orig.nofix",
+   "ds002422-sub-02-classic/lh.orig.nofix",
+   "ds002422-sub-02-classic/rh.orig.nofix",
+   "ds002422-sub-02-v8/lh.orig.nofix",
+   "ds002422-sub-02-v8/rh.orig.nofix",
+   "ds004173-sub-603309-classic-1thread/lh.orig.nofix",
+   "ds004173-sub-603309-classic-1thread/rh.orig.nofix",
+   "ds004173-sub-603309-classic/lh.orig.nofix",
+   "ds004173-sub-603309-classic/rh.orig.nofix",
+   "ds004173-sub-603309-v8/lh.orig.nofix",
+   "ds004173-sub-603309-v8/rh.orig.nofix",
+   "ds005003-sub-RS001-classic-1thread/lh.orig.nofix",
+   "ds005003-sub-RS001-classic-1thread/rh.orig.nofix",
+   "ds005003-sub-RS001-classic/lh.orig.nofix",
+   "ds005003-sub-RS001-classic/rh.orig.nofix",
+   "ds005003-sub-RS001-v8/lh.orig.nofix",
+   "ds005003-sub-RS001-v8/rh.orig.nofix",
+   "ds005454-sub-16-classic-1thread/lh.orig.nofix",
+   "ds005454-sub-16-classic-1thread/rh.orig.nofix",
+   "ds005454-sub-16-classic/lh.orig.nofix",
+   "ds005454-sub-16-classic/rh.orig.nofix",
+   "ds005454-sub-16-v8/lh.orig.nofix",
+   "ds005454-sub-16-v8/rh.orig.nofix"
+  ]
+ },
+ "loop_probe": {
+  "same": 2799,
+  "differ": [
+   "lh.handles0279"
+  ]
+ },
+ "memory": [
+  {
+   "case": "ds000005-lh",
+   "mode": "reproduce",
+   "larmorx_mib": 251.1,
+   "freesurfer_mib": 652.0
+  },
+  {
+   "case": "ds000005-lh",
+   "mode": "fix",
+   "larmorx_mib": 250.5,
+   "freesurfer_mib": 652.0
+  }
+ ],
+ "speed": [
+  {
+   "case": "ds000005-sub-01-lh",
+   "threads": 1,
+   "runs": 3,
+   "official_s": 204.9,
+   "port_s": 81.8,
+   "official_cpu_s": 187.6,
+   "port_cpu_s": 77.5,
+   "load": [
+    22.9,
+    37.5
+   ],
+   "same_surface": true
+  },
+  {
+   "case": "ds000005-sub-01-lh",
+   "threads": 4,
+   "runs": 3,
+   "official_s": 183.7,
+   "port_s": 58.3,
+   "official_cpu_s": 228.5,
+   "port_cpu_s": 59.2,
+   "load": [
+    18.1,
+    27.0
+   ],
+   "same_surface": true
+  },
+  {
+   "case": "ds000005-sub-01-lh",
+   "threads": 8,
+   "runs": 3,
+   "official_s": 195.8,
+   "port_s": 66.7,
+   "official_cpu_s": 321.7,
+   "port_cpu_s": 67.3,
+   "load": [
+    20.4,
+    26.9
+   ],
+   "same_surface": true
+  },
+  {
+   "case": "ds000228-sub-pixar008-rh",
+   "threads": 1,
+   "runs": 2,
+   "official_s": 228.5,
+   "port_s": 83.2,
+   "official_cpu_s": 226.5,
+   "port_cpu_s": 83.1,
+   "load": [
+    17.1,
+    23.0
+   ],
+   "same_surface": true
+  },
+  {
+   "case": "ds000228-sub-pixar008-rh",
+   "threads": 4,
+   "runs": 2,
+   "official_s": 252.8,
+   "port_s": 88.5,
+   "official_cpu_s": 334.8,
+   "port_cpu_s": 90.2,
+   "load": [
+    18.5,
+    25.4
+   ],
+   "same_surface": true
+  },
+  {
+   "case": "ds000228-sub-pixar008-rh",
+   "threads": 8,
+   "runs": 2,
+   "official_s": 281.0,
+   "port_s": 104.4,
+   "official_cpu_s": 568.9,
+   "port_cpu_s": 104.5,
+   "load": [
+    22.2,
+    32.9
+   ],
+   "same_surface": true
+  }
+ ],
+ "speed_measured": "other tracks' runs beside them, none of track D's"
+}

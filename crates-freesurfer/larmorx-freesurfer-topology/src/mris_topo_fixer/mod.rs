@@ -19,6 +19,7 @@
 //!   defect's patch and its return, the topology rebuilt, the header, `SurfaceToMRIS` (part 2).
 
 pub mod classes;
+pub mod correct;
 pub mod cut;
 pub mod fastloop;
 pub mod main;

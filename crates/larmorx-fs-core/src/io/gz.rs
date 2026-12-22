@@ -924,6 +924,24 @@ impl GzFile {
         done
     }
 
+    /// The file's next `n` bytes passed over, on several threads: as [`GzFile::volume`], without a volume.
+    pub(crate) fn pass_over(&mut self, n: u64, threads: usize) -> bool {
+        let to = self.pos.saturating_add(n);
+        let none = Convert {
+            from: 1,
+            to: 1,
+            run: &|_, _| (),
+        };
+        let done = match &mut self.inner {
+            Inner::Read(r) => r.volume(to, &mut [], &none, threads),
+            Inner::Write(_) => false,
+        };
+        if done {
+            self.pos = to;
+        }
+        done
+    }
+
     /// `gzread` of `len` bytes that nobody needs: what it returns.
     pub(crate) fn pass(&mut self, len: usize) -> i32 {
         self.read_bytes(None, len).0

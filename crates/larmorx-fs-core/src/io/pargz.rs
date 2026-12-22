@@ -27,10 +27,11 @@ use super::inflate::{HEADER, header_length};
 
 /// The voxels worth more than one thread.
 const LEAST: usize = 1 << 20;
-/// The data a chunk of the file holds, about; and the most of it held as bytes at a time (a part of a chunk
-/// that holds more waits for its turn).
-const DATA: u64 = 384 << 10;
-const FULL: usize = 1 << 20;
+/// The data a chunk of the file holds, about: the fewest and the most. What is decoded of one is held until its
+/// place is known, as two bytes each while the bytes before the chunk are not.
+const DATA: (usize, usize) = (128 << 10, 384 << 10);
+/// The memory for all of them beside the volume: a tenth of the volume and this.
+const BESIDE: usize = 5 << 20;
 /// The compressed bytes of a chunk, the fewest and the most.
 const CHUNK: (u64, u64) = (16 << 10, 1 << 20);
 /// The input read past a chunk's end, for its last block, and each time that was too little.
@@ -137,6 +138,8 @@ struct Plan {
     skip: u64,
     raw: u64,
     whole: u64,
+    /// The data of a chunk held at a time: one that holds more waits for its turn and goes on in parts.
+    full: usize,
     /// The bytes of a voxel's number in the file and in the volume.
     sizes: [u64; 2],
 }
@@ -206,7 +209,7 @@ struct Known {
 enum Job<'a> {
     /// A chunk from its beginning, which is known or looked for.
     Decode(usize, Option<Known>),
-    /// The rest of a chunk that holds more than [`FULL`].
+    /// The rest of a chunk that holds more than is held at a time.
     Rest(usize, Input, Known),
     Place(Place<'a>),
 }
@@ -314,6 +317,7 @@ impl Input {
         // the trailer's bytes too: a stream cut short does not end before them
         let left = plan.data + 8 - (self.base + have as u64);
         let n = left.min(n as u64) as usize;
+        self.bytes.reserve_exact(n + PADDING);
         self.bytes.resize(have + n, 0);
         let at = plan.begin + self.base + have as u64;
         if read_at(file, &mut self.bytes[have..], at) != Some(n) {
@@ -348,7 +352,9 @@ impl Input {
             }
             let step = if known {
                 // a byte for each one, two for each number
-                let room = FULL.min(2 * FULL - 2 * (marks - WINDOW));
+                let room = plan
+                    .full
+                    .min(2 * plan.full - 2 * (marks - WINDOW).min(plan.full));
                 let out = &mut data.plain[..WINDOW + room + MARGIN];
                 self.decoder.run(&self.bytes, out, &mut bytes, oldest)
             } else {
@@ -397,14 +403,15 @@ impl Input {
 }
 
 impl Data {
-    fn new() -> Data {
-        let mut marked = vec![0; WINDOW + FULL + MARGIN];
+    /// Room for `full` numbers and for as many bytes.
+    fn new(full: usize) -> Data {
+        let mut marked = vec![0; WINDOW + full + MARGIN];
         for (k, v) in marked[..WINDOW].iter_mut().enumerate() {
             *v = 256 + k as u16;
         }
         Data {
             marked,
-            plain: vec![0; WINDOW + FULL + MARGIN],
+            plain: vec![0; WINDOW + full + MARGIN],
             marks: 0,
             bytes: 0,
         }
@@ -528,9 +535,12 @@ impl<'a> State<'a> {
         }
     }
 
-    /// The next thing to do, if there is one now: what the others wait for first.
+    /// The next thing to do, if there is one now: what the others wait for first. `most` chunks may be held
+    /// before their turn; the turn's own finds room beside them once a place is taken.
     fn job(&mut self, plan: &Plan, most: usize) -> Option<Job<'a>> {
-        if let Some(input) = self.rest.take() {
+        if self.live < most + 2
+            && let Some(input) = self.rest.take()
+        {
             self.live += 1;
             return Some(Job::Rest(self.turn, input, self.known()));
         }
@@ -543,7 +553,8 @@ impl<'a> State<'a> {
             return Some(Job::Place(p));
         }
         let k = self.next;
-        if self.ended || k >= plan.count || (self.live >= most && k != self.turn) {
+        let room = most + if k == self.turn { 2 } else { 0 };
+        if self.ended || k >= plan.count || self.live >= room {
             return None;
         }
         self.next += 1;
@@ -676,7 +687,7 @@ impl<'a> Shared<'a, '_> {
             let chunk = self.chunk(
                 k,
                 input.unwrap_or_else(Input::new),
-                data.unwrap_or_else(Data::new),
+                data.unwrap_or_else(|| Data::new(self.plan.full)),
                 known,
                 resumed,
             );
@@ -747,7 +758,8 @@ impl<'a> Shared<'a, '_> {
     }
 }
 
-/// The voxels of a gzip file of one stream, the bytes `skip..` of its data, into `to`; what follows them. `None`
+/// The voxels of a gzip file of one stream, the bytes `skip..` of its data, into `to` (empty: none, only passed
+/// over); what follows them. `None`
 /// (and anything in `to`) where one thread must read the file: see the module's text.
 pub(super) fn gzip_volume(
     file: &File,
@@ -756,7 +768,9 @@ pub(super) fn gzip_volume(
     convert: &Convert<'_>,
     threads: usize,
 ) -> Option<Vec<u8>> {
-    if threads < 2 || to.len() < LEAST {
+    let raw = (to.len() / convert.to * convert.from) as u64;
+    let end = skip.checked_add(raw)?;
+    if threads < 2 || end < LEAST as u64 {
         return None;
     }
     let size = file.metadata().ok()?.len();
@@ -764,19 +778,25 @@ pub(super) fn gzip_volume(
     let n = read_at(file, &mut head, 0)?;
     let begin = header_length(&head[..n])? as u64;
     let data = size.checked_sub(begin + 8)?;
-    let mut end = [0u8; 8];
-    if read_at(file, &mut end, size - 8)? != 8 {
+    let mut b = [0u8; 8];
+    if read_at(file, &mut b, size - 8)? != 8 {
         return None;
     }
-    let word = |i: usize| u32::from_le_bytes([end[i], end[i + 1], end[i + 2], end[i + 3]]);
-    let raw = (to.len() / convert.to * convert.from) as u64;
+    let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
     // the data's length modulo 2^32 is the file's last number
-    let past = word(4).wrapping_sub((skip + raw) as u32);
+    let past = word(4).wrapping_sub(end as u32);
     if u64::from(past) > AFTER {
         return None;
     }
-    let whole = skip + raw + u64::from(past);
-    let chunk = (u128::from(DATA) * u128::from(data) / u128::from(whole)) as u64;
+    let whole = end.checked_add(u64::from(past))?;
+    if to.is_empty() && whole / 16 > data {
+        // long runs that nobody needs: one thread passes over them as soon
+        return None;
+    }
+    // a chunk's numbers take twice its bytes and up to half as many again, and its input stands beside them
+    let held = ((to.len() / 10 + BESIDE) / (threads + 1)).saturating_sub(2 * MORE) * 2 / 7;
+    let held = held.clamp(DATA.0, DATA.1);
+    let chunk = (held as u128 * u128::from(data) / u128::from(whole)) as u64;
     let chunk = chunk.clamp(CHUNK.0, CHUNK.1);
     let shared = Shared {
         file,
@@ -788,6 +808,7 @@ pub(super) fn gzip_volume(
             skip,
             raw,
             whole,
+            full: held * 3 / 2,
             sizes: [convert.from as u64, convert.to as u64],
         },
         convert,
@@ -1061,5 +1082,6 @@ mod tests {
         let f = Named::new(&whole, "one");
         assert!(gzip_volume(&f.0, 0, &mut to, &SAME, 1).is_none());
         assert!(gzip_volume(&f.0, 0, &mut to[..1000], &SAME, 4).is_none());
+        assert!(gzip_volume(&f.0, u64::MAX - 5, &mut to, &SAME, 4).is_none());
     }
 }

@@ -232,7 +232,9 @@ impl Process {
                     g.refuse();
                     return;
                 }
-                self.skip_bytes(super::tags::Src::Znz(fp), n.max(0) as u64);
+                if !g.pass_over(n as u64, self.io.threads) {
+                    self.skip_bytes(super::tags::Src::Znz(fp), n as u64);
+                }
             }
         }
     }

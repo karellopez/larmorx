@@ -43,6 +43,7 @@ pub(super) struct Quick {
     before: usize,
     crc: Crc,
     started: bool,
+    tool: Tool,
     out: Vec<u8>,
 }
 
@@ -70,7 +71,7 @@ struct Pieces {
     /// The next piece to be compressed and the next to be written.
     next: usize,
     due: usize,
-    made: BTreeMap<usize, (Vec<u8>, Crc)>,
+    made: BTreeMap<usize, (Vec<u8>, usize, Crc)>,
     spare: Vec<Vec<u8>>,
     crc: Crc,
     /// Someone is writing the piece due.
@@ -78,37 +79,67 @@ struct Pieces {
     error: Option<i32>,
 }
 
-/// A piece compressed into `out`: a whole number of bytes, the stream's last block in the `last` one.
-fn compress_piece(history: &[u8], data: &[u8], last: bool, out: &mut Vec<u8>) {
-    // a new one for each piece: used again it looks at what the piece before left in its window, and finds other
-    // matches
-    let mut c = Compress::new(Compression::new(LEVEL), false);
-    if !history.is_empty() {
-        // the history is at most the window: it always fits
-        c.set_dictionary(history).expect("a raw stream's history");
-    }
-    let flush = if last {
-        FlushCompress::Finish
-    } else {
-        FlushCompress::Sync
-    };
-    out.resize(out.capacity().max(data.len() / 2 + 4096), 0);
-    loop {
-        let (used, made) = (c.total_in() as usize, c.total_out() as usize);
-        if made == out.len() {
-            out.resize(made + made / 2, 0);
+/// A compressor used for one piece after the other: each as if it were the first.
+struct Tool {
+    deflate: Compress,
+    used: bool,
+}
+
+impl Tool {
+    fn new() -> Tool {
+        Tool {
+            deflate: Compress::new(Compression::new(LEVEL), false),
+            used: false,
         }
-        let r = c.compress(&data[used..], &mut out[made..], flush);
-        let made = c.total_out() as usize;
-        let done = match r {
-            Ok(Status::StreamEnd) => true,
-            // a flush is whole once it leaves room
-            Ok(_) => !last && c.total_in() as usize == data.len() && made < out.len(),
-            Err(_) => unreachable!("a raw stream's deflate has no error"),
+    }
+
+    /// Begins a stream, with as much memory of the one before as a new compressor has: none. Its reset alone leaves
+    /// the old bytes in its window; the first look-ups reach a few of them, and other matches are found. (A new
+    /// compressor for each piece leaves holes of memory: 2.5 MiB for each thread.)
+    fn begin(&mut self, out: &mut [u8]) {
+        if self.used {
+            self.deflate.reset();
+            // zeros in all of the window, as at first
+            let zeros = [0; 2 * WINDOW];
+            let r = self.deflate.compress(&zeros, out, FlushCompress::None);
+            r.expect("a raw stream's deflate has no error");
+            self.deflate.reset();
+        }
+        self.used = true;
+    }
+
+    /// A piece compressed into the first bytes of `out`, how many: whole ones, the stream's last block in the
+    /// `last` one.
+    fn piece(&mut self, history: &[u8], data: &[u8], last: bool, out: &mut Vec<u8>) -> usize {
+        // room for any piece, once: stored blocks and a flush are at most this much longer than the data
+        out.resize(PIECE + PIECE / 256 + 64, 0);
+        self.begin(out);
+        let c = &mut self.deflate;
+        if !history.is_empty() {
+            // the history is at most the window: it always fits
+            c.set_dictionary(history).expect("a raw stream's history");
+        }
+        let flush = if last {
+            FlushCompress::Finish
+        } else {
+            FlushCompress::Sync
         };
-        if done {
-            out.truncate(made);
-            return;
+        loop {
+            let (used, made) = (c.total_in() as usize, c.total_out() as usize);
+            if made == out.len() {
+                out.resize(made + PIECE / 4, 0);
+            }
+            let r = c.compress(&data[used..], &mut out[made..], flush);
+            let made = c.total_out() as usize;
+            let done = match r {
+                Ok(Status::StreamEnd) => true,
+                // a flush is whole once it leaves room
+                Ok(_) => !last && c.total_in() as usize == data.len() && made < out.len(),
+                Err(_) => unreachable!("a raw stream's deflate has no error"),
+            };
+            if done {
+                return made;
+            }
         }
     }
 }
@@ -121,6 +152,7 @@ impl Quick {
             before: 0,
             crc: Crc::new(),
             started: false,
+            tool: Tool::new(),
             out: Vec::new(),
         }
     }
@@ -207,8 +239,9 @@ impl Quick {
         }
         let (history, data) = self.data.split_at(self.before);
         self.crc.update(data);
-        compress_piece(history, data, last, &mut self.out);
-        file.write_all(&self.out).map_err(|e| errno_of(&e))?;
+        let made = self.tool.piece(history, data, last, &mut self.out);
+        file.write_all(&self.out[..made])
+            .map_err(|e| errno_of(&e))?;
         let keep = self.data.len().min(WINDOW);
         let from = self.data.len() - keep;
         self.data.copy_within(from.., 0);
@@ -229,6 +262,7 @@ fn pieces(
     news: &Condvar,
 ) {
     let mut b = vec![0u8; WINDOW + PIECE];
+    let mut tool = Tool::new();
     let _told = OnPanic(|| {
         if let Ok(mut state) = shared.lock() {
             state.next = count;
@@ -259,17 +293,17 @@ fn pieces(
         let (window, piece) = b[..window + PIECE].split_at(window);
         let mut crc = Crc::new();
         crc.update(piece);
-        compress_piece(window, piece, false, &mut out);
+        let made = tool.piece(window, piece, false, &mut out);
         state = shared.lock().expect("no worker panicked");
-        state.made.insert(k, (out, crc));
+        state.made.insert(k, (out, made, crc));
         while !state.writing && state.error.is_none() {
             let due = state.due;
-            let Some((out, crc)) = state.made.remove(&due) else {
+            let Some((out, made, crc)) = state.made.remove(&due) else {
                 break;
             };
             state.writing = true;
             drop(state);
-            let r = file.write_all(&out);
+            let r = file.write_all(&out[..made]);
             state = shared.lock().expect("no worker panicked");
             state.writing = false;
             state.error = r.err().map(|e| errno_of(&e));
@@ -278,5 +312,40 @@ fn pieces(
             state.due += 1;
         }
         news.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_compressor_used_again_is_a_new_one() {
+        let mut s = 0x2222_4444_8888_1111u64;
+        let mut below = |n: usize| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 20) as usize % n
+        };
+        let mut again = Tool::new();
+        for case in 0..60 {
+            let mut b = Vec::with_capacity(WINDOW + PIECE);
+            while b.len() < WINDOW + 60_000 {
+                let most = [1, 3, 20, 256][below(4)];
+                for _ in 0..1 + below(9_000) {
+                    b.push(below(most) as u8);
+                }
+                let from = below(b.len());
+                let n = below(b.len() - from).min(300);
+                b.extend_from_within(from..from + n);
+            }
+            let (history, data) = b.split_at([0, 5, WINDOW, WINDOW][case % 4]);
+            let last = case % 7 == 0;
+            let (mut one, mut other) = (Vec::new(), Vec::new());
+            let n = again.piece(history, data, last, &mut one);
+            let k = Tool::new().piece(history, data, last, &mut other);
+            assert!(one[..n] == other[..k], "case {case}");
+        }
     }
 }

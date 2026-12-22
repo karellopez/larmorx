@@ -78,8 +78,17 @@ fn call<T: std::fmt::Debug>(
     (r, format!("{said}|{}|{notes:?}", p.errno))
 }
 
-/// A volume read on 1, 2 and 5 threads: the same; the one of 1.
+/// A volume read on 1, 2 and 5 threads, and its header: the same; the volume of 1.
 fn read_alike(mode: UpstreamDefects, name: &[u8], frame: Option<i32>, what: &str) -> Option<Mri> {
+    if frame.is_none() {
+        let head = |threads| {
+            let (m, said) = call(mode, threads, |p| p.mri_read_header(name, ftype::UNKNOWN));
+            format!("{m:?} {said}")
+        };
+        let one = head(1);
+        assert_eq!(head(2), one, "{what}: the header");
+        assert_eq!(head(5), one, "{what}: the header");
+    }
     let read = |threads| {
         call(mode, threads, |p| match frame {
             None => p.mri_read(name, ftype::UNKNOWN, true),

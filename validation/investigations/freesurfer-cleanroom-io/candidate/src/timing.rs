@@ -53,7 +53,10 @@ pub fn run(args: &[String]) -> ExitCode {
             p = process();
             let start = Instant::now();
             let m = match what.as_str() {
-                "header" => p.mri_read_header(file.as_bytes(), ftype::UNKNOWN),
+                "header" => {
+                    p.set_io_threads(threads);
+                    p.mri_read_header(file.as_bytes(), ftype::UNKNOWN)
+                }
                 "alone" => p.mri_read_header_alone(file.as_bytes(), ftype::UNKNOWN),
                 "volume" => {
                     p.set_io_threads(threads);

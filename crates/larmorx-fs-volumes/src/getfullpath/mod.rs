@@ -14,6 +14,7 @@ mod tcsh;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 use larmorx_core::defects::{Defect, FS_1173, FS_1174, FS_1175, FS_1176};
 use larmorx_fs_core::env::os_bytes;
 use larmorx_fs_core::files::path_of;

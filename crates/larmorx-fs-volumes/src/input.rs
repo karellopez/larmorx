@@ -92,15 +92,28 @@ impl Reader {
 /// says when that transform cannot be read: with `reproduce` larmorx does too. A header with
 /// anything to say is read as FreeSurfer reads it.
 pub fn read_geometry(p: &mut Process, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
-    if p.mode().fix() {
-        let before = p.errno;
-        let (read, out, err) = apart(p, |q| q.mri_read_header_alone(name, kind));
-        if let (Ok(Some(m)), true, true) = (read, out.is_empty(), err.is_empty()) {
-            return Ok(Some(m));
-        }
-        p.errno = before;
+    match geometry_alone(p, name, kind) {
+        Some(m) => Ok(Some(m)),
+        None => p.mri_read_header(name, kind),
     }
-    p.mri_read_header(name, kind)
+}
+
+/// The volume of [`read_geometry`] without its scan parameters and tags; none where the header
+/// must be read as FreeSurfer reads it.
+pub fn geometry_alone(p: &mut Process, name: &[u8], kind: i32) -> Option<Mri> {
+    if p.mode().reproduce() {
+        return None;
+    }
+    let before = p.errno;
+    let (read, out, err) = apart(p, |q| q.mri_read_header_alone(name, kind));
+    if out.is_empty()
+        && err.is_empty()
+        && let Ok(Some(m)) = read
+    {
+        return Some(m);
+    }
+    p.errno = before;
+    None
 }
 
 /// `mriConformed`: whether a volume is on FreeSurfer's conformed grid: coronal slices, 256 voxels

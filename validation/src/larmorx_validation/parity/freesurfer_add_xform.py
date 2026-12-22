@@ -117,7 +117,11 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{c}good.xfm {v} {o}" for c in ("", "-c ") for v in ("v.mgz", "all.mgz") for o in ("out.mgh", "out.nii", "out.nii.gz", "out.mgh.gz", "out.foo", "out", "no/out.mgz", "dir.mgz", "empty",
           "empty/", "infodir", "link", "sub", "v.mgh")),
         *(f"-c good.xfm {v} empty" for v in ("v.mgh", "plain.mgz", "sag.mgz", "norot.mgz", "bad.mgz", "part.mgz", "notags.mgz")), "-c '' v.mgz empty", "'' v.mgz empty", "good.xfm v.mgz missing/",
-        "-v good.xfm v.mgz no/out.mgz", "-v good.xfm v.mgz infodir", "-v good.xfm v.mgz empty"]),
+        "-v good.xfm v.mgz no/out.mgz", "-v good.xfm v.mgz infodir", "-v good.xfm v.mgz empty",
+            "header.xfm part.mgz empty",
+            "missing.xfm part.mgz empty",
+            "-c missing.xfm part.mgz empty",
+            "wrong.xfm bad.mgz empty"]),
     "long": ("names longer than FreeSurfer's room", [
         f"-c {LONG * 11}x.xfm v.mgz out.mgz", f"-c {LONG * 11}x.xfm v.mgh out.mgh", f"{LONG * 11}x.xfm v.mgz out.mgz", f"-c {LONG * 9}x.xfm v.mgz out.mgz", f"-c good.xfm v.mgz {LONG * 11}x.mgz", f"-c good.xfm v.mgz {LONG * 11}",
         f"-c good.xfm v.mgz {LONG * 11}none/x.mgz", f"-c good.xfm v.mgz {LONG * 11}x.nii"]),

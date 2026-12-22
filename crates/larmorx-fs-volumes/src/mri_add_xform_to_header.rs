@@ -14,6 +14,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::input::Reader;
 use crate::text::floats;
+use crate::transform::apart;
 
 const PROGRAM: &str = "mri_add_xform_to_header";
 const HELP: &[u8] = include_bytes!("mri_add_xform_to_header.help.txt");
@@ -90,9 +91,12 @@ fn run(p: &mut Process, o: &Options, xfm: &[u8], input: &[u8], out: &[u8]) -> Re
         }
     };
     say(p, &[b"reading from ", input, b"..."]);
-    let mut m = read(p, input)?;
+    let (read, said, errors) = apart(p, |q| read(q, input));
+    p.put_out(&said);
+    p.put_err(&errors);
+    let mut m = read?;
     if !o.name_only {
-        load(p, &mut m, xfm);
+        load(p, &mut m, xfm, &errors);
     }
     if xfm.len() >= ROOM {
         if p.mode().reproduce() {
@@ -157,8 +161,9 @@ fn read(p: &mut Process, input: &[u8]) -> Result<Mri, Stop> {
 }
 
 /// §2.3: the transform's file read into the volume. A file that fails after some transforms leaves
-/// those; one that fails before leaves the volume's own.
-fn load(p: &mut Process, m: &mut Mri, xfm: &[u8]) {
+/// those; one that fails before leaves the volume's own, whose file may have failed the same way
+/// (`errors`: what the volume's reader said).
+fn load(p: &mut Process, m: &mut Mri, xfm: &[u8], errors: &[u8]) {
     let read = p.input_transform_file(xfm);
     if read.status.is_err() {
         let text = format!("{PROGRAM}: could not read xform file '");
@@ -166,6 +171,19 @@ fn load(p: &mut Process, m: &mut Mri, xfm: &[u8]) {
     }
     if let Some(t) = &read.transform {
         m.transform = minc_transform(t);
+    } else if m.transform.is_none() {
+        let failed = b"error: error loading transform from ";
+        let own = errors.split(|&c| c == b'\n').rev();
+        if let Some(name) = own.filter_map(|line| line.strip_prefix(failed)).next() {
+            let name = name.strip_suffix(b"\0").unwrap_or(name);
+            let (left, ..) = apart(p, |q| {
+                let errno = q.errno;
+                let read = q.input_transform_file(name);
+                q.errno = errno;
+                read.transform
+            });
+            m.transform = left.as_ref().and_then(minc_transform);
+        }
     }
     m.free_transform = 1;
 }

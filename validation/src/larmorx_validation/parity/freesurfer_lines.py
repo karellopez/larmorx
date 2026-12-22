@@ -67,7 +67,9 @@ class Folder:
         for p in now:
             if p in self.kept and self.kept[p][0] == self._stamp(p):
                 continue
-            out[str(p.relative_to(self.where))] = content(p.read_bytes())
+            # (the date in a transform file's second line hidden)
+            b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(p.read_bytes()))
+            out[str(p.relative_to(self.where))] = b
             p.unlink()
         for p in self.kept:
             if not p.exists():

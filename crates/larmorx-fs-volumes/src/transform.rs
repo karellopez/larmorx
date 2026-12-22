@@ -6,12 +6,16 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use larmorx_core::defects::FS_1165;
 use larmorx_fs_core::clib::strerror;
+use larmorx_fs_core::io::format::extension;
 use larmorx_fs_core::io::{errno_of, ftype};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, VolGeom};
-use larmorx_fs_core::volume::ltaread::TransformInputs;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::ltaread::{RegisterRead, TransformInputs};
 use larmorx_fs_core::{Process, Stop};
 
 /// The kinds of transform files a program asks for by itself.
@@ -91,6 +95,10 @@ pub fn read_now(p: &mut Process, name: &[u8]) -> Result<Vec<u8>, i32> {
 /// `LTAreadExType(name, kind)`: the transform array, or none after the reader's messages.
 /// `quiet`: the program has written nothing on standard error yet.
 pub fn read(p: &mut Process, name: &[u8], kind: Kind, quiet: bool) -> Result<Option<Lta>, Stop> {
+    let is_lta = extension(name).is_some_and(|e| e.eq_ignore_ascii_case(b"lta"));
+    if kind == Kind::RegisterDat && is_lta {
+        return read_lta_as_register(p, name);
+    }
     let named = p.transform_file_name_type(name);
     let register = p.transform_file_name_type(b"x.dat");
     // (reading a folder sets `errno`)
@@ -125,6 +133,38 @@ pub fn read(p: &mut Process, name: &[u8], kind: Kind, quiet: bool) -> Result<Opt
     p.put_out(&unmark(out));
     p.put_err(&unmark(err));
     read
+}
+
+/// `ltaReadRegisterDat` of an `.lta`: its matrix between the coordinates tkregister uses.
+fn read_lta_as_register(p: &mut Process, name: &[u8]) -> Result<Option<Lta>, Stop> {
+    p.put_out(
+        b"INFO: This REGISTER_DAT transform is valid only for volumes between  \
+          COR types with c_(r,a,s) = 0.\n",
+    );
+    let mut got = RegisterRead::default();
+    if p.read_register(name, &mut got)? != 0 {
+        let what = [b"ltaReadRegisterDat: could not read ", name].concat();
+        p.error_printf(codes::BAD_FILE, &what);
+        return Ok(None);
+    }
+    if got.matrix.is_none() {
+        // an array without transforms, or of a type without such a matrix
+        p.note(
+            &FS_1165,
+            "an .lta that gives no register.dat's matrix (FreeSurfer uses memory it does not own)",
+        );
+        return Ok(None);
+    }
+    let mut lta = p.lta_alloc(1, None)?;
+    lta.kind = lta_type::REGISTER_DAT;
+    lta.subject = got.subject.unwrap_or_default();
+    lta.fscale = got.intensity.unwrap_or_default();
+    let lt = &mut lta.xforms[0];
+    lt.sigma = 1.0;
+    lt.m_l = got.matrix;
+    let (inplane, betplane) = (got.inplane.unwrap_or(1.0), got.betplane.unwrap_or(1.0));
+    (lt.src.xsize, lt.src.ysize, lt.src.zsize) = (inplane, inplane, betplane);
+    Ok(Some(lta))
 }
 
 fn replace(text: &[u8], old: &[u8], new: &[u8]) -> Vec<u8> {

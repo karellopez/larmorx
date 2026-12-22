@@ -205,7 +205,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"FSLOUTPUTTYPE=NIFTI --infsl empty.mat {VOLS}", f"FSLOUTPUTTYPE=NIFTI --infsl sing.mat {VOLS} --outlta o.lta", f"FSLOUTPUTTYPE=NIFTI --infsl dir {VOLS}",
         f"FSLOUTPUTTYPE=FOO --infsl shift.mat {VOLS} --outlta o", f"FSLOUTPUTTYPE=NIFTI --infsl ras.lta {VOLS} --outlta o",
         *(f"--inreg {n} {VOLS} --outlta o.lta --outreg o.dat" for n in ("good.dat", "tk.dat", "reg.txt", "short.dat", "bad.dat", "missing.dat", "dir", "plain.xfm")),
-        "--inreg good.dat", "--inreg good.dat --src ax.mgz", "--inreg missing.dat --src missing.mgz", "--inreg missing.dat"]),
+        *(f"--inreg {n}.lta {VOLS} --outreg o.dat --outlta o.lta" for n in ("two", "ras", "vox", "tk", "fsl", "sing", "missing")), "--inreg good.dat", "--inreg good.dat --src ax.mgz", "--inreg missing.dat --src missing.mgz", "--inreg missing.dat"]),
     "minc": ("MINC's transforms", [
         *(f"--inmni {n} {VOLS} --outmni o.xfm --outlta o.lta" for n in ("plain.xfm", "inv.xfm", "named.xfm", "damaged.xfm", "wrong.xfm", "other", "x.y",
           "missing.xfm", "missing", "dir", "sing.xfm", "good.dat")),

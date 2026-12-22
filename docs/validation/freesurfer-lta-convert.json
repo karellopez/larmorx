@@ -1,99 +1,435 @@
 {
- "name": "freesurfer-lta-convert",
- "tool": "lta_convert (FreeSurfer 8.2.0)",
- "status": "experimental",
- "larmorx_commit": "559d855c4966",
- "generated": "2026-11-22",
- "platform": "Linux x86_64",
- "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/lta_convert/), the larmorx-freesurfer program",
- "reference": "FreeSurfer 8.2.0's recon-all runs (oracles/freesurfer-8.2.0/runs/: every step recorded) and its official program ($FREESURFER_HOME/bin/lta_convert)",
- "replay": {
-  "reproduce": {
-   "steps": 12,
-   "runs": 12,
-   "verdicts": {
-    "reproduced": 12
-   },
-   "seconds_recorded": 2.7,
-   "seconds_replayed": 0.9
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "6f514fda9ee5",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
   },
-  "fix": {
-   "steps": 12,
-   "runs": 12,
-   "verdicts": {
-    "reproduced": 12
-   },
-   "seconds_recorded": 2.7,
-   "seconds_replayed": 0.9
-  }
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
  },
- "probe": [
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 3993
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 3993,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's lta_convert, run beside larmorx in a folder made for the case",
+ "results": [
   {
-   "set": "seed 1",
-   "cases": 400,
-   "identical": 366,
-   "different": 0,
-   "skipped": 34,
-   "fix_different_with_notice": 187,
-   "fix_different_without_notice": 0
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 21
+   },
+   "seconds": 0.56,
+   "status": "pass"
   },
   {
-   "set": "seed 3",
-   "cases": 1000,
-   "identical": 878,
-   "different": 0,
-   "skipped": 122,
-   "fix_different_with_notice": 504,
-   "fix_different_without_notice": 0
+   "case": "values",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "29 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 0
+   },
+   "seconds": 0.518,
+   "status": "pass"
   },
   {
-   "set": "extra",
-   "cases": 3,
-   "identical": 3,
-   "different": 0,
-   "skipped": 0,
-   "fix_different_with_notice": 0,
-   "fix_different_without_notice": 0
+   "case": "lta",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "44 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 40
+   },
+   "seconds": 0.883,
+   "status": "pass"
+  },
+  {
+   "case": "fsl",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "36 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 0.728,
+   "status": "pass"
+  },
+  {
+   "case": "minc",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "17 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 0.422,
+   "status": "pass"
+  },
+  {
+   "case": "niftyreg",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "34 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.705,
+   "status": "pass"
+  },
+  {
+   "case": "itk",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "58 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 40
+   },
+   "seconds": 61.489,
+   "status": "pass"
+  },
+  {
+   "case": "voxels",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 0.335,
+   "status": "pass"
+  },
+  {
+   "case": "volumes",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "25 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 22
+   },
+   "seconds": 0.609,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "120 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 87
+   },
+   "seconds": 3.061,
+   "status": "pass"
+  },
+  {
+   "case": "geometry",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "248 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 142
+   },
+   "seconds": 6.684,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "150 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 78
+   },
+   "seconds": 4.519,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 1,
+   "checks_total": 2,
+   "failed_checks": [
+    {
+     "detail": "'FSLOUTPUTTYPE=NIFTI_GZ --inmni plain.xfm --outreg o-reg.lta --trg ob.mgz --subject bert --src big.mgz': reproduce: file o-reg.lta at 69: b' UNKNOWN on Tue Dec 22 19:49:25 2026\\n\\ntype      = 14 # REGISTER_DAT\\nnxforms   = 1\\nmean    ' / b' UNKNOWN on Tue Dec 22 19:49:24 2026\\n\\ntype      = 14 # REGISTER_DAT\\nnxforms   = 1\\nmean    '; 'FSLOUTPUTTYPE=NIFTI_GZ --trgconform --inreg two.lta --outlta o-lta.xfm --trg cor.mgz': reproduce: out at 260: 'COR types with c_(r,a,s) = 0.\\n' / 'COR types with c_(r,a,s) = 0.\\nregio_read_register: loading lta\\n'",
+     "metric": "count",
+     "name": "3000 lines",
+     "passed": false,
+     "threshold": 0,
+     "value": 2
+    }
+   ],
+   "measured": {
+    "3000 lines": 2
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1588
+   },
+   "seconds": 88.838,
+   "status": "fail"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.982,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.941,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.842,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.948,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.938,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.878,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.588,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.514,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.341,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.534,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.504,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.814,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.57,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.474,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.199,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.09,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.017,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.92,
+   "status": "pass"
   }
  ],
- "real": {
-  "calls": 21,
-  "reproduce_identical": 21,
-  "fix_identical": 21,
-  "runs": [
-   "ds000005-sub-01-classic",
-   "ds002422-sub-02-v8",
-   "ds005454-sub-16-classic"
-  ]
+ "suite": "freesurfer-lta-convert",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 1,
+  "pass": 30,
+  "skipped": 0
  },
- "golden_sha256": {
-  "official_and_reproduce": "22d2636b6f0feee5166d8eac6fcd19d0cb15d4a7c4ec7703b37c15a6e038636c",
-  "fix": "22d2636b6f0feee5166d8eac6fcd19d0cb15d4a7c4ec7703b37c15a6e038636c"
- },
- "memory": [
-  {
-   "case": "recon-all",
-   "mode": "reproduce",
-   "larmorx_mib": 5.5,
-   "freesurfer_mib": 5.5
-  },
-  {
-   "case": "recon-all",
-   "mode": "fix",
-   "larmorx_mib": 6.0,
-   "freesurfer_mib": 5.5
-  },
-  {
-   "case": "talairach",
-   "mode": "reproduce",
-   "larmorx_mib": 5.8,
-   "freesurfer_mib": 5.8
-  },
-  {
-   "case": "talairach",
-   "mode": "fix",
-   "larmorx_mib": 5.5,
-   "freesurfer_mib": 5.8
-  }
- ]
+ "tier": "standard"
 }

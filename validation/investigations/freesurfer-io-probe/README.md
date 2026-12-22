@@ -678,3 +678,16 @@ Part 3's groups (relay 26 of the spec finisher):
   with `--mode fix`; with `--mode reproduce` 4 lines whose FreeSurfer result depends on the environment's size
   (`irules2`'s `ctr` of FS-189 as before, and on this build one `imat4` and two `irules5` lines of version-4 MATLAB
   files), none in part 9 (log `oracles/logs/fs-io-probe-r37-final-2026-12-20.log`).
+- Relay 38 (2026-12-22), the prebuilt probe from `1bc62bde` (parts 1 to 10, `440c8621...`): part 10's six groups (1,655
+  calls: `ireg10` 300 with 0 memory or crash lines, `ilab` 400 with 7 and 69 exits, `ilabw` 300 with 4 and 34 exits,
+  `ictl` 300 with 2 and 9 exits, `iatb` 300 with 0, `irules10` 55 with 8 and 7 exits; the exits are `SUBJECTS_DIR`
+  missing, an uninvertible filled volume and failed allocations) and parts 1 to 9 in five passes at seed 7; seed 13
+  without the cache (the spec's §82.2). Parts 1 to 9: 40 of their 49 hashes unchanged; `iread`, `irules1`, `itags`,
+  `ifst`, `irules2`, `imat4`, `imat5`, `imatz` and `irules5` (and at seed 13 `ibkr`) changed on memory lines only
+  (`dump_diff.py` against the previous build run from a path of the official one's length, which gives relay 37's
+  hashes: 0 lines memory in neither; the spec's §82.1 gives their new hashes). `licence_reach.py`: part 10's `rrm` can
+  reach the licence check (added to `LICENCE_COMMANDS`), its other commands cannot. The probe as its own candidate over
+  all ten parts (21,645 calls): part 10 without any unexplained line in either mode; elsewhere only the known
+  environment-size lines (`irules2`'s FS-189, one `imat4`) and four calls that reached the alarm while the machine's load
+  was 30 to 160 (nine agents at once), none of them unexplained when run again (logs
+  `oracles/logs/fs-io-probe-r38-{final,oldbuild,seed13diff,rerun}-2026-12-22.log`).

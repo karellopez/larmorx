@@ -3476,7 +3476,22 @@ files): `licence_reach.py` on the rebuilt probe finds part 6's six commands and 
 a diagnostic level above 0 and never sets `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO` (`atr` sets `FREESURFER_HOME`
 for its own call to the fixture's folder `h`, which holds no licence file); no part-10 line names an LTA file. The
 probe was rebuilt for part 10 (from commit 1bc62bde, sha256 `440c8621...`; the build adds part 10's calls); parts 1
-to 9's cases and their hashes were checked on it: @@OLDPARTS10@@
+to 9's cases and their hashes were checked on it: 40 of their 49 hashes are unchanged
+at seed 7 in five passes (through the cache with every entry re-run, twice from it, twice without it); the other nine,
+`iread`, `irules1`, `itags`, `ifst`, `irules2`, `imat4`, `imat5`, `imatz` and `irules5`, changed on memory lines
+only: `dump_diff.py` between their dumps from the new build and from the previous one (8fd63db4, run from a path of
+the official one's length, which gives relay 37's recorded hashes for all nine) finds 0 lines that are memory in
+neither run and 0 different results on lines marked memory in one (49, 6, 5, 5, 52, 53, 122, 48 and 7 lines memory
+in both; 10, 2, 4, 3, 38, 7, 3, 78 and 46 in one). At seed 13 the same nine and `ibkr` changed, on memory lines
+only (the same check: 0 memory in neither; `ibkr` 0 in both, 2 in one); `imatw`'s seed-13 hash changed in one run
+(one line marked memory) and not in the check's run (`c6296776...`, as before): a call whose four runs differed while
+the machine's load was about 100 **(observed**, 2026-12-22, logs `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`,
+`...-r38-oldbuild-...` and `...-r38-seed13diff-...`**)**. The new reference hashes of those nine at seed 7:
+`iread` `fa33b05f...`, `irules1` `86153213...`, `itags` `313b7250...`, `ifst` `b3c20b3e...`, `irules2` `6655f90b...`,
+`imat4` `f218662f...`, `imat5` `f82e677c...`, `imatz` `c85b7290...`, `irules5` `a5e6d4f8...` (§9.2, §18.2, §39.2 and
+§74.1 record the earlier builds' values). One of the five passes (the second without the cache, at a load of about
+30) gave `imatz` with one line more marked memory or crash and 33 calls at the alarm instead of 28 (`89c6b347...`):
+its readings that end by filling the address space finish or reach the alarm as the machine's load goes (§39.2).
 
 ### 82.2 The groups and their reference hashes
 
@@ -3485,7 +3500,21 @@ alarm of 3 seconds, `@3`). **(observed)** on the reference machine (glibc 2.35, 
 oracle-output cache (once with every entry re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice
 without it (2026-12-22, log `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`):
 
-@@TABLE10@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ireg10` | 75 | 300 | 0 | 0 | 0 | `f3433f939fb5d73cafa6133c2cd0eed9f4773fa361b2894a97d00efe6e6e1ed3` |
+| `ilab` | 77 | 400 | 7 | 69 | 0 | `df0ee3f09178af4874c8b1334ef812f75f34403361a8903cbfdedb76ea2d2929` |
+| `ilabw` | 78 | 300 | 4 | 34 | 0 | `5c187856cb09f2cf3d08ce93ea631975254d8cf1913ccf824de611d2672c5409` |
+| `ictl` | 79 | 300 | 2 | 9 | 0 | `9a7ed8b2a1bd34f0aff08d434ee360c71aa5598f0b6d2c0234a1f4a844ad6d46` |
+| `iatb` | 80, 81 | 300 | 0 | 0 | 0 | `d44058d6ee0434c1051c94fe207e1a8440cee493432ba235c416e97c7b0a4e3e` |
+| `irules10` | 75 to 81 | 55 | 8 | 7 | 0 | `95687c3da12b4e5dc734014aa9c43d4fb1881f6ac99429d9c0f21295a88db420` |
+| all | | 1,655 | 21 | 119 | 0 | |
+
+(`irules10` holds fixed cases only: the same hash at every seed. Its 55th line, the partial `talairach.xfm` of §77
+step 5, was added while the five passes ran: the first pass ran its other 54 lines (`46572eff...`), the other four
+and the seed-13 run all 55.) With `--seed 13`, without the cache, the same day: `ireg10` `cd7f71b3...` (0 memory or
+crash), `ilab` `110ec4b3...` (13), `ilabw` `150cae6f...` (0), `ictl` `ead57b2f...` (3), `iatb` `99addaf6...` (0)
+(**(observed)**).
 
 The memory and crash lines are FS-423's (a space text of 100 bytes or more written past its field), FS-424's (a count
 of 0 with point lines: the points stored outside the label), FS-427's (names longer than FreeSurfer's 1,024-byte
@@ -3555,7 +3584,19 @@ FS-429, FS-430 or FS-431 (FreeSurfer's result there is memory it never wrote, a 
 other line is compared in both modes: the result, every printed field of every label (its places' floats bit for bit),
 matrix, point and table, `errno`, `Gerror`, every message byte for byte (the C-style errors with their NUL byte under
 `reproduce`, FS-01, `specs/freesurfer-core.md`), the bytes of every written file and the listing of the case folder,
-and the exit status of the calls that end the program. The probe as its own candidate: @@SELF10@@
+and the exit status of the calls that end the program. The probe as its own candidate: no unexplained difference in part 10 in either mode (its 1,655
+lines: with `--mode reproduce` 1,651 identical, 3 memory lines (`ilab`), 1 where neither finished; with `--mode fix`
+all 1,655 identical) **(observed**, 2026-12-22, log `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`**)**; the
+whole loop (parts 1 to 10, 21,645 calls) with `--mode reproduce` 21,269 identical, 9 FreeSurfer did not finish, 22
+neither finished, 340 memory lines and 5 others: `irules2`'s `ctr` of FS-189 and one `imat4` line of a version-4
+MATLAB file, whose FreeSurfer result depends on the environment's size (§74.3: a candidate that notes them is
+allowed), and three calls of the candidate's run that reached the alarm (one `itsv`, two `imat4`) while the machine's
+load was 30 to 120 (nine agents at once); with `--mode fix` 21,439 identical, 21 neither finished, 184 memory lines
+and 1 call that reached the alarm (`imatz`, under the same load). Run again at once (log `...-r38-rerun-...`, the load 105 to 160):
+`itsv` and `imat4` with `--mode reproduce` and `imatz` with `--mode fix` have no unexplained line (one `itsv` call
+reached the alarm in both runs: counted as neither finished), and `irules10`'s first pass at its 55 lines gives
+`95687c3d...` **(observed)**. A comparison on a machine this loaded can meet the alarm on any group; such lines are
+run again, never judged.
 
 ### 82.4 The defects of part 10 (index)
 

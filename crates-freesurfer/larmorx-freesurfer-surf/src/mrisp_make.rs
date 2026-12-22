@@ -20,7 +20,7 @@
 use std::fmt;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1582, FS_1614, FS_1616};
+use larmorx_core::defects::{FS_1582, FS_1586, FS_1614, FS_1616};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::Globals;
@@ -359,66 +359,93 @@ pub fn to_parameterization(
 
 /// The pixels without a vertex filled in passes ([`to_parameterization`]): how many, and the
 /// passes taken; `Err` where FreeSurfer gives up (more than 1,001 passes, or a map without one
-/// filled pixel).
+/// filled pixel). FreeSurfer looks at every pixel in every pass; a pixel can only be filled in the
+/// pass after one of its neighbours was, so only those are looked at here.
 fn fill(map: &mut [f32], count: &[f32], (ud, vd): (i32, i32)) -> Result<(usize, i32), ()> {
     let uw = ud as usize;
+    let at = |u: i32, v: i32| v as usize * uw + u as usize;
+    // the pixel (u + uk, v + vk) with the columns folded at the poles and the rows wrapped
+    let near = |(u, v): (i32, i32), uk: i32, vk: i32| {
+        let mut u1 = u + uk;
+        if u1 < 0 {
+            u1 = -u1;
+        } else if u1 >= ud {
+            u1 = ud - (u1 - ud + 1);
+        }
+        let mut v1 = v + vk;
+        if v1 < 0 {
+            v1 += vd;
+        } else if v1 >= vd {
+            v1 -= vd;
+        }
+        (u1, v1)
+    };
+    const RING: [(i32, i32); 9] = [
+        (-1, -1),
+        (-1, 0),
+        (-1, 1),
+        (0, -1),
+        (0, 0),
+        (0, 1),
+        (1, -1),
+        (1, 0),
+        (1, 1),
+    ];
     let mut filled: Vec<bool> = count.iter().map(|&c| c > 0.0).collect();
+    let mut left = filled.iter().filter(|&&f| !f).count();
+    // the pixels to look at in a pass, each once
+    let mut listed = vec![false; filled.len()];
     let mut open: Vec<(i32, i32)> = Vec::new();
-    for u in 0..ud {
-        for v in 0..vd {
-            if !filled[v as usize * uw + u as usize] {
-                open.push((u, v));
+    let list = |p: (i32, i32), filled: &[bool], listed: &mut [bool], open: &mut Vec<_>| {
+        for (uk, vk) in RING {
+            let q = near(p, uk, vk);
+            let o = at(q.0, q.1);
+            if !filled[o] && !listed[o] {
+                listed[o] = true;
+                open.push(q);
+            }
+        }
+    };
+    for v in 0..vd {
+        for u in 0..ud {
+            if filled[at(u, v)] {
+                list((u, v), &filled, &mut listed, &mut open);
             }
         }
     }
+    let nfilled = left;
     let mut npasses = 0i32;
-    let mut nfilled = 0usize;
     loop {
-        let mut new: Vec<(usize, f32)> = Vec::new();
-        let mut rest: Vec<(i32, i32)> = Vec::new();
-        for &(u, v) in &open {
-            let (mut total, mut n) = (0.0f32, 0i32);
-            for uk in -1..=1 {
-                let mut u1 = u + uk;
-                if u1 < 0 {
-                    u1 = -u1;
-                } else if u1 >= ud {
-                    u1 = ud - (u1 - ud + 1);
-                }
-                for vk in -1..=1 {
-                    let mut v1 = v + vk;
-                    if v1 < 0 {
-                        v1 += vd;
-                    } else if v1 >= vd {
-                        v1 -= vd;
-                    }
-                    let o = v1 as usize * uw + u1 as usize;
+        let new: Vec<((i32, i32), f32)> = open
+            .drain(..)
+            .map(|p| {
+                let (mut total, mut n) = (0.0f32, 0i32);
+                for (uk, vk) in RING {
+                    let q = near(p, uk, vk);
+                    let o = at(q.0, q.1);
                     if filled[o] {
                         total += map[o];
                         n += 1;
                     }
                 }
-            }
-            if n > 0 {
-                new.push((v as usize * uw + u as usize, total / n as f32));
-            } else {
-                rest.push((u, v));
-            }
+                (p, total / n as f32)
+            })
+            .collect();
+        for &((u, v), t) in &new {
+            map[at(u, v)] = t;
+            filled[at(u, v)] = true;
         }
-        let progress = !new.is_empty();
-        nfilled += new.len();
-        for (o, t) in new {
-            map[o] = t;
-            filled[o] = true;
-        }
-        if npasses > 1000 || (!progress && !rest.is_empty()) {
+        left -= new.len();
+        if npasses > 1000 || (new.is_empty() && left > 0) {
             return Err(());
         }
         npasses += 1;
-        if rest.is_empty() {
+        if left == 0 {
             return Ok((nfilled, npasses));
         }
-        open = rest;
+        for &(p, _) in &new {
+            list(p, &filled, &mut listed, &mut open);
+        }
     }
 }
 
@@ -823,5 +850,51 @@ impl<'a> Sampler<'a> {
         let mut out = [(0.0, 0.0)];
         self.radius_r(r, p, &[0.0], &mut out)?;
         Ok(out[0])
+    }
+}
+
+/// `MRISnonmaxSuppress(mris)` (`utils/mrisurf_metricProperties.cpp` lines 2612-2710): meant to
+/// leave the curvature's local maxima and minima only, it computes them and then stores the
+/// curvature as sampled: each unripped vertex takes the value of the surface's own map in its
+/// direction (FS-1586). The map's blur (sigma 20) and the gradient only serve the values it drops,
+/// so they are not computed; the blur's kept weights are forgotten, as FreeSurfer's blur replaces
+/// them (FS-1582).
+pub fn nonmax_suppress(
+    g: &mut Globals,
+    io: &mut Io,
+    tables: &mut BlurTables,
+    mris: &mut Mris,
+) -> Result<(), Fatal> {
+    let what = "MRISnonmaxSuppress";
+    g.notices.add(
+        &FS_1586,
+        format!("{what}: no value is suppressed: every vertex takes the curvature map's value"),
+    );
+    let mut map = mrisp_alloc(g, io, 1.0, 1)?;
+    to_parameterization(g, io, mris, &mut map, 0)?;
+    // the tables of the blur it makes (their key is what a later blur meets)
+    tables.key = None;
+    let atan2f = larmorx_freesurfer_core::utils::fast_approx_atan2f_choice(g, io.env, io.out);
+    let s = Sampler::new(g, io, what, &map, 0, false, atan2f)?;
+    let radius = mris.radius as f32;
+    let n = usize::try_from(mris.nvertices).unwrap_or(0);
+    let mut bad = None;
+    par::map_store(
+        g.threads.max(1),
+        n,
+        mris,
+        |m: &Mris, vno| {
+            let v = m.vertex(vno);
+            (v.ripflag == 0).then(|| s.function_val(radius, [v.x, v.y, v.z]))
+        },
+        |m, vno, src| match src {
+            None => {}
+            Some(Ok(src)) => m.vertex_mut(vno).curv = src as f32,
+            Some(Err(NoAngle)) => bad = bad.or(Some(vno)),
+        },
+    );
+    match bad {
+        Some(vno) => Err(no_angle(g, io, what, vno)),
+        None => Ok(()),
     }
 }

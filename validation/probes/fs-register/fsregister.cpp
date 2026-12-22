@@ -8,7 +8,7 @@
 //
 // The sphere is read, every vertex of the list in <sphere>.rip (if there is one) ripped, put on the
 // sphere of 100 mm; the curvature read and normalized; then: the surface's map; its blurs with
-// sigma 4, 2, 1, 0.5 and 0; the template's frames <frame> and <frame>+1 blurred with sigma 2; the map
+// sigma 4, 2, 2.05, 1, 0.5 and 0; the template's frames <frame> and <frame>+1 blurred with sigma 2; the map
 // back on the surface; the correlation error (squares, magnitudes); the gradient of its term; the
 // best rotation and its error.
 
@@ -82,8 +82,9 @@ int main(int argc, char **argv)
     a.push_back(mris->vertices[v].theta);
   }
   bytes("angles", a.data(), a.size() * 4);
-  float const sigmas[] = {4, 2, 1, 0.5, 0};
-  for (int i = 0; i < 5; i++) {
+  // (2.05 after 2: a kernel of the same length, blurred with the weights of 2, FS-1582)
+  float const sigmas[] = {4, 2, 2.05, 1, 0.5, 0};
+  for (int i = 0; i < 6; i++) {
     MRI_SP *b = MRISPblur(map, NULL, sigmas[i], 0);
     char name[32];
     snprintf(name, sizeof(name), "blur%g", sigmas[i]);

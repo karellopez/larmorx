@@ -3951,6 +3951,18 @@ defects! {
         "mris_register with an option missing its value at the end of the arguments reads a NULL argument and crashes (status 139); larmorx names the option, prints the help and ends with status 1 by default (reproduce: status 139)";
     FS_1585 = "FS-1585", "FreeSurfer", true,
         "mris_register copies some names (the output's last part, -C's file, -infname's surface) into 1,024-byte buffers that the official build checks: a longer name aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: the abort)";
+    FS_1586 = "FS-1586", "FreeSurfer", true,
+        "mris_register -nonmax suppresses nothing: after finding the curvature's local maxima and minima it stores the curvature again, as its map on the sphere gives it, so the option only smooths the curvature a little; kept in both modes (what the suppression would do to a registration is not measured), noted";
+    FS_1587 = "FS-1587", "FreeSurfer", true,
+        "mris_register -vnum with 200 rings or more writes past its list of 200 rings (memory the program does not own); larmorx ends with an error, in both modes, named";
+    FS_1588 = "FS-1588", "FreeSurfer", true,
+        "mris_register -annot with an annotation that has no colour table looks for the medial wall with entries never set, so the vertices it leaves out depend on memory; larmorx ends with an error, in both modes, named";
+    FS_1589 = "FS-1589", "FreeSurfer", true,
+        "mris_register -keep-label with a label that holds a vertex the surface does not have prints an error and then crashes (status 139); larmorx ends with the message and status 1 by default (reproduce: status 139)";
+    FS_1590 = "FS-1590", "FreeSurfer", true,
+        "mris_register -inflated (or -infname) with a number of averages other than 256, 1,024, 4,096, ... (such as -a 512) never ends: its rounds take a quarter of the averages each time and wait for exactly 256; larmorx ends after the last round with at least 256 averages (or the first), in both modes, noted";
+    FS_1760 = "FS-1760", "FreeSurfer", true,
+        "mris_register with long-range distances (-vnum above 3 rings, or -multi_scale) writes outside its memory: on a small surface it crashes (status 134 or 139, not the same each time), on a whole hemisphere it can end normally; larmorx computes the registration, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

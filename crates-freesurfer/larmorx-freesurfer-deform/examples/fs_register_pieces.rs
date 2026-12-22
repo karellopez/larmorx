@@ -84,7 +84,7 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
     d.frame("map", &map, 0);
     d.floats("angles", verts(mris).flat_map(|v| [v.phi, v.theta]));
     let mut t = BlurTables::default();
-    for s in [4.0f32, 2.0, 1.0, 0.5, 0.0] {
+    for s in [4.0f32, 2.0, 2.05, 1.0, 0.5, 0.0] {
         let b = blur(g, io, &mut t, &map, None, s, 0)?;
         d.frame(&format!("blur{s}"), &b, 0);
     }

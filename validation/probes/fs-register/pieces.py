@@ -48,7 +48,9 @@ def dump(path: Path) -> dict[str, bytes]:
     return out
 
 
-def compare(args: list[str], d: Path, env: dict[str, str], official: Path, threads: str) -> list[str]:
+def compare(
+    args: list[str], d: Path, env: dict[str, str], official: Path, threads: str
+) -> list[str]:
     a, b = d / "a.bin", d / "b.bin"
     runs = []
     for exe, out, more in ((official, a, []), (PORT, b, [threads])):
@@ -90,6 +92,16 @@ def synthetic(rng: np.random.Generator, d: Path) -> list[str]:
     return [str(int(rng.choice([0, 3, 6]))), str(lo), str(hi), str(int(rng.choice([4, 5, 6, 8])))]
 
 
+def middle(v: list[np.ndarray], mid: dict[tuple[int, int], int], a: int, b: int) -> int:
+    """The vertex in the middle of the edge ``a``-``b``, made once."""
+    k = (min(a, b), max(a, b))
+    if k not in mid:
+        c = v[a] + v[b]
+        v.append(c / np.linalg.norm(c))
+        mid[k] = len(v) - 1
+    return mid[k]
+
+
 def icosahedron(order: int) -> tuple[np.ndarray, np.ndarray]:
     p = (1 + 5**0.5) / 2
     v = [(-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p), (0, -1, -p),
@@ -100,16 +112,7 @@ def icosahedron(order: int) -> tuple[np.ndarray, np.ndarray]:
     v = [np.array(x) / np.linalg.norm(x) for x in v]
     for _ in range(order):
         mid: dict[tuple[int, int], int] = {}
-
-        def m(a: int, b: int) -> int:
-            k = (min(a, b), max(a, b))
-            if k not in mid:
-                c = v[a] + v[b]
-                v.append(c / np.linalg.norm(c))
-                mid[k] = len(v) - 1
-            return mid[k]
-
-        f = [t for a, b, c in f for ab, bc, ca in [(m(a, b), m(b, c), m(c, a))]
+        f = [t for a, b, c in f for ab, bc, ca in [tuple(middle(v, mid, *e) for e in ((a, b), (b, c), (c, a)))]
              for t in ((a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca))]  # fmt: skip
     return np.array(v), np.array(f)
 

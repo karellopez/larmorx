@@ -11,10 +11,13 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 ## FreeSurfer files and functions translated
 
-None yet: the crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`). Each
-item that brings code adds its files and functions here, with the third-party code it found in
-them (CLAUDE.md rule 3: each ported file is audited for third-party code first).
+| Here | From FreeSurfer 8.2.0 | Notes |
+|---|---|---|
+| `src/mris_register/main.rs` | `mris_register/mris_register.cpp` 1-1416 but `gcsaSSE` and `initParms` (queue items 3.5-13 and 3.5-14, relay 78 of track C) | the options, the reads, `-1`'s template, `-annot`, `-keep-label`, `-multi_scale`, the jacobian; the registration is fs.deform's `register`; FS-1581 to FS-1590 |
+| `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
+| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
 
-None yet.
+- `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585 and FS-1589 follow D13; FS-1583, FS-1587, FS-1588 and FS-1590
+  (searches and rounds without end, memory) are corrected or refused in both modes.

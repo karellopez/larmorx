@@ -12,26 +12,29 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::FS_1581;
+use larmorx_core::defects::{FS_1581, FS_1587, FS_1588, FS_1590, FS_1760};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::file_name_path;
+use larmorx_freesurfer_io::colortab::{ctab_find_annotation, ctab_find_name};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::basemisc::set_registration_sigmas;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::mrisp::{MrisP, from_parameterization};
 use larmorx_freesurfer_surf::mrisp_make::{
-    BlurTables, Map, blur, mrisp_alloc, to_parameterization,
+    BlurTables, Map, blur, mrisp_alloc, nonmax_suppress, to_parameterization,
 };
 use larmorx_freesurfer_surf::names::MRIS_BINARY_QUADRANGLE_FILE;
-use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES, TMP2_VERTICES};
+use larmorx_freesurfer_surf::views::{
+    CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES, TMP2_VERTICES,
+};
 use larmorx_freesurfer_surf::{
-    curvfile, metric, mp, nbhd, positions, props, props5, props6, readwrite, toprest, valmarks,
-    vpos,
+    curvfile, metric, mp, nbhd, positions, props, props5, props6, readwrite, sampdist, toprest,
+    valmarks, valrest, vpos,
 };
 
 use crate::inflate::{bounded, open_log};
@@ -61,7 +64,6 @@ fn log_out(g: &Globals, io: &mut Io, mris: &Mris, p: &mut IntegrationParms) {
 fn log_err(g: &Globals, io: &mut Io, mris: &Mris, p: &mut IntegrationParms) {
     let first = !p.log_first_done;
     p.log_first_done = true;
-    let _ = io.out.flush();
     log_integration_parms(g, io.env, &mut *io.err, mris, p, first);
 }
 
@@ -171,13 +173,128 @@ fn at_canonical(
     Ok(())
 }
 
+/// `mrisIntegrationEpoch(mris, parms, base)`. FS-1590: its rounds take a quarter of the averages of
+/// the one before and end at exactly `min_averages`; from a count that never meets it (with the
+/// inflated surface's 256: any but 256, 1,024, 4,096, ...) FreeSurfer's rounds never end. Here,
+/// in both modes, the last round is then the last with at least `min_averages`, or the first.
+fn epoch(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    base: i32,
+) -> Result<(), Fatal> {
+    let min = parms.min_averages;
+    let (mut n, mut last) = (base, base);
+    while n != min && n != 0 {
+        n /= 4;
+        if n >= min {
+            last = n;
+        }
+    }
+    if n == min {
+        last = min;
+    } else {
+        g.notices.add(
+            &FS_1590,
+            format!("MRISregister: {base} averages never come down to {min} by quarters: FreeSurfer's rounds never end; the last one here has {last}"),
+        );
+    }
+    parms.min_averages = last;
+    let r = integration_epoch(g, sg, io, dir, mris, parms, base);
+    parms.min_averages = min;
+    r.map(|_| ())
+}
+
+/// `MAX_NBHD_SIZE`: the entries of the list of neighbours per ring.
+const MAX_NBHD_SIZE: usize = 200;
+
+/// The long-range distances of `MRISregister`: with `sampling long-range distances` on standard
+/// output, `max_nbrs` neighbours of each ring from the one after the neighbourhood's to
+/// `nbhd_size` sampled on the original surface (`MRISsampleDistances`), the surface put back.
+/// FS-1587: from 200 rings FreeSurfer writes past its list of rings (memory it does not own); an
+/// error names it, in both modes. FS-1760: FreeSurfer's own run then corrupts its memory; noted.
+fn long_range_distances(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &IntegrationParms,
+) -> Result<(), Fatal> {
+    let _ = writeln!(io.out, "sampling long-range distances");
+    g.notices.add(
+        &FS_1760,
+        "MRISregister: long-range distances: FreeSurfer writes outside its memory (it crashes on small surfaces)",
+    );
+    let mut nbrs = vec![0i32; MAX_NBHD_SIZE];
+    for i in i32::from(mris.nsize) + 1..=parms.nbhd_size {
+        match usize::try_from(i).ok().and_then(|i| nbrs.get_mut(i)) {
+            Some(n) => *n = parms.max_nbrs,
+            None => {
+                g.notices.add(
+                    &FS_1587,
+                    format!(
+                        "MRISregister: {} rings: FreeSurfer writes past its list of 200",
+                        parms.nbhd_size
+                    ),
+                );
+                let msg = format!(
+                    "MRISregister: distances over {} rings (199 at most: -vnum)",
+                    parms.nbhd_size
+                );
+                log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+            }
+        }
+    }
+    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    positions::restore_vertex_positions(g, io, mris, ORIGINAL_VERTICES)?;
+    sampdist::sample_distances(g, io, dir, mris, &nbrs, parms.nbhd_size)?;
+    positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    mp::compute_metric_properties(g, sg, io, mris)?;
+    Ok(())
+}
+
+/// `MRISripMedialWall(mris)` (`utils/mrisurf_deform.cpp` lines 4207-4226): with `ripping medial
+/// wall...` on standard output, every vertex whose annotation's entry in the surface's colour
+/// table is `Unknown` or `Medial_wall` ripped (an annotation the table does not have counts as
+/// one of them when the table lacks one of the two names), then the faces with a ripped vertex.
+/// A surface without a table: an error (FreeSurfer goes on with entries never set, FS-1588).
+pub fn rip_medial_wall(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> Result<(), Fatal> {
+    let _ = writeln!(io.out, "ripping medial wall...");
+    let Some(ct) = mris.ct.take() else {
+        g.notices.add(
+            &FS_1588,
+            "MRISripMedialWall: an annotation without a colour table: FreeSurfer compares with entries never set",
+        );
+        let msg =
+            "MRISripMedialWall: the annotation has no colour table to find the medial wall in";
+        log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
+        return Err(Fatal::Exit(1));
+    };
+    let unknown = ctab_find_name(g, &ct, b"Unknown");
+    let medial = ctab_find_name(g, &ct, b"Medial_wall");
+    for vno in 0..usize::try_from(mris.nvertices).unwrap_or(0) {
+        let v = mris.vertex_mut(vno);
+        let structure = ctab_find_annotation(&ct, v.annotation);
+        if structure == unknown || structure == medial {
+            v.ripflag = 1;
+        }
+    }
+    mris.ct = Some(ct);
+    valrest::set_rip_in_faces_with_ripped_vertices(mris);
+    Ok(())
+}
+
 /// `MRISregister(mris, mrisp_template, parms, max_passes, min_degrees, max_degrees, nangles)`.
 ///
 /// On standard output the search's settings and the parameters; the neighbourhood of 3 taken and
 /// left again, its mean count of neighbours kept as the surface's from then on (`avg_nbrs`:
 /// FreeSurfer keeps the older weight of its distance term so, unless
 /// `MRIS_REGISTER_NEW_BEHAVIOR` is set); the original distances; with `nbhd_size` above 3 the
-/// long-range distances (refused: not ported yet).
+/// long-range distances.
 ///
 /// For each surface from the inflated one (`IP_USE_INFLATED`), the sulcal depth (the usual start)
 /// or the smoothed white one (`IP_NO_SULC`: no rigid alignment then): its curvature read
@@ -221,14 +338,9 @@ pub fn register(
     );
     log_out(g, io, mris, parms);
     let _ = writeln!(io.out, "--------------------");
-    if parms.vsmoothness.is_some() || parms.nonmax != 0 {
+    if parms.vsmoothness.is_some() {
         let msg = format!(
-            "{F}: {} is not ported yet (larmorx)",
-            if parms.nonmax != 0 {
-                "the suppression of values that are not maxima (-nonmax)"
-            } else {
-                "the smoothness that varies in space (-vsmooth)"
-            }
+            "{F}: the smoothness that varies in space (-vsmooth) is not ported yet (larmorx)"
         );
         log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
     }
@@ -257,8 +369,7 @@ pub fn register(
     let _ = bounded(io.err, format!("{path}/{h}.{}", parms.base_name), F, 811);
     metric::compute_original_vertex_distances(g, io, mris)?;
     if parms.nbhd_size > 3 {
-        let msg = format!("{F}: long-range distances (-vnum) are not ported yet (larmorx)");
-        log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
+        long_range_distances(g, sg, io, dir, mris, parms)?;
     }
     let base_dt = parms.dt;
     let dwrite = g.gdiag & DIAG_WRITE != 0;
@@ -276,7 +387,6 @@ pub fn register(
     log_err(g, io, mris, parms);
     let mut first = true;
     let mut sno = if parms.flags & IP_NO_SULC != 0 {
-        let _ = io.out.flush();
         let _ = writeln!(io.err, "will not use the sulcal depth map");
         let _ = writeln!(io.err, "will not rigidly align the surface");
         first = false;
@@ -313,11 +423,16 @@ pub fn register(
         if let Some(name) = &precomputed {
             fname = bounded(io.err, format!("{}.{name}", hemi(mris)), F, 888);
             let _ = writeln!(io.out, "{sno} Reading {fname}");
+            // (what FreeSurfer has printed is written out while it identifies the file)
+            let _ = io.out.flush();
             if curvfile::read_curvature_file(g, sg, io, dir, mris, &fname, None, None)? != 0 {
                 let msg = format!("{F}: could not read curvature file '{fname}'\n");
                 log::error_exit(g, io.err, g.gerror, &msg)?;
             }
             metric::normalize_curvature(io, mris, parms.which_norm);
+            if parms.nonmax != 0 {
+                nonmax_suppress(g, io, tables, mris)?;
+            }
             if parms.trinarize_thresh > 0.0 {
                 props::trinarize_curvature(mris, parms.trinarize_thresh);
             }
@@ -335,6 +450,9 @@ pub fn register(
             props6::compute_second_fundamental_form(g, sg, io, dir, mris)?;
             props5::use_mean_curvature(mris);
             metric::normalize_curvature(io, mris, parms.which_norm);
+            if parms.nonmax != 0 {
+                nonmax_suppress(g, io, tables, mris)?;
+            }
             nbhd::reset_neighborhood_size(g, io, mris, 1)?;
             positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
             mp::compute_metric_properties(g, sg, io, mris)?;
@@ -521,7 +639,7 @@ pub fn register(
             valmarks::clear_momentum(mris);
             if big_averages {
                 set_registration_sigmas(sg, Some(&[4.0]), 1);
-                integration_epoch(g, sg, io, dir, mris, parms, parms.first_pass_averages)?;
+                epoch(g, sg, io, dir, mris, parms, parms.first_pass_averages)?;
                 set_registration_sigmas(sg, None, 0);
                 if (&sg.sigmas, sg.nsigmas) != (&widths.0, widths.1) {
                     g.notices.add(
@@ -534,7 +652,7 @@ pub fn register(
                 }
                 big_averages = false;
             }
-            integration_epoch(g, sg, io, dir, mris, parms, parms.n_averages)?;
+            epoch(g, sg, io, dir, mris, parms, parms.n_averages)?;
             i += 1;
         }
         if parms.niterations == 0 {
@@ -566,7 +684,7 @@ pub fn register(
         parms.l_spring /= 100.0;
         parms.l_corr /= 100.0;
         parms.l_dist /= 100.0;
-        integration_epoch(g, sg, io, dir, mris, parms, parms.n_averages)?;
+        epoch(g, sg, io, dir, mris, parms, parms.n_averages)?;
     }
     let hours = f64::from(timer.milliseconds() as f32 / (1000.0 * 60.0 * 60.0));
     let line = format!("registration took {} hours\n", fmt_f(hours, 2, 2));

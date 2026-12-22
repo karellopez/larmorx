@@ -20,17 +20,21 @@
 //! it took, `#VMPC# mris_register VmPeak  <kB>` and `FSRUNTIME@ mris_register <hours> hours <n>
 //! threads`, status 0.
 //!
-//! Not ported yet (each ends with an error naming it): `-1` (another subject as the template),
-//! `-addframe`, `-overlay` and `-distance` (several fields), `-L` (labels), `-reg`, `-annot`,
-//! `-vsmooth`, `-nonmax`, `-topology`.
+//! `-1`: the template another subject's sphere, whose curvatures make the map
+//! ([`single_template`]); `-annot`: the medial wall left out; `-keep-label`: only the label's
+//! vertices kept.
+//!
+//! Not ported yet (each ends with an error naming it): `-addframe`, `-overlay` and `-distance`
+//! (several fields), `-L` (labels), `-reg`, `-vsmooth`, `-topology`.
 //!
 //! Defects (`larmorx_core::defects`): FS-1581 (`-sigma`'s widths), FS-1582 (the blur's weights),
 //! FS-1583 (the search without end), FS-1584 (an option without its value), FS-1585 (names of
-//! 1,024 bytes or more).
+//! 1,024 bytes or more), FS-1586 (`-nonmax`), FS-1587 (`-vnum`'s rings), FS-1588 (`-annot` without a
+//! colour table), FS-1589 (`-keep-label`'s vertices).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1584, FS_1585};
+use larmorx_core::defects::{FS_1584, FS_1585, FS_1589};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, double_to_int_x86, fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
@@ -43,7 +47,7 @@ use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
-use larmorx_freesurfer_core::utils::{file_name_only, get_vm_peak, nint, stricmp};
+use larmorx_freesurfer_core::utils::{file_name_only, file_name_path, get_vm_peak, nint, stricmp};
 use larmorx_freesurfer_core::version::{
     argv2cmdline, get_all_info, get_version, handle_version_option,
 };
@@ -52,8 +56,9 @@ use larmorx_freesurfer_deform::parms::{
     INTEGRATE_ADAPTIVE, INTEGRATE_LINE_MINIMIZE, INTEGRATE_LM_SEARCH, INTEGRATE_MOMENTUM,
     IP_NO_RIGID_ALIGN, IP_NO_SULC, IP_USE_CURVATURE, IntegrationParms,
 };
-use larmorx_freesurfer_deform::register::{Angles, IP_USE_INFLATED, register};
+use larmorx_freesurfer_deform::register::{Angles, IP_USE_INFLATED, register, rip_medial_wall};
 use larmorx_freesurfer_deform::timestep::remove_overlap_with_smoothing;
+use larmorx_freesurfer_io::label::label_read;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::basemisc::{
     print_curvature_names, set_curvature_name, set_registration_sigmas,
@@ -62,14 +67,17 @@ use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::field_code::{is_distance_field, return_field_name};
 use larmorx_freesurfer_surf::metric::{NORM_MEAN, NORM_MEDIAN, NORM_NONE};
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::mrisp::mrisp_read;
-use larmorx_freesurfer_surf::mrisp_make::BlurTables;
+use larmorx_freesurfer_surf::mrisp::{MrisP, mrisp_read};
+use larmorx_freesurfer_surf::mrisp_make::{
+    BlurTables, mrisp_alloc, nonmax_suppress, set_frame_val, to_parameterization,
+};
 use larmorx_freesurfer_surf::surfbase::{
     set_inflated_file_name, set_original_file_name, set_sulc_file_name,
 };
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES, TMP2_VERTICES};
 use larmorx_freesurfer_surf::{
-    curvfile, metric, mp, mrisurf, nbhd, positions, project, props, readwrite, toprest, vpos,
+    annot, curvfile, metric, mp, mrisurf, nbhd, positions, project, props, props5, props6, props10,
+    readwrite, toprest, vpos,
 };
 
 use crate::stdout::Stdout;
@@ -106,7 +114,13 @@ pub struct Options {
     pub starting_reg_fname: Option<String>,
     pub multi_scale: i32,
     pub which_norm: i32,
+    pub annot_name: Option<String>,
     pub keep_label: Option<String>,
+    pub single_surf: bool,
+    /// The program's own `surface_names` and `curvature_names` (the template of `-1`; the
+    /// library's are the surface's).
+    pub surface_names: [String; 3],
+    pub curvature_names: [Option<String>; 3],
     pub max_passes: i32,
     pub min_degrees: f32,
     pub max_degrees: f32,
@@ -165,7 +179,11 @@ impl Default for Options {
             starting_reg_fname: None,
             multi_scale: 0,
             which_norm: NORM_MEAN,
+            annot_name: None,
             keep_label: None,
+            single_surf: false,
+            surface_names: ["inflated", "smoothwm", "smoothwm"].map(str::to_owned),
+            curvature_names: [Some("inflated.H".to_owned()), Some("sulc".to_owned()), None],
             max_passes: 4,
             min_degrees: 0.5,
             max_degrees: 64.0,
@@ -357,7 +375,6 @@ pub fn get_option(
         return Err(print_help(g, r));
     }
     if is(g, "-version") {
-        let _ = r.out.flush();
         let _ = writeln!(r.err, "{}", get_version());
         return Err(Fatal::Exit(1));
     }
@@ -425,17 +442,18 @@ pub fn get_option(
         return Err(Fatal::Exit(1));
     }
     if is(g, "annot") {
+        o.annot_name = rest.get(1).cloned();
         say!(
             "zeroing medial wall in {}",
-            rest.get(1).map_or("(null)", String::as_str)
+            o.annot_name.as_deref().unwrap_or("(null)")
         );
-        unported!(1);
+        return Ok(1);
     }
     if is(g, "keep-label") {
         let v = val(g, r, 1)?;
         print!("keep_label {v}");
         o.keep_label = Some(v);
-        unported!(1);
+        return Ok(1);
     }
     if is(g, "init") {
         // (read by the several fields' registration only)
@@ -533,6 +551,8 @@ pub fn get_option(
         let v = val(g, r, 1)?;
         print!("using {v} as inflated surface name, and using it for initial alignment");
         checked_name(g, r.err, "-infname's surface", v.len(), STRLEN - 2)?;
+        o.surface_names[0] = v.clone();
+        o.curvature_names[0] = Some(format!("{v}.H"));
         o.inflated_name = Some(v);
         o.parms.flags |= IP_USE_INFLATED;
         return Ok(1);
@@ -546,23 +566,24 @@ pub fn get_option(
         let v = val(g, r, 1)?;
         say!("using {v} to replace 'sulc' alignment");
         set_sulc_file_name(sg, v.as_bytes());
+        o.curvature_names[1] = Some(v);
         return Ok(1);
     }
-    for k in 0..3 {
-        // (the surfaces' names serve `-1` only)
+    for k in 0..3usize {
+        // (these names serve the template of `-1` only)
         if is(g, &format!("surf{k}")) {
-            say!(
-                "using {} as input surface {k}.",
-                rest.get(1).map_or("(null)", String::as_str)
-            );
+            let v = rest.get(1).cloned().unwrap_or_else(|| "(null)".to_owned());
+            say!("using {v} as input surface {k}.");
+            o.surface_names[k] = v;
             return Ok(1);
         }
     }
-    for k in 0..3 {
+    for k in 0..3usize {
         if is(g, &format!("curv{k}")) {
             let v = val(g, r, 1)?;
-            set_curvature_name(sg, r.out, k, v.as_bytes());
+            set_curvature_name(sg, r.out, k as i32, v.as_bytes());
             say!("using {v} as curvature function for surface {k}.");
+            o.curvature_names[k] = Some(v);
             return Ok(1);
         }
     }
@@ -704,7 +725,7 @@ pub fn get_option(
     if is(g, "nonmax") {
         o.parms.nonmax = 1;
         say!("applying nonmax supporession prior to registration");
-        unported!(0);
+        return Ok(0);
     }
     if is(g, "overlay-dir") {
         let v = val(g, r, 1)?;
@@ -743,7 +764,8 @@ pub fn get_option(
         }
         Some(b'1') => {
             print!("treating target as a single subject's surface...");
-            unported!(0)
+            o.single_surf = true;
+            Ok(0)
         }
         Some(b'S') => {
             o.scale = number!(1) as f32;
@@ -805,6 +827,129 @@ fn compute_area_ratios(mris: &mut Mris) {
     }
 }
 
+/// `-keep-label <file>`: every vertex the label does not hold ripped, their count printed.
+fn keep_label(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&std::path::Path>,
+    mris: &mut Mris,
+    name: &str,
+) -> Result<(), Fatal> {
+    let Some(label) = label_read(g, io.env, io.out, io.err, dir, None, name)? else {
+        return Err(Fatal::Exit(1));
+    };
+    let n = usize::try_from(mris.nvertices).unwrap_or(0);
+    let mut kept = vec![false; n];
+    for p in label
+        .lv
+        .iter()
+        .take(usize::try_from(label.n_points).unwrap_or(0))
+    {
+        match usize::try_from(p.vno).ok().and_then(|v| kept.get_mut(v)) {
+            Some(k) => *k = true,
+            None => {
+                g.notices.add(
+                    &FS_1589,
+                    format!(
+                        "{NAME} -keep-label: the label's vertex {} is not one of the surface's {n}",
+                        p.vno
+                    ),
+                );
+                let _ = writeln!(
+                    io.out,
+                    "ERROR: MRISlabel2Mask(): label vertex {} is >= nvertices {n}",
+                    p.vno
+                );
+                return Err(Fatal::Exit(if g.notices.reproduce() {
+                    SEGFAULT
+                } else {
+                    1
+                }));
+            }
+        }
+    }
+    let mut nripped = 0;
+    for (vno, k) in kept.into_iter().enumerate() {
+        if !k {
+            mris.vertex_mut(vno).ripflag = 1;
+            nripped += 1;
+        }
+    }
+    let _ = writeln!(io.out, "Ripping {nripped} vertices from label {name}");
+    Ok(())
+}
+
+/// `-1`'s template: another subject's sphere `<folder>/<hemi>.<name>` whose three curvatures (read
+/// as `<folder>/<hemi>.<curvature name>`, or the mean curvature of the surface `<hemi>.<surface
+/// name>` on a neighbourhood of 3 where there is no curvature name) make a map of nine frames: the
+/// normalized curvature, a variance of 1, 0 for each. With `-nonmax` the surface to be registered
+/// goes through [`nonmax_suppress`] each time (FreeSurfer's `mris`, not its template).
+#[allow(clippy::too_many_arguments)]
+fn single_template(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&std::path::Path>,
+    tables: &mut BlurTables,
+    mris: &mut Mris,
+    o: &Options,
+    template_fname: &str,
+) -> Result<MrisP, Fatal> {
+    let surf_dir = file_name_path(template_fname);
+    // the file's last part, with the slash before it when there is one
+    let from = template_fname.rfind('/').unwrap_or(0);
+    let Some(dot) = template_fname[from..].find('.').map(|i| from + i) else {
+        let m = format!("{NAME}: could no scan hemi from {template_fname}");
+        log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+        unreachable!("ErrorExit ends the program")
+    };
+    let hemi = String::from_utf8_lossy(&template_fname.as_bytes()[dot.saturating_sub(2)..dot])
+        .into_owned();
+    let _ = writeln!(io.err, "reading spherical surface {template_fname}...");
+    let Some(mut t) = readwrite::read(g, sg, io, dir, template_fname, true)? else {
+        log::error_exit(g, io.err, ERROR_NOFILE, "")?;
+        unreachable!("ErrorExit ends the program")
+    };
+    let t = &mut t;
+    positions::save_vertex_positions(g, io, t, CANONICAL_VERTICES)?;
+    mp::compute_metric_properties(g, sg, io, t)?;
+    metric::store_metric_properties(t);
+    let mut map = mrisp_alloc(g, io, o.scale, 9)?;
+    for sno in 0..3usize {
+        let fname;
+        if let Some(name) = &o.curvature_names[sno] {
+            fname = format!("{surf_dir}/{hemi}.{name}");
+            if curvfile::read_curvature_file(g, sg, io, dir, t, &fname, None, None)? != 0 {
+                let m = format!("{NAME}: could not read curvature file '{fname}'\n");
+                log::error_exit(g, io.err, g.gerror, &m)?;
+            }
+            props10::mris_average_curvatures(t, 0);
+        } else {
+            fname = format!("{surf_dir}/{hemi}.{}", o.surface_names[sno]);
+            if vpos::read_vertex_positions(g, sg, io, dir, t, &fname)? != 0 {
+                let m = format!("{NAME}: could not read surface file {fname}");
+                log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+            }
+            nbhd::reset_neighborhood_size(g, io, t, 3)?;
+            mp::compute_metric_properties(g, sg, io, t)?;
+            props6::compute_second_fundamental_form(g, sg, io, dir, t)?;
+            props5::use_mean_curvature(t);
+            props10::mris_average_curvatures(t, 0);
+            positions::restore_vertex_positions(g, io, t, CANONICAL_VERTICES)?;
+        }
+        metric::normalize_curvature(io, t, o.which_norm);
+        if o.parms.nonmax != 0 {
+            let _ = writeln!(io.out, "suppressing nonmaxima in {fname}");
+            nonmax_suppress(g, io, tables, mris)?;
+        }
+        let _ = writeln!(io.err, "computing parameterization for surface {fname}...");
+        let frame = 3 * sno as i32;
+        to_parameterization(g, io, t, &mut map, frame)?;
+        set_frame_val(g, io, &mut map, frame + 1, 1.0)?;
+    }
+    Ok(map)
+}
+
 /// `mris_register`'s `main`.
 #[allow(clippy::too_many_lines)]
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
@@ -857,6 +1002,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     };
     let io = &mut io;
     let sg = &mut sg;
+    let mut tables = BlurTables::default();
     let _ = writeln!(io.err, "reading surface from {surf_fname}...");
     let Some(mut mris) = readwrite::read(g, sg, io, r.dir, surf_fname, true)? else {
         let m = format!("{NAME}: could not read surface file {surf_fname}");
@@ -865,6 +1011,16 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     };
     let mris = &mut mris;
     nbhd::reset_neighborhood_size(g, io, mris, 1)?;
+    if let Some(name) = &o.annot_name {
+        if annot::read_annotation(g, sg, io, r.dir, mris, name, -1, None)? != 0 {
+            let m = format!("{NAME}: could not read annot file {name}");
+            log::error_exit(g, io.err, ERROR_BADPARM, &m)?;
+        }
+        rip_medial_wall(g, io, mris)?;
+    }
+    if let Some(name) = &o.keep_label {
+        keep_label(g, io, r.dir, mris, name)?;
+    }
     positions::save_vertex_positions(g, io, mris, TMP2_VERTICES)?;
     mrisurf::add_command_line(g, io.err, mris, cmdline.as_bytes());
     if [o.dalpha, o.dbeta, o.dgamma]
@@ -881,15 +1037,24 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             o.curvature_fname
         );
         curvfile::read_curvature_file(g, sg, io, r.dir, mris, &o.curvature_fname, None, None)?;
+        if o.parms.nonmax != 0 {
+            let _ = writeln!(io.out, "suppressing nonmaxima in {}", o.curvature_fname);
+            nonmax_suppress(g, io, &mut tables, mris)?;
+        }
     }
-    let _ = writeln!(
-        io.err,
-        "reading template parameterization from {template_fname}..."
-    );
-    let Some(template) = mrisp_read(g, io, r.dir, template_fname)? else {
-        let m = format!("{NAME}: could not open template file {template_fname}");
-        log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
-        unreachable!("ErrorExit ends the program")
+    let template = if o.single_surf {
+        single_template(g, sg, io, r.dir, &mut tables, mris, &o, template_fname)?
+    } else {
+        let _ = writeln!(
+            io.err,
+            "reading template parameterization from {template_fname}..."
+        );
+        let Some(template) = mrisp_read(g, io, r.dir, template_fname)? else {
+            let m = format!("{NAME}: could not open template file {template_fname}");
+            log::error_exit(g, io.err, ERROR_NOFILE, &m)?;
+            unreachable!("ErrorExit ends the program")
+        };
+        template
     };
     if o.use_defaults {
         // (the template's degrees of freedom choose between two equal lists)
@@ -947,7 +1112,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         max_degrees: o.max_degrees,
         nangles: o.nangles,
     };
-    let mut tables = BlurTables::default();
     let p = &mut o.parms;
     let mut once = |g: &mut Globals,
                     sg: &mut SurfGlobals,

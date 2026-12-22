@@ -16,7 +16,8 @@
 //! every vertex, at least 0); the vertex's own index first, then indices 1 to `max` in order, the
 //! larger count winning (ties to the earlier), give the vertex's new annotation (0 when its own
 //! is not in the table and no neighbour's wins); here only the indices met are counted (the same
-//! answer), so a large index costs no memory. The annotation table is the program's
+//! answer), so a large index costs no memory, each annotation's index is looked up once, and a vertex
+//! whose neighbours all carry its annotation keeps it without counting (relay 3 of track G, speed). The annotation table is the program's
 //! ([`SurfGlobals::atable`], read from `$FREESURFER_HOME/Simple_surface_labels2009.txt` on first
 //! use when the program has none, `annotation.cpp`'s rule); the surface's colour table sets it
 //! when the program has none after the largest index is taken (`set_atable_from_ctable`).
@@ -405,18 +406,43 @@ pub fn mode_filter_annotations(
             own = Some(t);
         }
     }
-    let index_of = |g: &mut Globals, sg: &mut SurfGlobals, io: &mut Io, a: i32| -> i32 {
-        match &own {
-            Some(t) => own_index(t, a),
-            None => {
-                annotation::annotation_to_index(g, io.env, io.out, io.err, dir, &mut sg.atable, a)
-            }
+    // Each annotation's index looked up once (relay 3 of track G, speed; the orchestrator's word of
+    // 2026-12-22): the table does not change between two lookups but where `known` is cleared. A
+    // table that is not there is looked for again at every lookup, as FreeSurfer does.
+    let mut known: BTreeMap<i32, i32> = BTreeMap::new();
+    let index_of = |g: &mut Globals,
+                    sg: &mut SurfGlobals,
+                    io: &mut Io,
+                    known: &mut BTreeMap<i32, i32>,
+                    a: i32|
+     -> i32 {
+        if let Some(&i) = known.get(&a) {
+            return i;
         }
+        let (i, keep) = match &own {
+            Some(t) => (own_index(t, a), true),
+            None => {
+                let i = annotation::annotation_to_index(
+                    g,
+                    io.env,
+                    io.out,
+                    io.err,
+                    dir,
+                    &mut sg.atable,
+                    a,
+                );
+                (i, sg.atable.num_entries > 0)
+            }
+        };
+        if keep {
+            known.insert(a, i);
+        }
+        i
     };
     let mut max_index = 0i32;
     for vno in 0..nv {
         let a = mris.vertex(vno).annotation;
-        let index = index_of(g, sg, io, a);
+        let index = index_of(g, sg, io, &mut known, a);
         if index > max_index {
             max_index = index;
         }
@@ -435,7 +461,12 @@ pub fn mode_filter_annotations(
         && let Some(ct) = mris.ct.as_ref()
     {
         annotation::set_atable_from_ctable(g, io.out, io.err, &mut sg.atable, Some(ct));
+        known.clear();
     }
+    // the annotations in one array while the passes run
+    let mut now: Vec<i32> = (0..nv).map(|vno| mris.vertex(vno).annotation).collect();
+    // (index, count, the last annotation of that index met) around a vertex
+    let mut counts: Vec<(i32, i32, i32)> = Vec::new();
     let mut nchanged = 0i32;
     let mut ino = 0i32;
     while ino < niter {
@@ -444,51 +475,58 @@ pub fn mode_filter_annotations(
             if mris.vertex(vno).ripflag != 0 {
                 continue;
             }
-            // index -> (count, the last annotation of that index met)
-            let mut counts: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
-            for nb in nbrs(mris, vno, mris.topology(vno).vtotal) {
-                let a = mris.vertex(nb as usize).annotation;
-                let index = index_of(g, sg, io, a);
-                if index < 0 {
-                    continue;
-                }
-                if index > max_index {
-                    g.notices.add(
-                        &FS_979,
-                        format!(
-                            "MRISmodeFilterAnnotations at vertex {vno}: index {index} counted outside FreeSurfer's {} entries (memory corrupted)",
-                            max_index + 1
-                        ),
-                    );
-                }
-                let e = counts.entry(index).or_insert((0, 0));
-                e.0 += 1;
-                e.1 = a;
-            }
-            let a = mris.vertex(vno).annotation;
-            let index = index_of(g, sg, io, a);
-            let (mut max_histo, mut max_annotation) = if index >= 0 {
-                if index > max_index {
-                    g.notices.add(
-                        &FS_979,
-                        format!(
-                            "MRISmodeFilterAnnotations at vertex {vno}: index {index} counted outside FreeSurfer's {} entries (memory corrupted)",
-                            max_index + 1
-                        ),
-                    );
-                }
-                let e = counts.entry(index).or_insert((0, 0));
-                e.1 = a;
-                e.0 += 1;
-                (e.0, a)
-            } else {
-                (0, 0)
-            };
-            if max_index >= 1 {
-                for &(c, ann) in counts.range(1..=max_index).map(|(_, x)| x) {
-                    if c > max_histo {
-                        max_histo = c;
-                        max_annotation = ann;
+            let a = now[vno];
+            let (mut max_histo, mut max_annotation) = (0, 0);
+            {
+                let vt = mris.topology(vno);
+                let n = usize::try_from(vt.vtotal).unwrap_or(0);
+                let nb = vt.v.as_deref().unwrap_or(&[]);
+                let nb = &nb[..n.min(nb.len())];
+                // a vertex among its own kind keeps its annotation (the largest count is its index's)
+                if nb.iter().all(|&w| now[w as usize] == a)
+                    && let Some(&i) = known.get(&a)
+                    && (0..=max_index).contains(&i)
+                {
+                    max_annotation = a;
+                } else {
+                    counts.clear();
+                    let mut count = |g: &mut Globals, sg: &mut SurfGlobals, io: &mut Io, a: i32| {
+                        let index = index_of(g, sg, io, &mut known, a);
+                        if index < 0 {
+                            return None;
+                        }
+                        if index > max_index {
+                            g.notices.add(
+                                &FS_979,
+                                format!(
+                                    "MRISmodeFilterAnnotations at vertex {vno}: index {index} counted outside FreeSurfer's {} entries (memory corrupted)",
+                                    max_index + 1
+                                ),
+                            );
+                        }
+                        Some(match counts.iter_mut().find(|e| e.0 == index) {
+                            Some(e) => {
+                                (e.1, e.2) = (e.1 + 1, a);
+                                e.1
+                            }
+                            None => {
+                                counts.push((index, 1, a));
+                                1
+                            }
+                        })
+                    };
+                    for &w in nb {
+                        count(g, sg, io, now[w as usize]);
+                    }
+                    if let Some(own) = count(g, sg, io, a) {
+                        (max_histo, max_annotation) = (own, a);
+                    }
+                    counts.sort_unstable();
+                    for &(index, c, ann) in &counts {
+                        if (1..=max_index).contains(&index) && c > max_histo {
+                            max_histo = c;
+                            max_annotation = ann;
+                        }
                     }
                 }
             }
@@ -503,6 +541,7 @@ pub fn mode_filter_annotations(
                 nchanged += 1;
             }
             v.annotation = v.undefval;
+            now[vno] = v.annotation;
         }
         if nchanged == 0 {
             break;

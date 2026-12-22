@@ -176,3 +176,42 @@ inputs:
 | larmorx's own code: `larmorx_io::gifti` (the main package's GIFTI port: `Gifti`, `GiftiImage`, `DataArray`, `add_empty_darray`), `larmorx_core::cscan` (`sscanf_f64`, `sscanf_i32`), `larmorx_core::defects` | the GIFTI structures the two helpers work on, the pulse-sequence name's numbers, the defect register's entries |
 | The open probe folder (its README's part-3 commands, `compare.py`, `fs_io_probe.cpp`'s calls and print forms; not `build.sh` or `gifti_statics.cpp`) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §24 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 
+## Clean-room implementation from specs/freesurfer-io.md (part 4)
+
+`src/io/format.rs` and `dicomid.rs` (FreeSurfer 8.2.0's volume format probe, part 4 of queue items C3.1-25 onwards)
+were written by a clean-room implementer of the third FreeSurfer clean-room chain, under the same restrictions,
+from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §25 to §33 as of commit `b1899a86` (2026-12-20; part 9
+marked ready, part 4 ready since the spec finisher's relay 30), its parts beyond 4 not yet built from. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §25 to §33 | `string_to_type`, `type_to_string`, `MRIgetVolumeName`, `mri_identify`, the format tests, `IDstemFromName`, `IDextensionFromName`, `IDtypeFromStem`, `IDnameFromStem`, the `.bhdr` helpers, `checkBrukerFiles`, `is_bruker`, `is_signa` (its integers and Data General floats), `IsDICOM` with its kept answer and debugging lines, `IsSiemensDICOM`, the condition stack's dump; the defects FS-221 to FS-228 with their corrections and `reproduce` |
+| larmorx's own code: `larmorx_io::dicom` (the main package's port of CTN 3.0.6: `open_file_named`, `close_object`, `get_element`, `get_element_value`, `CondStack`, its `Dialect`), `larmorx_core::defects` | the DICOM reader the probe opens files with (FreeSurfer's two changes as a dialect of it), the defect register's entries |
+| The open probe folder (its README's part-4 commands and case files, `compare.py`'s part-4 generators and loop, `fs_io_probe.cpp`'s part-4 calls) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §33 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`: Bruker's message for each file, ANALYZE's file length, FreeSurfer's longer CTN text) |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 5, §35 and §36)
+
+`src/io/mosaic.rs` and `src/io/matlab.rs` (its writers) were written by the same
+clean-room implementer of the third chain, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §34 to §36 as of commit `b1899a86`. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §34 to §36 | `VolSS2MosSS`, `MosSS2VolSS` (32-bit wrapping arithmetic, their messages), `CheckMosaic`'s lines, `MatFileWrite`'s version 4 file, `MatlabWrite`, `Matlab_Install_printf`; FS-229 and FS-247 with their corrections and `reproduce` |
+| [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §2 and this crate's clean room of it | the matrices written (`Matrix`, its real and complex elements) |
+| The open probe folder (its README's part-5 commands, `compare.py`'s part-5 writers' generators, `fs_io_probe.cpp`'s part-5 calls) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §39 for `imos` and `imatw` (`validation/investigations/freesurfer-cleanroom-io/`), the bound measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 5's readers, §37 and §38, and part 6, §40 to §46)
+
+`src/io/matread.rs`, `src/io/mgh.rs`, `src/io/mriread.rs`, `src/io/xfmfile.rs` and `src/io/register.rs` were written by
+the same clean-room implementer of the third chain, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §34, §37 to §39 and §40 to §47 as of commit `b1899a86`. Their
+inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §37, §38, §40 to §46 | the `.mat` formats and readers with FS-230 to FS-251; a volume's name, format and frames, `mghRead`, the tags after an MGH volume's data, FreeSurfer's changes to MINC's `.xfm` reader and its inverse, registration files, with FS-76, FS-167, FS-249, FS-253 to FS-258 and FS-1485 |
+| [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4, §6 and §14, [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §21, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §2 and §8, and this crate's clean rooms of them | the volume and its allocation, the header copy, the transform a volume carries, the `.lta` reader, the matrices and their print |
+| The main package's `larmorx_io::xfm` (MINC 1.5.1's permissive port; its public `Dialect`), `larmorx_core::zlib`, `larmorx_core::cscan` | the `.xfm` files' syntax and file search, the compressed streams, the numbers' scanning |
+| The open probe folder (its README's commands of parts 5 and 6, `compare.py`'s generators of part 5's readers, `fs_io_probe.cpp`'s calls of parts 5 and 6) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §39 and §47, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`), the `.lta` matrix's products among them |
+| SciPy's `scipy.io.savemat` (run, not read) | `.mat` files from an independent writer |

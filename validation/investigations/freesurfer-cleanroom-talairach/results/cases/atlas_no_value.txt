@@ -1,0 +1,5 @@
+talairach_avi --i in.mgz --atlas
+exit 1
+--- standard output
+ERROR: flag --atlas requires one argument
+--- standard error

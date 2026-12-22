@@ -4,21 +4,27 @@
 Usage (from a checkout, with its ``python/`` and ``validation/src`` on ``PYTHONPATH``):
 
     python -P scripts/orchestration/parity_smoke.py [--workers N] [--serial]
-        [--junit-dir DIR] [-- <more pytest arguments>]
+        [--memory-workers M] [--junit-dir DIR] [-- <more pytest arguments>]
 
-Two parts, one after the other:
+Three parts, one after the other:
 
 1. every test file of ``tests/parity`` except ``conftest.SERIAL`` on ``N`` pytest-xdist workers
    (default 16; ``--dist load``: each test goes to the next free worker);
-2. the files of ``conftest.SERIAL`` (the memory peaks and the thread pools) alone, serially, so
-   that nothing else runs on the machine while they measure.
+2. the memory peaks (``MEMORY``) on ``M`` workers (default 4): each test measures the peak of the
+   processes it starts (``/usr/bin/time -v``, one process's own resident memory), which other
+   tests beside it change by no more than its own spread from run to run, but for one threaded
+   program's 1.2 MiB more (batch 168, 2026-12-22: 47 cases one after the other and on four
+   workers, ``validation/investigations/parallel-memory-tests/``; serially the tests had grown to
+   1 h 42 min);
+3. the other files of ``conftest.SERIAL`` (the thread pools) alone, serially, so that nothing else
+   of the tier runs while they measure.
 
-The exit status is the worse of the two parts' (pytest's own codes). When both pass with no
+The exit status is the worst of the parts' (pytest's own codes). When all pass with no
 extra arguments, from a clean commit, the smoke tier's marker is written as a serial
 ``pytest tests/parity`` writes it (``tests/parity/conftest.py``, ``write_smoke_marker``), which
 ``scripts/record_golden.py`` reuses. ``--serial`` runs ``pytest tests/parity`` itself, as before
 2026-10-30 (the fallback; also taken when pytest-xdist is not installed). ``--junit-dir`` keeps
-each part's JUnit XML (``parallel.xml``, ``serial.xml``; or ``whole.xml`` with ``--serial``):
+each part's JUnit XML (``parallel.xml``, ``memory.xml``, ``serial.xml``; or ``whole.xml`` with ``--serial``):
 ``validation/investigations/replica-side/compare_outcomes.py`` compares two runs test by test.
 
 Every worker is a separate process with its own temporary directories (``tempfile``,
@@ -40,6 +46,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PARITY = ROOT / "tests" / "parity"
+#: The files of ``conftest.SERIAL`` whose measurements are each process's own (its peak memory).
+MEMORY = ("test_memory_peak.py",)
 
 
 def _conftest():
@@ -79,6 +87,7 @@ def _pytest(args: list[str], junit: Path) -> tuple[int, float]:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--workers", type=int, default=16, help="pytest-xdist workers (16)")
+    parser.add_argument("--memory-workers", type=int, default=4, help="workers of the memory peaks")
     parser.add_argument("--serial", action="store_true", help="run pytest tests/parity serially")
     parser.add_argument("--junit-dir", type=Path, help="keep each part's JUnit XML here")
     parser.add_argument("extra", nargs="*", help="more pytest arguments (after --)")
@@ -104,12 +113,20 @@ def main(argv: list[str]) -> int:
         ["-n", str(a.workers), "--dist", "load", "tests/parity", *ignore, *a.extra],
         junit_dir / "parallel.xml",
     )
-    s_code, s_sec = _pytest([*serial, *a.extra], junit_dir / "serial.xml")
+    memory = [s for s in serial if Path(s).name in MEMORY]
+    alone = [s for s in serial if s not in memory]
+    m_code, m_sec = _pytest(
+        ["-n", str(a.memory_workers), "--dist", "worksteal", *memory, *a.extra],
+        junit_dir / "memory.xml",
+    )
+    s_code, s_sec = _pytest([*alone, *a.extra], junit_dir / "serial.xml")
     # A selection (-k, -m, ...) may leave a part with no test (pytest's status 5).
-    codes = [c for c in (p_code, s_code) if not (a.extra and c == 5)]
+    codes = [c for c in (p_code, m_code, s_code) if not (a.extra and c == 5)]
     code = max(codes, default=0)
     counts = {
-        k: junit_counts(junit_dir / "parallel.xml")[k] + junit_counts(junit_dir / "serial.xml")[k]
+        k: sum(
+            junit_counts(junit_dir / f"{part}.xml")[k] for part in ("parallel", "memory", "serial")
+        )
         for k in ("passed", "skipped", "failed", "xfailed", "collected")
     }
     summary = ", ".join(f"{counts[k]} {k}" for k in ("passed", "skipped", "xfailed", "failed"))
@@ -119,6 +136,7 @@ def main(argv: list[str]) -> int:
             {k: counts[k] for k in ("passed", "skipped", "failed")},
             counts["collected"],
             f"scripts/orchestration/parity_smoke.py ({a.workers} pytest-xdist workers, then "
+            f"{', '.join(MEMORY)} on {a.memory_workers}, then the rest of "
             f"{', '.join(conftest.SERIAL)} serially)",
             started=started,
         )
@@ -128,6 +146,7 @@ def main(argv: list[str]) -> int:
             print("HEAD or the build changed during the run: no marker written", flush=True)
     print(
         f"PARITY-SMOKE exit {code} (parallel, {a.workers} workers: {p_sec:.0f} s, exit {p_code}; "
+        f"then memory, {a.memory_workers} workers: {m_sec:.0f} s, exit {m_code}; "
         f"then serial: {s_sec:.0f} s, exit {s_code}; {summary})",
         flush=True,
     )

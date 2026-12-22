@@ -70,7 +70,7 @@ summary = "Its NIfTI reader and writer. The larmorprepx pipeline is planned."
 id = "freesurfer"
 name = "FreeSurfer"
 original = "FreeSurfer 8.2.0"
-planned = "Every program complete, a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
+summary = "`talairach_avi`, recon-all's Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
 
 [[group]]
 id = "workbench"
@@ -611,3 +611,16 @@ api = "docs/api/io.md"
 evidence = "/evidence/nifti-io/"
 records = { own = ["nifti-io"] }
 ports = ["own"]
+
+# ------------------------------------------------------------------------------------- FreeSurfer
+
+[[program]]
+group = "freesurfer"
+name = "talairach_avi"
+command = "larmorx freesurfer talairach_avi"
+python = "lx.freesurfer.talairach_avi"
+does = "Finds the affine transform from a head's scanner coordinates to MNI305 space."
+api = "docs/api/freesurfer-talairach.md"
+records = { clean-room = ["freesurfer-talairach"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]

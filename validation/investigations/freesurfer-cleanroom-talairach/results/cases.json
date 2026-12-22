@@ -653,5 +653,82 @@
     0.731903
    ]
   ]
+ },
+ "i_no_value": {
+  "argv": [
+   "--i"
+  ],
+  "status": 1,
+  "seconds": 56.0,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "xfm_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "atlas_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--atlas"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "log_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--log"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "unknown_before_input": {
+  "argv": [
+   "--frobnicate",
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 0.0,
+  "files": []
+ },
+ "atlas_missing": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm",
+   "--atlas",
+   "nosuch"
+  ],
+  "status": 1,
+  "seconds": 0.7,
+  "files": [
+   "in.mgz",
+   "talsrcimg.hdr",
+   "talsrcimg.img",
+   "talsrcimg.mat",
+   "transforms/talairach_avi.log"
+  ]
  }
 }

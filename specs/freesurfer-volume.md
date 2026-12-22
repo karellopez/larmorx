@@ -443,7 +443,7 @@ accumulation) and inverses `MatrixInverse`'s (none when an element of the result
   inverse of the tkregister vox2ras, or none; the diagnostic `voxelFromSurfaceRAS_() ras2vox
   --------------------` and the matrix (for none, `MatrixPrint`'s error `MatrixPrint: mat = NULL!`).
 - `surfaceRASFromRAS_(vg)`: `tkregister vox2ras * inverse(vox2ras)`, the cache untouched. A vox2ras
-  that cannot be inverted ends the program in the product (`MatrixMultiply(): m2 is null`, status 1).
+  that cannot be inverted ends the program in the product (`MatrixMultiply(): m2 is null`, exit status 252).
 - `MRIRASToSurfaceRAS(vg, x, y, z, ...)`, `MRIvoxelToSurfaceRAS`, `MRIsurfaceRASToVoxel`: the point
   `(x, y, z, 1)`, each coordinate rounded to `float`, multiplied by the matrix above
   (`surfaceRASFromRAS_`, `surfaceRASFromVoxel_`, `voxelFromSurfaceRAS_` respectively, with their

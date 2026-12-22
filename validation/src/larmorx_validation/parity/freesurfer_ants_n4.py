@@ -270,7 +270,7 @@ def heads_table(results: list[CaseResult]) -> list[str]:
         found = {c.name.split(" against")[0]: c for c in r.checks if "largest difference" in c.name}
         if len(found) != 3:
             continue
-        cells = [r.case.id.removeprefix("head-").removesuffix("-classic")]
+        cells = [r.case.removeprefix("head-").removesuffix("-classic")]
         for name in ("uchar: the default", "float: the default", "float: FreeSurfer's own program on 4 threads"):  # fmt: skip
             count, rest = found[name].detail.split(" of ", 1)
             cells.append(f"{int(count):,}; {found[name].value:g}; {rest.split('mean ')[1]}")

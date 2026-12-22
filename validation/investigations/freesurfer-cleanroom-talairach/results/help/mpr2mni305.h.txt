@@ -1,0 +1,7 @@
+exit 1
+--- standard output
+Tue Dec 22 09:08:52 CET 2026
+$FREESURFER_HOME/bin/mpr2mni305 -h
+mpr2mni305 8.2.0
+--- standard error
+MPR2MNI305_TARGET: Undefined variable.

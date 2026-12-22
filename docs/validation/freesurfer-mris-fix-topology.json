@@ -1,0 +1,253 @@
+{
+ "name": "freesurfer-mris-fix-topology",
+ "tool": "mris_fix_topology (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "fb3c117bfb74",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected surface, the statistics, the genetic search, the end of MRIScorrectTopology), larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; the genetic search's path (-ga, recon-all's call) whole",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 12836.7,
+    "replayed": 7010.6
+   }
+  }
+ },
+ "fix_surfaces": {
+  "steps": 36,
+  "same_as_reproduce": 24,
+  "same_faces_moved": 0,
+  "other_topology": 12
+ },
+ "messages": {
+  "steps": 36,
+  "same": 36
+ },
+ "extra_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 252,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  }
+ ],
+ "extra_compare_pass": true,
+ "golden_sha256": {
+  "reproduce": "8cabc48aa3771bb54b23f8291e0658e534f31b58d980cb3c4797a1ad141b0613",
+  "fix": "f754d0e3dba621be03cc31cc468b825757e1e0760fc3232c8009752fadb2ac7e",
+  "official": "8cabc48aa3771bb54b23f8291e0658e534f31b58d980cb3c4797a1ad141b0613"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 255,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "memory": [
+  {
+   "case": "mris_fix_topology ds000005-rh",
+   "mode": "reproduce",
+   "larmorx_mib": 430.1,
+   "freesurfer_mib": 697.4
+  },
+  {
+   "case": "mris_fix_topology ds000005-rh",
+   "mode": "fix",
+   "larmorx_mib": 428.5,
+   "freesurfer_mib": 697.4
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 127.73,
+    "port_s": 64.7,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      127.73,
+      127.73
+     ],
+     "port": [
+      64.7,
+      64.7
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 71.9,
+    "port_s": 56.49,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      71.9,
+      71.9
+     ],
+     "port": [
+      56.49,
+      56.49
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 66.42,
+    "port_s": 51.62,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      66.42,
+      66.42
+     ],
+     "port": [
+      51.62,
+      51.62
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "2026-12-22 08:36-09:01, nothing else of track C's: four other agents' relays (track A's relay 79, the spec writer's relay 38, the clean room's relay 37 with its mri_ca_register speed run at 8 and 4 threads); load 15 to 20"
+ }
+}

@@ -47,6 +47,9 @@ python -P battery_chance.py              # ... and every required check of the t
 python -P trial_rule.py [--design 'Dk:2:0.9995 S:11:4'] [--shape folded] [--draws 200000] [--power-draws 40000]
 # left against right (spec section 6.3 item 11): FreeSurfer's band, its aff<k> runs, a candidate's trial file
 python -P asymmetry.py [--cand <file written by trial --json>]
+# the searched step's parabola (spec section 4.7 item 3, relay 38): FreeSurfer's own float matrix functions (the
+# maths probe) in the spec's order on five pairs, beside the pseudo-inverse's order
+python -P parabola.py --dt <d*> --rms <r*> <r2> <r3> <r4> <r5>    # or --sizes <t1> ... <t5>, or --demo
 # FreeSurfer's whole runs on the recorded inputs with the affine's last digit changed (aff<seed>; relay 37)
 scripts/orchestration/boxed.sh 24 python -P $T runs --heads <six heads> --affine-seeds 1,2 --threads 4 --budget 8 \
   --log oracles/logs/<log>
@@ -177,6 +180,16 @@ heads. `battery_chance.py`: a program exactly as good as FreeSurfer passes every
 (independent checks) to 0.016 (one common factor), of all six heads with 2e-13 to 2e-11, failing about 28 of the 448
 checks (the volumes about 3.2 per head, the Dice 1.4). Logs `<workspace>/oracles/logs/fs-ca-register-r36-*-2026-12-17.log`.
 The tool's Dice means no longer count the background as a structure (relay 36; each mean about 0.002 lower).
+
+Relay 38 (2026-12-22): `parabola.py --demo` (the exact parabola `0.82 - 0.004 t + 0.0004 t^2`, vertex 5, at the
+sizes 1.2 to 2.8 around `d* = 2`): FreeSurfer's order alpha `39be0000`, beta `bb058000`, vertex 5.621052631578947;
+the pseudo-inverse's order alpha `39bb5800`, beta `bb03e000`, vertex 5.631359466221851 (both far from 5: single
+precision); `--dt 0`: no fit (the inverse is not returned) **(observed)**. `mri_ca_label`'s cerebral fit lines (labels
+2, 3, 41, 42, both passes) of every run's `label.log` against FreeSurfer's run on the recorded inputs (spec section
+6.3, the recorded limitation): FreeSurfer's runs differ on ds000005-sub-01 0 of 9, ds000228-sub-pixar008 0 of 9,
+ds002422-sub-02 3 of 8, ds004173-sub-603309 7 of 8, ds005003-sub-RS001 6 of 8, ds005454-sub-16 7 of 8; on
+ds000228-sub-pixar008 the clean room's `r36` 2 of 7, `r35b` 4 of 7, `r33b` 1 of 7, `r32e` 2 of 4, `r31a` 2 of 4,
+the replica with FS-1482's correction 5 of 7 **(observed)**.
 
 Relay 37 (2026-12-20), the whole-trial rule (spec section 6.3 item 11; `trial_rule.py --draws 200000 --power-draws
 40000 --design 'Dk:2:0.9995 S:11:4'`): a program as good as FreeSurfer passes the whole trial with 0.957 (independent

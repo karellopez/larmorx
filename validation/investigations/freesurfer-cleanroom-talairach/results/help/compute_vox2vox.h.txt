@@ -1,0 +1,6 @@
+exit 1
+--- standard output
+freesurfer compute_vox2vox.c
+Usage:	compute_vox2vox <(4dfp) source> <t4file> <(4dfp) target>
+	option
+--- standard error

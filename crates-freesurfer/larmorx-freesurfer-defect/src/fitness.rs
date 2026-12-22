@@ -972,6 +972,7 @@ pub fn defect_patch_fitness(
         vertex_trans,
         dp,
         &mut setup.etable,
+        &setup.dvs,
     )?;
     detect_defect_faces(g, sg, io, mris_corrected, defect, dp)?;
     let euler = compute_patch_euler_number(dp);

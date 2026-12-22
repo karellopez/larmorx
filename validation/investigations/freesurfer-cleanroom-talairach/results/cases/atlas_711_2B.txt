@@ -1,0 +1,8 @@
+talairach_avi --i in.mgz --xfm transforms/talairach.auto.xfm --atlas 711-2B_as_mni_average_305
+exit 0
+--- standard output
+mv -f <work>/cases/atlas_711_2B/talsrcimg_to_711-2B_as_mni_average_305_t4_vox2vox.txt <work>/cases/atlas_711_2B/transforms/talsrcimg_to_711-2B_as_mni_average_305_t4_vox2vox.txt
+Started at Tue Dec 22 10:00:37 CET 2026
+Ended   at Tue Dec 22 10:01:10 CET 2026
+talairach_avi done
+--- standard error

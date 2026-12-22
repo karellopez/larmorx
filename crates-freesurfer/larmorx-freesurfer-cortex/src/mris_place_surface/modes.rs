@@ -31,12 +31,7 @@ use super::main::{NAME, Run};
 use super::options::{scan_d, scan_f};
 
 /// The surface `name`, read whole; status 1 when it does not read.
-fn read(
-    g: &mut Globals,
-    sg: &mut SurfGlobals,
-    r: &mut Run,
-    name: &str,
-) -> Result<Mris, Fatal> {
+fn read(g: &mut Globals, sg: &mut SurfGlobals, r: &mut Run, name: &str) -> Result<Mris, Fatal> {
     let env = r.env.clone();
     let mut io = Io {
         out: &mut *r.out,
@@ -76,9 +71,9 @@ pub fn thickness(
     args: &[String],
 ) -> Result<Fatal, Fatal> {
     if args.len() < 5 {
-        let _ = r.out.write_all(
-            b"ERROR: usage --thickness white pial nbhd_size(20) maxthickness(5) out\n",
-        );
+        let _ = r
+            .out
+            .write_all(b"ERROR: usage --thickness white pial nbhd_size(20) maxthickness(5) out\n");
         return Err(Fatal::Exit(1));
     }
     let mut surf = read(g, sg, r, &args[0])?;

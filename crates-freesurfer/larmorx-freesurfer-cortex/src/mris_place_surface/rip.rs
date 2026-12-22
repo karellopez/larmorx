@@ -15,7 +15,6 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1235, FS_1480, FS_1549, FS_1559};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
-use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_io::colortab::{ctab_find_annotation, ctab_find_name};
 use larmorx_freesurfer_io::label::{Label, label_read};
@@ -25,13 +24,12 @@ use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::read_annotation;
 use larmorx_freesurfer_surf::coords::Io;
-use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::mris::{Mris, Vertex};
+use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::readwrite;
-use larmorx_freesurfer_surf::ripmidline::{outward, rip_midline};
-use larmorx_freesurfer_surf::sras::mris_surface_ras_to_voxel_cached;
+use larmorx_freesurfer_surf::ripmidline::{General, Reads, Straight, outward, rip_midline};
 use larmorx_freesurfer_surf::valmarks::rip_not_label;
 use larmorx_freesurfer_volume::cma;
-use larmorx_freesurfer_volume::coords::sample_volume_nearest;
 
 use super::main::{NAME, Run};
 
@@ -101,38 +99,95 @@ const BASAL_GANGLIA: [i32; 8] = [
 ];
 
 impl RipManager {
-    /// The first of the labels `wanted` met along the vertex's normal from `dmin` to `dmax` in
-    /// steps of `dstep`, in the segmentation's nearest voxels.
+    /// Whether one of the labels `wanted` is met along the vertex's normal from `dmin` to `dmax`
+    /// in steps of `dstep`, in the segmentation's nearest voxels.
+    fn meets<S: Reads>(
+        &self,
+        s: &mut S,
+        v: &Vertex,
+        wanted: &[i32],
+        log: &mut Option<String>,
+    ) -> bool {
+        let mut d = self.dmin;
+        while d <= self.dmax {
+            let (segid, _) = s.label(outward(v, d));
+            if let Some(l) = log.as_mut() {
+                l.push_str(&format!("d={} segid={segid}\n", g6(d)));
+            }
+            if wanted.contains(&segid) {
+                return true;
+            }
+            d += self.dstep;
+        }
+        false
+    }
+
+    /// The unripped vertices `on` picks whose normal meets one of `wanted` ripped: their count.
+    /// Each search on the run's threads; the diagnostic vertex (its lines shown with `show`) and
+    /// one the general functions must decide afterwards.
     #[allow(clippy::too_many_arguments)]
-    fn meets(
+    fn rip_where(
         &self,
         g: &mut Globals,
         sg: &mut SurfGlobals,
         io: &mut Io,
-        surf: &Mris,
+        surf: &mut Mris,
         seg: &Mri,
-        vno: usize,
         wanted: &[i32],
         show: bool,
-    ) -> Result<bool, Fatal> {
-        let v = surf.vertex(vno);
-        let mut d = self.dmin;
-        while d <= self.dmax {
-            let p = outward(v, d);
-            let [x, y, z] =
-                mris_surface_ras_to_voxel_cached(g, sg, io, surf, seg, p[0], p[1], p[2])?;
-            let (_, val) = sample_volume_nearest(g, io.err, seg, x, y, z);
-            let segid = nint(g, val);
-            if show && vno as i32 == g.gdiag_no {
-                let _ = writeln!(io.out, " vno={vno} d={} segid={segid}", g6(d));
-                let _ = io.out.flush();
+        on: impl Fn(&Mris, usize) -> bool + Sync,
+    ) -> Result<i32, Fatal> {
+        self.check_step(g, io)?;
+        let nv = usize::try_from(surf.nvertices).unwrap_or(0);
+        let straight = Straight::new(g, sg, io, surf, seg, None)?;
+        let diag = usize::try_from(g.gdiag_no).ok().filter(|_| show);
+        let mut n = 0;
+        let mut late = Vec::new();
+        // (`None`: later)
+        let value = |surf: &Mris, vno: usize| -> Option<bool> {
+            let v = surf.vertex(vno);
+            if v.ripflag != 0 || !on(surf, vno) {
+                return Some(false);
             }
-            if wanted.contains(&segid) {
-                return Ok(true);
+            if Some(vno) == diag {
+                return None;
             }
-            d += self.dstep;
+            let mut s = straight.as_ref()?.again();
+            let hit = self.meets(&mut s, v, wanted, &mut None);
+            (!s.failed).then_some(hit)
+        };
+        par::map_store(g.threads, nv, surf, value, |surf, vno, hit| match hit {
+            Some(true) => {
+                surf.vertex_mut(vno).ripflag = 1;
+                n += 1;
+            }
+            Some(false) => {}
+            None => late.push(vno),
+        });
+        for vno in late {
+            let mut log = (Some(vno) == diag).then(String::new);
+            let mut s = General {
+                g,
+                sg,
+                io,
+                mris: surf,
+                seg,
+                brain: None,
+                fatal: None,
+            };
+            let hit = self.meets(&mut s, surf.vertex(vno), wanted, &mut log);
+            if let Some(e) = s.fatal {
+                return Err(e);
+            }
+            for l in log.unwrap_or_default().lines() {
+                let _ = writeln!(io.out, " vno={vno} {l}");
+            }
+            if hit {
+                surf.vertex_mut(vno).ripflag = 1;
+                n += 1;
+            }
         }
-        Ok(false)
+        Ok(n)
     }
 
     /// FS-1235: with a step of 0 or less (or not a number) the search along a normal never ends
@@ -143,7 +198,10 @@ impl RipManager {
         }
         g.notices.add(
             &FS_1235,
-            format!("{NAME}: --rip-projection's step {} is not positive: FreeSurfer never ends", g6(self.dstep)),
+            format!(
+                "{NAME}: --rip-projection's step {} is not positive: FreeSurfer never ends",
+                g6(self.dstep)
+            ),
         );
         let _ = writeln!(
             io.err,
@@ -165,18 +223,11 @@ impl RipManager {
     ) -> Result<i32, Fatal> {
         let range = [self.dmin, self.dmax, self.dstep].map(g6).join(" ");
         let list: String = self.segs.iter().map(|s| format!("{s} ")).collect();
-        let _ = writeln!(io.out, "Starting MRISripSegs() d = ({range}) segnos: {list}");
-        self.check_step(g, io)?;
-        let mut n = 0;
-        for vno in 0..usize::try_from(surf.nvertices).unwrap_or(0) {
-            if surf.vertex(vno).ripflag != 0 {
-                continue;
-            }
-            if self.meets(g, sg, io, surf, seg, vno, &self.segs, false)? {
-                surf.vertex_mut(vno).ripflag = 1;
-                n += 1;
-            }
-        }
+        let _ = writeln!(
+            io.out,
+            "Starting MRISripSegs() d = ({range}) segnos: {list}"
+        );
+        let n = self.rip_where(g, sg, io, surf, seg, &self.segs, false, |_, _| true)?;
         let _ = writeln!(io.out, "MRISripSegs(): {range} ripped {n}");
         Ok(n)
     }
@@ -206,13 +257,16 @@ impl RipManager {
         let mut regions = Vec::new();
         if self.bg_require_annot {
             let Some(ct) = surf.ct.as_ref() else {
-                let _ = io.out.write_all(
-                    b"ERROR: MRISripBasalGanglia(): surface must have annotation\n",
-                );
+                let _ = io
+                    .out
+                    .write_all(b"ERROR: MRISripBasalGanglia(): surface must have annotation\n");
                 return Ok(-1);
             };
-            let mut names: Vec<&[u8]> =
-                vec![b"medialorbitofrontal", b"rostralanteriorcingulate", b"insula"];
+            let mut names: Vec<&[u8]> = vec![
+                b"medialorbitofrontal",
+                b"rostralanteriorcingulate",
+                b"insula",
+            ];
             if self.bg_lof {
                 let _ = io.out.write_all(b"Ripping lateralorbitofrontal\n");
                 names.push(b"lateralorbitofrontal");
@@ -230,26 +284,13 @@ impl RipManager {
                 }
             }
         }
-        self.check_step(g, io)?;
-        let mut n = 0;
-        for vno in 0..usize::try_from(surf.nvertices).unwrap_or(0) {
-            let v = surf.vertex(vno);
-            if v.ripflag != 0 {
-                continue;
-            }
-            if self.bg_require_annot
-                && !surf
-                    .ct
-                    .as_ref()
-                    .is_some_and(|ct| regions.contains(&ctab_find_annotation(ct, v.annotation)))
-            {
-                continue;
-            }
-            if self.meets(g, sg, io, surf, seg, vno, &BASAL_GANGLIA, true)? {
-                surf.vertex_mut(vno).ripflag = 1;
-                n += 1;
-            }
-        }
+        let all = !self.bg_require_annot;
+        let on = |surf: &Mris, vno: usize| {
+            all || surf.ct.as_ref().is_some_and(|ct| {
+                regions.contains(&ctab_find_annotation(ct, surf.vertex(vno).annotation))
+            })
+        };
+        let n = self.rip_where(g, sg, io, surf, seg, &BASAL_GANGLIA, true, on)?;
         let _ = writeln!(io.out, "{head} ripped {n}");
         Ok(n)
     }
@@ -360,9 +401,9 @@ impl RipManager {
             }
             other = Some(s);
         } else if needed {
-            let _ = r.out.write_all(
-                b"INFO: rip surface needed but not specified, so using input surface\n",
-            );
+            let _ = r
+                .out
+                .write_all(b"INFO: rip surface needed but not specified, so using input surface\n");
         }
         if let Some(seg) = seg {
             let on = other.as_mut().unwrap_or(&mut *surf);
@@ -402,9 +443,7 @@ impl RipManager {
                 }
             }
             if !self.segs.is_empty() {
-                let _ = io
-                    .out
-                    .write_all(b"Ripping segs (eg, WMSA, BG, frozen)\n");
+                let _ = io.out.write_all(b"Ripping segs (eg, WMSA, BG, frozen)\n");
                 self.rip_segs(g, sg, &mut io, on, seg)?;
             }
         }

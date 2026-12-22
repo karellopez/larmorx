@@ -340,11 +340,7 @@ fn read_surface(
     if let Some(name) = o.blendsurfpath.as_deref() {
         save_vertex_positions(g, &mut io, surf_ref, TMP_VERTICES)?;
         read_positions(g, sg, &mut io, surf_ref, name)?;
-        blend_xyz_and_txyz(
-            surf_ref,
-            o.blendweight as f32,
-            (1.0 - o.blendweight) as f32,
-        );
+        blend_xyz_and_txyz(surf_ref, o.blendweight as f32, (1.0 - o.blendweight) as f32);
     }
     mris_edges(&mut io, surf_ref);
     mris_corners(g, &mut io, surf_ref)?;
@@ -504,16 +500,7 @@ fn place(
                        r: &mut Run,
                        surf: &mut Mris|
      -> Result<(), Fatal> {
-        match rip.rip_vertices(
-            g,
-            sg,
-            r,
-            surf,
-            seg,
-            &vols.invol,
-            hemi.as_deref(),
-            surftype,
-        )? {
+        match rip.rip_vertices(g, sg, r, surf, seg, &vols.invol, hemi.as_deref(), surftype)? {
             0 => Ok(()),
             _ => Err(Fatal::Exit(1)),
         }

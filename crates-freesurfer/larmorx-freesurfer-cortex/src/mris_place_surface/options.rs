@@ -253,7 +253,11 @@ macro_rules! scan_as {
             let mut b = Bytes::new(s.as_bytes());
             let mut sc = Scanf::new(&mut b);
             let v = sc.$kind(&mut g.errno, true);
-            if sc.finish(&mut g.errno) == 1 { v } else { None }
+            if sc.finish(&mut g.errno) == 1 {
+                v
+            } else {
+                None
+            }
         }
     };
 }
@@ -415,9 +419,9 @@ pub fn parse_commandline(
                         "flair" => (CONTRAST_FLAIR, "FLAIR"),
                         "t1" => (CONTRAST_T1, "T1"),
                         _ => {
-                            let _ = r.out.write_all(
-                                b"ERROR: mmvol must be either t2 or flair weighted\n",
-                            );
+                            let _ = r
+                                .out
+                                .write_all(b"ERROR: mmvol must be either t2 or flair weighted\n");
                             return Err(Fatal::Exit(1));
                         }
                     };
@@ -517,7 +521,10 @@ pub fn parse_commandline(
                 return Err(not_ported(r, "--tps"));
             }
             "--tps-debug" => {}
-            "--tps-targetpointset" | "--tps-vertexpointset" | "--tps-mask" | "--tps-vector"
+            "--tps-targetpointset"
+            | "--tps-vertexpointset"
+            | "--tps-mask"
+            | "--tps-vector"
             | "--tps-patch" => {
                 // (their files are written only with --tps)
                 need!(1);
@@ -654,8 +661,7 @@ pub fn parse_commandline(
                 "--pin-medial-wall" => {
                     need!(1);
                     let env = r.env.clone();
-                    o.pinlabel =
-                        label_read(g, &env, r.out, r.err, r.dir, Some(b""), &rest[0])?;
+                    o.pinlabel = label_read(g, &env, r.out, r.err, r.dir, Some(b""), &rest[0])?;
                     if o.pinlabel.is_none() {
                         return Err(Fatal::Exit(1));
                     }
@@ -697,10 +703,17 @@ pub fn parse_commandline(
                     set(&mut o.rip.aparc_path);
                     o.use_aparc = true;
                 }
-                "--white_border_hi" | "--white_border_low" | "--white_border_low_factor"
-                | "--white_outside_low" | "--white_inside_hi" | "--white_outside_hi"
-                | "--pial_border_hi" | "--pial_border_low" | "--pial_outside_low"
-                | "--pial_inside_hi" | "--pial_outside_hi" => {
+                "--white_border_hi"
+                | "--white_border_low"
+                | "--white_border_low_factor"
+                | "--white_outside_low"
+                | "--white_inside_hi"
+                | "--white_outside_hi"
+                | "--pial_border_hi"
+                | "--pial_border_low"
+                | "--pial_outside_low"
+                | "--pial_inside_hi"
+                | "--pial_outside_hi" => {
                     need!(1);
                     let v = atof(rest[0].as_bytes());
                     let a = &mut o.adgws;
@@ -834,10 +847,7 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
     }
     // (the checks of --mmvol look at a volume that is read later: they never run)
     if o.surftype == GRAY_CSF && o.repulsesurfpath.is_none() {
-        return fail(
-            r,
-            "must supply a repulse surface when placing pial surface",
-        );
+        return fail(r, "must supply a repulse surface when placing pial surface");
     }
     if o.pinlabel.is_some() && o.whitesurfpath.is_none() {
         return fail(r, "must spec --white-surf with --pin-medial-wall");

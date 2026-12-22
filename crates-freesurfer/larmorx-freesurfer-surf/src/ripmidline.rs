@@ -11,14 +11,13 @@
 //! has no `entorhinal`: every vertex whose colour the table does not hold passes for entorhinal),
 //! FS-1550 (one without `unknown`: the clusters' fraction is taken against memory never written).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1549, FS_1550};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::diag::diag_break;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
+use larmorx_freesurfer_core::matrix::{mul_rows4, rows4x4};
 use larmorx_freesurfer_core::utils::{nint, stricmp};
 use larmorx_freesurfer_io::colortab::{
     ctab_annotation_at_index, ctab_find_annotation, ctab_find_name,
@@ -26,8 +25,8 @@ use larmorx_freesurfer_io::colortab::{
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_volume::cma;
-use larmorx_freesurfer_volume::coords::sample_volume_nearest;
-use larmorx_freesurfer_volume::sample::sample_volume;
+use larmorx_freesurfer_volume::coords::{index_not_in_volume, sample_volume_nearest};
+use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume};
 
 use crate::aaa::SurfGlobals;
 use crate::basemisc::count_ripped;
@@ -35,8 +34,7 @@ use crate::coords::Io;
 use crate::cortexlabel::segment_marked;
 use crate::discrete::{clear_marks, dilate_marked};
 use crate::mris::{Mris, Vertex};
-use crate::props11::vertex_to_voxel;
-use crate::sras::mris_surface_ras_to_voxel_cached;
+use crate::sras::{mris_load_ras2voxel_map, mris_surface_ras_to_voxel_cached};
 use crate::valmarks::{clear_mark2s, erode_marked, rip_marked, set_all_marks};
 
 /// `GRAY_WHITE` (`include/mrisurf.h`): the white surface.
@@ -49,59 +47,222 @@ fn f22(v: f64) -> String {
     cfmt::pad(&cfmt::f(v, 2), 2)
 }
 
+/// How the searches read the segmentation and the brain: straight ([`Straight`], which threads
+/// share) or through the general functions with the program's state ([`General`]).
+pub trait Reads {
+    /// The label at a point of the surface's coordinates (`MRISsurfaceRASToVoxelCached`,
+    /// `MRIsampleVolumeType(SAMPLE_NEAREST)`, `nint`), and its voxel.
+    fn label(&mut self, p: [f64; 3]) -> (i32, [f64; 3]);
+    /// The segmentation's label at the voxel nearest to `v`.
+    fn label_at_voxel(&mut self, v: [f64; 3]) -> i32;
+    /// `(int)MRIgetVoxVal(mri_aseg, x, y, z, 0)` of a voxel of the volume.
+    fn voxel(&mut self, x: i32, y: i32, z: i32) -> i32;
+    /// `MRIsampleVolume(mri_brain, v...)` as a `float`.
+    fn brain(&mut self, v: [f64; 3]) -> f32;
+}
+
+/// The straight reads; `failed` is set where the general functions must decide.
+pub struct Straight<'a> {
+    rows: [[f32; 4]; 4],
+    seg: (&'a Mri, VolumeSampler<'a>),
+    brain: Option<(&'a Mri, VolumeSampler<'a>)>,
+    pub failed: bool,
+}
+
+impl<'a> Straight<'a> {
+    /// The reader of `seg` (and `brain`) for `mris`, the program's cached map loaded for them;
+    /// `None` where the volumes are not read straight.
+    pub fn new(
+        g: &mut Globals,
+        sg: &mut SurfGlobals,
+        io: &mut Io,
+        mris: &Mris,
+        seg: &'a Mri,
+        brain: Option<&'a Mri>,
+    ) -> Result<Option<Straight<'a>>, Fatal> {
+        mris_load_ras2voxel_map(g, io, &mut sg.sras_map, seg, mris)?;
+        let Some(rows) = sg.sras_map.sras2vox.as_ref().and_then(rows4x4) else {
+            return Ok(None);
+        };
+        let Some(s) = VolumeSampler::new(seg) else {
+            return Ok(None);
+        };
+        let brain = match brain {
+            None => None,
+            Some(b) => match VolumeSampler::new(b) {
+                Some(s) => Some((b, s)),
+                None => return Ok(None),
+            },
+        };
+        Ok(Some(Straight {
+            rows,
+            seg: (seg, s),
+            brain,
+            failed: false,
+        }))
+    }
+
+    /// The reader for one thread's vertex.
+    pub fn again(&self) -> Straight<'a> {
+        Straight {
+            rows: self.rows,
+            seg: self.seg,
+            brain: self.brain,
+            failed: false,
+        }
+    }
+}
+
+impl Reads for Straight<'_> {
+    #[inline]
+    fn label(&mut self, p: [f64; 3]) -> (i32, [f64; 3]) {
+        let v = mul_rows4(&self.rows, [p[0] as f32, p[1] as f32, p[2] as f32, 1.0]).map(f64::from);
+        let v = [v[0], v[1], v[2]];
+        (self.label_at_voxel(v), v)
+    }
+
+    #[inline]
+    fn label_at_voxel(&mut self, v: [f64; 3]) -> i32 {
+        let (m, s) = &self.seg;
+        if !v.iter().all(|x| x.abs() < 1e9) {
+            self.failed = true;
+            return 0;
+        }
+        let near = |x: f64| if x < 0.0 { x - 0.5 } else { x + 0.5 };
+        let val = if index_not_in_volume(m, v[0], v[1], v[2]) == 1 {
+            Some(m.outside_val)
+        } else {
+            let at = |x: f64, n: i32| f64::from((near(x) as i32).clamp(0, n - 1));
+            let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
+            s.try_sample(m, at(v[0], w), at(v[1], h), at(v[2], d), 0)
+        };
+        match val {
+            Some(x) if x.abs() < 1e9 => near(x) as i32,
+            _ => {
+                self.failed = true;
+                0
+            }
+        }
+    }
+
+    #[inline]
+    fn voxel(&mut self, x: i32, y: i32, z: i32) -> i32 {
+        let (m, s) = &self.seg;
+        match s.try_sample(m, f64::from(x), f64::from(y), f64::from(z), 0) {
+            Some(v) if v.abs() < 1e9 => v as i32,
+            _ => {
+                self.failed = true;
+                0
+            }
+        }
+    }
+
+    fn brain(&mut self, v: [f64; 3]) -> f32 {
+        let r = self
+            .brain
+            .as_ref()
+            .and_then(|(m, s)| s.try_sample(m, v[0], v[1], v[2], 0));
+        r.unwrap_or_else(|| {
+            self.failed = true;
+            0.0
+        }) as f32
+    }
+}
+
+/// The general functions with the program's state (one vertex at a time); an error they end the
+/// program with waits in `fatal`.
+pub struct General<'a, 'b, 'c> {
+    pub g: &'a mut Globals,
+    pub sg: &'a mut SurfGlobals,
+    pub io: &'a mut Io<'b>,
+    pub mris: &'c Mris,
+    pub seg: &'c Mri,
+    pub brain: Option<&'c Mri>,
+    pub fatal: Option<Fatal>,
+}
+
+impl Reads for General<'_, '_, '_> {
+    fn label(&mut self, p: [f64; 3]) -> (i32, [f64; 3]) {
+        let r = mris_surface_ras_to_voxel_cached(
+            self.g, self.sg, self.io, self.mris, self.seg, p[0], p[1], p[2],
+        );
+        match r {
+            Ok(v) => (self.label_at_voxel(v), v),
+            Err(f) => {
+                self.fatal.get_or_insert(f);
+                (0, [0.0; 3])
+            }
+        }
+    }
+
+    fn label_at_voxel(&mut self, v: [f64; 3]) -> i32 {
+        let (_, val) = sample_volume_nearest(self.g, self.io.err, self.seg, v[0], v[1], v[2]);
+        nint(self.g, val)
+    }
+
+    fn voxel(&mut self, x: i32, y: i32, z: i32) -> i32 {
+        match mri_get_vox_val(self.g, self.io.err, self.seg, x, y, z, 0, 0) {
+            Ok(v) => float_to_int(self.g, f64::from(v), "MRIcomputeLabelNormal"),
+            Err(f) => {
+                self.fatal.get_or_insert(f);
+                0
+            }
+        }
+    }
+
+    fn brain(&mut self, v: [f64; 3]) -> f32 {
+        let mut val = 0.0;
+        if let Some(b) = self.brain {
+            sample_volume(self.g, self.io.err, b, v[0], v[1], v[2], &mut val);
+        }
+        val as f32
+    }
+}
+
 /// `MRIcomputeLabelNormal(mri_aseg, x0, y0, z0, label, whalf, &nx, &ny, &nz, use_abs)`: over the
 /// voxels of `label` in the window of `whalf` voxels around the point (the boundary index tables
 /// repeat the edge), each of the six face neighbours of another label adds its direction (its
 /// absolute value with `use_abs`); the mean, scaled to length 1 (0 where no edge was found).
-#[allow(clippy::too_many_arguments)]
-pub fn compute_label_normal(
-    g: &mut Globals,
-    err: &mut dyn Write,
-    mri_aseg: &Mri,
-    x0: i32,
-    y0: i32,
-    z0: i32,
+/// `dims` is the volume's extent.
+pub fn compute_label_normal<S: Reads>(
+    s: &mut S,
+    dims: [i32; 3],
+    p: [i32; 3],
     label: i32,
     whalf: i32,
     use_abs: bool,
-) -> Result<[f64; 3], Fatal> {
-    // `mri->xi[i]` (the tables' edges, 500 voxels away, are never reached from a voxel whose
+) -> [f64; 3] {
+    // `mri->xi[i]` (the tables' ends, 500 voxels away, are never reached from a voxel whose
     // label was read)
-    let clamp = |i: i32, n: i32| i.clamp(0, (n - 1).max(0));
-    let (w, h, d) = (mri_aseg.vg.width, mri_aseg.vg.height, mri_aseg.vg.depth);
+    let clamp = |i: i32, a: usize| i.clamp(0, (dims[a] - 1).max(0));
     let mut n = [0.0f64; 3];
     let mut nvox = 0i32;
-    let mut at = |g: &mut Globals, x: i32, y: i32, z: i32| -> Result<i32, Fatal> {
-        let v = mri_get_vox_val(g, err, mri_aseg, x, y, z, 0, 0)?;
-        Ok(float_to_int(g, f64::from(v), "MRIcomputeLabelNormal"))
-    };
     for xk in -whalf..=whalf {
-        let xi = clamp(x0 + xk, w);
+        let xi = clamp(p[0] + xk, 0);
         for yk in -whalf..=whalf {
-            let yi = clamp(y0 + yk, h);
+            let yi = clamp(p[1] + yk, 1);
             for zk in -whalf..=whalf {
-                let zi = clamp(z0 + zk, d);
-                if at(g, xi, yi, zi)? != label {
+                let zi = clamp(p[2] + zk, 2);
+                if s.voxel(xi, yi, zi) != label {
                     continue;
                 }
-                for (dx, dy, dz) in [
-                    (-1, 0, 0),
-                    (0, -1, 0),
-                    (0, 0, -1),
-                    (0, 0, 1),
-                    (0, 1, 0),
-                    (1, 0, 0),
+                for d in [
+                    [-1, 0, 0],
+                    [0, -1, 0],
+                    [0, 0, -1],
+                    [0, 0, 1],
+                    [0, 1, 0],
+                    [1, 0, 0],
                 ] {
-                    let v = at(
-                        g,
-                        clamp(xi + dx, w),
-                        clamp(yi + dy, h),
-                        clamp(zi + dz, d),
-                    )?;
+                    let v = s.voxel(
+                        clamp(xi + d[0], 0),
+                        clamp(yi + d[1], 1),
+                        clamp(zi + d[2], 2),
+                    );
                     if v != label {
                         nvox += 1;
-                        for (s, c) in n.iter_mut().zip([dx, dy, dz]) {
-                            *s += f64::from(if use_abs { c.abs() } else { c });
+                        for (t, c) in n.iter_mut().zip(d) {
+                            *t += f64::from(if use_abs { c.abs() } else { c });
                         }
                     }
                 }
@@ -109,33 +270,17 @@ pub fn compute_label_normal(
         }
     }
     if nvox > 0 {
-        for s in &mut n {
-            *s /= f64::from(nvox);
+        for t in &mut n {
+            *t /= f64::from(nvox);
         }
     }
     let mag = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if mag > 0.0 {
-        for s in &mut n {
-            *s /= mag;
+        for t in &mut n {
+            *t /= mag;
         }
     }
-    Ok(n)
-}
-
-/// The label of the segmentation `d` millimetres from the vertex along `dir`
-/// (`MRISsurfaceRASToVoxelCached`, `MRIsampleVolumeType(SAMPLE_NEAREST)`, `nint`), and the voxel.
-#[allow(clippy::too_many_arguments)]
-fn label_at(
-    g: &mut Globals,
-    sg: &mut SurfGlobals,
-    io: &mut Io,
-    mris: &Mris,
-    seg: &Mri,
-    p: [f64; 3],
-) -> Result<(i32, [f64; 3]), Fatal> {
-    let v = mris_surface_ras_to_voxel_cached(g, sg, io, mris, seg, p[0], p[1], p[2])?;
-    let (_, val) = sample_volume_nearest(g, io.err, seg, v[0], v[1], v[2]);
-    Ok((nint(g, val), v))
+    n
 }
 
 /// The point `d` millimetres outward along the vertex's normal, in `double`.
@@ -264,61 +409,96 @@ pub fn rip_midline(
         None => -1,
     };
     let nv = usize::try_from(mris.nvertices).unwrap_or(0);
-    for vno in 0..nv {
+    let c = Case {
+        white: which == GRAY_WHITE,
+        fix_mtl,
+        contra_wm,
+        wm,
+        gm,
+        dims: [aseg.vg.width, aseg.vg.height, aseg.vg.depth],
+        name,
+    };
+    // each vertex's search on the run's threads, straight; the diagnostic vertex and one the
+    // general functions must decide afterwards
+    let straight = Straight::new(g, sg, io, mris, aseg, Some(brain))?;
+    let diag_vno = usize::try_from(g.gdiag_no).ok();
+    let reproduce = g.notices.reproduce();
+    let mut ctab_misses = 0usize;
+    let mut late = Vec::new();
+    let value = |mris: &Mris, vno: usize| -> Look {
         let v = mris.vertex(vno);
         if v.ripflag != 0 || v.marked2 > 0 {
-            mris.vertex_mut(vno).marked = 1;
-            continue;
+            return Look::Ripped;
         }
-        let diag = vno as i32 == g.gdiag_no;
-        if let Some(ct) = mris.ct.as_ref() {
-            let index = ctab_find_annotation(ct, v.annotation);
-            if diag {
-                let _ = writeln!(
-                    io.out,
-                    "vno {vno}: annotation {:x}, index {index}, EC {entorhinal}",
-                    v.annotation
-                );
-                diag_break();
+        let mut miss = false;
+        if let Some(ct) = mris.ct.as_ref()
+            && ctab_find_annotation(ct, v.annotation) == entorhinal
+        {
+            miss = entorhinal == -1;
+            if !miss || reproduce {
+                return Look::Entorhinal(miss);
             }
-            if index == entorhinal {
-                if index != -1 {
-                    continue;
-                }
-                g.notices.add(
-                    &FS_1549,
-                    "MRISripMidline: the annotation's colour table has no entorhinal: FreeSurfer takes every vertex whose colour the table does not hold for entorhinal and never freezes it",
-                );
-                if g.notices.reproduce() {
-                    continue;
-                }
-            }
-        } else if diag {
-            let _ = writeln!(
-                io.out,
-                "vno {vno}: annotation {:x}, index 0, EC {entorhinal}",
+        }
+        if Some(vno) == diag_vno {
+            return Look::Late(miss);
+        }
+        let Some(mut s) = straight.as_ref().map(Straight::again) else {
+            return Look::Late(miss);
+        };
+        let f = one_vertex(&mut s, &c, v, vno, &mut None);
+        if s.failed {
+            Look::Late(miss)
+        } else {
+            Look::Found(f, miss)
+        }
+    };
+    crate::par::map_store(g.threads, nv, mris, value, |mris, vno, l| match l {
+        Look::Ripped => mris.vertex_mut(vno).marked = 1,
+        Look::Entorhinal(miss) => ctab_misses += usize::from(miss),
+        Look::Late(miss) => {
+            ctab_misses += usize::from(miss);
+            late.push(vno);
+        }
+        Look::Found(f, miss) => {
+            ctab_misses += usize::from(miss);
+            f.store(mris.vertex_mut(vno));
+        }
+    });
+    for vno in late {
+        let mut log = (Some(vno) == diag_vno).then(String::new);
+        if let Some(l) = log.as_mut() {
+            let v = mris.vertex(vno);
+            let index = mris
+                .ct
+                .as_ref()
+                .map_or(0, |ct| ctab_find_annotation(ct, v.annotation));
+            l.push_str(&format!(
+                "vno {vno}: annotation {:x}, index {index}, EC {entorhinal}\n",
                 v.annotation
-            );
+            ));
+            diag_break();
         }
-        let f = one_vertex(
-            g, sg, io, mris, aseg, brain, vno, which, fix_mtl, contra_wm, wm, gm, diag, name,
-        )?;
-        let v = mris.vertex_mut(vno);
-        if f.marked2 {
-            v.marked2 = 1;
+        let mut s = General {
+            g,
+            sg,
+            io,
+            mris,
+            seg: aseg,
+            brain: Some(brain),
+            fatal: None,
+        };
+        let f = one_vertex(&mut s, &c, mris.vertex(vno), vno, &mut log);
+        if let Some(e) = s.fatal {
+            return Err(e);
         }
-        if f.val2 {
-            v.val2 = 1.0;
-        }
-        if let Some(x) = f.val {
-            v.val = x;
-        }
-        if f.val.is_some() || f.d0 {
-            v.d = 0.0;
-        }
-        if f.marked {
-            v.marked = 1;
-        }
+        let _ = io.out.write_all(log.unwrap_or_default().as_bytes());
+        f.store(mris.vertex_mut(vno));
+    }
+    if ctab_misses > 0 {
+        g.notices.add(
+            &FS_1549,
+            format!("MRISripMidline: the annotation's colour table has no entorhinal: FreeSurfer takes the {ctab_misses} vertices whose colour the table does not hold for entorhinal and never freezes them"),
+        );
     }
     let gv = usize::try_from(g.gdiag_no).ok().filter(|&n| n < nv);
     if let Some(n) = gv {
@@ -429,80 +609,103 @@ pub fn rip_midline(
     Ok(NO_ERROR)
 }
 
-/// The three searches of [`rip_midline`] for one unripped vertex (its position and normal are
-/// read, nothing is stored).
-#[allow(clippy::too_many_arguments)]
-fn one_vertex(
-    g: &mut Globals,
-    sg: &mut SurfGlobals,
-    io: &mut Io,
-    mris: &Mris,
-    aseg: &Mri,
-    brain: &Mri,
-    vno: usize,
-    which: i32,
+/// What a vertex's look gives [`rip_midline`]'s loop (the flag: FS-1549's vertex).
+enum Look {
+    Ripped,
+    Entorhinal(bool),
+    Late(bool),
+    Found(Freeze, bool),
+}
+
+/// [`rip_midline`]'s fixed values.
+struct Case {
+    white: bool,
     fix_mtl: bool,
     contra_wm: i32,
     wm: i32,
     gm: i32,
-    diag: bool,
+    dims: [i32; 3],
     name: fn(i32) -> &'static str,
-) -> Result<Freeze, Fatal> {
-    let white = which == GRAY_WHITE;
-    let v = mris.vertex(vno);
-    let mut f = Freeze::default();
-    // the brain's intensity at the vertex itself, as `v->val` keeps it (the segmentation's
-    // voxel, read in the brain's volume)
-    let mut at_vertex: Option<f32> = None;
-    let mut here = |g: &mut Globals, sg: &mut SurfGlobals, io: &mut Io| -> Result<f32, Fatal> {
-        if let Some(x) = at_vertex {
-            return Ok(x);
+}
+
+impl Freeze {
+    fn store(&self, v: &mut Vertex) {
+        if self.marked2 {
+            v.marked2 = 1;
         }
-        let [x, y, z] = vertex_to_voxel(g, sg, io, mris, v, aseg)?;
-        let mut val = 0.0;
-        sample_volume(g, io.err, brain, x, y, z, &mut val);
-        at_vertex = Some(val as f32);
-        Ok(val as f32)
+        if self.val2 {
+            v.val2 = 1.0;
+        }
+        if let Some(x) = self.val {
+            v.val = x;
+        }
+        if self.val.is_some() || self.d0 {
+            v.d = 0.0;
+        }
+        if self.marked {
+            v.marked = 1;
+        }
+    }
+}
+
+/// The three searches of [`rip_midline`] for one unripped vertex (its position and normal are
+/// read, nothing is stored); `log` takes the diagnostic vertex's lines.
+fn one_vertex<S: Reads>(
+    s: &mut S,
+    c: &Case,
+    v: &Vertex,
+    vno: usize,
+    log: &mut Option<String>,
+) -> Freeze {
+    let white = c.white;
+    let mut f = Freeze::default();
+    let lesion = |label: i32| label == cma::Left_Lesion || label == cma::Right_Lesion;
+    // the segmentation's voxel of the vertex itself (`MRISvertexToVoxel`)
+    let own = [f64::from(v.x), f64::from(v.y), f64::from(v.z)];
+    // the brain's intensity at the vertex itself, as `v->val` keeps it (the segmentation's voxel,
+    // read in the brain's volume)
+    let mut at_vertex: Option<f32> = None;
+    let mut here = |s: &mut S| -> f32 {
+        *at_vertex.get_or_insert_with(|| {
+            let (_, p) = s.label(own);
+            s.brain(p)
+        })
+    };
+    let dist_line = |log: &mut Option<String>, d: f64, label: i32| {
+        if let Some(l) = log.as_mut() {
+            l.push_str(&format!(
+                "vno {vno}: dist {} - {} ({label})\n",
+                f22(d),
+                (c.name)(label)
+            ));
+        }
     };
 
     // outward
     for k in 0..=4 {
         let d = f64::from(k) * 0.5;
-        let (label, _) = label_at(g, sg, io, mris, aseg, outward(v, d))?;
-        if diag {
-            let _ = writeln!(
-                io.out,
-                "vno {vno}: dist {} - {} ({label})",
-                f22(d),
-                name(label)
-            );
-            diag_break();
-        }
-        if d > 0.0 && label == gm {
+        let (label, _) = s.label(outward(v, d));
+        dist_line(log, d, label);
+        if d > 0.0 && label == c.gm {
             break;
         }
-        let lesion = label == cma::Left_Lesion || label == cma::Right_Lesion;
-        if beside_midline(label, contra_wm, white)
-            || (white && (lesion || HYPO.contains(&label)))
-            || (fix_mtl && (cma::is_hippo(label) || cma::is_amygdala(label)))
+        if beside_midline(label, c.contra_wm, white)
+            || (white && (lesion(label) || HYPO.contains(&label)))
+            || (c.fix_mtl && (cma::is_hippo(label) || cma::is_amygdala(label)))
         {
-            if lesion || cma::is_wmsa(label) {
+            if lesion(label) || cma::is_wmsa(label) {
                 f.marked2 = true;
             }
-            f.val = Some(here(g, sg, io)?);
+            f.val = Some(here(s));
             f.marked = true;
         }
     }
-
-    if diag {
-        let [x, y, z] = vertex_to_voxel(g, sg, io, mris, v, aseg)?;
-        let (_, val) = sample_volume_nearest(g, io.err, aseg, x, y, z);
-        if cma::is_putamen(nint(g, val)) {
-            let _ = writeln!(
-                io.out,
-                "vno={vno}, putamen label: running compute_label_normal"
-            );
-        }
+    if let Some(l) = log.as_mut()
+        && cma::is_putamen(s.label(own).0)
+    {
+        l.push_str(&format!(
+            "vno={vno}, putamen label: running compute_label_normal\n"
+        ));
     }
 
     // inward, for the white surface: the lesions, and the putamen, the accumbens and the claustrum
@@ -510,38 +713,26 @@ fn one_vertex(
     if white {
         for k in 0..=4 {
             let d = f64::from(k) * 0.5;
-            let (label, [xv, yv, zv]) = label_at(g, sg, io, mris, aseg, inward(v, d))?;
-            if diag {
-                let _ = writeln!(
-                    io.out,
-                    "vno {vno}: dist {} - {} ({label})",
-                    f22(-d),
-                    name(label)
-                );
-                diag_break();
-            }
-            if d < 1.0
-                && (label == cma::Left_Lesion
-                    || label == cma::Right_Lesion
-                    || cma::is_wmsa(label))
-            {
+            let (label, p) = s.label(inward(v, d));
+            dist_line(log, -d, label);
+            if d < 1.0 && (lesion(label) || cma::is_wmsa(label)) {
                 f.marked = true;
                 f.marked2 = true;
             }
             if cma::is_putamen(label) || cma::is_accumbens(label) || cma::is_claustrum(label) {
                 let [nx, ny, nz] =
-                    compute_label_normal(g, io.err, aseg, xv as i32, yv as i32, zv as i32, label, 3, true)?;
+                    compute_label_normal(s, c.dims, p.map(|x| x as i32), label, 3, true);
                 if nx.abs() > ny.abs() && nx.abs() > nz.abs() {
                     let what = if cma::is_accumbens(label) {
                         f.d0 = true;
                         "accumbens on midline"
                     } else {
-                        f.val = Some(here(g, sg, io)?);
+                        f.val = Some(here(s));
                         "putamen/claustrum in insula"
                     };
                     f.marked = true;
-                    if diag {
-                        let _ = writeln!(io.out, "marking vertex {vno} as adjacent to {what}");
+                    if let Some(l) = log.as_mut() {
+                        l.push_str(&format!("marking vertex {vno} as adjacent to {what}\n"));
                     }
                     break;
                 }
@@ -552,25 +743,21 @@ fn one_vertex(
     // inward, for both surfaces
     for k in 0..=4 {
         let d = f64::from(k) * 0.5;
-        let (label, _) = label_at(g, sg, io, mris, aseg, inward(v, d))?;
-        if d < 1.1 && (label == wm || label == gm) {
+        let (label, _) = s.label(inward(v, d));
+        if d < 1.1 && (label == c.wm || label == c.gm) {
             break;
         }
-        if which == GRAY_CSF
-            && d < 1.0
-            && (label == cma::Left_Lesion || label == cma::Right_Lesion || cma::is_wmsa(label))
-        {
+        if !white && d < 1.0 && (lesion(label) || cma::is_wmsa(label)) {
             f.val2 = true;
         }
-        if beside_midline(label, contra_wm, white)
-            || (white && d < 1.1 && cma::is_putamen(label))
+        if beside_midline(label, c.contra_wm, white) || (white && d < 1.1 && cma::is_putamen(label))
         {
             if (label == cma::Left_Lateral_Ventricle || label == cma::Right_Lateral_Ventricle)
                 && d > 1.0
             {
                 break;
             }
-            f.val = Some(here(g, sg, io)?);
+            f.val = Some(here(s));
             f.marked = true;
         }
     }
@@ -580,8 +767,7 @@ fn one_vertex(
         let (mut adjacent, mut total, mut nvox) = (false, 0, 0);
         for k in 0..=20 {
             let d = f64::from(k) * 0.5;
-            let p = [f64::from(v.x), f64::from(v.y), f64::from(v.z) + d];
-            let (label, _) = label_at(g, sg, io, mris, aseg, p)?;
+            let (label, _) = s.label([own[0], own[1], own[2] + d]);
             if cma::is_putamen(label) {
                 nvox += 1;
                 if d < 1.5 {
@@ -591,16 +777,13 @@ fn one_vertex(
             total += 1;
         }
         if adjacent && f64::from(nvox) / f64::from(total) > 0.5 {
-            let [x, y, z] = vertex_to_voxel(g, sg, io, mris, v, aseg)?;
-            let (_, val) = sample_volume_nearest(g, io.err, aseg, x, y, z);
-            let label = nint(g, val);
-            let [nx, ny, nz] =
-                compute_label_normal(g, io.err, aseg, x as i32, y as i32, z as i32, label, 3, true)?;
+            let (label, p) = s.label(own);
+            let [nx, ny, nz] = compute_label_normal(s, c.dims, p.map(|x| x as i32), label, 3, true);
             if ny > 0.0 && ny.abs() > nx.abs() && ny.abs() > nz.abs() {
-                f.val = Some(here(g, sg, io)?);
+                f.val = Some(here(s));
                 f.marked = true;
             }
         }
     }
-    Ok(f)
+    f
 }

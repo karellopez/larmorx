@@ -11,10 +11,10 @@
 //! vertex only. The printed means are sums FreeSurfer takes in a thread-dependent order; the port
 //! takes them in vertex order.
 //!
-//! Speed (the same numbers): the smoothing weights of the directional derivative depend on the
-//! scale alone, so each scale's are made once ([`Weights`]) instead of at every sample; the
-//! volumes are read through [`VolumeSampler`]; a volume that is not of bytes is not copied
-//! (FreeSurfer's copy equals it).
+//! Speed (the same numbers): the directional derivative is fs.volume's [`LineDerivative`], which
+//! makes a scale's weights once and reads a volume of bytes straight; the values at a step's
+//! points are kept for the next step, whose points they mostly are bit for bit ([`Memo`]); a
+//! volume that is not of bytes is not copied (FreeSurfer's copy equals it).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mris-place-surface.md`): FS-1551 (more than 1,000 samples along a
@@ -30,7 +30,6 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_break};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{mul_rows4, rows4x4};
-use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{get_vm_peak, nint};
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
@@ -43,10 +42,11 @@ use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::props11::vertex_to_voxel;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
 use larmorx_freesurfer_surf::sras::{mris_load_ras2voxel_map, mris_make_ras2voxel_map};
-use larmorx_freesurfer_volume::arith::{Pair, mri_replace_values};
+use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_replace_values};
 use larmorx_freesurfer_volume::cma::{is_lh_class, is_rh_class};
 use larmorx_freesurfer_volume::coords::index_not_in_volume;
 use larmorx_freesurfer_volume::deriv::sample_volume_derivative_scale;
+use larmorx_freesurfer_volume::linederiv::LineDerivative;
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume};
 
 /// `STEP_SIZE` (`utils/mrisurf_mri.cpp`): the step of the search along the normal, in mm.
@@ -110,52 +110,6 @@ pub struct BorderArgs {
     pub verbose: bool,
 }
 
-/// One scale of `MRIsampleVolumeDerivativeScale`: its steps' distances and Gaussian weights and
-/// their sums, which no sample changes.
-struct Weights {
-    sigma: f64,
-    /// (distance, weight) per step
-    steps: Vec<(f64, f64)>,
-    ktotal: f64,
-    /// `len / ktotal`, doubled
-    len2: f64,
-}
-
-impl Weights {
-    /// `None` for a scale whose weights are not all finite (the general function decides).
-    fn new(libm: &Libm, sigma: f64) -> Option<Weights> {
-        let step = if 0.25 >= sigma / 5.0 { 0.25 } else { sigma / 5.0 };
-        let last = if 2.0 * sigma >= step { 2.0 * sigma } else { step };
-        if !last.is_finite() {
-            return None;
-        }
-        let fz = sigma.abs() < f64::from(f32::EPSILON);
-        let (mut ktotal, mut len) = (0.0f64, 0.0f64);
-        let mut steps = Vec::new();
-        let mut dist = step;
-        while dist <= last {
-            let k = if fz {
-                1.0
-            } else {
-                libm.exp((-dist * dist) / (2.0 * sigma * sigma))
-            };
-            if !k.is_finite() {
-                return None;
-            }
-            ktotal += k;
-            len += dist;
-            steps.push((dist, k));
-            dist += step;
-        }
-        Some(Weights {
-            sigma,
-            steps,
-            ktotal,
-            len2: 2.0 * (len / ktotal),
-        })
-    }
-}
-
 /// How the search reads the volumes: straight ([`Fast`]) or through the general functions with
 /// the program's state ([`General`]).
 trait Sampling {
@@ -174,10 +128,9 @@ trait Sampling {
 /// then searched again through it).
 struct Fast<'a> {
     brain: (&'a Mri, VolumeSampler<'a>),
-    tmp: (&'a Mri, VolumeSampler<'a>),
     mask: Option<(&'a Mri, VolumeSampler<'a>)>,
     seg: Option<(&'a Mri, VolumeSampler<'a>)>,
-    weights: &'a [Weights],
+    scales: &'a [LineDerivative<'a>],
     sign: f64,
     failed: Cell<bool>,
 }
@@ -204,35 +157,19 @@ impl Sampling for Fast<'_> {
 
     #[inline]
     fn deriv(&self, p: [f64; 3], n: [f32; 3], sigma: f64) -> f64 {
-        let Some(w) = self.weights.iter().find(|w| w.sigma == sigma) else {
-            self.failed.set(true);
-            return 0.0;
-        };
-        let mri = self.tmp.0;
-        // the point clamped into the volume
-        let c = |v: f64, n: i32| {
-            let v = if v >= f64::from(n) {
-                f64::from(n) - 1.0
-            } else {
-                v
-            };
-            if v < 0.0 { 0.0 } else { v }
-        };
-        let (x, y, z) = (
-            c(p[0], mri.vg.width),
-            c(p[1], mri.vg.height),
-            c(p[2], mri.vg.depth),
-        );
-        let (dx, dy, dz) = (f64::from(n[0]), f64::from(n[1]), f64::from(n[2]));
-        let (mut vp, mut vm) = (0.0f64, 0.0f64);
-        for &(d, k) in &w.steps {
-            let (ex, ey, ez) = (d * dx, d * dy, d * dz);
-            vp += k * self.read(&self.tmp, x + ex, y + ey, z + ez);
-            vm += k * self.read(&self.tmp, x - ex, y - ey, z - ez);
+        let n = n.map(f64::from);
+        match self
+            .scales
+            .iter()
+            .find(|l| l.sigma() == sigma)
+            .and_then(|l| l.at(p, n))
+        {
+            Some(v) => v * self.sign,
+            None => {
+                self.failed.set(true);
+                0.0
+            }
         }
-        vm /= w.ktotal;
-        vp /= w.ktotal;
-        (vp - vm) / w.len2 * self.sign
     }
 
     fn seg(&self, p: [f64; 3]) -> Option<i32> {
@@ -567,10 +504,7 @@ impl Search<'_> {
                 );
                 break;
             }
-            tell!(
-                log,
-                "vno={vno} depth bracket not defined, increasing sigma"
-            );
+            tell!(log, "vno={vno} depth bracket not defined, increasing sigma");
             sigma *= 2.0;
         }
         if inward_dist > 0.0 && outward_dist < 0.0 {
@@ -606,16 +540,17 @@ impl Search<'_> {
         let mut count = 0usize;
         let mut next_val = 0.0f64;
         let mut dist = inward_dist as f32;
+        let (mut vals, mut mags) = (Memo::new(), Memo::new());
         while f64::from(dist) <= outward_dist {
             let d64 = f64::from(dist);
             let p0 = self.at(v, dist);
-            let val = s.brain(p0);
+            let val = vals.get(p0, || s.brain(p0));
             count += 1;
             if keep {
                 samples.push((dist, val as f32));
             }
             let pm = self.at64(v, d64 - STEP_SIZE);
-            let previous_val = s.brain(pm);
+            let previous_val = vals.get(pm, || s.brain(pm));
             if previous_val < a.inside_hi && previous_val >= border_low {
                 tell!(
                     log,
@@ -629,9 +564,9 @@ impl Search<'_> {
                     min_val_dist = d64;
                 }
                 let pp = self.at64(v, d64 + STEP_SIZE);
-                let mut next_mag = s.deriv(pp, n, a.sigma);
-                let previous_mag = s.deriv(pm, n, a.sigma);
-                let mag = s.deriv(p0, n, a.sigma);
+                let mut next_mag = mags.get(pp, || s.deriv(pp, n, a.sigma));
+                let previous_mag = mags.get(pm, || s.deriv(pm, n, a.sigma));
+                let mag = mags.get(p0, || s.deriv(p0, n, a.sigma));
                 tell!(
                     log,
                     "vno={vno}  val = {}   prev = {}   next ={}",
@@ -640,10 +575,7 @@ impl Search<'_> {
                     g6(next_val)
                 );
                 if a.which == GRAY_WHITE && keep && val > previous_val && next_val > val {
-                    tell!(
-                        log,
-                        "vno={vno} breaking because val > prev && next > val"
-                    );
+                    tell!(log, "vno={vno} breaking because val > prev && next > val");
                     break;
                 }
                 if let Some(label) = s.seg(p0) {
@@ -672,7 +604,7 @@ impl Search<'_> {
                     }
                 }
                 if a.which == GRAY_CSF {
-                    next_val = s.brain(pp);
+                    next_val = vals.get(pp, || s.brain(pp));
                     if next_val < border_low {
                         next_mag = 0.0;
                         tell!(
@@ -798,12 +730,7 @@ impl Search<'_> {
             dist = (f64::from(dist) + STEP_SIZE) as f32;
         }
         r.many = count > MAX_SAMPLES;
-        tell!(
-            log,
-            "max_mag_dist {}, max_mag = {}",
-            g6(t.dist),
-            g6(t.mag)
-        );
+        tell!(log, "max_mag_dist {}, max_mag = {}", g6(t.dist), g6(t.mag));
         if keep {
             self.first_peak(&samples, &mut t, &mut r, border_low, log, vno);
         }
@@ -840,12 +767,20 @@ impl Search<'_> {
                 "vno={vno}, local max {}",
                 if t.local { "found" } else { "NOT found" }
             );
-            let val = if t.val < border_low { border_low } else { t.val };
+            let val = if t.val < border_low {
+                border_low
+            } else {
+                t.val
+            };
             r.target = Some((val, t.dist));
         } else {
             tell!(log, "vno={vno}, could not find border value");
             if min_val < 1000.0 {
-                let val = if min_val < border_low { border_low } else { min_val };
+                let val = if min_val < border_low {
+                    border_low
+                } else {
+                    min_val
+                };
                 r.min_val = Some((val, min_val_dist));
             } else {
                 tell!(
@@ -1014,6 +949,38 @@ impl Search<'_> {
     }
 }
 
+/// The last values read at the search's points, by the point's voxel: a step's points are most
+/// often the next step's, bit for bit (the ring keeps the last four).
+struct Memo {
+    keys: [[u64; 3]; 4],
+    vals: [f64; 4],
+    next: usize,
+}
+
+impl Memo {
+    fn new() -> Memo {
+        Memo {
+            // (no voxel has these bits: a NaN no arithmetic makes)
+            keys: [[0x7ff4_dead_beef_0002; 3]; 4],
+            vals: [0.0; 4],
+            next: 0,
+        }
+    }
+
+    #[inline]
+    fn get(&mut self, p: [f64; 3], read: impl FnOnce() -> f64) -> f64 {
+        let key = p.map(f64::to_bits);
+        if let Some(i) = self.keys.iter().position(|k| *k == key) {
+            return self.vals[i];
+        }
+        let v = read();
+        self.keys[self.next] = key;
+        self.vals[self.next] = v;
+        self.next = (self.next + 1) % 4;
+        v
+    }
+}
+
 /// The target of a vertex's search so far.
 #[derive(Clone, Copy)]
 struct Target {
@@ -1089,13 +1056,11 @@ pub fn compute_border_values(
         a.vno_stop = mris.nvertices;
     }
     if verbose {
-        let _ = writeln!(
-            io.out,
-            "  vno start={}, stop={}",
-            a.vno_start, a.vno_stop
-        );
+        let _ = writeln!(io.out, "  vno start={}, stop={}", a.vno_start, a.vno_stop);
     }
-    let gv = usize::try_from(g.gdiag_no).ok().filter(|&n| n > 0 && n < nv);
+    let gv = usize::try_from(g.gdiag_no)
+        .ok()
+        .filter(|&n| n > 0 && n < nv);
     if let Some(n) = gv {
         let v = mris.vertex(n);
         let f = |x: f32| g6(f64::from(x));
@@ -1118,10 +1083,7 @@ pub fn compute_border_values(
         if verbose {
             let _ = io.out.write_all(b"Replacing 255s with 0s\n");
         }
-        match mri_replace_values(g, io.out, io.err, Pair::New(mri_brain), 255.0, 0.0)? {
-            Ret::New(m) => Some(m),
-            _ => None,
-        }
+        no_255(g, io, mri_brain)?
     } else {
         None
     };
@@ -1131,14 +1093,7 @@ pub fn compute_border_values(
     let map = mris_make_ras2voxel_map(g, io, mri_brain, mris)?;
     let Some(rows) = map.sras2vox.as_ref().and_then(rows4x4) else {
         // no matrix: the product ends the program with its own message at the first vertex
-        larmorx_freesurfer_surf::sras::mris_use_ras2voxel_map(
-            g,
-            io,
-            &mut { map },
-            0.0,
-            0.0,
-            0.0,
-        )?;
+        larmorx_freesurfer_surf::sras::mris_use_ras2voxel_map(g, io, &mut { map }, 0.0, 0.0, 0.0)?;
         return Ok(NO_ERROR);
     };
 
@@ -1159,27 +1114,26 @@ pub fn compute_border_values(
         name,
     };
     let libm = Libm::quiet(g.mode());
-    let mut weights = Vec::new();
+    let mut scales = Vec::new();
     let mut s = a.sigma;
-    while s <= 10.0 * a.sigma && weights.len() < 8 {
-        match Weights::new(&libm, s) {
-            Some(w) => weights.push(w),
+    while s <= 10.0 * a.sigma && scales.len() < 8 {
+        match LineDerivative::new(&libm, mri_tmp, s) {
+            Some(l) => scales.push(l),
             None => break,
         }
-        s *= 2.0;
-        if s == a.sigma {
+        if s == 0.0 {
             break;
         }
+        s *= 2.0;
     }
     let sampler = |m| VolumeSampler::new(m);
     let straight = match (
         sampler(mri_brain),
-        sampler(mri_tmp),
         mri_mask.map(sampler),
         mri_aseg.map(sampler),
     ) {
-        (Some(b), Some(t), m, s) if !matches!(m, Some(None)) && !matches!(s, Some(None)) => {
-            Some((b, t, m.flatten(), s.flatten()))
+        (Some(b), m, s) if !matches!(m, Some(None)) && !matches!(s, Some(None)) => {
+            Some((b, m.flatten(), s.flatten()))
         }
         _ => None,
     };
@@ -1195,13 +1149,12 @@ pub fn compute_border_values(
         if Some(vno) == diag_vno {
             return None;
         }
-        let (b, t, m, s) = straight?;
+        let (b, m, s) = straight?;
         let fast = Fast {
             brain: (mri_brain, b),
-            tmp: (mri_tmp, t),
             mask: mri_mask.zip(m),
             seg: mri_aseg.zip(s),
-            weights: &weights,
+            scales: &scales,
             sign,
             failed: Cell::new(false),
         };
@@ -1209,13 +1162,19 @@ pub fn compute_border_values(
         (!fast.failed.get()).then_some(r)
     };
     // values waiting for a vertex searched through the general functions keep the vertex order
-    par::map_store(g.threads, hi.saturating_sub(lo), mris, value, |mris, i, r| {
-        let vno = lo + i;
-        match r {
-            Some(r) => store(mris, vno, &r, local.as_deref_mut(), &mut c),
-            None => late.push(vno),
-        }
-    });
+    par::map_store(
+        g.threads,
+        hi.saturating_sub(lo),
+        mris,
+        value,
+        |mris, i, r| {
+            let vno = lo + i;
+            match r {
+                Some(r) => store(mris, vno, &r, local.as_deref_mut(), &mut c),
+                None => late.push(vno),
+            }
+        },
+    );
     for vno in late {
         let mut log: Log = (Some(vno) == diag_vno).then(String::new);
         if log.is_some() {
@@ -1286,8 +1245,16 @@ pub fn compute_border_values(
         // `x /= (float)n`, in double
         let mean_dist = sse::div64(c.dist, f64::from((c.total - c.missing) as f32));
         let mean_border = sse::div64(c.border, f(c.total));
-        let mean_in = if c.nin > 0 { c.inward / f(c.nin) } else { c.inward };
-        let mean_out = if c.nout > 0 { c.outward / f(c.nout) } else { c.outward };
+        let mean_in = if c.nin > 0 {
+            c.inward / f(c.nin)
+        } else {
+            c.inward
+        };
+        let mean_out = if c.nout > 0 {
+            c.outward / f(c.nout)
+        } else {
+            c.outward
+        };
         let pct = |n: i32, d: i32| f64::from(sse::div(100.0f32 * n as f32, d as f32));
         let line = format!(
             "mean border={}, {} ({}) missing vertices, mean dist {} [{} (%{})->{} (%{}))]\n%{} local maxima, %{} large gradients and %{} min vals, {} gradients ignored\n",
@@ -1332,6 +1299,25 @@ pub fn compute_border_values(
         let _ = io.out.flush();
     }
     Ok(NO_ERROR)
+}
+
+/// `MRIreplaceValues(mri_brain, NULL, 255, 0)` of a volume of bytes: one frame's buffer at once,
+/// several frames through the general function.
+fn no_255(g: &mut Globals, io: &mut Io, mri: &Mri) -> Result<Option<Mri>, Fatal> {
+    if mri.nframes == 1
+        && let Some(mut m) = mri_clone(g, io.out, io.err, mri, None)?.into_new()
+        && let (Some(from), Some(to)) = (mri.chunk.as_deref(), m.chunk.as_deref_mut())
+        && from.len() == to.len()
+        && mri.vox_per_row == m.vox_per_row
+        && VolumeSampler::new(mri).is_some()
+    {
+        for (t, &f) in to.iter_mut().zip(from) {
+            *t = if f == 255 { 0 } else { f };
+        }
+        return Ok(Some(m));
+    }
+    let r = mri_replace_values(g, io.out, io.err, Pair::New(mri), 255.0, 0.0)?;
+    Ok(r.into_new())
 }
 
 /// The loop's counts and sums.
@@ -1501,13 +1487,7 @@ pub fn rms_val_error(
         }
         let (rows, s) = (rows.as_ref()?, sampler.as_ref()?);
         let p = mul_rows4(rows, [v.x, v.y, v.z, 1.0]);
-        let val = s.try_sample(
-            mri,
-            f64::from(p[0]),
-            f64::from(p[1]),
-            f64::from(p[2]),
-            0,
-        )?;
+        let val = s.try_sample(mri, f64::from(p[0]), f64::from(p[1]), f64::from(p[2]), 0)?;
         let d = val - f64::from(v.val);
         Some(Some(d * d))
     };

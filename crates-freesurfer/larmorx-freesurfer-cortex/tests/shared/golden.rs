@@ -65,6 +65,7 @@ fn digest(path: &Path, volatile: &[&str]) -> String {
         return "absent".to_owned();
     };
     let b = match String::from_utf8(b) {
+        Ok(text) if text.starts_with("<?xml") => return digest_xml(&text),
         Ok(text) => steady(&text, volatile).into_bytes(),
         Err(e) => e.into_bytes(),
     };
@@ -89,6 +90,24 @@ fn digest(path: &Path, volatile: &[&str]) -> String {
         }
     } else {
         h.update(rest);
+    }
+    hex(h)
+}
+
+/// A GIFTI file's digest: without the values of its `UserName` and `Date`, and each command line's
+/// text from its version on.
+fn digest_xml(text: &str) -> String {
+    let mut h = Sha256::new();
+    let mut before = "";
+    for l in text.split_inclusive('\n') {
+        let name = before.trim();
+        // (a temporary surface's name, mris_convert --upsample's)
+        let temporary = l.split_once("MRISupsample.tmpsurf.").map(|x| x.0);
+        if name != "<Name><![CDATA[UserName]]></Name>" && name != "<Name><![CDATA[Date]]></Name>" {
+            let l = temporary.unwrap_or(l);
+            h.update(l.split("  ProgramVersion").next().unwrap_or(l));
+        }
+        before = l;
     }
     hex(h)
 }

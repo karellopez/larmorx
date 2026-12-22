@@ -4159,6 +4159,26 @@ defects! {
         "mri_cor2label ends with status 0 when its label or its binary overlay (--m) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
     FS_1961 = "FS-1961", "FreeSurfer", true,
         "mri_cor2label with a surface's name of 2,000 bytes or more aborts (a checked buffer); larmorx keeps the whole name by default (reproduce: the abort)";
+    FS_1962 = "FS-1962", "FreeSurfer", true,
+        "mris_convert crashes (signal 11) for an option whose value is missing at the end of the arguments (--da_num, --upsample, --to-surf, --vol-geom, -s and the options that end the program: --volume, --volume2, --area, --angle, --label2mask, --max-edge-stat, --to-curv); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1963 = "FS-1963", "FreeSurfer", true,
+        "mris_convert -c with an overlay that cannot be read writes zeros in its place and ends with status 0, after the reader's message; larmorx ends with a message and status 1 by default (reproduce: the zeros)";
+    FS_1964 = "FS-1964", "FreeSurfer", true,
+        "mris_convert ends with status 0 when its output cannot be written, after the writer's messages (a crash, signal 11, for the coordinates alone, -a); larmorx ends with status 1 by default (reproduce: FreeSurfer's end)";
+    FS_1965 = "FS-1965", "FreeSurfer", true,
+        "mris_convert --label crashes (signal 11) when the label cannot be read, and writes outside its memory for a vertex outside the surface; larmorx ends with a message and status 1 by default (reproduce: status 139; the vertex left out)";
+    FS_1966 = "FS-1966", "FreeSurfer", true,
+        "mris_convert --parcstats takes a line without a name and a number (an empty one too) with what the line before gave, or memory contents for the first; larmorx passes over it by default (reproduce: the line before)";
+    FS_1967 = "FS-1967", "FreeSurfer", true,
+        "mris_convert --splitgifti crashes (signal 11) for a GIFTI file without a surface that can be read; larmorx ends with the message of a surface that cannot be read and status 254 by default (reproduce: status 139)";
+    FS_1968 = "FS-1968", "FreeSurfer", true,
+        "mris_convert -p with a patch's name of 100 bytes or more writes outside a buffer, and with no two letters before the name's first dot reads memory before the name for the hemisphere; larmorx keeps the name and takes the letters there are (both modes)";
+    FS_1969 = "FS-1969", "FreeSurfer", true,
+        "mris_convert of a text into a paint file (.w) crashes (signal 11) for a text of fewer than two lines, and writes the vertex of the line before (memory contents for the first) for a line without one; larmorx ends with a message for the first by default (reproduce: status 139), the second noted in both modes (0 for the first)";
+    FS_1970 = "FS-1970", "FreeSurfer", true,
+        "mris_convert --angle of a surface whose volume geometry cannot be inverted reads a matrix that was not made and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1971 = "FS-1971", "FreeSurfer", true,
+        "mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name)";
 }
 
 /// The register entry with ID `id`.

@@ -12,7 +12,8 @@
 //! 3.5-06), `mris_curvature` (3.5-12), `mris_jacobian` (3.5-15), `mrisp_paint` (3.5-16),
 //! `mris_curvature_stats` (3.5-18), `mris_anatomical_stats` (3.5-20),
 //! `mri_brainvol_stats` (3.5-03), `mri_relabel_hypointensities` (3.5-01), `mris_label2annot` (3.5-21), `mri_surf2volseg`
-//! (3.5-02), `mri_cor2label` (3.5-05); `PROVENANCE.md` lists what each item translates
+//! (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22);
+//! `PROVENANCE.md` lists what each item translates
 //! (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
@@ -28,6 +29,7 @@ pub mod mri_relabel_hypointensities;
 pub mod mri_surf2volseg;
 pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
+pub mod mris_convert;
 pub mod mris_curvature;
 pub mod mris_curvature_stats;
 pub mod mris_jacobian;
@@ -81,5 +83,9 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_cor2label::main::NAME,
         run: mri_cor2label::main::run,
+    },
+    Program {
+        name: mris_convert::main::NAME,
+        run: mris_convert::main::run,
     },
 ];

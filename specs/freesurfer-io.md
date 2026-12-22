@@ -3344,10 +3344,11 @@ A control point is three `double`s.
   `label` in any case is read with `LabelRead` (no subject): no label: `MRIreadControlPoints: could
   not load label file <name>` (`ERROR_NOFILE`), nothing (the outputs untouched); else `count` the
   label's point count, `useRealRAS` 1 for scanner coordinates (else 0), the points its first
-  `count` places' x, y, z. Any other name: `useRealRAS` 0; with `DIAG_SHOW`, `reading control
+  `count` places' x, y, z (its `float`s as `double`s). Any other name: `useRealRAS` 0; with `DIAG_SHOW`, `reading control
   points from <name>...` (standard error); a file that does not open: `cannot open control point
   file` (`ERROR_BADPARM`, after `errno`'s text), nothing, `count` untouched. Lines by `fgetl` with a
-  199-byte buffer: each that gives three values to `%f %f %f` is a point; any other whose `%s %d`
+  199-byte buffer: each that gives three values to `%f %f %f` is a point (each value read as a `float`, then
+  kept as a `double`); any other whose `%s %d`
   gives two values with the word `useRealRAS` sets `useRealRAS` to the number (the last such line
   wins). `Reading <k> control points...` (standard error); `count` = k; the points in file order.
 - `MRIwriteControlPoints(points, count, useRealRAS, name)`: with `DIAG_SHOW`, `Writing control

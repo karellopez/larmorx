@@ -157,7 +157,7 @@ fn profile_rows(log: &mut String, table: &[[f64; 7]]) {
 
 impl<'a> Registration<'a> {
     /// The registration of `image`, whose voxels are of `mm` mm.
-    pub fn new(atlas: &'a Atlas, image: &'a Image, mm: [f64; 3]) -> Registration<'a> {
+    pub fn new(atlas: &Atlas, image: &'a Image, mm: [f64; 3]) -> Registration<'a> {
         let to_voxel = mat::inverse(&mat::frame(image.dims, mm)).unwrap_or(IDENTITY);
         let within = |l: &Lattice, h: f64| {
             let reach = [0, 1, 2].map(|a| {

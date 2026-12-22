@@ -74,3 +74,32 @@ marks of `mrisRemoveOverlappingDefects` would wrap (unreachable without passing 
 - `check.py`: recon-all's call and the overlap case, the official program against the port in `reproduce`, the same
   up to the port's stop (`lh.input` and `lh.defects` bit for bit); the overlap case without `reproduce`: 20 defects
   kept, FS-1545 noted.
+
+## 5. Part 2: the cuts and the patch helpers (relay 75)
+
+- `surface.cpp`'s `ExtractPatch`, `IncreaseEuler` and `CorrectTopology` are compiled into the program but never
+  called: the program cuts with `CutPatch` from `mris_topology.cpp`'s `MRISincreaseEuler` (part 3). Not translated;
+  nor `MRIPclone` (no caller) and `SurfaceToMRISwkr_old` (the `false ?` branch).
+- `CutLoop`'s `ASSERT` is `check()`: its expression is always evaluated (`LoopValid` re-marks faces, `IsSurfaceValid`
+  walks the surface) and a failure only prints `e` on standard output.
+- `_OverAlloc` (and `Clone`) copy vertices with `Vertex::operator=`, whose `AllocateFaces(fnum)` /
+  `AllocateVertices(vnum)` into fresh slots leave every copied list exactly as long as its count: `CutLoop` writes
+  past a count only on the new vertices (room for 6; each is shared by at most two loop faces: at most 5 neighbours
+  and 4 faces) and on `vn2` after `ExpandFaces(1)`/`ExpandVertices(1)`. The port indexes the same vectors (a write past
+  the room would panic, where FreeSurfer would overwrite the heap; none is reachable by that count).
+- `CutPatch` with a maximum face of 0 would draw seeds forever (`Random(0)` is 0 or -1, never below 0); its only
+  caller passes the patch's face count, so the port returns -1 there instead (no defect ID: unreachable).
+- `MRIPextractFromMRIS` allocates the patch with room for its corrections (`MRIPalloc(max_vertices, max_faces)`) and
+  then `MRISreallocVerticesAndFaces(mris_dst, nvertices, nfaces)` cuts the room back to the counts: the room that
+  `MRIStoSurface` gives the fixer's copy is the counts, and `CutLoop`'s `_OverAlloc` grows it. The maps' entries for
+  vertices and faces outside the patch are -1.
+- `MRISgetEulerNumber` sets every vertex's `vertices_topology[n].e` to `NULL` without freeing it (a leak), then
+  allocates and frees its own lists: after it, no vertex has an edge list. The port drops them (`None`).
+- `MRIScopyHeader` shares the source's `lta`, `SRASToTalSRAS_` and `TalSRASToSRAS_` (`free_transform = 0`); the port
+  copies them (as fs.surf's `MRISclone` does with `LTAcopy`); nothing writes through them.
+- Validation (relay 75): `topo_unit --cut` (CutPatch five times on the whole surface and on its first half of faces,
+  seeds drawn after `setRandomSeed(1234)`, the minimal-loop mode last) against `fs_topo_unit --cut`, every digest the
+  same on 39 surfaces (fsaverage4 lh.white and lh.sphere, fsaverage5 rh.pial, the 36 recorded `orig.nofix`; Euler
+  numbers 2 to -248); `topo_unit --patch` (the program's path to its defects, then every defect's patch extracted, each
+  loop cut, back to a FreeSurfer surface, duplicated and put back, without the fitness of part 3) against
+  `fs_topo_unit --patch` on the 36 recorded surfaces: see the probe's README for the result.

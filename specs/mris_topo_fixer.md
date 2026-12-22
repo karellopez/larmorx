@@ -142,6 +142,69 @@ between face centroids, smallest first; two fronts' race when it meets itself; t
 ordered) is compared by the unit probe only (its tie order is that of a binary heap with C++'s standard library's
 sift rules; the details come with part 2).
 
+## 4. A defect's patch and its loop cuts (part 2; the unit probe compares them)
+
+The correction of one defect (part 3 assembles it) works on a **patch**: the vertices whose defect mark is the
+defect's place plus 1 and the faces whose three corners have it.
+
+- **Euler number of a set of faces**: vertices (corners counted once) less edges (each pair of consecutive corners
+  counted once, both directions) plus faces (each counted once). For a defect: its faces as above; none: 0. As side
+  effects, every vertex's and face's mark ends 0 and the vertices' edge lists are dropped.
+- **The patch**: none when the defect has no vertex, when its faces' Euler number is 1, or when it is even (after
+  reporting an empty line, an empty line, ` Surface non Valid <euler>`, an empty line, an empty line). For `k = (1 -
+  euler) / 2` loops to cut, room for `nv + k (2 nv + 100)` vertices and `nf + k (4 nv + 150)` faces is allocated and
+  then the surface is cut back to exactly `nv` and `nf`; the vertices (in vertex order, their current positions) and
+  the faces (in face order, renumbered) copied, with the maps both ways (-1 where none); each face of the source
+  marked when it belongs to the defect. **Topology rebuilt**: every vertex unmarked; each vertex's faces in face
+  order with its corner in each; its neighbours in the order its faces' corners first meet them; the 2- and 3-ring
+  counts equal to the 1-ring count.
+- **The fixer's own copy** of a surface (§3) is made from the patch; **back to a FreeSurfer surface**: room as the
+  copy's, positions rounded to single precision, each face attached to its corners in face order (the missing edges
+  added), the topology completed, the normals and triangle properties computed, the positions saved as the original
+  ones. The header copied from the patch: type, hemisphere, centre, bounds, curvature range, total and original
+  areas, radius, transforms, the three poles, the volume geometry. The **duplicate** of a surface: a full copy, each
+  vertex's defect mark, original position and three values kept, its mark and rip flag 0.
+- **Putting the patch back**: room for the patch's new vertices and faces (numbered after the surface's, in the
+  patch's order); every patch vertex's position becomes the surface vertex's current and original position; every
+  patch face's corners mapped; the topology rebuilt as above.
+
+**A loop cut** (the fixer's surface; a loop is a closed list of faces, from the loop finder):
+
+1. The disk: by the loop's face count `n` below 10, 14, 20 (or, for the small-disk mode the program uses, below 40, 80,
+   120): disk 0, 1, 2, else 3 (§3). The loop's validity is checked (its failure, as every check below, prints `e` on
+   standard output and the cut goes on). Every face unmarked, the loop's faces marked; every vertex unmarked, its edge
+   states -1. Room grows (when short) to `2 n + 2 d_v` more vertices and `2 (2 n + d_f + d_r)` more faces (`d_v`,
+   `d_f`, `d_r`: the disk's vertices, faces and ring), the existing vertices' lists then exactly their size.
+2. For each loop face in order: its first edge (corner `k` to `k+1`, `k` = 0, 1, 2) across which the neighbour is
+   missing or not in the loop gives `a = v[k+2]`, `b = v[k]`, `c = v[k+1]`. Four points, each made once per edge and
+   shared with the adjacent loop face: `p1` two thirds of the way from `a` to `b` (that is `(2/3) a + (1 - 2/3) b` per
+   coordinate, double precision), `p2` from `a` to `c`, `p3` from `b` to `a`, `p4` from `c` to `a`; a new point has
+   room for 6 faces and 6 neighbours, the near corner its first neighbour, mark 1. Links: `p1`-`p2`, `p3`-`p4` and
+   `p3`->`c` (one way), `c`->`p3`. The face becomes (`a`, `p1`, `p2`); new faces (`b`, `c`, `p3`) and (`c`, `p4`,
+   `p3`), the corners' face lists updated (`b`'s and `c`'s entry for the face moved to the first new face; `c` also
+   gains the second).
+3. Each original corner's neighbour across a split edge becomes the split point. Two rings are walked: from the first
+   face's `p2` then `p1`, and from its `p3` then `p4`, each step to the first neighbour still marked 1 (marked 2 when
+   taken); each ring must have `n` points.
+4. Each ring is **knit** to a copy of the disk: the disk's vertices added at the ring's mean position (mark 4; the
+   disk's ring points renumbered), its faces and lists; then the band between the ring (`l` points) and the disk's ring
+   (`r` points): from positions 0, 0, while either walk has points left, a face along the disk's ring (corners
+   `ring[i mod l]`, `disk[j]`, `disk[j+1 mod r]`, stored in the order (`disk[j+1 mod r]`, `disk[j]`, `ring[i mod l]`))
+   when the ring walk is done, or neither is and `|r i - l (j + 1)| < |r (i + 1) - l j|`; else a face along the ring
+   (stored as (`disk[j mod r]`, `ring[i]`, `ring[i+1 mod l]`)); each face's first and last stored corners linked both
+   ways (appended to their lists).
+5. The marks of 4 spread twice to neighbours; vertices whose neighbour and face counts differ unmarked; the vertices
+   still marked 4 smoothed 150 times (§3's smoothing over a list); connectivity and Euler number recomputed; the
+   result's validity checked.
+
+**A patch cut** (`seed`, `max face`, `attempts`, `small disks`): nothing (result 0) when the Euler number is 1. The
+max face is the face count when negative or larger. Up to `attempts` (at least 1) tries: a seed face drawn as
+`nint(uniform(0, max face - 1))` from FreeSurfer's random generator (redrawn until below the max face; a given seed
+below it replaces the first draw); in the minimal-loop mode (seed -2) the shortest of the loops found from `attempts`
+seeds, else the loop(s) from the seed (§3's loop finder). No loop after the tries: -1. With two loops, a draw of
+`nint(uniform(0, 1))` picks the second when it is 1. The surface is cut along the loop; result -2 when it is no longer
+valid or its Euler number is not 2 more, else the seed face.
+
 ## 13. The defects (`larmorx_core::defects`)
 
 - **FS-1541** an option that takes a value, given last without it: the numeric ones (`-mri`, `-curv`, `-qcurv`,

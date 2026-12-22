@@ -528,7 +528,7 @@ fn localize_errors(
     }
     mean_sse /= n as f64;
     var_sse = var_sse / n as f64 - mean_sse * mean_sse;
-    let own = r.own_marks || !g.notices.reproduce();
+    let own = r.corrects(g, "FS-1664");
     // FreeSurfer's marks never survive: the corrected ones that do are what it loses
     let kept = |s: &Sphere| s.vertices.iter().filter(|v| v.val > 0.0).count();
     let mut lost = 0;

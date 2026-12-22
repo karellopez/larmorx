@@ -118,11 +118,19 @@ pub struct Run<'a, 'b> {
     pub hook: Option<UnitHook>,
     /// Their view of the template deformation's stages.
     pub surf_hook: Option<SurfHook>,
-    /// The sphere's own marks averaged whatever the mode (FS-1664; the unit checks of what
-    /// FreeSurfer never reaches).
-    pub own_marks: bool,
+    /// The defects corrected whatever the mode, by their IDs (FS-1661, FS-1663, FS-1664 only: the unit
+    /// checks of what FreeSurfer never reaches, and one correction's effect measured alone; empty in
+    /// the program).
+    pub corrected: Vec<String>,
     /// An input that is not conformed taken as it is (the golden cases' small heads).
     pub no_conform: bool,
+}
+
+impl Run<'_, '_> {
+    /// Whether the defect `id` is corrected in this run.
+    pub fn corrects(&self, g: &Globals, id: &str) -> bool {
+        !g.notices.reproduce() || self.corrected.iter().any(|d| d == id)
+    }
 }
 
 /// A unit check's view of a stage of the template deformation.
@@ -148,7 +156,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             dir: settings.dir.as_deref(),
             hook: None,
             surf_hook: None,
-            own_marks: false,
+            corrected: Vec::new(),
             no_conform: false,
         };
         match main(&mut g, &mut r, args) {

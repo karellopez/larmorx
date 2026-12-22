@@ -14,8 +14,8 @@
 
 | Call | FreeSurfer, ms | larmorx, ms | processor's time |
 |---|---|---|---|
-| `--inlta identity.nofile --src rawavg.mgz --trg orig.mgz --outlta out.lta --subject bert` | 111 | 3 | 40.9 times less |
-| `--src orig.mgz --trg orig.mgz --inxfm transforms/talairach.xfm --outlta out.lta --subject fsaverage --ltavox2vox` | 121 | 3 | 43.0 times less |
+| `--inlta identity.nofile --src rawavg.mgz --trg orig.mgz --outlta out.lta --subject bert` | 106 | 25 | 4.3 times less |
+| `--src orig.mgz --trg orig.mgz --inxfm transforms/talairach.xfm --outlta out.lta --subject fsaverage --ltavox2vox` | 102 | 35 | 2.9 times less |
 
 ## Thresholds
 
@@ -36,7 +36,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (00dfae12a4e2) |
+| larmorx | 0.1.0rc1 (2441f4bd0591) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

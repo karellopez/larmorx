@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_info: the clean room
 
-**1 case(s) fail.** 30 cases on the `standard` tier: 29 pass, 0 rejected by both, 0 expected divergences, 1 failures.
+**All cases agree.** 32 cases on the `standard` tier: 32 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_info (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_info, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-info --tier standard`
-- **Original programs:** 3657 runs: 0 from the oracle cache, 3657 run (3657 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 5414 runs: 0 from the oracle cache, 5414 run (5414 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 342 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
 
@@ -25,22 +25,14 @@
 |---|---|---|---|---|---|
 | defects | 1 | 1 | 0 | 0 | 0 |
 | lines | 9 | 9 | 0 | 0 | 0 |
-| random | 2 | 1 | 0 | 0 | 1 |
+| random | 4 | 4 | 0 | 0 | 0 |
 | recorded | 18 | 18 | 0 | 0 | 0 |
-
-## Failures
-
-### `random-standard`
-
-3000 seeded lines on seeded volumes
-
-- **3000 lines** (count = 2, threshold 0): '--width v1.mgz cut.mgz --rdc --cdc': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'; '--ori v3.mgh --p0 cut.mgz v1.mgz': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (00dfae12a4e2-dirty) |
+| larmorx | 0.1.0rc1 (2441f4bd0591-dirty) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -66,7 +58,9 @@ The clean room was written from `specs/mri_info.md` and runs of FreeSurfer's pro
 | `diagnostics` | pass | 2/2 | --diag-debug: the library's lines and the report's digits |
 | `defects` | pass | 1/1 | FS-1146, FS-1147, FS-1149 to FS-1152 |
 | `random-smoke` | pass | 2/2 | 150 seeded lines on seeded volumes |
-| `random-standard` | fail | 1/2 | 3000 seeded lines on seeded volumes |
+| `random-standard` | pass | 2/2 | 3000 seeded lines on seeded volumes |
+| `damaged-smoke` | pass | 2/2 | 40 seeded volumes damaged after their voxels |
+| `damaged-standard` | pass | 2/2 | 500 seeded volumes damaged after their voxels |
 | `recon-all-ds000005-sub-01-classic` | pass | 10/10 | recon-all's calls on a recorded head |
 | `recon-all-ds000005-sub-01-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
 | `recon-all-ds000005-sub-01-v8` | pass | 10/10 | recon-all's calls on a recorded head |

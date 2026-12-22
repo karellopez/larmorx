@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mri_make_uchar: the clean room
 
-**1 case(s) fail.** 25 cases on the `standard` tier: 24 pass, 0 rejected by both, 0 expected divergences, 1 failures.
+**All cases agree.** 25 cases on the `standard` tier: 25 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_make_uchar (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_make_uchar, run beside larmorx in a folder made for the case
@@ -29,22 +29,14 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | lines | 5 | 5 | 0 | 0 | 0 |
-| random | 2 | 1 | 0 | 0 | 1 |
+| random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 18 | 18 | 0 | 0 | 0 |
-
-## Failures
-
-### `random-standard`
-
-800 seeded volumes, transforms and options
-
-- **800 lines** (count = 1, threshold 0): '-f 0.006 r.mgz r.xfm r.mgz': default: files [] / ['r.mgz']
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (00dfae12a4e2-dirty) |
+| larmorx | 0.1.0rc1 (2441f4bd0591-dirty) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -65,7 +57,7 @@ The clean room was written from `specs/mri_make_uchar.md` and runs of FreeSurfer
 | `options` | pass | 2/2 | the percentiles, the radius, the two files |
 | `files` | pass | 2/2 | the inputs and outputs that cannot be read or written, and in place |
 | `random-smoke` | pass | 2/2 | 40 seeded volumes, transforms and options |
-| `random-standard` | fail | 1/2 | 800 seeded volumes, transforms and options |
+| `random-standard` | pass | 2/2 | 800 seeded volumes, transforms and options |
 | `calls-ds000005-sub-01-classic` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |
 | `calls-ds000005-sub-01-classic-1thread` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |

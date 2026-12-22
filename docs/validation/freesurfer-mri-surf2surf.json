@@ -1,0 +1,131 @@
+{
+ "tool": "mri_surf2surf",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.5-23 (mri_surf2surf, the whole program)",
+ "commit": "177ec04e4e8e",
+ "date": "2026-12-22",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 396
+   },
+   "fix": {
+    "SAME": 372,
+    "FIXED": 24
+   }
+  },
+  "default_notices": {
+   "FS-225": 4,
+   "FS-01": 14,
+   "FS-1916": 1,
+   "FS-1912": 1,
+   "FS-1911": 2,
+   "FS-1915": 1,
+   "FS-1919": 1,
+   "FS-1917": 2,
+   "FS-1924": 1,
+   "FS-357": 1,
+   "FS-986": 1,
+   "FS-1920": 2,
+   "FS-1921": 8,
+   "FS-1922": 1,
+   "FS-1923": 1,
+   "FS-1913": 1,
+   "FS-1918": 2
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "feeeca6a6623eabac19173d6020e9c4938fda50a0d47157fabfe8da974e39cbb",
+  "fix": "40e51fd8df39f9b11bc31fcb609215b57f18e0db8dd7142c2920a3bf9bf5ee74",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "mri_surf2surf",
+   "mode": "reproduce",
+   "larmorx_mib": 287.8,
+   "freesurfer_mib": 480.4
+  },
+  {
+   "case": "mri_surf2surf",
+   "mode": "fix",
+   "larmorx_mib": 287.2,
+   "freesurfer_mib": 480.4
+  }
+ ],
+ "speed": {
+  "bbregister's RMS": {
+   "1": {
+    "runs": 3,
+    "official_s": 3.28,
+    "port_s": 1.13
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 2.26,
+    "port_s": 0.87
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 2.42,
+    "port_s": 1.04
+   }
+  },
+  "thickness to ico 7": {
+   "1": {
+    "runs": 3,
+    "official_s": 4.73,
+    "port_s": 2.32
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 3.81,
+    "port_s": 1.7
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 3.84,
+    "port_s": 1.83
+   }
+  },
+  "thickness smoothed by 10 mm": {
+   "1": {
+    "runs": 3,
+    "official_s": 3.55,
+    "port_s": 2.22
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 2.63,
+    "port_s": 1.86
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 2.94,
+    "port_s": 2.23
+   }
+  },
+  "annotation to fsaverage5": {
+   "1": {
+    "runs": 3,
+    "official_s": 2.88,
+    "port_s": 1.08
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 3.07,
+    "port_s": 1.01
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 3.27,
+    "port_s": 1.31
+   }
+  }
+ },
+ "speed_load": "a first estimate, load average 56 to 64 from other work on the machine"
+}

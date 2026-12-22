@@ -62,7 +62,9 @@ def main() -> int:
     ]
     speed: dict[str, dict[str, dict]] = {}
     for r in json.loads(a.speed.read_text(encoding="utf-8")) if a.speed else []:
-        cell = speed.setdefault(f"{r['run']} {r['step']}", {}).setdefault(str(r["threads"]), {})
+        cell = speed.setdefault(
+            r["step"] if r["run"] == a.program else f"{r['run']} {r['step']}", {}
+        ).setdefault(str(r["threads"]), {})
         cell |= {"runs": len(r["port"]), "official_s": round(statistics.median(r["freesurfer"]), 2),
                  "port_s": round(statistics.median(r["port"]), 2)}  # fmt: skip
     golden = {
@@ -101,8 +103,12 @@ def main() -> int:
         "",
         f"- **Replica:** crates-freesurfer/larmorx-freesurfer-cortex ({say['where']}`; the larmorx-freesurfer program "
         f"(`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer {a.program} ...`).",
-        f"- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/{a.program}), and the calls recorded on "
-        "the six FreeSurfer reference heads (classic and v8 streams).",
+        f"- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/{a.program})"
+        + (
+            ", and the calls recorded on the six FreeSurfer reference heads (classic and v8 streams)."
+            if steps
+            else "."
+        ),
         "",
     ]
     if steps:

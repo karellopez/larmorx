@@ -177,6 +177,11 @@ allowedNegativeFaces:<m>) - correcting !!!!!!!!!!!!!!` and the surface everted (
 
 ## 5. The integration step and its terms
 
+**The areas' totals.** On a sphere `total_area` is the sphere's own area `4 π r²` (`specs/freesurfer-surfio.md` §38), whatever
+the faces' sum, and `orig_area` in the full unfolding is the total area of the **input** surface as read, before §2's
+scaling (**observed**; the original surface gives the faces' own original areas), so every scale below is a constant of
+the run.
+
 **The area terms** (in the gradient, after the distance term). The area scale: `orig_area ⊘ total_area` for a sphere
 or a parameterized sphere that is not a patch, else 1.
 
@@ -271,8 +276,10 @@ distance weight the second SSE reads distances that are gone: FreeSurfer crashes
 the spring's; the distance weight; with the show bit the parameters on standard error, with the write bit into the
 log; when the distance weight is not FZERO, `<nlarea|area|parea|spring>/dist = %2.3f` (float ratio) printed with the
 show bit and logged with the write bit. Then for `a = b, b/4, b/16, ...` (integer quarters) until `a` equals 0 (the
-smallest count): an integration with `a`; for `a > 0` with the line minimization, prints `taking momentum steps...`,
-10 momentum steps (an integration), then the line minimization again; the run's step count advanced by each. On a
+smallest count): an integration with `a`; **in the quick unfolding only (§6)**, for `a > 0` with the line minimization,
+prints `taking momentum steps...`, an integration of at most 10 momentum steps, then an integration with the line
+minimization once more, all with `a` (the full unfolding, §7, takes no momentum steps and prints no such line:
+**observed**, stated by the spec writer's relay 43); the run's step count advanced by each. On a
 sphere the integration's scale times `dt_decrease`, at least 1. The averages restored.
 
 ## 6. The quick spherical unfolding (`-q`, not `-L`)
@@ -300,7 +307,8 @@ complete.` and `unfolding took %2.2f hours`; with the write bit the hours, the s
    (`MRISunfold: Truncation on line 2321`), the parameters and the rings; with the show bit the rings on standard
    output and the parameters on standard error.
 2. Each pass: the current positions saved; the original positions' metric properties and their long-range distances
-   sampled (§140.1; the random generator: `-seed`); the current positions back, their metric properties; the
+   sampled (§140.1; the random generator: `-seed`; each vertex's list then holds its first **three** rings whole and
+   up to 8 of each ring 3 to 7 after them, ring 3's a second time: **observed**, 70 entries for a vertex of 5 neighbours); the current positions back, their metric properties; the
    momentum cleared. With `FS_MEASURE_DISTANCES` set: prints `outputting distance errors to distance.log...`, writes
    `distance.log` (for each unripped vertex and each unripped neighbour among its first `vtotal`: `%2.4f  %2.4f`, the
    original positions' distance — float differences squared and summed, the root in double stored as float — and the

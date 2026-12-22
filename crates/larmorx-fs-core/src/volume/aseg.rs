@@ -600,10 +600,8 @@ impl Process {
                         }
                         None => {}
                     }
-                    // below 0, or not below the extent (a NaN is not below it)
-                    let outside = |v: f32, n: f32| {
-                        v < 0.0 || v.partial_cmp(&n) != Some(std::cmp::Ordering::Less)
-                    };
+                    // below 0, or at or past the extent; a NaN is neither: it is sampled (observed)
+                    let outside = |v: f32, n: f32| v < 0.0 || v >= n;
                     if outside(x, wf) || outside(y, hf) || outside(z, df) {
                         continue;
                     }

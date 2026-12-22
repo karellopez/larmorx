@@ -383,8 +383,9 @@ impl Process {
     }
 
     /// `MatrixMultiplyD(m1, m2, m3)` (§2.5): the product accumulated in double. FS-15, FS-16.
-    /// An output that is also an input: pass a copy of that input as the input (FreeSurfer copies
-    /// it first, step 4) and the matrix itself as `m3`.
+    /// An output that is also an input: pass a copy of that input made by [`Process::matrix_copy`] as the
+    /// input (FreeSurfer copies it so first, step 4: a complex one with FS-14) and the matrix itself as
+    /// `m3`.
     pub fn matrix_multiply_d(
         &mut self,
         m1: Option<&Matrix>,

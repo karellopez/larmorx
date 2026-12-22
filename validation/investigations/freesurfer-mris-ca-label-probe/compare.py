@@ -18,7 +18,7 @@ The official program runs by name, one thread, ``FS_DISABLE_LANG=1``, through th
 the candidate in another folder, once per mode (``{mode}`` in its command line: ``reproduce``,
 FreeSurfer's results, then ``fix``, the default). Compared: the exit status, both streams (the
 candidate's ``larmorx:`` notice lines set apart) and every file the run leaves. Masked: the seconds the
-classification took, and the byte 0 FreeSurfer's error lines end with. No case gives the official program a diagnostic setting, nor ``-v`` a vertex above
+classification took, the time stamp and the byte 0 FreeSurfer's error lines end with. No case gives the official program a diagnostic setting, nor ``-v`` a vertex above
 0: its licence check then prints the licence file.
 
     python -P validation/investigations/freesurfer-mris-ca-label-probe/compare.py \\
@@ -187,6 +187,11 @@ COLOURS = [(25, 5, 25), (120, 70, 50), (75, 75, 75), (200, 20, 20), (20, 200, 20
            (220, 130, 150), (20, 120, 130)]  # fmt: skip
 
 
+#: Cases whose messages hold what the official program's memory held (an atlas without its colour table
+#: looked up, one cut inside it): their streams are not compared, nor their runs cached.
+MEMORY = {"big-no-table-aseg", "big-cut-table"}
+
+
 def annotation(i: int) -> int:
     r, g, b = COLOURS[i]
     return r + (g << 8) + (b << 16)
@@ -350,6 +355,10 @@ def status(code: int) -> int:
     return 128 - code if code < 0 else code
 
 
+def mask(text: str) -> str:
+    return re.sub(r"TimeStamp: \S+", "TimeStamp: T", re.sub(TOOK, "classification took T", text))
+
+
 def split_notices(text: str) -> tuple[str, list[str]]:
     keep, notes = [], []
     for ln in text.splitlines(keepends=True):
@@ -433,7 +442,8 @@ def main() -> int:
                     for i, x in enumerate(low)
                 ):
                     raise SystemExit("-v above 0 prints the licence file")
-                p = oracle_cache.run(["mris_ca_label", *args], env=dict(env), cwd=d, outputs=[d], policy=POLICY,
+                p = oracle_cache.run(["mris_ca_label", *args], env=dict(env), cwd=d, outputs=[d],
+                                     policy=POLICY.but_never("prints memory contents" if name in MEMORY else ""),
                                      timeout=1800, runner="mris-ca-label-probe",
                                      inputs=sorted(q for q in d.rglob("*") if q.is_file()))  # fmt: skip
             else:
@@ -444,7 +454,7 @@ def main() -> int:
             err = err.replace("\0", "")
             got[side] = (
                 status(p.returncode),
-                re.sub(TOOK, "classification took T", out),
+                mask(out),
                 err,
                 notes,
                 files_of(d, given),
@@ -454,7 +464,7 @@ def main() -> int:
             rc1, o1, e1, notes, f1 = got[mode]
             diffs = [] if rc0 == rc1 else [f"exit {rc0} vs {rc1}"]
             for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
-                if x != y:
+                if x != y and not (mode == "reproduce" and name in MEMORY):
                     xl, yl = x.splitlines(), y.splitlines()
                     n = next(
                         (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),

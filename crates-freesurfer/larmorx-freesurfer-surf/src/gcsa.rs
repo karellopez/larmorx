@@ -41,7 +41,7 @@ use larmorx_core::defects::{
     FS_1681, FS_1682, FS_1683, FS_1684, FS_1685, FS_1686, FS_1687, FS_1688,
 };
 use larmorx_core::math;
-use larmorx_freesurfer_core::cscan::Stream;
+use larmorx_freesurfer_core::cscan::{ERANGE, Stream};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f, format_double};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{
@@ -93,6 +93,8 @@ const DIRECTIONS: usize = 4;
 const BIG_AND_NEGATIVE: f64 = -10_000_000.0;
 /// `MIN_DET` (`gcsaFixSingularCovarianceMatrices`).
 const MIN_DET: f64 = 1e-7;
+/// `EDOM`.
+const EDOM: i32 = 33;
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
 const SEGFAULT: i32 = 139;
 
@@ -106,6 +108,17 @@ fn ln(reproduce: bool, x: f64) -> f64 {
         math::log_glibc(x)
     } else {
         math::log(x)
+    }
+}
+
+/// The `errno` the C library's `log(x)` sets, which FreeSurfer's next error message prints (0: none).
+fn ln_errno(x: f64) -> i32 {
+    if x == 0.0 {
+        ERANGE
+    } else if x < 0.0 {
+        EDOM
+    } else {
+        0
     }
 }
 
@@ -494,6 +507,8 @@ pub fn gcsa_read(
             let v_means = read(g, io)?;
             let m_cov = read(g, io)?;
             let (Some(v_means), Some(m_cov)) = (v_means, m_cov) else {
+                // (the error message just printed flushed standard output)
+                let _ = io.out.flush();
                 ends_early(g, io, fname, &format!("classifier node {vno}"))?;
                 return Ok(None);
             };
@@ -595,6 +610,8 @@ pub fn gcsa_read(
                         format!("GCSAread: {fname}: its colour table cannot be read (FreeSurfer crashes)"),
                     );
                     if g.notices.reproduce() {
+                        // (the reader's error message flushed standard output)
+                        let _ = io.out.flush();
                         return Err(crash());
                     }
                     log::error_printf(
@@ -1041,6 +1058,13 @@ fn classify(
         } else {
             math::exp(e)
         };
+        // (`errno`: `exp` of a finite number that gives 0, `sqrt` below 0)
+        if e == 0.0 && proj.is_finite() {
+            g.errno = ERANGE;
+        }
+        if class.det < 0.0 {
+            g.errno = EDOM;
+        }
         let plikelihood = div64(e, larmorx_freesurfer_core::sse::sqrt64(class.det));
         let p = mul64(f64::from(prior), plikelihood);
         ptotal = add64(ptotal, p);
@@ -1267,6 +1291,12 @@ impl Field<'_> {
             return Err(Fatal::Exit(1));
         };
         let d = mahalanobis(&class.means, inv, inputs, &mut self.x);
+        for x in [class.det, f64::from(self.gcsa.cps[c].prior)] {
+            let e = ln_errno(x);
+            if e != 0 {
+                g.errno = e;
+            }
+        }
         Ok(Some((c, -0.5 * f64::from(d) - class.half_log_det)))
     }
 
@@ -1564,8 +1594,9 @@ pub fn relabel_with_aseg(
 }
 
 /// [`relabel_with_aseg`] of a surface without a colour table (FS-1686): FreeSurfer's lookups print their
-/// error for every vertex and give no index, so no annotation changes, and each vertex in a
-/// structure of the midline counts as changed (an index its memory held); by default an error.
+/// error for every vertex and give no index, so no annotation changes; the count it prints then
+/// depends on what its memory held for the index (0 here: an index below 0, as when nothing is
+/// found). By default an error.
 fn relabel_without_table(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -1587,7 +1618,6 @@ fn relabel_without_table(
         )?;
         return Err(Fatal::Exit(1));
     }
-    let mut changed = 0;
     for vno in 0..nverts(mris) {
         if mris.vertex(vno).ripflag != 0 {
             continue;
@@ -1601,11 +1631,10 @@ fn relabel_without_table(
         say("CTABfindAnnotation");
         if is_cc(label) || is_lat_vent(label) || is_thalamus(label) || is_caudate(label) {
             say("CTABfindName");
-            say("CTABannotationAtIndex");
-            changed += 1;
+            say("CTABfindName");
         }
     }
-    let _ = writeln!(io.out, "{changed} labels changed using aseg");
+    let _ = writeln!(io.out, "0 labels changed using aseg");
     Ok(())
 }
 

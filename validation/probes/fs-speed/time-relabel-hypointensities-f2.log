@@ -1,0 +1,9 @@
+mar 22 dic 2026 18:17:19 CET
+load before: 45.49 49.53 48.08 35/1768 1207046
+binary: lxfs-final2, commit bf8807439
+TOTAL t1: 3 calls; FreeSurfer 45.09 s, port 32.76 s; every call faster True; exits ok True
+TOTAL t4: 3 calls; FreeSurfer 43.74 s, port 22.65 s; every call faster True; exits ok True
+TOTAL t8: 3 calls; FreeSurfer 42.74 s, port 18.36 s; every call faster True; exits ok True
+EXIT 0
+mar 22 dic 2026 18:27:42 CET
+load after: 39.01 51.09 49.06 31/1814 1426569

@@ -48,6 +48,16 @@ each ported file is audited for third-party code first).
 Third-party code in these files: none (their only borrowed piece, FreeSurfer's L-BFGS through `OpenDFPMin`, is
 fs.core's port of `numerics.cpp`, `fs_lbfgs.cpp` and VXL's netlib routine).
 
+### `mri_ca_label` (queue items 3.6-07 to 3.6-10, track A from relay 79)
+
+| FreeSurfer 8.2.0 | Here |
+|---|---|
+| `mri_ca_label/mri_ca_label.cpp` 55-252, `main` 253-1476, `get_option` 1484-2128, `usage_exit` 2133-2138, `preprocess` 2299-2372 (the options not ported yet: the module's header) | `src/mri_ca_label/main.rs` |
+| `mri_ca_label/mri_ca_label.cpp` `MRIcountNbhdLabels` 2251-2275 (fs.gca's `gcalabel.rs`), `distance_to_label`, `edit_hippocampus`, `edit_amygdala` 2374-3243 | `src/mri_ca_label/edit.rs` |
+| `mri_ca_label/mri_ca_label.cpp` `GCAremoveWMSA` 4495-4567 | `src/mri_ca_label/wmsa.rs` |
+| `mri_ca_label/mri_ca_label.cpp` `find_unlikely_voxels_in_region`, `change_unlikely_voxels`, `GCArelabelUnlikely` 4997-5310; `utils/gca.cpp` `GCAwindowPosteriorLogProbability` 6672-6693 | `src/mri_ca_label/unlikely.rs` |
+| `mri_ca_label/mri_ca_label.help.xml` | `src/mri_ca_label/mri_ca_label.help.xml` (unchanged) |
+
 ## Changes from the originals
 
 `mri_em_register`: the searches' grid points are evaluated on the run's threads (each on one thread, the

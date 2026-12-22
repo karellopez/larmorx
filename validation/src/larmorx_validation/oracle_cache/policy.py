@@ -417,12 +417,12 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: run again under the new keys), ``mris_fix_topology`` from relay 72 of track C (no cached run yet:
 #: its probe runs FreeSurfer's functions directly), ``mris_topo_fixer`` from relay 74 of track D (its
 #: probe's first runs, keyed without it, run again under the new keys), ``mris_autodet_gwstats``,
-#: ``mris_curvature``, ``mris_jacobian`` and ``mrisp_paint`` from relay 1 of track F (likewise), ``mri_watershed`` from
-#: relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
+#: ``mris_curvature``, ``mris_jacobian`` and ``mrisp_paint`` from relay 1 of track F (likewise),
+#: ``mri_watershed`` from relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
 #: ``talairach_afd``, ``mri_matrix_multiply``, ``fs_temp_dir``, ``avi2talxfm`` and
-#: ``extract_talairach_avi_QA.awk`` from relay 2 of track G and ``mris_ca_label`` from its relay 3 (from their
-#: probes' first runs), ``mris_volmask`` and ``mri_surf2surf`` from relay 4 of track G (``mris_volmask``'s probe's
-#: first runs, keyed without it, run again under the new keys).
+#: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
+#: ``mris_register`` from relay 78 of track C (as track F's), ``mris_ca_label`` from relay 3 of track G and
+#: ``mris_volmask`` and ``mri_surf2surf`` from its relay 4 (likewise).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -438,7 +438,9 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mergeseg",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_brainvol_stats",
     "mri_ca_normalize",
+    "mri_ca_label",
     "mri_ca_register",
     "mri_cc",
     "mri_concat",
@@ -458,22 +460,26 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_pretess",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_relabel_hypointensities",
     "mri_segment",
     "mri_segstats",
     "mri_surf2surf",
     "mri_tessellate",
     "mri_vol2vol",
-    "mri_watershed",
+    "mris_anatomical_stats",
     "mris_autodet_gwstats",
+    "mri_watershed",
     "mris_ca_label",
     "mris_calc",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
     "mris_jacobian",
+    "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",

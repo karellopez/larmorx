@@ -9,10 +9,10 @@
 
 #[path = "../shared/ball.rs"]
 mod ball;
-#[path = "../shared/golden.rs"]
-pub mod golden;
+#[path = "../shared/cases.rs"]
+pub mod cases;
 
-use golden::Golden;
+use cases::Golden;
 use larmorx_freesurfer_cortex::mris_volmask::main as program;
 
 /// The program's cases.
@@ -161,7 +161,7 @@ fn inputs() -> Vec<(String, Vec<u8>)> {
             }
         }
     }
-    out.push(("s/mri/aseg.mgz".to_owned(), golden::gz(&v)));
+    out.push(("s/mri/aseg.mgz".to_owned(), cases::gz(&v)));
     let table = "#No. Label Name:  R G B A\n0 Unknown 0 0 0 0\n2 White 245 245 245 0\n3 Cortex 205 62 78 0\n";
     out.push((
         "home/FreeSurferColorLUT.txt".to_owned(),

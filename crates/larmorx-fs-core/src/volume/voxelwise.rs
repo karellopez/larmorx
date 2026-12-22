@@ -198,27 +198,33 @@ impl Process {
             if m.voxels.is_none() {
                 self.no_voxels("mri_reshape")?;
             }
-            let size = m.bytes_per_vox as usize;
-            let bytes = if m.kind == types::LONG {
-                if self.mode().reproduce() {
-                    self.note(
-                        &FS_481,
-                        "mri_reshape: 64-bit voxels copied as 32-bit integers at their indices (the rest 0)",
-                    );
-                    4 * n
-                } else {
-                    self.note(
-                        &FS_481,
-                        "mri_reshape: 64-bit voxels copied whole (FreeSurfer copies 32-bit halves)",
-                    );
-                    size * n
-                }
-            } else {
-                size * n
-            };
+            let halves = m.kind == types::LONG && self.mode().reproduce();
+            if m.kind == types::LONG {
+                self.note(
+                    &FS_481,
+                    if halves {
+                        "mri_reshape: 64-bit voxels copied as 32-bit integers at their indices (the rest 0)"
+                    } else {
+                        "mri_reshape: 64-bit voxels copied whole (FreeSurfer copies 32-bit halves)"
+                    },
+                );
+            }
             if let (Some(a), Some(b)) = (m.voxels.as_ref(), out.voxels.as_mut()) {
-                let k = bytes.min(a.len()).min(b.len());
-                b[..k].copy_from_slice(&a[..k]);
+                if halves {
+                    // voxel k is the c-th 32-bit number of its row, in both shapes
+                    let at = |k: usize, w: usize| k / w * w * 8 + k % w * 4;
+                    let (from, to) = (w.max(1) as usize, nc.max(1) as usize);
+                    for k in 0..n {
+                        let (i, o) = (at(k, from), at(k, to));
+                        // (a volume given its frame just above has no voxels to copy)
+                        if let (Some(v), Some(to)) = (a.get(i..i + 4), b.get_mut(o..o + 4)) {
+                            to.copy_from_slice(v);
+                        }
+                    }
+                } else {
+                    let k = (m.bytes_per_vox as usize * n).min(a.len()).min(b.len());
+                    b[..k].copy_from_slice(&a[..k]);
+                }
             }
         }
         Ok(Some(out))

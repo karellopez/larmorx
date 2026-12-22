@@ -43,10 +43,15 @@ impl Process {
 
     /// The diagnostic print of §13 (with `Gdiag_no > 0` and the verbose bit).
     fn sras_diag(&mut self, head: &[u8], m: Option<&Matrix>) {
-        if self.gdiag_no > 0 && self.gdiag & DIAG_VERBOSE != 0 {
+        if self.surface_ras_prints() {
             self.put_out(head);
             self.matrix_print(Some(false), m, 5);
         }
+    }
+
+    /// Whether §13's matrices are printed as they are made.
+    pub(crate) fn surface_ras_prints(&self) -> bool {
+        self.gdiag_no > 0 && self.gdiag & DIAG_VERBOSE != 0
     }
 
     /// `surfaceRASFromVoxel_(vg)` (§13): the tkregister voxel-to-RAS matrix (the cache filled).

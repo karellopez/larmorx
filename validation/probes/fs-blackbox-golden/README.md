@@ -3,7 +3,7 @@
 **Closed to FreeSurfer clean-room implementers** (it runs the replica).
 
 The golden values and the validation records of the programs whose golden cases are built on
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/shared/golden.rs` and whose open probe on
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/shared/cases.rs` and whose open probe on
 `larmorx_validation.freesurfer.blackbox` (track G from relay 4 on: `mris_volmask`, ...).
 
 - `golden.py <example> <program>`: FreeSurfer 8.2.0's program on the port's golden inputs, the two values to record,

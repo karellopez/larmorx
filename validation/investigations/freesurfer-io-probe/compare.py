@@ -4889,10 +4889,10 @@ class Gen:
                 L.append(f"cra 0 {xs(t)} {k}")
             L.append(f"crt 0 {xs(t)}")
         big = [
-            # FS-420: sizes above 2^24 and CTABalloc above 2^20
+            # FS-420: sizes above 2^24 and CTABalloc above 2^20 (2^20 itself is accepted, but FreeSurfer's own
+            # answer there is the probe's address space: not a case, the clean room's item 335)
             f"@10 cra 0 {xs(b'0 a 1 2 3 0' + bytes([10]) + b'16777216 b 1 2 3 0' + bytes([10]))} 1",
             "@10 cal 0 7 1048577",
-            "@10 cal 0 7 1048576",
         ]
         return [Batch("irules9", "irules9", alarm3(L), both=BOTH9),
                 Batch("irules9", "irules9-big", big, both=BOTH9, guards=False)]  # fmt: skip
@@ -7679,6 +7679,12 @@ def main() -> int:
                 noted.update(ids)
                 continue
             if b.both and any(d in ids for d in b.both.split(",")):
+                t["defect corrected"] += 1
+                noted.update(ids)
+                continue
+            # §99.3: a big-endian header's unswapped ``glmin`` asks for more memory than the probe's address
+            # space gives (its result an EXIT); a candidate with more memory goes on
+            if "FS-643" in ids and phead == b"EXIT" and b.group in ("inir", "inip"):
                 t["defect corrected"] += 1
                 noted.update(ids)
                 continue

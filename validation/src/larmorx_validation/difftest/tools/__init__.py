@@ -62,6 +62,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "confounds-linalg": ("confounds", "LINALG"),
     "confounds-nipype": ("confounds", "NIPYPE"),
     "confounds-fmriprep": ("confounds", "FMRIPREP"),
+    "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
 }
 
 #: Tools that test the harness itself: run only when named, never part of ``all``.

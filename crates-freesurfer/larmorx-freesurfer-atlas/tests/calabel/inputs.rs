@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The synthetic atlases of `mri_ca_label`'s probe and tests (track A's relay 79): fs.gca's
+//! (`tests/careg/probe.rs`) with neighbour statistics.
+
+use std::path::Path;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_gca::gca::{GCA_NO_MRF, GIBBS_NEIGHBORS, Nbrs};
+use larmorx_freesurfer_gca::gca_write::gca_write;
+use larmorx_freesurfer_gca::read::gca_read;
+use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+use larmorx_freesurfer_mri::mri::MGZ_INTENT_UNKNOWN;
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+
+/// `calabel_probe statistics <in.gca> <out.gca>`: the atlas with neighbour statistics (the
+/// synthetic atlases of fs-careg have none): beside class `n` of a node, neighbour `i` has the
+/// node's labels but one (left out when `n + i` is a multiple of 5), the class's own seen
+/// (2 + i) / 8 of the time and the others the rest in equal parts. Plain arithmetic: the same file on
+/// every platform.
+pub fn add_statistics(dir: Option<&Path>, from: &str, to: &str) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let Ok(Some(mut gca)) = gca_read(&mut g, &mut out, &mut err, dir, from) else {
+        panic!("no atlas {from}");
+    };
+    gca.flags &= !GCA_NO_MRF;
+    for node in gca.nodes.iter_mut() {
+        let labels = node.labels.to_vec();
+        for (n, gc) in node.gcs.iter_mut().enumerate() {
+            let mut b = Nbrs {
+                nlabels: [0; GIBBS_NEIGHBORS],
+                labels: Box::new([]),
+                label_priors: Box::new([]),
+            };
+            let (mut ls, mut ps) = (Vec::new(), Vec::new());
+            for i in 0..GIBBS_NEIGHBORS {
+                let keep: Vec<u16> = labels
+                    .iter()
+                    .enumerate()
+                    .filter(|&(k, _)| k == n || (n + i) % 5 != 0 || k != (n + 1) % labels.len())
+                    .map(|(_, &l)| l)
+                    .collect();
+                let own = (2 + i) as f32 / 8.0;
+                let rest = (1.0 - own) / (keep.len().max(2) - 1) as f32;
+                b.nlabels[i] = keep.len() as i16;
+                for l in keep {
+                    ps.push(if l == labels[n] { own } else { rest });
+                    ls.push(l);
+                }
+            }
+            b.labels = ls.into();
+            b.label_priors = ps.into();
+            gc.nbrs = Some(Box::new(b));
+        }
+    }
+    gca_write(&mut g, &mut out, &mut err, dir, &gca, to);
+}
+
+/// `calabel_probe noise <in.mgh> <out.mgh>`: the byte image with noise from a linear congruential
+/// generator: every voxel above 0 moved by -18 to 18, one in 16 set to 5 to 132 (so that the
+/// labels change in the passes over their neighbours). Whole numbers only.
+pub fn add_noise(dir: Option<&Path>, from: &str, to: &str) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let env = Environment::from_pairs(std::iter::empty::<(String, String)>());
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let Ok(Some(mut m)) = mri_read_volume(&mut g, &mut out, &mut err, &env, dir, from) else {
+        panic!("no image {from}");
+    };
+    let mut s = 20261222u32;
+    let mut next = |n: u32| {
+        s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (s >> 16) % n
+    };
+    for z in 0..m.vg.depth {
+        for y in 0..m.vg.height {
+            for x in 0..m.vg.width {
+                let v = mri_get_vox_val(&mut g, &mut err, &m, x, y, z, 0, 0).unwrap_or(0.0) as i32;
+                let (shift, other, value) = (next(37) as i32, next(16), next(128) as i32);
+                if v == 0 {
+                    continue;
+                }
+                let v = if other == 0 {
+                    5 + value
+                } else {
+                    (v + shift - 18).clamp(1, 255)
+                };
+                let _ = mri_set_vox_val(&mut g, &mut err, &mut m, x, y, z, 0, v as f32, 0);
+            }
+        }
+    }
+    let _ = mri_write(
+        &mut g,
+        &mut out,
+        &mut err,
+        &env,
+        dir,
+        &mut m,
+        to,
+        None,
+        MGZ_INTENT_UNKNOWN,
+    );
+}

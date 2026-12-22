@@ -4,7 +4,7 @@
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica).
 
 The golden cases of a program (``crates-freesurfer/larmorx-freesurfer-cortex/tests/<program>_golden/``, on
-``tests/shared/golden.rs``) are written by its example (``fs_volmask_golden``, ...); the official program
+``tests/shared/cases.rs``) are written by its example (``fs_volmask_golden``, ...); the official program
 runs each with the case's own ``FREESURFER_HOME`` (the licence through ``FS_LICENSE``), and the example
 makes the text the test hashes from its status, streams and files.
 

@@ -1,0 +1,125 @@
+{
+ "defect": "FS-1739",
+ "description": "a blank in the transform's folder (FS-1739)",
+ "expect": "divergence",
+ "found": {
+  "detail": "FreeSurfer: exit status 0, nothing made, 'set: Variable name must contain alphanumeric characters.'",
+  "n": 73,
+  "seed": "fs-talairach-trial",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "by hand: the turn, the noise, the scale and the type removed"
+  ],
+  "signature": [
+   "reproduce: exit status"
+  ]
+ },
+ "id": "fs1739-blank",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "FS-1739 corrected: a folder's name with a blank taken as given",
+ "recipe": {
+  "extra": {
+   "scan": {
+    "dtype": "uint8",
+    "failure": "",
+    "file": "in.mgz",
+    "frames": 1,
+    "head": "ds004173-sub-603309",
+    "high": [
+     0,
+     0,
+     0
+    ],
+    "low": [
+     0,
+     0,
+     0
+    ],
+    "move": null,
+    "noise": 0,
+    "order": "LIA",
+    "scale": 1.0,
+    "seed": 1332135182,
+    "step": [
+     1,
+     1,
+     1
+    ],
+    "threads": 1
+   }
+  },
+  "features": {
+   "--atlas": false,
+   "--log": false,
+   "cut high x": 11,
+   "cut high y": 10,
+   "cut high z": 23,
+   "cut low x": 7,
+   "cut x": true,
+   "cut y": false,
+   "cut z": false,
+   "cut' x": true,
+   "cut' y": true,
+   "cut' z": true,
+   "dtype": "int16",
+   "extreme": false,
+   "failure": "",
+   "file": "in.mgz",
+   "frames": 1,
+   "head": "ds004173-sub-603309",
+   "moved": true,
+   "noise": 2,
+   "order": "LIA",
+   "rot b": 2,
+   "rot c": -2,
+   "rot d": -2,
+   "rot scale": 5,
+   "scale": 100.0,
+   "shift0": 5.5,
+   "shift1": 4.0,
+   "shift2": -1.5,
+   "shuffled": true,
+   "step x": 1,
+   "step y": 1,
+   "step z": 1,
+   "threads": 3,
+   "turn": "large",
+   "xfm": "a/b c/out.xfm"
+  },
+  "groups": [
+   {
+    "args": [
+     "--xfm",
+     "a/b c/out.xfm"
+    ],
+    "name": "--xfm",
+    "optional": false
+   },
+   {
+    "args": [
+     "--i",
+     "in.mgz"
+    ],
+    "name": "--i",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 73,
+  "options": [
+   "dtype int16",
+   "head ds004173-sub-603309",
+   "order LIA"
+  ],
+  "seed": "fs-talairach-trial",
+  "tool": "freesurfer-talairach"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "freesurfer-talairach",
+ "tier": "standard",
+ "tool": "freesurfer-talairach"
+}

@@ -6,14 +6,14 @@
 //! white surface, a thickness, a cortex label, an annotation; values, registrations and a volume.
 //! Shared by the test `mri_surf2surf_golden` and the example `fs_surf2surf_golden`.
 
-#[path = "../shared/golden.rs"]
-pub mod golden;
+#[path = "../shared/cases.rs"]
+pub mod cases;
 #[path = "../shared/octahedron.rs"]
 mod octahedron;
 
 use std::fmt::Write as _;
 
-use golden::Golden;
+use cases::Golden;
 use larmorx_freesurfer_cortex::mri_surf2surf::main as program;
 use octahedron::octahedron;
 

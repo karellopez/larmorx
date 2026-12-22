@@ -51,7 +51,7 @@ const CONFORMED: [[f32; 3]; 3] = [[-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0,
 
 /// `mni305.cor.mgz`'s voxel-to-scanner matrix (spec §3.2, §4.6): 256³ voxels of 1 mm, conformed,
 /// centred at the origin.
-const MNI305: Affine = [
+pub(super) const MNI305: Affine = [
     [-1.0, 0.0, 0.0, 128.0],
     [0.0, 0.0, 1.0, -128.0],
     [0.0, -1.0, 0.0, 128.0],
@@ -59,7 +59,7 @@ const MNI305: Affine = [
 ];
 
 /// The volume's voxel-to-scanner matrix.
-fn vox2ras(v: &Volume) -> Affine {
+pub(super) fn vox2ras(v: &Volume) -> Affine {
     let mut m = mat::IDENTITY;
     for i in 0..3 {
         let mut c = f64::from(v.centre[i]);
@@ -166,6 +166,19 @@ pub fn blurred(input: &Path) -> Result<Image, String> {
     Ok(prepare(v, UpstreamDefects::Fix).image)
 }
 
+/// The voxel map (atlas voxels to the volume's as stored) of a given transform `t4` between the
+/// frames (a diagnostic: `compute_vox2vox`'s matrix).
+pub fn voxel_map(input: &Path, t4: &Affine) -> Result<Affine, String> {
+    let v = mgh::read_first_frame(input)?;
+    let (_, dims, mm, map) = {
+        let axes = conformed_axes(&v);
+        reorder(v, axes)
+    };
+    let back = mat::inverse(&mat::frame(dims, mm)).ok_or("a singular frame")?;
+    let v = mat::mul(&back, &mat::mul(t4, &atlas::atlas_frame()));
+    Ok(mat::mul(&map, &v))
+}
+
 /// Registers a volume to the atlas (spec §4). `Err`: the log's stages so far, when the volume
 /// cannot be compared with the atlas (all zeros, for one).
 pub fn register(
@@ -205,7 +218,7 @@ pub fn register(
 }
 
 /// The `.xfm`'s text (spec §3.4 item 1).
-fn xfm_text(m: &Affine) -> String {
+pub(super) fn xfm_text(m: &Affine) -> String {
     let mut s = String::from(
         "MNI Transform File\n% avi2talxfm\n\nTransform_Type = Linear;\nLinear_Transform = \n",
     );

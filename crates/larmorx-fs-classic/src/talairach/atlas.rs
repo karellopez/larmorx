@@ -131,7 +131,7 @@ pub fn image_path(folder: &Path, name: &str) -> PathBuf {
 
 /// The voxel indices along each axis of the lattice of `h` mm (the frame's points at whole
 /// multiples of `h`, spec §4.5) in the atlas's grid, increasing.
-fn lattice_indices(h: usize) -> [Vec<usize>; 3] {
+pub(super) fn lattice_indices(h: usize) -> [Vec<usize>; 3] {
     let f = atlas_frame();
     [0, 1, 2].map(|a| {
         (0..SIDE)

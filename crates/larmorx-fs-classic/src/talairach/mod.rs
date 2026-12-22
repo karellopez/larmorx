@@ -4,7 +4,7 @@
 //! blurred head to the 711-2C atlas (`specs/freesurfer-talairach.md`).
 //!
 //! - [`register`]: the registration of one volume (the library's entry); [`blurred`]: the image it
-//!   compares;
+//!   compares; [`voxel_map`]: the voxel map of a given transform;
 //! - [`run`]: the program (its command line, files, messages and log);
 //! - [`atlas`]: the atlases, fetched from FreeSurfer's distribution and checked;
 //! - [`blur`], [`similarity`], [`search`]: the method's steps (§4.3, §4.5);
@@ -18,5 +18,7 @@ pub mod mat;
 mod program;
 pub mod search;
 pub mod similarity;
+#[cfg(test)]
+mod tests;
 
-pub use program::{Outcome, RunOptions, blurred, register, run};
+pub use program::{Outcome, RunOptions, blurred, register, run, voxel_map};

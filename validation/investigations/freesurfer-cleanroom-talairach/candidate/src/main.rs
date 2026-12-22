@@ -6,7 +6,8 @@
 //! <talairach_avi's arguments>`;
 //!
 //! and, for the first steps of spec §6.3 item 5, `fs-talairach-candidate --blurred OUT.f32 IN.mgz`:
-//! the blurred image as little-endian single-precision numbers.
+//! the blurred image as little-endian single-precision numbers; `fs-talairach-candidate --voxel-map
+//! IN.mgz <the t4's twelve numbers, row by row>`: the voxel map of that t4.
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_classic::talairach::{self, RunOptions};
@@ -33,6 +34,20 @@ fn main() {
                 let image = talairach::blurred(input.as_ref()).unwrap_or_else(|e| panic!("{e}"));
                 let bytes: Vec<u8> = image.data.iter().flat_map(|v| v.to_le_bytes()).collect();
                 std::fs::write(v, bytes).unwrap_or_else(|e| panic!("{e}"));
+                return;
+            }
+            b"--voxel-map" => {
+                let mut t4 = [[0.0f64; 4]; 4];
+                t4[3][3] = 1.0;
+                for (i, n) in args[3..15].iter().enumerate() {
+                    t4[i / 4][i % 4] = String::from_utf8_lossy(n)
+                        .parse()
+                        .unwrap_or_else(|e| panic!("{e}"));
+                }
+                let map = talairach::voxel_map(v.as_ref(), &t4).unwrap_or_else(|e| panic!("{e}"));
+                for r in map {
+                    println!("{:.9} {:.9} {:.9} {:.9}", r[0], r[1], r[2], r[3]);
+                }
                 return;
             }
             _ => break,

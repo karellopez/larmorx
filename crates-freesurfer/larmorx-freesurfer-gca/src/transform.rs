@@ -149,7 +149,7 @@ impl Transform {
         }
     }
 
-    fn is_morph(&self) -> bool {
+    pub fn is_morph(&self) -> bool {
         self.ttype == MORPH_3D_TYPE
     }
 }

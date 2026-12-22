@@ -23,9 +23,15 @@ pub struct Volume {
     pub cosines: [[f32; 3]; 3],
     /// The scanner coordinates of the grid's centre.
     pub centre: [f32; 3],
+    /// The format's number of the voxels' type.
+    pub kind: i32,
     /// The first frame, first index fastest.
     pub data: Vec<f32>,
 }
+
+/// 32-bit and unsigned 16-bit integers.
+pub const INT32: i32 = 1;
+pub const UINT16: i32 = 10;
 
 /// The voxels' first byte.
 const DATA_START: usize = 284;
@@ -77,6 +83,7 @@ fn parse(mut r: impl Read) -> Result<Volume, String> {
         sizes: [1.0; 3],
         cosines: [[-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
         centre: [0.0; 3],
+        kind,
         data: Vec::new(),
     };
     if i16::from_be_bytes([head[28], head[29]]) > 0 {
@@ -93,10 +100,10 @@ fn parse(mut r: impl Read) -> Result<Volume, String> {
     }
     let (size, convert): (usize, fn(&[u8]) -> f32) = match kind {
         0 => (1, |b| f32::from(b[0])),
-        1 => (4, |b| i32_at(b, 0) as f32),
+        INT32 => (4, |b| i32_at(b, 0) as f32),
         3 => (4, |b| f32_at(b, 0)),
         4 => (2, |b| f32::from(i16::from_be_bytes([b[0], b[1]]))),
-        10 => (2, |b| f32::from(u16::from_be_bytes([b[0], b[1]]))),
+        UINT16 => (2, |b| f32::from(u16::from_be_bytes([b[0], b[1]]))),
         _ => return Err(format!("unknown voxel type {kind}")),
     };
     let slice = dims[0] * dims[1];

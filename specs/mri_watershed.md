@@ -1,0 +1,626 @@
+# `mri_watershed` (FreeSurfer 8.2.0): behaviour spec
+
+Status: complete (queue items 3.6-02 to 3.6-06; track G relays 1 and 2, 2026-12-22): the command
+line (§1), the program's paths (§2), the watershed (§3), the watershed-only strip (`-wat`, §4), the
+template deformation with the surfaces and labels (§5). Written by the replica's author (track G) as the spec
+writer: behaviour, conventions and messages, for the clean room (`larmorx-fs-classic`), which
+works from this file, the library modules' specs (`specs/freesurfer-io.md` for reading and writing
+volumes and transforms, `freesurfer-volume.md` for conforming, masking and type changes,
+`freesurfer-mri.md` for voxels and geometry, `freesurfer-gca.md` for the atlas, `freesurfer-core.md`
+for the version options and error messages) and black-box runs of the official program only.
+
+Conventions: `%d`, `%f`, `%g`, `%ld` and `%.3f` are C's formats; "standard output" unless said
+otherwise; standard output is a file's or a pipe's buffer of 4,096 bytes (a crash loses what was
+printed since the last flush). **Error(text)** is `\nmri_watershed Error: <text>\n` on standard
+output and exit status 1. A voxel is read and written as `MRIgetVoxVal` and `MRIsetVoxVal` do
+(`specs/freesurfer-mri.md` §5); `(int) x` of a `float` or `double` is C's truncation, FS-17 for a
+NaN or a value beyond `int`. "The inner region" of a volume of size W x H x D is the voxels
+`2 <= i < W-2`, `2 <= j < H-2`, `2 <= k < D-2` (i the column, j the row, k the slice), visited
+slice by slice, row by row, column by column ("scan order"). The volumes are `uchar` (bytes)
+unless said otherwise.
+
+## 1. The command line
+
+`mri_watershed [options] <input> <output>`.
+
+1. `getAllInfo`'s command line is kept for the output's history. The version options
+   (`specs/freesurfer-core.md` §13) are taken out; when one was given and nothing else is left,
+   status 0. Then an empty line (`\n`).
+2. The options: while more than one argument is left and the next starts with `-`; its name is
+   the text after the first dash, compared **with** case; a name of one letter is compared
+   without case among `N S C B W R H T`. An option's values are the arguments after it, whatever
+   they are. Messages (each with its newline unless said):
+   - `-help`, `-usage` (so `--help`, `--usage`): the help (the program's help text), status 0.
+   - `brain_atlas <gca> <transform>`: `Mode:          Use the information of atlas (default parms,
+     --help for details)`; the atlas read (`Error("Cannot read the atlas\n")` when it cannot be),
+     then the transform (`Error("Cannot read the transform\n")`).
+   - `more`: the skull surface expanded; `Mode:          surface expanded` **without** a newline.
+   - `debug_voxel x y z`: `debugging voxel (x, y, z)` (no other effect).
+   - `T1`: the input is a T1 volume (white matter at 110); `Mode:          T1 normalized volume`.
+   - `noT1`: no T1 detection (§3.1); `Mode:          no T1-segment-analysis is done`.
+   - `useSRAS`: surfaces in surface RAS; `Mode:          use surfaceRAS to save surface vertex
+     positions`.
+   - `less`: the skull surface shrunk; `Mode:          surface shrunk`.
+   - `copy`: copy only (§2.1); `Simply copying input to output`.
+   - `wat+temp`, `first_temp`: template modes 2 and 3 (`Mode:          watershed algorithm +
+     first template smoothing`, `... + local matching`).
+   - `mask <in> <out>`: a volume to mask with the result (§2.8); `Mode:          masking volume
+     <in> with brain mask and writing it to <out>...`; the 51st: FS-1655.
+   - `xmask <file>`: `Reading <file>`, the volume read (status 1 if it cannot be); an exclusion
+     mask (§2.6).
+   - `sa-xmask <in> <out> <mask>...` (every later argument a mask): the input read (status 1 if
+     not), `argc <n>` (n: the arguments from this option on, plus 1), `Reading <k> <mask>` for
+     each (k from 4), the masks applied (§2.6; status 1 when a dimension differs), `writing to
+     <out>`, the output written, `done`, the writer's status.
+   - `rusage <file>`: the resource usage written to `<file>` at the end.
+   - `LABEL`: tissue labels; the surfaces' name `./` if none; eight lines (`Mode:          Writing
+     out tissue label into output volume`, `                       Assumption : no bias field and
+     FGM`, then `                       0 -> exterior` ... `6 -> fat tissue`).
+   - `surf_debug`, `brainsurf <name>`, `surf <name>`, `shk_br_surf <h> <name>`: surfaces' outputs
+     (§5.9).
+   - `dark <n>`: `Mode:          moving to closest darkest points during <n> iterations`.
+   - `wat`: the watershed only (§4); `Mode:          Watershed algorithm only`.
+   - `no_ta`, `no_wta`, `atlas`, `no_seedpt`: the atlas's region parameters off, its weighting in
+     the template off, the atlas analysis on, its seed points off (messages `Mode:          no
+     (Template deformation region params)`, `Mode:          preweight in template deformation`,
+     `Mode:          Atlas analysis`, `Mode:          no (Seed points with atlas (2 in cbm))`).
+   - `man <csf> <transition> <gm>`: `Mode:          Modification of the local parameters`.
+   - `xthresh <t>` (`%lf`, unchanged when it does not convert): `Removing voxels above threshold
+     of <t %g> from final mask`.
+   - `keep <pre> <post> <new>`: each of the first two must open for reading, else `ERROR: volume
+     <name> does not exist or is not readable`, status 1 (`(null)` for a missing name); `Keeping
+     brain edits <pre> <post>`.
+   - `-n`: no watershed analysis (§3.4); `Mode:          No watershed analyze`.
+   - `-s i j k`: a seed point; 30 already: `Error("\ntoo many seed points\n")`; fewer than six
+     arguments from the option on: `Error("\n-s option needs 3 seed points, input, output
+     argument\n")`; a negative coordinate: `Error("\nseed value 'i' out of range 0-255 \n")` (`j`,
+     `k`); a coordinate beyond the volume: FS-1652.
+   - `-c i j k`: `Mode:          Brain Center manually specified`, the centre (six arguments
+     needed, else `Error("\n-c option needs 3 coordinate of the brain center, input, and output
+     argument\n")`).
+   - `-b p`: the basin prior (`atof`); `Mode:          Basin Prior  <p %f>` (three arguments
+     needed, else `Error("\n-b option needs the value of the parameter \n")`).
+   - `-w p`: the pre-weight (`Mode:          Pre-Weight <p %f> `; four arguments needed, else
+     `Error("\n-w option needs the value of the parameter pre-weight\n")`; given twice:
+     `Error("Double definition of the preweight\n")`).
+   - `-r r`: `Mode:          Brain Radius manually specified`, the radius (four arguments, else
+     `Error("\n-r needs radius, input, and output argument.\n")`).
+   - `-h h`: `Mode:          Preflooding height manually specified`, the preflooding height kept
+     as a byte (`h` modulo 256; four arguments, else `Error("\n-h needs preflooding height, input,
+     and output argument.\n")`).
+   - `-t t`: the analysis threshold; `Mode:          Threshold changed to <t>` (four arguments,
+     else `Error("\n-t needs threshold, input, and output argument.\n")`).
+   - anything else: `Mode:          unknown option <arg>`, the help, status 1.
+   An option whose values run past the arguments: FS-1654.
+3. Fewer than two arguments left: the help, status 1. The input and the output are the last two
+   arguments (others before them are ignored). Then
+   `\n*********************************************************\nThe input file is <in>\nThe
+   output file is <out>\n`.
+
+Defaults: preflooding height 25 (%), template deformation on, watershed analysis on, threshold
+100, no seed points, centre and radius estimated, pre-weight, template weight, seed prior, basin
+prior and region parameters off.
+
+## 2. The program's paths
+
+1. `-copy`: `Info: simply copying input to output and exiting`, the input read (status 1 if not),
+   written to the output, `mri_watershed done`, the writer's status.
+2. A basin prior, pre-weight, template weight, seed prior or region option without an atlas:
+   `Error("One of the flags you're using needs a registration file to be effective\n")`.
+3. `-keep`: both volumes read first (status 1 if one cannot be). The input read
+   (`Error("read failed\n")`); the command line added to its history.
+4. With an atlas: the region parameters, the seed prior and the template weight each become 1
+   when they are 0, else 0 (no option sets them to anything but 0, so they end on: FS-1659,
+   `-no_ta`, `-no_seedpt` and `-no_wta` change nothing); the basin prior 0.32 and
+   the pre-weight 0.82 unless given; a preflooding height of 25 becomes 10. A transform that is not
+   voxel to voxel (type other than 0) becomes one: `INFO: original RAS-to-RAS transform`, its matrix
+   printed (`MatrixPrint`), the product (in `float`) of the inverse voxel-to-RAS matrix of a volume
+   with the input's geometry, that matrix, and the input's voxel-to-RAS matrix, `INFO: modified
+   VOX-to-VOX transform`, printed; the atlas then takes that volume's geometry (a line `gca width
+   modified from <a> to <b>` for each dimension that changes, `gca xsize modified from <%.3f> to
+   <%.3f>` for each voxel size). FS-1668: that volume's centre; FS-1669: a morph. Three prior maps of the atlas's prior
+   grid (`float`): at each prior voxel, the sum over its labels (in order, in `float`) of the label's
+   prior times 1 when the label is brain (§6), of the prior times 1 when both the voxel's first
+   label and the label are cerebellar white matter, and of the prior times 1 when the label is
+   cerebellar white or grey matter.
+5. An input not conformed (`specs/freesurfer-volume.md`'s test): `conforming input...`, the input
+   conformed; with an atlas, `updating LTA to account for conformation` and the transform's matrix
+   multiplied on the left by the resampling matrix, its source geometry the conformed volume's. A
+   conformed input of another type than bytes: `changing type of input volume to 8 bits/voxel...`
+   and the input changed to bytes (`MRIchangeType` with 0.0 and 0.999, no scaling flag).
+6. The skull strip (§3 to §5) on the byte volume. When it fails:
+   `\n**********************************************************\n         MRIstripSkull
+   failed.\n************************************************************\n`, status 255.
+7. With the template weight, a conformed or a retyped input: the input read again
+   (`Error("read failed\n")`) and masked by the strip's result (`MRImask`, mask value 0, output
+   value 0). `-xthresh t`: `Removing voxels over <t %g>`, every voxel at `t` or above set to 0,
+   `Removed <n> voxels`. Exclusion masks: `Applying XMasks`; every voxel set to 0 where one of the
+   masks (dimensions and frames equal to the result's, else `ERROR: ApplyXMasks(): dimension
+   mismatch bet input and xmask <n>` and the masks not applied) is 0.5 or more;
+   `ApplyXMasks(): nhits = <n>`.
+8. `\n\n******************************\nSaving <out>\n`, the output written. `-keep`: `Keeping edits
+   ...`, the result's copy where the pre and post volumes differ (the columns and rows of the pre
+   volume; its **height** as the slice count: FS-1667): the post value where it is below 2, else the
+   input's; `Saving kept edits to <new> .....`, written. `done`. Each `-mask`: the volume read
+   (`ErrorExit(ERROR_NOFILE)`: `mri_watershed: could not read volume <in>`), masked by the result,
+   `writing skull stripped volume to <out>...`, written. `-rusage`: the usage file.
+   `mri_watershed done`, status 0.
+
+## 3. The watershed
+
+`\n*************************WATERSHED**************************`, then `\nSorting...`. The
+volume the watershed works on is the input's copy, first weighted by the atlas when the
+pre-weight is set (§3.0).
+
+0. **Weighting.** `Weighting the input with atlas information before watershed`. The voxel-to-prior
+   transform T is the atlas prior grid's RAS-to-voxel matrix times its Talairach grid's
+   voxel-to-RAS matrix times the transform's voxel-to-voxel matrix, multiplied in `float` (each
+   element as `((a0 b0 + a1 b1) + a2 b2) + a3 b3`, starting from the first product). A voxel
+   (x, y, z) goes to the prior voxel `floor` of T (x, y, z, 1) (each coordinate, in `float`).
+   Each voxel: its prior voxel clamped to the grid; when all three coordinates are above 0 and
+   below 128, the value times `w + (1 - w) p` (in `float`; w the pre-weight, p the brain map's
+   value there), else 0; written back as a byte (clamped, rounded).
+1. **T1 detection** (no pre-weight and no `-noT1`): in the inner region, the counts of the values
+   100 to 119; a T1 volume when the count of 110 is more than five times the mean of the 19 others
+   (in `double`). For a T1 volume (detected or `-T1`): `\n      T1-weighted MRI image`; a
+   preflooding height of 25 becomes 15 (`\n      modification of the preflooding height to 15
+   percent`); then `\n      Count how many 110 voxels are present :  <n>\n` (over the whole input),
+   `\n      Find the largest 110-component...`, the largest 26-connected component of the voxels of
+   110 (`specs/freesurfer-filter.md`'s maximum segment search, with its heap usage messages),
+   `done\n      And identify it as the main brain basin...done`, `\n      Main component: <n>
+   voxels`.
+2. **First statistics.** The CSF value c: over the non-zero voxels of the inner region, the
+   cumulative histogram; c is `k / 10 + 1` for the largest k (1 to 255) whose cumulative count
+   times 100 is at most 99.8 times the count. The centre: the mean column, row and slice (in
+   `double`) of the inner region's voxels above c (for a T1 volume, of those equal to 110); 100 or
+   fewer such voxels: `Error("\n Problem in the COG calculation ")` (T1: the five-line message
+   about normalized white matter, 110 and control points). Its voxel: each coordinate `(int)(x +
+   0.5)`. `Imax`: the largest k whose cumulative count (voxels above c) times 100 is at most the
+   count times 100 (integer product). Then each inner voxel at `Imax` or above becomes `Imax - 1`
+   (as a byte), the histogram of the inner non-zero voxels is made, and the radius is the root
+   mean square distance (in `double`, `(dx² + dy²) + dz²` summed in scan order) of the inner
+   voxels above c to the centre (`Error("\n Problem with the radius calculation ")` when there is
+   none). `\n      first estimation of the COG coord: x=<int> y=<int> z=<int> r=<int radius>`;
+   `-c` replaces the centre (`\n      modification of the brain COG: x=.. y=.. z=..`), `-r` the
+   radius (`\n      modification of the brain radius to <r>`). The estimated size is `(unsigned
+   long)(4.19 r³)` (`pow`), `\n      first estimation of the main basin volume: <n> voxels`. When
+   20 r >= 9 min(W, H) (r here half the radius, truncated): `\n main radius too high`.
+3. **White matter statistics.** A cube of side 2r (r half the radius) around the centre: columns
+   from `max(2, x - r - 1)` (then pulled back so that it ends by W-2), rows from
+   `max(2, y - 2r - 1)` (shifted up, away from the neck), slices like columns (FS-1650 when it
+   starts outside). For each voxel of the cube, the mean of the 3 x 3 x 3 block starting at it
+   (offsets 0 to 2; the 27 values summed in `float`, the row offset outermost, then the slice
+   offset, then the column), divided by 27; where the mean is above 2c and below `Imax - 1`, the variance of the
+   block about it (in `float`, /27), else 1000. Then for each cube voxel not on the cube's faces,
+   the mean (in `float`) of the 27 variances around it; the smallest such mean so far (a tie
+   included) with a mean of 0 adds the voxel's rounded mean to a white matter sum; the counts and
+   the variance sums per rounded mean; each value with at least 100 voxels gets `count² / sum`,
+   the others 0. For a T1 volume the white matter values are fixed (intensity, half bounds, max,
+   min 110, variance 5); otherwise the peak of that table and its half-height bounds give the
+   white matter's intensity, its bounds by least-squares line fits on each side (§7: the messages
+   when they fail). White matter darker than c: a box of stars, `White matter intensity <w> is
+   lower than CSF intensity <c>.`, `Please examine input images.  Will terminate ...`, and the
+   strip fails (§2.6). The variance: the root of the mean (integer) of `(int)(count / table)` over
+   the half-height bounds. Too dark (intensity + variance below 80): the volume scaled so that the
+   white matter's maximum becomes 160 (`\nmean intensity too low !`, `\nModification of the image:
+   intensity*<scale %2.2f>`; each voxel `min(255, scale v)` truncated) and §3.2 again; already
+   scaled (scale within 0.1 % of 1): the strip fails.
+4. **The global minimum and the seeds.** The cube voxel whose mean equals the white matter's
+   upper half bound with the least variance mean becomes the global minimum (its value set to
+   `Imax`; out of the volume: `\nWM coord (i, j, k) out of bounds (W, H, D), normalization
+   failed?\n` and `Error("indices out of bounds\n")`). With the atlas's seed points: the
+   cerebellum's mean and standard deviation (in `float`) over the voxels whose cerebellar prior is
+   above 0; `\n      Looking for seedpoints `; two seeds in the cerebellum (value within half a
+   deviation of the mean, cerebellar prior above 0.9, more than 10 voxels from the others), then
+   seeds in the white matter (value within its bounds, brain prior above 0.995, more than 40
+   voxels from every seed) up to 20 in all; `\n        <n> found in the cerebellum ` and
+   `\n        <n> found in the rest of the brain `. Each seed's value becomes `Imax` and the seed
+   joins the global minimum's basin; for a T1 volume, so does each voxel whose 3 x 3 x 3
+   neighbourhood lies in the main 110 component. Then `\n      global maximum in x=.., y=..,
+   z=.., Imax=..`, `\n      CSF=.., WM_intensity=.., WM_VARIANCE=..`, `\n      WM_MIN=..,
+   WM_HALF_MIN=.., WM_HALF_MAX=.., WM_MAX=.. `; a variance above 20: `\n Possible problem with the
+   variance too big` (it becomes 15); a minimum at most 2c: `\n Possible problem with WM_MIN too
+   small` and new bounds. `\n      preflooding height equal to <h> percent`.
+5. **Flooding.** The inner voxels above 0 by value, from `Imax - 1` down to 1, in scan order
+   within a value: each looks at its six face neighbours' basins; with none, it starts a basin of
+   its own (depth its value); else it joins the deepest, and the neighbouring basins whose depth
+   is within the preflooding height (`100 (depth - value) < h Imax`) merge into it. With the
+   watershed analysis on, a voxel whose 3 x 3 x 3 mean and variance (integer) lie in the white
+   matter's bounds counts as ambiguous in an auxiliary basin. `\ndone.`, `\nAnalyze...\n`; then
+   `\n      main basin size=<n %8ld> voxels, voxel volume =<v %.3f> ` and `\n                     =
+   <n v %.0f> mmm3 = <n/1000 v %.3f> cm3` (FS-1656); the global minimum's and the seeds' values
+   given back. `\ndone.`
+6. **Post-analysis.** `\nPostAnalyze...`. A main basin under a fifth of the estimate:
+   `\n      Main basin size probably too small...looking for complement...`, the largest auxiliary
+   basin under twice the estimate met in a box above the centre joins the main basins (`OK`,
+   `      Corrected main basin size = <n>`) or `Could not find a correcting basin` (FS-1657,
+   FS-1658). With a basin prior: `Basin Prior`, each basin's prior (the sum of its voxels' brain
+   priors), each auxiliary basin whose mean prior is above the basin prior merged into the main
+   one, ` <n> basins merged thanks to atlas `. With the analysis on, the auxiliary basins whose
+   voxels look like white matter (9 or more of a voxel's 27 neighbours, main or of the same basin,
+   within the white matter's half bounds; 6 or more of its neighbours of the same basin so marked)
+   and whose marked count reaches `t size^(1/3) / 100` merge, repeatedly until none does:
+   `\n      ambiguous basin, merged: at least <a> ambiguous voxels; size: <s> voxels` each;
+   `\n      ***** <n> basin(s) merged in <q> iteration(s)\n      ***** <m> voxel(s) added to the main
+   basin\n`; the others `      ambiguous basin, non merged: <a> ambiguous voxels; size: <s>
+   voxels`. `done.\n`
+
+## 4. The watershed only (`-wat`)
+
+After §3.6, each brain voxel with a face neighbour outside the brain gets the mean (integer) of
+itself and its brain face neighbours; those brighter than c grow the brain three steps: each step
+adds the voxels around (26 neighbours, byte coordinates) whose value is within 15 % of the border
+value. The result is the input with every voxel outside the brain set to 0; then §2.7.
+
+## 5. The template deformation
+
+recon-all's call (`-T1 -brain_atlas <gca> <lta> T1.mgz brainmask.auto.mgz`) and every call without
+`-wat`. Numbers are IEEE single precision (`float`) unless `double` is said, each operation rounded
+where it stands, in the order written, no fused operations; `sqrt` and `tanh` of a `float` are the
+`float` functions. A `(int)` is C's truncation. The **source** is the byte volume the surface is
+fitted to; the **input** is the byte volume the skull strip received.
+
+### 5.0 The steps
+
+1. The source becomes the input again (the atlas's first weighting undone); where §3.3 had scaled
+   the volume by s, each voxel is `min(255, s v)` truncated. With the template weight:
+   `Weighting the input with prior template \n` and the weighting of §3.0 on the source.
+2. `\n****************TEMPLATE DEFORMATION****************\n`. The coarse sphere
+   `$FREESURFER_HOME/lib/bem/ic4.tri` is read (2,562 vertices; §5.9 for the surface files), then:
+   the brain's centre and radius (§5.1), the first fit (§5.3), the tissues' values (§5.4), the
+   peeling of the source (§5.2), the fine sphere `ic5.tri` (10,242 vertices; §5.1), the second fit
+   (§5.5), the shape's validation (§5.6), the local values (§5.7), the last fit (§5.8).
+   `-wat+temp` stops after the first fit; `-first_temp` replaces the second fit (§5.5).
+3. The input is masked by the last surface: peeled (§5.2, value 0), then
+   `\n\nBrain Size = <n %ld> voxels, voxel volume = <v %2.3f> mm3\n` and
+   `           = <n v %.0f> mmm3 = <(float) n / 1000 v %.3f> cm3\n` (n the voxels kept, v the
+   voxel volume). This is the strip's result (with `-surf_debug`: §5.10).
+
+Without `FREESURFER_HOME`: `Error("\n\nCannot find the environment variable FREESURFER_HOME\n")`;
+a sphere that cannot be read: `Could not open the file (null)\n` (status of `ERROR_NOFILE`).
+
+**Coordinates.** A surface point goes to the volume by the inverse of the volume's scanner
+voxel-to-RAS matrix (`-useSRAS`: of its tkregister matrix, `specs/freesurfer-mri.md`), in `float`:
+each coordinate `((m0 x + m1 y) + m2 z) + m3`; its **voxel** is `(int)(t + 0.5)` per coordinate (in
+`double`), outside the volume when any is below 0 or at the dimension or beyond.
+
+### 5.1 The spheres' places
+
+- **The brain's centre and radius:** over the voxels of the brain's basins, the mean column, row
+  and slice (`double`); none: `Error("\n Problem of COG calculation")`. The radius is the largest
+  of three truncated extents from the centre: along the columns the farther end, along the rows
+  the nearest row (lowest index), along the slices the last slice only. Under 30:
+  `Error("\n Watershed Error !\n")` when the white matter's intensity and maximum are 110 and its
+  variance 5; else the line below and `Error("\n Watershed Error... Try with the T1-weighted
+  volume\n")`. `\n      second estimation of the COG coord: x=<int>,y=<int>, z=<int>, r=<int>`.
+  `-c`: `\n      modification of the brain COG: x=.. y=.. z=..`; `-r`: `\n      modification of the
+  brain radius to <r>`.
+- **The coarse sphere** (radius 1 in its file) is scaled by 0.8 times the radius (a `float`) and
+  moved to the centre's surface coordinates; positions `(float)(s x + t)` in `double`.
+- **The fine sphere:** from the coarse surface's vertices, the mean position (`double`) and, per
+  axis, the bounds; the lower bound starts from the volume's dimension on that axis (width,
+  height, depth) and the upper from 0; the half extent is the smaller of the two distances from the
+  mean to the bounds. The sphere is scaled by the three half extents, moved to the mean. The
+  brain's centre in voxels becomes the mean's.
+  `\n      highly tesselated surface with <n> vertices`.
+
+Vertex normals are the area-weighted ones of `specs/freesurfer-surfio.md` (the metric
+properties' normals), recomputed after every move of the surface.
+
+### 5.2 Peeling
+
+Of a volume by a surface, for a value w: a scratch volume of the same dimensions; every triangle
+(a, b, c) is drawn in it: with d0 = |b - a|, d1 = |c - b|, d2 = |a - c| and D the largest,
+`nu = ceil(2 d0)`, `nv = ceil(2 D)`; for v = 0..nv, p = a + ((c - a) v) / nv and q = b + ((c - b) v)
+/ nv, for u = 0..nu the point p + ((q - p) u) / nu; its voxel is marked. The outside is voxel
+(1, 1, 1) (whatever it holds) and every unmarked voxel joined to it by voxel faces through unmarked
+voxels, plus the volume's six faces. w = 0: the outside becomes 0, the answer the count of the
+rest; w > 0: the rest becomes w, the answer the count of the outside. A distance h moves the
+surface along its normals first (`h n + x`), only for the drawing. `\n      mri_strip_skull: done
+peeling brain`.
+
+### 5.3 Fitting
+
+A **pass** moves every vertex at once from the positions the pass began with. For a vertex at x
+with normal n and its 1-hop neighbours x_j (in the surface's order, k of them):
+
+- S = (sum of (x_j - x)) / k, d = (sum of |x_j - x|) / k; c = S·n; Sn = c n; St = S - Sn.
+- a displacement D (each fit's own);
+- the step is `0.8 previous + 0.9 D` (the previous step 0 at first), divided by its length when it is
+  longer than 1; the vertex moves by it.
+
+**Convergence.** After pass i (from 0), with n vertices: l = (sum of d) / n and e = (sum over the
+vertices of a quarter of the squared distances of their last four positions, before each move
+(zeros at first), to those positions' mean, in `double`) / n. The last ten l and the last ten e
+(zeros at first) are kept; V(t) = the sum of the squared differences of ten values to their mean
+(the mean a sum of tenths); m = V(l) + 10 V(e); the measure is (m_previous + m) / 2 (m_previous 0
+at first).
+
+**The first fit:** the source is not read; "brain" is a voxel of the basins. St is divided by its
+length when longer than 1. D = 0.8 St + 0.7 Sn + f n (each product and sum in `double`, then
+`float`), f = 0.2 a + (b - 0.1) in `double`: a = 0 when any of the points x + h n, h = 10..1 mm
+outside, is in a brain voxel, else -1; b = 1 when all the points x - h n, h = 1..14, are in brain
+voxels, else 0. The passes go on until, after a pass i > 20, 10000 times the measure is below 5, or
+i > 150; then nine passes more. `<n> iterations`.
+
+**Samples.** For a vertex, n1 is the one of the 26 unit vectors to a voxel's neighbours (the offsets
+(-1,-1,-1) to (1,1,1) in lexicographic order without the centre) with the least |n1·n| (the first
+of equals), n2 the unit vector along n x n1. The 36 samples are the volume's bytes (0 outside) at
+x - h n + a n1 + b n2, h = 0..3, a, b in -1..1; the layer means M_h = (2 centre + the four samples
+with |a| + |b| = 1) / 6.
+
+### 5.4 The tissues' values
+
+With the atlas's region parameters on, five **regions** beside the whole brain (GLOBAL): the right
+and left cerebellum, the right and left cerebrum, OTHER. A voxel's region: its prior voxel (the
+transform, then the atlas's Talairach-to-prior map, each coordinate rounded to nearest) and that
+prior's most probable label (the first of equals): a cerebellar label is the right cerebellum's
+when it is a right label, else the left's; then right, left; any other OTHER. A label is brain as in
+§6; "either side" labels 14, 15, 16, 21 to 24, 72, 77, 80, 85; left: brain, not either side, below 40
+or 73, 75, 78, 81, 83, 96; right: any other brain label.
+
+1. **A vertex's region:** going in from the vertex, for h = 0..25, for c = 0..3, for a, b in -1..1,
+   the point x - (h + c) n + a n1 + b n2: the first whose region is one of the four named ones; none:
+   OTHER. FS-1661: a point outside the prior grid or without a label.
+2. **The fluid's histograms** (the whole brain's and each region's; the source's bytes): for each
+   vertex, the darkest value (below `Imax`, the first of equals) at x - h n, h = -2..1; when it is
+   below three times the CSF value c, the nine values at x - h n + a n1 + b n2 are counted, in the
+   whole brain's and the vertex's region's. The white matter's bounds are then widened by 10 on
+   each side (`\n^^^^^^^^ couldn't find WM with original limits - expanding ^^^^^^\n`, always
+   printed) and the same counts are added a second time.
+3. **Each region's fluid** (regions with more than 10 counts above value 0; the others take the
+   whole brain's bounds; the whole brain with fewer than 10: `Error("\n GLOBAL region of the brain
+   empty !")`). The histogram is smoothed: each entry k from 2 to 253 becomes the sum of the fifths
+   (whole numbers) of the five entries around it (k-2 to k+2) as they were; entries 0, 1, 254 and 255
+   become 0. The **peak** p: the first largest entry below 3c; the **half maximum** H: the
+   last entry from p on (below 3c) of a run at half the peak's count or more (whole-number halves);
+   the largest value: 2 more than the last entry of the run from H on at half H's count or more
+   (`\n Problem with CSF_MAX\n` past 255, unchanged). A line is fitted to the counts from p to the
+   largest value (least squares over the values k, in `float` sums; slope a = (N Sxy - Sy Sx) / (N
+   Sxx - Sx²), intercept b = -(a Sx - Sy) / N): the largest value becomes `(int)(-b / a)` when a is
+   at least 1e-15 in size and finite and the answer is in 0..255; else `\n Problem with the least
+   square interpolation for CSF_MAX` or `\n (2) Problem ...`. The least value: one less than the last
+   entry of the run down from p at a tenth of its count or more, at least 0; then the mean of it and
+   of the line's zero (at least 0) through the counts from it to p, truncated (`\n Problem with the
+   least square interpolation for CSF_MIN`). From the largest value on the counts are cleared (at
+   the largest value itself kept only where a rounding leaves the weight 1: `(unsigned long)(a k + b)`
+   with a = 1 / (max - 3c), b = 3c / (3c - max), for k up to 3c; then 0). A place past 255 in these
+   searches ends the program: `ERROR<n>: mri_watershed::analyseCSF - k outside array bounds`, status
+   1 (3c above 256).
+   The CSF value becomes the whole brain's peak. One line per region:
+   `\n <name>   CSF_MIN=.., CSF_intensity=.., CSF_MAX=.. , nb = <counts>` (names `  GLOBAL   `,
+   ` RIGHT_CER `, ` LEFT_CER  `, `RIGHT_BRAIN`, `LEFT_BRAIN `, `   OTHER   `; FS-1660).
+4. **The grey matter's histograms:** for each vertex, the first depth h = 0..25 at which the 36
+   values at x - (h + c) n + a n1 + b n2 (c = 0..3) are white matter: their mean within the widened
+   bounds, their standard deviation (divided by 36) at most the white matter's variance. Then back
+   out: the first h' from h down whose value on the normal is below the white matter's minimum less
+   half its variance (whole numbers); from h' the first h'' down whose value is below the region's
+   fluid half maximum (either may pass the surface: -1). For each depth from h'' to h' - 1, the nine
+   values across that lie above a quarter of the white matter's minimum and below its minimum less
+   half its variance are counted (the whole brain's and the region's).
+5. **Each region's grey matter** (more than 10 counts; else the whole brain's; in the order GLOBAL,
+   1 to 5), from its histogram G, its fluid's F (as step 3 left it) and the **basins' histogram** B
+   (§3.6's counts of the main basins' values; it is changed by every region in turn):
+   G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
+   on `max(0, G - r F)` (each `(sum_G F) / sum_F`), truncated. B likewise, with its own sum. FS-1662,
+   FS-1663. The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
+   half its count or more; 0 when g is 0): a line through B from there to g gives the least grey
+   value (`(int) max(0, -b / a)`) or `\n Problem with the least square interpolation in GM_MIN
+   calculation.`. When B's sum is under 100,000 every entry of B becomes 1. T = B G (products of
+   whole numbers, in `double`): the grey value becomes T's first largest entry below the white
+   matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
+   at a quarter of its count or more; L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
+   through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
+6. **The bounds.** `\n   \n                     CSF_MAX  TRANSITION  GM_MIN  GM`; for each region (the
+   whole brain alone without the regions), with F the fluid's peak, M its largest value, H its half
+   maximum, m the least grey value, g the grey value, all whole numbers: the transition t = F + ((g -
+   F)(M - F)) / (M + g - m - F) (a zero divisor: `\n Problem with MRI_var->TRANSITION_intensity\n`,
+   t = 0). `\n  <name>  \n  before analyzing :    M,      t,        m,   g`. Then M = min(t, M); m =
+   max(t, m, W/4) (W the white matter's minimum); g = max(g, m); and
+   - by default: t = (2m + t)/3; H = min(F/2 + min(M, t)/2, H); when M = t, M = (H + t)/2; g = (g +
+     3t)/4;
+   - `-less`: when m = t: t = (3m + g)/4 and g = (g + m)/2; else t = m and g = (g + 2m)/3; H as above;
+     M = (H + t)/2;
+   - `-more`: when m = t: t = (F + 3t)/4 and g = min(m, (g + 3t)/4); else t = (m + t)/2 and g = (g +
+     3t)/4; H = min((F + min(M, t))/2, H); when M >= t, M = (H + t)/2.
+   `\n  after  analyzing :    M,      t,        m,   g`. `-man M t g`: `\n      Modification of the
+   parameters manually`, the three replaced, `\n    after  analyzing :    M,      t,        g,   m`.
+
+### 5.5 The second fit
+
+`\n      matching...`; with the regions, the fine sphere's vertices get theirs (§5.4.1); without,
+every vertex is the whole brain's. D = 0.8 St + q Sn + f n (St limited to 1, the sums in `double`):
+
+- q = (1 + tanh(F0 (1/R - E0))) / 2 in `double`, R = d² / (2 |c|) with c = S·n recomputed in
+  `double`, E0 = (1/3.33 + 1/10) / 2, F0 = 6 / (1/3.33 - 1/10); c = 0: `Error("\n Problem with the
+  normal component being zero")`.
+- f = i + tanh(0.1 c), i from the 36 samples of the source and the region's M, t, g; v the first
+  layer's centre: v = 0: -0.25; v <= M: -0.1; v < t: 0; else, with the layer means M_h: when M_1 and
+  M_2 are below t: -0.1 if 100 M_0 > 90 M_1 and 100 M_1 > 90 M_2, else 0; else with G layers of mean g
+  or more and T layers of mean below t: T >= 3: -0.2; G >= 3 and M_0 > t: 0.7; G = 2 and M_0 > t: 0.5;
+  T = 0: 0.3; else over the 36 samples, G those at g or more, T those below t, N the rest: T >= 18:
+  -0.3; G >= 18: 0.5; G >= 15: 0.3; G > 9 and T < 9: 0.5; N > 30: 0.1; else 0.
+
+The passes end as the first fit's, with 1 in place of 5 and 100 in place of 150.
+`<n> iterations`.
+
+`-first_temp` instead of all this (nothing printed): D = 0.8 St (in `double`) + 0.5 Sn + f n, f = 0.25
+where the source's voxel at the vertex is not 0, else -0.25; the passes end one pass after a pass
+i > 10 with 10000 times the measure below 1, or after i > 60: the pass that meets the test is the
+last.
+
+### 5.6 The shape
+
+`\n\n*********************VALIDATION*********************\n`.
+
+1. The **template sphere**: `ic5.tri` read again, centred on its vertices' mean, scaled so that its
+   root-mean-square radius is 100.
+2. A copy of the surface is **smoothed** ten times (each vertex to the mean of itself and its
+   neighbours' mean, all at once). Its **curvature field**: the mean curvature of the second
+   fundamental form over the 2-hop neighbourhoods, averaged 20 times over the neighbours,
+   normalized to mean 0 and deviation 1 (the library prints `curvature mean = .., std = ..`). Its
+   **distance field**: the distance (`double`, then `float`) of each vertex to the mean position,
+   averaged and normalized likewise (a second such line). The surface itself is smoothed the same way
+   and stays so.
+3. The template `$FREESURFER_HOME/average/rigidly_aligned_brain_template.tif` is read (the TIFF
+   reader's line per page): six float images over the sphere, columns the polar angle, rows the
+   azimuth; pages 0 and 1 the curvature field's mean and variance, 3 and 4 the distance field's. Its
+   value in a direction is bilinear.
+4. **The error** of a field: over the vertices (at the template sphere's positions), z = (value -
+   mean) / deviation (the variance's root; 4 where it is under 1.2e-7); those not finite or above 5.3
+   left out; the mean of z² and the variance of z² (1000 when none is left). The two fields' errors
+   averaged: `before rotation`. Without `-atlas`: `\nNo Rigid alignment: -atlas Mode Off (basic atlas
+   / no registration)`. With it: `\nRigid alignment...`, for the ranges R = 32, 16, 8, 4 degrees the
+   rotation of the sphere (three angles from -R to R in steps of R/4, the first outermost) with the
+   least error, kept when it beats no rotation (`\n      scanning <R %5.2f> degree nbhd, min sse =
+   <%5.2f> at (<%5.2f>, <%5.2f>, <%5.2f>)`), the fields' positions turned by it; `\ndone`. The
+   template's four fields are sampled at the vertices' (turned) positions. `\n      before rotation:
+   sse = <%2.2f>, sigma = <%2.2f>\n      after  rotation: sse = .., sigma = ..` (sigma the root of the
+   variance).
+5. **Wrong vertices:** `\nLocalization of inacurate regions: Erosion-Dilation steps`; per vertex s =
+   half the sum of the two fields' (value - mean)² / variance; wrong when s is 25 or more. The marks
+   (1 or 0) are averaged with the neighbours' three times and those under 1 cleared, averaged five
+   times and set to 1 where they are above 0 and s is above 25, averaged three times; those above 0
+   are wrong. FS-1664: in FreeSurfer the neighbours count as 0 in these averages, so none ever
+   survives. `\n      the sse mean is <%5.2f>, its var is <%5.2f>   \n      before
+   Erosion-Dilatation <%5.2f>% of inacurate vertices\n      after  Erosion-Dilatation <%5.2f>% of
+   inacurate vertices` (the second number the root of the variance). More than 20 %: `\n            <p>%
+   of 'positive' inacurate vertices\n            <q>% of 'negative' inacurate vertices` (farther from
+   the centre than the template, nearer), `\n\n      The surface validation has detected a possible
+   Error\n` and without `-atlas` `      If the final segmentation is not valid,\n      try using the
+   option '-atlas'\n`: the shape is **refused**. Else `\n      Validation of the shape of the surface
+   done.`.
+6. `\nScaling of atlas fields onto current surface fields`: with `-atlas` the template's fields are
+   scaled to the surface's own (curvature, then distance; without it they have no effect): with the
+   own field's mean μ and deviation σ and the template mean field's μ', σ', the means become (x - μ')
+   σ/σ' + μ and the variances x σ²/σ'²; then up to ten times, μ and σ over the vertices with (own -
+   mean)² / variance below 10 (the sum of squares starts from the last variance), the fields scaled
+   again from the last μ, σ, until the running half-average of |change of μ| / σ (from 0.1) is 0.01 or
+   less.
+7. With `-atlas` and a refused shape: `\nCorrecting the shape of the surface...`, passes with D = ct
+   St + q Sn + f n (all `float`): f = 0.5 tanh(2 (template distance - distance) / its deviation) at a
+   wrong vertex (the distance to the vertices' mean), 0 elsewhere, averaged twice over the neighbours;
+   ct 0.8 and q 0.5 where f or the last step is not 0, else 0.2 and 0.1; the step 0 where |f| is under
+   1.2e-7; the steps averaged three times over the neighbours that do not point away. They end one
+   pass after 10000 times the measure is below 1 past pass 10, or past pass 48. `<n> iterations`; the
+   scaling of 6 again, with its line.
+
+### 5.7 The local values
+
+`\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********`, `\nCompute Local values csf/gray`.
+
+1. For each vertex, at the distances e = 10, 9.5, ... , -9.5 mm along its normal, the input's
+   trilinear samples at e, one mm further in (g) and one further out (f): where f < sample < g, f <
+   min(2c, M) (M the whole brain's) and g > c, the image's derivative inwards (Gaussian-weighted
+   differences, deviation 1 voxel, `specs/freesurfer-volume.md`): the steepest above 0 gives the
+   vertex's fluid value f, grey value g and distance e. Kept when its derivative is above 5.
+2. When fewer than three quarters of the vertices lack one: c = (int)((c + mean f) / 2), and the whole
+   brain's grey value likewise.
+3. A kept vertex whose e is within 3 mm of the mean e of its kept neighbours has f, g and weight 1
+   (weight 0.5 when no neighbour is kept); any other c, the whole brain's grey value and weight 0.2
+   (with `-atlas`, where the template lies farther out than the surface: the grey value halfway to
+   the input's value at the vertex when that is above the mean f and below the white matter's, weight
+   0.5 within a deviation, else 0.25).
+4. f and g are averaged with the neighbours' by their weights twice (the weight: the mean of the
+   weights); then each vertex's mean and deviation of f and of g over itself and its neighbours, the
+   deviations held within 5 and 20; then all four averaged by the weights five times; the
+   **transition** is (f dev_g + g dev_f) / (dev_f + dev_g).
+
+### 5.8 The last fit
+
+`\nFine Segmentation...`. The source is read (with `-atlas` and a refused shape: the input within the
+surface, or near the faces with a wrong vertex as far as the template reaches; three lines of the
+centre's search). D = 0.8 St (`double`) + q Sn + f n (+ the atlas's two pulls):
+
+- q as in §5.5 in `float`, with R = d² / (2 (|c| + 0.00001)).
+- f from the samples and the vertex's own values truncated (fluid F, transition t, grey g), v the
+  first layer's centre, X the white matter's maximum + 25: v = 0: -0.25; v <= F: -0.1; v < t: 0; v > X:
+  -0.1; else going in 1 to 9 mm along the normal, at the first place where the value and the one
+  before it are both below t (a refused shape only): -0.1; both above X: -0.2; else as §5.5's
+  comparison of the layers with t and g, the last 0.1 being 0.15.
+- With `-atlas` (weight w = 0.25; 1 for a refused shape): w 0.25 (template distance - distance) /
+  variance, averaged twice, and -0.0002 w (template curvature - curvature) / variance; every tenth
+  pass the scaling of §5.6.6 (distance, then curvature) and §5.7 again; at the 30th a refused
+  shape is checked again (§5.6), with its message.
+
+The pass that meets 10000 times the measure below 1 past pass 10, or past pass 100, is the last.
+`<n> iterations\n`.
+
+Then **the darkest point**, `-dark` passes (10): at x + e n, e = -1, -0.5, 0, 0.5, 1, the input's
+trilinear sample (1000 outside); e of the first darkest (0 when all are outside), averaged twice
+over the neighbours, held within ±0.5: D = 0.8 St (`double`) + 0.5 Sn + e n.
+
+### 5.9 The surfaces' files
+
+Written by the library (`specs/freesurfer-surfio.md`) with the input's geometry, in scanner
+coordinates, or with `-useSRAS` in tkregister coordinates. FS-1666: a name of 512 bytes or more with
+its ending.
+
+- `-brainsurf <name>`: `<name>_brain_surface`, the last surface.
+- `-shk_br_surf <h> <name>`: the same, smoothed 5 times (as §5.6.2) and moved in by h mm along its
+  normals.
+- `-surf <name>` (and `-LABEL`): `_brain_surface` smoothed 5 times; `_inner_skull_surface`: that moved
+  out by 3 mm, smoothed 5 times; `_outer_skin_surface`: `ic5.tri` scaled by 1.8 times the radius at
+  the brain's centre, `\n      outer skin surface matching...`, fitted to the input (below), smoothed 3
+  times; `_outer_skull_surface`: that smoothed 3 times, moved in 3 mm, smoothed 5 times.
+- The skin's fit: D = 0.8 St (`double`) + 0.5 Sn + f n; B = min(white matter's intensity / 3, M), t the
+  whole brain's transition; v = 0: -0.25; v <= B/2: -0.1; M_0 and M_1 below B: -0.2; else §5.5's
+  comparison with B in place of t and t in place of g (M_0 compared with t; 25 in place of T >= 18). It
+  ends at the pass that meets the measure below 1 past pass 20, or past pass 200. `<n> iterations`.
+
+### 5.10 Labels and the drawing
+
+- `-LABEL`: `\n      tissue label process`; the volume 0; the four surfaces read back, each moved in 1
+  mm and its inside filled (§5.2) with 1 (skin), 2 (outer skull), 3 (inner skull), 4 (brain), in that
+  order; after the second, `\n\nSkull Size = <n %ld> voxels, voxel volume = <v %2.3f> mm3\n           =
+  <%2.0f> mmm3 = <%2.3f> cm3\n`. Then a voxel of 4 whose input is below (2M + t)/3 becomes 3, above (g +
+  W)/2 becomes 5; a voxel of 2 above (g + W)/2 becomes 6 (whole numbers, the whole brain's values). The
+  result is this volume. FS-1665: the surfaces' coordinates.
+- `-surf_debug`: the result is the input with the surfaces drawn: after the first fit, after the last
+  one, and each of `-surf`'s: 255 at the triangles' points (§5.2), 80 at the vertices' voxels.
+
+## 6. Labels
+
+Brain: a label that is not unknown and is below `Dura`, or a corpus callosum label
+(`specs/freesurfer-volume.md`'s colour table). Cerebellar white matter: left or right cerebellum
+white matter; cerebellar grey matter: left or right cerebellum cortex.
+
+## 7. Messages of the white matter's analysis (no T1)
+
+`Error("\nw=White Matter =Intensity too high (>240)...valid input ?")`, `Error("\n WM_HALF_MIN was
+too low.(1)")`, `Error("\n WM_HALF_MAX was too high (254)")`, `Error("\n WM_MAX was too high
+(254)")`, `Error("\n Interpolation problem in the white matter curve analysis\n")`, `Error("\n
+Problem with WM_HALF_MIN too small")`, `Error("\n Problem with WM_MIN too small")`, `Error("\n
+Interpolation problem in the white matter analysis")`, `Error("\n Problem with the variance
+calculation ")`.
+
+## 8. The defects (`larmorx_core::defects`)
+
+FS-1650 (the white matter cube outside the volume), FS-1651 (11 seeds or more with the atlas's: every
+seed is kept), FS-1652 (a seed beyond the volume), FS-1653
+(the white matter fit below the histogram), FS-1654 (an option's values past the arguments),
+FS-1655 (a 51st `-mask`), FS-1659 (`-no_ta`, `-no_seedpt`, `-no_wta` without effect), FS-1656 (the main basin size's heap addresses: printed numbers that
+change from run to run), FS-1657 (the complement search's reading and crash), FS-1658 (searches
+outside the volume). The template deformation's: FS-1660 (the printed counts), FS-1661 (a vertex
+without a region), FS-1662 (values before the histograms), FS-1663 (a division of 0 by 0), FS-1664
+(the marks' erosion), FS-1665 (the labels' coordinates), FS-1666 (long surface names); the
+program's: FS-1667 (`-keep`'s slices), FS-1668 and FS-1669 (the atlas's transform), FS-1670 (`-dark`
+below 0), FS-1671 (more than 20 exclusion masks: a crash, status 139; every mask applied by default).
+Each with its `reproduce` switch as `defects.rs` says.
+
+## 9. Validation plan (for the clean room)
+
+The open probe `validation/investigations/freesurfer-mri-watershed-probe/` (its README) runs the
+official program and a candidate on recon-all's call on the six recorded heads and on the option
+cases of §1, §2, §4 and §5, and compares the exit status, standard output (the heap usage numbers and
+FS-1656's sizes masked), the masks' overlap and the volumes and surfaces written.
+
+What to expect (observed, 2026-12-22): the fits compare bytes with thresholds at every pass, so the
+last bit of one function moves the surface: the official program's result with its `tanh` correctly
+rounded instead of the C library's differs from its own in 21 to 14,675 voxels of 1.3 to 2.1 million on
+four of the six heads (Dice 0.9963 to 1.0000; on the other two a defect's correction changes the brain
+as well). A result within Dice 0.996 of the official one is
+within the program's own numerical spread on recon-all's call. With `-atlas` the spread is wider: the
+last bit of the same functions and of `atan2f` moves the brain to Dice 0.993 (one head). Against fMRIPrep's brain masks of the same heads (another
+method) the official results have Dice 0.936 to 0.957; ds005454-sub-16's strip fails in FreeSurfer
+(Dice 0.52: its atlas registration is wrong there) and is no reference.

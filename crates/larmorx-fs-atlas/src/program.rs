@@ -610,6 +610,10 @@ fn timing_lines(p: &mut Process, c: &Counters) {
 /// The run's last lines (§5 item 6).
 fn finish(p: &mut Process, start: Instant, threads: usize) {
     let secs = start.elapsed().as_secs_f64();
+    if crate::prof::on() {
+        crate::prof::add(13, Some(start));
+        crate::prof::print();
+    }
     // the elapsed seconds rounded to the nearest, then split (§5 item 6)
     let whole = secs.round() as u64;
     line(

@@ -35,14 +35,14 @@ pub(super) fn maskfx(b: &[u8]) -> Vec<u8> {
     out
 }
 
-fn putname(l: &mut Line, s: Option<&[u8]>) {
+pub(super) fn putname(l: &mut Line, s: Option<&[u8]>) {
     match s {
         Some(s) => l.out(&hexbytes(&maskfx(s))),
         None => l.out("null"),
     }
 }
 
-fn putxf(l: &mut Line, t: Option<&[f64; 16]>) {
+pub(super) fn putxf(l: &mut Line, t: Option<&[f64; 16]>) {
     match t {
         None => l.out("null"),
         // in volume_io's memory order: column by column
@@ -58,7 +58,7 @@ fn putf(l: &mut Line, v: f32) {
     l.putbits(&v.to_bits().to_le_bytes());
 }
 
-fn putbytes(l: &mut Line, b: &[u8]) {
+pub(super) fn putbytes(l: &mut Line, b: &[u8]) {
     if b.len() > 65536 {
         l.out(&format!("fnv{:016x}", fnv(b, FNV)));
     } else {
@@ -266,5 +266,32 @@ pub(super) fn call6(p: &mut Process, l: &mut Line, c: &str) -> Option<Result<(),
 
 /// Whether a command's streams print the fixture's folder as `<fx>`.
 pub(super) fn masked(c: &str) -> bool {
-    matches!(c, "mrh" | "mri" | "mrd" | "mgr" | "xfm" | "rrr")
+    matches!(
+        c,
+        "mrh"
+            | "mri"
+            | "mrd"
+            | "mgr"
+            | "xfm"
+            | "rrr"
+            | "bd3"
+            | "brc"
+            | "bacq"
+            | "bkr"
+            | "brv"
+            | "ctd"
+            | "cts"
+            | "mwx"
+            | "rwr"
+            | "rrx"
+            | "rwx"
+            | "rrm"
+            | "lrd"
+            | "lwr"
+            | "lal"
+            | "lcp"
+            | "crd"
+            | "cwr"
+            | "atr"
+    )
 }

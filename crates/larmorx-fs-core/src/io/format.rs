@@ -604,6 +604,16 @@ impl Process {
     /// (status queries in order), and the five full names built (empty past a failure); with
     /// `flag` the messages.
     pub fn check_bruker_files(&mut self, name: &[u8], flag: bool) -> (i32, [Vec<u8>; 5]) {
+        self.check_bruker_files_in(name, flag, BRUKER_BUFFER)
+    }
+
+    /// `checkBrukerFiles` with the caller's names of `buffer` bytes (FS-221).
+    pub(crate) fn check_bruker_files_in(
+        &mut self,
+        name: &[u8],
+        flag: bool,
+        buffer: usize,
+    ) -> (i32, [Vec<u8>; 5]) {
         let name = cstr(name);
         let mut names: [Vec<u8>; 5] = Default::default();
         let shown_name = shown(name);
@@ -636,7 +646,7 @@ impl Process {
             let mut full = name.to_vec();
             full.push(b'/');
             full.extend_from_slice(f);
-            self.note_long_name(full.len(), BRUKER_BUFFER);
+            self.note_long_name(full.len(), buffer);
             names[k] = full.clone();
             if self.status(&full).is_none() {
                 if flag {

@@ -644,11 +644,43 @@ id = "freesurfer-talairach"
 title = "FreeSurfer's talairach_avi (the affine transform to MNI305, recon-all's Talairach step)"
 eco = "freesurfer"
 use = ["larmorx freesurfer talairach_avi", "lx.freesurfer.talairach_avi"]
-how = "clean room only, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/freesurfer-talairach.md`; no replica: Washington University's 4dfp tools, which FreeSurfer's program runs, forbid reproducing their source; FreeSurfer's atlas downloaded once and checked; FS-1730 to FS-1732 and FS-1736 corrected by default)"
+how = "clean room only, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/freesurfer-talairach.md`; no replica: Washington University's 4dfp tools, which FreeSurfer's program runs, forbid reproducing their source; FreeSurfer's atlas downloaded once and checked; FS-1730 to FS-1732 and FS-1736 to FS-1739 corrected by default)"
 validation = "[{freesurfer-talairach.pass} of {freesurfer-talairach.compared}](record:freesurfer-talairach) compared cases within the limits decided before it was written, {freesurfer-talairach.both} more rejected by both alike, {freesurfer-talairach.expected} expected divergences: 0.004 to 0.009 mm from FreeSurfer's transform on average over the brain on six heads (FreeSurfer's own change when the input's voxels move by one unit: 0.007 to 0.012 mm); 11 times less processor time at one thread, 59 % of FreeSurfer's peak memory"
 
 [[record]]
 id = "freesurfer-talairach"
 larmorx = "`lx.freesurfer.talairach_avi`, `larmorx freesurfer talairach_avi` (clean room, `crates/larmorx-fs-classic`)"
 reference = "FreeSurfer 8.2.0's `talairach_avi` on the same input (through the oracle cache); the limits of `specs/freesurfer-talairach.md` §6, decided before the clean room was written"
-status = "`experimental` ({freesurfer-talairach.pass} of {freesurfer-talairach.compared} compared cases within the limits: six heads with seven versions each, moved headers, odd grids, an atlas on another grid, every message and failure; {freesurfer-talairach.expected} expected divergences: four where a defect of FreeSurfer's is corrected, one a volume of random bytes)"
+status = "`experimental` ({freesurfer-talairach.pass} of {freesurfer-talairach.compared} compared cases within the limits: six heads with seven versions each, moved headers, odd grids, an atlas on another grid, every message and failure; {freesurfer-talairach.expected} expected divergences: seven where a defect of FreeSurfer's is corrected, one a volume of random bytes)"
+
+
+[[tool]]
+id = "freesurfer-file-names"
+title = "FreeSurfer's getfullpath and fs_temp_file (the file names its scripts ask for)"
+eco = "freesurfer"
+page = ""
+use = ["larmorx freesurfer getfullpath", "larmorx freesurfer fs_temp_file", "lx.freesurfer.getfullpath", "lx.freesurfer.fs_temp_file"]
+how = "clean rooms, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/getfullpath.md` and `specs/fs_temp_file.md`; the replicas in `larmorx-freesurfer`, not released yet; FS-1171 and FS-1173 to FS-1176 corrected by default)"
+validation = "[{freesurfer-file-names.pass} of {freesurfer-file-names.compared}](record:freesurfer-file-names) cases, 6,777 calls of FreeSurfer's programs: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named"
+
+[[record]]
+id = "freesurfer-file-names"
+larmorx = "`lx.freesurfer.getfullpath`, `lx.freesurfer.fs_temp_file` and their commands (clean rooms, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `getfullpath` and `fs_temp_file`, each run beside larmorx in a folder made for the case; `getfullpath`'s default against Python's `realpath`"
+status = "`experimental` ({freesurfer-file-names.pass} of {freesurfer-file-names.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-mri-info"
+title = "FreeSurfer's mri_info (what a volume's header says)"
+eco = "freesurfer"
+page = ""
+use = ["larmorx freesurfer mri_info", "lx.freesurfer.mri_info"]
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ and NIfTI volumes; the other formats and the morphs as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
+validation = "[{freesurfer-mri-info.pass} of {freesurfer-mri-info.compared}](record:freesurfer-mri-info) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls as in its own logs on 18 recordings"
+
+[[record]]
+id = "freesurfer-mri-info"
+larmorx = "`lx.freesurfer.mri_info` and `larmorx freesurfer mri_info` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_info`, run beside larmorx in a folder made for the case, and recon-all's logs of 18 recorded runs"
+status = "`experimental` ({freesurfer-mri-info.pass} of {freesurfer-mri-info.compared} cases identical)"

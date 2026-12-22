@@ -12,9 +12,9 @@ mod common;
 use common::GOLDEN;
 
 /// Recorded by `mris_curvature_stats.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "";
+const OFFICIAL_SHA256: &str = "de57060cbb923946791f7772bd879fa23d1a48d02f82b084a1ada183f6c13d29";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "";
+const FIX_SHA256: &str = "336f609e768f9512122579b015028de6bce573c2ba4aab3eb5c771ea76f1936f";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

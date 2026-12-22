@@ -94,6 +94,9 @@ fn cases() -> Vec<Case> {
         c("-h 9 -q 0 subj lh curv", ""),
         c("-h 3 -q -1 -i -99 -j 99 subj lh sulc", ""),
         c("-h 5 -i 9 -j 8 subj lh curv", ""),
+        // values of 1e7: the last bin's end a rounding error above the largest (FS-1634)
+        c("-c 1234567 -i 0.3 -h 11 subj lh curv", ""),
+        c("-c 1234567 -i 0.3 -h 10 subj lh curv", ""),
         c("-h 0 subj lh curv", ""),
         c("-help subj lh curv", ""),
         c("-h", ""),

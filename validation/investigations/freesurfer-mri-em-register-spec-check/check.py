@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``model.py`` (the spec's §4 as a model) against FreeSurfer's printed numbers on the recorded calls.
 
-    python -P check.py [--calls skull,brain] [--heads <heads>] [--seeds 1,2,3] [--maxima]
+    python -P check.py [--calls skull,brain] [--heads <heads>] [--realisation p2] [--seeds 1,2,3] [--maxima]
 
 ``--seeds``: the thinned samples drawn with other seeds of the same stream, and how far the search's result
 moves. ``--maxima``: from FreeSurfer's transform, the nearest maximum of the criterion (a pattern search over the
@@ -21,13 +21,12 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "freesurfer-mri-em-register-compare")]
 
-import emreg  # noqa: E402
 from emreg import (  # noqa: E402
     HEADS,
     brain_points,
     displacement,
     intensity_scale,
-    recorded_log,
+    reference,
     subject_mri,
 )
 from model import Scorer, Search, about, read_lta, rotation, shift  # noqa: E402
@@ -74,6 +73,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--calls", default=",".join(CALLS))
     ap.add_argument("--heads", default=",".join(HEADS))
+    ap.add_argument(
+        "--realisation", default="recorded", help="p1 to p6: FreeSurfer's run on that changed input"
+    )
     ap.add_argument("--seeds", default="")
     ap.add_argument("--no-search", action="store_true")
     ap.add_argument("--maxima", action="store_true")
@@ -89,15 +91,16 @@ def main() -> int:
         counts = (len(s["p"]), s["zeros"], f"{s['sample_mean']:.1f}")
         print(f"{call}: origin {np.round(origin, 4).tolist()}; samples {counts}", flush=True)
         for head in args.heads.split(","):
-            log = recorded_log(head, call)
+            made, log = reference(head, call, args.realisation)
+            folder = subject_mri(head) if args.realisation == "recorded" else made.parents[1]
             told = (int(re.search(r"using (\d+) sample points", log)[1]), int(re.search(r"\((\d+) zeros", log)[1]),
                     re.search(r"total sample mean = (\S+)", log)[1])  # fmt: skip
             wm, peak = intensity_scale(log)
             mask = subject_mri(head) / "brainmask.mgz"
-            v = scaled(subject_mri(head) / "nu.mgz", wm / peak, mask if call == "brain" else None)
+            v = scaled(folder / "nu.mgz", wm / peak, mask if call == "brain" else None)
             points, sizes = brain_points(head)
             fs, printed = (
-                read_lta(subject_mri(head) / emreg.CALLS[call]["out"]),
+                read_lta(made),
                 before_alignment(log),
             )
             base = Scorer(a, s, v)

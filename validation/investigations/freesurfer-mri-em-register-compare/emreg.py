@@ -402,7 +402,8 @@ def band(args: argparse.Namespace) -> int:
 
 def downstream_job(args: argparse.Namespace) -> int:
     """recon-all's next program on one transform (``--variant``: ``recorded``, a band run or a
-    candidate's), every other input the recorded one."""
+    candidate's), every other input the recorded one; the output against the recorded one, a candidate's
+    against the output of FreeSurfer's transform for the same input."""
     n = NEXT[args.call]
     src = subject_mri(args.head)
     lta = src if args.variant == "recorded" else work(args.head, args.variant, args.call)
@@ -435,7 +436,12 @@ def downstream_job(args: argparse.Namespace) -> int:
         "status": p.returncode,
     }
     if p.returncode == 0:
-        a, _, _ = read_mgz(src / n["out"])
+        # a candidate's run is compared with the output FreeSurfer's transform for the same input gives
+        real = args.variant.rsplit("-", 1)[-1] if args.variant.startswith("cand-") else "recorded"
+        real = real if real in REALISATIONS else "recorded"
+        base = src if real == "recorded" else work(args.head, real, f"next-{args.call}")
+        row["against"] = real
+        a, _, _ = read_mgz(base / n["out"])
         b, _, _ = read_mgz(d / n["out"])
         if args.call == "skull":
             m = label_measures((a != 0).astype(np.uint8), (b != 0).astype(np.uint8))
@@ -576,7 +582,8 @@ def candidate(args: argparse.Namespace) -> int:
 def trial(args: argparse.Namespace) -> int:
     """The seven runs per head and call (the recorded inputs and ``p1`` to ``p6``), each against
     FreeSurfer's run on the same inputs, and their means beside FreeSurfer's band. The rule that would
-    judge them is the spec's §6.3, PROPOSED: this prints the measures, no verdict."""
+    judge them is the spec's §6.3, PROPOSED: this prints the measures (and items 2 and 4's averages over
+    every head and call), no verdict."""
     known = json.loads(BAND_FILE.read_text()) if BAND_FILE.is_file() else {}
     out: dict = {}
     for head in args.heads.split(","):
@@ -609,6 +616,15 @@ def trial(args: argparse.Namespace) -> int:
                     "means": means,
                     "criterion_gain": gain,
                 }
+    pairs = [c for calls in out.values() for c in calls.values()]
+    if pairs:
+        pooled = [float(np.mean([c["means"][q] for c in pairs])) for q in ("mean", "p95")]
+        gain = float(
+            np.mean([r["criterion"] - r["criterion_fs"] for c in pairs for r in c["runs"].values()])
+        )
+        print(
+            f"over {len(pairs)} pairs of head and call: mean {pooled[0]:.4f} p95 {pooled[1]:.4f} mm; criterion {gain:+.4f}"
+        )
     print("no verdict: the judging rule is PROPOSED (the spec's section 6.3)")
     if args.json:
         Path(args.json).write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")

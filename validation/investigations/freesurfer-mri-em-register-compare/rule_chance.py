@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How often a candidate passes the PROPOSED judging rule (the spec's §6.3), from FreeSurfer's own runs.
+"""How often a candidate passes the PROPOSED judging rule (the spec's section 6.3), from FreeSurfer's own runs.
 
-FreeSurfer's six runs on changed inputs per head and call (``band.json``) stand for a program as good as
-FreeSurfer: a candidate's seven runs are drawn from the same six distances (two ways: from the six themselves,
-and from a smooth distribution with their average and spread), and the rule is applied to them. A worse
-program: every distance multiplied, or a constant added.
+The rule's displacement part: (1) pooled, the average over the twelve cells (six heads, two calls) of the
+candidate's mean over its seven runs is at most FreeSurfer's own average plus a one-sided 95 % margin; (2) per
+cell, that mean is at most the wide limit (FreeSurfer's average plus 3.8215 standard deviations, t(0.9995, 5)
+sqrt(1/6 + 1/7)), or PLAN.md's row where that is wider. Both for the mean and for the 95th percentile.
+
+FreeSurfer's six runs on changed inputs per cell (``band.json``) stand for a program as good as FreeSurfer: a
+candidate's seven runs are drawn from the cell's six (with replacement), whole runs, and in a second model each
+of FreeSurfer's six runs is left out in turn (its limits from the other five). Worse programs: every distance
+multiplied, or a constant added.
 
     python -P rule_chance.py [--draws 100000]
 """
@@ -13,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -20,34 +26,29 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 FLOOR = {"mean": 0.2, "p95": 0.5}
 RUNS = 7
+WIDE = 6.8688  # t(0.9995, 5)
+Z95 = 1.6449  # the pooled average's margin: twelve cells, close to normal
 
 
-def cells() -> list[tuple[str, dict]]:
-    band = json.loads((HERE / "band.json").read_text())
-    out = []
-    for head, calls in sorted(band.items()):
+def cells(path: Path = HERE / "band.json") -> dict[str, np.ndarray]:
+    """Per cell the six runs' distances, rows (mean, p95)."""
+    out = {}
+    for head, calls in sorted(json.loads(path.read_text()).items()):
         for call in ("skull", "brain"):
-            runs = [r for k, r in sorted(calls[call]["runs"].items()) if k[0] == "p" and k[1:].isdigit()]
-            out.append((f"{head} {call}", {q: np.array([r[q] for r in runs]) for q in FLOOR}))
+            runs = [r for k, r in sorted(calls[call]["runs"].items()) if re.fullmatch(r"p\d+", k)]
+            out[f"{head} {call}"] = np.array([[r[q] for r in runs] for q in FLOOR])
     return out
 
 
-def limits(values: np.ndarray, floor: float) -> tuple[float, float]:
-    """The cell's limit (rule B: average + t(0.95, 5) sqrt(1/6 + 1/7) sd, or the floor) and its wide limit
-    (the same with t(0.9995, 5), or the floor)."""
-    avg, sd = values.mean(), values.std(ddof=1)
-    f = np.sqrt(1 / len(values) + 1 / RUNS)
-    return max(floor, avg + 2.0150 * f * sd), max(floor, avg + 6.8688 * f * sd)
-
-
-def draw(values: np.ndarray, model: str, n: int, rng: np.random.Generator) -> np.ndarray:
-    """``n`` candidates' means over their seven runs."""
-    if model == "resampled":
-        return values[rng.integers(0, len(values), size=(n, RUNS))].mean(axis=1)
-    # a gamma distribution with the values' average and spread (never below 0)
-    avg, sd = values.mean(), max(values.std(ddof=1), 1e-9)
-    shape = (avg / sd) ** 2
-    return rng.gamma(shape, avg / shape, size=(n, RUNS)).mean(axis=1)
+def limits(cs: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The pooled averages and limits (mean, p95) and the cells' wide limits (one row per cell)."""
+    avg = np.array([v.mean(axis=1) for v in cs.values()])
+    var = np.array([v.var(axis=1, ddof=1) for v in cs.values()])
+    n = next(iter(cs.values())).shape[1]
+    f = 1 / n + 1 / RUNS
+    pooled = avg.mean(axis=0) + Z95 * np.sqrt((var * f).sum(axis=0)) / len(cs)
+    wide = np.maximum(avg + WIDE * np.sqrt(f * var), np.array(list(FLOOR.values())))
+    return avg.mean(axis=0), pooled, wide
 
 
 def main() -> int:
@@ -56,30 +57,38 @@ def main() -> int:
     args = ap.parse_args()
     rng = np.random.default_rng(1)
     cs = cells()
-    for name, c in cs:
-        (a, b), (d, e) = (limits(c[q], FLOOR[q]) for q in ("mean", "p95"))
-        print(f"{name}: mean {c['mean'].mean():.3f} limit {a:.3f} wide {b:.3f}; p95 {c['p95'].mean():.3f} limit "
-              f"{d:.3f} wide {e:.3f} mm")  # fmt: skip
-    for model in ("resampled", "gamma"):
-        for text, times, plus in (("as good as FreeSurfer", 1.0, 0.0), ("x1.25", 1.25, 0.0), ("x1.5", 1.5, 0.0),
-                                  ("x2", 2.0, 0.0), ("+0.5 mm", 1.0, 0.5), ("+1 mm", 1.0, 1.0)):  # fmt: skip
-            outside = np.zeros(args.draws, dtype=int)
-            wide = np.zeros(args.draws, dtype=bool)
-            total = np.zeros(args.draws)
-            for _, c in cs:
-                miss = np.zeros(args.draws, dtype=bool)
-                # one draw for both measures: a run far away on average is far away at its 95th percentile
-                ratio = c["p95"].mean() / c["mean"].mean()
-                m = times * draw(c["mean"], model, args.draws, rng) + plus
-                for q, v in (("mean", m), ("p95", m * ratio)):
-                    lo, hi = limits(c[q], FLOOR[q])
-                    miss |= v > lo
-                    wide |= v > hi
-                outside += miss
-                total += m
-            pooled = total / len(cs) / np.mean([c["mean"].mean() for _, c in cs])
-            row = ", ".join(f"at most {k} outside {np.mean((outside <= k) & ~wide):.3f}" for k in range(4))
-            print(f"{model} {text}: {row}; pooled ratio 95 % below {np.quantile(pooled, 0.95):.3f}")
+    avg, pooled, wide = limits(cs)
+    print(
+        f"FreeSurfer's own: average {avg[0]:.4f} / {avg[1]:.4f} mm, pooled limit {pooled[0]:.4f} / {pooled[1]:.4f} mm"
+    )
+    for (name, v), w in zip(cs.items(), wide, strict=True):
+        print(f"  {name:28s} average {v[0].mean():.3f} / {v[1].mean():.3f}, largest {v[0].max():.3f} / {v[1].max():.3f}, "
+              f"wide limit {w[0]:.3f} / {w[1]:.3f}")  # fmt: skip
+    worse = [("as good as FreeSurfer", 1, 0), ("x1.25", 1.25, 0), ("x1.5", 1.5, 0), ("x2", 2, 0),
+             ("x0.5", 0.5, 0), ("+0.5 / +1 mm", 1, 0.5), ("+1 / +2 mm", 1, 1.0)]  # fmt: skip
+    for text, times, plus in worse:
+        means = []
+        for v in cs.values():
+            i = rng.integers(0, v.shape[1], size=(args.draws, RUNS))
+            means.append(times * v[:, i].mean(axis=2) + plus * np.array([[1.0], [2.0]]))
+        m = np.array(means)  # cell, measure, draw
+        a = (m.mean(axis=0) <= pooled[:, None]).all(axis=0)
+        b = (m <= wide[:, :, None]).all(axis=(0, 1))
+        print(
+            f"{text:24s} pooled {a.mean():.3f}, every cell within its wide limit {b.mean():.3f}, both {(a & b).mean():.3f}"
+        )
+    n = next(iter(cs.values())).shape[1]
+    ok = []
+    for _ in range(min(args.draws, 20_000)):
+        # one of FreeSurfer's runs per cell is left out: the limits come from the others, the "candidate" repeats it and
+        # draws its other runs from all six
+        out = rng.integers(0, n, size=len(cs))
+        rest = {k: np.delete(v, o, axis=1) for (k, v), o in zip(cs.items(), out, strict=True)}
+        _, p, w = limits(rest)
+        m = np.array([np.concatenate([v[:, [o]], v[:, rng.integers(0, n, RUNS - 1)]], axis=1).mean(axis=1)
+                      for v, o in zip(cs.values(), out, strict=True)])  # fmt: skip
+        ok.append(bool((m.mean(axis=0) <= p).all() and (m <= w).all()))
+    print(f"one of FreeSurfer's runs left out per cell: both {np.mean(ok):.3f}")
     return 0
 
 

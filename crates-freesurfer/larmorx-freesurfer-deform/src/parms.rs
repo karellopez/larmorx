@@ -16,6 +16,9 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::mrisp_make::Map;
+
+use crate::corr::FieldLabel;
 
 /// `INTEGRATE_LINE_MINIMIZE`: a quadratic fit along the gradient.
 pub const INTEGRATE_LINE_MINIMIZE: i32 = 0;
@@ -142,6 +145,29 @@ pub struct IntegrationParms {
     pub log_sse_count: i32,
     /// `MRIScomputeSSE`'s `static int logSSE`: `FREESURFER_logSSE` set at its first call.
     pub log_sse: bool,
+    // The registration's (relay 78 of track C, `mris_register`): the correlation of the surface's
+    // curvature with a template on the sphere ([`crate::corr`]). No other caller sets them.
+    /// `mrisp`, `mrisp_template`: the surface's and the template's maps, blurred.
+    pub mrisp: Option<Map>,
+    pub mrisp_template: Option<Map>,
+    /// `frame_no`: the template's frame of means in use (the variances follow it).
+    pub frame_no: i32,
+    /// `abs_norm`: the correlation error sums magnitudes instead of squares.
+    pub abs_norm: i32,
+    /// `fields[0..nfields]`: the fields of a registration of several.
+    pub fields: Vec<FieldLabel>,
+    /// `var_smoothness` and its arrays, one value per vertex.
+    pub var_smoothness: i32,
+    pub vsmoothness: Option<Vec<f32>>,
+    pub dist_error: Option<Vec<f32>>,
+    pub area_error: Option<Vec<f32>>,
+    pub geometry_error: Option<Vec<f32>>,
+    pub which_norm: i32,
+    /// `first_pass_averages`: the averages of the registration's first epoch.
+    pub first_pass_averages: i32,
+    pub nonmax: i32,
+    pub trinarize_thresh: f32,
+    pub overlay_dir: Option<Vec<u8>>,
 }
 
 /// `mrisLogIntegrationParms(fp, mris, parms)` into `fp`: `tol=<%2.1e>, sigma=<%2.1f>,

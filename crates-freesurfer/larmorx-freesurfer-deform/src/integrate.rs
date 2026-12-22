@@ -107,8 +107,8 @@ fn log_parms_err(g: &Globals, io: &mut Io, mris: &Mris, parms: &mut IntegrationP
 /// `SseTerms_MRIS::Error(parms, ...)` (`mrisComputeError`): the area and angle error sums over the
 /// unripped faces (`area_scale * area - orig_area` in double, the scale `orig_area / total_area` in
 /// `float`, 1 for a patch; each angle's `deltaAngle`; a sum that is not finite ends the program
-/// with `sse (<area %f>, <angle %f>) is not finite at face <fno>!`), the correlation error (0: no
-/// ported caller weighs it), the distance error when `l_dist` is set, the quadratic curvature SSE;
+/// with `sse (<area %f>, <angle %f>) is not finite at face <fno>!`), the correlation error
+/// ([`crate::corr::correlation_error`]), the distance error when `l_dist` is set, the quadratic curvature SSE;
 /// returned: the RMS area, angle (radians), curvature (0 on a plane), distance and correlation
 /// errors (in `float`) and the SSE ([`compute_sse`]).
 pub fn compute_error(
@@ -156,12 +156,7 @@ pub fn compute_error(
             )?;
         }
     }
-    let l_corr = parms.l_corr + parms.l_pcorr;
-    if !fzero(f64::from(l_corr)) {
-        let msg = "mrisComputeError: the correlation error is not ported yet (larmorx)";
-        log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
-    }
-    let sse_corr = 0.0f64;
+    let sse_corr = crate::corr::correlation_error(g, io, mris, parms)?;
     let sse_dist = if f64::from(parms.l_dist).abs() < 1e-15 {
         0.0
     } else {
@@ -192,6 +187,7 @@ pub fn compute_error(
 /// spring weight set: `<t %3.3d>: dt: <%2.4f>, sse: <%2.1f>  neg: <n> (%<%2.3f>:%<%2.2f>), avgs:
 /// <n>, <%2.2f>%` (the SSE only when both distances are allocated, else 0; the change from
 /// `old_sse` in percent when it is positive). Otherwise (a spherical patch prints nothing):
+/// (with a correlation weight [`crate::corr::status_line`]'s line)
 /// `<t %3.3d>: dt: <%2.2f>, sse: <%2.1f> (<area rms %2.3f>, <angle rms degrees %2.1f>, <dist rms
 /// %2.3f>), neg: <n> (%<%2.3f>:%<%2.2f>), avgs: <n>` ([`compute_error`], only when both distances
 /// are allocated); `neg` the negative faces, the percentages the negative area's share of the
@@ -259,18 +255,30 @@ pub fn log_status(
         }
         // `DEGREES(x)`: `(360 x) / (2 M_PI)` in double
         let degrees = div64(mul64(360.0, f64::from(rms[1])), 2.0 * std::f64::consts::PI) as f32;
-        format!(
-            "{:03}: dt: {}, sse: {} ({}, {}, {}), neg: {negative} (%{}:%{}), avgs: {}\n",
-            parms.t,
-            f(f64::from(dt), 2),
-            f(f64::from(sse), 1),
-            f(f64::from(rms[0]), 3),
-            f(f64::from(degrees), 1),
-            f(f64::from(rms[3]), 3),
-            f(neg_pct, 3),
-            f(neg_orig_pct, 2),
-            parms.n_averages
-        )
+        let corr = crate::corr::status_line(
+            parms,
+            dt,
+            sse,
+            rms,
+            degrees,
+            negative,
+            neg_pct,
+            neg_orig_pct,
+        );
+        corr.unwrap_or_else(|| {
+            format!(
+                "{:03}: dt: {}, sse: {} ({}, {}, {}), neg: {negative} (%{}:%{}), avgs: {}\n",
+                parms.t,
+                f(f64::from(dt), 2),
+                f(f64::from(sse), 1),
+                f(f64::from(rms[0]), 3),
+                f(f64::from(degrees), 1),
+                f(f64::from(rms[3]), 3),
+                f(neg_pct, 3),
+                f(neg_orig_pct, 2),
+                parms.n_averages
+            )
+        })
     };
     if to_fp {
         if let Some(fp) = parms.fp.as_mut() {
@@ -300,10 +308,6 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
         (
             "the nonlinear tangential spring term",
             !fzero(f64::from(parms.l_nltspring)),
-        ),
-        (
-            "the correlation terms",
-            !fzero(f64::from(parms.l_corr + parms.l_pcorr)),
         ),
         (
             "the thickness terms",
@@ -342,7 +346,7 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
 ///
 /// Then up to `niterations` steps numbered on from `start_t`: the second fundamental form when
 /// `l_curv` is set; the gradient cleared; the distance term, the area terms
-/// ([`areaterms::angle_area_terms`]), the gradient averaged `n_averages` times, the spring,
+/// ([`areaterms::angle_area_terms`]), the correlation terms ([`crate::corr::gradient_terms`]), the gradient averaged `n_averages` times, the spring,
 /// tangential spring and quadratic curvature terms; the step (the line minimization, the line
 /// search: [`linemin::line_minimize_search`], a momentum step, or an adaptive step:
 /// [`crate::timestep::adaptive_time_step`]); the surface projected, its metric properties, the SSE. A step that lowers the SSE by
@@ -426,6 +430,7 @@ pub fn integrate(
         dxyz::distance_term(g, sg, io, dir, mris, parms)?;
         let k = sg.neg_area_k;
         areaterms::angle_area_terms(g, io.out, mris, parms, k);
+        crate::corr::gradient_terms(g, io, mris, parms)?;
         props7::average_gradients(g, sg, io, mris, n_averages);
         dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
         dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));

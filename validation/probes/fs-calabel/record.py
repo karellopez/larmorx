@@ -202,7 +202,8 @@ def main(argv: list[str] | None = None) -> int:
         "temporal lobe's, of two inputs, with gradient inputs), every option, its messages and "
         "failures; the official program at one thread through the oracle-output cache, the port at "
         "the thread count given; exit status, both streams (times, peak memory and the thread count "
-        "masked) and every file written:",
+        "masked) and every file written. Not compared: the extra volumes of `-debug`, ported from the "
+        "source only (no official run sets a diagnostic flag):",
         "",
     ]
     for p in programs:

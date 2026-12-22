@@ -85,7 +85,42 @@ talairach_avi --i <invol> --xfm <outxfm> [--atlas <name>] [--log <file>] [--debu
 
 ### 2.2 Exit statuses and messages (**observed**, the probe's `cases`; the help runs)
 
-TBD-CASES
+Standard output of a run that succeeds (exit status 0; recon-all's own line `talairach_avi log file is ...` is not
+`talairach_avi`'s):
+
+```
+mv -f <cwd>/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt <xfm folder, absolute>/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt
+Started at <date>
+Ended   at <date>
+talairach_avi done
+```
+
+(`<date>` as `date` prints it in the run's locale: `Tue Dec 22 09:39:25 CET 2026` in `C`, `jue 12 nov 2026 20:00:39
+CET` in the recordings' `es_ES`; `Ended` followed by three blanks.) Standard error stays empty in every case below.
+
+| Case (the probe's `cases`) | Exit | Standard output | Files left |
+|---|---|---|---|
+| `--i absent.mgz --xfm ...` | 1 | `ERROR: input volume absent.mgz does not exist` | none |
+| `--i in.mgz` (no `--xfm`) | 1 | `ERROR: must specify an output transform file` | none new |
+| `--xfm ...` (no `--i`) | 1 | `ERROR: must specify an input volume` | none |
+| `... --frobnicate` | 1 | `ERROR: flag --frobnicate not recognized` | none new |
+| `--help`, `-h`, no argument | 1 | the help text (§2.3) | none |
+| `--version` | 0 | `talairach_avi 8.2.0`, `mri_convert --version `, `mri_convert freesurfer 8.2.0` (three lines; the clean room prints its own version line, §8 FS-1733) | none |
+| input not an image (a text file named `.mgz`) | 1 | nothing; the log ends `error: Cannot allocate memory`, `error: MRIalloc: could not allocate 174155621 frame`, ` `, `ERROR: converting to Analyze` (§8 FS-1731) | the log |
+| all-zero input | 1 | `ERROR: mpr2mni305 failed, see transforms/talairach_avi.log` (the log: stage 3's `eta,q     NaN Infinity`, `imgrege: no voxels in register`, `ERROR: 'imgreg_4dfp ...' failed`-style lines, `ERROR: mpr2mni305 execution aborted`) | the log and **every intermediate file** in the current folder (§8 FS-1732) |
+| `--log my.log` | 0 | as a success | `my.log` (relative to the current folder) instead of `<folder>/talairach_avi.log` |
+| `--xfm deep/er/out.xfm` | 0 | as a success | `deep/er/` created; `out.xfm`, `out.xfm.lta`, its log and voxel map there |
+| `--atlas 711-2B_as_mni_average_305` | 0 | as a success | the voxel map named `talsrcimg_to_711-2B_as_mni_average_305_t4_vox2vox.txt` |
+| float32 voxels (same values); 16-bit voxels; two frames (the same volume twice) | 0 | as a success | the transform byte-identical to the 8-bit input's |
+| float32 voxels × 10 + 0.5 | 0 | as a success | 0.009 mm from the 8-bit input's (mean in the brain) |
+| the header moved (30, −20, 25) mm; rotated 15° about the scanner's x axis | 0 | as a success | the transform follows the head: 0.000 and 0.001 mm from the recorded one moved alike (§4.2) |
+| 2 mm voxels (every second voxel, 128³) | 0 | as a success | 0.129 mm from the 1 mm input's |
+| cropped to 256 × 256 × 200 (the same world) | 0 | as a success | 0.353 mm from the full input's |
+| the same volume stored in RAS voxel order (`nibabel`'s closest canonical; the same world) | 0 | as a success | **a mirrored transform**: 61.2 mm from the conformed input's, its first row `-1.0999 0.0027 -0.0085 -2.1887` (§8 FS-1730) |
+| a 32³ volume of random bytes, 4 mm voxels | 0 | as a success | a meaningless transform (first row `-0.811930 0.194352 0.199995 0.013863`), no warning (§8 FS-1734) |
+
+Messages FreeSurfer prints before its usage checks come from its script; the clean room keeps the `ERROR:` lines'
+text and their exit status 1 (MUST) for the first four rows.
 
 ### 2.3 The help text (**observed**: `talairach_avi --help`, and with no argument; exit status 1 both)
 
@@ -277,8 +312,15 @@ TBD-XFM
 - **Threads**: the 4dfp programs link no thread library (`ldd`: `libm`, `libgcc_s`, `libquadmath`, `libc`); the step
   is single-threaded whatever `OMP_NUM_THREADS` says. The clean room may use threads (FREE) with one answer for any
   thread count (rule 5).
-- **Time per head** (one thread, this machine shared with eight other agents): TBD-TIME. FreeSurfer's script also
-  sleeps one second before each of the six registration stages (`sleep 1` in the trace): 6 s of every run.
+- **Time per head** (the recordings' `@#@FSTIME` lines, classic stream at one thread, 2026-11-12): elapsed 14.81 to
+  16.65 s, user 7.71 to 9.54 s, system 1.02 to 1.10 s, largest resident set 249 MiB (ds000005-sub-01 14.81 / 7.71 /
+  1.08; ds000228-sub-pixar008 16.65 / 9.54 / 1.06; ds002422-sub-02 15.08 / 8.06 / 1.02; ds004173-sub-603309 14.86 /
+  7.76 / 1.03; ds005003-sub-RS001 15.27 / 8.15 / 1.10; ds005454-sub-16 15.21 / 8.18 / 1.03). Of the elapsed time, 6 s
+  are FreeSurfer's script sleeping one second before each of the six registration stages (`sleep 1`, the trace). The
+  probe's runs of 2026-12-22 took 18 to 65 s elapsed, 12 to 25 s of CPU, with eight other agents on the machine:
+  timings for the speed comparison are made in turns, as §7 says. Per stage (the probe's `steps`, ds000005-sub-01,
+  loaded machine): conversion 2.0 s, 4dfp 0.3 s, blur 3.9 s, stages 1 to 6: 3.1, 1.9, 1.2, 5.2, 3.2, 3.0 s, the voxel
+  map and the `.xfm` 0.1 s.
 
 ## 5. Messages and the log (MUST: the forms)
 
@@ -290,7 +332,24 @@ TBD-RULE
 
 ## 7. The speed plan
 
-TBD-SPEED
+FreeSurfer's step is single-threaded: about 15 s per head, 9 s of it computing and 6 s sleeping (§4.7). The clean
+room's target (the porting guide's "Clean-room originals: the same behaviour, built for speed"; the user, 2026-12-10:
+a clean room considerably faster than FreeSurfer): **under 1 s per head at 8 threads and under 3 s at 1 thread**, its
+result within §6's rule. Where FreeSurfer spends its time and what the clean room may do instead (FREE):
+
+- the conversions (§4.2): FreeSurfer writes the volume three times (Analyze, 4dfp, the blurred 4dfp: 150 MB) and the
+  registration reads the atlas and mask (128 MB of float32) six times; the clean room reads the input once and the
+  atlas once per process (kept in memory, or a compact copy cached beside the fetched atlas);
+- the blur (§4.3): separable, so three 1-D passes (FFT or a direct kernel of about ±3 FWHM, 25 taps) on the 256³ grid,
+  threaded by lines;
+- the stages (§4.5): the cost is a sum over the mask's 2.3 million voxels, each a trilinear sample; the grid searches
+  (507 positions each) and the line searches parallelise over positions or over voxels, with sums reduced in a fixed
+  order (rule 5: one answer at any thread count); a coarse-to-fine schedule (every second or fourth mask voxel while
+  far from the optimum, all of them at the end) is FREE as long as the result stays within §6;
+- no sleeping.
+
+Timings follow the porting guide: FreeSurfer and the clean room in turns on the same head, at 1, 4 and 8 threads
+(FreeSurfer's at any count is its 1-thread time), medians of five, naming what else ran.
 
 ## 8. Defects of the original (rules A to D; IDs FS-1730 to FS-1749)
 

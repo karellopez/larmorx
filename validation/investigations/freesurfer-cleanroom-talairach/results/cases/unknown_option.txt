@@ -1,0 +1,5 @@
+talairach_avi --i in.mgz --xfm transforms/talairach.auto.xfm --frobnicate
+exit 1
+--- standard output
+ERROR: flag --frobnicate not recognized
+--- standard error

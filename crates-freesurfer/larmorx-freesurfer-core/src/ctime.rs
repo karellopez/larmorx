@@ -492,12 +492,29 @@ pub fn read_zone(g: &mut Globals, env: &Environment) {
     if cfg!(windows) && zone_spec(env).is_none() {
         return;
     }
-    if let Some(path) = zone_file(env)
-        && let Err(e) = read_zone_bytes(&path)
+    let Some(path) = zone_file(env) else {
+        return;
+    };
+    // Linux's answer to a name it refuses by its length, on every platform (Windows answers a
+    // part longer than 255 bytes as a name that cannot exist)
+    if linux_name_too_long(&path) {
+        g.errno = 36;
+        return;
+    }
+    if let Err(e) = read_zone_bytes(&path)
         && let Some(errno) = errno_of(&e)
     {
         g.errno = errno;
     }
+}
+
+/// Whether Linux refuses `path` by its length (ENAMETOOLONG): 4,096 bytes or more (`PATH_MAX` with
+/// its terminating zero), or a part longer than 255 bytes (`NAME_MAX`).
+fn linux_name_too_long(path: &std::path::Path) -> bool {
+    path.to_string_lossy().len() >= 4096
+        || path
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy().len() > 255)
 }
 
 impl Zone {
@@ -639,8 +656,10 @@ mod tests {
         // UTC without a file
         assert_eq!(first(Some(""), 5), 5);
         assert_eq!(first(Some(":"), 5), 5);
-        // a name that is too long: ENAMETOOLONG
+        // a name that is too long: ENAMETOOLONG (on Windows too, which answers it otherwise)
         assert_eq!(first(Some(&"a".repeat(300)), 0), 36);
+        assert_eq!(first(Some(&format!("/{}", "b/".repeat(2100))), 0), 36);
+        assert_eq!(first(Some(&"c".repeat(255)), 5), 2);
         // a folder: EISDIR (Linux's read of a folder)
         #[cfg(target_os = "linux")]
         assert_eq!(first(Some(&zdir), 0), 21);

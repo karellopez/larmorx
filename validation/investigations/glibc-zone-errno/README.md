@@ -22,6 +22,8 @@ Observed on Ubuntu 22.04 (glibc 2.35), 2026-12-22 (`/etc/localtime` a link to a 
   the same (a new `TZ` value is looked up again at the next `localtime`).
 - `asctime`, `time` and `strftime("%c")` without `%Z` do not look at the zone.
 
-larmorx's FreeSurfer programs give these values at the first date they compute; on Windows, with
+larmorx's FreeSurfer programs give these values at the first date they compute (a name Linux refuses
+by its length, 4,096 bytes or more or a part over 255 bytes, gives ENAMETOOLONG on every platform:
+Windows answers a long part otherwise); on Windows, with
 `TZ` unset, none (no `/etc/localtime` there; the system's zone is always present, as that file is
 on Linux).

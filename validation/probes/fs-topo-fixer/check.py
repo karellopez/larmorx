@@ -24,6 +24,11 @@ inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545
 the port also without ``reproduce`` and checks that the other defects are kept there.
 
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> [--only <case,...>]
+    python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --heads [--jobs N]
+
+``--heads`` (relay 76): recon-all's call (``RECON``) on the six heads' recorded ``orig.nofix`` of both
+hemispheres (the classic stream's, with its ``qsphere.nofix``, ``brain.mgz`` and ``wm.mgz``), one subject
+folder per head and hemisphere, ``N`` cases at once (default 3).
 
 Prints one line per case (``SAME`` or what differs, the port's notices) and ``CHECK-PASS`` or
 ``CHECK-FAIL <n>``.
@@ -192,10 +197,109 @@ def overlap_fixed(port: str, root: Path, env: dict[str, str], args: list[str]) -
     return 0 if ok else 1
 
 
+HEADS = ["ds000005-sub-01", "ds000228-sub-pixar008", "ds002422-sub-02", "ds004173-sub-603309",
+         "ds005003-sub-RS001", "ds005454-sub-16"]  # fmt: skip
+
+
+def compare(name: str, got: dict) -> int:
+    """One case's two sides compared: prints the line, returns 1 when they differ."""
+    (rc0, o0, e0, _, f0), (rc1, o1, e1, n1, f1) = got["fs"], got["port"]
+    diffs = []
+    if rc0 != rc1:
+        diffs.append(f"exit {rc0} vs {rc1}")
+    if o0 != o1:
+        diffs.append("stdout differs")
+    if e0 != e1:
+        diffs.append("stderr differs")
+    if set(f0) != set(f1):
+        diffs.append(f"files {sorted(f0)} vs {sorted(f1)}")
+    for k in sorted(set(f0) & set(f1)):
+        same, why = same_result(f0[k], f1[k])
+        if not same:
+            diffs.append(f"{k}: {why}")
+    if diffs:
+        print(f"{name}: DIFFERS: {'; '.join(diffs)}")
+        for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
+            if x != y:
+                xl, yl = x.splitlines(), y.splitlines()
+                k = next(
+                    (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),
+                    min(len(xl), len(yl)),
+                )
+                print(f"  {tag} first difference at line {k}: {xl[k : k + 1]} vs {yl[k : k + 1]}")
+    else:
+        print(f"{name}: SAME (exit {rc0}/{rc1}, {len(f1)} files); notices {len(n1)}")
+    sys.stdout.flush()
+    return 1 if diffs else 0
+
+
+def run_side(side: str, port: str, d: Path, args: list[str], env: dict[str, str], runner: str):
+    """One side of a case in its folder: (status, stdout, stderr)."""
+    e = {**env, "SUBJECTS_DIR": str(d)}
+    if side == "fs":
+        inputs = sorted(p for p in d.rglob("*") if p.is_file())
+        done = oracle_cache.run(["mris_topo_fixer", *args], env=e, cwd=d, outputs=[d],
+                                policy=POLICY, timeout=7200, runner=runner, inputs=inputs)  # fmt: skip
+        return status(done.returncode), done.stdout, done.stderr
+    p = subprocess.run(
+        [port, "--n-threads", "1", "--upstream-defects", "reproduce", "freesurfer",
+         "mris_topo_fixer", *args],
+        env=e, cwd=d, capture_output=True, text=True, errors="replace", timeout=7200,
+    )  # fmt: skip
+    return status(p.returncode), p.stdout, p.stderr
+
+
+def heads(port: str, ws: Path, env: dict[str, str], jobs: int) -> int:
+    """recon-all's call on the six heads, both hemispheres (``--heads``)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "heads"
+    if root.exists():
+        shutil.rmtree(root)
+    cases = []
+    for head in HEADS:
+        sub = head.split("-", 1)[1]
+        run = ws / "oracles" / "freesurfer-8.2.0" / "runs" / f"{head}-classic" / "subjects" / sub
+        for hemi in ("lh", "rh"):
+            src = root / f"{head}-{hemi}" / "in"
+            (src / "s" / "surf").mkdir(parents=True)
+            (src / "s" / "mri").mkdir(parents=True)
+            shutil.copyfile(
+                run / "surf" / f"{hemi}.orig.nofix", src / "s" / "surf" / f"{hemi}.orig.nofix"
+            )
+            shutil.copyfile(
+                run / "surf" / f"{hemi}.qsphere.nofix", src / "s" / "surf" / f"{hemi}.qsphere"
+            )
+            for v in ("brain.mgz", "wm.mgz"):
+                shutil.copyfile(run / "mri" / v, src / "s" / "mri" / v)
+            given = {str(p.relative_to(src)) for p in src.rglob("*") if p.is_file()}
+            cases.append((f"{head}-{hemi}", src, given, [*RECON, "s", hemi]))
+
+    def one(case) -> tuple[str, dict]:
+        name, src, given, args = case
+        got = {}
+        for side in ("fs", "port"):
+            d = src.parent / side
+            shutil.copytree(src, d)
+            rc, out, err = run_side(side, port, d, args, env, "fs-topo-fixer-heads")
+            err, notes = split_notices(err)
+            got[side] = (rc, mask(out), err, notes, files_of(d, given))
+        return name, got
+
+    bad = 0
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        for name, got in ex.map(one, cases):
+            bad += compare(name, got)
+    print("HEADS-PASS" if bad == 0 else f"HEADS-FAIL {bad}")
+    return 0 if bad == 0 else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("port")
     ap.add_argument("--only", default="")
+    ap.add_argument("--heads", action="store_true")
+    ap.add_argument("--jobs", type=int, default=3)
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -206,6 +310,8 @@ def main() -> int:
     env.update(freesurfer_env())
     if any(k.startswith("DIAG") for k in env):
         raise SystemExit("a diagnostic setting in the environment")
+    if a.heads:
+        return heads(a.port, ws, env, a.jobs)
     root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "cases"
     if root.exists():
         shutil.rmtree(root)

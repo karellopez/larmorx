@@ -396,16 +396,6 @@ fn usage_exit(g: &mut Globals, r: &mut Run, code: i32) -> Fatal {
     Fatal::Exit(code)
 }
 
-/// The end of a path that needs code not ported yet: the program's name, what, "is not ported yet".
-fn not_ported(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
-    error_exit(
-        g,
-        r,
-        ERROR_BADPARM,
-        &format!("{NAME}: {what} is not ported yet (larmorx)"),
-    )
-}
-
 /// `ErrorExit(code, message)` as a [`Fatal`].
 fn error_exit(g: &mut Globals, r: &mut Run, code: i32, message: &str) -> Fatal {
     let _ = r.out.flush();
@@ -1060,9 +1050,18 @@ fn read_now(g: &mut Globals, r: &mut Run, name: &str) -> Result<Mri, Fatal> {
 
 /// An output name that is missing: FreeSurfer prints it (`(null)`) and crashes writing it (FS-271).
 fn output_name(g: &mut Globals, r: &mut Run, rest: &[String], i: usize) -> Result<String, Fatal> {
-    if rest.len() <= i {
-        missing(g, r, &rest[0], &[Use::Num], 0)?;
+    if let Some(name) = rest.get(i) {
+        return Ok(name.clone());
     }
+    if g.notices.reproduce() {
+        // what the program printed since its last flush is lost with it
+        g.notices.add(
+            &FS_271,
+            format!("{NAME}: option '{}' without its output", rest[0]),
+        );
+        return Err(Fatal::Exit(SEGFAULT));
+    }
+    missing(g, r, &rest[0], &[Use::Num], 0)?;
     Ok(value(rest, i))
 }
 
@@ -1359,6 +1358,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         argc -= nargs as isize + 1;
         at += nargs + 1;
     }
+    g.ggca = [o.ggca.x, o.ggca.y, o.ggca.z, o.ggca.label];
     // -sd: setenv("SUBJECTS_DIR", ..)
     let env_sd;
     let env: &Environment = match &o.subjects_dir {
@@ -1486,6 +1486,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_covariance(g, r.out, r.err, &mut gca, o.regularize)?;
     }
     let mut transform = read_transform(g, r, &xform_fname, &mri_inputs)?;
+    if o.ggca.x >= 0 && g.gx < 0 {
+        source_voxel(g, r, &o, &gca, &mri_inputs, &mut transform)?;
+    }
     if let Some(fname) = &o.renormalization_fname {
         let (labels, intensities) = read_renormalization(g, r, fname, "")?;
         gca_renormalize_intensities(
@@ -2129,6 +2132,33 @@ fn label_volume(
     Ok((mri, map, vals))
 }
 
+/// `-debug_voxel` without `-debug_node`: the voxel's node (`Gx`, `Gy`, `Gz` from then on) and what
+/// the atlas has there.
+fn source_voxel(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    gca: &Gca,
+    mri_inputs: &Mri,
+    transform: &mut Transform,
+) -> Result<(), Fatal> {
+    let env = r.env;
+    let mut map = VoxelMap::new(&mut io_of(g, r), env, gca, transform, mri_inputs)?;
+    map.ggca = o.ggca;
+    let vals = Values::new(&mut io_of(g, r), mri_inputs, gca.ninputs)?;
+    let lab = Labeler::new(&mut io_of(g, r), gca, &map, &vals)?;
+    if let Some(v) = lab.debug_voxel() {
+        let [x, y, z] = lab.node_place(v);
+        (g.gx, g.gy, g.gz) = (x, y, z);
+        let _ = writeln!(
+            r.out,
+            "source voxel ({}, {}, {}) maps to node ({x}, {y}, {z})",
+            o.ggca.x, o.ggca.y, o.ggca.z
+        );
+    }
+    lab.dump(&mut io_of(g, r))
+}
+
 /// `-debug_voxel`'s line about the labels as they are: `label(x, y, z) = <name> (<label>),
 /// norm=<value>`.
 fn voxel_line(
@@ -2235,13 +2265,10 @@ fn renormalize_align(
             Alignment::Morph(transform.gcam())
         } else {
             if o.bigventricles {
-                return Err(not_ported(
-                    g,
-                    r,
-                    "-bigventricles with -align and a linear transform",
-                ));
+                Alignment::LinearVentricles(transform)
+            } else {
+                Alignment::Linear(transform)
             }
-            Alignment::Linear(transform)
         };
         let mut fits = gca_compute_renormalization_with_alignment(
             g,

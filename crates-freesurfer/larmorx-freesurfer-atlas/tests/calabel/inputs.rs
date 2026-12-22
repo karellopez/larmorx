@@ -9,7 +9,7 @@ use std::path::Path;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
-use larmorx_freesurfer_gca::gca::{GCA_NO_MRF, GIBBS_NEIGHBORS, Nbrs};
+use larmorx_freesurfer_gca::gca::{GCA_NO_MRF, GIBBS_NEIGHBORS, Nbrs, gca_prior_to_node};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
@@ -103,4 +103,63 @@ pub fn add_noise(dir: Option<&Path>, from: &str, to: &str) {
         None,
         MGZ_INTENT_UNKNOWN,
     );
+}
+
+/// `calabel_probe rename <in.gca> <out.gca> <from>:<to>,..`: the atlas with other label numbers
+/// (white matter hypointensities, for the options about them).
+#[allow(dead_code)]
+pub fn rename_labels(dir: Option<&Path>, from: &str, to: &str, pairs: &str) {
+    let map: Vec<(u16, u16)> = pairs
+        .split(',')
+        .map(|p| {
+            let (a, b) = p.split_once(':').expect("<from>:<to>");
+            (a.parse().expect("a label"), b.parse().expect("a label"))
+        })
+        .collect();
+    let new = |l: &mut u16| {
+        if let Some(&(_, b)) = map.iter().find(|&&(a, _)| a == *l) {
+            *l = b;
+        }
+    };
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let Ok(Some(mut gca)) = gca_read(&mut g, &mut out, &mut err, dir, from) else {
+        panic!("no atlas {from}");
+    };
+    for node in gca.nodes.iter_mut() {
+        node.labels.iter_mut().for_each(new);
+        for gc in node.gcs.iter_mut() {
+            if let Some(b) = gc.nbrs.as_mut() {
+                b.labels.iter_mut().for_each(new);
+            }
+        }
+    }
+    for p in gca.priors.iter_mut() {
+        p.labels.iter_mut().for_each(new);
+    }
+    gca_write(&mut g, &mut out, &mut err, dir, &gca, to);
+}
+
+/// `calabel_probe temporal <in.gca> <out.gca>`: the atlas as a temporal lobe's: a label of a prior point
+/// without a class at the point's node becomes unknown (`-tl` reads every label's class).
+#[allow(dead_code)]
+pub fn temporal_atlas(dir: Option<&Path>, from: &str, to: &str) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let Ok(Some(mut gca)) = gca_read(&mut g, &mut out, &mut err, dir, from) else {
+        panic!("no atlas {from}");
+    };
+    let (ph, pd) = (gca.prior_height, gca.prior_depth);
+    for i in 0..gca.priors.len() {
+        let k = i as i32;
+        let p = [k / (ph * pd), k / pd % ph, k % pd];
+        let n = gca_prior_to_node(&mut g, &gca, p);
+        let labels = gca.node(n[0], n[1], n[2]).labels.to_vec();
+        for l in gca.priors[i].labels.iter_mut() {
+            if !labels.contains(l) {
+                *l = 0;
+            }
+        }
+    }
+    gca_write(&mut g, &mut out, &mut err, dir, &gca, to);
 }

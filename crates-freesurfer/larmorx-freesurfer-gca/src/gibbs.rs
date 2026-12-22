@@ -456,8 +456,8 @@ impl<'a> Labeler<'a> {
                         let _ = writeln!(
                             io.out,
                             "NbhdGibbsLogLikelihood at ({x}, {y}, {z}): old = {old_label} (ll={}) new = {l} (ll={})",
-                            fmt_f(max_posterior, 2, 0),
-                            fmt_f(p, 2, 0)
+                            fmt_f(max_posterior, 0, 2),
+                            fmt_f(p, 0, 2)
                         );
                     }
                     max_posterior = p;
@@ -471,7 +471,7 @@ impl<'a> Labeler<'a> {
                     "({x}, {y}, {z}): old label {} ({old_label}), new label {} ({label}) (log(p)={})",
                     cma_label_to_name(old_label),
                     cma_label_to_name(label),
-                    fmt_f(max_posterior, 3, 0)
+                    fmt_f(max_posterior, 2, 3)
                 );
                 self.dump_voxel(io, v, false)?;
             }

@@ -69,6 +69,7 @@ pub mod regdat;
 pub mod regional;
 pub mod renorm_align;
 pub mod renorm_linear;
+pub(crate) mod renorm_ventricles;
 pub mod samples;
 pub mod samplesio;
 pub mod surftransform;

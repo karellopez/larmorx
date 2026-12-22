@@ -3074,7 +3074,7 @@ defects! {
     FS_1439 = "FS-1439", "FreeSurfer", true,
         "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels with a colour table of fewer than 541 entries writes the aqueduct's entry outside the table; corrected: the table is made longer";
     FS_1440 = "FS-1440", "FreeSurfer", true,
-        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a voxel the temporal lobe's atlas does not cover, or one of its labels without a class, crashes the program; corrected: the voxel keeps its label, the label counts as unlikely";
+        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl) always crashes: the means and covariances of its samples have no memory; corrected: the step is done";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -3977,6 +3977,8 @@ defects! {
         "mri_ca_label with USE_PARTIAL_VOLUME_STUFF set: a pair of labels of which the atlas has only one there counts as nearly certain, wins over every other and crashes the program; corrected: such a pair is left out";
     FS_1803 = "FS-1803", "FreeSurfer", true,
         "mri_ca_label -r with a segmentation of another size than the input reads and writes outside its memory; an error in both modes";
+    FS_1804 = "FS-1804", "FreeSurfer", true,
+        "aligning enlarged ventricles (mri_ca_label -bigventricles -align with a linear transform) scales the atlas's distances by a number that is never written (0 in the official program); corrected: by 1";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

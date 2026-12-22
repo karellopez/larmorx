@@ -174,8 +174,8 @@ impl<'a> Labeler<'a> {
                     io.out,
                     "gcaReclassifyVoxel: nbr_labels[{l}] = {n}\ngcaReclassifyVoxel:({x}, {y}, {z}): Label = {} ({l}), VoxelGibbsLogPosterior = {}, max_p = {}\n",
                     cma_label_to_name(l),
-                    fmt_f(p, 2, 0),
-                    fmt_f(max_p, 2, 0)
+                    fmt_f(p, 0, 2),
+                    fmt_f(max_p, 0, 2)
                 );
                 if p >= max_p {
                     let _ = writeln!(

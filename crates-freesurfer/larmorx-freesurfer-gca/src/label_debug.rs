@@ -30,6 +30,8 @@ pub(crate) fn print_matrix(io: &mut Io, m: &Matrix) {
     let mut o = Vec::new();
     matrix_print(io.g, Some(&mut o), io.out, io.err, Some(m), 5);
     let _ = io.out.write_all(&o);
+    // MatrixPrint flushes the stream
+    let _ = io.out.flush();
 }
 
 /// How many labels the nodes of an atlas have: `GCAhisto(gca, 100, &counts)`, a node without labels
@@ -110,7 +112,7 @@ impl Labeler<'_> {
                     "dump_gcan: an atlas without neighbour statistics: none printed",
                 );
                 if io.g.notices.reproduce() {
-                    let _ = io.out.flush();
+                    // the lines since the last flush are lost with the program
                     return Err(Fatal::Exit(139));
                 }
                 continue;

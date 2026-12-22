@@ -218,9 +218,12 @@ fn until_settled(b: Bounds, mut f: impl FnMut(i32, i32, i32) -> bool) {
 /// lateral ventricle on the other side becomes cortex where the temporal lobe's atlas allows it;
 /// then the sheet takes the temporal lobe's labels.
 ///
-/// FS-1440: a sample whose node has no class of its label, and a voxel outside the temporal lobe's
-/// prior grid, are read through null pointers. FS-1800: a sheet that reaches the volume's face is
-/// grown outside it.
+/// FS-1440: FreeSurfer never allocates its samples' means and covariances: the program crashes at
+/// the first one, so `-tl` never works. By default the step is done as its source describes it (the
+/// probe `fscalabel_tl` runs FreeSurfer's own code with that memory allocated); a sample whose node
+/// has no class of its label counts as unlikely, and a voxel outside the temporal lobe's prior
+/// grid keeps its label (both would be read through null pointers). FS-1800: a sheet that reaches
+/// the volume's face is grown outside it.
 pub fn insert_thin_temporal_white_matter(
     io: &mut Io,
     tl: &Labeler,
@@ -281,10 +284,18 @@ pub fn insert_thin_temporal_white_matter(
         b.hi[1],
         b.hi[2]
     );
-    if missing {
+    if !samples.is_empty() {
         io.g.notices.add(
             &FS_1440,
-            "insert_thin_temporal_white_matter: a label of the temporal lobe's atlas without a class at its node",
+            format!(
+                "insert_thin_temporal_white_matter: {} samples{}",
+                samples.len(),
+                if missing {
+                    ", some of a label without a class at its node"
+                } else {
+                    ""
+                }
+            ),
         );
         if io.g.notices.reproduce() {
             return Err(Fatal::Exit(139));
@@ -377,7 +388,6 @@ pub fn insert_thin_temporal_white_matter(
             }
         }
     }
-    let mut outside = false;
     for x in b.lo[0]..=b.hi[0] {
         for z in b.lo[2]..=b.hi[2] {
             for y in (b.lo[1] - 1)..=(b.hi[1] + 1) {
@@ -420,22 +430,12 @@ pub fn insert_thin_temporal_white_matter(
                         } else {
                             Right_Cerebral_Cortex
                         };
-                        outside |= tl.map.gcap(gca, v).is_none();
                         if tl.label_exists(v, cortex) {
                             change(io, labs, yi, cortex);
                         }
                     }
                 }
             }
-        }
-    }
-    if outside {
-        io.g.notices.add(
-            &FS_1440,
-            "insert_thin_temporal_white_matter: a voxel outside the temporal lobe's prior grid",
-        );
-        if io.g.notices.reproduce() {
-            return Err(Fatal::Exit(139));
         }
     }
     if wm.outside {

@@ -132,11 +132,9 @@ pub fn mri_aqueduct_seg(
     };
     for s in (si.0..=si.1).rev() {
         let mut slice = mri_alloc(io.g, io.out, io.err, e.w, e.h, 1, MRI_INT)?;
-        let mut nnotbs = 0;
         for c in 0..e.w {
             for r in 0..e.h {
                 let on = label(io, &aseg, c, r, s)? != Brain_Stem;
-                nnotbs += i32::from(on);
                 let v = f32::from(u8::from(on));
                 mri_set_vox_val(io.g, io.err, &mut slice, c, r, 0, 0, v, 0)?;
             }
@@ -170,7 +168,8 @@ pub fn mri_aqueduct_seg(
         }
         let _ = writeln!(
             io.out,
-            "s={s} nnotbs={nnotbs} nc={} aqfound={} nv4r={nv4} naqtot={total}",
+            // (FreeSurfer's `nnotbs` is given the ventricle's count)
+            "s={s} nnotbs={nv4} nc={} aqfound={} nv4r={nv4} naqtot={total}",
             list.len(),
             i32::from(found)
         );

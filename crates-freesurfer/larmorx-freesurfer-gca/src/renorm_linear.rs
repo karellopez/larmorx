@@ -274,6 +274,13 @@ pub(crate) struct LinearState {
     pub labels: Option<Mri>,
     pub m_by_label: Vec<Option<Matrix>>,
     pub det: f64,
+    /// Whether the caller handles enlarged ventricles (`mri_ca_label -bigventricles`).
+    pub expanded_ventricles: bool,
+}
+
+/// The left or right lateral ventricle (not the inferior ones).
+fn is_lat_ventricle(l: i32) -> bool {
+    l == Left_Lateral_Ventricle || l == Right_Lateral_Ventricle
 }
 
 impl LinearState {
@@ -283,6 +290,7 @@ impl LinearState {
             labels: None,
             m_by_label: vec![None; MAX_CMA_LABELS as usize],
             det: -1.0,
+            expanded_ventricles: false,
         }
     }
 }
@@ -473,8 +481,11 @@ pub(crate) fn linear_structure(
             let _ = writeln!(out, "aligning {}", cma_label_to_name(l));
             let mut m_l = voxel_xform(g, out, err, &seg, mri)?;
             if !is_gm(l) {
-                // FreeSurfer's ventricle initialisation runs only for a caller that handles
-                // expanded ventricles (mri_ca_register never does)
+                if st.expanded_ventricles && is_lat_ventricle(l) {
+                    crate::renorm_ventricles::initialize_ventricle_alignment(
+                        g, out, err, env, dir, &seg, mri, &mut m_l, border, l,
+                    )?;
+                }
                 m_l = mri_farid_align_images(g, out, err, &seg, mri, Some(m_l))?;
             } else {
                 // assume that cortical gm goes as wm

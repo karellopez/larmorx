@@ -30,7 +30,11 @@ fn whole(mode: UpstreamDefects) -> String {
 
 fn unit(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");
-    common::unit_digest(dir.path(), &common::unit_cases(), mode)
+    let cases = match mode {
+        UpstreamDefects::Fix => common::fix_unit_cases(),
+        _ => common::unit_cases(),
+    };
+    common::unit_digest(dir.path(), &cases, mode)
 }
 
 #[test]

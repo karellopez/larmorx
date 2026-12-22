@@ -277,6 +277,16 @@ pub fn unit_cases() -> Vec<Case> {
     .collect()
 }
 
+/// The unit cases the default is hashed on: recon-all's white call and those a correction can
+/// reach (FS-1549, FS-1550, FS-1552, FS-1555).
+pub fn fix_unit_cases() -> Vec<Case> {
+    let mut all: Vec<Option<Case>> = unit_cases().into_iter().map(Some).collect();
+    [0, 9, 15, 17, 22, 35, 36]
+        .iter()
+        .map(|&k: &usize| all[k].take().expect("each once"))
+        .collect()
+}
+
 /// An MGH file of `w` x 1 x 1 floats (an overlay).
 fn overlay(vals: &[f32]) -> Vec<u8> {
     let mut b = Vec::new();
@@ -478,6 +488,13 @@ pub fn write_inputs(dir: &Path) {
     w("subj/surf/lh.white", &cube);
 }
 
+/// The inputs written the first time a case runs in `dir` (no case writes over one).
+fn inputs_once(dir: &Path) {
+    if !dir.join("subj/surf/lh.white").exists() {
+        write_inputs(dir);
+    }
+}
+
 /// The two streams as the golden hash takes them: [`gw::mask`], then the lines a run's time,
 /// memory or folder changes.
 pub fn mask(out: &str, err: &str) -> String {
@@ -508,8 +525,7 @@ fn settings(dir: &Path, mode: UpstreamDefects) -> Settings {
     }
 }
 
-/// Runs `args` in `dir` (the inputs written again there, the outputs `outs` removed first) with
-/// `mode`: the exit status and the two streams (masked by [`mask`]).
+/// Runs `args` in `dir` (with the inputs, the outputs `outs` removed first) with `mode`: the exit status and the two streams (masked by [`mask`]).
 pub fn run_args(
     dir: &Path,
     args: &[String],
@@ -519,7 +535,7 @@ pub fn run_args(
     for name in outs {
         let _ = std::fs::remove_file(dir.join(name));
     }
-    write_inputs(dir);
+    inputs_once(dir);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = larmorx_freesurfer_cortex::mris_place_surface::main::run(
         args,
@@ -589,7 +605,7 @@ pub fn until_placed(text: &str) -> String {
 /// Runs `args` in `dir` (as [`run_args`]) with each positioning replaced by the probe's digests:
 /// the digests and the masked streams up to the last positioning.
 pub fn probe_args(dir: &Path, args: &[String], mode: UpstreamDefects) -> (String, String) {
-    write_inputs(dir);
+    inputs_once(dir);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let (mut lines, mut k) = (String::new(), 0);
     let mut hook = |m: &Mris, _: i32| {

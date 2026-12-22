@@ -9,8 +9,8 @@ then with ``-add``, the default without ``-ga``, the long edges divided) runs on
 For each step named, the subject directory before it is rebuilt (the replay tool's ``rebuild``), its
 five inputs (``?h.qsphere.nofix``, ``?h.orig.nofix``, ``?h.inflated.nofix``, ``brain.mgz``,
 ``wm.mgz``) copied into a case folder of their own under
-``<workspace>/oracles/inputs/fs-fix-topology-greedy/``, and the recorded command without ``-ga`` (and
-with ``--args`` added before the subject) run there (``-sdir .``) by the official program (through the
+``<workspace>/oracles/inputs/fs-fix-topology-greedy/``, and the recorded command without ``-ga`` (kept with
+``--ga``; ``--args`` added before the subject) run there (``-sdir .``) by the official program (through the
 oracle-output cache, one thread) and by the port (``--upstream-defects reproduce``, and with
 ``--fix`` also its default, in copies). Prints per step the statuses, whether the masked streams
 are the same and each output's digest equal (``fs_fix_topology_golden digest``: provenance aside),
@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--step", action="append", required=True, help="<run>:<step>")
     ap.add_argument("--args", default="", help="options added before the subject")
     ap.add_argument("--fix", action="store_true", help="also the port's default mode")
+    ap.add_argument("--ga", action="store_true", help="keep the recorded -ga (the genetic search)")
     ap.add_argument("--keep", action="store_true", help="keep the case folders")
     a = ap.parse_args(argv)
     ws = prog.workspace()
@@ -73,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
            "OMP_NUM_THREADS": "1", "USER": "golden"}  # fmt: skip
     env.update(prog.freesurfer_env())
     prog.build(8)
-    tag = "-".join(w.lstrip("-") for w in a.args.split()) or "default"
+    tag = ("ga-" if a.ga else "") + ("-".join(w.lstrip("-") for w in a.args.split()) or "default")
     bad = 0
     for item in a.step:
         run, step = item.split(":")
@@ -84,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd = rebuild(run, step, root / "rebuilt")
         subjects = root / "rebuilt" / "subjects"
         subj, hemi = cmd[-2], cmd[-1]
-        args = [w for w in cmd[1:-2] if w != "-ga"]
+        args = [w for w in cmd[1:-2] if a.ga or w != "-ga"]
         args = ["-sdir", ".", *args, *a.args.split(), subj, hemi]
         prog.safe(args)
         outs = [f"{subj}/surf/{hemi}.orig.premesh"] + [

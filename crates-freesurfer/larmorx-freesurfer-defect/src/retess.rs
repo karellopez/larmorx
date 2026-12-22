@@ -271,9 +271,16 @@ pub fn intersect_defect_edges(
     let ev2 = mris.vertex(e.vno2 as usize);
     let p1 = [ev2.cx, ev2.cy, ev2.cz];
     let entries = &ctx.entries;
+    // FS-1574: the callback reads the entry's neighbour (`vt->v[n]`) after its test, for every
+    // entry; a vertex `removeVertex` emptied (`-variable 1`) has no list (a null pointer)
+    let mut emptied: Option<(i32, i32)> = None;
     let mut hit = |key: i32| {
         let (vno, n) = entries[key as usize];
-        is_hit(mris, vno, defect, e, n)
+        let h = is_hit(mris, vno, defect, e, n);
+        if emptied.is_none() && mris.topology(vno as usize).v.is_none() {
+            emptied = Some((vno, n));
+        }
+        h
     };
     let gas = ctx.gas.as_mut().expect("the arc set");
     let found = gas.possibly_intersecting(
@@ -286,6 +293,17 @@ pub fn intersect_defect_edges(
         p1,
         &mut hit,
     )?;
+    if let Some((vno, n)) = emptied {
+        g.notices.add(
+            &larmorx_core::defects::FS_1574,
+            format!(
+                "intersectDefectEdges: the arc of vertex {vno}'s place {n}, a vertex with no neighbour list (removed), read through a null pointer"
+            ),
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(139));
+        }
+    }
     Ok(found.map(|key| {
         let (vno, n) = ctx.entries[key as usize];
         (vno, nbr(mris, vno, n as usize))

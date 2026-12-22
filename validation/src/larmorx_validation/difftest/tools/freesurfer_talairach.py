@@ -54,6 +54,14 @@ _MGH = {"uint8": (0, ">u1"), "int32": (1, ">i4"), "float32": (3, ">f4"), "int16"
         "uint16": (10, ">u2")}  # fmt: skip
 
 
+def _turn(d: gen.Draw) -> dict:
+    """A turn of less than 45 degrees (a larger one is another voxel order) and a shift."""
+    move = gen.draw_rigid(d, degrees="small", shift=20.0)
+    if d.chance("large turn", 0.2):
+        move["quaternion"][0] = d.integer("large turn scale", 9, 11)
+    return move
+
+
 def draw(d: gen.Draw) -> dict:
     failure = d.choice("failure", ("", *FAILURES), (0.86, *(0.0175,) * len(FAILURES)))
     dtype = d.choice("dtype", tuple(_MGH), (0.4, 0.1, 0.2, 0.2, 0.1))
@@ -63,8 +71,7 @@ def draw(d: gen.Draw) -> dict:
         "high": [d.integer(f"cut high {a}", 0, 24) if d.chance(f"cut' {a}", 0.6) else 0 for a in "xyz"],
         "step": [d.choice(f"step {a}", (1, 2), (0.85, 0.15)) for a in "xyz"],
         "order": d.choice("order", tuple(ORDERS), (0.76, *(0.04,) * 6)),
-        "move": gen.draw_rigid(d, degrees=d.choice("turn", ("small", "large"), (0.8, 0.2)), shift=20.0)
-        if d.chance("moved", 0.6) else None,
+        "move": _turn(d) if d.chance("moved", 0.6) else None,
         "noise": d.choice("noise", (0, 1, 2, 4), (0.4, 0.2, 0.2, 0.2)),
         "seed": d.seed(),
         "scale": 1.0 if dtype == "uint8" else d.choice("scale", (1.0, 0.25, 7.5, 100.0)),
@@ -90,7 +97,16 @@ def draw(d: gen.Draw) -> dict:
         )
         options.append("--atlas")
     if d.chance("--log", 0.2):
-        groups.append(group("--log", "--log", d.choice("log", ("my.log", "transforms/other.log"))))
+        groups.append(
+            group(
+                "--log",
+                "--log",
+                d.choice(
+                    "log",
+                    ("my.log", os.path.dirname(place) + "/other.log" if "/" in place else "o.log"),
+                ),
+            )
+        )
         options.append("--log")
     if d.chance("shuffled", 0.4):
         groups = [groups[k] for k in d.rng.permutation(len(groups))]

@@ -128,7 +128,7 @@ def main() -> int:
         "`validation/probes/fs-watershed/record.py` (queue items 3.6-02 to 3.6-06: the whole program).",
         "",
         "- **Replica:** crates-freesurfer/larmorx-freesurfer-classic (src/mri_watershed/), with the "
-        "spherical parameterizations of larmorx-freesurfer-surf (`mrisp`); the larmorx-freesurfer "
+        "spherical parameterizations of larmorx-freesurfer-surf (`mrisp`, `mrisp_val`); the larmorx-freesurfer "
         "program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_watershed ...`).",
         "- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_watershed), one "
         "thread, and recon-all's recorded calls on the six FreeSurfer reference heads (classic stream).",

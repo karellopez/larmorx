@@ -44,8 +44,8 @@ Edgar's, under FreeSurfer's notice).
 | none: larmorx's own code | the small programs' streams (standard output kept as the C library's buffer) | `src/small.rs` |
 | `mri_watershed/mri_watershed.help.xml` (3.6-02) | the help text `usageHelp` renders (FreeSurfer's file, copied unchanged) | `src/mri_watershed/mri_watershed.help.xml` |
 
-Taken early in other crates for this program: `utils/mrisp.cpp`'s reading and sampling of spherical
-parameterizations (larmorx-freesurfer-surf's `mrisp`), `utils/gca.cpp`'s `GCAreinit`
+Taken early in other crates for this program: `utils/mrisp.cpp`'s `MRISPfunctionVal`
+(larmorx-freesurfer-surf's `mrisp_val`, on track F's `mrisp`, which reads the map), `utils/gca.cpp`'s `GCAreinit`
 (larmorx-freesurfer-gca's `reinit`).
 
 Not in the port, because the official build never runs it: `calcBrainSize` (`#ifndef __OPTIMIZE__`),

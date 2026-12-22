@@ -441,6 +441,24 @@ shown = "the script searched this session's transcripts changed in the last five
 nature = "the agent's own lost script; no other transcript's text was printed or kept"
 judgement = "no contamination: nothing of another agent's reached it; but the transcripts folder is closed to every agent, said to it and to all since (judged by the orchestrator from the call, its output and a search of every transcript, batch 169, 2026-12-22)"
 
+[[access]]
+agent = "a8f037bd0d7f29445"
+line = 55
+time = "2026-12-22T22:12:51Z"
+declared = "yes"
+shown = "nothing of it: the command printed the chain's own scripts first and the volume programs' clean-room chain's three handoffs last; the output was too large (1.4 MB) and only its first 2 KB, the chain's own scripts, were shown"
+nature = "requests and questions written by a clean-room implementer who opens no restricted material"
+judgement = "no slip (as the next one; judged by the orchestrator from the call and its output, batch 169, 2026-12-22)"
+
+[[access]]
+agent = "a8f037bd0d7f29445"
+line = 61
+time = "2026-12-22T22:12:57Z"
+declared = "yes"
+shown = "the volume programs' clean-room chain's handoff of its relay 6, whole: ten questions for the specification (behaviour seen in black-box runs of lta_convert and mri_mask) and eight requests to the shared clean-room library (speed of a crop, rows copied, functions made public, one wrong answer on damaged files)"
+nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
+judgement = "no slip: the two clean-room chains exchange requests about their shared library, as the orchestrator's task told this agent to (judged by the orchestrator from the call and its output, batch 169, 2026-12-22)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"

@@ -31,11 +31,6 @@ from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, off
 
 #: Notices that change only the byte 0 of an error line.
 NO_CHANGE = ("FS-01",)
-#: What FreeSurfer says of a transform that a volume's tags name and that cannot be read. By default
-#: larmorx does not read the tags where a program uses the volume's geometry only.
-UNSAID = re.compile(
-    r"input_transform[^\n]*\n(error: [^\n]*\n)*error: error loading transform from [^\n]*\n"
-)
 #: The library's words for a format whose reader or writer it does not have yet.
 PENDING = re.compile(r"larmorx does not (?:read|write) .* yet")
 Files = dict[str, bytes]
@@ -50,11 +45,17 @@ class Folder:
 
     def freeze(self) -> None:
         """Takes what is in the folder now as its state."""
-        self.kept = {p: (self._stamp(p), p.read_bytes()) for p in self._files()}
+        self.kept = {p: (self._age(p), p.read_bytes()) for p in self._files()}
         self.folders = {p for p in self.where.rglob("*") if p.is_dir() and not p.is_symlink()}
 
     def _files(self) -> list[Path]:
         return sorted(p for p in self.where.rglob("*") if p.is_file() and not p.is_symlink())
+
+    def _age(self, p: Path) -> tuple[int, int, int]:
+        """The file's stamp once it is dated years ago: a run that writes as many bytes again within
+        the clock's step (947 of 1,000 such writes kept their stamp) is then seen too."""
+        os.utime(p, ns=(10**18, 10**18))
+        return self._stamp(p)
 
     @staticmethod
     def _stamp(p: Path) -> tuple[int, int, int]:
@@ -76,7 +77,7 @@ class Folder:
             if not p.exists():
                 out.setdefault(str(p.relative_to(self.where)), b"gone")
                 p.write_bytes(self.kept[p][1])
-                self.kept[p] = (self._stamp(p), self.kept[p][1])
+                self.kept[p] = (self._age(p), self.kept[p][1])
         for d in sorted(self.where.rglob("*"), reverse=True):
             if d.is_dir() and not d.is_symlink() and d not in self.folders:
                 d.rmdir()
@@ -218,8 +219,6 @@ def compare(
     err = err.replace("\0", "")
     if r.default == ((code, out, err), files):
         return "", "the same"
-    if r.default == ((code, out, UNSAID.sub("", err)), files):
-        return "", "the same but for a message on the volume's own transform"
     return (
         ("", corrected[0])
         if corrected

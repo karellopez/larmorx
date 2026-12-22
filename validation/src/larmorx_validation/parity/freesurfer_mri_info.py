@@ -404,23 +404,6 @@ def not_reproduced(where: Path) -> list[str]:
             check(mine == theirs, f"{line}: {first_difference(mine, theirs)}")
         elif defect in ("FS-1150", "FS-1152"):
             check(theirs[0][0] < 0 and mine[0][0] == 1, f"{line}: {mine[0]} / {theirs[0]}")
-    # a volume that names a transform that cannot be read: by default not looked at for an answer
-    # that needs the geometry only
-    (where / "bad.xfm").write_text("no transform\n")
-    named_bad = mgh.mgh(np.zeros((3, 4, 5)), kind=mgh.UCHAR, tags=[mgh.tag(31, b"bad.xfm\0")])
-    mgh.write(where / "named.mgz", named_bad)
-    for line, quiet in (
-        ("named.mgz --dim", True),
-        ("named.mgz --dim --tr", False),
-        ("named.mgz", False),
-    ):
-        theirs, mine, default, _, _ = runs(line, where)
-        err = "" if quiet else theirs[0][2].replace("\0", "")
-        check(
-            mine == theirs and "bad.xfm" in theirs[0][2],
-            f"{line}: {first_difference(mine, theirs)}",
-        )
-        check(default == ((*theirs[0][:2], err), theirs[1]), f"{line}: {default} / {theirs}")
     many = " ".join(["bare.mgh"] * 101)
     _, mine, default, said, _ = runs(f"{many} --dim", where)
     check(mine == default and mine[0][1] == "3   4   5   1  \n" * 101 and "FS-1149" in "".join(said),
@@ -432,6 +415,9 @@ def not_reproduced(where: Path) -> list[str]:
 
 #: Seeded lines of each tier: their count and seed.
 RANDOM = {"smoke": (150, 1), "standard": (3000, 2)}
+#: Seeded volumes damaged after their voxels, three questions each: a question about the grid alone
+#: must fail, crash or complain where FreeSurfer does.
+DAMAGED = {"smoke": (40, 3), "standard": (500, 4)}
 
 
 def draw_axes(rng: np.random.Generator) -> np.ndarray:
@@ -468,6 +454,23 @@ def draw_volume(rng: np.random.Generator) -> bytes:
         scan=None if not tags and rng.random() < 0.3 else rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags,
     )  # fmt: skip
     return content
+
+
+def damaged(rng: np.random.Generator) -> bytes:
+    """A volume whose file is cut, or has other bytes, after its voxels: in its scan parameters or
+    its tags."""
+    while True:
+        whole = bytearray(draw_volume(rng))
+        head = np.frombuffer(bytes(whole[4:24]), ">i4")
+        size = {mgh.UCHAR: 1, mgh.SHORT: 2, mgh.USHRT: 2}.get(int(head[4]), 4)
+        end = 284 + int(np.prod(head[:4])) * size
+        if len(whole) > end + 21:
+            break
+    if rng.random() < 0.5:
+        return bytes(whole[: int(rng.integers(end, len(whole)))])
+    for _ in range(int(rng.integers(1, 4))):
+        whole[int(rng.integers(end + 20, len(whole)))] = int(rng.integers(256))
+    return bytes(whole)
 
 
 def draw_line(rng: np.random.Generator, names: list[str]) -> str:
@@ -534,7 +537,20 @@ def run_case(case: Case, checks: CheckList) -> None:
         return
     how: Counter[str] = Counter()
     wrong = []
-    if kind == "lines":
+    if kind == "damaged":
+        count, seed = what
+        rng = np.random.default_rng(seed)
+        lines = [f"v.mgz {q}" for _ in range(count) for q in ("--dim", "--vox2ras", "--cmds")]
+        for k in range(0, len(lines), 3):
+            with folder({"v.mgz": damaged(rng)}) as where:
+                for line in lines[k : k + 3]:
+                    problem, answer = compare(line, where)
+                    how[answer] += 1
+                    if problem:
+                        wrong.append(
+                            f"volume {k // 3}, {line!r}: {problem}".replace(str(where), "<DIR>")
+                        )
+    elif kind == "lines":
         lines = LINES[what][1]
         with folder() as where:
             if what == "nifti":
@@ -575,6 +591,10 @@ def cases(tier: str) -> list[Case]:
         if in_tier(t, tier):
             what = f"{count} seeded lines on seeded volumes"
             out.append(Case(f"random-{t}", "random", what, ("random", (count, seed))))
+    for t, (count, seed) in DAMAGED.items():
+        if in_tier(t, tier):
+            what = f"{count} seeded volumes damaged after their voxels"
+            out.append(Case(f"damaged-{t}", "random", what, ("damaged", (count, seed))))
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "classic" in str(h) and "1thread" not in str(h)][:3]

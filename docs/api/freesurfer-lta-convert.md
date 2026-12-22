@@ -15,10 +15,7 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 `"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
-([the record](../validation/freesurfer-lta-convert.md)). By default it differs only where a defect below is corrected,
-and in one message: the tags of a volume, which come after its voxels, are not read, because only its grid is used. So
-FreeSurfer's complaint about a Talairach transform that the volume names and that cannot be read is not repeated. This is
-why a call takes milliseconds.
+([the record](../validation/freesurfer-lta-convert.md)). By default it differs only where a defect below is corrected.
 
 **Volumes** (`--src`, `--trg`): `.mgz`, `.mgh` and NIfTI files. For a name of another format it ends with a line that
 says so.

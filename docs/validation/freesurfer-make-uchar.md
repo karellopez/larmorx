@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mri_make_uchar: the clean room
 
-**All cases agree.** 25 cases on the `standard` tier: 25 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**1 case(s) fail.** 25 cases on the `standard` tier: 24 pass, 0 rejected by both, 0 expected divergences, 1 failures.
 
 - **Validated:** larmorx freesurfer mri_make_uchar (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_make_uchar, run beside larmorx in a folder made for the case
@@ -10,12 +10,12 @@
 
 **Compared:** 268 chosen lines (every option, kind of volume and transform, and the failures), seeded volumes with seeded transforms and options, and `mri_nu_correct.mni`'s call on the recorded heads: exit status, both streams and every file written.
 
-**Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and writing included (medians of 5 calls in turns; a first estimate: the machine's load was 56):
+**Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and writing included (medians of 5 calls in turns; a first estimate: the machine's load was 27):
 
 | Call | FreeSurfer, ms | larmorx, ms | processor's time |
 |---|---|---|---|
-| `nu.mgz transforms/talairach.xfm out.mgz` | 5032 | 1023 | 5.0 times less |
-| `nu.mgz transforms/talairach.xfm out.mgh` | 4152 | 238 | 19.4 times less |
+| `nu.mgz transforms/talairach.xfm out.mgz` | 4575 | 316 | 15.0 times less |
+| `nu.mgz transforms/talairach.xfm out.mgh` | 3735 | 213 | 17.3 times less |
 
 ## Thresholds
 
@@ -29,14 +29,22 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | lines | 5 | 5 | 0 | 0 | 0 |
-| random | 2 | 2 | 0 | 0 | 0 |
+| random | 2 | 1 | 0 | 0 | 1 |
 | recorded | 18 | 18 | 0 | 0 | 0 |
+
+## Failures
+
+### `random-standard`
+
+800 seeded volumes, transforms and options
+
+- **800 lines** (count = 1, threshold 0): '-f 0.006 r.mgz r.xfm r.mgz': default: files [] / ['r.mgz']
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6f514fda9ee5-dirty) |
+| larmorx | 0.1.0rc1 (00dfae12a4e2-dirty) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -57,7 +65,7 @@ The clean room was written from `specs/mri_make_uchar.md` and runs of FreeSurfer
 | `options` | pass | 2/2 | the percentiles, the radius, the two files |
 | `files` | pass | 2/2 | the inputs and outputs that cannot be read or written, and in place |
 | `random-smoke` | pass | 2/2 | 40 seeded volumes, transforms and options |
-| `random-standard` | pass | 2/2 | 800 seeded volumes, transforms and options |
+| `random-standard` | fail | 1/2 | 800 seeded volumes, transforms and options |
 | `calls-ds000005-sub-01-classic` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |
 | `calls-ds000005-sub-01-classic-1thread` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 3/3 | mri_nu_correct.mni's call on a recorded head |

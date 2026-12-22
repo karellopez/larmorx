@@ -10,20 +10,20 @@
 
 **Compared:** 1875 chosen lines (every option, kind of volume, mask and transform, and the failures), seeded lines, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
-**Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and writing included (medians of 5 calls in turns; a first estimate: the machine's load was 46):
+**Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and writing included (medians of 5 calls in turns; a first estimate: the machine's load was 27):
 
 | Call | FreeSurfer, ms | larmorx, ms | processor's time |
 |---|---|---|---|
-| `-T 5 brain.mgz brainmask.mgz out.mgz` | 982 | 222 | 4.3 times less |
-| `-T 5 brain.mgz brainmask.mgz out.mgh` | 981 | 176 | 6.1 times less |
-| `T1.mgz synthstrip.mgz out.mgz` | 899 | 192 | 4.3 times less |
-| `T1.mgz synthstrip.mgz out.mgh` | 761 | 126 | 5.8 times less |
-| `-bb 3 orig.mgz orig.mgz out.mgz` | 1742 | 844 | 2.0 times less |
-| `-bb 3 orig.mgz orig.mgz out.mgh` | 1157 | 142 | 8.4 times less |
-| `-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgz` | 2110 | 396 | 5.4 times less |
-| `-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgh` | 2058 | 334 | 7.0 times less |
-| `-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgz` | 1487 | 526 | 2.8 times less |
-| `-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgh` | 1348 | 476 | 2.9 times less |
+| `-T 5 brain.mgz brainmask.mgz out.mgz` | 947 | 133 | 6.8 times less |
+| `-T 5 brain.mgz brainmask.mgz out.mgh` | 856 | 166 | 5.2 times less |
+| `T1.mgz synthstrip.mgz out.mgz` | 769 | 123 | 6.3 times less |
+| `T1.mgz synthstrip.mgz out.mgh` | 748 | 126 | 6.0 times less |
+| `-bb 3 orig.mgz orig.mgz out.mgz` | 1704 | 242 | 7.2 times less |
+| `-bb 3 orig.mgz orig.mgz out.mgh` | 735 | 137 | 5.4 times less |
+| `-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgz` | 1648 | 294 | 5.6 times less |
+| `-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgh` | 1637 | 263 | 6.0 times less |
+| `-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgz` | 1206 | 451 | 2.7 times less |
+| `-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgh` | 1341 | 450 | 2.9 times less |
 
 ## Thresholds
 
@@ -44,7 +44,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6f514fda9ee5-dirty) |
+| larmorx | 0.1.0rc1 (00dfae12a4e2-dirty) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

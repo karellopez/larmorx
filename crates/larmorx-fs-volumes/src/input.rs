@@ -13,7 +13,6 @@ use larmorx_fs_core::sse::{div64, mul32, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::text::doubles;
-use crate::transform::apart;
 
 /// The variable that keeps the voxels that are not finite.
 const LEAVE: &str = "FS_LEAVE_NANS";
@@ -84,36 +83,6 @@ impl Reader {
         message.extend_from_slice(b"...\n");
         p.error_printf(codes::BAD_PARM, &message);
     }
-}
-
-/// `MRIreadHeader(name)` for a program that uses a volume's extent, type and geometry only. By
-/// default an MGH file's scan parameters and tags are not read: they come after the voxels, which a
-/// compressed file must be decoded for. FreeSurfer reads them, and the transform they may name, and
-/// says when that transform cannot be read: with `reproduce` larmorx does too. A header with
-/// anything to say is read as FreeSurfer reads it.
-pub fn read_geometry(p: &mut Process, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
-    match geometry_alone(p, name, kind) {
-        Some(m) => Ok(Some(m)),
-        None => p.mri_read_header(name, kind),
-    }
-}
-
-/// The volume of [`read_geometry`] without its scan parameters and tags; none where the header
-/// must be read as FreeSurfer reads it.
-pub fn geometry_alone(p: &mut Process, name: &[u8], kind: i32) -> Option<Mri> {
-    if p.mode().reproduce() {
-        return None;
-    }
-    let before = p.errno;
-    let (read, out, err) = apart(p, |q| q.mri_read_header_alone(name, kind));
-    if out.is_empty()
-        && err.is_empty()
-        && let Ok(Some(m)) = read
-    {
-        return Some(m);
-    }
-    p.errno = before;
-    None
 }
 
 /// `mriConformed`: whether a volume is on FreeSurfer's conformed grid: coronal slices, 256 voxels

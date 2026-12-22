@@ -10,7 +10,7 @@
 
 **Compared:** 342 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
 
-**Time** of one call by the clock, FreeSurfer's and larmorx's, one thread, 256³ voxels, the program's start included (medians of 7 calls in turns, other jobs on the machine): `orig.mgz` 64 and 81 ms; `orig.mgz --stats` 446 and 156 ms; `orig.mgz --voxvolsum` 631 and 127 ms; `orig.mgz --entropy` 452 and 146 ms; `float.mgh` 6 and 3 ms; `float.mgh --stats` 645 and 141 ms; `float.mgh --voxvolsum` 884 and 710 ms; `float.mgh --entropy` 591 and 150 ms.
+**Time** of one call by the clock, FreeSurfer's and larmorx's, one thread, 256³ voxels, the program's start included (medians of 7 calls in turns, other jobs on the machine): `orig.mgz` 64 and 34 ms; `orig.mgz --stats` 274 and 96 ms; `orig.mgz --voxvolsum` 413 and 83 ms; `orig.mgz --entropy` 298 and 102 ms; `float.mgh` 3 and 2 ms; `float.mgh --stats` 548 and 117 ms; `float.mgh --voxvolsum` 574 and 456 ms; `float.mgh --entropy` 474 and 116 ms.
 
 ## Thresholds
 
@@ -34,13 +34,13 @@
 
 3000 seeded lines on seeded volumes
 
-- **3000 lines** (count = 6, threshold 0): '--slicedirection --diag-debug v1.mgz --sres': reproduce: out at 337: 'maining taglen = -1 (tag = 0)\n[DEBUG] mghRead() mri->intent = 3, mri->version = 769\n[DEBUG' / 'maining taglen = -1 (tag = 0)\nInput file is a 3D morph.\nVolume information for v1.mgz\n    '; '--diag-debug cut.mgz --xsize v3.mgz --tkr2scanner v1.mgz': reproduce: out at 305: 'maining taglen = -1 (tag = 0)\n[DEBUG] mghRead() mri->intent = 3, mri->version = 769\n[DEBUG' / 'maining taglen = -1 (tag = 0)\nInput file is a 3D morph.\nVolume information for cut.mgz\n   '; '--width v1.mgz cut.mgz --rdc --cdc': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'; '--ori v3.mgh --p0 cut.mgz v1.mgz': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'; 'v3.mgz v1.mgh v0.mgh --diag-debug --ras2vox': reproduce: out at 500: 'maining taglen = -1 (tag = 0)\n[DEBUG] mghRead() mri->intent = 3, mri->version = 769\n[DEBUG' / 'maining taglen = -1 (tag = 0)\nInput file is a 3D morph.\nVolume information for v3.mgz\n    '
+- **3000 lines** (count = 2, threshold 0): '--width v1.mgz cut.mgz --rdc --cdc': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'; '--ori v3.mgh --p0 cut.mgz v1.mgz': default: err at 0: '' / 'error: CTABreadFromBinaryV2: Duplicate structure 0\x00\n'
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6f514fda9ee5-dirty) |
+| larmorx | 0.1.0rc1 (00dfae12a4e2-dirty) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

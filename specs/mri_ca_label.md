@@ -34,8 +34,9 @@ recon-all's `CA Label` step (both streams keep it for the classic labels), once 
     mri_ca_label -relabel_unlikely 9 .3 -prior 0.5 -align norm.mgz transforms/talairach.m3z \
         RB_all_2020-01-02.gca aseg.auto_noCCseg.mgz
 
-It writes `aseg.auto_noCCseg.mgz` (the subcortical labels) and `aseg.auto_noCCseg.label_intensities.txt`. In `recon-all -bigventricles`
-the call gains `-bigventricles`.
+It writes `aseg.auto_noCCseg.mgz` (the subcortical labels) and `aseg.auto_noCCseg.label_intensities.txt`. recon-all's own options add
+`-nocerebellum`, `-lh`, `-rh`, `-nowmsa`, `-cblum-from-seg <SynthSeg's labels>`; a longitudinal time point adds `-r` (the fused or the
+base's labels) and `-ri` (the base's label intensities); a user's expert options come last.
 
 ## 2. The command line
 

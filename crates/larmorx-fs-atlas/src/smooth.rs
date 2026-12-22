@@ -1,109 +1,269 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The smoothness sums over each node's 26 neighbours (§4.4's energy and §4.7 step 3's direction),
-//! laid out for speed (FREE: relay 37).
+//! The smoothness sums over each node's 26 neighbours (§4.4's energy, §4.7 step 3's direction and the
+//! energy along a line), from box sums (FREE: relay 38).
 //!
-//! Each node's sum is the same sequence of operations in the same order as one node at a time:
-//! its neighbours in the order of the clamped loops (x, then y, then z from -1 to 1), each term
-//! added to that node's own running sum. What changes is only the layout and the grouping: the
-//! displacements by component (structure of arrays), and `N` neighbouring inner nodes' sums carried
-//! side by side, so that their chains of additions overlap and the lanes vectorise. So the sums are
-//! the same bits as before.
+//! With `d` the displacements from the original positions and `S(v)` the sum of a field `v` over a
+//! node's 26 neighbours and the node itself (the neighbours past the grid's faces are the faces' own
+//! nodes, as in the clamped loops of the plain form):
+//!
+//! - `sum_q (d_q - d_i) = S(d) - 27 d_i`;
+//! - `sum_q |d_q - d_i|^2 = S(|d|^2) - 2 d_i . S(d) + 27 |d_i|^2`;
+//! - along `d + t g`: that sum for `d` and for `g`, and `S(d . g) - d_i . S(g) - g_i . S(d) + 27 d_i . g_i`.
+//!
+//! A box sum takes ten additions per field and node (nine rows, then three nodes along the row) where
+//! the plain form reads 26 neighbours in each of three components. The values agree to about 13 digits;
+//! a row runs in the copy compiled for the processor's vectors ([`larmorx_core::wide`]), and every sum
+//! over nodes adds in the same eight lanes in every copy, so the bits do not depend on the processor.
 
 use larmorx_core::wide::{self, Kernel};
-use rayon::prelude::*;
 
-use crate::reg::P3;
+use crate::reg::{P3, dot, sub};
 
-/// Values by component (FREE: structure of arrays).
-pub type Soa = [Vec<f64>; 3];
-
-/// `out[a][i] = p[i][a] - orig[i][a]`.
-pub fn displacements(p: &[P3], orig: &[P3], out: &mut Soa) {
-    for (a, o) in out.iter_mut().enumerate() {
-        o.resize(p.len(), 0.0);
-        o.par_iter_mut()
-            .enumerate()
-            .with_min_len(4096)
-            .for_each(|(i, v)| *v = p[i][a] - orig[i][a]);
-    }
+/// A slab's fields: the displacements' components; for the energy, their squared length; for a line,
+/// the direction's components and the three products too.
+#[derive(Default)]
+pub struct Fields {
+    v: [Vec<f64>; 9],
 }
 
-/// The 26 neighbours of node `(x, y, z)` in the order of the clamped loops (x, then y, then z
-/// from -1 to 1, the node itself left out), each coordinate clamped to the grid.
-pub fn clamped(x: usize, y: usize, z: usize, [nx, ny, nz]: [usize; 3]) -> [usize; 26] {
-    let mut out = [0usize; 26];
-    let mut k = 0;
-    for dx in -1i64..=1 {
-        let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-        for dy in -1i64..=1 {
-            let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-            for dz in -1i64..=1 {
-                if dx == 0 && dy == 0 && dz == 0 {
-                    continue;
-                }
-                let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
-                out[k] = (qx * ny + qy) * nz + qz;
-                k += 1;
-            }
+/// Where the fields are in [`Fields`].
+const D: usize = 0;
+const DD: usize = 3;
+const G: usize = 4;
+const DG: usize = 7;
+const GG: usize = 8;
+
+impl Fields {
+    fn sized(&mut self, n: usize, fields: &[usize]) {
+        for &f in fields {
+            self.v[f].resize(n, 0.0);
         }
     }
-    out
+
+    /// The displacements `p - orig` and their squared lengths.
+    pub fn displacements(&mut self, p: &[P3], orig: &[P3]) {
+        self.sized(p.len(), &[D, D + 1, D + 2, DD]);
+        let [x, y, z, dd, ..] = &mut self.v;
+        wide::run(Displacements {
+            p,
+            orig,
+            out: [x, y, z, dd],
+        });
+    }
+
+    /// The fields along the line of direction `g`.
+    pub fn line(&mut self, p: &[P3], orig: &[P3], g: &[P3]) {
+        self.displacements(p, orig);
+        self.sized(p.len(), &[G, G + 1, G + 2, DG, GG]);
+        let [dx, dy, dz, _, gx, gy, gz, dg, gg] = &mut self.v;
+        wide::run(Products {
+            d: [dx, dy, dz],
+            g,
+            out: [gx, gy, gz, dg, gg],
+        });
+    }
 }
 
-/// `sum_q |d_q - d_i|^2` over the 26 neighbours of every node `i` of row `(x, y)` into `out`, in
-/// the copy compiled for the processor's vectors.
-pub fn squares_row(d: &Soa, at: [usize; 2], dims: [usize; 3], out: &mut [f64]) {
-    wide::run(Squares { d, at, dims, out });
+struct Displacements<'a> {
+    p: &'a [P3],
+    orig: &'a [P3],
+    out: [&'a mut [f64]; 4],
 }
 
-struct Squares<'a> {
-    d: &'a Soa,
-    at: [usize; 2],
-    dims: [usize; 3],
-    out: &'a mut [f64],
-}
-
-impl Kernel for Squares<'_> {
+impl Kernel for Displacements<'_> {
     type Out = ();
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        if BYTES == 64 {
-            self.lanes::<8>();
-        } else {
-            self.lanes::<4>();
+        let [x, y, z, dd] = self.out;
+        displacements(self.p, self.orig, x, y, z, dd);
+    }
+}
+
+#[inline(always)]
+fn displacements(
+    p: &[P3],
+    orig: &[P3],
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    dd: &mut [f64],
+) {
+    let n = p.len();
+    let (orig, x, y, z, dd) = (
+        &orig[..n],
+        &mut x[..n],
+        &mut y[..n],
+        &mut z[..n],
+        &mut dd[..n],
+    );
+    for i in 0..n {
+        let d = sub(p[i], orig[i]);
+        (x[i], y[i], z[i]) = (d[0], d[1], d[2]);
+        dd[i] = dot(d, d);
+    }
+}
+
+struct Products<'a> {
+    d: [&'a [f64]; 3],
+    g: &'a [P3],
+    out: [&'a mut [f64]; 5],
+}
+
+impl Kernel for Products<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let [x, y, z, dg, gg] = self.out;
+        products(self.d, self.g, x, y, z, dg, gg);
+    }
+}
+
+#[inline(always)]
+fn products(
+    [dx, dy, dz]: [&[f64]; 3],
+    g: &[P3],
+    x: &mut [f64],
+    y: &mut [f64],
+    z: &mut [f64],
+    dg: &mut [f64],
+    gg: &mut [f64],
+) {
+    let n = g.len();
+    let (dx, dy, dz) = (&dx[..n], &dy[..n], &dz[..n]);
+    let (x, y, z) = (&mut x[..n], &mut y[..n], &mut z[..n]);
+    let (dg, gg) = (&mut dg[..n], &mut gg[..n]);
+    for i in 0..n {
+        let h = g[i];
+        (x[i], y[i], z[i]) = (h[0], h[1], h[2]);
+        dg[i] = dot([dx[i], dy[i], dz[i]], h);
+        gg[i] = dot(h, h);
+    }
+}
+
+/// Where a row's 27 rows of neighbours come from: the fields of slabs `x - 1`, `x` and `x + 1` (past
+/// the grid's faces, slab `x` itself), rows `y - 1`, `y` and `y + 1` alike.
+#[derive(Clone, Copy)]
+pub struct Around<'a> {
+    slabs: [&'a Fields; 3],
+    rows: [usize; 3],
+    nz: usize,
+}
+
+impl<'a> Around<'a> {
+    pub fn new(slabs: [Option<&'a Fields>; 3], y: usize, ny: usize, nz: usize) -> Around<'a> {
+        let [before, at, after] = slabs;
+        let at = at.expect("the row's own slab");
+        Around {
+            slabs: [before.unwrap_or(at), at, after.unwrap_or(at)],
+            rows: [y.saturating_sub(1), y, (y + 1).min(ny - 1)],
+            nz,
         }
     }
-}
 
-impl Squares<'_> {
+    /// The row's own values of field `f`.
     #[inline(always)]
-    fn lanes<const N: usize>(self) {
-        let (d, offs) = (
-            self.d,
-            crate::reg::neighbour_offsets(self.dims[1], self.dims[2]),
-        );
-        row::<_, N>(
-            self.at,
-            self.dims,
-            &offs,
-            |i| squares_block(d, i, &offs),
-            |i, nb| squares_one(d, i, nb),
-            self.out,
+    fn own(self, f: usize) -> &'a [f64] {
+        &self.slabs[1].v[f][self.rows[1] * self.nz..(self.rows[1] + 1) * self.nz]
+    }
+
+    /// The box sums of field `f` for the row's nodes, into `out`.
+    #[inline(always)]
+    fn sums(self, f: usize, out: &mut [f64], tmp: &mut [f64]) {
+        let row = |s: usize, y: usize| {
+            let a = self.rows[y] * self.nz;
+            &self.slabs[s].v[f][a..a + self.nz]
+        };
+        box_sums(
+            [row(0, 0), row(0, 1), row(0, 2)],
+            [row(1, 0), row(1, 1), row(1, 2)],
+            [row(2, 0), row(2, 1), row(2, 2)],
+            out,
+            tmp,
         );
     }
 }
 
-/// `sum_q (d_q - d_i)` by component, as [`squares_row`].
-pub fn differences_row(d: &Soa, at: [usize; 2], dims: [usize; 3], out: &mut [P3]) {
-    wide::run(Differences { d, at, dims, out });
+#[inline(always)]
+fn box_sums(
+    [a, b, c]: [&[f64]; 3],
+    [d, e, f]: [&[f64]; 3],
+    [g, h, i]: [&[f64]; 3],
+    out: &mut [f64],
+    tmp: &mut [f64],
+) {
+    let n = out.len();
+    let (a, b, c, d) = (&a[..n], &b[..n], &c[..n], &d[..n]);
+    let (e, f, g, h, i) = (&e[..n], &f[..n], &g[..n], &h[..n], &i[..n]);
+    {
+        let t = &mut tmp[1..=n];
+        for z in 0..n {
+            t[z] = (a[z] + b[z] + c[z]) + (d[z] + e[z] + f[z]) + (g[z] + h[z] + i[z]);
+        }
+    }
+    (tmp[0], tmp[n + 1]) = (tmp[1], tmp[n]);
+    let (t0, t1, t2) = (&tmp[..n], &tmp[1..=n], &tmp[2..n + 2]);
+    for z in 0..n {
+        out[z] = t0[z] + t1[z] + t2[z];
+    }
+}
+
+/// `v`'s sum in eight lanes (the same in every copy).
+#[inline(always)]
+pub fn sum_lanes(v: &[f64]) -> f64 {
+    let (blocks, rest) = v.as_chunks::<8>();
+    let mut s = [0.0f64; 8];
+    for b in blocks {
+        for l in 0..8 {
+            s[l] += b[l];
+        }
+    }
+    for (s, v) in s.iter_mut().zip(rest) {
+        *s += v;
+    }
+    ((s[0] + s[1]) + (s[2] + s[3])) + ((s[4] + s[5]) + (s[6] + s[7]))
+}
+
+/// One thread's rows.
+#[derive(Default)]
+pub struct Sums {
+    s: [Vec<f64>; 9],
+    tmp: Vec<f64>,
+}
+
+impl Sums {
+    fn sized(&mut self, n: usize) {
+        for v in &mut self.s {
+            v.resize(n, 0.0);
+        }
+        self.tmp.resize(n + 2, 0.0);
+    }
+
+    /// `sum_q (d_q - d_i)` of a row's nodes, by component.
+    pub fn differences(&mut self, at: Around) -> [&[f64]; 3] {
+        self.sized(at.nz);
+        wide::run(Differences { at, b: self });
+        [&self.s[0], &self.s[1], &self.s[2]]
+    }
+
+    /// The row's sum of `sum_q |d_q - d_i|^2`.
+    pub fn squares(&mut self, at: Around) -> f64 {
+        self.sized(at.nz);
+        wide::run(Squares { at, b: self })
+    }
+
+    /// The row's sums of `sum_q |e|^2`, `sum_q e . h` and `sum_q |h|^2` with `e = d_q - d_i` and
+    /// `h = g_q - g_i`.
+    pub fn line(&mut self, at: Around) -> [f64; 3] {
+        self.sized(at.nz);
+        wide::run(Line { at, b: self })
+    }
 }
 
 struct Differences<'a> {
-    d: &'a Soa,
-    at: [usize; 2],
-    dims: [usize; 3],
-    out: &'a mut [P3],
+    at: Around<'a>,
+    b: &'a mut Sums,
 }
 
 impl Kernel for Differences<'_> {
@@ -111,142 +271,218 @@ impl Kernel for Differences<'_> {
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        if BYTES == 64 {
-            self.lanes::<8>();
-        } else {
-            self.lanes::<4>();
-        }
-    }
-}
-
-impl Differences<'_> {
-    #[inline(always)]
-    fn lanes<const N: usize>(self) {
-        let (d, offs) = (
-            self.d,
-            crate::reg::neighbour_offsets(self.dims[1], self.dims[2]),
-        );
-        row::<_, N>(
-            self.at,
-            self.dims,
-            &offs,
-            |i| differences_block(d, i, &offs),
-            |i, nb| differences_one(d, i, nb),
-            self.out,
-        );
-    }
-}
-
-/// Every node's sums of row `(x, y)` into `out[z]`: `block(i)` for the `N` inner nodes from `i`
-/// (`N` at least 1),
-/// `one(i, neighbours)` for any other node (the grid's faces from the clamped neighbours, the
-/// inner nodes left over from the plain offsets).
-#[inline(always)]
-pub fn row<R: Copy, const N: usize>(
-    [x, y]: [usize; 2],
-    dims: [usize; 3],
-    offs: &[isize; 26],
-    block: impl Fn(usize) -> [R; N],
-    one: impl Fn(usize, &[usize; 26]) -> R,
-    out: &mut [R],
-) {
-    let [nx, ny, nz] = dims;
-    let base = (x * ny + y) * nz;
-    let mut z = 0;
-    if x > 0 && y > 0 && x + 1 < nx && y + 1 < ny && nz >= 3 {
-        out[0] = one(base, &clamped(x, y, 0, dims));
-        z = 1;
-        while z + N < nz {
-            out[z..z + N].copy_from_slice(&block(base + z));
-            z += N;
-        }
-        while z + 1 < nz {
-            let i = base + z;
-            out[z] = one(i, &std::array::from_fn(|k| (i as isize + offs[k]) as usize));
-            z += 1;
-        }
-    }
-    while z < nz {
-        out[z] = one(base + z, &clamped(x, y, z, dims));
-        z += 1;
-    }
-}
-
-/// The `N` nodes' components from `i`.
-#[inline(always)]
-fn lanes<const N: usize>(v: &[f64], i: usize) -> [f64; N] {
-    v[i..i + N].try_into().expect("N lanes")
-}
-
-/// `sum_q |d_q - d_i|^2` of the `N` inner nodes from `i`.
-#[inline(always)]
-pub fn squares_block<const N: usize>(d: &Soa, i: usize, offs: &[isize; 26]) -> [f64; N] {
-    let c = [
-        lanes::<N>(&d[0], i),
-        lanes::<N>(&d[1], i),
-        lanes::<N>(&d[2], i),
-    ];
-    let mut s = [0.0f64; N];
-    for &o in offs {
-        let q = (i as isize + o) as usize;
-        let v = [
-            lanes::<N>(&d[0], q),
-            lanes::<N>(&d[1], q),
-            lanes::<N>(&d[2], q),
-        ];
-        for l in 0..N {
-            let e0 = v[0][l] - c[0][l];
-            let e1 = v[1][l] - c[1][l];
-            let e2 = v[2][l] - c[2][l];
-            s[l] += e0 * e0 + e1 * e1 + e2 * e2;
-        }
-    }
-    s
-}
-
-/// `sum_q |d_q - d_i|^2` of node `i` over `nb`.
-#[inline(always)]
-pub fn squares_one(d: &Soa, i: usize, nb: &[usize; 26]) -> f64 {
-    let c = [d[0][i], d[1][i], d[2][i]];
-    let mut s = 0.0f64;
-    for &q in nb {
-        let e0 = d[0][q] - c[0];
-        let e1 = d[1][q] - c[1];
-        let e2 = d[2][q] - c[2];
-        s += e0 * e0 + e1 * e1 + e2 * e2;
-    }
-    s
-}
-
-/// `sum_q (d_q - d_i)` by component of the `N` inner nodes from `i`.
-#[inline(always)]
-pub fn differences_block<const N: usize>(d: &Soa, i: usize, offs: &[isize; 26]) -> [P3; N] {
-    let c = [
-        lanes::<N>(&d[0], i),
-        lanes::<N>(&d[1], i),
-        lanes::<N>(&d[2], i),
-    ];
-    let mut s = [[0.0f64; N]; 3];
-    for &o in offs {
-        let q = (i as isize + o) as usize;
+        let Differences { at, b } = self;
         for a in 0..3 {
-            let v = lanes::<N>(&d[a], q);
-            for l in 0..N {
-                s[a][l] += v[l] - c[a][l];
+            at.sums(D + a, &mut b.s[a], &mut b.tmp);
+            less_27(&mut b.s[a], at.own(D + a));
+        }
+    }
+}
+
+#[inline(always)]
+fn less_27(s: &mut [f64], own: &[f64]) {
+    for (s, own) in s.iter_mut().zip(own) {
+        *s -= 27.0 * own;
+    }
+}
+
+struct Squares<'a> {
+    at: Around<'a>,
+    b: &'a mut Sums,
+}
+
+impl Kernel for Squares<'_> {
+    type Out = f64;
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> f64 {
+        let Squares { at, b } = self;
+        for f in 0..4 {
+            at.sums(f, &mut b.s[f], &mut b.tmp);
+        }
+        let [x, y, z, dd, out, ..] = &mut b.s;
+        let own = |f| at.own(f);
+        let d = [own(D), own(D + 1), own(D + 2)];
+        let sd: [&[f64]; 3] = [x, y, z];
+        products_sum(d, sd, d, sd, own(DD), dd, out)
+    }
+}
+
+/// `sum_q (u_q - u_i) . (v_q - v_i)` of a row's nodes, summed: from the nodes' own `u`, `v` and
+/// `u . v` and the box sums of the three.
+#[inline(always)]
+fn products_sum(
+    u: [&[f64]; 3],
+    su: [&[f64]; 3],
+    v: [&[f64]; 3],
+    sv: [&[f64]; 3],
+    uv: &[f64],
+    suv: &[f64],
+    out: &mut [f64],
+) -> f64 {
+    let n = out.len();
+    let ([u0, u1, u2], [v0, v1, v2]) = (u, v);
+    let ([a0, a1, a2], [b0, b1, b2]) = (su, sv);
+    let (u0, u1, u2) = (&u0[..n], &u1[..n], &u2[..n]);
+    let (v0, v1, v2) = (&v0[..n], &v1[..n], &v2[..n]);
+    let (a0, a1, a2) = (&a0[..n], &a1[..n], &a2[..n]);
+    let (b0, b1, b2) = (&b0[..n], &b1[..n], &b2[..n]);
+    let (uv, suv) = (&uv[..n], &suv[..n]);
+    for z in 0..n {
+        let cross = dot([u0[z], u1[z], u2[z]], [b0[z], b1[z], b2[z]])
+            + dot([v0[z], v1[z], v2[z]], [a0[z], a1[z], a2[z]]);
+        out[z] = (suv[z] - cross) + 27.0 * uv[z];
+    }
+    sum_lanes(out)
+}
+
+struct Line<'a> {
+    at: Around<'a>,
+    b: &'a mut Sums,
+}
+
+impl Kernel for Line<'_> {
+    type Out = [f64; 3];
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> [f64; 3] {
+        let Line { at, b } = self;
+        for f in 0..9 {
+            at.sums(f, &mut b.s[f], &mut b.tmp);
+        }
+        let n = at.nz;
+        let [x, y, z, dd, gx, gy, gz, dg, gg] = &b.s;
+        let own = |f| at.own(f);
+        let (d, g) = (
+            [own(D), own(D + 1), own(D + 2)],
+            [own(G), own(G + 1), own(G + 2)],
+        );
+        let (sd, sg): ([&[f64]; 3], [&[f64]; 3]) = ([x, y, z], [gx, gy, gz]);
+        let out = &mut b.tmp[..n];
+        [
+            products_sum(d, sd, d, sd, own(DD), dd, out),
+            products_sum(d, sd, g, sg, own(DG), dg, out),
+            products_sum(g, sg, g, sg, own(GG), gg, out),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// §4.4's and §4.7's sums over the 26 neighbours, one at a time: `sum (d_q - d_i)`, then the three
+    /// products' sums.
+    fn plain(
+        d: &[P3],
+        g: &[P3],
+        [nx, ny, nz]: [usize; 3],
+        [x, y, z]: [usize; 3],
+    ) -> (P3, [f64; 3]) {
+        let at = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+        let near = |v: usize, by: i64, n: usize| (v as i64 + by).clamp(0, n as i64 - 1) as usize;
+        let i = at(x, y, z);
+        let (mut s, mut t) = ([0.0; 3], [0.0; 3]);
+        for k in 0..27i64 {
+            let q = at(
+                near(x, k / 9 - 1, nx),
+                near(y, k / 3 % 3 - 1, ny),
+                near(z, k % 3 - 1, nz),
+            );
+            if k == 13 {
+                continue;
+            }
+            let (e, h) = (sub(d[q], d[i]), sub(g[q], g[i]));
+            for a in 0..3 {
+                s[a] += e[a];
+            }
+            for (t, v) in t.iter_mut().zip([dot(e, e), dot(e, h), dot(h, h)]) {
+                *t += v;
+            }
+        }
+        (s, t)
+    }
+
+    /// The box sums give the plain sums to 12 digits of their terms, with the same bits in every copy,
+    /// on grids of one node to more than the lanes along every axis.
+    #[test]
+    fn box_sums_give_the_plain_sums() {
+        let mut s = 0x9e37_79b9_7f4a_7c15u64;
+        let mut value = |size: f64| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            ((s >> 12) as f64 / (1u64 << 51) as f64 - 1.0) * size
+        };
+        for dims in [
+            [1, 1, 1],
+            [2, 1, 3],
+            [1, 4, 8],
+            [3, 3, 7],
+            [4, 2, 17],
+            [3, 5, 33],
+        ] {
+            let [nx, ny, nz] = dims;
+            let n = nx * ny * nz;
+            let mut points = |size: f64| {
+                (0..n)
+                    .map(|_| [value(size), value(size), value(size)])
+                    .collect::<Vec<P3>>()
+            };
+            let (orig, move_by, g) = (points(200.0), points(3.0), points(0.3));
+            let p: Vec<P3> = (0..n)
+                .map(|i| std::array::from_fn(|a| orig[i][a] + move_by[i][a]))
+                .collect();
+            let d: Vec<P3> = (0..n).map(|i| sub(p[i], orig[i])).collect();
+            let mut first: Option<Vec<u64>> = None;
+            for w in wide::widths() {
+                wide::limit(w);
+                let fields: Vec<Fields> = (0..nx)
+                    .map(|x| {
+                        let r = x * ny * nz..(x + 1) * ny * nz;
+                        let mut f = Fields::default();
+                        f.line(&p[r.clone()], &orig[r.clone()], &g[r]);
+                        f
+                    })
+                    .collect();
+                let (mut b, mut bits) = (Sums::default(), Vec::new());
+                for x in 0..nx {
+                    let slabs = [
+                        x.checked_sub(1).map(|x| &fields[x]),
+                        Some(&fields[x]),
+                        fields.get(x + 1),
+                    ];
+                    for y in 0..ny {
+                        let at = Around::new(slabs, y, ny, nz);
+                        let mut want = [0.0; 3];
+                        let got = b.differences(at);
+                        for z in 0..nz {
+                            let (s, t) = plain(&d, &g, dims, [x, y, z]);
+                            for a in 0..3 {
+                                assert!((got[a][z] - s[a]).abs() < 1e-12 * 81.0, "{w:?} {dims:?}");
+                                want[a] += t[a];
+                                bits.push(got[a][z].to_bits());
+                            }
+                        }
+                        let (square, line) = (b.squares(at), b.line(at));
+                        let size = 27.0 * 27.0 * nz as f64;
+                        for (got, want) in [square, line[0], line[1], line[2]]
+                            .into_iter()
+                            .zip([want[0], want[0], want[1], want[2]])
+                        {
+                            assert!(
+                                (got - want).abs() < 1e-12 * size,
+                                "{w:?} {dims:?}: {got} {want}"
+                            );
+                            bits.push(got.to_bits());
+                        }
+                    }
+                }
+                assert!(
+                    first.get_or_insert_with(|| bits.clone()) == &bits,
+                    "{w:?} {dims:?}"
+                );
             }
         }
     }
-    std::array::from_fn(|l| [s[0][l], s[1][l], s[2][l]])
-}
-
-/// `sum_q (d_q - d_i)` by component of node `i` over `nb`.
-#[inline(always)]
-pub fn differences_one(d: &Soa, i: usize, nb: &[usize; 26]) -> P3 {
-    let mut s = [0.0f64; 3];
-    for &q in nb {
-        for a in 0..3 {
-            s[a] += d[a][q] - d[a][i];
-        }
-    }
-    s
 }

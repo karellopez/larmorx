@@ -3814,7 +3814,7 @@ defects! {
     FS_1551 = "FS-1551", "FreeSurfer", true,
         "mris_place_surface's search for the target intensity keeps its samples along a vertex's normal, one every 0.1 mm, in arrays of 1,000: a search over more than 100 mm (a very large --max-cbv-dist) writes past them (memory); larmorx keeps them all, in both modes, noted";
     FS_1552 = "FS-1552", "FreeSurfer", true,
-        "mris_place_surface --first-peak-d2 compares a peak of the second difference with the sample after the peak's window, which can be one past the last sample (memory of an earlier vertex); larmorx takes such a peak, in both modes, noted";
+        "mris_place_surface --first-peak-d2 keeps a peak of the second difference only when the sample after the peak's window is not 0, and that sample can be one past the last: it is then what an earlier vertex left in the array, so FreeSurfer's targets change with the number of threads (a tenth of the vertices of a small surface between 1 and 4); larmorx takes such a peak by default (rule A), noted (reproduce: the sample the array holds in a run on one thread)";
     FS_1553 = "FS-1553", "FreeSurfer", true,
         "some options of mris_place_surface (--mm-min-p-grey, --mm-refine, --location-mov-len, --n_averages, --subiters, --shrink) are not checked for their values: given last, FreeSurfer reads a missing argument and crashes (status 139); larmorx ends with an error naming the option by default (status 1)";
     FS_1554 = "FS-1554", "FreeSurfer", true,

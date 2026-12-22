@@ -78,6 +78,9 @@ pub struct CbvOptions {
     /// `AltBorderLowMask` (1 at the label's vertices), made with `LocalMaxFound` by
     /// [`CbvOptions::alloc`].
     pub alt_border_low_mask: Option<Vec<i32>>,
+    /// `sample_mri` of the last call as one thread leaves it (`reproduce` with the second-difference
+    /// search, FS-1552: the next call starts with it).
+    pub samples_left: Vec<f32>,
     /// `LocalMaxFound`: 1 where the target is a local maximum of the gradient.
     pub local_max_found: Option<Vec<i32>>,
 }
@@ -277,6 +280,9 @@ struct Found {
     /// (FS-1552).
     many: bool,
     past: bool,
+    /// Where the samples along the normal start and how many there are.
+    first: f32,
+    count: usize,
 }
 
 /// The diagnostic vertex's lines (`Gdiag_no`), empty for every other vertex.
@@ -301,6 +307,12 @@ struct Search<'a> {
     alt: Option<(&'a [i32], f64)>,
     hemisphere: i32,
     name: fn(i32) -> &'static str,
+}
+
+/// The step from one sample along the normal to the next.
+#[inline]
+fn next_dist(dist: f32) -> f32 {
+    (f64::from(dist) + STEP_SIZE) as f32
 }
 
 /// macros.h's `MAX` and `MIN` of `int`s.
@@ -438,8 +450,16 @@ impl Search<'_> {
         dist
     }
 
-    /// The loop's body for the vertex `vno`.
-    fn vertex<S: Sampling>(&self, s: &S, v: &Vertex, vno: usize, log: &mut Log) -> Found {
+    /// The loop's body for the vertex `vno`; `after` is the sample FreeSurfer's array holds past
+    /// the last one (FS-1552; `None`: taken for one that is not 0).
+    fn vertex<S: Sampling>(
+        &self,
+        s: &S,
+        v: &Vertex,
+        vno: usize,
+        after: Option<f32>,
+        log: &mut Log,
+    ) -> Found {
         let a = &self.a;
         let mut r = Found::default();
         tell!(log, "Starting vno={vno}");
@@ -727,12 +747,13 @@ impl Search<'_> {
                     }
                 }
             }
-            dist = (f64::from(dist) + STEP_SIZE) as f32;
+            dist = next_dist(dist);
         }
         r.many = count > MAX_SAMPLES;
+        (r.first, r.count) = (inward_dist as f32, count);
         tell!(log, "max_mag_dist {}, max_mag = {}", g6(t.dist), g6(t.mag));
         if keep {
-            self.first_peak(&samples, &mut t, &mut r, border_low, log, vno);
+            self.first_peak(&samples, after, &mut t, &mut r, border_low, log, vno);
         }
 
         if a.which == GRAY_CSF && !t.local && t.dist > 0.0 {
@@ -745,7 +766,7 @@ impl Search<'_> {
                     allgray = false;
                     break;
                 }
-                outlen = (f64::from(outlen) + STEP_SIZE) as f32;
+                outlen = next_dist(outlen);
             }
             if allgray {
                 tell!(
@@ -794,9 +815,11 @@ impl Search<'_> {
 
     /// `CBVfindFirstPeakD1` and `D2`: the first negative peak of the samples' first difference
     /// (then of their second), where the brightest sample is over 1.15 times the target's value.
+    #[allow(clippy::too_many_arguments)]
     fn first_peak(
         &self,
         samples: &[(f32, f32)],
+        after: Option<f32>,
         t: &mut Target,
         r: &mut Found,
         border_low: f64,
@@ -913,13 +936,10 @@ impl Search<'_> {
             }
             if peak < 0.0 && i1 > i + WHALF {
                 // `&& sample_mri[i1]`: a sample of 0 there is not taken for a peak
-                match samples.get(i1 as usize) {
-                    Some(s) if s.1 == 0.0 => {}
-                    Some(_) => break,
-                    None => {
-                        r.past = true;
-                        break;
-                    }
+                let s = samples.get(i1 as usize);
+                r.past |= s.is_none();
+                if s.map(|s| s.1).or(after) != Some(0.0) {
+                    break;
                 }
             }
             i += 1;
@@ -1158,10 +1178,12 @@ pub fn compute_border_values(
             sign,
             failed: Cell::new(false),
         };
-        let r = search.vertex(&fast, mris.vertex(vno), vno, &mut None);
+        let r = search.vertex(&fast, mris.vertex(vno), vno, None, &mut None);
         (!fast.failed.get()).then_some(r)
     };
-    // values waiting for a vertex searched through the general functions keep the vertex order
+    // FS-1552 in `reproduce`: each vertex's samples as FreeSurfer's one array has them, one thread
+    let array = search.peaks.1 && g.notices.reproduce();
+    let mut runs: Vec<(f32, usize)> = vec![(0.0, 0); if array { nv } else { 0 }];
     par::map_store(
         g.threads,
         hi.saturating_sub(lo),
@@ -1169,9 +1191,14 @@ pub fn compute_border_values(
         value,
         |mris, i, r| {
             let vno = lo + i;
+            if let (true, Some(r)) = (array, &r) {
+                runs[vno] = (r.first, r.count);
+            }
             match r {
-                Some(r) => store(mris, vno, &r, local.as_deref_mut(), &mut c),
-                None => late.push(vno),
+                Some(r) if !(array && r.past) => {
+                    store(mris, vno, &r, local.as_deref_mut(), &mut c);
+                }
+                _ => late.push(vno),
             }
         },
     );
@@ -1188,7 +1215,24 @@ pub fn compute_border_values(
             seg: mri_aseg,
             fatal: RefCell::new(None),
         };
-        let r = search.vertex(&general, mris.vertex(vno), vno, &mut log);
+        let mut r = search.vertex(&general, mris.vertex(vno), vno, None, &mut log);
+        if array {
+            runs[vno] = (r.first, r.count);
+        }
+        if array && r.past {
+            // what the array holds past this vertex's samples: the last earlier vertex's with
+            // more of them, else the last call's (0 where none has: memory never written)
+            let from = (lo..vno).rev().find(|&u| runs[u].1 > r.count);
+            let after = match from {
+                Some(u) => {
+                    let dist = (0..r.count).fold(runs[u].0, |d, _| next_dist(d));
+                    general.brain(search.at(mris.vertex(u), dist)) as f32
+                }
+                None => cbvo.samples_left.get(r.count).copied().unwrap_or(0.0),
+            };
+            log = log.map(|_| String::new());
+            r = search.vertex(&general, mris.vertex(vno), vno, Some(after), &mut log);
+        }
         if let Some(f) = general.fatal.into_inner() {
             return Err(f);
         }
@@ -1213,6 +1257,31 @@ pub fn compute_border_values(
             let _ = io.out.write_all(l.as_bytes());
         }
     }
+    if array {
+        // the array as the last vertices left it, each place by the last one that reached it
+        let mut left: Vec<f32> = Vec::new();
+        for u in (lo..hi).rev() {
+            let (first, count) = runs[u];
+            if count <= left.len() {
+                continue;
+            }
+            let mut dist = first;
+            for n in 0..count {
+                if n >= left.len() {
+                    let mut v = 0.0;
+                    let p = search.at(mris.vertex(u), dist);
+                    sample_volume(g, io.err, mri_brain, p[0], p[1], p[2], &mut v);
+                    left.push(v as f32);
+                }
+                dist = next_dist(dist);
+            }
+        }
+        let n = left.len();
+        if n < cbvo.samples_left.len() {
+            left.extend_from_slice(&cbvo.samples_left[n..]);
+        }
+        cbvo.samples_left = left;
+    }
     cbvo.local_max_found = local;
     if c.many > 0 {
         g.notices.add(
@@ -1227,7 +1296,7 @@ pub fn compute_border_values(
         g.notices.add(
             &FS_1552,
             format!(
-                "MRIScomputeBorderValues: {} vertices whose second-difference peak is compared with a sample past the last (memory; taken for a peak)",
+                "MRIScomputeBorderValues: {} vertices whose second-difference peak is compared with a sample past the last (what an earlier vertex left there; FreeSurfer's answer changes with its thread count)",
                 c.past
             ),
         );

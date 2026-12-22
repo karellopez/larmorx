@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! `mris_place_surface`'s golden cases on every platform (`mris_place_surface_golden/common.rs`):
+//! the program's runs that end before the positioning, hashed as `validation/probes/
+//! fs-place-surface/prog.py --golden` hashes FreeSurfer 8.2.0's official program's on the same
+//! inputs, and the state before each positioning (the surface after the reading, the
+//! preprocessing, the ripping and the target intensities of every scale), hashed as `prog.py
+//! --unit` hashes FreeSurfer's program built with its positioning replaced; both against the
+//! port's own Linux x64 values with the default.
+
+#[path = "mris_place_surface_golden/common.rs"]
+mod common;
+
+use larmorx_core::defects::UpstreamDefects;
+
+/// Recorded from the official program on Linux x64 (`prog.py --golden`).
+const OFFICIAL_SHA256: &str = "";
+/// Recorded from FreeSurfer's program with its positioning replaced (`prog.py --unit`).
+const UNIT_SHA256: &str = "";
+/// The port's defaults on Linux x64.
+const FIX_SHA256: &str = "";
+const UNIT_FIX_SHA256: &str = "";
+
+fn whole(mode: UpstreamDefects) -> String {
+    let dir = tempfile::tempdir().expect("a folder");
+    common::cases_digest(dir.path(), &common::cases(), mode)
+}
+
+fn unit(mode: UpstreamDefects) -> String {
+    let dir = tempfile::tempdir().expect("a folder");
+    common::unit_digest(dir.path(), &common::unit_cases(), mode)
+}
+
+#[test]
+fn reproduce_gives_the_official_outputs() {
+    assert_eq!(whole(UpstreamDefects::Reproduce), OFFICIAL_SHA256);
+}
+
+#[test]
+fn reproduce_gives_the_official_state_before_each_positioning() {
+    assert_eq!(unit(UpstreamDefects::Reproduce), UNIT_SHA256);
+}
+
+#[test]
+fn fix_gives_the_recorded_outputs() {
+    assert_eq!(whole(UpstreamDefects::Fix), FIX_SHA256);
+    assert_eq!(unit(UpstreamDefects::Fix), UNIT_FIX_SHA256);
+}
+
+/// Prints the four values (`cargo test --test mris_place_surface_golden -- --ignored
+/// --nocapture` on Linux x64 records them).
+#[test]
+#[ignore]
+fn print_digests() {
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        println!("{mode:?} {} unit {}", whole(mode), unit(mode));
+    }
+}

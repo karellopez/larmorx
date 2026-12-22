@@ -638,7 +638,12 @@ pub fn parse_commandline(
                 "--no-first-peak-d1" => o.cbvo.find_first_peak_d1 = false,
                 "--first-peak-d2" => o.cbvo.find_first_peak_d2 = true,
                 "--no-first-peak-d2" => o.cbvo.find_first_peak_d2 = false,
-                "--neg-sign" => g.sample_volume_derivative_sign = -1.0,
+                "--neg-sign" => {
+                    g.sample_volume_derivative_sign = -1.0;
+                    let _ = r
+                        .out
+                        .write_all(b"Settting MRIsampleVolumeDerivativeSign to -1\n");
+                }
                 "--cbv-zero" => o.cbv_zero = true,
                 "--no-cbv-zero" => o.cbv_zero = false,
                 "--lh" => o.hemi = Some("lh".to_owned()),

@@ -33,6 +33,8 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
 | `src/mris_volmask/main.rs`, `signed.rs`, `options.rs` | `mris_volmask/mris_volmask.cpp` 1-1017 (`main`, `IoParams`, `LoadInputFiles`, `InitVolmask`, `ComputeSurfaceDistanceFunction`, `CreateHemiMask`, `CombineMasks`, `FilterLabel`, the savers), `mris_volmask/cmd_line_interface.cpp` 108-278 and `.h` (`CCmdLineInterface::Parse`, `PrintHelp`) (queue item 3.5-19, relay 4 of track G) | the options, the inputs, the masks; the signs from the rows' runs instead of a queue of allocated points (`signed.rs`; FreeSurfer's loop kept as `plain`), on fs.surf's `distfield`, `obbtree` and `ribbonseg`; `CCmdLineInterface::print` is never called |
 | `src/mris_volmask/mris_volmask.help.xml` | `mris_volmask/mris_volmask.help.xml` | copied as it is (the help's text) |
+| `src/mri_surf2surf/main.rs`, `options.rs` | `mri_surf2surf/mri_surf2surf.cpp` 466-1783, 2150-2520 (`main`, `parse_commandline`, `dump_options`, `print_version`, `argnerr`, `check_options`, `singledash`, `GetNVtxsFromWFile`, `GetNVtxsFromValFile`, `GetICOOrderFromValFile`, `dump_surf`), 2850-3035 (`DumpSurface`, `MRIleftRightRevMatrix`, `NormVar`) (queue item 3.5-23, relay 4 of track G) | the options, the source's values, the output; on fs.surf's `resample` and `surfsmooth`; the smoothing functions the program never calls are not translated (`docs/findings/freesurfer-mri-surf2surf.md` §4) |
+| `src/mri_surf2surf/usage.txt`, `help.txt` | `mri_surf2surf/mri_surf2surf.cpp` 1784-2149 (`print_usage`, `print_help`) | the texts as they are (the version's place marked) |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
@@ -42,6 +44,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
+- `mri_surf2surf`: FS-1911 to FS-1924 follow D13 (FS-1914 an error in both modes); the nearest vertices are searched on the threads.
 - `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
   surfaces' order.
 - `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and

@@ -6273,6 +6273,14 @@ FREESURFER_CORTEX_CASES = {
         ("s/mri/ribbon.mgz", "s/mri/lh.ribbon.mgz", "s/mri/rh.ribbon.mgz"),
         (r"mris_volmask took [0-9.]+ seconds", r"\[thread \d\] [^\n]*"),
     ),
+    "mri_surf2surf": (
+        "mri_surf2surf",
+        "--srcsubject s --trgsubject ico --trgicoorder 7 --hemi lh --sval thickness --sfmt curv --fwhm-src 5 "
+        "--label-src lh.cortex.label --tval out.mgh",
+        ("surf/lh.sphere.reg", "surf/lh.white", "surf/lh.thickness", "label/lh.cortex.label"),
+        ("out.mgh",),
+        (),
+    ),
 }
 
 

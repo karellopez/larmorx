@@ -92,6 +92,8 @@
 //!   `MRISreadPatch` (FS-1006..FS-1010); [`sampled`]: the surface deformation's sampled energies
 //!   with `MRISsampleFaceCoordsCanonical` (FS-1011, FS-1012); [`overlap`]: the ray along a normal
 //!   through the face table's faces and the faces overlapping a face.
+//! - [`resample`], [`surfsmooth`] (relay 4 of track G, for `mri_surf2surf`): values taken to another surface by
+//!   the registrations' nearest vertices; averages with the neighbours and a Gaussian on the sphere.
 //! - [`geomtools`], [`distfield`], [`obbtree`], [`ribbonseg`] (relay 4 of track G, for `mris_volmask`): a point's
 //!   distance to a triangle, a volume's distances to a surface, whether a point is inside it, a
 //!   segmentation's cortex set from the surfaces.

@@ -42,6 +42,8 @@ lines on `utils/cma.cpp`'s `ComputeBrainVolumeStats2`); the replicas are `src/mr
 - `-nsmooth` smooths the vertices' areas as well, before `MRIScomputeMetricProperties` computes them again.
 - `SupraTentVolNotVent/VoxelVol` is written as a volume in `mm^3`; the two differ only for voxels that are not 1 mm^3.
 - `ComputeBrainVolumeStats` puts hypointensities (77) on a side by column 128, whatever the volume's size.
+- Without the cache the default's supratentorial volumes are lower than FreeSurfer's by the thalamus voxels counted twice in `SupraTentorialVolCorrection` (FS-312): up to 258
+  mm^3 on the six heads.
 - `mri_segstats`' port stops where it would compute the older statistics (`not ported yet`): `larmorx_freesurfer_surf::brainvol::compute_brain_volume_stats` is that function now
   (`larmorx-freesurfer-volumes` already depends on fs.surf).
 

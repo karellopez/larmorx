@@ -95,7 +95,8 @@ ABOUT = {
         "cases": "subjects whose surfaces are made with exact arithmetic (a ball, 1.25 and 1.5 times "
         "larger), with thickness files, annotations, labels and small volumes: every option, the "
         "failures of every file",
-        "default": "",
+        "default": "The default counts the thalamus once in the supratentorial volume computed without the "
+        "cache (FS-312): the calls that count the brain volumes again",
         "memory": "recon-all's first call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
         "threads": "whose surface read and metric properties have OpenMP loops",
     },

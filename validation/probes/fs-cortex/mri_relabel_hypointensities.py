@@ -33,10 +33,11 @@ def contents(p: Path) -> bytes:
 
 
 def voxels(p: Path) -> np.ndarray:
-    """The labels of an MGH volume of 8-bit or 32-bit whole numbers."""
+    """The labels of an MGH volume."""
     b = contents(p)
     w, h, d, n, kind = np.frombuffer(b[4:24], ">i4")
-    return np.frombuffer(b[284:], {0: "u1", 1: ">i4"}[int(kind)], count=w * h * d * n).astype(float)
+    types = {0: "u1", 1: ">i4", 3: ">f4", 4: ">i2", 10: ">u2"}
+    return np.frombuffer(b[284:], types[int(kind)], count=w * h * d * n).astype(float)
 
 
 def calls(record: Path, n: int) -> list[Call]:

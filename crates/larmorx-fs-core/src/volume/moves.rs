@@ -124,7 +124,8 @@ impl Process {
                         sse::sub64(f64::from(z), dz),
                     ];
                     let e = [g.width, g.height, g.depth];
-                    if (0..3).all(|k| p[k] >= 0.0 && p[k] < f64::from(e[k])) {
+                    // a NaN is neither below 0 nor past the extent: it is sampled (observed)
+                    if !(0..3).any(|k| p[k] < 0.0 || p[k] >= f64::from(e[k])) {
                         self.move_sample(v.a(), p[0], p[1], p[2], &mut val, &mut first)?;
                         self.move_store(v.d_mut(), x, y, z, val)?;
                     }

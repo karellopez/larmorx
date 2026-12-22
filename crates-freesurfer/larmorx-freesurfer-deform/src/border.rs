@@ -831,23 +831,29 @@ impl Search<'_> {
         let ni = n as i64;
         let mri = |i: usize| samples[i].1;
         let mut max_mri = 0.0f32;
-        let mut dm = vec![0.0f32; n];
-        for i in 0..n {
-            if mri(i) > max_mri {
-                max_mri = mri(i);
-            }
-            if i + 1 < n && i > 0 {
-                dm[i] = mri(i + 1) - mri(i - 1);
+        for &(_, v) in samples {
+            if v > max_mri {
+                max_mri = v;
             }
         }
-        let mut dm2 = vec![0.0f32; if self.peaks.1 { n } else { 0 }];
-        if self.peaks.1 {
-            for i in 0..n {
-                if i + 1 < n && i > 0 {
-                    dm2[i] = dm[i + 1] - dm[i - 1];
-                }
-            }
-        }
+        // the central differences, 0 at both ends
+        let differences = |v: &dyn Fn(usize) -> f32| -> Vec<f32> {
+            (0..n)
+                .map(|i| {
+                    if i > 0 && i + 1 < n {
+                        v(i + 1) - v(i - 1)
+                    } else {
+                        0.0
+                    }
+                })
+                .collect()
+        };
+        let dm = differences(&mri);
+        let dm2 = if self.peaks.1 {
+            differences(&|i| dm[i])
+        } else {
+            Vec::new()
+        };
         if !(t.val > 0.0 && f64::from(max_mri) / 1.15 > t.val) {
             return;
         }
@@ -1507,7 +1513,9 @@ pub fn find_expansion_regions(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> 
     for vno in 0..nv {
         let v = mris.vertex(vno);
         let mut curv = 0.0;
-        if v.ripflag == 0 && !(v.val <= 0.0) && !(v.d.abs() < far) {
+        // (as FreeSurfer's tests: a NaN passes them)
+        let near = v.ripflag != 0 || v.val <= 0.0 || v.d.abs() < far;
+        if !near {
             let vt = mris.topology(vno);
             let nb = vt.v.as_deref().unwrap_or(&[]);
             let nb = &nb[..usize::try_from(vt.vnum).unwrap_or(0).min(nb.len())];

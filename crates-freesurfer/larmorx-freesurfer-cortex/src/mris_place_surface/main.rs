@@ -268,13 +268,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.subjects_dir()
     );
     let _ = r.out.flush();
-    for (on, what) in [(
-        o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty(),
-        "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)",
-    )] {
-        if on {
-            return Err(not_ported(r, what));
-        }
+    if o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty() {
+        let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
+        return Err(not_ported(r, what));
     }
 
     if o.adgwsinfile.is_none() {

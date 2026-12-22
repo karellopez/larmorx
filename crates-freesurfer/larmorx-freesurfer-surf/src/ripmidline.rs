@@ -530,10 +530,7 @@ pub fn rip_midline(
             mris.vertex(n).marked
         );
     }
-    let unknown = match mris.ct.as_ref() {
-        Some(ct) => Some(ctab_find_name(g, ct, b"unknown")),
-        None => None,
-    };
+    let unknown = mris.ct.as_ref().map(|ct| ctab_find_name(g, ct, b"unknown"));
     for (n, l) in labels.iter().enumerate() {
         let pts = &l.lv[..usize::try_from(l.n_points).unwrap_or(0)];
         if l.n_points < 5 {

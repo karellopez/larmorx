@@ -19,9 +19,9 @@ const OFFICIAL_SHA256: &str = "22ceba9a60781fdf7ca286591c82ed33155653e0a262f2b37
 /// Recorded 2026-12-22 from FreeSurfer's program with its positioning replaced (`prog.py --unit`):
 /// 37 cases, 24 fields before each positioning.
 const UNIT_SHA256: &str = "55fff61d13b38af6f7dce45336d70230c3a057572d886099cad2ba69c0f09a67";
-/// The port's defaults on Linux x64.
+/// The port's defaults on Linux x64 (the state before each positioning on 7 of the cases).
 const FIX_SHA256: &str = "a4685f2a2f1b8b55cc4a0fe8a30ef05d1743fe193d43ed1aee23eedfda1c757e";
-const UNIT_FIX_SHA256: &str = "ad6b20632feea69a26639c206b20818b04f529f18d898828bb931fbe211fcd7e";
+const UNIT_FIX_SHA256: &str = "da2453c93ad6de0f403c512aaa82bc1d7556104addc5e6dc39627e63276d20cf";
 
 fn whole(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

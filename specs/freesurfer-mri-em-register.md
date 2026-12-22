@@ -407,9 +407,9 @@ fine (§4.6) and polished (§4.7).
 
 Two sample sets are used: a **thinned** set of about 3,000 for the search, and **all** samples (about 300,000) for the last
 polish. **The thinned set decides the result.** Measured with the model of §6.5 on recon-all's twelve calls **(observed)**:
-from FreeSurfer's transform, the nearest maximum of the criterion is on average @@NEAR_THIN@@ mm away in the brain over the thinned
-set, and 2.1 to 6.4 mm away over all samples; FreeSurfer's last step, which works on all samples, moves the transform by
-@@EM_MOVED@@ mm only (§4.7). So maximising over all samples, or over another thinning, gives another registration: the thinning is
+from FreeSurfer's transform, the nearest maximum of the criterion lies 0.26 mm away in the brain (the average displacement, mean of
+the twelve; 0.00 to 1.50) over the thinned set, and 3.9 mm (2.2 to 7.4) over all samples; FreeSurfer's last step, which works on all
+samples, moves the transform by only 0.08 mm (0.00 to 0.63, §4.7). So maximising over all samples, or over another thinning, gives another registration: the thinning is
 part of the model (§4.4).
 
 ### 4.2 The atlas's model (MUST, in this order)
@@ -551,7 +551,7 @@ innermost), here and below. One line per round (§5).
 **The nine-parameter search.** About the origin `O`, the centre of mass of the atlas's mean image: a byte volume of the input's
 extents whose voxel `v` holds the sum over the labels stored at the prior point `nint(v / s_p)` (at most the last point) of prior times class mean at that
 point's node (labels without a class there: 0), rounded; for both recon-all calls the input's extents are the atlas's **(observed**: O =
-(125.1024, 142.1101, 111.1674) for the skull atlas@@CENTRE_BRAIN@@**)**. A candidate is
+(125.1024, 142.1101, 111.1674) for the skull atlas; (126.8021, 119.2903, 105.4209) for the other**)**. A candidate is
 
 `T(t) · O S(s) O⁻¹ · O R_z(c) R_y(b) R_x(a) O⁻¹ · L`
 
@@ -586,10 +586,12 @@ After the search, and once more at the end over **all samples**, FreeSurfer runs
 
 - after each pass's search: nothing (it runs with a clamp of 0, and its result is discarded: FS-1371);
 - at the end (tolerance 1e-7, the clamp `K`): its gradient is not the criterion's own (the options spec's §4a, "The EM
-  alignment"), its line search fails after 0 to 8 small steps **(observed)**, and the transform moves by @@EM_MOVED@@ mm on average in the brain.
+  alignment"), its line search fails after 0 to 8 small steps **(observed)**, and the transform moves by 0.00 to 0.63 mm on average in the brain: by less than
+  0.05 mm in nine of recon-all's twelve calls, by 0.15, 0.18 and 0.63 mm (the brain calls of ds004173-sub-603309, ds000228-sub-pixar008 and
+  ds005454-sub-16) in the others, where it lowers the thinned set's criterion by 0.02 to 0.05 **(observed)**.
 
-FREE: a clean room may leave the last alignment out, or polish `L` by its own means over the thinned set; it must **not** polish to
-convergence over all samples, whose maximum lies 2 to 6 mm away (§4.1). The lines it prints stay (§5).
+FREE: a clean room may leave the last alignment out, or polish `L` by its own means over the thinned set, at the cost of those distances
+from FreeSurfer's transform in §6.3; it must **not** polish to convergence over all samples, whose maximum lies 2 to 7 mm away (§4.1). The lines it prints stay (§5).
 
 ### 4.8 The other options
 
@@ -729,7 +731,8 @@ reader.
 | FS-1371 | the alignment after each search runs with a clamp of 0 and its result is discarded (§4.7) | kept (rule C): the lines only; FREE | the same |
 | FS-1373 | the intensity test meant for unknown samples always passes (§4.4) | kept (rule C): 1,403 and 1,017 samples of recon-all's calls depend on it | the same |
 | FS-1374 | an output whose name without folder and extension has 100 characters or more: `*** buffer overflow detected ***: terminated`, status 134 | the whole name | the message and the status |
-| FS-1375 | an option without its value: a crash (status 139) where the value is read at once; a name only kept is printed as `(null)` and the program goes on (`-mask` alone: `using MR volume (null) to mask input volume...`, then the help, **observed**); `-lscale` with a label outside the table | `mri_em_register: option <opt> needs <n> value(s)`, status 1, for both kinds (rule B) | status 139; `(null)` and what follows |
+| FS-1375 | an option without its value: a crash (status 139) where the value is read at once; a name only kept is printed as `(null)` and the program goes on (`-mask` alone: `using MR volume (null) to mask input volume...`, then the help and status 1; `-diag` alone:
+`could not open diag file (null) for writing`, status 255, **observed**); `-lscale` with a label outside the table | `mri_em_register: option <opt> needs <n> value(s)`, status 1, for both kinds (rule B) | status 139; `(null)` and what follows |
 | FS-1376 | `-skull` only widens the unknown samples' neighbourhood; the parts meant for a head with skull (the brain labels left out, the neck removed, another intensity bound) never run | kept (rule C): recon-all's transforms depend on it | the same |
 | FS-1381 | the refused type of `-t`'s file printed as a number from a memory address | the type | the type, noted |
 | FS-1383 | `-contrast`: says it is no longer supported, then crashes | a clear error, status 1 | status 139 |

@@ -17,13 +17,12 @@ use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-22 by `prog.py --golden --save` from the official program on Linux x64 (the
 /// port's `reproduce` gave the same, `--compare`).
-const OFFICIAL_SHA256: &str = "879f433a9d6536c5a42287893262cfd053536400cf8ad483b2ce4435e7d60c54";
-/// The cases the default is checked on: the failed writes (their messages as the default gives
-/// them) and `-mappings`'s error; on the others the default's files and streams are `reproduce`'s (the notices aside:
-/// `save_cases.py`'s fix case), and each case is a whole search (a debug build's seconds).
-const FIX_CASES: [usize; 2] = [1, 3];
+const OFFICIAL_SHA256: &str = "3a9075e89a2a6789ede884f38f27e3d357359167ec78f2324fc08b5a39c9c0bf";
+/// The case the default is checked on: `-mappings`' error (before the search); on the other the
+/// default's files and streams are `reproduce`'s (the notices aside: `save_cases.py`'s fix cases).
+const FIX_CASES: [usize; 1] = [1];
 /// The port's default on Linux x64, on `FIX_CASES`.
-const FIX_SHA256: &str = "3981f81de76f68608e8aff8fc0421093096872a985de3d3ca9a706614b78c006";
+const FIX_SHA256: &str = "4f7037d192b195af4982792029c4f3ac8345c1360bd8481a0f4678063480ddb9";
 
 fn fix_cases() -> Vec<common::Case> {
     let cases = common::save_cases();
@@ -58,7 +57,10 @@ fn fix_gives_the_recorded_outputs() {
 /// print the licence file), so there is no official value.
 const SNAPSHOT_SHA256: &str = "ff0e0948a72d3e6cef85f0c03ca0951c73aa7186c1e9591672daa47e204ccf45";
 
+/// Release builds only (the gates' and the orchestrator's runs): two more runs would take a debug
+/// build past its few seconds per test file.
 #[test]
+#[cfg_attr(debug_assertions, ignore)]
 fn the_diagnostic_snapshot_leaves_the_result_as_it_is() {
     let case = common::snapshot_case();
     let run = |diag: bool| {

@@ -146,19 +146,16 @@ const SAVE_GA: &str = "gray_0.mgh rh.annotation0.annot rh.defect_0_best_0 rh.def
      rh.defect_0_surf_0_1 rh.defect_0_surf_0_1s rh.defect_0_surf_0_1sm \
      rh.defect_0_surf_0_1sm_c rh.eliminated_0 rh.rp_fitness_0 white_0.mgh";
 
-/// `-save`'s files of the random search's save case.
-const SAVE_RANDOM: &str = "gray_0.mgh rh.defect_0_best_0 rh.defect_0_best_0_0 rh.defect_0_best_0_0s \
-     rh.defect_0_best_0_0sm rh.defect_0_best_0s rh.defect_0_best_0sm rh.eliminated_0 \
-     rh.rp_fitness_0 white_0.mgh";
-
-/// The cases of `-save <folder> <defect>` and `-movie` (`tests/mris_fix_topology_save_golden.rs`):
-/// recon-all's call with 4 patches for 3 generations, every defect's files saved in the
-/// subject's `surf` folder with the movie frames and `-smooth 3`'s curvature files (77 files: the
-/// patches' three surfaces at each selection, best patch, generation, crossover and frame, the edge
-/// clusters' annotation, the white and gray volumes, the eliminated vertices and fitnesses); the
-/// same into a folder that does not exist (every write fails with its message; the program goes
-/// on); the random search (`-noadd -random 3`) saving its best patches; the random search with
-/// `-mappings 1` (FS-1579: FreeSurfer's first search, then status 139).
+/// The cases of `-save <folder> <defect>`, `-movie` and `-mappings`
+/// (`tests/mris_fix_topology_save_golden.rs`; two, since every run of a debug build takes seconds
+/// before its search): recon-all's call with 4 patches for 3 generations, every defect's files
+/// saved in the subject's `surf` folder with the movie frames and `-smooth 3`'s curvature files (77
+/// files: the patches' three surfaces at each selection, best patch, generation, crossover and
+/// frame, the edge clusters' annotation, the white and gray volumes, the eliminated vertices and
+/// fitnesses); the random search (`-noadd -random 3`) saving into a folder that does not exist
+/// (every write fails with its message and the program goes on) with `-mappings 1` (FS-1579:
+/// FreeSurfer's first search, then status 139). `save_cases.py` compares many more with the
+/// official program.
 pub fn save_cases() -> Vec<Case> {
     let call = |extra: &[&'static str]| -> Vec<&'static str> {
         let mut v = vec![
@@ -182,27 +179,43 @@ pub fn save_cases() -> Vec<Case> {
         v.extend_from_slice(&["golden", "lh"]);
         v
     };
-    let with_files = |files: &str| -> Vec<String> {
-        let mut v: Vec<String> = OUTS.iter().map(|w| (*w).to_owned()).collect();
-        v.extend(files.split_whitespace().map(|f| format!("golden/surf/{f}")));
-        v
-    };
-    let short = ["-ga", "-niters", "3", "-patches", "4"];
-    let mut ga: Vec<&'static str> = short.to_vec();
-    ga.extend_from_slice(&["-save", "golden/surf", "-1", "-movie", "-smooth", "3"]);
-    let mut nosuch: Vec<&'static str> = short.to_vec();
-    nosuch.extend_from_slice(&["-save", "nosuch", "-1"]);
     let mut cases = vec![
-        c(&call(&ga), &[]),
-        c(&call(&nosuch), &OUTS),
         c(
-            &call(&["-noadd", "-random", "3", "-save", "golden/surf", "-1"]),
+            &call(&[
+                "-ga",
+                "-niters",
+                "3",
+                "-patches",
+                "4",
+                "-save",
+                "golden/surf",
+                "-1",
+                "-movie",
+                "-smooth",
+                "3",
+            ]),
             &[],
         ),
-        c(&call(&["-noadd", "-random", "3", "-mappings", "1"]), &OUTS),
+        c(
+            &call(&[
+                "-noadd",
+                "-random",
+                "3",
+                "-save",
+                "nosuch",
+                "-1",
+                "-mappings",
+                "1",
+            ]),
+            &OUTS,
+        ),
     ];
-    cases[0].outputs = with_files(SAVE_GA);
-    cases[2].outputs = with_files(SAVE_RANDOM);
+    cases[0].outputs = OUTS.iter().map(|w| (*w).to_owned()).collect();
+    cases[0].outputs.extend(
+        SAVE_GA
+            .split_whitespace()
+            .map(|f| format!("golden/surf/{f}")),
+    );
     cases
 }
 

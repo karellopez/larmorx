@@ -34,7 +34,7 @@ use larmorx_freesurfer_surf::{
     discrete, metric, mp, mp_slow, positions, readwrite, valcopy, valmarks, vpos,
 };
 use larmorx_freesurfer_topology::mris_topo_fixer::classes::{Loop, random};
-use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::FastLoop;
+use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::{FastLoop, LoopNotes};
 use larmorx_freesurfer_topology::mris_topo_fixer::patchdisk::PatchDisk;
 use larmorx_freesurfer_topology::mris_topo_fixer::surface::{Surface, surface_from_mris};
 use larmorx_freesurfer_topology::mris_topo_fixer::topology as mt;
@@ -180,6 +180,25 @@ fn list_digest(p: &[i32]) -> u64 {
     h.0
 }
 
+/// The loop finder's notes, FreeSurfer's behaviour asked for (the unset numbers 0).
+fn loop_notes() -> LoopNotes {
+    LoopNotes {
+        reproduce: true,
+        ..LoopNotes::default()
+    }
+}
+
+/// With `LARMORX_TOPO_UNIT_NOTES` set, what the loop finder met that FreeSurfer leaves undefined
+/// (FS-1547, FS-1548), on standard error.
+fn show_notes(n: &LoopNotes) {
+    if std::env::var_os("LARMORX_TOPO_UNIT_NOTES").is_some() {
+        eprintln!(
+            "loop notes: earlier {} memory {} endless {} stuck {} open {}",
+            n.earlier, n.memory, n.endless, n.stuck, n.open
+        );
+    }
+}
+
 /// `fs_topo_unit --identify <surface> <sphere>`: the sequence of the harness's `identify()`.
 fn identify(surf: &str, sphere: &str) {
     let mut g = Globals::new(UpstreamDefects::Reproduce);
@@ -263,6 +282,7 @@ fn cut(surf: &str) {
         .expect("read")
         .expect("a surface");
     let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
     larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
     let mut out = std::io::stdout();
     let (mut rout, mut rerr) = (std::io::sink(), std::io::stderr());
@@ -283,10 +303,19 @@ fn cut(surf: &str) {
         for k in 0..5 {
             let _ = out.flush();
             let r = if k < 4 {
-                s.cut_patch(&mut out, &mut rng, -1, -1, 10, k % 2, &mut disks)
+                s.cut_patch(
+                    &mut out,
+                    &mut rng,
+                    -1,
+                    -1,
+                    10,
+                    k % 2,
+                    &mut disks,
+                    &mut notes,
+                )
             } else {
                 let nf = s.nfaces;
-                s.cut_patch(&mut out, &mut rng, -2, nf, 3, 1, &mut disks)
+                s.cut_patch(&mut out, &mut rng, -2, nf, 3, 1, &mut disks, &mut notes)
             }
             .expect("cut_patch");
             let _ = out.flush();
@@ -299,6 +328,7 @@ fn cut(surf: &str) {
             );
         }
     }
+    show_notes(&notes);
 }
 
 /// The harness's `mris_digest`.
@@ -392,6 +422,7 @@ fn patch(surf: &str, sphere: &str) {
     positions::save_vertex_positions(&mut g, &mut io, &mut mc, ORIGINAL_VERTICES).expect("save");
     mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut mc).expect("metric");
     let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
     larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
     let mut out = std::io::stdout();
     println!("corrected {} {:016x}", dl.ndefects(), mris_digest(&mc));
@@ -431,6 +462,7 @@ fn patch(surf: &str, sphere: &str) {
                     10,
                     1,
                     &mut disks,
+                    &mut notes,
                 )
                 .expect("cut_patch");
             let _ = out.flush();
@@ -456,6 +488,7 @@ fn patch(surf: &str, sphere: &str) {
             mris_digest(&mc)
         );
     }
+    show_notes(&notes);
 }
 
 fn histo_digest(hg: &Histogram) -> u64 {
@@ -626,6 +659,7 @@ fn fit(surf: &str, sphere: &str, brain: &str, wm: &str) {
         vals_digest(&mc)
     );
     let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
     larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
     let mut statics = tf::FitnessStatics::default();
     let mut out = std::io::stdout();
@@ -742,6 +776,7 @@ fn fit(surf: &str, sphere: &str, brain: &str, wm: &str) {
                     10,
                     1,
                     &mut disks,
+                    &mut notes,
                 )
                 .expect("cut_patch");
             let _ = out.flush();
@@ -815,6 +850,7 @@ fn fit(surf: &str, sphere: &str, brain: &str, wm: &str) {
             mris_digest(&mc)
         );
     }
+    show_notes(&notes);
 }
 
 fn main() {

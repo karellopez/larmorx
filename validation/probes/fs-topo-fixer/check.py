@@ -32,7 +32,8 @@ inputs (written by that test's ``print_digests`` with ``LARMORX_TOPO_FIXER_GOLDE
 the official program against the port with ``reproduce``, compared as the cases are.
 ``--heads`` (relay 76): recon-all's call (``RECON``) on the six heads' recorded ``orig.nofix`` of both
 hemispheres (the classic stream's, with its ``qsphere.nofix``, ``brain.mgz`` and ``wm.mgz``), one subject
-folder per head and hemisphere, ``N`` cases at once (default 3).
+folder per head and hemisphere, ``N`` cases at once (default 3), the port with ``reproduce`` and as it
+is by default (``(fix)``: the same files are expected, as no head reaches a corrected defect).
 
 Prints one line per case (``SAME`` or what differs, the port's notices) and ``CHECK-PASS`` or
 ``CHECK-FAIL <n>``.
@@ -56,7 +57,12 @@ from larmorx_validation.freesurfer.files import same_result  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
-POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+POLICY = oracle_cache.Policy(
+    threads=1,
+    family="freesurfer",
+    formats="freesurfer",
+    volatile=(r"topology fixing took [0-9.]+ minutes",),
+)
 RECON = [
     "-orig_name",
     "orig.nofix",
@@ -107,7 +113,7 @@ VOLATILE = [
     # the case's own folder in a full path: <name>-fs or <name>-port
     (re.compile(r"/cases/([^/\s]+)-(?:fs|port)/"), r"/cases/\1-X/"),
     (re.compile(r"/golden/(case\d+)-(?:fs|port)/"), r"/golden/\1-X/"),
-    (re.compile(r"/heads/([^/\s]+)/(?:fs|port)/"), r"/heads/\1/X/"),
+    (re.compile(r"/heads/([^/\s]+)/(?:fs|port|fix)/"), r"/heads/\1/X/"),
 ]  # fmt: skip
 
 
@@ -234,21 +240,24 @@ def compare(name: str, got: dict) -> int:
                 )
                 print(f"  {tag} first difference at line {k}: {xl[k : k + 1]} vs {yl[k : k + 1]}")
     else:
-        print(f"{name}: SAME (exit {rc0}/{rc1}, {len(f1)} files); notices {len(n1)}")
+        ids = sorted({w for n in n1 for w in re.findall(r"\bFS-\d+\b", n)})
+        print(f"{name}: SAME (exit {rc0}/{rc1}, {len(f1)} files); notices {ids}")
     sys.stdout.flush()
     return 1 if diffs else 0
 
 
 def run_side(side: str, port: str, d: Path, args: list[str], env: dict[str, str], runner: str):
-    """One side of a case in its folder: (status, stdout, stderr)."""
+    """One side of a case in its folder (``fs``, ``port`` with ``reproduce``, ``fix`` the port as it
+    is by default): (status, stdout, stderr)."""
     e = {**env, "SUBJECTS_DIR": str(d)}
     if side == "fs":
         inputs = sorted(p for p in d.rglob("*") if p.is_file())
         done = oracle_cache.run(["mris_topo_fixer", *args], env=e, cwd=d, outputs=[d],
                                 policy=POLICY, timeout=7200, runner=runner, inputs=inputs)  # fmt: skip
         return status(done.returncode), done.stdout, done.stderr
+    mode = "fix" if side == "fix" else "reproduce"
     p = subprocess.run(
-        [port, "--n-threads", "1", "--upstream-defects", "reproduce", "freesurfer",
+        [port, "--n-threads", "1", "--upstream-defects", mode, "freesurfer",
          "mris_topo_fixer", *args],
         env=e, cwd=d, capture_output=True, text=True, errors="replace", timeout=7200,
     )  # fmt: skip
@@ -313,7 +322,7 @@ def heads(port: str, ws: Path, env: dict[str, str], jobs: int) -> int:
     def one(case) -> tuple[str, dict]:
         name, src, given, args = case
         got = {}
-        for side in ("fs", "port"):
+        for side in ("fs", "port", "fix"):
             d = src.parent / side
             shutil.copytree(src, d)
             rc, out, err = run_side(side, port, d, args, env, "fs-topo-fixer-heads")
@@ -325,6 +334,7 @@ def heads(port: str, ws: Path, env: dict[str, str], jobs: int) -> int:
     with ThreadPoolExecutor(max_workers=jobs) as ex:
         for name, got in ex.map(one, cases):
             bad += compare(name, got)
+            bad += compare(f"{name} (fix)", {"fs": got["fs"], "port": got["fix"]})
     print("HEADS-PASS" if bad == 0 else f"HEADS-FAIL {bad}")
     return 0 if bad == 0 else 1
 

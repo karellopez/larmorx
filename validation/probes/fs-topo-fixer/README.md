@@ -81,3 +81,14 @@ these sequences: the first cut of each loop is kept.
   `crates-freesurfer/larmorx-freesurfer-topology/tests/mris_topo_fixer_golden.rs` (inputs written by its
   `print_digests` test with `LARMORX_TOPO_FIXER_GOLDEN_DIR=<inputs>`) and a third (`-minimal -asc -int -errors`,
   defect 1) against the official program.
+
+## The loop finder's odd shapes, and speed (relay 77)
+
+- `make_handles.py <folder> [--count N] [--seed S] [--divide D]`: small closed surfaces of high genus (an icosahedron
+  divided 0 to 3 times, up to 60 handles), then `cmp_unit.sh --cut <fs_topo_unit> <folder>/lh.*`. Relay 77: 400 of 400
+  (`--seed 77`) and 2,399 of 2,400 (`--seed 78`) the same; `lh.handles0279` of seed 78 is FS-1547 (FreeSurfer follows a
+  number never set). With `LARMORX_TOPO_UNIT_NOTES=1` the port's example counts, on standard error, the loops that met
+  what FreeSurfer leaves undefined.
+- `time_heads.py`: recon-all's call timed at equal thread counts, both programs alternating, the outputs compared.
+- `check.py --heads` runs the port with `reproduce` and by default (`(fix)`).
+- `record.py`: the validation record from the logs.

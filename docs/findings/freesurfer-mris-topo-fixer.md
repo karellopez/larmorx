@@ -160,3 +160,43 @@ Validation (relay 76):
 - The whole program on recon-all's call (`-orig_name orig.nofix -out_name orig.premesh -mgz -warnings -seed 1234`):
   ds000005-sub-01 lh (the probe's `recon` case): every stream, the status and the three files (`lh.input`,
   `lh.defects`, `lh.orig.premesh`) the same; the six heads' lh and rh (`check.py --heads`): see the record.
+
+## 7. The loop finder's edges, and speed (relay 77)
+
+**FS-1547** (`fastloop.cpp`): `_UpdateSegmentFaces` adds a closed region's faces to the front with `_AddAliveFace`, which
+sets the state and the corners but not `fmFather`. A face that was still `eFar` keeps what its record held: in the first
+`FindLoop` of a `FastLoop` object, the memory `new FaceData[nfaces+1]` returned (the constructor sets three fields only);
+later, what an earlier search left (`_SimplifyLoop` resets `fmFather` to 0, 1, 2 or 3 as its own mark). When a later clash
+starts at such a face (a corner's `fmFather` is the region's face), `_ExtractFirstLoop` follows it: its first walk stops
+at `father same as son` when the number leads to a face that is its own father (0 in face 0), its second walk has no such
+check and never ends on a cycle. Reached by 2 of 10,400 small surfaces of high genus (`make_handles.py`: 2,400 of seed 78,
+4,000 each of `--divide 1 --seed 91` and `--divide 2 --seed 92`, the port's `LARMORX_TOPO_UNIT_NOTES=1` counts), both in
+the first search of a cut; FreeSurfer's run of the first (`lh.handles0279`) read some other number there and went on. None
+of the 36 recorded surfaces reaches it (`--cut` and `--patch`; the heads' runs note nothing). Default: the face's way back
+is its race's (`fccFather`), the race's first face's the clashing face.
+
+**FS-1548**: `_OrderLoop` allocates `loop.npoints` numbers and sets only the faces its walk reached; `ASSERT` prints `e`
+and the rest stays unset. No input reaches it (the unit test in `fastloop.rs` builds the case).
+
+Other reads before the records (`facedata[-1]`), each guarded in the port (the search finds no loop) and reached by none
+of the 10,800 surfaces: `_SimplifyLoop` with every face triple, or a triple face with fewer than two faces left. And
+`_ExtractFirstLoop` without a common corner writes 0 to `vertexdata[-1].fmState`, the zero upper half of the allocation's
+size word: no effect; `_FindFacePath` then prints its message and fails, as the port does.
+
+`make_handles.py`'s surfaces against FreeSurfer's classes (`cmp_unit.sh --cut`): 400 of 400 (seed 77) and 2,399 of 2,400
+(seed 78) the same, the other one FS-1547's; no crash on either side.
+
+**Speed.** The port of relay 76 took as long as FreeSurfer (ds000005 lh, one thread: 234.5 against 234.9 processor
+seconds). 57 % was `MRIScomputeDistanceVolume`, called 1,198 times for that surface: of about 7,900 faces near the defect
+volume a call, all but 2,200 patch faces and 180 on its border belong to the source surface and give the same distances
+every time. Now, bit for bit the same:
+
+- the source's faces without a corner in the patch are taken into a volume of their own once per defect (`Around`: the
+  signed distance and the face it comes from, so ties go to the same face as in FreeSurfer's order);
+- a voxel farther than 1.5 voxels from every face ends as `NPY` whatever its distance, so a face of ordinary shape
+  (`is_plain`: unit normal, no needle, below 100 voxels) is measured only within 1.75 voxels of its box and its plane
+  instead of 3; other faces (a face without area has distance 0 everywhere) as before;
+- the sweeps that carry the sign outwards go through the voxels still without one, in the same order, instead of the
+  whole volume each time.
+
+The figures are in the record (`docs/validation/freesurfer-mris-topo-fixer.md`).

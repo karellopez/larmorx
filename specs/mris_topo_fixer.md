@@ -137,10 +137,43 @@ faces whose three corners are marked and the edges of those faces; over a list o
 Its smoothing moves a vertex to `0.7 p + 0.3 m` (`(1 - 0.3) p + (0.3 s) / n`, `s` the neighbours' sum, `n` their
 count), all new positions from the old ones. The four disks that close a cut loop have 3, 5, 21 and 33 vertices
 (1, 4, 28 and 52 faces), the larger two each with a border ring of 12 vertices; a disk number above 3 is disk 3.
-The loop finder (a fast marching front from a seed face over a defect's faces, ordered by the summed distances
-between face centroids, smallest first; two fronts' race when it meets itself; the loops extracted, simplified and
-ordered) is compared by the unit probe only (its tie order is that of a binary heap with C++'s standard library's
-sift rules; the details come with part 2).
+
+**The loop finder**: from a seed face it finds one or two closed loops of faces along which the surface can be cut open
+(a program-level clean room may find its loops another way, §14; this is what the official program does).
+
+1. *The front.* A face is far, waiting or taken; a corner far or taken. The seed is taken with value 0. A taken face
+   takes its far corners (each remembers the face that took it); each far neighbour then waits, with the taken face as
+   its **way back** and the value of that face plus the distance between the two centroids; a neighbour already waiting
+   counts one more taken neighbour. The waiting face with the smallest value is looked at next (equal values in the
+   order of a binary heap with C++'s standard library's sift rules). It is taken when one of its corners is far, when
+   two or more taken neighbours reached it, or when one of its neighbours waits with two or more (that neighbour is
+   then taken too). Otherwise the front has met itself: the face **clashes** with the face that took the corner its
+   way back does not have. No waiting face left: no loop.
+2. *The two races.* The clashing face is taken all the same (and its far neighbours wait). From each of its neighbours
+   that is not taken (at most two; a missing one counts as a race that ended at a border) a race grows over the faces
+   not taken, from value 0, both races from one queue by value as in 1, each face remembering its way back in its
+   race; a race whose face touches a border of the surface is marked. It ends in one of three ways:
+   - a race looks at a face with a neighbour of the other race (waiting or grown; the one of smallest value): **two
+     loops**. The first: the way back from the clashing face and the way back from the face it clashed with (step 3). The
+     second: the ways back of the two races' meeting faces, and the clashing face;
+   - one race has no face left and it is marked, and the other race is marked too (it goes on alone until it touches a
+     border or ends): **one loop**, the first of the two above;
+   - else that race's faces are a region the front closed round. If their Euler number is 0 or more the region joins the
+     front (else the other race's faces do, if that race has ended too): all its faces are taken, their neighbours
+     updated; every other face of the races is far for the races again, and the front goes on (1). A face that joins so
+     while still far has **no way back** (FS-1547, §13).
+3. *The first loop*: the two ways back walked from the clash (each stops after the first face with a corner the other
+   way back also has, the common corner of the two clashing faces aside; a face next to an earlier face of its own walk
+   drops what lies between), then the gap between the two clashing faces, and the gap between the two last faces, closed
+   by the faces round a corner they share: of the two ways round, the shorter (the sum of centroid distances), the other
+   when one is blocked by the loop. No shared corner: `_FindFacePath: could not find the common vertex! `; both ways
+   blocked: `_FindFacePath: could not find path!` (both on standard output): this seed finds no loop **(observed: often
+   on small surfaces of high genus)**.
+4. *Simplified and ordered*: where a face has all three neighbours in the loop, the branch that does not lead round is
+   left out; then the faces are listed one after the other from the first, each time the first neighbour not yet listed.
+   Fewer than all listed: `e` on standard output and the end of the list unset (FS-1548; not reached by any input tried).
+5. *The length* of a loop: the centroid distances between consecutive faces, the last to the first included. The
+   shortest of several seeds' loops: a later loop wins only when shorter.
 
 ## 4. A defect's patch and its loop cuts (part 2; the unit probe compares them)
 
@@ -367,6 +400,15 @@ tangent planes and second fundamental form. The weights are the program's option
   ...`): the official program takes the normal of the other surface's face carrying the face's own number (an
   unrelated face, or beyond that surface's faces). Default: the face's own normal (rule A), noted; `reproduce`: the
   other surface's face when it exists. Not reached by any closed input **(observed: never printed on the six heads)**.
+- **FS-1547** a face that joins the front with a closed region while still far (§3, step 2) has no way back of its own:
+  a loop traced back through it follows what an earlier seed's search left in its record, or, in the first search of a
+  cut, unset memory (the result then depends on the memory; the walk can go round for ever). Default: its way back is
+  its race's, and from the race's first face the clashing face (rule A), noted when a loop runs through such a face;
+  `reproduce`: the earlier search's number, 0 where never set, and no loop where the walk would never end. Reached by 2
+  of 10,400 small surfaces of high genus, by none of the 36 recorded surfaces **(observed)**.
+- **FS-1548** a loop whose faces are not one ring: the end of its ordered list is never set, and the cut uses arbitrary
+  face numbers. Default: the seed finds no loop (rule A), noted; `reproduce`: face 0 in the unset places. Not reached by
+  any input tried **(observed)**.
 
 ## 14. Validation plan (for the clean room)
 
@@ -391,5 +433,8 @@ A small synthetic subject (a sphere of 98 vertices with a handle, its sphere, a 
 `mris_fix_topology` spec's golden subject): recon-all's call (the surface intersects itself: `The original surface
 self-intersects!!!`, status 255), the same with `-int -pct 0` (one defect, one attempt, matched), and `-minimal -asc
 -int -errors -seed 7 golden lh 1` (the progress lines with `\r`, the defect volume's size line, the ASCII output).
+The loop finder's odd shapes: small closed surfaces of high genus (an icosahedron divided 0 to 3 times, with up to 60
+handles: two triangles taken out, their borders joined by six), whole and with half of their faces: every loop found
+must be one ring of faces, and no search may crash or go on for ever.
 Speed and memory are compared at the same thread count (the official program's library loops follow
 `OMP_NUM_THREADS`).

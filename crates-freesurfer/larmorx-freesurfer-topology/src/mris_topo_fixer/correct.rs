@@ -32,6 +32,7 @@ use larmorx_freesurfer_surf::views::{INFLATED_VERTICES, ORIGINAL_VERTICES};
 use larmorx_freesurfer_surf::{discrete, mht, mp_slow, positions, readwrite, valcopy, valmarks};
 
 use super::classes::random;
+use super::fastloop::LoopNotes;
 use super::patchdisk::PatchDisk;
 use super::surface::{Surface, surface_from_mris};
 use super::topology::{self as mt, Mrip};
@@ -90,6 +91,8 @@ pub struct Fixer<'a> {
     pub stats: TopoFixStats,
     pub statics: FitnessStatics,
     pub disks: Vec<PatchDisk>,
+    /// What the loop finder met that FreeSurfer leaves undefined (FS-1547, FS-1548).
+    pub loop_notes: LoopNotes,
     pub s_nbr: i32,
     pub dir: Option<&'a Path>,
     pub env: &'a Environment,
@@ -136,6 +139,7 @@ fn cut_copy(
         nattempts,
         very_small,
         &mut fx.disks,
+        &mut fx.loop_notes,
     )?;
     Ok((s, r, init_euler))
 }

@@ -29,7 +29,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1541, FS_1542, FS_1543};
+use larmorx_core::defects::{FS_1541, FS_1542, FS_1543, FS_1547, FS_1548};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
@@ -56,6 +56,7 @@ use larmorx_freesurfer_surf::{
 };
 
 use super::correct::{self, Fixer, TopoParms};
+use super::fastloop::LoopNotes;
 use super::patchdisk::PatchDisk;
 use super::topology as mt;
 
@@ -655,6 +656,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         stats,
         statics: FitnessStatics::default(),
         disks: (0..4).map(PatchDisk::new).collect(),
+        loop_notes: LoopNotes {
+            reproduce: g.notices.reproduce(),
+            ..LoopNotes::default()
+        },
         s_nbr: 0,
         dir: r.dir,
         env: &env,
@@ -673,6 +678,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         }
         parms.defect_number = num;
         correct::correct_defect(g, &mut sg, &mut io, &mut fx, &mut mc, num, &mut parms)?;
+        note_loops(g, &fx.loop_notes, num);
         let _ = writeln!(
             io.err,
             "AFTER CORRECTION, EULER IS {} ",
@@ -738,6 +744,40 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         fmt_f(f64::from(msec as f32 / (60.0f32 * 1000.0f32)), 2, 1)
     );
     Ok(())
+}
+
+/// FS-1547 and FS-1548 noted when a loop search of the defects so far met them (each once, with the
+/// first defect's numbers).
+fn note_loops(g: &mut Globals, n: &LoopNotes, defect: i32) {
+    let back = [
+        (n.region, "faces taken in with their region"),
+        (n.earlier, "an earlier search's numbers"),
+        (n.memory, "numbers never set"),
+        (n.endless, "a way that never ends (no loop)"),
+    ];
+    if back.iter().any(|b| b.0 != 0) {
+        let what: Vec<String> = back
+            .iter()
+            .filter(|b| b.0 != 0)
+            .map(|b| format!("{} through {}", b.0, b.1))
+            .collect();
+        g.notices.add(
+            &FS_1547,
+            format!(
+                "mris_topo_fixer: defect {defect}: loops traced back: {}",
+                what.join(", ")
+            ),
+        );
+    }
+    if n.open != 0 {
+        g.notices.add(
+            &FS_1548,
+            format!(
+                "mris_topo_fixer: defect {defect}: {} loops are not one ring of faces",
+                n.open
+            ),
+        );
+    }
 }
 
 /// Every vertex's `curv` and `marked2` 0, then each defect's vertices and border (list index `i`)

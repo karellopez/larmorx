@@ -128,6 +128,27 @@ pub struct Dp {
     pub mri_defect_sign: Option<DefectVolume<f32>>,
     pub mri_defect_initial_sign: Option<DefectVolume<f32>>,
     pub mri_defect_wm: Option<DefectVolume<f32>>,
+    /// What the source surface outside the patch gives every distance volume of the defect
+    /// ([`compute_distance_volume`]), computed with the first.
+    pub around: Option<Around>,
+}
+
+/// The source surface's faces near the defect volume that no patch changes, taken into the
+/// distance volume once: while a defect's patches are tried, only the patch and the source's faces
+/// with a corner on the patch's border change (FreeSurfer goes through every face of the source
+/// surface for every patch).
+#[derive(Clone, Debug, Default)]
+pub struct Around {
+    /// The faces with a corner in the patch, in order; every face near the volume when `dist` is
+    /// empty.
+    pub border: Vec<i32>,
+    /// The other faces' signed distance at each voxel (`NPY` without one), the first face's where
+    /// two are as near.
+    pub dist: Vec<f32>,
+    /// The face it comes from.
+    pub face: Vec<i32>,
+    /// For the current patch: the face where `dist` was the nearest, else -1.
+    pub from: Vec<i32>,
 }
 
 /// `MRIScomputeFitness`' process statics: `first_time` and the file's weights `l_vol`, `l_surf`,
@@ -1148,6 +1169,252 @@ fn edge_distance(
     }
 }
 
+/// How near a face a voxel must be for its distance to matter, in voxels: a distance above 1.5
+/// ends as `NPY` whatever its value, so with this margin over the rounding the farther voxels of a
+/// plain face ([`is_plain`]) need no distance at all.
+const NEAR: f32 = 1.75;
+
+/// A face's box in voxels (its corners' positions, widened by 3): `[imin, imax, jmin, jmax, kmin,
+/// kmax]`, or `None` when it lies wholly outside the volume.
+fn face_box(md: &DefectVolume<u8>, c: &[[f32; 3]; 3]) -> Option<[i32; 6]> {
+    let delta = 3i32;
+    let lo = |k: usize| min(c[0][k], min(c[1][k], c[2][k]));
+    let hi = |k: usize| max(c[0][k], max(c[1][k], c[2][k]));
+    let imin = md.ivol(lo(0)).wrapping_sub(delta);
+    let imax = md.ivol(hi(0)).wrapping_add(delta);
+    let jmin = md.jvol(lo(1)).wrapping_sub(delta);
+    let jmax = md.jvol(hi(1)).wrapping_add(delta);
+    let kmin = md.kvol(lo(2)).wrapping_sub(delta);
+    let kmax = md.kvol(hi(2)).wrapping_add(delta);
+    let (w, h, d) = (md.width, md.height, md.depth);
+    if imin > w - 1 || jmin > h - 1 || kmin > d - 1 || imax < 0 || jmax < 0 || kmax < 0 {
+        return None;
+    }
+    Some([imin, imax, jmin, jmax, kmin, kmax])
+}
+
+/// A face's corners' original positions.
+fn corners(m: &Mris, fno: i32) -> [[f32; 3]; 3] {
+    m.face(fno as usize).v.map(|vno| {
+        let v = m.vertex(vno as usize);
+        [v.origx, v.origy, v.origz]
+    })
+}
+
+/// Whether a face's computed distances are its true ones but for rounding: a finite unit normal
+/// at right angles to its edges, counter-clockwise corners, no height below a fiftieth of its
+/// longest edge, no edge above 100 voxels. For such a face a voxel farther than [`NEAR`] voxels
+/// (from its box or its plane) gets a distance above 1.5 voxels, or none; any other face (a needle,
+/// a face without area, whose "distance" is 0 everywhere) takes every voxel of its box.
+fn is_plain(n_f: &[f32; 3], parts: [&EdgeParts; 3], scale: f32) -> bool {
+    let unit = sqr3(n_f);
+    // comparisons a NaN fails
+    let normal = unit > 0.98 && unit < 1.02;
+    let longest = parts.iter().map(|p| sqr3(&p.e)).fold(0.0f32, max).sqrt();
+    // twice the area from each corner: an edge's in-plane normal against the edge after it
+    let double_area = (0..3)
+        .map(|k| -dot(&parts[k].n, &parts[(k + 2) % 3].e))
+        .fold(f32::INFINITY, min);
+    normal
+        && longest * scale < 100.0
+        && double_area > 0.02 * longest * longest
+        && parts.iter().all(|p| dot(n_f, &p.e).abs() <= 1e-3 * longest)
+}
+
+/// One face's part in the distance volume: its corners, normal, edges, corner normals and the
+/// voxels it is measured at.
+struct FaceParts {
+    c: [[f32; 3]; 3],
+    n_f: [f32; 3],
+    p: [EdgeParts; 3],
+    nv: [[f32; 3]; 3],
+    /// `[imin, imax, jmin, jmax, kmin, kmax]`.
+    b: [i32; 6],
+    plain: bool,
+}
+
+/// A face's parts (`MRIScomputeDistanceVolume` 10011-10340): `None` when its box lies outside the
+/// volume; a NaN in a corner's normal ends the program (status 255).
+#[allow(clippy::too_many_arguments)]
+fn face_parts(
+    g: &mut Globals,
+    io: &mut Io,
+    wsurf: bool,
+    fno: i32,
+    source: &mut Mris,
+    patch: &mut Mris,
+    maps: &PatchMaps,
+    md: &DefectVolume<u8>,
+) -> Result<Option<FaceParts>, Fatal> {
+    let m: &Mris = if wsurf { source } else { patch };
+    let fv = m.face(fno as usize).v;
+    let c = corners(m, fno);
+    let Some(b) = face_box(md, &c) else {
+        return Ok(None);
+    };
+    let (own, other): (&mut Mris, &mut Mris) = if wsurf {
+        (&mut *source, &mut *patch)
+    } else {
+        (&mut *patch, &mut *source)
+    };
+    let nfn = get_face_norm(own, fno as usize);
+    let n_f = [nfn.nx, nfn.ny, nfn.nz];
+    let mut edge = |k: usize| {
+        let (a, b, va, vb) = (&c[k], &c[(k + 1) % 3], fv[k], fv[(k + 1) % 3]);
+        let e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let n = cross(&n_f, &e);
+        let o = across_normal(g, io, wsurf, own, other, fno, va, vb, maps);
+        let ne = [n_f[0] + o[0], n_f[1] + o[1], n_f[2] + o[2]];
+        EdgeParts { e, n, ne }
+    };
+    let p = [edge(0), edge(1), edge(2)];
+    let nv0 = corner_normal(g, io, wsurf, source, patch, fv[0], 0, maps)?;
+    let nv1 = corner_normal(g, io, wsurf, source, patch, fv[1], 1, maps)?;
+    let nv2 = corner_normal(g, io, wsurf, source, patch, fv[2], 2, maps)?;
+    if nv0[0].is_nan() || nv1[0].is_nan() || nv2[0].is_nan() {
+        let m: &Mris = if wsurf { source } else { patch };
+        let mk = |k: usize| m.vertex(fv[k] as usize).marked;
+        let _ = writeln!(
+            io.err,
+            ".{} & {fno}[{}({}) {}({}) {}({})][{} {} {}]",
+            i32::from(wsurf),
+            fv[0],
+            mk(0),
+            fv[1],
+            mk(1),
+            fv[2],
+            mk(2),
+            fmt_f(f64::from(nv0[0]), 0, 6),
+            fmt_f(f64::from(nv1[0]), 0, 6),
+            fmt_f(f64::from(nv2[0]), 0, 6)
+        );
+        return Err(Fatal::Exit(255));
+    }
+    // the voxels that can matter: the volume's, and for a plain face its box widened by `NEAR`
+    // instead of 3 voxels (every other one would end as `NPY`)
+    let scale = md.xsize;
+    let plain = is_plain(&n_f, [&p[0], &p[1], &p[2]], scale);
+    let start = [md.xstart, md.ystart, md.zstart];
+    let top = [md.width - 1, md.height - 1, md.depth - 1];
+    let mut near = [0i32; 6];
+    for a in 0..3 {
+        let (mut first, mut last) = (b[2 * a].max(0), b[2 * a + 1].min(top[a]));
+        if plain {
+            let lo = min(c[0][a], min(c[1][a], c[2][a]));
+            let hi = max(c[0][a], max(c[1][a], c[2][a]));
+            first = first.max(((lo - start[a]) * scale - NEAR).ceil() as i32);
+            last = last.min(((hi - start[a]) * scale + NEAR).floor() as i32);
+        }
+        (near[2 * a], near[2 * a + 1]) = (first, last);
+    }
+    Ok(Some(FaceParts {
+        c,
+        n_f,
+        p,
+        nv: [nv0, nv1, nv2],
+        b: near,
+        plain,
+    }))
+}
+
+/// A face's signed distance at each of its voxels (`MRIScomputeDistanceVolume` 10342-10440, as
+/// `MRISbinarizeVolume` takes it), given to `take` with the voxel's place; a plain face's voxels
+/// farther than [`NEAR`] voxels from its plane left out.
+fn face_distances(md: &DefectVolume<u8>, f: &FaceParts, mut take: impl FnMut(usize, f32)) {
+    let [c0, c1, c2] = &f.c;
+    let [p0, p1, p2] = &f.p;
+    let [nv0, nv1, nv2] = &f.nv;
+    let [imin, imax, jmin, jmax, kmin, kmax] = f.b;
+    let scale = md.xsize;
+    for k in kmin..=kmax {
+        let z = md.zsurf(k);
+        for j in jmin..=jmax {
+            let y = md.ysurf(j);
+            for i in imin..=imax {
+                let x = md.xsurf(i);
+                let vec0 = [x - c0[0], y - c0[1], z - c0[2]];
+                if f.plain && dot(&f.n_f, &vec0).abs() * scale > NEAR {
+                    continue;
+                }
+                let vec1 = [x - c1[0], y - c1[1], z - c1[2]];
+                let vec2 = [x - c2[0], y - c2[1], z - c2[2]];
+                let val0 = dot(&vec0, &p0.n);
+                let val1 = dot(&vec1, &p1.n);
+                let val2 = dot(&vec2, &p2.n);
+                let distance = if val0 >= 0.0 && val1 >= 0.0 && val2 >= 0.0 {
+                    let vec = [0, 1, 2].map(|c| (vec0[c] + vec1[c] + vec2[c]) / 3.0);
+                    dot(&f.n_f, &vec)
+                } else {
+                    let mut distance = NPY;
+                    if val0 <= 0.0 {
+                        distance = edge_distance(distance, &vec0, &vec1, p0, nv0, nv1);
+                    }
+                    if val1 <= 0.0 {
+                        distance = edge_distance(distance, &vec1, &vec2, p1, nv1, nv2);
+                    }
+                    if val2 <= 0.0 {
+                        distance = edge_distance(distance, &vec2, &vec0, p2, nv2, nv0);
+                    }
+                    distance
+                };
+                take(md.index(i, j, k), distance);
+            }
+        }
+    }
+}
+
+/// [`Around`] of a defect (the source's patch faces and vertices marked): the source's unmarked
+/// faces near the volume, those without a marked corner taken into `dist` in order. A NaN among
+/// their corner normals, which ends the program at that face's turn: every face left to `border`.
+fn source_around(
+    g: &mut Globals,
+    io: &mut Io,
+    source: &mut Mris,
+    patch: &mut Mris,
+    maps: &PatchMaps,
+    md: &DefectVolume<u8>,
+) -> Around {
+    let near: Vec<i32> = (0..source.nfaces)
+        .filter(|&f| source.face(f as usize).marked == 0)
+        .filter(|&f| face_box(md, &corners(source, f)).is_some())
+        .collect();
+    let mut a = Around {
+        border: Vec::new(),
+        dist: vec![NPY; md.data.len()],
+        face: vec![-1; md.data.len()],
+        from: vec![-1; md.data.len()],
+    };
+    let mut quiet = std::io::sink();
+    let mut quiet = Io {
+        out: &mut *io.out,
+        err: &mut quiet,
+        env: io.env,
+    };
+    for &fno in &near {
+        let fv = source.face(fno as usize).v;
+        if fv.iter().any(|&v| source.vertex(v as usize).marked != 0) {
+            a.border.push(fno);
+            continue;
+        }
+        match face_parts(g, &mut quiet, true, fno, source, patch, maps, md) {
+            Ok(Some(f)) => face_distances(md, &f, |at, distance| {
+                if distance.abs() < a.dist[at].abs() {
+                    a.dist[at] = distance;
+                    a.face[at] = fno;
+                }
+            }),
+            Ok(None) => {}
+            Err(_) => {
+                return Around {
+                    border: near,
+                    ..Around::default()
+                };
+            }
+        }
+    }
+    a
+}
+
 /// `MRIScomputeDistanceVolume(parms, 2.0)`: the signed distance volume of the corrected patch
 /// (`patch`, FreeSurfer's `mris_defect`) joined to the rest of the source surface, at the defect
 /// volume's voxels, into the patch's sign volume. The source's faces and vertices of the patch
@@ -1163,6 +1430,10 @@ fn edge_distance(
 /// nothing, each inner `NPY` voxel (slice, row, column order, in place) next to a voxel with a
 /// value below `NPY` (in the order -x, +x, -y, +y, -z, +z) takes that voxel's sign (1 or -1);
 /// finally every value limited to [-1, 1].
+///
+/// The same values with less work (relay 77): the source's faces that no patch changes are
+/// measured once per defect ([`Around`]), a face of ordinary shape only where its distance can
+/// matter ([`is_plain`]), and the sweeps go through the voxels still `NPY` alone.
 pub fn compute_distance_volume(
     g: &mut Globals,
     io: &mut Io,
@@ -1187,114 +1458,48 @@ pub fn compute_distance_volume(
     }
     valcopy::clear_face_marks(patch);
 
-    let delta = 3i32;
     let scale = md.xsize;
     let (w, h, d) = (md.width, md.height, md.depth);
     dist.data.fill(NPY);
-    let npatch = patch.nfaces;
-    let nsource = source.nfaces;
-    for p in 0..npatch + nsource {
-        let wsurf = p >= npatch;
-        let fno = if wsurf { p - npatch } else { p };
-        if wsurf && source.face(fno as usize).marked != 0 {
-            continue;
-        }
-        let m: &Mris = if wsurf { source } else { patch };
-        let fv = m.face(fno as usize).v;
-        let pos = |k: usize| {
-            let v = m.vertex(fv[k] as usize);
-            [v.origx, v.origy, v.origz]
-        };
-        let (c0, c1, c2) = (pos(0), pos(1), pos(2));
-        let lo = |k: usize| min(c0[k], min(c1[k], c2[k]));
-        let hi = |k: usize| max(c0[k], max(c1[k], c2[k]));
-        let imin = md.ivol(lo(0)).wrapping_sub(delta);
-        let imax = md.ivol(hi(0)).wrapping_add(delta);
-        let jmin = md.jvol(lo(1)).wrapping_sub(delta);
-        let jmax = md.jvol(hi(1)).wrapping_add(delta);
-        let kmin = md.kvol(lo(2)).wrapping_sub(delta);
-        let kmax = md.kvol(hi(2)).wrapping_add(delta);
-        if imin > w - 1 || jmin > h - 1 || kmin > d - 1 || imax < 0 || jmax < 0 || kmax < 0 {
-            continue;
-        }
-        let clamp_lo = |a: i32| if a >= 0 { a } else { 0 };
-        let clamp_hi = |a: i32, top: i32| if a < top { a } else { top };
-        let (imin, imax) = (clamp_lo(imin), clamp_hi(imax, w - 1));
-        let (jmin, jmax) = (clamp_lo(jmin), clamp_hi(jmax, h - 1));
-        let (kmin, kmax) = (clamp_lo(kmin), clamp_hi(kmax, d - 1));
-
-        let (own, other): (&mut Mris, &mut Mris) = if wsurf {
-            (&mut *source, &mut *patch)
-        } else {
-            (&mut *patch, &mut *source)
-        };
-        let nfn = get_face_norm(own, fno as usize);
-        let n_f = [nfn.nx, nfn.ny, nfn.nz];
-        let mut edge = |a: &[f32; 3], b: &[f32; 3], va: i32, vb: i32| {
-            let e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let n = cross(&n_f, &e);
-            let o = across_normal(g, io, wsurf, own, other, fno, va, vb, maps);
-            let ne = [n_f[0] + o[0], n_f[1] + o[1], n_f[2] + o[2]];
-            EdgeParts { e, n, ne }
-        };
-        let p0 = edge(&c0, &c1, fv[0], fv[1]);
-        let p1 = edge(&c1, &c2, fv[1], fv[2]);
-        let p2 = edge(&c2, &c0, fv[2], fv[0]);
-        let nv0 = corner_normal(g, io, wsurf, source, patch, fv[0], 0, maps)?;
-        let nv1 = corner_normal(g, io, wsurf, source, patch, fv[1], 1, maps)?;
-        let nv2 = corner_normal(g, io, wsurf, source, patch, fv[2], 2, maps)?;
-        if nv0[0].is_nan() || nv1[0].is_nan() || nv2[0].is_nan() {
-            let m: &Mris = if wsurf { source } else { patch };
-            let mk = |k: usize| m.vertex(fv[k] as usize).marked;
-            let _ = writeln!(
-                io.err,
-                ".{} & {fno}[{}({}) {}({}) {}({})][{} {} {}]",
-                i32::from(wsurf),
-                fv[0],
-                mk(0),
-                fv[1],
-                mk(1),
-                fv[2],
-                mk(2),
-                fmt_f(f64::from(nv0[0]), 0, 6),
-                fmt_f(f64::from(nv1[0]), 0, 6),
-                fmt_f(f64::from(nv2[0]), 0, 6)
-            );
-            return Err(Fatal::Exit(255));
-        }
-        for k in kmin..=kmax {
-            let z = md.zsurf(k);
-            for j in jmin..=jmax {
-                let y = md.ysurf(j);
-                for i in imin..=imax {
-                    let x = md.xsurf(i);
-                    let vec0 = [x - c0[0], y - c0[1], z - c0[2]];
-                    let vec1 = [x - c1[0], y - c1[1], z - c1[2]];
-                    let vec2 = [x - c2[0], y - c2[1], z - c2[2]];
-                    let val0 = dot(&vec0, &p0.n);
-                    let val1 = dot(&vec1, &p1.n);
-                    let val2 = dot(&vec2, &p2.n);
-                    let distance = if val0 >= 0.0 && val1 >= 0.0 && val2 >= 0.0 {
-                        let vec = [0, 1, 2].map(|c| (vec0[c] + vec1[c] + vec2[c]) / 3.0);
-                        dot(&n_f, &vec)
-                    } else {
-                        let mut distance = NPY;
-                        if val0 <= 0.0 {
-                            distance = edge_distance(distance, &vec0, &vec1, &p0, &nv0, &nv1);
-                        }
-                        if val1 <= 0.0 {
-                            distance = edge_distance(distance, &vec1, &vec2, &p1, &nv1, &nv2);
-                        }
-                        if val2 <= 0.0 {
-                            distance = edge_distance(distance, &vec2, &vec0, &p2, &nv2, &nv0);
-                        }
-                        distance
-                    };
-                    let at = dist.index(i, j, k);
-                    if distance.abs() < dist.data[at].abs() {
-                        dist.data[at] = distance;
-                    }
+    let data = &mut dist.data;
+    for fno in 0..patch.nfaces {
+        if let Some(f) = face_parts(g, io, false, fno, source, patch, maps, md)? {
+            face_distances(md, &f, |at, distance| {
+                if distance.abs() < data[at].abs() {
+                    data[at] = distance;
                 }
+            });
+        }
+    }
+    // the source's faces in order, the ones no patch changes from their own volume: where two
+    // are as near, the one with the lower number keeps the voxel (the patch's before both)
+    if dp.around.is_none() {
+        dp.around = Some(source_around(g, io, source, patch, maps, md));
+    }
+    if let Some(a) = dp.around.as_mut() {
+        a.from.fill(-1);
+        for ((v, from), (&s, &face)) in data
+            .iter_mut()
+            .zip(&mut a.from)
+            .zip(a.dist.iter().zip(&a.face))
+        {
+            if s.abs() < v.abs() {
+                *v = s;
+                *from = face;
+            }
+        }
+        let from = &mut a.from;
+        for &fno in &a.border {
+            if let Some(f) = face_parts(g, io, true, fno, source, patch, maps, md)? {
+                face_distances(md, &f, |at, distance| {
+                    let (near, now) = (distance.abs(), data[at].abs());
+                    if near < now || (near == now && from.get(at).is_some_and(|&f| f > fno)) {
+                        data[at] = distance;
+                        if let Some(f) = from.get_mut(at) {
+                            *f = -1;
+                        }
+                    }
+                });
             }
         }
     }
@@ -1305,52 +1510,59 @@ pub fn compute_distance_volume(
         source.vertex_mut(v as usize).marked = 0;
     }
 
+    let inner = |a: i32, n: i32| a > 0 && a < n - 1;
     for k in 0..d {
         for j in 0..h {
-            for i in 0..w {
-                let at = dist.index(i, j, k);
-                if i == 0 || j == 0 || k == 0 || i == w - 1 || j == h - 1 || k == d - 1 {
-                    dist.data[at] = NPY;
-                    continue;
-                }
-                let distance = dist.data[at];
-                if distance == NPY {
-                    continue;
-                }
-                if f64::from(distance.abs() * scale) > 1.5 {
-                    dist.data[at] = NPY;
+            let at = dist.index(0, j, k);
+            let row = &mut dist.data[at..at + w as usize];
+            if !(inner(k, d) && inner(j, h) && w > 2) {
+                row.fill(NPY);
+                continue;
+            }
+            row[0] = NPY;
+            row[w as usize - 1] = NPY;
+            for v in &mut row[1..w as usize - 1] {
+                let distance = *v;
+                *v = if distance == NPY || f64::from(distance.abs() * scale) > 1.5 {
+                    NPY
                 } else if distance > 0.0 {
-                    dist.data[at] = min(distance * scale, 1.0);
+                    min(distance * scale, 1.0)
                 } else {
-                    dist.data[at] = max(distance * scale, -1.0);
-                }
+                    max(distance * scale, -1.0)
+                };
             }
         }
     }
-    const DX: [i32; 6] = [-1, 1, 0, 0, 0, 0];
-    const DY: [i32; 6] = [0, 0, -1, 1, 0, 0];
-    const DZ: [i32; 6] = [0, 0, 0, 0, -1, 1];
+    // the inner voxels still `NPY`, in order: each sweep goes through them alone
+    let mut left: Vec<usize> = Vec::new();
+    for k in 1..d - 1 {
+        for j in 1..h - 1 {
+            let row = dist.index(0, j, k);
+            let inner = &dist.data[row + 1..row + (w as usize - 1).max(1)];
+            left.extend(
+                (row + 1..)
+                    .zip(inner)
+                    .filter(|&(_, &v)| v >= NPY)
+                    .map(|(at, _)| at),
+            );
+        }
+    }
+    let (wu, slice) = (w as usize, w as usize * h as usize);
     let mut found = true;
     while found {
         found = false;
-        for k in 1..d - 1 {
-            for j in 1..h - 1 {
-                for i in 1..w - 1 {
-                    let at = dist.index(i, j, k);
-                    if dist.data[at] < NPY {
-                        continue;
-                    }
-                    for n in 0..6 {
-                        let s = dist.at(i + DX[n], j + DY[n], k + DZ[n]);
-                        if s.abs() < NPY {
-                            dist.data[at] = if s > 0.0 { 1.0 } else { -1.0 };
-                            found = true;
-                            break;
-                        }
-                    }
+        let data = &mut dist.data;
+        left.retain(|&at| {
+            for near in [at - 1, at + 1, at - wu, at + wu, at - slice, at + slice] {
+                let s = data[near];
+                if s.abs() < NPY {
+                    data[at] = if s > 0.0 { 1.0 } else { -1.0 };
+                    found = true;
+                    return false;
                 }
             }
-        }
+            true
+        });
     }
     for s in &mut dist.data {
         let v = *s;

@@ -137,7 +137,8 @@ identical and 13 where FreeSurfer did not finish (FS-229's divisions, which cras
 complex matrices written as complex ones. One correction the first run found: `MosSS2VolSS`'s bounds are `v < 0`
 or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
 
-Part 5's readers (§37, §38), the same day, on the probe rebuilt at 11:49 (`53fec4ce...`; the columns as above). These are
+Part 5's readers (§37, §38), the same day (the columns as above), seed 7 on the probe rebuilt at 11:49 (`53fec4ce...`), seed
+13 on the one rebuilt at 13:51 (`9db96aec...`). These are
 fresh runs without the oracle cache, one loop at a time, each seed in a work folder of its own: two earlier loops had
 shared one folder and stored wrong probe results (disputed in the cache; none of these counts come from them).
 
@@ -156,7 +157,7 @@ by the file's end, imaginary parts of other types than double, every compressed 
 takes from memory). `matlab_files.py` reads SciPy's `.mat` files with the candidate (versions 4, 5 and compressed 5,
 eight number types, real and complex, by default): 1,200 of 1,200 read as written.
 
-Part 6 (§41 to §46), the same day and probe:
+Part 6 (§41 to §46), the same day, both seeds on the probe `53fec4ce...`:
 
 | Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
 |---|---|---|---|---|---|

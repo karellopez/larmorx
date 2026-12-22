@@ -8,7 +8,8 @@
 // words, mri_identify and its tests, the stem helpers, Bruker's folders, the Signa and DICOM probes;
 // part 5: mosaics and MATLAB .mat files; part 6: volumes read by name, MGH and MGZ, the .xfm and
 // registration files; part 7: Bruker ParaVision studies; part 8: 2-D images; part 9: text colour tables
-// and their lookups, tissue-type schemas, merging), linked against the unit oracle's
+// and their lookups, tissue-type schemas, merging; part 10: the registration files' rest, labels,
+// control points, annotation tables, point sets), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -18,6 +19,7 @@
 //                              an alarm, in the fixture folder fx (made afresh beside the batch's
 //                              working folder); one result line per call on standard output
 #include <dirent.h>
+#include <pwd.h>
 #include <fcntl.h>
 #include <ftw.h>
 #include <signal.h>
@@ -26,6 +28,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cinttypes>
 #include <cstdint>
@@ -60,6 +63,10 @@
 #include "registerio.h"
 #include "image.h"
 #include "utils.h"
+#include "label.h"
+#include "ctrpoints.h"
+#include "annotation.h"
+#include "pointset.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -2787,8 +2794,658 @@ static void call9(const std::string &c)
   puti(Gerror);
 }
 
+// ---- part 10: registration files' rest, labels, control points, annotation tables, point sets ----
+// (README.md, "Commands of part 10")
+
+// SUBJECTS_DIR for this call: null (not set), x<hex> (as given, relative to fx), or fx<hex> (the
+// fixture's absolute folder, a slash, then the given text)
+static void sdenv10()
+{
+  const std::string &t = tok();
+  if (t == "null")
+    unsetenv("SUBJECTS_DIR");
+  else if (t.compare(0, 2, "fx") == 0)
+    setenv("SUBJECTS_DIR", (FXDIR + "/" + unhex(t.c_str() + 2)).c_str(), 1);
+  else
+    setenv("SUBJECTS_DIR", xstr(t).c_str(), 1);
+}
+// a name: null (none), or x<hex>
+static const char *name10(std::string *keep)
+{
+  if (take("null")) return NULL;
+  *keep = getx();
+  return keep->c_str();
+}
+// a 4 x 4 (or other) float matrix: as part 2's (m<rows>/<cols>/<bits>...), or null
+// a label: null, or L<max_points>,<n_points>,<coords>,<name x>,<subject x>,<space x>,<avg_stat bits>,
+// <vertex-index table: - or i<a>:<b>:... (max_points integers)>, then exactly max_points places, each
+// <vno>/<x bits>/<y bits>/<z bits>/<xv>/<yv>/<zv>/<deleted>/<stat bits>. No transforms, no handles.
+static int VLI_N = 0;  // the entries of a vertex-index table printed (its label's given count)
+static LABEL *getlab10(const std::string &t)
+{
+  if (t == "null") return NULL;
+  if (t.empty() || t[0] != 'L') bad("a label must start with L");
+  std::vector<std::string> p = splitc(t.substr(1), ',');
+  if (p.size() < 8) bad("a label has 8 fields before its places");
+  int maxp = ival(p[0]);
+  if (maxp < 0 || maxp > 100000 || (long)p.size() != 8 + (long)maxp) bad("a label's places");
+  LABEL *l = (LABEL *)calloc(1, sizeof(LABEL));
+  l->max_points = maxp;
+  l->n_points = ival(p[1]);
+  l->coords = ival(p[2]);
+  std::string nm = xstr(p[3]), sj = xstr(p[4]), sp = xstr(p[5]);
+  if (nm.size() >= STRLEN || sj.size() >= STRLEN || sp.size() >= 100) bad("a label's name, subject or space");
+  memcpy(l->name, nm.data(), nm.size());
+  memcpy(l->subject_name, sj.data(), sj.size());
+  memcpy(l->space, sp.data(), sp.size());
+  l->avg_stat = dbits(p[6]);
+  if (p[7] != "-") {
+    if (p[7][0] != 'i') bad("a vertex-index table is - or i...");
+    std::vector<std::string> v = splitc(p[7].substr(1), ':');
+    if ((long)v.size() != maxp) bad("a vertex-index table has max_points entries");
+    l->vertex_label_ind = (int *)calloc(maxp > 0 ? (size_t)maxp : 1, sizeof(int));
+    for (int i = 0; i < maxp; i++) l->vertex_label_ind[i] = ival(v[(size_t)i]);
+    VLI_N = maxp;
+  }
+  l->lv = (LV *)calloc(maxp > 0 ? (size_t)maxp : 1, sizeof(LV));
+  for (int i = 0; i < maxp; i++) {
+    std::vector<std::string> q = splitc(p[8 + (size_t)i], '/');
+    if (q.size() != 9) bad("a label place has 9 fields");
+    LV *v = &l->lv[i];
+    v->vno = ival(q[0]);
+    v->x = fbits(q[1]);
+    v->y = fbits(q[2]);
+    v->z = fbits(q[3]);
+    v->xv = ival(q[4]);
+    v->yv = ival(q[5]);
+    v->zv = ival(q[6]);
+    v->deleted = (unsigned char)ival(q[7]);
+    v->stat = fbits(q[8]);
+  }
+  return l;
+}
+// a label printed: null, or max_points, n_points, coords, name and subject (to their NUL, the
+// fixture's folder as <fx>), space (to its NUL within its 100 bytes), avg_stat's bits, then its
+// max_points places (each vno x y z xv yv zv deleted stat, the floats as bits) as one token when
+// their text is 2,000 characters at most, else fnv<FNV-1a 64 of that text>; then the vertex-index
+// table (- or its VLI_N entries), the forward and inverse transforms (null or 16 doubles' bits)
+static void putlab10(LABEL *l)
+{
+  if (!l) {
+    out("null");
+    return;
+  }
+  puti(l->max_points);
+  puti(l->n_points);
+  puti(l->coords);
+  putname6(std::string(l->name, strnlen(l->name, STRLEN)).c_str());
+  putname6(std::string(l->subject_name, strnlen(l->subject_name, STRLEN)).c_str());
+  out(hexbytes(l->space, strnlen(l->space, sizeof l->space)));
+  putd(l->avg_stat);
+  std::string pl;
+  char b[160];
+  for (int i = 0; i < l->max_points; i++) {
+    LV *v = &l->lv[i];
+    uint32_t x, y, z, s;
+    memcpy(&x, &v->x, 4);
+    memcpy(&y, &v->y, 4);
+    memcpy(&z, &v->z, 4);
+    memcpy(&s, &v->stat, 4);
+    snprintf(b, sizeof b, "%s%d/%08x/%08x/%08x/%d/%d/%d/%d/%08x", i ? ";" : "", v->vno, x, y, z, v->xv, v->yv, v->zv,
+             (int)v->deleted, s);
+    pl += b;
+  }
+  if (pl.size() > 2000) {
+    snprintf(b, sizeof b, "fnv%016" PRIx64, fnv((const unsigned char *)pl.data(), pl.size()));
+    out(b);
+  } else
+    out(pl.empty() ? "-" : pl);
+  if (!l->vertex_label_ind)
+    out("-");
+  else {
+    std::string vi;
+    for (int i = 0; i < VLI_N; i++) vi += (i ? ":" : "") + std::to_string(l->vertex_label_ind[i]);
+    out(vi.empty() ? "i" : vi);
+  }
+  putxf(l->linear_transform);
+  putxf(l->inverse_linear_transform);
+}
+// every entry under w, in name order: a folder as <path>/, a file as <path> and its bytes (65,536 at
+// most, else fnv...), a link as <path>@ and its target
+static void putdir10(const std::string &dir)
+{
+  DIR *d = opendir(dir.c_str());
+  if (!d) {
+    out("nodir");
+    return;
+  }
+  std::vector<std::string> names;
+  for (struct dirent *e; (e = readdir(d));)
+    if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0) names.push_back(e->d_name);
+  closedir(d);
+  std::sort(names.begin(), names.end());
+  for (const std::string &n : names) {
+    std::string p = dir + "/" + n;
+    struct stat st;
+    if (lstat(p.c_str(), &st) != 0) continue;
+    if (S_ISLNK(st.st_mode)) {
+      char t[4096];
+      ssize_t k = readlink(p.c_str(), t, sizeof t);
+      out(hexbytes(p.data(), p.size()) + "@");
+      out(hexbytes(t, k > 0 ? (size_t)k : 0));
+    } else if (S_ISDIR(st.st_mode)) {
+      out(hexbytes(p.data(), p.size()) + "/");
+      putdir10(p);
+    } else {
+      out(hexbytes(p.data(), p.size()));
+      std::string s = (st.st_mode & 0400) ? slurp(p.c_str()) : std::string("unreadable");
+      putbytes6((const unsigned char *)s.data(), s.size());
+    }
+  }
+  out(".");
+}
+// the effective user's name in a written control-point file shown as U
+static std::string maskuser10(std::string s)
+{
+  struct passwd *pw = getpwuid(geteuid());
+  if (pw && pw->pw_name && *pw->pw_name) {
+    std::string u = std::string("written by ") + pw->pw_name + " on ";
+    for (size_t at; (at = s.find(u)) != std::string::npos;) s.replace(at, u.size(), "written by U on ");
+  }
+  return s;
+}
+// points: - (none) or p<x bits>/<y bits>/<z bits>[;...] (doubles)
+static std::vector<MPoint> getpts10(const std::string &t)
+{
+  std::vector<MPoint> v;
+  if (t == "-") return v;
+  if (t.empty() || t[0] != 'p') bad("points are - or p...");
+  for (const std::string &e : splitc(t.substr(1), ';')) {
+    std::vector<std::string> q = splitc(e, '/');
+    if (q.size() != 3) bad("a point has three doubles");
+    MPoint m;
+    m.x = dbits(q[0]);
+    m.y = dbits(q[1]);
+    m.z = dbits(q[2]);
+    v.push_back(m);
+  }
+  return v;
+}
+// the annotation tables' home: null (FREESURFER_HOME not set, no table file in fx), - (FREESURFER_HOME
+// the fixture's folder h, without the file), hx<hex> (h holding Simple_surface_labels2009.txt with
+// that text), cx<hex> (FREESURFER_HOME not set, that file in fx itself, the working folder)
+static void athome10()
+{
+  remove("h/Simple_surface_labels2009.txt");
+  remove("Simple_surface_labels2009.txt");
+  const std::string &a = tok();
+  if (a == "null")
+    unsetenv("FREESURFER_HOME");
+  else if (a == "-" || a[0] == 'h') {
+    mkdir("h", 0755);
+    if (a != "-") spit("h/Simple_surface_labels2009.txt", unhex(a.c_str() + 2));
+    setenv("FREESURFER_HOME", (FXDIR + "/h").c_str(), 1);
+  } else if (a[0] == 'c') {
+    unsetenv("FREESURFER_HOME");
+    spit("Simple_surface_labels2009.txt", unhex(a.c_str() + 2));
+  } else
+    bad("an annotation home is null, -, hx... or cx...");
+}
+static void putpt10(const fsPointSet::Point &p)
+{
+  putd(p.x);
+  putd(p.y);
+  putd(p.z);
+  putd(p.value);
+  puti(p.index);
+  puti(p.count);
+  out(hexbytes(p.labelname.data(), p.labelname.size()));
+}
+// every part-10 command prints Gerror last and takes no extra arguments
+static void end10()
+{
+  puti(Gerror);
+  if (P != T.size()) bad("extra arguments");
+}
+// one function per command, each dispatched by a block of its own in call() (so that licence_reach.py
+// tells each command apart)
+static void p10_rpr()
+{
+  std::string sk;
+  const char *subject = name10(&sk);
+  float ip = fbits(tok()), bp = fbits(tok()), in = fbits(tok());
+  MATRIX *R = getmat(tok());
+  int f2i = (int)geti();
+  fflush(stdout);
+  int r = regio_print_register(stdout, subject, ip, bp, in, R, f2i);
+  fflush(stdout);
+  puti(r);
+}
+
+static void p10_rwr()
+{
+  std::string nk, sk;
+  const char *name = name10(&nk);
+  const char *subject = name10(&sk);
+  float ip = fbits(tok()), bp = fbits(tok()), in = fbits(tok());
+  MATRIX *R = getmat(tok());
+  int f2i = (int)geti();
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  int r = regio_write_register(name, subject, ip, bp, in, R, f2i);
+  fflush(stdout);
+  puti(r);
+  puti(errno);
+  putdir10("w");
+}
+
+static void p10_rrx()
+{
+  std::string nk;
+  const char *name = name10(&nk);
+  int want = (int)geti();
+  make_case(tok());
+  MATRIX *R = NULL;
+  char *info = NULL;
+  errno = 0;
+  fflush(stdout);
+  int r = regio_read_mincxfm(name, &R, want ? &info : NULL);
+  fflush(stdout);
+  puti(r);
+  puti(errno);
+  putmat(R);
+  putname6(info);
+}
+
+static void p10_rwx()
+{
+  std::string nk, ik;
+  const char *name = name10(&nk);
+  MATRIX *R = getmat(tok());
+  const char *info = name10(&ik);
+  make_case(tok());
+  // the creation time replaced (currentDateTime: specs/freesurfer-io.md §75)
+  setenv("FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING", "D", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = regio_write_mincxfm(name, R, info);
+  fflush(stdout);
+  puti(r);
+  puti(errno);
+  putdir10("w");
+}
+
+static void p10_rrm()
+{
+  std::string nk;
+  const char *name = name10(&nk);
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  MATRIX *R = regio_read_registermat(name);
+  fflush(stdout);
+  putmat(R);
+  puti(errno);
+}
+
+static void p10_lrd()
+{
+  std::string sk, nk;
+  const char *subject = name10(&sk);
+  const char *name = name10(&nk);
+  sdenv10();
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  LABEL *l = LabelRead(subject, name);
+  fflush(stdout);
+  int e = errno;
+  putlab10(l);
+  puti(e);
+}
+
+static void p10_lwr()
+{
+  LABEL *l = getlab10(tok());
+  std::string nk;
+  const char *name = name10(&nk);
+  sdenv10();
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  int r = LabelWrite(l, name);
+  fflush(stdout);
+  puti(r);
+  puti(errno);
+  putdir10("w");
+}
+
+static void p10_lal()
+{
+  int n = (int)geti();
+  std::string sk, nk;
+  const char *subject = name10(&sk);
+  const char *name = name10(&nk);
+  sdenv10();
+  errno = 0;
+  fflush(stdout);
+  LABEL *l = LabelAlloc(n, subject, name);
+  fflush(stdout);
+  int e = errno;
+  VLI_N = 0;
+  putlab10(l);
+  puti(e);
+}
+
+static void p10_lre()
+{
+  LABEL *l = getlab10(tok());
+  int n = (int)geti();
+  errno = 0;
+  fflush(stdout);
+  LABEL *m = LabelRealloc(l, n);
+  fflush(stdout);
+  out(!m ? "none" : m == l ? "same" : "other");
+  putlab10(m);
+}
+
+static void p10_lcp()
+{
+  LABEL *s = getlab10(tok());
+  int vs = VLI_N;
+  VLI_N = 0;
+  LABEL *d = getlab10(tok());
+  sdenv10();
+  // the copy's table is the source's (of its max_points entries) when it has one, else the given one's
+  if (s && s->vertex_label_ind) VLI_N = vs;
+  errno = 0;
+  fflush(stdout);
+  LABEL *m = LabelCopy(s, d);
+  fflush(stdout);
+  out(!m ? "none" : m == d ? "same" : "other");
+  putlab10(m);
+}
+
+static void p10_ldu()
+{
+  LABEL *l = getlab10(tok());
+  fflush(stdout);
+  puti(LabelRemoveDuplicates(l));
+  fflush(stdout);
+  putlab10(l);
+}
+
+static void p10_lhv()
+{
+  LABEL *l = getlab10(tok());
+  while (more()) puti(LabelHasVertex((int)geti(), l));
+}
+
+static void p10_crd()
+{
+  std::string nk;
+  const char *name = name10(&nk);
+  make_case(tok());
+  int count = -7, real = -7;
+  errno = 0;
+  fflush(stdout);
+  MPoint *m = MRIreadControlPoints(name, &count, &real);
+  fflush(stdout);
+  int e = errno;
+  if (!m)
+    out("null");
+  else {
+    out("pts");
+    for (int i = 0; i < count && i < 4096; i++) {
+      putd(m[i].x);
+      putd(m[i].y);
+      putd(m[i].z);
+    }
+  }
+  puti(count);
+  puti(real);
+  puti(e);
+}
+
+static void p10_cwr()
+{
+  std::vector<MPoint> v = getpts10(tok());
+  int count = (int)geti();
+  if (count > (int)v.size()) bad("cwr: a count of at most the points given");
+  int real = (int)geti();
+  std::string nk;
+  const char *name = name10(&nk);
+  make_case(tok());
+  setenv("FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING", "D", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteControlPoints(v.empty() ? NULL : v.data(), count, real, name);
+  fflush(stdout);
+  puti(r);
+  puti(errno);
+  struct stat st;
+  if (name && stat(name, &st) == 0 && S_ISREG(st.st_mode)) {
+    std::string s = maskuser10(slurp(name));
+    out(hexbytes(s.data(), s.size()));
+  } else
+    out("nofile");
+}
+
+static void p10_cfp()
+{
+  int w = (int)geti(), h = (int)geti(), d = (int)geti(), type = (int)geti(), seed = (int)geti();
+  if (w < 1 || h < 1 || d < 1 || w * h * d > 4096) bad("cfp: a volume of 1 to 4096 voxels");
+  MRI *m = MRIallocSequence(w, h, d, type, 1);
+  unsigned char *bt = (unsigned char *)m->chunk;
+  for (size_t i = 0; i < m->bytes_total; i++) bt[i] = (unsigned char)((seed + 101u * i) & 0xffu);
+  m->xsize = fbits(tok());
+  m->ysize = fbits(tok());
+  m->zsize = fbits(tok());
+  for (float *x : {&m->x_r, &m->x_a, &m->x_s, &m->y_r, &m->y_a, &m->y_s, &m->z_r, &m->z_a, &m->z_s, &m->c_r,
+                   &m->c_a, &m->c_s})
+    *x = fbits(tok());
+  m->ras_good_flag = 1;
+  MRIreInitCache(m);
+  int fill = (int)geti(), np = (int)geti(), real = (int)geti();
+  std::vector<MPoint> v = getpts10(tok());
+  if (np > (int)v.size()) bad("cfp: a count of at most the points given");
+  fflush(stdout);
+  int r = MRIfillPoints(m, fill, np, real, v.empty() ? NULL : v.data());
+  fflush(stdout);
+  puti(r);
+  out(hexbytes((const char *)m->chunk, m->bytes_total));
+}
+
+static void p10_atr()
+{
+  athome10();
+  std::string tf;
+  if (getxn(&tf)) annotation_table_file = strdup(tf.c_str());
+  while (more()) {
+    std::string op, v;
+    split_op(tok(), &op, &v);
+    out(op);
+    int x = -7;
+    fflush(stdout);
+    if (op == "rd")
+      puti(read_annotation_table());
+    else if (op == "rn")
+      puti(read_named_annotation_table(xstr(v).c_str()));
+    else if (op == "ai")
+      puti(annotation_to_index(ival(v)));
+    else if (op == "ia")
+      puti(index_to_annotation(ival(v)));
+    else if (op == "in")
+      puts_(index_to_name(ival(v)));
+    else if (op == "an") {
+      puts_(annotation_to_name(ival(v), &x));
+      puti(x);
+    } else if (op == "pt")
+      puti(print_annotation_table(stdout));
+    else if (op == "pc")
+      puti(print_annotation_colortable(stdout));
+    else if (op == "sc")
+      puti(set_atable_from_ctable(getct9(v)));
+    else
+      bad("unknown atr operation");
+    fflush(stdout);
+    puti(Gerror);
+  }
+}
+
+static void p10_pss()
+{
+  fsPointSet ps;
+  while (more()) {
+    std::string op, v;
+    split_op(tok(), &op, &v);
+    std::vector<std::string> a = splitc(v, ':');
+    out(op);
+    fflush(stdout);
+    if (op == "ad") {
+      if (a.size() != 4) bad("ad:<x>:<y>:<z>:<value>");
+      puti(ps.add(dbits(a[0]), dbits(a[1]), dbits(a[2]), dbits(a[3])));
+    } else if (op == "ap" || op == "sp") {
+      size_t o = op == "sp" ? 1 : 0;
+      if (a.size() != 7 + o) bad("ap:<x>:<y>:<z>:<value>:<index>:<count>:<name x>, sp:<i>:...");
+      fsPointSet::Point p(dbits(a[o]), dbits(a[o + 1]), dbits(a[o + 2]), dbits(a[o + 3]));
+      p.index = ival(a[o + 4]);
+      p.count = ival(a[o + 5]);
+      p.labelname = xstr(a[o + 6]);
+      puti(op == "ap" ? ps.add(p) : ps.set(ival(a[0]), p));
+    } else if (op == "st") {
+      if (a.size() != 5) bad("st:<i>:<x>:<y>:<z>:<value>");
+      puti(ps.set(ival(a[0]), dbits(a[1]), dbits(a[2]), dbits(a[3]), dbits(a[4])));
+    } else if (op == "gt")
+      putpt10(ps.get(ival(v)));
+    else if (op == "np")
+      puti(ps.npoints());
+    else if (op == "cl")
+      ps.clear();
+    else if (op == "rm")
+      ps.remove(ival(v));
+    else if (op == "zc")
+      ps.IncludeZeroCount = ival(v);
+    else if (op == "zi")
+      ps.IncludeZeroIndex = ival(v);
+    else if (op == "vs")
+      ps.vox2ras = xstr(v);
+    else if (op == "pr")
+      puti(ps.print(stdout));
+    else if (op == "pc")
+      puti(ps.printCoords(stdout));
+    else if (op == "sv" || op == "sc" || op == "wc" || op == "wt") {
+      // the file: w/o.txt (made afresh), or the name given after the colon (x<hex>); wt also takes
+      // the transform's name (x<hex>)
+      std::string f = a.size() >= 1 && !a[0].empty() ? xstr(a[0]) : std::string("w/o.txt");
+      mkdir("w", 0700);
+      remove("w/o.txt");
+      if (op == "sv")
+        puti(ps.save(f) ? 1 : 0);
+      else if (op == "sc")
+        puti(ps.save_as_ctrlpoint(f) ? 1 : 0);
+      else if (op == "wc")
+        puti(ps.writeCoords(f));
+      else {
+        if (a.size() != 2) bad("wt:<file x or empty>:<lta x>");
+        puti(ps.writeCentroidTable(f, xstr(a[1])) ? 1 : 0);
+      }
+      fflush(stdout);
+      putwritten(f.c_str());
+    } else
+      bad("unknown pss operation");
+    fflush(stdout);
+  }
+}
+
 static void call(const std::string &c)
 {
+  if (c == "rpr") {
+    p10_rpr();
+    end10();
+    return;
+  }
+  if (c == "rwr") {
+    p10_rwr();
+    end10();
+    return;
+  }
+  if (c == "rrx") {
+    p10_rrx();
+    end10();
+    return;
+  }
+  if (c == "rwx") {
+    p10_rwx();
+    end10();
+    return;
+  }
+  if (c == "rrm") {
+    p10_rrm();
+    end10();
+    return;
+  }
+  if (c == "lrd") {
+    p10_lrd();
+    end10();
+    return;
+  }
+  if (c == "lwr") {
+    p10_lwr();
+    end10();
+    return;
+  }
+  if (c == "lal") {
+    p10_lal();
+    end10();
+    return;
+  }
+  if (c == "lre") {
+    p10_lre();
+    end10();
+    return;
+  }
+  if (c == "lcp") {
+    p10_lcp();
+    end10();
+    return;
+  }
+  if (c == "ldu") {
+    p10_ldu();
+    end10();
+    return;
+  }
+  if (c == "lhv") {
+    p10_lhv();
+    end10();
+    return;
+  }
+  if (c == "crd") {
+    p10_crd();
+    end10();
+    return;
+  }
+  if (c == "cwr") {
+    p10_cwr();
+    end10();
+    return;
+  }
+  if (c == "cfp") {
+    p10_cfp();
+    end10();
+    return;
+  }
+  if (c == "atr") {
+    p10_atr();
+    end10();
+    return;
+  }
+  if (c == "pss") {
+    p10_pss();
+    end10();
+    return;
+  }
   if (c == "cra" || c == "crt" || c == "ctd" || c == "cts" || c == "cal" || c == "cun" || c == "crn" ||
       c == "ccr" || c == "cq" || c == "cpw" || c == "cps" || c == "cme") {
     call9(c);
@@ -3165,7 +3822,8 @@ static std::string run_line(const Toks &line)
   const std::string &cmd = line[first < line.size() ? first : 0];
   bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr" ||
             cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv" || cmd == "ctd" ||
-            cmd == "cts";
+            cmd == "cts" || cmd == "rwr" || cmd == "rrx" || cmd == "rwx" || cmd == "rrm" || cmd == "lrd" ||
+            cmd == "lwr" || cmd == "lal" || cmd == "lcp" || cmd == "crd" || cmd == "cwr" || cmd == "atr";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

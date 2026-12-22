@@ -3785,6 +3785,10 @@ defects! {
         "mris_topo_fixer with no subject and no hemisphere after its options takes the environment's first variable as the hemisphere (and (null) as the subject), so its error names a surface such as <SUBJECTS_DIR>/(null)/surf/<variable>.orig; larmorx names (null) for both by default and in reproduce (the environment's order is not known), noted";
     FS_1543 = "FS-1543", "FreeSurfer", true,
         "mris_topo_fixer copies SUBJECTS_DIR into a 1,024-byte buffer that the official build checks: a value of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the value whole by default (reproduce: FreeSurfer's abort), noted";
+    FS_1544 = "FS-1544", "FreeSurfer", true,
+        "mris_topo_fixer writes a defect found after its first 25,000 past the end of its defect list (memory it does not own); larmorx keeps every defect, in both modes, noted";
+    FS_1545 = "FS-1545", "FreeSurfer", true,
+        "mris_topo_fixer, when a defect lies inside a later one (the later defect's region, made simply connected, holds the earlier defect's vertices), prints -removing defect <j> (overlapping defect <i>) and should drop only defect j; unless j is the first defect, it drops every defect, so no defect is corrected and the surface keeps its topology (an empty <hemi>.defects); larmorx keeps the other defects by default (rule A), noted; reproduce: every defect dropped";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

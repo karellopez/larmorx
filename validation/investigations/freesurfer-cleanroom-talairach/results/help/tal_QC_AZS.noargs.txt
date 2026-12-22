@@ -1,0 +1,4 @@
+exit 1
+--- standard output
+usage:    tal_QC_AZS <logfile>
+--- standard error

@@ -3230,12 +3230,7 @@ Queue item 3.1-34 (with §46's reader). Numbers are printed as glibc's `printf` 
   `Could open <name> for writing` (standard output, FreeSurfer's words), 1.
 - `regio_read_registermat(name)`: §46's matrix, nothing when §46 gives 1.
 
-Validation: the probe's piece 10 commands `rpr`, `rwr`, `rrx`, `rwx`, `rrm` (subjects absent, empty,
-with spaces; numbers of every kind: NaN, infinities, -0, subnormal, huge; methods 0, 1, 2 and others;
-`.xfm` files whole or with comments, blank lines, indentation, CR LF, a wrong or indented first line,
-fewer rows, numbers that do not read, trailing blank lines; `register.dat` files whole or short, an
-unknown method; files and folders that do not open). Measured (2026-11-13): seed 13, 710 cases:
-`reproduce` and `fix` identical on all.
+Validation: §82 (the open probe's `rpr`, `rwr`, `rrx`, `rwx`, `rrm`).
 
 ## 76. Conventions of part 10 (fs.labels: labels, control points, annotation tables, point sets)
 
@@ -3284,9 +3279,17 @@ them (correctly rounded; `nan`, `-nan`, `inf`).
 5. With a subject name: `SUBJECTS_DIR` must be set (else `<Progname>: no subject's directory
    specified in environment (SUBJECTS_DIR)`, exit `ERROR_BADPARM`); the label's subject is the name
    (cut at 1,023 bytes); the file `<SUBJECTS_DIR>/<subject>/mri/transforms/talairach.xfm`, when it
-   exists, is read as an MNI transform (§75's reader of `input_transform_file`, FreeSurfer's MINC
-   dialect): its forward matrix and inverse become the label's; a file that does not read:
-   `<Progname>: could not load transform file '<name>'` (`ERROR_NOFILE`), no transforms.
+   exists, is read by §45's `.xfm` reader into the label's transform: its forward matrix and inverse
+   become the label's; a file that does not read: `<Progname>: could not load transform file
+   '<name>'` (`ERROR_NOFILE`, `<name>` that path), **no forward transform**, and as the inverse the
+   inverse of what the read left in the label's transform (§45: a file that fails after one or more
+   transforms leaves them; one that fails before any leaves none, and then there is no inverse
+   either). **(Observed**, relay 38, the open probe's `lrd`**)**: a file whose first linear transform
+   (2, 2, 2, translation 1, 2, 3) reads and whose second does not gives no forward transform and that
+   first transform's inverse (0.5, translation -0.5, -1, -1.5).
+6. Every field this section does not set is zero or empty: the space is empty when the first line
+   holds no `vox2ras=`; the name is empty (`LabelRead` then sets it), and so is the subject without a
+   subject name; the average statistic is 0; no vertex-index table; no transforms without a subject.
 
 `LabelRead(subject, name)`: the file is `<SUBJECTS_DIR>/<subject>/label/<n>.label` when a subject
 is given and the name holds no `/` (`<n>`: the name up to its first `.label`; `SUBJECTS_DIR` must be
@@ -3341,10 +3344,11 @@ A control point is three `double`s.
   `label` in any case is read with `LabelRead` (no subject): no label: `MRIreadControlPoints: could
   not load label file <name>` (`ERROR_NOFILE`), nothing (the outputs untouched); else `count` the
   label's point count, `useRealRAS` 1 for scanner coordinates (else 0), the points its first
-  `count` places' x, y, z. Any other name: `useRealRAS` 0; with `DIAG_SHOW`, `reading control
+  `count` places' x, y, z (its `float`s as `double`s). Any other name: `useRealRAS` 0; with `DIAG_SHOW`, `reading control
   points from <name>...` (standard error); a file that does not open: `cannot open control point
   file` (`ERROR_BADPARM`, after `errno`'s text), nothing, `count` untouched. Lines by `fgetl` with a
-  199-byte buffer: each that gives three values to `%f %f %f` is a point; any other whose `%s %d`
+  199-byte buffer: each that gives three values to `%f %f %f` is a point (each value read as a `float`, then
+  kept as a `double`); any other whose `%s %d`
   gives two values with the word `useRealRAS` sets `useRealRAS` to the number (the last such line
   wins). `Reading <k> control points...` (standard error); `count` = k; the points in file order.
 - `MRIwriteControlPoints(points, count, useRealRAS, name)`: with `DIAG_SHOW`, `Writing control
@@ -3450,7 +3454,182 @@ two flags `IncludeZeroCount` and `IncludeZeroIndex` (1 by default) and a space n
   width, (with names) four spaces and its name left-aligned, then for x, y, z a space and `%12.4f`.
   `true`.
 
-## 82. Validation plan (part 10)
+## 82. Validation plan (part 10, black box)
+
+Made ready for the clean room by the spec finisher's relay 38 (2026-12-22). The replica's own checks (§82.6, the
+replica author's record) are not part of this plan.
+
+### 82.1 The probe
+
+Part 10's commands on the same prebuilt probe as parts 1 to 9 (§9.1; the probe folder's README, "Commands of part
+10", says what each takes and prints): `rpr`, `rwr`, `rrx`, `rwx` and `rrm` (§75), `lrd` (§77's `LabelRead`), `lwr`,
+`lal`, `lre`, `lcp`, `ldu` and `lhv` (§78's `LabelWrite`, `LabelAlloc`, `LabelRealloc`, `LabelCopy`,
+`LabelRemoveDuplicates`, `LabelHasVertex`), `crd`, `cwr` and `cfp` (§79), `atr` (§80: the annotation tables' home and
+table file, then any sequence of reads, lookups, printers and `set_atable_from_ctable` in one process: the tables
+belong to the process) and `pss` (§81: one point set, any sequence of its operations), each with `Gerror` printed last.
+A label is printed whole (every place up to `max_points`, its vertex-index table and both transforms); a writer's
+files are printed as the case folder's listing (every entry's path and bytes); `cwr`'s file shows the effective
+user's name as `U`, and `rwx` and `cwr` set `FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING` to `D` for their call
+(the creation time a fixed text). `SUBJECTS_DIR` is set per line (not set, relative, or under the fixture's absolute
+folder, shown as `<fx>`). Of part 10's commands only `rrm` can reach FreeSurfer's licence check (its reader reads LTA
+files): `licence_reach.py` on the rebuilt probe finds part 6's six commands and `rrm`; the loop never gives any of them
+a diagnostic level above 0 and never sets `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO` (`atr` sets `FREESURFER_HOME`
+for its own call to the fixture's folder `h`, which holds no licence file); no part-10 line names an LTA file. The
+probe was rebuilt for part 10 (from commit 1bc62bde, sha256 `440c8621...`; the build adds part 10's calls); parts 1
+to 9's cases and their hashes were checked on it: 40 of their 49 hashes are unchanged
+at seed 7 in five passes (through the cache with every entry re-run, twice from it, twice without it); the other nine,
+`iread`, `irules1`, `itags`, `ifst`, `irules2`, `imat4`, `imat5`, `imatz` and `irules5`, changed on memory lines
+only: `dump_diff.py` between their dumps from the new build and from the previous one (8fd63db4, run from a path of
+the official one's length, which gives relay 37's recorded hashes for all nine) finds 0 lines that are memory in
+neither run and 0 different results on lines marked memory in one (49, 6, 5, 5, 52, 53, 122, 48 and 7 lines memory
+in both; 10, 2, 4, 3, 38, 7, 3, 78 and 46 in one). At seed 13 the same nine and `ibkr` changed, on memory lines
+only (the same check: 0 memory in neither; `ibkr` 0 in both, 2 in one); `imatw`'s seed-13 hash changed in one run
+(one line marked memory) and not in the check's run (`c6296776...`, as before): a call whose four runs differed while
+the machine's load was about 100 **(observed**, 2026-12-22, logs `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`,
+`...-r38-oldbuild-...` and `...-r38-seed13diff-...`**)**. The new reference hashes of those nine at seed 7:
+`iread` `fa33b05f...`, `irules1` `86153213...`, `itags` `313b7250...`, `ifst` `b3c20b3e...`, `irules2` `6655f90b...`,
+`imat4` `f218662f...`, `imat5` `f82e677c...`, `imatz` `c85b7290...`, `irules5` `a5e6d4f8...` (§9.2, §18.2, §39.2 and
+§74.1 record the earlier builds' values). One of the five passes (the second without the cache, at a load of about
+30) gave `imatz` with one line more marked memory or crash and 33 calls at the alarm instead of 28 (`89c6b347...`):
+its readings that end by filling the address space finish or reach the alarm as the machine's load goes (§39.2).
+
+### 82.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; every line with an
+alarm of 3 seconds, `@3`). **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the
+oracle-output cache (once with every entry re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice
+without it (2026-12-22, log `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ireg10` | 75 | 300 | 0 | 0 | 0 | `f3433f939fb5d73cafa6133c2cd0eed9f4773fa361b2894a97d00efe6e6e1ed3` |
+| `ilab` | 77 | 400 | 7 | 69 | 0 | `df0ee3f09178af4874c8b1334ef812f75f34403361a8903cbfdedb76ea2d2929` |
+| `ilabw` | 78 | 300 | 4 | 34 | 0 | `5c187856cb09f2cf3d08ce93ea631975254d8cf1913ccf824de611d2672c5409` |
+| `ictl` | 79 | 300 | 2 | 9 | 0 | `9a7ed8b2a1bd34f0aff08d434ee360c71aa5598f0b6d2c0234a1f4a844ad6d46` |
+| `iatb` | 80, 81 | 300 | 0 | 0 | 0 | `d44058d6ee0434c1051c94fe207e1a8440cee493432ba235c416e97c7b0a4e3e` |
+| `irules10` | 75 to 81 | 55 | 8 | 7 | 0 | `95687c3da12b4e5dc734014aa9c43d4fb1881f6ac99429d9c0f21295a88db420` |
+| all | | 1,655 | 21 | 119 | 0 | |
+
+(`irules10` holds fixed cases only: the same hash at every seed. Its 55th line, the partial `talairach.xfm` of §77
+step 5, was added while the five passes ran: the first pass ran its other 54 lines (`46572eff...`), the other four
+and the seed-13 run all 55.) With `--seed 13`, without the cache, the same day: `ireg10` `cd7f71b3...` (0 memory or
+crash), `ilab` `110ec4b3...` (13), `ilabw` `150cae6f...` (0), `ictl` `ead57b2f...` (3), `iatb` `99addaf6...` (0)
+(**(observed)**).
+
+The memory and crash lines are FS-423's (a space text of 100 bytes or more written past its field), FS-424's (a count
+of 0 with point lines: the points stored outside the label), FS-427's (names longer than FreeSurfer's 1,024-byte
+buffers), FS-428's (a write that fails: the stream closed twice), FS-429's (a copy into a label with fewer places than
+the source's points), FS-430's (an annotation table's name of 100 bytes or more, or a table file name of 1,024 bytes
+or more) and FS-431's (a point removed outside the set); the calls that end the program are `SUBJECTS_DIR` missing
+(exit 252, `ERROR_BADPARM`), a filled volume whose vox2ras cannot be inverted (exit 252, §79) and the allocations
+that fail (exit 254, `ERROR_NOMEMORY`: a negative or huge count, FS-426, a negative `LabelAlloc`).
+
+The groups: `ireg10` (§75: 300 lines, a quarter `rpr` and 15 % `rwr` of register files (subjects absent, empty, with a
+tab, of 300 bytes; inplane, between-plane and intensity values of every kind: NaN, infinities, -0, subnormal, huge,
+random bits; 4 x 4 matrices, now and then 3 x 4 or 5 x 4, of plain translations or random bits; methods 0, 1, 2, 3, -1,
+7; files in `w`, or a missing folder, the read-only folder, a folder, an unreadable file, an empty name), 35 % `rrx` of
+generated `.xfm` files (a first line right, with a trailing blank, indented, cut, in lower case, with a comment or a
+suffix, or empty; comment and blank lines; a file-information line of up to 1,200 bytes; one to four rows of four
+numbers of every kind, now and then short, the last with or without `;`; trailing blank lines; a line of 12 numbers;
+CR LF; a missing last newline; files cut; and the fixture's missing name, folder and unreadable file) with and without
+the file information asked for, 10 % `rwx` (file information absent, empty, with blanks or `%`), 15 % `rrm` of
+generated `register.dat` files (§46's) and missing ones). `ilab` (§77: 400 labels read: 70 % by name (`w/a.label`,
+`w/a`, `w/a.LABEL`, `w/b.label.txt`, a file in a folder, a folder of the label's name, a missing file; `SUBJECTS_DIR`
+set or not), 30 % by subject (`lh.a`, `x`, `lh.a.label` under `<SUBJECTS_DIR>/<subject>/label`, the file there or not;
+`SUBJECTS_DIR` absolute, relative, missing or not set; the subject's `talairach.xfm` absent, a good one, a scaling, a
+zero matrix, or a generated broken one); generated label files: a first line of every form (`vox2ras=` with `TkReg`,
+`scanner`, `voxel`, empty or 90 to 99 bytes; without it, with `scanner` elsewhere; empty), counts right, too large,
+too small, 0, negative, not a number, with extra text, 2^31 - 1; 0 to 12 point lines (vertex numbers 0 to 123,456 and
+2^31 + 5; numbers of every kind; separators of blanks or tabs; a field missing or extra; indented; a comment after;
+comment or blank lines between), CR LF, a missing last newline). `ilabw` (§78: 300 lines, 30 % `lwr` of labels given
+to `w/o`, `w/o.label` in three cases, `w/o.txt`, `o` and `lh.x` (with the subject `bert` half the time, under
+`SUBJECTS_DIR` set or not, its folders made or not), a missing folder, the read-only folder, `w/o.label.label`; 15 %
+`lal` (0 to 90 places and -1, subjects absent, empty or `bert`, names absent, short or of 1,100 bytes); 10 % `lre` (a
+label or none, 0 to 95 places); 15 % `lcp` (into no label or into one of 30 or 90 places); 15 % `ldu` (a fifth with
+`DIAG_SHOW`); 15 % `lhv`; labels given of 0 to 90 places, points up to their places, vertices -1 to 6, coordinates
+near each other by `FLT_EPSILON`, half of it or 1e-9, or of every kind, deleted flags 0, 1, 2, now and then a
+vertex-index table, names, subjects and spaces of every kind). `ictl` (§79: 300 lines, 45 % `crd` of generated
+control-point files (points of two to four numbers of every kind, `info`, `numpoints`, comments, blank lines,
+`useRealRAS` lines of every form, a line of 190 to 260 bytes, CR LF) and of label files named `.label`, `.LABEL`,
+`.d.label`, and missing names, a fifth with `DIAG_SHOW`; 25 % `cwr` of 0 to 5 points with `useRealRAS` 0, 1, 2, -1 and
+1,000,000 to the places `ireg10` writes; 30 % `cfp` on volumes of 1 to 6 voxels a side of types 0, 1, 3, 4, voxel sizes
+1, 2, 0.5, 0 and 1.5, axes LIA-like, RAS or permuted and flipped, centres 0, 1.5, -2 or 10, fill values 0, 1, 7, 127,
+255, 300, -5, 0 to 5 points (NaN among them), scanner or tkregister coordinates). `iatb` (§80, §81: 300 lines, half
+`atr`: a table file in `FREESURFER_HOME` (60 %), in the working folder with `FREESURFER_HOME` not set, missing, or
+`FREESURFER_HOME` not set; now and then a table file name; tables of 0 to 10 lines (index, name, three colour
+components from -1 to 2^24, a sixth column or not, short lines, comments, blank lines, CR LF); 1 to 8 operations
+among reads, named reads, the four lookups (annotations of the tables' colours and others, indices -1 to 1,000), both
+printers and tables set from part 9's tables given; half `pss`: 1 to 14 operations among `add` of both forms, both
+`set`s, `get` inside and outside, the count, `clear`, both flags, the space name, both printers and the four writers
+to `w/o.txt`, a missing folder or a folder, the centroid table with an empty, plain or blank-holding transform name;
+numbers of every kind, names with a blank, a quote or 30 bytes). `irules10` (fixed: `rpr` with each method and with
+NaN, infinity and -0; `rwr` to the read-only folder; `rrx` of short files and a file-information line of 950 bytes,
+with and without it asked for; `rwx` into a missing folder and into `w`; `lrd` of label files with FS-423's space of
+120 bytes, FS-424's count of 0, counts -1, 2^31 - 1, 10^8 (FS-426), a short count (FS-425), an empty file, a header
+alone, a short point line, a first line of 1,101 bytes; a subject without `SUBJECTS_DIR`; FS-427's name of 1,100 bytes;
+a missing file and a folder; `lwr` of 400 points to a link to `/dev/full` (FS-428: the write fails) and of a small
+label; `lcp` of 30 points into 3 places (FS-429) and into no label; `lal` of -1 places and with a subject; `lre` of no
+label; `cwr` with `useRealRAS` 2 and into a missing folder; `crd` of a missing `.label` and of a folder with
+`DIAG_SHOW`; `cfp` with voxel sizes 0 (no inverse) and with no points; `atr` with FS-430's name of 120 bytes, an empty
+table read twice, a table file name of 1,100 bytes, `set_atable_from_ctable` of no table and of an empty one; `pss`
+with FS-431's removals and the four writers of an empty set).
+
+### 82.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-11, FS-423, FS-424, FS-426, FS-427, FS-428,
+FS-429, FS-430 or FS-431 (FreeSurfer's result there is memory it never wrote, a crash or the machine's memory). Every
+other line is compared in both modes: the result, every printed field of every label (its places' floats bit for bit),
+matrix, point and table, `errno`, `Gerror`, every message byte for byte (the C-style errors with their NUL byte under
+`reproduce`, FS-01, `specs/freesurfer-core.md`), the bytes of every written file and the listing of the case folder,
+and the exit status of the calls that end the program. The probe as its own candidate: no unexplained difference in part 10 in either mode (its 1,655
+lines: with `--mode reproduce` 1,651 identical, 3 memory lines (`ilab`), 1 where neither finished; with `--mode fix`
+all 1,655 identical) **(observed**, 2026-12-22, log `oracles/logs/fs-io-probe-r38-final-2026-12-22.log`**)**; the
+whole loop (parts 1 to 10, 21,645 calls) with `--mode reproduce` 21,269 identical, 9 FreeSurfer did not finish, 22
+neither finished, 340 memory lines and 5 others: `irules2`'s `ctr` of FS-189 and one `imat4` line of a version-4
+MATLAB file, whose FreeSurfer result depends on the environment's size (§74.3: a candidate that notes them is
+allowed), and three calls of the candidate's run that reached the alarm (one `itsv`, two `imat4`) while the machine's
+load was 30 to 120 (nine agents at once); with `--mode fix` 21,439 identical, 21 neither finished, 184 memory lines
+and 1 call that reached the alarm (`imatz`, under the same load). Run again at once (log `...-r38-rerun-...`, the load 105 to 160):
+`itsv` and `imat4` with `--mode reproduce` and `imatz` with `--mode fix` have no unexplained line (one `itsv` call
+reached the alarm in both runs: counted as neither finished), and `irules10`'s first pass at its 55 lines gives
+`95687c3d...` **(observed)**. A comparison on a machine this loaded can meet the alarm on any group; such lines are
+run again, never judged.
+
+### 82.4 The defects of part 10 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-12 | a filled point's voxel index beyond `int` (§79) | `specs/freesurfer-core.md`'s rule, noted | FreeSurfer's | compared with `--mode reproduce` |
+| FS-422 | an `.xfm` file with a wrong first line left open (§75) | closed, no notice | closed | nothing visible |
+| FS-423 | a label's space text of 100 bytes or more (§77) | kept whole, noted | the same | allowed in both modes |
+| FS-424 | a count of 0 with point lines (§77) | no point stored, noted | the same | allowed in both modes |
+| FS-425 | fewer point lines than the count (§77) | only the points read, noted | the count kept, the missing points zero | compared with `--mode reproduce` |
+| FS-426 | a count or size beyond the machine's memory (§77, §78) | more than 2^26 refused as a failed allocation | the same | allowed in both modes |
+| FS-427 | names, subjects or `SUBJECTS_DIR` beyond 1,023 bytes (§77, §78) | kept whole, noted | the same | allowed in both modes |
+| FS-428 | a label write that fails closes the stream twice (§78) | closed once, noted | the same | allowed in both modes |
+| FS-429 | a copy into a label with fewer places than the points (§78) | the copy made larger, noted | the same | allowed in both modes |
+| FS-430 | an annotation table's name of 100 bytes or more, a table file name of 1,024 bytes or more (§80) | kept whole, noted | the same | allowed in both modes |
+| FS-431 | a point removed outside the set (§81) | nothing done, noted | the same | allowed in both modes |
+
+### 82.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: labels and control
+points read while being written, other platforms' file errors and messages (Linux's are the reference), a user with
+no name (`unknown user`), the creation time when `FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING` is not set (the
+local time's `%c`), label files of more than 64 MiB, labels of more than 4,096 voxels filled. Golden cases for the
+other platforms are the clean room's own (CLAUDE.md rule 10).
+
+### 82.6 What the replica measured (not part of this plan)
+
+§75 (the replica's probe, `validation/probes/fs-io/`, piece 10): its commands `rpr`, `rwr`, `rrx`, `rwx`, `rrm`
+(subjects absent, empty, with spaces; numbers of every kind: NaN, infinities, -0, subnormal, huge; methods 0, 1, 2 and others;
+`.xfm` files whole or with comments, blank lines, indentation, CR LF, a wrong or indented first line,
+fewer rows, numbers that do not read, trailing blank lines; `register.dat` files whole or short, an
+unknown method; files and folders that do not open). Measured (2026-11-13): seed 13, 710 cases:
+`reproduce` and `fix` identical on all.
 
 The probe's piece 11 (`validation/probes/fs-io/`): `lrd` (`LabelRead` with or without a subject,
 `SUBJECTS_DIR` unset, a folder that does not exist or the subjects' folder, names with and without

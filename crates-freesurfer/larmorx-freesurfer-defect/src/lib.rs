@@ -29,6 +29,7 @@ pub mod segmentation;
 pub mod somevertices;
 pub mod stats;
 pub mod tessellate;
+pub mod topofix;
 pub mod types;
 pub mod unlikelihood;
 pub mod volume;

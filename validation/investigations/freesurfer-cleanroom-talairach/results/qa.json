@@ -1,0 +1,44 @@
+{
+ "full": {
+  "awk_status": 0,
+  "awk": "   75   73   35    6   12    8   10   11    7    8    2    4   0.97565\nTalAviQA:    0.97565\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.97565  atlas_transform_error = 7.3699\n"
+ },
+ "last_block_only": {
+  "awk_status": 0,
+  "awk": "   75   73   35    6   12    8   10   11    7    8    2    4   0.00000\nTalAviQA:    0.00000\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.00000  atlas_transform_error = 7.3699\n"
+ },
+ "first_block_only": {
+  "awk_status": 0,
+  "awk": "   43   26   22   13   19   21    0    0    0    0    0    0   0.00000\nTalAviQA:    0.00000\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.00000  atlas_transform_error = 30.6579\n"
+ },
+ "two_blocks": {
+  "awk_status": 0,
+  "awk": "   75   73   35    6   12    8   10   11    7    8    2    4   0.00000\nTalAviQA:    0.00000\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.00000  atlas_transform_error = 7.3699\n"
+ },
+ "values_doubled": {
+  "awk_status": 0,
+  "awk": "  150  146   70   12   24   16   20   22   14   16    4    8   0.00000\nTalAviQA:    0.00000\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.00000  atlas_transform_error = -38.6051\n"
+ },
+ "no_block": {
+  "awk_status": 0,
+  "awk": "    1    1    1    1    1    1    1    1    1    1    1    1   0.96651\nTalAviQA:    0.96651\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.96651  atlas_transform_error = 48.7889\n"
+ },
+ "empty": {
+  "awk_status": 0,
+  "awk": "    0    0    0    0    0    0    0    0    0    0    0    0   0.00000\nTalAviQA:    0.00000\n",
+  "tal_QC_AZS_status": 0,
+  "tal_QC_AZS": "logfile=talairach_avi.log\neta = 0.00000  atlas_transform_error = 53.3449\n"
+ }
+}

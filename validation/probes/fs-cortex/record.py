@@ -212,9 +212,10 @@ ABOUT = {
             "- The other recorded runs: none.",
             "So the corrected label, dark white matter, is the right one of the program's labels: the voxels "
             "are inside the white matter and three quarters of them are darker than three quarters of it. In "
-            "FreeSurfer's final `aseg.mgz` the next steps make these voxels plain white matter (2); with the "
-            "correction they stay white matter hypointensities (77), 5 % more of them in the glioma's classic "
-            "run (8,279 to 8,729 voxels after this step).",
+            "FreeSurfer's final `aseg.mgz` the next step (`mri_surf2volseg` with the ribbon) has made all of "
+            "these voxels plain white matter (2); it keeps a hypointensity the ribbon calls white matter, so with "
+            "the correction they would stay hypointensities (77). After this step the glioma's classic run has "
+            "8,729 of them instead of 8,279, 5 % more.",
         ],
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
         "threads": "whose surface read and metric properties have OpenMP loops (the relabelling none)",
@@ -364,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
     if about.get("right"):
         lines += ["", "## Whether the correction is right", ""]
         for x in about["right"]:
+            if not x.startswith("- ") and lines[-1]:
+                lines.append("")
             lines += [x, ""] if not x.startswith("- ") else [x]
         lines.pop() if not lines[-1] else None
     lines += [

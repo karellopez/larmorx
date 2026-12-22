@@ -397,11 +397,14 @@ class Harness:
             for _ in range(rounds):
                 for name, d, call in calls:
                     e = {**self.env, **call.env, "OMP_NUM_THREADS": str(n)}
+                    # (a program's own option for its threads: the count timed, on both sides)
+                    args = [str(n) if k and call.args[k - 1] == "--threads" else a
+                            for k, a in enumerate(call.args)]  # fmt: skip
                     for side, argv in sides.items():
                         for o in call.outputs:  # (a program may refuse an output that exists)
                             (d / o).unlink(missing_ok=True)
                         t0 = time.perf_counter()
-                        p = subprocess.run([*argv, *call.args], cwd=d / call.cwd, env=e,
+                        p = subprocess.run([*argv, *args], cwd=d / call.cwd, env=e,
                                            capture_output=True, check=False)  # fmt: skip
                         times[side][name].append(time.perf_counter() - t0)
                         exits_ok &= p.returncode == 0

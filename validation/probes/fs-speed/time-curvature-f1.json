@@ -1,0 +1,74 @@
+{
+ "1": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh white": 9.528130870079622,
+    "ds000005-sub-01-classic lh inflated": 38.067553435917944,
+    "ds000005-sub-01-classic rh white": 3.370262905023992,
+    "ds000005-sub-01-classic rh inflated": 41.62440691306256
+   },
+   "port": {
+    "ds000005-sub-01-classic lh white": 12.305262156995013,
+    "ds000005-sub-01-classic lh inflated": 48.97271493403241,
+    "ds000005-sub-01-classic rh white": 2.489635969977826,
+    "ds000005-sub-01-classic rh inflated": 51.737550240941346
+   }
+  },
+  "total": {
+   "freesurfer": 92.59035412408412,
+   "port": 115.5051633019466
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh white": 2.3678055619820952,
+    "ds000005-sub-01-classic lh inflated": 37.75483729317784,
+    "ds000005-sub-01-classic rh white": 2.5626522779930383,
+    "ds000005-sub-01-classic rh inflated": 34.987373834941536
+   },
+   "port": {
+    "ds000005-sub-01-classic lh white": 2.2813450049143285,
+    "ds000005-sub-01-classic lh inflated": 42.155141555005684,
+    "ds000005-sub-01-classic rh white": 1.8378403449896723,
+    "ds000005-sub-01-classic rh inflated": 48.84182670107111
+   }
+  },
+  "total": {
+   "freesurfer": 77.67266896809451,
+   "port": 95.1161536059808
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh white": 3.511489205993712,
+    "ds000005-sub-01-classic lh inflated": 36.480157892918214,
+    "ds000005-sub-01-classic rh white": 4.97162355016917,
+    "ds000005-sub-01-classic rh inflated": 36.301427262835205
+   },
+   "port": {
+    "ds000005-sub-01-classic lh white": 2.5091864930000156,
+    "ds000005-sub-01-classic lh inflated": 49.32205099798739,
+    "ds000005-sub-01-classic rh white": 2.996662326157093,
+    "ds000005-sub-01-classic rh inflated": 53.470871824072674
+   }
+  },
+  "total": {
+   "freesurfer": 81.2646979119163,
+   "port": 108.29877164121717
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ }
+}

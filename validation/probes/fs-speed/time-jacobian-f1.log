@@ -1,0 +1,8 @@
+mar 22 dic 2026 10:34:43 CET
+load before: 121.55 121.56 109.97 14/1888 1946490
+TOTAL t1: 8 calls; FreeSurfer 14.48 s, port 15.81 s; every call faster False; exits ok True
+TOTAL t4: 8 calls; FreeSurfer 13.42 s, port 14.65 s; every call faster False; exits ok True
+TOTAL t8: 8 calls; FreeSurfer 11.00 s, port 9.86 s; every call faster False; exits ok True
+EXIT 0
+mar 22 dic 2026 10:42:10 CET
+load after: 171.96 141.34 121.55 15/2012 2103762

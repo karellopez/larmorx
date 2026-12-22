@@ -169,6 +169,10 @@ IMG_FORMATS = (0, 1, 2, 3, 6, 35, 36, 50, 4, 99)
 #: or on an empty place (FS-417), whose outcome depends on the machine's memory (FS-420), or overflows
 #: a name buffer (FS-11): allowed in both modes
 BOTH9 = "FS-11,FS-413,FS-414,FS-416,FS-417,FS-418,FS-420"
+#: part 10 (§82): lines where FreeSurfer writes past a label's space (FS-423) or its places (FS-424, FS-429),
+#: allocates a size that depends on the machine's memory (FS-426), overflows a name buffer (FS-11, FS-427,
+#: FS-430), closes a stream twice (FS-428) or removes a point outside a set (FS-431): allowed in both modes
+BOTH10 = "FS-11,FS-423,FS-424,FS-426,FS-427,FS-428,FS-429,FS-430,FS-431"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -4879,6 +4883,670 @@ class Gen:
         return [Batch("irules9", "irules9", alarm3(L), both=BOTH9),
                 Batch("irules9", "irules9-big", big, both=BOTH9, guards=False)]  # fmt: skip
 
+    # -- part 10 (§75 to §81): the registration files' rest, labels, control points, annotation
+    #    tables, point sets
+    NUMS10: ClassVar[list[str]] = [
+        "1",
+        "0",
+        "-1",
+        "0.5",
+        "2.5",
+        "-0.25",
+        "128",
+        "3e1",
+        "1e-3",
+        "-7.125",
+        "100.0001",
+    ]
+    ODD10: ClassVar[list[str]] = ["nan", "-nan", "inf", "-inf", "-0", "1e40", "1e-50", "0x1p3", "x", "1.5e", "+2", ".5",
+                                  "1,5", "3000000000"]  # fmt: skip
+    FB10: ClassVar[list[float]] = [0.0, -0.0, 1.0, -1.0, 0.5, 2.5, 1e-45, 3.4e38, 1e30, 123.456, -7.25, 1e-7,
+                                   float("inf"), float("-inf"), float("nan")]  # fmt: skip
+
+    def num10(self, r: random.Random, odd: float = 0.08) -> str:
+        return r.choice(self.ODD10) if r.random() < odd else r.choice(self.NUMS10)
+
+    def f10(self, r: random.Random) -> str:
+        """A float's bits: a chosen value, now and then random bits."""
+        if r.random() < 0.15:
+            return f"{r.getrandbits(32):08x}"
+        return f"{to_f32bits(r.choice(self.FB10)):08x}"
+
+    def d10(self, r: random.Random) -> str:
+        """A double's bits: a chosen value (some with digits beyond float), now and then random bits."""
+        k = r.random()
+        if k < 0.1:
+            return f"{r.getrandbits(64):016x}"
+        if k < 0.4:
+            return f"{f64bits(round(r.uniform(-300, 300), r.choice([0, 1, 3, 6, 9]))):016x}"
+        return f"{f64bits(r.choice([*self.FB10, 1 / 3, 1e300, -1e-300, 5e-324, 0.1])):016x}"
+
+    def mat10(self, r: random.Random) -> str:
+        """A 4 x 4 float matrix (now and then 3 x 4 or 5 x 4: the functions read the first three rows'
+        four numbers, which a smaller matrix does not hold)."""
+        k = r.random()
+        rows, cols = (4, 4) if k > 0.1 else r.choice([(3, 4), (5, 4)])
+        if r.random() < 0.5:
+            vals = [to_f32bits(v) for v in (1, 0, 0, r.uniform(-9, 9), 0, 1, 0, r.uniform(-9, 9), 0, 0, 1,
+                                            r.uniform(-9, 9), 0, 0, 0, 1)]  # fmt: skip
+            vals = (vals + [0] * 20)[: rows * cols]
+        else:
+            vals = [int(self.f10(r), 16) for _ in range(rows * cols)]
+        return mtok(rows, cols, vals)
+
+    def subj10(self, r: random.Random) -> str:
+        return r.choice(
+            [
+                "null",
+                xs(b""),
+                xs(b"bert"),
+                xs(b"my subj"),
+                xs(b"s" * 300),
+                xs(b"a\tb"),
+                xs(b"fsaverage"),
+            ]
+        )
+
+    def wname10(self, r: random.Random, base: str, missing: bool = True) -> tuple[str, list[str]]:
+        """A file name to write: in w (folders made or not), or a place that does not open."""
+        k = r.random()
+        if k < 0.75 or not missing:
+            return xs(f"w/{base}".encode()), ["-"]
+        return xs(r.choice(["w/missing/" + base, "ro/" + base, "w", "d", "nr", ""]).encode()), ["-"]
+
+    def mni_text(self, r: random.Random) -> bytes:
+        """An .xfm file as §75's reader takes it: the first line, file information, a linear transform's
+        last three lines; comments, blank lines, indentation, CR LF, short or unreadable numbers."""
+        first = r.choice([b"MNI Transform File", b"MNI Transform File", b"MNI Transform File ", b"  MNI Transform File",
+                          b"MNI Transform Fil", b"mni transform file", b"MNI Transform File # x", b"",
+                          b"MNI Transform FileXYZ"])  # fmt: skip
+        lines = [first]
+        if r.random() < 0.3:
+            lines.append(r.choice([b"% a comment", b"# note", b"", b"   "]))
+        if r.random() < 0.8:
+            lines.append(
+                r.choice(
+                    [
+                        b"%Thu Oct 10 info",
+                        b"% fileinfo text",
+                        b"info # cut",
+                        b"x" * r.randint(1, 1200),
+                    ]
+                )
+            )
+        lines += [b"", b"Transform_Type = Linear;", b"Linear_Transform ="]
+        nrows = r.choice([3, 3, 3, 3, 2, 4, 1])
+        for i in range(nrows):
+            vals = [self.num10(r, 0.06) for _ in range(4)]
+            if r.random() < 0.1:
+                vals = vals[: r.randint(1, 3)]
+            row = " ".join(vals)
+            if i == nrows - 1:
+                row += r.choice([";", ";", " ;", ""])
+            if r.random() < 0.1:
+                row = "  " + row
+            lines.append(row.encode())
+        if r.random() < 0.1:
+            lines += [b""] * r.randint(1, 3)
+        if r.random() < 0.05:
+            lines.append(b"1 2 3 4 5 6 7 8 9 10 11 12")
+        sep = b"\r\n" if r.random() < 0.1 else b"\n"
+        t = sep.join(lines)
+        if r.random() < 0.85:
+            t += sep
+        if r.random() < 0.05:
+            t = t[: r.randrange(len(t) + 1)]
+        return t
+
+    def ireg10(self) -> list[Batch]:
+        """§75: register.dat files printed and written, .xfm files read and written (MINC's form), register.dat
+        files read as matrices."""
+        r = self.rng("ireg10")
+        L = []
+        for _ in range(300):
+            k = r.random()
+            ip, bp, it = (self.f10(r) for _ in range(3))
+            meth = r.choice([0, 1, 2, 2, 3, -1, 7])
+            if k < 0.25:
+                L.append(f"rpr {self.subj10(r)} {ip} {bp} {it} {self.mat10(r)} {meth}")
+            elif k < 0.4:
+                nm, _ = self.wname10(r, r.choice(["register.dat", "r.txt"]))
+                L.append(f"rwr {nm} {self.subj10(r)} {ip} {bp} {it} {self.mat10(r)} {meth} -")
+            elif k < 0.75:
+                nm = r.choice(["w/t.xfm", "w/t.xfm", "w/t.XFM", "w/t"])
+                if r.random() < 0.08:
+                    L.append(
+                        f"rrx {xs(r.choice(['w/missing.xfm', 'w', 'nr', 'd']).encode())} {r.choice([0, 1])} -"
+                    )
+                    continue
+                F = self._sized(self.fent("F", nm, 0, {0: self.mni_text(r)}))
+                L.append(f"rrx {xs(nm.encode())} {r.choice([0, 1, 1])} {F}")
+            elif k < 0.85:
+                nm, _ = self.wname10(r, "o.xfm")
+                info = r.choice(["null", xs(b"info"), xs(b""), xs(b"a b\tc"), xs(b"%" * 3)])
+                L.append(f"rwx {nm} {self.mat10(r)} {info} -")
+            else:
+                nm = r.choice(["w/register.dat", "w/register.dat", "w/missing.dat"])
+                F = (
+                    "-"
+                    if nm == "w/missing.dat"
+                    else self._sized(self.fent("F", nm, 0, {0: self.reg_text(r)}))
+                )
+                L.append(f"rrm {xs(nm.encode())} {F}")
+        return [Batch("ireg10", "ireg10", alarm3(L), both=BOTH10)]
+
+    def label_text(self, r: random.Random) -> bytes:
+        """A label file (§77): a first line of every form, a count right, too large, too small, 0,
+        negative or not a number, point lines with tabs, comments, extra or missing fields, numbers of
+        every kind, CR LF, a last line without its newline."""
+        k = r.random()
+        if k < 0.5:
+            sp = r.choice(
+                [
+                    "TkReg",
+                    "scanner",
+                    "voxel",
+                    "TkReg voxel",
+                    "scanner_ras",
+                    "",
+                    "x" * r.randint(90, 99),
+                ]
+            )
+            first = f"#!ascii label lab , from subject bert vox2ras={sp}"
+        elif k < 0.7:
+            first = "#!ascii label  , from subject  vox2ras=TkReg"
+        elif k < 0.8:
+            first = r.choice(["# label from scanner coordinates", "#!ascii label", "", "#"])
+        else:
+            first = r.choice(
+                [
+                    "#!ascii label vox2ras=",
+                    "#!ascii vox2ras=scanner",
+                    "#!ascii label x vox2ras=voxel  ",
+                ]
+            )
+        npts = r.choice([0, 1, 2, 3, 5, 8, 12])
+        pts = []
+        for _ in range(npts):
+            vals = [str(r.choice([0, 1, 5, 17, -1, 123456, 2**31 + 5]))] + [
+                self.num10(r) for _ in range(4)
+            ]
+            if r.random() < 0.08:
+                vals = vals[: r.randint(0, 4)]
+            if r.random() < 0.05:
+                vals.append("9")
+            sep = r.choice(["  ", " ", "\t", "  "])
+            line = sep.join(vals)
+            if r.random() < 0.05:
+                line = "  " + line
+            if r.random() < 0.05:
+                line += " # c"
+            pts.append(line)
+            if r.random() < 0.04:
+                pts.append(r.choice(["# comment", "", "   "]))
+        cnt = r.random()
+        if cnt < 0.65:
+            count = str(npts)
+        elif cnt < 0.8:
+            count = str(npts + r.choice([1, 2, 5]))
+        elif cnt < 0.9:
+            count = str(max(0, npts - r.choice([1, 2])))
+        else:
+            count = r.choice(["0", "-1", "x", "", "3 extra", "  4", "2147483647"])
+        lines = [first, count, *pts]
+        sep = b"\r\n" if r.random() < 0.06 else b"\n"
+        t = sep.join(x.encode() for x in lines)
+        if r.random() < 0.85:
+            t += sep
+        return t
+
+    def ilab(self) -> list[Batch]:
+        """§77: labels read by name (with and without a subject, SUBJECTS_DIR set, unset or wrong; names
+        with and without .label in any case, folders, missing files), the subject's talairach.xfm whole,
+        broken or absent."""
+        r = self.rng("ilab")
+        L = []
+        for _ in range(400):
+            text = self.label_text(r)
+            subj = r.random() < 0.3
+            files = []
+            if subj:
+                s = r.choice(["bert", "bert", "s1"])
+                stem = r.choice(["lh.a", "lh.a", "x", "lh.a.label"])
+                fname = f"w/subjects/{s}/label/{stem.split('.label')[0]}.label"
+                files += [self.fent("D", "w/subjects"), self.fent("D", f"w/subjects/{s}"),
+                          self.fent("D", f"w/subjects/{s}/label")]  # fmt: skip
+                if r.random() < 0.9:
+                    files.append(self._sized(self.fent("F", fname, 0, {0: text})))
+                if r.random() < 0.5:
+                    files += [
+                        self.fent("D", f"w/subjects/{s}/mri"),
+                        self.fent("D", f"w/subjects/{s}/mri/transforms"),
+                    ]
+                    x = self.mni_text(r) if r.random() < 0.3 else (
+                        b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n"
+                        + r.choice([b"1 0 0 1\n0 1 0 2\n0 0 1 3;\n", b"2 0 0 0\n0 2 0 0\n0 0 2 0;\n",
+                                    b"0 0 0 0\n0 0 0 0\n0 0 0 0;\n"]))  # fmt: skip
+                    files.append(
+                        self._sized(
+                            self.fent(
+                                "F", f"w/subjects/{s}/mri/transforms/talairach.xfm", 0, {0: x}
+                            )
+                        )
+                    )
+                sd = r.choice(["fx" + b"w/subjects".hex(), "fx" + b"w/subjects".hex(), "null", xs(b"w/subjects"),
+                               xs(b"w/nowhere")])  # fmt: skip
+                L.append(f"lrd {xs(s.encode())} {xs(stem.encode())} {sd} {','.join(files)}")
+            else:
+                nm = r.choice(
+                    ["w/a.label", "w/a.label", "w/a", "w/a.LABEL", "w/b.label.txt", "w/d/a.label"]
+                )
+                on_disk = nm if nm.lower().endswith(".label") or ".label" in nm else nm + ".label"
+                if nm == "w/d/a.label":
+                    files.append(self.fent("D", "w/d"))
+                if r.random() < 0.08:
+                    files.append(self.fent("D", on_disk))
+                elif r.random() < 0.95:
+                    files.append(self._sized(self.fent("F", on_disk, 0, {0: text})))
+                sd = r.choice(["null", "fx" + b"w".hex()])
+                L.append(
+                    f"lrd {r.choice(['null', 'null', xs(b'')])} {xs(nm.encode())} {sd} {','.join(files) or '-'}"
+                )
+        return [Batch("ilab", "ilab", alarm3(L), both=BOTH10)]
+
+    def lab10(
+        self,
+        r: random.Random,
+        maxp: int | None = None,
+        npts: int | None = None,
+        sj: bytes | None = None,
+    ) -> str:
+        """A label given (README.md, "Commands of part 10"): up to 90 places, deleted flags, vertices -1 to 6,
+        coordinates that differ by FLT_EPSILON or half of it, NaN, infinities, -0."""
+        maxp = r.choice([0, 1, 2, 3, 5, 8, 12, 30, 90]) if maxp is None else maxp
+        npts = r.randint(0, maxp) if npts is None else npts
+        base = [r.choice([0.0, 1.0, 2.5, -3.0]) for _ in range(3)]
+        places = []
+        for _ in range(maxp):
+            vno = r.choice([-1, -1, 0, 1, 2, 3, 4, 5, 6])
+            if r.random() < 0.4:
+                xyz = [
+                    to_f32bits(b + r.choice([0, 0, 2**-23, 2**-24, -(2**-23), 1e-9, 0.5]))
+                    for b in base
+                ]
+            else:
+                xyz = [int(self.f10(r), 16) for _ in range(3)]
+            places.append(
+                f"{vno}/{xyz[0]:08x}/{xyz[1]:08x}/{xyz[2]:08x}/{r.choice([0, 0, 3, -2])}/{r.choice([0, 1])}/"
+                f"{r.choice([0, 7])}/{r.choice([0, 0, 0, 1, 2])}/{self.f10(r)}"
+            )
+        vli = (
+            "-"
+            if r.random() < 0.8 or maxp == 0
+            else "i" + ":".join(str(r.choice([-1, 0, 1, 5])) for _ in range(maxp))
+        )
+        nm = r.choice([b"lab", b"", b"lh.cortex", b"n" * 200, b"a b"])
+        sj = r.choice([b"", b"bert", b"s 1"]) if sj is None else sj
+        sp = r.choice([b"TkReg", b"scanner", b"", b"voxel", b"v" * 99])
+        avg = f"{f64bits(r.choice([0.0, 1.5, -2.0])):016x}"
+        return (f"L{maxp},{npts},{r.choice([0, 1, 2, 3])},{xs(nm)},{xs(sj)},{xs(sp)},{avg},{vli}"
+                + "".join("," + p for p in places))  # fmt: skip
+
+    def ilabw(self) -> list[Batch]:
+        """§78: labels written to every name form, allocated, reallocated, copied, their duplicates
+        marked, their vertices looked up."""
+        r = self.rng("ilabw")
+        L = []
+        for _ in range(300):
+            k = r.random()
+            if k < 0.3:
+                nm = r.choice(["w/o", "w/o.label", "w/o.LABEL", "w/o.Label", "w/o.txt", "o", "lh.x", "w/missing/o",
+                               "ro/o", "w/o.label.label"])  # fmt: skip
+                lab = self.lab10(
+                    r, sj=b"bert" if nm in ("o", "lh.x") and r.random() < 0.5 else None
+                )
+                files = "-"
+                sd = r.choice(["null", "fx" + b"w/subjects".hex()])
+                if r.random() < 0.5:
+                    files = ",".join([self.fent("D", "w/subjects"), self.fent("D", "w/subjects/bert"),
+                                      self.fent("D", "w/subjects/bert/label")])  # fmt: skip
+                L.append(f"lwr {lab} {xs(nm.encode())} {sd} {files}")
+            elif k < 0.45:
+                n = r.choice([0, 1, 3, 10, 90, -1])
+                subj = r.choice(["null", xs(b""), xs(b"bert")])
+                L.append(f"lal {n} {subj} {r.choice(['null', xs(b'nm'), xs(b'n' * 1100)])} "
+                         f"{r.choice(['null', 'fx' + b'w'.hex()])}")  # fmt: skip
+            elif k < 0.55:
+                lab = "null" if r.random() < 0.1 else self.lab10(r)
+                L.append(f"lre {lab} {r.choice([0, 1, 2, 5, 12, 40, 95])}")
+            elif k < 0.7:
+                src = self.lab10(r)
+                dst = (
+                    "null"
+                    if r.random() < 0.4
+                    else self.lab10(r, maxp=r.choice([30, 90]), npts=r.randint(0, 5))
+                )
+                L.append(f"lcp {src} {dst} {r.choice(['null', 'fx' + b'w'.hex()])}")
+            elif k < 0.85:
+                pre = "+gdiag=40 " if r.random() < 0.2 else ""
+                L.append(f"{pre}ldu {self.lab10(r)}")
+            else:
+                L.append(
+                    f"lhv {self.lab10(r)} "
+                    + " ".join(str(r.choice([-1, 0, 1, 3, 6, 7])) for _ in range(r.randint(1, 5)))
+                )
+        return [Batch("ilabw", "ilabw", alarm3(L), both=BOTH10)]
+
+    def ctl_text(self, r: random.Random) -> bytes:
+        """A control-point file (§79): points, info, numpoints, useRealRAS lines of every form, long lines."""
+        lines = []
+        for _ in range(r.randint(0, 8)):
+            k = r.random()
+            if k < 0.7:
+                vals = [self.num10(r) for _ in range(r.choice([3, 3, 3, 2, 4]))]
+                lines.append(r.choice([" ", "  ", "\t"]).join(vals))
+            elif k < 0.8:
+                lines.append(r.choice(["info", "numpoints 3", "# c", "", "  "]))
+            else:
+                lines.append(r.choice(["useRealRAS 1", "useRealRAS 0", "useRealRAS 2", "useRealRAS", "useRealRAS x",
+                                       "useRealRAS -1", "  useRealRAS 1", "UseRealRAS 1", "useRealRAS 1 2"]))  # fmt: skip
+        if r.random() < 0.05:
+            lines.append("1 2 " + "3" * r.randint(190, 260))
+        sep = b"\r\n" if r.random() < 0.06 else b"\n"
+        t = sep.join(x.encode() for x in lines)
+        if lines and r.random() < 0.85:
+            t += sep
+        return t
+
+    def pts10(self, r: random.Random, n: int) -> str:
+        if n == 0:
+            return "-"
+        return "p" + ";".join("/".join(self.d10(r) for _ in range(3)) for _ in range(n))
+
+    def ictl(self) -> list[Batch]:
+        """§79: control-point files read (and .label files of any case), written with every useRealRAS,
+        points filled into small volumes of four types and several geometries."""
+        r = self.rng("ictl")
+        L = []
+        for _ in range(300):
+            k = r.random()
+            if k < 0.45:
+                pre = "+gdiag=40 " if r.random() < 0.2 else ""
+                nm = r.choice(
+                    [
+                        "w/c.dat",
+                        "w/c.dat",
+                        "w/c.txt",
+                        "w/c",
+                        "w/c.label",
+                        "w/c.LABEL",
+                        "w/c.d.label",
+                    ]
+                )
+                text = self.label_text(r) if nm.lower().endswith(".label") else self.ctl_text(r)
+                if r.random() < 0.06:
+                    L.append(
+                        f"{pre}crd {xs(r.choice(['w/missing.dat', 'w', 'nr', 'd', 'w/m.label']).encode())} -"
+                    )
+                    continue
+                F = self._sized(self.fent("F", nm, 0, {0: text}))
+                L.append(f"{pre}crd {xs(nm.encode())} {F}")
+            elif k < 0.7:
+                pre = "+gdiag=40 " if r.random() < 0.2 else ""
+                n = r.choice([0, 1, 2, 5])
+                nm, _ = self.wname10(r, "o.dat")
+                real = r.choice([0, 1, 1, 2, -1, 1000000])
+                L.append(f"{pre}cwr {self.pts10(r, n)} {r.randint(0, n)} {real} {nm} -")
+            else:
+                w, h, d = (r.choice([1, 2, 3, 4, 6]) for _ in range(3))
+                t = r.choice([0, 1, 3, 4])
+                sizes = [f"{to_f32bits(r.choice([1, 1, 2, 0.5, 0, 1.5])):08x}" for _ in range(3)]
+                if r.random() < 0.5:
+                    dirs = [-1, 0, 0, 0, 0, -1, 0, 1, 0]
+                elif r.random() < 0.5:
+                    dirs = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+                else:
+                    pr = r.sample(range(3), 3)
+                    dirs = [0] * 9
+                    for i in range(3):
+                        dirs[3 * i + pr[i]] = r.choice([1, -1])
+                dirs_t = " ".join(f"{to_f32bits(v):08x}" for v in dirs)
+                c = " ".join(f"{to_f32bits(r.choice([0, 0, 1.5, -2, 10])):08x}" for _ in range(3))
+                n = r.choice([0, 1, 2, 3, 5])
+                pts = []
+                for _ in range(n):
+                    pts.append("/".join(f"{f64bits(v):016x}" for v in (
+                        r.choice([r.uniform(-4, 4), float(r.randint(-3, 3)), float("nan")]) for _ in range(3))))  # fmt: skip
+                pt = "-" if n == 0 else "p" + ";".join(pts)
+                fill = r.choice([0, 0, 1, 7, 127, 255, 300, -5])
+                L.append(f"cfp {w} {h} {d} {t} {r.randint(0, 255)} {' '.join(sizes)} {dirs_t} {c} {fill} {r.randint(0, n)} "
+                         f"{r.choice([0, 1])} {pt}")  # fmt: skip
+        return [Batch("ictl", "ictl", alarm3(L), both=BOTH10)]
+
+    def atable_text(self, r: random.Random) -> bytes:
+        """An annotation table file (§80): index, name, red, green, blue, a sixth column; short lines,
+        comments, blank lines, long names."""
+        lines = []
+        for i in range(r.randint(0, 10)):
+            k = r.random()
+            if k < 0.75:
+                nm = r.choice(["unknown", "ctx-lh-a", "Left-Cortex", "x", "n" * r.randint(1, 40)])
+                vals = [str(r.choice([i, i, i + 1, 0, -1, 1000])), nm] + [str(r.choice([0, 20, 255, 256, -1, 2**24]))
+                                                                         for _ in range(3)]  # fmt: skip
+                if r.random() < 0.85:
+                    vals.append(r.choice(["0", "255", "x"]))
+                if r.random() < 0.08:
+                    vals = vals[: r.randint(1, 4)]
+                lines.append(r.choice([" ", "\t", "  "]).join(vals))
+            else:
+                lines.append(r.choice(["# comment", "", "   ", "#"]))
+        sep = b"\r\n" if r.random() < 0.05 else b"\n"
+        t = sep.join(x.encode() for x in lines)
+        if lines and r.random() < 0.85:
+            t += sep
+        return t
+
+    def iatb(self) -> list[Batch]:
+        """§80 and §81: annotation tables read from FREESURFER_HOME (set, unset, without the file), from a
+        table file name, set from colour tables; every lookup and both printers; point sets with every
+        flag, name and number, each writer, get, set, add, clear."""
+        r = self.rng("iatb")
+        L = []
+        for _ in range(300):
+            if r.random() < 0.5:
+                h = r.random()
+                text = self.atable_text(r)
+                home = ("hx" + text.hex() if h < 0.6 else "cx" + text.hex() if h < 0.75 else "-" if h < 0.9
+                        else "null")  # fmt: skip
+                tf = "null"
+                if r.random() < 0.15:
+                    tf = xs(
+                        r.choice(
+                            [
+                                b"h/Simple_surface_labels2009.txt",
+                                b"w/missing.txt",
+                                b"Simple_surface_labels2009.txt",
+                            ]
+                        )
+                    )
+                ops = []
+                for _ in range(r.randint(1, 8)):
+                    k = r.random()
+                    a = r.choice(
+                        [
+                            0,
+                            1,
+                            20,
+                            255,
+                            256,
+                            65536 * 20 + 256 * 20 + 20,
+                            0xFFFFFF,
+                            -1,
+                            r.randint(0, 2**24),
+                        ]
+                    )
+                    i = r.choice([0, 1, 2, 3, 5, -1, 1000])
+                    if k < 0.12:
+                        ops.append("rd")
+                    elif k < 0.18:
+                        ops.append(
+                            "rn:"
+                            + xs(
+                                r.choice(
+                                    [b"Simple_surface_labels2009.txt", b"other.txt", b"h/x.txt"]
+                                )
+                            )
+                        )
+                    elif k < 0.33:
+                        ops.append(f"ai:{a}")
+                    elif k < 0.48:
+                        ops.append(f"ia:{i}")
+                    elif k < 0.6:
+                        ops.append(f"in:{i}")
+                    elif k < 0.72:
+                        ops.append(f"an:{a}")
+                    elif k < 0.8:
+                        ops.append("pt")
+                    elif k < 0.88:
+                        ops.append("pc")
+                    else:
+                        t, _n, _kept = self.table9(r)
+                        ops.append("sc:" + t)
+                L.append(f"atr {home} {tf} {' '.join(ops)}")
+            else:
+                ops = []
+                for _ in range(r.randint(1, 14)):
+                    k = r.random()
+                    n = r.choice([0, 1, 2, -1, 5])
+                    nm = r.choice([b"", b"", b"Left-Hippocampus", b"a b", b'q"uote', b"x" * 30])
+                    if k < 0.25:
+                        ops.append("ad:" + ":".join(self.d10(r) for _ in range(4)))
+                    elif k < 0.45:
+                        ops.append(
+                            "ap:"
+                            + ":".join(self.d10(r) for _ in range(4))
+                            + f":{r.choice([0, 1, 17, -3, 1000])}:{r.choice([0, 0, 3, -1])}:{xs(nm)}"
+                        )
+                    elif k < 0.5:
+                        ops.append(f"st:{n}:" + ":".join(self.d10(r) for _ in range(4)))
+                    elif k < 0.55:
+                        ops.append(
+                            f"sp:{n}:"
+                            + ":".join(self.d10(r) for _ in range(4))
+                            + f":{r.choice([0, 2])}:{r.choice([0, 4])}:{xs(nm)}"
+                        )
+                    elif k < 0.62:
+                        ops.append(f"gt:{n}")
+                    elif k < 0.65:
+                        ops.append("np")
+                    elif k < 0.67:
+                        ops.append("cl")
+                    elif k < 0.71:
+                        ops.append(f"zc:{r.choice([0, 1])}")
+                    elif k < 0.75:
+                        ops.append(f"zi:{r.choice([0, 1])}")
+                    elif k < 0.77:
+                        ops.append("vs:" + xs(r.choice([b"tkreg", b"", b"scanner_ras"])))
+                    elif k < 0.82:
+                        ops.append(r.choice(["pr", "pc"]))
+                    else:
+                        w = r.choice(["sv", "sc", "wc", "wt"])
+                        f = r.choice(["", "", "", xs(b"w/missing/o"), xs(b"d")])
+                        ops.append(
+                            f"{w}:{f}"
+                            + (
+                                f":{xs(r.choice([b'', b'reg.lta', b'a b.lta']))}"
+                                if w == "wt"
+                                else ""
+                            )
+                        )
+                L.append("pss " + " ".join(ops))
+        return [Batch("iatb", "iatb", alarm3(L), both=BOTH10)]
+
+    def irules10(self) -> list[Batch]:
+        """Fixed cases of §75 to §81, and the defects FS-422 to FS-431 (FreeSurfer's undefined cases
+        allowed in both modes)."""
+        L = []
+        lab = self.fent
+        good = b"#!ascii label lab , from subject bert vox2ras=TkReg\n2\n5  1.000  2.000  3.000 0.5\n7  0  0  0 0\n"
+        # §75: methods, subjects, a file that does not open, the fileinfo at the end of a short file
+        m4 = mtok(4, 4, [to_f32bits(v) for v in (1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 3, 0, 0, 0, 1)])
+        for meth in (0, 1, 2, 3, -1):
+            L.append(f"rpr {xs(b'bert')} 3f800000 3f800000 3f800000 {m4} {meth}")
+        L.append(f"rpr null 7fc00000 ff800000 80000000 {m4} 2")
+        L.append(f"rwr {xs(b'ro/r.dat')} {xs(b's')} 3f800000 3f800000 3f800000 {m4} 2 -")
+        for t in (b"MNI Transform File\n", b"MNI Transform File\n%info\n", b"MNI Transform File\n%info\n1 0 0 1\n0 1 0 2\n0 0 1 3;\n",
+                  b"MNI Transform File\nLinear_Transform =\n1 0 0 1\n0 1 0 2\n0 0 1 3;\n\n\n",
+                  b"MNI Transform File\n" + b"x" * 950 + b"\n1 0 0 1\n0 1 0 2\n0 0 1 3;\n"):  # fmt: skip
+            for want in (0, 1):
+                L.append(
+                    f"rrx {xs(b'w/t.xfm')} {want} {self._sized(lab('F', 'w/t.xfm', 0, {0: t}))}"
+                )
+        L.append(f"rwx {xs(b'w/missing/o.xfm')} {m4} null -")
+        L.append(f"rwx {xs(b'w/o.xfm')} {m4} null -")
+        # §77: SUBJECTS_DIR unset with a subject; a count of 0, negative, huge (FS-426), short (FS-425),
+        # a space of 100 bytes or more (FS-423), names longer than 1,023 bytes (FS-427)
+        sd = "fx" + b"w".hex()
+        for text in (good, b"#!ascii label\n0\n5 1 2 3 0\n6 1 2 3 0\n", b"#!ascii label\n-1\n", b"#!ascii label\n5\n1 0 0 0 0\n",
+                     b"#!ascii label\n2147483647\n1 0 0 0 0\n", b"#!ascii label\n100000000\n1 0 0 0 0\n",
+                     b"#!ascii label vox2ras=" + b"v" * 120 + b"\n1\n1 0 0 0 0\n", b"", b"#!ascii label\n",
+                     b"#!ascii label\n1\n1 2 3\n", b"#" + b"x" * 1100 + b"\n1\n1 0 0 0 0\n"):  # fmt: skip
+            L.append(
+                f"lrd null {xs(b'w/a.label')} null {self._sized(lab('F', 'w/a.label', 0, {0: text}))}"
+            )
+        L.append(f"lrd {xs(b'bert')} {xs(b'lh.a')} null -")
+        # a subject's talairach.xfm whose first linear transform reads and whose second does not: no
+        # forward transform, the first one's inverse (§77 step 5)
+        xfm2 = (b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n 2 0 0 1\n 0 2 0 2\n 0 0 2 3;\n"
+                b"Transform_Type = Linear;\nLinear_Transform =\n 1 0 0 x")  # fmt: skip
+        sub = [lab("D", "w/s"), lab("D", "w/s/b"), lab("D", "w/s/b/label"), lab("D", "w/s/b/mri"),
+               lab("D", "w/s/b/mri/transforms")]  # fmt: skip
+        sub.append(
+            self._sized(lab("F", "w/s/b/label/a.label", 0, {0: b"#!ascii label\n1\n1 0 0 0 0\n"}))
+        )
+        sub.append(self._sized(lab("F", "w/s/b/mri/transforms/talairach.xfm", 0, {0: xfm2})))
+        L.append(f"lrd {xs(b'b')} {xs(b'a')} fx{b'w/s'.hex()} {','.join(sub)}")
+        L.append(f"lrd null {xs(b'w/' + b'n' * 1100 + b'.label')} null -")
+        L.append(f"lrd null {xs(b'w/missing')} {sd} -")
+        L.append(f"lrd null {xs(b'd')} null -")
+        # §78: FS-428 (a write that fails: a link to /dev/full), FS-429 (a copy into fewer places)
+        big = self.lab10(random.Random("irules10:big"), maxp=400, npts=400)
+        L.append(
+            f"lwr {big} {xs(b'w/full.label')} null L{b'w/full.label'.hex()}:{b'/dev/full'.hex()}"
+        )
+        L.append(f"lwr {self.lab10(random.Random('irules10:a'), 3, 2)} {xs(b'w/a')} null -")
+        L.append(
+            f"lcp {self.lab10(random.Random('irules10:s'), 30, 30)} {self.lab10(random.Random('irules10:d'), 3, 1)} null"
+        )
+        L.append(f"lcp {self.lab10(random.Random('irules10:s2'), 3, 2)} null null")
+        L.append(f"lal -1 null {xs(b'n')} null")
+        L.append(f"lal 2 {xs(b'bert')} null null")
+        L.append("lre null 4")
+        # §79: a useRealRAS that is not 0 or 1, a folder, a .label that does not read; MRIfillPoints with a
+        # voxel size of 0 (no inverse)
+        L.append(f"cwr p3ff0000000000000/4000000000000000/4008000000000000 1 2 {xs(b'w/o.dat')} -")
+        L.append(f"cwr - 0 0 {xs(b'w/missing/o.dat')} -")
+        L.append(f"crd {xs(b'w/m.label')} -")
+        L.append(f"+gdiag=40 crd {xs(b'd')} -")
+        zero = "00000000 00000000 00000000"
+        one = " ".join(f"{to_f32bits(v):08x}" for v in (-1, 0, 0, 0, 0, -1, 0, 1, 0))
+        L.append(
+            f"cfp 2 2 2 0 9 {zero} {one} {zero} 0 1 0 p0000000000000000/0000000000000000/0000000000000000"
+        )
+        L.append(f"cfp 2 2 2 0 9 3f800000 3f800000 3f800000 {one} {zero} 0 0 0 -")
+        # §80: FS-430 (a name of 100 bytes or more), the default table file, a table read again
+        L.append(
+            f"atr hx{(b'1 ' + b'n' * 120 + b' 1 2 3 0' + chr(10).encode()).hex()} null rd in:1 pt"
+        )
+        L.append("atr hx null rd rd ai:0 pt")
+        L.append(f"atr null {xs(b'x' * 1100)} rd")
+        L.append(f"atr - null sc:null sc:{self.kt(0, [])} pt")
+        # §81: an index outside the set removed (FS-431), a set of no points written
+        L.append("pss rm:0")
+        L.append("pss ad:0:0:0:0 rm:1 np")
+        L.append("pss sv: sc: wc: wt::x")
+        return [Batch("irules10", "irules10", alarm3(L), both=BOTH10)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -5055,6 +5723,12 @@ GROUPS = [
     "ictw",
     "ictr",
     "irules9",
+    "ireg10",
+    "ilab",
+    "ilabw",
+    "ictl",
+    "iatb",
+    "irules10",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -5068,7 +5742,7 @@ NOTICE = re.compile(rb"^upstream defect (\S+) .*$\n?", re.M)
 LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
 #: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
 #: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
-LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "rrr", "xfm"})
+LICENCE_COMMANDS = frozenset({"mgr", "mrd", "mrh", "mri", "rrm", "rrr", "xfm"})
 
 
 def parse(out: bytes) -> list[bytes]:

@@ -33,11 +33,11 @@
 //! `MRIScorrectTopology` (`larmorx_freesurfer_defect::correct`). With `-diagonly` the program ends
 //! there (status 0) after the three defect files.
 //!
-//! Then each defect retessellated by the genetic search (`-ga`; relay 75 of track C), the corrected
-//! surface finished and written ([`main`]). NOT PORTED YET (relay 75): the greedy search (the
-//! default without `-ga`), the random search, `-mappings`, `-save`/`-movie`, `-add`'s division of
-//! long edges, `FS_DEBUG_PATCH`'s single patch: each ends with `mris_fix_topology: ... is not
-//! ported yet` and status 1.
+//! Then each defect retessellated by the genetic search (`-ga`; relay 75 of track C) or the greedy
+//! one (the default; relay 76), the corrected surface finished, its long edges divided (`-add`, the
+//! default without `-ga`) and written ([`main`]). NOT PORTED YET (relay 76): the random search,
+//! `-mappings`, `-save`/`-movie`, `FS_DEBUG_PATCH`'s single patch: each ends with
+//! `mris_fix_topology: ... is not ported yet` and status 1.
 //!
 //! FreeSurfer runs part of the retessellation's likelihood on OpenMP threads (recon-all passes
 //! `-threads 1`: the result changes with the count); `-threads` sets the run's threads here, with
@@ -65,6 +65,7 @@ use larmorx_freesurfer_core::version::{get_all_info, get_version, handle_version
 use larmorx_freesurfer_defect::correct::{
     Correction, correct_topology, finish_correction, retessellate_defects,
 };
+use larmorx_freesurfer_defect::divide::divide_long_edges;
 use larmorx_freesurfer_defect::optimal::GaStatics;
 use larmorx_freesurfer_defect::types::{
     GENETIC_SEARCH, GREEDY_SEARCH, RANDOM_SEARCH, TopologyParms,
@@ -946,8 +947,9 @@ impl Prepared {
 /// (`MRIScorrectTopology`: [`correct_topology`] to the three defect files, `-diagonly` ending there
 /// with status 0; [`retessellate_defects`]; [`finish_correction`]); then with `noint` (the default)
 /// the intersections removed (`MRISremoveIntersections`); `after topology correction, eno=<x>
-/// (nv=<n>, nf=<n>, ne=<n>, g=<n>)` on standard error; the original positions; with `-add` the long
-/// edges divided (not ported yet); the volume geometry of `wm`; with `-wi` the temporary
+/// (nv=<n>, nf=<n>, ne=<n>, g=<n>)` on standard error; the original positions; with `-add` (the
+/// default without `-ga`) the edges longer than 12, 6, 3 and 1.5 mm divided in turn, each length
+/// until none is left (`MRISdivideLongEdges`); the volume geometry of `wm`; with `-wi` the temporary
 /// (inflated) positions written first; `writing corrected surface to <sdir>/<subject>/<surf
 /// dir>/<hemi>.<out name><suffix>...` (standard error) and the surface written; the orientation
 /// changes marked; on standard output `topology fixing took <m> minutes` (`%2.1f`), `FSRUNTIME@
@@ -1019,11 +1021,12 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     );
     positions::restore_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
     if o.add != 0 {
-        let _ = writeln!(
-            io.err,
-            "{NAME}: the division of long edges (without -noadd or -ga) is not ported yet"
-        );
-        return Err(Fatal::Exit(1));
+        // `for (max_len = 1.5*8 ; max_len > 1 ; max_len /= 2)`: 12, 6, 3 and 1.5 mm
+        let mut max_len = 1.5 * 8.0;
+        while max_len > 1.0 {
+            while divide_long_edges(g, &mut sg, &mut io, &mut mc, max_len)? > 0 {}
+            max_len /= 2.0;
+        }
     }
     get_vol_geom(&mri_wm.vg, &mut mc.vg);
     let sdir = o.sdir.clone();

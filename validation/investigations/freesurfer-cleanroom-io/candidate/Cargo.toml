@@ -1,6 +1,6 @@
 [package]
 name = "fs-io-candidate"
-description = "larmorx's clean room of FreeSurfer's file helpers (larmorx-fs-core's io, parts 1 to 3) behind the commands of the black-box probe fs_io_probe, for comparing them (specs/freesurfer-io.md §9, §18 and §24)"
+description = "larmorx's clean room of FreeSurfer's file helpers (larmorx-fs-core's io and labels, parts 1 to 9) behind the commands of the black-box probe fs_io_probe, for comparing them (specs/freesurfer-io.md §9, §18, §24, §33, §39, §47, §55, §64 and §74)"
 version = "0.0.1"
 edition = "2024"
 license = "Apache-2.0"

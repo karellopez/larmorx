@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Golden cases of fs.io's clean room, parts 1 to 3 (`specs/freesurfer-io.md` §9.5, §18.5 and
-//! §24.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
+//! Golden cases of fs.io's clean room, parts 1 to 5 (`specs/freesurfer-io.md` §9.5, §18.5,
+//! §24.5, §33.5 and §39.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
 //! candidate commands) on seeded arguments, in both defect modes, one SHA-256 per group over every
 //! result line (the printed values, both streams and the notices), recorded on Linux x86-64 and
 //! checked on every platform. Part 2's groups write tags, tables and geometries and read them back
 //! from the file just written (`@o.bin`), and read streams cut at their numbers (§17.1). Part 3's
 //! groups read `.npy` files (NumPy's form, changed), use the two GIFTI helpers and write, parse and
-//! move diffusion gradients (NaN and infinite floats given as their bits).
+//! move diffusion gradients (NaN and infinite floats given as their bits). Part 4's groups name
+//! formats and volumes, identify case files made for the formats' tests (files and folders
+//! only), run the stem helpers and Bruker's check, and probe DICOM files built here. Part 5's
+//! group converts mosaic places, prints `CheckMosaic` and writes `.mat` files.
 //! The commands read and write their files in a temporary folder of their own, which holds the
 //! file `f` and the folder `d` (no file modes, no links: those cases are the probe comparison's,
 //! on Linux); the arguments come from a seeded generator and plain arithmetic (special values
@@ -135,6 +138,86 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "dti.reproduce",
         "337b5d937e36d74ee24308f5df5d02ab26b9bd01d9bfb2752e609e384021e9bb",
+    ),
+    (
+        "fmt4.fix",
+        "8a768c826f788e23c1f3cef4fe9dd255dd14d7d517b6af62587f5fd35992fe7e",
+    ),
+    (
+        "fmt4.reproduce",
+        "8a768c826f788e23c1f3cef4fe9dd255dd14d7d517b6af62587f5fd35992fe7e",
+    ),
+    (
+        "ident4.fix",
+        "e0e0b43babb17233d77ac0c17e18f98c933a9a44af9449f65c48bc0f57bd8e93",
+    ),
+    (
+        "ident4.reproduce",
+        "70f6102e1ad07cb2e4f0f2ad5f4a935a4e4d0f0a39a0866996bd810ad587a02f",
+    ),
+    (
+        "dcm4.fix",
+        "7da2809d415edfa2154bef144498e9e6f01399cc049252b9249872557ac55f05",
+    ),
+    (
+        "dcm4.reproduce",
+        "cac5fae3158ffb8920c508fbcab54c13828bf0bc40c5f0b8840f1121f9ff6deb",
+    ),
+    (
+        "mat5w.fix",
+        "ba7be36ba6e59d99f07fb8e8fef9be64874152805f625b0834af415d300dbb97",
+    ),
+    (
+        "mat5w.reproduce",
+        "927fac89339eb29a2c36cfd90be44b17c93e43cc2f8cf7792129ef26c038c9c6",
+    ),
+    (
+        "mat5r.fix",
+        "6be32742a674357e8453d3278c7ed30778af1b7aef6a8de94e7e50778595dd1a",
+    ),
+    (
+        "mat5r.reproduce",
+        "f271b59987dcd4ffa127edf0c5374f68e195642be9d1038531e35c60f1ea771b",
+    ),
+    (
+        "mgh6.fix",
+        "7ae36ab7dd5bc4ae270ffa3f5ac02e096a30190bcdc10897162376fdd04bcf2e",
+    ),
+    (
+        "mgh6.reproduce",
+        "8c6820853f355bd105376dbaccd8e96536a187df60fd28d8e12bbe80c88f025a",
+    ),
+    (
+        "reg6.fix",
+        "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
+    ),
+    (
+        "reg6.reproduce",
+        "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
+    ),
+    (
+        "bruk7.fix",
+        "d0c209542686530966a89eb2cbd380916ff779fc2b6d80fd58f889af02338d01",
+    ),
+    (
+        "bruk7.reproduce",
+        "929ed508ebf15a19ea1125e80277679dfd9d64ea9bf2f6318836970f045c5a1f",
+    ),
+    (
+        "img8.fix",
+        "43080313b66c076b1e049c2cf6b21490833b2233dc964e3105269f693cd0d0fb",
+    ),
+    (
+        "img8.reproduce",
+        "9895b7848f7e093334a1e4db364de366c0f78e967cdf73c976bcd495441e5d86",
+    ),
+    (
+        "ctab9.fix",
+        "a72e1c5ee451ea619cc03a81d7765044acc0493e04813df6a355668e3a75641a",
+    ),
+    (
+        "ctab9.reproduce",
+        "71a9f71d401c851917000fdaa247c14ac530c3f10bca8b4e266e5b2815f57bf8",
     ),
 ];
 
@@ -1258,6 +1341,1115 @@ fn dti(g: &mut G) -> Vec<String> {
     v
 }
 
+/// Part 4's case entry: a file of `size` zero bytes with `bytes` at `off` (names as hex).
+fn fent(name: &str, size: usize, writes: &[(usize, Vec<u8>)]) -> String {
+    let mut s = format!("F{}:{size}", &io_cmd::hexbytes(name.as_bytes())[1..]);
+    for (off, b) in writes {
+        s.push_str(&format!("+{off}:{}", &io_cmd::hexbytes(b)[1..]));
+    }
+    s
+}
+
+fn dent(name: &str) -> String {
+    format!("D{}", &io_cmd::hexbytes(name.as_bytes())[1..])
+}
+
+const FMT_WORDS: [&str; 24] = [
+    "mgz", "MGH", "nii", "gz", "img", "hdr", "mnc", "Signa", "dicom", "ima", "bshort", "bfloat",
+    "bhdr", "nrrd", "curv", "gii", "npy", "label", "m3z", "ae", "COR", "brik", "lx", "x",
+];
+
+/// §26: the format words, numbers and volume names.
+fn fmt4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for w in FMT_WORDS {
+        v.push(format!("sty {}", io_cmd::hexbytes(w.as_bytes())));
+    }
+    for _ in 0..30 {
+        let n = g.int(0, 8) as usize;
+        let s: Vec<u8> = (0..n)
+            .map(|_| b"aimgnzx.AIMGNZ_\xe9 "[g.int(0, 15) as usize])
+            .collect();
+        v.push(format!("sty {}", io_cmd::hexbytes(&s)));
+    }
+    for t in -3..38 {
+        v.push(format!("tts {t}"));
+    }
+    for _ in 0..40 {
+        let n = g.int(0, 10) as usize;
+        let s: String = (0..n)
+            .map(|_| g.pick(&["a", ".", "@", "#", "/", "m"]))
+            .collect();
+        v.push(format!(
+            "mgvn {} {}",
+            g.int(0, 1),
+            io_cmd::hexbytes(s.as_bytes())
+        ));
+    }
+    v
+}
+
+/// A Data General float (§31) of `k * 1000` for a small integer `k`, big-endian.
+fn dg(k: i64) -> Vec<u8> {
+    if k == 0 {
+        return vec![0; 4];
+    }
+    let s = if k < 0 { 0x8000_0000u32 } else { 0 };
+    let a = k.unsigned_abs() * 1000;
+    // the exponent: the hexadecimal digits of a (a = f / 2^24 * 16^(e - 64), f in 24 bits)
+    let mut digits = 0u32;
+    while a >> (4 * digits) != 0 {
+        digits += 1;
+    }
+    let f = ((u128::from(a) << 24) >> (4 * digits)) as u32 & 0x00ff_ffff;
+    (s | ((64 + digits) << 24) | f).to_be_bytes().to_vec()
+}
+
+/// A file's content for a format kind (one byte changed now and then, or cut).
+fn content4(g: &mut G, kind: &str) -> (usize, Vec<(usize, Vec<u8>)>) {
+    let cut = g.one_in(6);
+    let (size, mut w): (usize, Vec<(usize, Vec<u8>)>) = match kind {
+        "nii" => (400, vec![(344, b"n+1\0".to_vec())]),
+        "nifti1" => (348, vec![(344, b"ni1\0".to_vec())]),
+        "analyze" => (
+            348,
+            vec![
+                (0, 348i32.to_be_bytes().to_vec()),
+                (32, 16384i32.to_be_bytes().to_vec()),
+                (38, b"r".to_vec()),
+            ],
+        ),
+        "genesis" => (64, vec![(0, b"IMGF".to_vec())]),
+        "gelx" => (3232, vec![(3228, b"IMGF".to_vec())]),
+        "minc" => (64, vec![(0, b"CDF\x01".to_vec())]),
+        "nrrd" => (64, vec![(0, b"NRRD0004".to_vec())]),
+        "curv" => (64, vec![(0, vec![0xff, 0xff, 0xff])]),
+        "siemens" => (
+            6000,
+            vec![
+                (5790, b"SL".to_vec()),
+                (5802, b"SP".to_vec()),
+                (5838, b"FoV".to_vec()),
+            ],
+        ),
+        "signa" => {
+            let mut w = vec![
+                (2 * 2697, 256i16.to_be_bytes().to_vec()),
+                (2 * 2698, (g.int(-300, 300) as i16).to_be_bytes().to_vec()),
+                (2 * 2250, vec![0u8, [0x10u8, 0x80][g.int(0, 1) as usize]]),
+            ];
+            for (wd, k) in [
+                (2642, 2000),
+                (2646, 30),
+                (2648, 900),
+                (2699, 1),
+                (2199, 240),
+                (2612, -120),
+                (2614, 95),
+                (2616, -120),
+                (2618, 95),
+                (2620, g.int(-2, 2)),
+                (2622, 95),
+            ] {
+                w.push((2 * wd, dg(k)));
+            }
+            (14336, w)
+        }
+        "text" => (g.int(0, 40) as usize, vec![(0, b"abc NRRD IMGF".to_vec())]),
+        _ => (g.int(0, 400) as usize, Vec::new()),
+    };
+    if g.one_in(5) && !w.is_empty() {
+        let i = g.int(0, w.len() as i64 - 1) as usize;
+        if let Some(b) = w[i].1.first_mut() {
+            *b ^= 0x20;
+        }
+    }
+    (if cut { size / 2 } else { size }, w)
+}
+
+const KINDS4: [&str; 12] = [
+    "nii", "nifti1", "analyze", "genesis", "gelx", "minc", "nrrd", "curv", "siemens", "signa",
+    "text", "zero",
+];
+
+/// §27 to §31: `mri_identify`, the tests, the stem helpers and Bruker's check on portable case
+/// files (files and folders only).
+fn ident4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let exts = [
+        "", ".mgz", ".nii", ".nii.gz", ".mgh.gz", ".img", ".hdr", ".mnc", ".MR", ".ima", ".signa",
+        ".bshort", ".bhdr", ".curv", ".gz", ".nrrd", ".dcm", ".IMG", ".lx", ".ge",
+    ];
+    for _ in 0..120 {
+        let stem = g.pick(&["w/a", "w/b.c", "w/s.d/a", "w/COR-1", "w/I.5"]);
+        let name = format!("{stem}{}", g.pick(&exts));
+        let mut ents = Vec::new();
+        if name.starts_with("w/s.d/") {
+            ents.push(dent("w/s.d"));
+        }
+        if g.one_in(8) {
+            ents.push(dent(&name));
+        } else if !g.one_in(8) {
+            let kind = g.pick(&KINDS4);
+            let (size, w) = content4(g, kind);
+            ents.push(fent(&name, size, &w));
+            if g.one_in(3) {
+                let base = name.rsplit_once('.').map_or(name.as_str(), |(a, _)| a);
+                let kind = g.pick(&["analyze", "nifti1"]);
+                let (size, w) = content4(g, kind);
+                ents.push(fent(&format!("{base}.hdr"), size, &w));
+            }
+        }
+        let case = if ents.is_empty() {
+            "-".to_owned()
+        } else {
+            ents.join(",")
+        };
+        let cmd = if g.one_in(2) {
+            "mid".to_owned()
+        } else {
+            format!(
+                "isx {}",
+                g.pick(&[
+                    "cor", "brik", "siemens", "genesis", "gelx", "analyze", "mnc", "mgh", "bshort",
+                    "sdt", "nifti1", "nii", "nrrd", "curv", "signa", "bruker",
+                ])
+            )
+        };
+        v.push(format!(
+            "{cmd} {} {case}",
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    for _ in 0..60 {
+        let h = g.pick(&[
+            "stem", "ext", "name", "type", "bstem", "bfirst", "bprecs", "bprec",
+        ]);
+        let s = format!(
+            "{}{}",
+            g.pick(&["w/a", "a", "ab", "brainnii", "x.w", "w/a_000"]),
+            g.pick(&[
+                "",
+                ".nii",
+                ".nii.gz",
+                ".mgz",
+                ".bhdr",
+                ".w",
+                "_000.bfloat",
+                "nii"
+            ])
+        );
+        let mut ents = Vec::new();
+        for suf in [".nii", ".mgh", "_000.bshort", "_000.bfloat", ".w"] {
+            if g.one_in(3) {
+                ents.push(fent(&format!("w/a{suf}"), 4, &[(0, b"data".to_vec())]));
+            }
+        }
+        let case = if ents.is_empty() {
+            "-".to_owned()
+        } else {
+            ents.join(",")
+        };
+        v.push(format!("idf {h} {} {case}", io_cmd::hexbytes(s.as_bytes())));
+    }
+    for _ in 0..30 {
+        let mut ents = vec![dent("w/b"), dent("w/b/pdata"), dent("w/b/pdata/1")];
+        for f in [
+            "method",
+            "acqp",
+            "pdata/1/2dseq",
+            "pdata/1/d3proc",
+            "pdata/1/reco",
+        ] {
+            if !g.one_in(4) {
+                ents.push(fent(&format!("w/b/{f}"), 2, &[]));
+            }
+        }
+        let cmd = g.pick(&["idf bruk0", "idf bruk1", "mid", "isx bruker"]);
+        v.push(format!(
+            "{cmd} {} {}",
+            io_cmd::hexbytes(b"w/b"),
+            ents.join(",")
+        ));
+    }
+    v
+}
+
+/// One explicit little-endian DICOM element.
+fn dcm_el(g0: u16, e0: u16, vr: &str, val: &[u8]) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&g0.to_le_bytes());
+    b.extend_from_slice(&e0.to_le_bytes());
+    b.extend_from_slice(vr.as_bytes());
+    if matches!(vr, "OB" | "OW" | "SQ" | "UT" | "UN") {
+        b.extend_from_slice(&[0, 0]);
+        b.extend_from_slice(&(val.len() as u32).to_le_bytes());
+    } else {
+        b.extend_from_slice(&(val.len() as u16).to_le_bytes());
+    }
+    b.extend_from_slice(val);
+    b
+}
+
+/// §32: the DICOM probe on part-10 files (or their data sets alone) with Manufacturers of
+/// several representations, cut or not, with and without debugging.
+fn dcm4(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..50 {
+        let vr = g.pick(&["LO", "LO", "SH", "CS", "US", "UL", "FD", "UN", "OT"]);
+        let val: &[u8] = match g.int(0, 3) {
+            0 => b"SIEMENS ",
+            1 => b"SIEMENS\0",
+            2 => b"GE MEDICAL SYSTEMS",
+            _ => b"SIEM",
+        };
+        let mut ds = dcm_el(0x0008, 0x0016, "UI", b"1.2.840.10008.5.1.4.1.1.4\0");
+        ds.extend(dcm_el(0x0008, 0x0060, "CS", b"MR"));
+        if !g.one_in(6) {
+            ds.extend(dcm_el(0x0008, 0x0070, vr, val));
+        }
+        ds.extend(dcm_el(0x0010, 0x0010, "PN", b"A^B "));
+        let mut meta = dcm_el(0x0002, 0x0001, "OB", b"\0\x01");
+        meta.extend(dcm_el(0x0002, 0x0010, "UI", b"1.2.840.10008.1.2.1\0"));
+        let mut b = vec![0u8; 128];
+        b.extend_from_slice(b"DICM");
+        b.extend(dcm_el(
+            0x0002,
+            0x0000,
+            "UL",
+            &(meta.len() as u32).to_le_bytes(),
+        ));
+        b.extend(meta);
+        b.extend(ds.clone());
+        let mut file = if g.one_in(4) { ds } else { b };
+        if g.one_in(5) {
+            let n = g.int(1, file.len() as i64 - 1) as usize;
+            file.truncate(n);
+        }
+        let case = fent("w/i", file.len(), &[(0, file)]);
+        let q: String = (0..g.int(1, 3)).map(|_| g.pick(&["d", "s", "m"])).collect();
+        let pre = if g.one_in(3) {
+            "+env=FS_DICOM_DEBUG=1 "
+        } else {
+            ""
+        };
+        v.push(format!("{pre}dcm {q} {} {case}", io_cmd::hexbytes(b"w/i")));
+    }
+    v
+}
+
+/// §35 and §36: the mosaics' conversions (sizes of 1 to 12, 0, -1 and -2147483648; whole tiles or
+/// not), `CheckMosaic`, `Matlab_Install_printf`, and the `.mat` writers into `o.mat` (or a missing
+/// folder) of real and complex matrices and float arrays of any bits.
+fn mat5w(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let size = |g: &mut G| -> i64 {
+        if g.one_in(6) {
+            [0, -1, i64::from(i32::MIN), 2147483647][g.int(0, 3) as usize]
+        } else {
+            g.int(1, 12)
+        }
+    };
+    for _ in 0..80 {
+        let (ncv, nrv) = (size(g), size(g));
+        let (ncm, nrm) = if g.one_in(3) {
+            (size(g), size(g))
+        } else {
+            (ncv.wrapping_mul(g.int(1, 6)), nrv.wrapping_mul(g.int(1, 6)))
+        };
+        let k = g.int(0, 1);
+        if g.one_in(2) {
+            let (c, r, s) = (g.int(-1, 12), g.int(-1, 12), g.int(-1, 30));
+            v.push(format!("mvm {c} {r} {s} {ncv} {nrv} {ncm} {nrm} {k}"));
+        } else {
+            let (c, r, nsv) = (g.int(-1, 40), g.int(-1, 40), size(g));
+            v.push(format!("mmv {c} {r} {ncm} {nrm} {ncv} {nrv} {nsv} {k}"));
+        }
+    }
+    v.push("mck".to_owned());
+    v.push("mip".to_owned());
+    for _ in 0..40 {
+        let dest = io_cmd::hexbytes(
+            g.pick(&["o.mat", "o.mat", "o.mat", "missing/o.mat"])
+                .as_bytes(),
+        );
+        let name = g.pick(&["null", "x61", "x", "x6d79766172"]);
+        if g.one_in(2) {
+            let (rows, cols) = (g.int(1, 3), g.int(1, 3));
+            let cplx = g.one_in(3);
+            let n = rows * cols * if cplx { 2 } else { 1 };
+            let el: Vec<String> = (0..n).map(|_| format!("{:08x}", fbit(g))).collect();
+            let k = if cplx { 'c' } else { 'm' };
+            v.push(format!(
+                "mlw {name} {k}{rows}/{cols}/{} {dest}",
+                el.join("/")
+            ));
+        } else {
+            let (rows, cols) = (g.int(-1, 3), g.int(-1, 3));
+            let el: Vec<String> = (0..(rows * cols).max(0))
+                .map(|_| format!("{:08x}", fbit(g)))
+                .collect();
+            let nm = g.pick(&["x", "x62", "x616263"]);
+            let mut line = format!("mfw {nm} {rows} {cols}");
+            for e in el {
+                line.push(' ');
+                line.push_str(&e);
+            }
+            line.push(' ');
+            line.push_str(&dest);
+            v.push(line);
+        }
+    }
+    v
+}
+
+/// A 32-bit number in a byte order.
+fn w32(big: bool, v: i64) -> [u8; 4] {
+    let v = v as u32;
+    if big {
+        v.to_be_bytes()
+    } else {
+        v.to_le_bytes()
+    }
+}
+
+/// A `.mat` data element (small when it fits and `small` allows).
+fn mat_el(big: bool, typ: i64, data: &[u8], small: bool) -> Vec<u8> {
+    let mut b = Vec::new();
+    if small && !data.is_empty() && data.len() <= 4 {
+        b.extend(w32(big, ((data.len() as i64) << 16) | typ));
+    } else {
+        b.extend(w32(big, typ));
+        b.extend(w32(big, data.len() as i64));
+    }
+    b.extend_from_slice(data);
+    b.resize(b.len().next_multiple_of(8), 0);
+    b
+}
+
+/// §37 and §38: `.mat` files of version 4, version 5 and compressed version 5, every number type
+/// in both byte orders, real and complex, short, long and empty names, one to three variables,
+/// some cut or with a byte changed, through every reader.
+fn mat5r(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for k in 0..220 {
+        let big = g.one_in(2);
+        let cplx = g.one_in(4);
+        let (rows, cols) = (g.int(1, 4), g.int(1, 4));
+        let len = [0, 1, 1, 3, 4, 5, 8, 9][g.int(0, 7) as usize];
+        let name: Vec<u8> = (0..len).map(|_| b'a' + g.int(0, 25) as u8).collect();
+        let size_of = |typ: i64| match typ {
+            9 => 8,
+            5..=7 => 4,
+            3 | 4 => 2,
+            _ => 1,
+        };
+        let count = (rows * cols) as usize;
+        let part = |g: &mut G, typ: i64| -> Vec<u8> {
+            let mut b = Vec::new();
+            for _ in 0..count {
+                let mut one = match size_of(typ) {
+                    8 => {
+                        let f = f32::from_bits(fbit(g));
+                        // a double from a single's bits: a NaN keeps no payload here
+                        let d = if f.is_nan() { f64::NAN } else { f64::from(f) };
+                        d.to_bits().to_be_bytes().to_vec()
+                    }
+                    4 if typ == 7 => fbit(g).to_be_bytes().to_vec(),
+                    n => (0..n).map(|_| g.int(0, 255) as u8).collect(),
+                };
+                if !big {
+                    one.reverse();
+                }
+                b.extend(one);
+            }
+            b
+        };
+        let mut file = Vec::new();
+        if k % 3 == 0 {
+            for _ in 0..g.int(1, 3) {
+                let code = g.int(0, 5);
+                let typ = [9, 7, 5, 3, 4, 2][code as usize];
+                let thousands = if big { 1000 } else { 0 };
+                for w in [
+                    thousands + 10 * code,
+                    rows,
+                    cols,
+                    i64::from(cplx),
+                    i64::from(len) + 1,
+                ] {
+                    file.extend(w32(big, w));
+                }
+                file.extend_from_slice(&name);
+                file.push(0);
+                for _ in 0..if cplx { 2 } else { 1 } {
+                    file.extend(part(g, typ));
+                }
+            }
+        } else {
+            let typ = [1, 2, 3, 4, 5, 6, 7, 9][g.int(0, 7) as usize];
+            let mut flags = w32(big, 6 + if cplx { 0x800 } else { 0 }).to_vec();
+            flags.extend([0; 4]);
+            let mut dims = [w32(big, rows), w32(big, cols)].concat();
+            if g.one_in(12) {
+                dims.extend(w32(big, 1));
+            }
+            let mut e = mat_el(big, 6, &flags, false);
+            e.extend(mat_el(big, 5, &dims, false));
+            e.extend(mat_el(big, 1, &name, true));
+            for _ in 0..if cplx { 2 } else { 1 } {
+                let b = part(g, typ);
+                e.extend(mat_el(big, typ, &b, true));
+            }
+            let mut m = [w32(big, 14), w32(big, e.len() as i64)].concat();
+            m.extend(e);
+            if k % 3 == 2 {
+                let z = larmorx_core::zlib::compress_vec(&m, 6).expect("a stream");
+                m = [w32(big, 15), w32(big, z.len() as i64)].concat();
+                m.extend(z);
+            }
+            file.resize(124, b'M');
+            file.extend_from_slice(if big { b"\x01\x00MI" } else { b"\x00\x01IM" });
+            file.extend(m);
+        }
+        if g.one_in(6) {
+            let n = g.int(0, file.len() as i64 - 1) as usize;
+            file.truncate(n);
+        } else if g.one_in(8) && k % 3 != 2 {
+            // any byte but the sizes' (large matrices would take seconds in a debug build)
+            let n = g.int(0, file.len() as i64 - 1) as usize;
+            let sizes = if k % 3 == 0 { 4..12 } else { 160..168 };
+            if !sizes.contains(&n) {
+                file[n] = g.int(0, 255) as u8;
+            }
+        }
+        let pre = g.pick(&["", "", "+gdiag=10000000 ", "+gdiagno=1 "]);
+        let data = io_cmd::hexbytes(&file);
+        let which = if k % 3 == 0 { g.int(0, 4) } else { 0 };
+        v.push(match which {
+            1 => format!("{pre}mfr 4 {data}"),
+            2 => format!("{pre}mfr 0 {data}"),
+            3 | 4 => format!("{pre}mrc {} {data}", io_cmd::hexbytes(&name)),
+            _ => format!("{pre}mlr {} {data}", g.int(1, 2)),
+        });
+    }
+    v
+}
+
+/// A case file's entry: `F`, or `G` (compressed) with its last `cut` bytes removed.
+fn case_file(name: &str, b: &[u8], gz: bool, cut: i64) -> String {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b)[1..].to_owned();
+    if gz {
+        format!("G{}:{cut}:{}+0:{}", hex(name.as_bytes()), b.len(), hex(b))
+    } else {
+        format!("F{}:{}+0:{}", hex(name.as_bytes()), b.len(), hex(b))
+    }
+}
+
+/// §43 and §44: MGH and MGZ volumes of every type, with and without the RAS flag, 1 to 3 frames,
+/// scan parameters and tags of most kinds, some cut; read whole, by frames, by their header, with
+/// frames and formats after the name.
+fn mgh6(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..160 {
+        let e = [g.int(1, 3), g.int(1, 3), g.int(1, 3), g.int(1, 3)];
+        let kind = [0, 1, 3, 3, 4, 6, 7, 10, 2, 9][g.int(0, 9) as usize];
+        let version = [1, 257, 513][g.int(0, 2) as usize];
+        let flag = g.int(-1, 2);
+        let mut b: Vec<u8> = [version, e[0], e[1], e[2], e[3], kind, g.int(0, 9)]
+            .iter()
+            .flat_map(|x| (*x as i32).to_be_bytes())
+            .collect();
+        b.extend((flag as i16).to_be_bytes());
+        if flag > 0 {
+            for _ in 0..15 {
+                b.extend(fbit(g).to_be_bytes());
+            }
+        }
+        b.resize(284, 0);
+        let bpv = match kind {
+            0 => 1,
+            4 | 10 => 2,
+            2 | 7 => 8,
+            _ => 4,
+        };
+        let frames = if kind == 6 { 9 } else { e[3] };
+        let words = e[0] * e[1] * e[2] * frames * bpv;
+        if kind == 3 && !g.one_in(4) {
+            for _ in 0..words / 4 {
+                b.extend((g.int(-300, 300) as f32).to_be_bytes());
+            }
+        } else {
+            b.extend((0..words).map(|_| g.int(0, 255) as u8));
+        }
+        for _ in 0..5 {
+            b.extend(fbit(g).to_be_bytes());
+        }
+        let text = |g: &mut G, b: &mut Vec<u8>, t: i32| {
+            let n = g.int(1, 12);
+            b.extend(t.to_be_bytes());
+            b.extend((n + 1).to_be_bytes());
+            b.extend((0..n).map(|_| b'a' + g.int(0, 25) as u8));
+            b.push(0);
+        };
+        for _ in 0..g.int(0, 4) {
+            match g.int(0, 6) {
+                0 => text(g, &mut b, 3),
+                1 => text(g, &mut b, 41),
+                2 => {
+                    b.extend(43i32.to_be_bytes());
+                    b.extend(4i64.to_be_bytes());
+                    b.extend(fbit(g).to_le_bytes());
+                }
+                3 => {
+                    let t = [33i32, 44, 14][g.int(0, 2) as usize];
+                    b.extend(t.to_be_bytes());
+                    b.extend(1600i64.to_be_bytes());
+                    let m: Vec<String> = (0..16).map(|_| g.int(-9, 9).to_string()).collect();
+                    let mut m = format!("Matrix {}", m.join(" ")).into_bytes();
+                    m.resize(1600, 0);
+                    b.extend(m);
+                }
+                4 => {
+                    b.extend(13i32.to_be_bytes());
+                    b.extend(12i64.to_be_bytes());
+                    b.extend((g.int(0, 3) as i32).to_be_bytes());
+                    b.extend((g.int(1, 5) as i32).to_be_bytes());
+                    b.extend(fbit(g).to_be_bytes());
+                }
+                5 => {
+                    // tag 31: the case's transform, or a missing file
+                    let name = g.pick(&["w/t.xfm", "w/no.xfm"]);
+                    b.extend(31i32.to_be_bytes());
+                    b.extend((name.len() as i64 + 1).to_be_bytes());
+                    b.extend_from_slice(name.as_bytes());
+                    b.push(0);
+                }
+                _ => {
+                    b.extend(12i32.to_be_bytes());
+                    for _ in 0..e[0] * e[1] * e[2] {
+                        b.extend((g.int(-5, 5) as i32).to_be_bytes());
+                    }
+                }
+            }
+        }
+        if g.one_in(8) {
+            b.truncate(g.int(24, b.len() as i64 - 1) as usize);
+        }
+        let gz = g.one_in(2);
+        let file = if gz { "w/a.mgz" } else { "w/a.mgh" };
+        let cut = if gz && g.one_in(8) { g.int(1, 12) } else { 0 };
+        let case = format!(
+            "{},{}",
+            case_file(file, &b, gz, cut),
+            case_file("w/t.xfm", xfm_text(g, false).as_bytes(), false, 0)
+        );
+        let pre = g.pick(&["", "", "+gdiag=10000 ", "+env=FS_MGZIO_USEVOXELBUFREAD=1 "]);
+        let after = g.pick(&["", "", "#0", "#1", "#0:1", "@mgh"]);
+        let name = io_cmd::hexbytes(format!("{file}{after}").as_bytes());
+        let plain = io_cmd::hexbytes(file.as_bytes());
+        v.push(match g.int(0, 4) {
+            0 => format!("{pre}mgr 1 {} {plain} {case}", g.int(-2, 1)),
+            1 => format!("{pre}mgr 0 -1 {plain} {case}"),
+            2 => format!("{pre}mrh -1 1 {name} {case}"),
+            _ => format!("{pre}mrd -1 1 {name} {case}"),
+        });
+    }
+    v
+}
+
+/// An `.xfm` text of one or two linear transforms; `odd`: at times cut or damaged.
+fn xfm_text(g: &mut G, odd: bool) -> String {
+    let mut s = "MNI Transform File\n% made by a test\n\n".to_owned();
+    for _ in 0..g.int(1, 2) {
+        s.push_str("Transform_Type = Linear;\n");
+        if g.one_in(4) {
+            s.push_str("Invert_Flag = True;\n");
+        }
+        s.push_str("Linear_Transform =");
+        for _ in 0..3 {
+            s.push('\n');
+            for _ in 0..4 {
+                s.push_str(&format!(" {}.{}", g.int(-9, 9), g.int(0, 999)));
+            }
+        }
+        s.push_str(";\n");
+    }
+    if odd {
+        if g.one_in(4) {
+            s.truncate(g.int(0, s.len() as i64 - 1) as usize);
+        } else if g.one_in(4) {
+            s = s.replacen("Linear;", g.pick(&["Bogus;", "Grid_Transform;", ";"]), 1);
+        } else if g.one_in(4) {
+            s = s.replacen(" 1", g.pick(&[" 1x", " nan", " inf", " 0x1p3"]), 2);
+        }
+    }
+    s
+}
+
+/// §45 and §46: `.xfm` files (whole, damaged, cut, missing) and `register.dat` files of every
+/// method word, some cut.
+fn reg6(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for k in 0..120 {
+        if k % 2 == 0 {
+            let name = g.pick(&["w/t.xfm", "w/t"]);
+            let text = xfm_text(g, true);
+            let asked = if g.one_in(8) { "w/no.xfm" } else { name };
+            v.push(format!(
+                "xfm {} {}",
+                io_cmd::hexbytes(asked.as_bytes()),
+                case_file(name, text.as_bytes(), false, 0)
+            ));
+        } else {
+            let mut s = format!("{}\n", g.pick(&["bert", "fsaverage", "s"]));
+            for i in 0..19 {
+                let x = g.int(-99, 99);
+                let end = if i < 3 || i % 4 == 2 { "\n" } else { " " };
+                s.push_str(&format!("{x}.{}{end}", g.int(0, 999)));
+            }
+            let words = ["", "round", "tkregister", "FLOOR", "rint", "other", "tkreg"];
+            s.push_str(g.pick(&words));
+            if g.one_in(4) {
+                s.truncate(g.int(0, s.len() as i64 - 1) as usize);
+            }
+            v.push(format!(
+                "rrr {} {}",
+                io_cmd::hexbytes(b"w/r.dat"),
+                case_file("w/r.dat", s.as_bytes(), false, 0)
+            ));
+        }
+    }
+    v
+}
+
+/// §49 to §54: parameter lines, the three parameter files (whole, with odd numbers, values missing,
+/// cut), the geometry of records with NaNs and infinities, studies of both word types in both byte
+/// orders with `2dseq` files of several lengths, and the voxels' reader on every type.
+fn bruk7(g: &mut G) -> Vec<String> {
+    const NUM: [&str; 12] = [
+        "1", "2.5", "-30", "0.125", "", "abc", "nan", "-inf", "1e400", "0x1p3", " 7", "1e",
+    ];
+    let hex = |s: &str| io_cmd::hexbytes(s.as_bytes());
+    let mut v = Vec::new();
+    for _ in 0..40 {
+        let line = [
+            g.pick(&["", "$$ ", "ab", "#"]),
+            g.pick(&["##", "##", "#", "###"]),
+            g.pick(&["$IM_SIX", "END", "", "a b"]),
+            g.pick(&["=", "=", "==", ""]),
+            g.pick(&["( 3 )", "ip_short", " a ( b ) c ", "x=y"]),
+            g.pick(&["\n", "\r\n", "", "\nmore\n"]),
+        ]
+        .concat();
+        v.push(format!("bsp {}", hex(&line)));
+    }
+    let texts = |g: &mut G, dims: [i64; 3], word: &str, big: bool, whole: bool| {
+        let num = |g: &mut G, good: &str| {
+            if whole || !g.one_in(5) {
+                good.to_owned()
+            } else {
+                g.pick(&NUM).to_owned()
+            }
+        };
+        let mut d3 = String::from("##TITLE=x\n");
+        for (k, name) in ["$IM_SIX", "$IM_SIY", "$IM_SIZ"].iter().enumerate() {
+            d3 += &format!("##{name}={}\n", num(g, &dims[k].to_string()));
+        }
+        d3 += &format!(
+            "##$DATTYPE={}\n##END=\n",
+            if whole {
+                "ip_short"
+            } else {
+                g.pick(&["ip_short", "ip_int", "ip_byte"])
+            }
+        );
+        let dim = if whole { 3 } else { g.int(1, 3) };
+        let mut rc = format!("##$RECO_transposition=( 1 )\n{}\n", num(g, g_pick(dims[0])));
+        for name in ["$RECO_fov", "$RECO_size", "$RECO_ft_size"] {
+            let n: Vec<String> = dims.iter().map(|d| num(g, &d.to_string())).collect();
+            rc += &format!("##{name}=( {dim} )\n{}\n", n.join(" "));
+        }
+        let order = if big { "bigEndian" } else { "littleEndian" };
+        rc += &format!(
+            "##$RECO_wordtype={word}\n##$RECO_mode=FT_MODE\n##ORIGIN=Bruker\n##$RECO_byte_order={order}\n##END=\n"
+        );
+        let mut aq = format!(
+            "##OWNER=nmrsu\n$$ one\n$$ two\n##$ACQ_dim={}\n##$ACQ_flip_angle={}\n",
+            num(g, "3"),
+            num(g, "30")
+        );
+        for (name, good) in [
+            ("repetition_time", "2000"),
+            ("echo_time", "7.5"),
+            ("inversion_time", "900"),
+            ("read_offset", "1.5"),
+            ("phase1_offset", "-0.5"),
+            ("slice_offset", "3"),
+        ] {
+            aq += &format!("##$ACQ_{name}=( 1 )\n{}\n", num(g, good));
+        }
+        aq += "##$ACQ_grad_matrix=( 1, 3, 3 )\n0.866 0.5 0 -0.5 0.866 0 0 0 1\n";
+        (d3, rc, aq)
+    };
+    fn g_pick(k: i64) -> &'static str {
+        ["0", "1", "2", "-1"][(k % 4) as usize]
+    }
+    let cut_text = |g: &mut G, s: String| {
+        if g.one_in(5) {
+            let n = g.int(0, s.len() as i64) as usize;
+            s[..n].to_owned()
+        } else {
+            s
+        }
+    };
+    for k in 0..60 {
+        let dims = [g.int(1, 4), g.int(1, 4), g.int(1, 3)];
+        let word = g.pick(&["_16BIT_SGN_INT", "_32BIT_SGN_INT", "_8BIT_UNSGN_INT"]);
+        let (d3, rc, aq) = texts(g, dims, word, false, false);
+        let (c, text) = [("bd3", d3), ("brc", rc), ("bacq", aq)][k % 3].clone();
+        let text = cut_text(g, text);
+        v.push(format!(
+            "{c} {} {}",
+            hex("w/f"),
+            case_file("w/f", text.as_bytes(), false, 0)
+        ));
+    }
+    for _ in 0..40 {
+        let mut f = vec![
+            g.int(0, 2).to_string(),
+            if g.one_in(3) { "2" } else { "3" }.to_owned(),
+        ];
+        for _ in 0..18 {
+            let x = if g.one_in(8) {
+                DBITS[g.int(0, 7) as usize]
+            } else {
+                (g.int(-16, 16) as f64 / 8.0).to_bits()
+            };
+            f.push(format!("{x:016x}"));
+        }
+        let e = [g.int(0, 6), g.int(0, 6), g.int(0, 6)];
+        v.push(format!("bvx {} {} {} {}", e[0], e[1], e[2], f.join(",")));
+    }
+    for k in 0..40 {
+        let dims = [g.int(1, 4), g.int(1, 3), g.int(1, 3)];
+        let n = (dims[0] * dims[1] * dims[2]) as usize;
+        let (word, size) = [("_16BIT_SGN_INT", 2), ("_32BIT_SGN_INT", 4)][k % 2];
+        let whole = !g.one_in(4);
+        let (d3, rc, aq) = texts(g, dims, word, k % 5 == 0, whole);
+        let len = [n * size, n * size, n * size + 3, n * 2, n * 2 - 1][g.int(0, 4) as usize];
+        let voxels: Vec<u8> = (0..len).map(|_| g.next() as u8).collect();
+        let mut f = vec![dent("w/s"), dent("w/s/pdata"), dent("w/s/pdata/1")];
+        for (name, b) in [
+            ("w/s/method", &b"x"[..]),
+            ("w/s/acqp", aq.as_bytes()),
+            ("w/s/pdata/1/2dseq", &voxels),
+            ("w/s/pdata/1/d3proc", d3.as_bytes()),
+            ("w/s/pdata/1/reco", rc.as_bytes()),
+        ] {
+            if !g.one_in(40) {
+                f.push(case_file(name, b, false, 0));
+            }
+        }
+        let c = g.pick(&["bkr 1", "bkr 1", "bkr 0", "mrd 18 0", "mrd -1 0"]);
+        v.push(format!("{c} {} {}", hex("w/s"), f.join(",")));
+    }
+    for t in [0, 1, 2, 3, 4, 10] {
+        for n in [16, 8, 64] {
+            let b: Vec<u8> = (1..=n).collect();
+            v.push(format!(
+                "brv {t} 2 2 1 {} {}",
+                hex("w/v"),
+                case_file("w/v", &b, false, 0)
+            ));
+        }
+    }
+    v
+}
+
+/// §57 to §63: images of every format made, freed, copied, cleared, sized, their frames copied,
+/// scaled both ways, reduced and convolved; buffers short or long and extents in use one off now and
+/// then, scales of every kind.
+fn img8(g: &mut G) -> Vec<String> {
+    const KINDS: [i64; 8] = [0, 3, 2, 3, 0, 6, 35, 1];
+    let size = |k: i64| match k {
+        0 => 1,
+        1 => 2,
+        6 => 8,
+        35 => 3,
+        _ => 4,
+    };
+    let token = |g: &mut G, kinds: usize, rows: i64, cols: i64| {
+        let k = KINDS[g.int(0, kinds as i64 - 1) as usize];
+        let frames = g.int(1, 3);
+        let n = (rows * cols * size(k) * frames) as usize;
+        let short = if g.one_in(20) { n / 2 + 1 } else { 0 };
+        let mut b = Vec::with_capacity(n);
+        while b.len() < n {
+            if k == 3 {
+                let v = if g.one_in(8) {
+                    FBITS[g.int(0, 7) as usize]
+                } else {
+                    (g.int(-4000, 40_000) as f32 / 64.0).to_bits()
+                };
+                b.extend(v.to_le_bytes());
+            } else {
+                b.push(g.next() as u8);
+            }
+        }
+        let used = if g.one_in(8) {
+            (rows + g.int(-1, 1), cols + g.int(-1, 1))
+        } else {
+            (-7, -7)
+        };
+        format!(
+            "{rows},{cols},{k},{frames},{short},{},{},3f800000,40200000,{}",
+            used.0,
+            used.1,
+            io_cmd::hexbytes(&b[..if short == 0 { n } else { short.min(n) }])
+        )
+    };
+    let scale = |g: &mut G| {
+        let v = [
+            0.5f32,
+            0.25,
+            0.75,
+            1.0,
+            1.5,
+            2.0,
+            3.0,
+            0.3,
+            -1.0,
+            0.0,
+            1e30,
+            f32::NAN,
+            f32::INFINITY,
+        ][g.int(0, 12) as usize];
+        format!("{:08x}", v.to_bits())
+    };
+    let mut v = Vec::new();
+    for k in 0..240 {
+        let before = if g.one_in(5) { -4 } else { 0 };
+        let (r, c) = (g.int(1, 6), g.int(1, 6));
+        let c0 = [
+            "ial", "ifr", "icp", "ica", "ick", "iss", "icf", "irs", "isd", "isu", "ird", "ic1",
+            "ir1",
+        ][k % 13];
+        let rest = match c0 {
+            "ial" => format!(
+                "{} {} {} {} {}",
+                g.int(-2, 4),
+                g.int(0, 4),
+                [0, 1, 2, 3, 6, 35, 36, 50, 4, 99][g.int(0, 9) as usize],
+                g.int(0, 3),
+                if g.one_in(4) { g.int(1, 400) } else { 0 }
+            ),
+            "ifr" => token(g, 8, r, c),
+            "icp" => {
+                let a = token(g, 4, r, c);
+                let (r, c) = (g.int(1, 6), g.int(1, 6));
+                let b = if g.one_in(3) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, r, c)
+                };
+                format!("{a} {b}")
+            }
+            "ica" => format!(
+                "{} {} {} {} {} {:08x} {}",
+                token(g, 2, r, c),
+                g.int(-1, 3),
+                g.int(-1, 3),
+                g.int(-1, 7),
+                g.int(-1, 7),
+                [300.5f32, -1.5, -200.0, 7.0, f32::NAN, 3e9][g.int(0, 5) as usize].to_bits(),
+                g.int(-1, 3)
+            ),
+            "ick" => format!(
+                "{} {} {} {} {}",
+                token(g, 2, r, c),
+                token(g, 2, c, r),
+                g.int(0, 8),
+                g.int(0, 8),
+                g.int(0, 3)
+            ),
+            "iss" => format!("{} {} {}", token(g, 2, r, c), g.int(-1, 8), g.int(-1, 8)),
+            "icf" => format!(
+                "{} {} {} {} {}",
+                token(g, 7, r, c),
+                token(g, 7, r, c),
+                g.int(0, 2),
+                g.int(0, 2),
+                g.int(0, 2)
+            ),
+            "irs" => {
+                let a = token(g, 2, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 2, 9, 9)
+                };
+                format!("{a} {b} {}", scale(g))
+            }
+            "isd" | "isu" => format!("{} {} {}", token(g, 6, r, c), token(g, 6, 9, 9), scale(g)),
+            "ird" => {
+                let a = token(g, 4, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, 3, 3)
+                };
+                format!("{a} {b}")
+            }
+            _ => {
+                let taps: Vec<String> = (0..g.int(1, 5))
+                    .map(|_| format!("{:08x}", (g.int(-64, 64) as f32 / 64.0).to_bits()))
+                    .collect();
+                format!(
+                    "{} {} {} {}",
+                    token(g, 2, r, c),
+                    token(g, 2, r, c),
+                    g.int(0, 1),
+                    taps.join(",")
+                )
+            }
+        };
+        v.push(format!("{c0} {before} {rest}"));
+    }
+    v
+}
+
+/// §66 to §73: text colour tables (entries, comments, long and broken lines, tissue-type lines) read
+/// with and without the duplicate names, the default table, random colours from a seed, every lookup,
+/// tables written and printed, the schemas and merges.
+fn ctab9(g: &mut G) -> Vec<String> {
+    const NAMES: [&str; 12] = [
+        "Unknown",
+        "wm",
+        "WM",
+        "cortex",
+        "a",
+        "A",
+        "x#y",
+        "ctx-lh-bankssts",
+        "with space",
+        "t\tb",
+        "a-name-longer-than-thirty-bytes-in-all",
+        "",
+    ];
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    let table = |g: &mut G, max: i64| {
+        let n = g.int(0, max);
+        let mut t = format!(
+            "k2,{n},{},{},x",
+            [0, 0, 1000, -2, i64::from(i32::MAX) - 1][g.int(0, 4) as usize],
+            hex(b"tables/t.txt")
+        );
+        for i in 0..n {
+            if g.one_in(5) {
+                continue;
+            }
+            let c = if g.one_in(3) {
+                [1, 2, 3]
+            } else {
+                [g.int(0, 255), g.int(0, 255), g.int(-1, 256)]
+            };
+            t += &format!(",{i}/{}", hex(g.pick(&NAMES).as_bytes()));
+            let alpha = [255, 0, 100, 300, -5][g.int(0, 4) as usize];
+            t += &format!("/{}/{}/{}/{alpha}", c[0], c[1], c[2]);
+            for v in [c[0], c[1], c[2], alpha] {
+                t += &format!("/{:08x}", (v as f32 / 256.0).to_bits());
+            }
+            t += &format!("/{}/{}", g.int(-1, 4), g.int(0, 9));
+        }
+        t
+    };
+    let file = |g: &mut G| {
+        let mut b: Vec<u8> = Vec::new();
+        for _ in 0..g.int(0, 12) {
+            let n = g.int(0, 9);
+            let name = g.pick(&["Unknown", "wm", "a", "A", "x#y", "b"]);
+            let mut line = match g.int(0, 11) {
+                0 => "# a comment".to_owned(),
+                1 => String::new(),
+                2 | 3 => format!("#ctTType {n} {name} 1 {n} 3 {n}"),
+                4 => ["#ctTType", "#ctTType 2 c 1", "\u{b}\u{c}", "-2 b 1 2 3 0"]
+                    [g.int(0, 3) as usize]
+                    .to_owned(),
+                5 => format!("{n} {} 1 2 3 0", "n".repeat(1010 + g.int(0, 9) as usize)),
+                _ => format!(
+                    "{n}\t{name}  {} {} 2147483648 {}",
+                    g.int(0, 255),
+                    n * 9,
+                    g.int(0, 255)
+                ),
+            };
+            if g.one_in(4) {
+                line += " 3";
+            }
+            b.extend(line.as_bytes());
+            b.extend(if g.one_in(8) { &b"\r\n"[..] } else { b"\n" });
+        }
+        b
+    };
+    let mut v = Vec::new();
+    for k in 0..90 {
+        let t = file(g);
+        v.push(match k % 3 {
+            0 => format!("crt 0 {}", hex(&t)),
+            1 => format!("cra 0 {} 1", hex(&t)),
+            _ => format!("cra {} {} {}", g.int(-4, 0), hex(&t), g.pick(&["0", "a"])),
+        });
+    }
+    v.push("cra 0 @missing 1".to_owned());
+    v.push("crt 0 @missing".to_owned());
+    for seed in [1, 7, -5] {
+        for n in [0, 1, 5, 40, 300] {
+            v.push(format!("cal 0 {seed} {n}"));
+        }
+    }
+    let lut = b"0 Unknown 0 0 0 0\n2 WM 245 245 245 0\n3 GM 205 62 78 0\n3 GM 1 1 1 1\n258 Head 1 2 3 0\n";
+    for home in [hex(lut), "-".to_owned(), "null".to_owned()] {
+        for space in ["null", "x31", "x39"] {
+            v.push(format!("ctd 0 {home} {} {space}", i64::from(!g.one_in(4))));
+        }
+    }
+    for schema in ["default-jan-2014", "default-jan-2014+head", "other"] {
+        v.push(format!(
+            "cts 0 7 null {} {} 1 null",
+            hex(schema.as_bytes()),
+            hex(lut)
+        ));
+        let mut t = "k2,12400,0,x74,x".to_owned();
+        for i in (0..12_400).step_by(31) {
+            t += &format!(",{i}/x61/1/2/3/255/00000000/00000000/00000000/3f800000/9/0");
+        }
+        v.push(format!(
+            "cts 0 13 {t} {} null 0 null",
+            hex(schema.as_bytes())
+        ));
+    }
+    for k in 0..60 {
+        let t = table(g, 9);
+        v.push(match k % 6 {
+            0 => format!("cun 0 {} {t} {}", g.int(1, 9), g.int(-1, 3)),
+            1 => format!("ccr 0 {t} {}", g.int(0, 1)),
+            2 => format!("cme 0 {t} {}", table(g, 9)),
+            3 => format!("{}cps 0 {t}", if g.one_in(2) { "+gdiag=10000 " } else { "" }),
+            _ => {
+                let name = hex(g.pick(&NAMES).to_uppercase().as_bytes());
+                let i = g.int(-1, 9);
+                format!(
+                    "cq 0 {t} nv nt iv:{i} he:{i} rgb:{i} cn:{i}:{} ra:{i}:300:7 ni:{name} na:{name} ai:{i} fa:197121 fi:-1 fr:1:2:3 fr:1:2:256 fn:{name} fd",
+                    g.int(0, 40)
+                )
+            }
+        });
+        v.push(format!("cpw 0 {} -", table(g, 5)));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -1268,7 +2460,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 14] = [
+    let groups: [(&str, Make); 24] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1283,6 +2475,16 @@ fn io_cases() {
         ("npy", npy),
         ("gii", gii),
         ("dti", dti),
+        ("fmt4", fmt4),
+        ("ident4", ident4),
+        ("dcm4", dcm4),
+        ("mat5w", mat5w),
+        ("mat5r", mat5r),
+        ("mgh6", mgh6),
+        ("reg6", reg6),
+        ("bruk7", bruk7),
+        ("img8", img8),
+        ("ctab9", ctab9),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

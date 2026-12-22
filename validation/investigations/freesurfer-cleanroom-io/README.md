@@ -1,19 +1,25 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 3)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 9)
 
-larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §24 alone: C streams and znz files, the readers
+larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9, written from
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §74 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
 `FStagsIO` (part 2); NumPy `.npy` files read as volumes, two GIFTI helpers, the b-value and gradient files,
-pulse-sequence names and gradient spaces (part 3)) compared with the prebuilt probe of the open folder
+pulse-sequence names and gradient spaces (part 3); the volume format probe: the formats' numbers and words,
+`mri_identify` and its format tests, the stem helpers, Bruker's study folders, GE Signa's header test and the
+DICOM format probe on the main package's CTN port (part 4); mosaics and MATLAB's `.mat` files, written and read
+(part 5); MGH and MGZ volumes with the tags after their data, volumes read by their names, FreeSurfer's `.xfm` reader
+and registration files (part 6); Bruker ParaVision studies (part 7); 2-D images (part 8); text colour tables, their
+lookups, random colours and tissue-type schemas (part 9)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
 | Path | What it is |
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
-| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree) |
+| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine) |
+| `matlab_files.py` | part 5's readers on `.mat` files SciPy's writer makes (run, not read: an independent source of files), compared with what was written |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
 ## Running it
@@ -103,7 +109,172 @@ defects corrected in both modes (§24.3). Two facts the runs found beyond the sp
 order; FS-220's writes past the matrix read back by later rows) are in the findings:
 [`docs/findings/fs-io-clean-room.md`](../../../docs/findings/fs-io-clean-room.md).
 
+## Results (2026-12-22, relay 1 of the third FreeSurfer clean-room chain: parts 1 to 3 on today's probe, and part 4's groups of the spec's §33.2, seeds 7 and 13)
+
+The probe as the spec finisher rebuilt it with part 9's commands (`b1899a86`). Parts 1 to 3's 18 groups (7,963 calls)
+with this relay's `compare.py`: **none unexplained** in either mode with either seed (identical: seed 7 `reproduce`
+6,511, `fix` 4,859; seed 13 6,525 and 4,800; the rest FreeSurfer's unfinished calls, memory lines and defects
+corrected, as before). Part 4 (`compare.py` per group: identical, FreeSurfer did not finish, neither finished,
+memory, defect corrected, unexplained):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ifmt | 443 | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** | 441 / 2 / 0 / 0 / 0 / **0** |
+| iident | 1,372 | 1,370 / 2 / 0 / 0 / 0 / **0** | 1,362 / 2 / 0 / 0 / 8 / **0** | 1,370 / 2 / 0 / 0 / 0 / **0** | 1,360 / 2 / 0 / 0 / 10 / **0** |
+| isig | 260 | 260 / 0 / 0 / 0 / 0 / **0** | 220 / 0 / 0 / 0 / 40 / **0** | 260 / 0 / 0 / 0 / 0 / **0** | 214 / 0 / 0 / 0 / 46 / **0** |
+| idcm | 420 | 419 / 1 / 0 / 0 / 0 / **0** | 418 / 1 / 0 / 0 / 1 / **0** | 420 / 0 / 0 / 0 / 0 / **0** | 420 / 0 / 0 / 0 / 0 / **0** |
+| irules4 | 181 | 179 / 2 / 0 / 0 / 0 / **0** | 176 / 2 / 0 / 0 / 3 / **0** | 179 / 2 / 0 / 0 / 0 / **0** | 176 / 2 / 0 / 0 / 3 / **0** |
+| all | 2,676 | 2,669 / 7 / 0 / 0 / 0 / **0** | 2,617 / 7 / 0 / 0 / 52 / **0** | 2,670 / 6 / 0 / 0 / 0 / **0** | 2,611 / 6 / 0 / 0 / 59 / **0** |
+
+The 7 (6) calls FreeSurfer did not finish are FS-221's names past its buffers and FS-228's crash; in `fix` the
+corrected lines are FS-223's MGH test, FS-225's Signa integers, FS-226's extensions without a dot and one of CTN's
+own (FS-96). Three corrections the first run found (none in the spec's text): Bruker's `ERROR: could not stat <name>.`
+for every file whose status query fails, ANALYZE's header whose file length must equal its first integer, and
+FreeSurfer's longer text of CTN's "Data Element ... longer" condition (36 blanks after `of`).
+
+Part 5, its first two sections (§35's mosaics and §36's writers), the same day: `imos` (503 calls) and `imatw` (300), seeds 7 and 13, both modes: **none unexplained**. `imos`: 490
+identical and 13 where FreeSurfer did not finish (FS-229's divisions, which crash it) in all four runs; `imatw`:
+`reproduce` 300 identical with either seed, `fix` 245 (seed 7) and 246 (seed 13) identical, the others FS-247's
+complex matrices written as complex ones. One correction the first run found: `MosSS2VolSS`'s bounds are `v < 0`
+or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
+
+Part 5's readers (§37, §38), the same day (the columns as above), seed 7 on the probe rebuilt at 11:49 (`53fec4ce...`), seed
+13 on the one rebuilt at 13:51 (`9db96aec...`). These are
+fresh runs without the oracle cache, one loop at a time, each seed in a work folder of its own: two earlier loops had
+shared one folder and stored wrong probe results (disputed in the cache; none of these counts come from them).
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| imat4 | 500 | 396 / 31 / 0 / 62 / 11 / **0** | 113 / 31 / 0 / 67 / 289 / **0** | 403 / 35 / 0 / 58 / 4 / **0** | 105 / 35 / 0 / 61 / 299 / **0** |
+| imat5 | 500 | 307 / 2 / 0 / 136 / 55 / **0** | 59 / 2 / 0 / 178 / 261 / **0** | 319 / 7 / 0 / 100 / 74 / **0** | 53 / 7 / 0 / 129 / 311 / **0** |
+| imatz | 300 | 109 / 110 / 0 / 41 / 40 / **0** | 8 / 110 / 0 / 91 / 91 / **0** | 97 / 97 / 0 / 56 / 50 / **0** | 4 / 97 / 0 / 103 / 96 / **0** |
+| irules5 | 457 | 352 / 92 / 0 / 10 / 3 / **0** | 72 / 92 / 0 / 87 / 206 / **0** | 352 / 92 / 0 / 12 / 1 / **0** | 72 / 92 / 0 / 89 / 204 / **0** |
+| all | 1,757 | 1,164 / 235 / 0 / 249 / 109 / **0** | 252 / 235 / 0 / 423 / 847 / **0** | 1,171 / 231 / 0 / 226 / 129 / **0** | 234 / 231 / 0 / 382 / 910 / **0** |
+
+None unexplained in either mode with either seed. FreeSurfer did not finish on the matrices of 2^24 rows or more its
+misreadings ask for (FS-243, `imatz` above all) and FS-229's divisions; the lines allowed in `reproduce` are refused
+sizes and names (FS-13, FS-243), more than 1,000 variables (FS-248) and memory contents (FS-245: version 5 headers cut
+by the file's end, imaginary parts of other types than double, every compressed variable, whose byte order FreeSurfer
+takes from memory). `matlab_files.py` reads SciPy's `.mat` files with the candidate (versions 4, 5 and compressed 5,
+eight number types, real and complex, by default): 1,200 of 1,200 read as written.
+
+Part 6 (§41 to §46), the same day, both seeds on the probe `53fec4ce...`:
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| imgh | 500 | 455 / 20 / 0 / 7 / 18 / **0** | 239 / 20 / 0 / 56 / 185 / **0** | 440 / 26 / 0 / 7 / 27 / **0** | 253 / 26 / 0 / 55 / 166 / **0** |
+| itag6 | 400 | 343 / 4 / 0 / 9 / 44 / **0** | 261 / 4 / 0 / 10 / 125 / **0** | 360 / 4 / 0 / 4 / 32 / **0** | 263 / 4 / 0 / 4 / 129 / **0** |
+| ixfm | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ireg | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| irules6 | 194 | 188 / 2 / 0 / 0 / 4 / **0** | 90 / 2 / 0 / 6 / 96 / **0** | 188 / 2 / 0 / 0 / 4 / **0** | 90 / 2 / 0 / 6 / 96 / **0** |
+| all | 1,694 | 1,586 / 26 / 0 / 16 / 66 / **0** | 1,190 / 26 / 0 / 72 / 406 / **0** | 1,588 / 32 / 0 / 11 / 63 / **0** | 1,206 / 32 / 0 / 65 / 391 / **0** |
+
+None unexplained in either mode with either seed. FreeSurfer did not finish on volumes with an extent of 0 (a division
+by 0) and on FS-255's headers read with a frame list; the lines allowed in `reproduce` are numbers cut by the file's
+end that FreeSurfer completes from memory contents (FS-167) and the defects corrected in both modes (FS-76, FS-178,
+FS-254, FS-256, FS-257). `.lta` registration files, which no group reaches (§47.5): 40 random arrays of types 0 and
+1 and 10 fixed ones through the probe's `rrr`, the matrices the same bit for bit.
+
+## Results (2026-12-22, relay 2 of the third chain: parts 7, 8 and 9, the groups of the spec's §55.2, §64.2 and §74.2, seeds 7 and 13)
+
+A copy of the probe rebuilt at 13:51 (`9db96aec...`), one loop at a time in each work folder. The columns as above.
+
+Part 7 (§48 to §54, Bruker studies):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ibsp | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ibrk | 600 | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** |
+| ibvx | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ibkr | 400 | 359 / 41 / 0 / 0 / 0 / **0** | 248 / 41 / 0 / 7 / 104 / **0** | 348 / 52 / 0 / 0 / 0 / **0** | 237 / 52 / 0 / 8 / 103 / **0** |
+| irules7 | 84 | 84 / 0 / 0 / 0 / 0 / **0** | 74 / 0 / 0 / 0 / 10 / **0** | 84 / 0 / 0 / 0 / 0 / **0** | 74 / 0 / 0 / 0 / 10 / **0** |
+| all | 1,684 | 1,643 / 41 / 0 / 0 / 0 / **0** | 1,522 / 41 / 0 / 7 / 114 / **0** | 1,632 / 52 / 0 / 0 / 0 / **0** | 1,511 / 52 / 0 / 8 / 113 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101 and 202, nor on 16 own lines: files of zero bytes,
+folders for files, numbers of every spelling). FreeSurfer did not finish on the studies whose `2dseq` is shorter than
+their volume (FS-403). Seed 101 holds a `d3proc` that asks for 58 GiB: the volume's buffer now takes memory only where
+it is used, as FreeSurfer's does.
+
+Part 8 (§56 to §63, 2-D images):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| iial | 221 | 214 / 7 / 0 / 0 / 0 / **0** | 156 / 7 / 0 / 3 / 55 / **0** | 199 / 22 / 0 / 0 / 0 / **0** | 142 / 22 / 0 / 0 / 57 / **0** |
+| iimg | 600 | 594 / 6 / 0 / 0 / 0 / **0** | 452 / 6 / 0 / 41 / 101 / **0** | 592 / 7 / 0 / 1 / 0 / **0** | 448 / 7 / 0 / 45 / 100 / **0** |
+| iscl | 600 | 581 / 10 / 0 / 9 / 0 / **0** | 245 / 10 / 0 / 53 / 292 / **0** | 591 / 2 / 0 / 7 / 0 / **0** | 247 / 2 / 0 / 66 / 285 / **0** |
+| ired | 400 | 364 / 16 / 0 / 20 / 0 / **0** | 334 / 16 / 0 / 50 / 0 / **0** | 342 / 39 / 0 / 19 / 0 / **0** | 305 / 39 / 0 / 56 / 0 / **0** |
+| irules8 | 129 | 128 / 0 / 0 / 1 / 0 / **0** | 48 / 0 / 0 / 1 / 80 / **0** | 128 / 0 / 0 / 1 / 0 / **0** | 48 / 0 / 0 / 1 / 80 / **0** |
+| all | 1,950 | 1,881 / 39 / 0 / 30 / 0 / **0** | 1,235 / 39 / 0 / 148 / 528 / **0** | 1,852 / 70 / 0 / 28 / 0 / **0** | 1,190 / 70 / 0 / 168 / 522 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101, 202 and 303, nor on 723 own lines: every pair of
+formats scaled up and down by six scales, every format in every function that names one, reductions and convolutions
+along each axis). One correction seed 13 found, not in the spec's text: an integer pixel converted to a float is unsigned.
+FreeSurfer did not finish on images given a buffer shorter than their frames (FS-405).
+
+Part 9 (§65 to §73, text colour tables):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| icra | 464 | 432 / 32 / 0 / 0 / 0 / **0** | 288 / 32 / 0 / 81 / 63 / **0** | 426 / 38 / 0 / 0 / 0 / **0** | 283 / 38 / 0 / 83 / 60 / **0** |
+| ictq | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 84 / 0 / 0 / 0 / 216 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 112 / 0 / 0 / 0 / 188 / **0** |
+| ictw | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 208 / 0 / 0 / 0 / 92 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 228 / 0 / 0 / 0 / 72 / **0** |
+| ictr | 300 | 290 / 10 / 0 / 0 / 0 / **0** | 288 / 10 / 0 / 0 / 2 / **0** | 291 / 9 / 0 / 0 / 0 / **0** | 291 / 9 / 0 / 0 / 0 / **0** |
+| irules9 | 99 | 69 / 25 / 0 / 2 / 2 / **1** | 45 / 25 / 0 / 7 / 21 / **1** | 69 / 25 / 0 / 2 / 2 / **1** | 45 / 25 / 0 / 7 / 21 / **1** |
+| all | 1,463 | 1,391 / 67 / 0 / 2 / 2 / **1** | 913 / 67 / 0 / 88 / 394 / **1** | 1,386 / 72 / 0 / 2 / 2 / **1** | 959 / 72 / 0 / 90 / 341 / **1** |
+
+One line unexplained, the same in all four runs: `irules9`'s `CTABalloc` of 2^20 places, which the probe's 1 GiB of address
+space ends (`could not allocate entry for structure 982407`); the candidate has the memory and gives the table, as the
+spec's §69 says. Every other line is identical or allowed (`icra`, `ictq`, `ictw` and `ictr` with seeds 101, 202, 303 and
+404 too, and on 61 own lines but the tissue-type numbers above 2^24). FreeSurfer did not finish on FS-413's, FS-414's,
+FS-416's and FS-417's crashes.
+
 ## Golden cases, defect tests, speed
+
+- Parts 7 to 9 (relay 2 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`bruk7`: parameter lines, the
+  three files' readers, geometries with NaNs and infinities, studies of both word types and byte orders, the voxels'
+  reader on six types; `img8`: 240 calls of the 13 image functions; `ctab9`: text tables, the default table, random
+  colours, lookups, written tables, schemas and merges); `cargo test -p larmorx-fs-core --test defects_io7 --test
+  defects_io8 --test defects_labels` (8, 10 and 10 tests: every defect of §55.4, §64.4 and §74.4 that shows, in both
+  modes). CPU seconds at one thread on both sides (`cpu.sh`, the best of five, the batch's hexadecimal bytes parsed on
+  both sides): b19 `brukerRead` of 256 x 256 x 128 short voxels 0.26 s against FreeSurfer's 0.65 s; b20 `ImageReduce` of
+  2,048 x 2,048 floats 0.28 s against 0.55 s; b21 `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.08 s against 0.17 s; b23
+  `CTABreadASCII` of 10,000 entries 0.02 s against 0.31 s (the duplicate names in one pass; FreeSurfer compares every
+  pair); wall seconds (`run.sh`, the best of three) of b22, 1,500 entries, 0.007 s against 0.021 s, and b24, `CTABalloc`
+  of 2,000 colours, 0.007 s against 0.016 s. Peak memory of the whole call (the batch's text included on both sides): b19
+  163 MiB against 256 MiB, b20 163 against 192, b23 10 against 17.
+
+- Part 5's readers and part 6 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mat5r`: 220
+  version 4, 5 and compressed `.mat` files through every reader; `mgh6`: 160 MGH and MGZ volumes of every type with
+  frames, scan parameters and tags, whole, by frame and by header; `reg6`: 120 `.xfm` and `register.dat` files);
+  `cargo test -p larmorx-fs-core --test defects_io5r --test defects_io6` (9 and 9 tests: FS-230 to FS-251 and FS-76,
+  FS-167, FS-249, FS-253 to FS-258, FS-1485 in both modes, columns longer than a block, 3,000 files read in one
+  program, names past FreeSurfer's buffers, `FS_MGZIO_TIMING`). CPU seconds at one thread on both sides (`cpu.sh`,
+  the best of five, the batch's hexadecimal bytes parsed on both sides): b16 `MatlabRead2` of 2,048 x 1,024 doubles
+  0.24 s against FreeSurfer's 0.58 s; b17 `mghRead` of a compressed 256 x 256 x 256 volume of bytes 0.85 s against
+  1.27 s (the case's own compression included on both sides); b18 of a plain 160 x 160 x 160 volume of floats 0.26 s
+  against 0.68 s.
+
+- Part 5's first two sections (relay 1 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`mat5w`:
+  the mosaic conversions with whole and odd tilings and FS-229's sizes, `CheckMosaic`, `Matlab_Install_printf`, the
+  writers of real and complex matrices and float arrays of -1 to 3 rows and columns into `o.mat` or a missing
+  folder); `cargo test -p larmorx-fs-core --test defects_io5` (5 tests: FS-229 in both modes, the mosaics'
+  messages and bounds, `CheckMosaic`'s first and last lines, `MatFileWrite`'s layout, sizes and failures, FS-247
+  in both modes). `speed/`'s batch b15 (`MatFileWrite` of a 512 x 512 float array), CPU seconds at one thread on
+  both sides (`cpu.sh`, the best of five): 0.17 s against FreeSurfer's 0.24 s.
+
+- Part 4 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`fmt4`: the format words,
+  numbers and volume names; `ident4`: `mri_identify`, the format tests, the stem helpers and Bruker's check on case
+  files made for each format, right, changed or cut, and folders; `dcm4`: the DICOM probe on part-10 files and bare
+  data sets with Manufacturers of several representations, cut or not, with and without `FS_DICOM_DEBUG`); parts 1
+  to 3's 28 hashes unchanged. `cargo test -p larmorx-fs-core --test defects_io4`: §33.4's defects in both modes and
+  §33.5's cases (11 tests: names past every buffer, 3,000 short Signa files in one process, a case folder whose name
+  holds a dot, the DICOM probe's kept answer and debugging lines, FS-227's and FS-228's Manufacturers). `speed/`'s
+  batch b14 at one thread on both sides (FreeSurfer runs none of part 4 on threads): the DICOM probe (`IsDICOM`,
+  `IsSiemensDICOM`, `mri_identify`) of a part-10 file of 30,000 elements 0.20 to 0.27 s against FreeSurfer's 0.21 to
+  0.22 s in three passes on a loaded machine (load 34 on 32 threads), and in CPU seconds (`cpu.sh`, the best of
+  five) 0.24 s against 0.24 s: the same, the time being CTN's three readings of the file (the main package's
+  port, `larmorx_io::dicom`); one reading alone 0.08 s against 0.08 s.
+
 
 - Part 3 (relay 26): `golden_io` grows by 6 SHA-256 over 3 groups (`npy`: NumPy's files of 0 to 5 dimensions,
   every type string read and others, both orders, other versions and alignments, keys missing, swapped or

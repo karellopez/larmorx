@@ -77,6 +77,8 @@ pub struct Frame {
     pub pe_dir: [f32; 3],
     pub slice_dir: [f32; 3],
     pub label: i32,
+    /// The name field's bytes, to its last one other than 0: the string, and past its NUL what an
+    /// earlier, longer name left.
     pub name: Vec<u8>,
     pub dof: i32,
     pub m_ras2vox: Option<Matrix>,
@@ -184,6 +186,9 @@ pub struct Mri {
     /// Whether the volume owns its transform.
     pub free_transform: i32,
     pub ct: Option<ColorTable>,
+    /// The parts of a GCA morph its file's tags gave (`specs/freesurfer-io.md` §44); none: the
+    /// default geometries, no affine, no labels.
+    pub morph: Option<Box<crate::io::mgh::MorphParts>>,
     /// Whether the column, row and slice index tables exist (with voxels).
     pub index: bool,
     /// The frames (none only where allocation never made them).
@@ -229,21 +234,28 @@ impl Mri {
         }
     }
 
+    /// The volume's morph parts, made when it has none.
+    pub fn morph_mut(&mut self) -> &mut crate::io::mgh::MorphParts {
+        self.morph.get_or_insert_default()
+    }
+
     /// Whether the volume has voxels.
     pub fn has_voxels(&self) -> bool {
         self.voxels.is_some()
     }
 }
 
-/// Whether a voxel buffer of `bytes` could be made (beyond the limit, or not in memory: no).
+/// A voxel buffer of `bytes` zeros (`None` beyond the limit or when the memory cannot be had). As
+/// FreeSurfer's, its pages take memory only once they are used: a damaged header that asks for a
+/// huge volume costs none.
 fn make_buffer(bytes: u64) -> Option<Vec<u8>> {
     if bytes > MAX_BUFFER {
         return None;
     }
-    let mut v = Vec::new();
-    v.try_reserve_exact(usize::try_from(bytes).ok()?).ok()?;
-    v.resize(bytes as usize, 0);
-    Some(v)
+    let n = usize::try_from(bytes).ok()?;
+    // the zeroed allocation below ends the program where it fails: tried first
+    Vec::<u8>::new().try_reserve_exact(n).ok()?;
+    Some(vec![0; n])
 }
 
 impl Process {
@@ -424,6 +436,7 @@ impl Process {
             transform: None,
             free_transform: 0,
             ct: None,
+            morph: None,
             index: false,
             frames: Some(frames),
             voxels: None,

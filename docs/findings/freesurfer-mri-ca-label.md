@@ -59,8 +59,9 @@ in their place, with the same results:
 - the atlas's lookups are laid out in a few flat arrays (`flat.rs`), the neighbours' and priors' logs taken once.
 
 The recorded call on ds000005 (`validation/probes/fs-speed/time_ca_label.sh`, 2026-12-22, `reproduce`, the build of
-4b6df8b7), both programs one after the other with the same thread count, one round, other agents beside them (load 22 to
-40 on 32 threads), every pair the same outputs:
+4b6df8b7), both programs one after the other with the same thread count, one round, every pair the same outputs. Other
+agents ran beside them throughout (load 22 to 40 on 32 threads), and in the rows of 4 and 8 threads this relay's own
+gates and replays too, so these are first figures, not a quiet machine's:
 
 | Threads | FreeSurfer | the replica | peak memory (FreeSurfer / the replica) |
 |---|---|---|---|

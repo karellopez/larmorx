@@ -11,7 +11,8 @@ case also run by the port (``reproduce``) and compared (``GOLDEN-PASS``).
 
 ``--unit``: FreeSurfer's program with its positioning replaced by digests of the surface it would
 receive (``place_unit``, built by build_unit.sh: run directly, it is this folder's own harness) on
-the unit cases, the same way (``UNIT-PASS``).
+the unit cases, the same way, FreeSurfer's side run ``--repeat`` times (20) and one answer asked of
+it (``VARIES`` otherwise: ``UNIT-PASS``).
 
 ``--defects <larmorx-freesurfer>``: the calls that crash FreeSurfer's official program or make it
 use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560): its status
@@ -131,7 +132,7 @@ def golden(ws: Path, only: set[str] | None) -> int:
     return 1 if bad else 0
 
 
-def unit(ws: Path, only: set[str] | None) -> int:
+def unit(ws: Path, only: set[str] | None, repeat: int) -> int:
     exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-place-surface" / "place_unit"
     root = ws / "oracles" / "inputs" / "fs-place-surface-prog" / "unit"
     fresh(root)
@@ -144,14 +145,19 @@ def unit(ws: Path, only: set[str] | None) -> int:
             continue
         d = root / f"case-{k}"
         shutil.copytree(root / "in", d)
-        done = subprocess.run(
-            [str(exe), *args.split()],
-            env={**env, "PLACE_OUT": str(root / "lines")},
-            cwd=d,
-            capture_output=True,
-            check=False,
-            timeout=600,
-        )
+        # several identical runs: a case that uses memory never written (FS-1552) can match once
+        # by chance, so one whose answer changes is no evidence and fails here
+        answers = set()
+        for _ in range(repeat):
+            done = subprocess.run(
+                [str(exe), *args.split()],
+                env={**env, "PLACE_OUT": str(root / "lines")},
+                cwd=d,
+                capture_output=True,
+                check=False,
+                timeout=600,
+            )
+            answers.add((root / "lines").read_text() if (root / "lines").exists() else "")
         (root / "o").write_bytes(done.stdout.replace(str(exe).encode(), PROGRAM.encode()))
         (root / "e").write_bytes(done.stderr)
         text = example("unit-mask", root / "o", root / "e").rstrip("\n")
@@ -161,13 +167,14 @@ def unit(ws: Path, only: set[str] | None) -> int:
         p = root / f"port-{k}"
         p.mkdir()
         ours = example("unit", p, k, "reproduce").rstrip("\n")
-        same = ours == f"{lines}{text}"
+        same = ours == f"{lines}{text}" and len(answers) == 1
         bad += not same
         if not same:
             show(root, k, f"{lines}{text}\n", f"{ours}\n")
         n = len(lines.splitlines()) // 24
-        print(f"unit {k}: exit {status(done.returncode)}, {n} positionings "
-              f"{'SAME' if same else 'DIFF'}: {args}", flush=True)  # fmt: skip
+        verdict = "SAME" if same else "DIFF" if len(answers) == 1 else "VARIES"
+        print(f"unit {k}: exit {status(done.returncode)}, {n} positionings, {repeat} runs "
+              f"{verdict}: {args}", flush=True)  # fmt: skip
         shutil.rmtree(d)
         shutil.rmtree(p)
     if only is None:
@@ -248,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden", action="store_true")
     ap.add_argument("--unit", action="store_true")
     ap.add_argument("--defects", type=Path, help="the port's larmorx-freesurfer")
+    ap.add_argument("--repeat", type=int, default=20, help="FreeSurfer's runs of each unit case")
     ap.add_argument("--only", help="case numbers, comma-separated")
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
@@ -257,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.golden:
         code |= golden(ws, only)
     if a.unit:
-        code |= unit(ws, only)
+        code |= unit(ws, only, max(1, a.repeat))
     if a.defects:
         code |= defects(ws, a.defects.resolve())
     return code

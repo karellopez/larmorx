@@ -223,7 +223,8 @@ pub fn cases() -> Vec<Case> {
     v
 }
 
-/// The cases of the state before each positioning.
+/// The cases of the state before each positioning (FreeSurfer gives one answer to each: `prog.py
+/// --unit` runs every one several times).
 pub fn unit_cases() -> Vec<Case> {
     [
         // recon-all's three calls (the v8 stream's options on the white ones)
@@ -248,7 +249,6 @@ pub fn unit_cases() -> Vec<Case> {
         format!("{WHITE} {VOLS} --first-peak-d1"),
         format!("{WHITE} --no-rip --first-peak-d2"),
         format!("{WHITE} --no-rip --first-peak-d1 --first-peak-d2 --max-cbv-dist 3"),
-        format!("{WHITE} --no-rip --i lh.cube --first-peak-d2 --stopmask stop.mgh"),
         format!("{PIAL} --no-rip --stopmask stop.mgh"),
         format!("{WHITE} --no-rip --alt-border-low lh.cortex.label .4"),
         format!("{WHITE} --no-rip --neg-sign"),
@@ -277,14 +277,30 @@ pub fn unit_cases() -> Vec<Case> {
     .collect()
 }
 
-/// The unit cases the default is hashed on: recon-all's white call and those a correction can
-/// reach (FS-1549, FS-1550, FS-1552, FS-1555).
+/// A case FreeSurfer has no single answer to (FS-1552): at the first scale one vertex is compared
+/// with a sample no vertex has written yet, and 20 identical runs on one thread gave two answers
+/// (15 and 5). Hashed with the default only.
+pub fn varying_case() -> Case {
+    c(
+        &format!("{WHITE} --no-rip --i lh.cube --first-peak-d2 --stopmask stop.mgh"),
+        "",
+    )
+}
+
+/// The unit cases the default is hashed on: recon-all's white call, those a correction can
+/// reach (FS-1549, FS-1550, FS-1552, FS-1555) and [`varying_case`].
 pub fn fix_unit_cases() -> Vec<Case> {
     let mut all: Vec<Option<Case>> = unit_cases().into_iter().map(Some).collect();
-    [0, 9, 15, 17, 22, 35, 36]
-        .iter()
-        .map(|&k: &usize| all[k].take().expect("each once"))
-        .collect()
+    let mut take = |k: usize| all[k].take().expect("each once");
+    vec![
+        take(0),
+        take(9),
+        take(15),
+        varying_case(),
+        take(21),
+        take(34),
+        take(35),
+    ]
 }
 
 /// An MGH file of `w` x 1 x 1 floats (an overlay).

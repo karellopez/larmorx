@@ -16,7 +16,9 @@ licence file.
   folder): one line per call, `SAME` or the fields that differ, with both times.
 - `prog.py --golden`: 76 small synthetic runs of the official program (through the oracle-output cache) that end before
   the positioning, against the port, and the value `tests/mris_place_surface_golden.rs` records (`GOLDEN-PASS`).
-- `prog.py --unit`: 37 small synthetic cases of the state before each positioning, the same way (`UNIT-PASS`).
+- `prog.py --unit`: 36 small synthetic cases of the state before each positioning, the same way, FreeSurfer's side run 20
+  times each (`--repeat`): a case whose answer changes is `VARIES` and fails, as it can match by chance (FS-1552's
+  third case did; it is hashed with the port's default only). `UNIT-PASS`.
 - `prog.py --defects <larmorx-freesurfer>`: 18 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
 

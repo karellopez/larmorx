@@ -30,10 +30,16 @@ terms, time step and errors; the multimodal targets (`--mmvol`, `--mm-refine`); 
 - The means (`mean_dist`, ...) are OpenMP reductions in a thread-dependent order, printed only; `mean_dist` is divided
   by `total_vertices - nmissing` although `total_vertices` never counted the missing ones (printed only: kept, rule C).
 - **FS-1552**: with `--first-peak-d2` the test `sample_mri[i1]` can read one sample past the last. The array is one
-  thread's stack, so the value is what an earlier vertex of the same thread (or the previous call) left there. The port's
-  `reproduce` rebuilds that array as one thread leaves it, over the calls too; the three synthetic cases that reach it are
-  then FreeSurfer's bits. FreeSurfer itself, on one of them (866 vertices), differs at 82 vertices between 1 and 4
-  threads.
+  thread's stack, so the value is what an earlier vertex of the same thread left there, else what the previous call left,
+  else memory never written. The port's `reproduce` rebuilds the array as one thread leaves it, over the calls too, and
+  takes 0 where nothing was written. Measured on three synthetic cases that reach it (866 vertices):
+  - two have one answer in 20 identical runs on one thread, and the port gives it;
+  - the third (`--i lh.cube --first-peak-d2 --stopmask`) has **two answers in 20 identical runs on one thread** (15 and
+    5): vertex 123 at the first scale, where no vertex has written that place yet. The port gives the more frequent one,
+    which proves nothing: the case is not compared with FreeSurfer (it was at first, and passed by chance). At its later
+    scales the 20 runs agree with the port, which is what supports the array kept between the calls;
+  - with 4 threads the first two change as well, the same way in 5 runs of 5 (not with 2): one vertex's own target, and 83
+    of the 866 vertices' targets after the five averages.
 - **FS-1551**: `sample_dists` and `sample_mri` hold `MAX_SAMPLES` (1,000) values, one per 0.1 mm.
 - The derivative's weights depend on the scale alone; the port makes them once per scale
   (`larmorx_freesurfer_volume::linederiv`) and keeps the last four points' values from step to step: most of a step's
@@ -74,8 +80,9 @@ recon-all's calls are not affected.
 - the three map modes on the recorded calls: 120 of 120 reproduced (six heads, both streams, both hemispheres);
 - the state before each positioning on the recorded placements (24 vertex fields at every scale, both streams):
   FreeSurfer's program built from the tag with `MRISpositionSurface` replaced, against the port's twin;
-- 76 synthetic runs of the official program (statuses, streams, files), 37 synthetic cases of the state before each
-  positioning, 18 calls that crash FreeSurfer or make it use unset memory.
+- 76 synthetic runs of the official program (statuses, streams, files); 36 synthetic cases of the state before each
+  positioning, FreeSurfer's side run 20 times each with one answer; 18 calls that crash FreeSurfer or make it use unset
+  memory.
 
 **First timing estimates** (the machine busy, load 40 to 50): `--thickness` 36 s in FreeSurfer (it has no threads there)
 and 7 to 10, 4.4 and 3.4 s in the port at 1, 4 and 8 threads; everything before the positioning about half FreeSurfer's

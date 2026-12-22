@@ -16,5 +16,11 @@
 
 use larmorx_freesurfer_core::run::Program;
 
+pub mod mris_register;
+pub mod stdout;
+
 /// The programs of this crate, by their original names.
-pub const PROGRAMS: &[Program] = &[];
+pub const PROGRAMS: &[Program] = &[Program {
+    name: mris_register::main::NAME,
+    run: mris_register::main::run,
+}];

@@ -1,0 +1,17 @@
+mar 22 dic 2026 07:38:20 CET
+load 21.47 59.16 56.39 10/1511 3788637
+ds000005-sub-01-classic 0035-mris_sphere t1: FreeSurfer 89.47 s, port 77.89 s
+ds000005-sub-01-classic 0033-mris_inflate t1: FreeSurfer 13.14 s, port 11.37 s
+ds000005-sub-01-classic 0054-mris_inflate t1: FreeSurfer 12.18 s, port 9.62 s
+ds000005-sub-01-classic 0035-mris_sphere t4: FreeSurfer 54.95 s, port 38.59 s
+ds000005-sub-01-classic 0033-mris_inflate t4: FreeSurfer 8.18 s, port 5.90 s
+ds000005-sub-01-classic 0054-mris_inflate t4: FreeSurfer 9.33 s, port 5.74 s
+ds000005-sub-01-classic 0035-mris_sphere t8: FreeSurfer 45.46 s, port 30.02 s
+ds000005-sub-01-classic 0033-mris_inflate t8: FreeSurfer 7.25 s, port 4.26 s
+ds000005-sub-01-classic 0054-mris_inflate t8: FreeSurfer 8.28 s, port 4.88 s
+TOTAL t1: 3 steps; FreeSurfer 114.8 s (median rounds 118.7), port 98.9 s (median 103.0); exits ok True
+TOTAL t4: 3 steps; FreeSurfer 72.5 s (median rounds 74.2), port 50.2 s (median 52.7); exits ok True
+TOTAL t8: 3 steps; FreeSurfer 61.0 s (median rounds 64.5), port 39.2 s (median 41.0); exits ok True
+mar 22 dic 2026 08:01:13 CET
+load 9.83 10.56 20.80 8/1479 3967781
+TIMING-END

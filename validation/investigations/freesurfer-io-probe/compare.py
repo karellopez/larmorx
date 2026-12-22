@@ -7305,16 +7305,17 @@ class Gen:
         return [Batch("irea", "irea", alarm10(L), both=BOTH30, slot=SLOT6)]
 
     def irnn(self) -> list[Batch]:
-        """§134: MRIremoveNaNs of a volume made in memory, in place or into a new one: every type, floats with
-        non-finite values."""
+        """§134: MRIremoveNaNs of a volume made in memory, in place or into a new one: every type, floats and
+        complex floats with non-finite values."""
         r = self.rng("irnn")
         L = []
         for _ in range(200):
             e = [r.randint(1, 4), r.randint(1, 3), r.randint(1, 3)]
-            nf, t = r.choice([1, 1, 2, 3]), r.choice([3, 3, 3, 3, 0, 1, 2, 4, 10])
+            nf, t = r.choice([1, 1, 2, 3]), r.choice([3, 3, 3, 3, 7, 7, 6, 0, 1, 2, 4, 10])
             f = [f"V{'/'.join(map(str, e))}/{nf}/{t}/{r.randint(0, 255)}/-/-"]
-            if t == 3:
-                v = self.fvox30(r, e, nf)
+            if t in (3, 6, 7):
+                # a complex voxel is two floats, the real part first
+                v = self.fvox30(r, [e[0] * (2 if t == 7 else 1), *e[1:]], nf)
                 f.append(f"vox:0:{xs(b''.join(struct.pack('<I', x) for x in v))}")
             if r.random() < 0.6:
                 f.append(f"nam:{xs(r.choice([b'a.mgz', b'/data/x y.mgh', b'%d %s', b'']))}")
@@ -7371,6 +7372,13 @@ class Gen:
         for t, n in ((0, 1), (1, 4), (4, 2)):
             L.append(
                 f"mrr 1 1 {nm('w/a.mgh')} {fe('w/a.mgh', self.mgh30(ext, 1, t, (fb(0x7FC00000) * 12)[: 12 * n]))}"
+            )
+        # complex voxels: a non-finite real part, a non-finite imaginary part
+        for i in (0, 1, 22, 23):
+            v = [one] * 24
+            v[i] = 0x7FC00000
+            L.append(
+                f"mrr 1 1 {nm('w/a.mgh')} {fe('w/a.mgh', self.mgh30(ext, 1, 7, b''.join(fb(x) for x in v)))}"
             )
         return [Batch("irules30", "irules30", alarm10(L), both=BOTH30, slot=SLOT6)]
 

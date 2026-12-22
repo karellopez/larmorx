@@ -6,7 +6,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use larmorx_core::defects::{FS_1730, FS_1731, UpstreamDefects};
+use larmorx_core::defects::{FS_1730, FS_1731, FS_1736, UpstreamDefects};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{init_vol_geom, lta_type};
@@ -31,6 +31,9 @@ pub struct RunOptions {
     pub threads: Option<usize>,
     /// The folder of the atlases (`None`: [`atlas::find_folder`]'s places).
     pub atlases: Option<PathBuf>,
+    /// The folder relative names start in (`None`: the process's current folder, which is never
+    /// changed).
+    pub dir: Option<PathBuf>,
 }
 
 /// A head registered.
@@ -42,6 +45,8 @@ pub struct Outcome {
     pub voxel_map: Affine,
     /// Whether the volume's axes were taken in another order than stored (FS-1730).
     pub reordered: bool,
+    /// Whether the atlas is on another grid than MNI305's (FS-1736).
+    pub other_grid: bool,
     /// The log's lines of the stages, one text each.
     pub stages: Vec<String>,
 }
@@ -211,10 +216,20 @@ pub fn register(
     let Some(back) = mat::inverse(&mat::mul(&scanner, &voxel_map)) else {
         return Err(stages);
     };
+    // the atlas's voxels in MNI305's scanner coordinates: FreeSurfer takes any atlas's as
+    // `mni305.cor.mgz`'s (FS-1736)
+    let to_mni305 = atlas.at.scanner();
+    let other_grid = to_mni305 != MNI305;
+    let to_mni305 = if mode == UpstreamDefects::Reproduce {
+        MNI305
+    } else {
+        to_mni305
+    };
     Ok(Outcome {
-        xfm: mat::mul(&MNI305, &back),
+        xfm: mat::mul(&to_mni305, &back),
         voxel_map,
         reordered: head.reordered,
+        other_grid,
         stages,
     })
 }
@@ -389,9 +404,9 @@ impl Log {
     }
 }
 
-/// An absolute path: from the current folder, without its `.` parts.
-fn absolute(p: &Path) -> PathBuf {
-    let mut out = std::env::current_dir().unwrap_or_default();
+/// An absolute path: from the folder `here`, without its `.` parts.
+fn absolute(here: &Path, p: &Path) -> PathBuf {
+    let mut out = here.to_path_buf();
     for c in p.components() {
         match c {
             std::path::Component::CurDir => {}
@@ -468,6 +483,23 @@ fn say(p: &mut Process, text: impl AsRef<[u8]>) {
     p.put_out(b"\n");
 }
 
+/// What a call lacks before it can run with FreeSurfer's own atlas ([`atlas::to_fetch`]): `None` too
+/// when the command line runs nothing or its input does not exist, which the run then says.
+pub fn to_fetch(
+    args: &[Vec<u8>],
+    env: &Environment,
+    dir: Option<&Path>,
+) -> Option<(PathBuf, Vec<atlas::ToFetch>)> {
+    let Parsed::Run(a) = cli::parse(args) else {
+        return None;
+    };
+    let input = dir.unwrap_or(Path::new("")).join(path_of(&a.input));
+    if !input.exists() {
+        return None;
+    }
+    atlas::to_fetch(env, None, &String::from_utf8_lossy(&a.atlas))
+}
+
 /// The program after its command line: `Err` holds what it prints at its end (nothing when empty).
 fn registration(
     p: &mut Process,
@@ -476,7 +508,16 @@ fn registration(
     opts: &RunOptions,
 ) -> Result<(), String> {
     let show = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    let (input, xfm) = (path_of(&a.input), path_of(&a.xfm));
+    let here = match &opts.dir {
+        Some(d) => absolute(&std::env::current_dir().unwrap_or_default(), d),
+        None => std::env::current_dir().unwrap_or_default(),
+    };
+    // (a relative name stays one in the process's own folder, so a run there needs no path to it)
+    let at = |p: PathBuf| match &opts.dir {
+        Some(_) => here.join(p),
+        None => p,
+    };
+    let (input, xfm) = (at(path_of(&a.input)), at(path_of(&a.xfm)));
     if !input.exists() {
         return Err(format!(
             "ERROR: input volume {} does not exist",
@@ -490,14 +531,13 @@ fn registration(
     let cannot = |what: &Path, e: std::io::Error| format!("ERROR: {}: {e}", what.display());
     std::fs::create_dir_all(&folder).map_err(|e| cannot(&folder, e))?;
     let log_path = match &a.log {
-        Some(l) => path_of(l),
+        Some(l) => at(path_of(l)),
         None => folder.join("talairach_avi.log"),
     };
     let file = std::fs::File::create(&log_path).map_err(|e| cannot(&log_path, e))?;
     let mut log = Log { file };
 
     // the log's first lines (spec §5 item 1)
-    let here = std::env::current_dir().unwrap_or_default();
     let started = date(p);
     log.line(bytes_of(&here));
     log.line(bytes_of(&std::env::current_exe().unwrap_or_default()));
@@ -518,11 +558,17 @@ fn registration(
             return Err("ERROR: converting to Analyze".to_string());
         }
     };
-    let source = geometry(&volume, bytes_of(&absolute(&input)));
+    let source = geometry(&volume, bytes_of(&absolute(&here, &input)));
 
     // the registration, with its programs' landmarks (spec §5 item 2)
     let name = show(&a.atlas);
-    let failed = format!("ERROR: mpr2mni305 failed, see {}", log_path.display());
+    // (the log as the command line names it)
+    let log_name = match (&a.log, path_of(&a.xfm).parent()) {
+        (Some(l), _) => path_of(l),
+        (None, Some(d)) if !d.as_os_str().is_empty() => d.join("talairach_avi.log"),
+        _ => PathBuf::from("./talairach_avi.log"),
+    };
+    let failed = format!("ERROR: mpr2mni305 failed, see {}", log_name.display());
     let begun = date(p);
     log.line("mpr2mni305 talsrcimg");
     log.line(&begun);
@@ -533,6 +579,12 @@ fn registration(
         .and_then(|d| atlas::load(&d, &name).map(|a| (d, a)))
     {
         Ok(found) => found,
+        // (two images on different grids: imgreg_4dfp's words, in the log only)
+        Err(e) if e.ends_with(" mismatch") => {
+            log.line(e);
+            log.line("ERROR: mpr2mni305 execution aborted");
+            return Err(failed);
+        }
         Err(e) => {
             log.line(format!("ERROR: {e}"));
             return Err(format!("ERROR: {e}\n{failed}"));
@@ -568,6 +620,13 @@ fn registration(
             ),
         );
     }
+    if outcome.other_grid {
+        let [x, y, z] = atlas.at.dims;
+        p.note(
+            &FS_1736,
+            format!("{name}: {x} x {y} x {z} voxels, not MNI305's 256 x 256 x 256"),
+        );
+    }
 
     // the outputs (spec §3.4)
     let map_name = format!("{t4}_vox2vox.txt");
@@ -594,7 +653,7 @@ fn registration(
     let moved = format!(
         "mv -f {} {}",
         here.join(&map_name).display(),
-        absolute(&map_path).display()
+        absolute(&here, &map_path).display()
     );
     log.line(&moved);
     log.line(format!(
@@ -602,7 +661,7 @@ fn registration(
          fsaverage",
         show(&a.input)
     ));
-    let lta_path = path_of(&[a.xfm.as_slice(), b".lta"].concat());
+    let lta_path = at(path_of(&[a.xfm.as_slice(), b".lta"].concat()));
     put(&lta_path, &lta_text(&text, source, mni305.into_bytes()))?;
     log.line("lta_convert successful.");
     let ended = date(p);

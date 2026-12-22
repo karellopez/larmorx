@@ -18,7 +18,7 @@ Each rule is marked:
 - **FREE**: how it is computed (the optimiser's mechanics, data layout, threads, precision beyond what the judging
   rule needs): the clean room chooses, and is judged by §6.
 
-**Status (relays 1 and 2 of the Talairach clean room, 2026-12-22).**
+**Status (relays 1 to 3 of the Talairach clean room, 2026-12-22).**
 
 | Part | State |
 |---|---|
@@ -29,8 +29,8 @@ Each rule is marked:
 | §5 Messages and the log | READY (**observed**) |
 | §6 The judging rule | **DECIDED** by the orchestrator on 2026-12-22, as proposed (FreeSurfer's spread measured on the six heads; the downstream effect of a floor-sized change measured in relay 2) |
 | §7 The speed plan | READY (FreeSurfer's time measured; the clean room's §7.1) |
-| §8 Defects | FS-1730 to FS-1734 proposed (§8); rows for the register through the orchestrator |
-| §9 Open items | none for the behaviour; what is left of the clean room (§9) |
+| §8 Defects | FS-1730 to FS-1734 and FS-1736 (§8); rows for the register through the orchestrator |
+| §9 Open items | one of the behaviour, without an effect on a transform met (item 3) |
 
 ## 1. Where it runs
 
@@ -78,7 +78,7 @@ talairach_avi --i <invol> --xfm <outxfm> [--atlas <name>] [--log <file>] [--debu
   **observed**: the case `xfm_elsewhere`).
 - `--atlas <name>`: another target atlas, a 4dfp image root in `$FREESURFER_HOME/average` (default
   `711-2C_as_mni_average_305`; the mask stays `711-2B_as_mni_average_305_mask`, §4.4). The help text: "alternate
-  target atlas (in freesurfer/average dir)".
+  target atlas (in freesurfer/average dir)". An atlas on another grid: §4.4.
 - `--log <file>`: the log (default `<folder of outxfm>/talairach_avi.log`).
 - `--debug`: "turn on debugging". The clean room accepts it and may print its own diagnostics; it is not probed
   (FreeSurfer's would echo its script's lines, which this clean room never looks at).
@@ -227,12 +227,14 @@ table's):
 
 The two `.ifh` headers (549 and 554 bytes of text) are not in the store (404): the clean room does not need them,
 since this section states all they say (256³ float32 little endian, 1 mm, the frame of §4.2); it reads the two
-`.img` files as raw arrays. The clean room (the source confirmed by the orchestrator, 2026-12-22): downloads the three
-files at first use into larmorx's data folder (`$LARMORX_DATA`, else the platform's user cache folder, e.g.
-`~/.cache/larmorx/freesurfer-8.2.0/average/`), checks size and SHA-256 before use, refuses a mismatch with an error
-naming the file and the URL; accepts instead an existing FreeSurfer installation's `$FREESURFER_HOME/average/`
-(checked the same way). If the store ever moves, the fallback is the whole package (one download, the three files
-taken out and checked).
+`.img` files as raw arrays; `mni305.cor.mgz` is not needed either (its grid is §4.6's constant). The clean room (the
+source confirmed and the place decided by the orchestrator, 2026-12-22) looks in an existing FreeSurfer installation's
+`$FREESURFER_HOME/average/`, then in larmorx's data cache, `$LARMORX_DATA_DIR` (else the platform's user cache folder)
+`/freesurfer-8.2.0/average/`, and checks the SHA-256 of both files at every use, refusing a mismatch with an error that
+names the file and the URL. **The download is larmorx's Python package's** (`lx.freesurfer.talairach_avi` and the `larmorx`
+command it installs): at the first use, into that cache folder, each file under a temporary name and checked before it
+gets its own; the standalone Rust program downloads nothing and says which files are missing, their addresses and the
+folder. If the store ever moves, the fallback is the whole package (one download, the files taken out).
 
 ### 3.3 The working files
 
@@ -372,7 +374,18 @@ grid is blurred beside itself, not beside zeros); FREE: an FFT or a direct separ
 ### 4.4 The atlas, its mask and the intensity scale
 
 The atlas image (§3.2) is the target as stored: not blurred, not rescaled. Stage 1 uses no mask; stages 2 to 6
-use the mask (nonzero voxels). The intensity scale between the two images is free: every stage estimates a ratio
+use the mask (nonzero voxels).
+
+**An atlas on another grid** (`--atlas <name>` with another size or voxel size in its `.4dfp.ifh`; **observed**,
+`atlasgrid.py sampling`: images of 8 and 4 mm voxels, every printed digit of `eta` and `q`): the lattices are the same
+points of the frame, now between the image's voxels (kept while inside `[0, n − 1]`). The target is sampled there
+**trilinearly**; the mask is read at **one voxel**, `(⌈u1⌉, ⌊u2⌋, ⌈u3⌉)` of the 0-based position `u`. (On FreeSurfer's 1 mm grid
+every lattice point is a voxel, so both rules give the voxel's value.) The mask must be on the atlas's own grid: with
+the standard mask and an atlas of 32³ voxels of 8 mm, `imgreg_4dfp` prints `<atlas> <mask> mismatch` and
+`talairach_avi` ends with exit status 1 and `ERROR: mpr2mni305 failed, see <log>` (`atlasgrid.py run`). With a mask on the
+same grid it succeeds, and the transform is wrong (§8 FS-1736).
+
+The intensity scale between the two images is free: every stage estimates a ratio
 `q` (§4.5) and the result hardly changes when the source is rescaled (**observed**: the input × 10 + 0.5 in float32
 moves the transform by 0.009 mm, the offset included; 8-bit, 16-bit and float32 copies of the same values give
 byte-identical transforms).
@@ -766,6 +779,10 @@ Decided by CLAUDE.md's rules A to D, each with a `reproduce` switch where FreeSu
 | FS-1733 | A 32³ volume of random bytes gives exit status 0 and a meaningless transform without a warning (§2.2) | C (recon-all's next step, `talairach_afd`, is the designed check of a transform: §6.1's downstream verdict) | the same: no check of its own beyond §2.2's errors |
 | FS-1734 | In a locale with a decimal comma (the recordings' `es_ES`), recon-all's QA of the log prints `TalAviQA: 0,00000` and an empty `z-score:` (`talairach_avi_QA.log`: `... 4 0,00000`), where the `C` locale gives `TalAviQA: 0.97565` and `eta = 0.97565  atlas_transform_error = 7.3699` (§5.1): the QA reads the log's numbers through the locale | A (the QA's numbers are wrong) | not this program's: recon-all's QA step (`extract_talairach_avi_QA.awk`, `tal_QC_AZS`). The clean room's log is the same in every locale (numbers always with a point). For a clean room of the QA step, when one is made: read the numbers in the `C` locale; `reproduce`: the locale's |
 
+| FS-1736 | `--atlas` with an atlas (and a mask) on another grid than MNI305's 256³ voxels of 1 mm ends with exit status 0 and a transform **scaled and shifted by the grids' ratio**: `avi2talxfm` takes the atlas's voxels as `mni305.cor.mgz`'s (a 32³ atlas of 8 mm: the first row `0.118960 0.001563 -0.002433 111.159218`, one eighth of the head's size). The default atlas and `711-2B_as_mni_average_305` are on MNI305's grid, so recon-all's runs are not affected. | A (the input makes sense, the result is wrong) | the transform to MNI305 through the atlas's own grid, a conformed volume centred at the origin as `mni305.cor.mgz` is; `reproduce`: FreeSurfer's |
+
+(FS-1735, relay 2's, was withdrawn: a misreading; the ID is retired.)
+
 Not defects (rule C, kept and documented): the result depends on where the head sits in the field of view (§6.2's
 field-of-view band: at most 0.008 mm on average; cropping the grid to 200 slices moved it 0.353 mm, §2.2), because the registration works in the voxel grid with its frame tied to the grid
 (§4.2); the six one-second sleeps (§4.7: no result depends on them; the clean room does not sleep).
@@ -781,6 +798,10 @@ clean room itself:
    faces included, within 1.3e−6 of the largest value), its similarity against `imgreg.py model`'s numbers (the same lattice and sampling: equal to float precision), its
    search against the logs' printed parameters,
    its voxel map against `compute_vox2vox`'s.
-2. The clean room's program is a candidate run by this spec's tool; it joins larmorx's command line, Python wrapper and
-   site with the other FreeSurfer clean rooms. The atlases' download at first use (§3.2) is written then (the program
-   already looks in larmorx's data folder, checks the SHA-256 and says what to fetch and from where).
+2. (Done, relay 3.) The program is `larmorx freesurfer talairach_avi` and `lx.freesurfer.talairach_avi`, with the
+   atlases' download at the first use (§3.2).
+3. **A source of voxels larger than 4 mm in the translation grids** (`atlasgrid.py sampling`, `grid_source_8mm`): the
+   lattice then lacks its last plane of points at the positive end of the second and of the third axis (seen on seven
+   grids of 3 to 10 mm voxels, not on 4 mm ones; three odd grids of 7 to 12 mm fit no such simple rule), so the printed
+   ranks differ from the model's; not pinned down. It changes no transform met
+   (the ranks only choose where the rigid search starts): a head of 8 mm voxels lands 0.06 mm from FreeSurfer's.

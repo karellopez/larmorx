@@ -15,7 +15,7 @@ const LANES: usize = 16;
 /// Positions are single-precision (within 2e-5 of a voxel in a 256³ grid), the sums double.
 #[derive(Clone, Debug)]
 pub struct Lattice {
-    /// The points' voxel indices per axis; the last group filled up with points that are nowhere
+    /// The points' voxel positions per axis; the last group filled up with points that are nowhere
     /// (NaN), which no comparison keeps.
     points: [Vec<[f32; LANES]>; 3],
     values: Vec<[f32; LANES]>,
@@ -23,9 +23,9 @@ pub struct Lattice {
 }
 
 impl Lattice {
-    /// The points `axes[0] x axes[1] x axes[2]` (first axis fastest) with the atlas's `values`,
-    /// those where `mask` is 0 left out.
-    pub fn new(axes: &[Vec<usize>; 3], values: &[f32], mask: Option<&[f32]>) -> Lattice {
+    /// The points `axes[0] x axes[1] x axes[2]` (voxel positions in the atlas's grid, first axis
+    /// fastest) with the atlas's `values`, those where `mask` is 0 left out.
+    pub fn new(axes: &[Vec<f64>; 3], values: &[f32], mask: Option<&[f32]>) -> Lattice {
         let mut kept: [Vec<f32>; 4] = Default::default();
         let mut i = 0;
         for &z in &axes[2] {
@@ -57,7 +57,7 @@ impl Lattice {
         }
     }
 
-    /// The points for which `keep` holds of their voxel indices.
+    /// The points for which `keep` holds of their voxel positions.
     fn kept(&self, keep: impl Fn([f64; 3]) -> bool) -> Lattice {
         let mut l = self.clone();
         l.count = 0;
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn an_image_against_itself_and_a_multiple() {
         let im = image();
-        let axes = [vec![0, 2, 5], vec![0, 4], vec![1, 3]];
+        let axes = [vec![0.0, 2.0, 5.0], vec![0.0, 4.0], vec![1.0, 3.0]];
         let at = |k: f32| {
             let mut v = Vec::new();
             for z in [1, 3] {
@@ -348,7 +348,7 @@ mod tests {
             dims: [40, 40, 40],
             data: (0..64000).map(|i| ((i * 7919) % 251) as f32).collect(),
         };
-        let axis: Vec<usize> = (0..40).step_by(2).collect();
+        let axis: Vec<f64> = (0..40).step_by(2).map(f64::from).collect();
         let values: Vec<f32> = (0..8000).map(|i| ((i * 31) % 97) as f32 + 1.0).collect();
         let l = Lattice::new(&[axis.clone(), axis.clone(), axis], &values, None);
         let maps = [0.0, 0.3, 1.7].map(|d| {
@@ -371,7 +371,7 @@ mod tests {
     #[test]
     fn points_out_of_reach_are_left_out() {
         let im = image();
-        let l = Lattice::new(&[(0..6).collect(), vec![2], vec![1]], &[1.0; 6], None);
+        let l = Lattice::new(&[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]], &[1.0; 6], None);
         let mut frame = IDENTITY;
         frame[0][3] = -3.0;
         let near = l.within(&frame, [2.0, 9.0, 9.0]);
@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn a_linear_image_is_sampled_exactly_and_points_outside_are_left_out() {
         let im = image();
-        let l = Lattice::new(&[vec![0, 1, 2, 3, 4, 5], vec![2], vec![1]], &[1.0; 6], None);
+        let l = Lattice::new(&[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]], &[1.0; 6], None);
         let mut v = IDENTITY;
         v[0][3] = 0.25;
         v[1][3] = 0.5;

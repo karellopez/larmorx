@@ -20,6 +20,7 @@ fn main() {
         mode: UpstreamDefects::Fix,
         threads: None,
         atlases: None,
+        dir: None,
     };
     while args.len() > 2 {
         let v = String::from_utf8_lossy(&args[2]).into_owned();

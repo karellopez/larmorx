@@ -3991,6 +3991,8 @@ defects! {
         "talairach_avi registers the voxel array as if its axes were the conformed ones (left, inferior, anterior) whatever the header says: the same head stored in another voxel order (RAS, for one) gives a mirrored or turned, wrong transform with exit status 0; corrected: the volume is taken in the conformed order its header gives (recon-all always passes a conformed volume)";
     FS_1731 = "FS-1731", "FreeSurfer", true,
         "talairach_avi given an input it cannot read ends with exit status 1 and nothing on standard output, the reason only in its log; corrected: the reason on standard output too";
+    FS_1736 = "FS-1736", "FreeSurfer", true,
+        "talairach_avi --atlas given an atlas on another grid than MNI305's 256 x 256 x 256 voxels of 1 mm (with a mask on the same grid) takes the atlas's voxels as MNI305's: the transform is scaled and shifted by the grids' ratio (a grid of 8 mm: one eighth of the head's size) with exit status 0; corrected: the atlas's own grid, centred as MNI305's (the default atlas is on MNI305's grid)";
 }
 
 /// The register entry with ID `id`.

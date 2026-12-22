@@ -7,7 +7,7 @@
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-use super::atlas::{Atlas, SIDE, atlas_frame, lattice_indices};
+use super::atlas::{self, Atlas, SIDE, STANDARD, atlas_frame};
 use super::mat::{self, Affine};
 use super::program::{MNI305, xfm_text};
 use super::similarity::Lattice;
@@ -34,12 +34,12 @@ fn brightness(p: [f64; 3]) -> f64 {
 fn atlas() -> Atlas {
     let f = atlas_frame();
     let lattice = |h: usize, masked: bool| {
-        let axes = lattice_indices(h);
+        let axes = atlas::lattice(&STANDARD, h);
         let (mut values, mut mask) = (Vec::new(), Vec::new());
         for &z in &axes[2] {
             for &y in &axes[1] {
                 for &x in &axes[0] {
-                    let p = apply(&f, [x as f64, y as f64, z as f64]);
+                    let p = apply(&f, [x, y, z]);
                     values.push(brightness(p) as f32);
                     let r: f64 = p.iter().map(|v| v * v).sum();
                     mask.push(if r < 75.0 * 75.0 { 15.0 } else { 0.0 });
@@ -50,6 +50,7 @@ fn atlas() -> Atlas {
     };
     assert_eq!(SIDE, 256);
     Atlas {
+        at: STANDARD,
         grid: lattice(9, false),
         grid_masked: lattice(9, true),
         rigid: lattice(12, true),
@@ -185,4 +186,59 @@ fn zeros_are_not_in_register() {
     let stages = register(v, &atlas(), UpstreamDefects::Fix).err().unwrap();
     assert_eq!(stages.len(), 3);
     assert!(stages[2].ends_with("imgrege: no voxels in register\n"));
+}
+
+/// The synthetic atlas and its mask as 4dfp files on a grid of 32³ voxels of 8 mm.
+fn small_atlas(folder: &std::path::Path, mask_side: usize) {
+    let write = |name: &str, side: usize, value: &dyn Fn([f64; 3]) -> f64| {
+        let mm = 256.0 / side as f64;
+        let f = mat::frame([side; 3], [mm; 3]);
+        let mut bytes = Vec::new();
+        for z in 0..side {
+            for y in 0..side {
+                for x in 0..side {
+                    let v = value(apply(&f, [x as f64, y as f64, z as f64]));
+                    bytes.extend_from_slice(&(v as f32).to_le_bytes());
+                }
+            }
+        }
+        std::fs::write(atlas::image_path(folder, name), bytes).unwrap();
+        let mut h = String::from("INTERFILE\t:=\nnumber format\t\t:= float\n");
+        for a in 1..=3 {
+            h.push_str(&format!("matrix size [{a}]\t:= {side}\n"));
+            h.push_str(&format!("scaling factor (mm/pixel) [{a}]\t:= {mm:.6}\n"));
+        }
+        h.push_str("imagedata byte order\t:= littleendian\n");
+        std::fs::write(folder.join(format!("{name}.4dfp.ifh")), h).unwrap();
+    };
+    write("small", 32, &brightness);
+    write(atlas::MASK, mask_side, &|p| {
+        let r: f64 = p.iter().map(|v| v * v).sum();
+        if r < 75.0 * 75.0 { 15.0 } else { 0.0 }
+    });
+}
+
+#[test]
+fn an_atlas_on_another_grid() {
+    let dir = tempfile::tempdir().unwrap();
+    small_atlas(dir.path(), 32);
+    let small = atlas::load(dir.path(), "small").unwrap();
+    assert_eq!(small.at.dims, [32; 3]);
+    // the same head: the same place, but for the coarser atlas (FS-1736 corrected)
+    let want = found(head(), &atlas(), UpstreamDefects::Fix).xfm;
+    let o = found(head(), &small, UpstreamDefects::Fix);
+    for p in [[0.0, 0.0, 0.0], [40.0, 50.0, -20.0], [-50.0, -30.0, 45.0]] {
+        let (g, w) = (apply(&o.xfm, p), apply(&want, p));
+        for i in 0..3 {
+            assert!((g[i] - w[i]).abs() < 9.0, "{p:?}: {g:?} instead of {w:?}");
+        }
+    }
+    // reproduced: the atlas's 8 mm voxels taken as MNI305's of 1 mm
+    let r = found(head(), &small, UpstreamDefects::Reproduce);
+    assert!((mat::det(&o.xfm) / mat::det(&r.xfm) - 512.0).abs() < 1e-6);
+    // the mask on another grid than the atlas
+    let dir = tempfile::tempdir().unwrap();
+    small_atlas(dir.path(), 16);
+    let e = atlas::load(dir.path(), "small").unwrap_err();
+    assert!(e.ends_with("_mask mismatch"), "{e}");
 }

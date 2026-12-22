@@ -10,7 +10,7 @@ use std::fmt::Write;
 use larmorx_core::math;
 use rayon::prelude::*;
 
-use super::atlas::{Atlas, atlas_frame};
+use super::atlas::Atlas;
 use super::mat::{self, Affine, IDENTITY};
 use super::similarity::{Image, Lattice, Match, compare, compare_all};
 
@@ -164,10 +164,11 @@ impl<'a> Registration<'a> {
                 let half = image.dims[a] as f64 * mm[a] / 2.0;
                 h * (half / h).round() + 0.5
             });
-            l.within(&atlas_frame(), reach)
+            l.within(&atlas.at.frame(), reach)
         };
         Registration {
             atlas: Atlas {
+                at: atlas.at,
                 grid: within(&atlas.grid, GRID_SPACING_MM),
                 grid_masked: within(&atlas.grid_masked, GRID_SPACING_MM),
                 rigid: within(&atlas.rigid, RIGID_SPACING_MM),
@@ -175,7 +176,7 @@ impl<'a> Registration<'a> {
             },
             image,
             to_voxel,
-            atlas_frame: atlas_frame(),
+            atlas_frame: atlas.at.frame(),
         }
     }
 

@@ -21,4 +21,4 @@ pub mod similarity;
 #[cfg(test)]
 mod tests;
 
-pub use program::{Outcome, RunOptions, blurred, register, run, voxel_map};
+pub use program::{Outcome, RunOptions, blurred, register, run, to_fetch, voxel_map};

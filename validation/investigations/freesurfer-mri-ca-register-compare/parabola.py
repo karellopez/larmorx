@@ -66,7 +66,9 @@ def run(probe: Path, lines: list[str]) -> list[list[str]]:
         )
     out = done.stdout.splitlines()
     if done.returncode != 0 or len(out) != len(lines):
-        raise SystemExit(f"the probe failed (status {done.returncode}): {done.stderr.strip()[:200]}")
+        raise SystemExit(
+            f"the probe failed (status {done.returncode}): {done.stderr.strip()[:200]}"
+        )
     results = []
     for line, call in zip(out, lines, strict=True):
         result = line.split(" | ")[0].split()
@@ -84,7 +86,9 @@ def first_matrix(tokens: list[str]) -> tuple[int, int, list[str]] | None:
     return rows, cols, tokens[5 : 5 + rows * cols]
 
 
-def fit(probe: Path, sizes: list[float], values: list[float]) -> dict[str, tuple[float, float] | None]:
+def fit(
+    probe: Path, sizes: list[float], values: list[float]
+) -> dict[str, tuple[float, float] | None]:
     x_rows = []
     for t in sizes:
         x_rows += [f32_hex(t * t), f32_hex(2.0 * t), f32_hex(1.0)]
@@ -103,7 +107,9 @@ def fit(probe: Path, sizes: list[float], values: list[float]) -> dict[str, tuple
     if inv_m is None:
         return {"FreeSurfer's order": None, "pseudo-inverse's order": None}
     inv_arg = matrix_arg(3, 3, inv_m[2])
-    p, pinv = run(probe, [f"mmul {inv_arg} {matrix_arg(3, 1, v_m[2])} new", f"mmul {inv_arg} {xt_arg} new"])
+    p, pinv = run(
+        probe, [f"mmul {inv_arg} {matrix_arg(3, 1, v_m[2])} new", f"mmul {inv_arg} {xt_arg} new"]
+    )
     p_m, pinv_m = first_matrix(p), first_matrix(pinv)
     assert p_m is not None and pinv_m is not None
     (q,) = run(probe, [f"mmul {matrix_arg(3, 5, pinv_m[2])} {y_arg} new"])
@@ -124,8 +130,12 @@ def main() -> int:
     ap.add_argument("--dt", type=number, help="the best size before the refinement (d*)")
     ap.add_argument("--sizes", type=number, nargs=5, help="the five sizes, in the pairs' order")
     ap.add_argument("--rms", type=number, nargs=5, help="the five RMS values, in the pairs' order")
-    ap.add_argument("--demo", action="store_true", help="an exact parabola with its vertex (5) beyond the sizes")
-    ap.add_argument("--probe", help="the maths probe (default: <workspace>/oracles/.../probes/fs_maths_probe)")
+    ap.add_argument(
+        "--demo", action="store_true", help="an exact parabola with its vertex (5) beyond the sizes"
+    )
+    ap.add_argument(
+        "--probe", help="the maths probe (default: <workspace>/oracles/.../probes/fs_maths_probe)"
+    )
     args = ap.parse_args()
     if args.demo:
         # the exact parabola 0.82 - 0.004 t + 0.0004 t^2 (vertex 5) sampled around d* = 2, as in double

@@ -2021,7 +2021,7 @@ def test_mri_ca_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
     official = str(tool.fs_home() / "bin" / call[0])
     code, fs_mib = _original_peak([official, *call[1:]], tool.official_env(8, o_dir), "freesurfer",
-                                  fresh(o_dir), o_dir, tool.VOLATILE, "freesurfer")  # fmt: skip
+                                  fresh(o_dir), o_dir, (*tool.VOLATILE, r"tmin = [0-9.e+-]+"), "freesurfer")  # fmt: skip
     assert code == 0
     cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", *call]
     code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))

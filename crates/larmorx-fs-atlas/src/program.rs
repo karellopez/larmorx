@@ -371,14 +371,18 @@ fn register(
                 // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of
                 // the morph after registration 1)
                 let registered_map;
-                let map: &[u32] = if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                let map: &[u32] = if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED")
+                    .is_some()
+                {
                     registered_map =
                         renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
                     &registered_map
                 } else if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
                     // a diagnostic (relay 36): the inverse of a morph file's positions (another
                     // run's final morph) as the map, to see the structures that morph gives
-                    let Some(m) = crate::invert::read_morph(file.as_encoded_bytes(), &Place::default()) else {
+                    let Some(m) =
+                        crate::invert::read_morph(file.as_encoded_bytes(), &Place::default())
+                    else {
                         p.flush();
                         p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
                         return 1;
@@ -469,8 +473,14 @@ fn register(
     m.extend_from_slice(b"...");
     line(p, m);
     if let Some(name) = &s.vector_field
-        && let Err(status) =
-            options::write_vector_field(p, (name, &opts.place), &morph.pos, &morph.orig, &morph.class, &atlas)
+        && let Err(status) = options::write_vector_field(
+            p,
+            (name, &opts.place),
+            &morph.pos,
+            &morph.orig,
+            &morph.class,
+            &atlas,
+        )
     {
         return status;
     }

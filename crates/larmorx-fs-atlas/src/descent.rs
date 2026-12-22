@@ -903,7 +903,8 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
     let Some(v) = crate::diag::switch("LARMORX_CAREG_EVAL") else {
         return;
     };
-    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default()) else {
+    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default())
+    else {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };
@@ -1100,8 +1101,8 @@ fn register_pass(
                 );
                 reg.blurred = blur_input(p, image, sigma, s.input_kind);
             }
-            if let Some(n) = crate::diag::text("LARMORX_CAREG_BENCH")
-                .and_then(|v| v.parse::<usize>().ok())
+            if let Some(n) =
+                crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())
             {
                 // a diagnostic outside FreeSurfer's behaviour: the parts' times, then the end
                 reg.bench(&w, a, n);

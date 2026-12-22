@@ -96,11 +96,7 @@ fn ri_error(p: &mut Process, text: String) -> i32 {
 /// `-ri`'s files (spec §4.11), read in order: per label the mean over the files of the scales
 /// and offsets (single precision; a file without the label gives 1 and 0). The exit status when
 /// a file does not open (255) or a line fails (FS-1483, 1).
-pub fn read_intensities(
-    p: &mut Process,
-    files: &[Vec<u8>],
-    place: &Place,
-) -> Result<Scales, i32> {
+pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Result<Scales, i32> {
     let nl = MAX_LABEL + 1;
     let mut ssum = vec![0.0f32; nl];
     let mut osum = vec![0.0f32; nl];
@@ -408,9 +404,10 @@ mod tests {
                 path.to_string_lossy().as_bytes(),
                 &Place::default(),
             );
-            let b = Atlas::read(path.to_string_lossy().as_bytes(), &Place::default()).unwrap_or_else(|e| {
-                panic!("{}", String::from_utf8_lossy(&e.message));
-            });
+            let b = Atlas::read(path.to_string_lossy().as_bytes(), &Place::default())
+                .unwrap_or_else(|e| {
+                    panic!("{}", String::from_utf8_lossy(&e.message));
+                });
             assert_eq!(b.flags, 0x21);
             assert_eq!((b.node_dims, b.prior_dims), (a.node_dims, a.prior_dims));
             assert_eq!(
@@ -475,20 +472,27 @@ mod tests {
         std::fs::write(&f2, "2 WM 0.90 0.0\n17 Hippocampus\n").unwrap();
         let one = [names[1].clone()];
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
-        assert_eq!(read_intensities(&mut p, &one, &Place::default()).err(), Some(1));
+        assert_eq!(
+            read_intensities(&mut p, &one, &Place::default()).err(),
+            Some(1)
+        );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Reproduce);
         let sc = read_intensities(&mut p, &one, &Place::default()).unwrap();
         assert_eq!((sc.scale[17] as f32, sc.offset[17]), (0.90, 0.0));
         std::fs::write(&f2, "6000 X 1.0 0.0\n").unwrap();
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Reproduce);
-        assert_eq!(read_intensities(&mut p, &one, &Place::default()).err(), Some(1));
+        assert_eq!(
+            read_intensities(&mut p, &one, &Place::default()).err(),
+            Some(1)
+        );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         assert_eq!(
             read_intensities(
                 &mut p,
                 &[b"/nonexistent-folder/ri.txt".to_vec()],
                 &Place::default()
-            ).err(),
+            )
+            .err(),
             Some(255)
         );
     }
@@ -522,7 +526,15 @@ mod tests {
         );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         assert_eq!(
-            write_vector_field(&mut p, (b"/nonexistent-folder/vf.txt", &Place::default()), &[], &[], &[], &a).err(),
+            write_vector_field(
+                &mut p,
+                (b"/nonexistent-folder/vf.txt", &Place::default()),
+                &[],
+                &[],
+                &[],
+                &a
+            )
+            .err(),
             Some(255)
         );
     }

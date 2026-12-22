@@ -964,11 +964,7 @@ impl TransformInputs for From<'_> {
 
 /// `-T`'s transform read at once (spec §2.4, §3.4): its first matrix, refused when it is RAS to
 /// RAS; the error's exit status otherwise.
-fn read_transform(
-    p: &mut Process,
-    name: &[u8],
-    place: &Place,
-) -> Result<[[f32; 4]; 4], i32> {
+fn read_transform(p: &mut Process, name: &[u8], place: &Place) -> Result<[[f32; 4]; 4], i32> {
     use larmorx_fs_core::mri::lta::lta_type;
     use larmorx_fs_core::process::codes;
     let lta = match p.lta_read_ex(name, &mut From(place)) {

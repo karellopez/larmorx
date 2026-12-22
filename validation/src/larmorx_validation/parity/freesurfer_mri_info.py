@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import json
 import os
 import re
 import shlex
@@ -43,6 +44,8 @@ from larmorx_validation.parity.harness import (
 )
 
 SUITE = "freesurfer-mri-info"
+TIMES = (Path(__file__).resolve().parents[3]
+         / "investigations" / "freesurfer-cleanroom-volumes" / "results" / "info-time.json")  # fmt: skip
 
 # ---------------------------------------------------------------- the volumes
 
@@ -476,10 +479,19 @@ def cases(tier: str) -> list[Case]:
 
 
 def highlights(results: list[CaseResult]) -> list[str]:
+    """What was compared, and the time (``results/info-time.json``)."""
     del results
     lines = sum(len(v) for _, v in LINES.values())
-    return [f"**Compared:** {lines} chosen lines (every option, message and voxel type), seeded lines on seeded "
-            "volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log."]  # fmt: skip
+    out = [f"**Compared:** {lines} chosen lines (every option, message and voxel type), seeded lines on seeded "
+           "volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log."]  # fmt: skip
+    if TIMES.exists():
+        times = json.loads(TIMES.read_text(encoding="utf-8"))
+        rows = (f"`{call}` {t['freesurfer'][0]:.0f} and {t['larmorx'][0]:.0f} ms"
+                for call, t in times["calls"].items())  # fmt: skip
+        out += ["", "**Time** of one call by the clock, FreeSurfer's and larmorx's, one thread, 256³ voxels, the "
+                f"program's start included (medians of {times['about']['rounds']} calls in turns, other jobs on the "
+                f"machine): {'; '.join(rows)}."]  # fmt: skip
+    return out
 
 
 def suite() -> Suite:

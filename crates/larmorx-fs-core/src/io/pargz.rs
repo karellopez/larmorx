@@ -990,7 +990,7 @@ mod tests {
         }
         // and a run longer than what is held at a time
         data.resize(data.len() + 5_000_000, 7);
-        data.extend_from_slice(&gzip(&data[..700_000].to_vec(), 9, None));
+        data.extend_from_slice(&gzip(&data[..700_000], 9, None));
         let f = Named::new(&gzip(&data, 6, None), "within");
         let before = [&AGAIN, &RESTS].map(|n| n.load(Ordering::Relaxed));
         for threads in [2, 4, 7] {
@@ -1016,7 +1016,9 @@ mod tests {
         let f = Named::new(&gzip(&data, 6, None), "turned");
         let wide = |b: &[u8]| -> Vec<u8> {
             // each number of 7 bytes as its sum and its first, five bytes
-            b.chunks_exact(7)
+            b.as_chunks::<7>()
+                .0
+                .iter()
                 .flat_map(|c| {
                     let s: u32 = c.iter().map(|&v| u32::from(v)).sum();
                     [s.to_le_bytes().as_slice(), &c[..1]].concat()

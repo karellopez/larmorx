@@ -265,9 +265,9 @@ fn join_literals(table: &mut [u32], lens: &[u8]) {
         let c = single[i >> (la + lb)];
         let lc = c & 31;
         *t = if c & COUNT == 0 || la + lb + lc > LIT_BITS {
-            two | 2 * ONE | (la + lb)
+            two | (2 * ONE) | (la + lb)
         } else {
-            two | (c & 0xff00) << 16 | 3 * ONE | (la + lb + lc)
+            two | (c & 0xff00) << 16 | (3 * ONE) | (la + lb + lc)
         };
     }
 }

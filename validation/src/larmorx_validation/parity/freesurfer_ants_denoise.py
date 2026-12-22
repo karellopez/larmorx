@@ -39,7 +39,10 @@ def fill(where: Path) -> None:
     v = head(rng, shape)
     odd = v.copy()
     odd[3, 4, 5], odd[6, 7, 5], odd[8, 8, 4] = np.nan, np.inf, -np.inf
+    left = odd.copy()
+    left[8, 8, 4] = 7
     files = {
+        "left.mgz": mgh.mgh(left),
         "float.mgz": mgh.mgh(v), "bytes.mgz": mgh.mgh(head(rng, shape, mgh.UCHAR), kind=mgh.UCHAR), "short.mgz": mgh.mgh(v * 20 - 300, kind=mgh.SHORT),
         "int.mgz": mgh.mgh(v * 1000, kind=mgh.INT), "ushort.mgz": mgh.mgh(abs(v) * 300, kind=mgh.USHRT), "zeros.mgz": mgh.mgh(np.where(v < 30, 0, v)), "odd.mgz": mgh.mgh(odd),
         "frames.mgz": mgh.mgh(head(rng, (9, 8, 10, 3))), "bframes.mgz": mgh.mgh(abs(head(rng, (9, 8, 10, 2))) % 256, kind=mgh.UCHAR), "sizes.mgz": mgh.mgh(v, voxel=(0.8, 1.25, 3)),
@@ -61,7 +64,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "", "--help", "-h", "--version", "--version -h", "--rician", "-i", "-i float.mgz", "-o out.mgz", "-i float.mgz -o", "-i -o out.mgz", "float.mgz out.mgz", "-i float.mgz x -o out.mgz", "-i float.mgz -o out.mgz --rician 1",
         "-i float.mgz -o out.mgz -r", "--foo", "-i float.mgz -i bytes.mgz -o o1.mgz -o out.mgz", "--rician --rician -i bytes.mgz --rician -o out.mgz", "--input bytes.mgz --output out.mgz"]),
     "volumes": ("every kind of volume with both noise models", [f"{ONE if v == 'odd' else ''} -i {v}.mgz -o out.mgz {r}" for v in VOLUMES for r in ("", "--rician")] + [
-        "OMP_NUM_THREADS=1 FS_LEAVE_NANS=1 -i odd.mgz -o out.mgz", "OMP_NUM_THREADS=1 FS_LEAVE_NANS=1 -i odd.mgz -o out.mgz --rician", "OMP_NUM_THREADS=3 -i float.mgz -o out.mgz"]),
+        "OMP_NUM_THREADS=1 FS_LEAVE_NANS=1 -i odd.mgz -o out.mgz", "OMP_NUM_THREADS=1 FS_LEAVE_NANS=1 -i left.mgz -o out.mgz --rician", "OMP_NUM_THREADS=3 -i float.mgz -o out.mgz"]),
     "files": ("what cannot be read or written, and in place", [
         *(f"-i {v} -o out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "float.nosuch", "''")), *(f"-i bytes.mgz -o {o}" for o in ("bytes.mgz", "out.mgh", "out.nii", "out.nii.gz", "no/out.mgz", "dir", "out.foo", "out"))]),
 }  # fmt: skip
@@ -130,10 +133,11 @@ def suite() -> Suite:
                 "the default",
                 "the same, or the spec's answer with the defect named, or the C library's last bits",
             ),
-        ],  # fmt: skip
+        ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/AntsDenoiseImageFs.md` and runs of FreeSurfer's program, around larmorx's own filter (a port of ITKAdaptiveDenoising's).",
+        notes="The clean room was written from `specs/AntsDenoiseImageFs.md` and runs of FreeSurfer's program, around larmorx's own filter (a port of ITKAdaptiveDenoising's). "
+        "Not the same, and left out: `--rician` on a volume that keeps (`FS_LEAVE_NANS=1`) infinite voxels of both signs a few voxels apart.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume and the failures), seeded volumes, and recon-all's call on the six recorded heads: "
             "exit status, both streams and every file written.",

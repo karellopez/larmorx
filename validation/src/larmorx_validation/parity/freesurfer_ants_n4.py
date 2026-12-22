@@ -300,7 +300,7 @@ def suite() -> Suite:
                 "the default",
                 "the same, or the spec's answer with the defect named, or the C library's last bits: in a head at most 1 (bytes) or 0.05 (floats)",
             ),
-        ],  # fmt: skip
+        ],
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/AntsN4BiasFieldCorrectionFs.md` and runs of FreeSurfer's program, around larmorx's own N4 filter (a port of ITK 5.4.5's). "

@@ -10860,3 +10860,54 @@ def _(ctx: Context) -> dict[str, Any]:
     files = lx.freesurfer.mri_mask(ctx.dir / "frames.mgz", ctx.dir / "mask.mgz", threshold=1.5)
     box = lx.freesurfer.mri_mask((grid, affine), (grid % 7 == 0, affine), value=-1, bounding_box=(1, 0, 1), dilate=1)  # fmt: skip
     return {"files": files.data, "box": box.data, "affine": box.affine}
+
+
+@case(
+    "cli.freesurfer.AntsN4BiasFieldCorrectionFs",
+    covers=("cli:freesurfer AntsN4BiasFieldCorrectionFs",),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer AntsN4BiasFieldCorrectionFs``: the three types, both modes (FS-1335),
+    a mask, the zeros replaced, the rescale (FS-1329), threads, ITK's refusals (FS-1330), messages."""
+    f = "-i float.mgh -o out.mgh"
+    return _fs_lines(ctx, "AntsN4BiasFieldCorrectionFs", [
+        f"{f} -s 2 -t 3 2", f"!{f} -s 2 -t 3 2 -d uchar", f"{f} -s 1 -t 2 -d INT -m mask.mgz", f"{f} -s 2 -t 2 -r 50 10 1", f"{f} -s 2 -t 2 -r 50 10 0 -c 110 seg.mgh 2 41",
+        f"{f} --rescale-only -c 110 seg.mgh 2 41 -m mask.mgz", f"!{f} --rescale-only -c 110 seg.mgh 2 41 -m mask.mgz", f"{f} -s 3 -t 4 -e 2", f"{f} -s 9", f"!{f} -s 9", f"{f} -m other.mgh -t 1",
+        "", "--help", f"{f} -s x", f"{f} -r 1 2", f"{f} -t -1", "-i frames.mgz -o out.mgh", "-i none.mgh -o out.mgh",
+    ])  # fmt: skip
+
+
+@case(
+    "py.freesurfer.ants_n4_bias_field_correction_fs",
+    covers=("lx.freesurfer.ants_n4_bias_field_correction_fs",),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.ants_n4_bias_field_correction_fs`` of a file and of an image in memory."""
+    _fs_inputs(ctx.dir)
+    n4 = lx.freesurfer.ants_n4_bias_field_correction_fs
+    grid = 50 + np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    file = n4(ctx.dir / "float.mgh", shrink=2, iterations=[2, 2], mask=ctx.dir / "mask.mgz")
+    memory = n4((grid, affine), shrink=1, iterations=[3], dtype="uchar", rescale=(110, (grid % 2, affine), [1]), n_threads=2)  # fmt: skip
+    return {"file": file.data, "memory": memory.data, "affine": memory.affine}
+
+
+@case("cli.freesurfer.AntsDenoiseImageFs", covers=("cli:freesurfer AntsDenoiseImageFs",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer AntsDenoiseImageFs``: both noise models and modes, frames, bytes, an
+    output that cannot be written (FS-1334), messages."""
+    return _fs_lines(ctx, "AntsDenoiseImageFs", [
+        "-i float.mgh -o out.mgh", "!-i float.mgh -o out.mgh --rician", "-i float.mgh -o out.mgh --rician", "-i frames.mgz -o out.mgz", "-i mask.mgz -o out.mgh",
+        "", "-h", "-i float.mgh -o out.mgh x", "-i none.mgh -o out.mgh", "-i mask.mgz -o no/out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.ants_denoise_image_fs", covers=("lx.freesurfer.ants_denoise_image_fs",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.ants_denoise_image_fs`` of a file and of an image in memory."""
+    _fs_inputs(ctx.dir)
+    grid = 100 + np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 13
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    file = lx.freesurfer.ants_denoise_image_fs(ctx.dir / "float.mgh")
+    memory = lx.freesurfer.ants_denoise_image_fs((grid, affine), rician=True, n_threads=2)
+    return {"file": file.data, "memory": memory.data, "affine": memory.affine}

@@ -146,7 +146,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         if n > 1 {
             let line = format!("threads {n} > 1 -- ITK routines may be non-deterministic\n");
             p.put_out(line.as_bytes());
-            p.note(&FS_1332, "the output of one thread");
+            p.note(&FS_1332, "the output of one thread, in both modes");
         }
         threads = usize::try_from(n)
             .ok()
@@ -391,7 +391,8 @@ fn correct(
     }
     if fitted.nonpositive > 0 {
         let what = format!(
-            "{} of the voxels used are 0 or less (or NaN) and stay in the log image as they are",
+            "{} of the voxels used are 0 or less (or NaN) and stay in the log image as they are, \
+             in both modes",
             fitted.nonpositive
         );
         p.note(&FS_1335, what);

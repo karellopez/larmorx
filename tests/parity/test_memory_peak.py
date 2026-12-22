@@ -5848,6 +5848,9 @@ FS_WRITERS_CASES = [
     ("mri_mask", "-T 5 bytes.mgz bytes.mgz out.mgh"),
     ("mri_mask", "-bb 3 bytes.mgz bytes.mgz out.mgh"),
     ("mri_mask", "-oval 1 -invert float.mgh bytes.mgz out.mgh"),
+    ("AntsN4BiasFieldCorrectionFs", "-i bytes.mgz -o out.mgz -d uchar -t 2 1 1 1"),
+    ("AntsN4BiasFieldCorrectionFs", "-i float.mgh -m bytes.mgz -o out.mgh -t 1 1"),
+    ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
 ]
 
 
@@ -5866,6 +5869,7 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     data = np.minimum.outer(np.minimum.outer(220 - far, 220 - far), 220 - far) // 2
     mgh = suite.mgh
     mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
+    mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]

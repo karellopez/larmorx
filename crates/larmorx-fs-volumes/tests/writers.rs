@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `lta_convert`, `mri_add_xform_to_header`, `mri_make_uchar` and `mri_mask` on small files made
-//! here. The whole comparison with FreeSurfer's programs is the parity suites'
-//! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`);
-//! these are their rules in short, for every platform.
+//! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
+//! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
+//! `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! platform.
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -262,4 +262,105 @@ fn a_mask() {
     assert_eq!(f.run("mri_mask", "-dilate", Reproduce).0, 139);
     let (status, out, _) = f.run("mri_mask", "@a.mgh", Fix);
     assert!(status == 1 && out.starts_with("Incorrect number of arguments, argc = 2\n"));
+}
+
+/// One tissue, brighter to one side.
+fn uneven([x, y, z]: [usize; 3]) -> u8 {
+    (100 * (30 + x) / 35 + (x * 7 + y * 3 + z) % 4) as u8
+}
+
+#[test]
+fn a_volume_without_its_bias() {
+    let f = Folder::new();
+    f.volume("a.mgh", [16, 14, 12], uneven);
+    f.volume("mask.mgh", [16, 14, 12], |[x, ..]| u8::from(x > 2));
+    f.volume("less.mgh", [16, 14, 9], |_| 1);
+    f.volume("slice.mgh", [16, 14, 1], uneven);
+    let n4 = |line: &str, mode| {
+        let line = format!("-i @a.mgh -o @o.mgh {line}");
+        f.run("AntsN4BiasFieldCorrectionFs", &line, mode)
+    };
+    let done = "AntsN4BiasFieldCorrectionFs done\n";
+    let spread = |v: &[u8]| {
+        // one side against the other
+        let bright = |x: usize| f64::from(v.iter().skip(x).step_by(16).copied().max().unwrap());
+        bright(14) / bright(1)
+    };
+    let before = f.voxels("a.mgh", 16 * 14 * 12);
+    for mode in [Fix, Reproduce] {
+        let (status, out, _) = n4("-s 2 -t 20 20 -d uchar", mode);
+        assert_eq!((status, out.as_str()), (0, done));
+        let after = f.voxels("o.mgh", 16 * 14 * 12);
+        assert!(
+            (spread(&after) - 1.0).abs() < 0.5 * (spread(&before) - 1.0),
+            "{}",
+            spread(&after)
+        );
+        // any number of threads gives the same, and says so
+        let (_, out, err) = n4("-s 2 -t 20 20 -d uchar -e 3", mode);
+        assert!(out.starts_with("threads 3 > 1 -- ") && err.contains("FS-1332"));
+        assert_eq!(f.voxels("o.mgh", 16 * 14 * 12), after);
+    }
+    // ITK's refusals: a message by default, FreeSurfer's abort
+    let small = "-s 2 -t 1 -m @less.mgh";
+    let (status, _, err) = n4(small, Fix);
+    assert!(
+        status == 1 && err.starts_with("error: ITK's N4BiasFieldCorrectionImageFilter: "),
+        "{err}"
+    );
+    let (status, _, err) = n4(small, Reproduce);
+    assert!(
+        status == 134 && err.contains("\n\tTolerance: 2.0000000e-06\n"),
+        "{err}"
+    );
+    let (status, _, err) = n4("-i @slice.mgh", Fix);
+    assert!(
+        status == 1 && err.contains("Spacing is [12, 8, 0]"),
+        "{err}"
+    );
+    // a negative count of iterations, one that is no number
+    assert_eq!(n4("-t 3 -2", Fix).0, 1);
+    assert_eq!(n4("-t 3 x", Fix).0, 2);
+    // the scaling alone: the mean of a label becomes 50, and 0 stays outside the mask (FS-1329)
+    let scale = "--rescale-only -c 50 @mask.mgh 1 -m @mask.mgh -d uchar";
+    let (status, out, err) = n4(scale, Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.contains("MRIrescaleBySeg() nhits=2184\n") && err.contains("FS-1329"));
+    let v = f.voxels("o.mgh", 16 * 14 * 12);
+    let kept: Vec<f64> = (0..v.len())
+        .filter(|k| k % 16 > 2)
+        .map(|k| f64::from(v[k]))
+        .collect();
+    assert!((kept.iter().sum::<f64>() / 2184.0 - 50.0).abs() < 0.5);
+    assert!((0..v.len()).filter(|k| k % 16 <= 2).all(|k| v[k] == 0));
+}
+
+#[test]
+fn a_volume_denoised() {
+    let f = Folder::new();
+    f.volume("a.mgh", [12, 11, 10], |[x, y, z]| {
+        100 + ((x * 31 + y * 17 + z * 7) % 9) as u8
+    });
+    let run = |line: &str, mode| f.run("AntsDenoiseImageFs", line, mode);
+    // (inside: towards the faces the patches leave the volume)
+    let range = |v: &[u8]| {
+        let inside = |k: &usize| {
+            (3..9).contains(&(k % 12))
+                && (3..8).contains(&(k / 12 % 11))
+                && (3..7).contains(&(k / 132))
+        };
+        let kept: Vec<u8> = (0..v.len()).filter(inside).map(|k| v[k]).collect();
+        kept.iter().max().unwrap() - kept.iter().min().unwrap()
+    };
+    for line in ["-i @a.mgh -o @o.mgh", "--rician -i @a.mgh -o @o.mgh"] {
+        let (status, out, _) = run(line, Fix);
+        assert_eq!((status, out.as_str()), (0, ""));
+        let [before, after] = ["a.mgh", "o.mgh"].map(|n| range(&f.voxels(n, 12 * 11 * 10)));
+        assert!(after < before, "{after} {before}");
+    }
+    // an output that cannot be written (FS-1334), an input that is not there (FS-1333)
+    assert_ne!(run("-i @a.mgh -o @no/o.mgh", Fix).0, 0);
+    assert_eq!(run("-i @a.mgh -o @no/o.mgh", Reproduce).0, 0);
+    assert_eq!(run("-i @none.mgh -o @o.mgh", Fix).0, 1);
+    assert_eq!(run("-i @none.mgh -o @o.mgh", Reproduce).0, 139);
 }

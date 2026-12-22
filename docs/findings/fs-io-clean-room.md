@@ -267,7 +267,8 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   and the candidate at one thread each in the same memory box, the best of three runs (whole calls, the case file's
   making included; the result lines identical): 0.20 to 0.27 s against FreeSurfer's 0.21 to 0.22 s in three
   passes, one reading alone 0.081 s against 0.089 s: the same within the noise of a machine loaded with 34
-  runnable threads on 32. The reading is the main package's port of CTN (`larmorx_io::dicom`), shared with
+  runnable threads on 32; in CPU seconds (user and system, the best of five, `speed/cpu.sh`) 0.24 s against
+  0.24 s, one reading 0.08 s against 0.08 s. The reading is the main package's port of CTN (`larmorx_io::dicom`), shared with
   larmorx's DICOM readers; the clean room's own code adds nothing measurable.
 - **How we know:** *measured* (2026-12-22, `validation/investigations/freesurfer-cleanroom-io/speed/`, b14).
 
@@ -280,3 +281,30 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   holds a dot; the DICOM probe's kept answer and its debugging lines; FS-227's numeric Manufacturer read as text,
   FS-228's 0, the UN message).
 - **How we know:** *measured* (2026-12-22, relay 1 of the third chain).
+
+## Part 5 (§35, §36): the comparison
+
+- **What:** the clean room of part 5's first two sections (`src/io/mosaic.rs`: `VolSS2MosSS`, `MosSS2VolSS`,
+  `CheckMosaic`; `src/io/matlab.rs`: `MatFileWrite`, `MatlabWrite`; `Matlab_Install_printf`), written from the
+  spec's §34 to §36, against §39.2's `imos` (503 calls) and `imatw` (300) with seeds 7 and 13 in both modes: **none
+  unexplained**. `imos`: 490 identical and 13 where FreeSurfer did not finish (FS-229's divisions by 0 and of
+  -2147483648 by -1) in all four runs; `imatw`: `reproduce` 300 identical with either seed; `fix` 245 and 246
+  identical, the others FS-247's complex matrices written as complex ones. The readers (§37, §38: `imat4`, `imat5`,
+  `imatz`, `irules5`) are not built yet.
+- **How we know:** *validated* (2026-12-22, relay 1 of the third FreeSurfer clean-room chain).
+
+## Part 5: what the probe showed beyond the spec's text
+
+- **What:** `MosSS2VolSS`'s out-of-bounds flag tests each output `v` as `v < 0 || v >= n`: with a slice count of
+  -2147483648 every slice is outside (`imos`, seed 7: `mmv 21 41 21 42 7 7 -2147483648 1` gives the flag 1). The
+  spec's "outside `0 .. n - 1`" read as `v > n - 1` with C's wrapping would give 0 there.
+- **How we know:** *validated* (the groups above).
+
+## Part 5: speed and tests
+
+- **What:** FreeSurfer runs none of part 5 on threads. `MatFileWrite` of a 512 x 512 float array (2 MiB of
+  doubles; the batch's 262,144 hexadecimal floats parsed on both sides): 0.17 CPU seconds against FreeSurfer's 0.24
+  (the best of five at one thread each, `speed/cpu.sh`, b15; the files identical); the mosaics are a few integer
+  operations. `tests/golden_io.rs` grows by 2 hashes (`mat5w`); `tests/defects_io5.rs` (5 tests: FS-229 and FS-247
+  in both modes, the mosaics' messages and bounds, `CheckMosaic`'s lines, the writer's layout and failures).
+- **How we know:** *measured* (2026-12-22).

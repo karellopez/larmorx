@@ -188,3 +188,15 @@ marked ready, part 4 ready since the spec finisher's relay 30), its parts beyond
 | [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §25 to §33 | `string_to_type`, `type_to_string`, `MRIgetVolumeName`, `mri_identify`, the format tests, `IDstemFromName`, `IDextensionFromName`, `IDtypeFromStem`, `IDnameFromStem`, the `.bhdr` helpers, `checkBrukerFiles`, `is_bruker`, `is_signa` (its integers and Data General floats), `IsDICOM` with its kept answer and debugging lines, `IsSiemensDICOM`, the condition stack's dump; the defects FS-221 to FS-228 with their corrections and `reproduce` |
 | larmorx's own code: `larmorx_io::dicom` (the main package's port of CTN 3.0.6: `open_file_named`, `close_object`, `get_element`, `get_element_value`, `CondStack`, its `Dialect`), `larmorx_core::defects` | the DICOM reader the probe opens files with (FreeSurfer's two changes as a dialect of it), the defect register's entries |
 | The open probe folder (its README's part-4 commands and case files, `compare.py`'s part-4 generators and loop, `fs_io_probe.cpp`'s part-4 calls) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §33 (`validation/investigations/freesurfer-cleanroom-io/`), the behaviours measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`: Bruker's message for each file, ANALYZE's file length, FreeSurfer's longer CTN text) |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 5, §35 and §36)
+
+`src/io/mosaic.rs` and `src/io/matlab.rs` (its writers; the readers of §37 and §38 follow) were written by the same
+clean-room implementer of the third chain, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §34 to §36 as of commit `b1899a86`. Its inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §34 to §36 | `VolSS2MosSS`, `MosSS2VolSS` (32-bit wrapping arithmetic, their messages), `CheckMosaic`'s lines, `MatFileWrite`'s version 4 file, `MatlabWrite`, `Matlab_Install_printf`; FS-229 and FS-247 with their corrections and `reproduce` |
+| [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §2 and this crate's clean room of it | the matrices written (`Matrix`, its real and complex elements) |
+| The open probe folder (its README's part-5 commands, `compare.py`'s part-5 writers' generators, `fs_io_probe.cpp`'s part-5 calls) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §39 for `imos` and `imatw` (`validation/investigations/freesurfer-cleanroom-io/`), the bound measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |

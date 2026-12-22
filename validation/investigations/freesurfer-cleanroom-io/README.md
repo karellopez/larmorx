@@ -15,7 +15,7 @@ compiles it, with the fs.maths probe's guard allocator). The probe is only run, 
 | Path | What it is |
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
-| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree) |
+| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine) |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
 ## Running it
@@ -128,7 +128,22 @@ own (FS-96). Three corrections the first run found (none in the spec's text): Br
 for every file whose status query fails, ANALYZE's header whose file length must equal its first integer, and
 FreeSurfer's longer text of CTN's "Data Element ... longer" condition (36 blanks after `of`).
 
+Part 5, its first two sections (§35's mosaics and §36's writers; the readers of §37 and §38 are the next relay's),
+the same day: `imos` (503 calls) and `imatw` (300), seeds 7 and 13, both modes: **none unexplained**. `imos`: 490
+identical and 13 where FreeSurfer did not finish (FS-229's divisions, which crash it) in all four runs; `imatw`:
+`reproduce` 300 identical with either seed, `fix` 245 (seed 7) and 246 (seed 13) identical, the others FS-247's
+complex matrices written as complex ones. One correction the first run found: `MosSS2VolSS`'s bounds are `v < 0`
+or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
+
 ## Golden cases, defect tests, speed
+
+- Part 5's first two sections (relay 1 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`mat5w`:
+  the mosaic conversions with whole and odd tilings and FS-229's sizes, `CheckMosaic`, `Matlab_Install_printf`, the
+  writers of real and complex matrices and float arrays of -1 to 3 rows and columns into `o.mat` or a missing
+  folder); `cargo test -p larmorx-fs-core --test defects_io5` (5 tests: FS-229 in both modes, the mosaics'
+  messages and bounds, `CheckMosaic`'s first and last lines, `MatFileWrite`'s layout, sizes and failures, FS-247
+  in both modes). `speed/`'s batch b15 (`MatFileWrite` of a 512 x 512 float array), CPU seconds at one thread on
+  both sides (`cpu.sh`, the best of five): 0.17 s against FreeSurfer's 0.24 s.
 
 - Part 4 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`fmt4`: the format words,
   numbers and volume names; `ident4`: `mri_identify`, the format tests, the stem helpers and Bruker's check on case
@@ -139,9 +154,9 @@ FreeSurfer's longer text of CTN's "Data Element ... longer" condition (36 blanks
   holds a dot, the DICOM probe's kept answer and debugging lines, FS-227's and FS-228's Manufacturers). `speed/`'s
   batch b14 at one thread on both sides (FreeSurfer runs none of part 4 on threads): the DICOM probe (`IsDICOM`,
   `IsSiemensDICOM`, `mri_identify`) of a part-10 file of 30,000 elements 0.20 to 0.27 s against FreeSurfer's 0.21 to
-  0.22 s in three passes on a loaded machine (load 34 on 32 threads): the same within the noise, the time being CTN's
-  three readings of the file (the main package's port, `larmorx_io::dicom`); one reading alone 0.081 s against
-  0.089 s.
+  0.22 s in three passes on a loaded machine (load 34 on 32 threads), and in CPU seconds (`cpu.sh`, the best of
+  five) 0.24 s against 0.24 s: the same, the time being CTN's three readings of the file (the main package's
+  port, `larmorx_io::dicom`); one reading alone 0.08 s against 0.08 s.
 
 
 - Part 3 (relay 26): `golden_io` grows by 6 SHA-256 over 3 groups (`npy`: NumPy's files of 0 to 5 dimensions,

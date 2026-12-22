@@ -13,7 +13,9 @@
 //! the defects §24.4 indexes; and part 4 (§25 to §33): the volume format probe, the formats'
 //! numbers and words, `mri_identify` and its format tests, the stem helpers, Bruker's study
 //! folders, GE Signa's header test ([`format`]) and the DICOM format probe ([`dicomid`]), with the
-//! defects §33.4 indexes. FreeSurfer runs none of parts 1 to 4 on threads (§1, §10, §19, §25).
+//! defects §33.4 indexes; and part 5's mosaics ([`mosaic`], §35) and `.mat` writers ([`matlab`],
+//! §36), with FS-229 and FS-247 (the readers of §37 and §38 to follow). FreeSurfer runs none of
+//! parts 1 to 5 on threads (§1, §10, §19, §25, §34).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),

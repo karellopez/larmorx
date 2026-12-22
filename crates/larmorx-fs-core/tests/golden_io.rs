@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Golden cases of fs.io's clean room, parts 1 to 4 (`specs/freesurfer-io.md` §9.5, §18.5,
-//! §24.5 and §33.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
+//! Golden cases of fs.io's clean room, parts 1 to 5 (`specs/freesurfer-io.md` §9.5, §18.5,
+//! §24.5, §33.5 and §39.5, CLAUDE.md rule 10): the open probe's commands (`tests/io_cmd/`, the comparison's
 //! candidate commands) on seeded arguments, in both defect modes, one SHA-256 per group over every
 //! result line (the printed values, both streams and the notices), recorded on Linux x86-64 and
 //! checked on every platform. Part 2's groups write tags, tables and geometries and read them back
@@ -8,7 +8,8 @@
 //! groups read `.npy` files (NumPy's form, changed), use the two GIFTI helpers and write, parse and
 //! move diffusion gradients (NaN and infinite floats given as their bits). Part 4's groups name
 //! formats and volumes, identify case files made for the formats' tests (files and folders
-//! only), run the stem helpers and Bruker's check, and probe DICOM files built here.
+//! only), run the stem helpers and Bruker's check, and probe DICOM files built here. Part 5's
+//! group converts mosaic places, prints `CheckMosaic` and writes `.mat` files.
 //! The commands read and write their files in a temporary folder of their own, which holds the
 //! file `f` and the folder `d` (no file modes, no links: those cases are the probe comparison's,
 //! on Linux); the arguments come from a seeded generator and plain arithmetic (special values
@@ -161,6 +162,14 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "dcm4.reproduce",
         "cac5fae3158ffb8920c508fbcab54c13828bf0bc40c5f0b8840f1121f9ff6deb",
+    ),
+    (
+        "mat5w.fix",
+        "ba7be36ba6e59d99f07fb8e8fef9be64874152805f625b0834af415d300dbb97",
+    ),
+    (
+        "mat5w.reproduce",
+        "927fac89339eb29a2c36cfd90be44b17c93e43cc2f8cf7792129ef26c038c9c6",
     ),
 ];
 
@@ -1581,6 +1590,71 @@ fn dcm4(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §35 and §36: the mosaics' conversions (sizes of 1 to 12, 0, -1 and -2147483648; whole tiles or
+/// not), `CheckMosaic`, `Matlab_Install_printf`, and the `.mat` writers into `o.mat` (or a missing
+/// folder) of real and complex matrices and float arrays of any bits.
+fn mat5w(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let size = |g: &mut G| -> i64 {
+        if g.one_in(6) {
+            [0, -1, i64::from(i32::MIN), 2147483647][g.int(0, 3) as usize]
+        } else {
+            g.int(1, 12)
+        }
+    };
+    for _ in 0..80 {
+        let (ncv, nrv) = (size(g), size(g));
+        let (ncm, nrm) = if g.one_in(3) {
+            (size(g), size(g))
+        } else {
+            (ncv.wrapping_mul(g.int(1, 6)), nrv.wrapping_mul(g.int(1, 6)))
+        };
+        let k = g.int(0, 1);
+        if g.one_in(2) {
+            let (c, r, s) = (g.int(-1, 12), g.int(-1, 12), g.int(-1, 30));
+            v.push(format!("mvm {c} {r} {s} {ncv} {nrv} {ncm} {nrm} {k}"));
+        } else {
+            let (c, r, nsv) = (g.int(-1, 40), g.int(-1, 40), size(g));
+            v.push(format!("mmv {c} {r} {ncm} {nrm} {ncv} {nrv} {nsv} {k}"));
+        }
+    }
+    v.push("mck".to_owned());
+    v.push("mip".to_owned());
+    for _ in 0..40 {
+        let dest = io_cmd::hexbytes(
+            g.pick(&["o.mat", "o.mat", "o.mat", "missing/o.mat"])
+                .as_bytes(),
+        );
+        let name = g.pick(&["null", "x61", "x", "x6d79766172"]);
+        if g.one_in(2) {
+            let (rows, cols) = (g.int(1, 3), g.int(1, 3));
+            let cplx = g.one_in(3);
+            let n = rows * cols * if cplx { 2 } else { 1 };
+            let el: Vec<String> = (0..n).map(|_| format!("{:08x}", fbit(g))).collect();
+            let k = if cplx { 'c' } else { 'm' };
+            v.push(format!(
+                "mlw {name} {k}{rows}/{cols}/{} {dest}",
+                el.join("/")
+            ));
+        } else {
+            let (rows, cols) = (g.int(-1, 3), g.int(-1, 3));
+            let el: Vec<String> = (0..(rows * cols).max(0))
+                .map(|_| format!("{:08x}", fbit(g)))
+                .collect();
+            let nm = g.pick(&["x", "x62", "x616263"]);
+            let mut line = format!("mfw {nm} {rows} {cols}");
+            for e in el {
+                line.push(' ');
+                line.push_str(&e);
+            }
+            line.push(' ');
+            line.push_str(&dest);
+            v.push(line);
+        }
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -1591,7 +1665,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 17] = [
+    let groups: [(&str, Make); 18] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -1609,6 +1683,7 @@ fn io_cases() {
         ("fmt4", fmt4),
         ("ident4", ident4),
         ("dcm4", dcm4),
+        ("mat5w", mat5w),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

@@ -1050,7 +1050,8 @@ fn mean_sigma(dps: &[DefectPatch], max_patches: usize, clamp: bool) -> (f64, f64
 /// `mrisTessellateDefect(...)`'s search (lines 11543-11612), after its head
 /// ([`tessellate_defect_head`]): `USE_GA_TOPOLOGY_CORRECTION` (then
 /// `USE_RANDOM_TOPOLOGY_CORRECTION`) in the environment sets the search mode for good; the genetic
-/// search ([`optimal_retessellation`]); the random and greedy searches are not ported yet.
+/// search ([`optimal_retessellation`]), the greedy one ([`crate::greedy::retessellate_defect`]);
+/// the random search is not ported yet.
 #[allow(clippy::too_many_arguments)]
 pub fn tessellate_defect(
     g: &mut Globals,
@@ -1115,11 +1116,16 @@ pub fn tessellate_defect(
         }
         _ => {
             parms.search_mode = GREEDY_SEARCH;
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the greedy retessellation (without -ga) is not ported yet"
-            );
-            Err(Fatal::Exit(1))
+            crate::greedy::retessellate_defect(
+                g,
+                sg,
+                io,
+                &mut st.ist,
+                mris_corrected,
+                defect,
+                vertex_trans,
+                &mut t.et,
+            )
         }
     }
 }

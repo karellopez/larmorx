@@ -129,6 +129,68 @@ fn is_hit(mris: &Mris, vno: i32, defect: &Defect, e: &Edge, n: i32) -> bool {
     edges_intersect(mris, e, &edge2) != 0
 }
 
+/// `intersectDefectEdges`' test of one edge after another: for each defect and convex-hull vertex
+/// (on the corrected surface; one with no place there, or an end of `e`, skipped) and each of its
+/// neighbours in turn (an end of `e` skipped; with the defect's optimal mapping one whose
+/// `fixedval` is 0 too), the first edge `e` crosses (`edgesIntersect`).
+fn old_way(mris: &Mris, defect: &Defect, e: &Edge, vertex_trans: &[i32]) -> Option<(i32, i32)> {
+    for vno in defect_and_hull(defect, vertex_trans) {
+        if vno == e.vno1 || vno == e.vno2 || vno < 0 {
+            continue;
+        }
+        let vnum = usize::try_from(mris.topology(vno as usize).vnum).unwrap_or(0);
+        for n in 0..vnum {
+            let v2 = nbr(mris, vno, n);
+            if v2 == e.vno1 || v2 == e.vno2 {
+                continue;
+            }
+            if defect.optimal_mapping != 0 && mris.vertex(v2 as usize).fixedval == 0 {
+                continue;
+            }
+            let edge2 = Edge {
+                vno1: vno,
+                vno2: v2,
+                ..Edge::default()
+            };
+            if edges_intersect(mris, e, &edge2) != 0 {
+                return Some((vno, v2));
+            }
+        }
+    }
+    None
+}
+
+/// `intersectDefectEdges(mris, defect, e, NULL, vertex_trans, NULL, NULL)` (no context: the
+/// greedy retessellation): the environment read at the first test as with a context, then always
+/// the edges one by one ([`old_way`]); whether `e` crosses one. The statistics' switch
+/// (`FREESURFER_intersectDefectEdges_stats`) is not ported yet.
+pub fn intersect_defect_edges_old(
+    io: &mut Io,
+    st: &mut IntersectStatics,
+    mris: &Mris,
+    defect: &Defect,
+    e: &Edge,
+    vertex_trans: &[i32],
+) -> Result<bool, Fatal> {
+    let (_, _, stats) = *st.env.get_or_insert_with(|| {
+        (
+            io.env.get("FREESURFER_intersectDefectEdges_old").is_some(),
+            io.env.get("FREESURFER_intersectDefectEdges_new").is_some(),
+            io.env
+                .get("FREESURFER_intersectDefectEdges_stats")
+                .is_some(),
+        )
+    });
+    if stats {
+        let _ = writeln!(
+            io.err,
+            "mris_fix_topology: FREESURFER_intersectDefectEdges_stats is not ported yet"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    Ok(old_way(mris, defect, e, vertex_trans).is_some())
+}
+
 /// `intersectDefectEdges(mris, defect, e, ctx, vertex_trans, &v1, &v2)`: the edge of a defect or
 /// convex-hull vertex that `e` crosses, if any. The first test reads the environment: with
 /// `FREESURFER_intersectDefectEdges_old` alone the edges are tested one by one (each vertex's in
@@ -166,30 +228,7 @@ pub fn intersect_defect_edges(
         return Err(Fatal::Exit(1));
     }
     if do_old {
-        for vno in defect_and_hull(defect, vertex_trans) {
-            if vno == e.vno1 || vno == e.vno2 || vno < 0 {
-                continue;
-            }
-            let vnum = usize::try_from(mris.topology(vno as usize).vnum).unwrap_or(0);
-            for n in 0..vnum {
-                let v2 = nbr(mris, vno, n);
-                if v2 == e.vno1 || v2 == e.vno2 {
-                    continue;
-                }
-                if defect.optimal_mapping != 0 && mris.vertex(v2 as usize).fixedval == 0 {
-                    continue;
-                }
-                let edge2 = Edge {
-                    vno1: vno,
-                    vno2: v2,
-                    ..Edge::default()
-                };
-                if edges_intersect(mris, e, &edge2) != 0 {
-                    return Ok(Some((vno, v2)));
-                }
-            }
-        }
-        return Ok(None);
+        return Ok(old_way(mris, defect, e, vertex_trans));
     }
     let nv = usize::try_from(mris.nvertices).unwrap_or(0);
     if ctx.highest_seen.len() < nv {

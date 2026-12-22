@@ -12,9 +12,11 @@
 
 pub mod correct;
 pub mod corrected;
+pub mod divide;
 pub mod dvs;
 pub mod fitness;
 pub mod greatarc;
+pub mod greedy;
 pub mod optimal;
 pub mod patch;
 pub mod retess;

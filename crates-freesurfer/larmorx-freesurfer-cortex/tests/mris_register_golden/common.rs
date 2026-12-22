@@ -427,7 +427,7 @@ pub fn digest(path: &Path) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `s` with the text between `before` and `after` on the lines that start with `start` as `X`.
+/// `line` with the text between `before` and the next `after` as `X`.
 fn blank(line: &str, before: &str, after: &str) -> Option<String> {
     let a = line.find(before)? + before.len();
     let b = a + line[a..].find(after)?;
@@ -448,9 +448,7 @@ pub fn mask(out: &str, err: &str) -> String {
             blank(l, "took ", " hours")
         } else if l.starts_with("FSRUNTIME@ ") {
             blank(l, "mris_register ", " hours")
-        } else if l.starts_with("#VMPC# ") {
-            blank(l, "VmPeak ", "\n")
-        } else if l.contains("negative triangles  VmPeak ") {
+        } else if l.contains(" VmPeak ") {
             blank(l, "VmPeak ", "\n")
         } else if l.contains("elapsed since starting=") {
             blank(l, "starting=", " min")
@@ -471,7 +469,7 @@ pub fn mask(out: &str, err: &str) -> String {
 }
 
 /// Runs one case in `dir` (its inputs written there first) with `mode` on `threads` threads
-/// (`-threads`' value in the arguments replaced): the text hashed.
+/// (without `-threads` in the arguments then): the text hashed.
 pub fn run_case(dir: &Path, c: &Case, mode: UpstreamDefects, threads: Option<usize>) -> String {
     write_inputs(dir);
     for o in &c.outputs {
@@ -479,12 +477,11 @@ pub fn run_case(dir: &Path, c: &Case, mode: UpstreamDefects, threads: Option<usi
     }
     let args: Vec<String> = match threads {
         None => c.args.clone(),
-        Some(n) => {
+        Some(_) => {
             let mut a: Vec<String> = c.args.clone();
             if let Some(k) = a.iter().position(|x| x == "-threads") {
                 a.drain(k..k + 2);
             }
-            let _ = n;
             a
         }
     };

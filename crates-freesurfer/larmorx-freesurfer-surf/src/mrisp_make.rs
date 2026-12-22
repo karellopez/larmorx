@@ -160,9 +160,8 @@ pub fn set_frame_val(
 ) -> Result<(), Fatal> {
     let r = need_frame(g, io, "MRISPsetFrameVal", &mrisp.ip, frame)?;
     let bytes = val.to_le_bytes();
-    for p in mrisp.ip.image.as_mut().expect("frame_range")[r].chunks_exact_mut(4) {
-        p.copy_from_slice(&bytes);
-    }
+    let (pixels, _) = mrisp.ip.image.as_mut().expect("frame_range")[r].as_chunks_mut::<4>();
+    pixels.fill(bytes);
     Ok(())
 }
 
@@ -350,8 +349,8 @@ pub fn to_parameterization(
         );
     }
     let frame = &mut mrisp.ip.image.as_mut().expect("need_frame")[range];
-    for (b, p) in frame.chunks_exact_mut(4).zip(&map) {
-        b.copy_from_slice(&p.to_le_bytes());
+    for (b, p) in frame.as_chunks_mut::<4>().0.iter_mut().zip(&map) {
+        *b = p.to_le_bytes();
     }
     put_back(mris, moved);
     Ok(())
@@ -588,15 +587,13 @@ pub fn blur(
     Ok(dst)
 }
 
+/// Columns of a map with their numbers.
+type Columns = Vec<(usize, Vec<f32>)>;
+
 /// One frame blurred: each column's new pixels. The sum of one pixel takes its neighbours in
 /// FreeSurfer's order; the pixels of a column are summed side by side, so the processor's vectors
 /// do several at once.
-fn blur_frame(
-    t: &BlurTables,
-    (uw, vw): (usize, usize),
-    frame: &[u8],
-    threads: usize,
-) -> Vec<(usize, Vec<f32>)> {
+fn blur_frame(t: &BlurTables, (uw, vw): (usize, usize), frame: &[u8], threads: usize) -> Columns {
     // the frame by column, in double
     let mut columns = vec![0.0f64; uw * vw];
     for v in 0..vw {
@@ -638,7 +635,7 @@ fn blur_frame(
     };
     let column = &column;
     let nt = threads.min(uw).max(1);
-    let jobs: Vec<par::Job<'_, Vec<(usize, Vec<f32>)>>> = (0..nt)
+    let jobs: Vec<par::Job<'_, Columns>> = (0..nt)
         .map(|k| {
             Box::new(move || {
                 (k..uw)

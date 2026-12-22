@@ -365,10 +365,11 @@ pub fn get_option(
     macro_rules! unported {
         ($n:expr) => {{
             o.unported.get_or_insert_with(|| rest[0].clone());
-            for i in 1..=$n {
+            let values: usize = $n;
+            for i in 1..=values {
                 val(g, r, i)?;
             }
-            return Ok($n);
+            return Ok(values);
         }};
     }
     if is(g, "-help") || is(g, "-usage") {

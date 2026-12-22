@@ -30,12 +30,12 @@
 //! missing), FS-1690 (names past FreeSurfer's buffers), FS-1691 (`-V` with a vertex the surface does
 //! not have), FS-1692 (`-R` with an annotation that cannot be read: labelled as if empty), FS-1693
 //! (`-P` with `-R`: a crash), FS-1694 (the probabilities not written: status 0), FS-1695 (`-ml-annot`
-//! with an order that is not a number).
+//! with an order that is not a number), FS-1696 (a spherical surface that is not there: a crash).
 
 use std::io::Write;
 
 use larmorx_core::defects::{
-    FS_1686, FS_1689, FS_1690, FS_1691, FS_1692, FS_1693, FS_1694, FS_1695,
+    FS_1686, FS_1689, FS_1690, FS_1691, FS_1692, FS_1693, FS_1694, FS_1695, FS_1696,
 };
 use larmorx_freesurfer_core::cscan::{Bytes, Call};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
@@ -540,6 +540,15 @@ fn needs_table(g: &mut Globals, r: &mut Run, atlas: &str) -> Result<(), Fatal> {
     Err(fail(g, r, ERROR_BADFILE, &m))
 }
 
+/// Whether every vertex's canonical position is still the origin: a sphere whose reader failed without
+/// setting the library's error code (a file that is not there is looked for as GIFTI).
+fn nothing_read(mris: &Mris) -> bool {
+    (0..usize::try_from(mris.nvertices).unwrap_or(0)).all(|vno| {
+        let v = mris.vertex(vno);
+        v.cx == 0.0 && v.cy == 0.0 && v.cz == 0.0
+    })
+}
+
 /// `mris_ca_label`'s `main`.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     let mut rest = program::start(g, r, NAME, args)?;
@@ -638,7 +647,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     positions::save_vertex_positions(g, &mut r.io(), &mut mris, ORIGINAL_VERTICES)?;
     let err =
         vpos::read_canonical_coordinates(g, &mut sg, &mut r.io(), dir, &mut mris, canon_surf_name)?;
-    if err != NO_ERROR {
+    let unread = err == NO_ERROR && nothing_read(&mris);
+    if unread {
+        g.notices.add(
+            &FS_1696,
+            format!("{NAME}: the spherical surface {canon_surf_name} cannot be read: FreeSurfer takes every vertex at the origin and crashes"),
+        );
+    }
+    if err != NO_ERROR || (unread && !g.notices.reproduce()) {
         let m = format!(
             "{}: could not read spherical coordinate system from {canon_surf_name} for {subject_name}",
             g.progname
@@ -680,9 +696,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 &mut mris,
             )?);
             show_vertex(g, r, &mut sg, &mris);
-            if o.aseg.is_some() && mris.ct.is_none() {
-                needs_table(g, r, atlas)?;
-            }
             if let Some(aseg) = &o.aseg {
                 gcsa::relabel_with_aseg(g, &mut sg, &mut r.io(), &gcsa, &nodes, &mut mris, aseg)?;
             }

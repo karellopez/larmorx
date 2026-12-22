@@ -460,6 +460,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_tessellate",
     "mri_vol2vol",
     "mri_watershed",
+    "mris_ca_label",
     "mris_calc",
     "mris_defects_pointset",
     "mris_euler_number",

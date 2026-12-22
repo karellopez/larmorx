@@ -214,8 +214,7 @@ pub struct Nodes {
 }
 
 /// The crash of an atlas FreeSurfer cannot use (`reproduce`).
-fn crash(io: &mut Io) -> Fatal {
-    let _ = io.out.flush();
+fn crash() -> Fatal {
     Fatal::Exit(SEGFAULT)
 }
 
@@ -296,16 +295,18 @@ impl BufRead for Ahead<'_> {
 }
 
 /// The end of a file that stops before its last number (FS-1682): `GCSAread(<f>): the file ends early`
-/// and no atlas; `reproduce` the crash FreeSurfer ends with.
+/// and no atlas. FreeSurfer reads on from memory: a file cut in its classes crashes it (`reproduce`:
+/// that end); one cut in its priors keeps it busy without end, one cut in its header gives a surface
+/// of no labels (`reproduce` ends these as the first).
 fn ends_early(g: &mut Globals, io: &mut Io, fname: &str, what: &str) -> Result<(), Fatal> {
     g.notices.add(
         &FS_1682,
         format!(
-            "GCSAread: {fname} ends before {what}: FreeSurfer reads on from memory and crashes"
+            "GCSAread: {fname} ends early, in {what}: FreeSurfer reads on from memory: it crashes, never ends or labels the surface with nothing"
         ),
     );
     if g.notices.reproduce() {
-        return Err(crash(io));
+        return Err(crash());
     }
     log::error_printf(
         g,
@@ -323,7 +324,7 @@ fn bad_size(g: &mut Globals, io: &mut Io, fname: &str, what: &str) -> Result<(),
         format!("GCSAread: {fname}: {what}: FreeSurfer writes outside its tables"),
     );
     if g.notices.reproduce() {
-        return Err(crash(io));
+        return Err(crash());
     }
     log::error_printf(
         g,
@@ -594,7 +595,7 @@ pub fn gcsa_read(
                         format!("GCSAread: {fname}: its colour table cannot be read (FreeSurfer crashes)"),
                     );
                     if g.notices.reproduce() {
-                        return Err(crash(io));
+                        return Err(crash());
                     }
                     log::error_printf(
                         g,
@@ -889,7 +890,7 @@ impl Gcsa {
                 ),
             );
             if g.notices.reproduce() {
-                return Err(crash(io));
+                return Err(crash());
             }
             let m =
                 format!("GCSA: vertex {v} of the spherical surface is not near the atlas's sphere");
@@ -987,6 +988,8 @@ fn classify(
     let reproduce = g.notices.reproduce();
     let (mut ptotal, mut max_p, mut sumpl) = (0.0f64, -10000.0f64, 0.0f64);
     let (mut best_label, mut best_prior, mut best_plike) = (-1, 0.0f64, 0.0f64);
+    // (`fflush(stdout)` at each label: what a crash after it keeps)
+    let _ = io.out.flush();
     let mut x = Vec::new();
     for (n, c) in gcsa.cp_range(node).enumerate() {
         let label = gcsa.cp_labels[c];
@@ -1505,7 +1508,9 @@ pub fn relabel_with_aseg(
     mris: &mut Mris,
     aseg: &Mri,
 ) -> Result<(), Fatal> {
-    let ct = mris.ct.clone().expect("the atlas's colour table");
+    let Some(ct) = mris.ct.clone() else {
+        return relabel_without_table(g, sg, io, mris, aseg);
+    };
     let mut find = |name: &str| ctab_find_name(g, &ct, name.as_bytes());
     let cc = match find("corpuscallosum") {
         i if i >= 0 => i,
@@ -1551,6 +1556,52 @@ pub fn relabel_with_aseg(
             if let Ok(a) = ctab_annotation_at_index(g, io.err, &ct, index) {
                 mris.vertex_mut(vno).annotation = a;
             }
+            changed += 1;
+        }
+    }
+    let _ = writeln!(io.out, "{changed} labels changed using aseg");
+    Ok(())
+}
+
+/// [`relabel_with_aseg`] of a surface without a colour table (FS-1686): FreeSurfer's lookups print their
+/// error for every vertex and give no index, so no annotation changes, and each vertex in a
+/// structure of the midline counts as changed (an index its memory held); by default an error.
+fn relabel_without_table(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &Mris,
+    aseg: &Mri,
+) -> Result<(), Fatal> {
+    g.notices.add(
+        &FS_1686,
+        "the atlas has no colour table: the aseg cannot correct the midline's labels (FreeSurfer \
+         prints an error for every vertex and changes none)",
+    );
+    if !g.notices.reproduce() {
+        log::error_exit(
+            g,
+            io.err,
+            ERROR_BADPARM,
+            "GCSArelabelWithAseg: the atlas has no color table",
+        )?;
+        return Err(Fatal::Exit(1));
+    }
+    let mut changed = 0;
+    for vno in 0..nverts(mris) {
+        if mris.vertex(vno).ripflag != 0 {
+            continue;
+        }
+        let p = props11::orig_vertex_to_voxel(g, sg, io, mris, mris.vertex(vno), aseg)?;
+        let [x, y, z] = p.map(|c| nint(g, c));
+        let label = mri_get_vox_val(g, io.err, aseg, x, y, z, 0, 0)? as i32;
+        let mut say = |what: &str| {
+            log::error_printf(g, io.err, ERROR_BADPARM, &format!("{what}: ct was NULL"));
+        };
+        say("CTABfindAnnotation");
+        if is_cc(label) || is_lat_vent(label) || is_thalamus(label) || is_caudate(label) {
+            say("CTABfindName");
+            say("CTABannotationAtIndex");
             changed += 1;
         }
     }

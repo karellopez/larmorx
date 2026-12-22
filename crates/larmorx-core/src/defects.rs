@@ -4114,7 +4114,7 @@ defects! {
     FS_1681 = "FS-1681", "FreeSurfer", true,
         "mris_ca_label -ml-annot (an atlas's most likely labels on an icosahedron): FreeSurfer always ends with a failed assertion, before it writes anything; larmorx writes the annotation by default, noted; reproduce: the assertion's lines and the crash's status, 139";
     FS_1682 = "FS-1682", "FreeSurfer", true,
-        "a surface atlas (.gcs) that ends early: FreeSurfer reads on from memory and crashes; larmorx ends with an error that says where the file stops by default, noted; reproduce: the crash's status, 139";
+        "a surface atlas (.gcs) that ends early: FreeSurfer reads on from memory: it crashes, never ends or labels the surface with nothing; larmorx ends with an error that says where the file stops by default, noted; reproduce: the crash's status, 139";
     FS_1683 = "FS-1683", "FreeSurfer", true,
         "a surface atlas (.gcs) whose sizes do not fit (no input or more than 10, an input's name of more than 1,024 bytes, means or covariances of another size): FreeSurfer writes outside its tables; larmorx ends with an error by default (rule B), noted; reproduce: the crash's status, 139";
     FS_1684 = "FS-1684", "FreeSurfer", true,
@@ -4122,7 +4122,7 @@ defects! {
     FS_1685 = "FS-1685", "FreeSurfer", true,
         "mris_ca_label's small islands: each vertex of an island takes the most likely of its neighbours' labels, but FreeSurfer compares the likelihoods' logarithms cut to whole numbers, so of two labels within one unit the first neighbour's wins; larmorx compares the numbers themselves by default (rule A), noted when a vertex's label differs; reproduce: FreeSurfer's labels";
     FS_1686 = "FS-1686", "FreeSurfer", true,
-        "a surface atlas (.gcs) without a colour table, or with one that cannot be read: FreeSurfer crashes; larmorx ends with an error by default (rule B), noted; reproduce: the crash's status, 139";
+        "a surface atlas (.gcs) with a colour table that cannot be read, or without one where a name is looked up in it: FreeSurfer crashes (mris_ca_label -l), or prints an error for every vertex and leaves the midline as it was (-aseg); larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's ends";
     FS_1687 = "FS-1687", "FreeSurfer", true,
         "a surface atlas (.gcs) that asks for averages of its second or third input: FreeSurfer says it does not do that and labels the surface with that input at 0, with status 0; larmorx ends with the message and status 1 by default (rule B), noted; reproduce: FreeSurfer's labels";
     FS_1688 = "FS-1688", "FreeSurfer", true,
@@ -4141,6 +4141,8 @@ defects! {
         "mris_ca_label -P with a volume that cannot be written: FreeSurfer ends with status 0; larmorx ends with an error by default, noted; reproduce: status 0";
     FS_1695 = "FS-1695", "FreeSurfer", true,
         "mris_ca_label -ml-annot with an order that is not a number: FreeSurfer goes on with what its memory held; larmorx ends with an error by default (rule B), noted; reproduce: order 0";
+    FS_1696 = "FS-1696", "FreeSurfer", true,
+        "mris_ca_label with a spherical surface that is not there: FreeSurfer looks for it as GIFTI, takes that failure for a success, with every vertex at the origin, and crashes; larmorx ends with FreeSurfer's own message for a surface it cannot read by default, noted; reproduce: the crash's status, 139";
 }
 
 /// The register entry with ID `id`.

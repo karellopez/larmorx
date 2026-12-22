@@ -152,6 +152,28 @@ case with and without them. Against fMRIPrep's masks of the same heads
 to 0.001 (0.944, 0.957, 0.954, 0.936 to 0.937, 0.940); on ds005454-sub-16, where the strip fails (0.52),
 FS-1664's correction alone gives 0.514 and the default 0.492: neither is a brain.
 
+**How far FreeSurfer's own brain moves when its input changes by nothing that matters** (relay 3,
+`validation/probes/fs-watershed/input_spread.py`; the table in the validation record): the official
+program on `T1.mgz` with some voxels inside the head one unit higher or lower. One voxel changes
+nothing, on any head and at any of the 36 places tried (also within three voxels of the brain's edge):
+its byte would have to cross a threshold where a vertex looks. A hundred voxels move the
+brain on 13 of 18 draws, to Dice 0.9950 to 0.9962 on ds000005-sub-01, where the default is at
+0.9963; one voxel in a thousand, or in a hundred, moves it further than the default does on the five
+heads whose strip works (Dice 0.9846 to 0.9979). On ds005454-sub-16 it moves to 0.946 to 0.962; the
+default, with two defects corrected there, is at 0.9283.
+So on those five heads the default is outside the spread of one voxel and inside that of rounding
+noise.
+Whether it keeps the correctly rounded functions is the user's decision (asked 2026-12-22).
+
+**Each correction alone** (`validation/probes/fs-watershed/corrections.py`), against the v8 stream's
+brain mask of the same head (another method): FS-1663 reaches ds004173-sub-603309 only and brings its
+brain a little nearer (Dice 0.9556 to 0.9560; with SynthStrip's own mask 0.9533 to 0.9537): kept. FS-1661
+and FS-1664 reach ds005454-sub-16 only, whose strip fails in FreeSurfer too, and each takes it a little
+further away (0.5282 to 0.5154 and to 0.5215; the three together 0.4997): no gain on any recorded head. Proposed
+for FS-1664: rule C (kept as FreeSurfer has it by default, documented). FS-1661 reads and writes outside
+FreeSurfer's tables, which the default never does (D13), so the choice there is between the correction
+and an error.
+
 ## 6. Speed
 
 FreeSurfer's program runs one thread but for the library's loops. Times and memory: the validation

@@ -63,6 +63,42 @@ The brains of the default mode that differ from FreeSurfer's, and the same with 
 | `first-temp` | 0.9994 | 1 |
 | `man` | 0.9998 | 1 |
 
+## How far FreeSurfer's own brain moves
+
+`validation/probes/fs-watershed/input_spread.py`: recon-all's call in the official program, one thread, on `T1.mgz` with some voxels inside the head one unit higher (or lower), three draws each: the Dice of FreeSurfer's brain with its own on the unchanged volume, beside the default's on the unchanged volume (probe at commit `75942e778e70`, the program of the rest of this record).
+
+| head | the default | FreeSurfer, 1 voxel | FreeSurfer, 1 voxel at the brain's edge | FreeSurfer, 100 voxels | FreeSurfer, 1 in 1,000 | FreeSurfer, 1 in 100 |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | 0.9963 | 1.0000 | 1.0000 | 0.9950 to 0.9962 | 0.9918 to 0.9925 | 0.9923 to 0.9929 |
+| ds000228-sub-pixar008 | 1.0000 | 1.0000 | 1.0000 | 0.9984 to 1.0000 | 0.9966 to 0.9979 | 0.9948 to 0.9966 |
+| ds002422-sub-02 | 0.9970 | 1.0000 | 1.0000 | 0.9883 to 1.0000 | 0.9925 to 0.9928 | 0.9846 to 0.9933 |
+| ds004173-sub-603309 | 0.9934 | 1.0000 | 1.0000 | 0.9940 to 1.0000 | 0.9922 to 0.9925 | 0.9916 to 0.9922 |
+| ds005003-sub-RS001 | 0.9965 | 1.0000 | 1.0000 | 0.9951 to 1.0000 | 0.9926 to 0.9930 | 0.9878 to 0.9935 |
+| ds005454-sub-16 | 0.9283 | 1.0000 | 1.0000 | 0.9538 to 1.0000 | 0.9505 to 0.9612 | 0.9464 to 0.9620 |
+
+One voxel never moves it: a changed byte counts only where it crosses a threshold the surface looks at, while the last bit of `tanh` reaches every vertex at every pass. A hundred voxels (of about 2 to 5 million inside a head) move it on most draws; one voxel in a thousand moves it further than the default does on every head but ds005454-sub-16, where the default corrects two defects. The port with `reproduce` gives FreeSurfer's brain on 90 of the 90 changed volumes.
+
+## Each correction alone
+
+`validation/probes/fs-watershed/corrections.py`: the port's `reproduce` with one of FS-1661, FS-1663 and FS-1664 corrected, against FreeSurfer's brain and against the `brainmask.mgz` of the same head's v8 run (SynthStrip's method: another one, on the same grid); the heads a correction reaches:
+
+| head | brain | Dice with FreeSurfer's | Dice with the v8 stream's |
+|---|---|---|---|
+| ds004173-sub-603309 | FreeSurfer | 1.0000 | 0.9556 |
+| ds004173-sub-603309 | FS-1661 alone | 1.0000 | 0.9556 |
+| ds004173-sub-603309 | FS-1663 alone | 0.9936 | 0.9560 |
+| ds004173-sub-603309 | FS-1664 alone | 1.0000 | 0.9556 |
+| ds004173-sub-603309 | the three | 0.9936 | 0.9560 |
+| ds004173-sub-603309 | the default | 0.9934 | 0.9559 |
+| ds005454-sub-16 | FreeSurfer | 1.0000 | 0.5282 |
+| ds005454-sub-16 | FS-1661 alone | 0.9493 | 0.5154 |
+| ds005454-sub-16 | FS-1663 alone | 1.0000 | 0.5282 |
+| ds005454-sub-16 | FS-1664 alone | 0.9593 | 0.5215 |
+| ds005454-sub-16 | the three | 0.9265 | 0.4997 |
+| ds005454-sub-16 | the default | 0.9283 | 0.5014 |
+
+On the other heads none of the three changes a voxel.
+
 ## Golden cases
 
 `crates-freesurfer/larmorx-freesurfer-classic/tests/mri_watershed_golden.rs`: nine cases on a head of 88^3 voxels made with integer arithmetic, with its own atlas, sphere and shape template, on every platform: `reproduce` `f37f6ff7dc7697f4e602acac1a20a3e99bdab8f362107380385a564f72c9f121` (FreeSurfer's code on the same inputs: `golden.py`), `fix` `b91583a707a05d06e87e7835e698ced8b02f706967a436e1860b6b74e0e500ce`.

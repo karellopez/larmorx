@@ -282,7 +282,28 @@ identity (its message `t4_read: open error ... transform initialized to I4`).
 
 ### 4.2 The images in the registration's frame (MUST as the composite; **observed**)
 
-TBD-FRAME
+FreeSurfer converts the input to Analyze 7.5 (`talsrcimg.hdr/.img`: unsigned 8-bit, the same voxel order as the
+input's array, first index fastest; `pixdim` 1, `orient` −1, `originator` (128, 128, 134)) and then to 4dfp
+(`talsrcimg.4dfp.img`: float32 little endian, **the same voxel order again**: the 4dfp array equals the input's array
+value for value, ds000005-sub-01; its `.ifh` says `orientation := 2`, matrix 256³, 1 mm). The `-y` flip of
+`analyzeto4dfp` and the Analyze file's own axis convention cancel: no voxel moves. So the registration sees **the
+input's voxel array as stored, whatever its header says** (§8 FS-1730), with float values equal to the input's.
+
+**The frame.** The t4 matrices act in millimetres of a frame tied to the voxel grids: the voxel `v = (v1, v2, v3)`
+(0-based, the array's index order) of the source and of the atlas sits at
+
+```
+x = A v + b,   A = diag(−1, −1, 1),   b = (128, 128, −127) mm      (256³ grids of 1 mm)
+```
+
+and the t4 `T` maps atlas points to source points: `x_source = T x_atlas` (**observed**: `compute_vox2vox` on the
+recorded t4 and on synthetic t4 files, TBD-V2VPROBE; the fit of the recorded voxel maps). For a grid of other
+dimensions or voxel sizes (§2.2's 2 mm and cropped cases) the frame follows the 4dfp header's `mmppix` and `center`;
+TBD-FRAME-OTHER.
+
+The frame's origin is near the grid's centre, so the rotations and scalings the registration tries turn about the
+middle of the field of view, not about the head: the result depends a little on where the head sits in the field of
+view (§6.2's field-of-view band).
 
 ### 4.3 The blur (MUST)
 
@@ -298,11 +319,60 @@ TBD-ATLASMASK
 
 ### 4.5 The registration stages (MUST: the model; FREE: the optimiser)
 
-TBD-STAGES
+The registration finds the affine `T` (the t4, §4.2's frame, target mm to source mm) that makes the blurred source
+sampled at `T x` look most like the atlas at `x`, over the atlas's mask (§4.4), in six stages, each starting from the
+previous one's `T` (**observed**: the t4 file after each stage, the probe's `steps`; every stage's start in the log).
+What each stage does, as the logs and files show:
+
+| Stage | Mode | Mask | Degrees of freedom | What it does (observed) |
+|---|---|---|---|---|
+| 1 | 4355 (`1103` hex) | none | 3 (translation) | a grid of 3 × 13 × 13 = 507 translations around the current one: x offsets −7.5, 0, 7.5 mm; y and z offsets −45 to 45 mm in steps of 7.5; each printed as `x y z <similarity> <ratio>` (five `%10.4f`, the absolute translation); the t4 becomes the translation with the **largest similarity** |
+| 2 | 4355 | yes | 3 | the same grid, centred on stage 1's translation (ds005003-sub-RS001: stage 1 picked (0, 0, 7.5), stage 2's z rows run from −37.5 to 52.5) |
+| 3 | 1283 (`503`) | yes | 6 (rigid): 3 translations (mm) and 3 rotations (degrees) | an iterated local search ("niter,ni,del,rscale" lines: del 12.0, rscale 1.2) |
+| 4 | 3335 (`D07`) | yes | 12 (affine) | the same with 12 parameters (del 5.0, rscale 1.2) |
+| 5, 6 | 2311 (`907`) | yes | 12 | the same, finer (del 5.0, rscale growing 0.4 to 0.8 within a stage); stage 6 repeats stage 5 from its end |
+
+The parameters as the log prints them (**observed**: each stage's `parameters` rows against the t4 written):
+
+- rigid (6): `tx ty tz` = the t4's translation column (mm), then `rx ry rz` in degrees, with the t4's 3 × 3 part the
+  product of rotations about the frame's axes (ds000005-sub-01, stage 3's end: `-1.6423 -3.9022 -5.3899 -21.0670
+  1.3184 -0.1557`, the t4's (2,3) element 0.359516 = −sin(−21.067°));
+- affine (12): `tx ty tz`, then `100 (a11 − 1)`, `100 (a22 − 1)`, `100 (a33 − 1)`, then `100 a12`, `100 a13`,
+  `100 a21`, `100 a23`, `100 a31`, `100 a32` (the t4's 3 × 3 elements as percentages; stage 4's start is stage 3's t4
+  written so: `-0.0268 -6.6865 -6.7086 / 1.0807 -2.0494 -0.2717 35.9516 2.3009 -35.9364`).
+
+The final report of a stage (`registration optimization eta report`) prints a `parameter search radius` per
+parameter and `100000*second partial in parameter space`: one number per parameter, the curvature of the similarity
+`eta` at the stage's optimum along that parameter (in the units above), times 100,000, rounded to a whole number.
+The last stage's twelve are what recon-all's QA reads (§5.1).
+
+**The similarity** (`eta`, printed with `q` as `eta,q <eta> <q>` after every iteration; the last stage ends at
+`eta` 0.955 to 0.978 on the six heads, `q` 8.7 to 15.3; the t4 file's `scale:` line holds the final `q`):
+TBD-ETA
+
+**MUST**: the model (the images of §4.2 to §4.4, the similarity, the sequence translation grid → rigid → affine with
+the translation grids' extents) — a different similarity or a different start would move the optimum by more than
+§6 allows. **FREE**: the local optimiser (how the rigid and affine optima are found: FreeSurfer's iterated
+parameter-wise search, or Gauss-Newton, or Powell's method), its stopping rules and the sampling it uses on the way,
+as long as the result is within §6.
 
 ### 4.6 From the t4 to the `.xfm` (MUST)
 
-TBD-XFM
+Three matrices (**observed**: the trace's commands; the probe's `analyse` recomputes FreeSurfer's files from them):
+
+1. **The voxel map** `V` (`compute_vox2vox`): target voxel → source voxel (0-based, both in their arrays' index
+   order), from the final t4 `T` and §4.2's frame: `V = F⁻¹ · T · F`, `F` = the 4 × 4 matrix of `x = A v + b`.
+   It is written (§3.4 item 2) with its 3 × 3 part to six decimals and its translation to four.
+2. **The `.xfm`** (`avi2talxfm <invol> mni305.cor.mgz <voxel map> <outxfm>`): `X = S_t · V⁻¹ · S_i⁻¹`, with `S_i` the
+   input's vox2ras (FreeSurfer's `mri_info --vox2ras`, the scanner coordinates of the voxel centres) and `S_t`
+   `mni305.cor.mgz`'s vox2ras: input scanner mm → input voxel → atlas voxel → MNI305 mm. FreeSurfer computes it from
+   the voxel map as written (six and four decimals: about 1e−4 mm at the brain's edge), the clean room from its own `V`
+   (FREE: the difference is far below §6's limits). TBD-XFMCHECK
+3. **The `.lta`** (§3.4 item 3): the same transform in FreeSurfer's LTA form.
+
+So the atlas's voxel grid **is** `mni305.cor.mgz`'s (index for index): MNI305 coordinates of an atlas voxel `u` are
+`S_t u`. The header of the input enters only through `S_i` at the end: moving the input's header moves the
+`.xfm` exactly with it (§2.2: 0.000 mm for a 30 mm shift, 0.001 mm for a 15° rotation; MUST).
 
 ### 4.7 Threads, determinism and time (**observed**)
 
@@ -322,9 +392,53 @@ TBD-XFM
   loaded machine): conversion 2.0 s, 4dfp 0.3 s, blur 3.9 s, stages 1 to 6: 3.1, 1.9, 1.2, 5.2, 3.2, 3.0 s, the voxel
   map and the `.xfm` 0.1 s.
 
-## 5. Messages and the log (MUST: the forms)
+## 5. Messages and the log
 
-TBD-LOG
+Standard output: §2.2. The log (`<folder>/talairach_avi.log`, or `--log`) is a text file of about 1,700 lines on the
+recorded heads (**observed**), created empty first (`touch`), then:
+
+1. **MUST** (its first lines, as FreeSurfer's scripts start every log):
+
+   ```
+   <current folder, absolute>
+   <the program's absolute path>
+   <the arguments as given>
+   talairach_avi 8.2.0
+   <uname -a>
+   <date>
+   ```
+
+2. **SHOULD** (FREE in content, kept in form so a reader finds the same landmarks): one block per program of §4.1,
+   each an empty line, a line of 69 `-`, the command line, a line of 69 `-`, an empty line and the program's
+   messages; among them `mri_convert <invol> talsrcimg.img ` (trailing blank), `mpr2mni305 talsrcimg`, `<date>`,
+   `<path>/mpr2mni305 talsrcimg`, `mpr2mni305 8.2.0`, `target=711-2C_as_mni_average_305`, and for each stage `image
+   alignment mode <m> decimal <hex> hex`, its `parameters` rows and `eta,q <eta> <q>` lines; after the stages
+   `start time <date>`, `end<TAB><TAB>time <date>`, an empty line, `mpr2mni305 success`, an empty line,
+   `avi2talxfm <invol> <mni305.cor.mgz> <voxel map> <outxfm>`, `avi2talxfm done`, the `mv -f` line of §2.2, the
+   `lta_convert` block (its command and messages, §3.4 item 3). The clean room writes its own stages' lines in the
+   same forms (§4.5); the 4dfp programs' other messages (headers read, the translation grids' 507 lines) are FREE.
+
+3. **MUST** (read by recon-all's QA, §5.1): the final registration report, the **last** block
+
+   ```
+   registration optimization eta report
+   parameter search radius
+   <six numbers %10.4f>
+   <six numbers %10.4f>
+   100000*second partial in parameter space
+   <six whole numbers, each in 10 characters ending in a point>
+   <six whole numbers, likewise>
+   ```
+
+   (ds000005-sub-01's last block: `75. 73. 35. 6. 12. 8.` / `10. 11. 7. 8. 2. 4.`; each number right-aligned in 10
+   characters with its point, `       75.`, Fortran's `F10.0`.)
+
+4. **MUST** (its end): two lines holding one blank each, `Started at <date>`, `Ended   at <date>`, `talairach_avi
+   done`.
+
+### 5.1 What recon-all's QA reads from the log (**observed**, the probe's `qa`)
+
+TBD-QA
 
 ## 6. The judging rule (**PROPOSED**; the orchestrator decides it before any implementation)
 
@@ -353,7 +467,20 @@ Timings follow the porting guide: FreeSurfer and the clean room in turns on the 
 
 ## 8. Defects of the original (rules A to D; IDs FS-1730 to FS-1749)
 
-TBD-DEFECTS
+Decided by CLAUDE.md's rules A to D, each with a `reproduce` switch where FreeSurfer's behaviour is deterministic
+(`--upstream-defects reproduce`); proposed rows for the register (the orchestrator integrates them):
+
+| ID | Behaviour (**observed**) | Rule | The clean room |
+|---|---|---|---|
+| FS-1730 | An input stored in another voxel order than FreeSurfer's conformed one (the same head in the same place, e.g. RAS order) gives a **mirrored, wrong** transform with exit status 0 and no warning (§2.2: 61.2 mm from the conformed input's; first row `-1.0999 0.0027 -0.0085 -2.1887`): the registration takes the voxel array as if its axes were the conformed ones (§4.2) and only the final `.xfm` uses the header. recon-all always passes a conformed volume, so its runs are not affected. | A (the input makes sense, the result is wrong) | registers the volume in the conformed axis order (the header's directions decide which array axis is which, a permutation and flips of the voxels, no resampling), so the transform follows the head whatever the storage order; `reproduce`: the array as stored |
+| FS-1731 | An unreadable input (a text file named `.mgz`) ends with exit status 1 and **nothing on standard output**; the reason is only in the log (`error: Cannot allocate memory`, `ERROR: converting to Analyze`) | A | prints `ERROR: converting to Analyze` with the reader's message on standard output too, exit 1; `reproduce`: the log only |
+| FS-1732 | A run that fails in the registration (an all-zero input: `imgrege: no voxels in register`) leaves its 13 intermediate files (Analyze, 4dfp images, the t4) in the current folder | A | writes no intermediate file in the current folder in any case; no `reproduce` switch: FreeSurfer's leftovers are its own intermediate formats, which the clean room never makes (the failure itself, exit 1 and its message, is kept) |
+| FS-1733 | A 32³ volume of random bytes gives exit status 0 and a meaningless transform without a warning (§2.2) | C (recon-all's next step, `talairach_afd`, is the designed check of a transform: §6.1's downstream verdict) | the same: no check of its own beyond §2.2's errors |
+| FS-1734 | In a locale with a decimal comma (the recordings' `es_ES`), recon-all's QA of the log prints `TalAviQA: 0,00000` and an empty `z-score:` (`talairach_avi_QA.log`: `... 4 0,00000`); TBD-QA-DEFECT | TBD | TBD |
+
+Not defects (rule C, kept and documented): the result depends on where the head sits in the field of view (§6.2's
+field-of-view band, up to TBD mm), because the registration works in the voxel grid with its frame tied to the grid
+(§4.2); the six one-second sleeps (§4.7: no result depends on them; the clean room does not sleep).
 
 ## 9. Open items
 

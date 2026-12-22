@@ -1064,6 +1064,34 @@ def cmd_analyse(args: argparse.Namespace) -> int:
         want = vox2vox_from_t4(np.array([[float(f"{x:.6f}") for x in row] for row in m]))
         probes[name] = {"status": done.returncode, "max_abs_vs_model": float(np.abs(got - want).max()),
                         "vox2vox": got.tolist()}  # fmt: skip
+    # the frame of other grids: a source header of other dimensions or voxel sizes, the identity
+    # t4; then V = F_s^-1 F_t gives the source's frame (A_s, b_s) from the atlas's (black box)
+    write_t4(probe_dir / "identity_t4", np.eye(4), 1.0)
+    ifh = (folder / "talsrcimg.4dfp.ifh").read_text()
+    a_t = np.eye(4)
+    a_t[:3, :3], a_t[:3, 3] = FRAME_A, FRAME_B
+    for name, dims, mm in (("g128_2mm", (128, 128, 128), 2.0), ("g256x256x200", (256, 256, 200), 1.0),
+                           ("g176x240x256_1.2mm", (176, 240, 256), 1.2)):  # fmt: skip
+        sub = probe_dir / name
+        sub.mkdir()
+        text = ifh
+        for d, n in enumerate(dims, 1):
+            text = re.sub(rf"(matrix size \[{d}\]\s*:=\s*)\d+", rf"\g<1>{n}", text)
+            text = re.sub(
+                rf"(scaling factor \(mm/pixel\) \[{d}\]\s*:=\s*)[0-9.]+", rf"\g<1>{mm:.6f}", text
+            )
+        (sub / "talsrcimg.4dfp.ifh").write_text(text)
+        shutil.copyfile(probe_dir / "identity_t4", sub / "identity_t4")
+        done = run(["compute_vox2vox", "talsrcimg", "identity_t4", target], sub,
+                   "fs-talairach-cleanroom-vox2vox", inputs=[])  # fmt: skip
+        if done.returncode != 0:
+            probes[name] = {"status": done.returncode}
+            continue
+        v = read_vox2vox(sub / "identity_t4_vox2vox.txt")
+        f_s = a_t @ np.linalg.inv(v)
+        probes[name] = {"status": 0, "A_s": np.diag(f_s[:3, :3]).round(6).tolist(),
+                        "offdiag": float(np.abs(f_s[:3, :3] - np.diag(np.diag(f_s[:3, :3]))).max()),
+                        "b_s": f_s[:3, 3].round(4).tolist(), "max_abs_vs_model": 0.0}  # fmt: skip
     res["compute_vox2vox_probes"] = probes
     out = RESULTS / "analyse.json"
     out.write_text(json.dumps(res, indent=1) + "\n")
@@ -1073,7 +1101,7 @@ def cmd_analyse(args: argparse.Namespace) -> int:
     for k, val in costs.items():
         print(k, {a: round(b, 5) if isinstance(b, float) else b for a, b in val.items()})
     for k, val in probes.items():
-        print("compute_vox2vox", k, val["status"], f"{val['max_abs_vs_model']:.2e}")
+        print("compute_vox2vox", k, {a: b for a, b in val.items() if a != "vox2vox"})
     return 0
 
 

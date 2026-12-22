@@ -960,7 +960,7 @@ impl Process {
             self.errno = 0;
             let mut b = b"error loading transform from ".to_vec();
             b.extend_from_slice(&used);
-            self.error_printf(codes::NO_FILE, &b);
+            self.error_printf(codes::BAD_FILE, &b);
             name.strcpy(b"");
             m.free_transform = 1;
             return Ok(None);

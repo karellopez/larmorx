@@ -239,6 +239,7 @@ impl Process {
         } else {
             "NaN"
         };
+        self.errno = 0;
         self.error_printf(
             codes::BAD_PARM,
             format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}").as_bytes(),
@@ -280,6 +281,7 @@ impl Process {
         };
         for (word, f) in [("start", first), ("end", last)] {
             if f >= m.nframes {
+                self.errno = 0;
                 self.error_printf(
                     codes::BAD_PARM,
                     format!(

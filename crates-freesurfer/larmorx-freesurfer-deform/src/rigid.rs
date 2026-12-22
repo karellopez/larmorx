@@ -267,7 +267,6 @@ pub fn find_min_sse(
             }
         }
     }
-    drop(s);
     parms.mrisp_template = Some(map);
     positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
     Ok(BestRotation {

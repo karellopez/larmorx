@@ -71,7 +71,7 @@ pub fn apply_gradient_preserving_areas(
         };
         let here = spherical_project_xyz(p[0], p[1], p[2]);
         let vt = mris.topology(vno);
-        let num = usize::try_from(vt.num).unwrap_or(0);
+        let num = usize::from(vt.num);
         let faces: Vec<(usize, usize)> = (0..num)
             .filter_map(|n| {
                 let f = *vt.f.as_deref()?.get(n)?;

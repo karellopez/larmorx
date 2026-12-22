@@ -462,6 +462,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_fix_topology",
     "mris_inflate",
     "mris_jacobian",
+    "mris_place_surface",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",

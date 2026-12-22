@@ -49,6 +49,7 @@ pub mod mriwrite;
 pub mod names;
 pub mod niiheader;
 pub mod niiread;
+pub mod niiwrite;
 pub mod npy;
 pub mod numbers;
 pub mod register;

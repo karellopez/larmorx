@@ -5,7 +5,7 @@
 //! FS-644.
 
 use larmorx_core::defects::{
-    FS_453, FS_454, FS_455, FS_456, FS_457, FS_458, FS_459, FS_460, FS_641, FS_643, FS_644,
+    Defect, FS_453, FS_454, FS_455, FS_456, FS_457, FS_458, FS_459, FS_460, FS_641, FS_643, FS_644,
 };
 
 use super::format::cstr;
@@ -281,34 +281,38 @@ impl Process {
             who: "nifti1Read",
             pair: true,
         };
-        let [hdr, img] = self.nifti1_names(name, "nifti1Read", &FS_453, [7704, 7708]);
+        let [hdr, img] = self.nifti1_names(
+            name,
+            &FS_453,
+            [
+                "nifti1Read: Truncation on line 7704",
+                "nifti1Read: Truncation on line 7708",
+            ],
+        );
         self.nii_read_as(form, &hdr, &img, false, volume)
     }
 
     /// The names of a pair (§95, §98): the stem (the name without a last `.img` or `.hdr`) with
     /// `.hdr` and `.img`; one of 1,024 bytes or more is cut with `reproduce`, with FreeSurfer's
-    /// message of its lines (`defect`).
+    /// message (`defect`).
     pub(super) fn nifti1_names(
         &mut self,
         name: &[u8],
-        who: &str,
-        defect: &'static larmorx_core::defects::Defect,
-        lines: [i32; 2],
+        defect: &'static Defect,
+        messages: [&str; 2],
     ) -> [Vec<u8>; 2] {
         let name = cstr(name);
         let stem = name
             .strip_suffix(b".img")
             .or_else(|| name.strip_suffix(b".hdr"))
             .unwrap_or(name);
-        let mut k = 0;
-        [&b".hdr"[..], b".img"].map(|ext| {
+        [(&b".hdr"[..], messages[0]), (b".img", messages[1])].map(|(ext, message)| {
             let mut n = [stem, ext].concat();
             if n.len() >= NAME_BUFFER {
                 if self.mode().reproduce() {
                     self.note(defect, "a pair's name cut to 1,023 bytes, as in FreeSurfer");
                     n.truncate(NAME_BUFFER - 1);
-                    let line = format!("{who}: Truncation on line {}\n", lines[k]);
-                    self.put_err(line.as_bytes());
+                    self.put_err(format!("{message}\n").as_bytes());
                 } else {
                     self.note(
                         defect,
@@ -316,7 +320,6 @@ impl Process {
                     );
                 }
             }
-            k += 1;
             n
         })
     }

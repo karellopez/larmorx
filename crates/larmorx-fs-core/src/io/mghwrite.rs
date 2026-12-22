@@ -39,6 +39,17 @@ impl Call<'_> {
     }
 }
 
+/// Whether a volume's frames make a tag (§91): more than one, or a first with a label or a
+/// threshold that is not below `FLT_EPSILON` (a NaN included).
+pub(super) fn has_frames_tag(m: &Mri) -> bool {
+    let first = m.frames.as_deref().unwrap_or_default().first();
+    m.nframes > 1
+        || m.nframes == 1
+            && first.is_some_and(|f| {
+                f.label != 0 || f.thresh.is_nan() || f.thresh.abs() >= f32::EPSILON
+            })
+}
+
 /// `text` with `name` after it.
 fn with_name(text: &str, name: &[u8]) -> Vec<u8> {
     [text.as_bytes(), name].concat()
@@ -546,11 +557,7 @@ impl Process {
                 &FS_441,
                 "no frames tag for a volume without frames (FreeSurfer reads a first frame it does not have)",
             );
-        } else if m.nframes > 1
-            || frames
-                .first()
-                .is_some_and(|f| f.label != 0 || !(f.thresh.abs() < f32::EPSILON))
-        {
+        } else if has_frames_tag(m) {
             let stored: Vec<_> = frames.iter().map(stored_frame).collect();
             self.fst_write_mri_frames(&mut io, &stored);
         }

@@ -698,6 +698,16 @@ impl GzFile {
         }
     }
 
+    /// `gzread` of a length that does not fit in an `int` (a negative one): -1, and every later
+    /// read of the file too.
+    pub(crate) fn refuse(&mut self) {
+        if let Inner::Read(r) = &mut self.inner
+            && !r.err.serious()
+        {
+            r.err = Err::Stream;
+        }
+    }
+
     /// `gzwrite(file, buf, len)`: the bytes taken (all of them), or 0 for an error.
     pub fn gzwrite(&mut self, buf: &[u8]) -> i32 {
         let Inner::Write(w) = &mut self.inner else {

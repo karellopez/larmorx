@@ -77,6 +77,8 @@ pub struct Frame {
     pub pe_dir: [f32; 3],
     pub slice_dir: [f32; 3],
     pub label: i32,
+    /// The name field's bytes, to its last one other than 0: the string, and past its NUL what an
+    /// earlier, longer name left.
     pub name: Vec<u8>,
     pub dof: i32,
     pub m_ras2vox: Option<Matrix>,
@@ -184,6 +186,9 @@ pub struct Mri {
     /// Whether the volume owns its transform.
     pub free_transform: i32,
     pub ct: Option<ColorTable>,
+    /// The parts of a GCA morph its file's tags gave (`specs/freesurfer-io.md` §44); none: the
+    /// default geometries, no affine, no labels.
+    pub morph: Option<Box<crate::io::mgh::MorphParts>>,
     /// Whether the column, row and slice index tables exist (with voxels).
     pub index: bool,
     /// The frames (none only where allocation never made them).
@@ -227,6 +232,11 @@ impl Mri {
         } else {
             i
         }
+    }
+
+    /// The volume's morph parts, made when it has none.
+    pub fn morph_mut(&mut self) -> &mut crate::io::mgh::MorphParts {
+        self.morph.get_or_insert_default()
     }
 
     /// Whether the volume has voxels.
@@ -424,6 +434,7 @@ impl Process {
             transform: None,
             free_transform: 0,
             ct: None,
+            morph: None,
             index: false,
             frames: Some(frames),
             voxels: None,

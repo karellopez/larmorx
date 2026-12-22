@@ -1,0 +1,5 @@
+talairach_avi --i in.mgz --xfm transforms/talairach.auto.xfm --atlas nosuch
+exit 1
+--- standard output
+ERROR: mpr2mni305 failed, see transforms/talairach_avi.log
+--- standard error

@@ -17,3 +17,12 @@ export PYO3_PYTHON=$LARMORX_VENV/bin/python
 # and the parity suites comparing with numpy, nibabel and nitransforms would not reproduce their records.
 # fMRIPrep's oracle runs use `apptainer --cleanenv`, so it does not reach them (machine-move-proof.md).
 export OPENBLAS_CORETYPE=${OPENBLAS_CORETYPE:-Haswell}
+# A terminal's own FreeSurfer set-up (its SetUpFreeSurfer sourced in ~/.bashrc) would change how the original programs
+# run and the oracle cache's keys: thread counts, output formats, subject folders (found 2026-12-22). The suites name
+# what they need themselves.
+for _v in $(compgen -e | grep -E '^(FREESURFER_HOME|FSFAST_HOME|FSF_OUTPUT_FORMAT|FS_OVERRIDE|FIX_VERTEX_AREA|FMRI_ANALYSIS_DIR|FUNCTIONALS_DIR|SUBJECTS_DIR|LOCAL_DIR|MINC_|MNI_|PERL5LIB|OMP_NUM_THREADS)'); do
+  unset "$_v"
+done
+# Debug builds without debug information or incremental copies: 86 % of every test program was debug information, and
+# nine worktrees' builds overloaded the disk (2026-12-22). The code tested is the same; panics keep their file and line.
+export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0} CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}

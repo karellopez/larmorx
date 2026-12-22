@@ -1,0 +1,21 @@
+[package]
+name = "larmorx-fs-classic"
+description = "Clean-room implementations of programs of FreeSurfer 8.2.0's classic recon-all stream: the Talairach registration (talairach_avi and the programs it runs), written from specs/freesurfer-talairach.md, itself written from black-box runs and public documents only"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# the environment, the local time, the linear transform text (another clean room of FreeSurfer)
+larmorx-fs-core = { path = "../larmorx-fs-core" }
+# gzip streams: the .mgz inputs
+flate2.workspace = true
+# threads over independent work, combined in a fixed order (rule 5)
+rayon.workspace = true
+# the fetched atlases' SHA-256
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

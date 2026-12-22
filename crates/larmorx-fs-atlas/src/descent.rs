@@ -71,19 +71,6 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
 }
 
 impl Reg<'_> {
-    /// How many nodes are negative at positions `p` (§4.4.1).
-    pub fn negative_count(&self, p: &[P3]) -> usize {
-        let [_, ny, nz] = self.dims;
-        (0..p.len())
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&i| {
-                let (a1, a2) = self.node_volumes(p, i / (ny * nz), (i / nz) % ny, i % nz);
-                crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
-            })
-            .count()
-    }
-
     /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
     /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
     /// hundredth while the best is a round's first candidate, then the refinement and the

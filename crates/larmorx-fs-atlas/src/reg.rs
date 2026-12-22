@@ -129,7 +129,7 @@ pub struct Reg<'a> {
     /// positions.
     gpool: Vec<P3>,
     jpool: Vec<P3>,
-    spool: [Vec<f32>; 2],
+    spool: [Vec<f32>; 4],
     pub(crate) buf_saved: Vec<P3>,
     pub(crate) buf_last: Vec<P3>,
     pub(crate) buf_delta: Vec<P3>,
@@ -230,7 +230,7 @@ impl<'a> Reg<'a> {
             disp_aos: Vec::new(),
             gpool: Vec::new(),
             jpool: Vec::new(),
-            spool: [Vec::new(), Vec::new()],
+            spool: Default::default(),
             buf_saved: Vec::new(),
             buf_last: Vec::new(),
             buf_delta: Vec::new(),
@@ -478,19 +478,8 @@ impl<'a> Reg<'a> {
                 .map_init(
                     || SlabBufs::new(ny, nz),
                     |b, x| {
-                        let prev = if x > 0 {
-                            &p[(x - 1) * plane..x * plane]
-                        } else {
-                            &[][..]
-                        };
-                        let next = if x + 1 < nx {
-                            &p[(x + 1) * plane..(x + 2) * plane]
-                        } else {
-                            &[][..]
-                        };
-                        let cur = &p[x * plane..(x + 1) * plane];
                         let barrier = known.is_none();
-                        this.energy_slab(x, [prev, cur, next], w, do_smooth, barrier, dsp, b)
+                        this.energy_slab(x, this.planes(p, x), w, do_smooth, barrier, dsp, b)
                     },
                 )
                 .collect(),
@@ -593,7 +582,7 @@ impl<'a> Reg<'a> {
         dsp: &crate::smooth::Soa,
         b: &mut SlabBufs,
     ) -> [f64; 4] {
-        let [nx, ny, nz] = self.dims;
+        let [_, ny, nz] = self.dims;
         let plane = ny * nz;
         let k = w.exp_k;
         let offs = neighbour_offsets(ny, nz);
@@ -620,31 +609,9 @@ impl<'a> Reg<'a> {
                     }
                 }
             }
-            // the row's two volumes per node (as `node_volumes`)
-            let c = &cur[r..r + nz];
-            if !barrier {
-                // (nothing of the barrier)
-            } else if x + 1 < nx && y + 1 < ny {
-                let (xn, yn) = (&next[r..r + nz], &cur[r + nz..r + 2 * nz]);
-                for z in 0..nz - 1 {
-                    let c0 = c[z];
-                    b.a1[z] = dot(cross(sub(yn[z], c0), sub(c[z + 1], c0)), sub(xn[z], c0));
-                }
-                b.a1[nz - 1] = f64::NAN;
-            } else {
-                b.a1.fill(f64::NAN);
-            }
-            if !barrier {
-                // (nothing of the barrier)
-            } else if x > 0 && y > 0 {
-                let (xp, yp) = (&prev[r..r + nz], &cur[r - nz..r]);
-                b.a2[0] = f64::NAN;
-                for z in 1..nz {
-                    let c0 = c[z];
-                    b.a2[z] = dot(cross(sub(yp[z], c0), sub(c[z - 1], c0)), sub(c0, xp[z]));
-                }
-            } else {
-                b.a2.fill(f64::NAN);
+            // the row's two volumes per node
+            if barrier {
+                self.row_volumes([x, y], [prev, cur, next], &mut b.a1, &mut b.a2);
             }
             // the barrier's arguments and the negative nodes (selects, no branches: the same
             // values as `barrier_arg` and `is_negative`)
@@ -693,6 +660,87 @@ impl<'a> Reg<'a> {
             term(b.e2[j], b.k2[j], &mut jac);
         }
         [ll, jac, sm, neg]
+    }
+
+    /// The two volumes of every node of row `(x, y)` into `a1` and `a2` (the same numbers as
+    /// [`Reg::node_volumes`], `NaN` where the node has none), from the positions of slabs
+    /// `x - 1`, `x` and `x + 1` (`planes`; empty past the grid).
+    #[inline]
+    fn row_volumes(
+        &self,
+        [x, y]: [usize; 2],
+        [prev, cur, next]: [&[P3]; 3],
+        a1: &mut [f64],
+        a2: &mut [f64],
+    ) {
+        let [nx, ny, nz] = self.dims;
+        let r = y * nz;
+        let c = &cur[r..r + nz];
+        if x + 1 < nx && y + 1 < ny {
+            let (xn, yn) = (&next[r..r + nz], &cur[r + nz..r + 2 * nz]);
+            for z in 0..nz - 1 {
+                let c0 = c[z];
+                a1[z] = dot(cross(sub(yn[z], c0), sub(c[z + 1], c0)), sub(xn[z], c0));
+            }
+            a1[nz - 1] = f64::NAN;
+        } else {
+            a1.fill(f64::NAN);
+        }
+        if x > 0 && y > 0 {
+            let (xp, yp) = (&prev[r..r + nz], &cur[r - nz..r]);
+            a2[0] = f64::NAN;
+            for z in 1..nz {
+                let c0 = c[z];
+                a2[z] = dot(cross(sub(yp[z], c0), sub(c[z - 1], c0)), sub(c0, xp[z]));
+            }
+        } else {
+            a2.fill(f64::NAN);
+        }
+    }
+
+    /// The planes of slabs `x - 1`, `x` and `x + 1` of positions `p` (empty past the grid).
+    #[inline]
+    pub(crate) fn planes<'p>(&self, p: &'p [P3], x: usize) -> [&'p [P3]; 3] {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        [
+            if x > 0 {
+                &p[(x - 1) * plane..x * plane]
+            } else {
+                &[]
+            },
+            &p[x * plane..(x + 1) * plane],
+            if x + 1 < nx {
+                &p[(x + 1) * plane..(x + 2) * plane]
+            } else {
+                &[]
+            },
+        ]
+    }
+
+    /// §4.4.1's negative nodes at positions `p`: slab by slab, each row's volumes at once.
+    pub fn negative_count(&self, p: &[P3]) -> usize {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        (0..nx)
+            .into_par_iter()
+            .map_init(
+                || (vec![0.0f64; nz], vec![0.0f64; nz]),
+                |(a1, a2), x| {
+                    let planes = self.planes(p, x);
+                    let mut n = 0usize;
+                    for y in 0..ny {
+                        self.row_volumes([x, y], planes, a1, a2);
+                        let base = x * plane + y * nz;
+                        let (o1, o2) = (&self.a1o[base..base + nz], &self.a2o[base..base + nz]);
+                        for z in 0..nz {
+                            n += usize::from(is_negative_sel(a1[z], a2[z], o1[z], o2[z]));
+                        }
+                    }
+                    n
+                },
+            )
+            .sum()
     }
 
     /// The RMS of an energy: `sqrt(E / nodes)`.
@@ -875,22 +923,36 @@ impl<'a> Reg<'a> {
             let sigma = (2.0 * averages as f64 / std::f64::consts::PI).sqrt();
             let kern = gaussian_kernel(sigma);
             let gd = [nz, ny, nx];
-            let [mut s1, mut s2] = std::mem::take(&mut self.spool);
-            for a in 0..3 {
-                s1.resize(g.len(), 0.0);
-                s1.par_iter_mut()
-                    .zip(g.par_iter())
-                    .with_min_len(4096)
-                    .for_each(|(c, v)| *c = v[a] as f32);
-                convolve_axis_into(&s1, gd, &kern, 2, &mut s2);
-                convolve_axis_into(&s2, gd, &kern, 1, &mut s1);
-                convolve_axis_into(&s1, gd, &kern, 0, &mut s2);
-                g.par_iter_mut()
-                    .zip(s2.par_iter())
-                    .with_min_len(4096)
-                    .for_each(|(v, &s)| v[a] = s as f64);
+            // the three components to f32 in one pass, each smoothed along the slowest axis, then
+            // the middle one, then the fastest, and back in one pass (FREE: the same values as one
+            // component at a time)
+            let [mut c0, mut c1, mut c2, mut t] = std::mem::take(&mut self.spool);
+            for c in [&mut c0, &mut c1, &mut c2] {
+                c.resize(g.len(), 0.0);
             }
-            self.spool = [s1, s2];
+            c0.par_iter_mut()
+                .zip(c1.par_iter_mut())
+                .zip(c2.par_iter_mut())
+                .zip(g.par_iter())
+                .with_min_len(4096)
+                .for_each(|(((a, b), c), v)| {
+                    *a = v[0] as f32;
+                    *b = v[1] as f32;
+                    *c = v[2] as f32;
+                });
+            for c in [&mut c0, &mut c1, &mut c2] {
+                convolve_axis_into(c, gd, &kern, 2, &mut t);
+                convolve_axis_into(&t, gd, &kern, 1, c);
+                convolve_axis_into(c, gd, &kern, 0, &mut t);
+                std::mem::swap(c, &mut t);
+            }
+            g.par_iter_mut()
+                .zip(c0.par_iter())
+                .zip(c1.par_iter())
+                .zip(c2.par_iter())
+                .with_min_len(4096)
+                .for_each(|(((v, &a), &b), &c)| *v = [a as f64, b as f64, c as f64]);
+            self.spool = [c0, c1, c2, t];
         }
         // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x)
         for x in 0..nx {

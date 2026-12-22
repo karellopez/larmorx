@@ -196,6 +196,11 @@ pub fn convolve_axis(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> 
 }
 
 /// [`convolve_axis`] into `out` (resized; its memory kept between calls).
+///
+/// Each output keeps its own sum over the taps in order (from 0.0), as one at a time; FREE (relay
+/// 37): along x and y, blocks of [`LANES`] neighbouring outputs carry their sums in registers over
+/// all the taps (no store and reload of the partial sums per tap; about twice as fast along x),
+/// so the same additions in the same order give the same bits.
 pub fn convolve_axis_into(
     data: &[f32],
     dims: [usize; 3],
@@ -207,35 +212,101 @@ pub fn convolve_axis_into(
     let half = (k.len() / 2) as i64;
     let plane = w * h;
     out.resize(data.len(), 0.0);
-    out.par_iter_mut()
-        .with_min_len(1 << 14)
-        .for_each(|v| *v = 0.0);
     if data.is_empty() {
         return;
     }
-    // Each output keeps its own sum over the taps in order (from 0.0), so the result does not
-    // depend on how the outputs are grouped: whole rows of outputs advance one tap at a time,
-    // which vectorises across the row.
+    match axis {
+        0 => out
+            .par_chunks_mut(w)
+            .enumerate()
+            .with_min_len(32)
+            .for_each_init(Vec::new, |buf: &mut Vec<f32>, (line, o)| {
+                let src = &data[line * w..(line + 1) * w];
+                buf.clear();
+                buf.extend(
+                    (0..w + 2 * half as usize)
+                        .map(|j| src[(j as i64 - half).clamp(0, w as i64 - 1) as usize]),
+                );
+                row_blocks(o, k, |x, q| &buf[x + q..]);
+            }),
+        1 => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+            let ip = &data[z * plane..(z + 1) * plane];
+            for (y, orow) in op.chunks_mut(w).enumerate() {
+                row_blocks(orow, k, |x, q| {
+                    let yy = (y as i64 + q as i64 - half).clamp(0, h as i64 - 1) as usize;
+                    &ip[yy * w + x..]
+                });
+            }
+        }),
+        // the slowest axis: whole planes of outputs advanced one tap at a time (the input
+        // planes stream past the output plane; register blocks measured slower here)
+        _ => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+            op.fill(0.0);
+            for (q, &kw) in k.iter().enumerate() {
+                let zz = (z as i64 + q as i64 - half).clamp(0, d as i64 - 1) as usize;
+                for (oi, &vi) in op.iter_mut().zip(&data[zz * plane..(zz + 1) * plane]) {
+                    *oi += vi * kw;
+                }
+            }
+        }),
+    }
+}
+
+/// Outputs per block of [`convolve_axis_into`].
+const LANES: usize = 32;
+
+/// `o[x] = sum_q src(x, q)[0] k[q]` for every `x` of the row (taps in order, from 0.0): blocks of
+/// [`LANES`] outputs, then the rest one at a time. `src(x, q)` starts at tap `q`'s input of
+/// output `x`; the following outputs' inputs follow it.
+#[inline(always)]
+fn row_blocks<'s>(o: &mut [f32], k: &[f32], src: impl Fn(usize, usize) -> &'s [f32]) {
+    let n = o.len();
+    let mut x = 0;
+    while x + LANES <= n {
+        let mut acc = [0.0f32; LANES];
+        for (q, &kw) in k.iter().enumerate() {
+            let s: &[f32; LANES] = src(x, q)[..LANES].try_into().expect("lanes");
+            for v in 0..LANES {
+                acc[v] += s[v] * kw;
+            }
+        }
+        o[x..x + LANES].copy_from_slice(&acc);
+        x += LANES;
+    }
+    while x < n {
+        let mut acc = 0.0f32;
+        for (q, &kw) in k.iter().enumerate() {
+            acc += src(x, q)[0] * kw;
+        }
+        o[x] = acc;
+        x += 1;
+    }
+}
+
+/// The convolution as relay 35 wrote it (rows of outputs advanced one tap at a time): the
+/// reference of the tests.
+#[cfg(test)]
+fn convolve_axis_rows(data: &[f32], dims: [usize; 3], k: &[f32], axis: usize) -> Vec<f32> {
+    let [w, h, d] = dims;
+    let half = (k.len() / 2) as i64;
+    let plane = w * h;
+    let mut out = vec![0.0f32; data.len()];
     let axpy = |o: &mut [f32], v: &[f32], kw: f32| {
         for (oi, &vi) in o.iter_mut().zip(v) {
             *oi += vi * kw;
         }
     };
     match axis {
-        0 => out
-            .par_chunks_mut(w)
-            .enumerate()
-            .with_min_len(32)
-            .for_each(|(line, o)| {
-                let src = &data[line * w..(line + 1) * w];
-                let buf: Vec<f32> = (0..w + 2 * half as usize)
-                    .map(|j| src[(j as i64 - half).clamp(0, w as i64 - 1) as usize])
-                    .collect();
-                for (q, &kw) in k.iter().enumerate() {
-                    axpy(o, &buf[q..q + w], kw);
-                }
-            }),
-        1 => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+        0 => out.chunks_mut(w).enumerate().for_each(|(line, o)| {
+            let src = &data[line * w..(line + 1) * w];
+            let buf: Vec<f32> = (0..w + 2 * half as usize)
+                .map(|j| src[(j as i64 - half).clamp(0, w as i64 - 1) as usize])
+                .collect();
+            for (q, &kw) in k.iter().enumerate() {
+                axpy(o, &buf[q..q + w], kw);
+            }
+        }),
+        1 => out.chunks_mut(plane).enumerate().for_each(|(z, op)| {
             let ip = &data[z * plane..(z + 1) * plane];
             for (y, orow) in op.chunks_mut(w).enumerate() {
                 for (q, &kw) in k.iter().enumerate() {
@@ -244,13 +315,14 @@ pub fn convolve_axis_into(
                 }
             }
         }),
-        _ => out.par_chunks_mut(plane).enumerate().for_each(|(z, op)| {
+        _ => out.chunks_mut(plane).enumerate().for_each(|(z, op)| {
             for (q, &kw) in k.iter().enumerate() {
                 let zz = (z as i64 + q as i64 - half).clamp(0, d as i64 - 1) as usize;
                 axpy(op, &data[zz * plane..(zz + 1) * plane], kw);
             }
         }),
     }
+    out
 }
 
 /// One pass's sums stored in the volume's type `kind` (spec §4.5 step 3, §4.11's `-B`): integer
@@ -322,6 +394,69 @@ mod tests {
     /// The slowest axis's convolution: each output adds its taps in order from 0.0 (relay 36; a
     /// blocked version, eight output planes reading each input plane once, gave the same bits and
     /// no measurable gain): odd sizes and kernels longer than the axis (clamped ends).
+    #[test]
+    fn register_blocks_same_bits() {
+        // sizes below, at and past a block of lanes, kernels shorter and longer than the axes
+        for dims in [[70usize, 61, 13], [32, 5, 40], [3, 33, 2], [1, 1, 7]] {
+            let n = dims[0] * dims[1] * dims[2];
+            let mut s = 987654321u64;
+            let data: Vec<f32> = (0..n)
+                .map(|_| {
+                    s = s
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    ((s >> 40) as f32) / 16777216.0 - 0.5
+                })
+                .collect();
+            for klen in [1usize, 2, 9, 31, 103] {
+                let k: Vec<f32> = (0..klen).map(|q| 1.0 / (1.0 + q as f32 * 0.37)).collect();
+                for axis in 0..3 {
+                    let want = super::convolve_axis_rows(&data, dims, &k, axis);
+                    let got = super::convolve_axis(&data, dims, &k, axis);
+                    assert!(
+                        got.iter()
+                            .zip(&want)
+                            .all(|(a, b)| a.to_bits() == b.to_bits()),
+                        "{dims:?}, {klen} taps, axis {axis}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The register blocks' speed against the rows' (a diagnostic, relay 37: both forms in turns
+    /// in one process, so that both see the same load; `cargo test --release -p larmorx-fs-atlas
+    /// -- --ignored --nocapture convolution_speed`).
+    #[test]
+    #[ignore]
+    fn convolution_speed() {
+        let dims = [128usize, 128, 128];
+        let n = dims[0] * dims[1] * dims[2];
+        let data: Vec<f32> = (0..n).map(|i| (i % 251) as f32 * 0.01).collect();
+        for sigma in [12.77f64, 6.38, 3.19] {
+            let k = super::gaussian_kernel(sigma);
+            for axis in 0..3 {
+                let (mut a, mut b) = (Vec::new(), Vec::new());
+                for _ in 0..5 {
+                    let t = std::time::Instant::now();
+                    std::hint::black_box(super::convolve_axis_rows(&data, dims, &k, axis));
+                    a.push(t.elapsed().as_secs_f64() * 1e3);
+                    let t = std::time::Instant::now();
+                    std::hint::black_box(super::convolve_axis(&data, dims, &k, axis));
+                    b.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+                a.sort_by(f64::total_cmp);
+                b.sort_by(f64::total_cmp);
+                eprintln!(
+                    "speed {} taps axis {axis}: rows {:.2} ms, blocks {:.2} ms",
+                    k.len(),
+                    a[2],
+                    b[2]
+                );
+            }
+        }
+    }
+
     #[test]
     fn blocked_slow_axis_same_bits() {
         let dims = [70usize, 61, 13];

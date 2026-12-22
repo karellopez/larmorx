@@ -24,9 +24,11 @@ use crate::par;
 
 /// `maxlevel`.
 const MAX_LEVEL: u32 = 12;
-/// The room, in voxels, a box is given before it is left out as too far: far above any rounding
-/// of a crossing's place.
-const ROOM: f64 = 1e-6;
+/// The room, in voxels, a box is given before it is left out: far above any rounding of a
+/// crossing's place (a face's plane is off by some 1e-6 where the face is almost without area).
+const ROOM: f64 = 1e-4;
+/// The faces of a leaf that share a box ([`ObbTree::first_crossing`]'s first test).
+const GROUP: usize = 8;
 
 type V3 = [f64; 3];
 
@@ -57,6 +59,8 @@ struct Node {
     /// `leaf`: the first face and the end of the faces; else the left and right child.
     a: u32,
     b: u32,
+    /// The first of a leaf's boxes in `groups`.
+    group: u32,
     leaf: bool,
 }
 
@@ -70,6 +74,8 @@ struct LeafFace {
 pub struct ObbTree {
     nodes: Vec<Node>,
     leaf_faces: Vec<LeafFace>,
+    /// The box, with its room, of each [`GROUP`] faces of a leaf.
+    groups: Vec<[V3; 2]>,
     /// `AABB`: the box of all vertices.
     lo: V3,
     hi: V3,
@@ -383,6 +389,7 @@ impl ObbTree {
         let mut tree = ObbTree {
             nodes: Vec::new(),
             leaf_faces: Vec::with_capacity(faces.len()),
+            groups: Vec::with_capacity(faces.len() / GROUP + 1),
             lo,
             hi,
             faces: faces.iter().map(|f| f.map(|v| pos[v as usize])).collect(),
@@ -406,7 +413,7 @@ impl ObbTree {
         let at = self.nodes.len();
         let lo: V3 = std::array::from_fn(|i| dot(&obb.corner, &obb.axes[i]));
         let len2: V3 = std::array::from_fn(|i| dot(&obb.axes[i], &obb.axes[i]));
-        let reach: f64 = obb.corner.iter().map(|x| x.abs()).sum::<f64>() + 1.0;
+        let reach: f64 = 1.0 + obb.corner.iter().map(|x| x.abs()).sum::<f64>() / 256.0;
         self.nodes.push(Node {
             axes: obb.axes,
             lo,
@@ -414,6 +421,7 @@ impl ObbTree {
             room: std::array::from_fn(|i| ROOM * reach * len2[i].sqrt()),
             a: 0,
             b: 0,
+            group: self.groups.len() as u32,
             leaf: children.is_none(),
         });
         let (a, b) = if let Some((l, r)) = children {
@@ -422,12 +430,23 @@ impl ObbTree {
             (l, r)
         } else {
             let first = self.leaf_faces.len() as u32;
-            for f in ids {
-                let p = self.faces[f as usize].map(|x| wide(&x));
-                self.leaf_faces.push(LeafFace {
-                    normal: compute_normal(&p),
-                    p,
-                });
+            for some in ids.chunks(GROUP) {
+                let mut lo = [f64::INFINITY; 3];
+                let mut hi = [f64::NEG_INFINITY; 3];
+                for &f in some {
+                    let p = self.faces[f as usize].map(|x| wide(&x));
+                    for i in 0..3 {
+                        lo[i] = lo[i].min(p[0][i]).min(p[1][i]).min(p[2][i]);
+                        hi[i] = hi[i].max(p[0][i]).max(p[1][i]).max(p[2][i]);
+                    }
+                    self.leaf_faces.push(LeafFace {
+                        normal: compute_normal(&p),
+                        p,
+                    });
+                }
+                let room = ROOM * reach;
+                self.groups
+                    .push([lo.map(|x| x - room), hi.map(|x| x + room)]);
             }
             (first, self.leaf_faces.len() as u32)
         };
@@ -467,6 +486,7 @@ impl ObbTree {
     /// inside, -1: from outside), 0 without a crossing.
     fn first_crossing(&self, p0: &V3, p1: &V3) -> i32 {
         let way = sub(p1, p0);
+        let inverse = way.map(|x| 1.0 / x);
         let mut stack = [(0u32, 0.0f64); 2 * MAX_LEVEL as usize + 2];
         let mut depth = 0;
         let (mut best, mut rank, mut sense) = (f64::INFINITY, u32::MAX, 0);
@@ -482,16 +502,22 @@ impl ObbTree {
             }
             let node = &self.nodes[n as usize];
             if node.leaf {
-                for f in node.a..node.b {
-                    let Some((t, s)) = self.leaf_faces[f as usize].crossed(p0, &way) else {
+                for k in 0..(node.b - node.a).div_ceil(GROUP as u32) {
+                    if !in_reach(&self.groups[(node.group + k) as usize], p0, &inverse, best) {
                         continue;
-                    };
-                    if t <= 0.0 {
-                        // a crossing at the point itself, which FreeSurfer passes over
-                        return self.all_crossings(p0, p1);
                     }
-                    if t < best || (t == best && f < rank) {
-                        (best, rank, sense) = (t, f, s);
+                    let first = node.a + k * GROUP as u32;
+                    for f in first..node.b.min(first + GROUP as u32) {
+                        let Some((t, s)) = self.leaf_faces[f as usize].crossed(p0, &way) else {
+                            continue;
+                        };
+                        if t <= 0.0 {
+                            // a crossing at the point itself, which FreeSurfer passes over
+                            return self.all_crossings(p0, p1);
+                        }
+                        if t < best || (t == best && f < rank) {
+                            (best, rank, sense) = (t, f, s);
+                        }
                     }
                 }
                 continue;
@@ -550,6 +576,20 @@ impl ObbTree {
         }
         0
     }
+}
+
+/// Whether the segment from `p`, `1 / inverse` long, meets a box no farther than its part `best`. (A
+/// segment along a side of the box gives a NaN, which `min` and `max` leave out: it meets the box.)
+#[inline]
+fn in_reach(b: &[V3; 2], p: &V3, inverse: &V3, best: f64) -> bool {
+    let (mut enter, mut leave) = (0.0f64, best);
+    for i in 0..3 {
+        let t = (b[0][i] - p[i]) * inverse[i];
+        let u = (b[1][i] - p[i]) * inverse[i];
+        enter = enter.max(t.min(u));
+        leave = leave.min(t.max(u));
+    }
+    enter <= leave
 }
 
 impl Node {
@@ -622,5 +662,103 @@ impl LeafFace {
         }
         let _ = area;
         (alpha > 0.0 && beta > 0.0 && gamma > 0.0).then_some((t, sense))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn random(s: &mut u64) -> f32 {
+        *s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (*s >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// A closed surface: a cube's six sides of `n` x `n` squares, two faces each, its vertices moved
+    /// at random (far enough to cross itself with a large `bump`).
+    fn lump(n: i32, size: f32, bump: f32, seed: u64) -> (Vec<[f32; 3]>, Vec<[i32; 3]>) {
+        let mut s = seed;
+        let mut index = std::collections::HashMap::new();
+        let mut pos: Vec<[f32; 3]> = Vec::new();
+        let mut faces = Vec::new();
+        for side in 0..6 {
+            let axis = side / 2;
+            let mut at = |i: i32, j: i32| {
+                let mut p = [0; 3];
+                p[axis] = if side % 2 == 0 { 0 } else { n };
+                p[(axis + 1) % 3] = i;
+                p[(axis + 2) % 3] = j;
+                *index.entry(p).or_insert_with(|| {
+                    pos.push(
+                        p.map(|x| 5.0 + size * x as f32 / n as f32 + bump * (random(&mut s) - 0.5)),
+                    );
+                    pos.len() as i32 - 1
+                })
+            };
+            for i in 0..n {
+                for j in 0..n {
+                    let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+                    let [t, u] = if side % 2 == 0 {
+                        [[a, b, c], [a, c, d]]
+                    } else {
+                        [[a, c, b], [a, d, c]]
+                    };
+                    faces.extend([t, u]);
+                }
+            }
+        }
+        (pos, faces)
+    }
+
+    #[test]
+    fn the_nearest_boxes_give_freesurfers_list_at_any_thread_count() {
+        for (case, (n, size, bump)) in [
+            (4, 14.0, 0.0),
+            (12, 17.0, 2.0),
+            (30, 20.0, 6.0),
+            (27, 11.0, 0.3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (pos, faces) = lump(n, size, bump, case as u64 + 3);
+            let one = ObbTree::build(&pos, &faces, 1).unwrap();
+            let many = ObbTree::build(&pos, &faces, 5).unwrap();
+            assert_eq!(one.nodes.len(), many.nodes.len());
+            let mut s = 99 + case as u64;
+            let mut seen = [0; 3];
+            for k in 0..6000 {
+                // the voxels' places, and places anywhere
+                let at: V3 = std::array::from_fn(|_| {
+                    let x = f64::from(random(&mut s)) * 32.0;
+                    if k % 2 == 0 { x.floor() } else { x }
+                });
+                let got = one.point_inclusion(at, false);
+                assert_eq!(got, many.point_inclusion(at, false));
+                seen[(got + 1) as usize] += 1;
+                let f = one.faces[0].map(|x| wide(&x));
+                let to: V3 = std::array::from_fn(|i| {
+                    let c = (f[0][i] + f[1][i] + f[2][i]) / 3.0;
+                    c + (c - at[i])
+                });
+                assert_eq!(
+                    one.first_crossing(&at, &to),
+                    one.all_crossings(&at, &to),
+                    "{at:?}"
+                );
+            }
+            assert!(seen[0] > 100 && seen[2] > 100, "case {case}: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn faces_without_area_are_named() {
+        let pos = [[1.0, 1.0, 1.0], [2.0, 1.0, 1.0], [3.0, 1.0, 1.0]];
+        assert_eq!(
+            ObbTree::build(&pos, &[[0, 1, 2]], 1).err(),
+            Some(NoArea([0, 1, 2]))
+        );
     }
 }

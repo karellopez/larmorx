@@ -269,6 +269,7 @@ impl Mesh {
     /// The mesh of a surface about to be integrated with `parms`; `None` where the errors need
     /// more than it holds.
     pub fn of(g: &mut Globals, io: &Io, mris: &mut Mris, parms: &IntegrationParms) -> Option<Mesh> {
+        // every term of the error or the gradient that the mesh does not compute
         let others = [
             parms.l_nldist,
             parms.l_tspring,
@@ -277,6 +278,21 @@ impl Mesh {
             parms.l_lap,
             parms.l_pcorr,
             parms.l_nlspring,
+            parms.l_repulse,
+            parms.l_repulse_ratio,
+            parms.l_tsmooth,
+            parms.l_thick_min,
+            parms.l_thick_parallel,
+            parms.l_thick_normal,
+            parms.l_thick_spring,
+            parms.l_intensity,
+            parms.l_location,
+            parms.l_targetpointset,
+            parms.l_dura,
+            parms.l_histo,
+            parms.l_grad,
+            parms.l_shrinkwrap,
+            parms.l_expandwrap,
         ];
         if mris.status != MrisStatus::PARAMETERIZED_SPHERE
             || mris.patch != 0

@@ -191,8 +191,9 @@ pub fn extra_cases() -> Vec<Case> {
     let old = "FREESURFER_MRISrigidBodyAlignGlobal_useOld=1";
     let wide = "-min_degrees 8 -max_degrees 32 -nangles 4";
     more(&format!("{t} {wide} {p} t.mgh lh.r0"), &[old]);
+    // (the default range: over 8 to 32 degrees the newer search never ends in FreeSurfer, FS-1583)
     more(
-        &format!("{t} {wide} {p} t.mgh lh.r0"),
+        &format!("{t} {p} t.mgh lh.r0"),
         &[old, "FREESURFER_MRISrigidBodyAlignGlobal_useNew=1"],
     );
     more(

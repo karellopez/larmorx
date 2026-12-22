@@ -24,13 +24,19 @@
 //! ([`single_template`]); `-annot`: the medial wall left out; `-keep-label`: only the label's
 //! vertices kept.
 //!
-//! Not ported yet (each ends with an error naming it): `-addframe`, `-overlay` and `-distance`
-//! (several fields), `-L` (labels), `-reg`, `-vsmooth`, `-topology`.
+//! `-addframe`, `-overlay`, `-distance`: the registration by several fields instead (fs.deform's
+//! [`vector_register`]), twice with `-init`; `-reg`: the surface turned first by a transform's
+//! rotation ([`turn_by_registration`]); `-vsmooth`, `-topology`, `-lap`: the integration's other
+//! terms and steps.
+//!
+//! Not ported yet: `-L` (labels held in place by a classifier's priors; it ends with an error
+//! naming it), which waits for `GCSAread`.
 //!
 //! Defects (`larmorx_core::defects`): FS-1581 (`-sigma`'s widths), FS-1582 (the blur's weights),
 //! FS-1583 (the search without end), FS-1584 (an option without its value), FS-1585 (names of
 //! 1,024 bytes or more), FS-1586 (`-nonmax`), FS-1587 (`-vnum`'s rings), FS-1588 (`-annot` without a
-//! colour table), FS-1589 (`-keep-label`'s vertices).
+//! colour table), FS-1589 (`-keep-label`'s vertices), FS-1768 (more than 50 fields); the
+//! registration's own FS-1760 to FS-1767 and FS-1769.
 
 use std::io::Write;
 

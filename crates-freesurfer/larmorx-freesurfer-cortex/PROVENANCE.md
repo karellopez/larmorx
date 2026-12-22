@@ -25,7 +25,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `examples/fs_curvature_stages.rs` | (no FreeSurfer code) | the stage times of recon-all's second call, for the speed work |
 | `src/mris_jacobian/main.rs` | `mris_jacobian/mris_jacobian.cpp` 1-306 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`, `compute_area_ratios`, `log_ratios`, `invert_ratios`) (queue item 3.5-15, relay 1 of track F) | the options, the surface read, the metric properties stored, the mapped positions read (fs.surf's `MRISreadVertexPositions`), the area ratios in `float`, `-log` with glibc's `log10f` (`larmorx_core::math::log10f_glibc`), `-invert`, the curvature writer; FS-1611 to FS-1613 |
 | `src/mris_jacobian/mris_jacobian.help.xml` | `mris_jacobian/mris_jacobian.help.xml` | copied as it is (the help's text) |
-| `src/mris_register/main.rs` | `mris_register/mris_register.cpp` 1-1416 but `gcsaSSE` and `initParms` (queue items 3.5-13 and 3.5-14, relay 78 of track C) | the options, the reads, `-1`'s template, `-annot`, `-keep-label`, `-multi_scale`, the jacobian; the registration is fs.deform's `register`; FS-1581 to FS-1590 |
+| `src/mris_register/main.rs` | `mris_register/mris_register.cpp` 1-1416 but `gcsaSSE` (queue items 3.5-13 and 3.5-14, relays 78 and 79 of track C) | the options, the reads, `-1`'s template, `-annot`, `-keep-label`, `-multi_scale`, the jacobian, the several fields (`utils/field_code.cpp` 140-164: `InitFieldLabel`, `SetFieldLabel`, `SetFieldName`), `-reg`; the registration is fs.deform's `register`; FS-1581 to FS-1590, FS-1761 to FS-1769 |
 | `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
 | `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
@@ -38,6 +38,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
-- `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585 and FS-1589 follow D13; FS-1583, FS-1587, FS-1588 and FS-1590
-  (searches and rounds without end, memory) are corrected or refused in both modes.
+- `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585, FS-1589 and FS-1763 to FS-1766 follow D13; FS-1583, FS-1587,
+  FS-1588, FS-1590, FS-1761 and FS-1768 (searches and rounds without end, memory) are corrected or refused in both modes;
+  FS-1586, FS-1762, FS-1767 and FS-1769 are kept in both.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

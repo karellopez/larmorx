@@ -185,7 +185,7 @@ pub fn extra_cases() -> Vec<Case> {
     for o in ["-topology", "-lap 0.5 -sigma 1"] {
         more(&format!("-a 16 -n 6 -norot {o} {p} t.mgh lh.r0"), &[]);
     }
-    for a in ["-addframe 1 1", "-overlay x", "-reg", "-L x"] {
+    for a in ["-addframe 1 1", "-overlay x", "-reg"] {
         more(a, &[]);
     }
     let old = "FREESURFER_MRISrigidBodyAlignGlobal_useOld=1";

@@ -40,7 +40,7 @@ use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::mrisp_make::{PairSampler, Sampler};
 use larmorx_freesurfer_surf::{dist, facenorm, mp, par, valmarks};
 
-use crate::averages::Averager;
+use crate::averages::{Averager, Lane};
 use crate::corr::{D_DIST, DEFAULT_STD};
 use crate::parms::{INTEGRATE_LINE_MINIMIZE, IntegrationParms};
 
@@ -92,7 +92,7 @@ struct Steps {
     dist: Vec<f32>,
     /// Room for one vector per corner and for the gradient.
     corner: Vec<Corners>,
-    grad: Vec<[f32; 4]>,
+    grad: Vec<Lane>,
     avg_dist: f64,
     /// These arrays hold for [`Mesh::pos`], and [`Mesh::pos`] is the surface's.
     fresh: bool,
@@ -899,7 +899,7 @@ impl Steps {
             norm: vec![[0.0; 3]; nv],
             dist: vec![0.0; m.nbr.len()],
             corner: vec![[[0.0; 3]; 3]; m.faces.len()],
-            grad: vec![[0.0; 4]; nv],
+            grad: vec![Lane::default(); nv],
             avg_dist: 0.0,
             fresh: false,
             stale: false,
@@ -912,14 +912,14 @@ impl Steps {
         let (off, face, corner) = (&self.off, &self.face, &self.corner);
         par::run_parts(&ps, par::cut(&mut self.grad, &ps), |lo, hi, out| {
             for (o, vno) in out.iter_mut().zip(lo..hi) {
-                let mut s = *o;
+                let mut s = o.0;
                 for &e in &face[off[vno] as usize..off[vno + 1] as usize] {
                     let c = corner[(e / 4) as usize][(e % 4) as usize];
                     s[0] += c[0];
                     s[1] += c[1];
                     s[2] += c[2];
                 }
-                *o = s;
+                *o = Lane(s);
             }
         });
     }
@@ -1155,7 +1155,7 @@ impl Mesh {
                     .grad
                     .iter()
                     .zip(&self.rip)
-                    .any(|(d, &rip)| !rip && !(d[0] + d[1] + d[2]).is_finite())
+                    .any(|(d, &rip)| !rip && !(d.0[0] + d.0[1] + d.0[2]).is_finite())
         };
         if done {
             let averaged = match parms.averager.as_deref() {
@@ -1166,7 +1166,7 @@ impl Mesh {
             for (vno, (d, &rip)) in st.grad.iter().zip(&self.rip).enumerate() {
                 if !rip {
                     let v = mris.vertex_mut(vno);
-                    (v.dx, v.dy, v.dz) = (d[0], d[1], d[2]);
+                    [v.dx, v.dy, v.dz, _] = d.0;
                 }
             }
             if !averaged {
@@ -1189,7 +1189,7 @@ impl Mesh {
         let ps = par::parts(threads, pos.len());
         par::run_parts(&ps, par::cut(&mut st.grad, &ps), |lo, hi, out| {
             for (o, vno) in out.iter_mut().zip(lo..hi) {
-                *o = [0.0; 4];
+                *o = Lane::default();
                 let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
                 if none || a == b {
                     continue;
@@ -1213,7 +1213,7 @@ impl Mesh {
                 let n = norms[vno];
                 let nc = -(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]);
                 for k in 0..3 {
-                    o[k] = 0.0 + l_dist * (d[k] + n[k] * nc);
+                    o.0[k] = 0.0 + l_dist * (d[k] + n[k] * nc);
                 }
             }
         });
@@ -1340,7 +1340,7 @@ impl Mesh {
                 let dv = (vp - vm) / (2.0 * d_dist);
                 for k in 0..3 {
                     let t = coef * (du * f64::from(e1[k]) + dv * f64::from(e2[k]));
-                    o[k] = (f64::from(o[k]) - t) as f32;
+                    o.0[k] = (f64::from(o.0[k]) - t) as f32;
                 }
             }
             true

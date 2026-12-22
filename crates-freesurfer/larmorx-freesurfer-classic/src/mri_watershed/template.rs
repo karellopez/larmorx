@@ -32,7 +32,7 @@ use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
 use super::fine::{compute_local_values, fine_segmentation, go_to_closest_darkest_point};
 use super::fit::{Force2, calc_force1, fit_shape, highly_tesselated_smoothed_surface};
-use super::geom::{ToVox, cvt, init_direction, nverts, positions as pos_of, to_world, vi};
+use super::geom::{ToVox, cvt, init_direction, nverts, positions as pos_of, to_world};
 use super::local::{compute_closer_label, local_params};
 use super::main::{Run, error};
 use super::types::{MriVariables, StripParms};
@@ -51,8 +51,7 @@ macro_rules! io {
 pub(crate) use io;
 
 /// The unit checks' stage, when a hook is set.
-fn stage(g: &Globals, r: &mut Run, name: &str, parms: &StripParms, v: &MriVariables) {
-    let _ = g;
+fn stage(r: &mut Run, name: &str, parms: &StripParms, v: &MriVariables) {
     if let Some(h) = r.surf_hook {
         h(r.out, name, parms, v);
     }
@@ -365,7 +364,7 @@ pub fn peel_brain(
         );
     }
     fill_outside(&mut buf, w, ht, d);
-    let row = dst.vox_per_row.max(0) as usize;
+    let row = dst.vox_per_row as usize;
     let data = dst.chunk.as_mut().expect("voxels");
     let mut count = 0u64;
     for k in 0..d {
@@ -520,17 +519,17 @@ pub fn template_deformation(
         v.mris = Some(mris);
     }
     drop(mask);
-    stage(g, r, "fit1", parms, v);
+    stage(r, "fit1", parms, v);
     if parms.surf_dbg != 0 {
         write_image(v, &map);
     }
     if parms.template_deformation != 2 {
         let direction = init_direction();
         local_params(g, r, parms, v, &map, &direction)?;
-        stage(g, r, "local", parms, v);
+        stage(r, "local", parms, v);
         peel_src(g, sg, r, v, &map)?;
         shrinkstep(g, sg, r, v, &map)?;
-        stage(g, r, "shrink", parms, v);
+        stage(r, "shrink", parms, v);
         let _ = write!(
             r.out,
             "\n      highly tesselated surface with {} vertices",
@@ -559,9 +558,9 @@ pub fn template_deformation(
             "\n\n*********************VALIDATION*********************\n"
         );
         v.atlas = parms.atlas;
-        stage(g, r, "fit2", parms, v);
+        stage(r, "fit2", parms, v);
         v.validation = validation_surface_shape(g, sg, r, v)?;
-        stage(g, r, "valid", parms, v);
+        stage(r, "valid", parms, v);
         let _ = write!(
             r.out,
             "\nScaling of atlas fields onto current surface fields"
@@ -580,18 +579,18 @@ pub fn template_deformation(
             r.out,
             "\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********"
         );
-        stage(g, r, "scaled", parms, v);
+        stage(r, "scaled", parms, v);
         let _ = write!(r.out, "\nCompute Local values csf/gray");
         let _ = r.out.flush();
         compute_local_values(g, sg, r, v, &map, orig)?;
-        stage(g, r, "localval", parms, v);
+        stage(r, "localval", parms, v);
         let _ = write!(r.out, "\nFine Segmentation...");
         let _ = r.out.flush();
         fine_segmentation(g, sg, r, v, &map, &direction, orig)?;
-        stage(g, r, "fine", parms, v);
+        stage(r, "fine", parms, v);
         v.dark_iter = parms.dark_iter;
         go_to_closest_darkest_point(g, sg, r, v, &map, orig)?;
-        stage(g, r, "dark", parms, v);
+        stage(r, "dark", parms, v);
         if parms.surf_dbg != 0 {
             write_image(v, &map);
         }
@@ -627,10 +626,4 @@ pub fn peel_src(
     v.mri_src = Some(src);
     v.mris = Some(mris);
     n
-}
-
-/// `(int)(t + 0.5)` for the tests.
-#[doc(hidden)]
-pub fn voxel_of(t: f64) -> i32 {
-    vi(t)
 }

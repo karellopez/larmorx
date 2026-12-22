@@ -566,7 +566,7 @@ fn find_wm(tab: &[[u8; 9]; 4], v: &MriVariables) -> bool {
         let d = f32::from(x) - mean;
         var += d * d;
     }
-    !((var / 36.0).sqrt() > v.wm_variance as f32)
+    (var / 36.0).sqrt() <= v.wm_variance as f32
 }
 
 /// `local_params(parms, MRI_var)`: the fluid's, the transition's and the grey matter's bounds,

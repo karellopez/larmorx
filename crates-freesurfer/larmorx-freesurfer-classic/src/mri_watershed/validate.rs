@@ -28,9 +28,7 @@ use larmorx_core::defects::FS_1664;
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal};
-use larmorx_freesurfer_core::utils::{
-    fast_approx_atan2f_choice, fast_approx_atan2f_note, fast_approx_atan2f_value,
-};
+use larmorx_freesurfer_core::utils::{fast_approx_atan2f_choice, fast_approx_atan2f_note};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::{self, Io};
 use larmorx_freesurfer_surf::metric::NORM_MEAN;
@@ -682,7 +680,7 @@ fn scale_field(own: &[f32], dst: &mut [f32], var_dst: &mut [f32]) {
             stop = (stop + (old_field - field).abs() / sigma) / 2.0;
         }
         (old_field, old_var, old_sigma) = (field, var, sigma);
-        if iter == 0 || !(stop > THRESHOLD) {
+        if iter == 0 || stop <= THRESHOLD || stop.is_nan() {
             break;
         }
         iter -= 1;
@@ -815,10 +813,4 @@ pub fn correct_surface(
 pub fn distance(p: &[f32; 3], c: &[f64; 3]) -> f64 {
     let d: [f64; 3] = std::array::from_fn(|i| f64::from(p[i]) - c[i]);
     (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-}
-
-/// Kept for the callers that sample the arctangent's table themselves.
-#[doc(hidden)]
-pub fn table_atan2f(y: f32, x: f32) -> f32 {
-    fast_approx_atan2f_value(false, y, x).0
 }

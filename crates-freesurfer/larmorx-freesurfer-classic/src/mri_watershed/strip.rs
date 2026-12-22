@@ -30,45 +30,8 @@ use super::template::{
 };
 use super::types::{MriVariables, StripParms};
 
-/// What the steps after `Pre_CharSorting` would need: the state at that point, for the unit
-/// checks (`examples/fs_watershed_unit.rs`) and the next relays.
-pub struct Stage {
-    pub v: MriVariables,
-}
-
-/// `MRIstripSkull(mri_with_skull, NULL, parms)` up to the end of `Pre_CharSorting`: `Ok(None)`
-/// where FreeSurfer's `MRIstripSkull` returns `NULL` (the watershed's -1).
-pub fn strip_skull_prelude(
-    g: &mut Globals,
-    r: &mut Run,
-    mri_with_skull: &Mri,
-    parms: &mut StripParms,
-) -> Result<Option<Stage>, Fatal> {
-    if mri_with_skull.mtype != MRI_UCHAR {
-        return Err(error(
-            r.out,
-            "\nThe type of the input file is not 0 : UCHAR\n",
-        ));
-    }
-    let mut mri_tp = copy_new(g, r, mri_with_skull)?;
-    if parms.preweight != 0.0 {
-        let _ = writeln!(
-            r.out,
-            "Weighting the input with atlas information before watershed"
-        );
-        mri_weight_atlas(g, r.err, &mut mri_tp, parms)?;
-    }
-    let mut v = MriVariables::new(mri_with_skull);
-    v.verbose_mode = parms.surf_dbg;
-    v.mri_src = Some(mri_tp);
-    if watershed_prelude(g, r, parms, &mut v, mri_with_skull)? == -1 {
-        return Ok(None);
-    }
-    Ok(Some(Stage { v }))
-}
-
-/// `Watershed(parms, MRI_var)` up to `Pre_CharSorting`: -1 when it fails.
-pub fn watershed_prelude(
+/// `Watershed(parms, MRI_var)`: -1 when it fails.
+pub fn watershed(
     g: &mut Globals,
     r: &mut Run,
     parms: &mut StripParms,
@@ -128,10 +91,27 @@ pub fn mri_strip_skull(
     mri_with_skull: &Mri,
     parms: &mut StripParms,
 ) -> Result<Option<Mri>, Fatal> {
-    let Some(mut stage) = strip_skull_prelude(g, r, mri_with_skull, parms)? else {
+    if mri_with_skull.mtype != MRI_UCHAR {
+        return Err(error(
+            r.out,
+            "\nThe type of the input file is not 0 : UCHAR\n",
+        ));
+    }
+    let mut mri_tp = copy_new(g, r, mri_with_skull)?;
+    if parms.preweight != 0.0 {
+        let _ = writeln!(
+            r.out,
+            "Weighting the input with atlas information before watershed"
+        );
+        mri_weight_atlas(g, r.err, &mut mri_tp, parms)?;
+    }
+    let mut v = MriVariables::new(mri_with_skull);
+    v.verbose_mode = parms.surf_dbg;
+    v.mri_src = Some(mri_tp);
+    if watershed(g, r, parms, &mut v, mri_with_skull)? == -1 {
         return Ok(None);
-    };
-    let v = &mut stage.v;
+    }
+    let v = &mut v;
     if parms.template_deformation == 0 {
         // the watershed alone: the input's copy masked by the basins
         v.mri_src = Some(copy_new(g, r, mri_with_skull)?);

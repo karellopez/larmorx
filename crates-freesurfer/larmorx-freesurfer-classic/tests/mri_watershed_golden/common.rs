@@ -510,10 +510,10 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> 
 /// The golden text of every case's status, streams and outputs' digests.
 pub fn cases_text(dir: &Path, mode: UpstreamDefects, threads: usize) -> String {
     let mut t = String::new();
-    for k in 0..cases().len() {
+    for (k, outputs) in OUTPUTS.iter().enumerate() {
         let (status, text) = run_case(dir, k, mode, threads);
         let _ = write!(t, "case {k} {status}\n{}\n", text.trim_end_matches('\n'));
-        for name in OUTPUTS[k] {
+        for name in *outputs {
             let _ = writeln!(t, "{name} {}", digest(&dir.join(name)));
         }
     }

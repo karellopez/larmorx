@@ -53,7 +53,7 @@ pub fn cvt(x: f64) -> i32 {
 pub fn cvt_ulong(x: f64) -> u64 {
     const TOP: f64 = 9_223_372_036_854_775_808.0;
     let s = |v: f64| -> i64 {
-        if v >= -TOP && v < TOP {
+        if (-TOP..TOP).contains(&v) {
             v as i64
         } else {
             i64::MIN
@@ -96,7 +96,7 @@ impl ToVox {
             w: vg.width,
             h: vg.height,
             d: vg.depth,
-            row: mri.vox_per_row.max(0) as usize,
+            row: mri.vox_per_row as usize,
         })
     }
 

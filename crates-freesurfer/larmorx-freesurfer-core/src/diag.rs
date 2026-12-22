@@ -210,6 +210,9 @@ pub fn assert_failed(
     let _ = writeln!(out, "ASSERTION FAILED: {file}:{line} {tst}");
     let _ = writeln!(err, "ASSERTION FAILED: {file}:{line} {tst}");
     let _ = writeln!(out, " break {BUILD_ROOT}/utils/diag.cpp:85");
+    // `fflush(stdout); fflush(stderr);` (diag.cpp 86-87): a crash after it keeps these lines
+    let _ = out.flush();
+    let _ = err.flush();
     g.notices.add(
         &FS_03,
         "a failed assertion ends the program with exit status 1, not a segmentation fault",

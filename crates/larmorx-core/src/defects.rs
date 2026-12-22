@@ -4211,6 +4211,54 @@ defects! {
         "mris_convert --angle of a surface whose volume geometry cannot be inverted reads a matrix that was not made and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
     FS_1971 = "FS-1971", "FreeSurfer", true,
         "mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name)";
+    FS_1972 = "FS-1972", "FreeSurfer", true,
+        "mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run (it asks for a program FreeSurfer 8.2.0 does not have, and does not use the answer); corrected: nothing said";
+    FS_1973 = "FS-1973", "FreeSurfer", true,
+        "mri_mergelabels joins the last line of a label file that ends without a new line and the first vertex of the next one in one line: one vertex wrong and one lost; corrected: each file's lines start on their own line";
+    FS_1974 = "FS-1974", "FreeSurfer", true,
+        "mri_mergelabels merges a file that is not a label (its second line no number of vertices, one line, a folder): the shell's calculator complains, the output's number of vertices is empty or wrong, the end is Done with status 0; corrected: an error that names the file, nothing written (status 1)";
+    FS_1975 = "FS-1975", "FreeSurfer", true,
+        "mri_mergelabels with an output that is one of its inputs empties the file before it reads it: that label's vertices are lost and still counted; corrected: every input is read first";
+    FS_1976 = "FS-1976", "FreeSurfer", true,
+        "vertexvol with a relative SUBJECTS_DIR runs mris_convert inside the subject's surf folder, where the relative name does not lead to the subject: it fails (status 1); corrected: the subjects folder's absolute name";
+    FS_1977 = "FS-1977", "FreeSurfer", true,
+        "vertexvol --no-th3 without --o adds the extension of FS_GII twice to its output (lh.volume.gii.gii); corrected: lh.volume.gii";
+    FS_1978 = "FS-1978", "FreeSurfer", true,
+        "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
+    FS_1979 = "FS-1979", "FreeSurfer", true,
+        "mri_vol2surf --interp cubic without --use-new writes 0 at every vertex; corrected: cubic B-splines, as with --use-new";
+    FS_1980 = "FS-1980", "FreeSurfer", true,
+        "mri_vol2surf --frame 0 writes every frame (a later frame alone is kept as asked); corrected: the first frame alone";
+    FS_1981 = "FS-1981", "FreeSurfer", true,
+        "mri_vol2surf with --use-new or --vsm takes --projfrac's values for millimetres and --projdist's for parts of the thickness (which it then has not read: the surface itself is sampled); corrected: each as its name says, as without these options";
+    FS_1982 = "FS-1982", "FreeSurfer", true,
+        "mri_vol2surf --nvox and --srchit count the voxels of the last sampled point of the normals only when several are averaged; corrected: of every point (without these options the count printed stays FreeSurfer's, the last point's)";
+    FS_1983 = "FS-1983", "FreeSurfer", true,
+        "mri_vol2surf --trghits crashes (it reads a surface it does not have yet); corrected: the target's counts are written";
+    FS_1984 = "FS-1984", "FreeSurfer", true,
+        "mri_vol2surf --reshape3d without another target subject crashes; corrected: the subject's own vertices are reshaped when there are 163842";
+    FS_1985 = "FS-1985", "FreeSurfer", true,
+        "mri_vol2surf with a range along the normal whose step does not lead on (0 or below) never ends, one without a point (the first above the last) crashes; corrected: an error (status 1; the endless one in both modes)";
+    FS_1986 = "FS-1986", "FreeSurfer", true,
+        "mri_vol2surf --v, --ref and --v2slabel without all their values read a missing argument: a crash, or a volume named (null); corrected: an error that names the option";
+    FS_1987 = "FS-1987", "FreeSurfer", true,
+        "mri_vol2surf ends with a buffer overflow (status 134) when a file's name made from the subjects folder reaches 2000 bytes; corrected: the whole name is used";
+    FS_1988 = "FS-1988", "FreeSurfer", true,
+        "mri_vol2surf --closest-vertex with a transform of another volume than the surface's says ERROR and goes on with the point as it is: a wrong vertex, status 0; corrected: an error (status 1)";
+    FS_1989 = "FS-1989", "FreeSurfer", true,
+        "mri_vol2surf --norm-pointset with a vertex the surface does not have reads memory it does not own; an error in both modes, noted";
+    FS_1990 = "FS-1990", "FreeSurfer", true,
+        "mri_vol2surf --projopt notes the voxels it has taken in bytes: from the 255th vertex on a voxel counts once for each sampled point in it, which weighs the fit; corrected: once per vertex";
+    FS_1991 = "FS-1991", "FreeSurfer", true,
+        "mri_vol2surf --projopt cuts the volume's values to whole numbers before the fit; corrected: the values as they are";
+    FS_1992 = "FS-1992", "FreeSurfer", true,
+        "mri_vol2surf --projopt samples points outside the volume (the voxels it reads there are others, or memory it does not own: mostly a crash); corrected: they are left out";
+    FS_1993 = "FS-1993", "FreeSurfer", true,
+        "mri_vol2surf --mask with a label of another surface (a vertex number the surface does not have) stops marking there and sets the rest of the label's vertices to 0, status 0; corrected: an error (status 1)";
+    FS_1994 = "FS-1994", "FreeSurfer", true,
+        "mri_vol2surf --v2slabel, --profile and --norm-pointset never end with a step that does not lead on (0 or below); an error in both modes, noted";
+    FS_1914 = "FS-1914", "FreeSurfer", true,
+        "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1650 = "FS-1650", "FreeSurfer", true,
         "mri_watershed with a brain radius (estimated, or given with -r) too large for the volume's size: the white matter statistics are taken in a cube that starts outside the volume, and FreeSurfer reads outside it (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: the brain radius is too large for the volume's size (use -r), status 1), noted";
     FS_1651 = "FS-1651", "FreeSurfer", true,

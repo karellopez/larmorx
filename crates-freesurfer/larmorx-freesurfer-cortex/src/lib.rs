@@ -26,6 +26,7 @@ pub mod mri_brainvol_stats;
 pub mod mri_cor2label;
 pub mod mri_relabel_hypointensities;
 pub mod mri_surf2volseg;
+pub mod mri_vol2surf;
 pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
 pub mod mris_convert;
@@ -36,6 +37,7 @@ pub mod mris_label2annot;
 pub mod mris_register;
 pub mod mrisp_paint;
 pub mod program;
+pub mod scripts;
 pub mod stdout;
 
 /// The programs of this crate, by their original names.
@@ -91,5 +93,21 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mris_convert::main::NAME,
         run: mris_convert::main::run,
+    },
+    Program {
+        name: scripts::fsr_getxopts::NAME,
+        run: scripts::fsr_getxopts::run,
+    },
+    Program {
+        name: scripts::mri_mergelabels::NAME,
+        run: scripts::mri_mergelabels::run,
+    },
+    Program {
+        name: scripts::vertexvol::NAME,
+        run: scripts::vertexvol::run,
+    },
+    Program {
+        name: mri_vol2surf::main::NAME,
+        run: mri_vol2surf::main::run,
     },
 ];

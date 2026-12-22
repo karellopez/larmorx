@@ -94,6 +94,10 @@
 //!   through the face table's faces and the faces overlapping a face.
 //! - [`mrisp_val`] (relay 2 of track G, for `mri_watershed`): a map on the sphere ([`mrisp`]) sampled in
 //!   a direction.
+//! - [`resample`], [`surfsmooth`] (relay 4 of track G, for `mri_surf2surf`): values taken to another surface by
+//!   the registrations' nearest vertices; averages with the neighbours and a Gaussian on the sphere.
+//! - [`vol2surf`] (relay 4 of track F, for `mri_vol2surf`): a volume sampled at the vertices, or at steps
+//!   along their normals; the vertex nearest a point.
 #![forbid(unsafe_code)]
 
 pub mod aaa;
@@ -157,6 +161,7 @@ pub mod props7;
 pub mod props8;
 pub mod props9;
 pub mod readwrite;
+pub mod resample;
 pub mod sampdist;
 pub mod sampled;
 pub mod scanf;
@@ -168,6 +173,7 @@ pub mod stl;
 pub mod surfbase;
 pub mod surfmri;
 pub mod surfread;
+pub mod surfsmooth;
 pub mod surfvals;
 pub mod surfvol;
 pub mod topology;
@@ -182,4 +188,5 @@ pub mod valmarks;
 pub mod valrest;
 pub mod vals;
 pub mod views;
+pub mod vol2surf;
 pub mod vpos;
